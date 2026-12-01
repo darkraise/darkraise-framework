@@ -149,8 +149,7 @@
       "referenceSha256": "924dd718bda87fda97a15ab47f0bc779b07e571e3d3893f1ba0723a18b2e69df",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q90-scale4",
@@ -161,8 +160,7 @@
       "referenceSha256": "2ce63002ca3a150f7ecde16487698feb945c21aec312b3476f0e680ebb2e678d",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q90-scale8",
@@ -173,8 +171,7 @@
       "referenceSha256": "514ac4a24bda8bffe1547128c22c22a03f46b244b96940ed3be2605b839942fc",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q90-xmp",

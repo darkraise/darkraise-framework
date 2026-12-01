@@ -75,8 +75,7 @@
       "referenceSha256": "6a31670cf0e899009b7230de5ed678bccb621a97fb3a94989e4fbe8222419c2f",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-arith-prog-gray-q90-p12-scale4",
@@ -87,8 +86,7 @@
       "referenceSha256": "8da86a83b12c756100fc7169d4d2622340148fc1d0d2a0de9eaad0b9eb595658",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-arith-prog-gray-q90-p12-scale8",
@@ -99,8 +97,7 @@
       "referenceSha256": "15ff8ac9f25d4ac1a8766f5a066d0873351d41cc51054e12221dfa1368ae7017",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-arith-prog-gray-q90-scale2",
@@ -111,8 +108,7 @@
       "referenceSha256": "678d33f033dd20fbdd8f331cfdca30a36d00aaec54b61d8096fa5631c760e3c6",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-arith-prog-gray-q90-scale4",
@@ -123,8 +119,7 @@
       "referenceSha256": "b09da86055c6c313861cddb62443ccf133c8be07ce78b3ed76ca8c1b62cdb481",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-arith-prog-gray-q90-scale8",
@@ -135,8 +130,7 @@
       "referenceSha256": "4d40911d6755c22b1f6d8d57f50c1b4a61314d0bb6e20a2344a6930b252b9a03",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-arith-prog-gray-q90-trunc-25",
@@ -194,8 +188,7 @@
       "referenceSha256": "6a31670cf0e899009b7230de5ed678bccb621a97fb3a94989e4fbe8222419c2f",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-arith-seq-gray-q90-p12-scale4",
@@ -206,8 +199,7 @@
       "referenceSha256": "8da86a83b12c756100fc7169d4d2622340148fc1d0d2a0de9eaad0b9eb595658",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-arith-seq-gray-q90-p12-scale8",
@@ -218,8 +210,7 @@
       "referenceSha256": "15ff8ac9f25d4ac1a8766f5a066d0873351d41cc51054e12221dfa1368ae7017",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-arith-seq-gray-q90-rst1",
@@ -263,8 +254,7 @@
       "referenceSha256": "678d33f033dd20fbdd8f331cfdca30a36d00aaec54b61d8096fa5631c760e3c6",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-arith-seq-gray-q90-rst1-scale4",
@@ -275,8 +265,7 @@
       "referenceSha256": "b09da86055c6c313861cddb62443ccf133c8be07ce78b3ed76ca8c1b62cdb481",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-arith-seq-gray-q90-rst1-scale8",
@@ -287,8 +276,7 @@
       "referenceSha256": "4d40911d6755c22b1f6d8d57f50c1b4a61314d0bb6e20a2344a6930b252b9a03",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-arith-seq-gray-q90-rst1-trunc-25",
@@ -350,8 +338,7 @@
       "referenceSha256": "678d33f033dd20fbdd8f331cfdca30a36d00aaec54b61d8096fa5631c760e3c6",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-arith-seq-gray-q90-rst7-scale4",
@@ -362,8 +349,7 @@
       "referenceSha256": "b09da86055c6c313861cddb62443ccf133c8be07ce78b3ed76ca8c1b62cdb481",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-arith-seq-gray-q90-rst7-scale8",
@@ -374,8 +360,7 @@
       "referenceSha256": "4d40911d6755c22b1f6d8d57f50c1b4a61314d0bb6e20a2344a6930b252b9a03",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-arith-seq-gray-q90-scale2",
@@ -386,8 +371,7 @@
       "referenceSha256": "678d33f033dd20fbdd8f331cfdca30a36d00aaec54b61d8096fa5631c760e3c6",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-arith-seq-gray-q90-scale4",
@@ -398,8 +382,7 @@
       "referenceSha256": "b09da86055c6c313861cddb62443ccf133c8be07ce78b3ed76ca8c1b62cdb481",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-arith-seq-gray-q90-scale8",
@@ -410,8 +393,7 @@
       "referenceSha256": "4d40911d6755c22b1f6d8d57f50c1b4a61314d0bb6e20a2344a6930b252b9a03",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-base-gray-q10",
@@ -430,8 +412,7 @@
       "referenceSha256": "81c232cf2e17832abd40e9535c7f8775586585c4e05ce2167b89e6e815203133",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-base-gray-q10-scale4",
@@ -442,8 +423,7 @@
       "referenceSha256": "30a7411812c5f3a7a230c5ed9648c9d051ceb9030e646e8cf2f82a2d99f2e760",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-base-gray-q10-scale8",
@@ -454,8 +434,7 @@
       "referenceSha256": "42a583fc1586e43e1bd931d8a66bfed3a5968709c3192dd257c0598f289126d0",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-base-gray-q100",
@@ -474,8 +453,7 @@
       "referenceSha256": "662609037a21af5a1ef589c15eac7d21ba38cb7a936e6df0f7b2894d84099361",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-base-gray-q100-scale4",
@@ -486,8 +464,7 @@
       "referenceSha256": "07e3f6b93d5418c40754e0ec240e67f14d488bd427a0027181c8758a90e65813",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-base-gray-q100-scale8",
@@ -498,8 +475,7 @@
       "referenceSha256": "08b09e8f6b62272034a585fdb21efff21a52228c8a798ba42ff62127797bba76",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-base-gray-q50",
@@ -518,8 +494,7 @@
       "referenceSha256": "2ce00ab496b532b1dc2b9840922577ed314295c36e8b07fe1d0fb75b70f70209",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-base-gray-q50-scale4",
@@ -530,8 +505,7 @@
       "referenceSha256": "71bd0977c7107936986b48ad6ee4bdcc0eaa41903ec6e9898a737e2f7bb585db",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-base-gray-q50-scale8",
@@ -542,8 +516,7 @@
       "referenceSha256": "38659e3428730b5f68c3402f274d4a8897bc67610dbdfd4469849be5079dce3a",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-base-gray-q90",
@@ -570,8 +543,7 @@
       "referenceSha256": "18501b650c8b98759fce5910078c8fbdb3ad774e8a437b302461fe794ca12537",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-base-gray-q90-17x9-scale4",
@@ -582,8 +554,7 @@
       "referenceSha256": "461de772ac2a989f5b82c764c02117ef676679a077d6755c7f12488cba64bea6",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-base-gray-q90-17x9-scale8",
@@ -594,8 +565,7 @@
       "referenceSha256": "0bc7c29d37bf8e9c57f878369b873195a174cacca00d2c2d8fbd7632d0d6406a",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-base-gray-q90-1x1",
@@ -622,8 +592,7 @@
       "referenceSha256": "ff150e8bd81a6e57a2fab9171e90e58d8aa96a009ac74162d9124275639aa094",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-base-gray-q90-7x3-scale4",
@@ -634,8 +603,7 @@
       "referenceSha256": "3b80f079470c1d75a42e3382c95cfa64c8dbfec37a9d902ad264c83c707a78c4",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-base-gray-q90-7x3-scale8",
@@ -646,8 +614,7 @@
       "referenceSha256": "ad2ff0bed02fa38c226c58c914a63e4e0549f23707b8aa9b376c40caf2218d2e",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-base-gray-q90-rst1",
@@ -691,8 +658,7 @@
       "referenceSha256": "678d33f033dd20fbdd8f331cfdca30a36d00aaec54b61d8096fa5631c760e3c6",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-base-gray-q90-rst1-scale4",
@@ -703,8 +669,7 @@
       "referenceSha256": "b09da86055c6c313861cddb62443ccf133c8be07ce78b3ed76ca8c1b62cdb481",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-base-gray-q90-rst1-scale8",
@@ -715,8 +680,7 @@
       "referenceSha256": "4d40911d6755c22b1f6d8d57f50c1b4a61314d0bb6e20a2344a6930b252b9a03",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-base-gray-q90-rst1-trunc-25",
@@ -778,8 +742,7 @@
       "referenceSha256": "678d33f033dd20fbdd8f331cfdca30a36d00aaec54b61d8096fa5631c760e3c6",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-base-gray-q90-rst7-scale4",
@@ -790,8 +753,7 @@
       "referenceSha256": "b09da86055c6c313861cddb62443ccf133c8be07ce78b3ed76ca8c1b62cdb481",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-base-gray-q90-rst7-scale8",
@@ -802,8 +764,7 @@
       "referenceSha256": "4d40911d6755c22b1f6d8d57f50c1b4a61314d0bb6e20a2344a6930b252b9a03",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-base-gray-q90-scale2",
@@ -814,8 +775,7 @@
       "referenceSha256": "678d33f033dd20fbdd8f331cfdca30a36d00aaec54b61d8096fa5631c760e3c6",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-base-gray-q90-scale4",
@@ -826,8 +786,7 @@
       "referenceSha256": "b09da86055c6c313861cddb62443ccf133c8be07ce78b3ed76ca8c1b62cdb481",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-base-gray-q90-scale8",
@@ -838,8 +797,7 @@
       "referenceSha256": "4d40911d6755c22b1f6d8d57f50c1b4a61314d0bb6e20a2344a6930b252b9a03",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-ext-gray-q10",
@@ -858,8 +816,7 @@
       "referenceSha256": "81c232cf2e17832abd40e9535c7f8775586585c4e05ce2167b89e6e815203133",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-ext-gray-q10-scale4",
@@ -870,8 +827,7 @@
       "referenceSha256": "30a7411812c5f3a7a230c5ed9648c9d051ceb9030e646e8cf2f82a2d99f2e760",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-ext-gray-q10-scale8",
@@ -882,8 +838,7 @@
       "referenceSha256": "42a583fc1586e43e1bd931d8a66bfed3a5968709c3192dd257c0598f289126d0",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-ext-gray-q100",
@@ -902,8 +857,7 @@
       "referenceSha256": "662609037a21af5a1ef589c15eac7d21ba38cb7a936e6df0f7b2894d84099361",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-ext-gray-q100-scale4",
@@ -914,8 +868,7 @@
       "referenceSha256": "07e3f6b93d5418c40754e0ec240e67f14d488bd427a0027181c8758a90e65813",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-ext-gray-q100-scale8",
@@ -926,8 +879,7 @@
       "referenceSha256": "08b09e8f6b62272034a585fdb21efff21a52228c8a798ba42ff62127797bba76",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-ext-gray-q50",
@@ -946,8 +898,7 @@
       "referenceSha256": "2ce00ab496b532b1dc2b9840922577ed314295c36e8b07fe1d0fb75b70f70209",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-ext-gray-q50-scale4",
@@ -958,8 +909,7 @@
       "referenceSha256": "71bd0977c7107936986b48ad6ee4bdcc0eaa41903ec6e9898a737e2f7bb585db",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-ext-gray-q50-scale8",
@@ -970,8 +920,7 @@
       "referenceSha256": "38659e3428730b5f68c3402f274d4a8897bc67610dbdfd4469849be5079dce3a",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-ext-gray-q90",
@@ -990,8 +939,7 @@
       "referenceSha256": "678d33f033dd20fbdd8f331cfdca30a36d00aaec54b61d8096fa5631c760e3c6",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-ext-gray-q90-scale4",
@@ -1002,8 +950,7 @@
       "referenceSha256": "b09da86055c6c313861cddb62443ccf133c8be07ce78b3ed76ca8c1b62cdb481",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-ext-gray-q90-scale8",
@@ -1014,8 +961,7 @@
       "referenceSha256": "4d40911d6755c22b1f6d8d57f50c1b4a61314d0bb6e20a2344a6930b252b9a03",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-prog-gray-q90",
@@ -1058,8 +1004,7 @@
       "referenceSha256": "6a31670cf0e899009b7230de5ed678bccb621a97fb3a94989e4fbe8222419c2f",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-prog-gray-q90-p12-scale4",
@@ -1070,8 +1015,7 @@
       "referenceSha256": "8da86a83b12c756100fc7169d4d2622340148fc1d0d2a0de9eaad0b9eb595658",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-prog-gray-q90-p12-scale8",
@@ -1082,8 +1026,7 @@
       "referenceSha256": "15ff8ac9f25d4ac1a8766f5a066d0873351d41cc51054e12221dfa1368ae7017",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-prog-gray-q90-scale2",
@@ -1094,8 +1037,7 @@
       "referenceSha256": "678d33f033dd20fbdd8f331cfdca30a36d00aaec54b61d8096fa5631c760e3c6",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-prog-gray-q90-scale4",
@@ -1106,8 +1048,7 @@
       "referenceSha256": "b09da86055c6c313861cddb62443ccf133c8be07ce78b3ed76ca8c1b62cdb481",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-prog-gray-q90-scale8",
@@ -1118,8 +1059,7 @@
       "referenceSha256": "4d40911d6755c22b1f6d8d57f50c1b4a61314d0bb6e20a2344a6930b252b9a03",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-prog-gray-q90-trunc-25",
@@ -1177,8 +1117,7 @@
       "referenceSha256": "6a31670cf0e899009b7230de5ed678bccb621a97fb3a94989e4fbe8222419c2f",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-seq-gray-q90-p12-scale4",
@@ -1189,8 +1128,7 @@
       "referenceSha256": "8da86a83b12c756100fc7169d4d2622340148fc1d0d2a0de9eaad0b9eb595658",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-huff-seq-gray-q90-p12-scale8",
@@ -1201,8 +1139,7 @@
       "referenceSha256": "15ff8ac9f25d4ac1a8766f5a066d0873351d41cc51054e12221dfa1368ae7017",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "grayphoto-lossless-sel1-pt0-12bit",
@@ -1917,8 +1854,7 @@
       "referenceSha256": "e372445f296e60c05e5e081d4de1479bf9ca71894fa50ec051ca2b443ca05eb2",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-arith-prog-420-q90-p12-scale4",
@@ -1929,8 +1865,7 @@
       "referenceSha256": "f07506e8df49a0559cc1ae9538ed082b51090dd628be4e73cfe8e5445e0a6ab5",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-arith-prog-420-q90-p12-scale8",
@@ -1941,8 +1876,7 @@
       "referenceSha256": "aa8057a92b69da89f571c846733515c20289ac0dbf5e5ef119f8eb2577904302",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-arith-prog-420-q90-scale2",
@@ -1953,8 +1887,7 @@
       "referenceSha256": "4ad8bb9f84796bf3f595ef4753e974c8a2fde3066db3406ee23f7b93ac1e5370",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-arith-prog-420-q90-scale4",
@@ -1965,8 +1898,7 @@
       "referenceSha256": "bd2621e89e930e4b037c9a001916ece40d8022da4523f79b6e98cc1fcbde20ae",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-arith-prog-420-q90-scale8",
@@ -1977,8 +1909,7 @@
       "referenceSha256": "e40fd69c4d820e3cb1d1133141643c78f118333c80f31e6575d8b3c4fc817e56",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-arith-prog-420-q90-trunc-25",
@@ -2028,8 +1959,7 @@
       "referenceSha256": "bb37b6473e19268b5d500f4db60e9928df1a965bc00220c0abf51f2db0f0056d",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-arith-seq-1x2-2x1-1x1-q90-scale4",
@@ -2040,8 +1970,7 @@
       "referenceSha256": "cdaeeaf0959ebb886c3c7ba5f8baeef3fdee001c0cc0b79886965e343d529e6c",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-arith-seq-1x2-2x1-1x1-q90-scale8",
@@ -2052,8 +1981,7 @@
       "referenceSha256": "b80b4fc7d646eeabe39004a9b9ae1d0ab8029bcd2d554e7a5194d73f2913a123",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-arith-seq-3x1-1x1-1x1-q90",
@@ -2072,8 +2000,7 @@
       "referenceSha256": "770454ca13d6bc83638f22e33c18ae2d8845c83f48cbd74a20009f4f05d8d3a7",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-arith-seq-3x1-1x1-1x1-q90-scale4",
@@ -2084,8 +2011,7 @@
       "referenceSha256": "279f198938bf1823a8969f0129b2ecb5fb7885621cd5e66e51ea5e2d27d45774",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-arith-seq-3x1-1x1-1x1-q90-scale8",
@@ -2096,8 +2022,7 @@
       "referenceSha256": "151de2e5df2254e75c3e86e4f2604ddebe0cce4378419ac7a2a3a7968ba3931b",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-arith-seq-411-q90",
@@ -2116,8 +2041,7 @@
       "referenceSha256": "5ef0014b0a540f6192b0b19a0f8cd1e6a1f3a9e4432319a2fcfbd08606a51183",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-arith-seq-411-q90-scale4",
@@ -2128,8 +2052,7 @@
       "referenceSha256": "acdc93e4465b958e19fcda297dac9a8ce260082af898eae61ccad77418acb424",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-arith-seq-411-q90-scale8",
@@ -2140,8 +2063,7 @@
       "referenceSha256": "d4e17696d1307a8722280f12174a74368869d18ba1adcca0e2f79254b17ce372",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-arith-seq-420-q90",
@@ -2168,8 +2090,7 @@
       "referenceSha256": "e372445f296e60c05e5e081d4de1479bf9ca71894fa50ec051ca2b443ca05eb2",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-arith-seq-420-q90-p12-scale4",
@@ -2180,8 +2101,7 @@
       "referenceSha256": "f07506e8df49a0559cc1ae9538ed082b51090dd628be4e73cfe8e5445e0a6ab5",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-arith-seq-420-q90-p12-scale8",
@@ -2192,8 +2112,7 @@
       "referenceSha256": "aa8057a92b69da89f571c846733515c20289ac0dbf5e5ef119f8eb2577904302",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-arith-seq-420-q90-rst1",
@@ -2237,8 +2156,7 @@
       "referenceSha256": "4ad8bb9f84796bf3f595ef4753e974c8a2fde3066db3406ee23f7b93ac1e5370",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-arith-seq-420-q90-rst1-scale4",
@@ -2249,8 +2167,7 @@
       "referenceSha256": "bd2621e89e930e4b037c9a001916ece40d8022da4523f79b6e98cc1fcbde20ae",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-arith-seq-420-q90-rst1-scale8",
@@ -2261,8 +2178,7 @@
       "referenceSha256": "e40fd69c4d820e3cb1d1133141643c78f118333c80f31e6575d8b3c4fc817e56",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-arith-seq-420-q90-rst1-trunc-25",
@@ -2324,8 +2240,7 @@
       "referenceSha256": "4ad8bb9f84796bf3f595ef4753e974c8a2fde3066db3406ee23f7b93ac1e5370",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-arith-seq-420-q90-rst7-scale4",
@@ -2336,8 +2251,7 @@
       "referenceSha256": "bd2621e89e930e4b037c9a001916ece40d8022da4523f79b6e98cc1fcbde20ae",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-arith-seq-420-q90-rst7-scale8",
@@ -2348,8 +2262,7 @@
       "referenceSha256": "e40fd69c4d820e3cb1d1133141643c78f118333c80f31e6575d8b3c4fc817e56",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-arith-seq-420-q90-scale2",
@@ -2360,8 +2273,7 @@
       "referenceSha256": "4ad8bb9f84796bf3f595ef4753e974c8a2fde3066db3406ee23f7b93ac1e5370",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-arith-seq-420-q90-scale4",
@@ -2372,8 +2284,7 @@
       "referenceSha256": "bd2621e89e930e4b037c9a001916ece40d8022da4523f79b6e98cc1fcbde20ae",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-arith-seq-420-q90-scale8",
@@ -2384,8 +2295,7 @@
       "referenceSha256": "e40fd69c4d820e3cb1d1133141643c78f118333c80f31e6575d8b3c4fc817e56",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-arith-seq-422-q90",
@@ -2404,8 +2314,7 @@
       "referenceSha256": "7282d7c45c5d20e0eb76236ddbd6ee55684cdbeb5985dca8ab68d8d90f37a539",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-arith-seq-422-q90-scale4",
@@ -2416,8 +2325,7 @@
       "referenceSha256": "f95b444ede850ff77b0c073366193ad53409f6f52a961de5dcf97715d502d6f6",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-arith-seq-422-q90-scale8",
@@ -2428,8 +2336,7 @@
       "referenceSha256": "ef6dd63975457c97ce224091509fda91dccbcedb5190469730c316b46df39b29",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-arith-seq-440-q90",
@@ -2448,8 +2355,7 @@
       "referenceSha256": "26bedb2f777567090e6fd220f557b7307ad8376fe3f003cf00c383429364abde",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-arith-seq-440-q90-scale4",
@@ -2460,8 +2366,7 @@
       "referenceSha256": "24f990884930b549021ef1957d9aec087ad24001647b424fa57448febcb2c0da",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-arith-seq-440-q90-scale8",
@@ -2472,8 +2377,7 @@
       "referenceSha256": "0090c197e89ba688d2684efcda5c838c18fb176b7601db980e0eea0bcfdf6b8b",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-arith-seq-444-q90",
@@ -2492,8 +2396,7 @@
       "referenceSha256": "8333d877d060d15ea0a341fce11318ea66d32f4ba6d492d31854a56438258805",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-arith-seq-444-q90-scale4",
@@ -2504,8 +2407,7 @@
       "referenceSha256": "64c61199f0426dbfa18b9b2dd54b4af69ed3478a3ddede28c800046ca5ce25c8",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-arith-seq-444-q90-scale8",
@@ -2516,8 +2418,7 @@
       "referenceSha256": "dfad00e12814fba5abc2135b9b5790932dacc6ea11c4f0c9afe3830146fc64ac",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-1x2-2x1-1x1-q90",
@@ -2536,8 +2437,7 @@
       "referenceSha256": "bb37b6473e19268b5d500f4db60e9928df1a965bc00220c0abf51f2db0f0056d",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-1x2-2x1-1x1-q90-scale4",
@@ -2548,8 +2448,7 @@
       "referenceSha256": "cdaeeaf0959ebb886c3c7ba5f8baeef3fdee001c0cc0b79886965e343d529e6c",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-1x2-2x1-1x1-q90-scale8",
@@ -2560,8 +2459,7 @@
       "referenceSha256": "b80b4fc7d646eeabe39004a9b9ae1d0ab8029bcd2d554e7a5194d73f2913a123",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-3x1-1x1-1x1-q90",
@@ -2580,8 +2478,7 @@
       "referenceSha256": "770454ca13d6bc83638f22e33c18ae2d8845c83f48cbd74a20009f4f05d8d3a7",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-3x1-1x1-1x1-q90-scale4",
@@ -2592,8 +2489,7 @@
       "referenceSha256": "279f198938bf1823a8969f0129b2ecb5fb7885621cd5e66e51ea5e2d27d45774",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-3x1-1x1-1x1-q90-scale8",
@@ -2604,8 +2500,7 @@
       "referenceSha256": "151de2e5df2254e75c3e86e4f2604ddebe0cce4378419ac7a2a3a7968ba3931b",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-411-q90",
@@ -2624,8 +2519,7 @@
       "referenceSha256": "5ef0014b0a540f6192b0b19a0f8cd1e6a1f3a9e4432319a2fcfbd08606a51183",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-411-q90-scale4",
@@ -2636,8 +2530,7 @@
       "referenceSha256": "acdc93e4465b958e19fcda297dac9a8ce260082af898eae61ccad77418acb424",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-411-q90-scale8",
@@ -2648,8 +2541,7 @@
       "referenceSha256": "d4e17696d1307a8722280f12174a74368869d18ba1adcca0e2f79254b17ce372",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q10",
@@ -2668,8 +2560,7 @@
       "referenceSha256": "e0e9043bca5073a121aaa3ea7acc8893fa8664cfd66a9bcfda44028f8b7bed71",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q10-scale4",
@@ -2680,8 +2571,7 @@
       "referenceSha256": "296c601ac6acc88960e5dfefb358cb4227ecb787c6f0034cb3dafab0f38be0d2",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q10-scale8",
@@ -2692,8 +2582,7 @@
       "referenceSha256": "c91b2b2aa3b48b18ec4e0df09ac41dd95a22d7d14abdf5d7ff1881bb44fc8a83",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q100",
@@ -2712,8 +2601,7 @@
       "referenceSha256": "39068c1713273ba6207b5798f62728da553fea7dc17173c58e19dcf25ae60a73",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q100-scale4",
@@ -2724,8 +2612,7 @@
       "referenceSha256": "f6b55731bcd6fe8ae3c81cb04cc5cb80dff1d383cdb4b45e7bf50d2fe1e319d4",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q100-scale8",
@@ -2736,8 +2623,7 @@
       "referenceSha256": "ad691c1b9c3ab585f57846f20a44baac6ce44f79fdfbeb60bb456d2d7938f638",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q50",
@@ -2756,8 +2642,7 @@
       "referenceSha256": "ea4139feeb4b2e8359a5a994aabe21b950db2d41f5676a0840221340ff0dfeb3",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q50-scale4",
@@ -2768,8 +2653,7 @@
       "referenceSha256": "29b9320d18666715e907ba4150857250d9174ece1bfa730616f5c7df4af0c273",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q50-scale8",
@@ -2780,8 +2664,7 @@
       "referenceSha256": "3343000b14e8dbe3270979d1ca76ab2a4d611bc9b07e8a00c193853ee195ae3d",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q90",
@@ -2808,8 +2691,7 @@
       "referenceSha256": "d7d0142e8bc65ef8ae60f1ad7bc4df3f0b8fe7443ba35e0224cc5318b6bedea2",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q90-17x9-scale4",
@@ -2820,8 +2702,7 @@
       "referenceSha256": "9c896f2fc28a2d859b0ee60f47e2b9a07ab7d5c05e237b7ae90df01e7fd48c76",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q90-17x9-scale8",
@@ -2832,8 +2713,7 @@
       "referenceSha256": "9984e3248e631ec781bb3340588e7f740dbcbacb5c2d744a58c0249fc21ebdfd",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q90-1x1",
@@ -2860,8 +2740,7 @@
       "referenceSha256": "cb5c30faa492da636b0a631c8d3b894a194fca6712e35a18b7311ae8901a4790",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q90-7x3-scale4",
@@ -2872,8 +2751,7 @@
       "referenceSha256": "b5722b9bad722b9677555ac86b0fa041f46e3e95a2dd82cf3924a4b7714b6653",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q90-7x3-scale8",
@@ -2884,8 +2762,7 @@
       "referenceSha256": "1e920e803ebb87c982055d1b628c17b445af7b4e8ad7c36c94a8f12c08ff527b",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q90-exif",
@@ -2904,8 +2781,7 @@
       "referenceSha256": "4ad8bb9f84796bf3f595ef4753e974c8a2fde3066db3406ee23f7b93ac1e5370",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q90-exif-scale4",
@@ -2916,8 +2792,7 @@
       "referenceSha256": "bd2621e89e930e4b037c9a001916ece40d8022da4523f79b6e98cc1fcbde20ae",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q90-exif-scale8",
@@ -2928,8 +2803,7 @@
       "referenceSha256": "e40fd69c4d820e3cb1d1133141643c78f118333c80f31e6575d8b3c4fc817e56",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q90-icc",
@@ -2948,8 +2822,7 @@
       "referenceSha256": "4ad8bb9f84796bf3f595ef4753e974c8a2fde3066db3406ee23f7b93ac1e5370",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q90-icc-scale4",
@@ -2960,8 +2833,7 @@
       "referenceSha256": "bd2621e89e930e4b037c9a001916ece40d8022da4523f79b6e98cc1fcbde20ae",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q90-icc-scale8",
@@ -2972,8 +2844,7 @@
       "referenceSha256": "e40fd69c4d820e3cb1d1133141643c78f118333c80f31e6575d8b3c4fc817e56",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q90-iptc",
@@ -2992,8 +2863,7 @@
       "referenceSha256": "4ad8bb9f84796bf3f595ef4753e974c8a2fde3066db3406ee23f7b93ac1e5370",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q90-iptc-scale4",
@@ -3004,8 +2874,7 @@
       "referenceSha256": "bd2621e89e930e4b037c9a001916ece40d8022da4523f79b6e98cc1fcbde20ae",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q90-iptc-scale8",
@@ -3016,8 +2885,7 @@
       "referenceSha256": "e40fd69c4d820e3cb1d1133141643c78f118333c80f31e6575d8b3c4fc817e56",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q90-large",
@@ -3036,8 +2904,7 @@
       "referenceSha256": "8336db39a51ad596c4520ad357b4c0713d4e3a2637ae6340beff391b65fe8c0b",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q90-large-scale4",
@@ -3048,8 +2915,7 @@
       "referenceSha256": "3591b61dac221e692bba83c30f71d9a23c09de25b9dd16b5fc9dc77302461ed9",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q90-large-scale8",
@@ -3060,8 +2926,7 @@
       "referenceSha256": "13ddda6430455d2e3bf171ec9be2a62a35fe72a8bd8d27ca190396f3b4d80752",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q90-rst1",
@@ -3097,8 +2962,7 @@
       "referenceSha256": "4ad8bb9f84796bf3f595ef4753e974c8a2fde3066db3406ee23f7b93ac1e5370",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q90-rst1-scale4",
@@ -3109,8 +2973,7 @@
       "referenceSha256": "bd2621e89e930e4b037c9a001916ece40d8022da4523f79b6e98cc1fcbde20ae",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q90-rst1-scale8",
@@ -3121,8 +2984,7 @@
       "referenceSha256": "e40fd69c4d820e3cb1d1133141643c78f118333c80f31e6575d8b3c4fc817e56",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q90-rst1-trunc-25",
@@ -3184,8 +3046,7 @@
       "referenceSha256": "4ad8bb9f84796bf3f595ef4753e974c8a2fde3066db3406ee23f7b93ac1e5370",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q90-rst7-scale4",
@@ -3196,8 +3057,7 @@
       "referenceSha256": "bd2621e89e930e4b037c9a001916ece40d8022da4523f79b6e98cc1fcbde20ae",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q90-rst7-scale8",
@@ -3208,8 +3068,7 @@
       "referenceSha256": "e40fd69c4d820e3cb1d1133141643c78f118333c80f31e6575d8b3c4fc817e56",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q90-scale2",
@@ -3220,8 +3079,7 @@
       "referenceSha256": "4ad8bb9f84796bf3f595ef4753e974c8a2fde3066db3406ee23f7b93ac1e5370",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q90-scale4",
@@ -3232,8 +3090,7 @@
       "referenceSha256": "bd2621e89e930e4b037c9a001916ece40d8022da4523f79b6e98cc1fcbde20ae",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q90-scale8",
@@ -3244,8 +3101,7 @@
       "referenceSha256": "e40fd69c4d820e3cb1d1133141643c78f118333c80f31e6575d8b3c4fc817e56",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q90-xmp",
@@ -3264,8 +3120,7 @@
       "referenceSha256": "4ad8bb9f84796bf3f595ef4753e974c8a2fde3066db3406ee23f7b93ac1e5370",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q90-xmp-scale4",
@@ -3276,8 +3131,7 @@
       "referenceSha256": "bd2621e89e930e4b037c9a001916ece40d8022da4523f79b6e98cc1fcbde20ae",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-420-q90-xmp-scale8",
@@ -3288,8 +3142,7 @@
       "referenceSha256": "e40fd69c4d820e3cb1d1133141643c78f118333c80f31e6575d8b3c4fc817e56",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-422-q90",
@@ -3308,8 +3161,7 @@
       "referenceSha256": "7282d7c45c5d20e0eb76236ddbd6ee55684cdbeb5985dca8ab68d8d90f37a539",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-422-q90-scale4",
@@ -3320,8 +3172,7 @@
       "referenceSha256": "f95b444ede850ff77b0c073366193ad53409f6f52a961de5dcf97715d502d6f6",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-422-q90-scale8",
@@ -3332,8 +3183,7 @@
       "referenceSha256": "ef6dd63975457c97ce224091509fda91dccbcedb5190469730c316b46df39b29",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-440-q90",
@@ -3352,8 +3202,7 @@
       "referenceSha256": "26bedb2f777567090e6fd220f557b7307ad8376fe3f003cf00c383429364abde",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-440-q90-scale4",
@@ -3364,8 +3213,7 @@
       "referenceSha256": "24f990884930b549021ef1957d9aec087ad24001647b424fa57448febcb2c0da",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-440-q90-scale8",
@@ -3376,8 +3224,7 @@
       "referenceSha256": "0090c197e89ba688d2684efcda5c838c18fb176b7601db980e0eea0bcfdf6b8b",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-444-q90",
@@ -3396,8 +3243,7 @@
       "referenceSha256": "8333d877d060d15ea0a341fce11318ea66d32f4ba6d492d31854a56438258805",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-444-q90-scale4",
@@ -3408,8 +3254,7 @@
       "referenceSha256": "64c61199f0426dbfa18b9b2dd54b4af69ed3478a3ddede28c800046ca5ce25c8",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-444-q90-scale8",
@@ -3420,8 +3265,7 @@
       "referenceSha256": "dfad00e12814fba5abc2135b9b5790932dacc6ea11c4f0c9afe3830146fc64ac",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-cmyk-app14-q90",
@@ -3440,8 +3284,7 @@
       "referenceSha256": "5894620cb44d216e5bcdba2098c4a09268d6aa3160bb95d7781f8abe39eef030",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-cmyk-app14-q90-scale4",
@@ -3452,8 +3295,7 @@
       "referenceSha256": "664ab7120db71b9bf38af60aa998411f0b086d012ec363317d3720d395d3d2cd",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-cmyk-app14-q90-scale8",
@@ -3464,8 +3306,7 @@
       "referenceSha256": "8d03de961765d61816d4cf4b3035fb8171b2f6300d5cef05925cb964768dbde5",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-cmyk-noapp14-q90",
@@ -3484,8 +3325,7 @@
       "referenceSha256": "5894620cb44d216e5bcdba2098c4a09268d6aa3160bb95d7781f8abe39eef030",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-cmyk-noapp14-q90-scale4",
@@ -3496,8 +3336,7 @@
       "referenceSha256": "664ab7120db71b9bf38af60aa998411f0b086d012ec363317d3720d395d3d2cd",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-cmyk-noapp14-q90-scale8",
@@ -3508,8 +3347,7 @@
       "referenceSha256": "8d03de961765d61816d4cf4b3035fb8171b2f6300d5cef05925cb964768dbde5",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-rgb-q90",
@@ -3528,8 +3366,7 @@
       "referenceSha256": "b3a1b875431c109daf2aa046da9771dfa675239debd6ac88a7b76137c3ec80c9",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-rgb-q90-scale4",
@@ -3540,8 +3377,7 @@
       "referenceSha256": "53b36e9fa6023695955379402442c1af6da9e03b99afe94e9c9e32e3934306a6",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-rgb-q90-scale8",
@@ -3552,8 +3388,7 @@
       "referenceSha256": "e313a352daa87ba8745e5855408c47406af984d14308d5f78d7861d90f1faaa2",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-ycck-app14-q90",
@@ -3572,8 +3407,7 @@
       "referenceSha256": "4f6c98cc3be186493889d55e4451c7413348683e7918b016f44763e507d3059f",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-ycck-app14-q90-scale4",
@@ -3584,8 +3418,7 @@
       "referenceSha256": "6476498b15d54aefaff5e353e1b898f0a8f8a84581be01339c2cbd42e5bc2706",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-ycck-app14-q90-scale8",
@@ -3596,8 +3429,7 @@
       "referenceSha256": "62c8571ba28af701585336007c6afa7576433295fa7a213e9143ceb6f8a50f43",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-ycck-noapp14-q90",
@@ -3616,8 +3448,7 @@
       "referenceSha256": "7b2c1926917aed1d3952019aaefec4a259f62d9cd74c324253482ab4ea444490",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-ycck-noapp14-q90-scale4",
@@ -3628,8 +3459,7 @@
       "referenceSha256": "706bb94a35afce8df75cce115d902d521c645268cd62df1eb15adf1cdab51bff",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-base-ycck-noapp14-q90-scale8",
@@ -3640,8 +3470,7 @@
       "referenceSha256": "b2d28a8cd7af0a7f7edb7ab9be8741588606a5e8e1555c5a53799eb1553da938",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-ext-420-q10",
@@ -3660,8 +3489,7 @@
       "referenceSha256": "e0e9043bca5073a121aaa3ea7acc8893fa8664cfd66a9bcfda44028f8b7bed71",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-ext-420-q10-scale4",
@@ -3672,8 +3500,7 @@
       "referenceSha256": "296c601ac6acc88960e5dfefb358cb4227ecb787c6f0034cb3dafab0f38be0d2",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-ext-420-q10-scale8",
@@ -3684,8 +3511,7 @@
       "referenceSha256": "c91b2b2aa3b48b18ec4e0df09ac41dd95a22d7d14abdf5d7ff1881bb44fc8a83",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-ext-420-q100",
@@ -3704,8 +3530,7 @@
       "referenceSha256": "39068c1713273ba6207b5798f62728da553fea7dc17173c58e19dcf25ae60a73",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-ext-420-q100-scale4",
@@ -3716,8 +3541,7 @@
       "referenceSha256": "f6b55731bcd6fe8ae3c81cb04cc5cb80dff1d383cdb4b45e7bf50d2fe1e319d4",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-ext-420-q100-scale8",
@@ -3728,8 +3552,7 @@
       "referenceSha256": "ad691c1b9c3ab585f57846f20a44baac6ce44f79fdfbeb60bb456d2d7938f638",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-ext-420-q50",
@@ -3748,8 +3571,7 @@
       "referenceSha256": "ea4139feeb4b2e8359a5a994aabe21b950db2d41f5676a0840221340ff0dfeb3",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-ext-420-q50-scale4",
@@ -3760,8 +3582,7 @@
       "referenceSha256": "29b9320d18666715e907ba4150857250d9174ece1bfa730616f5c7df4af0c273",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-ext-420-q50-scale8",
@@ -3772,8 +3593,7 @@
       "referenceSha256": "3343000b14e8dbe3270979d1ca76ab2a4d611bc9b07e8a00c193853ee195ae3d",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-ext-420-q90",
@@ -3792,8 +3612,7 @@
       "referenceSha256": "4ad8bb9f84796bf3f595ef4753e974c8a2fde3066db3406ee23f7b93ac1e5370",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-ext-420-q90-scale4",
@@ -3804,8 +3623,7 @@
       "referenceSha256": "bd2621e89e930e4b037c9a001916ece40d8022da4523f79b6e98cc1fcbde20ae",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-ext-420-q90-scale8",
@@ -3816,8 +3634,7 @@
       "referenceSha256": "e40fd69c4d820e3cb1d1133141643c78f118333c80f31e6575d8b3c4fc817e56",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-prog-420-q90",
@@ -3860,8 +3677,7 @@
       "referenceSha256": "8336db39a51ad596c4520ad357b4c0713d4e3a2637ae6340beff391b65fe8c0b",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-prog-420-q90-large-scale4",
@@ -3872,8 +3688,7 @@
       "referenceSha256": "3591b61dac221e692bba83c30f71d9a23c09de25b9dd16b5fc9dc77302461ed9",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-prog-420-q90-large-scale8",
@@ -3884,8 +3699,7 @@
       "referenceSha256": "13ddda6430455d2e3bf171ec9be2a62a35fe72a8bd8d27ca190396f3b4d80752",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-prog-420-q90-p12",
@@ -3904,8 +3718,7 @@
       "referenceSha256": "e372445f296e60c05e5e081d4de1479bf9ca71894fa50ec051ca2b443ca05eb2",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-prog-420-q90-p12-scale4",
@@ -3916,8 +3729,7 @@
       "referenceSha256": "f07506e8df49a0559cc1ae9538ed082b51090dd628be4e73cfe8e5445e0a6ab5",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-prog-420-q90-p12-scale8",
@@ -3928,8 +3740,7 @@
       "referenceSha256": "aa8057a92b69da89f571c846733515c20289ac0dbf5e5ef119f8eb2577904302",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-prog-420-q90-scale2",
@@ -3940,8 +3751,7 @@
       "referenceSha256": "4ad8bb9f84796bf3f595ef4753e974c8a2fde3066db3406ee23f7b93ac1e5370",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-prog-420-q90-scale4",
@@ -3952,8 +3762,7 @@
       "referenceSha256": "bd2621e89e930e4b037c9a001916ece40d8022da4523f79b6e98cc1fcbde20ae",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-prog-420-q90-scale8",
@@ -3964,8 +3773,7 @@
       "referenceSha256": "e40fd69c4d820e3cb1d1133141643c78f118333c80f31e6575d8b3c4fc817e56",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-prog-420-q90-trunc-25",
@@ -4023,8 +3831,7 @@
       "referenceSha256": "e372445f296e60c05e5e081d4de1479bf9ca71894fa50ec051ca2b443ca05eb2",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-seq-420-q90-p12-scale4",
@@ -4035,8 +3842,7 @@
       "referenceSha256": "f07506e8df49a0559cc1ae9538ed082b51090dd628be4e73cfe8e5445e0a6ab5",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-huff-seq-420-q90-p12-scale8",
@@ -4047,8 +3853,7 @@
       "referenceSha256": "aa8057a92b69da89f571c846733515c20289ac0dbf5e5ef119f8eb2577904302",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "photo-lossless-sel1-pt0-12bit",
@@ -4507,8 +4312,7 @@
       "referenceSha256": "9026c13f63ca42b9622667ea2b69017695a2084d5da437876a501d7a039ce3dd",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-arith-prog-420-q90-p12-scale4",
@@ -4519,8 +4323,7 @@
       "referenceSha256": "efbab92a99408b8136b9459a4d692a5635e459059a34ae8997004003df6f5464",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-arith-prog-420-q90-p12-scale8",
@@ -4531,8 +4334,7 @@
       "referenceSha256": "e5f1dd24f564b03f462b6334f803357347ce05595e8cb2eca4a265e86046b3c2",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-arith-prog-420-q90-scale2",
@@ -4543,8 +4345,7 @@
       "referenceSha256": "2edcdbd5f44837447e5832dab906e591789947d012860f562f5fa46691795c56",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-arith-prog-420-q90-scale4",
@@ -4555,8 +4356,7 @@
       "referenceSha256": "9f3e4d56c0fb0c40ff8825540a827276647eda6e6809d8f4d63fc65c19cf0b8e",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-arith-prog-420-q90-scale8",
@@ -4567,8 +4367,7 @@
       "referenceSha256": "5a9b52a0d7a412c93657b6633965a0decb79d15381edadcc7bae7a85c234249c",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-arith-prog-420-q90-trunc-25",
@@ -4624,8 +4423,7 @@
       "referenceSha256": "310f9195c6c8e4620aa3c30fc94b21e3485824273143a02dc2dff38fdc62f2e5",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-arith-seq-1x2-2x1-1x1-q90-scale4",
@@ -4636,8 +4434,7 @@
       "referenceSha256": "1cb5bd9990f91772ca3c98a67a3b6435e156fd663678eb29e6ce46770139fd68",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-arith-seq-1x2-2x1-1x1-q90-scale8",
@@ -4648,8 +4445,7 @@
       "referenceSha256": "26f868e171e31f93bba3053dd780cfac27237c27a9d0d252d52235450ff8e300",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-arith-seq-3x1-1x1-1x1-q90",
@@ -4668,8 +4464,7 @@
       "referenceSha256": "0929c5664ef3ee38098daf84f85e7dc304b1ea063bab4bae9f6c65087c9044b0",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-arith-seq-3x1-1x1-1x1-q90-scale4",
@@ -4680,8 +4475,7 @@
       "referenceSha256": "a4c7d6b51c85af38ba8c2c3bb4826f04e16eb894d89887fa50aea350763137b3",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-arith-seq-3x1-1x1-1x1-q90-scale8",
@@ -4692,8 +4486,7 @@
       "referenceSha256": "71deab1392f4177f9af394830949c8cd42e462199c854eb53e57ecac963bb377",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-arith-seq-411-q90",
@@ -4712,8 +4505,7 @@
       "referenceSha256": "463b4d2fa735fa8c51ff013b0813fd7b50a66328cbbb918d06d3e64347b8820b",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-arith-seq-411-q90-scale4",
@@ -4724,8 +4516,7 @@
       "referenceSha256": "e6425044ab6bb159e10c25342ea282008b0e877fa5ebfc6d38b62f70b81f6ba4",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-arith-seq-411-q90-scale8",
@@ -4736,8 +4527,7 @@
       "referenceSha256": "b310e464bd012f05e9fd1e38d2c7fccf80f17fa02dd5a926efff21e760de8d84",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-arith-seq-420-q90",
@@ -4764,8 +4554,7 @@
       "referenceSha256": "9026c13f63ca42b9622667ea2b69017695a2084d5da437876a501d7a039ce3dd",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-arith-seq-420-q90-p12-scale4",
@@ -4776,8 +4565,7 @@
       "referenceSha256": "efbab92a99408b8136b9459a4d692a5635e459059a34ae8997004003df6f5464",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-arith-seq-420-q90-p12-scale8",
@@ -4788,8 +4576,7 @@
       "referenceSha256": "e5f1dd24f564b03f462b6334f803357347ce05595e8cb2eca4a265e86046b3c2",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-arith-seq-420-q90-rst1",
@@ -4833,8 +4620,7 @@
       "referenceSha256": "2edcdbd5f44837447e5832dab906e591789947d012860f562f5fa46691795c56",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-arith-seq-420-q90-rst1-scale4",
@@ -4845,8 +4631,7 @@
       "referenceSha256": "9f3e4d56c0fb0c40ff8825540a827276647eda6e6809d8f4d63fc65c19cf0b8e",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-arith-seq-420-q90-rst1-scale8",
@@ -4857,8 +4642,7 @@
       "referenceSha256": "5a9b52a0d7a412c93657b6633965a0decb79d15381edadcc7bae7a85c234249c",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-arith-seq-420-q90-rst1-trunc-25",
@@ -4918,8 +4702,7 @@
       "referenceSha256": "2edcdbd5f44837447e5832dab906e591789947d012860f562f5fa46691795c56",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-arith-seq-420-q90-rst7-scale4",
@@ -4930,8 +4713,7 @@
       "referenceSha256": "9f3e4d56c0fb0c40ff8825540a827276647eda6e6809d8f4d63fc65c19cf0b8e",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-arith-seq-420-q90-rst7-scale8",
@@ -4942,8 +4724,7 @@
       "referenceSha256": "5a9b52a0d7a412c93657b6633965a0decb79d15381edadcc7bae7a85c234249c",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-arith-seq-420-q90-scale2",
@@ -4954,8 +4735,7 @@
       "referenceSha256": "2edcdbd5f44837447e5832dab906e591789947d012860f562f5fa46691795c56",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-arith-seq-420-q90-scale4",
@@ -4966,8 +4746,7 @@
       "referenceSha256": "9f3e4d56c0fb0c40ff8825540a827276647eda6e6809d8f4d63fc65c19cf0b8e",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-arith-seq-420-q90-scale8",
@@ -4978,8 +4757,7 @@
       "referenceSha256": "5a9b52a0d7a412c93657b6633965a0decb79d15381edadcc7bae7a85c234249c",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-arith-seq-422-q90",
@@ -4998,8 +4776,7 @@
       "referenceSha256": "a9dc65a38401c115bd88ce7f8e92eaed6974360b8f15d626d64c4e45f414f2b2",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-arith-seq-422-q90-scale4",
@@ -5010,8 +4787,7 @@
       "referenceSha256": "1875b1bb0a8caf1600d85ae5f585e8e2cd14bca841c4cdebcaa823f005eca588",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-arith-seq-422-q90-scale8",
@@ -5022,8 +4798,7 @@
       "referenceSha256": "9e68f667bd8c957c4101af86e38a1cb8fdb94a7a29ede7dc301bdd510a7a81e6",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-arith-seq-440-q90",
@@ -5042,8 +4817,7 @@
       "referenceSha256": "3fdc88f837014bf2a98b21dfdfc4fcd0ee0571446254844ea62df86461106ca4",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-arith-seq-440-q90-scale4",
@@ -5054,8 +4828,7 @@
       "referenceSha256": "fc8c1382279c086021e27c1c06ad1f26b07d04a854399f65c9f8996874d072aa",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-arith-seq-440-q90-scale8",
@@ -5066,8 +4839,7 @@
       "referenceSha256": "e2b99fb958740bac100ed478a5a077c6018eac01beae575a4c3b1fd21aa39355",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-arith-seq-444-q90",
@@ -5086,8 +4858,7 @@
       "referenceSha256": "d9450a960a35a2578377c3b0463a6ddc2ed3c920d6927830a8c473afa5de210b",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-arith-seq-444-q90-scale4",
@@ -5098,8 +4869,7 @@
       "referenceSha256": "b2c22bd36d1ba024578e6affcf5d06f47ca7cd3fc39bb65cc7628e17e5690bd2",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-arith-seq-444-q90-scale8",
@@ -5110,8 +4880,7 @@
       "referenceSha256": "08680f8a8b89126f1518298500bbd59510a993a0f186e29ad84a90ab2e7e5ace",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-1x2-2x1-1x1-q90",
@@ -5130,8 +4899,7 @@
       "referenceSha256": "310f9195c6c8e4620aa3c30fc94b21e3485824273143a02dc2dff38fdc62f2e5",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-1x2-2x1-1x1-q90-scale4",
@@ -5142,8 +4910,7 @@
       "referenceSha256": "1cb5bd9990f91772ca3c98a67a3b6435e156fd663678eb29e6ce46770139fd68",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-1x2-2x1-1x1-q90-scale8",
@@ -5154,8 +4921,7 @@
       "referenceSha256": "26f868e171e31f93bba3053dd780cfac27237c27a9d0d252d52235450ff8e300",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-3x1-1x1-1x1-q90",
@@ -5174,8 +4940,7 @@
       "referenceSha256": "0929c5664ef3ee38098daf84f85e7dc304b1ea063bab4bae9f6c65087c9044b0",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-3x1-1x1-1x1-q90-scale4",
@@ -5186,8 +4951,7 @@
       "referenceSha256": "a4c7d6b51c85af38ba8c2c3bb4826f04e16eb894d89887fa50aea350763137b3",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-3x1-1x1-1x1-q90-scale8",
@@ -5198,8 +4962,7 @@
       "referenceSha256": "71deab1392f4177f9af394830949c8cd42e462199c854eb53e57ecac963bb377",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-411-q90",
@@ -5218,8 +4981,7 @@
       "referenceSha256": "463b4d2fa735fa8c51ff013b0813fd7b50a66328cbbb918d06d3e64347b8820b",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-411-q90-scale4",
@@ -5230,8 +4992,7 @@
       "referenceSha256": "e6425044ab6bb159e10c25342ea282008b0e877fa5ebfc6d38b62f70b81f6ba4",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-411-q90-scale8",
@@ -5242,8 +5003,7 @@
       "referenceSha256": "b310e464bd012f05e9fd1e38d2c7fccf80f17fa02dd5a926efff21e760de8d84",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-420-q10",
@@ -5262,8 +5022,7 @@
       "referenceSha256": "ffc78b4cc15c6cf7c24ee2af7f79da28570133f9c06791c2ad9b1168f032bddd",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-420-q10-scale4",
@@ -5274,8 +5033,7 @@
       "referenceSha256": "0118f6f686dd37cfeb764cd5615e863afa581d2a6024c17ce587b44685a97820",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-420-q10-scale8",
@@ -5286,8 +5044,7 @@
       "referenceSha256": "2552b2680d999c323b5896b86296d6524147839aa5391d56a526d99f20beb945",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-420-q100",
@@ -5306,8 +5063,7 @@
       "referenceSha256": "d649b2d540f4b456922846dcc6f9d19617c14ddd8d0d9e052c553f05329cb9ec",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-420-q100-scale4",
@@ -5318,8 +5074,7 @@
       "referenceSha256": "e93a8c6d8b4cbf2a856d7a8df757a128ac67ac2a869fa1251a3478712f39015d",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-420-q100-scale8",
@@ -5330,8 +5085,7 @@
       "referenceSha256": "c902c4be426f79d257f4e9e5bad12c91af03516ffc4c798d06350e6032ba3eb9",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-420-q50",
@@ -5350,8 +5104,7 @@
       "referenceSha256": "818e7fa998c2ceddf03eb26dfc3d27b510f69d13b43522f54a62ee124e43cb3e",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-420-q50-scale4",
@@ -5362,8 +5115,7 @@
       "referenceSha256": "30e89694faa8be9c1c694f186942016ee96e06de00a8a120a912a1a5d768fa3a",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-420-q50-scale8",
@@ -5374,8 +5126,7 @@
       "referenceSha256": "f1f3818db3d8cea51b2f703383ea71e564be09fdae8eb762749b9b9cb6e1b38d",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-420-q90",
@@ -5402,8 +5153,7 @@
       "referenceSha256": "a42ec4a237adb67e4e4d4abd936b6e9d6bbfc31490453377f5db52cc2f5034c8",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-420-q90-17x9-scale4",
@@ -5414,8 +5164,7 @@
       "referenceSha256": "1687cbba865f7f18d1ac9aa87342ec9017d8c0460521b7ee70242a105cebd1b6",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-420-q90-17x9-scale8",
@@ -5426,8 +5175,7 @@
       "referenceSha256": "42b39bb5688ed5c2ca56df2616b4aedf37621bc0ab848f069f3437d25773e148",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-420-q90-1x1",
@@ -5454,8 +5202,7 @@
       "referenceSha256": "5e415406460f6edc4528f4f008e9749e9a1143f31c46909d2ef29e4b72c43ebd",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-420-q90-7x3-scale4",
@@ -5466,8 +5213,7 @@
       "referenceSha256": "02a4b77bbfc1764478963ab963f58a5153e75ddb5400356688619f0774a4f0fd",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-420-q90-7x3-scale8",
@@ -5478,8 +5224,7 @@
       "referenceSha256": "c516cd7ea686f8229c23a1835dbc7450dcd8fa7249a9c93e0ef4d4b98121e183",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-420-q90-rst1",
@@ -5523,8 +5268,7 @@
       "referenceSha256": "2edcdbd5f44837447e5832dab906e591789947d012860f562f5fa46691795c56",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-420-q90-rst1-scale4",
@@ -5535,8 +5279,7 @@
       "referenceSha256": "9f3e4d56c0fb0c40ff8825540a827276647eda6e6809d8f4d63fc65c19cf0b8e",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-420-q90-rst1-scale8",
@@ -5547,8 +5290,7 @@
       "referenceSha256": "5a9b52a0d7a412c93657b6633965a0decb79d15381edadcc7bae7a85c234249c",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-420-q90-rst1-trunc-25",
@@ -5606,8 +5348,7 @@
       "referenceSha256": "2edcdbd5f44837447e5832dab906e591789947d012860f562f5fa46691795c56",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-420-q90-rst7-scale4",
@@ -5618,8 +5359,7 @@
       "referenceSha256": "9f3e4d56c0fb0c40ff8825540a827276647eda6e6809d8f4d63fc65c19cf0b8e",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-420-q90-rst7-scale8",
@@ -5630,8 +5370,7 @@
       "referenceSha256": "5a9b52a0d7a412c93657b6633965a0decb79d15381edadcc7bae7a85c234249c",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-420-q90-scale2",
@@ -5642,8 +5381,7 @@
       "referenceSha256": "2edcdbd5f44837447e5832dab906e591789947d012860f562f5fa46691795c56",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-420-q90-scale4",
@@ -5654,8 +5392,7 @@
       "referenceSha256": "9f3e4d56c0fb0c40ff8825540a827276647eda6e6809d8f4d63fc65c19cf0b8e",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-420-q90-scale8",
@@ -5666,8 +5403,7 @@
       "referenceSha256": "5a9b52a0d7a412c93657b6633965a0decb79d15381edadcc7bae7a85c234249c",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-422-q90",
@@ -5686,8 +5422,7 @@
       "referenceSha256": "a9dc65a38401c115bd88ce7f8e92eaed6974360b8f15d626d64c4e45f414f2b2",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-422-q90-scale4",
@@ -5698,8 +5433,7 @@
       "referenceSha256": "1875b1bb0a8caf1600d85ae5f585e8e2cd14bca841c4cdebcaa823f005eca588",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-422-q90-scale8",
@@ -5710,8 +5444,7 @@
       "referenceSha256": "9e68f667bd8c957c4101af86e38a1cb8fdb94a7a29ede7dc301bdd510a7a81e6",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-440-q90",
@@ -5730,8 +5463,7 @@
       "referenceSha256": "3fdc88f837014bf2a98b21dfdfc4fcd0ee0571446254844ea62df86461106ca4",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-440-q90-scale4",
@@ -5742,8 +5474,7 @@
       "referenceSha256": "fc8c1382279c086021e27c1c06ad1f26b07d04a854399f65c9f8996874d072aa",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-440-q90-scale8",
@@ -5754,8 +5485,7 @@
       "referenceSha256": "e2b99fb958740bac100ed478a5a077c6018eac01beae575a4c3b1fd21aa39355",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-444-q90",
@@ -5774,8 +5504,7 @@
       "referenceSha256": "d9450a960a35a2578377c3b0463a6ddc2ed3c920d6927830a8c473afa5de210b",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-444-q90-scale4",
@@ -5786,8 +5515,7 @@
       "referenceSha256": "b2c22bd36d1ba024578e6affcf5d06f47ca7cd3fc39bb65cc7628e17e5690bd2",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-444-q90-scale8",
@@ -5798,8 +5526,7 @@
       "referenceSha256": "08680f8a8b89126f1518298500bbd59510a993a0f186e29ad84a90ab2e7e5ace",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-cmyk-app14-q90",
@@ -5818,8 +5545,7 @@
       "referenceSha256": "bdc9b9b291bcd1acaa65d52baca80a41e1e6240fae533ec7501f1f4747c0744e",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-cmyk-app14-q90-scale4",
@@ -5830,8 +5556,7 @@
       "referenceSha256": "7847a68679d37244be7537251387e4b7b0f6d88cca2f4e4a36289d5481195711",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-cmyk-app14-q90-scale8",
@@ -5842,8 +5567,7 @@
       "referenceSha256": "b5c281718945be83da39efccc4d01b20f5408bae81b16171472a992c2c37eba8",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-cmyk-noapp14-q90",
@@ -5862,8 +5586,7 @@
       "referenceSha256": "bdc9b9b291bcd1acaa65d52baca80a41e1e6240fae533ec7501f1f4747c0744e",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-cmyk-noapp14-q90-scale4",
@@ -5874,8 +5597,7 @@
       "referenceSha256": "7847a68679d37244be7537251387e4b7b0f6d88cca2f4e4a36289d5481195711",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-cmyk-noapp14-q90-scale8",
@@ -5886,8 +5608,7 @@
       "referenceSha256": "b5c281718945be83da39efccc4d01b20f5408bae81b16171472a992c2c37eba8",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-rgb-q90",
@@ -5906,8 +5627,7 @@
       "referenceSha256": "8e1160784f96b5dccdf1c4b80802465a8b4e4e5c0e70bc2c312a8732408c352b",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-rgb-q90-scale4",
@@ -5918,8 +5638,7 @@
       "referenceSha256": "a22075e49e587139f665e33256367e98c218aa803865bd9d0a2dcf290768027b",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-rgb-q90-scale8",
@@ -5930,8 +5649,7 @@
       "referenceSha256": "fd858756aa75ef9fb5e530d83c709ea2b659558fcb2a680efd2641830006a319",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-ycck-app14-q90",
@@ -5950,8 +5668,7 @@
       "referenceSha256": "fdbef5450a9de527d72c9e74bc49956792506a7047024f43a833fbb07e889877",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-ycck-app14-q90-scale4",
@@ -5962,8 +5679,7 @@
       "referenceSha256": "2b253e91512fd9ba0b03529158ee15bfc806bc2800db526199718d7833748908",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-ycck-app14-q90-scale8",
@@ -5974,8 +5690,7 @@
       "referenceSha256": "87f51dbce67f4b1c7fc394cfa3d534c4fa8b71eb1191b73205891fe57d4ac4be",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-ycck-noapp14-q90",
@@ -5994,8 +5709,7 @@
       "referenceSha256": "0abb38a15db4898a22cb2a89111cd8a07b16a621971ffae30774dde2e448f3ef",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-ycck-noapp14-q90-scale4",
@@ -6006,8 +5720,7 @@
       "referenceSha256": "f5ad396effe6ac87879d60f37bedab4ac87c5b558214f05ea6da0f61385f3242",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-base-ycck-noapp14-q90-scale8",
@@ -6018,8 +5731,7 @@
       "referenceSha256": "9487b88ed966215a4444e821979cd77edea3165fd3e4155bc163c38eac703141",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-ext-420-q10",
@@ -6038,8 +5750,7 @@
       "referenceSha256": "ffc78b4cc15c6cf7c24ee2af7f79da28570133f9c06791c2ad9b1168f032bddd",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-ext-420-q10-scale4",
@@ -6050,8 +5761,7 @@
       "referenceSha256": "0118f6f686dd37cfeb764cd5615e863afa581d2a6024c17ce587b44685a97820",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-ext-420-q10-scale8",
@@ -6062,8 +5772,7 @@
       "referenceSha256": "2552b2680d999c323b5896b86296d6524147839aa5391d56a526d99f20beb945",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-ext-420-q100",
@@ -6082,8 +5791,7 @@
       "referenceSha256": "d649b2d540f4b456922846dcc6f9d19617c14ddd8d0d9e052c553f05329cb9ec",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-ext-420-q100-scale4",
@@ -6094,8 +5802,7 @@
       "referenceSha256": "e93a8c6d8b4cbf2a856d7a8df757a128ac67ac2a869fa1251a3478712f39015d",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-ext-420-q100-scale8",
@@ -6106,8 +5813,7 @@
       "referenceSha256": "c902c4be426f79d257f4e9e5bad12c91af03516ffc4c798d06350e6032ba3eb9",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-ext-420-q50",
@@ -6126,8 +5832,7 @@
       "referenceSha256": "818e7fa998c2ceddf03eb26dfc3d27b510f69d13b43522f54a62ee124e43cb3e",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-ext-420-q50-scale4",
@@ -6138,8 +5843,7 @@
       "referenceSha256": "30e89694faa8be9c1c694f186942016ee96e06de00a8a120a912a1a5d768fa3a",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-ext-420-q50-scale8",
@@ -6150,8 +5854,7 @@
       "referenceSha256": "f1f3818db3d8cea51b2f703383ea71e564be09fdae8eb762749b9b9cb6e1b38d",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-ext-420-q90",
@@ -6170,8 +5873,7 @@
       "referenceSha256": "2edcdbd5f44837447e5832dab906e591789947d012860f562f5fa46691795c56",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-ext-420-q90-scale4",
@@ -6182,8 +5884,7 @@
       "referenceSha256": "9f3e4d56c0fb0c40ff8825540a827276647eda6e6809d8f4d63fc65c19cf0b8e",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-ext-420-q90-scale8",
@@ -6194,8 +5895,7 @@
       "referenceSha256": "5a9b52a0d7a412c93657b6633965a0decb79d15381edadcc7bae7a85c234249c",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-prog-420-q90",
@@ -6238,8 +5938,7 @@
       "referenceSha256": "9026c13f63ca42b9622667ea2b69017695a2084d5da437876a501d7a039ce3dd",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-prog-420-q90-p12-scale4",
@@ -6250,8 +5949,7 @@
       "referenceSha256": "efbab92a99408b8136b9459a4d692a5635e459059a34ae8997004003df6f5464",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-prog-420-q90-p12-scale8",
@@ -6262,8 +5960,7 @@
       "referenceSha256": "e5f1dd24f564b03f462b6334f803357347ce05595e8cb2eca4a265e86046b3c2",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-prog-420-q90-scale2",
@@ -6274,8 +5971,7 @@
       "referenceSha256": "2edcdbd5f44837447e5832dab906e591789947d012860f562f5fa46691795c56",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-prog-420-q90-scale4",
@@ -6286,8 +5982,7 @@
       "referenceSha256": "9f3e4d56c0fb0c40ff8825540a827276647eda6e6809d8f4d63fc65c19cf0b8e",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-prog-420-q90-scale8",
@@ -6298,8 +5993,7 @@
       "referenceSha256": "5a9b52a0d7a412c93657b6633965a0decb79d15381edadcc7bae7a85c234249c",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-prog-420-q90-trunc-25",
@@ -6356,8 +6050,7 @@
       "referenceSha256": "9026c13f63ca42b9622667ea2b69017695a2084d5da437876a501d7a039ce3dd",
       "decode": {
         "scale": "1/2"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-seq-420-q90-p12-scale4",
@@ -6368,8 +6061,7 @@
       "referenceSha256": "efbab92a99408b8136b9459a4d692a5635e459059a34ae8997004003df6f5464",
       "decode": {
         "scale": "1/4"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-huff-seq-420-q90-p12-scale8",
@@ -6380,8 +6072,7 @@
       "referenceSha256": "e5f1dd24f564b03f462b6334f803357347ce05595e8cb2eca4a265e86046b3c2",
       "decode": {
         "scale": "1/8"
-      },
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      }
     },
     {
       "id": "synthetic-lossless-sel1-pt0-12bit",

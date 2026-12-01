@@ -7,16 +7,17 @@ namespace Darkraise.Imaging.Codecs.Jpeg;
 /// <summary>
 /// Decodes a whole JPEG file held in memory: the headers, the limits, then the scans into the output stage. A
 /// single-scan sequential file decodes one MCU row at a time straight to the sink; a progressive or multi-scan
-/// sequential one decodes every scan into a whole-image coefficient store, then runs one output pass. A lossless file
-/// decodes every scan into a whole-image sample store, then runs one output pass, and is never scaled.
+/// sequential one decodes every scan into a whole-image coefficient store, then runs one output pass. A DCT file decodes
+/// at the 1/d scale <see cref="DecodeRequest.TargetSize"/> chooses; a lossless file decodes every scan into a
+/// whole-image sample store, then runs one output pass, and is never scaled.
 /// </summary>
 internal static class JpegDecoder
 {
     /// <summary>The most times a progressive decode may visit each block across its scans.</summary>
     public const int MaxBlockVisitsPerBlock = 64;
 
-    /// <summary>Decodes <paramref name="input"/> into <paramref name="sink"/> at the stored size.</summary>
-    /// <returns>What <see cref="JpegCodec.Identify"/> returns, plus the decode's warnings.</returns>
+    /// <summary>Decodes <paramref name="input"/> into <paramref name="sink"/> at the stored size or the scale its target size chooses.</summary>
+    /// <returns>What <see cref="JpegCodec.Identify"/> returns (the stored size), plus the decode's warnings.</returns>
     /// <exception cref="MalformedFileException">The file is malformed.</exception>
     /// <exception cref="UnsupportedFormatException">The file uses a mode this decoder does not read.</exception>
     /// <exception cref="ImageLimitExceededException">The image exceeds <see cref="DecodeRequest.Limits"/>.</exception>
@@ -49,8 +50,9 @@ internal static class JpegDecoder
             ? JpegCoefficientStore.WholeImage(frame, limits, Emit)
             : new JpegCoefficientStore(frame, headers.QuantTables, Emit);
 
-        Begin(headers, native, sink);
-        stage = new JpegOutputStage(frame, JpegColorSpaceRules.Resolve(headers), JpegScalePlan.Full(frame), sink);
+        JpegScalePlan scale = JpegScalePlan.For(frame, request.TargetSize);
+        Begin(headers, native, scale, sink);
+        stage = new JpegOutputStage(frame, JpegColorSpaceRules.Resolve(headers), scale, sink);
         var state = new JpegDecodeState(input, headers, store);
         if (multiScan)
         {
@@ -82,27 +84,27 @@ internal static class JpegDecoder
     {
         JpegFrame frame = headers.Frame;
         JpegSampleStore samples = JpegSampleStore.Create(frame, limits);
-        Begin(headers, native, sink);
-        var stage = new JpegOutputStage(frame, JpegColorSpaceRules.Resolve(headers), JpegScalePlan.Full(frame), sink);
+        JpegScalePlan scale = JpegScalePlan.Full(frame);
+        Begin(headers, native, scale, sink);
+        var stage = new JpegOutputStage(frame, JpegColorSpaceRules.Resolve(headers), scale, sink);
         var state = new JpegDecodeState(input, headers, samples);
         DecodeScans(jpegInput, headers, null, state, limits, cancellationToken);
         stage.EmitSamples(samples, cancellationToken);
         return JpegCodec.Describe(headers) with { Warnings = [.. state.Warnings.All] };
     }
 
-    private static void Begin(JpegHeaders headers, PixelFormat native, IPixelSink sink)
+    private static void Begin(JpegHeaders headers, PixelFormat native, JpegScalePlan scale, IPixelSink sink)
     {
-        JpegFrame frame = headers.Frame;
         if (sink is IFormatChoosingSink chooser)
             chooser.ChooseFormat(native, [native]);
         JpegMetadata metadata = headers.Metadata;
         sink.Begin(
             new ImageHeader(
-                new SizeI(frame.Width, frame.Height),
+                new SizeI(scale.Width, scale.Height),
                 native,
                 metadata.Orientation,
                 metadata.IccProfile,
-                new RectI(0, 0, frame.Width, frame.Height)
+                new RectI(0, 0, scale.Width, scale.Height)
             )
         );
     }
