@@ -18,9 +18,12 @@ internal static class PlatformFixture
 
     public static FixtureResult Run(string[] args, TimeSpan timeout) => Run(args, timeout, null);
 
-    public static FixtureResult Run(string[] args, TimeSpan timeout, Action<Process>? started)
+    public static FixtureResult Run(string[] args, TimeSpan timeout, Action<Process>? started) =>
+        RunProcess(Executable, args, timeout, started);
+
+    public static FixtureResult RunProcess(string fileName, string[] args, TimeSpan timeout, Action<Process>? started = null)
     {
-        ProcessStartInfo start = new(Executable)
+        ProcessStartInfo start = new(fileName)
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -31,8 +34,7 @@ internal static class PlatformFixture
         start.Environment["DOTNET_DbgEnableMiniDump"] = "0";
 
         Stopwatch clock = Stopwatch.StartNew();
-        using Process process =
-            Process.Start(start) ?? throw new InvalidOperationException("The platform fixture did not start.");
+        using Process process = Process.Start(start) ?? throw new InvalidOperationException($"{fileName} did not start.");
         Task<string> output = process.StandardOutput.ReadToEndAsync();
         Task<string> error = process.StandardError.ReadToEndAsync();
         try
@@ -50,13 +52,11 @@ internal static class PlatformFixture
             // The platform can start a test-host child, so a kill takes the whole tree.
             process.Kill(entireProcessTree: true);
             process.WaitForExit();
-            throw new InvalidOperationException(
-                $"The platform fixture did not exit within {timeout.TotalSeconds} s and was killed."
-            );
+            throw new InvalidOperationException($"{fileName} did not exit within {timeout.TotalSeconds} s and was killed.");
         }
         TimeSpan elapsed = clock.Elapsed;
         if (!Task.WaitAll([output, error], TimeSpan.FromSeconds(30)))
-            throw new InvalidOperationException("The platform fixture's streams did not close after it exited.");
+            throw new InvalidOperationException($"{fileName}'s streams did not close after it exited.");
         return new FixtureResult(process.ExitCode, output.Result, error.Result, elapsed);
     }
 }
