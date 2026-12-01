@@ -319,7 +319,7 @@ internal sealed class PostgresConnection : DatabaseConnection
         {
             if (_activeReader is { } reader)
             {
-                await reader.DisposeAsync().ConfigureAwait(false);
+                await DisposeReaderAsync(reader).ConfigureAwait(false);
             }
 
             if (!_broken && TransactionStatus is (byte)'T' or (byte)'E')
@@ -343,6 +343,20 @@ internal sealed class PostgresConnection : DatabaseConnection
 
         _ranSinceReset = false;
         return IsIdle;
+    }
+
+    // A reader read to its end rethrows the error that ended its statements when it is disposed; disposed with its
+    // connection, that error is logged instead and the connection, ready again, is kept.
+    private async ValueTask DisposeReaderAsync(PostgresRowReader reader)
+    {
+        try
+        {
+            await reader.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (DatabaseServerException e) when (!_broken)
+        {
+            DriverLog.StatementsRolledBack(_options, e);
+        }
     }
 
     // Why the pool must not hand the connection out: it broke, or its socket is readable while idle (the server closed
@@ -378,6 +392,20 @@ internal sealed class PostgresConnection : DatabaseConnection
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
         {
             return;
+        }
+
+        // A reader read to its end only waits for ReadyForQuery, so it is read before Terminate to surface (as a log line) an
+        // error at the end of its statements; any other reader is abandoned to Terminate.
+        if (!_broken && _activeReader is { EveryResultRead: true } reader)
+        {
+            try
+            {
+                await DisposeReaderAsync(reader).ConfigureAwait(false);
+            }
+            catch (DatabaseException)
+            {
+                // The end of the statements broke the connection (a FATAL); closing is all that is left.
+            }
         }
 
         DriverLog.Closed(_options);

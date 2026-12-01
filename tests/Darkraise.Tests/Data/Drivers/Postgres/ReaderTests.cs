@@ -214,6 +214,28 @@ public sealed class ReaderTests
     }
 
     [Fact]
+    public async Task Next_result_surfaces_the_statements_end_error()
+    {
+        byte[] answer = Backend.Join(
+            Prologue(("id", Int4, 4)),
+            Row(Backend.Int32(1)),
+            Backend.Message('C', Backend.CString("INSERT 0 1")),
+            Backend.Message('E', Backend.Fields(('S', "ERROR"), ('V', "ERROR"), ('C', "23505"), ('M', "duplicate key"))),
+            Backend.Message('Z', [(byte)'I'])
+        );
+        await using PostgresConnection connection = Connect(answer, null, out _);
+        RowReader reader = await connection.CreateCommand("INSERT INTO t VALUES (1) RETURNING id").ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        Assert.False(await reader.ReadAsync());
+
+        var error = await Assert.ThrowsAsync<DatabaseServerException>(() => reader.NextResultAsync().AsTask());
+
+        Assert.Equal("23505", error.SqlState);
+        await reader.DisposeAsync();
+        Assert.False(connection.IsBroken);
+    }
+
+    [Fact]
     public async Task Dispose_does_not_throw_a_server_error_in_an_abandoned_result()
     {
         byte[] answer = Backend.Join(
