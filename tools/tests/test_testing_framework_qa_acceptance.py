@@ -162,7 +162,7 @@ class Workflows(unittest.TestCase):
         self.assertIn("/darkraise-core-tests", native)
         agree = steps["Framework runs agree"]
         self.assertIn("--same-counts", agree)
-        self.assertRegex(agree, r"cmp\s+\S*core-tests\.list\S*\s+\S*core-tests-aot\.list")
+        self.assertRegex(agree, r"ci-list-uids\.py\s+\S*core-tests\.list\.json\S*\s+\S*core-tests-aot\.list\.json")
         order = list(steps)
         for earlier, later in [
             ("Build the framework tests", "Framework tests (JIT)"),
@@ -180,7 +180,7 @@ class Workflows(unittest.TestCase):
         self.assertIn("darkraise-core-tests.exe", text)
         self.assertRegex(text, r"Framework tests \(\$\{\{ matrix\.rid \}\}\)")
         mac = self.steps("portable-tests.yml", "macos")
-        self.assertIn("darkraise-core-tests.dll", mac["Framework tests (JIT)"])
+        self.assertIn("dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj", mac["Framework tests (JIT)"])
         self.assertIn("dotnet build tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj", mac["Build the framework tests"])
 
     def test_a34_a_failed_run_without_a_trx_is_followed_by_a_rebuild_step_and_the_summary_reads_it(self):
