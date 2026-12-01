@@ -18,6 +18,9 @@ internal sealed class PostgresRowReader : RowReader
     private readonly bool _batch;
     private readonly bool _begin;
     private readonly bool _reset;
+
+    // Set while the BEGIN's answer is being read: an error then is the BEGIN's, which belongs to no statement.
+    private bool _beginPending;
     private ColumnDescription[] _columns = [];
     private State _state;
     private long _recordsAffected = -1;
@@ -29,8 +32,8 @@ internal sealed class PostgresRowReader : RowReader
     private CancellationTokenSource? _drain;
     private long _drained;
 
-    // reset: the pipeline opens with the pool's state reset, whose answer comes first; begin: then with a transaction's
-    // BEGIN, whose answer comes next.
+    // reset: the pipeline opens with the pool's state reset, whose answer comes first; begin: a transaction's BEGIN follows
+    // the pipeline's Closes, and its answer follows theirs.
     internal PostgresRowReader(
         PostgresConnection connection,
         MessageReader messages,
@@ -64,9 +67,9 @@ internal sealed class PostgresRowReader : RowReader
     // outside an explicit transaction, so it may be sent again unprepared.
     internal bool StaleStatement { get; private set; }
 
-    // Reads the state reset's answer, the BEGIN's, then the CloseComplete messages that lead the pipeline, then the first
-    // statement's description. A failed BEGIN leaves the statements to run outside a transaction: their answer is read
-    // and dropped, and the BEGIN's error is what the caller sees.
+    // Reads the state reset's answer, the CloseComplete messages that lead the pipeline, the BEGIN's ParseComplete,
+    // BindComplete and CommandComplete, then the first statement's description. A failed BEGIN made the server skip the
+    // statements up to the Sync, so its error is what the caller sees, read to ReadyForQuery like a statement's.
     internal async ValueTask StartAsync(CancellationToken cancellationToken)
     {
         if (_reset)
@@ -74,25 +77,19 @@ internal sealed class PostgresRowReader : RowReader
             await ReadResetAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        DatabaseServerException? beginFailure = _begin ? await ReadBeginAsync(cancellationToken).ConfigureAwait(false) : null;
-        if (beginFailure is null)
+        _beginPending = _begin;
+        BackendMessage first = await FirstAfterClosesAsync(cancellationToken).ConfigureAwait(false);
+        if (_begin)
         {
-            await StartStatementsAsync(cancellationToken).ConfigureAwait(false);
-            return;
+            Expect(first, (byte)'1');
+            Expect(await NextAsync(cancellationToken).ConfigureAwait(false), (byte)'2');
+            Expect(await NextAsync(cancellationToken).ConfigureAwait(false), (byte)'C');
+            _beginPending = false;
+            first = await NextAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        try
-        {
-            await StartStatementsAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception e) when (e is DatabaseException or NotSupportedException)
-        {
-            // The statements' own failure is dropped with their answer.
-        }
-
-        await DisposeAsync().ConfigureAwait(false);
-        StaleStatement = false;
-        throw beginFailure;
+        await DescribeAsync(first, cancellationToken).ConfigureAwait(false);
+        _started = true;
     }
 
     // The reset's statements answer with their tags (and pg_advisory_unlock_all's row), then ReadyForQuery. The command
@@ -130,32 +127,7 @@ internal sealed class PostgresRowReader : RowReader
         }
     }
 
-    // CommandComplete or ErrorResponse, then ReadyForQuery; the error a non-fatal failure returns.
-    private async ValueTask<DatabaseServerException?> ReadBeginAsync(CancellationToken cancellationToken)
-    {
-        BackendMessage message = await _connection.ReadMessageAsync(cancellationToken).ConfigureAwait(false);
-        DatabaseServerException? failure = null;
-        if (message.Type == (byte)'E')
-        {
-            ErrorFields fields = message.ReadErrorFields();
-            failure = ServerErrors.ToException(fields, _connection.Options, statementIndex: null);
-            if (ServerErrors.IsFatal(fields))
-            {
-                _state = State.Finished;
-                _connection.Break();
-                throw failure;
-            }
-        }
-        else
-        {
-            Expect(message, (byte)'C');
-        }
-
-        Expect(await _connection.ReadMessageAsync(cancellationToken).ConfigureAwait(false), (byte)'Z');
-        return failure;
-    }
-
-    private async ValueTask StartStatementsAsync(CancellationToken cancellationToken)
+    private async ValueTask<BackendMessage> FirstAfterClosesAsync(CancellationToken cancellationToken)
     {
         BackendMessage first;
         do
@@ -163,8 +135,7 @@ internal sealed class PostgresRowReader : RowReader
             first = await NextAsync(cancellationToken).ConfigureAwait(false);
         } while (first.Type == (byte)'3');
 
-        await DescribeAsync(first, cancellationToken).ConfigureAwait(false);
-        _started = true;
+        return first;
     }
 
     public override ValueTask<bool> ReadAsync(CancellationToken cancellationToken = default)
@@ -599,8 +570,12 @@ internal sealed class PostgresRowReader : RowReader
     private async ValueTask<BackendMessage> FailAsync(BackendMessage error, CancellationToken cancellationToken)
     {
         ErrorFields fields = error.ReadErrorFields();
-        DatabaseServerException exception = ServerErrors.ToException(fields, _connection.Options, _batch ? _completed : null);
-        PreparedStatement? stale = StaleEntry(fields);
+        DatabaseServerException exception = ServerErrors.ToException(
+            fields,
+            _connection.Options,
+            _batch && !_beginPending ? _completed : null
+        );
+        PreparedStatement? stale = _beginPending ? null : StaleEntry(fields);
         if (stale is not null)
         {
             _connection.Statements.Drop(stale);

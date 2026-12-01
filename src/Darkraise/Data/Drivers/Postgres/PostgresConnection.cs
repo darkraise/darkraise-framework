@@ -48,7 +48,8 @@ internal sealed class PostgresConnection : DatabaseConnection
     private bool _ranSinceReset;
     private bool _resetPending;
 
-    // The BEGIN the next pipeline opens with, as a simple Query; set until the transaction's first command is sent.
+    // The BEGIN the next pipeline sends after its Closes, as an unnamed statement of its extended-protocol segment, so a
+    // failed BEGIN makes the server skip the statements up to the Sync; set until the transaction's first command is sent.
     private string? _begin;
 
     private PostgresConnection(Stream stream, PostgresSourceOptions options, bool usesTls)
@@ -100,6 +101,12 @@ internal sealed class PostgresConnection : DatabaseConnection
     internal byte TransactionStatus { get; private set; }
 
     internal IReadOnlyDictionary<string, string> ServerParameters => _serverParameters;
+
+    // Test seam: when set, the next BeginTransactionAsync records this text in place of its isolation level's BEGIN.
+    internal string? BeginTextForTests { get; set; }
+
+    // Test seam: the ReadyForQuery count the last send handed to the write pump.
+    internal int LastExpectedReadyForTests { get; private set; }
 
     // A connection over a stream already in the post-startup state (as after ReadyForQuery); tests script the server.
     internal static PostgresConnection ForStream(Stream stream, PostgresSourceOptions options) =>
@@ -229,7 +236,8 @@ internal sealed class PostgresConnection : DatabaseConnection
             );
         }
 
-        _begin = begin;
+        _begin = BeginTextForTests ?? begin;
+        BeginTextForTests = null;
         _transaction = new PostgresTransaction(this);
         return new ValueTask<DatabaseTransaction>(_transaction);
     }
@@ -595,7 +603,7 @@ internal sealed class PostgresConnection : DatabaseConnection
             _begin = null;
             _resetPending = false;
             _ranSinceReset = true;
-            await SendAsync(1 + (begin ? 1 : 0) + (reset ? 1 : 0), timeout, cancellationToken).ConfigureAwait(false);
+            await SendAsync(1 + (reset ? 1 : 0), timeout, cancellationToken).ConfigureAwait(false);
             var reader = new PostgresRowReader(this, _reader, count, batch: statements is not null, begin, reset);
             _activeReader = reader;
             try
@@ -616,8 +624,8 @@ internal sealed class PostgresConnection : DatabaseConnection
         }
     }
 
-    // Plans every statement first, so the Closes the plans need lead the pipeline; a pending state reset, then a pending
-    // BEGIN, go before them.
+    // Plans every statement first, so the Closes the plans need lead the pipeline; a pending state reset, a simple Query
+    // with its own ReadyForQuery, goes before them, and a pending BEGIN after them, in the statements' segment.
     private int WritePipeline(
         string? sql,
         PostgresParameterWriter? parameters,
@@ -641,14 +649,17 @@ internal sealed class PostgresConnection : DatabaseConnection
                 _writer.WriteQuery(ResetSql);
             }
 
-            if (_begin is not null)
-            {
-                _writer.WriteQuery(_begin);
-            }
-
             foreach (string name in _statements.Closes)
             {
                 _writer.WriteClose((byte)'S', name);
+            }
+
+            if (_begin is not null)
+            {
+                _writer.WriteParse("", _begin, []);
+                _writer.BeginBind("", "", [], 0);
+                _writer.EndBind([]);
+                _writer.WriteExecute("", 0);
             }
 
             for (int i = 0; i < count; i++)
@@ -772,6 +783,7 @@ internal sealed class PostgresConnection : DatabaseConnection
     // ReadyForQuery messages that answer it. A failed write sent no complete pipeline.
     private async ValueTask SendAsync(int expectedReady, TimeSpan timeout, CancellationToken cancellationToken)
     {
+        LastExpectedReadyForTests = expectedReady;
         try
         {
             await _pump.SendAsync(_writer.Written, expectedReady, timeout, cancellationToken).ConfigureAwait(false);

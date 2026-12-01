@@ -55,6 +55,59 @@ public sealed class CancellationTests
         Assert.Equal(2, await ValueAsync(connection, timeout.Token));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_cancel_answering_the_pipelined_begin_is_a_timeout(bool byTimeout)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using ScriptedServer server = await ScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                if (await OpenAsync(session, () => 42, cancellation) is not null)
+                {
+                    cancelled.TrySetResult();
+                    await session.CloseAsync();
+                    return;
+                }
+
+                await ReadPipelineAsync(session, cancellation);
+                await cancelled.Task.WaitAsync(cancellation);
+                await session.SendRawAsync(Backend.Join(Error("57014"), Ready('I')), cancellation);
+                await ReadPipelineAsync(session, cancellation);
+                await session.SendRawAsync(Selected(2), cancellation);
+                await session.ReadMessageAsync(cancellation);
+            }
+        );
+
+        await using var source = new PostgresSource(Options(server.Port));
+        await using DatabaseConnection connection = await source.OpenConnectionAsync(timeout.Token);
+        DatabaseTransaction transaction = await connection.BeginTransactionAsync(
+            System.Data.IsolationLevel.ReadCommitted,
+            timeout.Token
+        );
+        DatabaseCommand command = connection.CreateCommand("SELECT pg_sleep(10)");
+        if (byTimeout)
+        {
+            command.Timeout = TimeSpan.FromMilliseconds(200);
+            DatabaseTimeoutException failure = await Assert.ThrowsAsync<DatabaseTimeoutException>(() =>
+                command.ExecuteAsync(timeout.Token).AsTask()
+            );
+            Assert.Equal("57014", Assert.IsType<DatabaseServerException>(failure.InnerException).SqlState);
+        }
+        else
+        {
+            using var caller = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+            caller.CancelAfter(TimeSpan.FromMilliseconds(200));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => command.ExecuteAsync(caller.Token).AsTask());
+        }
+
+        Assert.False(((PostgresConnection)connection).IsBroken);
+        await transaction.RollbackAsync(timeout.Token);
+        Assert.Equal(2, await ValueAsync(connection, timeout.Token));
+    }
+
     [Fact]
     public async Task A_command_completing_despite_cancel_closes_its_connection()
     {
