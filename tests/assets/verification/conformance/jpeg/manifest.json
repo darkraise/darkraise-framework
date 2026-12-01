@@ -198,8 +198,7 @@
       "sha256": "cf45921545eba13e670870da300db237044cdfff59002ac99e9b999cad32774d",
       "outcome": "decode",
       "reference": "references/synthetic-arith-dac.pam",
-      "referenceSha256": "d0056fde69ca50c50552a45aca557d521e354ee0876d2f437deccb03cdf45533",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "d0056fde69ca50c50552a45aca557d521e354ee0876d2f437deccb03cdf45533"
     },
     {
       "id": "synthetic-arith-prog-420-q90",
@@ -207,8 +206,7 @@
       "sha256": "7078ad81c7d7afabf4f29847281537070f15cb4d79347476fce1a1bff9cf597f",
       "outcome": "decode",
       "reference": "references/synthetic-arith-prog-420-q90.pam",
-      "referenceSha256": "d0056fde69ca50c50552a45aca557d521e354ee0876d2f437deccb03cdf45533",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "d0056fde69ca50c50552a45aca557d521e354ee0876d2f437deccb03cdf45533"
     },
     {
       "id": "synthetic-arith-seq-420-q90",
@@ -216,8 +214,7 @@
       "sha256": "a3a59c11e2a82b7f8cb16c87469b6cb17e21db0888938a6ac6473f046f117e3c",
       "outcome": "decode",
       "reference": "references/synthetic-arith-seq-420-q90.pam",
-      "referenceSha256": "d0056fde69ca50c50552a45aca557d521e354ee0876d2f437deccb03cdf45533",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "d0056fde69ca50c50552a45aca557d521e354ee0876d2f437deccb03cdf45533"
     },
     {
       "id": "synthetic-arith-seq-rst1",
@@ -225,8 +222,7 @@
       "sha256": "3fea9e325161e8c6b3cb6ad1543c0c678798653660d49538eaeff05207387f6a",
       "outcome": "decode",
       "reference": "references/synthetic-arith-seq-rst1.pam",
-      "referenceSha256": "d0056fde69ca50c50552a45aca557d521e354ee0876d2f437deccb03cdf45533",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "d0056fde69ca50c50552a45aca557d521e354ee0876d2f437deccb03cdf45533"
     },
     {
       "id": "synthetic-arith-seq-rst1-flip-arith",
@@ -234,8 +230,7 @@
       "sha256": "989236204f95f9737c171be9a19fb17b370f029c32908a04cb8e163b05817dc4",
       "outcome": "decode",
       "reference": "references/synthetic-arith-seq-rst1-flip-arith.pam",
-      "referenceSha256": "aa22dd8a0e14cf63f972579626a1b5bfb1d8d0f1c1559f6fe9038ee22a4d702b",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "aa22dd8a0e14cf63f972579626a1b5bfb1d8d0f1c1559f6fe9038ee22a4d702b"
     },
     {
       "id": "synthetic-huff-base-1x2-2x1-1x1-q90",
