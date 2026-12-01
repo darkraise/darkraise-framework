@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.ExceptionServices;
 using System.Text;
 
 namespace Darkraise.Tests.Data.Drivers.Postgres;
@@ -68,27 +69,35 @@ internal sealed class ScriptedServer : IAsyncDisposable
         }
     }
 
+    // Rethrows a script's failure; an ending the disposal or the client's departure causes is not one.
     public async ValueTask DisposeAsync()
     {
-        await _stop.CancelAsync();
-        _listener.Stop();
-        await _accepting;
-        foreach (ScriptedSession session in Sessions)
-        {
-            session.Dispose();
-        }
-
         try
         {
-            await WhenScriptsCompleteAsync();
-        }
-        catch (Exception)
-        {
-            // A script stopped by the disposal; a test that cares awaits WhenScriptsCompleteAsync first.
-        }
+            await _stop.CancelAsync();
+            _listener.Stop();
+            await _accepting;
+            foreach (ScriptedSession session in Sessions)
+            {
+                session.Dispose();
+            }
 
-        _stop.Dispose();
+            Task scripts = WhenScriptsCompleteAsync();
+            await scripts.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            Exception? failure = scripts.Exception?.InnerExceptions.FirstOrDefault(e => !IsStopped(e));
+            if (failure is not null)
+            {
+                ExceptionDispatchInfo.Throw(failure);
+            }
+        }
+        finally
+        {
+            _stop.Dispose();
+        }
     }
+
+    private static bool IsStopped(Exception e) =>
+        e is OperationCanceledException or ObjectDisposedException or IOException or SocketException;
 
     private async Task AcceptAsync()
     {

@@ -91,7 +91,7 @@ internal static class PostgresDriverRows
                         await ReadBackAsync(source, state, expected).ConfigureAwait(false);
                     }
 
-                    await ExecuteAsync(source, "DELETE FROM " + InsertTable).ConfigureAwait(false);
+                    await ExecuteAsync(source, "TRUNCATE TABLE " + InsertTable).ConfigureAwait(false);
                     state.Checksum = default;
                     state.Ran = false;
                 },

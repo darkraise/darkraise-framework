@@ -213,6 +213,40 @@ public sealed class MessageReaderTests
         }
     }
 
+    [Fact]
+    public async Task Shrinks_its_buffer_once_nothing_is_left_unread()
+    {
+        // The third message arrives in a later read, so it is not in the buffer when the reader shrinks.
+        using var reader = new MessageReader(
+            new ChunkedStream(
+                Backend.Join(Backend.Message('S', new byte[49_999], [0]), Backend.Message('Z', [(byte)'I'])),
+                Backend.Message('Z', [(byte)'T'])
+            ),
+            new DatabaseLimits()
+        );
+        Assert.Equal((byte)'S', (await reader.ReadAsync(CancellationToken.None)).Type);
+        Assert.True(reader.HasBufferedMessage);
+        var requested = new List<long>();
+        DatabaseBuffers.RequestedForTests = requested.Add;
+        try
+        {
+            reader.Reset();
+            Assert.Empty(requested);
+
+            Assert.Equal((byte)'Z', (await reader.ReadAsync(CancellationToken.None)).Type);
+            reader.Reset();
+            Assert.Equal([(long)MessageReader.InitialBufferSize], requested);
+
+            BackendMessage next = await reader.ReadAsync(CancellationToken.None);
+            Assert.Equal((byte)'Z', next.Type);
+            Assert.Equal((byte)'T', next.Body[0]);
+        }
+        finally
+        {
+            DatabaseBuffers.RequestedForTests = null;
+        }
+    }
+
     public static TheoryData<string> Malformed =>
         new()
         {
@@ -317,6 +351,44 @@ public sealed class MessageReaderTests
         Assert.Equal((byte)'1', first.Type);
         await Assert.ThrowsAsync<DatabaseTimeoutException>(async () => await reader.ReadAsync(0, CancellationToken.None));
     }
+
+    [Fact]
+    public async Task The_startup_bound_ends_at_the_first_ready()
+    {
+        const int bound = MessageReader.MaxStartupMessageBytes;
+        byte[] atBound = Backend.Message('S', Backend.CString("p"), Backend.CString(new string('v', bound - 3)));
+        byte[] aboveBound = Backend.Message('S', Backend.CString("p"), Backend.CString(new string('v', bound - 2)));
+        byte[] row = Backend.Message('D', Backend.Int16(1), Backend.Int32(65 * 1024), new byte[65 * 1024]);
+
+        using (var before = new MessageReader(new ScriptedStream(Backend.Join(atBound, aboveBound)), new DatabaseLimits()))
+        {
+            before.InStartup = true;
+            BackendMessage fits = await before.ReadAsync(CancellationToken.None);
+            Assert.Equal(bound, fits.Body.Length);
+
+            DatabaseProtocolException failure = await Assert.ThrowsAsync<DatabaseProtocolException>(async () =>
+                await before.ReadAsync(CancellationToken.None)
+            );
+            Assert.Contains(
+                $"MaxStartupMessageBytes (a fixed protocol bound before the first ReadyForQuery) is {bound};",
+                failure.Message,
+                StringComparison.Ordinal
+            );
+            Assert.Contains($"declared {bound + 1} bytes in ParameterStatus", failure.Message, StringComparison.Ordinal);
+        }
+
+        using var after = new MessageReader(
+            new ScriptedStream(Backend.Join(Backend.Message('Z', [(byte)'I']), row)),
+            new DatabaseLimits()
+        );
+        after.InStartup = true;
+        Assert.Equal((byte)'Z', (await after.ReadAsync(CancellationToken.None)).Type);
+        Assert.False(after.InStartup);
+
+        BackendMessage read = await after.ReadAsync(CancellationToken.None);
+        Assert.Equal((byte)'D', read.Type);
+        Assert.Equal(65 * 1024, after.GetField(0).Length);
+    }
 }
 
 internal static class Backend
@@ -400,4 +472,58 @@ internal static class Backend
                 break;
         }
     }
+}
+
+// Each read returns at most the rest of the current chunk, so a later chunk is read only once the earlier ones are.
+internal sealed class ChunkedStream(params byte[][] chunks) : Stream
+{
+    private int _chunk;
+    private int _offset;
+
+    public override bool CanRead => true;
+
+    public override bool CanSeek => false;
+
+    public override bool CanWrite => false;
+
+    public override long Length => throw new NotSupportedException();
+
+    public override long Position
+    {
+        get => throw new NotSupportedException();
+        set => throw new NotSupportedException();
+    }
+
+    public override int Read(Span<byte> buffer)
+    {
+        if (_chunk == chunks.Length)
+        {
+            return 0;
+        }
+
+        byte[] chunk = chunks[_chunk];
+        int count = Math.Min(buffer.Length, chunk.Length - _offset);
+        chunk.AsSpan(_offset, count).CopyTo(buffer);
+        _offset += count;
+        if (_offset == chunk.Length)
+        {
+            _chunk++;
+            _offset = 0;
+        }
+
+        return count;
+    }
+
+    public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+    public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+        new(Read(buffer.Span));
+
+    public override void Flush() { }
+
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+    public override void SetLength(long value) => throw new NotSupportedException();
+
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 }

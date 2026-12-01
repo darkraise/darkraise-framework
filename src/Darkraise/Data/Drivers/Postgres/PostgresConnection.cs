@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
 using Darkraise.Data.Drivers.Postgres.Authentication;
 using Darkraise.Data.Drivers.Postgres.Protocol;
 
@@ -16,6 +17,9 @@ internal sealed class PostgresConnection : DatabaseConnection
 {
     // Bounds what a server can make the connection keep by naming ever new parameters.
     internal const int MaxServerParameters = 1024;
+
+    // Bounds the bytes of names and values the retained server parameters hold.
+    internal const int MaxServerParameterBytes = 256 * 1024;
 
     // The state reset a pooled connection's next command carries after a return (spec §3.4); it keeps prepared
     // statements, which DISCARD ALL would drop.
@@ -33,6 +37,7 @@ internal sealed class PostgresConnection : DatabaseConnection
     private uint[] _types = new uint[16];
     private long _pipeline;
     private readonly Dictionary<string, string> _serverParameters = new(StringComparer.Ordinal);
+    private int _serverParameterBytes;
     private int _disposed;
     private PostgresRowReader? _activeReader;
     private volatile bool _broken;
@@ -48,7 +53,8 @@ internal sealed class PostgresConnection : DatabaseConnection
     private bool _ranSinceReset;
     private bool _resetPending;
 
-    // The BEGIN the next pipeline opens with, as a simple Query; set until the transaction's first command is sent.
+    // The BEGIN the next pipeline sends after its Closes, as an unnamed statement of its extended-protocol segment, so a
+    // failed BEGIN makes the server skip the statements up to the Sync; set until the transaction's first command is sent.
     private string? _begin;
 
     private PostgresConnection(Stream stream, PostgresSourceOptions options, bool usesTls)
@@ -100,6 +106,13 @@ internal sealed class PostgresConnection : DatabaseConnection
     internal byte TransactionStatus { get; private set; }
 
     internal IReadOnlyDictionary<string, string> ServerParameters => _serverParameters;
+
+    // Test seam: when set, the next BeginTransactionAsync records this text in place of its isolation level's BEGIN, and
+    // clears it even when it throws.
+    internal string? BeginTextForTests { get; set; }
+
+    // Test seam: the ReadyForQuery count the last send handed to the write pump.
+    internal int LastExpectedReadyForTests { get; private set; }
 
     // A connection over a stream already in the post-startup state (as after ReadyForQuery); tests script the server.
     internal static PostgresConnection ForStream(Stream stream, PostgresSourceOptions options) =>
@@ -208,6 +221,9 @@ internal sealed class PostgresConnection : DatabaseConnection
         CancellationToken cancellationToken = default
     )
     {
+        // Consumed by this call whether or not it throws, so a refused begin cannot pass the text to a later one.
+        string? beginText = BeginTextForTests;
+        BeginTextForTests = null;
         string begin = isolationLevel switch
         {
             IsolationLevel.Unspecified => "BEGIN",
@@ -229,7 +245,7 @@ internal sealed class PostgresConnection : DatabaseConnection
             );
         }
 
-        _begin = begin;
+        _begin = beginText ?? begin;
         _transaction = new PostgresTransaction(this);
         return new ValueTask<DatabaseTransaction>(_transaction);
     }
@@ -306,7 +322,7 @@ internal sealed class PostgresConnection : DatabaseConnection
         {
             if (_activeReader is { } reader)
             {
-                await reader.DisposeAsync().ConfigureAwait(false);
+                await DisposeReaderAsync(reader).ConfigureAwait(false);
             }
 
             if (!_broken && TransactionStatus is (byte)'T' or (byte)'E')
@@ -330,6 +346,20 @@ internal sealed class PostgresConnection : DatabaseConnection
 
         _ranSinceReset = false;
         return IsIdle;
+    }
+
+    // A reader read to its end rethrows the error that ended its statements when it is disposed; disposed with its
+    // connection, that error is logged instead and the connection, ready again, is kept.
+    private async ValueTask DisposeReaderAsync(PostgresRowReader reader)
+    {
+        try
+        {
+            await reader.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (DatabaseServerException e) when (!_broken)
+        {
+            DriverLog.StatementsRolledBack(_options, e);
+        }
     }
 
     // Why the pool must not hand the connection out: it broke, or its socket is readable while idle (the server closed
@@ -367,6 +397,26 @@ internal sealed class PostgresConnection : DatabaseConnection
             return;
         }
 
+        // A reader read to its end only waits for ReadyForQuery, so it is read before Terminate to surface (as a log line) an
+        // error at the end of its statements; any other reader is abandoned to Terminate, and so is that one when a zero
+        // Cancellation Timeout leaves its wait unbounded.
+        if (!_broken && _options.CancellationTimeout > TimeSpan.Zero && _activeReader is { EveryResultRead: true } reader)
+        {
+            try
+            {
+                await DisposeReaderAsync(reader).ConfigureAwait(false);
+            }
+            catch (DatabaseServerException e)
+            {
+                // The end of the statements broke the connection (a FATAL); closing is all that is left.
+                DriverLog.StatementsRolledBack(_options, e);
+            }
+            catch (DatabaseException)
+            {
+                // The connection broke while the reader read on; closing is all that is left.
+            }
+        }
+
         DriverLog.Closed(_options);
         if (_broken)
         {
@@ -399,6 +449,7 @@ internal sealed class PostgresConnection : DatabaseConnection
     )
     {
         CheckReady();
+        CheckTransactionOpen();
         TimeSpan bound = CommandTimeout(timeout);
         DriverLog.Executing(_options, sql, parameters);
         return await RunAsync(sql, parameters, statements: null, bound, cancellationToken).ConfigureAwait(false);
@@ -413,6 +464,7 @@ internal sealed class PostgresConnection : DatabaseConnection
     )
     {
         CheckReady();
+        CheckTransactionOpen();
         if (statements.Count == 0)
         {
             throw new InvalidOperationException("The batch holds no statement; add one with Add first.");
@@ -531,6 +583,33 @@ internal sealed class PostgresConnection : DatabaseConnection
         }
     }
 
+    // A malformed ErrorResponse or NoticeResponse leaves the protocol state unknown, so the connection breaks.
+    internal ErrorFields ReadErrorFields(BackendMessage message)
+    {
+        try
+        {
+            return message.ReadErrorFields();
+        }
+        catch (DatabaseProtocolException)
+        {
+            Break();
+            throw;
+        }
+    }
+
+    private void Notice(BackendMessage message)
+    {
+        try
+        {
+            DriverLog.Notice(_options, message);
+        }
+        catch (DatabaseProtocolException)
+        {
+            Break();
+            throw;
+        }
+    }
+
     private bool TakeAsynchronous(BackendMessage message)
     {
         switch (message.Type)
@@ -539,7 +618,7 @@ internal sealed class PostgresConnection : DatabaseConnection
                 RecordParameter(message.ReadParameterStatus());
                 return true;
             case (byte)'N':
-                DriverLog.Notice(_options, message);
+                Notice(message);
                 return true;
             case (byte)'A':
                 return true;
@@ -574,6 +653,18 @@ internal sealed class PostgresConnection : DatabaseConnection
         }
     }
 
+    // A transaction whose BEGIN was sent but which the server does not hold (its BEGIN failed or was cancelled, or a
+    // statement ended it) refuses commands until it is rolled back: a command sent now would run in autocommit.
+    private void CheckTransactionOpen()
+    {
+        if (_transaction is not null && _begin is null && TransactionStatus == (byte)'I')
+        {
+            throw new InvalidOperationException(
+                "The transaction is not open on the server: its BEGIN failed or a statement ended it. Call RollbackAsync before running another command."
+            );
+        }
+    }
+
     // Sends the command (sql and parameters) or the batch (statements) and reads up to its first result. A statement
     // the server no longer runs as prepared fails before anything reached the caller; outside an explicit transaction
     // the pipeline is then sent once more, unprepared.
@@ -595,7 +686,7 @@ internal sealed class PostgresConnection : DatabaseConnection
             _begin = null;
             _resetPending = false;
             _ranSinceReset = true;
-            await SendAsync(1 + (begin ? 1 : 0) + (reset ? 1 : 0), timeout, cancellationToken).ConfigureAwait(false);
+            await SendAsync(1 + (reset ? 1 : 0), timeout, cancellationToken).ConfigureAwait(false);
             var reader = new PostgresRowReader(this, _reader, count, batch: statements is not null, begin, reset);
             _activeReader = reader;
             try
@@ -616,8 +707,8 @@ internal sealed class PostgresConnection : DatabaseConnection
         }
     }
 
-    // Plans every statement first, so the Closes the plans need lead the pipeline; a pending state reset, then a pending
-    // BEGIN, go before them.
+    // Plans every statement first, so the Closes the plans need lead the pipeline; a pending state reset, a simple Query
+    // with its own ReadyForQuery, goes before them, and a pending BEGIN after them, in the statements' segment.
     private int WritePipeline(
         string? sql,
         PostgresParameterWriter? parameters,
@@ -641,14 +732,17 @@ internal sealed class PostgresConnection : DatabaseConnection
                 _writer.WriteQuery(ResetSql);
             }
 
-            if (_begin is not null)
-            {
-                _writer.WriteQuery(_begin);
-            }
-
             foreach (string name in _statements.Closes)
             {
                 _writer.WriteClose((byte)'S', name);
+            }
+
+            if (_begin is not null)
+            {
+                _writer.WriteParse("", _begin, []);
+                _writer.BeginBind("", "", [], 0);
+                _writer.EndBind([]);
+                _writer.WriteExecute("", 0);
             }
 
             for (int i = 0; i < count; i++)
@@ -736,7 +830,7 @@ internal sealed class PostgresConnection : DatabaseConnection
                     tag = message.ReadCommandTag();
                     break;
                 case (byte)'E' when tag is null && failure is null:
-                    ErrorFields fields = message.ReadErrorFields();
+                    ErrorFields fields = ReadErrorFields(message);
                     failure = ServerErrors.ToException(fields, _options, statementIndex: null);
                     if (ServerErrors.IsFatal(fields))
                     {
@@ -772,6 +866,7 @@ internal sealed class PostgresConnection : DatabaseConnection
     // ReadyForQuery messages that answer it. A failed write sent no complete pipeline.
     private async ValueTask SendAsync(int expectedReady, TimeSpan timeout, CancellationToken cancellationToken)
     {
+        LastExpectedReadyForTests = expectedReady;
         try
         {
             await _pump.SendAsync(_writer.Written, expectedReady, timeout, cancellationToken).ConfigureAwait(false);
@@ -882,8 +977,11 @@ internal sealed class PostgresConnection : DatabaseConnection
 
     private async Task StartAsync(CancellationToken cancellationToken)
     {
+        _reader.InStartup = true;
         _writer.WriteStartupMessage(StartupParameters(_options));
-        await SendAsync(expectedReady: 1, Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
+
+        // No read-ahead: the authentication's reads observe the connect token, which a read the reader adopts does not.
+        await SendAsync(expectedReady: 0, Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
 
         await Authenticator
             .RunAsync(_reader, _writer, _stream, _options, overTls: UsesTls, cancellationToken)
@@ -900,10 +998,10 @@ internal sealed class PostgresConnection : DatabaseConnection
                     ReadKey(message);
                     break;
                 case (byte)'N':
-                    DriverLog.Notice(_options, message);
+                    Notice(message);
                     break;
                 case (byte)'E':
-                    throw ServerErrors.ConnectFailure(message.ReadErrorFields(), _options);
+                    throw ServerErrors.ConnectFailure(ReadErrorFields(message), _options);
                 case (byte)'v':
                     throw Authenticator.NegotiationRefused(message);
                 case (byte)'Z':
@@ -928,7 +1026,23 @@ internal sealed class PostgresConnection : DatabaseConnection
             );
         }
 
+        // A repeated name replaces its value. The strings were decoded as strict UTF-8, so their UTF-8 byte counts are
+        // the bytes received.
+        long bytes = _serverParameters.TryGetValue(parameter.Name, out string? previous)
+            ? _serverParameterBytes - Encoding.UTF8.GetByteCount(previous) + Encoding.UTF8.GetByteCount(parameter.Value)
+            : _serverParameterBytes + Encoding.UTF8.GetByteCount(parameter.Name) + Encoding.UTF8.GetByteCount(parameter.Value);
+        if (bytes > MaxServerParameterBytes)
+        {
+            throw new DatabaseProtocolException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The server reported more than {MaxServerParameterBytes} bytes of parameter names and values in ParameterStatus."
+                )
+            );
+        }
+
         _serverParameters[parameter.Name] = parameter.Value;
+        _serverParameterBytes = (int)bytes;
     }
 
     private void ReadKey(BackendMessage message)

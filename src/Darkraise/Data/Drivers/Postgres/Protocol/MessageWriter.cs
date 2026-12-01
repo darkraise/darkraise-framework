@@ -7,7 +7,9 @@ namespace Darkraise.Data.Drivers.Postgres.Protocol;
 
 // Writes frontend messages into one growable buffer. Every limit the wire imposes (a message length above
 // int.MaxValue, more than 65,535 parameters, U+0000 or invalid UTF-16 in a string) is checked before the first byte of
-// the message is written, so a refused message leaves the buffer as it was. Messages never quote a value they refuse.
+// the message is written, so a refused message leaves the buffer as it was, except a Bind: a value or EndBind refused
+// after BeginBind leaves the partial message, and the caller clears the buffer. Messages never quote a value they
+// refuse.
 [Experimental("DRDATA001")]
 internal sealed class MessageWriter : IDisposable
 {
@@ -40,7 +42,11 @@ internal sealed class MessageWriter : IDisposable
         }
     }
 
-    public void Clear() => _length = 0;
+    public void Clear()
+    {
+        _length = 0;
+        _bindStart = -1;
+    }
 
     // Empties the buffer and returns an oversized one to the pool.
     public void Reset()
@@ -272,9 +278,10 @@ internal sealed class MessageWriter : IDisposable
         {
             return BackendMessage.StrictUtf8.GetByteCount(value);
         }
-        catch (EncoderFallbackException e)
+        catch (EncoderFallbackException)
         {
-            throw new ArgumentException($"{what} is not valid UTF-16.", e);
+            // The encoder's own message names the character and its index, a fragment of the value.
+            throw new ArgumentException($"{what} is not valid UTF-16.");
         }
     }
 

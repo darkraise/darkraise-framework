@@ -2184,11 +2184,15 @@ public sealed class DataPostgresDriverAcceptance
         allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
         Assert.Equal(rows, read);
         Assert.True(sum > 0);
-        Assert.Equal(0L, allocated);
 
         long one = await PreparedAllocationAsync(1);
         long ten = await PreparedAllocationAsync(10);
         Assert.Equal(one, ten);
+        Assert.SkipWhen(
+            Postgres.ReaderTests.IsDebugBuild,
+            "Per-row allocation is measured in Release: run tools/test.sh --project core -c Release a21_reading_rows"
+        );
+        Assert.Equal(0L, allocated);
     }
 
     private static async Task<long> PreparedAllocationAsync(int columns)
