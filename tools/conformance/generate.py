@@ -485,8 +485,10 @@ def read_pnm(path):
                 at = data.index(b"\n", at)
                 continue
             start = at
-            while not data[at : at + 1].isspace():
+            while at < len(data) and not data[at : at + 1].isspace():
                 at += 1
+            if at >= len(data):
+                raise GenerateError(f"{path}: the PNM header ends early")
             tokens.append(int(data[start:at]))
         at += 1
         (width, height, maxval), depth = tokens, 1 if data[:2] == b"P5" else 3
@@ -813,6 +815,10 @@ def build_libjpeg_turbo(source, work):
         if hasattr(tarfile, "data_filter"):
             tar.extractall(unpacked, filter="data")
         else:
+            for member in tar.getmembers():
+                parts = member.name.replace("\\", "/").split("/")
+                if os.path.isabs(member.name) or ".." in parts or not (member.isfile() or member.isdir()):
+                    raise GenerateError(f"the library archive holds an unsafe member: {member.name}")
             tar.extractall(unpacked)
     tops = os.listdir(unpacked)
     if len(tops) != 1:
