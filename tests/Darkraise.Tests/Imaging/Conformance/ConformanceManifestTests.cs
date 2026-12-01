@@ -122,6 +122,68 @@ public sealed class ConformanceManifestTests : IDisposable
         Assert.All(problems, p => Assert.Contains(expected, p, StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void Generated_asset_allows_absent_files()
+    {
+        WriteAbsentFilesTree(storage: "generated");
+
+        Assert.Empty(ConformanceManifestCheck.Check(Verification, Repository));
+    }
+
+    [Fact]
+    public void Lfs_asset_still_requires_files()
+    {
+        WriteAbsentFilesTree(storage: "lfs");
+
+        var problems = ConformanceManifestCheck.Check(Verification, Repository);
+
+        Assert.Contains(problems, p => p.Contains("missing file conformance/x-full/cases/a.jpg", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Register_accepts_generated_storage()
+    {
+        WriteRegister("conformance.x-full", storage: "generated", format: "x-full");
+
+        var asset = AssetRegister.Load(Path.Combine(Verification, "register.json")).ById("conformance.x-full");
+
+        Assert.Equal(AssetStorage.Generated, asset.Storage);
+    }
+
+    // A generated corpus keeps only manifest.json and source.json in git: the files it names are absent.
+    private void WriteAbsentFilesTree(string storage)
+    {
+        WriteTolerances(depth: "16", id: "conformance/x-full");
+        WriteRegister("conformance.x-full", storage, format: "x-full");
+        string format = Path.Combine(Verification, "conformance", "x-full");
+        Write(Path.Combine(format, "source.json"), "{}");
+        var manifest = new JsonObject
+        {
+            ["schemaVersion"] = 1,
+            ["format"] = "x-full",
+            ["toleranceId"] = "conformance/x-full",
+            ["reference"] = new JsonObject
+            {
+                ["library"] = "lib",
+                ["version"] = "1",
+                ["compiler"] = "cc",
+                ["os"] = "os",
+                ["canonical"] = "rgba16",
+            },
+            ["cases"] = new JsonArray(
+                new JsonObject
+                {
+                    ["id"] = "a",
+                    ["input"] = "cases/a.jpg",
+                    ["sha256"] = "0",
+                    ["outcome"] = "decode",
+                    ["reference"] = "references/a.pam",
+                }
+            ),
+        };
+        Write(Path.Combine(format, "manifest.json"), manifest.ToJsonString());
+    }
+
     // A tree the check accepts: one decode row with its reference, one refuse row with a valid pending mark.
     private JsonObject Build()
     {
@@ -166,15 +228,15 @@ public sealed class ConformanceManifestTests : IDisposable
         };
     }
 
-    private void WriteTolerances(string depth) =>
+    private void WriteTolerances(string depth, string id = "conformance/fmt") =>
         Write(
             Path.Combine(Verification, "tolerances.json"),
             $$"""
-            { "schemaVersion": 1, "rows": [ { "id": "conformance/fmt", "depth": {{depth}}, "basis": "native", "maxPerChannelDelta": 0 } ] }
+            { "schemaVersion": 1, "rows": [ { "id": "{{id}}", "depth": {{depth}}, "basis": "native", "maxPerChannelDelta": 0 } ] }
             """
         );
 
-    private void WriteRegister(string assetId) =>
+    private void WriteRegister(string assetId, string storage = "lfs", string format = "fmt") =>
         Write(
             Path.Combine(Verification, "register.json"),
             $$"""
@@ -183,7 +245,7 @@ public sealed class ConformanceManifestTests : IDisposable
               "assets": [
                 {
                   "id": "{{assetId}}", "kind": "corpus", "requirementIds": ["R9"], "owningDoc": "conformance/README.md",
-                  "pathGlob": "conformance/fmt/**", "storage": "lfs", "gate": "commit"
+                  "pathGlob": "conformance/{{format}}/**", "storage": "{{storage}}", "gate": "commit"
                 }
               ]
             }

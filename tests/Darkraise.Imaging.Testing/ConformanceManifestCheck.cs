@@ -41,6 +41,9 @@ public static class ConformanceManifestCheck
                     $"{prefix}manifest.json: schemaVersion is {manifest.SchemaVersion.ToString(CultureInfo.InvariantCulture)}, not 1"
                 );
 
+            var asset = register.Assets.FirstOrDefault(a => a.Id == $"conformance.{format}");
+            bool generated = asset?.Storage == AssetStorage.Generated;
+
             var seen = new HashSet<string>(StringComparer.Ordinal);
             var named = new HashSet<string>(StringComparer.Ordinal);
             foreach (var row in manifest.Cases)
@@ -51,7 +54,7 @@ public static class ConformanceManifestCheck
                 foreach (var file in files)
                 {
                     named.Add(file);
-                    if (!File.Exists(Path.Combine(directory, file)))
+                    if (!generated && !File.Exists(Path.Combine(directory, file)))
                         problems.Add($"{prefix}manifest.json: missing file {prefix}{file}");
                 }
                 if (row.Outcome == "decode" && row.Reference is null)
@@ -62,7 +65,7 @@ public static class ConformanceManifestCheck
                     problems.Add($"{prefix}manifest.json: case {row.Id} has bad pending {row.Pending}");
             }
 
-            foreach (var sub in new[] { "cases", "references" })
+            foreach (var sub in generated ? [] : new[] { "cases", "references" })
             {
                 string subdirectory = Path.Combine(directory, sub);
                 if (!Directory.Exists(subdirectory))
@@ -77,7 +80,7 @@ public static class ConformanceManifestCheck
 
             if (!HasDepth16Row(tolerances, manifest.ToleranceId))
                 problems.Add($"{prefix}manifest.json: no depth-16 tolerance row {manifest.ToleranceId}");
-            if (!register.Assets.Any(a => a.Id == $"conformance.{format}"))
+            if (asset is null)
                 problems.Add($"{prefix}manifest.json: no register asset conformance.{format}");
         }
         return problems;
