@@ -30,7 +30,7 @@ public static class CqrsRegistration
     {
         var map = HandlersOf(registry);
         map.AddQueryHandler<TQuery, TResult, THandler>();
-        RegisterHandler<THandler>(registry, lifetime);
+        RegisterHandler<IQueryHandler<TQuery, TResult>, THandler>(registry, lifetime);
         return registry;
     }
 
@@ -53,7 +53,7 @@ public static class CqrsRegistration
     {
         var map = HandlersOf(registry);
         map.AddCommandHandler<TCommand, THandler>();
-        RegisterHandler<THandler>(registry, lifetime);
+        RegisterHandler<ICommandHandler<TCommand>, THandler>(registry, lifetime);
         return registry;
     }
 
@@ -78,7 +78,7 @@ public static class CqrsRegistration
     {
         var map = HandlersOf(registry);
         map.AddCommandHandler<TCommand, TResult, THandler>();
-        RegisterHandler<THandler>(registry, lifetime);
+        RegisterHandler<ICommandHandler<TCommand, TResult>, THandler>(registry, lifetime);
         return registry;
     }
 
@@ -115,15 +115,21 @@ public static class CqrsRegistration
         return map;
     }
 
-    private static void RegisterHandler<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] THandler>(
-        IServiceRegistry registry,
-        ServiceLifetime lifetime
-    )
-        where THandler : class
+    private static void RegisterHandler<
+        TInterface,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] THandler
+    >(IServiceRegistry registry, ServiceLifetime lifetime)
+        where TInterface : class
+        where THandler : class, TInterface
     {
         if (!registry.IsRegistered(typeof(THandler)))
         {
             registry.Register(typeof(THandler), typeof(THandler), lifetime);
+        }
+
+        if (!registry.IsRegistered(typeof(TInterface)))
+        {
+            registry.Register(typeof(TInterface), r => r.GetRequiredService<THandler>(), lifetime);
         }
     }
 }

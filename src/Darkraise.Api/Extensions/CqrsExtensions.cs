@@ -24,6 +24,7 @@ public static class CqrsExtensions
     {
         HandlersOf(builder.Services).AddQueryHandler<TQuery, TResult, THandler>();
         builder.Services.TryAddScoped<THandler>();
+        builder.Services.TryAddScoped<IQueryHandler<TQuery, TResult>>(sp => sp.GetRequiredService<THandler>());
         return builder;
     }
 
@@ -40,6 +41,7 @@ public static class CqrsExtensions
     {
         HandlersOf(builder.Services).AddCommandHandler<TCommand, THandler>();
         builder.Services.TryAddScoped<THandler>();
+        builder.Services.TryAddScoped<ICommandHandler<TCommand>>(sp => sp.GetRequiredService<THandler>());
         return builder;
     }
 
@@ -57,6 +59,7 @@ public static class CqrsExtensions
     {
         HandlersOf(builder.Services).AddCommandHandler<TCommand, TResult, THandler>();
         builder.Services.TryAddScoped<THandler>();
+        builder.Services.TryAddScoped<ICommandHandler<TCommand, TResult>>(sp => sp.GetRequiredService<THandler>());
         return builder;
     }
 
