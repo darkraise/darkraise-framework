@@ -815,10 +815,23 @@ internal sealed partial class InputRouter
         if (ctrl)
             return false;
 
-        var next = FocusManager.GetNextFocusable(CurrentFocusScope, FocusedControl, shift);
-        if (next is not null)
-            SetFocus(next, focusVisible: true);
+        MoveFocusInTabOrder(shift);
         return true;
+    }
+
+    /// <summary>
+    /// The Tab traversal of <see cref="HandleTabKey"/> once the focused control has not claimed the key: focus
+    /// the next (or, with <paramref name="reverse"/>, the previous) stop of the current focus scope with its
+    /// ring, and return it. With no stop, returns null and changes nothing.
+    /// </summary>
+    internal Control? MoveFocusInTabOrder(bool reverse)
+    {
+        var next = FocusManager.GetNextFocusable(CurrentFocusScope, FocusedControl, reverse);
+        if (next is null)
+            return null;
+        _lastInputWasKeyboard = true;
+        SetFocus(next, focusVisible: true);
+        return next;
     }
 
     /// <summary>

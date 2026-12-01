@@ -2515,6 +2515,42 @@ public partial class Window : ContainerControl
     /// <c>OnHandleCreated</c>, so keyboard-bubbling tests can drive a Window's routing directly.</summary>
     internal void SetInputRouterForTest(InputRouter router) => _inputRouter = router;
 
+    /// <summary>
+    /// Host-test seam: gives a window that was never shown the input routing <see cref="Show"/> creates, so
+    /// <see cref="SetFocus"/>, <see cref="FocusedControl"/> and <see cref="MoveFocusForHostTest"/> work without an
+    /// HWND. It also marks the content retained-mode, as creating the handle does. Never creates an HWND; a second
+    /// call does nothing.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The window has a handle.</exception>
+    public void AttachInputForHostTest()
+    {
+        if (Handle != IntPtr.Zero)
+            throw new InvalidOperationException("AttachInputForHostTest is for a window that was never shown.");
+        if (_inputRouter is not null)
+            return;
+        OwnerWindow = this;
+        PropagateRetainedMode();
+        _inputRouter = new InputRouter(this);
+    }
+
+    /// <summary>A Tab stop <see cref="MoveFocusForHostTest"/> reached, and whether it keeps the key itself.</summary>
+    public readonly record struct FocusStopForHostTest(Control Control, bool KeepsTab);
+
+    /// <summary>
+    /// Host-test seam for a Tab (or, with <paramref name="reverse"/>, Shift+Tab) press: moves focus to the next stop
+    /// in Tab order with its focus ring, as the key does, and returns it. It does not hand the key to a focused
+    /// control that keeps Tab; <see cref="FocusStopForHostTest.KeepsTab"/> reports that instead. Returns null, and
+    /// changes nothing, when the window has no stop. Never creates an HWND.
+    /// </summary>
+    /// <exception cref="InvalidOperationException"><see cref="AttachInputForHostTest"/> was not called.</exception>
+    public FocusStopForHostTest? MoveFocusForHostTest(bool reverse = false)
+    {
+        var router = _inputRouter ?? throw new InvalidOperationException("Call AttachInputForHostTest first.");
+        if (router.MoveFocusInTabOrder(reverse) is not { } stop)
+            return null;
+        return new FocusStopForHostTest(stop, reverse ? stop.WantsShiftTabKey : stop.WantsTabKey);
+    }
+
     /// <summary>lParam bit 30 of a key message: the key was already down, i.e. an auto-repeat (or any release).</summary>
     internal static bool IsKeyRepeat(IntPtr lParam) => ((long)lParam & (1L << 30)) != 0;
 
