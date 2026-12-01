@@ -26,6 +26,22 @@ def run(command, **kwargs):
 
 
 class JpegCodecAcceptance(unittest.TestCase):
+    def test_a1_every_corpus_file_present_matches_its_manifest_hash(self):
+        root = ROOT / "tests/assets/verification/conformance"
+        checked, mismatched = 0, []
+        for directory in ("jpeg", "jpeg-full"):
+            manifest = json.loads((root / directory / "manifest.json").read_text(encoding="utf-8"))
+            for case in manifest["cases"]:
+                for rel, digest in ((case["input"], case["sha256"]), (case.get("reference"), case.get("referenceSha256"))):
+                    path = root / directory / rel if rel else None
+                    if path is None or not path.is_file():
+                        continue
+                    checked += 1
+                    if sha256(path.read_bytes()) != digest:
+                        mismatched.append(f"{directory}/{rel}")
+        self.assertGreater(checked, 100)
+        self.assertEqual([], mismatched)
+
     def test_a20_fuzz_target_is_registered_with_seeds_and_the_floor_is_met(self):
         register = json.loads((ROOT / "tests/assets/verification/register.json").read_text(encoding="utf-8"))
         asset = next((a for a in register["assets"] if a["id"] == "fuzz.jpeg-decode"), None)
