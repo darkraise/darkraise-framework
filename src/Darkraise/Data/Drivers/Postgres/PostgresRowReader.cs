@@ -145,17 +145,7 @@ internal sealed class PostgresRowReader : RowReader
     public override ValueTask<bool> ReadAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        // A buffered message is served without a wait for the server, which is where the token is otherwise observed; an
-        // unbuffered read hands the cancelled token to the wait, which sends the cancel at once.
-        if (
-            !_draining
-            && cancellationToken.IsCancellationRequested
-            && (_state is not (State.BeforeRow or State.OnRow) || _messages.HasBufferedMessage)
-        )
-        {
-            throw new OperationCanceledException(cancellationToken);
-        }
-
+        ThrowIfCancelled(cancellationToken);
         if (_state is not (State.BeforeRow or State.OnRow))
         {
             return new ValueTask<bool>(false);
@@ -174,11 +164,7 @@ internal sealed class PostgresRowReader : RowReader
     public override async ValueTask<bool> NextResultAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!_draining && cancellationToken.IsCancellationRequested && (_state == State.Finished || _messages.HasBufferedMessage))
-        {
-            throw new OperationCanceledException(cancellationToken);
-        }
-
+        ThrowIfCancelled(cancellationToken);
         while (_state is State.BeforeRow or State.OnRow)
         {
             await ReadAsync(cancellationToken).ConfigureAwait(false);
@@ -572,6 +558,27 @@ internal sealed class PostgresRowReader : RowReader
         BackendMessage message = await next.ConfigureAwait(false);
         Drained(message);
         return message.Type == (byte)'E' ? await FailAsync(message, cancellationToken).ConfigureAwait(false) : message;
+    }
+
+    // The caller's token is observed at entry, since a buffered message is served without the wait that otherwise
+    // observes it. When the command is still running and its next message is not buffered, the cancel goes to the server
+    // as a wait would send it (Arm on a cancelled token fires it), so the drain reads the server's answer to it instead
+    // of waiting out Cancellation Timeout; with a message buffered the rest of the answer may be too, so none is sent.
+    private void ThrowIfCancelled(CancellationToken cancellationToken)
+    {
+        if (_draining || !cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
+        if (_state != State.Finished && !_connection.IsBroken && !_messages.HasBufferedMessage)
+        {
+            CommandCancellation cancellation = _connection.Cancellation;
+            cancellation.Arm(cancellationToken);
+            cancellation.Disarm();
+        }
+
+        throw new OperationCanceledException(cancellationToken);
     }
 
     // The connection's next message. A drain reads a message buffered whole with no token, and every later message
