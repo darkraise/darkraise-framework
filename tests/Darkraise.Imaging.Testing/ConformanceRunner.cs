@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
@@ -59,6 +60,18 @@ public static class ConformanceRunner
                         ? new ConformanceVerdict.Fail($"LFS object missing: {file}")
                         : new ConformanceVerdict.Skip($"LFS object not fetched: {file}");
             }
+
+            // A row with a reference hash may come from a generated corpus, whose local files nothing else checks: a
+            // stale or edited input or reference would otherwise pass or fail the row silently.
+            if (row.ReferenceSha256 is { } referenceSha256)
+                foreach (var (file, expected) in new[] { (row.Input, row.Sha256), (row.Reference!, referenceSha256) })
+                {
+                    string actual = Convert.ToHexStringLower(
+                        SHA256.HashData(File.ReadAllBytes(Path.Combine(formatDirectory, file)))
+                    );
+                    if (!string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
+                        return new ConformanceVerdict.Fail($"{file} does not match its manifest hash: regenerate the corpus");
+                }
 
             string? disagreement = Disagreement(registry, row, formatDirectory, tolerances);
             if (disagreement is null)
