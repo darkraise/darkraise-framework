@@ -4,9 +4,7 @@
 
 <!-- DRAFT (2026-12-01, auto run, plan phase). Done: header lines, Global Constraints, task decomposition with Items
 and Acceptance per task. Remaining: read writing-plans references test-step-forms, assignment-procedure,
-register-rows, lint-and-review, execution-handoff; add ## Contracts (LogText.Append signature, MaxStartupMessageBytes,
-MaxServerParameterBytes, the BEGIN-pending flag, the read-ahead hand-off, the refusal message after a failed BEGIN)
-and ## Assumptions (evidence); expand each task into Files / Interfaces / Items / Depends on / Steps 1-5 with test
+register-rows (rows already set planned), lint-and-review, execution-handoff (Contracts C1-C7 and Assumptions are written); expand each task into Files / Interfaces / Items / Depends on / Steps 1-5 with test
 contracts from the spec's §2 and Acceptance and the triage reports .dforge/sweep4-triage-{A,B,C,D}-report.md; score
 the tasks; plan-lint; plan review; auto-run attach; switch.
 Rule S (reference/ladder.md; spec = 2 on a Claude plan, so files + coupling <= 3; files: 2-3 shapes = 1, 4-6 = 2,
