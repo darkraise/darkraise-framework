@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Net;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Drivers.Postgres;
 
@@ -38,7 +39,17 @@ public sealed class CancellationTests
             }
         );
 
-        await using var source = new PostgresSource(Options(server.Port));
+        PostgresSourceOptions options = Options(server.Port);
+        options.Host = "db.invalid";
+        int resolves = 0;
+        await using var source = new PostgresSource(options)
+        {
+            // A second resolution would answer an address nothing listens on.
+            Resolver = (_, _) =>
+                Task.FromResult(
+                    Interlocked.Increment(ref resolves) == 1 ? new[] { IPAddress.Loopback } : [IPAddress.IPv6Loopback]
+                ),
+        };
         await using DatabaseConnection connection = await source.OpenConnectionAsync(timeout.Token);
         DatabaseCommand command = connection.CreateCommand("SELECT pg_sleep(10)");
         command.Timeout = TimeSpan.FromMilliseconds(200);
@@ -50,6 +61,7 @@ public sealed class CancellationTests
         Assert.False(failure.OutcomeUnknown);
         Assert.Equal("57014", Assert.IsType<DatabaseServerException>(failure.InnerException).SqlState);
         (int processId, byte[] key) = Assert.Single(cancels);
+        Assert.Equal(1, resolves);
         Assert.Equal(42, processId);
         Assert.Equal(Key, key);
         Assert.Equal(2, await ValueAsync(connection, timeout.Token));
@@ -272,6 +284,8 @@ public sealed class CancellationTests
         {
             Assert.True(closedAfter[processId], $"a cancel reached connection {processId}, which stayed open");
         }
+
+        Assert.True(!cancels.IsEmpty || closedAfter.Any(c => c), "no command's timeout fired; the race was not exercised");
     }
 
     [Fact]

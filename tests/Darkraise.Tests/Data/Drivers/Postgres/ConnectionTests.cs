@@ -230,27 +230,82 @@ public sealed class ConnectionTests
         catch (IOException) { }
     }
 
-    [Fact]
-    public async Task Every_resolved_address_is_tried_in_order()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Every_resolved_address_is_tried_in_order(bool ipv6First)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         await using ScriptedServer server = await ScriptedServer.StartAsync(ReadyScript);
-        var resolved = new List<string>();
-        await using var source = new PostgresSource(Options(server.Port, host: "db.invalid"))
+        // With IPv4 first, a listener on [::1] at the same port counts any connection that skipped the IPv4 address.
+        TcpListener? ipv6 = null;
+        int ipv6Accepts = 0;
+        Task? accepting = null;
+        if (!ipv6First)
         {
-            Resolver = (host, _) =>
+            Assert.SkipUnless(Socket.OSSupportsIPv6, "this host has no IPv6");
+            try
             {
-                resolved.Add(host);
-                return Task.FromResult(new[] { IPAddress.IPv6Loopback, IPAddress.Loopback });
-            },
-        };
+                ipv6 = new TcpListener(IPAddress.IPv6Loopback, server.Port);
+                ipv6.Start();
+            }
+            catch (SocketException e)
+            {
+                Assert.Skip($"[::1]:{server.Port} cannot be bound: {e.SocketErrorCode}");
+            }
 
-        DatabaseConnection connection = await source.OpenConnectionAsync(timeout.Token);
-        await connection.DisposeAsync();
+            accepting = AcceptAndCountAsync(ipv6, () => Interlocked.Increment(ref ipv6Accepts));
+        }
 
-        await server.WhenScriptsCompleteAsync().WaitAsync(timeout.Token);
-        Assert.Equal(["db.invalid"], resolved);
-        Assert.Single(server.Sessions);
+        try
+        {
+            var resolved = new List<string>();
+            IPAddress[] addresses = ipv6First
+                ? [IPAddress.IPv6Loopback, IPAddress.Loopback]
+                : [IPAddress.Loopback, IPAddress.IPv6Loopback];
+            await using var source = new PostgresSource(Options(server.Port, host: "db.invalid"))
+            {
+                Resolver = (host, _) =>
+                {
+                    resolved.Add(host);
+                    return Task.FromResult(addresses);
+                },
+            };
+
+            var connection = (PostgresConnection)await source.OpenConnectionAsync(timeout.Token);
+            EndPoint? remote = connection.RemoteEndPoint;
+            await connection.DisposeAsync();
+
+            await server.WhenScriptsCompleteAsync().WaitAsync(timeout.Token);
+            Assert.Equal(["db.invalid"], resolved);
+            Assert.Single(server.Sessions);
+            Assert.Equal(IPAddress.Loopback, Assert.IsType<IPEndPoint>(remote).Address);
+            Assert.Equal(0, Volatile.Read(ref ipv6Accepts));
+        }
+        finally
+        {
+            ipv6?.Stop();
+            if (accepting is not null)
+            {
+                await accepting;
+            }
+        }
+    }
+
+    private static async Task AcceptAndCountAsync(TcpListener listener, Action accepted)
+    {
+        try
+        {
+            while (true)
+            {
+                using TcpClient client = await listener.AcceptTcpClientAsync();
+                accepted();
+            }
+        }
+        catch (Exception e) when (e is SocketException or ObjectDisposedException)
+        {
+            // The listener was stopped.
+        }
     }
 
     // Well under the 15 s default Timeout, so the 200 ms Timeout is what ended the open, with room for a host loaded by
