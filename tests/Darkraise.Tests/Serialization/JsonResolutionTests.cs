@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Text.Json.Serialization.Metadata;
 using Darkraise.Serialization;
 
 namespace Darkraise.Tests.Serialization;
@@ -24,19 +23,15 @@ public enum Shade
 [JsonSerializable(typeof(Listed))]
 internal sealed partial class ListedContext : JsonSerializerContext;
 
+[JsonSerializable(typeof(Shade))]
+internal sealed partial class ShadeContext : JsonSerializerContext;
+
+[JsonSourceGenerationOptions(UseStringEnumConverter = true)]
+[JsonSerializable(typeof(Shade))]
+internal sealed partial class ShadeNamesContext : JsonSerializerContext;
+
 public sealed class JsonResolutionTests
 {
-    private sealed class RecordingResolver : IJsonTypeInfoResolver
-    {
-        public List<Type> Requested { get; } = [];
-
-        public JsonTypeInfo? GetTypeInfo(Type type, JsonSerializerOptions options)
-        {
-            Requested.Add(type);
-            return ((IJsonTypeInfoResolver)ListedContext.Default).GetTypeInfo(type, options);
-        }
-    }
-
     [Fact]
     public void Reflection_without_resolver_round_trips_an_unlisted_type()
     {
@@ -62,7 +57,7 @@ public sealed class JsonResolutionTests
     [Fact]
     public void Resolver_comes_first()
     {
-        var recorder = new RecordingResolver();
+        var recorder = new RecordingResolver(ListedContext.Default);
         var options = JsonResolution.Create(new JsonSerializerOptions(), recorder, false, reflectionEnabled: true);
 
         Assert.NotNull(JsonResolution.For<Listed>(options));
@@ -92,5 +87,33 @@ public sealed class JsonResolutionTests
 
         Assert.Equal("\"Blue\"", JsonSerializer.Serialize(Shade.Blue, JsonResolution.For<Shade>(names)));
         Assert.Equal("1", JsonSerializer.Serialize(Shade.Blue, JsonResolution.For<Shade>(numbers)));
+    }
+
+    [Fact]
+    public void Without_reflection_the_resolver_decides_the_enum_format()
+    {
+        var plain = JsonResolution.Create(new JsonSerializerOptions(), ShadeContext.Default, enumsAsStrings: true, false);
+        var named = JsonResolution.Create(new JsonSerializerOptions(), ShadeNamesContext.Default, enumsAsStrings: true, false);
+
+        Assert.Equal("1", JsonSerializer.Serialize(Shade.Blue, JsonResolution.For<Shade>(plain)));
+        Assert.Equal("\"Blue\"", JsonSerializer.Serialize(Shade.Blue, JsonResolution.For<Shade>(named)));
+    }
+
+    [Fact]
+    public void Template_resolver_follows_the_supplied_one()
+    {
+        var supplied = new RecordingResolver(ListedContext.Default);
+        var own = new RecordingResolver(ShadeContext.Default);
+        var template = new JsonSerializerOptions { TypeInfoResolver = own };
+        var options = JsonResolution.Create(template, supplied, false, reflectionEnabled: false);
+
+        Assert.NotNull(JsonResolution.For<Listed>(options));
+        Assert.DoesNotContain(typeof(Listed), own.Requested);
+
+        Assert.NotNull(JsonResolution.For<Shade>(options));
+        Assert.Contains(typeof(Shade), supplied.Requested);
+        Assert.Contains(typeof(Shade), own.Requested);
+
+        Assert.Throws<NotSupportedException>(() => JsonResolution.For<Unlisted>(options));
     }
 }

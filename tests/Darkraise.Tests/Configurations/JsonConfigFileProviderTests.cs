@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Darkraise.Configurations;
+using Darkraise.Tests.Serialization;
 
 namespace Darkraise.Tests.Configurations;
 
@@ -81,12 +82,14 @@ public class JsonConfigFileProviderTests : IDisposable
     public async Task Resolver_round_trips_a_context_type()
     {
         var path = TempPath("context.json");
-        var provider = new JsonConfigFileProvider(PortConfigContext.Default);
+        var resolver = new RecordingResolver(PortConfigContext.Default);
+        var provider = new JsonConfigFileProvider(resolver);
 
         await provider.WriteConfigAsync(path, new PortConfig { Port = 8080 });
         var loaded = await provider.ReadConfigAsync<PortConfig>(path);
 
         Assert.Equal(8080, loaded.Port);
+        Assert.Contains(typeof(PortConfig), resolver.Requested);
     }
 
     [Fact]

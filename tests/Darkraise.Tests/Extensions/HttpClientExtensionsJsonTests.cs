@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Darkraise.Extensions;
+using Darkraise.Tests.Serialization;
 
 namespace Darkraise.Tests.Extensions;
 
@@ -41,11 +42,13 @@ public sealed class HttpClientExtensionsJsonTests
     public async Task GetAsync_uses_the_resolver_of_the_options()
     {
         using var client = new HttpClient(new StubHandler());
-        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web) { TypeInfoResolver = PayloadContext.Default };
+        var resolver = new RecordingResolver(PayloadContext.Default);
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web) { TypeInfoResolver = resolver };
 
         var result = await client.GetAsync<Payload>("http://stub/x", options);
 
         Assert.Equal(7, result!.Value);
+        Assert.Contains(typeof(Payload), resolver.Requested);
         Assert.False(options.IsReadOnly);
     }
 
