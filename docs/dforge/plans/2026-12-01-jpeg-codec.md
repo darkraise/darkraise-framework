@@ -22,6 +22,8 @@
 
 **Worktree setup:** none
 
+**Plan review:** 2026-12-01 — dforge:judge-opus — executability 14 / coherence 13 / coverage 14 / assumptions 16 (round 2)
+
 ## Global Constraints
 
 - Core (`Darkraise`) references only the .NET BCL and has no native import (`CorePortabilityTests`); the change adds no project (gate 2: `tools/gates/src-projects.txt` unchanged).
@@ -86,6 +88,7 @@
 
 ## Assumptions (evidence)
 
+- The commit set departs from spec §6 Bounds ("no pairs") by two rows, `synthetic-arith-seq-rst1` (arithmetic × restart interval 1) and `synthetic-arith-dac` (arithmetic with non-default DAC conditioning): plan decision 2026-12-01, so that Task 16's arithmetic restart and conditioning paths run on every push; both are 64×64 at most and add under 70 KiB to the 2 MiB cap.
 - The pool has `cmake` and `nasm` on both hosts — unverified — Task 2 verifies it: its push run's `Bench tools` step and its dispatch's `Tool check` check them on the hosts they land on, and Task 2 Step 4 repeats the `references=jpeg-full` dispatch until two distinct runner host names are recorded (at most three repeats; past that, a ruling records the unchecked host and Task 36's runs check it).
 - The riskiest assumption (ported decoding equals djpeg's on the whole corpus) — unverified — Task 1 verifies its reference half (the build, the census of refusals, bound-B exceedances and visits per block, run on the pool in Task 2), and Task 13 verifies its decode half on the generated and real-world rows before Task 14 builds any other scan type. The spec asks the first task to do both; one task cannot hold the reference tools and a decoder under Rule S, so the order keeps its intent: no other scan type is built before the baseline rows match.
 - The 12-bit IDCT has no separately recorded bound — unverified — Task 1 reads `JpegIdct.Islow8x8Bits12`'s intermediate widths and records in this section whether a 12-bit bound applies; `jpeg_reference.c` checks only the bound that applies.
@@ -205,9 +208,12 @@ git commit -m "feat(conformance): add the libjpeg-turbo reference"
 **Depends on:** Task 1
 **Evaluation:** files 1 - spec 2 - coupling 1 - risk 1 = 5
 
-- [ ] **Step 1: Extend the test `tools/tests/test_workflows.py` (the `Bench tools` assertion)**
+- [ ] **Step 1: Extend the test `tools/tests/test_workflows.py::test_portable_linux_job_checks_bench_tools_before_tool_tests`**
 
 - The assertion of the step before `Tool tests` changes to `r"(?m)^\s+run: tools/ci-tool-check\.sh cc=gcc pkg-config pkg:libpng=libpng-dev pkg:zlib=zlib1g-dev cmake nasm$"`; it fails until the step gains `cmake nasm`. The source list and the CI run are checked by the run's own steps (`Tool check`, `Generate twice`, the `diff -r` of the two generations).
+
+Run: `timeout 600 python3 -m unittest tools.tests.test_workflows -v`
+Expected: FAIL in `test_portable_linux_job_checks_bench_tools_before_tool_tests`.
 
 - [ ] **Step 2: Pin the sources**
 
@@ -249,16 +255,16 @@ git commit -m "chore(conformance): pin the JPEG reference sources"
 - `...::JpegRecipeTests::test_derived_copies` (unit): given a fake generator that writes one 300-byte baseline file `g.jpg` (SOI, DQT, SOF0, DHT, SOS header at offset 200, 90 bytes of entropy data containing one `FF D0` restart marker, EOI), asserts the cases include `g-trunc-50` (the first 150 bytes), `g-trunc-sos-header` (cut 3 bytes into the SOS header), `g-trunc-after-sos` (cut at the SOS header's end), `g-bad-restart` (the `D0` byte replaced by `D3`), `g-garbage-before-marker` (bytes `00 11 22` inserted before EOI) and `g-flip-huffman` (bit 0 of the entropy byte at the data's midpoint flipped), all byte-exact; fails today because derived copies are not made.
 - `...::JpegRecipeTests::test_byte_cap` (unit): given `byteCap` 1000 and generated files totalling 1,500 bytes, asserts exit 1 with `::error::generated directory is 1500 bytes; byteCap is 1000`; fails today because nothing checks the size.
 - `...::JpegRecipeTests::test_case_cap` (unit): generating `jpeg-full` when the committed `conformance/jpeg/manifest.json` (read from `--root`) holds 1,500 cases and the new set would hold 501 → exit 1 with `::error::the decode directories would hold 2001 cases; the cap is 2000`; fails today because nothing counts cases.
-- `...::JpegRecipeTests::test_generator_deterministic` (integration, skipped unless `cmake` and the library archive are in the conformance cache): runs the real generator twice into two directories, asserts identical file lists and hashes.
+- `...::JpegRecipeTests::test_generator_deterministic` (integration, skipped unless `cmake` and the library archive are in the conformance cache): runs the real generator twice into two directories, asserts identical file lists and hashes, and that the `commit` set's ids include `synthetic-arith-seq-rst1` and `synthetic-arith-dac` and every id matches `^(photo|synthetic|grayphoto)-[a-z0-9-]+$`.
 
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `timeout 600 python3 -m unittest tools.tests.test_conformance_generate -v`
-Expected: FAIL in `test_derived_copies` and `test_byte_cap`.
+Expected: FAIL in `test_derived_copies`, `test_byte_cap` and `test_case_cap`.
 
 - [ ] **Step 3: Implement**
 
-1. `jpeg_generate.c` writes the covering matrix of spec §6 from the `generator` source's three images (decoded from their PNG/PAM files): for `--set full`, baseline and extended at qualities 10, 50, 90, 100; 12-bit (`jpeg12_write_scanlines`); progressive (`jpeg_simple_progression`); arithmetic sequential and progressive (`arith_code`); lossless predictors 1-7 × point transforms 0 and 2 × precisions 2, 8, 12, 16 (`jpeg_enable_lossless`, `jpeg16_write_scanlines`); sampling 4:4:4, 4:2:2, 4:2:0, 4:4:0, 4:1:1 and the odd combinations 1×2/2×1/1×1 and 3×1/1×1/1×1; grayscale; Adobe RGB (`jpeg_set_colorspace(JCS_RGB)`); CMYK and YCCK with and without APP14 (`write_Adobe_marker`); restart intervals 1 and 7 MCUs; sizes 1×1, 7×3, 17×9; the large photograph (at most 4 MP, at most 6 rows); ICC, EXIF, XMP and IPTC variants on one file per kind; pairs entropy coding × sampling and mode × precision. For `--set commit`: every source cropped to at most 64×64 and one row per value of each axis, no pairs. Fixed seeds; no timestamps.
+1. `jpeg_generate.c` writes the covering matrix of spec §6 from the `generator` source's three images (decoded from their PNG/PAM files): for `--set full`, baseline and extended at qualities 10, 50, 90, 100; 12-bit (`jpeg12_write_scanlines`); progressive (`jpeg_simple_progression`); arithmetic sequential and progressive (`arith_code`); lossless predictors 1-7 × point transforms 0 and 2 × precisions 2, 8, 12, 16 (`jpeg_enable_lossless`, `jpeg16_write_scanlines`); sampling 4:4:4, 4:2:2, 4:2:0, 4:4:0, 4:1:1 and the odd combinations 1×2/2×1/1×1 and 3×1/1×1/1×1; grayscale; Adobe RGB (`jpeg_set_colorspace(JCS_RGB)`); CMYK and YCCK with and without APP14 (`write_Adobe_marker`); restart intervals 1 and 7 MCUs; sizes 1×1, 7×3, 17×9; the large photograph (at most 4 MP, at most 6 rows); ICC, EXIF, XMP and IPTC variants on one file per kind; pairs entropy coding × sampling and mode × precision. For `--set commit`: every source cropped to at most 64×64 and one row per value of each axis, no pairs, plus two arithmetic rows Task 16 tests: `synthetic-arith-seq-rst1` (`arith_code` TRUE, `restart_interval` 1) and `synthetic-arith-dac` (`arith_code` TRUE, `arith_dc_L[0]` 2, `arith_dc_U[0]` 5, `arith_ac_K[0]` 10). Every id follows Contracts › Tools (`<source>-<mode>`). Fixed seeds; no timestamps.
 2. `generate.py`: the `generator` source kind compiles and runs the tool into the work directory, then derives copies (spec §6: fractions 25, 50, 75; inside and right after the first SOS header; corrupted restart; garbage before a marker; flipped Huffman and arithmetic bits) for one baseline, one progressive and one arithmetic file in `commit`, every sequential and progressive file in `full`. A flipped bit whose reference exceeds B is not written. After the references, sum the generated `cases/` and `references/` sizes and fail over `byteCap`; for a `jpeg` or `jpeg-full` generation, add the other decode directory's committed case count (from its `manifest.json` under `--root`, 0 when absent) and fail over 2,000 cases.
 
 - [ ] **Step 4: Run test to verify it passes**
@@ -466,8 +472,8 @@ git commit -m "test(conformance): run scaled, CMYK and generated rows"
 
 `JpegMarkerReaderTests` (unit), each on a `JpegStreamBuilder` stream; the asserted exception messages contain the marker and `at offset <n>` with the segment's marker offset:
 - `Parses_baseline_headers`: SOI, DQT (table 0, 8-bit), SOF0 (8-bit, 17×9, components 1:2×2 q0, 2:1×1 q0, 3:1×1 q0), DHT (DC 0, AC 0), SOS → frame 17×9, `MaxH` 2, `MaxV` 2, `McusPerLine` 2, `McuRows` 1, component 1 `BlocksPerLine` 3 and `BlockRows` 2, quant table 0 present, `FirstSosOffset` equal to the SOS marker's offset.
-- `Malformed_segments_throw` (theory, one row each): DQT with table index 4 → `MalformedFileException` containing `DQT`; DQT 16-bit precision in an 8-bit frame accepted (libjpeg accepts it); DHT with 257 values → `DHT`; DHT class 2 → `DHT`; SOF with 0 components → `SOF0`; SOF height 0 with no DNL → `UnsupportedFormatException` containing `DNL`; SOF sampling factor 5 → `SOF0`; SOS naming a component not in the frame → `SOS`; SOS with Ss/Se/Ah/Al outside the frame type's range → `SOS`; SOS referencing undefined Huffman table 2 or 3 when its scan starts → `SOS`; SOS referencing undefined table 0 or 1 → decodes with the standard Annex K table of that class (no exception); a segment length running past the end → the marker; SOF5 → `UnsupportedFormatException` containing `SOF5`; two components → `UnsupportedFormatException`; five components → `UnsupportedFormatException`; a stream not starting with SOI → `MalformedFileException` containing `SOI` and `at offset 0`; a file cut before its first SOS → `MalformedFileException`.
-- `Checks_dimensions_before_allocation`: SOF0 1,001×1 with `MaxWidth` 1,000 → `ImageLimitExceededException`, and SOF0 60,000×60,000 with default limits (3.6 billion pixels over `MaxPixels`) → `ImageLimitExceededException`; in both, `AllocationHook` (`src/Darkraise/IO/AllocationHook.cs`) records no allocation above 64 KiB during the call.
+- `Malformed_segments_throw` (theory, one row each): DQT with table index 4 → `MalformedFileException` containing `DQT`; DQT 16-bit precision in an 8-bit frame accepted (libjpeg accepts it); DHT with 257 values → `DHT`; DHT class 2 → `DHT`; SOF with 0 components → `SOF0`; SOF height 0 with no DNL → `UnsupportedFormatException` containing `DNL`; SOF sampling factor 5 → `SOF0`; SOS naming a component not in the frame → `SOS`; SOS with Ss/Se/Ah/Al outside the frame type's range → `SOS`; SOS referencing undefined Huffman table 2 or 3 when its scan starts → `SOS`; SOS referencing undefined table 0 or 1 → `ReadHeaders` returns, and `HuffmanDc[0]` and `HuffmanAc[0]` hold the Annex K luminance tables (the `bits` and `huffval` arrays of `jstdhuff.c`), `HuffmanDc[1]` and `HuffmanAc[1]` the chrominance ones; a segment length running past the end → the marker; SOF5 → `UnsupportedFormatException` containing `SOF5`; two components → `UnsupportedFormatException`; five components → `UnsupportedFormatException`; a stream not starting with SOI → `MalformedFileException` containing `SOI` and `at offset 0`; a file cut before its first SOS → `MalformedFileException`.
+- `Checks_dimensions_before_allocation`: SOF0 1,001×1 with `MaxWidth` 1,000 → `ImageLimitExceededException`, SOF0 1×1,001 with `MaxHeight` 1,000 → `ImageLimitExceededException`, and SOF0 60,000×60,000 with default limits (3.6 billion pixels over `MaxPixels`) → `ImageLimitExceededException`; in both, `AllocationHook` (`src/Darkraise/IO/AllocationHook.cs`) records no allocation above 64 KiB during the call.
 - `Cancels_per_segment`: a token cancelled by a `JpegInput` over an `IByteSource` whose `ReadAt` cancels on its second call → `OperationCanceledException` and no further `ReadAt` call.
 - `Stops_at_first_sos_for_identify`: with `stopAtFirstSos` true over a counting `IByteSource`, the bytes read end at the SOS segment's end.
 - `Restart_interval_and_dac`: DRI 7 → `RestartInterval` 7; DAC (class 0 table 1 value 0x21, class 1 table 0 value 5) is stored.
@@ -638,7 +644,7 @@ Expected: PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add src/Darkraise/Imaging/Codecs/Jpeg/HuffmanScanDecoder.cs src/Darkraise/Imaging/Codecs/Jpeg/JpegHuffmanDerivedTable.cs tests/Darkraise.Tests/Imaging/Codecs/Jpeg/HuffmanScanDecoderTests.cs
+git add src/Darkraise/Imaging/Codecs/Jpeg/HuffmanScanDecoder.cs src/Darkraise/Imaging/Codecs/Jpeg/JpegHuffmanDerivedTable.cs src/Darkraise/Imaging/Codecs/Jpeg/JpegDecodeState.cs tests/Darkraise.Tests/Imaging/Codecs/Jpeg/JpegStreamBuilder.cs tests/Darkraise.Tests/Imaging/Codecs/Jpeg/HuffmanScanDecoderTests.cs
 git commit -m "feat(jpeg): decode sequential Huffman scans"
 ```
 
@@ -647,11 +653,12 @@ git commit -m "feat(jpeg): decode sequential Huffman scans"
 **Files:**
 - Create: `src/Darkraise/Imaging/Codecs/Jpeg/JpegOutputStage.cs`
 - Create: `src/Darkraise/Imaging/Codecs/Jpeg/JpegCoefficientStore.cs`
+- Create: `src/Darkraise/Imaging/Codecs/Jpeg/JpegScalePlan.cs`
 - Test: `tests/Darkraise.Tests/Imaging/Codecs/Jpeg/JpegOutputStageTests.cs`
 
 **Interfaces:**
 - Consumes: Task 8 (`JpegFrame`), Task 9 (`JpegColorSpace`).
-- Produces: Contracts › Internal units: `JpegCoefficientStore` (single-MCU-row mode), `JpegOutputStage.Emit`.
+- Produces: Contracts › Internal units: `JpegCoefficientStore` (single-MCU-row mode), `JpegOutputStage` (constructor, `EmitMcuRow`, `EmitSampleRows`), `JpegScalePlan` (full scale only; Task 19 adds the reduced sizes).
 
 **Items:** 1
 **Depends on:** Task 9
@@ -686,7 +693,7 @@ Expected: PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add src/Darkraise/Imaging/Codecs/Jpeg/JpegOutputStage.cs src/Darkraise/Imaging/Codecs/Jpeg/JpegCoefficientStore.cs tests/Darkraise.Tests/Imaging/Codecs/Jpeg/JpegOutputStageTests.cs
+git add src/Darkraise/Imaging/Codecs/Jpeg/JpegOutputStage.cs src/Darkraise/Imaging/Codecs/Jpeg/JpegCoefficientStore.cs src/Darkraise/Imaging/Codecs/Jpeg/JpegScalePlan.cs tests/Darkraise.Tests/Imaging/Codecs/Jpeg/JpegOutputStageTests.cs
 git commit -m "feat(jpeg): add the decode output stage"
 ```
 
@@ -711,7 +718,7 @@ git commit -m "feat(jpeg): add the decode output stage"
 
 - [ ] **Step 1: Write the failing test**
 
-- `tests/Darkraise.Tests/Imaging/Codecs/Jpeg/JpegDecodeTests.cs::Decode_checks_input_and_output_size` (unit): an input longer than `MaxInputBytes` (limit set to 100, input 101 bytes) → `ImageLimitExceededException` before the array copy; a 64×64 three-component SOF0 with `MaxDecompressedBytes` 12,287 → `ImageLimitExceededException` at SOF (64 × 64 × 3 = 12,288).
+- `tests/Darkraise.Tests/Imaging/Codecs/Jpeg/JpegDecodeTests.cs::Decode_checks_input_and_output_size` (unit): an input longer than `MaxInputBytes` (limit set to 100, input 101 bytes) → `ImageLimitExceededException` before the array copy; a 64×64 three-component SOF0 with `MaxDecompressedBytes` 12,287 → `ImageLimitExceededException` at SOF (64 × 64 × 3 = 12,288), with `AllocationHook` recording no allocation of 12,288 bytes or more during the call.
 - `JpegDecodeTests::Format_choosing_sink_offered_native_only` (unit): a sink implementing `IFormatChoosingSink` is offered exactly [`Rgb8`] for an 8-bit three-component file and [`Gray8`] for a grayscale one.
 - `JpegDecodeTests::Parallel_decodes_match_serial` (unit, A19): one `JpegCodec` decoding 8 different baseline files of `conformance/jpeg/cases` on 8 threads (`Parallel.ForEach` behind a `Barrier`) returns pixels equal to the serial decodes; skipped when LFS is not fetched.
 - The conformance theory `ConformanceTests` gains the `jpeg` rows once the corpus is committed: every baseline sequential row (Huffman, 8-bit, every sampling, grayscale, Adobe RGB, restart intervals, metadata variants) of `conformance/jpeg` passes at zero tolerance; rows of modes built later carry `pending` marks naming `docs/dforge/registers/2026-12-01-jpeg-codec.md#1`. Fails today because `JpegCodec.Decode` throws `NotSupportedException`.
@@ -845,9 +852,8 @@ git commit -m "feat(jpeg): smooth incomplete progressive blocks"
 - [ ] **Step 1: Write the failing test**
 
 `ArithmeticDecodeTests` (unit), on commit-corpus cases (read through `VerificationAssets.Path`, skipped when LFS is not fetched); there is no managed QM encoder to build streams with:
-- `Restart_resets_statistics`: case `synthetic-arith-seq-rst1` decodes equal to its reference, and with `JpegTestHooks.OnMcuRow` counting calls the decoder visits every MCU row (no early stop at the restart markers).
-- `Conditioning_from_dac`: case `synthetic-arith-dac` decodes equal to its reference, and a copy whose DAC segment is removed (the decoder then uses the default conditioning L 0, U 1, Kx 5) decodes to different coefficients, which shows the DAC values are applied.
-- The `ConformanceTests` rows of every arithmetic case lose their pending marks and pass.
+- `Cancels_per_mcu_row` (A9 arithmetic): case `synthetic-arith-seq-rst1` with `JpegTestHooks.OnMcuRow` cancelling the token on its first `"arithmetic"` call → `OperationCanceledException`, and the hook records exactly one call.
+- The `ConformanceTests` rows of every arithmetic case lose their pending marks and pass at zero tolerance; `synthetic-arith-seq-rst1` covers the statistics reset at each restart and `synthetic-arith-dac` the DAC conditioning, so a decoder that skips either fails its row.
 
 Fails today because SOF9 and SOF10 are refused.
 
@@ -895,6 +901,7 @@ git commit -m "feat(jpeg): decode arithmetic-coded scans"
 - `Precision_widening` (theory): precision 2 → `Gray8` values replicated (sample 1 → 0x55), precision 12 → `Gray16` bit-replicated (0xABC → 0xABCA), precision 16 → unchanged (A16).
 - `Refuses_converted_high_precision`: a three-component 16-bit SOF3 with JFIF (YCbCr) → `UnsupportedFormatException` naming `SOF3`; a 16-bit RGB one (Adobe transform 0) decodes.
 - `Ignores_TargetSize`: `TargetSize` (1, 1) on a 16×16 lossless file → header size 16×16 (A4).
+- `Cancels_per_mcu_row` (A9 lossless): a 16×64 grayscale 8-bit SOF3 builder stream (predictor 1) with `JpegTestHooks.OnMcuRow` cancelling the token on its first `"lossless"` call → `OperationCanceledException`, and the hook records exactly one call.
 
 Fails today because SOF3 and SOF11 are refused.
 
@@ -968,7 +975,7 @@ git commit -m "feat(jpeg): decode 12-bit, CMYK and YCCK"
 ### Task 19: Scaled decode
 
 **Files:**
-- Modify: `src/Darkraise/Imaging/Codecs/Jpeg/JpegDecoder.cs`, `src/Darkraise/Imaging/Codecs/Jpeg/JpegOutputStage.cs`, `src/Darkraise/Imaging/Codecs/Jpeg/JpegCodec.cs`, the two decode manifests
+- Modify: `src/Darkraise/Imaging/Codecs/Jpeg/JpegDecoder.cs`, `src/Darkraise/Imaging/Codecs/Jpeg/JpegOutputStage.cs`, `src/Darkraise/Imaging/Codecs/Jpeg/JpegScalePlan.cs` (the denominator chosen from `TargetSize` and each component's reduced IDCT size), `src/Darkraise/Imaging/Codecs/Jpeg/JpegCodec.cs`, the two decode manifests
 - Test: `tests/Darkraise.Tests/Imaging/Codecs/Jpeg/ScaledDecodeTests.cs`
 
 **Interfaces:**
@@ -1560,6 +1567,7 @@ git commit -m "fix(bench): checksum the timed output"
 
 - `...::test_jpeg_native_recipe` (unit): `rows.json` has `natives.jpeg` with source `tools/benchmarks/jpeg_bench.c`, tools including `cmake` and `nasm`, a build that compiles libjpeg-turbo 3.1.4.1 with SIMD on, and the five rows of Contracts with `bar` 2.0, `gated` false, `compare` `exact`, corpus `benchmark.jpeg`; fails today because the entry does not exist.
 - `tools/tests/test_bench_run.py::...::test_tools_line` (existing, Extend): with `jpeg` appended as the last `natives` key (tools `cc=gcc`, `cmake`, `nasm`), the expected line becomes `cc=gcc pkg-config=pkg-config pkg:libpng=libpng-dev clang pkg:zlib=zlib1g-dev cmake nasm python3 git-lfs taskset=util-linux`; any other test of `run.py` that lists every corpus (`corpora: benchmark.png`) gains `benchmark.jpeg` in sorted order.
+- `tools/tests/test_bench_run.py::RowTableTests::test_real_table_holds_the_png_and_data_rows` (existing, Extend): the JPEG rows go directly after the two PNG rows in `rows.json`; the test selects the data rows by the id prefix `data.` instead of `rows[2:]`, and asserts that the ids of the rows whose `native` is `jpeg` are exactly the five Contracts names in that order; it fails today on the missing JPEG rows.
 
 - [ ] **Step 2: Run test to verify it fails**
 
