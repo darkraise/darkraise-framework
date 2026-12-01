@@ -1,4 +1,4 @@
-// Origin: https://github.com/libjpeg-turbo/libjpeg-turbo/blob/3.1.4.1/src/jcmarker.c
+// Origin: https://github.com/libjpeg-turbo/libjpeg-turbo/blob/3.1.4.1/src/jcmarker.c and src/jcicc.c
 // Version: 3.1.4.1, ported to C#.
 // Licence: IJG License and Modified (3-clause) BSD License (THIRD-PARTY-NOTICES.md).
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
@@ -10,7 +10,8 @@ using System.Buffers.Binary;
 namespace Darkraise.Imaging.Codecs.Jpeg;
 
 // jcmarker.c's emitters for the markers libjpeg writes in a Huffman file: SOI, the JFIF APP0 jpeg_set_defaults asks
-// for (version 1.01, no density unit, density 1x1, no thumbnail), DQT, SOF, DHT, SOS and EOI.
+// for (version 1.01, no density unit, density 1x1, no thumbnail), DQT, SOF, DHT, SOS and EOI; and the metadata
+// segments an application adds with jpeg_write_marker and jcicc.c's jpeg_write_icc_profile (spec §5).
 internal sealed class JpegMarkerWriter(IBufferWriter<byte> output)
 {
     public const byte Soi = 0xD8;
@@ -22,6 +23,17 @@ internal sealed class JpegMarkerWriter(IBufferWriter<byte> output)
     private const byte Sos = 0xDA;
     private const byte Dqt = 0xDB;
     private const byte App0 = 0xE0;
+    private const byte App1 = 0xE1;
+    private const byte App2 = 0xE2;
+    private const byte App13 = 0xED;
+    private const int MaxIccChunk = 65_519;
+
+    private static ReadOnlySpan<byte> ExifPrefix => "Exif\0\0"u8;
+    private static ReadOnlySpan<byte> XmpPrefix => "http://ns.adobe.com/xap/1.0/\0"u8;
+    private static ReadOnlySpan<byte> IccPrefix => "ICC_PROFILE\0"u8;
+
+    // "Photoshop 3.0\0", then one image resource: "8BIM", id 0x0404 (IPTC-NAA) and an empty Pascal name.
+    private static ReadOnlySpan<byte> IptcPrefix => "Photoshop 3.0\0"u8 + "8BIM"u8 + "\u0004\u0004\0\0"u8;
 
     private readonly IBufferWriter<byte> _output = output ?? throw new ArgumentNullException(nameof(output));
 
@@ -37,6 +49,50 @@ internal sealed class JpegMarkerWriter(IBufferWriter<byte> output)
         Write2(1);
         Write2(1);
         Write([0, 0]);
+    }
+
+    public void WriteExif(ReadOnlySpan<byte> exif)
+    {
+        WriteSegmentHeader(App1, ExifPrefix.Length + exif.Length);
+        Write(ExifPrefix);
+        Write(exif);
+    }
+
+    public void WriteXmp(ReadOnlySpan<byte> xmp)
+    {
+        WriteSegmentHeader(App1, XmpPrefix.Length + xmp.Length);
+        Write(XmpPrefix);
+        Write(xmp);
+    }
+
+    // jpeg_write_icc_profile: chunks of at most 65,519 bytes, each numbered from 1 with the chunk count.
+    public void WriteIccProfile(ReadOnlySpan<byte> profile)
+    {
+        int chunks = (profile.Length + MaxIccChunk - 1) / MaxIccChunk;
+        for (int chunk = 1; !profile.IsEmpty; chunk++)
+        {
+            int length = Math.Min(profile.Length, MaxIccChunk);
+            WriteSegmentHeader(App2, IccPrefix.Length + 2 + length);
+            Write(IccPrefix);
+            WriteByte((byte)chunk);
+            WriteByte((byte)chunks);
+            Write(profile[..length]);
+            profile = profile[length..];
+        }
+    }
+
+    // The resource's 4-byte big-endian data length, the datasets, and a zero byte that pads odd data to even.
+    public void WriteIptc(ReadOnlySpan<byte> datasets)
+    {
+        int pad = datasets.Length & 1;
+        WriteSegmentHeader(App13, IptcPrefix.Length + 4 + datasets.Length + pad);
+        Write(IptcPrefix);
+        Span<byte> length = stackalloc byte[4];
+        BinaryPrimitives.WriteUInt32BigEndian(length, (uint)datasets.Length);
+        Write(length);
+        Write(datasets);
+        if (pad != 0)
+            WriteByte(0);
     }
 
     // quantValues is in natural order; DQT carries it in zigzag order, 16-bit when any value exceeds 255.
@@ -105,6 +161,14 @@ internal sealed class JpegMarkerWriter(IBufferWriter<byte> output)
     }
 
     private void WriteMarker(byte marker) => Write([0xFF, marker]);
+
+    private void WriteSegmentHeader(byte marker, int payloadLength)
+    {
+        if (payloadLength > ushort.MaxValue - 2)
+            throw new InvalidOperationException($"A marker segment holds at most 65,533 bytes, not {payloadLength}.");
+        WriteMarker(marker);
+        Write2(payloadLength + 2);
+    }
 
     private void Write2(int value)
     {

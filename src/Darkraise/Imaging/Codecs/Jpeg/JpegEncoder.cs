@@ -48,9 +48,10 @@ internal sealed class JpegEncodeComponent
 // tables or, with OptimizeHuffman, tables jpeg_gen_optimal_table builds from a statistics pass, and one interleaved
 // sequential scan (a lone gray component is its own scan); with Progressive, SOF2 and jpeg_simple_progression's
 // scans. Colour runs as YCbCr with luma sampled 2x2 (4:2:0), 2x1 (4:2:2) or 1x1 (4:4:4) and chroma 1x1; gray as one
-// component. The prep controller's edge expansion (the last
-// column and row repeated out to whole blocks and iMCU rows) and the coefficient controller's dummy blocks (zero AC,
-// DC copied from the last real block of the MCU) decide the bytes at sizes that are not multiples of the MCU.
+// component. The caller's EXIF (stamped with the frame's orientation), XMP, ICC and IPTC follow the APP0, in that
+// order. The prep controller's edge expansion (the last column and row repeated out to whole blocks and iMCU rows)
+// and the coefficient controller's dummy blocks (zero AC, DC copied from the last real block of the MCU) decide the
+// bytes at sizes that are not multiples of the MCU.
 internal static class JpegEncoder
 {
     private const int MaxDimension = 65535;
@@ -208,6 +209,9 @@ internal static class JpegEncoder
                 $"JPEG holds at most {MaxDimension} pixels per side, not {buffer.Width}x{buffer.Height}.",
                 nameof(frame)
             );
+        byte[]? exif = JpegExifOrientation.Stamp(metadata?.Exif, buffer.Orientation);
+        CheckLimits(exif, metadata);
+
         var source = new SampleSource(buffer, options.Subsampling);
         JpegEncodeComponent[] components = source.Components;
 
@@ -226,6 +230,14 @@ internal static class JpegEncoder
         var markers = new JpegMarkerWriter(written);
         markers.WriteSoi();
         markers.WriteJfifApp0();
+        if (exif is { Length: > 0 })
+            markers.WriteExif(exif);
+        if (metadata?.Xmp is { Length: > 0 } xmp)
+            markers.WriteXmp(xmp);
+        if (metadata?.IccProfile is { Length: > 0 } icc)
+            markers.WriteIccProfile(icc);
+        if (metadata?.Iptc is { Length: > 0 } iptc)
+            markers.WriteIptc(iptc);
 
         int imcuRows = source.ImcuRows;
         bool wholeImage = options.OptimizeHuffman || options.Progressive;
@@ -296,6 +308,27 @@ internal static class JpegEncoder
         HuffmanScanEncoder.Finish(bits);
         markers.WriteEoi();
         output.Write(written.WrittenSpan);
+    }
+
+    // exif is the block after the orientation stamp, which the limit applies to.
+    private static void CheckLimits(byte[]? exif, ImageMetadata? metadata)
+    {
+        (MetadataBlock Block, byte[]? Data)[] blocks =
+        [
+            (MetadataBlock.Exif, exif),
+            (MetadataBlock.Xmp, metadata?.Xmp),
+            (MetadataBlock.IccProfile, metadata?.IccProfile),
+            (MetadataBlock.Iptc, metadata?.Iptc),
+        ];
+        foreach ((MetadataBlock block, byte[]? data) in blocks)
+        {
+            long limit = MetadataBlockLimits.For("jpeg", block) ?? long.MaxValue;
+            if (data is not null && data.Length > limit)
+                throw new ArgumentException(
+                    $"JPEG carries a {block} block of at most {limit} bytes, not {data.Length}.",
+                    nameof(metadata)
+                );
+        }
     }
 
     // jcparam.c jpeg_quality_scaling: quality 1-49 scales the tables by 5000 / quality percent, 50-100 by 200 - 2q.

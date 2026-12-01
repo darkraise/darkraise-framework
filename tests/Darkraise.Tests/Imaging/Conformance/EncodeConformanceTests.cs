@@ -26,9 +26,7 @@ public sealed class EncodeConformanceTests
     private static ReadOnlySpan<byte> PointerPrefix => "version https://git-lfs.github.com/spec/v1"u8;
 
     public static IEnumerable<TheoryDataRow<string>> Cases() =>
-        Manifest
-            .Value.Cases.Where(c => c.Metadata is null)
-            .Select(c => new TheoryDataRow<string>(c.Id) { TestDisplayName = $"{Format}/{c.Id}" });
+        Manifest.Value.Cases.Select(c => new TheoryDataRow<string>(c.Id) { TestDisplayName = $"{Format}/{c.Id}" });
 
     [Theory]
     [MemberData(nameof(Cases))]
@@ -36,7 +34,9 @@ public sealed class EncodeConformanceTests
     {
         var row = Manifest.Value.Cases.First(c => c.Id == id);
         var gate = Assets.Value.Register.ById($"conformance.{Format}").Gate;
-        if (PreCheck(gate, [row.Source, row.Expected]) is { } verdict)
+        var blocks = row.Metadata;
+        string?[] metadataFiles = [blocks?.Exif, blocks?.Xmp, blocks?.Icc, blocks?.Iptc];
+        if (PreCheck(gate, [row.Source, row.Expected, .. metadataFiles.OfType<string>()]) is { } verdict)
         {
             if (verdict is ConformanceVerdict.Skip skip)
                 Assert.Skip(skip.Reason);
@@ -55,6 +55,14 @@ public sealed class EncodeConformanceTests
             },
             OptimizeHuffman = row.Mode == "optimized",
             Progressive = row.Mode == "progressive",
+            Metadata = blocks is null
+                ? null
+                : new ImageMetadata(
+                    IccProfile: ReadBlock(blocks.Icc),
+                    Exif: ReadBlock(blocks.Exif),
+                    Xmp: ReadBlock(blocks.Xmp),
+                    Iptc: ReadBlock(blocks.Iptc)
+                ),
         };
         using var output = new MemoryStream();
         Registry.Encode("jpeg", [new EncodeFrame(source)], output, options);
@@ -91,6 +99,9 @@ public sealed class EncodeConformanceTests
         }
         return null;
     }
+
+    private static byte[]? ReadBlock(string? file) =>
+        file is null ? null : File.ReadAllBytes(Path.Combine(FormatDirectory.Value, file));
 
     private static bool IsPointer(string path)
     {
