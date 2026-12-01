@@ -272,6 +272,18 @@ public sealed class JobRegistryExecutionTests : IDisposable
     }
 
     [Fact]
+    public async Task Arguments_without_a_stored_type_name_run_untyped()
+    {
+        var container = Container(b => b.AddJob<TypedJob, TypedArgs>());
+        await StoreAsync("no-args-name", ShortName(typeof(TypedJob)), null, """{"n":4}""");
+
+        var updated = await RunStoredAsync(container, "no-args-name");
+
+        Assert.Equal(JobState.Succeeded, updated.State);
+        Assert.Equal(["untyped"], _log.Calls);
+    }
+
+    [Fact]
     public async Task Mismatched_arguments_name_fails_naming_both()
     {
         var container = Container(b => b.AddJob<TypedJob, TypedArgs>());
