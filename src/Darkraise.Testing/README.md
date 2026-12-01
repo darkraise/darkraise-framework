@@ -2,7 +2,7 @@
 
 `Darkraise.Testing` is this repository's own test framework: a runner that schedules test cases under a worker cap with groups, resources and timeouts and writes a journal, TRX and JUnit reports; an authoring surface with xUnit's names and a reflection-free `Assert`; and, in `Darkraise.Testing.Generators`, a source generator that turns attributed test methods into a registry and an entry point, so a test project runs under the JIT and NativeAOT alike.
 
-It is not the repository's only framework. Two projects run on it, `tests/Darkraise.AotTests` (`darkraise-aot`) and `tests/Darkraise.Core.Tests` (`darkraise-core-tests`, the core suite's `IO` and `Text` tests); the rest of `Darkraise.Tests`, the Win32UI suite and the editor suite stay on xUnit. It has no Microsoft Testing Platform adapter, so no IDE Test Explorer and no `dotnet test`; no fixtures (`IClassFixture`, `ICollectionFixture`, assembly fixtures), `[ClassData]`, `Assert.Equivalent` or test orderers; no supervisor that restarts a crashed run, no process per test, no sharding, no coverage and no watch mode. Neither project is packed.
+It is not the repository's only framework. Two projects run on it, `tests/Darkraise.AotTests` (`darkraise-aot`) and `tests/Darkraise.Core.Tests` (`darkraise-core-tests`, the core suite's `IO` and `Text` tests); the rest of `Darkraise.Tests`, the Win32UI suite and the editor suite stay on xUnit. `darkraise-core-tests` runs on the Microsoft Testing Platform through the adapter `Darkraise.Testing.Platform` (see [Platform](#platform)), which gives it `dotnet test`, IDE Test Explorers and coverage under the JIT. The framework has no fixtures (`IClassFixture`, `ICollectionFixture`, assembly fixtures), `[ClassData]`, `Assert.Equivalent` or test orderers; no supervisor that restarts a crashed run, no process per test and no watch mode. Neither project is packed.
 
 ## Writing a test
 
@@ -215,7 +215,7 @@ The census was taken on 2026-11-30 at commit 34e361ce2: every `Xunit.Assert` and
 
 ## Command line
 
-Every host takes the same options (`TestHost.RunAsync`); `darkraise-aot` keeps its own (`tests/Darkraise.AotTests/README.md`).
+A host whose generated `Main` is the framework's takes these options (`TestHost.RunAsync`); `darkraise-aot` keeps its own (`tests/Darkraise.AotTests/README.md`), and a project on the platform takes the platform's ([Platform](#platform)).
 
 | Option | Meaning |
 |---|---|
@@ -229,6 +229,7 @@ Every host takes the same options (`TestHost.RunAsync`); `darkraise-aot` keeps i
 | `--junit FILE` | write a JUnit report when the run ends |
 | `--journal FILE` | write the run's journal as it goes |
 | `--report-from JOURNAL` | write the reports from a journal and run nothing; only `--results` and `--junit` go with it |
+| `--shard I/N` | run only shard I of N (`1 <= I <= N <= 64`): a test's shard is the 32-bit FNV-1a hash of its first resource, else its group, else its id, modulo N, plus 1, so a class and a collection stay in one shard; applied after the other selection options |
 | `--minimum-expected-tests N` | fail with code 3 when fewer than N tests are selected |
 | `--verbose` | print a `pass` line for each passed test too |
 | `--help` | print the usage text |
@@ -259,6 +260,115 @@ The error stream gets `start <id>` before each test, so a crash names the test t
 
 A skipped test and a test that never started have an `end` line and no `start` line. When a host crashed, its TRX and JUnit reports were never written; `--report-from JOURNAL --results FILE [--junit FILE]` writes them from the journal: a test with `start` and no `end` is `Failed` with `the process ended while this test was running`, a test with neither is `NotRun` with `the process ended before this test started`, and a last line with no line end is ignored. It exits 5 when the journal cannot be read, else 1 when the journal holds a failed or unfinished test, else 5 when a report cannot be written, else 0. Any host can rebuild any journal of the runner, `darkraise-aot`'s included (`<results>.journal`).
 
+## Platform
+
+`Darkraise.Testing.Platform` adapts the runner to Microsoft Testing Platform 2.5.1: a project that opts in runs under `dotnet test` and in IDE Test Explorers, with the platform's command line, TRX report and coverage, and still publishes with NativeAOT. The adapter keeps the runner's scheduling, timeouts, journal and JUnit report; `Darkraise.Testing` itself references nothing.
+
+### Opting in
+
+A project opts in with this whole set (`tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj`):
+
+```xml
+<PropertyGroup>
+  <IsTestingPlatformApplication>true</IsTestingPlatformApplication>
+  <GenerateTestingPlatformEntryPoint>false</GenerateTestingPlatformEntryPoint>
+  <GenerateSelfRegisteredExtensions>true</GenerateSelfRegisteredExtensions>
+</PropertyGroup>
+<ItemGroup>
+  <ProjectReference Include="../../src/Darkraise.Testing.Platform/Darkraise.Testing.Platform.csproj" />
+  <PackageReference Include="Microsoft.Testing.Platform.MSBuild" Version="$(TestingPlatformVersion)" />
+  <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" Version="$(TestingPlatformVersion)" />
+</ItemGroup>
+<PropertyGroup Condition="'$(RuntimeIdentifier)' == '' and '$(_IsPublishing)' != 'true'">
+  <DynamicCodeSupport>true</DynamicCodeSupport>
+</PropertyGroup>
+<ItemGroup Condition="'$(RuntimeIdentifier)' == '' and '$(_IsPublishing)' != 'true'">
+  <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" Version="$(TestingCodeCoverageVersion)" PrivateAssets="all" />
+</ItemGroup>
+```
+
+- When the compilation references `Darkraise.Testing.Platform`, the generator writes a `Main` that calls `DarkraisePlatform.RunAsync(args, DarkraiseTestRegistry.Build(), <the platform's SelfRegisteredExtensions>)`. The platform's own entry point would leave no `Main` for the registry, so `GenerateTestingPlatformEntryPoint` stays `false`, and `DRTEST014` reports it otherwise.
+- The two platform packages carry no `PrivateAssets`. With it, neither assembly reaches the NativeAOT compile and the native binary dies at start.
+- Coverage is referenced only under the JIT condition, so no NativeAOT publish references it. A `PublishAot` project also keeps dynamic code under that condition: otherwise `PublishAot` writes `IsDynamicCodeSupported=false` into the JIT build's runtimeconfig, the coverage provider then runs in process, and the report has no module.
+
+### Options
+
+The adapter adds these options to the platform's.
+
+| Option | Meaning |
+|---|---|
+| `--filter TEXT` | run the tests whose id contains the text (ordinal); repeatable, any one matches |
+| `--trait NAME=VALUE` | run only the tests that carry one of these traits; repeatable |
+| `--not-trait NAME=VALUE` | leave out the tests that carry this trait; repeatable |
+| `--workers N` | run at most N tests at the same time (1 or more; default the processor count) |
+| `--test-timeout SECONDS` | the limit of a test that declares none (default 600; `0` means no limit; at most 4294967) |
+| `--shard I/N` | run only shard I of N, by the same `TestShard.Of` as the framework's `--shard` |
+| `--journal FILE` | write the run's journal to FILE |
+| `--junit FILE` | write a JUnit report to FILE |
+
+The platform's options used with them:
+- `--list-tests` (`json` prints each test's `uid`, `displayName`, `type` and `location`).
+- `--minimum-expected-tests N`.
+- `--results-directory DIR`: pass an absolute path, because a relative one resolves against the application's folder.
+- `--report-trx [--report-trx-filename NAME]`.
+- `--treenode-filter`, over the paths `/<assembly>/<namespace>/<class>/<method>`, or `/<assembly>/<id>` for a case with no source location, each segment escaped with `Uri.EscapeDataString`.
+- `--help`.
+
+Under `dotnet test --project <csproj>` the options follow on the same line. A test's uid is its id, so the IDE's run of selected tests is the platform's uid filter.
+
+A run with no `--journal` writes one to `<results directory>/darkraise-<yyMMddHHmmssfff>-<pid>.journal`; listing tests writes none. The runner's error lines go to the platform's logger (category `Darkraise.Testing`, level Information).
+
+### Exit codes and session failures
+
+| Exit code | When |
+|---|---|
+| 0 | every selected test passed or was skipped |
+| 2 | a test failed |
+| 3 | the session was aborted, for example by SIGINT (Ctrl+C) |
+| 5 | bad arguments |
+| 7 | the test process crashed: with `--report-trx`, the controller saw its test host exit |
+| 8 | zero tests ran |
+| 9 | fewer tests ran than `--minimum-expected-tests` |
+| 10 | the session failed, even when a test also failed |
+
+A session fails with one of these messages, printed on its own line before the summary:
+- `cannot open the journal <path>: <message>`
+- `the run ended early: <reason>`: a test did not stop after its timeout. A cancelled run is no session failure: it exits 3 with no message.
+- a report that could not be written
+- `the runner failed: <message>`
+- `cannot publish a result: <message>`
+- `unsupported test filter <type>`
+
+When the run ended early or the runner threw, `DarkraisePlatform.RunAsync` ends the process with the code once the platform returns, so a test that never stops cannot hold the process open.
+
+In the platform's TRX, a timed-out test is `Failed` and is counted under `timeout`; a skipped or unstarted test is `NotExecuted`.
+
+### Reports after a crash
+
+`--report-from JOURNAL [--results FILE] [--junit FILE]` is handled before the platform starts, exactly as [The journal](#the-journal) describes, and keeps the framework's exit codes 0, 1, 2 and 5. With `--report-trx`, the platform runs a controller process and a test-host child. Killing the controller leaves no TRX and leaves the child running, so a harness that stops a run kills the whole process tree. When the test host alone dies, the controller writes a TRX with no result at the report path, so CI's rebuild step treats a report without a `<UnitTestResult` as missing. The journal is the record a crash leaves either way.
+
+### Sharding
+
+`--shard I/N` splits the selected tests across N processes: a class and a collection always stay in one shard. For example, `dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --shard 2/4` runs the second of four shards. The union of the N shards is the unsharded selection.
+
+### Coverage
+
+Coverage runs under the JIT only:
+
+`dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --results-directory "$PWD/coverage" --coverage --coverage-output-format cobertura --coverage-output core-tests.cobertura.xml`
+
+This writes `coverage/core-tests.cobertura.xml`. The other formats are `coverage` and `xml`. The NativeAOT binary has no coverage options. CI measures coverage in its own `Framework coverage` step, so the two runs it compares stay uninstrumented.
+
+### Test Explorer
+
+To check the IDE path on Linux:
+1. Open the repository in VS Code with C# Dev Kit and build `tests/Darkraise.Core.Tests`.
+2. Test Explorer lists `darkraise-core-tests` by namespace and class.
+3. Run one test: its result shows beside it.
+4. "Go to test" opens the test method's line.
+
+The platform fixture `tests/Darkraise.Testing.Platform.Fixture` sets `IsTestingPlatformApplication` and `IsTestProject` to `false`, so neither Test Explorer nor a solution-wide `dotnet test` runs its failing and blocking tests.
+
 ## Diagnostics
 
 The generator reports these errors; a method with one builds no case, and the rest of its class is unaffected.
@@ -278,6 +388,7 @@ The generator reports these errors; a method with one builds no case, and the re
 | `DRTEST011` | a return type other than `void`, `Task` or `ValueTask` |
 | `DRTEST012` | a `[Fact]` with parameters |
 | `DRTEST013` | a test method declared in a struct or record struct |
+| `DRTEST014` | a project that references `Darkraise.Testing.Platform` and still has the platform's own entry point (`GenerateTestingPlatformEntryPoint` not set to `false`) |
 
 ## Moving a file from xUnit
 
@@ -285,7 +396,7 @@ The generator reports these errors; a method with one builds no case, and the re
 
 1. Move the files with `git mv` into a project made like the model above, and delete their `using Xunit;` lines: the project's `<Using Include="Darkraise.Testing" />` supplies the same names. Change nothing else; a test that does not compile or pass unchanged is a framework defect to fix here.
 2. Grant the project's assembly name the internals it needs (`src/Darkraise/Darkraise.csproj` grants `darkraise-core-tests`).
-3. Compare the counts: xUnit's `--list-tests` over the moved tests before the move, the host's `--list` after it, and a run under the JIT and as a NativeAOT binary, which must publish with no trim or AOT warning.
+3. Compare the counts: xUnit's `--list-tests` over the moved tests before the move, the host's `--list` after it (`--list-tests` once the project is on the platform), and a run under the JIT and as a NativeAOT binary, which must publish with no trim or AOT warning.
 4. Run the host where the suite ran: `tools/test.sh --project core` runs both core hosts, and the CI steps run it with `--minimum-expected-tests` set to the moved count.
 
 A file stays on xUnit when it uses what this framework leaves out: fixtures (`IClassFixture`, `ICollectionFixture`, assembly fixtures), `[ClassData]`, `Assert.Equivalent` (it compares by reflection), test orderers, or an overload the census marks excluded. The framework's own tests stay on xUnit too, in `tests/Darkraise.Tests/Testing`, because `Xunit.Assert` is the oracle every assertion here is measured against.

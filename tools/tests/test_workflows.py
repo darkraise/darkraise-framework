@@ -963,6 +963,7 @@ class DataAotStepsTests(unittest.TestCase):
 class FrameworkTestsStepsTests(unittest.TestCase):
     DLL = "tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll"
     MINIMUM = re.compile(r"--minimum-expected-tests (\d+)")
+    JIT = "dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build"
 
     @staticmethod
     def named(job, name="portable-tests.yml"):
@@ -976,6 +977,18 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         found = self.MINIMUM.findall(text)
         self.assertEqual(len(found), 1, text)
         return found[0]
+
+    @staticmethod
+    def flat(text):
+        return " ".join(line.strip().rstrip("\\").strip() for line in text.splitlines())
+
+    def jit_line(self, text, results):
+        self.assertIn(self.JIT, text)
+        # The platform app exits 5 on an MSBuild switch after dotnet test's own options.
+        self.assertNotRegex(text[text.index("dotnet test") :], r"\s-(m|p):")
+        command = self.flat(text)
+        self.assertIn(f'--results-directory "$GITHUB_WORKSPACE/test-results/{results}"', command)
+        return command
 
     def test_pool_builds_runs_publishes_and_compares_the_framework_tests(self):
         linux = self.named("linux")
@@ -999,10 +1012,10 @@ class FrameworkTestsStepsTests(unittest.TestCase):
 
         jit = self.text(linux, "Framework tests (JIT)")
         self.assertIn("if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}", jit)
-        self.assertIn(self.DLL, jit)
-        self.assertIn('--results "$GITHUB_WORKSPACE/test-results/core-tests/core-tests.trx"', jit)
-        self.assertIn('--journal "$RUNNER_TEMP/core-tests.journal"', jit)
-        self.assertRegex(jit, r'--list > "\$RUNNER_TEMP/core-tests.list"')
+        command = self.jit_line(jit, "core-tests")
+        self.assertIn("--report-trx --report-trx-filename core-tests.trx", command)
+        self.assertIn('--journal "$RUNNER_TEMP/core-tests.journal"', command)
+        self.assertIn(f'dotnet {self.DLL} --list-tests json > "$RUNNER_TEMP/core-tests.list.json"', jit)
 
         publish = self.text(linux, "Publish the framework tests")
         self.assertIn("        id: core-tests-aot", publish)
@@ -1018,9 +1031,17 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         self.assertIn("if: ${{ !cancelled() && steps.core-tests-aot.outcome == 'success' }}", native)
         self.assertIn("        timeout-minutes: 10", native)
         self.assertIn('"$RUNNER_TEMP/core-tests-aot/darkraise-core-tests"', native)
-        self.assertIn('--results "$GITHUB_WORKSPACE/test-results/core-tests-aot/core-tests-aot.trx"', native)
-        self.assertIn('--journal "$RUNNER_TEMP/core-tests-aot.journal"', native)
-        self.assertRegex(native, r'--list > "\$RUNNER_TEMP/core-tests-aot.list"')
+        native_command = self.flat(native)
+        self.assertIn(
+            '"$RUNNER_TEMP/core-tests-aot/darkraise-core-tests" --minimum-expected-tests 959'
+            ' --results-directory "$GITHUB_WORKSPACE/test-results/core-tests-aot"'
+            ' --report-trx --report-trx-filename core-tests-aot.trx --journal "$RUNNER_TEMP/core-tests-aot.journal"',
+            native_command,
+        )
+        self.assertIn(
+            '"$RUNNER_TEMP/core-tests-aot/darkraise-core-tests" --list-tests json > "$RUNNER_TEMP/core-tests-aot.list.json"',
+            native,
+        )
         self.assertEqual(self.minimum(jit), self.minimum(native))
 
         agree = self.text(linux, "Framework runs agree")
@@ -1032,7 +1053,72 @@ class FrameworkTestsStepsTests(unittest.TestCase):
             " core-tests-aot=test-results/core-tests-aot",
             agree,
         )
-        self.assertIn('cmp "$RUNNER_TEMP/core-tests.list" "$RUNNER_TEMP/core-tests-aot.list"', agree)
+        self.assertIn(
+            'python3 tools/ci-list-uids.py "$RUNNER_TEMP/core-tests.list.json" "$RUNNER_TEMP/core-tests-aot.list.json"',
+            agree,
+        )
+        self.assertNotIn("cmp ", agree)
+
+    def test_the_pool_measures_coverage_outside_the_compared_runs(self):
+        linux = self.named("linux")
+        self.assertIn("Framework coverage", linux)
+        at = linux["Framework coverage"][0]
+        self.assertGreater(at, linux["Framework runs agree"][0])
+        self.assertLess(at, linux["Rebuild reports from journals"][0])
+        coverage = self.text(linux, "Framework coverage")
+        self.assertIn("if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}", coverage)
+        command = self.jit_line(coverage, "core-tests-coverage")
+        self.assertIn("--coverage --coverage-output-format cobertura --coverage-output core-tests.cobertura.xml", command)
+        self.assertNotIn("--report-trx", command)
+        self.assertEqual(self.minimum(coverage), self.minimum(self.text(linux, "Framework tests (JIT)")))
+        self.assertIn(
+            "grep -q 'src/Darkraise/' \"$GITHUB_WORKSPACE/test-results/core-tests-coverage/core-tests.cobertura.xml\"",
+            coverage,
+        )
+        for name in ("portable-tests.yml", "ci.yml"):
+            for job, body in jobs(read(name)).items():
+                for step_name, (_, step) in DatabaseServersTests.named_steps(body).items():
+                    if (name, job, step_name) != ("portable-tests.yml", "linux", "Framework coverage"):
+                        self.assertNotIn("--coverage", "\n".join(step), f"{name} {job} {step_name}")
+
+    def test_the_rebuild_treats_a_report_with_no_result_as_missing(self):
+        # Under the platform a crashed test host leaves an empty TRX at the report path, so a guard on the file's
+        # existence alone would never rebuild it.
+        script = step_script(self.named("linux")["Rebuild reports from journals"][1])
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        bin_dir, temp = os.path.join(root, "bin"), os.path.join(root, "runner")
+        os.makedirs(bin_dir)
+        os.makedirs(temp)
+        calls = os.path.join(root, "calls")
+        with open(os.path.join(bin_dir, "dotnet"), "w", encoding="utf-8") as handle:
+            handle.write(f'#!/bin/sh\nprintf "%s\\n" "$*" >> "{calls}"\n')
+        os.chmod(os.path.join(bin_dir, "dotnet"), 0o755)
+        reports = {
+            "core-tests": ("$RUNNER_TEMP/core-tests.journal", "test-results/core-tests/core-tests.trx", "<TestRun><Results /></TestRun>"),
+            "core-tests-aot": (
+                "$RUNNER_TEMP/core-tests-aot.journal",
+                "test-results/core-tests-aot/core-tests-aot.trx",
+                '<TestRun><Results><UnitTestResult testName="t" outcome="Passed" /></Results></TestRun>',
+            ),
+            "aot": ("test-results/aot/aot.trx.journal", "test-results/aot/aot.trx", None),
+        }
+        for journal, report, content in reports.values():
+            journal = os.path.join(root, journal.replace("$RUNNER_TEMP", "runner"))
+            os.makedirs(os.path.dirname(journal), exist_ok=True)
+            open(journal, "w", encoding="utf-8").close()
+            if content is not None:
+                os.makedirs(os.path.join(root, os.path.dirname(report)), exist_ok=True)
+                with open(os.path.join(root, report), "w", encoding="utf-8") as handle:
+                    handle.write(content)
+        env = dict(os.environ, PATH=bin_dir + os.pathsep + os.environ["PATH"], RUNNER_TEMP=temp)
+        result = subprocess.run(["bash", "-c", script], cwd=root, env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(0, result.returncode, result.stderr)
+        with open(calls, encoding="utf-8") as handle:
+            rebuilt = handle.read()
+        self.assertIn("--results test-results/core-tests/core-tests.trx", rebuilt)
+        self.assertIn("--results test-results/aot/aot.trx", rebuilt)
+        self.assertNotIn("core-tests-aot.trx", rebuilt)
 
     def test_a_crashed_run_gets_its_report_from_the_journal(self):
         linux = self.named("linux")
@@ -1052,7 +1138,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
             self.assertIn(f'"{report}"', script)
         self.assertIn(self.DLL, script)
         self.assertIn('--report-from "$journal" --results "$report" || true', script)
-        self.assertIn('[ -f "$journal" ] && [ ! -f "$report" ]', script)
+        self.assertIn('[ -f "$journal" ] && ! grep -qs \'<UnitTestResult \' "$report"', script)
         for line in script.splitlines():
             if "--report-from" in line:
                 self.assertTrue(line.rstrip().endswith("|| true"), line)
@@ -1074,9 +1160,9 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         self.assertIn("!cancelled()", build)
         jit = self.text(macos, "Framework tests (JIT)")
         self.assertIn("steps.core-tests.outcome == 'success'", jit)
-        self.assertIn(self.DLL, jit)
-        self.assertIn('--results "$GITHUB_WORKSPACE/test-results/core-tests/core-tests.trx"', jit)
-        self.assertIn("--journal ", jit)
+        command = self.jit_line(jit, "core-tests")
+        self.assertIn("--report-trx --report-trx-filename core-tests.trx", command)
+        self.assertIn('--journal "$RUNNER_TEMP/core-tests.journal"', command)
         self.assertEqual(self.minimum(jit), self.minimum(self.text(self.named("linux"), "Framework tests (JIT)")))
         rebuild = self.text(macos, "Rebuild reports from journals")
         self.assertIn("steps.core-tests.outcome == 'success'", rebuild)
@@ -1125,8 +1211,13 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         self.assertIn("if: ${{ !cancelled() && steps.core-tests-publish.outcome == 'success' }}", run)
         self.assertIn("        timeout-minutes: 10", run)
         self.assertIn('"$RUNNER_TEMP/core-tests-${{ matrix.rid }}/${{ matrix.tests_exe }}"', run)
-        self.assertIn('--results "$GITHUB_WORKSPACE/test-results/core-tests-aot/${{ matrix.rid }}/core-tests-aot.trx"', run)
-        self.assertIn("--journal ", run)
+        self.assertIn(
+            '"$RUNNER_TEMP/core-tests-${{ matrix.rid }}/${{ matrix.tests_exe }}" --minimum-expected-tests 959'
+            ' --results-directory "$GITHUB_WORKSPACE/test-results/core-tests-aot/${{ matrix.rid }}"'
+            " --report-trx --report-trx-filename core-tests-aot.trx"
+            ' --journal "$RUNNER_TEMP/core-tests-aot-${{ matrix.rid }}.journal"',
+            self.flat(run),
+        )
         self.assertEqual(self.minimum(run), self.minimum(self.text(self.named("linux"), "Framework tests (JIT)")))
 
         # The check app's journals are rebuilt even when the framework publish failed, by the JIT host.

@@ -30,6 +30,8 @@ internal sealed class CommandLineOptions
 
     public int? MinimumExpectedTests { get; set; }
 
+    public (int Index, int Count)? Shard { get; set; }
+
     public bool Verbose { get; set; }
 
     public bool Help { get; set; }
@@ -54,6 +56,7 @@ internal static class CommandLine
         + "  --junit FILE                  write a JUnit report\n"
         + "  --journal FILE                write the run's journal as it goes\n"
         + "  --report-from JOURNAL         write the reports from a journal and run nothing\n"
+        + "  --shard I/N                   run only shard I of N (classes and collections stay together)\n"
         + "  --minimum-expected-tests N    fail with code 3 when fewer than N tests are selected\n"
         + "  --verbose                     print a line for each passed test too\n"
         + "  --help                        print this text\n";
@@ -91,6 +94,7 @@ internal static class CommandLine
                 or "--junit"
                 or "--journal"
                 or "--report-from"
+                or "--shard"
                 or "--minimum-expected-tests":
                     break;
                 default:
@@ -144,6 +148,15 @@ internal static class CommandLine
                         return false;
                     }
                     parsed.MinimumExpectedTests = minimum;
+                    break;
+                case "--shard":
+                    if (!TestShard.TryParse(value, out int index, out int count))
+                    {
+                        problem = $"--shard needs I/N with 1 <= I <= N <= 64, not {value}";
+                        return false;
+                    }
+                    parsed.Shard = (index, count);
+                    parsed.Selection.AddRange([option, value]);
                     break;
                 case "--results":
                     parsed.ResultsPath = value;

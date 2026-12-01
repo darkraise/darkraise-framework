@@ -158,6 +158,70 @@ public sealed class TimeoutTests
     }
 
     [Fact]
+    public async Task A_late_return_is_marked_timed_out()
+    {
+        TestCase[] cases =
+        [
+            new()
+            {
+                Id = "late",
+                Timeout = TimeSpan.FromMilliseconds(50),
+                Body = async context =>
+                {
+                    try
+                    {
+                        await Task.Delay(Timeout.Infinite, context.CancellationToken);
+                    }
+                    catch (OperationCanceledException) { }
+                },
+            },
+            new() { Id = "throws", Body = _ => throw new TestFailedException("no") },
+        ];
+
+        TestRunSummary summary = await Start(cases, new TestRunOptions { Workers = 2 }, TimeProvider.System)
+            .WaitAsync(RunProbe.Limit);
+
+        Assert.Equal(
+            (TestOutcome.Failed, true, "timed out after 0.05 s"),
+            (summary.Results[0].Outcome, summary.Results[0].TimedOut, summary.Results[0].Message)
+        );
+        Assert.Equal((TestOutcome.Failed, false), (summary.Results[1].Outcome, summary.Results[1].TimedOut));
+    }
+
+    [Fact]
+    public async Task A_body_that_never_stops_is_marked_timed_out_and_names_the_end()
+    {
+        ManualResetEventSlim gate = new();
+        TestCase[] cases =
+        [
+            new()
+            {
+                Id = "blocked",
+                Timeout = TimeSpan.FromMilliseconds(50),
+                Body = _ => Block(gate),
+            },
+        ];
+        TestRunOptions options = new() { Workers = 1, GracePeriod = TimeSpan.FromMilliseconds(50) };
+
+        TestRunSummary summary;
+        try
+        {
+            summary = await Start(cases, options, TimeProvider.System).WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        finally
+        {
+            gate.Set();
+        }
+
+        Assert.Equal(
+            (TestOutcome.Failed, true, "timed out after 0.05 s"),
+            (summary.Results[0].Outcome, summary.Results[0].TimedOut, summary.Results[0].Message)
+        );
+        Assert.True(summary.EndedEarly);
+        Assert.Equal("the run ended: blocked did not stop after its timeout", summary.EndReason);
+    }
+
+    [Fact]
     public async Task Cancelling_the_run_ends_it_early()
     {
         using CancellationTokenSource cancel = new();
