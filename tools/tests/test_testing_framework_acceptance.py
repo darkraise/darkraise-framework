@@ -13,6 +13,7 @@ import xml.etree.ElementTree as ET
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TESTING = "src/Darkraise.Testing/Darkraise.Testing.csproj"
 GENERATORS = "src/Darkraise.Testing.Generators/Darkraise.Testing.Generators.csproj"
+PLATFORM = "src/Darkraise.Testing.Platform/Darkraise.Testing.Platform.csproj"
 WIN32UI_GENERATORS = "src/Darkraise.Win32UI.Generators/Darkraise.Win32UI.Generators.csproj"
 SOLUTION = "Darkraise Framework.slnx"
 SRC_PROJECTS = "tools/gates/src-projects.txt"
@@ -79,12 +80,12 @@ class TestingFrameworkAcceptance(unittest.TestCase):
 
         solution = {element.get("Path") for element in project(SOLUTION).iter("Project")}
         gate = read(SRC_PROJECTS).splitlines()
-        for relative in (TESTING, GENERATORS):
+        for relative in (TESTING, GENERATORS, PLATFORM):
             self.assertIn(relative, solution)
             self.assertIn(relative, gate)
 
     def test_a2_no_other_src_project_references_the_framework(self):
-        own = {path(TESTING), path(GENERATORS)}
+        own = {path(TESTING), path(GENERATORS), path(PLATFORM)}
         projects = [p for p in glob.glob(path("src/**/*.csproj"), recursive=True) if p not in own]
         self.assertTrue(projects)
         offenders = [p for p in projects if references_framework(read(p))]
@@ -130,7 +131,18 @@ class TestingFrameworkAcceptance(unittest.TestCase):
             self.assertIn(option, text)
         self.assertIn("core-native.trx", text)
         self.assertIn("core-native.xml", text)
-        self.assertRegex(text, r"-eq 3\b")
+        self.assertNotIn("run_native", text)
+        self.assertNotRegex(text, r"-eq 3\b")
+        self.assertRegex(text, r"run_process\(\) \{\n  local label=\$1 trx=\$2 exe=\$3 style=\$4")
+        run_core = re.search(r"\nrun_core\(\) \{\n(.*?)\n\}", text, re.S)
+        self.assertIsNotNone(run_core)
+        self.assertRegex(run_core.group(1), r'run_process "[^"]*" core-native\.trx "\$native" darkraise')
+        self.assertIn("[ $xunit -eq 8 ] && [ $native_rc -eq 8 ]", run_core.group(1))
+        self.assertIn('--junit "$JUNIT_DIR/core-native.xml"', text)
+        self.assertIn("--report-xunit-junit", text)
+        self.assertIn('journal="$RUN_DIR/core-native.journal"', text)
+        self.assertIn('--journal "$(winpath "$journal")"', text)
+        self.assertIn("last started:", text)
         cleanup = re.search(r"\ncleanup\(\) \{\n(.*?)\n\}", text, re.S)
         self.assertIsNotNone(cleanup)
         images = re.search(r'\nIMAGES=.*?(?=\n# |\ncleanup)', text, re.S)
@@ -150,7 +162,7 @@ class TestingFrameworkAcceptance(unittest.TestCase):
         for name in ("portable-tests.yml", "ci.yml"):
             text = read(f".github/workflows/{name}")
             for command in re.split(r"\n\s*\n", text):
-                if "darkraise-core-tests" in command or "matrix.tests_exe" in command:
+                if "darkraise-core-tests" in command or "matrix.tests_exe" in command or "Darkraise.Core.Tests.csproj" in command:
                     minimums += re.findall(r"--minimum-expected-tests (\d+)", command)
             checks += re.findall(r"--minimum-expected-checks (\d+)", text)
         self.assertGreaterEqual(len(minimums), 4, minimums)
