@@ -151,9 +151,10 @@ public sealed class JobServerRegistryTests : IDisposable
             await using var server = Server(storage);
             await server.StartAsync().WaitAsync(TimeSpan.FromSeconds(5));
             await Task.Delay(TimeSpan.FromMilliseconds(200));
-            Assert.DoesNotContain(_logger.Errors, e => e.Contains(GoneJob));
+            bool loggedBeforeTheScanRan = _logger.Errors.Any(e => e.Contains(GoneJob));
 
             gate.SetResult();
+            Assert.False(loggedBeforeTheScanRan, "the scan's Error was logged before its storage call returned");
             await WaitUntilAsync(() => _logger.Errors.Any(e => e.Contains(Unregistered(GoneJob))), "the scan's Error");
         }
         finally
@@ -170,7 +171,10 @@ public sealed class JobServerRegistryTests : IDisposable
 
         await using var server = Server(storage);
         await server.StartAsync();
-        await WaitUntilAsync(() => _logger.Errors.Any(e => e.Contains("store offline")), "the scan's storage Error");
+        await WaitUntilAsync(
+            () => _logger.Errors.Any(e => e == "Unregistered job scan failed: store offline"),
+            "the scan's storage Error"
+        );
 
         var id = await new JobClient(storage, _options, null, Registry()).EnqueueAsync<RanJob>();
         await _runLog.Ran.Task.WaitAsync(TimeSpan.FromSeconds(5));
