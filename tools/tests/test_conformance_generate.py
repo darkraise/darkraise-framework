@@ -50,7 +50,13 @@ class GenerateTests(unittest.TestCase):
         self.assertIsNotNone(generate, "tools/conformance/generate.py does not import")
         self.dir = os.path.realpath(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.dir)
-        generate.FORMATS["fx"] = {"source": "unused.c", "pkg_config": "none", "apt": "none"}
+        generate.FORMATS["fx"] = {
+            "source": "unused.c",
+            "pkg_config": "none",
+            "apt": "none",
+            "tolerance": "conformance/fx",
+            "kind": "decode",
+        }
         self.addCleanup(generate.FORMATS.pop, "fx")
         self.cache = os.path.join(self.dir, "cache")
         patcher = mock.patch.dict(os.environ, {"DARKRAISE_CONFORMANCE_CACHE": self.cache})
@@ -244,6 +250,187 @@ class GenerateTests(unittest.TestCase):
         code, out, err = self.run_main("png", "--tools")
         self.assertEqual(code, 0, out + err)
         self.assertEqual(out, TOOLS_LINE + "\n")
+
+
+JPEG_STUB = """#!{python}
+import os, shutil, sys
+if sys.argv[1:] == ["--version"]:
+    print("libjpeg-turbo 3.1.4.1")
+    sys.exit(0)
+args = sys.argv[1:]
+scale = None
+if args[0] == "--scale":
+    scale, args = args[1], args[2:]
+src, out = args
+case = os.path.splitext(os.path.basename(src))[0]
+if case == os.environ.get("STUB_BOUND"):
+    sys.stderr.write("coefficient 1400 exceeds B\\n")
+    sys.exit(3)
+size = 8 // int(scale.split("/")[1]) if scale and case != os.environ.get("STUB_NO_SCALE") else 8
+with open(src, "rb") as f:
+    value = f.read()[0]
+with open(out, "wb") as f:
+    f.write(b"P7\\nWIDTH %d\\nHEIGHT %d\\nDEPTH 4\\nMAXVAL 65535\\nTUPLTYPE RGB_ALPHA\\nENDHDR\\n" % (size, size))
+    f.write(bytes([0, value]) * 4 * size * size)
+"""
+
+
+def segment(marker, payload):
+    return bytes([0xFF, marker]) + (len(payload) + 2).to_bytes(2, "big") + payload
+
+
+class JpegRecipeTests(unittest.TestCase):
+    def setUp(self):
+        self.assertIsNotNone(generate, "tools/conformance/generate.py does not import")
+        self.dir = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        patcher = mock.patch.dict(os.environ, {"DARKRAISE_CONFORMANCE_CACHE": os.path.join(self.dir, "cache")})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        os.environ.pop("STUB_BOUND", None)
+        os.environ.pop("STUB_NO_SCALE", None)
+
+        self.root = os.path.join(self.dir, "root")
+        os.makedirs(os.path.join(self.root, "jpeg-full"))
+        self.archive = os.path.join(self.dir, "photos.tgz")
+        with tarfile.open(self.archive, "w:gz") as tar:
+            for name, data in {"p.jpg": b"P-bytes", "x.jpg": b"X-bytes"}.items():
+                info = tarfile.TarInfo(f"photos/{name}")
+                info.size = len(data)
+                tar.addfile(info, io.BytesIO(data))
+        self.tool = os.path.join(self.dir, "stub-jpeg-reference")
+        with open(self.tool, "w", encoding="utf-8") as f:
+            f.write(JPEG_STUB.replace("{python}", sys.executable))
+        os.chmod(self.tool, 0o755)
+
+    def write_source(self, excluded=(), scales=None):
+        with open(self.archive, "rb") as f:
+            data = f.read()
+        archive = {
+            "name": "photos",
+            "kind": "archive",
+            "url": "file://" + self.archive,
+            "sha256": sha256(data),
+            "size": len(data),
+            "version": "1",
+            "origin": "test",
+            "licence": "test",
+            "member": "*.jpg",
+        }
+        if scales:
+            archive["scales"] = scales
+        source = {"set": "full", "byteCap": 1 << 20, "excluded": list(excluded), "sources": [archive]}
+        with open(os.path.join(self.root, "jpeg-full", "source.json"), "w", encoding="utf-8") as f:
+            json.dump(source, f)
+
+    def run_main(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = generate.main(list(argv))
+        return code, out.getvalue(), err.getvalue()
+
+    def generate_into(self, name):
+        out_dir = os.path.join(self.dir, name)
+        code, out, err = self.run_main("jpeg-full", out_dir, "--root", self.root, "--reference-tool", self.tool)
+        return out_dir, code, out, err
+
+    @staticmethod
+    def manifest(directory):
+        with open(os.path.join(directory, "manifest.json"), encoding="utf-8") as f:
+            return json.load(f)
+
+    def test_tools_line_names_cmake(self):
+        code, out, err = self.run_main("jpeg", "--tools")
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(out, "cc=gcc cmake python3 curl git-lfs\n")
+
+    def test_tolerance_from_entry(self):
+        self.write_source()
+        out_dir, code, out, err = self.generate_into("out")
+        self.assertEqual(code, 0, out + err)
+        manifest = self.manifest(out_dir)
+        self.assertEqual(manifest["toleranceId"], "conformance/jpeg")
+        self.assertEqual(manifest["format"], "jpeg-full")
+        self.assertEqual(manifest["reference"]["library"], "libjpeg-turbo")
+        self.assertEqual(manifest["reference"]["version"], "libjpeg-turbo 3.1.4.1")
+        self.assertEqual([c["id"] for c in manifest["cases"]], ["p", "x"])
+
+    def test_exit_3_fails_unless_excluded(self):
+        self.write_source()
+        with mock.patch.dict(os.environ, {"STUB_BOUND": "x"}):
+            out_dir, code, out, err = self.generate_into("out")
+            self.assertEqual(code, 1, out + err)
+            self.assertIn("::error::x exceeds bound B", err)
+            self.assertFalse(os.path.exists(out_dir))
+
+            self.write_source(excluded=[{"id": "x", "reason": "coefficient over B"}])
+            out_dir, code, out, err = self.generate_into("out")
+        self.assertEqual(code, 0, out + err)
+        cases = self.manifest(out_dir)["cases"]
+        self.assertEqual([c["id"] for c in cases], ["p"])
+        self.assertFalse(os.path.exists(os.path.join(out_dir, "cases", "x.jpg")))
+
+    def test_reference_hash_and_scale_rows(self):
+        self.write_source(scales=["1/2", "1/4", "1/8"])
+        out_dir, code, out, err = self.generate_into("out")
+        self.assertEqual(code, 0, out + err)
+        cases = {c["id"]: c for c in self.manifest(out_dir)["cases"]}
+        self.assertEqual(sorted(cases), ["p", "p-scale2", "p-scale4", "p-scale8", "x", "x-scale2", "x-scale4", "x-scale8"])
+        for case in cases.values():
+            self.assertEqual(case["outcome"], "decode")
+            with open(os.path.join(out_dir, case["reference"]), "rb") as f:
+                self.assertEqual(case["referenceSha256"], sha256(f.read()))
+        self.assertNotIn("decode", cases["p"])
+        self.assertEqual(cases["p-scale4"]["decode"], {"scale": "1/4"})
+        self.assertEqual(cases["p-scale4"]["input"], cases["p"]["input"])
+        self.assertEqual(cases["p-scale4"]["reference"], "references/p-scale4.pam")
+        with open(os.path.join(out_dir, "references", "p-scale4.pam"), "rb") as f:
+            self.assertIn(b"WIDTH 2\nHEIGHT 2\n", f.read())
+
+    def test_scale_rows_need_three_distinct_sizes(self):
+        self.write_source(scales=["1/2", "1/4", "1/8"])
+        with mock.patch.dict(os.environ, {"STUB_NO_SCALE": "x"}):
+            out_dir, code, out, err = self.generate_into("out")
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual([c["id"] for c in self.manifest(out_dir)["cases"]], ["p", "p-scale2", "p-scale4", "p-scale8", "x"])
+        self.assertEqual(
+            sorted(os.listdir(os.path.join(out_dir, "references"))),
+            ["p-scale2.pam", "p-scale4.pam", "p-scale8.pam", "p.pam", "x.pam"],
+        )
+
+    def test_verify_strict_on_decode_fields(self):
+        self.write_source(scales=["1/2", "1/4", "1/8"])
+        first, code, out, err = self.generate_into("first")
+        self.assertEqual(code, 0, out + err)
+        second = os.path.join(self.dir, "second")
+        shutil.copytree(first, second)
+        manifest = self.manifest(second)
+        for case in manifest["cases"]:
+            if case["id"] == "p-scale4":
+                case["decode"] = {"scale": "1/8"}
+        with open(os.path.join(second, "manifest.json"), "w", encoding="utf-8") as f:
+            f.write(json.dumps(manifest, indent=2) + "\n")
+        code, out, err = self.run_main("jpeg-full", "--verify", first, second)
+        self.assertEqual(code, 1, out + err)
+        self.assertEqual([line for line in out.splitlines() if line.startswith("differs: ")], ["differs: p-scale4/decode"])
+
+    def test_visits_per_block(self):
+        frame = bytes([8, 0, 16, 0, 16, 2, 1, 0x22, 0, 2, 0x11, 1])
+        stream = (
+            b"\xff\xd8"
+            + segment(0xC2, frame)
+            + segment(0xDA, bytes([2, 1, 0x00, 2, 0x11, 0, 0, 0]))
+            + b"\x12\xff\x00\x34"
+            + segment(0xDA, bytes([1, 1, 0x00, 1, 63, 0]))
+            + b"\x56\xff\xd0\x78"
+            + segment(0xDA, bytes([1, 2, 0x00, 1, 63, 0]))
+            + b"\x9a"
+            + b"\xff\xd9"
+        )
+        path = os.path.join(self.dir, "visits.jpg")
+        with open(path, "wb") as f:
+            f.write(stream)
+        self.assertEqual(generate.scan_visits(path), 2.0)
 
 
 if __name__ == "__main__":
