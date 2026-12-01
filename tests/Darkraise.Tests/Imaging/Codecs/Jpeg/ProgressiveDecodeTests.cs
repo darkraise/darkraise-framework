@@ -44,7 +44,7 @@ public sealed class ProgressiveDecodeTests
         {
             HuffmanScanDecoder.DecodeProgressiveScan(scan, state, default);
             input.Position = state.Position;
-            scan = JpegMarkerReader.ReadNextScan(input, headers, default, out _);
+            scan = JpegMarkerReader.ReadNextScan(input, headers, new JpegWarnings(), default, out _);
         }
         return sink;
     }

@@ -18,7 +18,7 @@ namespace Darkraise.Imaging.Codecs.Jpeg;
 internal static class LosslessScanDecoder
 {
     /// <summary>Decodes one scan, leaving <see cref="JpegDecodeState.Position"/> just past its entropy data.</summary>
-    /// <exception cref="MalformedFileException">A table the scan names is missing or invalid, the restart interval is not a whole number of MCU rows, or a restart marker is not the one expected.</exception>
+    /// <exception cref="MalformedFileException">A table the scan names is missing or invalid, or the restart interval is not a whole number of MCU rows.</exception>
     /// <exception cref="OperationCanceledException">The token was cancelled; it is checked once per MCU row.</exception>
     public static void DecodeScan(JpegScan scan, JpegDecodeState state, CancellationToken cancellationToken)
     {
@@ -81,9 +81,14 @@ internal static class LosslessScanDecoder
                 // process_restart: the bits left are dropped, and every component's next row is a first row again.
                 if (interval != 0 && restartRowsToGo == 0)
                 {
-                    segmentStart = HuffmanScanDecoder.ReadRestartMarker(state, segmentStart + reader.BytePosition);
+                    segmentStart = HuffmanScanDecoder.ReadRestartMarker(
+                        state,
+                        segmentStart + reader.BytePosition,
+                        out bool markerLeft
+                    );
                     reader = new MsbBitReader(state.Input.AsSpan(segmentStart), ByteStuffing.Jpeg);
-                    insufficient = false;
+                    if (!markerLeft)
+                        insufficient = false;
                     firstRow.AsSpan().Fill(true);
                     restartRowsToGo = restartRows;
                 }
@@ -115,7 +120,11 @@ internal static class LosslessScanDecoder
                         }
                     }
                     if (reader.OverrunBits > 0)
+                    {
                         insufficient = true;
+                        HuffmanScanDecoder.HitMarker(state, reader.Marker);
+                    }
+                    HuffmanScanDecoder.ReportBadCodes(state, tables);
                 }
                 if (interval != 0)
                     restartRowsToGo--;

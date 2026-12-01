@@ -13,7 +13,8 @@ namespace Darkraise.Imaging.Codecs.Jpeg;
 /// <c>jdarith.c</c> does: sequential <c>decode_mcu</c>, and the progressive DC and AC first and refinement passes. Each
 /// scan's statistics areas start zero and are zeroed again at each restart, with the DAC conditioning values of the tables
 /// the scan names. Past a marker or the end of the file the decoder reads zero bytes; an invalid code (a magnitude or
-/// spectral overflow) leaves the rest of the restart interval undecoded.
+/// spectral overflow) leaves the rest of the restart interval undecoded. A restart marker out of place is recovered from
+/// as <c>jdmarker.c</c> recovers.
 /// </summary>
 internal static class ArithmeticScanDecoder
 {
@@ -27,7 +28,6 @@ internal static class ArithmeticScanDecoder
     /// Decodes one scan, sequential or progressive as the frame says, into the coefficients earlier scans left in the
     /// sink, and leaves <see cref="JpegDecodeState.Position"/> where the marker after its entropy data can be found.
     /// </summary>
-    /// <exception cref="MalformedFileException">A restart marker is not the one expected.</exception>
     /// <exception cref="OperationCanceledException">The token was cancelled; it is checked once per MCU row.</exception>
     public static void DecodeScan(JpegScan scan, JpegDecodeState state, CancellationToken cancellationToken)
     {
@@ -61,6 +61,10 @@ internal static class ArithmeticScanDecoder
         int restartsToGo = interval;
         state.NextRestart = 0;
 
+        // start_pass: progressive parameters on a sequential scan are only a warning.
+        if (!progressive && (scan.Ss != 0 || scan.Se != 63 || scan.Ah != 0 || scan.Al != 0))
+            state.Warnings.Corrupt("Invalid SOS parameters for sequential JPEG.");
+
         int segmentStart = (int)Math.Min(scan.DataOffset, state.Input.Length);
         var decoder = new QmDecoder(state.Input.AsSpan(segmentStart));
         var context = new ScanContext(count);
@@ -80,8 +84,11 @@ internal static class ArithmeticScanDecoder
                     if (restartsToGo == 0)
                     {
                         // process_restart: read_restart_marker, then every statistics area and prediction starts again.
+                        // A marker left unread makes the segment after it zero data, which the decoder reads from it.
+                        if (decoder.Overrun)
+                            state.Warnings.InputEnded();
                         int from = segmentStart + decoder.Position - (decoder.Marker >= 0 ? 2 : 0);
-                        segmentStart = HuffmanScanDecoder.ReadRestartMarker(state, from);
+                        segmentStart = HuffmanScanDecoder.ReadRestartMarker(state, from, out _);
                         decoder = new QmDecoder(state.Input.AsSpan(segmentStart));
                         for (int i = 0; i < count; i++)
                         {
@@ -153,6 +160,8 @@ internal static class ArithmeticScanDecoder
         }
 
         // The decoder reads ahead lazily; the marker after the data is found from where it stopped.
+        if (decoder.Overrun)
+            state.Warnings.InputEnded();
         state.Position = segmentStart + decoder.Position - (decoder.Marker >= 0 ? 2 : 0);
     }
 
@@ -206,7 +215,7 @@ internal static class ArithmeticScanDecoder
             while (decoder.Decode(ref stats[st]) != 0)
             {
                 if ((m <<= 1) == 0x8000)
-                    return Invalid(context, state);
+                    return Invalid(context, state, decoder.Overrun);
                 st++;
             }
         }
@@ -267,7 +276,7 @@ internal static class ArithmeticScanDecoder
                 k++;
                 if (k > se)
                 {
-                    Invalid(context, state);
+                    Invalid(context, state, decoder.Overrun);
                     return;
                 }
             }
@@ -284,7 +293,7 @@ internal static class ArithmeticScanDecoder
                 {
                     if ((m <<= 1) == 0x8000)
                     {
-                        Invalid(context, state);
+                        Invalid(context, state, decoder.Overrun);
                         return;
                     }
                     st++;
@@ -347,18 +356,21 @@ internal static class ArithmeticScanDecoder
                 k++;
                 if (k > scan.Se)
                 {
-                    Invalid(context, state);
+                    Invalid(context, state, decoder.Overrun);
                     return;
                 }
             }
         }
     }
 
-    // The JWRN_ARITH_BAD_CODE path: entropy->ct = -1, so nothing more is decoded until the next restart.
-    private static bool Invalid(ScanContext context, JpegDecodeState state)
+    // The JWRN_ARITH_BAD_CODE path: entropy->ct = -1, so nothing more is decoded until the next restart. Past the end of
+    // the file the decoder reads the virtual EOI's zero data, so the warning would follow it.
+    private static bool Invalid(ScanContext context, JpegDecodeState state, bool inputEnded)
     {
         context.Invalid = true;
-        state.Warnings.Add(JpegWarnings.CorruptData, "Corrupt JPEG data: bad arithmetic code.");
+        if (inputEnded)
+            state.Warnings.InputEnded();
+        state.Warnings.Corrupt("Corrupt JPEG data: bad arithmetic code.");
         return false;
     }
 

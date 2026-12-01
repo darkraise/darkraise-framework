@@ -54,15 +54,22 @@ internal static class JpegDecoder
         Begin(headers, native, scale, sink);
         stage = new JpegOutputStage(frame, JpegColorSpaceRules.Resolve(headers), scale, sink);
         var state = new JpegDecodeState(input, headers, store);
+        StartEntropyData(jpegInput, headers, state);
         if (multiScan)
         {
             DecodeScans(jpegInput, headers, store, state, limits, cancellationToken);
             store.LastGoodMcuRow = state.LastGoodMcuRow;
         }
-        else if (frame.Arithmetic)
-            ArithmeticScanDecoder.DecodeScan(headers.FirstScan, state, cancellationToken);
         else
-            HuffmanScanDecoder.DecodeScan(headers.FirstScan, state, cancellationToken);
+        {
+            if (frame.Arithmetic)
+                ArithmeticScanDecoder.DecodeScan(headers.FirstScan, state, cancellationToken);
+            else
+                HuffmanScanDecoder.DecodeScan(headers.FirstScan, state, cancellationToken);
+            // jpeg_finish_decompress reads on to the EOI: only the marker search after the scan can warn.
+            jpegInput.Position = state.Position;
+            JpegMarkerReader.FindMarker(jpegInput, headers, state.Warnings, out _);
+        }
         store.Finish();
 
         return JpegCodec.Describe(headers) with
@@ -88,9 +95,26 @@ internal static class JpegDecoder
         Begin(headers, native, scale, sink);
         var stage = new JpegOutputStage(frame, JpegColorSpaceRules.Resolve(headers), scale, sink);
         var state = new JpegDecodeState(input, headers, samples);
+        StartEntropyData(jpegInput, headers, state);
         DecodeScans(jpegInput, headers, null, state, limits, cancellationToken);
         stage.EmitSamples(samples, cancellationToken);
         return JpegCodec.Describe(headers) with { Warnings = [.. state.Warnings.All] };
+    }
+
+    // From the first scan on, the file reads as libjpeg's source manager supplies it past the end, and the bytes the
+    // header markers discarded become the decode's first warning.
+    private static void StartEntropyData(JpegInput input, JpegHeaders headers, JpegDecodeState state)
+    {
+        input.PadWithEoi = true;
+        if (headers.DiscardedBytes == 0)
+            return;
+        state.Warnings.Corrupt(
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"Corrupt JPEG data: {headers.DiscardedBytes} extraneous bytes before a header marker."
+            )
+        );
+        headers.DiscardedBytes = 0;
     }
 
     private static void Begin(JpegHeaders headers, PixelFormat native, JpegScalePlan scale, IPixelSink sink)
@@ -140,7 +164,8 @@ internal static class JpegDecoder
                         $"SOS at offset {offset}: the scans make {visits} block visits, over the budget of {MaxBlockVisitsPerBlock} visits for each of the frame's {frameBlocks} blocks."
                     )
                 );
-            store?.BeginScan(scan, headers.QuantTables);
+            if (store?.BeginScan(scan, headers.QuantTables) == false)
+                state.Warnings.Corrupt("Corrupt JPEG data: inconsistent progression sequence.");
             if (frame.Lossless)
                 LosslessScanDecoder.DecodeScan(scan, state, cancellationToken);
             else if (frame.Arithmetic)
@@ -150,7 +175,7 @@ internal static class JpegDecoder
             else
                 HuffmanScanDecoder.DecodeScan(scan, state, cancellationToken);
             input.Position = state.Position;
-            scan = JpegMarkerReader.ReadNextScan(input, headers, cancellationToken, out offset);
+            scan = JpegMarkerReader.ReadNextScan(input, headers, state.Warnings, cancellationToken, out offset);
         }
     }
 

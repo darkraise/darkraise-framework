@@ -243,16 +243,27 @@ internal static class JpegMarkerReader
     /// </summary>
     /// <param name="input">The file, positioned just past the previous scan's entropy data.</param>
     /// <param name="headers">The headers the first scan was read with.</param>
+    /// <param name="warnings">
+    /// Gets the corrupt-data warning for bytes discarded before a marker, and the truncation warning once a read runs past
+    /// the end of a file read in <see cref="JpegInput.PadWithEoi"/> mode.
+    /// </param>
     /// <param name="ct">Checked once per segment.</param>
     /// <param name="offset">The offset of the SOS or EOI marker's <c>FF</c>, or -1 when the file ends before either.</param>
-    public static JpegScan? ReadNextScan(JpegInput input, JpegHeaders headers, CancellationToken ct, out long offset)
+    public static JpegScan? ReadNextScan(
+        JpegInput input,
+        JpegHeaders headers,
+        JpegWarnings warnings,
+        CancellationToken ct,
+        out long offset
+    )
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(headers);
+        ArgumentNullException.ThrowIfNull(warnings);
         while (true)
         {
             ct.ThrowIfCancellationRequested();
-            int marker = TryNextMarker(input, headers, out offset);
+            int marker = FindMarker(input, headers, warnings, out offset);
             switch (marker)
             {
                 case < 0:
@@ -359,6 +370,31 @@ internal static class JpegMarkerReader
         }
     }
 
+    /// <summary>
+    /// <c>next_marker</c> after entropy data: the next marker, with the warnings <see cref="ReadNextScan"/> describes, or -1
+    /// when the file ends first outside <see cref="JpegInput.PadWithEoi"/> mode.
+    /// </summary>
+    public static int FindMarker(JpegInput input, JpegHeaders headers, JpegWarnings warnings, out long offset)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(headers);
+        ArgumentNullException.ThrowIfNull(warnings);
+        int marker = TryNextMarker(input, headers, out offset);
+        if (input.ReadPastEnd)
+            warnings.InputEnded();
+        if (headers.DiscardedBytes > 0)
+        {
+            warnings.Corrupt(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Corrupt JPEG data: {headers.DiscardedBytes} extraneous bytes before marker 0x{marker:x2}."
+                )
+            );
+            headers.DiscardedBytes = 0;
+        }
+        return marker;
+    }
+
     private static MalformedFileException EndBeforeScan(JpegInput input) =>
         Malformed(Sos, input.Position, "the file ends before its first scan");
 
@@ -377,7 +413,8 @@ internal static class JpegMarkerReader
         return body;
     }
 
-    // skip_variable: a length below 2 skips nothing; a skip past the end surfaces at the next marker read.
+    // skip_variable: a length below 2 skips nothing; a skip past the end surfaces at the next marker read, which in
+    // PadWithEoi mode reads on through the FF D9 pairs as skip_input_data does.
     private static void SkipVariable(JpegInput input, int marker, long offset)
     {
         ReadOnlySpan<byte> lengthBytes = input.Read(2);
@@ -385,7 +422,7 @@ internal static class JpegMarkerReader
             throw Malformed(marker, offset, "the segment runs past the end of the file");
         int length = (lengthBytes[0] << 8) | lengthBytes[1];
         if (length > 2)
-            input.Position = Math.Min(input.Position + length - 2, input.Length);
+            input.Position = input.PadWithEoi ? input.Position + length - 2 : Math.Min(input.Position + length - 2, input.Length);
     }
 
     // get_interesting_appn: the first 14 bytes at most go to examine_app0 or examine_app14, the rest is skipped.

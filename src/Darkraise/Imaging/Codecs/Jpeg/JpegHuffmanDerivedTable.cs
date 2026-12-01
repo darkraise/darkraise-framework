@@ -116,8 +116,15 @@ internal sealed class JpegHuffmanDerivedTable
     }
 
     /// <summary>
+    /// Set when <see cref="Decode"/> met a code no symbol has, or a scan decoder a symbol its pass cannot hold
+    /// (libjpeg's <c>JWRN_HUFF_BAD_CODE</c>); the scan decoder reports and clears it.
+    /// </summary>
+    public bool BadCode { get; set; }
+
+    /// <summary>
     /// <c>HUFF_DECODE</c>: one symbol, through the lookahead table when the code has at most 8 bits, else bit by bit as
-    /// <c>jpeg_huff_decode</c> does. A code no symbol has, which only garbage reaches at the 17-bit sentinel, gives 0.
+    /// <c>jpeg_huff_decode</c> does. A code no symbol has, which only garbage reaches at the 17-bit sentinel, gives 0 and
+    /// sets <see cref="BadCode"/>.
     /// </summary>
     public int Decode(ref MsbBitReader reader)
     {
@@ -136,7 +143,10 @@ internal sealed class JpegHuffmanDerivedTable
             length++;
         }
         if (length > 16)
+        {
+            BadCode = true;
             return 0;
+        }
         return _values[code + _valoffset[length]];
     }
 

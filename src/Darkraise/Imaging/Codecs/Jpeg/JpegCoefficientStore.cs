@@ -121,12 +121,18 @@ internal sealed class JpegCoefficientStore : IJpegCoefficientSink
     /// and in a progressive frame records the scan's progression as <c>jdphuff.c</c>'s <c>start_pass_phuff_decoder</c>
     /// updates <c>coef_bits</c>.
     /// </summary>
+    /// <returns>
+    /// False when the progression is inconsistent with the scans before it, which libjpeg only warns about
+    /// (<c>JWRN_BOGUS_PROGRESSION</c>): an AC scan before any DC scan of its component, or a successive approximation
+    /// step that does not continue from the last scan of a coefficient.
+    /// </returns>
     /// <exception cref="ArgumentException">A component's table is missing.</exception>
-    public void BeginScan(JpegScan scan, ushort[]?[] quantTables)
+    public bool BeginScan(JpegScan scan, ushort[]?[] quantTables)
     {
         ArgumentNullException.ThrowIfNull(scan);
         ArgumentNullException.ThrowIfNull(quantTables);
         _scans++;
+        bool consistent = true;
         foreach (JpegComponent component in scan.Components)
         {
             if (!_latched[component.Index])
@@ -135,11 +141,18 @@ internal sealed class JpegCoefficientStore : IJpegCoefficientSink
                 continue;
             int[] bits = _coefBits[component.Index];
             int[] previous = _prevCoefBits[component.Index];
+            if (scan.Ss != 0 && bits[0] < 0)
+                consistent = false;
             for (int k = Math.Min(scan.Ss, 1); k <= Math.Max(scan.Se, 9); k++)
                 previous[k] = _scans > 1 ? bits[k] : 0;
             for (int k = scan.Ss; k <= scan.Se; k++)
+            {
+                if (scan.Ah != Math.Max(bits[k], 0))
+                    consistent = false;
                 bits[k] = scan.Al;
+            }
         }
+        return consistent;
     }
 
     /// <inheritdoc />

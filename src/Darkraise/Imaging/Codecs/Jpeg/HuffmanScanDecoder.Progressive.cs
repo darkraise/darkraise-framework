@@ -17,7 +17,7 @@ internal static partial class HuffmanScanDecoder
     /// <see cref="JpegDecodeState.Position"/> just past the scan's entropy data. Once the data runs out, later MCUs of the
     /// restart interval are left as they are.
     /// </summary>
-    /// <exception cref="MalformedFileException">A table the scan names is missing or invalid, a DC value overflows, or a restart marker is not the one expected.</exception>
+    /// <exception cref="MalformedFileException">A table the scan names is missing or invalid, or a DC value overflows.</exception>
     /// <exception cref="OperationCanceledException">The token was cancelled; it is checked once per MCU row.</exception>
     public static void DecodeProgressiveScan(JpegScan scan, JpegDecodeState state, CancellationToken cancellationToken)
     {
@@ -68,12 +68,13 @@ internal static partial class HuffmanScanDecoder
                 // process_restart: the predictions and the EOB run start again, and so does the data.
                 if (interval != 0 && restartsToGo == 0)
                 {
-                    segmentStart = ReadRestartMarker(state, segmentStart + reader.BytePosition);
+                    segmentStart = ReadRestartMarker(state, segmentStart + reader.BytePosition, out bool markerLeft);
                     reader = new MsbBitReader(state.Input.AsSpan(segmentStart), ByteStuffing.Jpeg);
                     lastDc.Clear();
                     eobRun = 0;
                     restartsToGo = interval;
-                    insufficient = false;
+                    if (!markerLeft)
+                        insufficient = false;
                 }
 
                 if (!dcBand)
@@ -113,8 +114,12 @@ internal static partial class HuffmanScanDecoder
                         }
                     }
                 }
-                if (reader.OverrunBits > 0)
+                if (!insufficient && reader.OverrunBits > 0)
+                {
                     insufficient = true;
+                    HitMarker(state, reader.Marker);
+                }
+                ReportBadCodes(state, tables);
                 if (interval != 0)
                     restartsToGo--;
             }
@@ -209,6 +214,8 @@ internal static partial class HuffmanScanDecoder
                 if (s != 0)
                 {
                     // The size of a new coefficient is always 1; libjpeg only warns when it is not.
+                    if (s != 1)
+                        table.BadCode = true;
                     s = reader.Read(1) != 0 ? p1 : m1;
                 }
                 else if (r != 15)

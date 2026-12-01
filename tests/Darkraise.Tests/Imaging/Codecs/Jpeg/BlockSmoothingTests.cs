@@ -68,7 +68,7 @@ public sealed class BlockSmoothingTests
             store.BeginScan(scan, headers.QuantTables);
             HuffmanScanDecoder.DecodeProgressiveScan(scan, state, default);
             input.Position = state.Position;
-            scan = JpegMarkerReader.ReadNextScan(input, headers, default, out _);
+            scan = JpegMarkerReader.ReadNextScan(input, headers, new JpegWarnings(), default, out _);
         }
         store.LastGoodMcuRow = state.LastGoodMcuRow;
         store.Finish();
