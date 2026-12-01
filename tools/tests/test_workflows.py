@@ -744,15 +744,20 @@ class FuzzJobTests(unittest.TestCase):
         self.assertIn(
             'if [ "$FUZZ" = png-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.png)"; fi', fetch
         )
+        self.assertIn(
+            'if [ "$FUZZ" = jpeg-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.jpeg)"; fi', fetch
+        )
         self.assertNotIn('\n          include="$(python3 tools/lfs-include.py', fetch)
         campaign = texts[positions[5]]
-        seeds = 'if [ "$FUZZ" = png-decode ]; then seeds=(--seeds tests/assets/verification/conformance/png/cases); fi'
-        self.assertIn(seeds, campaign)
+        seeds = [
+            'if [ "$FUZZ" = png-decode ]; then seeds=(--seeds tests/assets/verification/conformance/png/cases); fi',
+            'if [ "$FUZZ" = jpeg-decode ]; then seeds=(--seeds tests/assets/verification/conformance/jpeg/cases); fi',
+        ]
+        for line in seeds:
+            self.assertIn(line, campaign)
         self.assertIn('"${seeds[@]}"', campaign)
-        # Every other target's campaign runs without PngSuite seeds.
-        for line in campaign.splitlines():
-            if "--seeds" in line:
-                self.assertEqual(line.strip(), seeds)
+        # Every other target's campaign runs without conformance seeds.
+        self.assertEqual(seeds, [line.strip() for line in campaign.splitlines() if "--seeds" in line])
         self.assertIn('--summary "$GITHUB_STEP_SUMMARY"', campaign)
         upload = [line.strip() for line in job_steps[positions[6]]]
         for line in ("if: always()", "name: fuzz-${{ inputs.fuzz }}-${{ github.run_attempt }}", "retention-days: 90"):

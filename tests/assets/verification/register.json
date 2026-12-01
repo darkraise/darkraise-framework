@@ -313,6 +313,18 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.jpeg-decode",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/jpeg-decode/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
       "id": "fuzz.tiff-ifd",
       "kind": "corpus",
       "requirementIds": [

@@ -14,6 +14,7 @@ import tempfile
 import time
 import unittest
 import xml.etree.ElementTree as ET
+from pathlib import Path
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -342,6 +343,16 @@ class CampaignCommandTests(FixtureTest):
             with open(os.path.join(seeds, name), "rb") as handle:
                 contents.append(handle.read())
         self.assertEqual(sorted([b"\x03PNGDATA", b"\x04PNGDATA", b"\x05PNGDATA"]), sorted(contents))
+
+    def test_seeds_of_a_target_without_a_selector_are_unchanged(self):
+        run = load_run()
+        with tempfile.TemporaryDirectory() as source, tempfile.TemporaryDirectory() as out:
+            with open(os.path.join(source, "a.jpg"), "wb") as handle:
+                handle.write(b"\xff\xd8\xffJPEG")
+            run.write_seeds([source], Path(out), "jpeg-decode")
+            self.assertEqual(["a.jpg"], os.listdir(out))
+            with open(os.path.join(out, "a.jpg"), "rb") as handle:
+                self.assertEqual(b"\xff\xd8\xffJPEG", handle.read())
 
     def test_self_test_gets_no_corpus_or_dict(self):
         code, _, stderr = self.fixture.run("--seeds", self.fixture.seeds, target="self-test-crash")
