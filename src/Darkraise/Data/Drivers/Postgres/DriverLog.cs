@@ -39,14 +39,30 @@ internal static class DriverLog
         }
     }
 
-    // The exception's type only, as for a failed cancel: what the pool logs next is the eviction.
+    // A server error's SQLSTATE and condition, any other exception's type, as for a failed cancel: what the pool logs
+    // next is the eviction.
     internal static void ReturnFailed(PostgresSourceOptions options, Exception exception)
+    {
+        if (Enabled(options, LogLevel.Warning, out ISimpleLogger? logger))
+        {
+            string cause = exception is DatabaseServerException server
+                ? ServerErrors.Condition(server.SqlState)
+                : exception.GetType().Name;
+            logger.Log(
+                LogLevel.Warning,
+                $"A connection to {Target(options)} could not be brought to idle on its return to the pool: {cause}."
+            );
+        }
+    }
+
+    // The SQLSTATE and condition only: the server's text can quote a value.
+    internal static void StatementsRolledBack(PostgresSourceOptions options, DatabaseServerException exception)
     {
         if (Enabled(options, LogLevel.Warning, out ISimpleLogger? logger))
         {
             logger.Log(
                 LogLevel.Warning,
-                $"A connection to {Target(options)} could not be brought to idle on its return to the pool: {exception.GetType().Name}."
+                $"The statements' implicit transaction was rolled back when the reader was disposed with its connection: {ServerErrors.Condition(exception.SqlState)}."
             );
         }
     }

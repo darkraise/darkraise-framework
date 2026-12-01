@@ -126,6 +126,96 @@ public sealed class PoolDriverTests
         Assert.Contains(logger.Lines, line => line.StartsWith("Evicted a pooled connection", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_undisposed_fully_read_reader_keeps_its_connection(bool pooled)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var events = new ConcurrentQueue<string>();
+        var logger = new CapturingLogger(events.Enqueue);
+        var state = new Server
+        {
+            Execute = async (sql, session, cancellation) =>
+            {
+                if (sql == "SELECT many")
+                {
+                    // The statement completes; the end of its implicit transaction then fails (a deferred constraint).
+                    await session.SendRawAsync(Backend.Join(Row(1), Row(2), Done("INSERT 0 1"), Error("23505")), cancellation);
+                }
+
+                return true;
+            },
+        };
+        await using ScriptedServer server = await ScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                await ServeAsync(session, state, cancellation);
+                if (session.Received[^1].Type == (byte)'X')
+                {
+                    events.Enqueue("terminate");
+                }
+            }
+        );
+        PostgresSourceOptions options = Options(server.Port);
+        options.Pooling = pooled;
+        options.Logger = logger;
+
+        await using (var source = new PostgresSource(options))
+        {
+            DatabaseConnection connection = await source.OpenConnectionAsync(timeout.Token);
+            RowReader reader = await connection.CreateCommand("SELECT many").ExecuteReaderAsync(timeout.Token);
+            while (await reader.ReadAsync(timeout.Token)) { }
+
+            await connection.DisposeAsync();
+
+            if (pooled)
+            {
+                await using DatabaseConnection next = await source.OpenConnectionAsync(timeout.Token);
+                Assert.Equal(1, await ValueAsync(next, "SELECT 1", timeout.Token));
+                Assert.Single(server.Sessions);
+            }
+        }
+
+        await server.WhenScriptsCompleteAsync().WaitAsync(timeout.Token);
+        const string warning =
+            "The statements' implicit transaction was rolled back when the reader was disposed with its connection: 23505 (unique_violation).";
+        Assert.Equal([warning], logger.Entries.Where(e => e.Level == LogLevel.Warning).Select(e => e.Message));
+        if (!pooled)
+        {
+            List<string> order = [.. events];
+            Assert.Contains("terminate", order);
+            Assert.True(order.IndexOf(warning) < order.IndexOf("terminate"), string.Join(" | ", order));
+        }
+    }
+
+    [Fact]
+    public async Task A_failed_rollback_on_return_names_its_sqlstate()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var logger = new CapturingLogger();
+        var state = new Server
+        {
+            // The session is inside a transaction block, so the return rolls it back, and the server refuses the ROLLBACK.
+            Status = () => 'T',
+            Query = sql => sql == "ROLLBACK" ? Backend.Join(Error("57P01"), Ready('I')) : Done("SET"),
+        };
+        await using ScriptedServer server = await ScriptedServer.StartAsync(
+            (session, cancellation) => ServeAsync(session, state, cancellation)
+        );
+        PostgresSourceOptions options = Options(server.Port);
+        options.Logger = logger;
+
+        await using (var source = new PostgresSource(options))
+        {
+            await using DatabaseConnection connection = await source.OpenConnectionAsync(timeout.Token);
+            Assert.Equal(1, await ValueAsync(connection, "SELECT 1", timeout.Token));
+        }
+
+        string line = Assert.Single(logger.Lines, l => l.Contains("could not be brought to idle", StringComparison.Ordinal));
+        Assert.EndsWith(": 57P01 (admin_shutdown).", line, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_readable_idle_socket_is_discarded_at_rent()
     {
@@ -377,7 +467,7 @@ public sealed class PoolDriverTests
 
                     break;
                 case 'S':
-                    await session.SendRawAsync(Ready('I'), cancellation);
+                    await session.SendRawAsync(Ready(state.Status()), cancellation);
                     if (state.Stop())
                     {
                         return;
@@ -433,27 +523,39 @@ public sealed class PoolDriverTests
             (_, _, _) => Task.FromResult(true);
 
         public Func<bool> Stop { get; init; } = () => false;
+
+        // The transaction status each Sync's ReadyForQuery reports.
+        public Func<char> Status { get; init; } = () => 'I';
     }
 
-    private sealed class CapturingLogger : ISimpleLogger
+    // Records every line with its level, and passes each message to also, when given.
+    private sealed class CapturingLogger(Action<string>? also = null) : ISimpleLogger
     {
-        private readonly ConcurrentQueue<string> _lines = new();
+        private readonly ConcurrentQueue<(LogLevel Level, string Message)> _entries = new();
 
         public string CategoryName => "test";
 
-        public IReadOnlyList<string> Lines => [.. _lines];
+        public IReadOnlyList<(LogLevel Level, string Message)> Entries => [.. _entries];
+
+        public IReadOnlyList<string> Lines => [.. _entries.Select(e => e.Message)];
 
         public bool IsEnabled(LogLevel level) => true;
 
-        public void Log(LogLevel level, string message, Exception? exception = null) => _lines.Enqueue(message);
+        public void Log(LogLevel level, string message, Exception? exception = null) => Add(level, message);
 
         public void Log(
             LogLevel level,
             string message,
             IReadOnlyList<LogEventProperty> properties,
             Exception? exception = null
-        ) => _lines.Enqueue(message);
+        ) => Add(level, message);
 
-        public void Log(LogEvent logEvent) => _lines.Enqueue(logEvent.RenderedMessage);
+        public void Log(LogEvent logEvent) => Add(logEvent.Level, logEvent.RenderedMessage);
+
+        private void Add(LogLevel level, string message)
+        {
+            _entries.Enqueue((level, message));
+            also?.Invoke(message);
+        }
     }
 }

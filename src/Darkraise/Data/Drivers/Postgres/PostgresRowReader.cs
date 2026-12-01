@@ -74,6 +74,9 @@ internal sealed class PostgresRowReader : RowReader
     // outside an explicit transaction, so it may be sent again unprepared.
     internal bool StaleStatement { get; private set; }
 
+    // Every statement's result was read to its end; what remains is the end of the statements (an error, ReadyForQuery).
+    internal bool EveryResultRead => _state == State.ResultDone && _completed == _statements;
+
     // Reads the state reset's answer, the CloseComplete messages that lead the pipeline, the BEGIN's ParseComplete,
     // BindComplete and CommandComplete, then the first statement's description. A failed BEGIN made the server skip the
     // statements up to the Sync, so its error is what the caller sees, read to ReadyForQuery like a statement's.
@@ -380,7 +383,7 @@ internal sealed class PostgresRowReader : RowReader
             return;
         }
 
-        bool everyResultRead = _state == State.ResultDone && _completed == _statements;
+        bool everyResultRead = EveryResultRead;
         try
         {
             if (_state != State.Finished && !_connection.IsBroken)
