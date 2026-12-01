@@ -406,6 +406,107 @@ public sealed class RegistryTests
         Assert.Equal(DelegateFields(1), DelegateFields(20));
     }
 
+    [Fact]
+    public void A_case_carries_its_source()
+    {
+        GeneratorRun run = GeneratorHarness.Run(
+            OutputKind.DynamicallyLinkedLibrary,
+            (
+                "T.cs",
+                """
+                namespace Ns;
+
+                public class Outer
+                {
+                    public class Inner
+                    {
+                        [Theory, MemberData(nameof(Rows))] public System.Threading.Tasks.Task Method(string a, int[] b, System.Collections.Generic.List<int> c) => System.Threading.Tasks.Task.CompletedTask;
+
+                        public static System.Collections.Generic.IEnumerable<object[]> Rows() =>
+                            new[] { new object[] { "x", new[] { 1 }, new System.Collections.Generic.List<int> { 2 } } };
+                    }
+                }
+                """
+            )
+        );
+
+        TestSource source = Assert.Single(Loaded(run)).Source!;
+        Assert.NotNull(source);
+        Assert.Equal("Ns", source.Namespace);
+        Assert.Equal("Outer+Inner", source.TypeName);
+        Assert.Equal("Method", source.MethodName);
+        Assert.Equal(
+            ["System.String", "System.Int32[]", "System.Collections.Generic.List`1[System.Int32]"],
+            source.ParameterTypes
+        );
+        Assert.Equal("System.Threading.Tasks.Task", source.ReturnType);
+        Assert.Equal("T.cs", source.FilePath);
+        Assert.Equal(7, source.Line);
+    }
+
+    [Fact]
+    public void A_theory_row_shares_its_method_source()
+    {
+        GeneratorRun run = GeneratorHarness.Run(
+            OutputKind.DynamicallyLinkedLibrary,
+            """
+            namespace N;
+
+            public class C
+            {
+                [Theory]
+                [InlineData(1)]
+                [InlineData(2)]
+                public void M(int value) { }
+            }
+            """
+        );
+
+        List<TestCase> cases = Loaded(run);
+        Assert.Equal(["N.C.M[0]", "N.C.M[1]"], cases.Select(c => c.Id));
+        TestSource first = cases[0].Source!;
+        TestSource second = cases[1].Source!;
+        Assert.NotNull(first);
+        Assert.NotNull(second);
+        Assert.Equal(first.Namespace, second.Namespace);
+        Assert.Equal(first.TypeName, second.TypeName);
+        Assert.Equal(first.MethodName, second.MethodName);
+        Assert.Equal(first.ParameterTypes, second.ParameterTypes);
+        Assert.Equal(first.ReturnType, second.ReturnType);
+        Assert.Equal(first.FilePath, second.FilePath);
+        Assert.Equal(first.Line, second.Line);
+        Assert.Equal(["System.Int32"], first.ParameterTypes);
+        Assert.Equal("System.Void", first.ReturnType);
+    }
+
+    [Fact]
+    public void An_inherited_test_names_the_concrete_class()
+    {
+        GeneratorRun run = GeneratorHarness.Run(
+            OutputKind.DynamicallyLinkedLibrary,
+            (
+                "B.cs",
+                """
+                public abstract class Base
+                {
+                    [Fact]
+                    public void Check() { }
+                }
+                """
+            ),
+            ("D.cs", "public class Derived : Base { }")
+        );
+
+        TestSource source = Assert.Single(Loaded(run)).Source!;
+        Assert.NotNull(source);
+        Assert.Equal("", source.Namespace);
+        Assert.Equal("Derived", source.TypeName);
+        Assert.Equal("Check", source.MethodName);
+        Assert.Empty(source.ParameterTypes);
+        Assert.Equal("B.cs", source.FilePath);
+        Assert.Equal(4, source.Line);
+    }
+
     private static List<TestCase> Loaded(GeneratorRun run)
     {
         Assert.Empty(run.Errors);

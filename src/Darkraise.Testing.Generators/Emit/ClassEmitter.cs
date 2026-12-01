@@ -8,6 +8,7 @@ namespace Darkraise.Testing.Generators.Emit;
 internal static class ClassEmitter
 {
     private const string CaseType = "global::Darkraise.Testing.Running.TestCase";
+    private const string SourceType = "global::Darkraise.Testing.Running.TestSource";
     private const string ContextType = "global::Darkraise.Testing.TestContext";
     private const string ValueTaskType = "global::System.Threading.Tasks.ValueTask";
     private const string TraitType = "global::Darkraise.Testing.ITraitAttribute";
@@ -67,6 +68,8 @@ internal static class ClassEmitter
                 .Append(method.Attribute)
                 .Append(", classTraits, ")
                 .Append(methodTraits)
+                .Append(", ")
+                .Append(SourceCall(method))
                 .Append(", new global::System.Func<")
                 .Append(ContextType)
                 .Append(", ")
@@ -81,6 +84,7 @@ internal static class ClassEmitter
         text.Append("                var attribute = ").Append(method.Attribute).Append(";\n");
         text.Append("                var traits = Traits(classTraits, ").Append(methodTraits).Append(");\n");
         text.Append("                string name = attribute.DisplayName ?? ").Append(id).Append(";\n");
+        text.Append("                var source = ").Append(SourceCall(method)).Append(";\n");
 
         // A member is read when the registry is built; if it throws, the method is one failed case and none of its rows.
         bool reads = method.Sources.Any(source => source.Member is not null);
@@ -158,7 +162,7 @@ internal static class ClassEmitter
                 .Append("        cases.Add(Case(")
                 .Append(id)
                 .Append(
-                    ", name, null, 0, traits, _ => throw new global::Darkraise.Testing.Running.TestFailedException(\"No data found for \" + "
+                    ", name, null, 0, traits, source, _ => throw new global::Darkraise.Testing.Running.TestFailedException(\"No data found for \" + "
                 )
                 .Append(id)
                 .Append(")));\n");
@@ -170,7 +174,7 @@ internal static class ClassEmitter
                 .Append("    cases.Add(Case(")
                 .Append(id)
                 .Append(
-                    ", name, null, 0, traits, _ => throw new global::Darkraise.Testing.Running.TestFailedException(failure)));\n"
+                    ", name, null, 0, traits, source, _ => throw new global::Darkraise.Testing.Running.TestFailedException(failure)));\n"
                 );
             text.Append(indent).Append("}\n");
         }
@@ -192,7 +196,7 @@ internal static class ClassEmitter
             .Append(id)
             .Append(", row++), global::Darkraise.Testing.Running.TestCaseNames.WithArguments(name, ")
             .Append(values)
-            .Append("), attribute.Skip, attribute.Timeout, traits, context => ")
+            .Append("), attribute.Skip, attribute.Timeout, traits, source, context => ")
             .Append(body)
             .Append("(context")
             .Append(arguments.Length == 0 ? "" : ", " + arguments)
@@ -204,7 +208,9 @@ internal static class ClassEmitter
             .Append(CaseType)
             .Append(" Case(string id, string displayName, string? skip, int timeout, ")
             .Append(TraitPair)
-            .Append("[] traits, global::System.Func<")
+            .Append("[] traits, ")
+            .Append(SourceType)
+            .Append(" source, global::System.Func<")
             .Append(ContextType)
             .Append(", ")
             .Append(ValueTaskType)
@@ -220,6 +226,7 @@ internal static class ClassEmitter
             "                Timeout = timeout > 0 ? (global::System.TimeSpan?)global::System.TimeSpan.FromMilliseconds(timeout) : null,\n"
         );
         text.Append("                Skip = skip,\n");
+        text.Append("                Source = source,\n");
         text.Append("                Body = body,\n");
         text.Append("            };\n");
 
@@ -229,14 +236,29 @@ internal static class ClassEmitter
             .Append(TraitType)
             .Append("[] classTraits, ")
             .Append(TraitType)
-            .Append("[]? methodTraits, global::System.Func<")
+            .Append("[]? methodTraits, ")
+            .Append(SourceType)
+            .Append(" source, global::System.Func<")
             .Append(ContextType)
             .Append(", ")
             .Append(ValueTaskType)
             .Append("> body) =>\n");
         text.Append(
-            "            Case(id, attribute.DisplayName ?? id, attribute.Skip, attribute.Timeout, Traits(classTraits, methodTraits), body);\n"
+            "            Case(id, attribute.DisplayName ?? id, attribute.Skip, attribute.Timeout, Traits(classTraits, methodTraits), source, body);\n"
         );
+
+        // Every method's source names the same concrete class, so the first one gives the namespace and type name.
+        SourceModel? first = model.Methods.Count == 0 ? null : model.Methods[0].Source;
+        text.Append("\n        private static ")
+            .Append(SourceType)
+            .Append(" Source(string method, string[] parameters, string returnType, string path, int line) =>\n");
+        text.Append("            new ")
+            .Append(SourceType)
+            .Append("(")
+            .Append(Literals.String(first?.Namespace ?? ""))
+            .Append(", ")
+            .Append(Literals.String(first?.TypeName ?? ""))
+            .Append(", method, parameters, returnType, path, line);\n");
 
         text.Append("\n        private static string Row(string id, int row) =>\n");
         text.Append(
@@ -317,6 +339,26 @@ internal static class ClassEmitter
         if (!isAsync)
             text.Append(indent).Append("return default;\n");
         text.Append("        }\n");
+    }
+
+    private static string SourceCall(TestMethodModel method)
+    {
+        SourceModel source = method.Source;
+        string parameters =
+            source.ParameterTypes.Count == 0
+                ? "global::System.Array.Empty<string>()"
+                : "new string[] { " + string.Join(", ", source.ParameterTypes.Select(Literals.String)) + " }";
+        return "Source("
+            + Literals.String(method.Name.TrimStart('@'))
+            + ", "
+            + parameters
+            + ", "
+            + Literals.String(source.ReturnType)
+            + ", "
+            + Literals.String(source.Path)
+            + ", "
+            + Number(source.Line)
+            + ")";
     }
 
     private static string BodyName(int index) => "Run" + Number(index);
