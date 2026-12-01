@@ -81,8 +81,8 @@ Rulings made while writing, not asked (the critic and Fable check them):
 In:
 
 - **Decode (R15):** sequential DCT at 8 and 12 bit with Huffman or arithmetic coding (SOF0, SOF1, SOF2 Huffman;
-  SOF9, SOF10 arithmetic), progressive (SOF2, SOF10), lossless (SOF3, SOF11; predictors 1-7, point transform, 2-16
-  bit), one to four components with any sampling factors libjpeg-turbo accepts, Adobe RGB, CMYK and YCCK, restart
+  SOF9, SOF10 arithmetic), progressive (SOF2, SOF10), lossless (SOF3; predictors 1-7, point transform, 2-16
+  bit; SOF11 arithmetic lossless is refused, as libjpeg-turbo 3.1.4.1 refuses it, ruling t17-sof11), one to four components with any sampling factors libjpeg-turbo accepts, Adobe RGB, CMYK and YCCK, restart
   markers, scaled decode at 1/2, 1/4 and 1/8, truncated and corrupt entropy data recovered as libjpeg-turbo recovers it,
   with a warning.
 - **Identify:** dimensions, pixel format, precision, EXIF orientation, ICC, EXIF, XMP and IPTC without decoding scans.
@@ -133,7 +133,7 @@ as libjpeg-turbo forces (`jcmaster.c`), whatever `OptimizeHuffman` says.
   height below 1 throws `ArgumentOutOfRangeException` when the request is built.
   `CodecRegistry` and `JpegCodec` refuse a request carrying both `Region` and `TargetSize` with `ArgumentException`.
   `TargetSize` is in stored coordinates, before orientation: a caller working in display space swaps the axes for
-  EXIF orientations 5-8 (stated in the property's XML doc). Lossless files (SOF3, SOF11) ignore `TargetSize` and
+  EXIF orientations 5-8 (stated in the property's XML doc). Lossless files (SOF3) ignore `TargetSize` and
   decode at full size, as libjpeg-turbo has no scaled lossless decode (`jdmaster.c`; the reference build confirms it).
   Orientation is reported, never applied, as today. Two documented contracts change with it: `ImageHeader.Size`
   becomes "the decoded size: the stored size, or the scaled size a `TargetSize` chose", `ImageHeader.Extent` is "in
