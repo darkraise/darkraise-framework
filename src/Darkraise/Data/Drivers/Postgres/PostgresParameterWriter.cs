@@ -13,6 +13,8 @@ namespace Darkraise.Data.Drivers.Postgres;
 [Experimental("DRDATA001")]
 internal sealed class PostgresParameterWriter(DatabaseLimits limits) : ParameterWriter
 {
+    private const int MaxLoggedTextChars = 256;
+
     private Slot[] _slots = [];
     private int _count;
 
@@ -326,7 +328,8 @@ internal sealed class PostgresParameterWriter(DatabaseLimits limits) : Parameter
         }
     }
 
-    // Only for a log line under Log Parameters: each value as $n=value, bytea and arrays by type and size.
+    // Only for a log line under Log Parameters: each value as $n=value, text escaped and capped, bytea and arrays by type
+    // and size.
     internal void AppendForLog(StringBuilder line)
     {
         CultureInfo invariant = CultureInfo.InvariantCulture;
@@ -340,6 +343,12 @@ internal sealed class PostgresParameterWriter(DatabaseLimits limits) : Parameter
                 continue;
             }
 
+            if (slot.Oid == TypeOids.Text)
+            {
+                LogText.AppendQuoted(line, (string)slot.Reference!, MaxLoggedTextChars);
+                continue;
+            }
+
             _ = slot.Oid switch
             {
                 TypeOids.Bool => line.Append(slot.Integer != 0 ? "true" : "false"),
@@ -347,7 +356,6 @@ internal sealed class PostgresParameterWriter(DatabaseLimits limits) : Parameter
                 TypeOids.Float4 => line.Append(invariant, $"{BitConverter.Int32BitsToSingle((int)slot.Integer)}"),
                 TypeOids.Float8 => line.Append(invariant, $"{BitConverter.Int64BitsToDouble(slot.Integer)}"),
                 TypeOids.Numeric => line.Append(invariant, $"{slot.Decimal}"),
-                TypeOids.Text => line.Append('\'').Append((string)slot.Reference!).Append('\''),
                 TypeOids.Uuid => line.Append(invariant, $"{slot.Guid}"),
                 TypeOids.Date => line.Append(
                     invariant,

@@ -12,6 +12,8 @@ namespace Darkraise.Data.Drivers.Postgres;
 [Experimental("DRDATA001")]
 internal static class DriverLog
 {
+    private const int MaxLoggedSqlChars = 4096;
+
     internal static void Opened(PostgresSourceOptions options, bool overTls)
     {
         if (Enabled(options, LogLevel.Debug, out ISimpleLogger? logger))
@@ -64,7 +66,8 @@ internal static class DriverLog
             return;
         }
 
-        var line = new StringBuilder("Executing on ").Append(Target(options)).Append(": ").Append(sql);
+        var line = new StringBuilder("Executing on ").Append(Target(options)).Append(": ");
+        LogText.Append(line, sql, MaxLoggedSqlChars);
         if (parameters.Count > 0)
         {
             if (options.LogParameters)
