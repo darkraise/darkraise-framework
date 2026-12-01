@@ -371,8 +371,7 @@
       "sha256": "f270e1ce98720fefa130a1eb5ba867caa61fd1de52ffacff9e951f75ba1473a5",
       "outcome": "decode",
       "reference": "references/synthetic-lossless-sel1-pt0-12bit.pam",
-      "referenceSha256": "44c8c9d9bc9b5ffc94a9784deadf45ae0e2674753e9fa8ecfce9e843a8bb19c9",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "44c8c9d9bc9b5ffc94a9784deadf45ae0e2674753e9fa8ecfce9e843a8bb19c9"
     },
     {
       "id": "synthetic-lossless-sel1-pt0-16bit",
@@ -380,8 +379,7 @@
       "sha256": "96af3acbe11a07dff968399ab3f41f74540221c3721f9bf5709296ea3529391c",
       "outcome": "decode",
       "reference": "references/synthetic-lossless-sel1-pt0-16bit.pam",
-      "referenceSha256": "eae15c215f40ba810fd2edb3905be856606c9571d6c3e288031dc299679e68fe",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "eae15c215f40ba810fd2edb3905be856606c9571d6c3e288031dc299679e68fe"
     },
     {
       "id": "synthetic-lossless-sel1-pt0-2bit",
@@ -389,8 +387,7 @@
       "sha256": "c6a06f13383b236e509fb2ff974184abd7600a4c81bf7a284acdd9f4f124843b",
       "outcome": "decode",
       "reference": "references/synthetic-lossless-sel1-pt0-2bit.pam",
-      "referenceSha256": "6c04827756676cb0d3beb5bde61540d7814072e427dae37159466b7adbe5238b",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "6c04827756676cb0d3beb5bde61540d7814072e427dae37159466b7adbe5238b"
     },
     {
       "id": "synthetic-lossless-sel1-pt0-8bit",
@@ -398,8 +395,7 @@
       "sha256": "52c7214efed48b1afab7d2620f20ab02329ded76ef35a7eb94c9ece8316d6532",
       "outcome": "decode",
       "reference": "references/synthetic-lossless-sel1-pt0-8bit.pam",
-      "referenceSha256": "eae15c215f40ba810fd2edb3905be856606c9571d6c3e288031dc299679e68fe",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "eae15c215f40ba810fd2edb3905be856606c9571d6c3e288031dc299679e68fe"
     },
     {
       "id": "synthetic-lossless-sel1-pt2-8bit",
@@ -407,8 +403,7 @@
       "sha256": "60a74f8bbc8e216e3eb066f5d3569464e685c2dbe7388c8eaf565af6452fb560",
       "outcome": "decode",
       "reference": "references/synthetic-lossless-sel1-pt2-8bit.pam",
-      "referenceSha256": "63a53446b6d8b5598c9ce08461e042e5e5f69a2f52bd8903694272f5129706e9",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "63a53446b6d8b5598c9ce08461e042e5e5f69a2f52bd8903694272f5129706e9"
     },
     {
       "id": "synthetic-lossless-sel2-pt0-8bit",
@@ -416,8 +411,7 @@
       "sha256": "c37b79237c564ad33696d495e318de7bce7b7c550358e72f12934e474e237972",
       "outcome": "decode",
       "reference": "references/synthetic-lossless-sel2-pt0-8bit.pam",
-      "referenceSha256": "eae15c215f40ba810fd2edb3905be856606c9571d6c3e288031dc299679e68fe",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "eae15c215f40ba810fd2edb3905be856606c9571d6c3e288031dc299679e68fe"
     },
     {
       "id": "synthetic-lossless-sel3-pt0-8bit",
@@ -425,8 +419,7 @@
       "sha256": "f6a28ebb31bbbb8034189be2c2a562732e071d4993b898e216db497e8706bcca",
       "outcome": "decode",
       "reference": "references/synthetic-lossless-sel3-pt0-8bit.pam",
-      "referenceSha256": "eae15c215f40ba810fd2edb3905be856606c9571d6c3e288031dc299679e68fe",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "eae15c215f40ba810fd2edb3905be856606c9571d6c3e288031dc299679e68fe"
     },
     {
       "id": "synthetic-lossless-sel4-pt0-8bit",
@@ -434,8 +427,7 @@
       "sha256": "3a9381d6c21ea30e59471bac0642efa1107590c20faa7eaa727aae1946f7fd3c",
       "outcome": "decode",
       "reference": "references/synthetic-lossless-sel4-pt0-8bit.pam",
-      "referenceSha256": "eae15c215f40ba810fd2edb3905be856606c9571d6c3e288031dc299679e68fe",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "eae15c215f40ba810fd2edb3905be856606c9571d6c3e288031dc299679e68fe"
     },
     {
       "id": "synthetic-lossless-sel5-pt0-8bit",
@@ -443,8 +435,7 @@
       "sha256": "de00a00e5143195d4d53d27842e037ef14ff3238de6add909e22cbde1d463e8d",
       "outcome": "decode",
       "reference": "references/synthetic-lossless-sel5-pt0-8bit.pam",
-      "referenceSha256": "eae15c215f40ba810fd2edb3905be856606c9571d6c3e288031dc299679e68fe",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "eae15c215f40ba810fd2edb3905be856606c9571d6c3e288031dc299679e68fe"
     },
     {
       "id": "synthetic-lossless-sel6-pt0-8bit",
@@ -452,8 +443,7 @@
       "sha256": "d2073ac096cacf35cf8cc2706475df27bc17477494e3dbacd081d9c3897b7d12",
       "outcome": "decode",
       "reference": "references/synthetic-lossless-sel6-pt0-8bit.pam",
-      "referenceSha256": "eae15c215f40ba810fd2edb3905be856606c9571d6c3e288031dc299679e68fe",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "eae15c215f40ba810fd2edb3905be856606c9571d6c3e288031dc299679e68fe"
     },
     {
       "id": "synthetic-lossless-sel7-pt0-8bit",
@@ -461,8 +451,7 @@
       "sha256": "83635e68618102e286cd6606e4743e8a0f991f2613476b84d6e0f9ccd4f584a6",
       "outcome": "decode",
       "reference": "references/synthetic-lossless-sel7-pt0-8bit.pam",
-      "referenceSha256": "eae15c215f40ba810fd2edb3905be856606c9571d6c3e288031dc299679e68fe",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "eae15c215f40ba810fd2edb3905be856606c9571d6c3e288031dc299679e68fe"
     }
   ]
 }
