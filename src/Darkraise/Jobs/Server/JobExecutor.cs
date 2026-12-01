@@ -1,6 +1,7 @@
 using Darkraise.DependencyInjection;
 using Darkraise.Jobs.Storage;
 using Darkraise.Logging;
+using Darkraise.Serialization;
 
 namespace Darkraise.Jobs.Server;
 
@@ -119,7 +120,12 @@ internal sealed class JobExecutor
                 // timeout-linked token; invoking it outside handed the wrapper an already-running
                 // task, and the timeout then cancelled a token nobody observed.
                 var serializedArgs = job.SerializedArgs;
-                await ExecuteWithTimeout(ct => entry.Invoke(jobInstance, serializedArgs, context, ct), job, jobCts.Token);
+                var argsOptions = JsonResolution.Create(Constants.DefaultSerializerOptions, _options.TypeInfoResolver);
+                await ExecuteWithTimeout(
+                    ct => entry.Invoke(jobInstance, serializedArgs, argsOptions, context, ct),
+                    job,
+                    jobCts.Token
+                );
             }
 
             await CompleteAsync(job, startedAt, jobCts, cancellationToken);

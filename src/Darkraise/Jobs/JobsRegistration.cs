@@ -4,7 +4,6 @@ using Darkraise.Jobs.Client;
 using Darkraise.Jobs.Server;
 using Darkraise.Jobs.Storage;
 using Darkraise.Logging;
-using Darkraise.Serialization;
 
 namespace Darkraise.Jobs;
 
@@ -107,9 +106,7 @@ public static class JobsRegistration
             );
         }
 
-        var builder = new JobsBuilder(registry);
-        builder.Registry.Options = JsonResolution.Create(Constants.DefaultSerializerOptions, options.TypeInfoResolver);
-        return builder;
+        return new JobsBuilder(registry);
     }
 
     /// <summary>

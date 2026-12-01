@@ -11,7 +11,7 @@ internal sealed class JobRegistryEntry(
         Type jobType,
     string storedName,
     Type? argsType,
-    Func<IJob, string?, JobContext, CancellationToken, Task> invoke
+    Func<IJob, string?, JsonSerializerOptions, JobContext, CancellationToken, Task> invoke
 )
 {
     [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.Interfaces)]
@@ -23,7 +23,7 @@ internal sealed class JobRegistryEntry(
 
     public string? ArgsStoredName { get; } = argsType is null ? null : JobTypeResolver.GetTypeName(argsType);
 
-    public Func<IJob, string?, JobContext, CancellationToken, Task> Invoke { get; } = invoke;
+    public Func<IJob, string?, JsonSerializerOptions, JobContext, CancellationToken, Task> Invoke { get; } = invoke;
 }
 
 internal sealed class JobRegistry
@@ -32,8 +32,6 @@ internal sealed class JobRegistry
 
     private readonly ConcurrentDictionary<Type, JobRegistryEntry> _byType = new();
     private readonly ConcurrentDictionary<string, JobRegistryEntry> _byName = new(StringComparer.Ordinal);
-
-    public JsonSerializerOptions Options { get; set; } = JsonResolution.Create(Constants.DefaultSerializerOptions, null);
 
     public static string Normalize(string typeName)
     {
@@ -87,7 +85,7 @@ internal sealed class JobRegistry
                 typeof(TJob),
                 JobTypeResolver.GetTypeName<TJob>(),
                 null,
-                static (job, _, context, ct) => job.ExecuteAsync(context, ct)
+                static (job, _, _, context, ct) => job.ExecuteAsync(context, ct)
             )
         );
     }
@@ -104,11 +102,17 @@ internal sealed class JobRegistry
         Add(new JobRegistryEntry(typeof(TJob), JobTypeResolver.GetTypeName<TJob>(), typeof(TArgs), InvokeTyped<TArgs>));
     }
 
-    private Task InvokeTyped<TArgs>(IJob job, string? serializedArgs, JobContext context, CancellationToken cancellationToken)
+    private static Task InvokeTyped<TArgs>(
+        IJob job,
+        string? serializedArgs,
+        JsonSerializerOptions options,
+        JobContext context,
+        CancellationToken cancellationToken
+    )
     {
         if (
             serializedArgs is not null
-            && JsonSerializer.Deserialize(serializedArgs, JsonResolution.For<TArgs>(Options)) is { } args
+            && JsonSerializer.Deserialize(serializedArgs, JsonResolution.For<TArgs>(options)) is { } args
         )
         {
             return ((IJob<TArgs>)job).ExecuteAsync(args, context, cancellationToken);
