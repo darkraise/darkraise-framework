@@ -233,6 +233,34 @@
       "passCriteriaRef": "conformance/png"
     },
     {
+      "id": "conformance.jpeg",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5",
+        "R15"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/jpeg/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "jpeg_generate --set commit on libjpeg-turbo 3.1.4.1 over testorig.ppm/testorig.pgm (libjpeg-turbo testimages) and PngSuite basn2c08.png, with derived truncated and corrupted copies; references from jpeg_reference (libjpeg-turbo 3.1.4.1, SIMD off)",
+      "passCriteriaRef": "conformance/jpeg"
+    },
+    {
+      "id": "conformance.jpeg-full",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5",
+        "R15"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/jpeg-full/**",
+      "storage": "generated",
+      "gate": "nightly",
+      "provenance": "jpeg_generate --set full on libjpeg-turbo 3.1.4.1 over the same three images, libjpeg-turbo 3.1.4.1 testimages and image-rs jpeg-decoder reftest images; regenerated from the hashes in manifest.json; references from jpeg_reference (libjpeg-turbo 3.1.4.1, SIMD off)",
+      "passCriteriaRef": "conformance/jpeg"
+    },
+    {
       "id": "benchmark.png",
       "kind": "corpus",
       "requirementIds": [
