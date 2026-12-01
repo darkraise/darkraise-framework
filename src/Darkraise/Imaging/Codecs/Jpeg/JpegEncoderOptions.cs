@@ -25,4 +25,10 @@ public sealed record JpegEncoderOptions : EncoderOptions
 
     /// <summary>The chroma subsampling; <see cref="ChromaSubsampling.Y420"/> by default.</summary>
     public ChromaSubsampling Subsampling { get; init; } = ChromaSubsampling.Y420;
+
+    /// <summary>
+    /// Whether to write Huffman tables computed for this image (libjpeg's <c>optimize_coding</c>) instead of the standard
+    /// tables; a smaller file for a second pass over the coefficients. False by default.
+    /// </summary>
+    public bool OptimizeHuffman { get; init; }
 }

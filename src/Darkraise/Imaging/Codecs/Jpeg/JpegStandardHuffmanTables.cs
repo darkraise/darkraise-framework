@@ -355,9 +355,20 @@ internal static class JpegStandardHuffmanTables
     /// <summary>Fills each of DC and AC slots 0 and 1 that is still empty (<c>std_huff_tables</c>).</summary>
     public static void InstallMissing(JpegHeaders headers)
     {
-        headers.HuffmanDc[0] ??= new JpegHuffmanTable([.. BitsDcLuminance], [.. ValDcLuminance]);
-        headers.HuffmanAc[0] ??= new JpegHuffmanTable([.. BitsAcLuminance], [.. ValAcLuminance]);
-        headers.HuffmanDc[1] ??= new JpegHuffmanTable([.. BitsDcChrominance], [.. ValDcChrominance]);
-        headers.HuffmanAc[1] ??= new JpegHuffmanTable([.. BitsAcChrominance], [.. ValAcChrominance]);
+        headers.HuffmanDc[0] ??= Standard(ac: false, slot: 0);
+        headers.HuffmanAc[0] ??= Standard(ac: true, slot: 0);
+        headers.HuffmanDc[1] ??= Standard(ac: false, slot: 1);
+        headers.HuffmanAc[1] ??= Standard(ac: true, slot: 1);
     }
+
+    /// <summary>A copy of the table <c>jpeg_set_defaults</c> puts in slot 0 (luminance) or 1 (chrominance).</summary>
+    public static JpegHuffmanTable Standard(bool ac, int slot) =>
+        (ac, slot) switch
+        {
+            (false, 0) => new JpegHuffmanTable([.. BitsDcLuminance], [.. ValDcLuminance]),
+            (true, 0) => new JpegHuffmanTable([.. BitsAcLuminance], [.. ValAcLuminance]),
+            (false, 1) => new JpegHuffmanTable([.. BitsDcChrominance], [.. ValDcChrominance]),
+            (true, 1) => new JpegHuffmanTable([.. BitsAcChrominance], [.. ValAcChrominance]),
+            _ => throw new ArgumentOutOfRangeException(nameof(slot), slot, "The standard tables fill slots 0 and 1."),
+        };
 }
