@@ -54,6 +54,14 @@ public sealed class JpegDecodeTests
             );
             Assert.Null(sink.Header);
             Assert.True(largest < 12_288, $"{largest} bytes were allocated before the output check");
+
+            var atLimits = new DecodeRequest
+            {
+                Limits = new DecodeLimits { MaxInputBytes = file.Length, MaxDecompressedBytes = 12_288 },
+            };
+            var accepted = new MemoryPixelSink();
+            codec.Decode(ByteSource.FromMemory(file), atLimits, accepted, CancellationToken.None);
+            Assert.Equal(64, accepted.Header?.Extent.Height);
         }
         finally
         {
@@ -96,9 +104,56 @@ public sealed class JpegDecodeTests
             .ToArray();
         var sink = new ChoosingSink();
 
-        new JpegCodec().Decode(ByteSource.FromMemory(file), new DecodeRequest(), sink, CancellationToken.None);
+        ImageInfo info = new JpegCodec().Decode(ByteSource.FromMemory(file), new DecodeRequest(), sink, CancellationToken.None);
 
         Assert.Equal(8, sink.Rows);
+        Assert.Empty(info.Warnings);
+        Assert.All(sink.Pixels, sample => Assert.Equal(128, sample));
+    }
+
+    [Fact]
+    public void Sampling_factors_that_do_not_divide_the_maximum_are_refused_before_the_sink_begins()
+    {
+        var builder = new JpegStreamBuilder().Soi().Dqt(0);
+        builder.Sof(0xC0, 8, 32, 8, (1, 3, 1, 0), (2, 4, 1, 0), (3, 1, 1, 0));
+        int sof = builder.LastOffset;
+        byte[] file = builder.Dht(0, 0).Dht(1, 0).Sos([(1, 0, 0), (2, 0, 0), (3, 0, 0)]).Raw(0, 0).Eoi().ToArray();
+        var sink = new ChoosingSink();
+
+        var ex = Assert.Throws<UnsupportedFormatException>(() =>
+            new JpegCodec().Decode(ByteSource.FromMemory(file), new DecodeRequest(), sink, CancellationToken.None)
+        );
+
+        Assert.StartsWith($"SOF0 at offset {sof}: component 1 has sampling factors 3x1", ex.Message, StringComparison.Ordinal);
+        Assert.Null(sink.Header);
+    }
+
+    [Fact]
+    public void A_second_scan_after_a_complete_single_scan_is_refused()
+    {
+        var builder = new JpegStreamBuilder()
+            .Soi()
+            .Dqt(0)
+            .Sof(0xC0, 8, 8, 8, (1, 1, 1, 0))
+            .Dht(0, 0, Dc)
+            .Dht(1, 0, Ac)
+            .Sos([(1, 0, 0)])
+            .HuffmanBlocks(Dc, Ac, [new short[64]])
+            .Com("between")
+            .Sos([(1, 0, 0)]);
+        int second = builder.LastOffset;
+        byte[] file = builder.HuffmanBlocks(Dc, Ac, [new short[64]]).Eoi().ToArray();
+
+        var ex = Assert.Throws<MalformedFileException>(() =>
+            new JpegCodec().Decode(
+                ByteSource.FromMemory(file),
+                new DecodeRequest(),
+                new MemoryPixelSink(),
+                CancellationToken.None
+            )
+        );
+
+        Assert.StartsWith($"SOS at offset {second}:", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]

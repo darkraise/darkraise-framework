@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Globalization;
 using System.Runtime.InteropServices;
 using Darkraise.Imaging.Codecs.Dct;
 using Darkraise.Imaging.Pixels;
@@ -214,8 +215,9 @@ internal sealed class JpegOutputStage
             method = Upsampling.Box;
         else
             throw new UnsupportedFormatException(
-                $"SOF{frame.Marker & 15}: component {component.Id} has sampling factors {component.H}x{component.V}, "
-                    + $"which do not divide {maxH}x{maxV}."
+                $"{JpegMarkerReader.MarkerName(frame.Marker)} at offset {frame.Offset.ToString(CultureInfo.InvariantCulture)}: "
+                    + $"component {component.Id} has sampling factors {component.H}x{component.V}, which do not divide "
+                    + $"{maxH}x{maxV}."
             );
 
         int hExpand = maxH / h;
