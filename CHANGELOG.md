@@ -539,14 +539,58 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   unit and spin buttons and fill their column, the Adjustments buttons wrap, the panel column is inset from its
   grip, empty states are muted, and every label spells "Color".
 
-### Deprecated
-
-- `ApplicationSettings<T>` and `AddApplicationSettings`: use `AddSettings()` and `AddSettingsSection<T>()`
-  (`SettingsStore`), which default beside the executable, support a per-user folder and are NativeAOT safe. The file
-  format differs (one sectioned `settings.json`), so moving an existing file is a manual step.
-
 ### Removed
 
+- **Breaking:** core's assembly scanning and reflective members, so that `Jobs`, `Net`, `Settings`, `Configurations`,
+  `Extensions` and `Business` run under NativeAOT. Every handler, action and job is now registered by its type.
+  Removed members and their replacements:
+  - `CqrsRegistration.AddCqrs()` and `AddCqrs(Assembly)`: one `AddQueryHandler<TQuery, TResult, THandler>()`,
+    `AddCommandHandler<TCommand, THandler>()` or `AddCommandHandler<TCommand, TResult, THandler>()` call per handler.
+  - `AddQueryHandler<THandler>()` and `AddCommandHandler<THandler>()`: the same three methods, which name the request
+    and result types.
+  - Both `BusinessActionsRegistration.AddBusinessActions<TContext>` overloads: `AddBusinessAction<TAction>()` per
+    action.
+  - `Darkraise.Api`: both `DarkraiseApiBuilder.AddCqrs` and both `AddBusinessActions<TContext>` overloads:
+    `AddQueryHandler<TQuery, TResult, THandler>()`, `AddCommandHandler<TCommand, THandler>()`,
+    `AddCommandHandler<TCommand, TResult, THandler>()` and `AddBusinessAction<TAction>()` on the builder.
+  - `JobsBuilder.AddJobs(Assembly)`: `AddJob<TJob>()` for an `IJob`, `AddJob<TJob, TArgs>()` for an `IJob<TArgs>`.
+  - `ApplicationSettings<T>` and every `AddApplicationSettings` overload (`ApplicationSettingsRegistration`):
+    `AddSettings()` and `AddSettingsSection<T>()` (`SettingsStore`, `IApplicationSettings<T>`).
+  - `IniConfigFileProvider`: `JsonConfigFileProvider`.
+  - `ObjectExtensions.GetPropertyValue` and `SetPropertyValue`: none; read and write the properties directly.
+  - `FormUrlEncodedSerializer`: none; it was unused and its `Deserialize` threw. Send form data as
+    `FormUrlEncodedContent`.
+  - `IniFileSerializer.Serialize<T>` and `Deserialize<T>`: none; `IniFileSerializer.Serialize(IniFile)` and
+    `IniParser` stay.
+  - `AssemblyExtensions.GetLoadableTypes` (and `HasClosedGenericBase`): none in core; `GetLocation` stays.
+  - `Dispatcher(IServiceResolver, ISimpleLogger?)` becomes `Dispatcher(IServiceResolver, CqrsHandlerMap,
+    ISimpleLogger?)`; the registration methods create the container's `CqrsHandlerMap`.
+
+  Added with it: `CqrsHandlerMap`, `JobsOptions.TypeInfoResolver`, `RestClientOptions.TypeInfoResolver`, an optional
+  resolver parameter on `JsonContentSerializer` and `JsonConfigFileProvider`. Under NativeAOT, or in a `PublishAot`
+  project even under the JIT, a JSON type the resolver does not list throws `NotSupportedException`.
+
+  Behaviour changes:
+  - Registering a different second handler for a request type that already has one throws `InvalidOperationException`
+    naming both; the same handler again is still a no-op.
+  - A handler or job that is only in the container (plain `Register`, `AddScoped<IQueryHandler<…>, …>()`) is not
+    dispatched or run: the dispatcher reports `No handler registered for query type X; register it with
+    AddQueryHandler` (or `AddCommandHandler`).
+  - `AddJob<TJob>()` throws for a job that implements `IJob<TArgs>`; register it with `AddJob<TJob, TArgs>()`.
+  - Enqueueing, scheduling, adding a recurring job or a continuation for a job type not registered with `AddJob`
+    throws `InvalidOperationException`; `TriggerRecurringAsync` for an unregistered stored name throws too.
+  - A stored job whose type is not registered fails without retry (`Cannot resolve job type: X; register it with
+    AddJob`), with its continuations; `RequeueAsync` runs it again once the type is registered. `JobServer.StartAsync`
+    logs one Error per unregistered stored job name, and the recurring scheduler logs one per recurring id and does not
+    enqueue it. Every server sharing a job store must therefore register every job type stored in it.
+  - The settings object itself, and the non-generic `IApplicationSettings`, are no longer registered as services;
+    resolve `IApplicationSettings<T>` and read its `Settings`.
+  - `SettingsStore` does not read a `{AppName}.config` file: it keeps one sectioned `settings.json`, so moving an
+    existing file is a manual step.
+
+  Jobs must be registered with `AddJob<TJob>()` or `AddJob<TJob, TArgs>()`. darkhold is the known consumer to update in
+  its own repository: its two `Register(typeof(…Job))` calls in `Darkhold.Server/Program.cs` become
+  `AddJob<LibraryScanJob, LibraryScanArgs>()` and its other job's `AddJob<TJob, TArgs>()` on the `AddJobs()` builder.
 - **Breaking:** the string-based git wrapper: `GitCommand`, `GitCommandExtensions`, `GitArguments`, `GitRepository`,
   `GitResult`, `GitProgressReporter`, `GitHelper` and `GitWorkingDirectory` (use the `Darkraise.Git` engine above).
   `GitConfigFile` stays.
