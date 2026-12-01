@@ -326,13 +326,14 @@ A run with no `--journal` writes one to `<results directory>/darkraise-<yyMMddHH
 | 2 | a test failed |
 | 3 | the session was aborted, for example by SIGINT (Ctrl+C) |
 | 5 | bad arguments |
+| 7 | the test process crashed: with `--report-trx`, the controller saw its test host exit |
 | 8 | zero tests ran |
 | 9 | fewer tests ran than `--minimum-expected-tests` |
 | 10 | the session failed, even when a test also failed |
 
 A session fails with one of these messages, printed on its own line before the summary:
 - `cannot open the journal <path>: <message>`
-- `the run ended early: <reason>`: a test did not stop after its timeout, or the run was cancelled.
+- `the run ended early: <reason>`: a test did not stop after its timeout. A cancelled run is no session failure: it exits 3 with no message.
 - a report that could not be written
 - `the runner failed: <message>`
 - `cannot publish a result: <message>`
