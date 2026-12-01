@@ -34,6 +34,8 @@ Every clarifying question and approach choice, with the owner's answer (2026-12-
    locally, keep the branch, no merge and no push unless told", and the owner's rule of 2026-11-30 that testing work
    stays in `../darkraise-framework-testing`.
 
+9. **A13** (asked at the spec review). Answer: **"Linux VS Code only (Recommended)"**.
+
 Finish: keep
 
 Worktree: in-place
@@ -225,7 +227,7 @@ A9. [test, high] For any N from 1 to 8, `--shard 1/N` … `--shard N/N` are disj
 A10. [test, high] The `Framework coverage` step's Cobertura file names at least one source file under `src/Darkraise/`.
 A11. [test, neg, high] `Darkraise.Testing` references no package, and `darkraise-aot`'s project still has no package reference and only its two project references (`AotProjectTests.The_app_is_a_plain_native_aot_host`), with the same 67 checks.
 A12. [test, high] A run killed mid-test, started without `--crashdump`, leaves a journal from which the CI rebuild step's exact command line (`darkraise-core-tests.dll --report-from <journal> --results <file>`) writes a TRX naming the killed test Failed and the unstarted ones NotExecuted; the test first asserts that no TRX exists at the report path after the kill.
-A13. [demo, medium] VS Code (C# Dev Kit) Test Explorer lists `Darkraise.Core.Tests` by namespace and class, runs one test, and "Go to test" opens its source line. Q: is a Linux VS Code demo enough, or must Visual Studio on Windows be shown too?
+A13. [demo, confirmed] On Linux, VS Code (C# Dev Kit) Test Explorer lists `Darkraise.Core.Tests` by namespace and class, runs one test, and "Go to test" opens its source line (owner 2026-12-01: "Linux VS Code only"; Visual Studio on Windows is not shown).
 A14. [test, high] CI's "Framework runs agree" step passes on the pushed branch with both hosts on the platform.
 A15. [test, neg, high] A test that ignores its timeout makes the process exit 10 within 30 seconds of the limit, with a message naming that test, and that test is published as Timeout.
 A16. [test, neg, high] A `--journal` path that cannot be opened exits 10 with a message naming the path, never 8; when the runner throws (an in-process test with an injected fault), the adapter publishes an error state for every selected case that has no final state and closes the session unsuccessfully.
