@@ -216,37 +216,41 @@ public sealed class JpegMarkerReaderTests
     [Fact]
     public void Checks_dimensions_before_allocation()
     {
-        long largest = 0;
-        AllocationHook.Requested = bytes => largest = Math.Max(largest, bytes);
-        try
-        {
-            var narrow = new DecodeLimits { MaxWidth = 1_000, MaxHeight = 1_000 };
-            foreach (
-                var (width, height, limits) in new[]
-                {
-                    (1_001, 1, narrow),
-                    (1, 1_001, narrow),
-                    (60_000, 60_000, DecodeLimits.Default),
-                }
-            )
+        var narrow = new DecodeLimits { MaxWidth = 1_000, MaxHeight = 1_000 };
+        foreach (
+            var (width, height, limits) in new[]
             {
-                var file = new JpegStreamBuilder()
-                    .Soi()
-                    .Sof(0xC0, 8, width, height, (1, 1, 1, 0))
-                    .Dqt(0)
-                    .Dht(0, 0)
-                    .Dht(1, 0)
-                    .Sos([(1, 0, 0)])
-                    .Eoi()
-                    .ToArray();
-                Assert.Throws<ImageLimitExceededException>(() => Read(file, limits: limits));
+                (1_001, 1, narrow),
+                (1, 1_001, narrow),
+                (60_000, 60_000, DecodeLimits.Default),
             }
-        }
-        finally
+        )
         {
-            AllocationHook.Requested = null;
+            // The tables come first so the reader's own segment buffers reach the hook before the frame header does.
+            var file = new JpegStreamBuilder()
+                .Soi()
+                .Dqt(0)
+                .Dht(0, 0)
+                .Dht(1, 0)
+                .Sof(0xC0, 8, width, height, (1, 1, 1, 0))
+                .Sos([(1, 0, 0)])
+                .Eoi()
+                .ToArray();
+            var requests = new List<long>();
+            AllocationHook.Requested = requests.Add;
+            try
+            {
+                Assert.Throws<ImageLimitExceededException>(() =>
+                    JpegMarkerReader.ReadHeaders(new JpegInput(new CountingSource(file)), limits, stopAtFirstSos: false, default)
+                );
+            }
+            finally
+            {
+                AllocationHook.Requested = null;
+            }
+            Assert.NotEmpty(requests);
+            Assert.True(requests.Max() <= 64 * 1024, $"largest allocation {requests.Max()}");
         }
-        Assert.True(largest <= 64 * 1024, $"largest allocation {largest}");
     }
 
     [Fact]
