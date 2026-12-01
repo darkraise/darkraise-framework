@@ -31,4 +31,10 @@ public sealed record JpegEncoderOptions : EncoderOptions
     /// tables; a smaller file for a second pass over the coefficients. False by default.
     /// </summary>
     public bool OptimizeHuffman { get; init; }
+
+    /// <summary>
+    /// Whether to write a progressive JPEG with libjpeg's <c>jpeg_simple_progression</c> scan script. A progressive file
+    /// always carries Huffman tables computed for the image, whatever <see cref="OptimizeHuffman"/> says. False by default.
+    /// </summary>
+    public bool Progressive { get; init; }
 }

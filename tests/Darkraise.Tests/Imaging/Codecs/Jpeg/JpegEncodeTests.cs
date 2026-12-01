@@ -36,6 +36,29 @@ public sealed class JpegEncodeTests
         Assert.Equal(expected, Encode(bgraBuffer));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Progressive_forces_optimized_tables(bool gray)
+    {
+        const int width = 37,
+            height = 21;
+        var random = new Random(27);
+        byte[] samples = new byte[width * height * 3];
+        random.NextBytes(samples);
+        PixelFormat format = gray ? PixelFormat.Gray8 : PixelFormat.Rgb8;
+        int channels = gray ? 1 : 3;
+        using var buffer = Fill(format, width, height, (x, y, c) => samples[(((y * width) + x) * channels) + c]);
+
+        byte[] standard = Encode(buffer, new JpegEncoderOptions { Progressive = true });
+        byte[] optimized = Encode(buffer, new JpegEncoderOptions { Progressive = true, OptimizeHuffman = true });
+        byte[] sequential = Encode(buffer, new JpegEncoderOptions { OptimizeHuffman = true });
+
+        Assert.Equal(optimized, standard);
+        Assert.NotEqual(sequential, standard);
+        Assert.True(standard.AsSpan().IndexOf([(byte)0xFF, JpegMarkerWriter.Sof2]) > 0);
+    }
+
     [Fact]
     public void Gen_optimal_table_matches_jchuff()
     {
@@ -79,10 +102,10 @@ public sealed class JpegEncodeTests
         Assert.Equal(0, framesOutput.Length);
     }
 
-    private static byte[] Encode(PixelBuffer buffer)
+    private static byte[] Encode(PixelBuffer buffer, JpegEncoderOptions? options = null)
     {
         using var output = new MemoryStream();
-        new JpegCodec().Encode([new EncodeFrame(buffer)], output, new JpegEncoderOptions(), CancellationToken.None);
+        new JpegCodec().Encode([new EncodeFrame(buffer)], output, options ?? new JpegEncoderOptions(), CancellationToken.None);
         return output.ToArray();
     }
 

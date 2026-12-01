@@ -12,7 +12,7 @@ namespace Darkraise.Imaging.Codecs.Jpeg;
 // jchuff.c's sequential Huffman encoder: jpeg_make_c_derived_tbl, encode_one_block (DC difference, AC run/size symbols
 // in zigzag order, ZRL for runs past 15, EOB after trailing zeros), htest_one_block for the statistics pass, and
 // flush_bits, which pads the last byte with ones. Coefficient blocks are in natural order.
-internal static class HuffmanScanEncoder
+internal static partial class HuffmanScanEncoder
 {
     // A coefficient of an 8-bit image needs at most data_precision + 2 = 10 bits; a DC difference one more.
     private const int MaxCoefficientBits = 10;
