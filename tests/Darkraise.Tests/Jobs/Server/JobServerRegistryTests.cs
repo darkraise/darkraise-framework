@@ -79,7 +79,8 @@ public sealed class JobServerRegistryTests : IDisposable
         string id,
         string jobName,
         JobState state,
-        DateTime? nextRetryAt = null
+        DateTime? nextRetryAt = null,
+        DateTime? createdAt = null
     ) =>
         storage.CreateJobAsync(
             new JobRecord
@@ -87,7 +88,9 @@ public sealed class JobServerRegistryTests : IDisposable
                 Id = id,
                 JobTypeName = jobName,
                 State = state,
-                CreatedAt = DateTime.UtcNow,
+                CreatedAt = createdAt ?? DateTime.UtcNow,
+                ScheduledAt = state == JobState.Scheduled ? DateTime.UtcNow.AddHours(1) : null,
+                ParentJobId = state == JobState.AwaitingParent ? "parent" : null,
                 MaxRetries = 3,
                 NextRetryAt = nextRetryAt,
             }
@@ -135,6 +138,42 @@ public sealed class JobServerRegistryTests : IDisposable
         Assert.Single(_logger.Errors, e => e.Contains(Unregistered(GoneJob)));
         Assert.Single(_logger.Errors, e => e.Contains(GoneOther));
         Assert.DoesNotContain(_logger.Errors, e => e.Contains(GoneDone));
+    }
+
+    [Theory]
+    [InlineData(JobState.Enqueued)]
+    [InlineData(JobState.Scheduled)]
+    [InlineData(JobState.AwaitingParent)]
+    [InlineData(JobState.Failed)]
+    public async Task Start_reports_an_unregistered_job_in_each_scanned_state(JobState state)
+    {
+        var storage = Storage();
+        storage.ClaimNothing = true;
+        await StoreAsync(storage, "a", GoneJob, state, state == JobState.Failed ? DateTime.UtcNow.AddHours(1) : null);
+
+        await using var server = Server(storage);
+        await server.StartAsync();
+        await WaitUntilAsync(() => _logger.Errors.Any(e => e.Contains(Unregistered(GoneJob))), $"the Error for a {state} job");
+    }
+
+    [Fact]
+    public async Task Start_scan_reads_past_the_first_page()
+    {
+        var storage = Storage();
+        storage.ClaimNothing = true;
+        var now = DateTime.UtcNow;
+        string registered = JobTypeResolver.GetTypeName<RanJob>();
+        for (var i = 0; i < 200; i++)
+        {
+            await StoreAsync(storage, $"r{i}", registered, JobState.Enqueued, createdAt: now);
+        }
+
+        // The store pages newest first, so the oldest record is the only one on the second page.
+        await StoreAsync(storage, "oldest", GoneJob, JobState.Enqueued, createdAt: now.AddHours(-1));
+
+        await using var server = Server(storage);
+        await server.StartAsync();
+        await WaitUntilAsync(() => _logger.Errors.Any(e => e.Contains(Unregistered(GoneJob))), "the second page's Error");
     }
 
     [Fact]
