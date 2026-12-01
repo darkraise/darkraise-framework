@@ -1,7 +1,7 @@
 # PostgreSQL driver — requirements
 
 **Source:** data programme spec (docs/dforge/specs/2026-11-28-data-module-design.md), epic 10, R13 to R16; architecture spec (docs/dforge/specs/2026-11-29-data-architecture-design.md) §3.9, §3.11 and §3.15; data AOT test app spec decision 6
-**Covers:** docs/dforge/specs/2026-11-30-data-postgres-driver-design.md
+**Covers:** docs/dforge/specs/2026-11-30-data-postgres-driver-design.md, docs/dforge/specs/2026-12-01-data-postgres-sweep-design.md
 
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
@@ -78,3 +78,9 @@
 | 71 | Task 3 parked (cv-1): PostgresSslMode.Require validates chain and host name like VerifyFull, unlike libpq and Npgsql | - | - | deferred | ruling: intended by spec decision 4; documented in the README's TLS paragraph |
 | 72 | Task 3 parked (cv-3): `;;` is skipped as an empty pair, not an escape | - | - | deferred | ruling: DbConnectionStringBuilder's grammar has no `;;` escape; the wording was corrected by A19 |
 | 73 | finish: ReaderTests.Reading_rows_allocates_nothing_per_row and acceptance a21 fail in a Debug build (unoptimized async state machines are classes: 312 bytes per 4 KiB buffer refill), so tools/test.sh --project core, which runs core in Debug, reports both red; they pass only in Release | - | - | open | - |
+| 74 | A failed pipelined BEGIN lets the transaction's first command run and commit in autocommit, while the caller is told it failed (found triaging #36) | - | - | open | - |
+| 75 | SASLprep: ScramSha256 applies NFKC only; table B.1 and C.1.2 mapping, prohibited output and the bidirectional rule are missing, so a password holding e.g. U+00AD fails to authenticate | - | - | deferred | D8 security review (programme register row 28); data-postgres-sweep spec Decisions 4 and 12 |
+| 76 | Require Auth (Npgsql keyword, libpq require_auth): a client-side list of allowed password methods | - | - | deferred | D8 security review (programme register row 28); data-postgres-sweep spec Decisions 4 and 12 |
+| 77 | Channel Binding: SCRAM-SHA-256-PLUS over tls-server-end-point | - | - | deferred | D8 security review (programme register row 28); data-postgres-sweep spec Decisions 4 and 12 |
+| 78 | A minimum SCRAM iteration count (a fake server can declare i=1) | - | - | deferred | D8 security review (programme register row 28); data-postgres-sweep spec Decisions 4 and 12 |
+| 79 | Check the strict SQLSTATE rule (five characters of 0-9A-Z) against pgbouncer and Pgpool-II error responses | - | - | deferred | D8 security review (programme register row 28); data-postgres-sweep spec #65 |
