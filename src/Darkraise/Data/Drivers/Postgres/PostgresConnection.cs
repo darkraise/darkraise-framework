@@ -909,7 +909,9 @@ internal sealed class PostgresConnection : DatabaseConnection
     private async Task StartAsync(CancellationToken cancellationToken)
     {
         _writer.WriteStartupMessage(StartupParameters(_options));
-        await SendAsync(expectedReady: 1, Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
+
+        // No read-ahead: the authentication's reads observe the connect token, which a read the reader adopts does not.
+        await SendAsync(expectedReady: 0, Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
 
         await Authenticator
             .RunAsync(_reader, _writer, _stream, _options, overTls: UsesTls, cancellationToken)

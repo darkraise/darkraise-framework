@@ -10,6 +10,7 @@ namespace Darkraise.Tests.Data.Drivers.Postgres;
 public sealed class TransactionTests
 {
     private const int Int4 = 23;
+    private const int TextOid = 25;
     private const int CancelCode = 80877102;
 
     private const string Refusal =
@@ -256,6 +257,111 @@ public sealed class TransactionTests
 
         await server.WhenScriptsCompleteAsync().WaitAsync(timeout.Token);
         Assert.Equal(["SELECT after", "SELECT after"], followUps);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_transaction_first_command_completes_through_the_pump(bool resetPending)
+    {
+        const int rows = 2048;
+        byte[] value = Encoding.ASCII.GetBytes(new string('v', 1024 - 11));
+        byte[] row = Backend.Message('D', Backend.Int16(1), Backend.Int32(value.Length), value);
+        byte[] description = Backend.Join(
+            Backend.Message('1'),
+            Backend.Message('2'),
+            Backend.Message('T', Backend.Int16(1), Backend.Column("v", TextOid, -1))
+        );
+        byte[] large = Backend.Join(description, Backend.Join([.. Enumerable.Repeat(row, rows)]), Tag($"SELECT {rows}"));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using ScriptedServer server = await ScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                await session.ReadStartupAsync(cancellation);
+                await session.SendAuthenticationOkAsync(cancellation);
+                await session.SendReadyForQueryAsync((byte)'I', cancellation);
+                if (resetPending)
+                {
+                    await ReadPipelineAsync(session, cancellation);
+                    await session.SendRawAsync(Selected('I'), cancellation);
+                }
+
+                // The BEGIN's Execute, then the first statement's: its answer goes out before the rest is read.
+                for (int executes = 0; executes < 2; )
+                {
+                    ReceivedMessage? message = await session.ReadMessageAsync(cancellation);
+                    executes += message!.Value.Type == (byte)'E' ? 1 : 0;
+                }
+
+                await session.SendRawAsync(
+                    Backend.Join(resetPending ? Backend.Join(Tag("SET"), Ready('I')) : [], Begun(), large),
+                    cancellation
+                );
+                await ReadPipelineAsync(session, cancellation);
+                await session.SendRawAsync(Backend.Join(description, Tag("SELECT 0"), Ready('T')), cancellation);
+                Assert.Equal((byte)'Q', (await session.ReadMessageAsync(cancellation))?.Type);
+                await session.SendRawAsync(Backend.Join(Tag("ROLLBACK"), Ready('I')), cancellation);
+                await session.ReadMessageAsync(cancellation);
+            },
+            new ScriptedServerOptions { ReceiveBufferSize = 4096, SendBufferSize = 4096 }
+        );
+
+        int lastWrite = 0;
+        await using var source = new PostgresSource(
+            new PostgresSourceOptions
+            {
+                Host = "127.0.0.1",
+                Port = server.Port,
+                Username = "user",
+                SslMode = PostgresSslMode.Disable,
+                MaxAutoPrepare = 0,
+                Pooling = false,
+                SocketBufferSize = 4096,
+                CommandTimeout = TimeSpan.Zero,
+                WriteObserver = bytes => lastWrite = bytes.Length,
+            }
+        );
+        await using var connection = (PostgresConnection)await source.OpenConnectionAsync(timeout.Token);
+        if (resetPending)
+        {
+            // What the pool does on a return: the next pipeline carries the state reset.
+            Assert.Equal(7, await ValueAsync(connection));
+            Assert.True(await connection.ReturnToIdleAsync());
+        }
+
+        DatabaseTransaction transaction = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, timeout.Token);
+        DatabaseBatch batch = connection.CreateBatch();
+        batch.Add("SELECT a");
+        batch.Add("SELECT $1::text AS v").Add(new string('p', 56 * 1024));
+        int read = 0;
+        async Task ReadAllAsync()
+        {
+            await using RowReader reader = await batch.ExecuteReaderAsync(timeout.Token);
+            do
+            {
+                while (await reader.ReadAsync(timeout.Token))
+                {
+                    read++;
+                }
+            } while (await reader.NextResultAsync(timeout.Token));
+        }
+
+        Task run = ReadAllAsync();
+        if (await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(10), timeout.Token)) != run)
+        {
+            foreach (ScriptedSession session in server.Sessions)
+            {
+                await session.AbortAsync();
+            }
+
+            Assert.Fail("The transaction's first command did not complete within 10 s.");
+        }
+
+        await run;
+        Assert.Equal(rows, read);
+        Assert.InRange(lastWrite, 56 * 1024, 60 * 1024);
+        Assert.Equal(1 + (resetPending ? 1 : 0), connection.LastExpectedReadyForTests);
+        await transaction.RollbackAsync(timeout.Token);
     }
 
     [Fact]
