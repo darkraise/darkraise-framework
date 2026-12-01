@@ -156,7 +156,7 @@ class TestingFrameworkAcceptance(unittest.TestCase):
         self.assertGreaterEqual(len(minimums), 4, minimums)
         self.assertEqual(set(minimums), {match.group(1)})
         self.assertTrue(checks)
-        self.assertEqual(set(checks), {"67"})
+        self.assertEqual(set(checks), {"68"})
 
 
 if __name__ == "__main__":
