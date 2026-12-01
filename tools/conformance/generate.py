@@ -4,6 +4,7 @@
 generate.py <format> --tools
 generate.py <format> <out-dir> [--carry-from <dir>] [--root <dir>] [--reference-tool <exe>]
 generate.py <format> --verify <generated-dir> <committed-dir>
+generate.py <format> --materialize <dir> [--root <dir>] [--reference-tool <exe>] [--generator-tool <exe>]
 """
 
 import argparse
@@ -68,6 +69,7 @@ def main(argv):
     parser.add_argument("out_dir", nargs="?")
     parser.add_argument("--tools", action="store_true")
     parser.add_argument("--verify", nargs=2, metavar=("GENERATED", "COMMITTED"))
+    parser.add_argument("--materialize", metavar="DIR")
     parser.add_argument("--carry-from")
     parser.add_argument("--root", default=DEFAULT_ROOT)
     parser.add_argument("--reference-tool")
@@ -77,10 +79,11 @@ def main(argv):
     except SystemExit as stop:
         return stop.code if isinstance(stop.code, int) else 2
 
-    modes = sum([args.tools, args.verify is not None, args.out_dir is not None])
+    modes = sum([args.tools, args.verify is not None, args.materialize is not None, args.out_dir is not None])
     if modes != 1 or args.format not in FORMATS:
         parser.print_usage(sys.stderr)
-        print(f"generate.py: give exactly one of --tools, --verify or <out-dir> for one of {sorted(FORMATS)}", file=sys.stderr)
+        print(f"generate.py: give exactly one of --tools, --verify, --materialize or <out-dir> for one of {sorted(FORMATS)}",
+              file=sys.stderr)
         return 2
     spec = FORMATS[args.format]
     if args.tools:
@@ -92,6 +95,9 @@ def main(argv):
     try:
         if args.verify:
             return verify(*args.verify)
+        if args.materialize:
+            materialize(args.format, spec, args.materialize, args.root, args.reference_tool, args.generator_tool)
+            return 0
         generate(args.format, spec, args.out_dir, args.carry_from, args.root, args.reference_tool, args.generator_tool)
         return 0
     except (GenerateError, OSError, ValueError, KeyError) as error:
@@ -168,6 +174,48 @@ def generate(name, spec, out_dir, carry_from, root, reference_tool, generator_to
         os.replace(tree, out_dir)
     finally:
         shutil.rmtree(build, ignore_errors=True)
+
+
+def corpus_cache():
+    return os.environ.get("DARKRAISE_CORPUS_CACHE") or os.path.join(
+        os.path.expanduser("~"), ".cache", "darkraise-framework-corpus")
+
+
+def materialize(name, spec, target, root, reference_tool, generator_tool=None):
+    """Copies a generated corpus's cases and references into target from the cache entry keyed by its committed
+    manifest's sha256, generating the entry with the format's recipe first when it is absent. Every file is checked
+    against the committed manifest before anything is copied."""
+    manifest_path = os.path.join(root, name, "manifest.json")
+    entry = os.path.join(corpus_cache(), name, file_sha256(manifest_path))
+    if not os.path.isdir(entry):
+        os.makedirs(os.path.dirname(entry), exist_ok=True)
+        staging = tempfile.mkdtemp(dir=os.path.dirname(entry), prefix=".materialize-")
+        try:
+            tree = os.path.join(staging, "tree")
+            generate(name, spec, tree, None, root, reference_tool, generator_tool)
+            os.replace(tree, entry)
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
+
+    with open(manifest_path, encoding="utf-8") as f:
+        cases = json.load(f).get("cases", [])
+    files = {}
+    for case in cases:
+        for rel, digest in ((case.get("input"), case.get("sha256")), (case.get("reference"), case.get("referenceSha256"))):
+            if rel and digest and rel not in files:
+                files[rel] = digest
+    for rel, digest in sorted(files.items()):
+        path = os.path.join(entry, rel)
+        if not os.path.isfile(path):
+            raise GenerateError(f"::error::{rel} is missing from the corpus cache {entry}")
+        actual = file_sha256(path)
+        if actual != digest:
+            raise GenerateError(f"::error::{rel} has sha256 {actual}, the manifest says {digest}")
+    for rel in sorted(files):
+        destination = os.path.join(target, rel)
+        os.makedirs(os.path.dirname(destination), exist_ok=True)
+        shutil.copyfile(os.path.join(entry, rel), destination)
+    print(f"::notice::materialized {len(files)} files of {name} into {target}")
 
 
 def gather_inputs(source, carry_from, carried, work, generator_tool=None):

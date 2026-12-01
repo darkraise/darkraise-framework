@@ -253,6 +253,78 @@ class GenerateTests(unittest.TestCase):
         self.assertEqual(out, TOOLS_LINE + "\n")
 
 
+class MaterializeTests(unittest.TestCase):
+    """generate.py <format> --materialize <dir> over the fx fixture of GenerateTests."""
+
+    setUp_fixture = GenerateTests.setUp
+    write_source = GenerateTests.write_source
+    run_main = GenerateTests.run_main
+
+    def setUp(self):
+        self.setUp_fixture()
+        self.corpus_cache = os.path.join(self.dir, "corpus-cache")
+        patcher = mock.patch.dict(os.environ, {"DARKRAISE_CORPUS_CACHE": self.corpus_cache})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        # The committed side: the manifest beside source.json, its cases and references not checked in.
+        self.generated = os.path.join(self.dir, "generated")
+        code, out, err = self.run_main("fx", self.generated, "--root", self.root, "--reference-tool", self.tool)
+        self.assertEqual(code, 0, out + err)
+        with open(os.path.join(self.generated, "manifest.json"), encoding="utf-8") as f:
+            manifest = json.load(f)
+        for case in manifest["cases"]:
+            if case.get("reference"):
+                case["referenceSha256"] = generate.file_sha256(os.path.join(self.generated, case["reference"]))
+        self.manifest_path = os.path.join(self.root, "fx", "manifest.json")
+        with open(self.manifest_path, "w", encoding="utf-8") as f:
+            json.dump(manifest, f)
+        self.entry = os.path.join(self.corpus_cache, "fx", generate.file_sha256(self.manifest_path))
+        self.target = os.path.join(self.root, "fx")
+
+    def materialize(self, tool):
+        return self.run_main("fx", "--materialize", self.target, "--root", self.root, "--reference-tool", tool)
+
+    def fill_cache(self):
+        os.makedirs(self.entry)
+        for sub in ("cases", "references"):
+            shutil.copytree(os.path.join(self.generated, sub), os.path.join(self.entry, sub))
+
+    def assert_copied(self):
+        for rel in ("cases/a.png", "cases/b.png", "references/a.pam", "references/b.pam"):
+            with open(os.path.join(self.target, rel), "rb") as copied, open(os.path.join(self.generated, rel), "rb") as f:
+                self.assertEqual(copied.read(), f.read(), rel)
+
+    def test_copies_from_cache(self):
+        self.fill_cache()
+        with mock.patch.object(generate, "generate", side_effect=AssertionError("generated although cached")):
+            code, out, err = self.materialize(os.path.join(self.dir, "no-such-tool"))
+        self.assertEqual(code, 0, out + err)
+        self.assert_copied()
+
+    def test_hash_mismatch_stops(self):
+        self.fill_cache()
+        reference = os.path.join(self.entry, "references", "a.pam")
+        with open(reference, "ab") as f:
+            f.write(b"!")
+        actual = generate.file_sha256(reference)
+        expected = generate.file_sha256(os.path.join(self.generated, "references", "a.pam"))
+
+        code, out, err = self.materialize(self.tool)
+
+        self.assertEqual(code, 1, out + err)
+        self.assertIn(f"::error::references/a.pam has sha256 {actual}, the manifest says {expected}", err)
+        self.assertFalse(os.path.exists(os.path.join(self.target, "cases")))
+        self.assertFalse(os.path.exists(os.path.join(self.target, "references")))
+
+    def test_generates_when_absent(self):
+        code, out, err = self.materialize(self.tool)
+
+        self.assertEqual(code, 0, out + err)
+        self.assertTrue(os.path.isfile(os.path.join(self.entry, "references", "a.pam")))
+        self.assertEqual([name for name in os.listdir(os.path.dirname(self.entry)) if name.startswith(".")], [])
+        self.assert_copied()
+
+
 JPEG_STUB = """#!{python}
 import os, shutil, sys
 if sys.argv[1:] == ["--version"]:

@@ -293,6 +293,44 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("--suite core=test-results/core", summary)
         self.assertRegex(summary, r"-d test-results/corpus\b[^\n]*--suite corpus=test-results/corpus")
 
+    def test_corpus_generation_step(self):
+        portable = jobs(read("portable-tests.yml"))
+        texts = ["\n".join(step) for step in steps(portable["linux"])]
+        names = [re.match(r"      - (?:name: )?(.*)", text).group(1) for text in texts]
+        self.assertIn("Generate the nightly corpora", names)
+        self.assertLess(names.index("Generate the nightly corpora"), names.index("Test"))
+        step = texts[names.index("Generate the nightly corpora")]
+        self.assertIn("        if: ${{ inputs.corpus }}\n", step)
+
+        # The script, with generate.py stubbed, names every generated asset of the register and no other.
+        work = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, work)
+        register = os.path.join(work, "tests", "assets", "verification", "register.json")
+        os.makedirs(os.path.dirname(register))
+        with open(register, "w", encoding="utf-8") as f:
+            json.dump({"schemaVersion": 1, "assets": [
+                {"id": "conformance.jpeg", "storage": "lfs", "pathGlob": "conformance/jpeg/**"},
+                {"id": "conformance.jpeg-full", "storage": "generated", "pathGlob": "conformance/jpeg-full/**"},
+            ]}, f)
+        log = os.path.join(work, "calls")
+        stub = os.path.join(work, "python3")
+        real = shutil.which("python3")
+        with open(stub, "w", encoding="utf-8") as f:
+            f.write(f'#!/bin/sh\nif [ "$1" = tools/conformance/generate.py ]; then shift; echo "$*" >> "{log}"; exit 0; fi\n'
+                    f'exec "{real}" "$@"\n')
+        os.chmod(stub, 0o755)
+        env = dict(os.environ, PATH=f"{work}:/usr/bin:/bin")
+        result = subprocess.run(["bash", "-e", "-c", step_script(steps(portable["linux"])[names.index(
+            "Generate the nightly corpora")])], cwd=work, env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        with open(log, encoding="utf-8") as f:
+            self.assertEqual(f.read(), "jpeg-full --materialize tests/assets/verification/conformance/jpeg-full\n")
+
+        others = [("portable-tests.yml", "macos"), ("ci.yml", "windows"), ("publish.yml", "portable"),
+                  ("publish.yml", "publish")]
+        for workflow, job in others:
+            self.assertNotIn("Generate the nightly corpora", "\n".join(jobs(read(workflow))[job]), f"{workflow} {job}")
+
     def test_portable_is_skipped_in_a_references_dispatch(self):
         self.assertEqual(job_value(jobs(read("ci.yml"))["portable"], "if"), PORTABLE_SKIP)
 
