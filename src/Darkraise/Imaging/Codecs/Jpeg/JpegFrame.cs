@@ -1,3 +1,9 @@
+// Origin: https://github.com/libjpeg-turbo/libjpeg-turbo/blob/3.1.4.1/src/jpeglib.h
+// Version: 3.1.4.1, ported to C#.
+// Licence: IJG License and Modified (3-clause) BSD License (THIRD-PARTY-NOTICES.md).
+// Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
+// and public NuGet distribution.
+
 using Darkraise.IO;
 
 namespace Darkraise.Imaging.Codecs.Jpeg;
