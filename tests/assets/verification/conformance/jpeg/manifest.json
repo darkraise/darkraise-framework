@@ -359,8 +359,7 @@
       "sha256": "7e79537fa2247e64a88469472695ce4eccb62e1fe099564218dfdd3838dc2edc",
       "outcome": "decode",
       "reference": "references/synthetic-huff-prog-420-q90.pam",
-      "referenceSha256": "d0056fde69ca50c50552a45aca557d521e354ee0876d2f437deccb03cdf45533",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "d0056fde69ca50c50552a45aca557d521e354ee0876d2f437deccb03cdf45533"
     },
     {
       "id": "synthetic-huff-seq-420-q90-p12",

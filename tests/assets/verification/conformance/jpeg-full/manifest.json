@@ -1036,8 +1036,7 @@
       "sha256": "d92a83679700ceff52a16a912da802ce07cf9f80e3d659ea242d5a25113e537e",
       "outcome": "decode",
       "reference": "references/grayphoto-huff-prog-gray-q90.pam",
-      "referenceSha256": "c5be490aedf3a391945337a58e80ac739dfb8f564bb2620e93da1d2122ca49ed",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "c5be490aedf3a391945337a58e80ac739dfb8f564bb2620e93da1d2122ca49ed"
     },
     {
       "id": "grayphoto-huff-prog-gray-q90-flip-huffman",
@@ -1045,8 +1044,7 @@
       "sha256": "cd6d829ec5ef8e39a46eb181747a883bd1def4940496269d1a3666b5e6968480",
       "outcome": "decode",
       "reference": "references/grayphoto-huff-prog-gray-q90-flip-huffman.pam",
-      "referenceSha256": "531340b5ad8141872b50b9f4e078bdc4968ac56d0ddb24137495652de4ddfd14",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "531340b5ad8141872b50b9f4e078bdc4968ac56d0ddb24137495652de4ddfd14"
     },
     {
       "id": "grayphoto-huff-prog-gray-q90-garbage-before-marker",
@@ -1054,8 +1052,7 @@
       "sha256": "0027302bcb5e56e8e5d54fea0a005a53fa217bb27efa10352c48ffe85f08b0cd",
       "outcome": "decode",
       "reference": "references/grayphoto-huff-prog-gray-q90-garbage-before-marker.pam",
-      "referenceSha256": "c5be490aedf3a391945337a58e80ac739dfb8f564bb2620e93da1d2122ca49ed",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "c5be490aedf3a391945337a58e80ac739dfb8f564bb2620e93da1d2122ca49ed"
     },
     {
       "id": "grayphoto-huff-prog-gray-q90-p12",
@@ -1820,8 +1817,7 @@
       "sha256": "1cbff16cd9651840f660914eb8cd0cb29d248cf113081d75bd4476b4d18a5460",
       "outcome": "decode",
       "reference": "references/jpg-progressive.pam",
-      "referenceSha256": "8c791d6f26e72d3b62f98b48c6a340c44483f29d35c6a39f4082fd710efdfd15",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "8c791d6f26e72d3b62f98b48c6a340c44483f29d35c6a39f4082fd710efdfd15"
     },
     {
       "id": "jpg-size-15x15",
@@ -1958,8 +1954,7 @@
       "sha256": "5abd83bf44756cb67018ef8b452c31a709146706e9c71800cd24628cce3ef9c4",
       "outcome": "decode",
       "reference": "references/non-interleaved-mcu.pam",
-      "referenceSha256": "47f3d10aa05f4ee72efe7844d10b0e3a9dd786eabf17fbac63f29d18baf0906e",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "47f3d10aa05f4ee72efe7844d10b0e3a9dd786eabf17fbac63f29d18baf0906e"
     },
     {
       "id": "partial_progressive",
@@ -1967,8 +1962,7 @@
       "sha256": "3b809d450dedbe4fc8b12afc57e64f296eee89ae61e69563e7b44e4e9049e7d9",
       "outcome": "decode",
       "reference": "references/partial_progressive.pam",
-      "referenceSha256": "31ecffe5a4379aa5ee6cbb6120171c5cff0361f1a8057f1828f14d05492de8ea",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "31ecffe5a4379aa5ee6cbb6120171c5cff0361f1a8057f1828f14d05492de8ea"
     },
     {
       "id": "photo-arith-prog-420-q90",
@@ -3933,8 +3927,7 @@
       "sha256": "3190dce1bf8e11eb7e1615cbb37f0efd8e2ac46f4c6159fe47b0775d016c52aa",
       "outcome": "decode",
       "reference": "references/photo-huff-prog-420-q90.pam",
-      "referenceSha256": "cf044b8779dacf8c2fea12b92d6be49a9a833724a955f1970c1a269919e3d0dd",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "cf044b8779dacf8c2fea12b92d6be49a9a833724a955f1970c1a269919e3d0dd"
     },
     {
       "id": "photo-huff-prog-420-q90-flip-huffman",
@@ -3942,8 +3935,7 @@
       "sha256": "55ee7b691aaaa05ad76d35083d7497fdb794bf54b42e680350af7effa0c6b3a5",
       "outcome": "decode",
       "reference": "references/photo-huff-prog-420-q90-flip-huffman.pam",
-      "referenceSha256": "47dbde6b631edbbc704987df645b20080d6929f5dd351a56e859453f9cf73be0",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "47dbde6b631edbbc704987df645b20080d6929f5dd351a56e859453f9cf73be0"
     },
     {
       "id": "photo-huff-prog-420-q90-garbage-before-marker",
@@ -3951,8 +3943,7 @@
       "sha256": "2c45ccc3731c5b0eb4f37d3fae6a2f374b8da4dd002129cbe9b0b15b714cce4f",
       "outcome": "decode",
       "reference": "references/photo-huff-prog-420-q90-garbage-before-marker.pam",
-      "referenceSha256": "cf044b8779dacf8c2fea12b92d6be49a9a833724a955f1970c1a269919e3d0dd",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "cf044b8779dacf8c2fea12b92d6be49a9a833724a955f1970c1a269919e3d0dd"
     },
     {
       "id": "photo-huff-prog-420-q90-large",
@@ -3960,8 +3951,7 @@
       "sha256": "b44a223cc9cb7a2484fa086d623c1315ece87722e28141db58cac491bbc8c00b",
       "outcome": "decode",
       "reference": "references/photo-huff-prog-420-q90-large.pam",
-      "referenceSha256": "a2ba5991a9d333cf8e13dd91c96ff06ca2ff8bceded90e0ed83dc6ef6d480e37",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "a2ba5991a9d333cf8e13dd91c96ff06ca2ff8bceded90e0ed83dc6ef6d480e37"
     },
     {
       "id": "photo-huff-prog-420-q90-large-scale2",
@@ -4615,8 +4605,7 @@
       "sha256": "ab24ace780b7efb1e74b58d4a87bcd9d4753a5b71a4b4552043fb83ba8e24cda",
       "outcome": "decode",
       "reference": "references/progressive-missing-ac.pam",
-      "referenceSha256": "55c4931a71851751b5d2d33171b7d9eb4b979a2738d3bbd42751487e7bdd07db",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "55c4931a71851751b5d2d33171b7d9eb4b979a2738d3bbd42751487e7bdd07db"
     },
     {
       "id": "progressive-missing-dc",
@@ -4624,8 +4613,7 @@
       "sha256": "102f457601e15b5d44c6afad9d8a79e32338081012deb5878e46a65b859c3a9e",
       "outcome": "decode",
       "reference": "references/progressive-missing-dc.pam",
-      "referenceSha256": "b31184e77ef603310fb0bbbb5ad22cc7d29f90a467d0826388a86a94a5b59f8f",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "b31184e77ef603310fb0bbbb5ad22cc7d29f90a467d0826388a86a94a5b59f8f"
     },
     {
       "id": "progressive3",
@@ -4633,8 +4621,7 @@
       "sha256": "d19ebc7245629cc1e55cd0876fe671bde324893e73a75f3c467b8b4991214837",
       "outcome": "decode",
       "reference": "references/progressive3.pam",
-      "referenceSha256": "8763b4e4701d07fbc64daecc204113bdf1c448a0e820743840cca73f89420295",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "8763b4e4701d07fbc64daecc204113bdf1c448a0e820743840cca73f89420295"
     },
     {
       "id": "restarts",
@@ -6394,8 +6381,7 @@
       "sha256": "7e79537fa2247e64a88469472695ce4eccb62e1fe099564218dfdd3838dc2edc",
       "outcome": "decode",
       "reference": "references/synthetic-huff-prog-420-q90.pam",
-      "referenceSha256": "d0056fde69ca50c50552a45aca557d521e354ee0876d2f437deccb03cdf45533",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "d0056fde69ca50c50552a45aca557d521e354ee0876d2f437deccb03cdf45533"
     },
     {
       "id": "synthetic-huff-prog-420-q90-flip-huffman",
@@ -6403,8 +6389,7 @@
       "sha256": "034ccafc1cfc48727b0a098bcd981393ffd9bdd675886ffee8ae56524b11f381",
       "outcome": "decode",
       "reference": "references/synthetic-huff-prog-420-q90-flip-huffman.pam",
-      "referenceSha256": "39adacb9ab6359db77c53c95ab1558bc56c2508d4321285320c109a1e4a4652a",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "39adacb9ab6359db77c53c95ab1558bc56c2508d4321285320c109a1e4a4652a"
     },
     {
       "id": "synthetic-huff-prog-420-q90-garbage-before-marker",
@@ -6412,8 +6397,7 @@
       "sha256": "7fcbab1c24f86252034697e972be96c7d91d69a40367e01ed1de7f56150d669b",
       "outcome": "decode",
       "reference": "references/synthetic-huff-prog-420-q90-garbage-before-marker.pam",
-      "referenceSha256": "d0056fde69ca50c50552a45aca557d521e354ee0876d2f437deccb03cdf45533",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "d0056fde69ca50c50552a45aca557d521e354ee0876d2f437deccb03cdf45533"
     },
     {
       "id": "synthetic-huff-prog-420-q90-p12",

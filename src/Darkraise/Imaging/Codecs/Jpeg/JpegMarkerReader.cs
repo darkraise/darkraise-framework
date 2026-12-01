@@ -235,6 +235,64 @@ internal static class JpegMarkerReader
         }
     }
 
+    /// <summary>
+    /// Reads the segments after a scan's entropy data, as libjpeg's <c>read_markers</c> does between scans: tables and
+    /// the restart interval update <paramref name="headers"/>, application and comment segments are skipped, and the
+    /// next SOS header is read, checked with <see cref="StartScan"/> and returned. Returns null at EOI or when the file
+    /// ends first.
+    /// </summary>
+    /// <param name="input">The file, positioned just past the previous scan's entropy data.</param>
+    /// <param name="headers">The headers the first scan was read with.</param>
+    /// <param name="ct">Checked once per segment.</param>
+    /// <param name="offset">The offset of the SOS or EOI marker's <c>FF</c>, or -1 when the file ends before either.</param>
+    public static JpegScan? ReadNextScan(JpegInput input, JpegHeaders headers, CancellationToken ct, out long offset)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(headers);
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            int marker = TryNextMarker(input, headers, out offset);
+            switch (marker)
+            {
+                case < 0:
+                    offset = -1;
+                    return null;
+                case Sos:
+                    JpegScan scan = ReadSos(input, headers.Frame, offset);
+                    StartScan(headers, scan, offset, firstScan: false);
+                    return scan;
+                case Eoi:
+                    return null;
+                case 0xC0 or 0xC1 or 0xC2 or 0xC3 or 0xC9 or 0xCA or 0xCB:
+                    throw Malformed(marker, offset, "the file has a second frame header");
+                case 0xC5 or 0xC6 or 0xC7 or Jpg or 0xCD or 0xCE or 0xCF:
+                    throw Unsupported(marker, offset, "hierarchical and extension frames are not supported");
+                case Soi:
+                    throw Malformed(marker, offset, "the file has a second SOI");
+                case Dac:
+                    ReadDac(input, headers.ArithmeticConditioning, offset);
+                    break;
+                case Dht:
+                    ReadDht(input, headers, offset);
+                    break;
+                case Dqt:
+                    ReadDqt(input, headers.QuantTables, offset);
+                    break;
+                case Dri:
+                    headers.RestartInterval = ReadDri(input, offset);
+                    break;
+                case >= App0 and <= App15 or Com or Dnl:
+                    SkipVariable(input, marker, offset);
+                    break;
+                case >= Rst0 and <= Rst7 or Tem:
+                    break;
+                default:
+                    throw Malformed(marker, offset, "unknown marker");
+            }
+        }
+    }
+
     /// <summary>The marker's name as libjpeg's messages and the codec's errors spell it.</summary>
     public static string MarkerName(int marker) =>
         marker switch
@@ -267,6 +325,14 @@ internal static class JpegMarkerReader
     // next_marker: skips non-FF bytes (counted as discarded), fill FFs and stuffed FF 00 pairs (counted too).
     private static int NextMarker(JpegInput input, JpegHeaders headers, out long offset)
     {
+        int marker = TryNextMarker(input, headers, out offset);
+        return marker >= 0 ? marker : throw EndBeforeScan(input);
+    }
+
+    // next_marker, returning -1 when the file ends first.
+    private static int TryNextMarker(JpegInput input, JpegHeaders headers, out long offset)
+    {
+        offset = -1;
         while (true)
         {
             input.Prefetch(2);
@@ -274,7 +340,7 @@ internal static class JpegMarkerReader
             while (c != 0xFF)
             {
                 if (c < 0)
-                    throw EndBeforeScan(input);
+                    return -1;
                 headers.DiscardedBytes++;
                 c = input.ReadByte();
             }
@@ -282,7 +348,7 @@ internal static class JpegMarkerReader
             {
                 c = input.ReadByte();
                 if (c < 0)
-                    throw EndBeforeScan(input);
+                    return -1;
             } while (c == 0xFF);
             if (c != 0)
             {
