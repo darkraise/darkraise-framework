@@ -98,9 +98,25 @@ public sealed class NodePublisherTests
         publisher.Enqueue(Node("e"));
 
         Assert.Same(failure, await Assert.ThrowsAsync<InvalidOperationException>(publisher.CompleteAsync));
-        publisher.Enqueue(Node("f"));
         Assert.Equal(["a", "b"], published);
         Assert.Equal(3, calls);
+    }
+
+    [Fact]
+    public async Task A_node_enqueued_after_completion_throws()
+    {
+        List<string> published = [];
+        NodePublisher publisher = new(node =>
+        {
+            published.Add(node.Uid.Value);
+            return Task.CompletedTask;
+        });
+        publisher.Enqueue(Node("a"));
+        await publisher.CompleteAsync();
+
+        InvalidOperationException late = Assert.Throws<InvalidOperationException>(() => publisher.Enqueue(Node("b")));
+        Assert.Equal("the result of b was published after the session completed", late.Message);
+        Assert.Equal(["a"], published);
     }
 
     private static TestNode Node(string uid) => new() { Uid = uid, DisplayName = uid };
