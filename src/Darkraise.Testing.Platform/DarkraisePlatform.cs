@@ -20,16 +20,26 @@ public static class DarkraisePlatform
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(cases);
+        // A journal's reports are rebuilt by the framework's own host, before and without the platform.
+        if (args.Contains("--report-from", StringComparer.Ordinal))
+            return await TestHost
+                .RunAsync(args, [], Console.Out, Console.Error, TimeProvider.System, CancellationToken.None)
+                .ConfigureAwait(false);
+        DarkraiseTestFramework? framework = null;
         ITestApplicationBuilder builder = await TestApplication.CreateBuilderAsync(args).ConfigureAwait(false);
         AdapterOptions options = new();
         builder.RegisterTestFramework(
             _ => DarkraiseTestFramework.CreateCapabilities(),
-            (capabilities, services) => new DarkraiseTestFramework(capabilities, services, cases)
+            (capabilities, services) => framework = new DarkraiseTestFramework(capabilities, services, cases)
         );
         builder.CommandLine.AddProvider(() => options);
         builder.AddTreeNodeFilterService(options);
         addExtensions?.Invoke(builder, args);
         using ITestApplication application = await builder.BuildAsync().ConfigureAwait(false);
-        return await application.RunAsync().ConfigureAwait(false);
+        int code = await application.RunAsync().ConfigureAwait(false);
+        // A run that ended early can leave a test's foreground thread running; only ending the process ends it.
+        if (framework?.ForceExit == true)
+            Environment.Exit(code);
+        return code;
     }
 }

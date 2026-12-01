@@ -1,9 +1,11 @@
+using System.Globalization;
 using System.Reflection;
 using System.Text;
 using Darkraise.Testing.Running;
 using Microsoft.Testing.Extensions.TrxReport.Abstractions;
 using Microsoft.Testing.Platform.Capabilities.TestFramework;
 using Microsoft.Testing.Platform.CommandLine;
+using Microsoft.Testing.Platform.Configurations;
 using Microsoft.Testing.Platform.Extensions.Messages;
 using Microsoft.Testing.Platform.Extensions.TestFramework;
 using Microsoft.Testing.Platform.Logging;
@@ -20,6 +22,9 @@ internal sealed class DarkraiseTestFramework(
 ) : ITestFramework, IDataProducer
 {
     private readonly string assemblyName = Assembly.GetEntryAssembly()?.GetName().Name ?? "tests";
+    private SessionOutcome? outcome;
+
+    public bool ForceExit => outcome?.ForceExit ?? false;
 
     public string Uid => "Darkraise.Testing";
 
@@ -39,13 +44,20 @@ internal sealed class DarkraiseTestFramework(
         Task.FromResult(new CreateTestSessionResult { IsSuccess = true });
 
     public Task<CloseTestSessionResult> CloseTestSessionAsync(CloseTestSessionContext context) =>
-        Task.FromResult(new CloseTestSessionResult { IsSuccess = true });
+        Task.FromResult(
+            new CloseTestSessionResult { IsSuccess = outcome?.IsSuccess ?? true, ErrorMessage = outcome?.ErrorMessage }
+        );
 
     public async Task ExecuteRequestAsync(ExecuteRequestContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
         try
         {
+            if (context.Request is TestExecutionRequest { Filter: { } filter } && !IsSupported(filter))
+            {
+                outcome = new SessionOutcome(false, "unsupported test filter " + filter.GetType().FullName, ForceExit: false);
+                return;
+            }
             switch (context.Request)
             {
                 case DiscoverTestExecutionRequest discover:
@@ -80,7 +92,6 @@ internal sealed class DarkraiseTestFramework(
         ICommandLineOptions commandLine = services.GetCommandLineOptions();
         SessionUid session = request.Session.SessionUid;
         NodePublisher publisher = new(node => context.MessageBus.PublishAsync(this, new TestNodeUpdateMessage(session, node)));
-        bool trx = capabilities.GetCapability<ITrxReportCapability>() is TrxCapability { IsEnabled: true };
         TestRunOptions defaults = new();
         TestRunOptions options = new()
         {
@@ -88,16 +99,32 @@ internal sealed class DarkraiseTestFramework(
             DefaultTimeout = Integer(commandLine, AdapterOptions.TestTimeout) is { } seconds
                 ? TimeSpan.FromSeconds(seconds)
                 : defaults.DefaultTimeout,
-            JournalPath = Single(commandLine, AdapterOptions.Journal),
+            JournalPath = Single(commandLine, AdapterOptions.Journal) ?? DefaultJournal(),
             JUnitPath = Single(commandLine, AdapterOptions.JUnit),
-            Observer = new Observer(publisher, trx),
         };
+        RunSession run = new() { Trx = capabilities.GetCapability<ITrxReportCapability>() is TrxCapability { IsEnabled: true } };
         using LoggerWriter error = new(services.GetLoggerFactory().CreateLogger("Darkraise.Testing"));
-        await TestRunner
-            .RunAsync(Select(request.Filter), options, TextWriter.Null, error, TimeProvider.System, CancellationToken.None)
+        outcome = await run.RunAsync(Select(request.Filter), options, publisher, error, context.CancellationToken)
             .ConfigureAwait(false);
-        await publisher.CompleteAsync().ConfigureAwait(false);
     }
+
+    private string DefaultJournal()
+    {
+        string directory = services.GetConfiguration().GetTestResultDirectory();
+        Directory.CreateDirectory(directory);
+        return Path.Combine(
+            directory,
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"darkraise-{DateTime.UtcNow:yyMMddHHmmssfff}-{Environment.ProcessId}.journal"
+            )
+        );
+    }
+
+#pragma warning disable TPEXP // The tree-node filter is the platform's experimental filter API.
+    private static bool IsSupported(ITestExecutionFilter filter) =>
+        filter is NopFilter or TestNodeUidListFilter or TreeNodeFilter;
+#pragma warning restore TPEXP
 
     private List<TestCase> Select(ITestExecutionFilter? filter)
     {
@@ -161,21 +188,6 @@ internal sealed class DarkraiseTestFramework(
         public bool IsEnabled { get; private set; }
 
         public void Enable() => IsEnabled = true;
-    }
-
-    private sealed class Observer(NodePublisher publisher, bool trx) : ITestRunObserver
-    {
-        public void OnStarted(TestCase testCase) =>
-            publisher.Enqueue(
-                new TestNode
-                {
-                    Uid = testCase.Id,
-                    DisplayName = testCase.DisplayName ?? testCase.Id,
-                    Properties = new PropertyBag(InProgressTestNodeStateProperty.CachedInstance),
-                }
-            );
-
-        public void OnEnded(TestResult result) => publisher.Enqueue(NodeMapping.Final(result, trx));
     }
 
     // The runner reports problems as text lines; each complete line becomes one platform log entry.
