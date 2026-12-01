@@ -70,8 +70,10 @@ Its `ITestFramework`:
   the adapter's own options, then runs `TestRunner.RunAsync` with an observer that publishes `InProgress` on start and
   `Passed`/`Failed`/`Skipped`/`Timeout`/`Cancelled` on end, with duration (`TimingProperty`) and the case's output.
 - Graceful stop (`IGracefulStopTestExecutionCapability`) cancels the run's token.
-- Options (`ICommandLineOptionsProvider`): `--filter`, `--trait`, `--not-trait`, `--workers`, `--timeout`, `--shard`,
-  `--journal`, `--junit`, `--verbose`. The platform's own `--list-tests`, `--minimum-expected-tests`,
+- Options (`ICommandLineOptionsProvider`): `--filter`, `--trait`, `--not-trait`, `--workers`, `--test-timeout`,
+  `--shard`, `--journal`, `--junit`, `--verbose`. The framework's `--timeout SECONDS` (the limit of a test that declares
+  none) is `--test-timeout` here, because the platform reserves `--timeout` for its whole-session limit (an
+  extension option of a reserved name fails the platform's start). The platform's own `--list-tests`, `--minimum-expected-tests`,
   `--results-directory`, `--report-trx` and `--coverage` replace the framework's `--list`, minimum and `--results`.
 - `--report-from JOURNAL` is handled by `DarkraisePlatform.RunAsync` before the platform starts: it writes the TRX
   (to `--report-trx-filename` under `--results-directory`) and JUnit reports from the journal and exits, as today.
@@ -82,27 +84,33 @@ Its `ITestFramework`:
 
 **Core.Tests.** References the adapter, and the coverage package only when `RuntimeIdentifier` is empty (the JIT
 build); the NativeAOT publish therefore compiles without coverage. Exit codes become the platform's
-(https://aka.ms/testingplatform/exitcodes): 0 passed, 2 a test failed, 9 too few tests, 3 run aborted, 5 bad arguments.
+(https://aka.ms/testingplatform/exitcodes): 0 passed, 2 a test failed, 3 run aborted, 5 bad arguments, 8 no test ran,
+9 fewer tests ran than `--minimum-expected-tests`.
 
 **CI.** `portable-tests.yml` "Framework tests (JIT)" runs `dotnet test --project tests/Darkraise.Core.Tests`
 with `--minimum-expected-tests 959 --report-trx --journal ... --coverage`; the NativeAOT step runs the published
 binary with the same options minus coverage; "Framework runs agree" compares the two TRX counts and the two
-`--list-tests` outputs. `ci.yml`'s `aot=true` legs and `tools/test.sh` change the same way. `tools/ci-summary.py`
+`--list-tests` outputs. `ci.yml`'s `aot=true` legs change the same way. `tools/test.sh`'s framework-host runner (`run_native`) reads the
+counts from the platform's TRX instead of the framework's `result:` line, passes `--test-timeout` where it passed
+`--timeout`, and treats exit 8 as it treats the framework's code 3 today: no test matched the filter text, which is
+not a failure when the xUnit host ran tests. `tools/ci-summary.py`
 reads the platform's TRX (it already reads the xUnit suites' platform TRX).
 
 ## 3. Error handling
 
-A bad option or an out-of-range `--shard` exits 5 with the platform's message. A journal that cannot be written fails
-the run (exit 3) after publishing what ran. A crash leaves the journal; `--report-from` rebuilds the reports.
+A bad option or an out-of-range `--shard` exits 5 with the platform's message. A selection (filter, traits, shard)
+that leaves no test exits 8, the platform's "zero tests ran". A journal that cannot be written fails the session
+(an unsuccessful `CloseTestSessionResult`, a non-zero exit) after publishing what ran; the exact code is pinned by a
+test in the plan, since the platform, not the adapter, maps a session failure to its code. A crash leaves the journal; `--report-from` rebuilds the reports.
 
 ## Acceptance
 
 A1. [test, high] `dotnet test --project tests/Darkraise.Core.Tests` runs every one of its tests and exits 0 on a green tree.
-A2. [test, high] Under the platform, discovery lists exactly the ids the framework's own `--list` printed before the switch, in the same order.
+A2. [test, high] Under the platform, the `Uid`s of the nodes discovery publishes are exactly the ids the framework's own `--list` printed before the switch, in the same order.
 A3. [test, high] Each discovered node of a generated test carries its file path and 1-based line of the test method and its namespace, class and method name.
 A4. [test, high] A run filtered by `--filter-uid <id>` (Test Explorer's filter) runs only that test; `--treenode-filter /*/Ns/Class/*` runs only that class.
-A5. [test, high] The platform's TRX report and the adapter's `--junit` and `--journal` files hold the same outcomes and counts as the framework's own reports for the same run.
-A6. [test, neg, high] `--minimum-expected-tests N` with fewer than N selected tests exits non-zero (the platform's code 9) and runs nothing.
+A5. [test, high] For one run under the platform, its TRX report and the adapter's `--junit` and `--journal` files hold the same per-test outcomes and the same counts as each other, and as the TRX and JUnit files the framework's own `TestHost` writes for the same cases and outcomes.
+A6. [test, neg, high] `--minimum-expected-tests N` with fewer than N tests run exits 9, even when every test that ran passed (the platform counts after the run, as the framework does today).
 A7. [test, high] The published NativeAOT binary of `Darkraise.Core.Tests` publishes with no trim or AOT warning and runs the suite with the same counts as the JIT run.
 A8. [test, neg, high] A test that throws, times out or is skipped reaches the platform as Failed, Timeout or Skipped, never as Passed.
 A9. [test, high] For any N from 1 to 8, `--shard 1/N` … `--shard N/N` are disjoint, their union is every selected test, and all tests of one class are in one shard (register row 9's A11).
