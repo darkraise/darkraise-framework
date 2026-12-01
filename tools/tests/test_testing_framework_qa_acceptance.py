@@ -64,6 +64,7 @@ class ProjectShape(unittest.TestCase):
         for project in (
             "src/Darkraise.Testing/Darkraise.Testing.csproj",
             "src/Darkraise.Testing.Generators/Darkraise.Testing.Generators.csproj",
+            "src/Darkraise.Testing.Platform/Darkraise.Testing.Platform.csproj",
         ):
             self.assertIn(f'Path="{project}"', solution)
             self.assertIn(project, gates)
@@ -72,7 +73,9 @@ class ProjectShape(unittest.TestCase):
         offenders = []
         for project in source_files("src", (".csproj", ".props", ".targets")):
             relative = os.path.relpath(project, ROOT).replace(os.sep, "/")
-            if relative.startswith(("src/Darkraise.Testing/", "src/Darkraise.Testing.Generators/")):
+            if relative.startswith(
+                ("src/Darkraise.Testing/", "src/Darkraise.Testing.Generators/", "src/Darkraise.Testing.Platform/")
+            ):
                 continue
             with open(project, encoding="utf-8") as handle:
                 if "Darkraise.Testing" in handle.read():
@@ -159,7 +162,7 @@ class Workflows(unittest.TestCase):
         self.assertIn("/darkraise-core-tests", native)
         agree = steps["Framework runs agree"]
         self.assertIn("--same-counts", agree)
-        self.assertRegex(agree, r"cmp\s+\S*core-tests\.list\S*\s+\S*core-tests-aot\.list")
+        self.assertRegex(agree, r"ci-list-uids\.py\s+\S*core-tests\.list\.json\S*\s+\S*core-tests-aot\.list\.json")
         order = list(steps)
         for earlier, later in [
             ("Build the framework tests", "Framework tests (JIT)"),
@@ -177,14 +180,14 @@ class Workflows(unittest.TestCase):
         self.assertIn("darkraise-core-tests.exe", text)
         self.assertRegex(text, r"Framework tests \(\$\{\{ matrix\.rid \}\}\)")
         mac = self.steps("portable-tests.yml", "macos")
-        self.assertIn("darkraise-core-tests.dll", mac["Framework tests (JIT)"])
+        self.assertIn("dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj", mac["Framework tests (JIT)"])
         self.assertIn("dotnet build tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj", mac["Build the framework tests"])
 
     def test_a34_a_failed_run_without_a_trx_is_followed_by_a_rebuild_step_and_the_summary_reads_it(self):
         steps = self.steps("portable-tests.yml", "linux")
         rebuild = steps["Rebuild reports from journals"]
         self.assertIn("--report-from", rebuild)
-        self.assertRegex(rebuild, r"\[ ! -f \"\$report\" \]")
+        self.assertIn("! grep -qs '<UnitTestResult ' \"$report\"", rebuild)
         self.assertIn("!cancelled()", rebuild)
         self.assertNotIn("success()", rebuild.splitlines()[1] if len(rebuild.splitlines()) > 1 else "")
         for journal in ("aot.trx.journal", "core-tests.journal", "core-tests-aot.journal"):
@@ -217,7 +220,17 @@ class ToolScript(unittest.TestCase):
             "darkraise-core-tests",
         ):
             self.assertIn(needle, script)
-        self.assertRegex(script, r"\$rc -eq 3 \]\s*&&\s*return 3")
+        self.assertNotIn("run_native", script)
+        self.assertNotRegex(script, r"-eq 3\b")
+        self.assertRegex(script, r"run_process\(\) \{\n  local label=\$1 trx=\$2 exe=\$3 style=\$4")
+        run_core = re.search(r"\nrun_core\(\) \{\n(.*?)\n\}", script, re.S)
+        self.assertIsNotNone(run_core)
+        self.assertRegex(run_core.group(1), r'run_process "[^"]*" core-native\.trx "\$native" darkraise')
+        self.assertIn("[ $xunit -eq 8 ] && [ $native_rc -eq 8 ]", run_core.group(1))
+        self.assertIn('--junit "$JUNIT_DIR/core-native.xml"', script)
+        self.assertIn("--report-xunit-junit", script)
+        self.assertIn('journal="$RUN_DIR/core-native.journal"', script)
+        self.assertIn('--journal "$(winpath "$journal")"', script)
         pins = "".join(read(os.path.relpath(f, ROOT)) for f in source_files("tools/tests", (".py",)) if not f.endswith("_qa_acceptance.py"))
         for needle in (
             "darkraise-core-tests.exe",

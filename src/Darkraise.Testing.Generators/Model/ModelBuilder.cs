@@ -125,7 +125,8 @@ internal static class ModelBuilder
                             Traits(method.GetAttributes(), symbols),
                             isTheory,
                             new EquatableArray<string>([.. method.Parameters.Select(parameter => Literals.Type(parameter.Type))]),
-                            sources
+                            sources,
+                            SourceOf(type, method)
                         )
                     );
                 }
@@ -531,6 +532,19 @@ internal static class ModelBuilder
         if (SymbolEqualityComparer.Default.Equals(method.ReturnType, symbols.ValueTask))
             return ReturnKind.ValueTask;
         return null;
+    }
+
+    private static SourceModel SourceOf(INamedTypeSymbol type, IMethodSymbol method)
+    {
+        Location? location = method.Locations.FirstOrDefault(candidate => candidate.IsInSource);
+        return new SourceModel(
+            RuntimeNames.Namespace(type.ContainingNamespace),
+            RuntimeNames.Nested(type),
+            RuntimeNames.Of(method.ReturnType),
+            new EquatableArray<string>([.. method.Parameters.Select(parameter => RuntimeNames.Of(parameter.Type))]),
+            location?.SourceTree?.FilePath ?? "",
+            location is null ? 0 : location.GetLineSpan().StartLinePosition.Line + 1
+        );
     }
 
     private static bool Implements(ImmutableArray<INamedTypeSymbol> interfaces, INamedTypeSymbol? candidate) =>

@@ -60,10 +60,22 @@ internal static class GeneratorHarness
         }
         """;
 
-    private static readonly ConcurrentDictionary<string, CSharpCompilation> Bases = new(StringComparer.Ordinal);
+    private const string Adapter = "Darkraise.Testing.Platform";
+
+    private static readonly ConcurrentDictionary<(string GlobalUsing, bool Platform), CSharpCompilation> Bases = new();
 
     public static GeneratorRun Run(OutputKind kind, params string[] sources) =>
         RunWith(new TestRegistryGenerator(), "Darkraise.Testing", kind, sources);
+
+    // The tests' own bin holds the platform adapter, so a snippet references it only when asked to.
+    public static GeneratorRun Run(OutputKind kind, bool platform, params string[] sources) =>
+        Run(
+            new TestRegistryGenerator(),
+            "Darkraise.Testing",
+            kind,
+            platform,
+            [.. sources.Select((text, i) => ($"Source{i}.cs", text))]
+        );
 
     public static GeneratorRun Run(OutputKind kind, params (string Path, string Text)[] files) =>
         RunWith(new TestRegistryGenerator(), "Darkraise.Testing", kind, files);
@@ -80,11 +92,27 @@ internal static class GeneratorHarness
         string globalUsing,
         OutputKind kind,
         params (string Path, string Text)[] files
+    ) => Run(generator, globalUsing, kind, platform: false, files);
+
+    private static GeneratorRun Run(
+        IIncrementalGenerator generator,
+        string globalUsing,
+        OutputKind kind,
+        bool platform,
+        (string Path, string Text)[] files
     )
     {
         CSharpCompilation empty = Bases.GetOrAdd(
-            globalUsing,
-            name => CallSiteCensus.Compile("Darkraise.Testing.Snippet", [], [name])
+            (globalUsing, platform),
+            key =>
+            {
+                CSharpCompilation all = CallSiteCensus.Compile("Darkraise.Testing.Snippet", [], [key.GlobalUsing]);
+                return key.Platform
+                    ? all
+                    : all.RemoveReferences(
+                        all.References.Where(reference => Path.GetFileNameWithoutExtension(reference.Display) == Adapter)
+                    );
+            }
         );
         CSharpParseOptions parseOptions = (CSharpParseOptions)empty.SyntaxTrees[0].Options;
         CSharpCompilation compilation = empty

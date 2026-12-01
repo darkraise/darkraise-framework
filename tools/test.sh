@@ -19,7 +19,8 @@
 #
 # core and win32ui run whole, in Debug, so Debug-only facts keep running; editor runs in Release, one process per
 # namespace. core then runs tests/Darkraise.Core.Tests, the framework's own host (darkraise-core-tests), with
-# the same filter text and excluded traits; its reports are core-native.trx and core-native.xml. The imaging corpus tests (Category=Corpus) read Git LFS fixtures and fail on a checkout without them:
+# the same filter text and excluded traits; its reports are core-native.trx and core-native.xml, and its journal
+# core-native.journal in the run folder names the last test it started when it fails. The imaging corpus tests (Category=Corpus) read Git LFS fixtures and fail on a checkout without them:
 # --exclude-trait Category=Corpus leaves them out. win32ui and editor share the desktop, so a run waits for any other
 # worktree's run of them to finish (a machine-wide lock, held until this run exits).
 # A suite in which the filter matched nothing prints "<suite>: no match", never "passed".
@@ -126,16 +127,26 @@ build_filter() {
 
 field() { printf '%s\n' "$2" | sed -nE "s/^[[:space:]]+$1: ([0-9]+).*/\\1/p" | tail -1; }
 
-# Runs one test process and prints its totals. $1: label; $2: TRX file name; $3: executable; the rest: its
-# filter arguments. Sets RAN (tests run) and returns 0 passed, 1 failed, 8 no test matched.
+# Runs one test process and prints its totals. $1: label; $2: TRX file name; $3: executable; $4: xunit or darkraise
+# (the framework host, which takes NATIVE_ARGS and writes a journal); the rest: its filter arguments. Sets RAN (tests
+# run) and returns 0 passed, 1 failed, 8 no test matched.
 run_process() {
-  local label=$1 trx=$2 exe=$3 out rc total failed succeeded skipped; shift 3
+  local label=$1 trx=$2 exe=$3 style=$4 out rc total failed succeeded skipped journal=""; shift 4
   local args=(--no-ansi "$@")
-  # The JUnit report takes a bare file name and lands in --results-directory; TRX takes a full path.
+  if [ "$style" = darkraise ]; then
+    journal="$RUN_DIR/core-native.journal"
+    # A host that dies before opening its journal must not leave the last run's to be read.
+    rm -f "$journal"
+    args+=(${NATIVE_ARGS[@]+"${NATIVE_ARGS[@]}"} --journal "$(winpath "$journal")")
+    [ -n "$JUNIT_DIR" ] && args+=(--junit "$JUNIT_DIR/core-native.xml")
+  elif [ -n "$JUNIT_DIR" ]; then
+    # xUnit's JUnit report takes a bare file name and lands in --results-directory; TRX takes a full path.
+    args+=(--report-xunit-junit --report-xunit-junit-filename "${trx%.trx}.xml")
+  fi
   [ -n "$TRX_DIR" ] && args+=(--report-trx --report-trx-filename "$TRX_DIR/$trx")
-  [ -n "$JUNIT_DIR" ] && args+=(--report-xunit-junit --report-xunit-junit-filename "${trx%.trx}.xml")
   [ -n "$JUNIT_DIR$TRX_DIR" ] && args+=(--results-directory "${JUNIT_DIR:-$TRX_DIR}")
   out=$(timeout "$TIMEOUT" "$exe" "${args[@]}" 2>&1); rc=$?
+  out=$(printf '%s\n' "$out" | tr -d '\r')
   printf '%s\n' "$out" >>"$LOG"
   [ -n "$RAW" ] && printf '%s\n' "$out"
   total=$(field total "$out"); failed=$(field failed "$out")
@@ -156,6 +167,12 @@ run_process() {
     [ -z "$out" ] && echo "  (no output)"
   fi
   printf '%s\n' "$out" | grep -E "^failed " | awk '!seen[$0]++' | head -100
+  # The journal escapes \ tab, newline and carriage return with a backslash, which printf %b undoes.
+  if [ -n "$journal" ] && [ -f "$journal" ]; then
+    local started
+    started=$(grep -E $'^start\t' "$journal" | tail -1 | cut -f2)
+    [ -n "$started" ] && printf '  last started: %b\n' "$started"
+  fi
   echo "  exit $rc"
   return 1
 }
@@ -166,57 +183,23 @@ no_tests() {
   echo "$1: no tests ran"; return 1
 }
 
-# Runs the framework host and prints its totals as run_process does, from its "result:" line. $1: the
-# executable. Sets RAN and returns 0 passed, 1 failed, 3 no test matched (the host's code for an empty selection).
-run_native() {
-  local exe=$1 out rc result passed failed skipped notrun
-  local args=(${NATIVE_ARGS[@]+"${NATIVE_ARGS[@]}"})
-  [ -n "$TRX_DIR" ] && args+=(--results "$TRX_DIR/core-native.trx")
-  [ -n "$JUNIT_DIR" ] && args+=(--junit "$JUNIT_DIR/core-native.xml")
-  out=$(timeout "$TIMEOUT" "$exe" ${args[@]+"${args[@]}"} 2>&1); rc=$?
-  out=$(printf '%s\n' "$out" | tr -d '\r')
-  printf '%s\n' "$out" >>"$LOG"
-  [ -n "$RAW" ] && printf '%s\n' "$out"
-  result=$(printf '%s\n' "$out" | grep -E '^result: ' | tail -1)
-  passed=$(printf '%s' "$result" | sed -nE 's/^result: ([0-9]+) passed.*/\1/p')
-  failed=$(printf '%s' "$result" | sed -nE 's/.* ([0-9]+) failed.*/\1/p')
-  skipped=$(printf '%s' "$result" | sed -nE 's/.* ([0-9]+) skipped.*/\1/p')
-  notrun=$(printf '%s' "$result" | sed -nE 's/.* ([0-9]+) not run.*/\1/p')
-  if [ -n "$passed" ]; then
-    RAN=$((passed + ${failed:-0} + ${skipped:-0} + ${notrun:-0}))
-    printf '%-60s total %5s  failed %s  succeeded %s  skipped %s\n' "core (framework host)" "$RAN" "${failed:-0}" \
-      "$passed" "${skipped:-0}"
-  else
-    RAN=0
-    printf '%-60s total %5s  failed %s  succeeded %s  skipped %s\n' "core (framework host)" "?" "?" "?" "?"
-  fi
-  [ "${notrun:-0}" != 0 ] && echo "  $notrun not run"
-  printf '%s\n' "$out" | grep -E '^skip ' | sed 's/^/  /' | head -60
-  [ $rc -eq 3 ] && return 3
-  [ $rc -eq 0 ] && return 0
-  [ $rc -eq 124 ] && echo "  TIMED OUT after ${TIMEOUT}s"
-  printf '%s\n' "$out" | awk '/^FAIL / { print; message = 1; next } message && /^  / { print; next } { message = 0 }' | head -100
-  echo "  exit $rc"
-  return 1
-}
-
 # core is two processes: the xUnit suite, then the framework host. The suite ran a test when either did, and it
 # fails when either failed.
 run_core() {
   local exe=$1 native=$2 xunit native_rc
   build_filter "" "" || return 1
-  run_process core core.trx "$exe" ${FILTER_ARGS[@]+"${FILTER_ARGS[@]}"}; xunit=$?
+  run_process core core.trx "$exe" xunit ${FILTER_ARGS[@]+"${FILTER_ARGS[@]}"}; xunit=$?
   if [ ! -x "$native" ]; then echo "core: framework host not found: $(winpath "$native")"; return 1; fi
-  run_native "$native"; native_rc=$?
+  run_process "core (framework host)" core-native.trx "$native" darkraise; native_rc=$?
   if [ $xunit -eq 1 ] || [ $native_rc -eq 1 ]; then return 1; fi
-  if [ $xunit -eq 8 ] && [ $native_rc -eq 3 ]; then NO_MATCH=1; no_tests core; return; fi
+  if [ $xunit -eq 8 ] && [ $native_rc -eq 8 ]; then NO_MATCH=1; no_tests core; return; fi
   return 0
 }
 
 run_whole() {
   local suite=$1 exe=$2
   build_filter "" "" || return 1
-  run_process "$suite" "$suite.trx" "$exe" ${FILTER_ARGS[@]+"${FILTER_ARGS[@]}"}
+  run_process "$suite" "$suite.trx" "$exe" xunit ${FILTER_ARGS[@]+"${FILTER_ARGS[@]}"}
   case $? in 0) return 0 ;; 8) NO_MATCH=1; no_tests "$suite" ;; *) return 1 ;; esac
 }
 
@@ -256,7 +239,7 @@ run_sharded() {
 
   for ns in ${selected[@]+"${selected[@]}"}; do
     build_filter "$ns" "${classes[$ns]}" || return 1
-    run_process "$ns" "$suite-$ns.trx" "$exe" "${FILTER_ARGS[@]}" || rc=1
+    run_process "$ns" "$suite-$ns.trx" "$exe" xunit "${FILTER_ARGS[@]}" || rc=1
     sum=$((sum + RAN))
     # A theory's rows can run as more tests than list; fewer means part of the namespace never ran.
     if [ "$RAN" -lt "${count[$ns]}" ]; then
