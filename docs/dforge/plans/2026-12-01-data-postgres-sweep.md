@@ -80,6 +80,13 @@ gain range checks, and one internal helper (`LogText`) is added.
   `BeginTransactionAsync` on that connection records this text instead of the isolation level's BEGIN. Only the A35
   behaviour test sets it, on an unpooled connection (`Darkraise.Data.Testing` already has `InternalsVisibleTo`).
 
+- **C9 count seam.** `PostgresConnection.LastExpectedReadyForTests` (`internal int`): the ReadyForQuery count the
+  last `SendAsync` passed to the write pump, set before the send.
+- **C10 normaliser seam.** `PostgresSourceOptions.ScramNormaliserForTests` (`internal Func<string, string?>?`, default
+  null): `Authenticator` passes it to `new ScramSha256(...)` as its `normaliser` argument when set.
+- **C11 fake driver gates.** `FakeDriver.CloseGate` and `FakeDriver.ResetGate` (`TaskCompletionSource?`, default
+  null): `CloseAsync` and `ResetAsync` await the gate's task when it is set.
+
 ## Assumptions (evidence)
 
 - An error in any extended-query message makes the server discard messages until Sync, and a BEGIN inside an
@@ -87,6 +94,17 @@ gain range checks, and one internal helper (`LogText`) is added.
   https://www.postgresql.org/docs/current/protocol-flow.html#PROTOCOL-FLOW-EXT-QUERY; not fetched): unverified —
   Task 1 verifies it (A2, A35 against PostgreSQL 14 and 18).
 - A batch ends with one Sync (`PostgresConnection.WritePipeline`, read 2026-12-01).
+- The pool has no idle-count limit: `Release` closes a connection only once `_disposed` is set, and otherwise adds it
+  to `_idle` (`ConnectionPool.cs:268-291`, read 2026-12-01); Task 5's reset case goes through disposal for that reason.
+- `ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value)` names `value`; the property is named only through its
+  `paramName` argument (.NET's `[CallerArgumentExpression]` default); Task 14 passes `nameof(<property>)`.
+- `ScramSha256`'s constructor takes `Func<string, string?>? normaliser = null` (`ScramSha256.cs:55`) and `Authenticator`
+  passes none (`Authenticator.cs:129-132`); C10 is the seam Task 13 adds.
+- `Darkraise.Benchmarks.csproj:15` sets `<PublishAot>true</PublishAot>`, whose build runtimeconfig sets
+  `IsDynamicCodeSupported` false (triage D, read 2026-12-01), and `BenchCommand.cs:211` writes
+  `!RuntimeFeature.IsDynamicCodeSupported`; Task 20's child-process test verifies it.
+- ROLLBACK and COMMIT go through `SimpleQueryAsync` (`PostgresConnection.cs:271`), so Task 9 drives the simple-query
+  path with `RollbackAsync`.
 - /tmp had 279 MB free of 8 GB on 2026-12-01 (`df -h /tmp`); see Global Constraints.
 
 ## Task index
@@ -125,7 +143,7 @@ gain range checks, and one internal helper (`LogText`) is added.
 - Test: `tests/Darkraise.Data.Testing/Behaviour/Postgres/Transactions.cs`, `tests/Darkraise.Data.Testing/BehaviourSuite.cs` (registration)
 
 **Interfaces:**
-- Produces: C1 (Tasks 2 and 3 rely on it), C8 (used only by this task's behaviour test).
+- Produces: C1 (Tasks 2 and 3 rely on it), C8 and C9 (C8 used only by this task's behaviour test; C9 by Tasks 1 and 3).
 
 **Items:** 74, 36
 
@@ -141,7 +159,7 @@ gain range checks, and one internal helper (`LogText`) is added.
   one `Sync`, and the caller gets `DatabaseServerException` 25001 with `OutcomeUnknown == false`; in a batch its
   `StatementIndex` is null; fails today because BEGIN is a simple Query `Q` written before the Closes.
 - `tests/Darkraise.Tests/Data/Drivers/Postgres/TransactionTests.cs::The_send_counts_only_the_statements_ready` (unit): given a pending BEGIN with and without a
-  pending reset, asserts the ReadyForQuery count passed to `SendAsync` is `1` and `2` (C1); fails today because the
+  pending reset, asserts `LastExpectedReadyForTests` (C9) after the send is `1` and `2` (C1); fails today because the
   count adds the BEGIN's term.
 - `tests/Darkraise.Tests/Data/Drivers/Postgres/CancellationTests.cs::A_cancel_answering_the_pipelined_begin_is_a_timeout` (unit): a theory over timeout and token;
   given a scripted server that waits for the CancelRequest and answers the BEGIN with `Error("57014")`, `Ready('I')`,
@@ -159,7 +177,7 @@ gain range checks, and one internal helper (`LogText`) is added.
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `tools/test.sh --project core "FullyQualifiedName~TransactionTests|FullyQualifiedName~CancellationTests"` and the
-behaviour rows with `DARKRAISE_DATA_TESTS=Begin_ DARKRAISE_DATA_SERVERS=<file>` (servers up first).
+behaviour rows with `DARKRAISE_DATA_TESTS=Begin_commits_only_on_commit,A_refused_begin_runs_no_statement DARKRAISE_DATA_SERVERS=<file>` (servers up first).
 Expected: the three unit tests and `A_refused_begin_runs_no_statement` fail; `Begin_commits_only_on_commit` passes
 today and must still pass after Step 3.
 
@@ -172,7 +190,8 @@ today and must still pass after Step 3.
    CommandComplete through `NextAsync`. A flag marks the BEGIN's answer as pending; while it is, `FailAsync` passes
    `statementIndex: null` and skips `StaleEntry`, and `StaleStatement` stays false. A BEGIN error then follows
    `FailAsync` (read to ReadyForQuery, `AnsweredAsync`, break on FATAL, `Finish`).
-3. Correct the comments that count the BEGIN's ReadyForQuery. Add C8's `BeginTextForTests`; the A35 test opens an
+3. Correct the comments that count the BEGIN's ReadyForQuery. Add C9's `LastExpectedReadyForTests`, set in the private
+   `SendAsync` before it calls the pump. Add C8's `BeginTextForTests`; the A35 test opens an
    unpooled source, casts the connection to `PostgresConnection`, sets `BEGIN ISOLATION LEVEL NOPE`, and registers
    both behaviour tests in `BehaviourSuite.cs`.
 
@@ -252,7 +271,7 @@ git commit -m "fix(data): refuse commands after a failed BEGIN"
 - Test: `tests/Darkraise.Tests/Data/Drivers/Postgres/BatchTests.cs`, `tests/Darkraise.Tests/Data/Drivers/Postgres/TransactionTests.cs`
 
 **Interfaces:**
-- Consumes: C1 (the ReadyForQuery count `RunAsync` passes).
+- Consumes: C1 (the ReadyForQuery count `RunAsync` passes), C9.
 
 **Items:** 32
 
@@ -270,9 +289,11 @@ git commit -m "fix(data): refuse commands after a failed BEGIN"
   (and at `2c92ba388`) because a write of at most 64 KiB gets no read-ahead and both sides block on their sends (A8).
 - `tests/Darkraise.Tests/Data/Drivers/Postgres/TransactionTests.cs::A_transaction_first_command_completes_through_the_pump` (unit): a theory over
   "no reset" and "reset pending" (a pooled connection returned once, so its next pipeline carries the reset Query):
-  with 4 KiB buffers on both sides, a pending BEGIN and a first command whose scripted answer is 2 MiB, asserts the
-  command completes within 10 s and the scripted server sent exactly `1 + reset` ReadyForQuery messages; fails today
-  because the write blocks without read-ahead (A32; with Task 1's count one too high it would hang instead).
+  with 4 KiB buffers on both sides, a pending BEGIN and a first command carrying one 56 KiB text parameter (so its
+  pipeline is 56 to 60 KiB, larger than both buffers together, and the write does not complete synchronously) whose
+  scripted answer is 2 MiB, asserts the command completes within 10 s and `LastExpectedReadyForTests` (C9) equals the
+  `1 + reset` ReadyForQuery messages the script sends; fails today because the write blocks without read-ahead (A32;
+  a count one too high would make the read-ahead wait past the last ReadyForQuery and hang).
 
 - [ ] **Step 2: Run test to verify it fails**
 
@@ -323,8 +344,8 @@ git commit -m "fix(data): read ahead when a small write blocks"
 - [ ] **Step 1: Write the failing test**
 
 - `tests/Darkraise.Tests/Data/Drivers/Postgres/CancellationTests.cs::A_stale_timer_callback_does_not_cancel_a_wait_without_timeout` (unit): given a
-  `CommandCancellation` with `Begin(10 ms)`, `Arm`, a 20 ms wait, `Disarm`, then `Begin(Timeout.InfiniteTimeSpan)`,
-  `Arm`, and a direct call of `OnTimer()`, asserts the options' `BeforeCancelSend` hook was never invoked; fails today
+  `CommandCancellation` with `Begin(10 ms)`, `Arm`, an immediate `Disarm` (the timer stops before it fires), a 20 ms
+  wait so the old deadline passes, then `Begin(Timeout.InfiniteTimeSpan)`, `Arm`, and a direct call of `OnTimer()`, asserts the options' `BeforeCancelSend` hook was never invoked; fails today
   (and at `2c92ba388`) because `OnTimer` compares the previous wait's `_deadline` and fires (A4).
 - `tests/Darkraise.Tests/Data/Drivers/Postgres/CancellationTests.cs::A_cancelled_token_stops_a_read_served_from_the_buffer` (unit): given three
   DataRows, CommandComplete and ReadyForQuery scripted in one chunk, one row read, then the caller's token cancelled,
@@ -385,7 +406,7 @@ git commit -m "fix(data): stale timer, buffered token and drain source"
 - Test: `tests/Darkraise.Tests/Data/Drivers/Pooling/ConnectionPoolTests.cs`
 
 **Interfaces:**
-- None.
+- Produces: C11 (used only inside this task).
 
 **Items:** 38
 
@@ -395,11 +416,14 @@ git commit -m "fix(data): stale timer, buffered token and drain source"
 
 - [ ] **Step 1: Write the failing test**
 
-- `tests/Darkraise.Tests/Data/Drivers/Pooling/ConnectionPoolTests.cs::Disposal_awaits_background_closes` (unit): a theory over "eviction" (a
-  rented connection marked broken and returned) and "reset then close" (a connection returned while a reset is needed
-  and the pool is over its idle limit, so `BringToIdleAsync` ends in a close), with `FakeDriver.CloseGate` holding every
-  close; asserts the task of `pool.DisposeAsync()` is not completed after 200 ms, and after the gate opens it completes
-  with `driver.Open == 0` and `pool.Open == 0`; fails today because `DisposeAsync` closes only the idle list (A34).
+- `tests/Darkraise.Tests/Data/Drivers/Pooling/ConnectionPoolTests.cs::Disposal_awaits_background_closes` (unit): a theory over two cases,
+  each with `FakeDriver.CloseGate` (C11) set. "Eviction": a rented connection marked broken and returned, so `Return`
+  starts `EvictAsync`, whose close waits on the gate. "Reset then close": `FakeDriver.ResetGate` set, a rented
+  connection returned so `BringToIdleAsync` waits on the reset; `pool.DisposeAsync()` starts, then the reset gate opens,
+  so `Release` sees `_disposed` and starts the gated close. In both, with the idle list empty, assert the disposal task
+  is not completed 200 ms after the close is pending, and after the close gate opens it completes with
+  `driver.Open == 0` and `pool.Open == 0`; fails today because `DisposeAsync` awaits only its own idle-list closes,
+  and the idle list is empty (A34).
 
 - [ ] **Step 2: Run test to verify it fails**
 
@@ -408,7 +432,7 @@ Expected: FAIL (disposal completes while the close is held).
 
 - [ ] **Step 3: Implement**
 
-1. `FakeDriver.CloseGate` (`TaskCompletionSource?`): `CloseAsync` awaits it when set.
+1. `FakeDriver.CloseGate` and `ResetGate` (C11).
 2. `ConnectionPool`: a `HashSet<Task>` under `_gate` holds each task `Return` (`EvictAsync`, `BringToIdleAsync`),
    `Release` (`CloseAsync`) and `Prune` (`CloseAllAsync`) start; each task removes itself when it completes.
 3. `BringToIdleAsync` awaits the close its `Release` starts instead of discarding it.
@@ -445,9 +469,9 @@ git commit -m "fix(data): await background closes on pool disposal"
 - [ ] **Step 1: Write the failing test**
 
 - `tests/Darkraise.Tests/Data/Drivers/Postgres/LogTextTests.cs::Escapes_line_breaks_controls_and_bidi_marks` (unit): a theory; given
-  `"a\\b"`, `"a\rb"`, `"a\nb"`, `"a\tb"`, `"\u0001"`, `"\u007f"`, `"\u0085"`, `" "`, `" "`, `"‮"`, `"⁦"`,
+  `"a\\b"`, `"a\rb"`, `"a\nb"`, `"a\tb"`, `"\u0001"`, `"\u007f"`, `"\u0085"`, `"\u2028"`, `"\u2029"`, `"\u202E"`, `"\u2066"`,
   `"it's"`, asserts `Append(line, value, 100)` appends `a\\b`, `a\rb`, `a\nb`, `a\tb`, `\u0001`, `\u007F`, `\u0085`,
-  ` `, ` `, `‮`, `⁦` (backslash and four upper-case hex digits) and `it's` unchanged; fails today
+  `\u2028`, `\u2029`, `\u202E`, `\u2066` (backslash and four upper-case hex digits) and `it's` unchanged; fails today
   because `LogText` does not exist.
 - `tests/Darkraise.Tests/Data/Drivers/Postgres/LogTextTests.cs::Caps_without_splitting_a_surrogate_pair` (unit): given 10,000 `x` with
   `maxChars` 256, asserts the output is 256 `x` followed by `…(+9744 chars)`; given 255 `x` then `"😀"` with `maxChars`
@@ -502,7 +526,7 @@ git commit -m "feat(data): add an escaping helper for log text"
 - [ ] **Step 1: Write the failing test**
 
 - `tests/Darkraise.Tests/Data/Drivers/Postgres/ServerErrorTests.cs::Logged_values_and_sql_cannot_forge_lines` (unit): given `Log Parameters=true`,
-  a Debug-level capturing logger, SQL `"SELECT $1,\n$2"` and text parameters `"x'\r\n2026-12-01 [ERR] forged ‮"`
+  a Debug-level capturing logger, SQL `"SELECT $1,\n$2"` and text parameters `"x'\r\n2026-12-01 [ERR] forged\u2028\u202E"`
   and a 10,000-character value, asserts the `Executing` line contains no CR, LF, U+2028 or U+202E, contains `\n` and
   `x''\r\n2026-12-01`, and that the long value appears as at most 256 characters plus `…(+9744 chars)`; and that a
   5,000-character SQL logs as 4,096 characters plus `…(+904 chars)`; fails today because SQL and values are appended raw
@@ -554,7 +578,7 @@ git commit -m "fix(data): escape and cap SQL and values in logs"
 - `tests/Darkraise.Tests/Data/Drivers/Postgres/ServerErrorTests.cs::Server_text_in_messages_is_escaped_and_capped` (unit): a theory over a
   command error and a connect failure; given an ErrorResponse with `S` of 10,000 characters holding `\r\n`, no `V`, a
   constraint name `"c\r\nforged"`, a table name of 300 characters, and, under `Include Error Detail=true`, `M` and `D`
-  of 10,000 characters holding ` `, asserts `DatabaseServerException.Message` (and the connect failure's message)
+  of 10,000 characters holding `\u2028`, asserts `DatabaseServerException.Message` (and the connect failure's message)
   contains no CR, LF, U+2028 or bidirectional control, the severity shows 32 characters plus `…(+`, the table name 128
   plus `…(+`, the message and detail 4,096 plus `…(+`, while `ConstraintName`, `MessageText` and `Detail` keep the raw
   values; fails today because the fields enter the message raw (A13).
@@ -609,11 +633,13 @@ git commit -m "fix(data): escape and cap server text in messages"
 - [ ] **Step 1: Write the failing test**
 
 - `tests/Darkraise.Tests/Data/Drivers/Postgres/ServerErrorTests.cs::A_malformed_sqlstate_is_a_protocol_error_that_breaks_the_connection` (unit):
-  a theory over the codes `"4"`, `"42P0\n"`, `"abcde"` and 40 `x`, and over the phases startup (before
-  AuthenticationOk), command (`FailAsync`), reset read (a pooled connection's next pipeline) and simple query; asserts
-  `DatabaseProtocolException` whose message holds the value escaped (`42P0\n` as the characters `\` `n`) and capped at
-  16 characters, and that the connection is broken: in the pooled cases a second rent gets a different session; fails
-  today because `Parse` accepts any code.
+  a theory over the codes `"4"`, `"42P0\n"`, `"abcde"` and 40 `x`, and over the phases startup (`OpenAsync`, the
+  error before AuthenticationOk), command (`ExecuteAsync`, `FailAsync`), reset read (a pooled connection's second
+  rent's `ExecuteAsync`), simple query (`RollbackAsync` of a transaction whose BEGIN was sent), and a NoticeResponse
+  with the same malformed `C` between two DataRows; asserts `DatabaseProtocolException` whose message holds the value
+  escaped (`42P0\n` as the characters `\` `n`) and capped at 16 characters, and that the connection is broken: pooled,
+  a second rent gets a different session; unpooled, `IsBroken` is true (startup: the open fails); fails today because
+  `Parse` accepts any code.
 - `tests/Darkraise.Tests/Data/Drivers/Postgres/ServerErrorTests.cs::An_unknown_v_severity_is_an_ordinary_server_error` (unit): given
   `S` `ERROR`, `V` `BOGUS`, `C` `42601`, asserts `DatabaseServerException` with `SqlState == "42601"` and the connection
   is not broken; given `S` `FATAL` and `V` `BOGUS`, asserts the connection is broken; fails today if `V` decides fatality
@@ -661,7 +687,6 @@ git commit -m "fix(data): validate SQLSTATE and always parse notices"
 - Modify: `src/Darkraise/Data/Drivers/Postgres/Protocol/MessageReader.cs` (`CheckHeader`, a startup flag, `MaxStartupMessageBytes`)
 - Modify: `src/Darkraise/Data/Drivers/Postgres/PostgresConnection.cs` (`StartAsync` clears the flag at its ReadyForQuery; `RecordParameter`, `MaxServerParameterBytes`)
 - Modify: `src/Darkraise/Data/README.md` (the **Limits.** paragraph)
-- Create: one seed file under `tests/assets/verification/fuzz/data-postgres-messages/corpus/` (a startup sequence: AuthenticationOk, a ParameterStatus, BackendKeyData, ReadyForQuery)
 - Test: `tests/Darkraise.Tests/Data/Drivers/Postgres/MessageReaderTests.cs`, `tests/Darkraise.Tests/Data/Drivers/Postgres/ConnectionTests.cs`
 
 **Interfaces:**
@@ -682,10 +707,11 @@ git commit -m "fix(data): validate SQLSTATE and always parse notices"
 - `tests/Darkraise.Tests/Data/Drivers/Postgres/MessageReaderTests.cs::The_startup_bound_ends_at_the_first_ready` (unit): given a reader in its
   startup phase, a ReadyForQuery, then a 65 KiB DataRow, asserts the DataRow is read; and before the ReadyForQuery a
   65 KiB message is refused; fails today because there is no startup phase (A10).
-- `tests/Darkraise.Tests/Data/Drivers/Postgres/ConnectionTests.cs::Retained_server_parameters_are_bounded_in_bytes` (unit): given a startup
-  that sends ParameterStatus messages with distinct names and 8 KiB values totalling just over 256 KiB, asserts the
-  open fails with `DatabaseProtocolException` naming the retained server parameters' size; and a total under the bound
-  opens; fails today because only the count is capped (A11).
+- `tests/Darkraise.Tests/Data/Drivers/Postgres/ConnectionTests.cs::Retained_server_parameters_are_bounded_in_bytes` (unit): a theory; given
+  a startup that sends, besides the scripted server's own parameters, 33 ParameterStatus messages named `p00`..`p32`
+  with 8,192-byte ASCII values (270,435 bytes of names and values), asserts the open fails with
+  `DatabaseProtocolException` naming the retained server parameters' size; given 30 such messages (245,850 bytes),
+  asserts the open succeeds; the count cap (1,024) is not reached; fails today because only the count is capped (A11).
 
 - [ ] **Step 2: Run test to verify it fails**
 
@@ -698,20 +724,19 @@ Expected: FAIL.
    `StartAsync` where it reads ReadyForQuery; `CheckHeader` refuses a larger message while the flag is set, through
    `BackendMessage.LimitExceeded` with a message naming the fixed bound.
 2. `PostgresConnection.MaxServerParameterBytes` (C5): `RecordParameter` sums the retained names' and values' lengths
-   (UTF-16 characters × 2 or UTF-8 bytes, stated in the constant's comment) and throws `DatabaseProtocolException` past
+   (UTF-8 bytes as received on the wire) and throws `DatabaseProtocolException` past
    it, as the count cap does.
 3. README **Limits.**: name both constants and their values as fixed protocol bounds.
-4. Add the startup seed to the `data-postgres-messages` corpus, named by its SHA-1 as the other seeds are.
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `tools/test.sh --project core "FullyQualifiedName~Data.Drivers.Postgres|FullyQualifiedName~DriverFuzzGuardTests"`
+Run: `tools/test.sh --project core "FullyQualifiedName~Data.Drivers.Postgres"`
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add src/Darkraise/Data/Drivers/Postgres/Protocol/MessageReader.cs src/Darkraise/Data/Drivers/Postgres/PostgresConnection.cs src/Darkraise/Data/README.md tests/assets/verification/fuzz/data-postgres-messages/corpus tests/Darkraise.Tests/Data/Drivers/Postgres/MessageReaderTests.cs tests/Darkraise.Tests/Data/Drivers/Postgres/ConnectionTests.cs
+git add src/Darkraise/Data/Drivers/Postgres/Protocol/MessageReader.cs src/Darkraise/Data/Drivers/Postgres/PostgresConnection.cs src/Darkraise/Data/README.md tests/Darkraise.Tests/Data/Drivers/Postgres/MessageReaderTests.cs tests/Darkraise.Tests/Data/Drivers/Postgres/ConnectionTests.cs
 git commit -m "fix(data): bound startup and server parameter sizes"
 ```
 
@@ -791,7 +816,8 @@ git commit -m "fix(data): name current SQLSTATEs and unknown codes"
   `Error("23505")`, `Ready('I')`; the client reads until `ReadAsync` returns false and disposes the connection without
   disposing the reader; asserts the dispose throws nothing and the capturing logger holds one Warning equal to C6's
   `StatementsRolledBack` text with `23505 (unique_violation)`; pooled: the next rent runs `SELECT 1` and
-  `server.Sessions.Count == 1`; unpooled: the Warning precedes the Terminate; fails today because the pooled path logs
+  `server.Sessions.Count == 1`; unpooled: the capturing logger and the scripted server append to one shared list, and the Warning's index is
+  below the Terminate's; fails today because the pooled path logs
   only the type and breaks the connection, and the unpooled path never reads the error (A6).
 - `tests/Darkraise.Tests/Data/Drivers/Postgres/PoolDriverTests.cs::A_failed_rollback_on_return_names_its_sqlstate` (unit): given a pooled
   connection returned inside a transaction whose ROLLBACK the server answers with `Error("57P01")`, asserts the
@@ -839,11 +865,12 @@ git commit -m "fix(data): keep and log an undisposed reader's error"
 - Modify: `src/Darkraise/Data/Drivers/Postgres/Authentication/ScramSha256.cs` (`Normalise`, an internal `NotNormalised` flag)
 - Modify: `src/Darkraise/Data/Drivers/Postgres/Authentication/Authenticator.cs` (the SCRAM path; the header comment, #62)
 - Modify: `src/Darkraise/Data/Drivers/Postgres/DriverLog.cs` (`PasswordNotNormalised`)
+- Modify: `src/Darkraise/Data/Drivers/Postgres/PostgresSourceOptions.cs` (C10)
 - Modify: `src/Darkraise/Data/README.md` (the **TLS.** paragraph, #64; the normalisation sentence, #50)
 - Test: `tests/Darkraise.Tests/Data/Drivers/Postgres/AuthenticationTests.cs`
 
 **Interfaces:**
-- Produces: C6 `PasswordNotNormalised` (used only inside this task).
+- Produces: C6 `PasswordNotNormalised` and C10 (both used only inside this task).
 
 **Items:** 50, 58, 23, 62, 64
 
@@ -854,9 +881,9 @@ git commit -m "fix(data): keep and log an undisposed reader's error"
 - [ ] **Step 1: Write the failing test**
 
 - `tests/Darkraise.Tests/Data/Drivers/Postgres/AuthenticationTests.cs::An_unnormalisable_password_is_logged_without_its_text` (unit): given the
-  scripted SCRAM server, the password `"ﬁle-ü"`, a normaliser seam that throws `PlatformNotSupportedException`, and a
-  capturing logger, asserts exactly one Warning whose text equals C6's `PasswordNotNormalised` and contains no
-  character of the password; fails today because the fallback logs nothing (A17).
+  scripted SCRAM server, the password `"ﬁü"` (only non-ASCII characters), C10 set to a normaliser that throws
+  `PlatformNotSupportedException`, and a capturing logger, asserts exactly one Warning whose text equals C6's
+  `PasswordNotNormalised` and contains neither `ﬁ` nor `ü`; fails today because the fallback logs nothing (A17).
 - `tests/Darkraise.Tests/Data/Drivers/Postgres/AuthenticationTests.cs::Non_ascii_passwords_are_normalised_to_nfkc` (unit): starts with
   `Assert.SkipUnless(CanNormalise(), "this runtime cannot normalise (InvariantGlobalization)")`, then makes the NFKC
   assertion now guarded inside `Non_ascii_passwords_are_normalised_when_possible`; the original test keeps its fallback
@@ -871,8 +898,7 @@ Expected: build FAIL or FAIL for the new tests.
 - [ ] **Step 3: Implement**
 
 1. `ScramSha256`: set `NotNormalised` when `Normalise` falls back for `PlatformNotSupportedException` or a null result
-   (not for invalid UTF-16, which `Encode` refuses). If the normaliser seam is only on the constructor, add an internal
-   seam reachable from `Authenticator` for the test.
+   (not for invalid UTF-16, which `Encode` refuses). Add C10 and pass it from `Authenticator` to the constructor.
 2. `Authenticator`: after the exchange starts, when `NotNormalised`, call `DriverLog.PasswordNotNormalised` (Warning,
    C6 text, no password content). Header comment: every failure is a `DatabaseConnectionException` with `IsTransient`
    false, except a server error PostgreSQL defines as passing, and a NegotiateProtocolVersion or a malformed message,
@@ -922,8 +948,8 @@ git commit -m "fix(data): warn when a SCRAM password is not normalised"
   `Connection Idle Lifetime=5000000` parses and validates, and `Connection Pruning Interval=5000000` still throws
   `ArgumentException`; fails today because the idle lifetime is checked against the timer range (A20).
 - `tests/Darkraise.Tests/Data/Drivers/Postgres/ConnectionStringTests.cs::Limits_refuse_values_below_one` (unit): a theory over the seven
-  `DatabaseLimits` properties and the values 0 and -1; asserts `ArgumentOutOfRangeException` whose `ParamName` is
-  `value` and whose message names the property, and that 1 and `int.MaxValue` are accepted; fails today because the
+  `DatabaseLimits` properties and the values 0 and -1; asserts `ArgumentOutOfRangeException` whose `ParamName` equals
+  the property's name, and that 1 and `int.MaxValue` are accepted; fails today because the
   setters accept anything (A21).
 
 - [ ] **Step 1b: Extend the test `tests/Darkraise.Tests/Data/Drivers/Postgres/ConnectionStringTests.cs::ToString_round_trips_every_other_option`**
@@ -950,7 +976,7 @@ Expected: the three new tests and the `=` rows FAIL; the URI test passes.
    round up to whole seconds (Decision 16).
 3. `Validate`: `Connection Idle Lifetime` uses `NotNegative`, not `TimerBound` (Decision 15).
 4. `DatabaseLimits`: each of the seven setters is
-   `init { ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value); field = value; }` with its current default
+   `init { ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, nameof(<property>)); field = value; }` with its current default
    (Decision 7); no cross-property rule.
 
 - [ ] **Step 4: Run test to verify it passes**
@@ -1034,6 +1060,10 @@ git commit -m "fix(data): end a cleared Bind and drop encoder detail"
 
 - [ ] **Step 1: Write the failing test**
 
+Each test in this task pins behaviour the code already has: it fails only under the mutation it names, which Step 2
+applies and reverts.
+
+
 - `tests/Darkraise.Tests/Data/Drivers/Postgres/TlsTests.cs::A_root_certificate_that_cannot_be_read_fails_before_the_handshake` (unit): a
   theory over a missing path, an empty file and a non-PEM file as `Root Certificate`, `SslMode=VerifyFull`, a scripted
   server that answers `S`; asserts `DatabaseConnectionException` with `IsTransient == false`, a message containing
@@ -1088,6 +1118,7 @@ git commit -m "test(data): pin TLS roots, cancel target and order"
 **Files:**
 - Test: `tests/Darkraise.Tests/Data/Drivers/Postgres/MessageReaderTests.cs` (#52), `tests/Darkraise.Tests/Data/Drivers/Postgres/ReaderTests.cs` (#54)
 - Modify: `tests/Darkraise.Tests/Data/Drivers/Postgres/ScriptedServer.cs` (`DisposeAsync`, #49)
+- Create: `tests/Darkraise.Tests/Data/Drivers/Postgres/ScriptedServerTests.cs`
 - Modify: the driver tests whose script failures #49 exposes (not enumerable before the change)
 
 **Interfaces:**
@@ -1254,7 +1285,7 @@ git commit -m "test(data): skip allocation gates in Debug"
 ### Task 20: Bench fixes
 
 **Files:**
-- Modify: `tests/Darkraise.Benchmarks/BenchCommand.cs` (#33)
+- Modify: `tests/Darkraise.Benchmarks/BenchCommand.cs` (#33), `tools/benchmarks/efcore/Program.cs` (the same expression)
 - Modify: `tests/Darkraise.Benchmarks/Rows/PostgresDriverRows.cs`, `tools/benchmarks/efcore/DriverRows.cs`, `tools/benchmarks/efcore/OrmRows.cs` (#40, one shape)
 - Test: `tests/Darkraise.Tests/Benchmarks/BenchCommandTests.cs`, `tests/Darkraise.Tests/Benchmarks/PostgresDriverRowsTests.cs` (#56)
 
@@ -1270,7 +1301,8 @@ git commit -m "test(data): skip allocation gates in Debug"
 - [ ] **Step 1: Write the failing test**
 
 - `tests/Darkraise.Tests/Benchmarks/BenchCommandTests.cs::The_jit_build_reports_aot_false` (integration): starts
-  `dotnet <path>/darkraise-bench.dll run png.decode --warmup 0 --passes 1 --options {} <file>` as a child process, with
+  `dotnet <path>/darkraise-bench.dll run png.decode --warmup 0 --passes 1 --options {} <file>` as a child process, `<file>` being the PNG the class's
+  constructor writes (`_file`), with
   `<path>` `tests/Darkraise.Benchmarks/bin/<the test assembly's configuration>/net10.0` (built through the test
   project's reference), a 60 s timeout and the process killed on timeout; asserts exit 0 and the JSON's `aot` is
   `false`; fails today because the build's runtimeconfig sets `IsDynamicCodeSupported` false (A28).
