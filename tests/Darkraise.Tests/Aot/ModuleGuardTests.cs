@@ -17,7 +17,6 @@ public sealed class ModuleGuardTests
         ["Imaging/Codecs/Tiff"] = CodecOptionsOnly,
         ["Imaging/Codecs/WebP"] = CodecOptionsOnly,
         ["Data"] = "the data module's own app",
-        ["Business/Cqrs"] = "checks arrive in Task 10",
     };
 
     [Fact]
