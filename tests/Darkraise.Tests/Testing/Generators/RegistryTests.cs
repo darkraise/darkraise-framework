@@ -324,6 +324,65 @@ public sealed class RegistryTests
     }
 
     [Fact]
+    public void A_platform_project_gets_the_platform_main()
+    {
+        const string fact = "namespace N; public class C { [Fact] public void M() { } }";
+        const string extensions = """
+            namespace App
+            {
+                static class SelfRegisteredExtensions
+                {
+                    public static void AddSelfRegisteredExtensions(
+                        this Microsoft.Testing.Platform.Builder.ITestApplicationBuilder b,
+                        string[] a
+                    ) { }
+                }
+            }
+            """;
+
+        GeneratorRun registered = GeneratorHarness.Run(OutputKind.ConsoleApplication, platform: true, fact, extensions);
+        GeneratorRun bare = GeneratorHarness.Run(OutputKind.ConsoleApplication, platform: true, fact);
+        GeneratorRun entryPoint = GeneratorHarness.Run(
+            OutputKind.ConsoleApplication,
+            platform: true,
+            fact,
+            "internal static class MicrosoftTestingPlatformEntryPoint { }"
+        );
+
+        Assert.Empty(registered.Errors);
+        Assert.Equal(
+            "global::Darkraise.Testing.Platform.DarkraisePlatform.RunAsync(args, global::DarkraiseTestRegistry.Build(), "
+                + "global::App.SelfRegisteredExtensions.AddSelfRegisteredExtensions)",
+            PlatformMain(registered)
+        );
+        Assert.Equal("DarkraiseTestProgram", registered.Compilation.GetEntryPoint(CancellationToken.None)?.ContainingType.Name);
+        Assert.Empty(bare.Errors);
+        Assert.Equal(
+            "global::Darkraise.Testing.Platform.DarkraisePlatform.RunAsync(args, global::DarkraiseTestRegistry.Build(), null)",
+            PlatformMain(bare)
+        );
+        Diagnostic diagnostic = Assert.Single(entryPoint.GeneratorDiagnostics);
+        Assert.Equal("DRTEST014", diagnostic.Id);
+        Assert.Equal(
+            "Set GenerateTestingPlatformEntryPoint to false: the platform's own entry point leaves no Main for the test registry",
+            diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture)
+        );
+        Assert.DoesNotContain(entryPoint.GeneratedSources, s => DeclaresProgram(s.Text));
+    }
+
+    private static string PlatformMain(GeneratorRun run)
+    {
+        string text = Assert.Single(run.GeneratedSources, s => DeclaresProgram(s.Text)).Text;
+        MethodDeclarationSyntax main = CSharpSyntaxTree
+            .ParseText(text)
+            .GetRoot()
+            .DescendantNodes()
+            .OfType<MethodDeclarationSyntax>()
+            .Single(m => m.Identifier.Text == "Main");
+        return Assert.IsType<ArrowExpressionClauseSyntax>(main.ExpressionBody).Expression.ToString();
+    }
+
+    [Fact]
     public void An_xunit_compilation_gets_no_output()
     {
         GeneratorRun xunit = GeneratorHarness.RunWith(

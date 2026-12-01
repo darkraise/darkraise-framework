@@ -279,6 +279,7 @@ The generator reports these errors; a method with one builds no case, and the re
 | `DRTEST011` | a return type other than `void`, `Task` or `ValueTask` |
 | `DRTEST012` | a `[Fact]` with parameters |
 | `DRTEST013` | a test method declared in a struct or record struct |
+| `DRTEST014` | a project that references `Darkraise.Testing.Platform` and still has the platform's own entry point (`GenerateTestingPlatformEntryPoint` not set to `false`) |
 
 ## Moving a file from xUnit
 
