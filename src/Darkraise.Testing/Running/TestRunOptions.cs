@@ -27,5 +27,11 @@ public sealed class TestRunOptions
     /// <summary>A line written to the output before anything else; <see langword="null"/> means none.</summary>
     public string? Banner { get; init; }
 
+    /// <summary>
+    /// The observer that sees each test start and end; <see langword="null"/> means none. It is called synchronously
+    /// under the runner's lock and must not block.
+    /// </summary>
+    public ITestRunObserver? Observer { get; init; }
+
     internal TimeSpan GracePeriod { get; init; } = TimeSpan.FromSeconds(5);
 }
