@@ -6,6 +6,10 @@ namespace Darkraise.Imaging.Codecs.Jpeg;
 internal sealed class JpegFrame
 {
     public required int Marker { get; init; }
+
+    /// <summary>The byte offset of the SOFn marker.</summary>
+    public required long Offset { get; init; }
+
     public required int Precision { get; init; }
     public required int Width { get; init; }
     public required int Height { get; init; }

@@ -425,6 +425,7 @@ internal static class JpegMarkerReader
         return new JpegFrame
         {
             Marker = marker,
+            Offset = offset,
             Precision = precision,
             Width = width,
             Height = height,

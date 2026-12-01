@@ -1,3 +1,4 @@
+using System.Globalization;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 
@@ -77,6 +78,8 @@ internal static class JpegDecoder
             : frame.Components.Length == 4 ? "four-component decoding"
             : null;
         if (reason is not null)
-            throw new UnsupportedFormatException($"{sof}: {reason} is not supported yet.");
+            throw new UnsupportedFormatException(
+                $"{sof} at offset {frame.Offset.ToString(CultureInfo.InvariantCulture)}: {reason} is not supported yet."
+            );
     }
 }
