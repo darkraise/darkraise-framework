@@ -64,6 +64,7 @@ class ProjectShape(unittest.TestCase):
         for project in (
             "src/Darkraise.Testing/Darkraise.Testing.csproj",
             "src/Darkraise.Testing.Generators/Darkraise.Testing.Generators.csproj",
+            "src/Darkraise.Testing.Platform/Darkraise.Testing.Platform.csproj",
         ):
             self.assertIn(f'Path="{project}"', solution)
             self.assertIn(project, gates)
@@ -72,7 +73,9 @@ class ProjectShape(unittest.TestCase):
         offenders = []
         for project in source_files("src", (".csproj", ".props", ".targets")):
             relative = os.path.relpath(project, ROOT).replace(os.sep, "/")
-            if relative.startswith(("src/Darkraise.Testing/", "src/Darkraise.Testing.Generators/")):
+            if relative.startswith(
+                ("src/Darkraise.Testing/", "src/Darkraise.Testing.Generators/", "src/Darkraise.Testing.Platform/")
+            ):
                 continue
             with open(project, encoding="utf-8") as handle:
                 if "Darkraise.Testing" in handle.read():
