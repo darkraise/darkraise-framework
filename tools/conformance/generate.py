@@ -114,9 +114,9 @@ def generate(name, spec, out_dir, carry_from, root, reference_tool):
         cases = []
         visits = None
         for case_id in sorted(inputs):
-            case = reference_case(tool, case_id, inputs[case_id], tree, pending.get(case_id), excluded, hash_references)
-            if case is None:
+            if case_id in excluded:
                 continue
+            case = reference_case(tool, case_id, inputs[case_id], tree, pending.get(case_id), hash_references)
             cases.append(case)
             if case["outcome"] != "decode":
                 continue
@@ -195,12 +195,13 @@ def archive_inputs(source, work):
 
 
 def extract_members(archive, pattern, extracted, inputs):
-    """Adds the archive's files matching pattern to inputs and returns their case ids."""
+    """Adds the archive's files matching pattern to inputs and returns their case ids. A pattern holding a / matches
+    the member's path, any other its file name."""
     added = []
     with tarfile.open(archive) as tar:
         for member in tar.getmembers():
             base = os.path.basename(member.name)
-            if not member.isfile() or not fnmatch.fnmatchcase(base, pattern):
+            if not member.isfile() or not fnmatch.fnmatchcase(member.name if "/" in pattern else base, pattern):
                 continue
             case_id = os.path.splitext(base)[0]
             if case_id in inputs:
@@ -318,8 +319,8 @@ def build_libjpeg_turbo(source, work):
     return [f"-I{headers}", f"-I{build}"], os.path.join(build, "libjpeg.a")
 
 
-def reference_case(tool, case_id, input_path, tree, pending, excluded=(), hash_reference=False, scale=None):
-    """Runs the reference tool on one case; returns the manifest row, or None for an excluded case over bound B."""
+def reference_case(tool, case_id, input_path, tree, pending, hash_reference=False, scale=None):
+    """Runs the reference tool on one case and returns its manifest row."""
     base = os.path.basename(input_path)
     case_input = f"cases/{base}"
     reference = f"references/{case_id}.pam"
@@ -332,8 +333,6 @@ def reference_case(tool, case_id, input_path, tree, pending, excluded=(), hash_r
     if result.returncode == BOUND_EXCEEDED_EXIT:
         if os.path.exists(reference_path):
             os.remove(reference_path)
-        if case_id in excluded:
-            return None
         raise GenerateError(f"::error::{case_id} exceeds bound B: {result.stderr.strip()}")
     shutil.copyfile(input_path, os.path.join(tree, case_input))
     case = {"id": case_id, "input": case_input, "sha256": file_sha256(input_path)}
@@ -364,7 +363,7 @@ def scale_cases(tool, case_id, input_path, tree, scales, pending, hash_reference
     rows = []
     for scale in scales:
         scale_id = f"{case_id}-scale{scale.split('/')[1]}"
-        row = reference_case(tool, scale_id, input_path, tree, pending.get(scale_id), (), hash_reference, scale)
+        row = reference_case(tool, scale_id, input_path, tree, pending.get(scale_id), hash_reference, scale)
         if row["outcome"] != "decode":
             raise GenerateError(f"::error::{scale_id}: the reference refused a scale of a file it decodes")
         rows.append(row)
