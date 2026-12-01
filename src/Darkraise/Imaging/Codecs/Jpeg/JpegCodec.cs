@@ -61,8 +61,20 @@ public sealed class JpegCodec : IImageCodec
     }
 
     /// <inheritdoc />
-    public ImageInfo Decode(IByteSource source, DecodeRequest request, IPixelSink sink, CancellationToken cancellationToken) =>
-        throw new NotSupportedException("JPEG decoding is not implemented yet.");
+    public ImageInfo Decode(IByteSource source, DecodeRequest request, IPixelSink sink, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(sink);
+        ArgumentOutOfRangeException.ThrowIfNotEqual(request.Frame, 0);
+        if (request.Region is not null && request.TargetSize is not null)
+            throw new ArgumentException(
+                $"A request cannot carry both {nameof(DecodeRequest.Region)} and {nameof(DecodeRequest.TargetSize)}.",
+                nameof(request)
+            );
+        cancellationToken.ThrowIfCancellationRequested();
+        return JpegDecoder.Decode(ReadAll(source, request.Limits), request, sink, cancellationToken);
+    }
 
     /// <inheritdoc />
     public void Encode(
@@ -72,7 +84,7 @@ public sealed class JpegCodec : IImageCodec
         CancellationToken cancellationToken
     ) => throw new NotSupportedException("JPEG encoding is not implemented yet.");
 
-    private static ImageInfo Describe(JpegHeaders headers)
+    internal static ImageInfo Describe(JpegHeaders headers)
     {
         JpegFrame frame = headers.Frame;
         JpegMetadata metadata = headers.Metadata;
@@ -92,8 +104,29 @@ public sealed class JpegCodec : IImageCodec
         };
     }
 
+    // The decoder runs over one array, so markers, restart resync and a premature end never meet a window edge. The
+    // length is checked before the array is allocated.
+    private static byte[] ReadAll(IByteSource source, DecodeLimits limits)
+    {
+        long length = source.Length;
+        if (length > limits.MaxInputBytes || length > Array.MaxLength)
+            throw new ImageLimitExceededException(
+                $"The JPEG is {length} bytes; the limit is {Math.Min(limits.MaxInputBytes, Array.MaxLength)}."
+            );
+        byte[] input = AllocationHook.Allocate<byte>(length);
+        int filled = 0;
+        while (filled < input.Length)
+        {
+            int read = source.ReadAt(filled, input.AsSpan(filled));
+            if (read <= 0)
+                return input[..filled];
+            filled += read;
+        }
+        return input;
+    }
+
     // Precision 8 or less gives 8-bit samples, above 8 gives 16-bit ones; CMYK is inverted when an Adobe APP14 is present.
-    private static PixelFormat NativeFormat(JpegHeaders headers)
+    internal static PixelFormat NativeFormat(JpegHeaders headers)
     {
         bool wide = headers.Frame.Precision > 8;
         return JpegColorSpaceRules.Resolve(headers) switch
