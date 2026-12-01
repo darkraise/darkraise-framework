@@ -1,5 +1,6 @@
 using System.Buffers.Text;
 using System.Diagnostics.CodeAnalysis;
+using System.Text;
 using Darkraise.Data.Drivers.Postgres.Protocol;
 using Darkraise.Data.Drivers.Postgres.Types;
 
@@ -12,6 +13,8 @@ namespace Darkraise.Data.Drivers.Postgres;
 [Experimental("DRDATA001")]
 internal sealed class PostgresRowReader : RowReader
 {
+    private const int MaxColumnNameChars = 128;
+
     private readonly PostgresConnection _connection;
     private readonly MessageReader _messages;
     private readonly int _statements;
@@ -719,7 +722,7 @@ internal sealed class PostgresRowReader : RowReader
         if (_messages.IsNull(ordinal))
         {
             throw new InvalidCastException(
-                $"Column {_columns[ordinal].Name} ({TypeOids.Describe(oid)}) is NULL; {getter} cannot read it. Check IsNull first."
+                $"Column {ColumnName(ordinal)} ({TypeOids.Describe(oid)}) is NULL; {getter} cannot read it. Check IsNull first."
             );
         }
 
@@ -734,11 +737,18 @@ internal sealed class PostgresRowReader : RowReader
 
     private InvalidCastException Mismatch(int ordinal, string getter) =>
         new(
-            $"Column {_columns[ordinal].Name} has the server type {TypeOids.Describe(_columns[ordinal].TypeOid)}, which {getter} does not read."
+            $"Column {ColumnName(ordinal)} has the server type {TypeOids.Describe(_columns[ordinal].TypeOid)}, which {getter} does not read."
         );
 
     private InvalidCastException OutOfRange(int ordinal, string getter) =>
         new(
-            $"Column {_columns[ordinal].Name} ({TypeOids.Describe(_columns[ordinal].TypeOid)}) holds a value that the type {getter} returns cannot hold."
+            $"Column {ColumnName(ordinal)} ({TypeOids.Describe(_columns[ordinal].TypeOid)}) holds a value that the type {getter} returns cannot hold."
         );
+
+    private string ColumnName(int ordinal)
+    {
+        var name = new StringBuilder();
+        LogText.Append(name, _columns[ordinal].Name, MaxColumnNameChars);
+        return name.ToString();
+    }
 }
