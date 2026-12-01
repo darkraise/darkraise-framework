@@ -153,6 +153,10 @@ public sealed class ConnectionTests
         Assert.Single(server.Sessions);
     }
 
+    // Well under the 15 s default Timeout, so the 200 ms Timeout is what ended the open, with room for a host loaded by
+    // the full suite, where 2 s was exceeded.
+    private static readonly TimeSpan Bound = TimeSpan.FromSeconds(10);
+
     [Fact]
     public async Task Dns_failure_and_connect_timeout_are_transient()
     {
@@ -165,7 +169,7 @@ public sealed class ConnectionTests
         {
             var clock = Stopwatch.StartNew();
             var dns = await Assert.ThrowsAsync<DatabaseConnectionException>(() => source.OpenConnectionAsync().AsTask());
-            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2), clock.Elapsed.ToString());
+            Assert.True(clock.Elapsed < Bound, clock.Elapsed.ToString());
             Assert.True(dns.IsTransient);
             Assert.Contains("db.invalid", dns.Message, StringComparison.Ordinal);
         }
@@ -183,7 +187,7 @@ public sealed class ConnectionTests
         {
             var clock = Stopwatch.StartNew();
             var timedOut = await Assert.ThrowsAsync<DatabaseConnectionException>(() => source.OpenConnectionAsync().AsTask());
-            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2), clock.Elapsed.ToString());
+            Assert.True(clock.Elapsed < Bound, clock.Elapsed.ToString());
             Assert.True(timedOut.IsTransient);
             Assert.False(timedOut.OutcomeUnknown);
             Assert.Contains("Timeout", timedOut.Message, StringComparison.Ordinal);
