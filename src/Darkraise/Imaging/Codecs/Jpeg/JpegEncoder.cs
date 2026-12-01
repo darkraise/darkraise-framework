@@ -54,7 +54,7 @@ internal sealed class JpegEncodeComponent
 // bytes at sizes that are not multiples of the MCU.
 internal static class JpegEncoder
 {
-    private const int MaxDimension = 65535;
+    private const int MaxDimension = 65500;
 
     private static ReadOnlySpan<ushort> LuminanceQuant =>
         [
@@ -200,9 +200,20 @@ internal static class JpegEncoder
         CancellationToken cancellationToken = default
     )
     {
+        ArgumentNullException.ThrowIfNull(output);
+        output.Write(Build(frame, metadata, options, cancellationToken).WrittenSpan);
+    }
+
+    /// <summary>The whole file, built in memory; nothing is written anywhere.</summary>
+    public static ArrayBufferWriter<byte> Build(
+        EncodeFrame frame,
+        ImageMetadata? metadata,
+        JpegEncoderOptions options,
+        CancellationToken cancellationToken = default
+    )
+    {
         ArgumentNullException.ThrowIfNull(frame);
         ArgumentNullException.ThrowIfNull(options);
-        ArgumentNullException.ThrowIfNull(output);
         PixelBuffer buffer = frame.Buffer;
         if (buffer.Width > MaxDimension || buffer.Height > MaxDimension)
             throw new ArgumentException(
@@ -256,14 +267,13 @@ internal static class JpegEncoder
             WriteFrameHeader(markers, components, quant, buffer.Width, buffer.Height, JpegMarkerWriter.Sof2);
             EncodeScans(written, markers, components, coefficients, quant.Length, imcuRows, cancellationToken);
             markers.WriteEoi();
-            output.Write(written.WrittenSpan);
-            return;
+            return written;
         }
 
         JpegHuffmanTable[] dcTables,
             acTables;
         if (options.OptimizeHuffman)
-            (dcTables, acTables) = OptimalTables(components, coefficients, quant.Length, imcuRows);
+            (dcTables, acTables) = OptimalTables(components, coefficients, quant.Length, imcuRows, cancellationToken);
         else
         {
             dcTables = new JpegHuffmanTable[quant.Length];
@@ -307,7 +317,7 @@ internal static class JpegEncoder
         }
         HuffmanScanEncoder.Finish(bits);
         markers.WriteEoi();
-        output.Write(written.WrittenSpan);
+        return written;
     }
 
     // exif is the block after the orientation stamp, which the limit applies to.
@@ -347,7 +357,8 @@ internal static class JpegEncoder
         JpegEncodeComponent[] components,
         CoefficientRows coefficients,
         int tables,
-        int imcuRows
+        int imcuRows,
+        CancellationToken cancellationToken
     )
     {
         long[][] dcCounts = new long[tables][];
@@ -360,6 +371,7 @@ internal static class JpegEncoder
         int[] lastDc = new int[components.Length];
         for (int row = 0; row < imcuRows; row++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             coefficients.ForEachBlock(
                 row,
                 (ci, block) =>
@@ -469,7 +481,7 @@ internal static class JpegEncoder
                 for (int t = 0; t < tableCount; t++)
                     counts[t] = new long[257];
                 var gather = HuffmanScanEncoder.ProgressiveScan.Gather(scan.Ss, scan.Se, scan.Ah, scan.Al, tables, counts);
-                coefficients.ForEachScanBlock(scan.Components, imcuRows, gather.EncodeBlock);
+                coefficients.ForEachScanBlock(scan.Components, imcuRows, gather.EncodeBlock, cancellationToken);
                 gather.Finish();
                 foreach (int t in tables)
                 {
@@ -484,7 +496,7 @@ internal static class JpegEncoder
             markers.WriteSos(scanComponents, scan.Ss, scan.Se, scan.Ah, scan.Al);
             var bits = new MsbBitWriter(written, ByteStuffing.Jpeg);
             var encoder = HuffmanScanEncoder.ProgressiveScan.Write(scan.Ss, scan.Se, scan.Ah, scan.Al, tables, derived, bits);
-            coefficients.ForEachScanBlock(scan.Components, imcuRows, encoder.EncodeBlock);
+            coefficients.ForEachScanBlock(scan.Components, imcuRows, encoder.EncodeBlock, cancellationToken);
             encoder.Finish();
         }
     }
@@ -755,7 +767,12 @@ internal static class JpegEncoder
         // The blocks of one scan over the whole image: interleaved MCUs, dummy blocks included, for several components;
         // only the real blocks, row by row, for one (jcmaster.c per_scan_setup and jccoefct.c compress_output). The
         // visitor gets each block's index among the scan's components.
-        public void ForEachScanBlock(int[] scanComponents, int imcuRows, Action<int, ReadOnlySpan<short>> visit)
+        public void ForEachScanBlock(
+            int[] scanComponents,
+            int imcuRows,
+            Action<int, ReadOnlySpan<short>> visit,
+            CancellationToken cancellationToken
+        )
         {
             if (scanComponents.Length == 1)
             {
@@ -763,6 +780,7 @@ internal static class JpegEncoder
                 var component = _components[ci];
                 for (int blockRow = 0; blockRow < component.HeightInBlocks; blockRow++)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     ReadOnlySpan<short> row = Row(ci, blockRow);
                     for (int bx = 0; bx < component.WidthInBlocks; bx++)
                         visit(0, row.Slice(bx * 64, 64));
@@ -772,6 +790,7 @@ internal static class JpegEncoder
             int mcus = _components[scanComponents[0]].BlocksAcross / _components[scanComponents[0]].H;
             for (int imcuRow = 0; imcuRow < imcuRows; imcuRow++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 for (int mcu = 0; mcu < mcus; mcu++)
                 {
                     for (int i = 0; i < scanComponents.Length; i++)

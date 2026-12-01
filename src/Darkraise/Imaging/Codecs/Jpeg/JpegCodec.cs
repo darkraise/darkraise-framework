@@ -1,11 +1,13 @@
+using System.Buffers;
 using Darkraise.Imaging.Pixels;
 using Darkraise.IO;
 
 namespace Darkraise.Imaging.Codecs.Jpeg;
 
 /// <summary>
-/// The JPEG codec, a managed port of libjpeg-turbo 3.1.4.1: identifies baseline, extended, progressive, arithmetic and
-/// lossless files and reports their EXIF, XMP, ICC and IPTC blocks.
+/// The JPEG codec, a managed port of libjpeg-turbo 3.1.4.1: identifies and decodes baseline, extended, progressive,
+/// arithmetic and lossless files (DCT files also at 1/2, 1/4 or 1/8 scale), with their EXIF, XMP, ICC and IPTC blocks, and
+/// encodes baseline, optimized or progressive files.
 /// </summary>
 public sealed class JpegCodec : IImageCodec
 {
@@ -99,14 +101,12 @@ public sealed class JpegCodec : IImageCodec
         if (Array.IndexOf(EncodableFormats, format) < 0)
             throw new ArgumentException($"JPEG encodes {string.Join(", ", EncodableFormats)}, not {format}.", nameof(frames));
 
-        using var encoded = new MemoryStream();
-        JpegEncoder.Encode(frame.Current, jpegOptions.Metadata, jpegOptions, encoded, cancellationToken);
+        ArrayBufferWriter<byte> encoded = JpegEncoder.Build(frame.Current, jpegOptions.Metadata, jpegOptions, cancellationToken);
 
         // Checked only now: the caller may reuse the first frame's buffer once the enumerator advances.
         if (frame.MoveNext())
             throw new ArgumentException("JPEG encodes a single frame.", nameof(frames));
-        encoded.Position = 0;
-        encoded.CopyTo(output);
+        output.Write(encoded.WrittenSpan);
     }
 
     internal static ImageInfo Describe(JpegHeaders headers)
