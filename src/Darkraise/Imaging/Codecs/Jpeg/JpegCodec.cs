@@ -77,12 +77,37 @@ public sealed class JpegCodec : IImageCodec
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// Options other than <see cref="JpegEncoderOptions"/> encode at its defaults with their metadata. Nothing reaches
+    /// <paramref name="output"/> unless the encode succeeds: the file is built in memory first.
+    /// </remarks>
     public void Encode(
         IEnumerable<EncodeFrame> frames,
         Stream output,
         EncoderOptions options,
         CancellationToken cancellationToken
-    ) => throw new NotSupportedException("JPEG encoding is not implemented yet.");
+    )
+    {
+        ArgumentNullException.ThrowIfNull(frames);
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(options);
+        var jpegOptions = options as JpegEncoderOptions ?? new JpegEncoderOptions { Metadata = options.Metadata };
+        using IEnumerator<EncodeFrame> frame = frames.GetEnumerator();
+        if (!frame.MoveNext())
+            throw new ArgumentException("There is no frame to encode.", nameof(frames));
+        PixelFormat format = frame.Current.Buffer.Format;
+        if (Array.IndexOf(EncodableFormats, format) < 0)
+            throw new ArgumentException($"JPEG encodes {string.Join(", ", EncodableFormats)}, not {format}.", nameof(frames));
+
+        using var encoded = new MemoryStream();
+        JpegEncoder.Encode(frame.Current, jpegOptions.Metadata, jpegOptions, encoded, cancellationToken);
+
+        // Checked only now: the caller may reuse the first frame's buffer once the enumerator advances.
+        if (frame.MoveNext())
+            throw new ArgumentException("JPEG encodes a single frame.", nameof(frames));
+        encoded.Position = 0;
+        encoded.CopyTo(output);
+    }
 
     internal static ImageInfo Describe(JpegHeaders headers)
     {

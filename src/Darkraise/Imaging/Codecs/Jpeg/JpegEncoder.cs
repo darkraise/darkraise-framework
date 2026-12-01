@@ -1,0 +1,635 @@
+// Origin: https://github.com/libjpeg-turbo/libjpeg-turbo/blob/3.1.4.1/src/jcparam.c, src/jcmaster.c, src/jcprepct.c, src/jcsample.c, src/jccoefct.c and src/jcdctmgr.c
+// Version: 3.1.4.1, ported to C#.
+// Licence: IJG License and Modified (3-clause) BSD License (THIRD-PARTY-NOTICES.md).
+// Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
+// and public NuGet distribution.
+
+using System.Buffers;
+using Darkraise.Imaging.Codecs.Dct;
+using Darkraise.Imaging.Pixels;
+using Darkraise.IO.Bits;
+
+namespace Darkraise.Imaging.Codecs.Jpeg;
+
+// One component of the frame, with jcmaster.c initial_setup's geometry: blocks covering the downsampled plane, and
+// BlocksAcross rounded up to whole MCUs, the dummy blocks jccoefct.c adds at the right edge.
+internal sealed class JpegEncodeComponent
+{
+    public JpegEncodeComponent(int id, int h, int v, int table, int maxH, int maxV, int width, int height)
+    {
+        Id = id;
+        H = h;
+        V = v;
+        QuantTable = table;
+        DcTable = table;
+        AcTable = table;
+        WidthInBlocks = DivRoundUp(width * h, maxH * 8);
+        HeightInBlocks = DivRoundUp(height * v, maxV * 8);
+        BlocksAcross = DivRoundUp(WidthInBlocks, h) * h;
+        SampleWidth = WidthInBlocks * 8;
+    }
+
+    public int Id { get; }
+    public int H { get; }
+    public int V { get; }
+    public int QuantTable { get; }
+    public int DcTable { get; }
+    public int AcTable { get; }
+    public int WidthInBlocks { get; }
+    public int HeightInBlocks { get; }
+    public int BlocksAcross { get; }
+    public int SampleWidth { get; }
+
+    private static int DivRoundUp(long a, int b) => (int)((a + b - 1) / b);
+}
+
+// The compressor libjpeg-turbo runs after jpeg_set_defaults and jpeg_set_quality(quality, TRUE): JFIF APP0, quant
+// tables 0 (luminance) and 1 (chrominance) scaled by jpeg_quality_scaling and limited to 255, the Annex K Huffman
+// tables or, with OptimizeHuffman, tables jpeg_gen_optimal_table builds from a statistics pass, and one interleaved
+// sequential scan (a lone gray component is its own scan). Colour runs as YCbCr with luma sampled 2x2 (4:2:0), 2x1
+// (4:2:2) or 1x1 (4:4:4) and chroma 1x1; gray as one component. The prep controller's edge expansion (the last
+// column and row repeated out to whole blocks and iMCU rows) and the coefficient controller's dummy blocks (zero AC,
+// DC copied from the last real block of the MCU) decide the bytes at sizes that are not multiples of the MCU.
+internal static class JpegEncoder
+{
+    private const int MaxDimension = 65535;
+
+    private static ReadOnlySpan<ushort> LuminanceQuant =>
+        [
+            16,
+            11,
+            10,
+            16,
+            24,
+            40,
+            51,
+            61,
+            12,
+            12,
+            14,
+            19,
+            26,
+            58,
+            60,
+            55,
+            14,
+            13,
+            16,
+            24,
+            40,
+            57,
+            69,
+            56,
+            14,
+            17,
+            22,
+            29,
+            51,
+            87,
+            80,
+            62,
+            18,
+            22,
+            37,
+            56,
+            68,
+            109,
+            103,
+            77,
+            24,
+            35,
+            55,
+            64,
+            81,
+            104,
+            113,
+            92,
+            49,
+            64,
+            78,
+            87,
+            103,
+            121,
+            120,
+            101,
+            72,
+            92,
+            95,
+            98,
+            112,
+            100,
+            103,
+            99,
+        ];
+
+    private static ReadOnlySpan<ushort> ChrominanceQuant =>
+        [
+            17,
+            18,
+            24,
+            47,
+            99,
+            99,
+            99,
+            99,
+            18,
+            21,
+            26,
+            66,
+            99,
+            99,
+            99,
+            99,
+            24,
+            26,
+            56,
+            99,
+            99,
+            99,
+            99,
+            99,
+            47,
+            66,
+            99,
+            99,
+            99,
+            99,
+            99,
+            99,
+            99,
+            99,
+            99,
+            99,
+            99,
+            99,
+            99,
+            99,
+            99,
+            99,
+            99,
+            99,
+            99,
+            99,
+            99,
+            99,
+            99,
+            99,
+            99,
+            99,
+            99,
+            99,
+            99,
+            99,
+            99,
+            99,
+            99,
+            99,
+            99,
+            99,
+            99,
+            99,
+        ];
+
+    public static void Encode(
+        EncodeFrame frame,
+        ImageMetadata? metadata,
+        JpegEncoderOptions options,
+        Stream output,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(frame);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(output);
+        PixelBuffer buffer = frame.Buffer;
+        if (buffer.Width > MaxDimension || buffer.Height > MaxDimension)
+            throw new ArgumentException(
+                $"JPEG holds at most {MaxDimension} pixels per side, not {buffer.Width}x{buffer.Height}.",
+                nameof(frame)
+            );
+        var source = new SampleSource(buffer, options.Subsampling);
+        JpegEncodeComponent[] components = source.Components;
+
+        int scale = QualityScaling(options.Quality);
+        ushort[][] quant = source.Gray
+            ? [ScaleTable(LuminanceQuant, scale)]
+            : [ScaleTable(LuminanceQuant, scale), ScaleTable(ChrominanceQuant, scale)];
+        int[][] divisors = new int[quant.Length][];
+        for (int t = 0; t < quant.Length; t++)
+        {
+            divisors[t] = new int[256];
+            JpegFdct.ComputeDivisors(quant[t], divisors[t]);
+        }
+
+        var written = new ArrayBufferWriter<byte>();
+        var markers = new JpegMarkerWriter(written);
+        markers.WriteSoi();
+        markers.WriteJfifApp0();
+
+        int imcuRows = source.ImcuRows;
+        var coefficients = new CoefficientRows(components, options.OptimizeHuffman ? imcuRows : 1);
+        JpegHuffmanTable[] dcTables,
+            acTables;
+        if (options.OptimizeHuffman)
+        {
+            for (int row = 0; row < imcuRows; row++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                source.Fill(row);
+                coefficients.Compute(row, imcuRows, source, divisors);
+            }
+            (dcTables, acTables) = OptimalTables(components, coefficients, quant.Length, imcuRows);
+        }
+        else
+        {
+            dcTables = new JpegHuffmanTable[quant.Length];
+            acTables = new JpegHuffmanTable[quant.Length];
+            for (int t = 0; t < quant.Length; t++)
+            {
+                dcTables[t] = JpegStandardHuffmanTables.Standard(ac: false, t);
+                acTables[t] = JpegStandardHuffmanTables.Standard(ac: true, t);
+            }
+        }
+
+        WriteFrameHeader(markers, components, quant, buffer.Width, buffer.Height);
+        WriteScanHeader(markers, components, dcTables, acTables);
+
+        var dc = new HuffmanScanEncoder.DerivedTable[quant.Length];
+        var ac = new HuffmanScanEncoder.DerivedTable[quant.Length];
+        for (int t = 0; t < quant.Length; t++)
+        {
+            dc[t] = HuffmanScanEncoder.Derive(dcTables[t], dc: true);
+            ac[t] = HuffmanScanEncoder.Derive(acTables[t], dc: false);
+        }
+        var bits = new MsbBitWriter(written, ByteStuffing.Jpeg);
+        int[] lastDc = new int[components.Length];
+        for (int row = 0; row < imcuRows; row++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!options.OptimizeHuffman)
+            {
+                source.Fill(row);
+                coefficients.Compute(row, imcuRows, source, divisors);
+            }
+            coefficients.ForEachBlock(
+                row,
+                (ci, block) =>
+                {
+                    var component = components[ci];
+                    HuffmanScanEncoder.EncodeBlock(bits, block, lastDc[ci], dc[component.DcTable], ac[component.AcTable]);
+                    lastDc[ci] = block[0];
+                }
+            );
+        }
+        HuffmanScanEncoder.Finish(bits);
+        markers.WriteEoi();
+        output.Write(written.WrittenSpan);
+    }
+
+    // jcparam.c jpeg_quality_scaling: quality 1-49 scales the tables by 5000 / quality percent, 50-100 by 200 - 2q.
+    internal static int QualityScaling(int quality) => quality < 50 ? 5000 / quality : 200 - (quality * 2);
+
+    // jcparam.c jpeg_add_quant_table with force_baseline.
+    private static ushort[] ScaleTable(ReadOnlySpan<ushort> basic, int scale)
+    {
+        var table = new ushort[64];
+        for (int i = 0; i < 64; i++)
+            table[i] = (ushort)Math.Clamp(((basic[i] * (long)scale) + 50) / 100, 1, 255);
+        return table;
+    }
+
+    private static (JpegHuffmanTable[] Dc, JpegHuffmanTable[] Ac) OptimalTables(
+        JpegEncodeComponent[] components,
+        CoefficientRows coefficients,
+        int tables,
+        int imcuRows
+    )
+    {
+        long[][] dcCounts = new long[tables][];
+        long[][] acCounts = new long[tables][];
+        for (int t = 0; t < tables; t++)
+        {
+            dcCounts[t] = new long[257];
+            acCounts[t] = new long[257];
+        }
+        int[] lastDc = new int[components.Length];
+        for (int row = 0; row < imcuRows; row++)
+        {
+            coefficients.ForEachBlock(
+                row,
+                (ci, block) =>
+                {
+                    var component = components[ci];
+                    HuffmanScanEncoder.CountBlock(block, lastDc[ci], dcCounts[component.DcTable], acCounts[component.AcTable]);
+                    lastDc[ci] = block[0];
+                }
+            );
+        }
+        var dc = new JpegHuffmanTable[tables];
+        var ac = new JpegHuffmanTable[tables];
+        for (int t = 0; t < tables; t++)
+        {
+            dc[t] = Optimal(dcCounts[t]);
+            ac[t] = Optimal(acCounts[t]);
+        }
+        return (dc, ac);
+    }
+
+    private static JpegHuffmanTable Optimal(long[] counts)
+    {
+        byte[] bits = new byte[17];
+        byte[] values = new byte[256];
+        JpegGenOptimalTable.Build(counts, bits, values);
+        return new JpegHuffmanTable(bits, values);
+    }
+
+    // jcmarker.c write_frame_header: one DQT per table in component order, then SOF0 (8-bit Huffman, tables 0 and 1,
+    // every quantizer at most 255).
+    private static void WriteFrameHeader(
+        JpegMarkerWriter markers,
+        JpegEncodeComponent[] components,
+        ushort[][] quant,
+        int width,
+        int height
+    )
+    {
+        bool[] sent = new bool[quant.Length];
+        foreach (var component in components)
+        {
+            if (!sent[component.QuantTable])
+            {
+                markers.WriteDqt(component.QuantTable, quant[component.QuantTable]);
+                sent[component.QuantTable] = true;
+            }
+        }
+        markers.WriteSof(JpegMarkerWriter.Sof0, width, height, components);
+    }
+
+    // jcmarker.c write_scan_header for a sequential Huffman scan: each component's DC then AC table, once each.
+    private static void WriteScanHeader(
+        JpegMarkerWriter markers,
+        JpegEncodeComponent[] components,
+        JpegHuffmanTable[] dcTables,
+        JpegHuffmanTable[] acTables
+    )
+    {
+        bool[] dcSent = new bool[dcTables.Length];
+        bool[] acSent = new bool[acTables.Length];
+        foreach (var component in components)
+        {
+            if (!dcSent[component.DcTable])
+            {
+                markers.WriteDht(component.DcTable, ac: false, dcTables[component.DcTable]);
+                dcSent[component.DcTable] = true;
+            }
+            if (!acSent[component.AcTable])
+            {
+                markers.WriteDht(component.AcTable, ac: true, acTables[component.AcTable]);
+                acSent[component.AcTable] = true;
+            }
+        }
+        markers.WriteSos(components, ss: 0, se: 63, ah: 0, al: 0);
+    }
+
+    // The downsampled samples of one iMCU row per component, V * 8 rows of SampleWidth each: jccolor.c's conversion,
+    // jcprepct.c's bottom expansion of the conversion buffer and of the output, and jcsample.c's downsamplers, which
+    // extend each row to whole blocks by repeating its last sample.
+    private sealed class SampleSource
+    {
+        private readonly PixelBuffer _buffer;
+        private readonly RgbLayout _layout;
+        private readonly int _maxV;
+        private readonly byte[][][] _colorRows;
+
+        public SampleSource(PixelBuffer buffer, ChromaSubsampling subsampling)
+        {
+            _buffer = buffer;
+            PixelFormat format = buffer.Format;
+            Gray = format == PixelFormat.Gray8;
+            _layout =
+                format == PixelFormat.Rgba8 ? RgbLayout.Rgba
+                : format == PixelFormat.Bgra8 ? RgbLayout.Bgra
+                : RgbLayout.Rgb;
+            int width = buffer.Width,
+                height = buffer.Height;
+            if (Gray)
+            {
+                _maxV = 1;
+                Components = [new JpegEncodeComponent(1, 1, 1, 0, 1, 1, width, height)];
+            }
+            else
+            {
+                (int h, int v) = subsampling switch
+                {
+                    ChromaSubsampling.Y444 => (1, 1),
+                    ChromaSubsampling.Y422 => (2, 1),
+                    ChromaSubsampling.Y420 => (2, 2),
+                    _ => throw new ArgumentOutOfRangeException(nameof(subsampling), subsampling, "Unknown chroma subsampling."),
+                };
+                _maxV = v;
+                Components =
+                [
+                    new JpegEncodeComponent(1, h, v, 0, h, v, width, height),
+                    new JpegEncodeComponent(2, 1, 1, 1, h, v, width, height),
+                    new JpegEncodeComponent(3, 1, 1, 1, h, v, width, height),
+                ];
+            }
+            ImcuRows = (height + (_maxV * 8) - 1) / (_maxV * 8);
+            Samples = new byte[Components.Length][];
+            _colorRows = new byte[Components.Length][][];
+            for (int ci = 0; ci < Components.Length; ci++)
+            {
+                var component = Components[ci];
+                Samples[ci] = new byte[component.V * 8 * component.SampleWidth];
+                _colorRows[ci] = new byte[_maxV][];
+                for (int r = 0; r < _maxV; r++)
+                    _colorRows[ci][r] = new byte[width];
+            }
+        }
+
+        public bool Gray { get; }
+        public JpegEncodeComponent[] Components { get; }
+        public int ImcuRows { get; }
+        public byte[][] Samples { get; }
+
+        public void Fill(int imcuRow)
+        {
+            int width = _buffer.Width,
+                height = _buffer.Height;
+            for (int group = 0; group < 8; group++)
+            {
+                int y = ((imcuRow * 8) + group) * _maxV;
+                if (y >= height)
+                {
+                    for (int ci = 0; ci < Components.Length; ci++)
+                        RepeatLastRow(ci, group * Components[ci].V);
+                    return;
+                }
+                for (int r = 0; r < _maxV; r++)
+                    Convert(Math.Min(y + r, height - 1), r, width);
+                for (int ci = 0; ci < Components.Length; ci++)
+                    Downsample(ci, group, width);
+            }
+        }
+
+        private void Convert(int y, int r, int width)
+        {
+            ReadOnlySpan<byte> row = _buffer.GetRow(0, y);
+            if (Gray)
+                row[..width].CopyTo(_colorRows[0][r]);
+            else
+                JpegColor.RgbToYCbCr(row, width, _layout, _colorRows[0][r], _colorRows[1][r], _colorRows[2][r]);
+        }
+
+        private void Downsample(int ci, int group, int width)
+        {
+            var component = Components[ci];
+            int sampleWidth = component.SampleWidth;
+            byte[] samples = Samples[ci];
+            int horizontal = Components[0].H / component.H;
+            int vertical = _maxV / component.V;
+            for (int r = 0; r < component.V; r++)
+            {
+                Span<byte> output = samples.AsSpan(((group * component.V) + r) * sampleWidth, sampleWidth);
+                switch (horizontal, vertical)
+                {
+                    case (1, 1):
+                        byte[] input = _colorRows[ci][r];
+                        input.AsSpan(0, width).CopyTo(output);
+                        output[width..].Fill(input[width - 1]);
+                        break;
+                    case (2, 1):
+                        JpegResample.DownsampleH2V1(_colorRows[ci][r].AsSpan(0, width), sampleWidth, output);
+                        break;
+                    case (2, 2):
+                        JpegResample.DownsampleH2V2(
+                            _colorRows[ci][2 * r].AsSpan(0, width),
+                            _colorRows[ci][(2 * r) + 1].AsSpan(0, width),
+                            sampleWidth,
+                            output
+                        );
+                        break;
+                    default:
+                        throw new InvalidOperationException($"No downsampler for factors {horizontal}x{vertical}.");
+                }
+            }
+        }
+
+        private void RepeatLastRow(int ci, int firstRow)
+        {
+            int sampleWidth = Components[ci].SampleWidth;
+            byte[] samples = Samples[ci];
+            ReadOnlySpan<byte> last = samples.AsSpan((firstRow - 1) * sampleWidth, sampleWidth);
+            for (int row = firstRow; row < Components[ci].V * 8; row++)
+                last.CopyTo(samples.AsSpan(row * sampleWidth, sampleWidth));
+        }
+    }
+
+    // Quantized coefficient blocks in natural order, BlocksAcross per block row, for the iMCU rows held: one for a
+    // single-pass encode, all of them when a statistics pass reads them first.
+    private sealed class CoefficientRows
+    {
+        private readonly JpegEncodeComponent[] _components;
+        private readonly short[][][] _rows;
+
+        public CoefficientRows(JpegEncodeComponent[] components, int imcuRowsHeld)
+        {
+            _components = components;
+            _rows = new short[components.Length][][];
+            for (int ci = 0; ci < components.Length; ci++)
+            {
+                var component = components[ci];
+                _rows[ci] = new short[component.V * imcuRowsHeld][];
+                for (int r = 0; r < _rows[ci].Length; r++)
+                    _rows[ci][r] = new short[component.BlocksAcross * 64];
+            }
+        }
+
+        // jccoefct.c compress_first_pass: the DCT of every real block of the iMCU row, then the dummy blocks.
+        public void Compute(int imcuRow, int imcuRows, SampleSource source, int[][] divisors)
+        {
+            Span<int> workspace = stackalloc int[64];
+            bool lastRow = imcuRow == imcuRows - 1;
+            for (int ci = 0; ci < _components.Length; ci++)
+            {
+                var component = _components[ci];
+                int[] divisor = divisors[component.QuantTable];
+                byte[] samples = source.Samples[ci];
+                int sampleWidth = component.SampleWidth;
+                int realRows = component.V;
+                if (lastRow && component.HeightInBlocks % component.V != 0)
+                    realRows = component.HeightInBlocks % component.V;
+                for (int blockRow = 0; blockRow < realRows; blockRow++)
+                {
+                    Span<short> row = Row(ci, (imcuRow * component.V) + blockRow);
+                    for (int bx = 0; bx < component.WidthInBlocks; bx++)
+                    {
+                        for (int y = 0; y < 8; y++)
+                        {
+                            ReadOnlySpan<byte> line = samples.AsSpan((((blockRow * 8) + y) * sampleWidth) + (bx * 8), 8);
+                            for (int x = 0; x < 8; x++)
+                                workspace[(y * 8) + x] = line[x] - 128;
+                        }
+                        JpegFdct.Islow8x8(workspace);
+                        JpegFdct.Quantize(workspace, divisor, row.Slice(bx * 64, 64));
+                    }
+                    for (int bx = component.WidthInBlocks; bx < component.BlocksAcross; bx++)
+                    {
+                        Span<short> block = row.Slice(bx * 64, 64);
+                        block.Clear();
+                        block[0] = row[(bx - 1) * 64];
+                    }
+                }
+                for (int blockRow = realRows; blockRow < component.V; blockRow++)
+                {
+                    Span<short> row = Row(ci, (imcuRow * component.V) + blockRow);
+                    ReadOnlySpan<short> above = Row(ci, (imcuRow * component.V) + blockRow - 1);
+                    row.Clear();
+                    for (int mcu = 0; mcu < component.BlocksAcross; mcu += component.H)
+                    {
+                        short lastDc = above[(mcu + component.H - 1) * 64];
+                        for (int bi = 0; bi < component.H; bi++)
+                            row[(mcu + bi) * 64] = lastDc;
+                    }
+                }
+            }
+        }
+
+        // The blocks of one iMCU row in scan order: MCU by MCU, each component's V rows of H blocks, for an
+        // interleaved scan; block by block for a single component.
+        public void ForEachBlock(int imcuRow, Action<int, ReadOnlySpan<short>> visit)
+        {
+            if (_components.Length == 1)
+            {
+                var component = _components[0];
+                for (int blockRow = 0; blockRow < component.V; blockRow++)
+                {
+                    ReadOnlySpan<short> row = Row(0, (imcuRow * component.V) + blockRow);
+                    for (int bx = 0; bx < component.WidthInBlocks; bx++)
+                        visit(0, row.Slice(bx * 64, 64));
+                }
+                return;
+            }
+            int mcus = _components[0].BlocksAcross / _components[0].H;
+            for (int mcu = 0; mcu < mcus; mcu++)
+            {
+                for (int ci = 0; ci < _components.Length; ci++)
+                {
+                    var component = _components[ci];
+                    for (int y = 0; y < component.V; y++)
+                    {
+                        ReadOnlySpan<short> row = Row(ci, (imcuRow * component.V) + y);
+                        for (int x = 0; x < component.H; x++)
+                            visit(ci, row.Slice(((mcu * component.H) + x) * 64, 64));
+                    }
+                }
+            }
+        }
+
+        private Span<short> Row(int ci, int blockRow)
+        {
+            short[][] rows = _rows[ci];
+            return rows[blockRow % rows.Length];
+        }
+    }
+}
