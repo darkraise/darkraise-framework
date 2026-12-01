@@ -259,6 +259,18 @@ public sealed class LosslessDecodeTests
         Assert.Equal(new byte[] { 129, 130, 131, 130, 132, 134 }, sink.Pixels);
     }
 
+    [Fact]
+    public void Refuses_arithmetic_lossless()
+    {
+        // libjpeg-turbo 3.1.4.1 has no arithmetic lossless decoder (jdmaster.c, JERR_ARITH_NOTIMPL).
+        var builder = new JpegStreamBuilder().Soi().Sof(0xCB, 8, 4, 4, (1, 1, 1, 0));
+        int sofOffset = builder.LastOffset;
+        byte[] file = builder.Sos([(1, 0, 0)], ss: 1, se: 0).Raw(0x00, 0x00).Eoi().ToArray();
+
+        var ex = Assert.Throws<UnsupportedFormatException>(() => Decode(file));
+        Assert.Equal($"SOF11 at offset {sofOffset}: arithmetic lossless decoding is not supported.", ex.Message);
+    }
+
     private sealed class NativeSink : IPixelSink
     {
         public ImageHeader? Header { get; private set; }
