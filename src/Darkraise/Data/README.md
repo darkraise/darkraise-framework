@@ -112,6 +112,8 @@ await using (connection)
 
 **TLS.** The default mode is `Require`: TLS or fail, with the chain and the host name validated against the system trust store, or against the PEM file of `Root Certificate`, which then replaces the store. `VerifyFull` validates the same, `VerifyCA` the chain only, `Prefer` uses TLS when the server accepts it (validated) and plaintext when it refuses, `Disable` never asks. `Trust Server Certificate=true` turns validation off, and together with `VerifyCA` or `VerifyFull` it throws `ArgumentException`. Certificate revocation is not checked. A cleartext password is sent only over TLS.
 
+**Who chooses the password method.** With `Disable`, `Prefer` or `Trust Server Certificate=true`, whoever answers the connection chooses how the password is asked for, and the driver answers what it is asked: a cleartext password goes to any TLS endpoint when validation is off, an MD5 digest is sent without TLS, and a SCRAM exchange can be relayed to the real server or its proof guessed offline. `Require` (or `VerifyCA`, `VerifyFull`) with a validated certificate avoids all three. The driver has no `Require Auth` or `Channel Binding` keyword yet to refuse a weaker method or bind the exchange to the TLS channel.
+
 **Limits.** Everything the server declares is checked against `DatabaseLimits` (on `PostgresSourceOptions.Limits`) before the allocation or work it sizes; a violation throws `DatabaseProtocolException` (an iteration count `DatabaseConnectionException`), names the property, and the connection is evicted.
 
 | Limit | Default | Bounds |
@@ -142,7 +144,7 @@ Worst-case read-buffer memory of one source is `Maximum Pool Size` × `MaxRowByt
 
 **Connection strings.** Keywords and their aliases are Npgsql 10.0's, matched case-insensitively with spaces ignored; the driver has no keyword of its own. A keyword Npgsql has that the driver does not support (`Multiplexing`, `Load Balance Hosts`, a host list, `Kerberos Service Name`, …) or one nobody has throws `ArgumentException` naming it; so does a `Host` starting with `/` or `@` (no Unix-domain sockets). A URI's query takes `sslmode`, `sslrootcert`, `application_name` and `connect_timeout`. No message quotes the string, the URI or a value, and `ToString` prints `Password=***`. The driver reads no environment variable and no password file.
 
-**Password normalisation.** SCRAM asks for SASLprep. An ASCII password is sent as it is; a non-ASCII one is normalised to NFKC when the runtime can, and sent unchanged when it cannot (a NativeAOT app with `InvariantGlobalization`), as the server falls back to the unnormalised password too.
+**Password normalisation.** SCRAM asks for SASLprep. An ASCII password is sent as it is; a non-ASCII one is normalised to NFKC when the runtime can, and sent unchanged when it cannot (a NativeAOT app with `InvariantGlobalization`), with the Warning `The SCRAM password is not ASCII and this runtime cannot normalise it; it is sent unnormalised, which fails unless it is already in SASLprep form.` An unnormalised password authenticates only when it already equals its SASLprep form. The driver applies NFKC only, not the rest of SASLprep, so a password SASLprep would change in another way (a soft hyphen it removes, a non-ASCII space it maps to U+0020) does not authenticate yet.
 
 ## Ports and review
 

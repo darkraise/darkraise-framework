@@ -100,6 +100,9 @@ public sealed class PostgresSourceOptions
     // Fixes the socket's send and receive buffer sizes, which turns off the kernel's autotuning of both.
     internal int? SocketBufferSize { get; set; }
 
+    // Replaces the SCRAM password's NFKC normalisation; null keeps string.Normalize.
+    internal Func<string, string?>? ScramNormaliserForTests { get; set; }
+
     /// <summary>
     /// Parses an Npgsql-style keyword string (<c>Host=h;Username=u;…</c>) or a <c>postgresql://</c> or
     /// <c>postgres://</c> URI. A failure throws <see cref="ArgumentException"/> naming the keyword, never the string
@@ -268,6 +271,7 @@ public sealed class PostgresSourceOptions
             WriteObserver = WriteObserver,
             BeforeCancelSend = BeforeCancelSend,
             SocketBufferSize = SocketBufferSize,
+            ScramNormaliserForTests = ScramNormaliserForTests,
         };
 
     private static void AppendChanged<T>(StringBuilder text, Keyword keyword, T value, T defaultValue)

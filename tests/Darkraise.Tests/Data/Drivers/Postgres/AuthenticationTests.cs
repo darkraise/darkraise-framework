@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
@@ -8,6 +9,7 @@ using Darkraise.Data.Drivers;
 using Darkraise.Data.Drivers.Postgres;
 using Darkraise.Data.Drivers.Postgres.Authentication;
 using Darkraise.Data.Drivers.Postgres.Protocol;
+using Darkraise.Logging;
 
 namespace Darkraise.Tests.Data.Drivers.Postgres;
 
@@ -265,18 +267,60 @@ public sealed class AuthenticationTests
         string Final(string password, Func<string, string?>? normaliser) =>
             Ascii(new ScramSha256("*", password, VectorNonce, 100_000, normaliser).ClientFinalMessage(Bytes(VectorServerFirst)));
 
+        bool NotNormalised(string password, Func<string, string?>? normaliser) =>
+            new ScramSha256("*", password, VectorNonce, 100_000, normaliser).NotNormalised;
+
         string ligature = "ﬁ";
         string unchanged = Final(ligature, static p => p);
 
-        if (CanNormalise())
-        {
-            Assert.Equal(Final("fi", null), Final(ligature, null));
-        }
-
         Assert.Equal(unchanged, Final(ligature, static _ => throw new PlatformNotSupportedException()));
         Assert.Equal(unchanged, Final(ligature, static _ => null));
-        Assert.NotEqual(Final("fi", null), unchanged);
+        Assert.NotEqual(Final("fi", static p => p), unchanged);
         Assert.Equal(Final("pencil", static p => p), Final("pencil", static _ => throw new InvalidOperationException("called")));
+
+        Assert.True(NotNormalised(ligature, static _ => throw new PlatformNotSupportedException()));
+        Assert.True(NotNormalised(ligature, static _ => null));
+        Assert.False(NotNormalised(ligature, static _ => "fi"));
+        Assert.False(NotNormalised("pencil", static _ => null));
+    }
+
+    [Fact]
+    public void Non_ascii_passwords_are_normalised_to_nfkc()
+    {
+        Assert.SkipUnless(CanNormalise(), "this runtime cannot normalise (InvariantGlobalization)");
+
+        string Final(string password) =>
+            Ascii(new ScramSha256("*", password, VectorNonce, 100_000).ClientFinalMessage(Bytes(VectorServerFirst)));
+
+        Assert.Equal(Final("fi"), Final("ﬁ"));
+        Assert.False(new ScramSha256("*", "ﬁ", VectorNonce, 100_000).NotNormalised);
+    }
+
+    [Fact]
+    public async Task An_unnormalisable_password_is_logged_without_its_text()
+    {
+        const string password = "ﬁü";
+        var logger = new CapturingLogger();
+
+        Outcome outcome = await RunAsync(
+            ScramServer(nonce => $"r={nonce}srv,s={Salt},i=4096", (_, auth) => SignatureFor(password, auth)),
+            password,
+            options =>
+            {
+                options.Logger = logger;
+                options.ScramNormaliserForTests = static _ => throw new PlatformNotSupportedException();
+            }
+        );
+
+        Assert.Null(outcome.Error);
+        string warning = Assert.Single(logger.Entries, e => e.Level == LogLevel.Warning).Message;
+        Assert.Equal(
+            "The SCRAM password is not ASCII and this runtime cannot normalise it; it is sent unnormalised, which "
+                + "fails unless it is already in SASLprep form.",
+            warning
+        );
+        Assert.DoesNotContain("ﬁ", warning, StringComparison.Ordinal);
+        Assert.DoesNotContain("ü", warning, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -358,10 +402,12 @@ public sealed class AuthenticationTests
         };
 
     // A server that knows the password: the RFC 5802 server signature, computed here rather than by the driver.
-    private static string ServerSignature(string serverFirst, string authMessage)
+    private static string ServerSignature(string serverFirst, string authMessage) => SignatureFor(Password, authMessage);
+
+    private static string SignatureFor(string password, string authMessage)
     {
         byte[] salted = Rfc2898DeriveBytes.Pbkdf2(
-            Bytes(Password),
+            Bytes(password),
             Convert.FromBase64String(Salt),
             4096,
             HashAlgorithmName.SHA256,
@@ -381,7 +427,11 @@ public sealed class AuthenticationTests
         return clientFirst[3..];
     }
 
-    private static async Task<Outcome> RunAsync(Func<ScriptedSession, CancellationToken, Task> script)
+    private static async Task<Outcome> RunAsync(
+        Func<ScriptedSession, CancellationToken, Task> script,
+        string password = Password,
+        Action<PostgresSourceOptions>? configure = null
+    )
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         await using ScriptedServer server = await ScriptedServer.StartAsync(script);
@@ -391,7 +441,8 @@ public sealed class AuthenticationTests
         {
             await client.ConnectAsync(IPAddress.Loopback, server.Port, timeout.Token);
             NetworkStream stream = client.GetStream();
-            PostgresSourceOptions options = Options("user", Password);
+            PostgresSourceOptions options = Options("user", password);
+            configure?.Invoke(options);
             using var reader = new MessageReader(stream, options.Limits);
             using var writer = new MessageWriter();
             writer.WriteStartupMessage([new("user", "user")]);
@@ -443,6 +494,28 @@ public sealed class AuthenticationTests
     private static byte[] Bytes(string text) => Encoding.UTF8.GetBytes(text);
 
     private static string Ascii(byte[] bytes) => Encoding.ASCII.GetString(bytes);
+
+    private sealed class CapturingLogger : ISimpleLogger
+    {
+        private readonly ConcurrentQueue<(LogLevel Level, string Message)> _entries = new();
+
+        public string CategoryName => "test";
+
+        public IReadOnlyList<(LogLevel Level, string Message)> Entries => [.. _entries];
+
+        public bool IsEnabled(LogLevel level) => true;
+
+        public void Log(LogLevel level, string message, Exception? exception = null) => _entries.Enqueue((level, message));
+
+        public void Log(
+            LogLevel level,
+            string message,
+            IReadOnlyList<LogEventProperty> properties,
+            Exception? exception = null
+        ) => _entries.Enqueue((level, message));
+
+        public void Log(LogEvent logEvent) => _entries.Enqueue((logEvent.Level, logEvent.RenderedMessage));
+    }
 
     // Reads a fixed script; every write fails as a reset socket's would.
     private sealed class WriteFailingStream(byte[] data) : Stream

@@ -8,8 +8,10 @@ namespace Darkraise.Data.Drivers.Postgres.Authentication;
 
 // Answers the server's authentication requests after the startup message, until AuthenticationOk. Every failure is a
 // DatabaseConnectionException with IsTransient false, except a server error that PostgreSQL defines as passing (too
-// many connections, shutting down, starting up). No message quotes the password, and the write buffer is wiped once a
-// message that carried it has been sent.
+// many connections, shutting down, starting up), which is transient, and a NegotiateProtocolVersion or a protocol
+// message that is malformed or exceeds a limit, which is a DatabaseProtocolException (a malformed SCRAM attribute in a
+// well-formed message stays a DatabaseConnectionException). No message quotes the password, and the write buffer is
+// wiped once a message that carried it has been sent.
 [Experimental("DRDATA001")]
 internal static class Authenticator
 {
@@ -130,10 +132,15 @@ internal static class Authenticator
             ScramUser,
             RequirePassword(options, "a SCRAM-SHA-256 password"),
             ScramSha256.CreateNonce(),
-            options.Limits.MaxScramIterations
+            options.Limits.MaxScramIterations,
+            options.ScramNormaliserForTests
         );
         writer.WriteSaslInitialResponse(ScramSha256.Mechanism, scram.ClientFirstMessage());
         await SendAsync(writer, stream, cancellationToken).ConfigureAwait(false);
+        if (scram.NotNormalised)
+        {
+            DriverLog.PasswordNotNormalised(options);
+        }
 
         BackendMessage message = await ReadRequestAsync(reader, options, cancellationToken).ConfigureAwait(false);
         if (message.AuthenticationCode() != SaslContinue)
