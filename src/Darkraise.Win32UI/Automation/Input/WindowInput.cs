@@ -187,7 +187,14 @@ public static class WindowInput
     /// combination. Nothing was posted when the check failed before the first step; a later combination can fail with
     /// <see cref="WindowInputFailure.SameThreadCombination"/> after earlier keys were posted. With
     /// <see cref="WindowInputFailure.KeysNotTaken"/>, the window did not take a combination in time, or its thread's key
-    /// state could not be set or restored; the keys before it were posted.
+    /// state could not be set; with <see cref="WindowInputFailure.KeyStateNotRestored"/>, it could not be put back. The
+    /// keys before it were posted. When another exception is in flight, a key state not put back sets
+    /// <see cref="KeyStateNotRestoredData"/> in its <see cref="Exception.Data"/> instead.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// <paramref name="cancellationToken"/> was cancelled. A combination stopped while its key is held first waits up to
+    /// <see cref="StopWaitMilliseconds"/> for the window to answer, and sets <see cref="KeysNotTakenData"/> when it does
+    /// not.
     /// </exception>
     public static WindowHandle SendKeys(WindowHandle window, string expression, CancellationToken cancellationToken = default)
     {
@@ -279,7 +286,8 @@ public static class WindowInput
     /// <summary>
     /// Presses a Ctrl, Shift or Alt combination by marking the modifiers down in the target thread's key state around
     /// the posted key. The state stays marked until two round trips after the key-down have returned, so the window
-    /// reads the modifiers while it handles the key; the state is restored and the thread detached on every path.
+    /// reads the modifiers while it handles the key; the state is restored and the thread detached on every path, after
+    /// one more round trip when the combination is stopped while its key is held.
     /// </summary>
     static void PressCombination(
         WindowInputSink sink,
@@ -302,6 +310,7 @@ public static class WindowInput
             throw KeysNotTaken("The window's thread could not be attached to set the modifier keys.");
 
         byte[]? saved = null;
+        Exception? inFlight = null;
         var released = false;
         try
         {
@@ -328,6 +337,13 @@ public static class WindowInput
                 sink.Wait(Math.Max(AutomationSettings.Keyboard.KeySpeed, MinimumHoldMilliseconds), cancellationToken);
                 AwaitTwoRoundTrips(sink, target, cancellationToken);
             }
+            catch (OperationCanceledException stopped) when (posted)
+            {
+                // Restored at once, the state would let the window read the posted key with its modifiers up.
+                if (!sink.RoundTrip(target, StopWaitMilliseconds, CancellationToken.None))
+                    stopped.Data[KeysNotTakenData] = true;
+                throw;
+            }
             finally
             {
                 if (posted)
@@ -340,14 +356,24 @@ public static class WindowInput
             }
             ThrowIfFailed(up);
         }
+        catch (Exception error)
+        {
+            inFlight = error;
+            throw;
+        }
         finally
         {
             var restored = saved is null || Restore(sink, saved, combination.Modifiers);
             released = sink.Attach(window, false) && restored;
+            // A cleanup failure must not hide the exception in flight, so it is marked on that exception instead.
+            if (!released && inFlight is not null)
+                inFlight.Data[KeyStateNotRestoredData] = true;
         }
-        // Reached only when nothing else was thrown: a cleanup failure must not hide the exception in flight.
         if (!released)
-            throw KeysNotTaken("The modifier keys could not be released in the window's thread.");
+            throw new WindowInputException(
+                WindowInputFailure.KeyStateNotRestored,
+                "The key state of the window's thread could not be put back after a combination."
+            );
     }
 
     // A thread retrieves sent messages before posted ones, so two answered round trips show the window came back to
@@ -429,6 +455,25 @@ public static class WindowInput
     /// them.
     /// </summary>
     public const int RoundTripSliceMilliseconds = 50;
+
+    /// <summary>
+    /// How long a combination stopped while its key is held still waits for the window to answer before it puts the key
+    /// state back.
+    /// </summary>
+    public const int StopWaitMilliseconds = 500;
+
+    /// <summary>
+    /// The key of <see cref="Exception.Data"/> set to <c>true</c> on an exception from a combination when the key state of
+    /// the window's thread could not be put back, so a modifier may still read as held there.
+    /// </summary>
+    public const string KeyStateNotRestoredData = "Darkraise.KeyStateNotRestored";
+
+    /// <summary>
+    /// The key of <see cref="Exception.Data"/> set to <c>true</c> on the <see cref="OperationCanceledException"/> of a
+    /// combination stopped while its key was held when the window did not answer within
+    /// <see cref="StopWaitMilliseconds"/>.
+    /// </summary>
+    public const string KeysNotTakenData = "Darkraise.KeysNotTaken";
     const byte KeyDownBit = 0x80;
     const long ContextBit = 1L << 29;
 
