@@ -50,11 +50,12 @@ run through `tools/bench-imaging.sh`. Nothing here changes it.
 
 Both sides print a checksum of the pixels they produced: FNV-1a 64 over, for each image in input order, its width and
 height as 4-byte big-endian integers, then its rows as RGBA 8-bit without stride padding, as 16 lowercase hex digits.
-Decode checksums the decoded pixels; encode decodes what it encoded and checksums that. The decode checksum is taken
-from a separate decode to RGBA, not from the timed decode's own output (bench register row #5, until its deferred
-fix). Every result of a row must carry the same checksum, and an encode row must match its corpus's decode row (a
-lossless round trip) when that decode row runs and passes in the same dispatch; select both rows to get that check.
-The managed side must report `aot: true`. Each result names its `side` and its `row`: the row id on the managed side
+Each side checksums the output of its last timed pass, not a separate untimed run: decode checksums the pixels that
+pass decoded, converted to RGBA 8-bit after the timing (`CodecRowHelpers.ChecksumOf`; `png_bench` expands grey and
+adds an opaque alpha), and encode decodes what that pass encoded and checksums that. Every result of a row must carry
+the same checksum (an `exact` row fails with `checksum mismatch: managed <x>, native <y>`), and an encode row must
+match its corpus's decode row (a lossless round trip) when that decode row runs and passes in the same dispatch;
+select both rows to get that check. The managed side must report `aot: true`. Each result names its `side` and its `row`: the row id on the managed side
 and on a provider row's reference tool (`data.<provider>.<operation>`), `<native>.<operation>` on any other native
 tool. Any difference fails the row; the other rows still run.
 

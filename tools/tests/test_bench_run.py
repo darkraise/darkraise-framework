@@ -639,8 +639,22 @@ class ChecksTests(unittest.TestCase):
         proc = fixture.run()
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         row = fixture.row(fixture.report(), "png.decode")
-        self.assertEqual(row["error"], "checksum differs: managed 1111111111111111, native 2222222222222222")
+        self.assertEqual(row["error"], "checksum mismatch: managed 1111111111111111, native 2222222222222222")
         self.assertIsNone(row["ratio"])
+
+    def test_exact_rows_compare_timed_checksums(self):
+        # Each side reports the checksum of its last timed pass's own output; an exact row needs the two to agree.
+        for native, error in (("ab", "checksum mismatch: managed aa, native ab"), ("aa", None)):
+            with self.subTest(native=native):
+                fixture = Fixture(self)
+                fixture.config["managed"] = {"png.decode": {"checksum": "aa"}}
+                fixture.config["native"] = {"decode": {"checksum": native}}
+                proc = fixture.run("--rows", "png.decode")
+                self.assertEqual(proc.returncode, 1 if error else 0, proc.stdout + proc.stderr)
+                row = fixture.row(fixture.report(), "png.decode")
+                self.assertEqual(row["error"], error)
+                if error is None:
+                    self.assertEqual(row["checksum"], "aa")
 
     def test_encode_checksum_differs_from_decode(self):
         fixture = Fixture(self)
@@ -1217,7 +1231,7 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         decode = next(line for line in self.read(path).splitlines() if line.startswith("| png.decode |"))
         self.assertTrue(
-            decode.startswith("| png.decode | error: checksum differs: managed 1111111111111111, native 2222222222222222 |"),
+            decode.startswith("| png.decode | error: checksum mismatch: managed 1111111111111111, native 2222222222222222 |"),
             decode,
         )
 
