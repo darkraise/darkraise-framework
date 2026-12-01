@@ -1,3 +1,4 @@
+using Darkraise.Data.Drivers;
 using Darkraise.Data.Drivers.Postgres;
 
 namespace Darkraise.Tests.Data.Drivers.Postgres;
@@ -135,10 +136,10 @@ public sealed class ConnectionStringTests
             { $"postgresql://u:{Secret}%zz@h/app", "Password" },
             { $"postgresql://u:{Secret}@h/app?target_session_attrs=any", "target_session_attrs" },
             { $"postgresql://u:{Secret}@h/app?colour=red", "sslmode" },
+            { $"Password={Secret};Host=h;Username=u;Connection Idle Lifetime=-1", "Connection Idle Lifetime" },
             // 4,294,968 seconds is past the 4,294,967,294 milliseconds a timer can wait.
             { $"Password={Secret};Host=h;Username=u;Timeout=4294968", "Timeout" },
             { $"Password={Secret};Host=h;Username=u;Cancellation Timeout=4294968", "Cancellation Timeout" },
-            { $"Password={Secret};Host=h;Username=u;Connection Idle Lifetime=4294968", "Connection Idle Lifetime" },
             { $"Password={Secret};Host=h;Username=u;Connection Pruning Interval=4294968", "Connection Pruning Interval" },
         };
 
@@ -171,24 +172,21 @@ public sealed class ConnectionStringTests
     }
 
     [Theory]
-    [InlineData("postgresql://u:S3c?r3t=1@h/app")]
-    [InlineData("postgresql://u:123/abc?r3t=1@h/app")]
-    [InlineData("postgresql://u:S3c@r3t=1@h/app")]
-    [InlineData("postgresql://u:S3c@r3t=1@h?application_name=x")]
-    public void A_uri_password_holding_a_delimiter_is_not_echoed(string uri)
+    [InlineData("postgresql://u:S3c?r3t=1@h/app", "S3c?r3t=1")]
+    [InlineData("postgresql://u:123/abc?r3t=1@h/app", null)]
+    [InlineData("postgresql://u:S3c@r3t=1@h/app", null)]
+    [InlineData("postgresql://u:S3c@r3t=1@h?application_name=x", null)]
+    public void A_uri_password_holding_a_delimiter_is_not_echoed(string uri, string? expectedPassword)
     {
-        string? message = null;
-        try
+        if (expectedPassword is null)
         {
-            PostgresSourceOptions options = PostgresSourceOptions.Parse(uri);
-            Assert.Equal("S3c?r3t=1", options.Password);
+            var refused = Assert.Throws<ArgumentException>(() => PostgresSourceOptions.Parse(uri));
+            Assert.DoesNotContain("r3t", refused.Message, StringComparison.Ordinal);
         }
-        catch (ArgumentException e)
+        else
         {
-            message = e.Message;
+            Assert.Equal(expectedPassword, PostgresSourceOptions.Parse(uri).Password);
         }
-
-        Assert.True(message is null || !message.Contains("r3t", StringComparison.Ordinal), message);
     }
 
     [Fact]
@@ -219,6 +217,78 @@ public sealed class ConnectionStringTests
         Assert.Equal(0, again.MaxAutoPrepare);
         Assert.Null(again.Password);
         Assert.DoesNotContain("Password", options.ToString(), StringComparison.Ordinal);
+
+        PostgresSourceOptions leadingEquals = PostgresSourceOptions.Parse(
+            new PostgresSourceOptions
+            {
+                Host = "h",
+                Username = "u",
+                SearchPath = "=s",
+                ApplicationName = "=x",
+            }.ToString()
+        );
+        Assert.Equal("=s", leadingEquals.SearchPath);
+        Assert.Equal("=x", leadingEquals.ApplicationName);
+    }
+
+    [Fact]
+    public void ToString_never_prints_a_sub_second_timeout_as_zero()
+    {
+        var options = new PostgresSourceOptions
+        {
+            Host = "h",
+            Username = "u",
+            CommandTimeout = TimeSpan.FromMilliseconds(500),
+        };
+
+        string text = options.ToString();
+
+        Assert.Contains("Command Timeout=1", text, StringComparison.Ordinal);
+        Assert.Equal(TimeSpan.FromSeconds(1), PostgresSourceOptions.Parse(text).CommandTimeout);
+    }
+
+    [Fact]
+    public void Connection_idle_lifetime_is_not_a_timer()
+    {
+        PostgresSourceOptions options = PostgresSourceOptions.Parse("Host=h;Username=u;Connection Idle Lifetime=5000000");
+
+        Assert.Equal(TimeSpan.FromSeconds(5_000_000), options.ConnectionIdleLifetime);
+        Assert.Throws<ArgumentException>(() =>
+            PostgresSourceOptions.Parse("Host=h;Username=u;Connection Pruning Interval=5000000")
+        );
+    }
+
+    [Theory]
+    [InlineData(nameof(DatabaseLimits.MaxFieldBytes))]
+    [InlineData(nameof(DatabaseLimits.MaxRowBytes))]
+    [InlineData(nameof(DatabaseLimits.MaxMessageBytes))]
+    [InlineData(nameof(DatabaseLimits.MaxArrayLength))]
+    [InlineData(nameof(DatabaseLimits.MaxDrainBytes))]
+    [InlineData(nameof(DatabaseLimits.MaxColumns))]
+    [InlineData(nameof(DatabaseLimits.MaxScramIterations))]
+    public void Limits_refuse_values_below_one(string property)
+    {
+        DatabaseLimits Create(int value) =>
+            property switch
+            {
+                nameof(DatabaseLimits.MaxFieldBytes) => new() { MaxFieldBytes = value },
+                nameof(DatabaseLimits.MaxRowBytes) => new() { MaxRowBytes = value },
+                nameof(DatabaseLimits.MaxMessageBytes) => new() { MaxMessageBytes = value },
+                nameof(DatabaseLimits.MaxArrayLength) => new() { MaxArrayLength = value },
+                nameof(DatabaseLimits.MaxDrainBytes) => new() { MaxDrainBytes = value },
+                nameof(DatabaseLimits.MaxColumns) => new() { MaxColumns = value },
+                nameof(DatabaseLimits.MaxScramIterations) => new() { MaxScramIterations = value },
+                _ => throw new ArgumentOutOfRangeException(nameof(property)),
+            };
+
+        foreach (int refused in new[] { 0, -1 })
+        {
+            var error = Assert.Throws<ArgumentOutOfRangeException>(() => Create(refused));
+            Assert.Equal(property, error.ParamName);
+        }
+
+        Create(1);
+        Create(int.MaxValue);
     }
 
     [Fact]
