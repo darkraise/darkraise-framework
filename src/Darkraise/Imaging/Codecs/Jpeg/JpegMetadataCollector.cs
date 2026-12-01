@@ -116,7 +116,7 @@ internal sealed class JpegMetadataCollector(DecodeLimits limits)
         long kept = length - overhead;
         if (_charged + kept > limits.MaxMetadataBytes)
             throw new ImageLimitExceededException(
-                $"The file holds more than {limits.MaxMetadataBytes.ToString(CultureInfo.InvariantCulture)} bytes of metadata; "
+                $"The file holds at least {(_charged + kept).ToString(CultureInfo.InvariantCulture)} bytes of metadata; "
                     + $"the limit is {limits.MaxMetadataBytes.ToString(CultureInfo.InvariantCulture)}."
             );
         _charged += kept;
