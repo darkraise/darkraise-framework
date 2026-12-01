@@ -68,6 +68,38 @@ gain range checks, and one internal helper (`LogText`) is added.
 - /tmp is a RAM-backed 8 GB tmpfs that was 97% full on 2026-12-01 (other sessions' scratch). Before a NativeAOT publish, check `df -h /tmp`; give `mktemp -d` a directory under the scratchpad or the worktree's `obj` when /tmp has under 2 GB free.
 - A behaviour test is written once in `tests/Darkraise.Data.Testing/Behaviour` and runs in both hosts; only `BehaviourSuiteTests` carries `Category=Database`.
 
+## Contracts
+
+- **C1 BEGIN pipeline.** `WritePipeline` writes, in order: the reset Query (when pending), the Closes, a pending BEGIN
+  as `Parse("", <begin text>, no types)`, `Bind("", "", no formats, no values, no result formats)`, `Execute("", 0)`,
+  the statements, one `Sync`. `RunAsync` passes `1 + (reset ? 1 : 0)` to `SendAsync` as the ReadyForQuery count.
+- **C2 refusal after a failed BEGIN.** `ExecuteAsync` and `ExecuteBatchAsync`, while the connection's transaction
+  exists, its BEGIN was sent and `TransactionStatus` is `I`, throw `InvalidOperationException` with the message
+  `The transaction is not open on the server: its BEGIN failed or a statement ended it. Call RollbackAsync before running another command.`
+  and write nothing.
+- **C3 `LogText`.** `internal static class LogText` in `Darkraise.Data.Drivers.Postgres`, file
+  `src/Darkraise/Data/Drivers/Postgres/LogText.cs`: `public static void Append(StringBuilder line, string value, int maxChars)`.
+  Escapes per spec §2.2 #66; past `maxChars` appends `…(+<N> chars)` with N the characters left out.
+- **C4 caps.** SQL in `Executing` 4,096; a logged text parameter 256; `S` or an unrecognised `V` 32; each object name
+  128; `Message` and `Detail` under Include Error Detail 4,096; a refused SQLSTATE 16; a getter failure's column name 128.
+- **C5 size bounds.** `MessageReader.MaxStartupMessageBytes = 64 * 1024` (until the first ReadyForQuery) and
+  `PostgresConnection.MaxServerParameterBytes = 256 * 1024`, both `internal const int`.
+- **C6 log events.** `DriverLog.StatementsRolledBack` (Warning): `The statements' implicit transaction was rolled back
+  when the reader was disposed with its connection: <SQLSTATE> (<condition>).`; `DriverLog.PasswordNotNormalised`
+  (Warning): `The SCRAM password is not ASCII and this runtime cannot normalise it; it is sent unnormalised, which
+  fails unless it is already in SASLprep form.`
+- **C7 buffered check.** `MessageReader.HasBufferedMessage` (`internal bool`): a whole message (header and body) is in
+  the buffer.
+
+## Assumptions (evidence)
+
+- An error in any extended-query message makes the server discard messages until Sync, and a BEGIN inside an
+  extended segment opens an explicit block (PostgreSQL protocol docs, Extended Query,
+  https://www.postgresql.org/docs/current/protocol-flow.html#PROTOCOL-FLOW-EXT-QUERY; not fetched): unverified —
+  Task 1 verifies it (A2, A35 against PostgreSQL 14 and 18).
+- A batch ends with one Sync (`PostgresConnection.WritePipeline`, read 2026-12-01).
+- /tmp had 279 MB free of 8 GB on 2026-12-01 (`df -h /tmp`); see Global Constraints.
+
 ## Task index
 
 1. Extended-protocol BEGIN and the failed-transaction guard
