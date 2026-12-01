@@ -25,6 +25,7 @@ gain range checks, and one internal helper (`LogText`) is added.
 
 
 **Parallelism:** sequential — inline execution
+**Plan review:** 2026-12-01 — dforge:judge-opus — executability 14 / coherence 17 / coverage 18 / assumptions 16 (round 2)
 
 ## Global Constraints
 
@@ -83,7 +84,8 @@ gain range checks, and one internal helper (`LogText`) is added.
 - **C9 count seam.** `PostgresConnection.LastExpectedReadyForTests` (`internal int`): the ReadyForQuery count the
   last `SendAsync` passed to the write pump, set before the send.
 - **C10 normaliser seam.** `PostgresSourceOptions.ScramNormaliserForTests` (`internal Func<string, string?>?`, default
-  null): `Authenticator` passes it to `new ScramSha256(...)` as its `normaliser` argument when set.
+  null): copied by `PostgresSourceOptions.Snapshot()` like the other internal seams, and passed by `Authenticator` to
+  `new ScramSha256(...)` as its `normaliser` argument when set.
 - **C11 fake driver gates.** `FakeDriver.CloseGate` and `FakeDriver.ResetGate` (`TaskCompletionSource?`, default
   null): `CloseAsync` and `ResetAsync` await the gate's task when it is set.
 
@@ -97,7 +99,9 @@ gain range checks, and one internal helper (`LogText`) is added.
 - The pool has no idle-count limit: `Release` closes a connection only once `_disposed` is set, and otherwise adds it
   to `_idle` (`ConnectionPool.cs:268-291`, read 2026-12-01); Task 5's reset case goes through disposal for that reason.
 - `ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value)` names `value`; the property is named only through its
-  `paramName` argument (.NET's `[CallerArgumentExpression]` default); Task 14 passes `nameof(<property>)`.
+  `paramName` argument (`ThrowIfNegativeOrZero<T>(T value, string paramName)`, whose `paramName` defaults to the
+  argument expression: `/usr/share/dotnet/packs/Microsoft.NETCore.App.Ref/10.0.10/ref/net10.0/System.Runtime.xml:2011`,
+  read 2026-12-01); Task 14 passes `nameof(<property>)`.
 - `ScramSha256`'s constructor takes `Func<string, string?>? normaliser = null` (`ScramSha256.cs:55`) and `Authenticator`
   passes none (`Authenticator.cs:129-132`); C10 is the seam Task 13 adds.
 - `Darkraise.Benchmarks.csproj:15` sets `<PublishAot>true</PublishAot>`, whose build runtimeconfig sets
@@ -178,8 +182,9 @@ gain range checks, and one internal helper (`LogText`) is added.
 
 Run: `tools/test.sh --project core "FullyQualifiedName~TransactionTests|FullyQualifiedName~CancellationTests"` and the
 behaviour rows with `DARKRAISE_DATA_TESTS=Begin_commits_only_on_commit,A_refused_begin_runs_no_statement DARKRAISE_DATA_SERVERS=<file>` (servers up first).
-Expected: the three unit tests and `A_refused_begin_runs_no_statement` fail; `Begin_commits_only_on_commit` passes
-today and must still pass after Step 3.
+Expected: the test projects do not compile, since C8 and C9 do not exist yet. Add C8 and C9 as bare properties first
+(C9 set where the count is passed, C8 read nowhere yet), then run again: the three unit tests and
+`A_refused_begin_runs_no_statement` fail; `Begin_commits_only_on_commit` passes today and must still pass after Step 3.
 
 - [ ] **Step 3: Implement**
 
@@ -289,9 +294,10 @@ git commit -m "fix(data): refuse commands after a failed BEGIN"
   (and at `2c92ba388`) because a write of at most 64 KiB gets no read-ahead and both sides block on their sends (A8).
 - `tests/Darkraise.Tests/Data/Drivers/Postgres/TransactionTests.cs::A_transaction_first_command_completes_through_the_pump` (unit): a theory over
   "no reset" and "reset pending" (a pooled connection returned once, so its next pipeline carries the reset Query):
-  with 4 KiB buffers on both sides, a pending BEGIN and a first command carrying one 56 KiB text parameter (so its
-  pipeline is 56 to 60 KiB, larger than both buffers together, and the write does not complete synchronously) whose
-  scripted answer is 2 MiB, asserts the command completes within 10 s and `LastExpectedReadyForTests` (C9) equals the
+  with 4 KiB buffers on both sides and a pending BEGIN, the transaction's first command is a batch of two
+  statements: the first small, the second carrying one 56 KiB text parameter (so the pipeline is 56 to 60 KiB, larger
+  than both buffers together); the script sends the first statement's 2 MiB answer as soon as it has read that
+  statement's Execute, before reading the rest of the pipeline; asserts the command completes within 10 s and `LastExpectedReadyForTests` (C9) equals the
   `1 + reset` ReadyForQuery messages the script sends; fails today because the write blocks without read-ahead (A32;
   a count one too high would make the read-ahead wait past the last ReadyForQuery and hang).
 
