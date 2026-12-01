@@ -27,6 +27,9 @@ public sealed class TestCase
     /// <summary>Why the test is skipped; <see langword="null"/> means it runs.</summary>
     public string? Skip { get; init; }
 
+    /// <summary>Where the test is declared; <see langword="null"/> when the case was not generated from a method.</summary>
+    public TestSource? Source { get; init; }
+
     /// <summary>The test's body, given the context of the running test.</summary>
     public required Func<TestContext, ValueTask> Body { get; init; }
 }

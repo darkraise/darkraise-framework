@@ -110,7 +110,11 @@ public sealed class BatchTests
             new ScriptedServerOptions { ReceiveBufferSize = 8192 }
         );
 
-        await using var source = new PostgresSource(Options(server.Port));
+        // A fixed send buffer: an autotuned one can grow on some hosts until the kernel takes the whole payload, and the
+        // command then times out waiting for an answer instead of while sending.
+        PostgresSourceOptions single = Options(server.Port);
+        single.SocketBufferSize = 8192;
+        await using var source = new PostgresSource(single);
         DatabaseConnection connection = await source.OpenConnectionAsync(timeout.Token);
         await using (connection)
         {
@@ -127,6 +131,7 @@ public sealed class BatchTests
 
         PostgresSourceOptions options = Options(server.Port);
         options.CommandTimeout = TimeSpan.FromSeconds(1);
+        options.SocketBufferSize = 8192;
         await using var batched = new PostgresSource(options);
         DatabaseConnection second = await batched.OpenConnectionAsync(timeout.Token);
         await using (second)

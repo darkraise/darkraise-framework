@@ -1005,30 +1005,28 @@ public sealed class TestingFrameworkProcessAcceptanceTests : IDisposable
         Assert.Equal(first, second);
         Assert.Equal(cases.Select(c => c.Id), first.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.Trim()));
 
-        // bin/<configuration>/<tfm>/ of this assembly; tools/test.sh builds both core hosts in one configuration.
-        string configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
-        string dll = Path.Combine(
-            QaFramework.Root(),
-            $"tests/Darkraise.Core.Tests/bin/{configuration}/net10.0/darkraise-core-tests.dll"
-        );
-        Assert.True(File.Exists(dll), $"darkraise-core-tests is not built in {configuration}");
-        string Listing()
+        // A platform host lists the same uids in the same order on every run.
+        static string[] Listing()
         {
-            ProcessStartInfo start = new("dotnet") { RedirectStandardOutput = true, UseShellExecute = false };
-            start.ArgumentList.Add(dll);
-            start.ArgumentList.Add("--list");
-            using Process process = Process.Start(start)!;
-            Task<string> text = process.StandardOutput.ReadToEndAsync();
-            Assert.True(process.WaitForExit(QaFramework.Limit));
-            Assert.Equal(0, process.ExitCode);
-            return text.Result;
+            FixtureResult listed = Darkraise.Tests.Testing.Platform.PlatformFixture.Run(
+                ["--list-tests", "json"],
+                QaFramework.Limit
+            );
+            Assert.True(listed.ExitCode == 0, $"exit {listed.ExitCode}: {listed.Output}{listed.Error}");
+            using System.Text.Json.JsonDocument document = System.Text.Json.JsonDocument.Parse(listed.Output);
+            return
+            [
+                .. document
+                    .RootElement.GetProperty("tests")
+                    .EnumerateArray()
+                    .Select(test => test.GetProperty("uid").GetString()!),
+            ];
         }
-        string a = Listing();
-        string b = Listing();
+        string[] a = Listing();
+        string[] b = Listing();
         Assert.Equal(a, b);
-        string[] ids = a.Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        Assert.True(ids.Length > 900, $"{ids.Length} ids");
-        Assert.Equal(ids.Length, ids.Distinct(StringComparer.Ordinal).Count());
+        Assert.NotEmpty(a);
+        Assert.Equal(a.Length, a.Distinct(StringComparer.Ordinal).Count());
     }
 
     // ---------------------------------------------------------------- A12

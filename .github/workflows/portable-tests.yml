@@ -140,9 +140,10 @@ jobs:
       - name: Framework tests (JIT)
         if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
         run: |
-          dotnet tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll --list > "$RUNNER_TEMP/core-tests.list"
-          dotnet tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll --minimum-expected-tests 959 \
-            --results "$GITHUB_WORKSPACE/test-results/core-tests/core-tests.trx" --journal "$RUNNER_TEMP/core-tests.journal"
+          dotnet tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll --list-tests json > "$RUNNER_TEMP/core-tests.list.json"
+          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --minimum-expected-tests 959 \
+            --results-directory "$GITHUB_WORKSPACE/test-results/core-tests" --report-trx --report-trx-filename core-tests.trx \
+            --journal "$RUNNER_TEMP/core-tests.journal"
 
       # The native compiler runs before the database servers start, so the two never hold memory together.
       - name: Publish the framework tests
@@ -157,19 +158,30 @@ jobs:
         if: ${{ !cancelled() && steps.core-tests-aot.outcome == 'success' }}
         timeout-minutes: 10
         run: |
-          "$RUNNER_TEMP/core-tests-aot/darkraise-core-tests" --list > "$RUNNER_TEMP/core-tests-aot.list"
+          "$RUNNER_TEMP/core-tests-aot/darkraise-core-tests" --list-tests json > "$RUNNER_TEMP/core-tests-aot.list.json"
           "$RUNNER_TEMP/core-tests-aot/darkraise-core-tests" --minimum-expected-tests 959 \
-            --results "$GITHUB_WORKSPACE/test-results/core-tests-aot/core-tests-aot.trx" --journal "$RUNNER_TEMP/core-tests-aot.journal"
+            --results-directory "$GITHUB_WORKSPACE/test-results/core-tests-aot" --report-trx --report-trx-filename core-tests-aot.trx \
+            --journal "$RUNNER_TEMP/core-tests-aot.journal"
 
       # Both hosts ran the same tests: the same counts in their reports and the same listing.
       - name: Framework runs agree
         if: ${{ !cancelled() && steps.core-tests.outcome == 'success' && steps.core-tests-aot.outcome == 'success' }}
         run: |
           python3 tools/ci-summary.py --same-counts core-tests=test-results/core-tests core-tests-aot=test-results/core-tests-aot
-          cmp "$RUNNER_TEMP/core-tests.list" "$RUNNER_TEMP/core-tests-aot.list"
+          python3 tools/ci-list-uids.py "$RUNNER_TEMP/core-tests.list.json" "$RUNNER_TEMP/core-tests-aot.list.json"
 
-      # A host that crashed leaves a journal and no report; the rebuilt report shows how far it got. A failed rebuild
-      # never fails the job, so the red step stays the run's own.
+      # Coverage instruments the JIT host only, in a run of its own so the compared runs stay uninstrumented.
+      - name: Framework coverage
+        if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
+        timeout-minutes: 10
+        run: |
+          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --minimum-expected-tests 959 \
+            --results-directory "$GITHUB_WORKSPACE/test-results/core-tests-coverage" \
+            --coverage --coverage-output-format cobertura --coverage-output core-tests.cobertura.xml
+          grep -q 'src/Darkraise/' "$GITHUB_WORKSPACE/test-results/core-tests-coverage/core-tests.cobertura.xml"
+
+      # A host that crashed leaves a journal and no report, or under the platform a report with no result; the rebuilt
+      # report shows how far it got. A failed rebuild never fails the job, so the red step stays the run's own.
       - name: Rebuild reports from journals
         if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
         run: |
@@ -177,7 +189,7 @@ jobs:
           reports=("test-results/aot/aot.trx" "test-results/aot-v3/aot.trx" "test-results/core-tests/core-tests.trx" "test-results/core-tests-aot/core-tests-aot.trx")
           for i in "${!journals[@]}"; do
             journal="${journals[$i]}" report="${reports[$i]}"
-            if [ -f "$journal" ] && [ ! -f "$report" ]; then
+            if [ -f "$journal" ] && ! grep -qs '<UnitTestResult ' "$report"; then
               dotnet tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll --report-from "$journal" --results "$report" || true
             fi
           done
@@ -318,15 +330,17 @@ jobs:
       - name: Framework tests (JIT)
         if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
         run: >-
-          dotnet tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll --minimum-expected-tests 959
-          --results "$GITHUB_WORKSPACE/test-results/core-tests/core-tests.trx" --journal "$RUNNER_TEMP/core-tests.journal"
+          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --minimum-expected-tests 959
+          --results-directory "$GITHUB_WORKSPACE/test-results/core-tests" --report-trx --report-trx-filename core-tests.trx
+          --journal "$RUNNER_TEMP/core-tests.journal"
 
-      # A host that crashed leaves a journal and no report; a failed rebuild never fails the job.
+      # A host that crashed leaves a journal and no report, or under the platform a report with no result; a failed
+      # rebuild never fails the job.
       - name: Rebuild reports from journals
         if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
         run: |
           journal="$RUNNER_TEMP/core-tests.journal" report="test-results/core-tests/core-tests.trx"
-          if [ -f "$journal" ] && [ ! -f "$report" ]; then
+          if [ -f "$journal" ] && ! grep -qs '<UnitTestResult ' "$report"; then
             dotnet tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll --report-from "$journal" --results "$report" || true
           fi
 

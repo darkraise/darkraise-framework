@@ -56,3 +56,5 @@
 - 2026-11-30 `docs/dforge/plans/2026-11-29-register-sweep-2.md` — merged into `master` at b9ec1344a
 - 2026-11-30 `docs/dforge/plans/2026-11-30-register-sweep-3.md` — merged into `master` at b9ec1344a
 - 2026-11-30 `docs/dforge/plans/2026-11-30-testing-framework.md` — merged into `master` at 9cea060c4
+- 2026-12-01 `docs/dforge/plans/2026-11-30-data-postgres-driver.md` — merged into `master` at 20bf6ebdf
+- 2026-12-01 `docs/dforge/plans/2026-12-01-testing-platform-tooling.md` — merged into `master` at 55e73cda1

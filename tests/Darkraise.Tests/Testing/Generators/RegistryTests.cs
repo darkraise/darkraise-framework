@@ -324,6 +324,65 @@ public sealed class RegistryTests
     }
 
     [Fact]
+    public void A_platform_project_gets_the_platform_main()
+    {
+        const string fact = "namespace N; public class C { [Fact] public void M() { } }";
+        const string extensions = """
+            namespace App
+            {
+                static class SelfRegisteredExtensions
+                {
+                    public static void AddSelfRegisteredExtensions(
+                        this Microsoft.Testing.Platform.Builder.ITestApplicationBuilder b,
+                        string[] a
+                    ) { }
+                }
+            }
+            """;
+
+        GeneratorRun registered = GeneratorHarness.Run(OutputKind.ConsoleApplication, platform: true, fact, extensions);
+        GeneratorRun bare = GeneratorHarness.Run(OutputKind.ConsoleApplication, platform: true, fact);
+        GeneratorRun entryPoint = GeneratorHarness.Run(
+            OutputKind.ConsoleApplication,
+            platform: true,
+            fact,
+            "internal static class MicrosoftTestingPlatformEntryPoint { }"
+        );
+
+        Assert.Empty(registered.Errors);
+        Assert.Equal(
+            "global::Darkraise.Testing.Platform.DarkraisePlatform.RunAsync(args, global::DarkraiseTestRegistry.Build(), "
+                + "global::App.SelfRegisteredExtensions.AddSelfRegisteredExtensions)",
+            PlatformMain(registered)
+        );
+        Assert.Equal("DarkraiseTestProgram", registered.Compilation.GetEntryPoint(CancellationToken.None)?.ContainingType.Name);
+        Assert.Empty(bare.Errors);
+        Assert.Equal(
+            "global::Darkraise.Testing.Platform.DarkraisePlatform.RunAsync(args, global::DarkraiseTestRegistry.Build(), null)",
+            PlatformMain(bare)
+        );
+        Diagnostic diagnostic = Assert.Single(entryPoint.GeneratorDiagnostics);
+        Assert.Equal("DRTEST014", diagnostic.Id);
+        Assert.Equal(
+            "Set GenerateTestingPlatformEntryPoint to false: the platform's own entry point leaves no Main for the test registry",
+            diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture)
+        );
+        Assert.DoesNotContain(entryPoint.GeneratedSources, s => DeclaresProgram(s.Text));
+    }
+
+    private static string PlatformMain(GeneratorRun run)
+    {
+        string text = Assert.Single(run.GeneratedSources, s => DeclaresProgram(s.Text)).Text;
+        MethodDeclarationSyntax main = CSharpSyntaxTree
+            .ParseText(text)
+            .GetRoot()
+            .DescendantNodes()
+            .OfType<MethodDeclarationSyntax>()
+            .Single(m => m.Identifier.Text == "Main");
+        return Assert.IsType<ArrowExpressionClauseSyntax>(main.ExpressionBody).Expression.ToString();
+    }
+
+    [Fact]
     public void An_xunit_compilation_gets_no_output()
     {
         GeneratorRun xunit = GeneratorHarness.RunWith(
@@ -404,6 +463,107 @@ public sealed class RegistryTests
             );
 
         Assert.Equal(DelegateFields(1), DelegateFields(20));
+    }
+
+    [Fact]
+    public void A_case_carries_its_source()
+    {
+        GeneratorRun run = GeneratorHarness.Run(
+            OutputKind.DynamicallyLinkedLibrary,
+            (
+                "T.cs",
+                """
+                namespace Ns;
+
+                public class Outer
+                {
+                    public class Inner
+                    {
+                        [Theory, MemberData(nameof(Rows))] public System.Threading.Tasks.Task Method(string a, int[] b, System.Collections.Generic.List<int> c) => System.Threading.Tasks.Task.CompletedTask;
+
+                        public static System.Collections.Generic.IEnumerable<object[]> Rows() =>
+                            new[] { new object[] { "x", new[] { 1 }, new System.Collections.Generic.List<int> { 2 } } };
+                    }
+                }
+                """
+            )
+        );
+
+        TestSource source = Assert.Single(Loaded(run)).Source!;
+        Assert.NotNull(source);
+        Assert.Equal("Ns", source.Namespace);
+        Assert.Equal("Outer+Inner", source.TypeName);
+        Assert.Equal("Method", source.MethodName);
+        Assert.Equal(
+            ["System.String", "System.Int32[]", "System.Collections.Generic.List`1[System.Int32]"],
+            source.ParameterTypes
+        );
+        Assert.Equal("System.Threading.Tasks.Task", source.ReturnType);
+        Assert.Equal("T.cs", source.FilePath);
+        Assert.Equal(7, source.Line);
+    }
+
+    [Fact]
+    public void A_theory_row_shares_its_method_source()
+    {
+        GeneratorRun run = GeneratorHarness.Run(
+            OutputKind.DynamicallyLinkedLibrary,
+            """
+            namespace N;
+
+            public class C
+            {
+                [Theory]
+                [InlineData(1)]
+                [InlineData(2)]
+                public void M(int value) { }
+            }
+            """
+        );
+
+        List<TestCase> cases = Loaded(run);
+        Assert.Equal(["N.C.M[0]", "N.C.M[1]"], cases.Select(c => c.Id));
+        TestSource first = cases[0].Source!;
+        TestSource second = cases[1].Source!;
+        Assert.NotNull(first);
+        Assert.NotNull(second);
+        Assert.Equal(first.Namespace, second.Namespace);
+        Assert.Equal(first.TypeName, second.TypeName);
+        Assert.Equal(first.MethodName, second.MethodName);
+        Assert.Equal(first.ParameterTypes, second.ParameterTypes);
+        Assert.Equal(first.ReturnType, second.ReturnType);
+        Assert.Equal(first.FilePath, second.FilePath);
+        Assert.Equal(first.Line, second.Line);
+        Assert.Equal(["System.Int32"], first.ParameterTypes);
+        Assert.Equal("System.Void", first.ReturnType);
+    }
+
+    [Fact]
+    public void An_inherited_test_names_the_concrete_class()
+    {
+        GeneratorRun run = GeneratorHarness.Run(
+            OutputKind.DynamicallyLinkedLibrary,
+            (
+                "B.cs",
+                """
+                public abstract class Base
+                {
+                    [Fact]
+                    public void Check() { }
+                }
+                """
+            ),
+            ("D.cs", "public class Derived : Base { }")
+        );
+
+        TestSource source = Assert.Single(Loaded(run)).Source!;
+        Assert.NotNull(source);
+        Assert.Equal("", source.Namespace);
+        Assert.Equal("Derived", source.TypeName);
+        Assert.Equal("Check", source.MethodName);
+        Assert.Empty(source.ParameterTypes);
+        Assert.Equal("B.cs", source.FilePath);
+        Assert.Equal(4, source.Line);
     }
 
     private static List<TestCase> Loaded(GeneratorRun run)
