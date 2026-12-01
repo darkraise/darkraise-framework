@@ -75,4 +75,29 @@ public sealed class CommandLineTests
         Assert.Null(options);
         Assert.Contains(option, problem, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("1/1", 1, 1)]
+    [InlineData("3/8", 3, 8)]
+    [InlineData("64/64", 64, 64)]
+    [InlineData("0/2", 0, 0)]
+    [InlineData("3/2", 0, 0)]
+    [InlineData("1/65", 0, 0)]
+    [InlineData("a/b", 0, 0)]
+    [InlineData("1", 0, 0)]
+    public void Shard_values_are_checked(string value, int index, int count)
+    {
+        bool parsed = CommandLine.TryParse(["--shard", value], out CommandLineOptions? options, out string? problem);
+
+        if (index > 0)
+        {
+            Assert.True(parsed, problem);
+            Assert.Equal((index, count), options!.Shard);
+        }
+        else
+        {
+            Assert.False(parsed);
+            Assert.Equal($"--shard needs I/N with 1 <= I <= N <= 64, not {value}", problem);
+        }
+    }
 }

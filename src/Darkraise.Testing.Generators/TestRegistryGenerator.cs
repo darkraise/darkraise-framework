@@ -8,7 +8,8 @@ namespace Darkraise.Testing.Generators;
 
 /// <summary>
 /// Turns the methods that carry <c>Darkraise.Testing.FactAttribute</c> or an attribute derived from it into
-/// <c>DarkraiseTestRegistry.Build()</c> and, for an application without an entry point, a <c>Main</c> that runs them.
+/// <c>DarkraiseTestRegistry.Build()</c> and, for an application without an entry point, a <c>Main</c> that runs them:
+/// on <c>Darkraise.Testing.Platform</c> when the application references it, else on <c>TestHost</c>.
 /// </summary>
 [Generator(LanguageNames.CSharp)]
 public sealed class TestRegistryGenerator : IIncrementalGenerator
@@ -36,9 +37,25 @@ public sealed class TestRegistryGenerator : IIncrementalGenerator
                 && compilation.GetEntryPoint(cancellationToken) is null
         );
 
+        IncrementalValueProvider<bool> platform = context.CompilationProvider.Select(
+            static (compilation, _) => compilation.ReferencedAssemblyNames.Any(name => name.Name == PlatformTypeModel.Adapter)
+        );
+
+        IncrementalValueProvider<EquatableArray<PlatformTypeModel>> platformTypes = context
+            .SyntaxProvider.CreateSyntaxProvider(static (node, _) => PlatformTypeModel.MayBe(node), PlatformTypeModel.Build)
+            .Collect()
+            .Select(static (models, _) => new EquatableArray<PlatformTypeModel>([.. models.OfType<PlatformTypeModel>()]));
+
         context.RegisterSourceOutput(
-            classes.Combine(definitions).Combine(needsMain),
-            static (output, input) => Emit(output, input.Left.Left, input.Left.Right, input.Right)
+            classes.Combine(definitions).Combine(needsMain.Combine(platform).Combine(platformTypes)),
+            static (output, input) =>
+                Emit(
+                    output,
+                    input.Left.Left,
+                    input.Left.Right,
+                    input.Right.Left.Left,
+                    input.Right.Left.Right ? input.Right.Right : null
+                )
         );
     }
 
@@ -46,7 +63,8 @@ public sealed class TestRegistryGenerator : IIncrementalGenerator
         SourceProductionContext output,
         EquatableArray<TestClassModel> classes,
         EquatableArray<CollectionDefinitionModel> definitions,
-        bool needsMain
+        bool needsMain,
+        EquatableArray<PlatformTypeModel>? platformTypes
     )
     {
         if (classes.Count == 0)
@@ -64,7 +82,23 @@ public sealed class TestRegistryGenerator : IIncrementalGenerator
             output.AddSource(Names.ClassHint(model.FullName), ClassEmitter.Emit(model, runsAlone));
         }
         output.AddSource(RegistryEmitter.RegistryHint, RegistryEmitter.EmitRegistry(classes));
+        if (platformTypes is not { } platform)
+        {
+            if (needsMain)
+                output.AddSource(RegistryEmitter.ProgramHint, RegistryEmitter.EmitProgram());
+            return;
+        }
+        if (platform.Select(model => model.EntryPoint).FirstOrDefault(model => model is not null) is { } entryPoint)
+        {
+            output.ReportDiagnostic(entryPoint.ToDiagnostic());
+            return;
+        }
         if (needsMain)
-            output.AddSource(RegistryEmitter.ProgramHint, RegistryEmitter.EmitProgram());
+            output.AddSource(
+                RegistryEmitter.ProgramHint,
+                RegistryEmitter.EmitPlatformProgram(
+                    platform.Select(model => model.Extensions).FirstOrDefault(name => name is not null)
+                )
+            );
     }
 }

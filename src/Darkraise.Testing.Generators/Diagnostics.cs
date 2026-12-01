@@ -124,6 +124,15 @@ internal static class Diagnostics
         isEnabledByDefault: true
     );
 
+    public static readonly DiagnosticDescriptor PlatformEntryPoint = new(
+        "DRTEST014",
+        "Platform entry point present",
+        "Set GenerateTestingPlatformEntryPoint to false: the platform's own entry point leaves no Main for the test registry",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     public static readonly IReadOnlyList<DiagnosticDescriptor> All =
     [
         GenericMethod,
@@ -139,5 +148,6 @@ internal static class Diagnostics
         ReturnType,
         FactParameters,
         StructTest,
+        PlatformEntryPoint,
     ];
 }
