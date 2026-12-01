@@ -61,6 +61,10 @@ internal static partial class HuffmanScanDecoder
             JpegTestHooks.OnMcuRow?.Invoke("progressive");
             for (int mcuColumn = 0; mcuColumn < mcusPerRow; mcuColumn++)
             {
+                // consume_data, before the MCU (and so before its restart): the row of the last MCU started with data left.
+                if (!insufficient)
+                    state.LastGoodMcuRow = interleaved ? mcuRow : mcuRow / scan.Components[0].V;
+
                 // process_restart: the predictions and the EOB run start again, and so does the data.
                 if (interval != 0 && restartsToGo == 0)
                 {

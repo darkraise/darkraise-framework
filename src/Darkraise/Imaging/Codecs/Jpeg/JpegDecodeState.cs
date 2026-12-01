@@ -31,6 +31,12 @@ internal sealed class JpegDecodeState(byte[] input, JpegHeaders headers, IJpegCo
     /// <summary>The number n of the RSTn marker the next restart expects (libjpeg's <c>next_restart_num</c>).</summary>
     public int NextRestart { get; set; }
 
+    /// <summary>
+    /// The MCU row (in a non-interleaved scan, the row of MCU rows its component's blocks form) of the last MCU a scan
+    /// started with data left (libjpeg's <c>last_good_iMCU_row</c>).
+    /// </summary>
+    public int LastGoodMcuRow { get; set; }
+
     /// <summary>The warnings of this decode.</summary>
     public JpegWarnings Warnings { get; } = new();
 }
