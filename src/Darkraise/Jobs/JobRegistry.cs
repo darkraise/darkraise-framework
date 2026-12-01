@@ -40,14 +40,14 @@ internal sealed class JobRegistry
         var i = 0;
         while (i < typeName.Length)
         {
-            var part = Array.Find(VersionParts, p => typeName.AsSpan(i).StartsWith(p, StringComparison.Ordinal));
-            if (part is null)
+            var partLength = VersionPartAt(typeName.AsSpan(i));
+            if (partLength == 0)
             {
                 result.Append(typeName[i++]);
                 continue;
             }
 
-            i += part.Length;
+            i += partLength;
             while (i < typeName.Length && typeName[i] is not (',' or ']'))
             {
                 i++;
@@ -55,6 +55,17 @@ internal sealed class JobRegistry
         }
 
         return result.ToString();
+    }
+
+    private static int VersionPartAt(ReadOnlySpan<char> text)
+    {
+        foreach (var part in VersionParts)
+        {
+            if (text.StartsWith(part, StringComparison.Ordinal))
+                return part.Length;
+        }
+
+        return 0;
     }
 
     public static string UnregisteredMessage(string storedJobName) =>
