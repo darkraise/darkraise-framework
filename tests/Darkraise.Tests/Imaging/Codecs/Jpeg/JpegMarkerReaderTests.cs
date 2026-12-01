@@ -60,6 +60,13 @@ public sealed class JpegMarkerReaderTests
             { "sos-undefined-table-2", typeof(MalformedFileException), "SOS" },
             { "sos-undefined-table-3", typeof(MalformedFileException), "SOS" },
             { "sos-progressive-undefined-table-0", typeof(MalformedFileException), "SOS" },
+            { "sos-lossless-predictor-8", typeof(MalformedFileException), "SOS" },
+            { "sos-lossless-al-at-precision", typeof(MalformedFileException), "SOS" },
+            { "sos-progressive-se-64", typeof(MalformedFileException), "SOS" },
+            { "sos-progressive-ac-two-components", typeof(MalformedFileException), "SOS" },
+            { "sos-progressive-refinement-gap", typeof(MalformedFileException), "SOS" },
+            { "sos-progressive-al-14", typeof(MalformedFileException), "SOS" },
+            { "sos-mcu-over-10-blocks", typeof(MalformedFileException), "SOS" },
             { "segment-past-end", typeof(MalformedFileException), "DQT" },
             { "sof5", typeof(UnsupportedFormatException), "SOF5" },
             { "two-components", typeof(UnsupportedFormatException), "SOF0" },
@@ -124,6 +131,41 @@ public sealed class JpegMarkerReaderTests
                 b.Dqt(0).Sof(0xC2, 8, 8, 8, (1, 1, 1, 0)).Sos([(1, 0, 0)], ss: 0, se: 0);
                 offset = b.LastOffset;
                 break;
+            case "sos-lossless-predictor-8":
+                b.Sof(0xC3, 8, 8, 8, (1, 1, 1, 0)).Dht(0, 0).Sos([(1, 0, 0)], ss: 8, se: 0);
+                offset = b.LastOffset;
+                break;
+            case "sos-lossless-al-at-precision":
+                b.Sof(0xC3, 8, 8, 8, (1, 1, 1, 0)).Dht(0, 0).Sos([(1, 0, 0)], ss: 1, se: 0, al: 8);
+                offset = b.LastOffset;
+                break;
+            case "sos-progressive-se-64":
+                b.Dqt(0).Sof(0xC2, 8, 8, 8, (1, 1, 1, 0)).Dht(1, 0).Sos([(1, 0, 0)], ss: 1, se: 64);
+                offset = b.LastOffset;
+                break;
+            case "sos-progressive-ac-two-components":
+                b.Dqt(0)
+                    .Sof(0xC2, 8, 8, 8, (1, 1, 1, 0), (2, 1, 1, 0), (3, 1, 1, 0))
+                    .Dht(1, 0)
+                    .Sos([(1, 0, 0), (2, 0, 0)], ss: 1, se: 5);
+                offset = b.LastOffset;
+                break;
+            case "sos-progressive-refinement-gap":
+                b.Dqt(0).Sof(0xC2, 8, 8, 8, (1, 1, 1, 0)).Dht(0, 0).Sos([(1, 0, 0)], ss: 0, se: 0, ah: 2, al: 0);
+                offset = b.LastOffset;
+                break;
+            case "sos-progressive-al-14":
+                b.Dqt(0).Sof(0xC2, 8, 8, 8, (1, 1, 1, 0)).Dht(0, 0).Sos([(1, 0, 0)], ss: 0, se: 0, al: 14);
+                offset = b.LastOffset;
+                break;
+            case "sos-mcu-over-10-blocks":
+                b.Dqt(0)
+                    .Sof(0xC0, 8, 16, 16, (1, 2, 2, 0), (2, 2, 2, 0), (3, 2, 2, 0))
+                    .Dht(0, 0)
+                    .Dht(1, 0)
+                    .Sos([(1, 0, 0), (2, 0, 0), (3, 0, 0)]);
+                offset = b.LastOffset;
+                break;
             case "segment-past-end":
                 b.Segment(0xDB, [0, 1, 2, 3]);
                 offset = b.LastOffset;
@@ -154,6 +196,39 @@ public sealed class JpegMarkerReaderTests
                 throw new ArgumentOutOfRangeException(nameof(row), row, null);
         }
         AssertRefused(b.Raw(0, 0).Eoi().ToArray(), expected, marker, offset);
+    }
+
+    [Theory]
+    [InlineData("second-sof", "SOF0")]
+    [InlineData("second-soi", "SOI")]
+    [InlineData("unknown", "marker 0x02")]
+    public void Markers_after_a_scan_throw(string row, string marker)
+    {
+        var b = new JpegStreamBuilder().Soi().Dqt(0).Sof(0xC2, 8, 8, 8, (1, 1, 1, 0)).Dht(0, 0).Sos([(1, 0, 0)], ss: 0, se: 0);
+        int offset = b.ToArray().Length;
+        switch (row)
+        {
+            case "second-sof":
+                b.Sof(0xC0, 8, 8, 8, (1, 1, 1, 0));
+                break;
+            case "second-soi":
+                b.Soi();
+                break;
+            case "unknown":
+                b.Raw(0xFF, 0x02);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(row), row, null);
+        }
+        byte[] file = b.Eoi().ToArray();
+        JpegHeaders headers = Read(file, stopAtFirstSos: true);
+        var input = new JpegInput(file) { Position = headers.FirstScan.DataOffset };
+
+        var ex = Assert.Throws<MalformedFileException>(() =>
+            JpegMarkerReader.ReadNextScan(input, headers, new JpegWarnings(), default, out _)
+        );
+        Assert.Contains(marker, ex.Message, StringComparison.Ordinal);
+        Assert.Contains($"at offset {offset}", ex.Message, StringComparison.Ordinal);
     }
 
     private static void AssertRefused(byte[] file, Type expected, string marker, int offset)
@@ -257,11 +332,15 @@ public sealed class JpegMarkerReaderTests
     public void Cancels_per_segment()
     {
         using var cts = new CancellationTokenSource();
+        var builder = new JpegStreamBuilder().Soi().Dqt(0);
+        int afterDqt = builder.Length;
+        byte[] file = builder.Sof(0xC0, 8, 17, 9, Ycc420).Dht(0, 0).Dht(1, 0).Sos(YccScan).Eoi().ToArray();
+        // Cancelled by the first read after the SOI: the walk ends before the segment after the DQT.
         var source = new CountingSource(
-            Baseline().Sos(YccScan).Eoi().ToArray(),
-            onRead: n =>
+            file,
+            onRead: offset =>
             {
-                if (n == 2)
+                if (offset >= 2)
                     cts.Cancel();
             }
         );
@@ -269,7 +348,28 @@ public sealed class JpegMarkerReaderTests
         Assert.Throws<OperationCanceledException>(() =>
             JpegMarkerReader.ReadHeaders(new JpegInput(source), DecodeLimits.Default, stopAtFirstSos: true, cts.Token)
         );
-        Assert.Equal(2, source.Reads);
+        Assert.True(source.Furthest <= afterDqt, $"read to {source.Furthest}, past the DQT ending at {afterDqt}");
+    }
+
+    [Fact]
+    public void Cancels_while_skipping_bytes_before_a_marker()
+    {
+        using var cts = new CancellationTokenSource();
+        var builder = new JpegStreamBuilder().Soi().Dqt(0).Raw(new byte[200_000]);
+        byte[] file = builder.Sof(0xC0, 8, 17, 9, Ycc420).Dht(0, 0).Dht(1, 0).Sos(YccScan).Eoi().ToArray();
+        var source = new CountingSource(
+            file,
+            onRead: offset =>
+            {
+                if (offset >= 10_000)
+                    cts.Cancel();
+            }
+        );
+
+        Assert.Throws<OperationCanceledException>(() =>
+            JpegMarkerReader.ReadHeaders(new JpegInput(source), DecodeLimits.Default, stopAtFirstSos: true, cts.Token)
+        );
+        Assert.True(source.Furthest < 20_000, $"the skip ran on to {source.Furthest} after the cancel");
     }
 
     [Fact]
@@ -311,7 +411,7 @@ public sealed class JpegMarkerReaderTests
     }
 
     // Counts ReadAt calls and the furthest byte any of them read.
-    private sealed class CountingSource(byte[] data, Action<int>? onRead = null) : IByteSource
+    private sealed class CountingSource(byte[] data, Action<long>? onRead = null) : IByteSource
     {
         public int Reads { get; private set; }
         public long Furthest { get; private set; }
@@ -320,7 +420,7 @@ public sealed class JpegMarkerReaderTests
         public int ReadAt(long offset, Span<byte> destination)
         {
             Reads++;
-            onRead?.Invoke(Reads);
+            onRead?.Invoke(offset);
             int count = (int)Math.Max(0, Math.Min(destination.Length, data.Length - offset));
             data.AsSpan((int)offset, count).CopyTo(destination);
             Furthest = Math.Max(Furthest, offset + count);

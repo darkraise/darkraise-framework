@@ -40,6 +40,8 @@ internal static class JpegMarkerReader
     private const int MaxSamplingFactor = 4;
     private const int MaxCompsInScan = 4;
     private const int MaxBlocksInMcu = 10;
+    private const int SkipCheckInterval = 4096;
+
     private const int MaxDimension = 65500;
 
     // jpeg_natural_order: the natural-order index of each zigzag position.
@@ -129,7 +131,7 @@ internal static class JpegMarkerReader
         ct.ThrowIfCancellationRequested();
         while (true)
         {
-            int marker = NextMarker(input, headers, out long offset);
+            int marker = NextMarker(input, headers, ct, out long offset);
             ct.ThrowIfCancellationRequested();
             switch (marker)
             {
@@ -263,7 +265,7 @@ internal static class JpegMarkerReader
         while (true)
         {
             ct.ThrowIfCancellationRequested();
-            int marker = FindMarker(input, headers, warnings, out offset);
+            int marker = FindMarker(input, headers, warnings, out offset, ct);
             switch (marker)
             {
                 case < 0:
@@ -334,14 +336,15 @@ internal static class JpegMarkerReader
     }
 
     // next_marker: skips non-FF bytes (counted as discarded), fill FFs and stuffed FF 00 pairs (counted too).
-    private static int NextMarker(JpegInput input, JpegHeaders headers, out long offset)
+    private static int NextMarker(JpegInput input, JpegHeaders headers, CancellationToken ct, out long offset)
     {
-        int marker = TryNextMarker(input, headers, out offset);
+        int marker = TryNextMarker(input, headers, ct, out offset);
         return marker >= 0 ? marker : throw EndBeforeScan(input);
     }
 
-    // next_marker, returning -1 when the file ends first.
-    private static int TryNextMarker(JpegInput input, JpegHeaders headers, out long offset)
+    // next_marker, returning -1 when the file ends first. A file source reads the skipped bytes one at a time, so the
+    // token is checked every SkipCheckInterval of them: a long run of garbage stays cancellable.
+    private static int TryNextMarker(JpegInput input, JpegHeaders headers, CancellationToken ct, out long offset)
     {
         offset = -1;
         while (true)
@@ -352,7 +355,8 @@ internal static class JpegMarkerReader
             {
                 if (c < 0)
                     return -1;
-                headers.DiscardedBytes++;
+                if (++headers.DiscardedBytes % SkipCheckInterval == 0)
+                    ct.ThrowIfCancellationRequested();
                 c = input.ReadByte();
             }
             do
@@ -374,12 +378,18 @@ internal static class JpegMarkerReader
     /// <c>next_marker</c> after entropy data: the next marker, with the warnings <see cref="ReadNextScan"/> describes, or -1
     /// when the file ends first outside <see cref="JpegInput.PadWithEoi"/> mode.
     /// </summary>
-    public static int FindMarker(JpegInput input, JpegHeaders headers, JpegWarnings warnings, out long offset)
+    public static int FindMarker(
+        JpegInput input,
+        JpegHeaders headers,
+        JpegWarnings warnings,
+        out long offset,
+        CancellationToken ct = default
+    )
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(headers);
         ArgumentNullException.ThrowIfNull(warnings);
-        int marker = TryNextMarker(input, headers, out offset);
+        int marker = TryNextMarker(input, headers, ct, out offset);
         if (input.ReadPastEnd)
             warnings.InputEnded();
         if (headers.DiscardedBytes > 0)
