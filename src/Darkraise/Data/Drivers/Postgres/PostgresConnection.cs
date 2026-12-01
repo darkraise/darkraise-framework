@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
 using Darkraise.Data.Drivers.Postgres.Authentication;
 using Darkraise.Data.Drivers.Postgres.Protocol;
 
@@ -16,6 +17,9 @@ internal sealed class PostgresConnection : DatabaseConnection
 {
     // Bounds what a server can make the connection keep by naming ever new parameters.
     internal const int MaxServerParameters = 1024;
+
+    // Bounds the bytes of names and values the retained server parameters hold.
+    internal const int MaxServerParameterBytes = 256 * 1024;
 
     // The state reset a pooled connection's next command carries after a return (spec §3.4); it keeps prepared
     // statements, which DISCARD ALL would drop.
@@ -33,6 +37,7 @@ internal sealed class PostgresConnection : DatabaseConnection
     private uint[] _types = new uint[16];
     private long _pipeline;
     private readonly Dictionary<string, string> _serverParameters = new(StringComparer.Ordinal);
+    private int _serverParameterBytes;
     private int _disposed;
     private PostgresRowReader? _activeReader;
     private volatile bool _broken;
@@ -935,6 +940,7 @@ internal sealed class PostgresConnection : DatabaseConnection
 
     private async Task StartAsync(CancellationToken cancellationToken)
     {
+        _reader.InStartup = true;
         _writer.WriteStartupMessage(StartupParameters(_options));
 
         // No read-ahead: the authentication's reads observe the connect token, which a read the reader adopts does not.
@@ -983,7 +989,23 @@ internal sealed class PostgresConnection : DatabaseConnection
             );
         }
 
+        // A repeated name replaces its value. The strings were decoded as strict UTF-8, so their UTF-8 byte counts are
+        // the bytes received.
+        long bytes = _serverParameters.TryGetValue(parameter.Name, out string? previous)
+            ? _serverParameterBytes - Encoding.UTF8.GetByteCount(previous) + Encoding.UTF8.GetByteCount(parameter.Value)
+            : _serverParameterBytes + Encoding.UTF8.GetByteCount(parameter.Name) + Encoding.UTF8.GetByteCount(parameter.Value);
+        if (bytes > MaxServerParameterBytes)
+        {
+            throw new DatabaseProtocolException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The server reported more than {MaxServerParameterBytes} bytes of parameter names and values in ParameterStatus."
+                )
+            );
+        }
+
         _serverParameters[parameter.Name] = parameter.Value;
+        _serverParameterBytes = (int)bytes;
     }
 
     private void ReadKey(BackendMessage message)

@@ -124,6 +124,8 @@ await using (connection)
 | `MaxDrainBytes` | 16 MiB | what returning a connection reads to finish an unread result before it sends a cancel |
 | `MaxScramIterations` | 100,000 | the server's SCRAM iteration count (PostgreSQL uses 4,096); a server whose `scram_iterations` is higher needs it raised |
 
+Two bounds are fixed protocol bounds, not `DatabaseLimits` properties: until the first ReadyForQuery every message from the server is held to `MessageReader.MaxStartupMessageBytes`, 64 KiB, and the ParameterStatus names and values a connection keeps to `PostgresConnection.MaxServerParameterBytes`, 256 KiB in UTF-8 (besides the 1,024 distinct names `MaxServerParameters` allows). Either violation throws `DatabaseProtocolException` and fails the open, or breaks the connection after it.
+
 Worst-case read-buffer memory of one source is `Maximum Pool Size` × `MaxRowBytes`: 100 × 65 MiB, about 6.3 GiB, at the defaults. Lower `MaxRowBytes` (and the field and message caps with it) where rows are known to be small.
 
 **Logging.** The `Executing` Debug line escapes the SQL, and under `Log Parameters` each text parameter value: `\`, CR, LF and TAB are written as `\\`, `\r`, `\n` and `\t`, every other control character, U+2028, U+2029 and the bidirectional marks U+202A-U+202E and U+2066-U+2069 as `\uXXXX`, and a value's `'` is doubled inside its quotes (the SQL's quotes stay as written), so neither can start a forged line or reorder what a reader sees. The SQL is capped at 4,096 characters and a text value at 256, each followed by `…(+N chars)` with the number of characters left out; a cut never splits a surrogate pair. The SQL was logged whole before.

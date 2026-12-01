@@ -317,6 +317,44 @@ public sealed class MessageReaderTests
         Assert.Equal((byte)'1', first.Type);
         await Assert.ThrowsAsync<DatabaseTimeoutException>(async () => await reader.ReadAsync(0, CancellationToken.None));
     }
+
+    [Fact]
+    public async Task The_startup_bound_ends_at_the_first_ready()
+    {
+        const int bound = MessageReader.MaxStartupMessageBytes;
+        byte[] atBound = Backend.Message('S', Backend.CString("p"), Backend.CString(new string('v', bound - 3)));
+        byte[] aboveBound = Backend.Message('S', Backend.CString("p"), Backend.CString(new string('v', bound - 2)));
+        byte[] row = Backend.Message('D', Backend.Int16(1), Backend.Int32(65 * 1024), new byte[65 * 1024]);
+
+        using (var before = new MessageReader(new ScriptedStream(Backend.Join(atBound, aboveBound)), new DatabaseLimits()))
+        {
+            before.InStartup = true;
+            BackendMessage fits = await before.ReadAsync(CancellationToken.None);
+            Assert.Equal(bound, fits.Body.Length);
+
+            DatabaseProtocolException failure = await Assert.ThrowsAsync<DatabaseProtocolException>(async () =>
+                await before.ReadAsync(CancellationToken.None)
+            );
+            Assert.Contains(
+                $"MaxStartupMessageBytes (a fixed protocol bound before the first ReadyForQuery) is {bound};",
+                failure.Message,
+                StringComparison.Ordinal
+            );
+            Assert.Contains($"declared {bound + 1} bytes in ParameterStatus", failure.Message, StringComparison.Ordinal);
+        }
+
+        using var after = new MessageReader(
+            new ScriptedStream(Backend.Join(Backend.Message('Z', [(byte)'I']), row)),
+            new DatabaseLimits()
+        );
+        after.InStartup = true;
+        Assert.Equal((byte)'Z', (await after.ReadAsync(CancellationToken.None)).Type);
+        Assert.False(after.InStartup);
+
+        BackendMessage read = await after.ReadAsync(CancellationToken.None);
+        Assert.Equal((byte)'D', read.Type);
+        Assert.Equal(65 * 1024, after.GetField(0).Length);
+    }
 }
 
 internal static class Backend

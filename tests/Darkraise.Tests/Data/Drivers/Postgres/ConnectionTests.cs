@@ -5,6 +5,7 @@ using System.Net.Sockets;
 using System.Text;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Drivers.Postgres;
+using Darkraise.Data.Drivers.Postgres.Protocol;
 
 namespace Darkraise.Tests.Data.Drivers.Postgres;
 
@@ -128,6 +129,105 @@ public sealed class ConnectionTests
         var protocol = Assert.IsType<DatabaseProtocolException>(error);
         Assert.Contains("NegotiateProtocolVersion", protocol.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("_pq_.unknown", protocol.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_large_message_before_the_first_ready_is_refused(bool afterOk)
+    {
+        string large = new('x', 65 * 1024);
+        Exception? error = await OpenAgainstAsync(
+            async (session, cancellation) =>
+            {
+                await session.ReadStartupAsync(cancellation);
+                if (afterOk)
+                {
+                    await session.SendAuthenticationOkAsync(cancellation);
+                    await UnlessResetAsync(() =>
+                        session.SendAsync((byte)'S', Backend.Join(Backend.CString("p"), Backend.CString(large)), cancellation)
+                    );
+                }
+                else
+                {
+                    await UnlessResetAsync(() =>
+                        session.SendErrorAsync(
+                            new Dictionary<char, string>
+                            {
+                                ['S'] = "FATAL",
+                                ['V'] = "FATAL",
+                                ['C'] = "28P01",
+                                ['M'] = large,
+                            },
+                            cancellation
+                        )
+                    );
+                }
+            }
+        );
+
+        var protocol = Assert.IsType<DatabaseProtocolException>(error);
+        Assert.Contains(
+            $"MaxStartupMessageBytes (a fixed protocol bound before the first ReadyForQuery) is {MessageReader.MaxStartupMessageBytes};",
+            protocol.Message,
+            StringComparison.Ordinal
+        );
+        Assert.Contains(afterOk ? "in ParameterStatus" : "in ErrorResponse", protocol.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(nameof(DatabaseLimits), protocol.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(33, false)]
+    [InlineData(30, true)]
+    public async Task Retained_server_parameters_are_bounded_in_bytes(int count, bool opens)
+    {
+        string value = new('v', 8192);
+        Exception? error = await OpenAgainstAsync(
+            async (session, cancellation) =>
+            {
+                await session.ReadStartupAsync(cancellation);
+                await UnlessResetAsync(async () =>
+                {
+                    await session.SendAuthenticationOkAsync(cancellation);
+                    for (int i = 0; i < count; i++)
+                    {
+                        await session.SendAsync(
+                            (byte)'S',
+                            Backend.Join(Backend.CString($"p{i:D2}"), Backend.CString(value)),
+                            cancellation
+                        );
+                    }
+
+                    await session.SendAsync((byte)'K', Backend.Join(Backend.Int32(7), [9, 9, 9, 9]), cancellation);
+                    await session.SendReadyForQueryAsync((byte)'I', cancellation);
+                    await session.ReadMessageAsync(cancellation);
+                });
+            }
+        );
+
+        if (opens)
+        {
+            Assert.Null(error);
+            return;
+        }
+
+        var protocol = Assert.IsType<DatabaseProtocolException>(error);
+        Assert.Contains(
+            $"more than {PostgresConnection.MaxServerParameterBytes} bytes of parameter names and values",
+            protocol.Message,
+            StringComparison.Ordinal
+        );
+        Assert.DoesNotContain(value, protocol.Message, StringComparison.Ordinal);
+    }
+
+    // The driver refuses a message at its header and closes the socket, which can reset the script's later sends and reads.
+    private static async Task UnlessResetAsync(Func<Task> exchange)
+    {
+        try
+        {
+            await exchange();
+        }
+        catch (IOException) { }
     }
 
     [Fact]
