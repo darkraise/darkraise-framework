@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Darkraise.Logging;
 using Darkraise.Settings;
+using Darkraise.Tests.Serialization;
 
 namespace Darkraise.Tests.Settings;
 
@@ -375,13 +376,15 @@ public sealed class SettingsStoreTests : IDisposable
         // Guards the NativeAOT seam: serialization goes through the supplied source-generated
         // context, not reflection (enums via UseStringEnumConverter).
         var path = PathFor("settings.json");
-        var store = new SettingsStore(new SettingsOptions { FilePath = path, TypeInfoResolver = AotProbeContext.Default });
+        var resolver = new RecordingResolver(AotProbeContext.Default);
+        var store = new SettingsStore(new SettingsOptions { FilePath = path, TypeInfoResolver = resolver });
         var s = store.Section<AotProbe>();
         s.Settings.Name = "x";
         s.Settings.Mood = ProbeMood.Happy;
         store.Save();
 
         Assert.Contains("\"Happy\"", File.ReadAllText(path));
+        Assert.Contains(typeof(AotProbe), resolver.Requested);
 
         var back = new SettingsStore(new SettingsOptions { FilePath = path, TypeInfoResolver = AotProbeContext.Default })
             .Section<AotProbe>()

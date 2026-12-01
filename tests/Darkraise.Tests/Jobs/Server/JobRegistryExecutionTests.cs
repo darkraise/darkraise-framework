@@ -1,13 +1,13 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Text.Json.Serialization.Metadata;
 using Darkraise.DependencyInjection;
 using Darkraise.Jobs;
 using Darkraise.Jobs.Client;
 using Darkraise.Jobs.Cron;
 using Darkraise.Jobs.Server;
 using Darkraise.Jobs.Storage;
+using Darkraise.Tests.Serialization;
 
 namespace Darkraise.Tests.Jobs.Server;
 
@@ -142,13 +142,12 @@ public sealed class JobRegistryExecutionTests : IDisposable
     [Fact]
     public async Task Typed_job_receives_its_arguments()
     {
-        var container = Container(
-            b => b.AddJob<TypedJob, TypedArgs>(),
-            o => o.TypeInfoResolver = JobRegistryExecutionJsonContext.Default
-        );
+        var resolver = new RecordingResolver(JobRegistryExecutionJsonContext.Default);
+        var container = Container(b => b.AddJob<TypedJob, TypedArgs>(), o => o.TypeInfoResolver = resolver);
         var client = container.GetRequiredService<IJobClient>();
 
         var id = await client.EnqueueAsync<TypedJob, TypedArgs>(new TypedArgs { N = 7 });
+        Assert.Contains(typeof(TypedArgs), resolver.Requested);
         var updated = await RunStoredAsync(container, id);
 
         Assert.Equal(JobState.Succeeded, updated.State);
@@ -160,7 +159,7 @@ public sealed class JobRegistryExecutionTests : IDisposable
     {
         var container = Container(b => b.AddJob<TypedJob, TypedArgs>());
         await StoreAsync("own", ShortName(typeof(TypedJob)), ShortName(typeof(TypedArgs)), """{"n":4}""");
-        var resolver = new RecordingResolver();
+        var resolver = new RecordingResolver(JobRegistryExecutionJsonContext.Default);
         var options = new JobsOptions { JobTimeout = TimeSpan.FromSeconds(5), TypeInfoResolver = resolver };
         var record = await _storage.GetJobAsync("own");
         Assert.NotNull(record);
@@ -172,17 +171,6 @@ public sealed class JobRegistryExecutionTests : IDisposable
 
         Assert.Equal(["typed 4"], _log.Calls);
         Assert.Contains(typeof(TypedArgs), resolver.Requested);
-    }
-
-    private sealed class RecordingResolver : IJsonTypeInfoResolver
-    {
-        public ConcurrentQueue<Type> Requested { get; } = new();
-
-        public JsonTypeInfo? GetTypeInfo(Type type, JsonSerializerOptions options)
-        {
-            Requested.Enqueue(type);
-            return ((IJsonTypeInfoResolver)JobRegistryExecutionJsonContext.Default).GetTypeInfo(type, options);
-        }
     }
 
     [Fact]
