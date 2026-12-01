@@ -379,7 +379,7 @@ internal sealed unsafe class CaptureOverlay : IDisposable
         if (
             foregroundThread != 0
             && foregroundThread != ownThread
-            && CaptureNative.AttachThreadInput(ownThread, foregroundThread, true)
+            && NativeMethods.AttachThreadInput(ownThread, foregroundThread, true)
         )
         {
             try
@@ -388,7 +388,7 @@ internal sealed unsafe class CaptureOverlay : IDisposable
             }
             finally
             {
-                _ = CaptureNative.AttachThreadInput(ownThread, foregroundThread, false);
+                _ = NativeMethods.AttachThreadInput(ownThread, foregroundThread, false);
             }
         }
         return NativeMethods.GetForegroundWindow() == _window;

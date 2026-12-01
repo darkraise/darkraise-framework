@@ -1,6 +1,4 @@
-using System.Globalization;
 using System.Runtime.InteropServices;
-using Darkraise.Win32UI.Automation.Capture;
 using Darkraise.Win32UI.Automation.Types;
 using Darkraise.Win32UI.Automation.Windows;
 using Darkraise.Win32UI.Core;
@@ -71,13 +69,13 @@ internal class WindowInputSink
             // The window may be gone by now (the keys can close it), so detach by the remembered thread, not the handle.
             var attached = _attachedThread != 0 ? _attachedThread : ThreadOf(top);
             _attachedThread = 0;
-            return CaptureNative.AttachThreadInput(current, attached, false);
+            return NativeMethods.AttachThreadInput(current, attached, false);
         }
 
         // A thread has no message queue until it calls a USER function, and AttachThreadInput fails without one.
         NativeMethods.PeekMessageW(out _, 0, 0, 0, NativeConstants.PM_NOREMOVE);
         var thread = ThreadOf(top);
-        if (!CaptureNative.AttachThreadInput(current, thread, true))
+        if (!NativeMethods.AttachThreadInput(current, thread, true))
             return false;
         _attachedThread = thread;
         return true;
@@ -108,6 +106,19 @@ internal class WindowInputSink
 
     public virtual uint ThreadOf(nint hwnd) => NativeMethods.GetWindowThreadProcessId(hwnd, out _);
 
+    /// <summary>
+    /// The active window of <paramref name="thread"/>'s input queue, or 0 when it has none or cannot be read. Threads whose
+    /// input queues are attached report the same window, so this sees a shared key state that thread ids do not.
+    /// </summary>
+    public virtual nint ActiveWindowOf(uint thread)
+    {
+        var info = new GUITHREADINFO { CbSize = (uint)Marshal.SizeOf<GUITHREADINFO>() };
+        return NativeMethods.GetGUIThreadInfo(thread, ref info) ? info.HwndActive : 0;
+    }
+
+    /// <summary>The foreground window, or 0 when there is none.</summary>
+    public virtual nint ForegroundWindow() => NativeMethods.GetForegroundWindow();
+
     /// <summary>Sends <c>WM_NULL</c> and waits for the window's thread to answer; false on a timeout or a hung window.</summary>
     public virtual bool RoundTrip(nint hwnd, int timeoutMs) =>
         NativeMethods.SendMessageTimeoutW(
@@ -123,12 +134,17 @@ internal class WindowInputSink
     public virtual void Wait(int ms, CancellationToken cancellationToken) => AutomationWait.Ms(ms, cancellationToken);
 
     /// <summary>
-    /// Takes the session-wide lock on <paramref name="thread"/>'s key state, so two senders, in this process or another,
-    /// never mark and restore it at once. Dispose the result on the calling thread to release it.
+    /// Takes the session-wide key-state lock before <paramref name="thread"/>'s key state is marked, so two senders, in
+    /// this process or another, never mark and restore a key state at once. Dispose the result on the calling thread to
+    /// release it.
     /// </summary>
+    /// <remarks>
+    /// One lock for every thread: two threads whose input queues are attached share one key state, and their ids do not
+    /// show it.
+    /// </remarks>
     public virtual IDisposable LockKeyState(uint thread, CancellationToken cancellationToken)
     {
-        var mutex = new Mutex(false, @"Local\Darkraise.WindowInput.KeyState." + thread.ToString(CultureInfo.InvariantCulture));
+        var mutex = new Mutex(false, @"Local\Darkraise.WindowInput.KeyState");
         try
         {
             while (true)

@@ -293,7 +293,11 @@ public static class WindowInput
         // Re-checked per combination: the owner may have moved into a window of the target's thread mid-sequence.
         CheckOtherThreadForeground(sink, window);
         // Another sender restoring its own snapshot of this thread's key state would undo or leak these marks.
-        using var keyState = sink.LockKeyState(sink.ThreadOf(window), cancellationToken);
+        var thread = sink.ThreadOf(window);
+        using var keyState = sink.LockKeyState(thread, cancellationToken);
+        // The owner's window can share the target's key state through an attached input queue; re-checked under the lock
+        // because the owner may have switched windows while this sender waited for it.
+        CheckActiveWindowNotForeground(sink, thread);
         if (!sink.Attach(window, true))
             throw KeysNotTaken("The window's thread could not be attached to set the modifier keys.");
 
@@ -338,7 +342,7 @@ public static class WindowInput
         }
         finally
         {
-            var restored = saved is null || sink.SetKeyState(saved);
+            var restored = saved is null || Restore(sink, saved, combination.Modifiers);
             released = sink.Attach(window, false) && restored;
         }
         // Reached only when nothing else was thrown: a cleanup failure must not hide the exception in flight.
@@ -368,21 +372,52 @@ public static class WindowInput
             );
     }
 
-    static void MarkDown(byte[] state, ModifierKeys modifiers)
+    static void CheckActiveWindowNotForeground(WindowInputSink sink, uint thread)
     {
-        // Both the generic and the left key: some frameworks read the sided keys.
-        if (modifiers.HasFlag(ModifierKeys.Ctrl))
-            MarkDown(state, KeyCode.Control, KeyCode.LControl);
-        if (modifiers.HasFlag(ModifierKeys.Shift))
-            MarkDown(state, KeyCode.Shift, KeyCode.LShift);
-        if (modifiers.HasFlag(ModifierKeys.Alt))
-            MarkDown(state, KeyCode.Alt, KeyCode.LAlt);
+        var active = sink.ActiveWindowOf(thread);
+        if (active != 0 && active == sink.ForegroundWindow())
+            throw new WindowInputException(
+                WindowInputFailure.SameThreadCombination,
+                "A key combination cannot be sent while the foreground window belongs to the window's thread."
+            );
     }
 
-    static void MarkDown(byte[] state, KeyCode generic, KeyCode left)
+    static void MarkDown(byte[] state, ModifierKeys modifiers)
     {
-        state[(int)generic] |= KeyDownBit;
-        state[(int)left] |= KeyDownBit;
+        foreach (var key in MarkedKeys(modifiers))
+            state[(int)key] |= KeyDownBit;
+    }
+
+    // Both the generic and the left key: some frameworks read the sided keys.
+    static IEnumerable<KeyCode> MarkedKeys(ModifierKeys modifiers)
+    {
+        if (modifiers.HasFlag(ModifierKeys.Ctrl))
+        {
+            yield return KeyCode.Control;
+            yield return KeyCode.LControl;
+        }
+        if (modifiers.HasFlag(ModifierKeys.Shift))
+        {
+            yield return KeyCode.Shift;
+            yield return KeyCode.LShift;
+        }
+        if (modifiers.HasFlag(ModifierKeys.Alt))
+        {
+            yield return KeyCode.Alt;
+            yield return KeyCode.LAlt;
+        }
+    }
+
+    // Writing the whole snapshot back would also undo what changed in the thread meanwhile, such as Caps Lock toggled by
+    // the owner, so only the keys this sender marked are put back.
+    static bool Restore(WindowInputSink sink, byte[] saved, ModifierKeys modifiers)
+    {
+        var current = sink.GetKeyState();
+        if (current is null)
+            return sink.SetKeyState(saved);
+        foreach (var key in MarkedKeys(modifiers))
+            current[(int)key] = saved[(int)key];
+        return sink.SetKeyState(current);
     }
 
     static WindowInputException KeysNotTaken(string message) => new(WindowInputFailure.KeysNotTaken, message);
