@@ -2,10 +2,13 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: dforge:executing-plans. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-<!-- DRAFT (2026-12-01, auto run, plan phase): task decomposition only. Before lint and review: read the
-writing-plans references (task-check-line, execution-line, ci-line, test-step-forms, assignment-procedure,
-register-rows, lint-and-review, execution-handoff), write the header lines, Contracts and Assumptions, and expand
-each task into Files / Interfaces / Items / Steps 1-5 with test contracts from the spec's §2 and Acceptance. -->
+<!-- DRAFT (2026-12-01, auto run, plan phase). Done: header lines, Global Constraints, task decomposition with Items
+and Acceptance per task. Remaining: read writing-plans references test-step-forms, assignment-procedure,
+register-rows, lint-and-review, execution-handoff; add ## Contracts (LogText.Append signature, MaxStartupMessageBytes,
+MaxServerParameterBytes, the BEGIN-pending flag, the read-ahead hand-off, the refusal message after a failed BEGIN)
+and ## Assumptions (evidence); expand each task into Files / Interfaces / Items / Depends on / Steps 1-5 with test
+contracts from the spec's §2 and Acceptance and the triage reports .dforge/sweep4-triage-{A,B,C,D}-report.md; score
+the tasks; plan-lint; plan review; auto-run attach; switch. -->
 
 **Goal:** Resolve the 52 open rows of the PostgreSQL driver register and the failed-BEGIN defect (#74).
 
