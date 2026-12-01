@@ -85,6 +85,9 @@ class AllocationTestsSkipInDebug(unittest.TestCase):
         return tuple(int(group) for group in match.groups()) if match else None
 
     def test_a27_debug_skips_both_allocation_tests_naming_the_release_command_and_release_passes_both(self):
+        if not shutil.which("dotnet"):
+            # As A26 needs docker: CI's Tool tests step has no dotnet on PATH; the core suite steps run these tests.
+            self.skipTest("dotnet is needed")
         debug = run(capped(["bash", TEST_SH, "--project", "core", "-c", "Debug", FILTER]), 1500)
         self.assertEqual(0, debug.returncode, with_log(debug))
         self.assertEqual((2, 0, 0, 2), self.summary(debug.stdout), debug.stdout)
