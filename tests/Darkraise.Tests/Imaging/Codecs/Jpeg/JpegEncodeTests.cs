@@ -1,6 +1,7 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Pixels;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Tests.Imaging.Codecs.Jpeg;
@@ -100,6 +101,27 @@ public sealed class JpegEncodeTests
             )
         );
         Assert.Equal(0, framesOutput.Length);
+    }
+
+    [Fact]
+    public void Sides_stop_at_the_size_the_decoder_reads()
+    {
+        var codec = new JpegCodec();
+        using var widest = Fill(PixelFormat.Gray8, 65_500, 1, (x, _, _) => (byte)x);
+        byte[] encoded = Encode(widest);
+        using IByteSource source = ByteSource.FromMemory(encoded);
+        Assert.Equal(65_500, codec.Identify(source, DecodeLimits.Default, CancellationToken.None).Width);
+
+        using var tooWide = PixelBuffer.Allocate(65_501, 1, PixelFormat.Gray8);
+        using var tooTall = PixelBuffer.Allocate(1, 65_501, PixelFormat.Gray8);
+        foreach (PixelBuffer buffer in new[] { tooWide, tooTall })
+        {
+            using var output = new MemoryStream();
+            Assert.Throws<ArgumentException>(() =>
+                codec.Encode([new EncodeFrame(buffer)], output, new JpegEncoderOptions(), CancellationToken.None)
+            );
+            Assert.Equal(0, output.Length);
+        }
     }
 
     private static byte[] Encode(PixelBuffer buffer, JpegEncoderOptions? options = null)
