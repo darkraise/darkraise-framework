@@ -259,7 +259,7 @@ internal static partial class HuffmanScanDecoder
         return markerAt + 2;
     }
 
-    private static JpegHuffmanDerivedTable Derive(JpegHuffmanTable?[] slots, int slot, bool isDc, bool lossless, long sosOffset)
+    internal static JpegHuffmanDerivedTable Derive(JpegHuffmanTable?[] slots, int slot, bool isDc, bool lossless, long sosOffset)
     {
         JpegHuffmanTable table =
             slots[slot]

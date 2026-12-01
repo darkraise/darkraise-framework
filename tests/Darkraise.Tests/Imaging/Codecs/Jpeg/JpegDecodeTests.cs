@@ -104,9 +104,9 @@ public sealed class JpegDecodeTests
     [Fact]
     public void Later_mode_refused_naming_sof_and_offset()
     {
-        var builder = new JpegStreamBuilder().Soi().Sof(0xC3, 8, 8, 8, [(1, 1, 1, 0)]);
+        var builder = new JpegStreamBuilder().Soi().Dqt(0).Sof(0xC1, 12, 8, 8, [(1, 1, 1, 0)]);
         int sofOffset = builder.LastOffset;
-        byte[] file = builder.Dht(0, 0, Dc).Sos([(1, 0, 0)], ss: 1, se: 0).Eoi().ToArray();
+        byte[] file = builder.Dht(0, 0, Dc).Dht(1, 0, Ac).Sos([(1, 0, 0)]).Eoi().ToArray();
 
         var ex = Assert.Throws<UnsupportedFormatException>(() =>
             new JpegCodec().Decode(
@@ -117,7 +117,7 @@ public sealed class JpegDecodeTests
             )
         );
 
-        Assert.Equal($"SOF3 at offset {sofOffset}: lossless decoding is not supported yet.", ex.Message);
+        Assert.Equal($"SOF1 at offset {sofOffset}: 12-bit decoding is not supported yet.", ex.Message);
     }
 
     [Fact]

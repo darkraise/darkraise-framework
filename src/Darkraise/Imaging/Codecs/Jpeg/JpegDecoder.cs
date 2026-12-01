@@ -7,7 +7,8 @@ namespace Darkraise.Imaging.Codecs.Jpeg;
 /// <summary>
 /// Decodes a whole JPEG file held in memory: the headers, the limits, then the scans into the output stage. A
 /// single-scan sequential file decodes one MCU row at a time straight to the sink; a progressive or multi-scan
-/// sequential one decodes every scan into a whole-image coefficient store, then runs one output pass.
+/// sequential one decodes every scan into a whole-image coefficient store, then runs one output pass. A lossless file
+/// decodes every scan into a whole-image sample store, then runs one output pass, and is never scaled.
 /// </summary>
 internal static class JpegDecoder
 {
@@ -36,6 +37,8 @@ internal static class JpegDecoder
             );
         RefuseUnsupported(headers);
         CheckScanCount(1, limits, headers.FirstSosOffset);
+        if (frame.Lossless)
+            return DecodeLossless(input, jpegInput, headers, native, limits, sink, cancellationToken);
 
         // libjpeg's has_multiple_scans: a progressive frame, or a first scan without every component.
         bool multiScan = frame.Progressive || headers.FirstScan.Components.Length != frame.Components.Length;
@@ -46,19 +49,7 @@ internal static class JpegDecoder
             ? JpegCoefficientStore.WholeImage(frame, limits, Emit)
             : new JpegCoefficientStore(frame, headers.QuantTables, Emit);
 
-        if (sink is IFormatChoosingSink chooser)
-            chooser.ChooseFormat(native, [native]);
-        JpegMetadata metadata = headers.Metadata;
-        sink.Begin(
-            new ImageHeader(
-                new SizeI(frame.Width, frame.Height),
-                native,
-                metadata.Orientation,
-                metadata.IccProfile,
-                new RectI(0, 0, frame.Width, frame.Height)
-            )
-        );
-
+        Begin(headers, native, sink);
         stage = new JpegOutputStage(frame, JpegColorSpaceRules.Resolve(headers), JpegScalePlan.Full(frame), sink);
         var state = new JpegDecodeState(input, headers, store);
         if (multiScan)
@@ -78,13 +69,52 @@ internal static class JpegDecoder
         };
     }
 
+    // jdlossls.c through jddiffct.c's consume_data: every scan into the whole-image sample store, then one output pass.
+    private static ImageInfo DecodeLossless(
+        byte[] input,
+        JpegInput jpegInput,
+        JpegHeaders headers,
+        PixelFormat native,
+        DecodeLimits limits,
+        IPixelSink sink,
+        CancellationToken cancellationToken
+    )
+    {
+        JpegFrame frame = headers.Frame;
+        JpegSampleStore samples = JpegSampleStore.Create(frame, limits);
+        Begin(headers, native, sink);
+        var stage = new JpegOutputStage(frame, JpegColorSpaceRules.Resolve(headers), JpegScalePlan.Full(frame), sink);
+        var state = new JpegDecodeState(input, headers, samples);
+        DecodeScans(jpegInput, headers, null, state, limits, cancellationToken);
+        stage.EmitSamples(samples, cancellationToken);
+        return JpegCodec.Describe(headers) with { Warnings = [.. state.Warnings.All] };
+    }
+
+    private static void Begin(JpegHeaders headers, PixelFormat native, IPixelSink sink)
+    {
+        JpegFrame frame = headers.Frame;
+        if (sink is IFormatChoosingSink chooser)
+            chooser.ChooseFormat(native, [native]);
+        JpegMetadata metadata = headers.Metadata;
+        sink.Begin(
+            new ImageHeader(
+                new SizeI(frame.Width, frame.Height),
+                native,
+                metadata.Orientation,
+                metadata.IccProfile,
+                new RectI(0, 0, frame.Width, frame.Height)
+            )
+        );
+    }
+
     // The input passes of a multi-scan decode (jdinput.c, jdcoefct.c consume_data): every scan into the whole-image
     // store, each checked against MaxScans and the block-visit budget at its SOS before any of its data is read. The
-    // output pass runs afterwards, in the store's Finish.
+    // output pass runs afterwards, in the store's Finish. A lossless decode has no coefficient store: its scans write
+    // the state's samples.
     private static void DecodeScans(
         JpegInput input,
         JpegHeaders headers,
-        JpegCoefficientStore store,
+        JpegCoefficientStore? store,
         JpegDecodeState state,
         DecodeLimits limits,
         CancellationToken cancellationToken
@@ -108,8 +138,10 @@ internal static class JpegDecoder
                         $"SOS at offset {offset}: the scans make {visits} block visits, over the budget of {MaxBlockVisitsPerBlock} visits for each of the frame's {frameBlocks} blocks."
                     )
                 );
-            store.BeginScan(scan, headers.QuantTables);
-            if (frame.Arithmetic)
+            store?.BeginScan(scan, headers.QuantTables);
+            if (frame.Lossless)
+                LosslessScanDecoder.DecodeScan(scan, state, cancellationToken);
+            else if (frame.Arithmetic)
                 ArithmeticScanDecoder.DecodeScan(scan, state, cancellationToken);
             else if (frame.Progressive)
                 HuffmanScanDecoder.DecodeProgressiveScan(scan, state, cancellationToken);
@@ -131,19 +163,24 @@ internal static class JpegDecoder
             );
     }
 
-    // The modes later decoders read: a frame the DCT paths cannot decode is refused by its SOF marker.
+    // The modes this decoder does not read, refused by their SOF marker: libjpeg-turbo 3.1.4.1 refuses arithmetic
+    // lossless frames (jdmaster.c, JERR_ARITH_NOTIMPL) and every colour conversion of a lossless frame (jdcolor.c,
+    // JERR_CONVERSION_NOTIMPL); the others are modes later decoders read.
     private static void RefuseUnsupported(JpegHeaders headers)
     {
         JpegFrame frame = headers.Frame;
-        string sof = $"SOF{frame.Marker & 15}";
+        string at = $"SOF{frame.Marker & 15} at offset {frame.Offset.ToString(CultureInfo.InvariantCulture)}";
+        if (frame.Lossless && frame.Arithmetic)
+            throw new UnsupportedFormatException($"{at}: arithmetic lossless decoding is not supported.");
+        if (frame.Lossless && JpegColorSpaceRules.Resolve(headers) == JpegColorSpace.YCbCr)
+            throw new UnsupportedFormatException(
+                $"{at}: a lossless frame in YCbCr needs a colour conversion, which lossless decoding does not allow."
+            );
         string? reason =
-            frame.Lossless ? "lossless decoding"
-            : frame.Precision != 8 ? $"{frame.Precision}-bit decoding"
+            !frame.Lossless && frame.Precision != 8 ? $"{frame.Precision}-bit decoding"
             : frame.Components.Length == 4 ? "four-component decoding"
             : null;
         if (reason is not null)
-            throw new UnsupportedFormatException(
-                $"{sof} at offset {frame.Offset.ToString(CultureInfo.InvariantCulture)}: {reason} is not supported yet."
-            );
+            throw new UnsupportedFormatException($"{at}: {reason} is not supported yet.");
     }
 }

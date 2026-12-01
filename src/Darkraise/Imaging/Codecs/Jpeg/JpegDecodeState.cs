@@ -13,17 +13,43 @@ internal interface IJpegCoefficientSink
     Span<short> Block(int component, int blockRow, int blockColumn);
 }
 
-/// <summary>The state the scan decoders share across one decode: the input, the read position and the sinks.</summary>
-internal sealed class JpegDecodeState(byte[] input, JpegHeaders headers, IJpegCoefficientSink coefficients)
+/// <summary>
+/// The state the scan decoders share across one decode: the input, the read position and the sink, coefficients for a
+/// DCT frame or samples for a lossless one.
+/// </summary>
+internal sealed class JpegDecodeState
 {
+    private readonly IJpegCoefficientSink? _coefficients;
+    private readonly JpegSampleStore? _samples;
+
+    /// <summary>The state of a DCT decode.</summary>
+    public JpegDecodeState(byte[] input, JpegHeaders headers, IJpegCoefficientSink coefficients)
+        : this(input, headers) => _coefficients = coefficients ?? throw new ArgumentNullException(nameof(coefficients));
+
+    /// <summary>The state of a lossless decode.</summary>
+    public JpegDecodeState(byte[] input, JpegHeaders headers, JpegSampleStore samples)
+        : this(input, headers) => _samples = samples ?? throw new ArgumentNullException(nameof(samples));
+
+    private JpegDecodeState(byte[] input, JpegHeaders headers)
+    {
+        Input = input ?? throw new ArgumentNullException(nameof(input));
+        Headers = headers ?? throw new ArgumentNullException(nameof(headers));
+    }
+
     /// <summary>The whole file.</summary>
-    public byte[] Input { get; } = input ?? throw new ArgumentNullException(nameof(input));
+    public byte[] Input { get; }
 
     /// <summary>The headers read so far; a scan decoder reads its tables and restart interval from them.</summary>
-    public JpegHeaders Headers { get; } = headers ?? throw new ArgumentNullException(nameof(headers));
+    public JpegHeaders Headers { get; }
 
     /// <summary>Receives the coefficients of DCT scans.</summary>
-    public IJpegCoefficientSink Coefficients { get; } = coefficients ?? throw new ArgumentNullException(nameof(coefficients));
+    /// <exception cref="InvalidOperationException">The state is a lossless decode's.</exception>
+    public IJpegCoefficientSink Coefficients =>
+        _coefficients ?? throw new InvalidOperationException("A lossless decode has no coefficient sink.");
+
+    /// <summary>Receives the samples of lossless scans.</summary>
+    /// <exception cref="InvalidOperationException">The state is a DCT decode's.</exception>
+    public JpegSampleStore Samples => _samples ?? throw new InvalidOperationException("A DCT decode has no sample store.");
 
     /// <summary>The offset of the next unread byte; a scan decoder leaves it just past the entropy data it used.</summary>
     public int Position { get; set; }
