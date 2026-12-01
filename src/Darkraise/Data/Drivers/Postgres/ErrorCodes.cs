@@ -6,7 +6,10 @@ using System.Diagnostics.CodeAnalysis;
 namespace Darkraise.Data.Drivers.Postgres;
 
 // SQLSTATE codes and their PostgreSQL condition names (errcodes-appendix); Npgsql's constant names in snake case,
-// with the class suffixes Npgsql adds (Warning, SqlRoutineException, ...) dropped as PostgreSQL names them.
+// with the class suffixes Npgsql adds (Warning, SqlRoutineException, ...) dropped as PostgreSQL names them. The codes
+// Npgsql 10.0.4 lacks, and the names of 08001 and 08004, come from PostgreSQL's src/backend/utils/errcodes.txt
+// (https://github.com/postgres/postgres/blob/REL_18_STABLE/src/backend/utils/errcodes.txt, read 2026-12-01; PostgreSQL
+// License, THIRD-PARTY-NOTICES.md). 72000 is no longer in that file but PostgreSQL 14 to 16 still send it.
 [Experimental("DRDATA001")]
 internal static class ErrorCodes
 {
@@ -36,8 +39,8 @@ internal static class ErrorCodes
             "08000" => "connection_exception",
             "08003" => "connection_does_not_exist",
             "08006" => "connection_failure",
-            "08001" => "sql_client_unable_to_establish_sql_connection",
-            "08004" => "sql_server_rejected_establishment_of_sql_connection",
+            "08001" => "sqlclient_unable_to_establish_sqlconnection",
+            "08004" => "sqlserver_rejected_establishment_of_sqlconnection",
             "08007" => "transaction_resolution_unknown",
             "08P01" => "protocol_violation",
             "09000" => "triggered_action_exception",
