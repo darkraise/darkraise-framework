@@ -622,14 +622,19 @@ def launch(command, side, timeout):
             proc.stdout.close()
 
 
-def checksum_problem(results, side, checksum):
-    """The error for a result whose checksum differs from the row's first result, or None."""
-    if checksum == (results["managed"] or results["native"])[0]["checksum"]:
-        return None
+def checksum_problem(row, side, checksum):
+    """The error for a result whose checksum differs from its side's round one or, on an exact row, from the other
+    side's, or None. Each side checksums the output of its own last timed pass."""
+    results = row["results"]
     own = results[side][0]["checksum"]
     if checksum != own:
         return f"{side} checksums differ between rounds: {own}, {checksum}"
-    return f"checksum differs: managed {results['managed'][0]['checksum']}, native {results['native'][0]['checksum']}"
+    if row["spec"]["compare"] != "exact" or not results["managed"] or not results["native"]:
+        return None
+    managed, native = results["managed"][0]["checksum"], results["native"][0]["checksum"]
+    if managed != native:
+        return f"checksum mismatch: managed {managed}, native {native}"
+    return None
 
 
 def sizes_problem(results, side):
@@ -666,7 +671,7 @@ def measure(row, natives, cpu, args, toolchain):
                     toolchain["natives"][key] = {"runtime": result.get("runtime"), "versions": result.get("versions")}
                 else:
                     toolchain["natives"][key] = {"library": result.get("library"), "zlib": result.get("zlib")}
-            problem = checksum_problem(results, side, result["checksum"])
+            problem = checksum_problem(row, side, result["checksum"])
             if problem is not None:
                 fail_row(row, "checksum", problem)
                 return
