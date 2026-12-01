@@ -2,7 +2,8 @@ namespace Darkraise.Testing.Running;
 
 /// <summary>
 /// Sees each test start and end, in the order the run reports them. The runner calls it synchronously under its own
-/// lock, so an implementation must return quickly and never block; an exception it throws fails the run.
+/// lock, so an implementation must return quickly and never block; an exception it throws fails the run. When the
+/// journal cannot be opened no test runs, and the observer gets neither call for any case.
 /// </summary>
 public interface ITestRunObserver
 {
