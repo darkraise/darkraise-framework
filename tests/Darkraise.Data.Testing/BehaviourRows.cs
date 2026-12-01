@@ -7,7 +7,7 @@ public static class BehaviourRows
 {
     /// <summary>
     /// The variable that narrows a run: comma-separated substrings, and a test runs when its name contains one of them.
-    /// Unset or empty runs every test. No CI workflow sets it.
+    /// Unset or empty runs every test; a value that matches no test is one failing row. No CI workflow sets it.
     /// </summary>
     public const string FilterVariable = "DARKRAISE_DATA_TESTS";
 
@@ -26,6 +26,9 @@ public static class BehaviourRows
             return [new BehaviourRow("-", "-", DatabaseServers.NotAnnounced, null)];
         if (announcement.Servers.Count == 0)
             return [new BehaviourRow("-", "-", null, "no usable database server: see Announcement_is_usable")];
+        // A misspelt filter would otherwise run nothing and pass.
+        if (names.Length > 0 && !tests.Any(test => names.Any(name => test.Name.Contains(name, StringComparison.Ordinal))))
+            return [new BehaviourRow("-", "-", null, $"{FilterVariable} matches no behaviour test")];
         return
         [
             .. from server in announcement.Servers
