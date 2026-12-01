@@ -12,6 +12,11 @@ namespace Darkraise.Data.Drivers.Postgres.Protocol;
 internal sealed class MessageReader : IDisposable
 {
     internal const int InitialBufferSize = 8192;
+
+    // Until the first ReadyForQuery the peer may be any endpoint that accepted the socket (no TLS, or before
+    // authentication ends), so its messages are held to a fixed bound far below the DatabaseLimits caps meant for results.
+    internal const int MaxStartupMessageBytes = 64 * 1024;
+
     private const int HeaderSize = 5;
 
     private readonly Stream _stream;
@@ -30,6 +35,9 @@ internal sealed class MessageReader : IDisposable
     private int _readyAhead;
     private bool _aheadStopped;
     private bool _disposed;
+
+    // Set by the connection before its first startup read; cleared when a ReadyForQuery is returned.
+    internal bool InStartup { get; set; }
 
     public MessageReader(Stream stream, DatabaseLimits limits)
     {
@@ -230,6 +238,11 @@ internal sealed class MessageReader : IDisposable
         }
 
         _position += HeaderSize + bodyLength;
+        if (type == (byte)'Z')
+        {
+            InStartup = false;
+        }
+
         return new BackendMessage(type, _buffer, _messageStart + HeaderSize, bodyLength);
     }
 
@@ -257,6 +270,16 @@ internal sealed class MessageReader : IDisposable
         else if (body > _limits.MaxMessageBytes)
         {
             throw BackendMessage.LimitExceeded(nameof(DatabaseLimits.MaxMessageBytes), _limits.MaxMessageBytes, body, name);
+        }
+
+        if (InStartup && body > MaxStartupMessageBytes)
+        {
+            throw BackendMessage.LimitExceeded(
+                $"{nameof(MaxStartupMessageBytes)} (a fixed protocol bound before the first ReadyForQuery)",
+                MaxStartupMessageBytes,
+                body,
+                name
+            );
         }
 
         bool sizeFits = (char)type switch
