@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Generates a format's conformance corpus from its pinned archive and a reference decoder, or compares two corpora.
+"""Generates a format's conformance corpus from its pinned archive and a reference decoder or encoder, or compares two
+corpora.
 
 generate.py <format> --tools
 generate.py <format> <out-dir> [--carry-from <dir>] [--root <dir>] [--reference-tool <exe>]
@@ -35,6 +36,12 @@ FORMATS = {
     },
     "jpeg": {"source": "jpeg_reference.c", "build": "libjpeg-turbo", "tolerance": "conformance/jpeg", "kind": "decode"},
     "jpeg-full": {"source": "jpeg_reference.c", "build": "libjpeg-turbo", "tolerance": "conformance/jpeg", "kind": "decode"},
+    "jpeg-encode": {
+        "source": "jpeg_encode_reference.c",
+        "build": "libjpeg-turbo",
+        "tolerance": "conformance/jpeg",
+        "kind": "encode",
+    },
 }
 CASE_TIMEOUT_SECONDS = 60
 LIBJPEG_TURBO_BUILD_TIMEOUT_SECONDS = 900
@@ -53,6 +60,14 @@ DERIVED_KINDS = (
 HUFFMAN_SEQUENTIAL, HUFFMAN_PROGRESSIVE, ARITHMETIC_SEQUENTIAL, ARITHMETIC_PROGRESSIVE = (0xC0, 0xC1), (0xC2,), (0xC9,), (0xCA,)
 STRICT_CASE_FIELDS = ("id", "input", "sha256", "outcome", "reference", "referenceSha256", "decode")
 REFERENCE_FIELDS = ("library", "version", "compiler", "os", "canonical")
+ENCODE_SIZES = ((1, 1), (7, 3), (17, 9), (33, 65))
+ENCODE_PHOTO_MAX = 256
+ENCODE_QUALITIES = (1, 25, 50, 75, 90, 95, 100)
+ENCODE_SUBSAMPLINGS = ("4:4:4", "4:2:2", "4:2:0")
+ENCODE_MODES = ("baseline", "optimized", "progressive")
+ENCODE_METADATA_CASE = ("17x9", 75, "4:2:0", "baseline")
+ENCODE_METADATA_KINDS = ("exif", "xmp", "icc", "iptc")
+ENCODE_ICC_SIZE = 70_000
 
 
 class GenerateError(Exception):
@@ -112,7 +127,8 @@ def generate(name, spec, out_dir, carry_from, root, reference_tool, generator_to
         raise GenerateError(f"out-dir exists: {out_dir}")
     with open(os.path.join(root, name, "source.json"), encoding="utf-8") as f:
         source = json.load(f)
-    carried = load_manifest(carry_from) if carry_from else None
+    encode = spec.get("kind") == "encode"
+    carried = load_manifest(carry_from) if carry_from and not encode else None
 
     parent = os.path.dirname(out_dir)
     os.makedirs(parent, exist_ok=True)
@@ -122,6 +138,10 @@ def generate(name, spec, out_dir, carry_from, root, reference_tool, generator_to
         work = os.path.join(build, "work")
         for directory in (os.path.join(tree, "cases"), os.path.join(tree, "references"), work):
             os.makedirs(directory)
+        if encode:
+            generate_encode(name, spec, source, tree, work, root, reference_tool)
+            os.replace(tree, out_dir)
+            return
 
         inputs, scales = gather_inputs(source, carry_from, carried, work, generator_tool)
         tool = reference_tool or compile_tool(spec, source, work)
@@ -289,16 +309,7 @@ def generator_inputs(source, entries, work, tool):
     images = os.path.join(work, "generator-sources")
     os.makedirs(images)
     for entry in entries:
-        path = fetch(entry)
-        if entry.get("member"):
-            members = {}
-            extracted = os.path.join(work, "generator-members", entry["name"])
-            os.makedirs(extracted)
-            extract_members(path, entry["member"], extracted, members)
-            if len(members) != 1:
-                raise GenerateError(f"generator source {entry['name']}: {entry['member']} matches {len(members)} members")
-            path = next(iter(members.values()))
-        write_pam(path, os.path.join(images, f"{entry['name']}.pam"))
+        generator_image(entry, work, os.path.join(images, f"{entry['name']}.pam"))
     if tool is None:
         tool = os.path.join(work, "jpeg_generate")
         include, library = build_libjpeg_turbo(source, work)
@@ -307,6 +318,192 @@ def generator_inputs(source, entries, work, tool):
     os.makedirs(out)
     run([tool, "--set", source.get("set", ""), images, out], timeout=GENERATOR_TIMEOUT_SECONDS)
     return {os.path.splitext(name)[0]: os.path.join(out, name) for name in sorted(os.listdir(out)) if name.endswith(".jpg")}
+
+
+def generator_image(entry, work, out):
+    """Fetches a generator source and writes its image (the archive member its glob names, if any) to out as PAM."""
+    path = fetch(entry)
+    if entry.get("member"):
+        members = {}
+        extracted = os.path.join(work, "generator-members", entry["name"])
+        os.makedirs(extracted)
+        extract_members(path, entry["member"], extracted, members)
+        if len(members) != 1:
+            raise GenerateError(f"generator source {entry['name']}: {entry['member']} matches {len(members)} members")
+        path = next(iter(members.values()))
+    write_pam(path, out)
+
+
+def generate_encode(name, spec, source, tree, work, root, reference_tool):
+    """Writes the encode corpus into tree: cropped source images and metadata blocks in cases/, the reference encoder's
+    output for every case of the matrix in references/, and encode.json."""
+    images = []
+    for entry in source.get("sources", []):
+        if entry["kind"] == "library":
+            continue
+        if entry["kind"] != "generator":
+            raise GenerateError(f"source {entry['name']} has kind {entry['kind']}; an encode corpus reads generators")
+        path = os.path.join(work, f"{entry['name']}.pam")
+        generator_image(entry, work, path)
+        images.append((entry["name"], *read_pnm(path)))
+    colour = [image for image in images if image[3] == 3]
+    if not colour or not any(image[3] == 1 for image in images):
+        raise GenerateError("an encode corpus needs a colour and a grayscale generator source")
+    tool = reference_tool or compile_tool(spec, source, work)
+    version = run([tool, "--version"]).stdout.strip()
+    compiler = "n/a" if reference_tool else run(["cc", "--version"]).stdout.splitlines()[0].strip()
+
+    cases = []
+    for image_name, width, height, depth, pixels in images:
+        if width < max(w for w, _ in ENCODE_SIZES) or height < max(h for _, h in ENCODE_SIZES):
+            raise GenerateError(f"generator source {image_name} is {width}x{height}, smaller than the encode crops")
+        crops = [(f"{w}x{h}", w, h) for w, h in ENCODE_SIZES]
+        crops.append(("full", min(width, ENCODE_PHOTO_MAX), min(height, ENCODE_PHOTO_MAX)))
+        for label, w, h in crops:
+            rel = f"cases/{image_name}-{label}.pam"
+            write_crop(os.path.join(tree, rel), width, depth, pixels, w, h)
+            for quality in ENCODE_QUALITIES:
+                for subsampling in ENCODE_SUBSAMPLINGS if depth == 3 else (None,):
+                    for mode in ENCODE_MODES:
+                        cases.append(encode_case(image_name, label, rel, quality, subsampling, mode))
+
+    # Every block carrying EXIF states the case's orientation in tag 0x0112, so the managed encoder's orientation stamp
+    # is the identity there and the reference, which writes only the blocks it is handed, stays comparable.
+    blocks = {"exif-6": exif_block(6), "exif-8": exif_block(8), "xmp": XMP_BLOCK, "icc": icc_block(ENCODE_ICC_SIZE),
+              "iptc": IPTC_BLOCK}
+    files = {"exif-6": "cases/exif-6.bin", "exif-8": "cases/exif-8.bin", "xmp": "cases/xmp.xml", "icc": "cases/icc.icc",
+             "iptc": "cases/iptc.bin"}
+    for key, data in blocks.items():
+        with open(os.path.join(tree, files[key]), "wb") as f:
+            f.write(data)
+    label, quality, subsampling, mode = ENCODE_METADATA_CASE
+    rel = f"cases/{colour[0][0]}-{label}.pam"
+    for suffix, metadata, orientation in (
+        ("exif", {"exif": files["exif-6"]}, 6),
+        ("xmp", {"xmp": files["xmp"]}, 1),
+        ("icc", {"icc": files["icc"]}, 1),
+        ("iptc", {"iptc": files["iptc"]}, 1),
+        ("all", {"exif": files["exif-8"], "xmp": files["xmp"], "icc": files["icc"], "iptc": files["iptc"]}, 8),
+    ):
+        cases.append(encode_case(colour[0][0], label, rel, quality, subsampling, mode, suffix, metadata, orientation))
+
+    cases.sort(key=lambda c: c["id"])
+    for case in cases:
+        expected = os.path.join(tree, case["expected"])
+        command = [tool, "--quality", str(case["quality"]), "--mode", case["mode"]]
+        if "subsampling" in case:
+            command += ["--subsampling", case["subsampling"]]
+        for kind in ENCODE_METADATA_KINDS:
+            if kind in case.get("metadata", {}):
+                command += [f"--{kind}", os.path.join(tree, case["metadata"][kind])]
+        command += [os.path.join(tree, case["source"]), expected]
+        try:
+            result = subprocess.run(command, capture_output=True, text=True, timeout=CASE_TIMEOUT_SECONDS)
+        except subprocess.TimeoutExpired:
+            raise GenerateError(f"::error::reference encoder timed out on {case['id']} after {CASE_TIMEOUT_SECONDS} s")
+        if result.returncode != 0:
+            raise GenerateError(f"::error::reference encoder exited {result.returncode} on {case['id']}: "
+                                f"{result.stderr.strip()}")
+        case["sha256"] = file_sha256(expected)
+    check_caps(name, source, tree, len(cases), root)
+
+    corpus = {
+        "schemaVersion": 1,
+        "reference": {"library": spec["build"], "version": version, "compiler": compiler, "os": os_name()},
+        "sources": [{"file": f"cases/{n}", "sha256": file_sha256(os.path.join(tree, "cases", n))}
+                    for n in sorted(os.listdir(os.path.join(tree, "cases")))],
+        "cases": cases,
+    }
+    with open(os.path.join(tree, "encode.json"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(corpus, indent=2) + "\n")
+
+
+def encode_case(image, label, source, quality, subsampling, mode, suffix=None, metadata=None, orientation=1):
+    parts = [image, label, f"q{quality}", *([subsampling.replace(":", "")] if subsampling else []), mode,
+             *([suffix] if suffix else [])]
+    case_id = "-".join(parts)
+    case = {"id": case_id, "source": source, "quality": quality}
+    if subsampling:
+        case["subsampling"] = subsampling
+    case["mode"] = mode
+    if metadata:
+        case["metadata"] = metadata
+    case["orientation"] = orientation
+    case["expected"] = f"references/{case_id}.jpg"
+    return case
+
+
+def exif_block(orientation):
+    """A little-endian TIFF header and an IFD0 holding ImageDescription "enc" and Orientation, with no next IFD."""
+    entries = [(0x010E, 2, 4, b"enc\0"), (0x0112, 3, 1, orientation.to_bytes(2, "little") + bytes(2))]
+    data = b"II*\0" + (8).to_bytes(4, "little") + len(entries).to_bytes(2, "little")
+    for tag, kind, count, value in entries:
+        data += tag.to_bytes(2, "little") + kind.to_bytes(2, "little") + count.to_bytes(4, "little") + value
+    return data + bytes(4)
+
+
+def icc_block(size):
+    """A profile header (display class, RGB, PCS XYZ, version 4.3, no tags) padded to size with a fixed pattern, so
+    it spans more than one APP2 chunk."""
+    header = bytearray(132)
+    header[0:4] = size.to_bytes(4, "big")
+    header[8:12] = bytes([4, 0x30, 0, 0])
+    header[12:24] = b"mntrRGB XYZ "
+    header[36:40] = b"acsp"
+    return bytes(header) + bytes((i * 31 + 7) % 251 for i in range(size - len(header)))
+
+
+XMP_BLOCK = (
+    b'<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF '
+    b'xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" '
+    b'xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:format>image/jpeg</dc:format></rdf:Description></rdf:RDF>'
+    b'</x:xmpmeta><?xpacket end="w"?>'
+)
+# IPTC-IIM datasets 2:00 (record version 4) and 2:05 (object name); 17 bytes, so the APP13 resource needs its pad byte.
+IPTC_BLOCK = b"\x1c\x02\x00\x00\x02\x00\x04" + b"\x1c\x02\x05\x00\x05Title"
+
+
+def read_pnm(path):
+    """Returns (width, height, depth, pixels) of an 8-bit binary PGM, PPM or PAM of depth 1 or 3."""
+    with open(path, "rb") as f:
+        data = f.read()
+    if data[:3] == b"P7\n":
+        end = data.index(b"ENDHDR\n")
+        fields = {}
+        for line in data[3:end].decode("ascii").splitlines():
+            if line and not line.startswith("#"):
+                key, _, value = line.partition(" ")
+                fields[key] = value.strip()
+        width, height, depth, maxval = (int(fields[k]) for k in ("WIDTH", "HEIGHT", "DEPTH", "MAXVAL"))
+        at = end + len(b"ENDHDR\n")
+    elif data[:2] in (b"P5", b"P6"):
+        tokens, at = [], 2
+        while len(tokens) < 3:
+            while data[at : at + 1].isspace():
+                at += 1
+            if data[at : at + 1] == b"#":
+                at = data.index(b"\n", at)
+                continue
+            start = at
+            while not data[at : at + 1].isspace():
+                at += 1
+            tokens.append(int(data[start:at]))
+        at += 1
+        (width, height, maxval), depth = tokens, 1 if data[:2] == b"P5" else 3
+    else:
+        raise GenerateError(f"{path} is neither a binary PNM nor a PAM")
+    pixels = data[at : at + width * height * depth]
+    if maxval != 255 or depth not in (1, 3) or len(pixels) != width * height * depth:
+        raise GenerateError(f"{path}: an encode source must be 8-bit grayscale or RGB")
+    return width, height, depth, pixels
+
+
+def write_crop(path, width, depth, pixels, w, h):
+    """Writes the top-left w x h of the image as an 8-bit PAM."""
+    tuple_type = "RGB" if depth == 3 else "GRAYSCALE"
+    rows = b"".join(pixels[y * width * depth : (y * width + w) * depth] for y in range(h))
+    with open(path, "wb") as f:
+        f.write(f"P7\nWIDTH {w}\nHEIGHT {h}\nDEPTH {depth}\nMAXVAL 255\nTUPLTYPE {tuple_type}\nENDHDR\n".encode() + rows)
 
 
 def write_pam(path, out):
@@ -774,8 +971,10 @@ def verify(generated, committed):
                 strict.append(f"differs: {rel}")
 
     notices = []
-    first, second = load_manifest(generated), load_manifest(committed)
-    for field in ("schemaVersion", "format", "toleranceId"):
+    (first, encode), (second, committed_encode) = load_corpus(generated), load_corpus(committed)
+    if encode != committed_encode:
+        strict.append("differs: encode.json")
+    for field in ("schemaVersion", "sources") if encode else ("schemaVersion", "format", "toleranceId"):
         if first.get(field) != second.get(field):
             strict.append(f"differs: manifest/{field}")
     for field in REFERENCE_FIELDS:
@@ -787,7 +986,9 @@ def verify(generated, committed):
         if case_id not in cases_a or case_id not in cases_b:
             strict.append(f"differs: {case_id}")
             continue
-        for field in STRICT_CASE_FIELDS:
+        # Every field of an encode case is strict: each one changes the bytes the reference writes.
+        fields = sorted(cases_a[case_id].keys() | cases_b[case_id].keys()) if encode else STRICT_CASE_FIELDS
+        for field in fields:
             if cases_a[case_id].get(field) != cases_b[case_id].get(field):
                 strict.append(f"differs: {case_id}/{field}")
         if cases_a[case_id].get("referenceMessage") != cases_b[case_id].get("referenceMessage"):
@@ -811,6 +1012,18 @@ def list_files(root, sub):
 def load_manifest(directory):
     with open(os.path.join(directory, "manifest.json"), encoding="utf-8") as f:
         return json.load(f)
+
+
+def load_encode(directory):
+    with open(os.path.join(directory, "encode.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def load_corpus(directory):
+    """Returns (document, is_encode): the directory's encode.json when it has one, else its manifest.json."""
+    if os.path.isfile(os.path.join(directory, "encode.json")):
+        return load_encode(directory), True
+    return load_manifest(directory), False
 
 
 def file_sha256(path):

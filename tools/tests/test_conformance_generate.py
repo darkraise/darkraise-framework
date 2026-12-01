@@ -708,5 +708,166 @@ class JpegRecipeTests(unittest.TestCase):
         self.assertEqual(generate.scan_visits(path), 2.0)
 
 
+ENCODE_STUB = """#!{python}
+import os, sys
+if sys.argv[1:] == ["--version"]:
+    print("libjpeg-turbo 3.1.4.1")
+    sys.exit(0)
+args, out = sys.argv[1:-1], sys.argv[-1]
+with open(out, "wb") as f:
+    f.write(b"\\xff\\xd8" + " ".join(os.path.basename(a) for a in args).encode())
+"""
+ENCODE_SIZES = {(1, 1), (7, 3), (17, 9), (33, 65)}
+ENCODE_QUALITIES = {1, 25, 50, 75, 90, 95, 100}
+ENCODE_MODES = {"baseline", "optimized", "progressive"}
+
+
+def pam_header(path):
+    with open(path, "rb") as f:
+        head = f.read(200).split(b"ENDHDR")[0].decode()
+    fields = dict(line.split(" ", 1) for line in head.splitlines()[1:] if " " in line)
+    return int(fields["WIDTH"]), int(fields["HEIGHT"]), fields["TUPLTYPE"]
+
+
+def exif_orientation(data):
+    order = "little" if data[:2] == b"II" else "big"
+    ifd = int.from_bytes(data[4:8], order)
+    for i in range(int.from_bytes(data[ifd : ifd + 2], order)):
+        entry = data[ifd + 2 + 12 * i : ifd + 14 + 12 * i]
+        if int.from_bytes(entry[0:2], order) == 0x0112:
+            return int.from_bytes(entry[8:10], order)
+    return None
+
+
+class EncodeTests(unittest.TestCase):
+    def setUp(self):
+        self.assertIsNotNone(generate, "tools/conformance/generate.py does not import")
+        self.dir = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        patcher = mock.patch.dict(os.environ, {"DARKRAISE_CONFORMANCE_CACHE": os.path.join(self.dir, "cache")})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.root = os.path.join(self.dir, "root")
+        os.makedirs(os.path.join(self.root, "jpeg-encode"))
+        self.tool = os.path.join(self.dir, "stub-jpeg-encode-reference")
+        with open(self.tool, "w", encoding="utf-8") as f:
+            f.write(ENCODE_STUB.replace("{python}", sys.executable))
+        os.chmod(self.tool, 0o755)
+        sources = []
+        for name, tuple_type, depth in (("photo", "RGB", 3), ("grayphoto", "GRAYSCALE", 1)):
+            pixels = bytes((x * 5 + y * 3 + c * 70) % 256 for y in range(70) for x in range(40) for c in range(depth))
+            data = (f"P7\nWIDTH 40\nHEIGHT 70\nDEPTH {depth}\nMAXVAL 255\nTUPLTYPE {tuple_type}\nENDHDR\n".encode()
+                    + pixels)
+            path = os.path.join(self.dir, f"{name}.pam")
+            with open(path, "wb") as f:
+                f.write(data)
+            sources.append({"name": name, "kind": "generator", "url": "file://" + path, "sha256": sha256(data),
+                            "size": len(data), "version": "1", "origin": "test", "licence": "test"})
+        with open(os.path.join(self.root, "jpeg-encode", "source.json"), "w", encoding="utf-8") as f:
+            json.dump({"set": "encode", "byteCap": 1 << 26, "excluded": [], "sources": sources}, f)
+
+    def run_main(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = generate.main(list(argv))
+        return code, out.getvalue(), err.getvalue()
+
+    def generate_into(self, name):
+        out_dir = os.path.join(self.dir, name)
+        code, out, err = self.run_main("jpeg-encode", out_dir, "--root", self.root, "--reference-tool", self.tool)
+        self.assertEqual(code, 0, out + err)
+        with open(os.path.join(out_dir, "encode.json"), encoding="utf-8") as f:
+            return out_dir, json.load(f)
+
+    def test_writes_encode_json(self):
+        out_dir, manifest = self.generate_into("out")
+        self.assertFalse(os.path.exists(os.path.join(out_dir, "manifest.json")))
+        self.assertEqual(manifest["schemaVersion"], 1)
+        self.assertEqual(manifest["reference"]["version"], "libjpeg-turbo 3.1.4.1")
+        self.assertLessEqual({"library", "version", "compiler", "os"}, set(manifest["reference"]))
+        files = [s["file"] for s in manifest["sources"]]
+        self.assertEqual(files, sorted(files))
+        self.assertEqual(sorted(files), sorted(f"cases/{n}" for n in os.listdir(os.path.join(out_dir, "cases"))))
+        for entry in manifest["sources"]:
+            self.assertEqual(set(entry), {"file", "sha256"})
+            self.assertEqual(entry["sha256"], generate.file_sha256(os.path.join(out_dir, entry["file"])))
+        ids = [c["id"] for c in manifest["cases"]]
+        self.assertEqual(ids, sorted(ids))
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual(sorted(f"references/{i}.jpg" for i in ids),
+                         sorted(f"references/{n}" for n in os.listdir(os.path.join(out_dir, "references"))))
+        with_metadata = 0
+        for case in manifest["cases"]:
+            allowed = {"id", "source", "quality", "subsampling", "mode", "metadata", "orientation", "expected", "sha256"}
+            self.assertLessEqual(set(case), allowed, case["id"])
+            self.assertEqual(case["expected"], f"references/{case['id']}.jpg")
+            expected = os.path.join(out_dir, case["expected"])
+            self.assertEqual(case["sha256"], generate.file_sha256(expected))
+            _, _, tuple_type = pam_header(os.path.join(out_dir, case["source"]))
+            self.assertEqual("subsampling" in case, tuple_type == "RGB", case["id"])
+            with open(expected, "rb") as f:
+                written = f.read()
+            self.assertTrue(written.startswith(b"\xff\xd8"))
+            arguments = written[2:].decode().split(" ")
+            self.assertIn(f"--quality {case['quality']}", " ".join(arguments))
+            self.assertIn(f"--mode {case['mode']}", " ".join(arguments))
+            if "subsampling" in case:
+                self.assertIn(f"--subsampling {case['subsampling']}", " ".join(arguments))
+            self.assertEqual(arguments[-1], os.path.basename(case["source"]))
+            if "metadata" in case:
+                with_metadata += 1
+                for kind, rel in case["metadata"].items():
+                    self.assertIn(kind, ("exif", "xmp", "icc", "iptc"))
+                    self.assertTrue(rel.startswith("cases/") and os.path.isfile(os.path.join(out_dir, rel)), rel)
+                    self.assertIn(f"--{kind} {os.path.basename(rel)}", " ".join(arguments))
+        self.assertEqual(with_metadata, 5)
+
+    def test_verify_strict_on_every_case_field(self):
+        out_dir, _ = self.generate_into("one")
+        copy = os.path.join(self.dir, "two")
+        shutil.copytree(out_dir, copy)
+        code, out, err = self.run_main("jpeg-encode", "--verify", out_dir, copy)
+        self.assertEqual(code, 0, out + err)
+        path = os.path.join(copy, "encode.json")
+        with open(path, encoding="utf-8") as f:
+            manifest = json.load(f)
+        changed = manifest["cases"][3]
+        changed["quality"] += 1
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(manifest, f)
+        code, out, err = self.run_main("jpeg-encode", "--verify", out_dir, copy)
+        self.assertEqual(code, 1, out + err)
+        self.assertIn(f"differs: {changed['id']}/quality", out.splitlines())
+
+    def test_case_matrix(self):
+        out_dir, manifest = self.generate_into("out")
+        plain, metadata = set(), []
+        for case in manifest["cases"]:
+            width, height, tuple_type = pam_header(os.path.join(out_dir, case["source"]))
+            size = (width, height) if (width, height) in ENCODE_SIZES else "photo"
+            if size == "photo":
+                self.assertEqual((width, height), (40, 70))
+            columns = case.get("subsampling", "grayscale")
+            if "metadata" in case:
+                metadata.append(case)
+            else:
+                plain.add((size, case["quality"], columns, case["mode"]))
+            exif = case.get("metadata", {}).get("exif")
+            if exif is None:
+                self.assertEqual(case["orientation"], 1, case["id"])
+            else:
+                with open(os.path.join(out_dir, exif), "rb") as f:
+                    self.assertEqual(exif_orientation(f.read()), case["orientation"], case["id"])
+        want = {(size, q, column, mode) for size in ENCODE_SIZES | {"photo"} for q in ENCODE_QUALITIES
+                for column in ("4:4:4", "4:2:2", "4:2:0", "grayscale") for mode in ENCODE_MODES}
+        self.assertEqual(plain, want)
+        kinds = sorted(tuple(sorted(case["metadata"])) for case in metadata)
+        self.assertEqual(kinds, sorted([("exif",), ("xmp",), ("icc",), ("iptc",), ("exif", "icc", "iptc", "xmp")]))
+        for case in metadata:
+            if "icc" in case["metadata"]:
+                self.assertGreater(os.path.getsize(os.path.join(out_dir, case["metadata"]["icc"])), 65519)
+        self.assertTrue(any(case["orientation"] != 1 for case in metadata))
+
+
 if __name__ == "__main__":
     unittest.main()
