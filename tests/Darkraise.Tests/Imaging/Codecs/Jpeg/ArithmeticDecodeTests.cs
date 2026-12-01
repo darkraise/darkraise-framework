@@ -1,18 +1,18 @@
+using Darkraise.AotTests.Modules;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Jpeg;
-using Darkraise.Imaging.Testing;
 using Xunit;
 
 namespace Darkraise.Tests.Imaging.Codecs.Jpeg;
 
-// There is no managed QM encoder to build streams with, so these tests read the commit corpus; the ConformanceTests
-// rows of the arithmetic cases cover the statistics reset at each restart and the DAC conditioning.
+// There is no managed QM encoder to build streams with, so these tests read a corpus file the AOT checks embed; the
+// ConformanceTests rows of the arithmetic cases cover the statistics reset at each restart and the DAC conditioning.
 public sealed class ArithmeticDecodeTests
 {
     [Fact]
     public void Cancels_per_mcu_row()
     {
-        byte[] file = Case("synthetic-arith-seq-rst1");
+        byte[] file = Convert.FromBase64String(CodecChecks.ArithmeticJpeg);
         JpegHeaders headers = JpegMarkerReader.ReadHeaders(new JpegInput(file), DecodeLimits.Default, false, default);
         Assert.True(headers.Frame.McuRows > 1);
         var state = new JpegDecodeState(file, headers, new ArraySink());
@@ -36,16 +36,6 @@ public sealed class ArithmeticDecodeTests
         }
 
         Assert.Equal(["arithmetic"], calls);
-    }
-
-    private static byte[] Case(string id)
-    {
-        byte[] file = File.ReadAllBytes(VerificationAssets.Path($"conformance/jpeg/cases/{id}.jpg"));
-        Assert.SkipWhen(
-            file.AsSpan().StartsWith("version https://git-lfs.github.com/spec/v1"u8),
-            "the conformance/jpeg LFS objects are not fetched"
-        );
-        return file;
     }
 
     private sealed class ArraySink : IJpegCoefficientSink

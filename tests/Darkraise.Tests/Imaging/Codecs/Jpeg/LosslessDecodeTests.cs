@@ -33,7 +33,7 @@ public sealed class LosslessDecodeTests
 
     // jdlossls.c: the first row predicts from the left, starting at 2^(P-Pt-1); every later row starts from the sample
     // above; the rest use the scan's predictor over Ra (left), Rb (above) and Rc (above left).
-    private static int[] Undifference(int predictor, int width, int height, int precision, int pt, int difference)
+    private static int[] Undifference(int predictor, int width, int height, int precision, int pt, int[] differences)
     {
         var s = new int[width * height];
         for (int y = 0; y < height; y++)
@@ -61,7 +61,7 @@ public sealed class LosslessDecodeTests
                         _ => (ra + rb) >> 1,
                     };
                 }
-                s[(y * width) + x] = (prediction + difference) & 0xFFFF;
+                s[(y * width) + x] = (prediction + differences[(y * width) + x]) & 0xFFFF;
             }
         }
         return s;
@@ -84,12 +84,18 @@ public sealed class LosslessDecodeTests
     [InlineData(7)]
     public void Predictors(int predictor)
     {
-        byte[] file = Gray(8, 3, 3, predictor, 0, [.. Enumerable.Repeat(1, 9)]);
+        // Mixed signs and sizes, so Ra, Rb and Rc differ and every predictor gives a different image.
+        int[] differences = [.. Enumerable.Range(0, 16).Select(i => ((i * 37) % 23) - 11)];
+        Assert.Equal(
+            7,
+            Enumerable.Range(1, 7).Select(p => string.Join(',', Undifference(p, 4, 4, 8, 0, differences))).Distinct().Count()
+        );
+        byte[] file = Gray(8, 4, 4, predictor, 0, differences);
 
         NativeSink sink = Decode(file);
 
         Assert.Equal(PixelFormat.Gray8, sink.Header!.Format);
-        int[] expected = Undifference(predictor, 3, 3, 8, 0, 1);
+        int[] expected = Undifference(predictor, 4, 4, 8, 0, differences);
         Assert.Equal(expected, sink.Pixels.Select(b => (int)b));
     }
 
@@ -100,7 +106,7 @@ public sealed class LosslessDecodeTests
 
         NativeSink sink = Decode(file);
 
-        int[] expected = [.. Undifference(4, 3, 3, 8, 2, 1).Select(v => v << 2)];
+        int[] expected = [.. Undifference(4, 3, 3, 8, 2, [.. Enumerable.Repeat(1, 9)]).Select(v => v << 2)];
         Assert.Equal(expected, sink.Pixels.Select(b => (int)b));
         Assert.Equal(132, sink.Pixels[0]);
     }
