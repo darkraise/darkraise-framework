@@ -183,9 +183,9 @@ public sealed class TransactionTests
                 }
 
                 // The refused commands sent nothing: the next message is the Parse of the command after the transaction.
-                ReceivedMessage? next = await session.ReadMessageAsync(cancellation);
-                Assert.Equal((byte)'P', next!.Value.Type);
-                followUps.Enqueue(ParseText(next.Value.Body));
+                ReceivedMessage next = Assert.NotNull(await session.ReadMessageAsync(cancellation));
+                Assert.Equal((byte)'P', next.Type);
+                followUps.Enqueue(ParseText(next.Body));
                 await ReadPipelineAsync(session, cancellation);
                 await session.SendRawAsync(Selected('I'), cancellation);
                 await session.ReadMessageAsync(cancellation);
@@ -290,7 +290,7 @@ public sealed class TransactionTests
                 for (int executes = 0; executes < 2; )
                 {
                     ReceivedMessage? message = await session.ReadMessageAsync(cancellation);
-                    executes += message!.Value.Type == (byte)'E' ? 1 : 0;
+                    executes += Assert.NotNull(message).Type == (byte)'E' ? 1 : 0;
                 }
 
                 await session.SendRawAsync(
@@ -410,11 +410,12 @@ public sealed class TransactionTests
 
     private static async Task ReadPipelineAsync(ScriptedSession session, CancellationToken cancellation)
     {
-        ReceivedMessage? message;
+        ReceivedMessage message;
         do
         {
-            message = await session.ReadMessageAsync(cancellation);
-        } while (message is { Type: not (byte)'S' });
+            // The end of the stream mid-pipeline fails here, not at a later read.
+            message = Assert.NotNull(await session.ReadMessageAsync(cancellation));
+        } while (message.Type != (byte)'S');
     }
 
     // The text of the simple Query that opens the write.

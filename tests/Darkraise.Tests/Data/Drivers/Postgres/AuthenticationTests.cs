@@ -324,6 +324,25 @@ public sealed class AuthenticationTests
     }
 
     [Fact]
+    public async Task A_normalised_non_ascii_password_logs_no_warning()
+    {
+        var logger = new CapturingLogger();
+
+        Outcome outcome = await RunAsync(
+            ScramServer(nonce => $"r={nonce}srv,s={Salt},i=4096", (_, auth) => SignatureFor("fi", auth)),
+            "ﬁ",
+            options =>
+            {
+                options.Logger = logger;
+                options.ScramNormaliserForTests = static _ => "fi";
+            }
+        );
+
+        Assert.Null(outcome.Error);
+        Assert.DoesNotContain(logger.Entries, e => e.Level == LogLevel.Warning);
+    }
+
+    [Fact]
     public async Task A_write_failure_is_a_connection_exception()
     {
         var stream = new WriteFailingStream(Backend.Message('R', Backend.Int32(5), [1, 2, 3, 4]));

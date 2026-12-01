@@ -502,6 +502,7 @@ internal sealed class PostgresRowReader : RowReader
         do
         {
             message = await ReceiveAsync(cancellationToken).ConfigureAwait(false);
+            Drained(message);
         } while (message.Type != (byte)'Z');
 
         Finish(message);
@@ -567,7 +568,7 @@ internal sealed class PostgresRowReader : RowReader
     }
 
     // The caller's token is observed at entry, since a buffered message is served without the wait that otherwise
-    // observes it. When the command is still running and its next message is not buffered, the cancel goes to the server
+    // observes it. When a statement is still running and its next message is not buffered, the cancel goes to the server
     // as a wait would send it (Arm on a cancelled token fires it), so the drain reads the server's answer to it instead
     // of waiting out Cancellation Timeout; with a message buffered the rest of the answer may be too, so none is sent.
     private void ThrowIfCancelled(CancellationToken cancellationToken)
@@ -577,7 +578,7 @@ internal sealed class PostgresRowReader : RowReader
             return;
         }
 
-        if (_state != State.Finished && !_connection.IsBroken && !_messages.HasBufferedMessage)
+        if (_state != State.Finished && !EveryResultRead && !_connection.IsBroken && !_messages.HasBufferedMessage)
         {
             CommandCancellation cancellation = _connection.Cancellation;
             cancellation.Arm(cancellationToken);
@@ -669,6 +670,7 @@ internal sealed class PostgresRowReader : RowReader
         do
         {
             message = await ReceiveAsync(cancellationToken).ConfigureAwait(false);
+            Drained(message);
         } while (message.Type != (byte)'Z');
 
         Exception thrown = await _connection.Cancellation.AnsweredAsync(exception).ConfigureAwait(false);
