@@ -50,8 +50,12 @@ public sealed record ConformanceCaseRow(
     string? Outcome,
     string? Reference = null,
     string? ReferenceMessage = null,
-    string? Pending = null
+    string? Pending = null,
+    ConformanceDecodeRow? Decode = null,
+    string? ReferenceSha256 = null
 );
+
+public sealed record ConformanceDecodeRow(string? Scale);
 
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,

@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
+using Darkraise.Imaging.Primitives;
 using Darkraise.IO;
 using EnginePixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
 
@@ -47,10 +48,17 @@ public static class ConformanceRunner
         {
             string[] files = row.Reference is null ? [row.Input] : [row.Input, row.Reference];
             foreach (var file in files)
-                if (IsPointer(Path.Combine(formatDirectory, file)))
+            {
+                string path = Path.Combine(formatDirectory, file);
+                if (!File.Exists(path))
+                    return gates is ConformanceGates.Only
+                        ? new ConformanceVerdict.Fail($"corpus not generated: {file}")
+                        : new ConformanceVerdict.Skip($"corpus not generated: {file}");
+                if (IsPointer(path))
                     return gates is ConformanceGates.Only
                         ? new ConformanceVerdict.Fail($"LFS object missing: {file}")
                         : new ConformanceVerdict.Skip($"LFS object not fetched: {file}");
+            }
 
             string? disagreement = Disagreement(registry, row, formatDirectory, tolerances);
             if (disagreement is null)
@@ -85,21 +93,25 @@ public static class ConformanceRunner
             _ => throw new InvalidDataException($"case {row.Id} has outcome '{row.Outcome}'"),
         };
         var tolerance = ToleranceFor(tolerances, row.ToleranceId);
+        string? tupleType = null;
         PixelBuffer? reference = decodeRow
             ? PamFile.Read(
                 Path.Combine(
                     formatDirectory,
                     row.Reference ?? throw new InvalidDataException($"decode row {row.Id} has no reference")
-                )
+                ),
+                out tupleType
             )
             : null;
+        bool cmyk = tupleType == "CMYK";
+        int? denominator = row.Decode is null ? null : Denominator(row);
 
         using var source = ByteSource.FromFile(Path.Combine(formatDirectory, row.Input));
         EnginePixelBuffer? decoded = null;
         FileFormatException? refusal = null;
         try
         {
-            decoded = registry.DecodeToBuffer(source, target: PixelFormat.Rgba16);
+            decoded = DecodeRow(registry, source, denominator, cmyk);
         }
         catch (FileFormatException ex) when (ex is not CodecFaultException)
         {
@@ -112,9 +124,35 @@ public static class ConformanceRunner
                 return refusal is null ? $"decoded where the reference refused: {row.ReferenceMessage}" : null;
             if (refusal is not null)
                 return $"refused where the reference decoded: {refusal.GetType().Name}: {refusal.Message}";
+            if (cmyk && decoded!.Format.ColorModel != ColorModel.Cmyk)
+                return $"decoded {decoded.Format} where the reference is CMYK";
             return Compare(ToTesting(decoded!), reference!.Value, tolerance);
         }
     }
+
+    // A CMYK reference holds the stored values, so a CMYK row decodes to the codec's native format.
+    private static EnginePixelBuffer DecodeRow(CodecRegistry registry, IByteSource source, int? denominator, bool cmyk)
+    {
+        PixelFormat? target = cmyk ? null : PixelFormat.Rgba16;
+        if (denominator is not { } d)
+            return registry.DecodeToBuffer(source, target: target);
+        ImageInfo info = registry.Identify(source);
+        var request = new DecodeRequest { TargetSize = new SizeI(CeilDiv(info.Width, d), CeilDiv(info.Height, d)) };
+        using var buffer = new BufferSink();
+        registry.Decode(source, request, target is { } format ? new ConvertingSink(buffer, format) : buffer);
+        return buffer.TakeBuffer();
+    }
+
+    private static int CeilDiv(int value, int d) => (value + d - 1) / d;
+
+    private static int Denominator(ConformanceCase row) =>
+        row.Decode!.Scale switch
+        {
+            "1/2" => 2,
+            "1/4" => 4,
+            "1/8" => 8,
+            _ => throw new InvalidDataException($"case {row.Id} has decode scale '{row.Decode.Scale}'"),
+        };
 
     private static ToleranceSpec ToleranceFor(ToleranceTable tolerances, string toleranceId)
     {
@@ -132,14 +170,16 @@ public static class ConformanceRunner
         return read == prefix.Length && prefix.AsSpan().SequenceEqual(PointerPrefix);
     }
 
+    // Rgba16 or CMYK; 8-bit samples widen to 16 bits by bit replication (v * 257), as the references do.
     private static PixelBuffer ToTesting(EnginePixelBuffer decoded)
     {
+        bool wide = decoded.Format.SampleType == SampleType.UInt16;
         var buffer = PixelBuffer.Allocate(decoded.Width, decoded.Height, 4, BitDepth.Sixteen);
         for (int y = 0; y < decoded.Height; y++)
         {
             ReadOnlySpan<byte> row = decoded.GetRow(0, y);
             for (int i = 0; i < decoded.Width * 4; i++)
-                buffer.SetSample(i / 4, y, i % 4, MemoryMarshal.Read<ushort>(row[(i * 2)..]));
+                buffer.SetSample(i / 4, y, i % 4, wide ? MemoryMarshal.Read<ushort>(row[(i * 2)..]) : row[i] * 257);
         }
         return buffer;
     }
