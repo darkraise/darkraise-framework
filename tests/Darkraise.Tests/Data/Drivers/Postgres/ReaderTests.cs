@@ -55,11 +55,13 @@ public sealed class ReaderTests
         Assert.True(await reader.ReadAsync());
 
         var mismatch = Assert.Throws<InvalidCastException>(() => reader.GetString(0));
-        Assert.Contains("a", mismatch.Message, StringComparison.Ordinal);
+        Assert.Contains("Column a has", mismatch.Message, StringComparison.Ordinal);
         Assert.Contains("int4", mismatch.Message, StringComparison.Ordinal);
         Assert.Contains("GetString", mismatch.Message, StringComparison.Ordinal);
         Assert.True(reader.IsNull(1));
-        Assert.Throws<InvalidCastException>(() => reader.GetInt32(1));
+        var nullRead = Assert.Throws<InvalidCastException>(() => reader.GetInt32(1));
+        Assert.Contains("Column b (int4)", nullRead.Message, StringComparison.Ordinal);
+        Assert.Contains("GetInt32", nullRead.Message, StringComparison.Ordinal);
         var range = Assert.Throws<InvalidCastException>(() => reader.GetInt16(0));
         Assert.DoesNotContain("70000", range.Message, StringComparison.Ordinal);
         Assert.Equal(70000, reader.GetInt32(0));
