@@ -828,24 +828,45 @@ public class WindowDialog : Window, IFrameTickable
         return row; // spacing/padding come from the footer band in BuildContent
     }
 
-    /// <summary>modals.md: initial focus on the safest button — Cancel where present, else the
-    /// default — unless <see cref="InitialFocusButton"/> names one. A nominated footer button wins
-    /// over a preset's own.</summary>
-    internal Button? InitialFocusTarget()
+    /// <summary>modals.md: initial focus on <see cref="InitialFocusButton"/> when it is enabled and visible; else
+    /// on the first enabled, visible, writable text field in Tab order; else on the safest button — Cancel where
+    /// present, else the default. A nominated footer button wins over a preset's own.</summary>
+    internal Control? InitialFocusTarget()
     {
-        Button?[] candidates = [InitialFocusButton, CancelButton, _cancelButton, DefaultButton, _defaultButton];
+        if (InitialFocusButton is { Enabled: true, Visible: true } nominated)
+            return nominated;
+        foreach (var control in FocusManager.GetFocusableControls(this))
+            if (control is TextBox { IsReadOnly: false } field)
+                return field;
+        Button?[] candidates = [CancelButton, _cancelButton, DefaultButton, _defaultButton];
         foreach (var candidate in candidates)
             if (candidate is { Enabled: true, Visible: true })
                 return candidate;
         return null;
     }
 
+    /// <summary>
+    /// Host-test seam for opening the dialog: builds its content, attaches input routing
+    /// (<see cref="Window.AttachInputForHostTest"/>) and places the initial focus, as showing it does. It skips the
+    /// HWND, sizing and positioning, disabling the owner and the opening callbacks.
+    /// </summary>
+    public void OpenForHostTest()
+    {
+        BuildContent();
+        AttachInputForHostTest();
+        PlaceInitialFocus();
+    }
+
     /// <summary>Focuses <see cref="InitialFocusTarget"/> with the ring shown, so it is visible which
-    /// button Enter activates.</summary>
+    /// control Enter reaches. A prefilled single-line field opens with all its text selected, so typing replaces
+    /// it; a multi-line one with the caret at the start. Only the opening focus selects.</summary>
     internal void PlaceInitialFocus()
     {
-        if (InitialFocusTarget() is { } target)
-            SetFocus(target, focusVisible: true);
+        if (InitialFocusTarget() is not { } target)
+            return;
+        SetFocus(target, focusVisible: true);
+        if (target is TextBox { Text.Length: > 0 } field)
+            field.Select(0, field is Textarea ? 0 : field.Text.Length);
     }
 
     private Button MakeButton(string text, DialogResult result, ButtonVariant variant)
