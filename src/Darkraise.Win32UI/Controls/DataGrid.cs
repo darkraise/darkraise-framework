@@ -98,6 +98,8 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             _checkedRows.Clear(); // the checked set is independent of row selection but still keyed to source indices
             _hoveredRow = -1;
             _hoverCol = -1;
+            // A cursor resting on a cell would otherwise keep the old item's text pending on the shared tooltip.
+            ShowSharedTooltip(null);
             _dropHighlightIndex = -1; // keyed to a source index, like the selection above
             _scroller.SnapTo(0);
             _pendingScroll = -1; // a row index asked for under the old source names nothing in the new one
@@ -1400,7 +1402,8 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             return;
         }
 
-        _cellTooltip ??= new Tooltip();
+        // MaxWidth is in logical pixels; the overlays contract caps a tooltip at 320 and wraps longer text.
+        _cellTooltip ??= new Tooltip { MaxWidth = 320 };
         _cellTooltip.Text = text;
         if (!ReferenceEquals(_cellTooltip.Target, this))
         {

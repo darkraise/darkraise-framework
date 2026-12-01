@@ -301,6 +301,10 @@ public class ComboBox : Control, IFrameTickable
     {
         var borderColor =
             _hasError ? Tokens.Destructive.Base
+            // Read-only keeps its calm border under focus; the focus ring alone shows where the focus is.
+            : _isReadOnly
+                ? IsHovered ? Tokens.BorderHover
+                    : Tokens.Border
             : IsOpen ? Tokens.BorderFocus
             : IsFocused ? Tokens.BorderFocus
             : IsHovered ? Tokens.BorderHover
