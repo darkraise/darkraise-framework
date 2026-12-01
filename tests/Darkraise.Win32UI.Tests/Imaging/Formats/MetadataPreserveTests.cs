@@ -391,9 +391,8 @@ public sealed class MetadataPreserveTests
     [Fact]
     public async Task Export_JpegQualityStillApplies_WhenMetadataIsCarried()
     {
-        // The metadata parameters ride the same WIC Encode() call as the quality property bag, and the
-        // seam they were added to passed `default` for the property bag. A wiring that reached
-        // ReencodeWithMetadata directly would silently drop quality and subsampling.
+        // The metadata rides the same encoder options as quality and subsampling (JpegEncoderOptions with
+        // Metadata set), so an export that rebuilt the options to attach the blocks could silently drop them.
         await using var engine = NewEngine();
         string source = await SourceWithOrientation(Tiff, "tif");
         var result = await engine.Documents.OpenAsync(source, ct: Ct);
