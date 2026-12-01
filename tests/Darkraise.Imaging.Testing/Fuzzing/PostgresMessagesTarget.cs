@@ -100,6 +100,8 @@ public static class PostgresMessagesTarget
         CancellationToken cancellation = context.CancellationToken;
         if (selector % 2 == 0)
         {
+            // As PostgresConnection.StartAsync sets it: every message is held to the startup bound until ReadyForQuery.
+            reader.InStartup = true;
             await Authenticator.RunAsync(reader, writer, stream, options, overTls: true, cancellation);
             await ReadUntilReadyAsync(reader, options, cancellation);
             reader.Reset();

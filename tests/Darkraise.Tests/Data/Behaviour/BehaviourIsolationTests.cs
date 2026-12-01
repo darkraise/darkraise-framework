@@ -31,6 +31,13 @@ public sealed partial class BehaviourIsolationTests
         Assert.Equal(["T.cs: CREATE USER"], Problems("T.cs", Method("CREATE USER u")));
         Assert.Equal(["T.cs: CREATE SEQUENCE"], Problems("T.cs", Method("CREATE SEQUENCE s")));
         Assert.Equal(["T.cs: CREATE VIEW"], Problems("T.cs", Method("CREATE VIEW v AS SELECT 1")));
+        Assert.Equal(
+            ["T.cs: CREATE FUNCTION"],
+            Problems("T.cs", Method("CREATE OR REPLACE FUNCTION f() RETURNS int AS 'SELECT 1' LANGUAGE sql"))
+        );
+        Assert.Equal(["T.cs: CREATE MATERIALIZED VIEW"], Problems("T.cs", Method("CREATE MATERIALIZED VIEW m AS SELECT 1")));
+        Assert.Equal(["T.cs: CREATE VIEW"], Problems("T.cs", Method("CREATE OR REPLACE VIEW v AS SELECT 1")));
+        Assert.Equal(["T.cs: CREATE TYPE"], Problems("T.cs", Method("CREATE TYPE {schema}.t AS (a int)", "drt_")));
 
         Assert.Empty(Problems("T.cs", Method("CREATE TEMP TABLE drt_items (id int)")));
         Assert.Empty(Problems("T.cs", Method("CREATE TEMPORARY TABLE drt_items (id int)")));
@@ -44,6 +51,20 @@ public sealed partial class BehaviourIsolationTests
                     string schema = "drt_" + Hex();
                     await E($"CREATE SCHEMA {schema}");
                     try { await E($"CREATE TABLE {schema}.items (id int)"); }
+                    finally { await E($"DROP SCHEMA {schema} CASCADE"); }
+                }
+                """
+            )
+        );
+        Assert.Empty(
+            Problems(
+                "T.cs",
+                """
+                public static async Task Make(DatabaseServer server, CancellationToken cancellation)
+                {
+                    string schema = "drt_" + Hex();
+                    await E($"CREATE SCHEMA {schema}");
+                    try { await E($"CREATE OR REPLACE VIEW {schema}.v AS SELECT 1"); }
                     finally { await E($"DROP SCHEMA {schema} CASCADE"); }
                 }
                 """
@@ -73,12 +94,20 @@ public sealed partial class BehaviourIsolationTests
             int end = i + 1 < methods.Count ? methods[i + 1].Index : source.Length;
             string body = source[methods[i].Index..end];
             string name = methods[i].Groups["name"].Value;
-            foreach (Match table in CreateTable().Matches(body))
+            foreach (Match created in CreateObject().Matches(body))
             {
-                if (table.Groups["temp"].Success)
+                if (created.Groups["temp"].Success)
                     continue;
-                string target = table.Groups["target"].Value;
-                if (!target.Contains('.', StringComparison.Ordinal))
+                string target = created.Groups["target"].Value;
+                bool qualified = target.Contains('.', StringComparison.Ordinal);
+                string kind = Regex.Replace(created.Groups["kind"].Value.ToUpperInvariant(), @"\s+", " ");
+                if (kind != "TABLE")
+                {
+                    // Dropped with its drt_ schema, like a table there.
+                    if (!qualified || !DropsItsSchema(body))
+                        problems.Add($"{file}: CREATE {kind}");
+                }
+                else if (!qualified)
                     problems.Add($"{file}: {name} creates the permanent table {target}");
                 else if (!DropsItsSchema(body))
                     problems.Add($"{file}: {name} creates the table {target} without dropping its drt_ schema in a finally");
@@ -108,7 +137,7 @@ public sealed partial class BehaviourIsolationTests
     }
 
     [GeneratedRegex(
-        @"\b(?:CREATE\s+(?:ROLE|USER|GROUP|DATABASE|TABLESPACE|EXTENSION|PUBLICATION|SUBSCRIPTION|UNLOGGED\s+TABLE|SEQUENCE|VIEW|TYPE|DOMAIN|FUNCTION|PROCEDURE)|ALTER\s+(?:SYSTEM|ROLE|USER|DATABASE))\b",
+        @"\b(?:CREATE\s+(?:ROLE|USER|GROUP|DATABASE|TABLESPACE|EXTENSION|PUBLICATION|SUBSCRIPTION)|ALTER\s+(?:SYSTEM|ROLE|USER|DATABASE))\b",
         RegexOptions.IgnoreCase
     )]
     private static partial Regex Forbidden();
@@ -116,8 +145,12 @@ public sealed partial class BehaviourIsolationTests
     [GeneratedRegex(@"static\s+(?:async\s+)?(?:Value)?Task(?:<[^>]*>)?\s+(?<name>\w+)\s*\(")]
     private static partial Regex MethodStart();
 
-    [GeneratedRegex(@"\bCREATE\s+(?<temp>TEMP(?:ORARY)?\s+)?TABLE\s+(?<target>[^\s(]+)", RegexOptions.IgnoreCase)]
-    private static partial Regex CreateTable();
+    // Indexes, triggers and rules are left out: they go with the table they belong to, which this judges.
+    [GeneratedRegex(
+        @"\bCREATE\s+(?:OR\s+REPLACE\s+)?(?<temp>TEMP(?:ORARY)?\s+)?(?<kind>UNLOGGED\s+TABLE|MATERIALIZED\s+VIEW|TABLE|SEQUENCE|VIEW|TYPE|DOMAIN|FUNCTION|PROCEDURE)\s+(?:IF\s+NOT\s+EXISTS\s+)?(?<target>[^\s(]+)",
+        RegexOptions.IgnoreCase
+    )]
+    private static partial Regex CreateObject();
 
     [GeneratedRegex(@"\bCREATE\s+SCHEMA\b", RegexOptions.IgnoreCase)]
     private static partial Regex CreateSchema();
