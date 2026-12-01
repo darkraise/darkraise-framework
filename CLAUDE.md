@@ -358,7 +358,8 @@ registry.AddBoundedContext<MyContext>()
 ```csharp
 container.AddQueryHandler<GetUserQuery, User, GetUserHandler>();          // one call per handler; a different second
 container.AddCommandHandler<CreateUserCommand, CreateUserHandler>();      // handler for the same request type throws
-var dispatcher = container.GetRequiredService<IDispatcher>();
+using var scope = container.CreateScope();                               // the dispatcher and handlers are scoped
+var dispatcher = scope.Resolver.GetRequiredService<IDispatcher>();
 var result = await dispatcher.Query(new GetUserQuery(userId));
 await dispatcher.Execute(new CreateUserCommand(userData));
 ```
