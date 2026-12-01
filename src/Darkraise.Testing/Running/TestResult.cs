@@ -8,6 +8,9 @@ namespace Darkraise.Testing.Running;
 /// <param name="Output">What the test wrote through its output helper.</param>
 public sealed record TestResult(TestCase Case, TestOutcome Outcome, TimeSpan Duration, string? Message, string Output)
 {
-    /// <summary>Whether the test failed because it ran past its time limit.</summary>
+    /// <summary>
+    /// Whether the test failed because it ran past its time limit. The journal does not record it, so a result rebuilt
+    /// from a journal (<c>--report-from</c>) reads <see langword="false"/>.
+    /// </summary>
     public bool TimedOut { get; init; }
 }
