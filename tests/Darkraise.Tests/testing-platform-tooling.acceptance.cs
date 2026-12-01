@@ -952,7 +952,7 @@ public sealed class TestingPlatformToolingAcceptance
     }
 
     [Fact]
-    public void a11_darkraise_aot_keeps_no_package_two_project_references_and_67_checks()
+    public void a11_darkraise_aot_keeps_no_package_two_project_references_and_75_checks()
     {
         string path = Path.Combine(QaTooling.Root, "tests/Darkraise.AotTests/Darkraise.AotTests.csproj");
         XDocument project = XDocument.Load(path);
@@ -971,12 +971,12 @@ public sealed class TestingPlatformToolingAcceptance
             QaTooling.Short,
             Path.Combine(QaTooling.Root, "tests/Darkraise.AotTests/bin", QaTooling.Config, "net10.0/darkraise-aot.dll"),
             "--minimum-expected-checks",
-            "67"
+            "75"
         );
         Assert.True(checks.Exit == 0, Describe(checks));
         Match counted = Regex.Match(checks.All, @"\b(\d+) checks\b");
         Assert.True(counted.Success, Describe(checks));
-        Assert.Equal("67", counted.Groups[1].Value);
+        Assert.Equal("75", counted.Groups[1].Value);
     }
 
     [Fact]
