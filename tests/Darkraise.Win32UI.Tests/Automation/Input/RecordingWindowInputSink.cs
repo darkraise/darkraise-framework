@@ -99,6 +99,24 @@ internal sealed class RecordingWindowInputSink : WindowInputSink, IDisposable
     /// </summary>
     public Func<int, RoundTripAnswer?> RoundTripSliceAnswers { get; set; } = _ => null;
 
+    /// <summary>
+    /// Makes every slice time out until <paramref name="answerAt"/> has passed since the first slice after the
+    /// <see cref="CancelAfter"/> source was cancelled, then answer; <see cref="Timeout.InfiniteTimeSpan"/> never answers.
+    /// </summary>
+    public void RoundTripAnswersAfterCancel(TimeSpan answerAt)
+    {
+        System.Diagnostics.Stopwatch? sinceCancel = null;
+        RoundTripSliceAnswers = _ =>
+        {
+            if (_cancel?.Source.IsCancellationRequested != true)
+                return RoundTripAnswer.TimedOut;
+            sinceCancel ??= System.Diagnostics.Stopwatch.StartNew();
+            return answerAt != Timeout.InfiniteTimeSpan && sinceCancel.Elapsed >= answerAt
+                ? RoundTripAnswer.Answered
+                : RoundTripAnswer.TimedOut;
+        };
+    }
+
     int _roundTrips;
     int _slices;
     bool _midRoundTrip;

@@ -114,7 +114,7 @@ public sealed class WindowInputCombinationTests : IDisposable
     [Theory]
     [InlineData("restore")]
     [InlineData("detach")]
-    public void CleanupFailureAfterTheKeys_ThrowsKeysNotTaken(string failing)
+    public void CleanupFailureAfterTheKeys_ThrowsKeyStateNotRestored(string failing)
     {
         if (failing == "restore")
             _sink.SetKeyStateResults[1] = false;
@@ -123,7 +123,7 @@ public sealed class WindowInputCombinationTests : IDisposable
 
         var refused = Assert.Throws<WindowInputException>(() => WindowInput.SendKeys(_window, "Ctrl+S"));
 
-        Assert.Equal(WindowInputFailure.KeysNotTaken, refused.Reason);
+        Assert.Equal(WindowInputFailure.KeyStateNotRestored, refused.Reason);
         Assert.Equal([NativeConstants.WM_KEYDOWN, NativeConstants.WM_KEYUP], _sink.Posts.Select(p => p.Message));
         Assert.Equal([("SetKeyState", (nint)0), ("Attach", 0)], _sink.Calls.TakeLast(2).Select(c => (c.Member, c.WParam)));
     }
@@ -476,6 +476,65 @@ public sealed class WindowInputCombinationTests : IDisposable
         Assert.InRange(clock.ElapsedMilliseconds, 1700, 2300);
         Assert.Equal(_saved, _sink.WrittenStates[^1]);
         Assert.Equal([("Attach", (nint)0)], _sink.Calls.TakeLast(1).Select(c => (c.Member, c.WParam)));
+    }
+
+    [Fact]
+    public void StopDuringHold_StillWaitsForTheKey_ThenRestores()
+    {
+        using var cancel = new CancellationTokenSource();
+        _sink.CancelAfter(5, cancel);
+        _sink.RoundTripAnswersAfterCancel(TimeSpan.FromMilliseconds(300));
+        var clock = Stopwatch.StartNew();
+
+        var stopped = Assert.ThrowsAny<OperationCanceledException>(() => WindowInput.SendKeys(_window, "Ctrl+S", cancel.Token));
+
+        Assert.Equal("Wait", _sink.Calls[5].Member);
+        Assert.True(clock.ElapsedMilliseconds >= 300, $"restored after {clock.ElapsedMilliseconds} ms");
+        var lastSlice = _sink.Calls.FindLastIndex(c => c.Member == "RoundTripSlice");
+        var restore = _sink.Calls.FindLastIndex(c => c.Member == "SetKeyState");
+        Assert.True(lastSlice < restore, $"slice at {lastSlice}, restore at {restore}");
+        Assert.False(stopped.Data.Contains(WindowInput.KeysNotTakenData));
+        Assert.Equal(_saved, _sink.WrittenStates[^1]);
+        Assert.Equal(("Attach", (nint)0), (_sink.Calls[^1].Member, _sink.Calls[^1].WParam));
+    }
+
+    [Fact]
+    public void StopWaitRunsOut_MarksKeysNotTaken()
+    {
+        using var cancel = new CancellationTokenSource();
+        _sink.CancelAfter(5, cancel);
+        _sink.RoundTripAnswersAfterCancel(Timeout.InfiniteTimeSpan);
+        var clock = Stopwatch.StartNew();
+
+        var stopped = Assert.ThrowsAny<OperationCanceledException>(() => WindowInput.SendKeys(_window, "Ctrl+S", cancel.Token));
+
+        Assert.InRange(clock.ElapsedMilliseconds, WindowInput.StopWaitMilliseconds - 150, WindowInput.StopWaitMilliseconds + 150);
+        Assert.Equal(true, stopped.Data[WindowInput.KeysNotTakenData]);
+        Assert.Equal(_saved, _sink.WrittenStates[^1]);
+        Assert.Equal(("Attach", (nint)0), (_sink.Calls[^1].Member, _sink.Calls[^1].WParam));
+    }
+
+    [Fact]
+    public void RestoreFailsDuringAnotherError_MarksTheErrorInFlight()
+    {
+        _sink.RoundTripResults[1] = false;
+        _sink.SetKeyStateResults[1] = false;
+
+        var refused = Assert.Throws<WindowInputException>(() => WindowInput.SendKeys(_window, "Ctrl+S"));
+
+        Assert.Equal(WindowInputFailure.KeysNotTaken, refused.Reason);
+        Assert.Equal(true, refused.Data[WindowInput.KeyStateNotRestoredData]);
+    }
+
+    [Fact]
+    public void RestoreFails_WithNothingInFlight_ThrowsKeyStateNotRestored()
+    {
+        _sink.SetKeyStateResults[1] = false;
+
+        var refused = Assert.Throws<WindowInputException>(() => WindowInput.SendKeys(_window, "Ctrl+S"));
+
+        Assert.Equal(WindowInputFailure.KeyStateNotRestored, refused.Reason);
+        Assert.Equal([NativeConstants.WM_KEYDOWN, NativeConstants.WM_KEYUP], _sink.Posts.Select(p => p.Message));
     }
 
     IEnumerable<(string Member, nint Hwnd, uint Message, nint WParam, nint LParam, int Ms)> Slices() =>
