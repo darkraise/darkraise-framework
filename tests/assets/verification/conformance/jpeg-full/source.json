@@ -1,0 +1,60 @@
+{
+  "set": "full",
+  "byteCap": 417333248,
+  "excluded": [
+    {
+      "id": "MR4",
+      "reason": "licence"
+    },
+    {
+      "id": "XA1",
+      "reason": "licence"
+    },
+    {
+      "id": "mjpeg",
+      "reason": "licence"
+    },
+    {
+      "id": "rgb",
+      "reason": "licence"
+    },
+    {
+      "id": "ycck",
+      "reason": "licence"
+    }
+  ],
+  "sources": [
+    {
+      "name": "libjpeg-turbo",
+      "kind": "library",
+      "url": "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.1.4.1/libjpeg-turbo-3.1.4.1.tar.gz",
+      "sha256": "ecae8008e2cc9ade2f2c1bb9d5e6d4fb73e7c433866a056bd82980741571a022",
+      "size": 2528617,
+      "version": "3.1.4.1",
+      "origin": "libjpeg-turbo 3.1.4.1 release source archive (commit 9217719d3a58633923b096af4c1d50d304768a64)",
+      "licence": "IJG License and Modified (3-clause) BSD License (libjpeg-turbo LICENSE.md)"
+    },
+    {
+      "name": "libjpeg-turbo-testimages",
+      "kind": "archive",
+      "url": "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.1.4.1/libjpeg-turbo-3.1.4.1.tar.gz",
+      "sha256": "ecae8008e2cc9ade2f2c1bb9d5e6d4fb73e7c433866a056bd82980741571a022",
+      "size": 2528617,
+      "version": "3.1.4.1",
+      "origin": "libjpeg-turbo 3.1.4.1 release source archive, testimages/",
+      "licence": "IJG License and Modified (3-clause) BSD License (libjpeg-turbo LICENSE.md)",
+      "member": "*/testimages/*.jpg"
+    },
+    {
+      "name": "jpeg-decoder-reftests",
+      "kind": "archive",
+      "url": "https://github.com/image-rs/jpeg-decoder/archive/eb2d7c0f6a2d0298aba7a7f8b9ca1440353e8f8c.tar.gz",
+      "sha256": "da397f73a5d2dca9af9aeb6b3a265bca65e646af1d15f2dd5eef4b164f1bf55d",
+      "size": 19603892,
+      "version": "eb2d7c0f6a2d0298aba7a7f8b9ca1440353e8f8c",
+      "origin": "image-rs jpeg-decoder, tests/reftest/images/ (Mozilla reftest images under mozilla/, the JPEGLosslessDecoderJS set under lossless/1/)",
+      "licence": "MIT OR Apache-2.0; lossless/1/ MIT (Copyright (c) 2015 RII-UTHSCSA, Copyright (c) 2021 Victor Saase)",
+      "member": "*/tests/reftest/images/*.jpg"
+    }
+  ]
+}

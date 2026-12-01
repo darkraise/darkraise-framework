@@ -58,7 +58,7 @@ jobs:
 
       # PngBenchBuildTests skips without these; the pool must never skip it.
       - name: Bench tools
-        run: tools/ci-tool-check.sh cc=gcc pkg-config pkg:libpng=libpng-dev pkg:zlib=zlib1g-dev
+        run: tools/ci-tool-check.sh cc=gcc pkg-config pkg:libpng=libpng-dev pkg:zlib=zlib1g-dev cmake nasm
 
       - name: Tool tests
         run: python3 -m unittest discover -s tools/tests -v

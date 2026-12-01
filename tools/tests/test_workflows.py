@@ -160,7 +160,7 @@ class WorkflowTests(unittest.TestCase):
         index = names.index("Tool tests")
         self.assertRegex(
             "\n".join(job_steps[index - 1]),
-            r"(?m)^\s+run: tools/ci-tool-check\.sh cc=gcc pkg-config pkg:libpng=libpng-dev pkg:zlib=zlib1g-dev$",
+            r"(?m)^\s+run: tools/ci-tool-check\.sh cc=gcc pkg-config pkg:libpng=libpng-dev pkg:zlib=zlib1g-dev cmake nasm$",
             names[index - 1],
         )
 
