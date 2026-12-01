@@ -1,0 +1,4236 @@
+{
+  "schemaVersion": 1,
+  "reference": {
+    "library": "libjpeg-turbo",
+    "version": "libjpeg-turbo 3.1.4.1",
+    "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+    "os": "Debian GNU/Linux 13 (trixie)"
+  },
+  "sources": [
+    {
+      "file": "cases/exif-6.bin",
+      "sha256": "e310cefc793f23c59d8cd0ecc3914f00b675f769799886b7520e49ae7f2a6a48"
+    },
+    {
+      "file": "cases/exif-8.bin",
+      "sha256": "d65e4a699938c00f8ab965a3d73a70852b3a98163d37027aea5f12239fc5089f"
+    },
+    {
+      "file": "cases/grayphoto-17x9.pam",
+      "sha256": "b7d8d37d86c535be68247e119458f1b06756005b21d959bb92183ebbf10ed49f"
+    },
+    {
+      "file": "cases/grayphoto-1x1.pam",
+      "sha256": "e774012baf9a787a43d5dc9f03cfb7a5db1f207277719fbf3f60b94f1fc7592c"
+    },
+    {
+      "file": "cases/grayphoto-33x65.pam",
+      "sha256": "4973fbd673db641af409a7aec99414d04f98811d3fa75c405102eae343c8d5b3"
+    },
+    {
+      "file": "cases/grayphoto-7x3.pam",
+      "sha256": "794850033e1378a9529ba8f1564f6a5362ea28a166e3df3ef194e11146b0582a"
+    },
+    {
+      "file": "cases/grayphoto-full.pam",
+      "sha256": "5147861800eedeff99fd7b81058ba345412a9c304c3f1463f8ca0ab819a440d4"
+    },
+    {
+      "file": "cases/icc.icc",
+      "sha256": "cbeb5ac92ebfd00498d5fd5c31fbc5a9c7792a1a3cc774b6f2c5d3a62a8d3f34"
+    },
+    {
+      "file": "cases/iptc.bin",
+      "sha256": "d6322b65e05a9d17f7ea66dc9cf51f193a177de8f08cd5a2cab8b4c4d40b841a"
+    },
+    {
+      "file": "cases/photo-17x9.pam",
+      "sha256": "9a5178df625ee7cee40856a1a6b5cdbb83eddee8c28f63b4b72b0dd34994da5f"
+    },
+    {
+      "file": "cases/photo-1x1.pam",
+      "sha256": "0909f251d4fb4d1c9b76b8d252144ee021c9a7685633d629a0b91e2dae5746f4"
+    },
+    {
+      "file": "cases/photo-33x65.pam",
+      "sha256": "7d07d77cae8f8397ce078dd8f6a739517ba8e5445038cb50bd1599349216543f"
+    },
+    {
+      "file": "cases/photo-7x3.pam",
+      "sha256": "26d24e967c747bb353000e9104cb0c4b3962bb952d5a7d26bd5cc48bc6eb294f"
+    },
+    {
+      "file": "cases/photo-full.pam",
+      "sha256": "fba81f0af21339f47e853662860816965f927a62c4466b845860a90e20a05a5a"
+    },
+    {
+      "file": "cases/xmp.xml",
+      "sha256": "8cd1661176e1b13d2637ac48fc81f5ed5d31eadd1aee263f819a02674d57bf10"
+    }
+  ],
+  "cases": [
+    {
+      "id": "grayphoto-17x9-q1-baseline",
+      "source": "cases/grayphoto-17x9.pam",
+      "quality": 1,
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/grayphoto-17x9-q1-baseline.jpg",
+      "sha256": "bc513f684e1b9ed13814fd1ffa12bf92702a03357027063865df539070140089"
+    },
+    {
+      "id": "grayphoto-17x9-q1-optimized",
+      "source": "cases/grayphoto-17x9.pam",
+      "quality": 1,
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/grayphoto-17x9-q1-optimized.jpg",
+      "sha256": "28d11700e699a6c317467d0718a4b333e08ab03e8732d9283a4cce0df06cdce4"
+    },
+    {
+      "id": "grayphoto-17x9-q1-progressive",
+      "source": "cases/grayphoto-17x9.pam",
+      "quality": 1,
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/grayphoto-17x9-q1-progressive.jpg",
+      "sha256": "8b5dd70ab1080aac33fc3e43d9cf844820d0af250684e332c346a9b72a4f0722"
+    },
+    {
+      "id": "grayphoto-17x9-q100-baseline",
+      "source": "cases/grayphoto-17x9.pam",
+      "quality": 100,
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/grayphoto-17x9-q100-baseline.jpg",
+      "sha256": "9095ac0e891d861fd2068325709c24537b8d40df07ce8bfadcc53c63462d9f15"
+    },
+    {
+      "id": "grayphoto-17x9-q100-optimized",
+      "source": "cases/grayphoto-17x9.pam",
+      "quality": 100,
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/grayphoto-17x9-q100-optimized.jpg",
+      "sha256": "7f9cdd2f40b71a5650a7e7f89cc77114251501ed473d71cb961b99bfec185f96"
+    },
+    {
+      "id": "grayphoto-17x9-q100-progressive",
+      "source": "cases/grayphoto-17x9.pam",
+      "quality": 100,
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/grayphoto-17x9-q100-progressive.jpg",
+      "sha256": "48dbe46c2262e6dca5a2327aef4e81308337b85ba97e153eab6bf01747a91572"
+    },
+    {
+      "id": "grayphoto-17x9-q25-baseline",
+      "source": "cases/grayphoto-17x9.pam",
+      "quality": 25,
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/grayphoto-17x9-q25-baseline.jpg",
+      "sha256": "10b87bfdffe60e193acb758d065e4550eb913b748d653495beda16b378cd27ec"
+    },
+    {
+      "id": "grayphoto-17x9-q25-optimized",
+      "source": "cases/grayphoto-17x9.pam",
+      "quality": 25,
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/grayphoto-17x9-q25-optimized.jpg",
+      "sha256": "abea9b2d9fdac32482d18f3b9ff11df1047aa0a80b4419870f9f3e6080aae8ad"
+    },
+    {
+      "id": "grayphoto-17x9-q25-progressive",
+      "source": "cases/grayphoto-17x9.pam",
+      "quality": 25,
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/grayphoto-17x9-q25-progressive.jpg",
+      "sha256": "4e70f3ce03fb7c39cae75e1f319a0457312490cac24420c0037d6e997c41b7f5"
+    },
+    {
+      "id": "grayphoto-17x9-q50-baseline",
+      "source": "cases/grayphoto-17x9.pam",
+      "quality": 50,
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/grayphoto-17x9-q50-baseline.jpg",
+      "sha256": "b43733abb85cb2611706b71fad73752522eae716de1eb9b463637e444052940e"
+    },
+    {
+      "id": "grayphoto-17x9-q50-optimized",
+      "source": "cases/grayphoto-17x9.pam",
+      "quality": 50,
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/grayphoto-17x9-q50-optimized.jpg",
+      "sha256": "a373b6de980c86f74e5e665454a286eead4692381fe4909ca04d0453c451023b"
+    },
+    {
+      "id": "grayphoto-17x9-q50-progressive",
+      "source": "cases/grayphoto-17x9.pam",
+      "quality": 50,
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/grayphoto-17x9-q50-progressive.jpg",
+      "sha256": "7641b4b43527d2b08b5d2ba2016510a0d9fafc3b31b7096b9ee8bff9e87b8e1d"
+    },
+    {
+      "id": "grayphoto-17x9-q75-baseline",
+      "source": "cases/grayphoto-17x9.pam",
+      "quality": 75,
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/grayphoto-17x9-q75-baseline.jpg",
+      "sha256": "f0fa7157c357ffda1e9a7b7f7706610491b96f416fb223f7a75affd33e1fc0c1"
+    },
+    {
+      "id": "grayphoto-17x9-q75-optimized",
+      "source": "cases/grayphoto-17x9.pam",
+      "quality": 75,
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/grayphoto-17x9-q75-optimized.jpg",
+      "sha256": "a91ca0cad702467db4c576b0750cee63266b8ce01ac95bb0c8473ca9cb9a4129"
+    },
+    {
+      "id": "grayphoto-17x9-q75-progressive",
+      "source": "cases/grayphoto-17x9.pam",
+      "quality": 75,
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/grayphoto-17x9-q75-progressive.jpg",
+      "sha256": "12b4ddb4cdae9a25ad4aa2ac5685d668070aca4d192dd3d44739938933b37bba"
+    },
+    {
+      "id": "grayphoto-17x9-q90-baseline",
+      "source": "cases/grayphoto-17x9.pam",
+      "quality": 90,
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/grayphoto-17x9-q90-baseline.jpg",
+      "sha256": "29ce2080f630a0b73b81913cd668b7a9a63be3c160534b5757773ac84d914a0a"
+    },
+    {
+      "id": "grayphoto-17x9-q90-optimized",
+      "source": "cases/grayphoto-17x9.pam",
+      "quality": 90,
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/grayphoto-17x9-q90-optimized.jpg",
+      "sha256": "834b5da38c7d6eaa088353f4223446cefb0b75db04c4970a6f2a2fb62a93ac17"
+    },
+    {
+      "id": "grayphoto-17x9-q90-progressive",
+      "source": "cases/grayphoto-17x9.pam",
+      "quality": 90,
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/grayphoto-17x9-q90-progressive.jpg",
+      "sha256": "72ab0b533cf39816ec8f991aa4de342018447aa808b476e278fd8527af6736d0"
+    },
+    {
+      "id": "grayphoto-17x9-q95-baseline",
+      "source": "cases/grayphoto-17x9.pam",
+      "quality": 95,
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/grayphoto-17x9-q95-baseline.jpg",
+      "sha256": "4857c1999329d6c27503f2e29c23c5d605d3f64fc2a444f3175181a6e3658470"
+    },
+    {
+      "id": "grayphoto-17x9-q95-optimized",
+      "source": "cases/grayphoto-17x9.pam",
+      "quality": 95,
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/grayphoto-17x9-q95-optimized.jpg",
+      "sha256": "e6f3d3554ac5dd5d6f7677ebb083c3aa8eba68fb6db8c8098342ed6f0145bb43"
+    },
+    {
+      "id": "grayphoto-17x9-q95-progressive",
+      "source": "cases/grayphoto-17x9.pam",
+      "quality": 95,
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/grayphoto-17x9-q95-progressive.jpg",
+      "sha256": "3f6f6f703fb717561e8ec11b917a6c4baee4871e0929ffda4b1166ae229bf466"
+    },
+    {
+      "id": "grayphoto-1x1-q1-baseline",
+      "source": "cases/grayphoto-1x1.pam",
+      "quality": 1,
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/grayphoto-1x1-q1-baseline.jpg",
+      "sha256": "da61a5da600c4e2c7438bdd573714a59f0010d53364fe215765f74cec2b76110"
+    },
+    {
+      "id": "grayphoto-1x1-q1-optimized",
+      "source": "cases/grayphoto-1x1.pam",
+      "quality": 1,
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/grayphoto-1x1-q1-optimized.jpg",
+      "sha256": "76eb97889246dfa3a5468f0c589c2d2ebb409b50ecbccf037be7283ad6aa422c"
+    },
+    {
+      "id": "grayphoto-1x1-q1-progressive",
+      "source": "cases/grayphoto-1x1.pam",
+      "quality": 1,
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/grayphoto-1x1-q1-progressive.jpg",
+      "sha256": "63b2044619787797d2418c42b768340964c5494f036dbf29c58b37b0e53d91a7"
+    },
+    {
+      "id": "grayphoto-1x1-q100-baseline",
+      "source": "cases/grayphoto-1x1.pam",
+      "quality": 100,
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/grayphoto-1x1-q100-baseline.jpg",
+      "sha256": "3e0603c8238085159919180313070700ea1f7e2062236dc4db0d271544044e7e"
+    },
+    {
+      "id": "grayphoto-1x1-q100-optimized",
+      "source": "cases/grayphoto-1x1.pam",
+      "quality": 100,
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/grayphoto-1x1-q100-optimized.jpg",
+      "sha256": "45f398bc600ca2e1d6c56f01e3587f45b3f4a4062d304fe6e3380ceddbc89017"
+    },
+    {
+      "id": "grayphoto-1x1-q100-progressive",
+      "source": "cases/grayphoto-1x1.pam",
+      "quality": 100,
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/grayphoto-1x1-q100-progressive.jpg",
+      "sha256": "83db1a3427e30a9f9fc1facf5fc025956f2430a9bb7fc4edf44d0fe7156aa7ff"
+    },
+    {
+      "id": "grayphoto-1x1-q25-baseline",
+      "source": "cases/grayphoto-1x1.pam",
+      "quality": 25,
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/grayphoto-1x1-q25-baseline.jpg",
+      "sha256": "f2f5be9504b913e21c008f88274087d6bc5610fb680ce80bee2b100fe92328f7"
+    },
+    {
+      "id": "grayphoto-1x1-q25-optimized",
+      "source": "cases/grayphoto-1x1.pam",
+      "quality": 25,
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/grayphoto-1x1-q25-optimized.jpg",
+      "sha256": "9597710e14e70471839bd9c6ccf16a7c130b0bae9d796c20a79070a58e0e945b"
+    },
+    {
+      "id": "grayphoto-1x1-q25-progressive",
+      "source": "cases/grayphoto-1x1.pam",
+      "quality": 25,
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/grayphoto-1x1-q25-progressive.jpg",
+      "sha256": "4bf4ef43ef18055b8f4940c9941e25c1142b0b4660219f6bb1664d8050d2625d"
+    },
+    {
+      "id": "grayphoto-1x1-q50-baseline",
+      "source": "cases/grayphoto-1x1.pam",
+      "quality": 50,
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/grayphoto-1x1-q50-baseline.jpg",
+      "sha256": "5118aca240d5a9eb0dd66c00615f0d82aa595ed5448a06d34ee5aafa3b45e618"
+    },
+    {
+      "id": "grayphoto-1x1-q50-optimized",
+      "source": "cases/grayphoto-1x1.pam",
+      "quality": 50,
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/grayphoto-1x1-q50-optimized.jpg",
+      "sha256": "3e1b6e609a0b9a21247d2495d5b2c71eae0f8c000c6e738cea2feb405757eb28"
+    },
+    {
+      "id": "grayphoto-1x1-q50-progressive",
+      "source": "cases/grayphoto-1x1.pam",
+      "quality": 50,
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/grayphoto-1x1-q50-progressive.jpg",
+      "sha256": "6df350d5f6e08f973ed2cf27d95a087a11b475d628f80f2749c330813905f91b"
+    },
+    {
+      "id": "grayphoto-1x1-q75-baseline",
+      "source": "cases/grayphoto-1x1.pam",
+      "quality": 75,
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/grayphoto-1x1-q75-baseline.jpg",
+      "sha256": "e39ac59fbcfe3de7c870dc14566b744e680a314df67a8a26ac258053963d7d30"
+    },
+    {
+      "id": "grayphoto-1x1-q75-optimized",
+      "source": "cases/grayphoto-1x1.pam",
+      "quality": 75,
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/grayphoto-1x1-q75-optimized.jpg",
+      "sha256": "7670d3883f2c2ee5968f825b09afb214e4c022403d863387090659d92b713f5a"
+    },
+    {
+      "id": "grayphoto-1x1-q75-progressive",
+      "source": "cases/grayphoto-1x1.pam",
+      "quality": 75,
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/grayphoto-1x1-q75-progressive.jpg",
+      "sha256": "5ffa9d2f56726127f4c58964f747dde4f9e63a30a31e990e53b6e4adab417c6a"
+    },
+    {
+      "id": "grayphoto-1x1-q90-baseline",
+      "source": "cases/grayphoto-1x1.pam",
+      "quality": 90,
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/grayphoto-1x1-q90-baseline.jpg",
+      "sha256": "d111e66284e72d9f049c26996653c489631d4054bee37d3e7740aaebd2ef1e02"
+    },
+    {
+      "id": "grayphoto-1x1-q90-optimized",
+      "source": "cases/grayphoto-1x1.pam",
+      "quality": 90,
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/grayphoto-1x1-q90-optimized.jpg",
+      "sha256": "da177e9e39e2bb0986342ef3cf7b140fdc0d64d3c4931ea17d6de7cdff0bf3e7"
+    },
+    {
+      "id": "grayphoto-1x1-q90-progressive",
+      "source": "cases/grayphoto-1x1.pam",
+      "quality": 90,
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/grayphoto-1x1-q90-progressive.jpg",
+      "sha256": "7081716d3a90b664e2edf6458a7b6be02ab164fd8d43b86e1a39b14f91b5f614"
+    },
+    {
+      "id": "grayphoto-1x1-q95-baseline",
+      "source": "cases/grayphoto-1x1.pam",
+      "quality": 95,
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/grayphoto-1x1-q95-baseline.jpg",
+      "sha256": "b915f804d4d49aeaccaff272aa97505984ea3f325a785c48af84d8a64e8b7a21"
+    },
+    {
+      "id": "grayphoto-1x1-q95-optimized",
+      "source": "cases/grayphoto-1x1.pam",
+      "quality": 95,
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/grayphoto-1x1-q95-optimized.jpg",
+      "sha256": "d1abc2af78a654071c73f9c7ebb2a312bb506f82789e34953f4b3ef1860c9296"
+    },
+    {
+      "id": "grayphoto-1x1-q95-progressive",
+      "source": "cases/grayphoto-1x1.pam",
+      "quality": 95,
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/grayphoto-1x1-q95-progressive.jpg",
+      "sha256": "3203d90eb40fce376095028c3ab58513177f1bdf7840b06f070899b1c3a40a4d"
+    },
+    {
+      "id": "grayphoto-33x65-q1-baseline",
+      "source": "cases/grayphoto-33x65.pam",
+      "quality": 1,
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/grayphoto-33x65-q1-baseline.jpg",
+      "sha256": "d9cd5a4d5cab66d03836a6713add7c1730f8dfe321d6726990ab2eadb42f4a7b"
+    },
+    {
+      "id": "grayphoto-33x65-q1-optimized",
+      "source": "cases/grayphoto-33x65.pam",
+      "quality": 1,
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/grayphoto-33x65-q1-optimized.jpg",
+      "sha256": "d43b92a95a98096289c5b0cd9c9fab0faef2d3f6a93d8bd150c6785894d2f785"
+    },
+    {
+      "id": "grayphoto-33x65-q1-progressive",
+      "source": "cases/grayphoto-33x65.pam",
+      "quality": 1,
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/grayphoto-33x65-q1-progressive.jpg",
+      "sha256": "254d37367e7cc85ce95e580732c4979dda42fb1af96dae323a9e24312a8403b8"
+    },
+    {
+      "id": "grayphoto-33x65-q100-baseline",
+      "source": "cases/grayphoto-33x65.pam",
+      "quality": 100,
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/grayphoto-33x65-q100-baseline.jpg",
+      "sha256": "33de7e4de323902b8ae366b56a78c02f03729bb8b2896d0f466c9e6024df1d6d"
+    },
+    {
+      "id": "grayphoto-33x65-q100-optimized",
+      "source": "cases/grayphoto-33x65.pam",
+      "quality": 100,
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/grayphoto-33x65-q100-optimized.jpg",
+      "sha256": "73c848810cfe568d3fe657e16ce9873c5e2b004d8f08edcdc366d4379a0ac682"
+    },
+    {
+      "id": "grayphoto-33x65-q100-progressive",
+      "source": "cases/grayphoto-33x65.pam",
+      "quality": 100,
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/grayphoto-33x65-q100-progressive.jpg",
+      "sha256": "ae0822c0ca8d68eff332e437171e4dde2bb23786720c0eb0d07a4f48d255334b"
+    },
+    {
+      "id": "grayphoto-33x65-q25-baseline",
+      "source": "cases/grayphoto-33x65.pam",
+      "quality": 25,
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/grayphoto-33x65-q25-baseline.jpg",
+      "sha256": "6f17bd797698f0c0956a5503c31fd2a5858affaa7dba4fa58f2b4a47fffe5326"
+    },
+    {
+      "id": "grayphoto-33x65-q25-optimized",
+      "source": "cases/grayphoto-33x65.pam",
+      "quality": 25,
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/grayphoto-33x65-q25-optimized.jpg",
+      "sha256": "290b7958a56b3fc3b1d0877286357d55ea40028abc60a2c298fccdb5b30372e2"
+    },
+    {
+      "id": "grayphoto-33x65-q25-progressive",
+      "source": "cases/grayphoto-33x65.pam",
+      "quality": 25,
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/grayphoto-33x65-q25-progressive.jpg",
+      "sha256": "61848511b7cfd703c3749e24932815a47eb0cb4a4736c55af7341312a0be897d"
+    },
+    {
+      "id": "grayphoto-33x65-q50-baseline",
+      "source": "cases/grayphoto-33x65.pam",
+      "quality": 50,
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/grayphoto-33x65-q50-baseline.jpg",
+      "sha256": "5c9719721d54ef4f1bae17dbee256a8b98c426350db3d11284dc797e47a80f66"
+    },
+    {
+      "id": "grayphoto-33x65-q50-optimized",
+      "source": "cases/grayphoto-33x65.pam",
+      "quality": 50,
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/grayphoto-33x65-q50-optimized.jpg",
+      "sha256": "b83f2e19a1a31c38b03c06798a08fb8271572001ae4b4f07f0afa6c7fd2a8650"
+    },
+    {
+      "id": "grayphoto-33x65-q50-progressive",
+      "source": "cases/grayphoto-33x65.pam",
+      "quality": 50,
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/grayphoto-33x65-q50-progressive.jpg",
+      "sha256": "f68203c992b141086f89a0f65fcedc80962f821c61a20704e9ffacc8758d7038"
+    },
+    {
+      "id": "grayphoto-33x65-q75-baseline",
+      "source": "cases/grayphoto-33x65.pam",
+      "quality": 75,
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/grayphoto-33x65-q75-baseline.jpg",
+      "sha256": "9649227924e2d0866be3c9c332bd018122309c7c1307a1244185655b92baf676"
+    },
+    {
+      "id": "grayphoto-33x65-q75-optimized",
+      "source": "cases/grayphoto-33x65.pam",
+      "quality": 75,
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/grayphoto-33x65-q75-optimized.jpg",
+      "sha256": "a7171c170f8637d0d1b62b5b699410e737234c6f5c6f8e711fce1beff8eb58cc"
+    },
+    {
+      "id": "grayphoto-33x65-q75-progressive",
+      "source": "cases/grayphoto-33x65.pam",
+      "quality": 75,
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/grayphoto-33x65-q75-progressive.jpg",
+      "sha256": "2fdd2f5953f1d590e6b595adf3139526fada4b6c20e5ad22c2e4a237474adb00"
+    },
+    {
+      "id": "grayphoto-33x65-q90-baseline",
+      "source": "cases/grayphoto-33x65.pam",
+      "quality": 90,
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/grayphoto-33x65-q90-baseline.jpg",
+      "sha256": "1df8c77bda044c4dac62d016ba9b7b8829d5a843616b601497bc76796fb18e03"
+    },
+    {
+      "id": "grayphoto-33x65-q90-optimized",
+      "source": "cases/grayphoto-33x65.pam",
+      "quality": 90,
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/grayphoto-33x65-q90-optimized.jpg",
+      "sha256": "441e122c24fac860bd1d24c43c396fc8adaed559f709c8c7b9240879ca7c46b1"
+    },
+    {
+      "id": "grayphoto-33x65-q90-progressive",
+      "source": "cases/grayphoto-33x65.pam",
+      "quality": 90,
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/grayphoto-33x65-q90-progressive.jpg",
+      "sha256": "6bd004cfab8794f304457c6b7bcb17ddb6e2698759db3e4ebf55925b7e4e06ae"
+    },
+    {
+      "id": "grayphoto-33x65-q95-baseline",
+      "source": "cases/grayphoto-33x65.pam",
+      "quality": 95,
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/grayphoto-33x65-q95-baseline.jpg",
+      "sha256": "6f00d554148eb311b21701542b08060664654769b4b7a153bf9ba6f945bdfe53"
+    },
+    {
+      "id": "grayphoto-33x65-q95-optimized",
+      "source": "cases/grayphoto-33x65.pam",
+      "quality": 95,
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/grayphoto-33x65-q95-optimized.jpg",
+      "sha256": "6adfb5cd35c63c3082271ca32fb7d61af298bae0b546397cc1740464025c1164"
+    },
+    {
+      "id": "grayphoto-33x65-q95-progressive",
+      "source": "cases/grayphoto-33x65.pam",
+      "quality": 95,
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/grayphoto-33x65-q95-progressive.jpg",
+      "sha256": "43988ef82132bbaf68576211b7b39466e2c1fe88d33c7233ac80f030a7000a00"
+    },
+    {
+      "id": "grayphoto-7x3-q1-baseline",
+      "source": "cases/grayphoto-7x3.pam",
+      "quality": 1,
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/grayphoto-7x3-q1-baseline.jpg",
+      "sha256": "ebd8a14aa318c14800fd07a397e2f89794557ba520592abae67755ecaaff7cc9"
+    },
+    {
+      "id": "grayphoto-7x3-q1-optimized",
+      "source": "cases/grayphoto-7x3.pam",
+      "quality": 1,
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/grayphoto-7x3-q1-optimized.jpg",
+      "sha256": "86644fa848c92d84fa2d5485fff959992a580bbc0088619a86d205ed38d5ce43"
+    },
+    {
+      "id": "grayphoto-7x3-q1-progressive",
+      "source": "cases/grayphoto-7x3.pam",
+      "quality": 1,
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/grayphoto-7x3-q1-progressive.jpg",
+      "sha256": "31cdeaee2b438dc31f275b2ee1db9327b5a2c015c02e61bdad184a317d4ed65c"
+    },
+    {
+      "id": "grayphoto-7x3-q100-baseline",
+      "source": "cases/grayphoto-7x3.pam",
+      "quality": 100,
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/grayphoto-7x3-q100-baseline.jpg",
+      "sha256": "7fc88ff286dfe48fd1394aed31aaa5eb646c421747d69052122851c0284eeb30"
+    },
+    {
+      "id": "grayphoto-7x3-q100-optimized",
+      "source": "cases/grayphoto-7x3.pam",
+      "quality": 100,
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/grayphoto-7x3-q100-optimized.jpg",
+      "sha256": "31d66bc173fad35229bd124363c8d3ea6ed69ed4f637d3162e19397dd3f840d7"
+    },
+    {
+      "id": "grayphoto-7x3-q100-progressive",
+      "source": "cases/grayphoto-7x3.pam",
+      "quality": 100,
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/grayphoto-7x3-q100-progressive.jpg",
+      "sha256": "4c784bc5910faf7ba73f11f0c7a1686ff0884e7bbc972cd54aad4d8709a32abe"
+    },
+    {
+      "id": "grayphoto-7x3-q25-baseline",
+      "source": "cases/grayphoto-7x3.pam",
+      "quality": 25,
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/grayphoto-7x3-q25-baseline.jpg",
+      "sha256": "7fcceba77385e39d4740d6c258a833437fca85be58b14c4133f04939f0284ca9"
+    },
+    {
+      "id": "grayphoto-7x3-q25-optimized",
+      "source": "cases/grayphoto-7x3.pam",
+      "quality": 25,
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/grayphoto-7x3-q25-optimized.jpg",
+      "sha256": "aa9869100a88c5bae4595a6a0f964f48d421a6d552b3b1b7407ceb65c1f19134"
+    },
+    {
+      "id": "grayphoto-7x3-q25-progressive",
+      "source": "cases/grayphoto-7x3.pam",
+      "quality": 25,
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/grayphoto-7x3-q25-progressive.jpg",
+      "sha256": "4ac4be2b177c2446f45dad8a72018e8b7bf79154a1172ff4965a2d0097fb0fd5"
+    },
+    {
+      "id": "grayphoto-7x3-q50-baseline",
+      "source": "cases/grayphoto-7x3.pam",
+      "quality": 50,
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/grayphoto-7x3-q50-baseline.jpg",
+      "sha256": "103f1fc8e5581fb55f8f5b624ddda92f7b25e4d83e91a58f8e3b82e095e37106"
+    },
+    {
+      "id": "grayphoto-7x3-q50-optimized",
+      "source": "cases/grayphoto-7x3.pam",
+      "quality": 50,
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/grayphoto-7x3-q50-optimized.jpg",
+      "sha256": "898dbe8e8e215448b2666be4f9244f94e15b202ebe948ab31bfef4bcb36a5c80"
+    },
+    {
+      "id": "grayphoto-7x3-q50-progressive",
+      "source": "cases/grayphoto-7x3.pam",
+      "quality": 50,
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/grayphoto-7x3-q50-progressive.jpg",
+      "sha256": "7ff083f00da04317537e1b35bb1bde96bb48b31d6a853afe8218b4d1bd7a7237"
+    },
+    {
+      "id": "grayphoto-7x3-q75-baseline",
+      "source": "cases/grayphoto-7x3.pam",
+      "quality": 75,
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/grayphoto-7x3-q75-baseline.jpg",
+      "sha256": "f2d54218ba06b9d62b0a54ca70e68cae7472db9fc29bec9f15d0f5adc028d7b6"
+    },
+    {
+      "id": "grayphoto-7x3-q75-optimized",
+      "source": "cases/grayphoto-7x3.pam",
+      "quality": 75,
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/grayphoto-7x3-q75-optimized.jpg",
+      "sha256": "549885ad65cf0f634858cf12402499d3c9da4168a955991bd747d00f22548edf"
+    },
+    {
+      "id": "grayphoto-7x3-q75-progressive",
+      "source": "cases/grayphoto-7x3.pam",
+      "quality": 75,
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/grayphoto-7x3-q75-progressive.jpg",
+      "sha256": "a001b31ee938cf5fc3fcd7c41bcdd4b6f9450b66a6f8f95b57ca4c9fcf84d6b9"
+    },
+    {
+      "id": "grayphoto-7x3-q90-baseline",
+      "source": "cases/grayphoto-7x3.pam",
+      "quality": 90,
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/grayphoto-7x3-q90-baseline.jpg",
+      "sha256": "b785992a887f0be7e36bb709d762aec83b2cc8320559443ef082258d3889a3f6"
+    },
+    {
+      "id": "grayphoto-7x3-q90-optimized",
+      "source": "cases/grayphoto-7x3.pam",
+      "quality": 90,
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/grayphoto-7x3-q90-optimized.jpg",
+      "sha256": "bace493342985449d6b3ca155e74676cb97660edebce6220e8b207547af01316"
+    },
+    {
+      "id": "grayphoto-7x3-q90-progressive",
+      "source": "cases/grayphoto-7x3.pam",
+      "quality": 90,
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/grayphoto-7x3-q90-progressive.jpg",
+      "sha256": "d575f1c18f755eef215456c02e7f3bafcafd01844c4892a1f0c042a1c789a3a2"
+    },
+    {
+      "id": "grayphoto-7x3-q95-baseline",
+      "source": "cases/grayphoto-7x3.pam",
+      "quality": 95,
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/grayphoto-7x3-q95-baseline.jpg",
+      "sha256": "1b3d499955a9674362cc9a50e5aebef7dd38c580f39c449a256f3d4b941215c4"
+    },
+    {
+      "id": "grayphoto-7x3-q95-optimized",
+      "source": "cases/grayphoto-7x3.pam",
+      "quality": 95,
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/grayphoto-7x3-q95-optimized.jpg",
+      "sha256": "827cf903cca2c90647712ad9f43a8a1a7a209eb50b66e9a1e786a92101e45a9a"
+    },
+    {
+      "id": "grayphoto-7x3-q95-progressive",
+      "source": "cases/grayphoto-7x3.pam",
+      "quality": 95,
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/grayphoto-7x3-q95-progressive.jpg",
+      "sha256": "ca5d630472aee65283006974938793b2fe2b7ed0cea294e49f578eb7f3aece44"
+    },
+    {
+      "id": "grayphoto-full-q1-baseline",
+      "source": "cases/grayphoto-full.pam",
+      "quality": 1,
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/grayphoto-full-q1-baseline.jpg",
+      "sha256": "02ccba941c162e3a566796824446fd6c3c3da808d0252391c88d4e7cca71dc15"
+    },
+    {
+      "id": "grayphoto-full-q1-optimized",
+      "source": "cases/grayphoto-full.pam",
+      "quality": 1,
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/grayphoto-full-q1-optimized.jpg",
+      "sha256": "533f923d0811dde0be3ad3c9a7a25cb7f54c48152ff2cd8ca94b92846f6e3dba"
+    },
+    {
+      "id": "grayphoto-full-q1-progressive",
+      "source": "cases/grayphoto-full.pam",
+      "quality": 1,
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/grayphoto-full-q1-progressive.jpg",
+      "sha256": "c0deb5f3a4cf2a6d76d62a3c3d81d667e2cb67a6ab70092e281f41b065d2d532"
+    },
+    {
+      "id": "grayphoto-full-q100-baseline",
+      "source": "cases/grayphoto-full.pam",
+      "quality": 100,
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/grayphoto-full-q100-baseline.jpg",
+      "sha256": "b651f694db63482e113438ebe657127a7f5539febee8cd3026ded814fcd2d146"
+    },
+    {
+      "id": "grayphoto-full-q100-optimized",
+      "source": "cases/grayphoto-full.pam",
+      "quality": 100,
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/grayphoto-full-q100-optimized.jpg",
+      "sha256": "a4025c0c6e55162941adc8c91b68f93ba45453f3fbee24debd375bfa2af69d5f"
+    },
+    {
+      "id": "grayphoto-full-q100-progressive",
+      "source": "cases/grayphoto-full.pam",
+      "quality": 100,
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/grayphoto-full-q100-progressive.jpg",
+      "sha256": "0239f1f8ce39c7ae528c994d26e5b421651fcecc1eb8e0de8daefff7b9097bed"
+    },
+    {
+      "id": "grayphoto-full-q25-baseline",
+      "source": "cases/grayphoto-full.pam",
+      "quality": 25,
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/grayphoto-full-q25-baseline.jpg",
+      "sha256": "67c1ce359d2bb690e8f8fa3a075111efd06c52e2dc07bb68216d474825331fe9"
+    },
+    {
+      "id": "grayphoto-full-q25-optimized",
+      "source": "cases/grayphoto-full.pam",
+      "quality": 25,
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/grayphoto-full-q25-optimized.jpg",
+      "sha256": "8757e2a294966a3f39bc3df63727d69501b170b8ef09ed858c0b1b2984778f5b"
+    },
+    {
+      "id": "grayphoto-full-q25-progressive",
+      "source": "cases/grayphoto-full.pam",
+      "quality": 25,
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/grayphoto-full-q25-progressive.jpg",
+      "sha256": "564201d06f2eadee7064c5cb33af30c69d38401acee19b5d425100553fb71fd1"
+    },
+    {
+      "id": "grayphoto-full-q50-baseline",
+      "source": "cases/grayphoto-full.pam",
+      "quality": 50,
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/grayphoto-full-q50-baseline.jpg",
+      "sha256": "813f1e83f2ca174fd4c9e549ed9e531aa434082ad7c51ae131e20124e705a625"
+    },
+    {
+      "id": "grayphoto-full-q50-optimized",
+      "source": "cases/grayphoto-full.pam",
+      "quality": 50,
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/grayphoto-full-q50-optimized.jpg",
+      "sha256": "4a11d4ec4ec9b1015936949b5f957097912b8eebb25add0fb4dadca0c5a3d2ee"
+    },
+    {
+      "id": "grayphoto-full-q50-progressive",
+      "source": "cases/grayphoto-full.pam",
+      "quality": 50,
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/grayphoto-full-q50-progressive.jpg",
+      "sha256": "05cfc259ad65d18921bfca748b2eef22147dc4845cb85f325a8311d249ad29a1"
+    },
+    {
+      "id": "grayphoto-full-q75-baseline",
+      "source": "cases/grayphoto-full.pam",
+      "quality": 75,
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/grayphoto-full-q75-baseline.jpg",
+      "sha256": "4047d95876d5a0e0f7476a62f9fbff9efb6902da9ece21028c2337c3a5b9960f"
+    },
+    {
+      "id": "grayphoto-full-q75-optimized",
+      "source": "cases/grayphoto-full.pam",
+      "quality": 75,
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/grayphoto-full-q75-optimized.jpg",
+      "sha256": "738870e1ac177182091b4c94bc546704805f68082d3873cc7d14f217500e9a86"
+    },
+    {
+      "id": "grayphoto-full-q75-progressive",
+      "source": "cases/grayphoto-full.pam",
+      "quality": 75,
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/grayphoto-full-q75-progressive.jpg",
+      "sha256": "9c3d66eba07ab3f8155e0091fc54d9f3d4c50a8c50e257cb14489da26167f6ed"
+    },
+    {
+      "id": "grayphoto-full-q90-baseline",
+      "source": "cases/grayphoto-full.pam",
+      "quality": 90,
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/grayphoto-full-q90-baseline.jpg",
+      "sha256": "b6c722b6157651d9fb685559fb952852936bacf46f21348239005fe25cbf693f"
+    },
+    {
+      "id": "grayphoto-full-q90-optimized",
+      "source": "cases/grayphoto-full.pam",
+      "quality": 90,
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/grayphoto-full-q90-optimized.jpg",
+      "sha256": "ef52d4e03b10e9723e8ad5625131ed6c2092203b488afcb0c3de39cd22ab43c0"
+    },
+    {
+      "id": "grayphoto-full-q90-progressive",
+      "source": "cases/grayphoto-full.pam",
+      "quality": 90,
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/grayphoto-full-q90-progressive.jpg",
+      "sha256": "d92a83679700ceff52a16a912da802ce07cf9f80e3d659ea242d5a25113e537e"
+    },
+    {
+      "id": "grayphoto-full-q95-baseline",
+      "source": "cases/grayphoto-full.pam",
+      "quality": 95,
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/grayphoto-full-q95-baseline.jpg",
+      "sha256": "61ccfa174ec20a4fa908640ed5df5982ccb424a3102ce3a75533544f5fc7bfd7"
+    },
+    {
+      "id": "grayphoto-full-q95-optimized",
+      "source": "cases/grayphoto-full.pam",
+      "quality": 95,
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/grayphoto-full-q95-optimized.jpg",
+      "sha256": "39a03b8b2badd54ea4b97aea3041ce06b1d26e747be3a132c707775dff7efbe4"
+    },
+    {
+      "id": "grayphoto-full-q95-progressive",
+      "source": "cases/grayphoto-full.pam",
+      "quality": 95,
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/grayphoto-full-q95-progressive.jpg",
+      "sha256": "8ddba4f587df17f93185d2307921a6bc1ab5384c6c841edabed19cf446c6d4d8"
+    },
+    {
+      "id": "photo-17x9-q1-420-baseline",
+      "source": "cases/photo-17x9.pam",
+      "quality": 1,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q1-420-baseline.jpg",
+      "sha256": "de9262781638ace298d1ad264abafc8ba5fd4f08dec8cb8358849e9fa9b61e29"
+    },
+    {
+      "id": "photo-17x9-q1-420-optimized",
+      "source": "cases/photo-17x9.pam",
+      "quality": 1,
+      "subsampling": "4:2:0",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q1-420-optimized.jpg",
+      "sha256": "f0a2a42c58b6337547c0bd1a0270795ba855e528e09605b3796076579550d71c"
+    },
+    {
+      "id": "photo-17x9-q1-420-progressive",
+      "source": "cases/photo-17x9.pam",
+      "quality": 1,
+      "subsampling": "4:2:0",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q1-420-progressive.jpg",
+      "sha256": "82e4a1f159c34a235016cf9845a1f9c9ae384e5362d761514fac80ee5af89666"
+    },
+    {
+      "id": "photo-17x9-q1-422-baseline",
+      "source": "cases/photo-17x9.pam",
+      "quality": 1,
+      "subsampling": "4:2:2",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q1-422-baseline.jpg",
+      "sha256": "26692719672fbf896ae7c8f439778e47b49476620e110fc8345d27e5f8e09796"
+    },
+    {
+      "id": "photo-17x9-q1-422-optimized",
+      "source": "cases/photo-17x9.pam",
+      "quality": 1,
+      "subsampling": "4:2:2",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q1-422-optimized.jpg",
+      "sha256": "18e900b36f75dcf511706df809f0da56d43ffeb172311d2658be4aafc96ea46b"
+    },
+    {
+      "id": "photo-17x9-q1-422-progressive",
+      "source": "cases/photo-17x9.pam",
+      "quality": 1,
+      "subsampling": "4:2:2",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q1-422-progressive.jpg",
+      "sha256": "e78b056aedda643d202e491514088b8a9de67420e95abef58f4359489f565d64"
+    },
+    {
+      "id": "photo-17x9-q1-444-baseline",
+      "source": "cases/photo-17x9.pam",
+      "quality": 1,
+      "subsampling": "4:4:4",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q1-444-baseline.jpg",
+      "sha256": "0f5dcbb61697f1caf1406cd4858892fec728b8375e55498ff4fcb4cc99faa5e3"
+    },
+    {
+      "id": "photo-17x9-q1-444-optimized",
+      "source": "cases/photo-17x9.pam",
+      "quality": 1,
+      "subsampling": "4:4:4",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q1-444-optimized.jpg",
+      "sha256": "41c55065805025389efdd58470ecaa25728acf6d24be63b227f4b475d3a73b46"
+    },
+    {
+      "id": "photo-17x9-q1-444-progressive",
+      "source": "cases/photo-17x9.pam",
+      "quality": 1,
+      "subsampling": "4:4:4",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q1-444-progressive.jpg",
+      "sha256": "69a642309e32883d69ffd08611c3d7edafc5a579109c25521dff7716e5de245a"
+    },
+    {
+      "id": "photo-17x9-q100-420-baseline",
+      "source": "cases/photo-17x9.pam",
+      "quality": 100,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q100-420-baseline.jpg",
+      "sha256": "a8129742700e239da397d381b411a4577b12025fcab509961e3cd42b4e8c3cb1"
+    },
+    {
+      "id": "photo-17x9-q100-420-optimized",
+      "source": "cases/photo-17x9.pam",
+      "quality": 100,
+      "subsampling": "4:2:0",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q100-420-optimized.jpg",
+      "sha256": "7217fb1d8c30e797671963d19a85b9763d8e2b1497230d158aabc2e70d17d713"
+    },
+    {
+      "id": "photo-17x9-q100-420-progressive",
+      "source": "cases/photo-17x9.pam",
+      "quality": 100,
+      "subsampling": "4:2:0",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q100-420-progressive.jpg",
+      "sha256": "9eac859a776fb6f313f92761fcc7e3fea3c1013aec0adc8f08facabf4df2ee5c"
+    },
+    {
+      "id": "photo-17x9-q100-422-baseline",
+      "source": "cases/photo-17x9.pam",
+      "quality": 100,
+      "subsampling": "4:2:2",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q100-422-baseline.jpg",
+      "sha256": "f680633afa4242a1900235112c1023cd86ef024a5d748a70996ddadb3ab9573a"
+    },
+    {
+      "id": "photo-17x9-q100-422-optimized",
+      "source": "cases/photo-17x9.pam",
+      "quality": 100,
+      "subsampling": "4:2:2",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q100-422-optimized.jpg",
+      "sha256": "5548e09561435e4c073b4afee1c9fc9f2835e0a0c3250d35b007a199d974955d"
+    },
+    {
+      "id": "photo-17x9-q100-422-progressive",
+      "source": "cases/photo-17x9.pam",
+      "quality": 100,
+      "subsampling": "4:2:2",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q100-422-progressive.jpg",
+      "sha256": "e7fa0f0c20ca59ee0ede42d4548d201c583d62fe1f8013a6f421d71935c1e63a"
+    },
+    {
+      "id": "photo-17x9-q100-444-baseline",
+      "source": "cases/photo-17x9.pam",
+      "quality": 100,
+      "subsampling": "4:4:4",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q100-444-baseline.jpg",
+      "sha256": "466e1300a6b91d7a019d74656854a6ec008463597d18bffdd1e1c631d4208f8d"
+    },
+    {
+      "id": "photo-17x9-q100-444-optimized",
+      "source": "cases/photo-17x9.pam",
+      "quality": 100,
+      "subsampling": "4:4:4",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q100-444-optimized.jpg",
+      "sha256": "2c65607cb9bbcd277c16e24cbab615829d0e9b8a40839717475963a5e32e0659"
+    },
+    {
+      "id": "photo-17x9-q100-444-progressive",
+      "source": "cases/photo-17x9.pam",
+      "quality": 100,
+      "subsampling": "4:4:4",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q100-444-progressive.jpg",
+      "sha256": "0a98e44f6a0cb2af3bf20339034a6184961b4e0de37ea6d754ffded1c89efc11"
+    },
+    {
+      "id": "photo-17x9-q25-420-baseline",
+      "source": "cases/photo-17x9.pam",
+      "quality": 25,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q25-420-baseline.jpg",
+      "sha256": "0190bab318363da6d6801c3532bd18ae60171371750a5f1a3685baa2cf06bc59"
+    },
+    {
+      "id": "photo-17x9-q25-420-optimized",
+      "source": "cases/photo-17x9.pam",
+      "quality": 25,
+      "subsampling": "4:2:0",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q25-420-optimized.jpg",
+      "sha256": "5d85251eb2519ff29c75e4ef2ef6e48465179aa0579169c26d62abfae2a97e28"
+    },
+    {
+      "id": "photo-17x9-q25-420-progressive",
+      "source": "cases/photo-17x9.pam",
+      "quality": 25,
+      "subsampling": "4:2:0",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q25-420-progressive.jpg",
+      "sha256": "334224370fd41c651d84b0b47784ee7a1116bf79181fca64ebc442937bf475ea"
+    },
+    {
+      "id": "photo-17x9-q25-422-baseline",
+      "source": "cases/photo-17x9.pam",
+      "quality": 25,
+      "subsampling": "4:2:2",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q25-422-baseline.jpg",
+      "sha256": "d9f47317b15665fcc066d16bc57cc99e250540c733c3a6c9714bd15675df3537"
+    },
+    {
+      "id": "photo-17x9-q25-422-optimized",
+      "source": "cases/photo-17x9.pam",
+      "quality": 25,
+      "subsampling": "4:2:2",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q25-422-optimized.jpg",
+      "sha256": "114cca4b0bfdf320abb011b2c7ec549d54f2d63807502d1c47203c51615a52f9"
+    },
+    {
+      "id": "photo-17x9-q25-422-progressive",
+      "source": "cases/photo-17x9.pam",
+      "quality": 25,
+      "subsampling": "4:2:2",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q25-422-progressive.jpg",
+      "sha256": "f95deb321cabbea8cfc54aca98335c7d2e0f5c405925f62e103b3e7adf8e3f7f"
+    },
+    {
+      "id": "photo-17x9-q25-444-baseline",
+      "source": "cases/photo-17x9.pam",
+      "quality": 25,
+      "subsampling": "4:4:4",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q25-444-baseline.jpg",
+      "sha256": "8de4548828f72d83fd7772aa94e3b7e847ae1dafdbb3ccd6370b07f10faf0482"
+    },
+    {
+      "id": "photo-17x9-q25-444-optimized",
+      "source": "cases/photo-17x9.pam",
+      "quality": 25,
+      "subsampling": "4:4:4",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q25-444-optimized.jpg",
+      "sha256": "8c6f7ab040b6bc3f96262dda6da434d07ad42abbb8d193706165ced33ddda346"
+    },
+    {
+      "id": "photo-17x9-q25-444-progressive",
+      "source": "cases/photo-17x9.pam",
+      "quality": 25,
+      "subsampling": "4:4:4",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q25-444-progressive.jpg",
+      "sha256": "fe88d99511b66f3fc335b96df86d488230be4b90a4a739ffa0f67191975cdbf4"
+    },
+    {
+      "id": "photo-17x9-q50-420-baseline",
+      "source": "cases/photo-17x9.pam",
+      "quality": 50,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q50-420-baseline.jpg",
+      "sha256": "45c7a535dab74143dba2f77c4eff1c631feb3fd01baf5a594e18fbc7e98e857b"
+    },
+    {
+      "id": "photo-17x9-q50-420-optimized",
+      "source": "cases/photo-17x9.pam",
+      "quality": 50,
+      "subsampling": "4:2:0",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q50-420-optimized.jpg",
+      "sha256": "247a84676382b5c3a6746239060aaa9ee0feae1631dbacc083599070b8482064"
+    },
+    {
+      "id": "photo-17x9-q50-420-progressive",
+      "source": "cases/photo-17x9.pam",
+      "quality": 50,
+      "subsampling": "4:2:0",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q50-420-progressive.jpg",
+      "sha256": "8f318114547c54a66ea1a1e641e75b5f93d1fc8650154623fc452d57786459df"
+    },
+    {
+      "id": "photo-17x9-q50-422-baseline",
+      "source": "cases/photo-17x9.pam",
+      "quality": 50,
+      "subsampling": "4:2:2",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q50-422-baseline.jpg",
+      "sha256": "725e25a90c8d9764ff6fcf8fd36efc341bad1c91184f49c7cf7120778ba1a2e1"
+    },
+    {
+      "id": "photo-17x9-q50-422-optimized",
+      "source": "cases/photo-17x9.pam",
+      "quality": 50,
+      "subsampling": "4:2:2",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q50-422-optimized.jpg",
+      "sha256": "98768e2b14de507df66f137d73aa2e3933eed937b4a86632d259f69a184811bd"
+    },
+    {
+      "id": "photo-17x9-q50-422-progressive",
+      "source": "cases/photo-17x9.pam",
+      "quality": 50,
+      "subsampling": "4:2:2",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q50-422-progressive.jpg",
+      "sha256": "ca9086ec79d037f0b75fee4c6c06690f5a4ca07df5b29d3babef88531085bac1"
+    },
+    {
+      "id": "photo-17x9-q50-444-baseline",
+      "source": "cases/photo-17x9.pam",
+      "quality": 50,
+      "subsampling": "4:4:4",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q50-444-baseline.jpg",
+      "sha256": "9b9b6184059acfebdcd0c4930c183960825707df21453b4010727aa4759aff1e"
+    },
+    {
+      "id": "photo-17x9-q50-444-optimized",
+      "source": "cases/photo-17x9.pam",
+      "quality": 50,
+      "subsampling": "4:4:4",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q50-444-optimized.jpg",
+      "sha256": "9e59866f8f860023c3937e85e1e12eb822f0b6f6d3f440a850453d859cdf8f53"
+    },
+    {
+      "id": "photo-17x9-q50-444-progressive",
+      "source": "cases/photo-17x9.pam",
+      "quality": 50,
+      "subsampling": "4:4:4",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q50-444-progressive.jpg",
+      "sha256": "e7eb6230f6b9490c5399a54f3ccc6617b6d65958e009eae8009e88274c7df3c7"
+    },
+    {
+      "id": "photo-17x9-q75-420-baseline",
+      "source": "cases/photo-17x9.pam",
+      "quality": 75,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q75-420-baseline.jpg",
+      "sha256": "a70189c872bab7de1a3c8a75c83c3fdeba7c2a7c09beddd16b68c8e050b74330"
+    },
+    {
+      "id": "photo-17x9-q75-420-baseline-all",
+      "source": "cases/photo-17x9.pam",
+      "quality": 75,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "metadata": {
+        "exif": "cases/exif-8.bin",
+        "xmp": "cases/xmp.xml",
+        "icc": "cases/icc.icc",
+        "iptc": "cases/iptc.bin"
+      },
+      "orientation": 8,
+      "expected": "references/photo-17x9-q75-420-baseline-all.jpg",
+      "sha256": "83b08ca434e4a9f1b8cd4d6d48dc77a2af22d2f69eb7644426c19ebd26203763"
+    },
+    {
+      "id": "photo-17x9-q75-420-baseline-exif",
+      "source": "cases/photo-17x9.pam",
+      "quality": 75,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "metadata": {
+        "exif": "cases/exif-6.bin"
+      },
+      "orientation": 6,
+      "expected": "references/photo-17x9-q75-420-baseline-exif.jpg",
+      "sha256": "2205bc1990e8ba1267d2f71a10f4e7867d0bd57e175a73ecd30ac4ca21300a6c"
+    },
+    {
+      "id": "photo-17x9-q75-420-baseline-icc",
+      "source": "cases/photo-17x9.pam",
+      "quality": 75,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "metadata": {
+        "icc": "cases/icc.icc"
+      },
+      "orientation": 1,
+      "expected": "references/photo-17x9-q75-420-baseline-icc.jpg",
+      "sha256": "2e749916c7108ef10c66fd430ab6685cff58941d32d30a82a833016f08177994"
+    },
+    {
+      "id": "photo-17x9-q75-420-baseline-iptc",
+      "source": "cases/photo-17x9.pam",
+      "quality": 75,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "metadata": {
+        "iptc": "cases/iptc.bin"
+      },
+      "orientation": 1,
+      "expected": "references/photo-17x9-q75-420-baseline-iptc.jpg",
+      "sha256": "f2060d9e4af6ac6abf5441a0120a21fbb7ef26f616c66138fc5c27ec24be5b6f"
+    },
+    {
+      "id": "photo-17x9-q75-420-baseline-xmp",
+      "source": "cases/photo-17x9.pam",
+      "quality": 75,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "metadata": {
+        "xmp": "cases/xmp.xml"
+      },
+      "orientation": 1,
+      "expected": "references/photo-17x9-q75-420-baseline-xmp.jpg",
+      "sha256": "1e1d42a8d706b2f98c444d2ebfa80382e31ceaf011b59d0736025dba26c7c222"
+    },
+    {
+      "id": "photo-17x9-q75-420-optimized",
+      "source": "cases/photo-17x9.pam",
+      "quality": 75,
+      "subsampling": "4:2:0",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q75-420-optimized.jpg",
+      "sha256": "2f3cb7126e69a64f745249ab7b608455e7bfb03bdaa7b03ca917da5b697312ee"
+    },
+    {
+      "id": "photo-17x9-q75-420-progressive",
+      "source": "cases/photo-17x9.pam",
+      "quality": 75,
+      "subsampling": "4:2:0",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q75-420-progressive.jpg",
+      "sha256": "9d404a080651f5de296b298788cd9f0a2af50985f96090f9aa17154b760b1a8d"
+    },
+    {
+      "id": "photo-17x9-q75-422-baseline",
+      "source": "cases/photo-17x9.pam",
+      "quality": 75,
+      "subsampling": "4:2:2",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q75-422-baseline.jpg",
+      "sha256": "782b8571374ebcf92109a5e683d422671476152575f746d21c3199b53e7690ab"
+    },
+    {
+      "id": "photo-17x9-q75-422-optimized",
+      "source": "cases/photo-17x9.pam",
+      "quality": 75,
+      "subsampling": "4:2:2",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q75-422-optimized.jpg",
+      "sha256": "f2d74655ecd09ef5a1fc302449fcc92269b6fa7ab3d4ec1db65d795e9d7d50b3"
+    },
+    {
+      "id": "photo-17x9-q75-422-progressive",
+      "source": "cases/photo-17x9.pam",
+      "quality": 75,
+      "subsampling": "4:2:2",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q75-422-progressive.jpg",
+      "sha256": "a7d188f24e506083fbc1a4f445bd8101b40d76a6eeb7c82c9318ce96e9ce16c7"
+    },
+    {
+      "id": "photo-17x9-q75-444-baseline",
+      "source": "cases/photo-17x9.pam",
+      "quality": 75,
+      "subsampling": "4:4:4",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q75-444-baseline.jpg",
+      "sha256": "ba954248666ccf56d0bf1b6b3349ba9685667a80c4fadddaf265c03be3e38924"
+    },
+    {
+      "id": "photo-17x9-q75-444-optimized",
+      "source": "cases/photo-17x9.pam",
+      "quality": 75,
+      "subsampling": "4:4:4",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q75-444-optimized.jpg",
+      "sha256": "bdba3069eeeada40baebb85dadb206340bf89992efed96db52c5692b408bb93a"
+    },
+    {
+      "id": "photo-17x9-q75-444-progressive",
+      "source": "cases/photo-17x9.pam",
+      "quality": 75,
+      "subsampling": "4:4:4",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q75-444-progressive.jpg",
+      "sha256": "6387ec09a0fac359762bd98feed6d5ef5812eeacf1746df3bf9621a5155293b1"
+    },
+    {
+      "id": "photo-17x9-q90-420-baseline",
+      "source": "cases/photo-17x9.pam",
+      "quality": 90,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q90-420-baseline.jpg",
+      "sha256": "598c3cef3bd4ce81809787f30b83d714b8484f5dd243842e4c5ff62c674ce093"
+    },
+    {
+      "id": "photo-17x9-q90-420-optimized",
+      "source": "cases/photo-17x9.pam",
+      "quality": 90,
+      "subsampling": "4:2:0",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q90-420-optimized.jpg",
+      "sha256": "20b6d846a2c979ccd36777c943f6df28b234f77b603b247d05cf37bb419ce446"
+    },
+    {
+      "id": "photo-17x9-q90-420-progressive",
+      "source": "cases/photo-17x9.pam",
+      "quality": 90,
+      "subsampling": "4:2:0",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q90-420-progressive.jpg",
+      "sha256": "a3b16668dd4c1b983fd797f4ae674854b5710d6272a1a1399dbad443a3947f37"
+    },
+    {
+      "id": "photo-17x9-q90-422-baseline",
+      "source": "cases/photo-17x9.pam",
+      "quality": 90,
+      "subsampling": "4:2:2",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q90-422-baseline.jpg",
+      "sha256": "3b1401a7de5f19610e5d28c3601f07e398fbefd6adfeb608cdbe392b290e36d6"
+    },
+    {
+      "id": "photo-17x9-q90-422-optimized",
+      "source": "cases/photo-17x9.pam",
+      "quality": 90,
+      "subsampling": "4:2:2",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q90-422-optimized.jpg",
+      "sha256": "100ce50ff0d747ee62f464281a9dc32364df8790a6813aa447642305e51578b7"
+    },
+    {
+      "id": "photo-17x9-q90-422-progressive",
+      "source": "cases/photo-17x9.pam",
+      "quality": 90,
+      "subsampling": "4:2:2",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q90-422-progressive.jpg",
+      "sha256": "c01e3c5d114ca95bc103504f8453897444f66dd341079c84e09095fbc5969086"
+    },
+    {
+      "id": "photo-17x9-q90-444-baseline",
+      "source": "cases/photo-17x9.pam",
+      "quality": 90,
+      "subsampling": "4:4:4",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q90-444-baseline.jpg",
+      "sha256": "7ae8d0cad397dea95519d4837adb995d6e2b2203e3d33f9536ef199c907ad3bb"
+    },
+    {
+      "id": "photo-17x9-q90-444-optimized",
+      "source": "cases/photo-17x9.pam",
+      "quality": 90,
+      "subsampling": "4:4:4",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q90-444-optimized.jpg",
+      "sha256": "a94f9fd075ee72d07c56c68b6ae5383a145519f812bd9acd66115a28d7701553"
+    },
+    {
+      "id": "photo-17x9-q90-444-progressive",
+      "source": "cases/photo-17x9.pam",
+      "quality": 90,
+      "subsampling": "4:4:4",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q90-444-progressive.jpg",
+      "sha256": "bb30f722d9cb65f3adfda33f454f7c030252c549b8adc839561eb3af3f4d578b"
+    },
+    {
+      "id": "photo-17x9-q95-420-baseline",
+      "source": "cases/photo-17x9.pam",
+      "quality": 95,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q95-420-baseline.jpg",
+      "sha256": "927403415d8d5494c64367c7f6bf57be001be2c1954fc325a3217178e0f962f5"
+    },
+    {
+      "id": "photo-17x9-q95-420-optimized",
+      "source": "cases/photo-17x9.pam",
+      "quality": 95,
+      "subsampling": "4:2:0",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q95-420-optimized.jpg",
+      "sha256": "0c7c80e6f3a0eb2962626bdd1405f670f42a8907fe9fa4fde0364d1d78e77c2e"
+    },
+    {
+      "id": "photo-17x9-q95-420-progressive",
+      "source": "cases/photo-17x9.pam",
+      "quality": 95,
+      "subsampling": "4:2:0",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q95-420-progressive.jpg",
+      "sha256": "8a150f18fa5a20f864179126c62f801ddca9bc5d7d365a2f9e434a2eff7f08fc"
+    },
+    {
+      "id": "photo-17x9-q95-422-baseline",
+      "source": "cases/photo-17x9.pam",
+      "quality": 95,
+      "subsampling": "4:2:2",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q95-422-baseline.jpg",
+      "sha256": "8e6050ad22f25b8c91f9b1ddffbe9c0bb258e7881408468f4198004de80a036b"
+    },
+    {
+      "id": "photo-17x9-q95-422-optimized",
+      "source": "cases/photo-17x9.pam",
+      "quality": 95,
+      "subsampling": "4:2:2",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q95-422-optimized.jpg",
+      "sha256": "c8779ab53ed755f4c41279695f55f011abad292e333fd45da30494515cc1a4d5"
+    },
+    {
+      "id": "photo-17x9-q95-422-progressive",
+      "source": "cases/photo-17x9.pam",
+      "quality": 95,
+      "subsampling": "4:2:2",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q95-422-progressive.jpg",
+      "sha256": "cf888d9ac6b29cb6b1b74d0f1b53f9cb13299a5b84e9590630b7df6cd53c99ec"
+    },
+    {
+      "id": "photo-17x9-q95-444-baseline",
+      "source": "cases/photo-17x9.pam",
+      "quality": 95,
+      "subsampling": "4:4:4",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q95-444-baseline.jpg",
+      "sha256": "4546b6b7a024941de203b8d2a01fab9952c5dfaa35980c8bc3e0bd12a6a73096"
+    },
+    {
+      "id": "photo-17x9-q95-444-optimized",
+      "source": "cases/photo-17x9.pam",
+      "quality": 95,
+      "subsampling": "4:4:4",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q95-444-optimized.jpg",
+      "sha256": "250fed82ed4437c4babeaa6ab0dcd884f35d7cf6f22d3c8f751244638a89d3f6"
+    },
+    {
+      "id": "photo-17x9-q95-444-progressive",
+      "source": "cases/photo-17x9.pam",
+      "quality": 95,
+      "subsampling": "4:4:4",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-17x9-q95-444-progressive.jpg",
+      "sha256": "5edd2b09a8f04850c102c2e92e225b1675dac476e745088a49d9dd58c58ee5c3"
+    },
+    {
+      "id": "photo-1x1-q1-420-baseline",
+      "source": "cases/photo-1x1.pam",
+      "quality": 1,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q1-420-baseline.jpg",
+      "sha256": "c23d30e9717862a714a52b1bddb545bfbae60426cae04efdcb5de97e5b08aa06"
+    },
+    {
+      "id": "photo-1x1-q1-420-optimized",
+      "source": "cases/photo-1x1.pam",
+      "quality": 1,
+      "subsampling": "4:2:0",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q1-420-optimized.jpg",
+      "sha256": "97b2f1758f7c85ed3e04b634549466832307a52959c139e6be76eab586d0ffcf"
+    },
+    {
+      "id": "photo-1x1-q1-420-progressive",
+      "source": "cases/photo-1x1.pam",
+      "quality": 1,
+      "subsampling": "4:2:0",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q1-420-progressive.jpg",
+      "sha256": "c0dfca904703e391f5e38399a56e27b57d4fe30d29467d077b570b748e726b36"
+    },
+    {
+      "id": "photo-1x1-q1-422-baseline",
+      "source": "cases/photo-1x1.pam",
+      "quality": 1,
+      "subsampling": "4:2:2",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q1-422-baseline.jpg",
+      "sha256": "d932dbfa383c8ab8f17efb9592349cb0b6fe11b5527e1d4a81583801228a089b"
+    },
+    {
+      "id": "photo-1x1-q1-422-optimized",
+      "source": "cases/photo-1x1.pam",
+      "quality": 1,
+      "subsampling": "4:2:2",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q1-422-optimized.jpg",
+      "sha256": "a03655914250f1c1cdeea1b3eb2c71e243865b72117d0edc0e11e9a881591514"
+    },
+    {
+      "id": "photo-1x1-q1-422-progressive",
+      "source": "cases/photo-1x1.pam",
+      "quality": 1,
+      "subsampling": "4:2:2",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q1-422-progressive.jpg",
+      "sha256": "077b64dfe91ae34578d652e92128ff4609faaa7948052764cce9da6adae33709"
+    },
+    {
+      "id": "photo-1x1-q1-444-baseline",
+      "source": "cases/photo-1x1.pam",
+      "quality": 1,
+      "subsampling": "4:4:4",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q1-444-baseline.jpg",
+      "sha256": "08d57571dc4c24a8bfeb47ef11173f4506581febea20b8d62a7b939f29213c62"
+    },
+    {
+      "id": "photo-1x1-q1-444-optimized",
+      "source": "cases/photo-1x1.pam",
+      "quality": 1,
+      "subsampling": "4:4:4",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q1-444-optimized.jpg",
+      "sha256": "0de6d1364ffccf52028c77797baf009282f561475bb37b74c63ae56608e0735e"
+    },
+    {
+      "id": "photo-1x1-q1-444-progressive",
+      "source": "cases/photo-1x1.pam",
+      "quality": 1,
+      "subsampling": "4:4:4",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q1-444-progressive.jpg",
+      "sha256": "0c14c43f29a9acb83bc8e962ec89fdf77837a5b5a8d3e589597084156e6f3689"
+    },
+    {
+      "id": "photo-1x1-q100-420-baseline",
+      "source": "cases/photo-1x1.pam",
+      "quality": 100,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q100-420-baseline.jpg",
+      "sha256": "6ea36da7a599a8c8263ab92aa3298449d611b781156298faee8a223155bd0742"
+    },
+    {
+      "id": "photo-1x1-q100-420-optimized",
+      "source": "cases/photo-1x1.pam",
+      "quality": 100,
+      "subsampling": "4:2:0",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q100-420-optimized.jpg",
+      "sha256": "b412fd076e285defced8c78ff79f5934773ab1a46d9f60d66b8865debbe3bf84"
+    },
+    {
+      "id": "photo-1x1-q100-420-progressive",
+      "source": "cases/photo-1x1.pam",
+      "quality": 100,
+      "subsampling": "4:2:0",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q100-420-progressive.jpg",
+      "sha256": "65c190d8f10ade6c8610a7006f3c44157f11d5a8548aa1deda069a71f83033ea"
+    },
+    {
+      "id": "photo-1x1-q100-422-baseline",
+      "source": "cases/photo-1x1.pam",
+      "quality": 100,
+      "subsampling": "4:2:2",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q100-422-baseline.jpg",
+      "sha256": "c320672abdac44c9b73174791a8b06ffc802534478bea3bdfa9253d3221e7d3d"
+    },
+    {
+      "id": "photo-1x1-q100-422-optimized",
+      "source": "cases/photo-1x1.pam",
+      "quality": 100,
+      "subsampling": "4:2:2",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q100-422-optimized.jpg",
+      "sha256": "59e115b4c112a0d18c875ec5cc719433a93dc4f33342303efbf5e2f45ad56ef5"
+    },
+    {
+      "id": "photo-1x1-q100-422-progressive",
+      "source": "cases/photo-1x1.pam",
+      "quality": 100,
+      "subsampling": "4:2:2",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q100-422-progressive.jpg",
+      "sha256": "dfb12261cb1ab948ab5171b580fd55b21e8f959c6098dd6413937e112ad43d3c"
+    },
+    {
+      "id": "photo-1x1-q100-444-baseline",
+      "source": "cases/photo-1x1.pam",
+      "quality": 100,
+      "subsampling": "4:4:4",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q100-444-baseline.jpg",
+      "sha256": "f89efd25ef96d59c0ff6495312b38d7fa200972c236c091338d0c989e02885ba"
+    },
+    {
+      "id": "photo-1x1-q100-444-optimized",
+      "source": "cases/photo-1x1.pam",
+      "quality": 100,
+      "subsampling": "4:4:4",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q100-444-optimized.jpg",
+      "sha256": "24ac19c0cb9272c666e3fa09b2d9841a77a28b22b0cc20d64130e73ddae2c475"
+    },
+    {
+      "id": "photo-1x1-q100-444-progressive",
+      "source": "cases/photo-1x1.pam",
+      "quality": 100,
+      "subsampling": "4:4:4",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q100-444-progressive.jpg",
+      "sha256": "514fffb12531fc3ab703b9f175aff75968f5bc38ad6123056a3e674856e5cf38"
+    },
+    {
+      "id": "photo-1x1-q25-420-baseline",
+      "source": "cases/photo-1x1.pam",
+      "quality": 25,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q25-420-baseline.jpg",
+      "sha256": "2a24f724ca095e0b0820e75f2e68754c3a5493a372e54f5f41af55fc8f202279"
+    },
+    {
+      "id": "photo-1x1-q25-420-optimized",
+      "source": "cases/photo-1x1.pam",
+      "quality": 25,
+      "subsampling": "4:2:0",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q25-420-optimized.jpg",
+      "sha256": "55c520ac5a7d83b40a461bd3941b85d5d67cb17ad9a9fb46e93863c2ac68bb48"
+    },
+    {
+      "id": "photo-1x1-q25-420-progressive",
+      "source": "cases/photo-1x1.pam",
+      "quality": 25,
+      "subsampling": "4:2:0",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q25-420-progressive.jpg",
+      "sha256": "4e869fd678b44d10c0e2eb2b7688bc70470f81555e93eb740e02dd2ee518e037"
+    },
+    {
+      "id": "photo-1x1-q25-422-baseline",
+      "source": "cases/photo-1x1.pam",
+      "quality": 25,
+      "subsampling": "4:2:2",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q25-422-baseline.jpg",
+      "sha256": "3266953b5fd2ee638eea10e519ca82eb4fe61101a50ee78a916e6aa972fcc13d"
+    },
+    {
+      "id": "photo-1x1-q25-422-optimized",
+      "source": "cases/photo-1x1.pam",
+      "quality": 25,
+      "subsampling": "4:2:2",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q25-422-optimized.jpg",
+      "sha256": "2682cc42023dd2f715564dfc635d69f142616e245232a5fec4d4ecaa977d3320"
+    },
+    {
+      "id": "photo-1x1-q25-422-progressive",
+      "source": "cases/photo-1x1.pam",
+      "quality": 25,
+      "subsampling": "4:2:2",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q25-422-progressive.jpg",
+      "sha256": "313c94aae3e98f0a219a64e402740164f44c66119fcd61d6f0f1faa0a33e51ee"
+    },
+    {
+      "id": "photo-1x1-q25-444-baseline",
+      "source": "cases/photo-1x1.pam",
+      "quality": 25,
+      "subsampling": "4:4:4",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q25-444-baseline.jpg",
+      "sha256": "86d2429ddaa58246e5863b3e6511224ef0b8c772464901bade9f27bb41204c45"
+    },
+    {
+      "id": "photo-1x1-q25-444-optimized",
+      "source": "cases/photo-1x1.pam",
+      "quality": 25,
+      "subsampling": "4:4:4",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q25-444-optimized.jpg",
+      "sha256": "9d4978df9cf1de9dd5beb51b4a1103d117c73615090957165d4cd8e6edefe626"
+    },
+    {
+      "id": "photo-1x1-q25-444-progressive",
+      "source": "cases/photo-1x1.pam",
+      "quality": 25,
+      "subsampling": "4:4:4",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q25-444-progressive.jpg",
+      "sha256": "2e4926f2d498284b432a4a8f286d67562f669299c8419ca111f9d10a859ff14a"
+    },
+    {
+      "id": "photo-1x1-q50-420-baseline",
+      "source": "cases/photo-1x1.pam",
+      "quality": 50,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q50-420-baseline.jpg",
+      "sha256": "5f7f0f5691859e0cebe4ef604553cc1bf7864ae6141e7e68fe114d6429c2e21f"
+    },
+    {
+      "id": "photo-1x1-q50-420-optimized",
+      "source": "cases/photo-1x1.pam",
+      "quality": 50,
+      "subsampling": "4:2:0",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q50-420-optimized.jpg",
+      "sha256": "f2e5cf41bc67e598f3b8ed76362803e9fb80612ac12a96667376e9c347622b4c"
+    },
+    {
+      "id": "photo-1x1-q50-420-progressive",
+      "source": "cases/photo-1x1.pam",
+      "quality": 50,
+      "subsampling": "4:2:0",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q50-420-progressive.jpg",
+      "sha256": "de69559dc43111d2615a5b07ec75fc0bd4a4da37ce55b3c2d40252e8ec877848"
+    },
+    {
+      "id": "photo-1x1-q50-422-baseline",
+      "source": "cases/photo-1x1.pam",
+      "quality": 50,
+      "subsampling": "4:2:2",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q50-422-baseline.jpg",
+      "sha256": "11ced6995417b399d7a73c76e953a69a14e62335b7185edeab551ddda55d8ed8"
+    },
+    {
+      "id": "photo-1x1-q50-422-optimized",
+      "source": "cases/photo-1x1.pam",
+      "quality": 50,
+      "subsampling": "4:2:2",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q50-422-optimized.jpg",
+      "sha256": "42fc8db6b4e35d94b92b0e2d118220f824c385ad081f04416273842cfb327224"
+    },
+    {
+      "id": "photo-1x1-q50-422-progressive",
+      "source": "cases/photo-1x1.pam",
+      "quality": 50,
+      "subsampling": "4:2:2",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q50-422-progressive.jpg",
+      "sha256": "4f4f38bdd2b70953a608b7eb02eed1f11adbe0650803064fc4a6d72e4d4e389c"
+    },
+    {
+      "id": "photo-1x1-q50-444-baseline",
+      "source": "cases/photo-1x1.pam",
+      "quality": 50,
+      "subsampling": "4:4:4",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q50-444-baseline.jpg",
+      "sha256": "d935a5a8447783d33cb06ddc926750f6cf5d4253758e428d18c527dedf568094"
+    },
+    {
+      "id": "photo-1x1-q50-444-optimized",
+      "source": "cases/photo-1x1.pam",
+      "quality": 50,
+      "subsampling": "4:4:4",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q50-444-optimized.jpg",
+      "sha256": "8b1c13bf829a24c0c88a58fc6c980587dbed3c4f653c199a32cd35c9560a1765"
+    },
+    {
+      "id": "photo-1x1-q50-444-progressive",
+      "source": "cases/photo-1x1.pam",
+      "quality": 50,
+      "subsampling": "4:4:4",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q50-444-progressive.jpg",
+      "sha256": "edda713a627b2b5d1518dee3136c3c660e659d9d4036a4ed290ffd3be3576df0"
+    },
+    {
+      "id": "photo-1x1-q75-420-baseline",
+      "source": "cases/photo-1x1.pam",
+      "quality": 75,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q75-420-baseline.jpg",
+      "sha256": "4090b22b45e3930480c0aae0ea4625f7bccf9651cfb86f7feb058232333aeb4d"
+    },
+    {
+      "id": "photo-1x1-q75-420-optimized",
+      "source": "cases/photo-1x1.pam",
+      "quality": 75,
+      "subsampling": "4:2:0",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q75-420-optimized.jpg",
+      "sha256": "eeece3b4d3b1dfd82cd9da11226b52af7e1d960eeb2d02179d5ed3dc1ba27d5c"
+    },
+    {
+      "id": "photo-1x1-q75-420-progressive",
+      "source": "cases/photo-1x1.pam",
+      "quality": 75,
+      "subsampling": "4:2:0",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q75-420-progressive.jpg",
+      "sha256": "482c4451e44ff23fa012d53ef84826bfc78a88b98d50f6a9664ba7e594bc27fe"
+    },
+    {
+      "id": "photo-1x1-q75-422-baseline",
+      "source": "cases/photo-1x1.pam",
+      "quality": 75,
+      "subsampling": "4:2:2",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q75-422-baseline.jpg",
+      "sha256": "bf14631281f178519bc3967bb360de177fa1e0f01c31ff14d1ac84b3d77c8b09"
+    },
+    {
+      "id": "photo-1x1-q75-422-optimized",
+      "source": "cases/photo-1x1.pam",
+      "quality": 75,
+      "subsampling": "4:2:2",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q75-422-optimized.jpg",
+      "sha256": "78674e433e52ab5e4ff05d1000ab8d9332db2048ea09ee136f065418fa9c7e25"
+    },
+    {
+      "id": "photo-1x1-q75-422-progressive",
+      "source": "cases/photo-1x1.pam",
+      "quality": 75,
+      "subsampling": "4:2:2",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q75-422-progressive.jpg",
+      "sha256": "65db4a32e660cf2dac495d70b7b80f209a49758f229feb5155c28fcb707d2536"
+    },
+    {
+      "id": "photo-1x1-q75-444-baseline",
+      "source": "cases/photo-1x1.pam",
+      "quality": 75,
+      "subsampling": "4:4:4",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q75-444-baseline.jpg",
+      "sha256": "0d1c2b329bd60b979defb8f0ba29a1badc9c566f8526b3e29b9cd496078c95b5"
+    },
+    {
+      "id": "photo-1x1-q75-444-optimized",
+      "source": "cases/photo-1x1.pam",
+      "quality": 75,
+      "subsampling": "4:4:4",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q75-444-optimized.jpg",
+      "sha256": "9308256c8855bcb9cb38f02d6750e662e2580cbeb9e22ea6b499f5e9ce353e82"
+    },
+    {
+      "id": "photo-1x1-q75-444-progressive",
+      "source": "cases/photo-1x1.pam",
+      "quality": 75,
+      "subsampling": "4:4:4",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q75-444-progressive.jpg",
+      "sha256": "b5817f132e0396d943d112006d0755f2f084beb0d0d1d45bc50f6ff850ec3d00"
+    },
+    {
+      "id": "photo-1x1-q90-420-baseline",
+      "source": "cases/photo-1x1.pam",
+      "quality": 90,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q90-420-baseline.jpg",
+      "sha256": "1c8644dc4699850f6c3959aa76218c01db781d440037fa992de5d60250b40672"
+    },
+    {
+      "id": "photo-1x1-q90-420-optimized",
+      "source": "cases/photo-1x1.pam",
+      "quality": 90,
+      "subsampling": "4:2:0",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q90-420-optimized.jpg",
+      "sha256": "6e7d48e5865a8175d2be1526a97aee4a70389e0ab29a56caac7bc98a136e31fa"
+    },
+    {
+      "id": "photo-1x1-q90-420-progressive",
+      "source": "cases/photo-1x1.pam",
+      "quality": 90,
+      "subsampling": "4:2:0",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q90-420-progressive.jpg",
+      "sha256": "9e0e49096a8296d74d94ad5e33bbadc3b31c6525392693cb03e68afffae1f0b3"
+    },
+    {
+      "id": "photo-1x1-q90-422-baseline",
+      "source": "cases/photo-1x1.pam",
+      "quality": 90,
+      "subsampling": "4:2:2",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q90-422-baseline.jpg",
+      "sha256": "71463b3483d8de31b6e5391621ee03dd40d0c201930bedbcfb535bd5802f7d41"
+    },
+    {
+      "id": "photo-1x1-q90-422-optimized",
+      "source": "cases/photo-1x1.pam",
+      "quality": 90,
+      "subsampling": "4:2:2",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q90-422-optimized.jpg",
+      "sha256": "fe4270081fe40d4586a1d95c033d5c3e86426299ef119229727afb258ea9e4e7"
+    },
+    {
+      "id": "photo-1x1-q90-422-progressive",
+      "source": "cases/photo-1x1.pam",
+      "quality": 90,
+      "subsampling": "4:2:2",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q90-422-progressive.jpg",
+      "sha256": "3d0a69a9ba08515278822f6421bfb17adce26e4b0e0a4039ebaaabeb29b60664"
+    },
+    {
+      "id": "photo-1x1-q90-444-baseline",
+      "source": "cases/photo-1x1.pam",
+      "quality": 90,
+      "subsampling": "4:4:4",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q90-444-baseline.jpg",
+      "sha256": "2129b94655eb97c0d8e601b8d7576b7a371b5a53a863de36b06c41dbcacc7768"
+    },
+    {
+      "id": "photo-1x1-q90-444-optimized",
+      "source": "cases/photo-1x1.pam",
+      "quality": 90,
+      "subsampling": "4:4:4",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q90-444-optimized.jpg",
+      "sha256": "e4a592d4fe83ba2757d02cc616dbb3381e581bdf8a13383d51e289e9fac645aa"
+    },
+    {
+      "id": "photo-1x1-q90-444-progressive",
+      "source": "cases/photo-1x1.pam",
+      "quality": 90,
+      "subsampling": "4:4:4",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q90-444-progressive.jpg",
+      "sha256": "482e1060b8bb3679b905ffa560f5ee2ea781a3133fd0bf899dda273e00edbb53"
+    },
+    {
+      "id": "photo-1x1-q95-420-baseline",
+      "source": "cases/photo-1x1.pam",
+      "quality": 95,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q95-420-baseline.jpg",
+      "sha256": "e0348f96951d173b2e2bfe1f5f7e9f44ff1845b3f57fa4ce6431dd0bc6461b68"
+    },
+    {
+      "id": "photo-1x1-q95-420-optimized",
+      "source": "cases/photo-1x1.pam",
+      "quality": 95,
+      "subsampling": "4:2:0",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q95-420-optimized.jpg",
+      "sha256": "ad8cba2ea22f27b2549de220b112f9aa04ee5a06a377e08c5ce991c47296bd5e"
+    },
+    {
+      "id": "photo-1x1-q95-420-progressive",
+      "source": "cases/photo-1x1.pam",
+      "quality": 95,
+      "subsampling": "4:2:0",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q95-420-progressive.jpg",
+      "sha256": "f405e5757f611bcb624e15b05e0de4564b277735c40df258a4ea96bba606d08d"
+    },
+    {
+      "id": "photo-1x1-q95-422-baseline",
+      "source": "cases/photo-1x1.pam",
+      "quality": 95,
+      "subsampling": "4:2:2",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q95-422-baseline.jpg",
+      "sha256": "d5786d8981c71cb3fea8e2e0126357eaf0f03ed2506cc742891c94c3cbe81818"
+    },
+    {
+      "id": "photo-1x1-q95-422-optimized",
+      "source": "cases/photo-1x1.pam",
+      "quality": 95,
+      "subsampling": "4:2:2",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q95-422-optimized.jpg",
+      "sha256": "834f0794ebd469022391645f4970e6e81d9581e1d2469f7963b77876f01ab220"
+    },
+    {
+      "id": "photo-1x1-q95-422-progressive",
+      "source": "cases/photo-1x1.pam",
+      "quality": 95,
+      "subsampling": "4:2:2",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q95-422-progressive.jpg",
+      "sha256": "3215d31f1a543e7523efec646242f191b0ae110120feda940f36dba68edbb76e"
+    },
+    {
+      "id": "photo-1x1-q95-444-baseline",
+      "source": "cases/photo-1x1.pam",
+      "quality": 95,
+      "subsampling": "4:4:4",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q95-444-baseline.jpg",
+      "sha256": "765d186203326f9ae6ae923722f328073224f4760293a6e3a798f4ca13047f05"
+    },
+    {
+      "id": "photo-1x1-q95-444-optimized",
+      "source": "cases/photo-1x1.pam",
+      "quality": 95,
+      "subsampling": "4:4:4",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q95-444-optimized.jpg",
+      "sha256": "929911b4d78ff2c0b714f2dc382b056bfd25c968dd8856d50b556b06e4675b64"
+    },
+    {
+      "id": "photo-1x1-q95-444-progressive",
+      "source": "cases/photo-1x1.pam",
+      "quality": 95,
+      "subsampling": "4:4:4",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-1x1-q95-444-progressive.jpg",
+      "sha256": "71f9fc848c3a873f1678156f91fcade87124cb4f9eb155a7097aee4fcbb7c732"
+    },
+    {
+      "id": "photo-33x65-q1-420-baseline",
+      "source": "cases/photo-33x65.pam",
+      "quality": 1,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q1-420-baseline.jpg",
+      "sha256": "fc8ef5e1a7fca9c9d9d1f972bc0c88fdf1bdb788998407c8665a2a2703d39cdd"
+    },
+    {
+      "id": "photo-33x65-q1-420-optimized",
+      "source": "cases/photo-33x65.pam",
+      "quality": 1,
+      "subsampling": "4:2:0",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q1-420-optimized.jpg",
+      "sha256": "2757fd1cfe9d8c21ba423f2d97696dac659875970b864678ba9e1425414d84fd"
+    },
+    {
+      "id": "photo-33x65-q1-420-progressive",
+      "source": "cases/photo-33x65.pam",
+      "quality": 1,
+      "subsampling": "4:2:0",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q1-420-progressive.jpg",
+      "sha256": "5fcf935179676ee7780f29322c47b46bcc4aa943ed4d37e5b56dbf2f2b82ab50"
+    },
+    {
+      "id": "photo-33x65-q1-422-baseline",
+      "source": "cases/photo-33x65.pam",
+      "quality": 1,
+      "subsampling": "4:2:2",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q1-422-baseline.jpg",
+      "sha256": "02c449d1f5cef151448fd2d01eb9a2f1fd67356c7b7423a9d402e336cc87b6f7"
+    },
+    {
+      "id": "photo-33x65-q1-422-optimized",
+      "source": "cases/photo-33x65.pam",
+      "quality": 1,
+      "subsampling": "4:2:2",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q1-422-optimized.jpg",
+      "sha256": "da952b5102cec60dc847d45787d77e33a6866693674be58d0269fc1594abffe0"
+    },
+    {
+      "id": "photo-33x65-q1-422-progressive",
+      "source": "cases/photo-33x65.pam",
+      "quality": 1,
+      "subsampling": "4:2:2",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q1-422-progressive.jpg",
+      "sha256": "743986244dcd2cece5a5e64abc0615c43761431fb465e389cff7bbaeeba357ea"
+    },
+    {
+      "id": "photo-33x65-q1-444-baseline",
+      "source": "cases/photo-33x65.pam",
+      "quality": 1,
+      "subsampling": "4:4:4",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q1-444-baseline.jpg",
+      "sha256": "c8840e23c054ab668c101aa1282987f2f75f611c7c4fdbcc4d86b3dd6ca2ec2b"
+    },
+    {
+      "id": "photo-33x65-q1-444-optimized",
+      "source": "cases/photo-33x65.pam",
+      "quality": 1,
+      "subsampling": "4:4:4",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q1-444-optimized.jpg",
+      "sha256": "a4692a7a45eccd20d1f74f483e6d5cbb4df775bedbc1e7655d06acb68935e1b6"
+    },
+    {
+      "id": "photo-33x65-q1-444-progressive",
+      "source": "cases/photo-33x65.pam",
+      "quality": 1,
+      "subsampling": "4:4:4",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q1-444-progressive.jpg",
+      "sha256": "74db180cdd1b0431ac9dc43b9511d2609d86d75da84c980d18ba53934aee4cde"
+    },
+    {
+      "id": "photo-33x65-q100-420-baseline",
+      "source": "cases/photo-33x65.pam",
+      "quality": 100,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q100-420-baseline.jpg",
+      "sha256": "8655e731825bcc8a4b619e15a11eb8b6c3f2b2a8f92e0deafee39c3a89356844"
+    },
+    {
+      "id": "photo-33x65-q100-420-optimized",
+      "source": "cases/photo-33x65.pam",
+      "quality": 100,
+      "subsampling": "4:2:0",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q100-420-optimized.jpg",
+      "sha256": "bdbc2e9bb586ceac2b402877d63a99a8adf6daaf7af1c846bc06635223c32a51"
+    },
+    {
+      "id": "photo-33x65-q100-420-progressive",
+      "source": "cases/photo-33x65.pam",
+      "quality": 100,
+      "subsampling": "4:2:0",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q100-420-progressive.jpg",
+      "sha256": "8774928b266a6341b0491c09e672a0712ce75f6e2d3e9e1d59c3536c8b8c42d3"
+    },
+    {
+      "id": "photo-33x65-q100-422-baseline",
+      "source": "cases/photo-33x65.pam",
+      "quality": 100,
+      "subsampling": "4:2:2",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q100-422-baseline.jpg",
+      "sha256": "39d03dff5a9c2f487cdb38867c85f969300dd06ff0802fddc26396da1aec6fef"
+    },
+    {
+      "id": "photo-33x65-q100-422-optimized",
+      "source": "cases/photo-33x65.pam",
+      "quality": 100,
+      "subsampling": "4:2:2",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q100-422-optimized.jpg",
+      "sha256": "8c665af0c7f85e86b8d3d20ad6a015a07d7fef2b8dfe9a193a818af0feb5baf7"
+    },
+    {
+      "id": "photo-33x65-q100-422-progressive",
+      "source": "cases/photo-33x65.pam",
+      "quality": 100,
+      "subsampling": "4:2:2",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q100-422-progressive.jpg",
+      "sha256": "a4c4944fb78df18bc2e13320abffee6b924baafaa7aed47313fa5fece2e14c2e"
+    },
+    {
+      "id": "photo-33x65-q100-444-baseline",
+      "source": "cases/photo-33x65.pam",
+      "quality": 100,
+      "subsampling": "4:4:4",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q100-444-baseline.jpg",
+      "sha256": "33854e5da517725e35db9289bfa6d9789b4aa7caba4322c2ec8e4e2f61fe48f9"
+    },
+    {
+      "id": "photo-33x65-q100-444-optimized",
+      "source": "cases/photo-33x65.pam",
+      "quality": 100,
+      "subsampling": "4:4:4",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q100-444-optimized.jpg",
+      "sha256": "af6ecd0ad8dee65953889c34f7345545329c174332656c20b02a2e08e3e71a22"
+    },
+    {
+      "id": "photo-33x65-q100-444-progressive",
+      "source": "cases/photo-33x65.pam",
+      "quality": 100,
+      "subsampling": "4:4:4",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q100-444-progressive.jpg",
+      "sha256": "0782d3dd6ef1ac8ba1764bea9bb6a84924ea0ee55ff25f9e76a1ff8dd677aa19"
+    },
+    {
+      "id": "photo-33x65-q25-420-baseline",
+      "source": "cases/photo-33x65.pam",
+      "quality": 25,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q25-420-baseline.jpg",
+      "sha256": "261f2c267eca721fc194fd10ae096d50c5abf5630f34c5440204320bc72aadd6"
+    },
+    {
+      "id": "photo-33x65-q25-420-optimized",
+      "source": "cases/photo-33x65.pam",
+      "quality": 25,
+      "subsampling": "4:2:0",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q25-420-optimized.jpg",
+      "sha256": "db0b41e80ed9ad195c037a4f01ac5ea14b401ccc5d2a90678001dec296389dee"
+    },
+    {
+      "id": "photo-33x65-q25-420-progressive",
+      "source": "cases/photo-33x65.pam",
+      "quality": 25,
+      "subsampling": "4:2:0",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q25-420-progressive.jpg",
+      "sha256": "4d6d244ddcef802701b5415af77e53b4cf148cf95cde27bd732b6a148cfa5cc5"
+    },
+    {
+      "id": "photo-33x65-q25-422-baseline",
+      "source": "cases/photo-33x65.pam",
+      "quality": 25,
+      "subsampling": "4:2:2",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q25-422-baseline.jpg",
+      "sha256": "fb46835649b01482184899d64b383abdc0b25a69bf1bd3cafb6e0a83088d1bf5"
+    },
+    {
+      "id": "photo-33x65-q25-422-optimized",
+      "source": "cases/photo-33x65.pam",
+      "quality": 25,
+      "subsampling": "4:2:2",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q25-422-optimized.jpg",
+      "sha256": "0ec341e2b1c7785422ab8575b958a2f5c4e9f91fb527cfc065a7e4a1a0ddfc18"
+    },
+    {
+      "id": "photo-33x65-q25-422-progressive",
+      "source": "cases/photo-33x65.pam",
+      "quality": 25,
+      "subsampling": "4:2:2",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q25-422-progressive.jpg",
+      "sha256": "a09ff64b677f557db1273af5c9b958dd9e6a41c409e51bac331ecf838daac959"
+    },
+    {
+      "id": "photo-33x65-q25-444-baseline",
+      "source": "cases/photo-33x65.pam",
+      "quality": 25,
+      "subsampling": "4:4:4",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q25-444-baseline.jpg",
+      "sha256": "f49402f975060901276fd172f3e2d2dc2fdc7e77f1a3d18f8743274c60b15330"
+    },
+    {
+      "id": "photo-33x65-q25-444-optimized",
+      "source": "cases/photo-33x65.pam",
+      "quality": 25,
+      "subsampling": "4:4:4",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q25-444-optimized.jpg",
+      "sha256": "766641790cc4cc6c7ec81a60d37088b89ea6060903c9c4bbf498d8fa116a2f7f"
+    },
+    {
+      "id": "photo-33x65-q25-444-progressive",
+      "source": "cases/photo-33x65.pam",
+      "quality": 25,
+      "subsampling": "4:4:4",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q25-444-progressive.jpg",
+      "sha256": "026a04fc43a9d89f133466b4fe31e33ade29bc5c8667e5ef4f28c3148f079d22"
+    },
+    {
+      "id": "photo-33x65-q50-420-baseline",
+      "source": "cases/photo-33x65.pam",
+      "quality": 50,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q50-420-baseline.jpg",
+      "sha256": "44a151ad08ee656f8e6533bae76fa77c76c2d84e53cab42b7552430ae29dea24"
+    },
+    {
+      "id": "photo-33x65-q50-420-optimized",
+      "source": "cases/photo-33x65.pam",
+      "quality": 50,
+      "subsampling": "4:2:0",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q50-420-optimized.jpg",
+      "sha256": "0be12c64cc4d1a882baf68e9f55c206fbbc068d50820e47b58d7064c19ccf1de"
+    },
+    {
+      "id": "photo-33x65-q50-420-progressive",
+      "source": "cases/photo-33x65.pam",
+      "quality": 50,
+      "subsampling": "4:2:0",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q50-420-progressive.jpg",
+      "sha256": "e4d7b6860748b98d5b76cf9b7bd46c01b36a253acfc6affaf8e7d4b21e329723"
+    },
+    {
+      "id": "photo-33x65-q50-422-baseline",
+      "source": "cases/photo-33x65.pam",
+      "quality": 50,
+      "subsampling": "4:2:2",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q50-422-baseline.jpg",
+      "sha256": "39184cbc5d411c70f6094e248894104bf04b4a99bd409df72dcb7e299ab5c89f"
+    },
+    {
+      "id": "photo-33x65-q50-422-optimized",
+      "source": "cases/photo-33x65.pam",
+      "quality": 50,
+      "subsampling": "4:2:2",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q50-422-optimized.jpg",
+      "sha256": "4d3a70c9abc1073214c4ba5cd4b1b4f4c78e09ad156b3e79532f91d0ff491386"
+    },
+    {
+      "id": "photo-33x65-q50-422-progressive",
+      "source": "cases/photo-33x65.pam",
+      "quality": 50,
+      "subsampling": "4:2:2",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q50-422-progressive.jpg",
+      "sha256": "6603c9ebf88c4108f161e66129dae127625cedbdd1baf26f34c3e64b493f98d1"
+    },
+    {
+      "id": "photo-33x65-q50-444-baseline",
+      "source": "cases/photo-33x65.pam",
+      "quality": 50,
+      "subsampling": "4:4:4",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q50-444-baseline.jpg",
+      "sha256": "41324e2ad5c4072f99ecfc23866c8a4c3ef4bd0508065f0096d5fc6c1e56d13f"
+    },
+    {
+      "id": "photo-33x65-q50-444-optimized",
+      "source": "cases/photo-33x65.pam",
+      "quality": 50,
+      "subsampling": "4:4:4",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q50-444-optimized.jpg",
+      "sha256": "fa10adf3626e4af3318f87caea3a1aa3d52e2626a6bc1ff14af7a73105863e67"
+    },
+    {
+      "id": "photo-33x65-q50-444-progressive",
+      "source": "cases/photo-33x65.pam",
+      "quality": 50,
+      "subsampling": "4:4:4",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q50-444-progressive.jpg",
+      "sha256": "01ee1c067fa6c2a0d537f27edd982eba80861555e29161c4f16df657adcd231b"
+    },
+    {
+      "id": "photo-33x65-q75-420-baseline",
+      "source": "cases/photo-33x65.pam",
+      "quality": 75,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q75-420-baseline.jpg",
+      "sha256": "b450ccd1c218685341159fc866c97cbe63ff68aeb3f560a0f5a5b39249f439f2"
+    },
+    {
+      "id": "photo-33x65-q75-420-optimized",
+      "source": "cases/photo-33x65.pam",
+      "quality": 75,
+      "subsampling": "4:2:0",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q75-420-optimized.jpg",
+      "sha256": "1221a2d072bc069d172028efe72bc25e8e701dd525de827b71bf9a8b73806b8b"
+    },
+    {
+      "id": "photo-33x65-q75-420-progressive",
+      "source": "cases/photo-33x65.pam",
+      "quality": 75,
+      "subsampling": "4:2:0",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q75-420-progressive.jpg",
+      "sha256": "4c4d705c6208d4b10336aeca93e4bcf2f332f3bf36349c31093bf22f563cb190"
+    },
+    {
+      "id": "photo-33x65-q75-422-baseline",
+      "source": "cases/photo-33x65.pam",
+      "quality": 75,
+      "subsampling": "4:2:2",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q75-422-baseline.jpg",
+      "sha256": "9ba47faba221802a1a8e2b3bc2e5e009b1d84cdd126c78f5ef0aeddf28ed65ac"
+    },
+    {
+      "id": "photo-33x65-q75-422-optimized",
+      "source": "cases/photo-33x65.pam",
+      "quality": 75,
+      "subsampling": "4:2:2",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q75-422-optimized.jpg",
+      "sha256": "8db42d5c188e10f4de4dd831f3994382a30386d2dd404608de420eb60df0c55e"
+    },
+    {
+      "id": "photo-33x65-q75-422-progressive",
+      "source": "cases/photo-33x65.pam",
+      "quality": 75,
+      "subsampling": "4:2:2",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q75-422-progressive.jpg",
+      "sha256": "58e3b2c31b82a104e9c299c0efb43ff0b708c2de77456941eb9ca19bcfd08582"
+    },
+    {
+      "id": "photo-33x65-q75-444-baseline",
+      "source": "cases/photo-33x65.pam",
+      "quality": 75,
+      "subsampling": "4:4:4",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q75-444-baseline.jpg",
+      "sha256": "0cf68765dda4de82fcd95b1d8fea9d21ef98e2cb708767c0d4807b511206d9a5"
+    },
+    {
+      "id": "photo-33x65-q75-444-optimized",
+      "source": "cases/photo-33x65.pam",
+      "quality": 75,
+      "subsampling": "4:4:4",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q75-444-optimized.jpg",
+      "sha256": "2aced2a44b73322d3b846b527c567b7d3cb8e83e1cb5c7933c3bd83caad843f2"
+    },
+    {
+      "id": "photo-33x65-q75-444-progressive",
+      "source": "cases/photo-33x65.pam",
+      "quality": 75,
+      "subsampling": "4:4:4",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q75-444-progressive.jpg",
+      "sha256": "ca26f545debc913217a3cff1b9b91b8d64d3f679d4b413abe9a0cabcd4b2afa9"
+    },
+    {
+      "id": "photo-33x65-q90-420-baseline",
+      "source": "cases/photo-33x65.pam",
+      "quality": 90,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q90-420-baseline.jpg",
+      "sha256": "58f5c94016272740f1175c294e27cb9d1f445a115bba000c9d0e799af856789e"
+    },
+    {
+      "id": "photo-33x65-q90-420-optimized",
+      "source": "cases/photo-33x65.pam",
+      "quality": 90,
+      "subsampling": "4:2:0",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q90-420-optimized.jpg",
+      "sha256": "c6804ede1356ea98cb40d62b2112652fa44348df2320af1af6c060ee951244da"
+    },
+    {
+      "id": "photo-33x65-q90-420-progressive",
+      "source": "cases/photo-33x65.pam",
+      "quality": 90,
+      "subsampling": "4:2:0",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q90-420-progressive.jpg",
+      "sha256": "860d633fc19fbd24565905d31411c5944579972e921749270bd9df130aedf339"
+    },
+    {
+      "id": "photo-33x65-q90-422-baseline",
+      "source": "cases/photo-33x65.pam",
+      "quality": 90,
+      "subsampling": "4:2:2",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q90-422-baseline.jpg",
+      "sha256": "f576666b55ee3443493ad9a6b2e9fa0a18f5fd1c40e2a0c79cf720a242751e60"
+    },
+    {
+      "id": "photo-33x65-q90-422-optimized",
+      "source": "cases/photo-33x65.pam",
+      "quality": 90,
+      "subsampling": "4:2:2",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q90-422-optimized.jpg",
+      "sha256": "845d523f86961e0c1844160ccf82646a5bb4a2497e4a7611aa3b4f09634cc96e"
+    },
+    {
+      "id": "photo-33x65-q90-422-progressive",
+      "source": "cases/photo-33x65.pam",
+      "quality": 90,
+      "subsampling": "4:2:2",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q90-422-progressive.jpg",
+      "sha256": "dac4234d9ae3fa9b5b350387bfb56fff77dc2e981447f51275a76ec76fc83a8d"
+    },
+    {
+      "id": "photo-33x65-q90-444-baseline",
+      "source": "cases/photo-33x65.pam",
+      "quality": 90,
+      "subsampling": "4:4:4",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q90-444-baseline.jpg",
+      "sha256": "1ee36707cadce7b43ea94f5ce02c59c922cf6abdbb177536c84a7a0725b36240"
+    },
+    {
+      "id": "photo-33x65-q90-444-optimized",
+      "source": "cases/photo-33x65.pam",
+      "quality": 90,
+      "subsampling": "4:4:4",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q90-444-optimized.jpg",
+      "sha256": "ed5b9b33a8709624e0a30534113796881653ebc12332752b731c0df5c8e74d90"
+    },
+    {
+      "id": "photo-33x65-q90-444-progressive",
+      "source": "cases/photo-33x65.pam",
+      "quality": 90,
+      "subsampling": "4:4:4",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q90-444-progressive.jpg",
+      "sha256": "60dde09a5e1123334d5505d6d9c075cb178e1422d83008544436193c6c8c51c7"
+    },
+    {
+      "id": "photo-33x65-q95-420-baseline",
+      "source": "cases/photo-33x65.pam",
+      "quality": 95,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q95-420-baseline.jpg",
+      "sha256": "d3b49f41d1afc7468da9d616e1cc96d057dad5534cea93b0860e06d1a3a76bf4"
+    },
+    {
+      "id": "photo-33x65-q95-420-optimized",
+      "source": "cases/photo-33x65.pam",
+      "quality": 95,
+      "subsampling": "4:2:0",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q95-420-optimized.jpg",
+      "sha256": "8c2d1bd0212b80e19c521214e48ad15f1a4af8ee2c69983c8820c81a85984b39"
+    },
+    {
+      "id": "photo-33x65-q95-420-progressive",
+      "source": "cases/photo-33x65.pam",
+      "quality": 95,
+      "subsampling": "4:2:0",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q95-420-progressive.jpg",
+      "sha256": "4d61a275dec5134cf7c847f39de867826cfe74d2d7b6beef7a52f68a582f3652"
+    },
+    {
+      "id": "photo-33x65-q95-422-baseline",
+      "source": "cases/photo-33x65.pam",
+      "quality": 95,
+      "subsampling": "4:2:2",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q95-422-baseline.jpg",
+      "sha256": "d0c3fe24f1f13e673ce7d35f95f97a4e7162895eb2cdcba0cdfbac97cbc6bfc6"
+    },
+    {
+      "id": "photo-33x65-q95-422-optimized",
+      "source": "cases/photo-33x65.pam",
+      "quality": 95,
+      "subsampling": "4:2:2",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q95-422-optimized.jpg",
+      "sha256": "ab9eae46a1c11a1c2d0e761684eeec611157453aad62529b636152fa5c9e5b04"
+    },
+    {
+      "id": "photo-33x65-q95-422-progressive",
+      "source": "cases/photo-33x65.pam",
+      "quality": 95,
+      "subsampling": "4:2:2",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q95-422-progressive.jpg",
+      "sha256": "8eab9e8f0a9593521f872c927944f7d244328352fc234c08d6a1561f43b6c219"
+    },
+    {
+      "id": "photo-33x65-q95-444-baseline",
+      "source": "cases/photo-33x65.pam",
+      "quality": 95,
+      "subsampling": "4:4:4",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q95-444-baseline.jpg",
+      "sha256": "95ebd8732c3288d4dddacf0a9af2ab9fd251f7e6e742eeebebd2b236d81abace"
+    },
+    {
+      "id": "photo-33x65-q95-444-optimized",
+      "source": "cases/photo-33x65.pam",
+      "quality": 95,
+      "subsampling": "4:4:4",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q95-444-optimized.jpg",
+      "sha256": "ed157b138f6aaee8775b5b4ba23915abab0e66162816ec8ba484f2cb2035596b"
+    },
+    {
+      "id": "photo-33x65-q95-444-progressive",
+      "source": "cases/photo-33x65.pam",
+      "quality": 95,
+      "subsampling": "4:4:4",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-33x65-q95-444-progressive.jpg",
+      "sha256": "4b803e28bfa2d1f53aad8699cca537dba42fd937c2a32ed22c560c7a3c2b0711"
+    },
+    {
+      "id": "photo-7x3-q1-420-baseline",
+      "source": "cases/photo-7x3.pam",
+      "quality": 1,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q1-420-baseline.jpg",
+      "sha256": "0c64a6104aa5438ac8ab3cc3f1f4cc67b13836ee0298e67f180a7e631a77df27"
+    },
+    {
+      "id": "photo-7x3-q1-420-optimized",
+      "source": "cases/photo-7x3.pam",
+      "quality": 1,
+      "subsampling": "4:2:0",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q1-420-optimized.jpg",
+      "sha256": "01b774e16412fe76040766acb41d9e51cfaa86edd04bfd07cff2c7962c5cd9f6"
+    },
+    {
+      "id": "photo-7x3-q1-420-progressive",
+      "source": "cases/photo-7x3.pam",
+      "quality": 1,
+      "subsampling": "4:2:0",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q1-420-progressive.jpg",
+      "sha256": "66e3b2ad5178299eeb6218796514c373e8d2bfa39416ceded4d8a09b254d3b4a"
+    },
+    {
+      "id": "photo-7x3-q1-422-baseline",
+      "source": "cases/photo-7x3.pam",
+      "quality": 1,
+      "subsampling": "4:2:2",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q1-422-baseline.jpg",
+      "sha256": "164267e4b273ac2f5ba9a4d8deaa42da9724e85c94bfc2588e4e321900206065"
+    },
+    {
+      "id": "photo-7x3-q1-422-optimized",
+      "source": "cases/photo-7x3.pam",
+      "quality": 1,
+      "subsampling": "4:2:2",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q1-422-optimized.jpg",
+      "sha256": "e6a68e6a1b45b060d09904eee1c90d80061a7ff22200e623994651ff8781a188"
+    },
+    {
+      "id": "photo-7x3-q1-422-progressive",
+      "source": "cases/photo-7x3.pam",
+      "quality": 1,
+      "subsampling": "4:2:2",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q1-422-progressive.jpg",
+      "sha256": "be989eeff189a0be0994f1da7073ebd3d9039e7a419eb1031431e3eb9ba06730"
+    },
+    {
+      "id": "photo-7x3-q1-444-baseline",
+      "source": "cases/photo-7x3.pam",
+      "quality": 1,
+      "subsampling": "4:4:4",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q1-444-baseline.jpg",
+      "sha256": "d53801a5b4643c8886526b9d4239b98b2998d190df16cf0a99910c20923d92ab"
+    },
+    {
+      "id": "photo-7x3-q1-444-optimized",
+      "source": "cases/photo-7x3.pam",
+      "quality": 1,
+      "subsampling": "4:4:4",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q1-444-optimized.jpg",
+      "sha256": "d979261f14db4ab901ac0d1d5a4cbfa1a7198717020754c90351fffb8e4ca306"
+    },
+    {
+      "id": "photo-7x3-q1-444-progressive",
+      "source": "cases/photo-7x3.pam",
+      "quality": 1,
+      "subsampling": "4:4:4",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q1-444-progressive.jpg",
+      "sha256": "d25a54b7efe71c220ed31c4e1acffdf8a2127e8e516bb3434702e589b12aa04d"
+    },
+    {
+      "id": "photo-7x3-q100-420-baseline",
+      "source": "cases/photo-7x3.pam",
+      "quality": 100,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q100-420-baseline.jpg",
+      "sha256": "6e071e15e6af076ef8821f227a6da0289f8481722d710f1fb6d9d39ec29115ae"
+    },
+    {
+      "id": "photo-7x3-q100-420-optimized",
+      "source": "cases/photo-7x3.pam",
+      "quality": 100,
+      "subsampling": "4:2:0",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q100-420-optimized.jpg",
+      "sha256": "f95421130412c4bc131b5f5c2cd60349836ef5aa3edfb025fd03a8c0097f8373"
+    },
+    {
+      "id": "photo-7x3-q100-420-progressive",
+      "source": "cases/photo-7x3.pam",
+      "quality": 100,
+      "subsampling": "4:2:0",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q100-420-progressive.jpg",
+      "sha256": "7717f55d353210584a597806b6ff32a97232e959c85a604d21e2b4805c76bcf2"
+    },
+    {
+      "id": "photo-7x3-q100-422-baseline",
+      "source": "cases/photo-7x3.pam",
+      "quality": 100,
+      "subsampling": "4:2:2",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q100-422-baseline.jpg",
+      "sha256": "5e43f44d78aebfdf26dd3bed9c200b0c21f932bc677826a1fd55c95f41ba0b4a"
+    },
+    {
+      "id": "photo-7x3-q100-422-optimized",
+      "source": "cases/photo-7x3.pam",
+      "quality": 100,
+      "subsampling": "4:2:2",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q100-422-optimized.jpg",
+      "sha256": "7c45eccf4838bbbaf2c2156e0fcac7b200e13aca0a789dd115460651a1dd1d7e"
+    },
+    {
+      "id": "photo-7x3-q100-422-progressive",
+      "source": "cases/photo-7x3.pam",
+      "quality": 100,
+      "subsampling": "4:2:2",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q100-422-progressive.jpg",
+      "sha256": "a8ca0974211f3de4b0c20e62626690bae19c08752c7f78cf57c562b6f5010c07"
+    },
+    {
+      "id": "photo-7x3-q100-444-baseline",
+      "source": "cases/photo-7x3.pam",
+      "quality": 100,
+      "subsampling": "4:4:4",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q100-444-baseline.jpg",
+      "sha256": "e7ac4d205d3846e5576243c49f4440b42066b9da10641841fd95940ef3312d47"
+    },
+    {
+      "id": "photo-7x3-q100-444-optimized",
+      "source": "cases/photo-7x3.pam",
+      "quality": 100,
+      "subsampling": "4:4:4",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q100-444-optimized.jpg",
+      "sha256": "cb4da1b0396ea7b151e93423e59d74124e36eb505bc790f9bd558a8dbe80a301"
+    },
+    {
+      "id": "photo-7x3-q100-444-progressive",
+      "source": "cases/photo-7x3.pam",
+      "quality": 100,
+      "subsampling": "4:4:4",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q100-444-progressive.jpg",
+      "sha256": "2e0f75b12410460b8b96072e44d3cc95ece9ea3e1fc2668627410abbcba797bc"
+    },
+    {
+      "id": "photo-7x3-q25-420-baseline",
+      "source": "cases/photo-7x3.pam",
+      "quality": 25,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q25-420-baseline.jpg",
+      "sha256": "057ddefab79bde6e470d586f586c08a1011988073644e36e5a9742268e87ed76"
+    },
+    {
+      "id": "photo-7x3-q25-420-optimized",
+      "source": "cases/photo-7x3.pam",
+      "quality": 25,
+      "subsampling": "4:2:0",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q25-420-optimized.jpg",
+      "sha256": "870ff3516a890abf773c7c9f99ab85f1a48b876252eb241f1111071681a0ed2b"
+    },
+    {
+      "id": "photo-7x3-q25-420-progressive",
+      "source": "cases/photo-7x3.pam",
+      "quality": 25,
+      "subsampling": "4:2:0",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q25-420-progressive.jpg",
+      "sha256": "5f70edf4f0ac23888cf2b6c933b967930d7a30c2178bb44ddf4672d9dfe3e55e"
+    },
+    {
+      "id": "photo-7x3-q25-422-baseline",
+      "source": "cases/photo-7x3.pam",
+      "quality": 25,
+      "subsampling": "4:2:2",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q25-422-baseline.jpg",
+      "sha256": "733a9c83b794ec64c1bb96b2b6e22bc5bac9533a2e35f8f3b8b8faf957ba3ca3"
+    },
+    {
+      "id": "photo-7x3-q25-422-optimized",
+      "source": "cases/photo-7x3.pam",
+      "quality": 25,
+      "subsampling": "4:2:2",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q25-422-optimized.jpg",
+      "sha256": "ab91163c21fdf28367321a8241134bf37d18d21d69ba6f2f367f9e5fd14f5d93"
+    },
+    {
+      "id": "photo-7x3-q25-422-progressive",
+      "source": "cases/photo-7x3.pam",
+      "quality": 25,
+      "subsampling": "4:2:2",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q25-422-progressive.jpg",
+      "sha256": "ba69439399f681efbd4ecf516d45d1db39b3784dac87eac4cc6fc37a044fd32b"
+    },
+    {
+      "id": "photo-7x3-q25-444-baseline",
+      "source": "cases/photo-7x3.pam",
+      "quality": 25,
+      "subsampling": "4:4:4",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q25-444-baseline.jpg",
+      "sha256": "73f1cc9790afa9745fed9c11e7bfa87481149747d9c3edf2af99fcc07c1c2fc3"
+    },
+    {
+      "id": "photo-7x3-q25-444-optimized",
+      "source": "cases/photo-7x3.pam",
+      "quality": 25,
+      "subsampling": "4:4:4",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q25-444-optimized.jpg",
+      "sha256": "e3fe10e6d32d43997df3384611a33a483355b8febf60cb491dbf9edcc5c94c4c"
+    },
+    {
+      "id": "photo-7x3-q25-444-progressive",
+      "source": "cases/photo-7x3.pam",
+      "quality": 25,
+      "subsampling": "4:4:4",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q25-444-progressive.jpg",
+      "sha256": "9456c8a459e49ae17ea3b3a666de9fec991a1266125189de9fcec01478fddde7"
+    },
+    {
+      "id": "photo-7x3-q50-420-baseline",
+      "source": "cases/photo-7x3.pam",
+      "quality": 50,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q50-420-baseline.jpg",
+      "sha256": "421276403ce622bb21f4507f6082513ee0d8dbdbb00304a1cd62e953b108ffed"
+    },
+    {
+      "id": "photo-7x3-q50-420-optimized",
+      "source": "cases/photo-7x3.pam",
+      "quality": 50,
+      "subsampling": "4:2:0",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q50-420-optimized.jpg",
+      "sha256": "0899b7114c485ff64d969b376c056de73840ff4ce73e76b520dadbdb77d3ca97"
+    },
+    {
+      "id": "photo-7x3-q50-420-progressive",
+      "source": "cases/photo-7x3.pam",
+      "quality": 50,
+      "subsampling": "4:2:0",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q50-420-progressive.jpg",
+      "sha256": "89c92143f7c43fafd8c6601a0cc5498d9cb42615888e4bc743ab401bec491344"
+    },
+    {
+      "id": "photo-7x3-q50-422-baseline",
+      "source": "cases/photo-7x3.pam",
+      "quality": 50,
+      "subsampling": "4:2:2",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q50-422-baseline.jpg",
+      "sha256": "e0a8bd1d00dbf6f00f8d05cf810599e3e3923b2f86a831eeecb35ad8406d1dfe"
+    },
+    {
+      "id": "photo-7x3-q50-422-optimized",
+      "source": "cases/photo-7x3.pam",
+      "quality": 50,
+      "subsampling": "4:2:2",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q50-422-optimized.jpg",
+      "sha256": "28284fa21b62064f3b919edca36935237250ab53d916c638912dd1c7fcc258f3"
+    },
+    {
+      "id": "photo-7x3-q50-422-progressive",
+      "source": "cases/photo-7x3.pam",
+      "quality": 50,
+      "subsampling": "4:2:2",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q50-422-progressive.jpg",
+      "sha256": "146eafd08845675c5a1a6d7904ada98f8ffed1fb1dbc1344c7573040efed02cb"
+    },
+    {
+      "id": "photo-7x3-q50-444-baseline",
+      "source": "cases/photo-7x3.pam",
+      "quality": 50,
+      "subsampling": "4:4:4",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q50-444-baseline.jpg",
+      "sha256": "3d3d887cbd76d396e955e53f623f24beb80d2f91b5d596a3173bd310b717e15e"
+    },
+    {
+      "id": "photo-7x3-q50-444-optimized",
+      "source": "cases/photo-7x3.pam",
+      "quality": 50,
+      "subsampling": "4:4:4",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q50-444-optimized.jpg",
+      "sha256": "98d4adb2473a6aba717c6391583871ca74b0bb46834eecb5e03617156f87b46c"
+    },
+    {
+      "id": "photo-7x3-q50-444-progressive",
+      "source": "cases/photo-7x3.pam",
+      "quality": 50,
+      "subsampling": "4:4:4",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q50-444-progressive.jpg",
+      "sha256": "f8aa18daec2c36cd7fde7bbf667b3d9d5d2588bc079eddd21d66f0c4a844c133"
+    },
+    {
+      "id": "photo-7x3-q75-420-baseline",
+      "source": "cases/photo-7x3.pam",
+      "quality": 75,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q75-420-baseline.jpg",
+      "sha256": "242c060d9fdda023d306006c808dedf109ef9c00e02835d6dc984ce8de38f63a"
+    },
+    {
+      "id": "photo-7x3-q75-420-optimized",
+      "source": "cases/photo-7x3.pam",
+      "quality": 75,
+      "subsampling": "4:2:0",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q75-420-optimized.jpg",
+      "sha256": "18e1401540ce9c11e319ce1553d31f2798ccea3501ccb765e2e59c45995b8e8c"
+    },
+    {
+      "id": "photo-7x3-q75-420-progressive",
+      "source": "cases/photo-7x3.pam",
+      "quality": 75,
+      "subsampling": "4:2:0",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q75-420-progressive.jpg",
+      "sha256": "5e13fb726e0f4be592bd4c9925cb29387022c0ca03fd768a5e3c90c9c794d0df"
+    },
+    {
+      "id": "photo-7x3-q75-422-baseline",
+      "source": "cases/photo-7x3.pam",
+      "quality": 75,
+      "subsampling": "4:2:2",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q75-422-baseline.jpg",
+      "sha256": "1686cdd89625bfb5d7cec71b1b7beda2143a9eac7c5137b80f6924637053d344"
+    },
+    {
+      "id": "photo-7x3-q75-422-optimized",
+      "source": "cases/photo-7x3.pam",
+      "quality": 75,
+      "subsampling": "4:2:2",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q75-422-optimized.jpg",
+      "sha256": "4389fd3fd162fc9fbfae88f5d87158c1a5b41750dfa6f12035635d57b48e1298"
+    },
+    {
+      "id": "photo-7x3-q75-422-progressive",
+      "source": "cases/photo-7x3.pam",
+      "quality": 75,
+      "subsampling": "4:2:2",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q75-422-progressive.jpg",
+      "sha256": "f0e087d813d419f595f41920bea7ed44a7cdd8a45430457d43077fe8adeebcf0"
+    },
+    {
+      "id": "photo-7x3-q75-444-baseline",
+      "source": "cases/photo-7x3.pam",
+      "quality": 75,
+      "subsampling": "4:4:4",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q75-444-baseline.jpg",
+      "sha256": "a179abf0efee94a76623db6629c1d685d02637469f55a4bc301107b229256c7e"
+    },
+    {
+      "id": "photo-7x3-q75-444-optimized",
+      "source": "cases/photo-7x3.pam",
+      "quality": 75,
+      "subsampling": "4:4:4",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q75-444-optimized.jpg",
+      "sha256": "f0835eafd618ac01f202ca7aabc917c3954c28d0e1b4cefe4c68cb415be54042"
+    },
+    {
+      "id": "photo-7x3-q75-444-progressive",
+      "source": "cases/photo-7x3.pam",
+      "quality": 75,
+      "subsampling": "4:4:4",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q75-444-progressive.jpg",
+      "sha256": "d7d0654d3b5ef95e667be6a4d22f6d607dd08afdbedb3acebb519e6c3f290db5"
+    },
+    {
+      "id": "photo-7x3-q90-420-baseline",
+      "source": "cases/photo-7x3.pam",
+      "quality": 90,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q90-420-baseline.jpg",
+      "sha256": "9bbdd00bcd241ec2e8367fd020bef315144f5e6b1afb06408bcba90b478e65bc"
+    },
+    {
+      "id": "photo-7x3-q90-420-optimized",
+      "source": "cases/photo-7x3.pam",
+      "quality": 90,
+      "subsampling": "4:2:0",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q90-420-optimized.jpg",
+      "sha256": "1dd2b7349e94b60727817dd13ac96784d8e4f4bada3492a194e29cbf03652013"
+    },
+    {
+      "id": "photo-7x3-q90-420-progressive",
+      "source": "cases/photo-7x3.pam",
+      "quality": 90,
+      "subsampling": "4:2:0",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q90-420-progressive.jpg",
+      "sha256": "29a334c7aeabb4545373732b0afcac2def054f9c7f41ec6695d5401708fff10c"
+    },
+    {
+      "id": "photo-7x3-q90-422-baseline",
+      "source": "cases/photo-7x3.pam",
+      "quality": 90,
+      "subsampling": "4:2:2",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q90-422-baseline.jpg",
+      "sha256": "fbdac8cd2816c3978306735d9475ec3cdff64931f3057edf4970b06d059dd424"
+    },
+    {
+      "id": "photo-7x3-q90-422-optimized",
+      "source": "cases/photo-7x3.pam",
+      "quality": 90,
+      "subsampling": "4:2:2",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q90-422-optimized.jpg",
+      "sha256": "1655b58f3d9ba428edd26abbe5b1f6b8aa1001d9d4c107449cdf8705861d3bf6"
+    },
+    {
+      "id": "photo-7x3-q90-422-progressive",
+      "source": "cases/photo-7x3.pam",
+      "quality": 90,
+      "subsampling": "4:2:2",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q90-422-progressive.jpg",
+      "sha256": "505713757a7929a5714c8502d4b5c451d9d95b41c843ca507b66a878d9678835"
+    },
+    {
+      "id": "photo-7x3-q90-444-baseline",
+      "source": "cases/photo-7x3.pam",
+      "quality": 90,
+      "subsampling": "4:4:4",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q90-444-baseline.jpg",
+      "sha256": "13aa850fa6de9f9a3880ca45279001e5afd876666a952a82161261834fa09a8b"
+    },
+    {
+      "id": "photo-7x3-q90-444-optimized",
+      "source": "cases/photo-7x3.pam",
+      "quality": 90,
+      "subsampling": "4:4:4",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q90-444-optimized.jpg",
+      "sha256": "4c02bcd12d43cc9bac8b952e844303113b17ccca35ade6fb9226735c94b09a03"
+    },
+    {
+      "id": "photo-7x3-q90-444-progressive",
+      "source": "cases/photo-7x3.pam",
+      "quality": 90,
+      "subsampling": "4:4:4",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q90-444-progressive.jpg",
+      "sha256": "ff8780002581124c323e21158a5fff1c425791ae9e7b6cc98efad8303d046125"
+    },
+    {
+      "id": "photo-7x3-q95-420-baseline",
+      "source": "cases/photo-7x3.pam",
+      "quality": 95,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q95-420-baseline.jpg",
+      "sha256": "3ac374132a097c637419ba13840b476b30842b8333f6909685f583535a4d7e56"
+    },
+    {
+      "id": "photo-7x3-q95-420-optimized",
+      "source": "cases/photo-7x3.pam",
+      "quality": 95,
+      "subsampling": "4:2:0",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q95-420-optimized.jpg",
+      "sha256": "f8d564b12eab3f5256e2d7b1904477a27bd692d12406b5ef9d4214f78091a4bc"
+    },
+    {
+      "id": "photo-7x3-q95-420-progressive",
+      "source": "cases/photo-7x3.pam",
+      "quality": 95,
+      "subsampling": "4:2:0",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q95-420-progressive.jpg",
+      "sha256": "f809064969e7e3bdb63ac9b9758aa7b8be678ae2c1ad7b75a55e3ce6583959dc"
+    },
+    {
+      "id": "photo-7x3-q95-422-baseline",
+      "source": "cases/photo-7x3.pam",
+      "quality": 95,
+      "subsampling": "4:2:2",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q95-422-baseline.jpg",
+      "sha256": "f8c07abb2ecfd4449db9dbfbb19f7bdb8effe9f02b03af8fdaea97debd098179"
+    },
+    {
+      "id": "photo-7x3-q95-422-optimized",
+      "source": "cases/photo-7x3.pam",
+      "quality": 95,
+      "subsampling": "4:2:2",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q95-422-optimized.jpg",
+      "sha256": "b57eab9f83b67c65ee34aaca43c8b9ccdb105d3b7435974a73e9aeac9e992246"
+    },
+    {
+      "id": "photo-7x3-q95-422-progressive",
+      "source": "cases/photo-7x3.pam",
+      "quality": 95,
+      "subsampling": "4:2:2",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q95-422-progressive.jpg",
+      "sha256": "0f69a40023b6f2664ec0cc0c593801a27121a506d728007fb3e627342ffe92ab"
+    },
+    {
+      "id": "photo-7x3-q95-444-baseline",
+      "source": "cases/photo-7x3.pam",
+      "quality": 95,
+      "subsampling": "4:4:4",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q95-444-baseline.jpg",
+      "sha256": "d17a34d2dab14d7f4d0607c3e1651d902ca4caabfb7cdedd285be4fe7e4bee17"
+    },
+    {
+      "id": "photo-7x3-q95-444-optimized",
+      "source": "cases/photo-7x3.pam",
+      "quality": 95,
+      "subsampling": "4:4:4",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q95-444-optimized.jpg",
+      "sha256": "cecadb23d8dded6cbebc362addb635a01d560983d297ab8bf3800754452da301"
+    },
+    {
+      "id": "photo-7x3-q95-444-progressive",
+      "source": "cases/photo-7x3.pam",
+      "quality": 95,
+      "subsampling": "4:4:4",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-7x3-q95-444-progressive.jpg",
+      "sha256": "7a1fe3b9cfacceb4cb54e856e28d855c3c5fa99c4e6b9ba693efa0ffe2a3a0b7"
+    },
+    {
+      "id": "photo-full-q1-420-baseline",
+      "source": "cases/photo-full.pam",
+      "quality": 1,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-full-q1-420-baseline.jpg",
+      "sha256": "f5b57388196fa289bc4f0803421cdbbaaa5ca6e3471e8323d6031736c93eaf07"
+    },
+    {
+      "id": "photo-full-q1-420-optimized",
+      "source": "cases/photo-full.pam",
+      "quality": 1,
+      "subsampling": "4:2:0",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-full-q1-420-optimized.jpg",
+      "sha256": "26b7cccc76e75d410bd8da64d4330256fdb970f72272653eee297272ea11a164"
+    },
+    {
+      "id": "photo-full-q1-420-progressive",
+      "source": "cases/photo-full.pam",
+      "quality": 1,
+      "subsampling": "4:2:0",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-full-q1-420-progressive.jpg",
+      "sha256": "001aadeee75a2be835a38aae5ebda460fcbbf74079d7ed05bf0fa8e50a0b3630"
+    },
+    {
+      "id": "photo-full-q1-422-baseline",
+      "source": "cases/photo-full.pam",
+      "quality": 1,
+      "subsampling": "4:2:2",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-full-q1-422-baseline.jpg",
+      "sha256": "3a94a3a91b82a3d6f218dd6cfb627eaecaa4c1d148879fe0993d028b2a8ba278"
+    },
+    {
+      "id": "photo-full-q1-422-optimized",
+      "source": "cases/photo-full.pam",
+      "quality": 1,
+      "subsampling": "4:2:2",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-full-q1-422-optimized.jpg",
+      "sha256": "b605893df9729695b8337e53084a52bcd98e499ce60b527291169327f169b28d"
+    },
+    {
+      "id": "photo-full-q1-422-progressive",
+      "source": "cases/photo-full.pam",
+      "quality": 1,
+      "subsampling": "4:2:2",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-full-q1-422-progressive.jpg",
+      "sha256": "3c4634f3f28982197a55529070b9d0af6f33cf1b07d6d1c137ad171c1333e2c2"
+    },
+    {
+      "id": "photo-full-q1-444-baseline",
+      "source": "cases/photo-full.pam",
+      "quality": 1,
+      "subsampling": "4:4:4",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-full-q1-444-baseline.jpg",
+      "sha256": "5c8211b6c3403262c75a7bbf5d098fff821072e81d45c6cc773cb3864c62c67e"
+    },
+    {
+      "id": "photo-full-q1-444-optimized",
+      "source": "cases/photo-full.pam",
+      "quality": 1,
+      "subsampling": "4:4:4",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-full-q1-444-optimized.jpg",
+      "sha256": "1c8f54d2d07c6c99e85fa6feab10945fc3556e4e29cb156299de43cc60bb91d0"
+    },
+    {
+      "id": "photo-full-q1-444-progressive",
+      "source": "cases/photo-full.pam",
+      "quality": 1,
+      "subsampling": "4:4:4",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-full-q1-444-progressive.jpg",
+      "sha256": "9eacb0f14e5c8f452dd559313852980a6079fe20ad8e0416c03c3fb2f491fb7c"
+    },
+    {
+      "id": "photo-full-q100-420-baseline",
+      "source": "cases/photo-full.pam",
+      "quality": 100,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-full-q100-420-baseline.jpg",
+      "sha256": "cc77f03f857c0c3e7e9fd3714e0656e681e68d63594e8477446523cb161172ce"
+    },
+    {
+      "id": "photo-full-q100-420-optimized",
+      "source": "cases/photo-full.pam",
+      "quality": 100,
+      "subsampling": "4:2:0",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-full-q100-420-optimized.jpg",
+      "sha256": "f928241680303d1a0b7f15739dd274a4a1757a3b3a96cacc7c78efb7ef06ef1f"
+    },
+    {
+      "id": "photo-full-q100-420-progressive",
+      "source": "cases/photo-full.pam",
+      "quality": 100,
+      "subsampling": "4:2:0",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-full-q100-420-progressive.jpg",
+      "sha256": "1226cd29285b730daf0e55dd8c43a411a61f6e8268f31f8104dfcb51d9a033b2"
+    },
+    {
+      "id": "photo-full-q100-422-baseline",
+      "source": "cases/photo-full.pam",
+      "quality": 100,
+      "subsampling": "4:2:2",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-full-q100-422-baseline.jpg",
+      "sha256": "7ea92a2286d4931c4309313d9d4a22fe84a4ce6a5701af9f39e62fd2edcc2b3f"
+    },
+    {
+      "id": "photo-full-q100-422-optimized",
+      "source": "cases/photo-full.pam",
+      "quality": 100,
+      "subsampling": "4:2:2",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-full-q100-422-optimized.jpg",
+      "sha256": "a8590a8ec745c3fb9b9f6618f4e794765d38aeb902c93c046039abf25a91a73f"
+    },
+    {
+      "id": "photo-full-q100-422-progressive",
+      "source": "cases/photo-full.pam",
+      "quality": 100,
+      "subsampling": "4:2:2",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-full-q100-422-progressive.jpg",
+      "sha256": "f1eafb7cefd7be7cffe61d8b4fa34b58577e8f24765d54758b1983e77bb7c651"
+    },
+    {
+      "id": "photo-full-q100-444-baseline",
+      "source": "cases/photo-full.pam",
+      "quality": 100,
+      "subsampling": "4:4:4",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-full-q100-444-baseline.jpg",
+      "sha256": "a4c7d37d84cd07b9edafa8394e325ca28b25c1eae72fb4a532ebf84aff02430e"
+    },
+    {
+      "id": "photo-full-q100-444-optimized",
+      "source": "cases/photo-full.pam",
+      "quality": 100,
+      "subsampling": "4:4:4",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-full-q100-444-optimized.jpg",
+      "sha256": "d3d6958faccd88e156f0b6c894411412cd1cf1ce3c6118d4702e00fbf973d23e"
+    },
+    {
+      "id": "photo-full-q100-444-progressive",
+      "source": "cases/photo-full.pam",
+      "quality": 100,
+      "subsampling": "4:4:4",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-full-q100-444-progressive.jpg",
+      "sha256": "8b936620332aac5324b1cb6a39a24985a8f7709ba524c481f717fb638ade1505"
+    },
+    {
+      "id": "photo-full-q25-420-baseline",
+      "source": "cases/photo-full.pam",
+      "quality": 25,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-full-q25-420-baseline.jpg",
+      "sha256": "47b3b5b41a6f82a2a943ea5735bd3ad4d7d6cf95e87d366ed0d78f0a17a1a0e7"
+    },
+    {
+      "id": "photo-full-q25-420-optimized",
+      "source": "cases/photo-full.pam",
+      "quality": 25,
+      "subsampling": "4:2:0",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-full-q25-420-optimized.jpg",
+      "sha256": "fff4882f3d3712d31c6859b8c21658c68d367e64d5f13af4e91728d4e8a9c34d"
+    },
+    {
+      "id": "photo-full-q25-420-progressive",
+      "source": "cases/photo-full.pam",
+      "quality": 25,
+      "subsampling": "4:2:0",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-full-q25-420-progressive.jpg",
+      "sha256": "0e57a151fcad73961e34042eee5f42f052423f26ad17db13567f09eaf63aeb01"
+    },
+    {
+      "id": "photo-full-q25-422-baseline",
+      "source": "cases/photo-full.pam",
+      "quality": 25,
+      "subsampling": "4:2:2",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-full-q25-422-baseline.jpg",
+      "sha256": "eb0e40da56d2369df22ef20cb899c19f0902734bc1862f4150a6fe4b920440f0"
+    },
+    {
+      "id": "photo-full-q25-422-optimized",
+      "source": "cases/photo-full.pam",
+      "quality": 25,
+      "subsampling": "4:2:2",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-full-q25-422-optimized.jpg",
+      "sha256": "4fb5e6cad21ad860c1444c2201432554c865902c6cb072f9128f29207ae5b45a"
+    },
+    {
+      "id": "photo-full-q25-422-progressive",
+      "source": "cases/photo-full.pam",
+      "quality": 25,
+      "subsampling": "4:2:2",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-full-q25-422-progressive.jpg",
+      "sha256": "f42d4ae4cb0f517cae1abe969c1bf5b732d3cf3090eb43c627ef6a8cc410f30e"
+    },
+    {
+      "id": "photo-full-q25-444-baseline",
+      "source": "cases/photo-full.pam",
+      "quality": 25,
+      "subsampling": "4:4:4",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-full-q25-444-baseline.jpg",
+      "sha256": "8716f92a889d8a8746d178778f808c09735c14097787772cd72e1e442cbc17e2"
+    },
+    {
+      "id": "photo-full-q25-444-optimized",
+      "source": "cases/photo-full.pam",
+      "quality": 25,
+      "subsampling": "4:4:4",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-full-q25-444-optimized.jpg",
+      "sha256": "68c8577029fd191a58c414afb75234d9f6fe1883361cf82ac2685e2360545e20"
+    },
+    {
+      "id": "photo-full-q25-444-progressive",
+      "source": "cases/photo-full.pam",
+      "quality": 25,
+      "subsampling": "4:4:4",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-full-q25-444-progressive.jpg",
+      "sha256": "c9d1847e49bf79216a635c130bd8c1238063ac7f1eb8ccaebb69feefcaaef113"
+    },
+    {
+      "id": "photo-full-q50-420-baseline",
+      "source": "cases/photo-full.pam",
+      "quality": 50,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-full-q50-420-baseline.jpg",
+      "sha256": "1f3eff10ac330e688ba32c7fae4a66849526668ffd619090cfdb4b9dc47fec1e"
+    },
+    {
+      "id": "photo-full-q50-420-optimized",
+      "source": "cases/photo-full.pam",
+      "quality": 50,
+      "subsampling": "4:2:0",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-full-q50-420-optimized.jpg",
+      "sha256": "eba3eba16643417a56e0a2b7f6f03f67dd5e6593424ceaa6a527358e823a407b"
+    },
+    {
+      "id": "photo-full-q50-420-progressive",
+      "source": "cases/photo-full.pam",
+      "quality": 50,
+      "subsampling": "4:2:0",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-full-q50-420-progressive.jpg",
+      "sha256": "a5f6dd22b1fb9f1fba74d0ee02cc71493d9f4711b488a03967cd4b28f45afafb"
+    },
+    {
+      "id": "photo-full-q50-422-baseline",
+      "source": "cases/photo-full.pam",
+      "quality": 50,
+      "subsampling": "4:2:2",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-full-q50-422-baseline.jpg",
+      "sha256": "e1c0c8a83b836a842f66dea9f37523d68231fe210f9b5c427fcfe0c5324ecb87"
+    },
+    {
+      "id": "photo-full-q50-422-optimized",
+      "source": "cases/photo-full.pam",
+      "quality": 50,
+      "subsampling": "4:2:2",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-full-q50-422-optimized.jpg",
+      "sha256": "3f5660001d052c6fabe23303e7832f7de3d5fe0146c338375407355a2f4d1ffc"
+    },
+    {
+      "id": "photo-full-q50-422-progressive",
+      "source": "cases/photo-full.pam",
+      "quality": 50,
+      "subsampling": "4:2:2",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-full-q50-422-progressive.jpg",
+      "sha256": "4aca427adcc74b68e7cdeaab511c3f9d20b69ced9ab297727477348efb5c17cf"
+    },
+    {
+      "id": "photo-full-q50-444-baseline",
+      "source": "cases/photo-full.pam",
+      "quality": 50,
+      "subsampling": "4:4:4",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-full-q50-444-baseline.jpg",
+      "sha256": "10ad150e3516e8e883e5355e60381dd2f3397b8ff240004f300e839ad8dd4c45"
+    },
+    {
+      "id": "photo-full-q50-444-optimized",
+      "source": "cases/photo-full.pam",
+      "quality": 50,
+      "subsampling": "4:4:4",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-full-q50-444-optimized.jpg",
+      "sha256": "05a757842d46addfd7b990183b94fc0670b0a58494d99372504ba491f987be24"
+    },
+    {
+      "id": "photo-full-q50-444-progressive",
+      "source": "cases/photo-full.pam",
+      "quality": 50,
+      "subsampling": "4:4:4",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-full-q50-444-progressive.jpg",
+      "sha256": "2ac2ae87511623c596772899252c690ed395d24727755aee2821b7a71fb012e8"
+    },
+    {
+      "id": "photo-full-q75-420-baseline",
+      "source": "cases/photo-full.pam",
+      "quality": 75,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-full-q75-420-baseline.jpg",
+      "sha256": "491679b8057739b3c8e5bacd1e918efb1691d271cbbd69820ff8d480dcb90963"
+    },
+    {
+      "id": "photo-full-q75-420-optimized",
+      "source": "cases/photo-full.pam",
+      "quality": 75,
+      "subsampling": "4:2:0",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-full-q75-420-optimized.jpg",
+      "sha256": "54daa6f6213578119236e73921418ea5c5405d5c9526ca2126b1bbe03a37f4c7"
+    },
+    {
+      "id": "photo-full-q75-420-progressive",
+      "source": "cases/photo-full.pam",
+      "quality": 75,
+      "subsampling": "4:2:0",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-full-q75-420-progressive.jpg",
+      "sha256": "5218f80def34c0740ea4aa3625ac9320aa3b47bbc9c4e40801cb049325d0c67b"
+    },
+    {
+      "id": "photo-full-q75-422-baseline",
+      "source": "cases/photo-full.pam",
+      "quality": 75,
+      "subsampling": "4:2:2",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-full-q75-422-baseline.jpg",
+      "sha256": "b8fd4c6547460f48825e050f9206e0d54cb72d1464912ff3c51a448ddcb43784"
+    },
+    {
+      "id": "photo-full-q75-422-optimized",
+      "source": "cases/photo-full.pam",
+      "quality": 75,
+      "subsampling": "4:2:2",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-full-q75-422-optimized.jpg",
+      "sha256": "868601c275030fe44dab1febbb78875e42723e03ac9cfccf9f2b458901e82c01"
+    },
+    {
+      "id": "photo-full-q75-422-progressive",
+      "source": "cases/photo-full.pam",
+      "quality": 75,
+      "subsampling": "4:2:2",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-full-q75-422-progressive.jpg",
+      "sha256": "d452f5bf2bf3618026cd24791c87f1270f1d211ffa225397bbfdf7961081d7b2"
+    },
+    {
+      "id": "photo-full-q75-444-baseline",
+      "source": "cases/photo-full.pam",
+      "quality": 75,
+      "subsampling": "4:4:4",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-full-q75-444-baseline.jpg",
+      "sha256": "c07bd7a4d003f922f008080bde6f7f0dfeabf797cffd879102e9fa52d397ce24"
+    },
+    {
+      "id": "photo-full-q75-444-optimized",
+      "source": "cases/photo-full.pam",
+      "quality": 75,
+      "subsampling": "4:4:4",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-full-q75-444-optimized.jpg",
+      "sha256": "bd7ad069058bb9ccc605c607b49f4b5123dd0244364b261d7449f253f5c17b28"
+    },
+    {
+      "id": "photo-full-q75-444-progressive",
+      "source": "cases/photo-full.pam",
+      "quality": 75,
+      "subsampling": "4:4:4",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-full-q75-444-progressive.jpg",
+      "sha256": "c5ef93c89c7b22a0972170188b588afb0dbb9660efdbe1f1536ac1c7601d3967"
+    },
+    {
+      "id": "photo-full-q90-420-baseline",
+      "source": "cases/photo-full.pam",
+      "quality": 90,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-full-q90-420-baseline.jpg",
+      "sha256": "e23de955499a3898ed2c23e20f15449ff97d8daf57eb65eeec669ca6b5e7c015"
+    },
+    {
+      "id": "photo-full-q90-420-optimized",
+      "source": "cases/photo-full.pam",
+      "quality": 90,
+      "subsampling": "4:2:0",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-full-q90-420-optimized.jpg",
+      "sha256": "efad105e2b8b517c231f0af0958f6a60e3c8b0cbc765a782fccac2eb1892b6ec"
+    },
+    {
+      "id": "photo-full-q90-420-progressive",
+      "source": "cases/photo-full.pam",
+      "quality": 90,
+      "subsampling": "4:2:0",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-full-q90-420-progressive.jpg",
+      "sha256": "3190dce1bf8e11eb7e1615cbb37f0efd8e2ac46f4c6159fe47b0775d016c52aa"
+    },
+    {
+      "id": "photo-full-q90-422-baseline",
+      "source": "cases/photo-full.pam",
+      "quality": 90,
+      "subsampling": "4:2:2",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-full-q90-422-baseline.jpg",
+      "sha256": "9815dc8cbbd35f0d4528b64cd94a6fd1dc38ce6c0bc48251d429dd9c52dc27fc"
+    },
+    {
+      "id": "photo-full-q90-422-optimized",
+      "source": "cases/photo-full.pam",
+      "quality": 90,
+      "subsampling": "4:2:2",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-full-q90-422-optimized.jpg",
+      "sha256": "4e1111b193713d8a85973870ac33ed3e6adc01c89d5b039e381c16c88d13ce14"
+    },
+    {
+      "id": "photo-full-q90-422-progressive",
+      "source": "cases/photo-full.pam",
+      "quality": 90,
+      "subsampling": "4:2:2",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-full-q90-422-progressive.jpg",
+      "sha256": "eac0a7d64e6de83bf89bdbca23d99f15e85c82671bd05cadbbe71980dc05d35f"
+    },
+    {
+      "id": "photo-full-q90-444-baseline",
+      "source": "cases/photo-full.pam",
+      "quality": 90,
+      "subsampling": "4:4:4",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-full-q90-444-baseline.jpg",
+      "sha256": "d8a47569f9a10f3d3a56893e65d06855e1a7d11640c6644913cbd6fd551fcb6e"
+    },
+    {
+      "id": "photo-full-q90-444-optimized",
+      "source": "cases/photo-full.pam",
+      "quality": 90,
+      "subsampling": "4:4:4",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-full-q90-444-optimized.jpg",
+      "sha256": "a1657354298479c73c11555187f2acce4a6ff56528411849469e45609690c4f4"
+    },
+    {
+      "id": "photo-full-q90-444-progressive",
+      "source": "cases/photo-full.pam",
+      "quality": 90,
+      "subsampling": "4:4:4",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-full-q90-444-progressive.jpg",
+      "sha256": "a7fb88bfaa4134fcaae66236f2a5581e522635cbf8c1c58e15781f42271bc920"
+    },
+    {
+      "id": "photo-full-q95-420-baseline",
+      "source": "cases/photo-full.pam",
+      "quality": 95,
+      "subsampling": "4:2:0",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-full-q95-420-baseline.jpg",
+      "sha256": "02ebda16fe9608fb5797a7971feb37e60ba0254083ab2666ed9a1dac82cd9131"
+    },
+    {
+      "id": "photo-full-q95-420-optimized",
+      "source": "cases/photo-full.pam",
+      "quality": 95,
+      "subsampling": "4:2:0",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-full-q95-420-optimized.jpg",
+      "sha256": "07874373d2777c58a69a7a10d6163c03cd01cc2b46650ab96e4b329e2fc45c67"
+    },
+    {
+      "id": "photo-full-q95-420-progressive",
+      "source": "cases/photo-full.pam",
+      "quality": 95,
+      "subsampling": "4:2:0",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-full-q95-420-progressive.jpg",
+      "sha256": "6f805528e43e07472c34ee8eb5e27b0679f77d644ebb4846e42e6d32f1a7fea9"
+    },
+    {
+      "id": "photo-full-q95-422-baseline",
+      "source": "cases/photo-full.pam",
+      "quality": 95,
+      "subsampling": "4:2:2",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-full-q95-422-baseline.jpg",
+      "sha256": "c7d8a2e4581c8b24013b2e9b2d2c235fecca1f9df6626938a839ac76501494da"
+    },
+    {
+      "id": "photo-full-q95-422-optimized",
+      "source": "cases/photo-full.pam",
+      "quality": 95,
+      "subsampling": "4:2:2",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-full-q95-422-optimized.jpg",
+      "sha256": "d80124315b7f585abba720d2cc05295d5a77dc0e6b2753a4f05f1fd5f3455960"
+    },
+    {
+      "id": "photo-full-q95-422-progressive",
+      "source": "cases/photo-full.pam",
+      "quality": 95,
+      "subsampling": "4:2:2",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-full-q95-422-progressive.jpg",
+      "sha256": "19d008bd92ada3394165dca5b91305d7b4e5c6667ac3ef23b8c280ca165de71a"
+    },
+    {
+      "id": "photo-full-q95-444-baseline",
+      "source": "cases/photo-full.pam",
+      "quality": 95,
+      "subsampling": "4:4:4",
+      "mode": "baseline",
+      "orientation": 1,
+      "expected": "references/photo-full-q95-444-baseline.jpg",
+      "sha256": "e3a6a255303c4f329e423ec10baa7061977e07c92817c0c6f66dbcbb1bde640e"
+    },
+    {
+      "id": "photo-full-q95-444-optimized",
+      "source": "cases/photo-full.pam",
+      "quality": 95,
+      "subsampling": "4:4:4",
+      "mode": "optimized",
+      "orientation": 1,
+      "expected": "references/photo-full-q95-444-optimized.jpg",
+      "sha256": "24792f1a9fd47f3c01c3713809e983f825c8d7257b60ec390bc8e2193571a622"
+    },
+    {
+      "id": "photo-full-q95-444-progressive",
+      "source": "cases/photo-full.pam",
+      "quality": 95,
+      "subsampling": "4:4:4",
+      "mode": "progressive",
+      "orientation": 1,
+      "expected": "references/photo-full-q95-444-progressive.jpg",
+      "sha256": "b2dfac421f0a2f12994309561ec3ebdf5416881b7055a4307078969fea53626c"
+    }
+  ]
+}
