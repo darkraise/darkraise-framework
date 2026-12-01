@@ -13,6 +13,7 @@ namespace Darkraise.Data.Drivers.Postgres;
 internal static class DriverLog
 {
     private const int MaxLoggedSqlChars = 4096;
+    private const int MaxSeverityChars = 32;
 
     internal static void Opened(PostgresSourceOptions options, bool overTls)
     {
@@ -84,15 +85,16 @@ internal static class DriverLog
         logger.Log(LogLevel.Debug, line.ToString());
     }
 
+    // Parsed whatever the level, so a malformed notice fails the same with or without a logger (Decision 17).
     internal static void Notice(PostgresSourceOptions options, BackendMessage notice)
     {
+        ErrorFields fields = notice.ReadErrorFields();
         if (Enabled(options, LogLevel.Debug, out ISimpleLogger? logger))
         {
-            ErrorFields fields = notice.ReadErrorFields();
-            logger.Log(
-                LogLevel.Debug,
-                $"The server sent a notice on {Target(options)}: {ServerErrors.Severity(fields)} {ServerErrors.Condition(fields.Code)}."
-            );
+            var line = new StringBuilder("The server sent a notice on ").Append(Target(options)).Append(": ");
+            LogText.Append(line, ServerErrors.Severity(fields), MaxSeverityChars);
+            line.Append(' ').Append(ServerErrors.Condition(fields.Code)).Append('.');
+            logger.Log(LogLevel.Debug, line.ToString());
         }
     }
 

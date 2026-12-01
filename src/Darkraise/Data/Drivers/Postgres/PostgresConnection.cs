@@ -541,6 +541,33 @@ internal sealed class PostgresConnection : DatabaseConnection
         }
     }
 
+    // A malformed ErrorResponse or NoticeResponse leaves the protocol state unknown, so the connection breaks.
+    internal ErrorFields ReadErrorFields(BackendMessage message)
+    {
+        try
+        {
+            return message.ReadErrorFields();
+        }
+        catch (DatabaseProtocolException)
+        {
+            Break();
+            throw;
+        }
+    }
+
+    private void Notice(BackendMessage message)
+    {
+        try
+        {
+            DriverLog.Notice(_options, message);
+        }
+        catch (DatabaseProtocolException)
+        {
+            Break();
+            throw;
+        }
+    }
+
     private bool TakeAsynchronous(BackendMessage message)
     {
         switch (message.Type)
@@ -549,7 +576,7 @@ internal sealed class PostgresConnection : DatabaseConnection
                 RecordParameter(message.ReadParameterStatus());
                 return true;
             case (byte)'N':
-                DriverLog.Notice(_options, message);
+                Notice(message);
                 return true;
             case (byte)'A':
                 return true;
@@ -761,7 +788,7 @@ internal sealed class PostgresConnection : DatabaseConnection
                     tag = message.ReadCommandTag();
                     break;
                 case (byte)'E' when tag is null && failure is null:
-                    ErrorFields fields = message.ReadErrorFields();
+                    ErrorFields fields = ReadErrorFields(message);
                     failure = ServerErrors.ToException(fields, _options, statementIndex: null);
                     if (ServerErrors.IsFatal(fields))
                     {
@@ -928,10 +955,10 @@ internal sealed class PostgresConnection : DatabaseConnection
                     ReadKey(message);
                     break;
                 case (byte)'N':
-                    DriverLog.Notice(_options, message);
+                    Notice(message);
                     break;
                 case (byte)'E':
-                    throw ServerErrors.ConnectFailure(message.ReadErrorFields(), _options);
+                    throw ServerErrors.ConnectFailure(ReadErrorFields(message), _options);
                 case (byte)'v':
                     throw Authenticator.NegotiationRefused(message);
                 case (byte)'Z':
