@@ -81,8 +81,8 @@ Its output equals libjpeg-turbo's byte for byte on the conformance corpora: the 
 (the accurate integer IDCT, fancy upsampling, block smoothing of progressive files), and the encoder matches
 libjpeg-turbo's compressor at the same quality, subsampling and Huffman mode.
 
-- **Decode:** baseline, extended (8- and 12-bit), progressive, arithmetic-coded and lossless files, in grayscale,
-  YCbCr, RGB, CMYK and YCCK. A file decodes to `Gray8`, `Rgb8` or `Cmyk8`, or their 16-bit forms above 8 bits of
+- **Decode:** baseline, extended (8- and 12-bit), progressive and arithmetic-coded files in grayscale, YCbCr, RGB,
+  CMYK and YCCK, and lossless files in grayscale, RGB and CMYK. A file decodes to `Gray8`, `Rgb8` or `Cmyk8`, or their 16-bit forms above 8 bits of
   precision; CMYK from an Adobe file is reported inverted, as Adobe writes it. EXIF, XMP, ICC (assembled from its
   segments) and IPTC reach `ImageInfo` with the EXIF orientation.
 - **Scaled decode:** `DecodeRequest.TargetSize` decodes at 1/2, 1/4 or 1/8 through the reduced IDCTs, at the
@@ -95,8 +95,13 @@ libjpeg-turbo's compressor at the same quality, subsampling and Huffman mode.
 - **Refusals and limits:** malformed headers fail with `MalformedFileException` and unsupported ones with
   `UnsupportedFormatException`, each naming the marker and its byte offset. Beyond the usual size limits,
   `DecodeLimits.MaxMetadataBytes` (16 MiB) caps the metadata a file keeps and `DecodeLimits.MaxScans` (1,000) its
-  scan headers; going over either fails with `ImageLimitExceededException`.
-- **Encode:** `Gray8`, `Rgb8`, `Rgba8` and `Bgra8` (alpha is dropped), at most 65,535 pixels a side.
+  scan headers, and a file whose scans visit each block more than 64 times on average is refused although
+  libjpeg-turbo decodes it; going over any of these fails with `ImageLimitExceededException`. Hierarchical frames,
+  arithmetic-coded lossless frames and lossless frames that need a YCbCr or YCCK conversion are refused, as
+  libjpeg-turbo refuses them. A progressive or multi-scan file holds its coefficients for the whole image, two bytes
+  per sample, charged to `DecodeLimits.MaxDecompressedBytes` from its frame header alone: lower that limit when
+  decoding untrusted files.
+- **Encode:** `Gray8`, `Rgb8`, `Rgba8` and `Bgra8` (alpha is dropped), at most 65,500 pixels a side (libjpeg's `JPEG_MAX_DIMENSION`).
   `JpegEncoderOptions` sets `Quality` (1-100, 90 by default), `Subsampling` (4:2:0 by default), `OptimizeHuffman`
   and `Progressive`; EXIF, XMP, ICC and IPTC are written, with the buffer's orientation stamped into the EXIF. A
   block larger than one JPEG can carry is refused with `ArgumentException`, and the export service leaves it out

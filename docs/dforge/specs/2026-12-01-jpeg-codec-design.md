@@ -96,8 +96,9 @@ Out (each refused as stated, or simply not offered):
 
 - Hierarchical JPEG (SOF5-SOF7, SOF13-SOF15), DNL markers, two components or more than four: refused with
   `UnsupportedFormatException`. libjpeg-turbo decodes two-component and five-plus files, but `jpeg_reference.c` exits 2
-  for them, so such a file is a `refuse` row. 13-16-bit lossless files that need a YCbCr or YCCK conversion are
-  refused, as the reference refuses them (shared-primitives "Port facts", `JpegColor.cs:304-311`). Every other error
+  for them, so such a file is a `refuse` row. Lossless files that need a YCbCr or YCCK conversion are refused at
+  every precision, as the reference refuses them (libjpeg-turbo's `jdcolor.c` allows no colour conversion in lossless
+  mode, `JERR_CONVERSION_NOTIMPL`; Task 17 and 18 rulings). Every other error
   exit on the ported decode path is a `MalformedFileException` or `UnsupportedFormatException` where the reference
   errors too; the decoder refuses more than the reference only through `DecodeLimits` and the scan-work budget (§4).
 - A file averaging more than 64 scan passes per block is refused although the reference decodes it (§4).
