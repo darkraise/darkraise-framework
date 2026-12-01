@@ -182,6 +182,7 @@ public sealed class PoolDriverTests
     [InlineData("drained")]
     [InlineData("cancelled")]
     [InlineData("closed")]
+    [InlineData("slow")]
     public async Task Idle_rule_order(string outcome)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -198,7 +199,16 @@ public sealed class PoolDriverTests
                     return true;
                 }
 
-                // 200 rows of 15 bytes: under the default MaxDrainBytes, over the 1,024 the other cases set.
+                if (outcome == "slow")
+                {
+                    // One row, then nothing until the cancel: only the drain's Cancellation Timeout sends it.
+                    await session.SendRawAsync(Row(1), cancellation);
+                    await cancelled.Task.WaitAsync(cancellation);
+                    await session.SendRawAsync(Error("57014"), cancellation);
+                    return true;
+                }
+
+                // 200 rows of 15 bytes: under the default MaxDrainBytes, over the 1,024 the cancelled and closed cases set.
                 await session.SendRawAsync(Backend.Join([.. many.Select(Row)]), cancellation);
                 switch (outcome)
                 {
@@ -233,7 +243,7 @@ public sealed class PoolDriverTests
         PostgresSourceOptions options = Options(server.Port);
         // The cancelled case gets a long bound, so only the drain limit can send the cancel in time.
         options.CancellationTimeout = outcome == "cancelled" ? TimeSpan.FromSeconds(10) : TimeSpan.FromMilliseconds(500);
-        if (outcome != "drained")
+        if (outcome is "cancelled" or "closed")
         {
             options.Limits = new DatabaseLimits { MaxDrainBytes = 1024 };
         }
@@ -244,7 +254,13 @@ public sealed class PoolDriverTests
             await using (DatabaseConnection first = await source.OpenConnectionAsync(timeout.Token))
             {
                 var clock = new Stopwatch();
-                await using (RowReader reader = await first.CreateCommand("SELECT many").ExecuteReaderAsync(timeout.Token))
+                DatabaseCommand command = first.CreateCommand("SELECT many");
+                if (outcome == "slow")
+                {
+                    command.Timeout = TimeSpan.Zero;
+                }
+
+                await using (RowReader reader = await command.ExecuteReaderAsync(timeout.Token))
                 {
                     Assert.True(await reader.ReadAsync(timeout.Token));
                     Assert.Equal(1, reader.GetInt32(0));

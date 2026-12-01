@@ -28,7 +28,11 @@ internal sealed class PostgresRowReader : RowReader
     private bool _started;
     private bool _disposed;
 
-    // Set while DisposeAsync drains: cancelled past MaxDrainBytes or Cancellation Timeout, which sends the cancel.
+    // Set while DisposeAsync drains: its reads skip the caller's token check and wait under the drain's token.
+    private bool _draining;
+
+    // The drain's source, created at its first read that may wait: cancelled past MaxDrainBytes or Cancellation Timeout,
+    // which sends the cancel. A drain that reads only buffered messages creates none.
     private CancellationTokenSource? _drain;
     private long _drained;
 
@@ -141,6 +145,12 @@ internal sealed class PostgresRowReader : RowReader
     public override ValueTask<bool> ReadAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!_draining)
+        {
+            // A buffered row is served without a wait for the server, which is where the token is otherwise observed.
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+
         if (_state is not (State.BeforeRow or State.OnRow))
         {
             return new ValueTask<bool>(false);
@@ -159,6 +169,11 @@ internal sealed class PostgresRowReader : RowReader
     public override async ValueTask<bool> NextResultAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!_draining)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+
         while (_state is State.BeforeRow or State.OnRow)
         {
             await ReadAsync(cancellationToken).ConfigureAwait(false);
@@ -372,21 +387,16 @@ internal sealed class PostgresRowReader : RowReader
         }
 
         bool everyResultRead = _state == State.ResultDone && _completed == _statements;
-        using var drain = new CancellationTokenSource();
         try
         {
             if (_state != State.Finished && !_connection.IsBroken)
             {
-                TimeSpan bound = _connection.Options.CancellationTimeout;
-                if (bound > TimeSpan.Zero)
-                {
-                    drain.CancelAfter(bound);
-                }
-
-                _drain = drain;
+                _draining = true;
                 // Every remaining statement's answer is read through to ReadyForQuery, so the next command starts in step.
                 while (
-                    _state != State.Finished && !_connection.IsBroken && await NextResultAsync(drain.Token).ConfigureAwait(false)
+                    _state != State.Finished
+                    && !_connection.IsBroken
+                    && await NextResultAsync(CancellationToken.None).ConfigureAwait(false)
                 ) { }
             }
         }
@@ -405,6 +415,8 @@ internal sealed class PostgresRowReader : RowReader
                 _connection.Break();
             }
 
+            _draining = false;
+            _drain?.Dispose();
             _drain = null;
             _disposed = true;
             _connection.ReaderClosed(this);
@@ -488,11 +500,11 @@ internal sealed class PostgresRowReader : RowReader
             );
         }
 
-        await _connection.RefuseCopyAsync(cancellationToken).ConfigureAwait(false);
+        await _connection.RefuseCopyAsync(_draining ? DrainToken() : cancellationToken).ConfigureAwait(false);
         BackendMessage message;
         do
         {
-            message = await _connection.ReadMessageAsync(cancellationToken).ConfigureAwait(false);
+            message = await ReceiveAsync(cancellationToken).ConfigureAwait(false);
         } while (message.Type != (byte)'Z');
 
         Finish(message);
@@ -539,7 +551,7 @@ internal sealed class PostgresRowReader : RowReader
     // The next message, a server error turned into its exception once the connection is ready again.
     private ValueTask<BackendMessage> NextAsync(CancellationToken cancellationToken)
     {
-        ValueTask<BackendMessage> next = _connection.ReadMessageAsync(cancellationToken);
+        ValueTask<BackendMessage> next = ReceiveAsync(cancellationToken);
         if (!next.IsCompletedSuccessfully)
         {
             return NextSlowAsync(next, cancellationToken);
@@ -557,13 +569,46 @@ internal sealed class PostgresRowReader : RowReader
         return message.Type == (byte)'E' ? await FailAsync(message, cancellationToken).ConfigureAwait(false) : message;
     }
 
+    // The connection's next message. A drain reads a message buffered whole with no token, and every later message
+    // under its own token.
+    private ValueTask<BackendMessage> ReceiveAsync(CancellationToken cancellationToken) =>
+        _connection.ReadMessageAsync(_draining ? (BufferedReply() ? CancellationToken.None : DrainToken()) : cancellationToken);
+
+    // Whether the next read is served from the buffer. The connection consumes ParameterStatus, NoticeResponse and
+    // NotificationResponse itself and reads on, so a buffered one does not mean the read will not wait.
+    private bool BufferedReply() =>
+        _drain is null && _messages.HasBufferedMessage && _messages.BufferedType is not ((byte)'S' or (byte)'N' or (byte)'A');
+
+    // Creates the drain's source at its first wait, bounded by Cancellation Timeout and already cancelled when the
+    // buffered messages read before passed MaxDrainBytes. No source is reused: a CancelAfter callback already running
+    // could cancel the next drain.
+    private CancellationToken DrainToken()
+    {
+        if (_drain is null)
+        {
+            _drain = new CancellationTokenSource();
+            TimeSpan bound = _connection.Options.CancellationTimeout;
+            if (bound > TimeSpan.Zero)
+            {
+                _drain.CancelAfter(bound);
+            }
+
+            if (_drained > _connection.Options.Limits.MaxDrainBytes)
+            {
+                _drain.Cancel();
+            }
+        }
+
+        return _drain.Token;
+    }
+
     // Counts what a drain reads; past MaxDrainBytes its token is cancelled, so the next wait for the server sends the
     // cancel. Nothing is armed between waits, so cancelling here sends nothing by itself.
     private void Drained(BackendMessage message)
     {
-        if (_drain is { } drain && (_drained += 5 + message.Body.Length) > _connection.Options.Limits.MaxDrainBytes)
+        if (_draining && (_drained += 5 + message.Body.Length) > _connection.Options.Limits.MaxDrainBytes)
         {
-            drain.Cancel();
+            _drain?.Cancel();
         }
     }
 
@@ -592,7 +637,7 @@ internal sealed class PostgresRowReader : RowReader
         BackendMessage message;
         do
         {
-            message = await _connection.ReadMessageAsync(cancellationToken).ConfigureAwait(false);
+            message = await ReceiveAsync(cancellationToken).ConfigureAwait(false);
         } while (message.Type != (byte)'Z');
 
         Exception thrown = await _connection.Cancellation.AnsweredAsync(exception).ConfigureAwait(false);
