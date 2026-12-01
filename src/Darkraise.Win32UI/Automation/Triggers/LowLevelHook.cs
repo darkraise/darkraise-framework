@@ -138,13 +138,7 @@ public sealed class LowLevelHook : IDisposable
 }
 
 /// <summary>Keyboard hook event data.</summary>
-public readonly record struct KeyboardHookData(
-    KeyCode Key,
-    uint ScanCode,
-    bool IsKeyUp,
-    bool IsAltDown,
-    bool IsInjected = false
-);
+public readonly record struct KeyboardHookData(KeyCode Key, uint ScanCode, bool IsKeyUp, bool IsAltDown, bool IsInjected = false);
 
 /// <summary>Mouse hook event data.</summary>
 public readonly record struct MouseHookData(AutoPoint Position, uint MessageId, uint MouseData, uint Flags)
