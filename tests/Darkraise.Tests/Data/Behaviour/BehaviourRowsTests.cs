@@ -55,6 +55,14 @@ public sealed class BehaviourRowsTests
             [new BehaviourRow("-", "-", "no database server announced (DARKRAISE_DATA_SERVERS)", null)],
             BehaviourRows.For(new DatabaseAnnouncement(false, [], []), all, "Verification_modes")
         );
+        Assert.Equal(
+            [new BehaviourRow("-", "-", null, "DARKRAISE_DATA_TESTS matches no behaviour test")],
+            BehaviourRows.For(postgres, all, "No_such_test")
+        );
+        Assert.Equal(
+            [new BehaviourRow("-", "-", "no database server announced (DARKRAISE_DATA_SERVERS)", null)],
+            BehaviourRows.For(new DatabaseAnnouncement(false, [], []), all, "No_such_test")
+        );
     }
 
     [Fact]
