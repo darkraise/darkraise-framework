@@ -9,19 +9,19 @@ using System.Xml.Linq;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
-using Darkraise.Imaging.Pixels;
-using Darkraise.Imaging.Testing;
-using Darkraise.IO;
-using Darkraise.Tests.Imaging.Codecs.Jpeg;
-using Seg = Darkraise.Imaging.Tests.JpegAcc.Seg;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
+using Darkraise.Imaging.Pixels;
+using Darkraise.Imaging.Testing;
+using Darkraise.IO;
+using Darkraise.Tests.Imaging.Codecs.Jpeg;
 using Xunit;
 using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
 using PixelFormat = Darkraise.Imaging.Pixels.PixelFormat;
 using RectI = Darkraise.Imaging.Primitives.RectI;
+using Seg = Darkraise.Imaging.Tests.JpegAcc.Seg;
 using SizeI = Darkraise.Imaging.Primitives.SizeI;
 
 namespace Darkraise.Imaging.Tests;
@@ -626,15 +626,33 @@ public sealed class JpegCodecAcceptanceTests
     public static IEnumerable<TheoryDataRow<string, string>> TruncatedRows() =>
         JpegAcc.Data(r => r.Id.Contains("-trunc-", StringComparison.Ordinal));
 
+    // Register row 7: A6's warning is unsettled for these rows until libjpeg-turbo 3.1.4.1's own count is known.
+    private static readonly HashSet<string> A6Unsettled =
+    [
+        "jpeg/photo-huff-base-420-q90-rst1-flip-huffman",
+        "jpeg-full/grayphoto-huff-base-gray-q90-rst1-flip-huffman",
+        "jpeg-full/grayphoto-huff-prog-gray-q90-flip-huffman",
+        "jpeg-full/synthetic-huff-base-420-q90-rst1-flip-huffman",
+        "jpeg-full/synthetic-huff-prog-420-q90-flip-huffman",
+        "jpeg-full/grayphoto-arith-prog-gray-q90-garbage-before-marker",
+    ];
+
     public static IEnumerable<TheoryDataRow<string, string>> CorruptedRows() =>
-        JpegAcc.Data(r =>
-            r.Outcome == "decode"
-            && (
-                r.Id.EndsWith("-bad-restart", StringComparison.Ordinal)
-                || r.Id.EndsWith("-garbage-before-marker", StringComparison.Ordinal)
-                || r.Id.Contains("-flip-", StringComparison.Ordinal)
+        JpegAcc
+            .Data(r =>
+                r.Outcome == "decode"
+                && (
+                    r.Id.EndsWith("-bad-restart", StringComparison.Ordinal)
+                    || r.Id.EndsWith("-garbage-before-marker", StringComparison.Ordinal)
+                    || r.Id.Contains("-flip-", StringComparison.Ordinal)
+                )
             )
-        );
+            .Select(row =>
+            {
+                if (A6Unsettled.Contains($"{row.Data.Item1}/{row.Data.Item2}"))
+                    row.Skip = "deferred: register row 7 (A6 warning parity with libjpeg-turbo 3.1.4.1 unsettled)";
+                return row;
+            });
 
     // ===== A1 =====
     [Theory]
@@ -2071,7 +2089,13 @@ public sealed class JpegCodecAcceptanceEngineTests
     private static string TempPath() => Path.Combine(Path.GetTempPath(), $"darkraise-jpeg-acc-{Guid.NewGuid():N}.jpg");
 
     private static ExportSettings Jpeg() =>
-        new("jpeg", new JpegOptions(100, ChromaSubsampling.Y444), Resize: null, MetadataPolicy.Preserve, ExportColorMode.KeepWorkingProfile);
+        new(
+            "jpeg",
+            new JpegOptions(100, ChromaSubsampling.Y444),
+            Resize: null,
+            MetadataPolicy.Preserve,
+            ExportColorMode.KeepWorkingProfile
+        );
 
     private static int OrientationOf(byte[] tiff)
     {
@@ -2114,8 +2138,14 @@ public sealed class JpegCodecAcceptanceEngineTests
             Assert.NotNull(info.Exif);
             Assert.Equal(1, OrientationOf(info.Exif));
             Assert.Equal((h, w), (info.Width, info.Height));
-            using PixelBuffer storedPixels = JpegAcc.Registry.DecodeToBuffer(ByteSource.FromMemory(stored), target: PixelFormat.Rgb8);
-            using PixelBuffer upright = JpegAcc.Registry.DecodeToBuffer(ByteSource.FromMemory(exported), target: PixelFormat.Rgb8);
+            using PixelBuffer storedPixels = JpegAcc.Registry.DecodeToBuffer(
+                ByteSource.FromMemory(stored),
+                target: PixelFormat.Rgb8
+            );
+            using PixelBuffer upright = JpegAcc.Registry.DecodeToBuffer(
+                ByteSource.FromMemory(exported),
+                target: PixelFormat.Rgb8
+            );
             Assert.Equal((w, h), (storedPixels.Width, storedPixels.Height));
             long total = 0;
             int max = 0;
@@ -2196,7 +2226,8 @@ public sealed class JpegCodecAcceptanceEngineTests
             Assert.Equal("export.metadata-not-carried", warning.Code);
             Assert.Contains("XMP", warning.Message, StringComparison.Ordinal);
             Assert.True(
-                warning.Message.Contains("200000", StringComparison.Ordinal) || warning.Message.Contains("200,000", StringComparison.Ordinal),
+                warning.Message.Contains("200000", StringComparison.Ordinal)
+                    || warning.Message.Contains("200,000", StringComparison.Ordinal),
                 warning.Message
             );
         }
@@ -2216,10 +2247,14 @@ public sealed class JpegCodecAcceptanceOrientationTests
     {
         using var image = JpegAcc.Image(16, 8, PixelFormat.Rgb8);
         image.Orientation = orientation;
-        return JpegAcc.Encode(image, new JpegEncoderOptions { Metadata = exif is null ? null : new ImageMetadata(null, exif, null, null) });
+        return JpegAcc.Encode(
+            image,
+            new JpegEncoderOptions { Metadata = exif is null ? null : new ImageMetadata(null, exif, null, null) }
+        );
     }
 
-    private static byte[]? WrittenExif(byte[] file) => JpegAcc.Codec.Identify(ByteSource.FromMemory(file), DecodeLimits.Default, Ct).Exif;
+    private static byte[]? WrittenExif(byte[] file) =>
+        JpegAcc.Codec.Identify(ByteSource.FromMemory(file), DecodeLimits.Default, Ct).Exif;
 
     [Fact]
     public void a26_a_frame_with_orientation_3_and_no_exif_writes_the_26_byte_block()
@@ -2237,7 +2272,9 @@ public sealed class JpegCodecAcceptanceOrientationTests
     [Fact]
     public void a30_case_1_the_tag_is_overwritten_in_place_as_a_short()
     {
-        byte[] little = JpegAcc.FromHex("49492A00 08000000 0200 0F01 0200 04000000 43616D00 1201 0100 01000000 01000000 00000000");
+        byte[] little = JpegAcc.FromHex(
+            "49492A00 08000000 0200 0F01 0200 04000000 43616D00 1201 0100 01000000 01000000 00000000"
+        );
         Assert.Equal(38, little.Length);
         Assert.Equal(
             JpegAcc.FromHex("49492A00 08000000 0200 0F01 0200 04000000 43616D00 1201 0300 01000000 06000000 00000000"),
@@ -2293,7 +2330,11 @@ public sealed class JpegCodecAcceptanceOrientationTests
     [Fact]
     public void a30_case_3_an_odd_length_block_gets_the_copy_at_the_next_even_offset()
     {
-        byte[] block = [.. JpegAcc.FromHex("49492A00 08000000 0200 0F01 0200 04000000 43616D00 3101 0200 04000000 53773100 00000000"), 0x00];
+        byte[] block =
+        [
+            .. JpegAcc.FromHex("49492A00 08000000 0200 0F01 0200 04000000 43616D00 3101 0200 04000000 53773100 00000000"),
+            0x00,
+        ];
         Assert.Equal(39, block.Length);
 
         byte[] written = WrittenExif(EncodeWithExif(block, 6))!;
@@ -2373,18 +2414,26 @@ public sealed class JpegCodecAcceptanceSegmentTests
 
     private static void AssertRefusal(byte[] file, Type expected, int marker, int offset, string what)
     {
-        foreach (var (name, action, required) in new (string, Action, bool)[]
-        {
-            ("Decode", () => JpegAcc.Run(JpegAcc.Codec, file), true),
-            ("Identify", () => JpegAcc.Codec.Identify(ByteSource.FromMemory(file), DecodeLimits.Default, Ct), false),
-        })
+        foreach (
+            var (name, action, required) in new (string, Action, bool)[]
+            {
+                ("Decode", () => JpegAcc.Run(JpegAcc.Codec, file), true),
+                ("Identify", () => JpegAcc.Codec.Identify(ByteSource.FromMemory(file), DecodeLimits.Default, Ct), false),
+            }
+        )
         {
             Exception? ex = Record.Exception(action);
             if (ex is null && !required)
                 continue;
             Assert.True(ex?.GetType() == expected, $"{what} ({name}): {ex?.GetType().Name ?? "no exception"}: {ex?.Message}");
-            Assert.True(JpegAcc.MentionsMarker(ex!.Message, marker), $"{what} ({name}) does not name {JpegAcc.Names(marker)}: {ex.Message}");
-            Assert.True(JpegAcc.MentionsOffset(ex.Message, offset, offset + 1), $"{what} ({name}) does not name offset {offset}: {ex.Message}");
+            Assert.True(
+                JpegAcc.MentionsMarker(ex!.Message, marker),
+                $"{what} ({name}) does not name {JpegAcc.Names(marker)}: {ex.Message}"
+            );
+            Assert.True(
+                JpegAcc.MentionsOffset(ex.Message, offset, offset + 1),
+                $"{what} ({name}) does not name offset {offset}: {ex.Message}"
+            );
         }
     }
 
@@ -2399,10 +2448,25 @@ public sealed class JpegCodecAcceptanceSegmentTests
         AssertRefusal(hierarchical, typeof(UnsupportedFormatException), 0xC5, l.SofOffset, "hierarchical SOF5");
 
         var twoComponents = new JpegStreamBuilder().Soi().Dqt(0).Sof(0xC0, 8, 8, 8, (1, 1, 1, 0), (2, 1, 1, 0));
-        AssertRefusal(twoComponents.ToArray(), typeof(UnsupportedFormatException), 0xC0, twoComponents.LastOffset, "two components");
+        AssertRefusal(
+            twoComponents.ToArray(),
+            typeof(UnsupportedFormatException),
+            0xC0,
+            twoComponents.LastOffset,
+            "two components"
+        );
 
-        var fiveComponents = new JpegStreamBuilder().Soi().Dqt(0).Sof(0xC0, 8, 8, 8, (1, 1, 1, 0), (2, 1, 1, 0), (3, 1, 1, 0), (4, 1, 1, 0), (5, 1, 1, 0));
-        AssertRefusal(fiveComponents.ToArray(), typeof(UnsupportedFormatException), 0xC0, fiveComponents.LastOffset, "five components");
+        var fiveComponents = new JpegStreamBuilder()
+            .Soi()
+            .Dqt(0)
+            .Sof(0xC0, 8, 8, 8, (1, 1, 1, 0), (2, 1, 1, 0), (3, 1, 1, 0), (4, 1, 1, 0), (5, 1, 1, 0));
+        AssertRefusal(
+            fiveComponents.ToArray(),
+            typeof(UnsupportedFormatException),
+            0xC0,
+            fiveComponents.LastOffset,
+            "five components"
+        );
 
         byte[] zeroWidth = JpegAcc.Rebuild(file, []);
         var lz = JpegAcc.Parse(zeroWidth);
@@ -2442,7 +2506,9 @@ public sealed class JpegCodecAcceptanceSegmentTests
         Exception? ex = Record.Exception(() => JpegAcc.Run(JpegAcc.Codec, file));
 
         Assert.True(ex is MalformedFileException or UnsupportedFormatException, ex?.GetType().Name ?? "no exception");
-        Assert.Matches(@"\b(SOF\d+|DHT|DQT|DAC|DRI|SOS|SOI|EOI|DNL|APP\d+|COM|RST\d)\b|0[xX]?FF[0-9A-Fa-f]{2}", ex!.Message);
-        Assert.Matches(@"\d", ex.Message);
+        Assert.Matches(
+            @"\b(SOF\d+|DHT|DQT|DAC|DRI|SOS|SOI|EOI|DNL|APP\d+|COM|RST\d|entropy data|marker 0x[0-9A-Fa-f]{2}|0[xX]?FF[0-9A-Fa-f]{2}) at offset \d+\b",
+            ex!.Message
+        );
     }
 }
