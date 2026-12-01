@@ -1,10 +1,7 @@
-using System.Reflection;
 using Darkraise.Business.Cqrs;
 using Darkraise.DependencyInjection;
-using Darkraise.Extensions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using MsServiceLifetime = Microsoft.Extensions.DependencyInjection.ServiceLifetime;
 
 namespace Darkraise.Api.Extensions;
 
@@ -14,55 +11,73 @@ namespace Darkraise.Api.Extensions;
 public static class CqrsExtensions
 {
     /// <summary>
-    /// Registers CQRS dispatcher and all query/command handlers from the specified assembly.
+    /// Registers a query handler (scoped), and the CQRS dispatcher when it is not registered yet.
     /// </summary>
+    /// <typeparam name="TQuery">The query type.</typeparam>
+    /// <typeparam name="TResult">The query's result type.</typeparam>
+    /// <typeparam name="THandler">The query handler type.</typeparam>
     /// <param name="builder">The API builder.</param>
-    /// <param name="assembly">The assembly to scan for handlers.</param>
     /// <returns>The API builder for chaining.</returns>
-    public static DarkraiseApiBuilder AddCqrs(this DarkraiseApiBuilder builder, Assembly assembly)
+    public static DarkraiseApiBuilder AddQueryHandler<TQuery, TResult, THandler>(this DarkraiseApiBuilder builder)
+        where TQuery : IQuery<TResult>
+        where THandler : class, IQueryHandler<TQuery, TResult>
     {
-        builder.Services.AddCoreCqrs(assembly);
+        HandlersOf(builder.Services).AddQueryHandler<TQuery, TResult, THandler>();
+        builder.Services.TryAddScoped<THandler>();
         return builder;
     }
 
     /// <summary>
-    /// Registers CQRS dispatcher and all query/command handlers from the calling assembly.
+    /// Registers a command handler (scoped), and the CQRS dispatcher when it is not registered yet.
     /// </summary>
+    /// <typeparam name="TCommand">The command type.</typeparam>
+    /// <typeparam name="THandler">The command handler type.</typeparam>
     /// <param name="builder">The API builder.</param>
     /// <returns>The API builder for chaining.</returns>
-    public static DarkraiseApiBuilder AddCqrs(this DarkraiseApiBuilder builder)
+    public static DarkraiseApiBuilder AddCommandHandler<TCommand, THandler>(this DarkraiseApiBuilder builder)
+        where TCommand : ICommand
+        where THandler : class, ICommandHandler<TCommand>
     {
-        builder.Services.AddCoreCqrs(Assembly.GetCallingAssembly());
+        HandlersOf(builder.Services).AddCommandHandler<TCommand, THandler>();
+        builder.Services.TryAddScoped<THandler>();
         return builder;
     }
 
     /// <summary>
-    /// Registers CQRS dispatcher and handlers with MS DI using the core registration logic.
+    /// Registers a command handler that returns a result (scoped), and the CQRS dispatcher when it is not registered yet.
     /// </summary>
-    private static IServiceCollection AddCoreCqrs(this IServiceCollection services, Assembly assembly)
+    /// <typeparam name="TCommand">The command type.</typeparam>
+    /// <typeparam name="TResult">The command's result type.</typeparam>
+    /// <typeparam name="THandler">The command handler type.</typeparam>
+    /// <param name="builder">The API builder.</param>
+    /// <returns>The API builder for chaining.</returns>
+    public static DarkraiseApiBuilder AddCommandHandler<TCommand, TResult, THandler>(this DarkraiseApiBuilder builder)
+        where TCommand : ICommand<TResult>
+        where THandler : class, ICommandHandler<TCommand, TResult>
     {
-        // Register dispatcher with adapter
-        services.TryAddScoped<IDispatcher>(sp => new Dispatcher(new ApiServiceProviderAdapter(sp)));
+        HandlersOf(builder.Services).AddCommandHandler<TCommand, TResult, THandler>();
+        builder.Services.TryAddScoped<THandler>();
+        return builder;
+    }
 
-        // Register handlers
-        var handlerInterfaces = new[] { typeof(IQueryHandler<,>), typeof(ICommandHandler<>), typeof(ICommandHandler<,>) };
-
-        foreach (var type in assembly.GetLoadableTypes().Where(t => t is { IsAbstract: false, IsClass: true }))
+    private static CqrsHandlerMap HandlersOf(IServiceCollection services)
+    {
+        var map = services
+            .Where(d => d.ServiceType == typeof(CqrsHandlerMap) && !d.IsKeyedService)
+            .Select(d => d.ImplementationInstance)
+            .OfType<CqrsHandlerMap>()
+            .FirstOrDefault();
+        if (map is null)
         {
-            foreach (var handlerInterface in handlerInterfaces)
-            {
-                foreach (
-                    var iface in type.GetInterfaces()
-                        .Where(i => i.IsGenericType && i.GetGenericTypeDefinition() == handlerInterface)
-                )
-                {
-                    services.TryAddScoped(type);
-                    services.TryAdd(new ServiceDescriptor(iface, sp => sp.GetRequiredService(type), MsServiceLifetime.Scoped));
-                }
-            }
+            map = new CqrsHandlerMap();
+            services.Add(ServiceDescriptor.Singleton(map));
         }
 
-        return services;
+        services.TryAddScoped<IDispatcher>(sp => new Dispatcher(
+            new ApiServiceProviderAdapter(sp),
+            sp.GetRequiredService<CqrsHandlerMap>()
+        ));
+        return map;
     }
 }
 
