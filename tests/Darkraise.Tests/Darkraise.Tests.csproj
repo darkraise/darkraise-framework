@@ -31,6 +31,8 @@
     <ProjectReference Include="../../src/Darkraise.Testing.Platform/Darkraise.Testing.Platform.csproj" />
     <ProjectReference Include="../Darkraise.Tests.AskpassHost/Darkraise.Tests.AskpassHost.csproj" />
     <ProjectReference Include="../Darkraise.Testing.Fixture/Darkraise.Testing.Fixture.csproj" />
+    <!-- Built, never referenced: the adapter's tests start darkraise-testing-platform-fixture as a process. -->
+    <ProjectReference Include="../Darkraise.Testing.Platform.Fixture/Darkraise.Testing.Platform.Fixture.csproj" ReferenceOutputAssembly="false" />
     <!-- Built, never referenced: the testing framework's acceptance tests start darkraise-core-tests as a process. -->
     <ProjectReference Include="../Darkraise.Core.Tests/Darkraise.Core.Tests.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Darkraise.Benchmarks/Darkraise.Benchmarks.csproj" />
