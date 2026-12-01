@@ -10,6 +10,16 @@ public sealed class ServerErrorTests
     private const string Secret = "S3cr3t";
     private const string Password = "S3cr3t-password";
 
+    [Theory]
+    [InlineData("25P04", "25P04 (transaction_timeout)")]
+    [InlineData("2203G", "2203G (sql_json_item_cannot_be_cast_to_target_type)")]
+    [InlineData("428C9", "428C9 (generated_always)")]
+    [InlineData("55P04", "55P04 (unsafe_new_enum_value_usage)")]
+    [InlineData("2203Z", "2203Z (data_exception class)")]
+    [InlineData("9Z123", "9Z123 (unknown condition)")]
+    public void Current_codes_have_condition_names(string code, string expected) =>
+        Assert.Equal(expected, ServerErrors.Condition(code));
+
     [Fact]
     public void Message_holds_codes_and_names_only_by_default()
     {

@@ -58,7 +58,12 @@ internal static class ServerErrors
     // The unlocalised V field (PostgreSQL 9.6+); S is translated under lc_messages.
     internal static string Severity(ErrorFields fields) => fields.SeverityInvariant ?? fields.Severity;
 
-    internal static string Condition(string sqlState) => $"{sqlState} ({ErrorCodes.NameOf(sqlState) ?? "unknown condition"})";
+    // A code newer than the table still names its class when the class is known.
+    internal static string Condition(string sqlState) =>
+        ErrorCodes.NameOf(sqlState) is string name ? $"{sqlState} ({name})"
+        : sqlState.Length == 5 && ErrorCodes.NameOf(string.Concat(sqlState.AsSpan(0, 2), "000")) is string className
+            ? $"{sqlState} ({className} class)"
+        : $"{sqlState} (unknown condition)";
 
     private static DatabaseServerException Build(
         ErrorFields fields,
