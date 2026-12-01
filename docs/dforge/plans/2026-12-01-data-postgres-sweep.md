@@ -11,7 +11,50 @@ each task into Files / Interfaces / Items / Steps 1-5 with test contracts from t
 
 **Spec:** docs/dforge/specs/2026-12-01-data-postgres-sweep-design.md
 
+**Architecture:** Fixes in place across the driver (`src/Darkraise/Data/Drivers/Postgres`), the pool
+(`Drivers/Pooling`), their tests, the behaviour suite and a few tools. No new public API; `DatabaseLimits` setters
+gain range checks, and one internal helper (`LogText`) is added.
+
+**Tech Stack:** .NET 10 (BCL only), xUnit v3 (`Darkraise.Tests`), the data behaviour suite against PostgreSQL 14 and 18
+(`tools/data/servers.py`), Python 3 standard library (`tools/`), NativeAOT.
+
+**Execution:** inline — `claude --model opus --effort high` — risk-3 tasks (untrusted server input, concurrency in the write pump and the pool, transaction correctness)
+
+**Task check:** none — full suite every 3 tasks
+
+**Integration check:** `tools/test.sh --project core --exclude-trait Category=Corpus && python3 -m unittest discover -s tools/tests`
+
+**CI:** `.github/workflows/ci.yml .github/workflows/portable-tests.yml .github/workflows/publish.yml` — platforms: self-hosted Linux pool, Windows Git Bash, macOS — local: `tools/test.sh --project core --exclude-trait Category=Corpus`; `python3 -m unittest discover -s tools/tests -v` — uncovered: Windows Git Bash, macOS
+
+**Early CI:** none — owner rule 2026-11-29: CI runs once per epic, on the pushed branch at its end
+
+**Worktree setup:** none — the run works in place in `/root/repositories/darkraise-framework-ef` on `feat/data-postgres-sweep`
+
+
 **Parallelism:** sequential — inline execution
+
+## Global Constraints
+
+- Core (`Darkraise`) references only the .NET BCL; the driver references only `Darkraise.Data.Drivers`, `Darkraise.Logging` and the BCL (guard G5, architecture §3.10); no third-party package anywhere in `src/Darkraise`.
+- Every top-level public type in `Darkraise.Data*` carries `[Experimental("DRDATA001")]` (G6) and XML documentation (CS1591 is an error under `src/Darkraise/Data/.editorconfig`, gate 8). Every `.cs` file under `src/Darkraise/Data` declares exactly one file-scoped `Darkraise.Data[.*]` namespace (G8).
+- `Darkraise.csproj` keeps `TreatWarningsAsErrors`, `AnalysisLevel=latest-recommended`, `IsAotCompatible`; it gains no `NoWarn` other than `CS1591` (`DataArchitectureAcceptanceTests.a9_the_core_project_turns_warnings_into_errors`). Consumers add `DRDATA001` to their own `NoWarn`.
+- No G1 construct (`System.Reflection.Emit`, `MakeGenericType`, `MakeGenericMethod`, `Activator.CreateInstance(Type…)`, `Type.GetType(string…)`), no reflection invoke (G3), no `UnconditionalSuppressMessage` (G4) in the driver.
+- R5: the password and parameter values never reach a log line, an exception message or `ToString` unless `Log Parameters=true` (logs) or `Include Error Detail=true` (server error text).
+- R4: every length, count and iteration number read from the server is checked against `DatabaseLimits` before the allocation or work it sizes; malformed input fails only with a `DatabaseException` subclass (plus §3.5's `InvalidCastException` for a well-formed value the CLR type cannot hold).
+- Builds and filtered test runs on the dev host run under the memory cap: `systemd-run --scope -q -p MemoryMax=6G -p CPUQuota=800% -- <command>` with `-m:2` and an explicit timeout, then `dotnet build-server shutdown` (`tools/test.sh` and `tools/build.sh` shut the build server down themselves).
+- Format every changed C# file with `csharpier format <files>` (standalone CLI, printWidth 130), never `dotnet csharpier`.
+- Server tests need the containers: `python3 tools/data/servers.py up --out <file>` once, then `DARKRAISE_DATA_SERVERS=<file>`; stop them with `python3 tools/data/servers.py down` before the task ends.
+- Commits: `<type>(<scope>): <subject>`, subject ≤ 50 chars, imperative; `docs/dforge` is git-ignored, so tracked files there are staged with `git add -f`.
+- Windows Git Bash: a native program given a path built from `$PWD`, `$(pwd)` or `$TMPDIR` gets a POSIX form it cannot open, or has its argument rewritten when path conversion is on (`MSYS_NO_PATHCONV` unset). Convert the path with `cygpath -m` before the call, and feed `jq` a file on stdin in a script that exports `MSYS_NO_PATHCONV`.
+- Windows Git Bash: the same directory is `/c/Users/x` in the shell and `C:/Users/x` from a native tool, so a string comparison never matches. Normalise both sides with `cygpath -m`, or compare with `-ef`.
+- Windows Git Bash: files a Windows tool wrote, and native program output, end lines with `\r`, which `read`, `awk` and `[ = ]` keep. Pipe through `tr -d '\r'` before comparing or parsing.
+- Windows Git Bash: `awk -v name=value` processes backslash escapes in the value, so a regex or a Windows path changes. Pass the value in the environment and read `ENVIRON["NAME"]`.
+- Windows Git Bash: Node's `import()` of an absolute `D:/x/y.mjs` reads `d:` as a URL scheme and fails. Import with `import(pathToFileURL(path).href)`.
+- macOS: BSD `sed -i` requires a suffix argument, so GNU's `sed -i 's/a/b/' file` fails. Write a temporary file and `mv` it over the original.
+- macOS: BSD `date` has no `date -d`. Use `date -r <epoch>` for epoch input, or compute the value in awk or Node.
+- macOS: BSD `readlink` lacks `readlink -f` before macOS 12.3. Resolve the directory with `cd "$(dirname "$p")" && pwd -P`.
+- /tmp is a RAM-backed 8 GB tmpfs that was 97% full on 2026-12-01 (other sessions' scratch). Before a NativeAOT publish, check `df -h /tmp`; give `mktemp -d` a directory under the scratchpad or the worktree's `obj` when /tmp has under 2 GB free.
+- A behaviour test is written once in `tests/Darkraise.Data.Testing/Behaviour` and runs in both hosts; only `BehaviourSuiteTests` carries `Category=Database`.
 
 ## Task index
 
