@@ -8,7 +8,16 @@ register-rows, lint-and-review, execution-handoff; add ## Contracts (LogText.App
 MaxServerParameterBytes, the BEGIN-pending flag, the read-ahead hand-off, the refusal message after a failed BEGIN)
 and ## Assumptions (evidence); expand each task into Files / Interfaces / Items / Depends on / Steps 1-5 with test
 contracts from the spec's §2 and Acceptance and the triage reports .dforge/sweep4-triage-{A,B,C,D}-report.md; score
-the tasks; plan-lint; plan review; auto-run attach; switch. -->
+the tasks; plan-lint; plan review; auto-run attach; switch.
+Rule S (reference/ladder.md; spec = 2 on a Claude plan, so files + coupling <= 3; files: 2-3 shapes = 1, 4-6 = 2,
+7+ = 3) forces these splits when expanding, renumbering the index: Task 1 -> (a) extended BEGIN through the reader's
+NextAsync/FailAsync path, A1, A2, A3, A32 count, A35; (b) the refusal after a failed BEGIN or a statement that ended
+the transaction, A36. Task 7 -> (a) SQLSTATE validation, break on every parse path, notices always parsed (A12, A14);
+(b) size bounds (A10, A11); (c) condition names (A15). Task 8 -> (a) authentication: #50, #58/#23, #62, #64 README
+(A16-A18); (b) options and writer: #19, #21, #45, #61, #17, #24 (A19-A22). Task 9 -> (a) driver unit tests #20, #26,
+#34, #51, #52, #53, #54; (b) behaviour and helper tests #27, #29, #43, #49, #55. Task 10 -> (a) Debug skips and the
+behaviour filter (#73, #48); (b) bench (#33, #40, #56); (c) tooling (#44, #60, #63). Risk 3: Tasks 1a, 1b, 2, 3, 5,
+6, 7a, 7b. -->
 
 **Goal:** Resolve the 52 open rows of the PostgreSQL driver register and the failed-BEGIN defect (#74).
 
