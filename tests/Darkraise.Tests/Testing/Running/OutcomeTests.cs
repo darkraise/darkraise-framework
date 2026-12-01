@@ -200,6 +200,75 @@ public sealed class OutcomeTests
         CultureInfo.CurrentCulture = culture;
     }
 
+    [Fact]
+    public async Task A_cancelled_run_names_its_reason()
+    {
+        TaskCompletionSource entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        using CancellationTokenSource cancel = new();
+        TestCase[] cases =
+        [
+            new()
+            {
+                Id = "held",
+                Body = async context =>
+                {
+                    entered.TrySetResult();
+                    await Task.Delay(Timeout.Infinite, context.CancellationToken);
+                },
+            },
+        ];
+
+        Task<TestRunSummary> run = TestRunner.RunAsync(
+            cases,
+            new TestRunOptions { Workers = 1 },
+            new StringWriter(),
+            new StringWriter(),
+            TimeProvider.System,
+            cancel.Token
+        );
+        await entered.Task.WaitAsync(RunProbe.Limit);
+        await cancel.CancelAsync();
+        TestRunSummary cancelled = await run.WaitAsync(RunProbe.Limit);
+        TestRunSummary completed = await Run([new() { Id = "a", Body = _ => ValueTask.CompletedTask }], 1)
+            .WaitAsync(RunProbe.Limit);
+
+        Assert.True(cancelled.EndedEarly);
+        Assert.Equal("the run was cancelled", cancelled.EndReason);
+        Assert.False(completed.EndedEarly);
+        Assert.Null(completed.EndReason);
+    }
+
+    [Fact]
+    public async Task A_write_failure_is_named()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "darkraise-outcome-tests-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        TestCase[] cases = [new() { Id = "a", Body = _ => ValueTask.CompletedTask }];
+        try
+        {
+            TestRunSummary failed = await TestRunner
+                .RunAsync(
+                    cases,
+                    new TestRunOptions { Workers = 1, ResultsPath = directory },
+                    new StringWriter(),
+                    new StringWriter(),
+                    TimeProvider.System,
+                    CancellationToken.None
+                )
+                .WaitAsync(RunProbe.Limit);
+            TestRunSummary clean = await Run(cases, 1).WaitAsync(RunProbe.Limit);
+
+            Assert.True(failed.WriteFailed);
+            Assert.StartsWith("cannot write " + directory + ": ", failed.WriteFailure);
+            Assert.DoesNotContain("darkraise-testing:", failed.WriteFailure, StringComparison.Ordinal);
+            Assert.Null(clean.WriteFailure);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private static Task<TestRunSummary> Run(IReadOnlyList<TestCase> cases, int workers) =>
         TestRunner.RunAsync(
             cases,

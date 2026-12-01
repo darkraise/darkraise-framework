@@ -74,11 +74,14 @@ public static class TestRunner
                 [
                     .. cases.Select(testCase => new TestResult(testCase, TestOutcome.NotRun, TimeSpan.Zero, null, "")),
                 ];
-                return new TestRunSummary(0, 0, 0, unrun.Length, unrun, EndedEarly: false, WriteFailed: true);
+                return new TestRunSummary(0, 0, 0, unrun.Length, unrun, EndedEarly: false, WriteFailed: true)
+                {
+                    WriteFailure = writer.WriteFailure,
+                };
             }
 
             TestResult[] snapshot;
-            bool endedEarly;
+            string? reason;
             try
             {
                 if (options.Banner is { } banner)
@@ -99,7 +102,7 @@ public static class TestRunner
                 lock (gate)
                 {
                     snapshot = [.. results.Select(result => result!)];
-                    endedEarly = endReason is not null;
+                    reason = endReason;
                     endTimer?.Dispose();
                 }
             }
@@ -119,7 +122,11 @@ public static class TestRunner
             int skipped = snapshot.Count(result => result.Outcome == TestOutcome.Skipped);
             int notRun = snapshot.Count(result => result.Outcome == TestOutcome.NotRun);
             writer.Result(passed, failed, skipped, notRun);
-            return new TestRunSummary(passed, failed, skipped, notRun, snapshot, endedEarly, writer.WriteFailed);
+            return new TestRunSummary(passed, failed, skipped, notRun, snapshot, reason is not null, writer.WriteFailed)
+            {
+                EndReason = reason,
+                WriteFailure = writer.WriteFailure,
+            };
         }
 
         private void WriteReport(string path, Action write)
@@ -226,7 +233,7 @@ public static class TestRunner
             TestCase testCase = run.Case;
             string output = run.Output.Text;
             if (run.TimedOut)
-                return new(testCase, TestOutcome.Failed, duration, TimeoutMessage(run.Limit), output);
+                return new(testCase, TestOutcome.Failed, duration, TimeoutMessage(run.Limit), output) { TimedOut = true };
             return thrown switch
             {
                 null => new(testCase, TestOutcome.Passed, duration, null, output),
@@ -334,6 +341,9 @@ public static class TestRunner
                         run.TimedOut ? TimeoutMessage(run.Limit) : "the run ended while this test was running",
                         run.Output.Text
                     )
+                    {
+                        TimedOut = run.TimedOut,
+                    }
                     : new(testCase, TestOutcome.NotRun, TimeSpan.Zero, endReason, "");
                 results[index] = result;
                 recorded++;

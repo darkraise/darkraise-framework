@@ -11,14 +11,17 @@ internal sealed class RunWriter(TextWriter output, TextWriter error, bool verbos
     private readonly Lock gate = new();
     private Journal? journal;
     private string? journalPath;
-    private bool writeFailed;
+    private string? writeFailure;
 
-    public bool WriteFailed
+    public bool WriteFailed => WriteFailure is not null;
+
+    // The first failure, without the program name the error line carries.
+    public string? WriteFailure
     {
         get
         {
             lock (gate)
-                return writeFailed;
+                return writeFailure;
         }
     }
 
@@ -103,8 +106,9 @@ internal sealed class RunWriter(TextWriter output, TextWriter error, bool verbos
     {
         lock (gate)
         {
-            writeFailed = true;
-            error.Write(programName + ": cannot write " + path + ": " + exception.Message + "\n");
+            string text = "cannot write " + path + ": " + exception.Message;
+            writeFailure ??= text;
+            error.Write(programName + ": " + text + "\n");
             error.Flush();
         }
     }

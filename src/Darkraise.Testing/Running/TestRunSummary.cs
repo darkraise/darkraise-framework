@@ -16,4 +16,14 @@ public sealed record TestRunSummary(
     IReadOnlyList<TestResult> Results,
     bool EndedEarly,
     bool WriteFailed
-);
+)
+{
+    /// <summary>Why the run ended before every test had ended; <see langword="null"/> when it did not.</summary>
+    public string? EndReason { get; init; }
+
+    /// <summary>
+    /// The first failure to write the journal or a report, as <c>cannot write &lt;path&gt;: &lt;message&gt;</c>;
+    /// <see langword="null"/> when every write succeeded.
+    /// </summary>
+    public string? WriteFailure { get; init; }
+}
