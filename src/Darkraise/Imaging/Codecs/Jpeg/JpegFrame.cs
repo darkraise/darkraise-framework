@@ -155,7 +155,7 @@ internal sealed class JpegInput
             return (int)Math.Max(0, end - Position);
         int want = (int)(end - Position);
         if (_window.Length < want)
-            _window = new byte[want];
+            _window = AllocationHook.Allocate<byte>(want);
         _windowStart = Position;
         _windowLength = _source.ReadAt(Position, _window.AsSpan(0, want));
         BytesRead = Math.Max(BytesRead, _windowStart + _windowLength);

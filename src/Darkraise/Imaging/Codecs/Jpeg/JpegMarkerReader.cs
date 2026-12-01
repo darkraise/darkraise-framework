@@ -5,6 +5,7 @@
 // and public NuGet distribution.
 
 using System.Globalization;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Codecs.Jpeg;
 
@@ -456,7 +457,8 @@ internal static class JpegMarkerReader
             at += 17;
             if (count > 256 || count > p.Length - at)
                 throw Malformed(Dht, offset, $"a table of {count} values does not fit");
-            byte[] values = p.Slice(at, count).ToArray();
+            byte[] values = AllocationHook.Allocate<byte>(count);
+            p.Slice(at, count).CopyTo(values);
             at += count;
             bool isAc = (index & 0x10) != 0;
             int slot = isAc ? index - 0x10 : index;
