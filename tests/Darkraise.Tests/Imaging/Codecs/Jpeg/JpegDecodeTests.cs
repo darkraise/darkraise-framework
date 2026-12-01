@@ -83,6 +83,25 @@ public sealed class JpegDecodeTests
     }
 
     [Fact]
+    public void Later_mode_refused_naming_sof_and_offset()
+    {
+        var builder = new JpegStreamBuilder().Soi().Dqt(0).Sof(0xC2, 8, 8, 8, [(1, 1, 1, 0)]);
+        int sofOffset = builder.LastOffset;
+        byte[] file = builder.Dht(0, 0, Dc).Sos([(1, 0, 0)], se: 0).Eoi().ToArray();
+
+        var ex = Assert.Throws<UnsupportedFormatException>(() =>
+            new JpegCodec().Decode(
+                ByteSource.FromMemory(file),
+                new DecodeRequest(),
+                new MemoryPixelSink(),
+                CancellationToken.None
+            )
+        );
+
+        Assert.Equal($"SOF2 at offset {sofOffset}: progressive decoding is not supported yet.", ex.Message);
+    }
+
+    [Fact]
     public void Parallel_decodes_match_serial()
     {
         string cases = VerificationAssets.Path("conformance/jpeg/cases");
