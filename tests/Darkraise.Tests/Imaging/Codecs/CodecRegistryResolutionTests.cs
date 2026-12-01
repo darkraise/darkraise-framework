@@ -1,6 +1,7 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Bmp;
 using Darkraise.Imaging.Codecs.Gif;
+using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
@@ -81,7 +82,8 @@ public sealed class CodecRegistryResolutionTests
             registry.Codecs,
             codec => Assert.IsType<PngCodec>(codec),
             codec => Assert.IsType<BmpCodec>(codec),
-            codec => Assert.IsType<GifCodec>(codec)
+            codec => Assert.IsType<GifCodec>(codec),
+            codec => Assert.IsType<JpegCodec>(codec)
         );
         Assert.Equal(registry.Codecs, registry.ToBuilder().Build().Codecs);
     }
@@ -141,8 +143,7 @@ public sealed class CodecRegistryResolutionTests
         Func<byte[], bool>? sniff = null,
         Func<byte[], string, bool>? sniffWithHint = null,
         int sniffLength = 4
-    )
-        : IImageCodec
+    ) : IImageCodec
     {
         public ImageFormatInfo Format { get; } = new(id, id.ToUpperInvariant(), [$"image/x-{id}"], [$".{id}"]);
         public CodecCapabilities Capabilities => CodecCapabilities.Decode | CodecCapabilities.Encode;
