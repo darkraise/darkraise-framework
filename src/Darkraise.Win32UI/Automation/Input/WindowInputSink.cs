@@ -122,9 +122,12 @@ internal class WindowInputSink
     /// <summary>The foreground window, or 0 when there is none.</summary>
     public virtual nint ForegroundWindow() => NativeMethods.GetForegroundWindow();
 
-    /// <summary>Sends <c>WM_NULL</c> and waits for the window's thread to answer; false on a timeout or a hung window.</summary>
-    public virtual bool RoundTrip(nint hwnd, int timeoutMs) =>
-        NativeMethods.SendMessageTimeoutW(
+    /// <summary>
+    /// Sends <c>WM_NULL</c> once and waits up to <paramref name="timeoutMs"/> for the window's thread to answer.
+    /// </summary>
+    public virtual RoundTripAnswer RoundTripSlice(nint hwnd, int timeoutMs)
+    {
+        var answered = NativeMethods.SendMessageTimeoutW(
             hwnd,
             NativeConstants.WM_NULL,
             0,
@@ -132,7 +135,38 @@ internal class WindowInputSink
             NativeConstants.SMTO_ABORTIFHUNG,
             (uint)timeoutMs,
             out _
-        ) != 0;
+        );
+        if (answered != 0)
+            return RoundTripAnswer.Answered;
+        return Marshal.GetLastPInvokeError() == ErrorTimeout ? RoundTripAnswer.TimedOut : RoundTripAnswer.Failed;
+    }
+
+    const int ErrorTimeout = 1460;
+
+    /// <summary>
+    /// Waits up to <paramref name="timeoutMs"/> for the window's thread to answer, in slices of at most
+    /// <see cref="WindowInput.RoundTripSliceMilliseconds"/> so a cancellation is seen between them; false on a hung or
+    /// gone window, at once, or when the time runs out.
+    /// </summary>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public bool RoundTrip(nint hwnd, int timeoutMs, CancellationToken cancellationToken)
+    {
+        // Counted by the time each slice asked for, not the clock: a slice that answers ends the round trip anyway.
+        for (var left = timeoutMs; left > 0; )
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var slice = Math.Min(WindowInput.RoundTripSliceMilliseconds, left);
+            switch (RoundTripSlice(hwnd, slice))
+            {
+                case RoundTripAnswer.Answered:
+                    return true;
+                case RoundTripAnswer.Failed:
+                    return false;
+            }
+            left -= slice;
+        }
+        return false;
+    }
 
     public virtual void Wait(int ms, CancellationToken cancellationToken) => AutomationWait.Ms(ms, cancellationToken);
 
@@ -181,4 +215,17 @@ internal class WindowInputSink
             mutex.Dispose();
         }
     }
+}
+
+/// <summary>How one slice of a round trip ended.</summary>
+internal enum RoundTripAnswer
+{
+    /// <summary>The window's thread answered.</summary>
+    Answered,
+
+    /// <summary>The slice's timeout passed with no answer.</summary>
+    TimedOut,
+
+    /// <summary>The window is hung or gone, or the message could not be sent.</summary>
+    Failed,
 }

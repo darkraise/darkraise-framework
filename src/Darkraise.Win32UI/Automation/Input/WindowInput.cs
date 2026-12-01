@@ -157,8 +157,8 @@ public static class WindowInput
     /// The key target: the focus window of the window's thread when it lies inside the window, else the window.
     /// </returns>
     /// <exception cref="WindowInputException">
-    /// The window cannot take input, and nothing was posted; or it stopped answering partway
-    /// (<see cref="WindowInputFailure.NotResponding"/>), after the characters before.
+    /// The window cannot take input, and nothing was posted; or a post was refused or the window stopped answering
+    /// (<see cref="WindowInputFailure.NotResponding"/>) partway, after the characters before.
     /// </exception>
     public static WindowHandle SendText(WindowHandle window, string text, CancellationToken cancellationToken = default)
     {
@@ -250,7 +250,7 @@ public static class WindowInput
             PostOrThrow(sink, target, NativeConstants.WM_CHAR, ch, 1);
             // An app that hands characters on to another thread as they arrive was seen to reorder a burst of them, so
             // each one is answered, and a moment passes, before the next goes.
-            if (!sink.RoundTrip(target, RoundTripBudgetMilliseconds))
+            if (!sink.RoundTrip(target, RoundTripBudgetMilliseconds, cancellationToken))
                 throw new WindowInputException(WindowInputFailure.NotResponding, "The window is not responding.");
             Pause(sink, Math.Max(speed, MinimumCharGapMilliseconds), cancellationToken);
         }
@@ -326,7 +326,7 @@ public static class WindowInput
                 PostOrThrow(sink, target, system ? NativeConstants.WM_SYSKEYDOWN : NativeConstants.WM_KEYDOWN, key, down);
                 posted = true;
                 sink.Wait(Math.Max(AutomationSettings.Keyboard.KeySpeed, MinimumHoldMilliseconds), cancellationToken);
-                AwaitTwoRoundTrips(sink, target);
+                AwaitTwoRoundTrips(sink, target, cancellationToken);
             }
             finally
             {
@@ -352,13 +352,13 @@ public static class WindowInput
 
     // A thread retrieves sent messages before posted ones, so two answered round trips show the window came back to
     // its message loop after the key-down: a heuristic, not proof it read the key.
-    static void AwaitTwoRoundTrips(WindowInputSink sink, nint target)
+    static void AwaitTwoRoundTrips(WindowInputSink sink, nint target, CancellationToken cancellationToken)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        if (!sink.RoundTrip(target, RoundTripBudgetMilliseconds))
+        if (!sink.RoundTrip(target, RoundTripBudgetMilliseconds, cancellationToken))
             throw KeysNotTaken("The window did not take the keys in time.");
         var left = RoundTripBudgetMilliseconds - (int)clock.ElapsedMilliseconds;
-        if (left <= 0 || !sink.RoundTrip(target, left))
+        if (left <= 0 || !sink.RoundTrip(target, left, cancellationToken))
             throw KeysNotTaken("The window did not take the keys in time.");
     }
 
@@ -423,6 +423,12 @@ public static class WindowInput
     static WindowInputException KeysNotTaken(string message) => new(WindowInputFailure.KeysNotTaken, message);
 
     const int RoundTripBudgetMilliseconds = 2000;
+
+    /// <summary>
+    /// The longest single wait for a window's answer; a round trip waits in slices this long so a stop is seen between
+    /// them.
+    /// </summary>
+    public const int RoundTripSliceMilliseconds = 50;
     const byte KeyDownBit = 0x80;
     const long ContextBit = 1L << 29;
 
