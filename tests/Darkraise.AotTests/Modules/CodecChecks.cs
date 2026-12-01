@@ -50,6 +50,43 @@ internal static class CodecChecks
         checks.Add(new("Imaging/Codecs/Bmp", "32-bit BI_BITFIELDS file decodes", c => Bmp(c, bitsPerPixel: 32)));
         checks.Add(new("Imaging/Codecs/Gif", "opaque palette image encodes", Gif));
         checks.Add(new("Imaging/Codecs/Jpeg", "baseline header identifies", JpegIdentify));
+        checks.Add(
+            new(
+                "Imaging/Codecs/Jpeg",
+                "baseline decode matches its checksum",
+                c => JpegDecode(c, JpegEncoded(false), 0x05A2FDCBu)
+            )
+        );
+        checks.Add(
+            new(
+                "Imaging/Codecs/Jpeg",
+                "progressive decode matches its checksum",
+                c => JpegDecode(c, JpegEncoded(true), 0x05A2FDCBu)
+            )
+        );
+        checks.Add(
+            new(
+                "Imaging/Codecs/Jpeg",
+                "arithmetic decode matches its checksum",
+                c => JpegDecode(c, Convert.FromBase64String(ArithmeticJpeg), 0x2E30E28Cu)
+            )
+        );
+        checks.Add(
+            new(
+                "Imaging/Codecs/Jpeg",
+                "lossless decode matches its checksum",
+                c => JpegDecode(c, Convert.FromBase64String(LosslessJpeg), 0x15422246u)
+            )
+        );
+        checks.Add(
+            new(
+                "Imaging/Codecs/Jpeg",
+                "12-bit decode matches its checksum",
+                c => JpegDecode(c, Convert.FromBase64String(TwelveBitJpeg), 0x92455E01u)
+            )
+        );
+        checks.Add(new("Imaging/Codecs/Jpeg", "baseline encode matches its checksum", c => JpegEncode(c, false, 0x6279CD69u)));
+        checks.Add(new("Imaging/Codecs/Jpeg", "progressive encode matches its checksum", c => JpegEncode(c, true, 0x06F9A6F1u)));
         checks.Add(new("Imaging/Codecs", "the default registry holds the built-in codecs", Registry));
     }
 
@@ -68,6 +105,55 @@ internal static class CodecChecks
         context.Require(info.FormatId == "jpeg", $"the file was identified as {info.FormatId}");
         context.Require((info.Width, info.Height) == (Width, Height), $"the size reads {info.Width}x{info.Height}");
         context.Require(info.PixelFormat == PixelFormat.Rgb8, $"the pixel format reads {info.PixelFormat}");
+    }
+
+    // A 37x23 gradient at quality 90 with 4:2:0 chroma; the checksums were recorded under the JIT.
+    private static byte[] JpegEncoded(bool progressive)
+    {
+        using PixelBuffer image = PixelBuffer.Allocate(Width, Height, PixelFormat.Rgb8);
+        for (int y = 0; y < Height; y++)
+        {
+            Span<byte> row = image.GetRow(0, y);
+            for (int x = 0; x < Width; x++)
+            {
+                row[x * 3] = (byte)(x * 255 / (Width - 1));
+                row[(x * 3) + 1] = (byte)(y * 255 / (Height - 1));
+                row[(x * 3) + 2] = (byte)((x + y) * 4);
+            }
+        }
+
+        using var stream = new MemoryStream();
+        var options = new JpegEncoderOptions
+        {
+            Quality = 90,
+            Subsampling = ChromaSubsampling.Y420,
+            Progressive = progressive,
+        };
+        new JpegCodec().Encode([new EncodeFrame(image)], stream, options, CancellationToken.None);
+        return stream.ToArray();
+    }
+
+    private static void JpegEncode(CheckContext context, bool progressive, uint expected)
+    {
+        byte[] file = JpegEncoded(progressive);
+        uint crc = Crc32.Compute(file);
+        context.Require(crc == expected, $"the {file.Length}-byte file has Crc32 0x{crc:X8}, expected 0x{expected:X8}");
+    }
+
+    private static void JpegDecode(CheckContext context, byte[] file, uint expected)
+    {
+        using IByteSource source = ByteSource.FromMemory(file);
+        using var sink = new BufferSink();
+        new JpegCodec().Decode(source, new DecodeRequest(), sink, CancellationToken.None);
+        using PixelBuffer image = sink.TakeBuffer();
+        using var pixels = new MemoryStream();
+        for (int y = 0; y < image.Height; y++)
+            pixels.Write(image.GetRow(0, y));
+        uint crc = Crc32.Compute(pixels.ToArray());
+        context.Require(
+            crc == expected,
+            $"the {image.Width}x{image.Height} {image.Format} pixels have Crc32 0x{crc:X8}, expected 0x{expected:X8}"
+        );
     }
 
     internal static void RoundTrip(CheckContext context, PixelBuffer source, Action<PixelBuffer> afterDecode)
@@ -307,4 +393,35 @@ internal static class CodecChecks
         BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(2), file.Length);
         BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(10), pixelOffset);
     }
+
+    // conformance/jpeg/cases/synthetic-arith-seq-420-q90.jpg
+    private const string ArithmeticJpeg =
+        "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMU"
+        + "FRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU"
+        + "FBQUFBQUFBT/yQARCAAgACADASIAAhEBAxEB/8wACgAQEAUBEBEF/9oADAMBAAIRAxEAPwDS318gDuT5cugvcHw1cmjPoUndIplf"
+        + "Oza4n007y5dJQxFgOWEZq6A77EPZz2zAEQ65ZScBqbEYRpeLcI0DyGlTcyx+Gzxc4RU1Gy+lu38i25EjQa/IikL+oXu+GM6q5Eu1"
+        + "O1trVmryRhWFZPnfZRsIT3SGcuv0KE7Xm3B68ut2nVgtJB9A5mv8TwWYXWp+7UhczTKWZsdi0P/Z";
+
+    // conformance/jpeg/cases/synthetic-lossless-sel1-pt2-8bit.jpg
+    private const string LosslessJpeg =
+        "/9j/7gAOQWRvYmUAZAAAAAAA/8MAEQgAIAAgA1IRAEcRAEIRAP/EABgAAQEBAQEAAAAAAAAAAAAAAAABBAUG/9oADANSAEcAQgAB"
+        + "AALv9/vgAgAIACAAgAIACAAgAM4AIACAAgAIACAAgAIADOACAAgAIACAAgAIACAAzgAgAIACAAgAIACAAgAM4AIACAAgAIACAAgA"
+        + "IADOACAAgAIACAAgAIACAAzgAgAIACAAgAIACAAgAM4AIACAAgAIACAAgAIAD3AAQAEABAAQAEABAAQAGcAEABAAQAEABAAQAEAB"
+        + "nABAAQAEABAAQAEABAAZwAQAEABAAQAEABAAQAGcAEABAAQAEABAAQAEABnABAAQAEABAAQAEABAAZwAQAEABAAQAEABAAQAGcAE"
+        + "ABAAQAEABAAQAEAB7gAIACAAgAIACAAgAIADOACAAgAIACAAgAIACAAzgAgAIACAAgAIACAAgAM4AIACAAgAIACAAgAIADOACAAg"
+        + "AIACAAgAIACAAzgAgAIACAAgAIACAAgAM4AIACAAgAIACAAgAIADOACAAgAIACAAgAIACAA9wACSACSACSACSACSACSACSADPnzg"
+        + "CSACSACSACSACSACSACSADPnzgCSACSACSACSACSACSACSADPnzgCSACSACSACSACSACSACSADPnzgCSACSACSACSACSACSACSAD"
+        + "PnzgCSACSACSACSACSACSACSADPnzgCSACSACSACSACSACSACSADPnzgCSACSACSACSACSACSACSAD//2Q==";
+
+    // conformance/jpeg/cases/synthetic-huff-seq-420-q90-p12.jpg
+    private const string TwelveBitJpeg =
+        "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMU"
+        + "FRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU"
+        + "FBQUFBQUFBT/wQARDAAgACADASIAAhEBAxEB/8QAGgAAAQUBAAAAAAAAAAAAAAAADAYHCAkLDf/EACsQAAABBBMAAAAAAAAAAAAA"
+        + "AAAFRlHiBgcICgsMDSYnKCkxMjM0o6Xh4//EABkBAAIDAQAAAAAAAAAAAAAAAAYICQoLDP/EACoRAAACBgoCAwAAAAAAAAAAAAQR"
+        + "AAECBgoSAwUICRMnKWfFxwuFY2TE/9oADAMBAAIRAxEAPwDpj5RfC185d/sJgovha+cu/wBgcCbWjV7nVwEnEuIbtrRq9zq4CTiX"
+        + "EJ4zxVUX0+56kuDNteOb7HZTT/dqDFvNq2lyTlP7NMvj1ITPFF8LXzl3+wmCi+Fr5y7/AGBb5taNXudXAScS4hs2tGr3OrgJOJcA"
+        + "ozw9EX0+56oeDNtMOb7OZRrHagdrzWtpcn5T+WmX+NSb9jLIV4x0xcisGZZZCvGOmLklgFsukpSS9VajpPv1FVTpKUkvVWo6T79R"
+        + "eaB21bMgQsjj90wrhk5VV5IYm/LeGbVPwz2yENdkqQ4UZZCvGOmLkVgzLLIV4x0xcksAPl0lKSXqrUdJ9+oqpdJSkl6q1HSffqDo"
+        + "Hb8syBCyIP3jCuFRU3khFL8t4ZtWLDPawQ12cpP/2Q==";
 }
