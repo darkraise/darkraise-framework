@@ -262,4 +262,90 @@ public class HostTestSeamsTests
             Control.ConstructedForHostTest -= fail;
         }
     }
+
+    private static (Window Window, Control[] Stops) WindowWith(params Control[] children)
+    {
+        var panel = new Panel { Layout = new StackLayout(Orientation.Vertical) };
+        foreach (var child in children)
+            panel.Add(child);
+        var window = new Window { Width = 400, Height = 300 };
+        window.Add(panel);
+        return (window, children);
+    }
+
+    [Fact]
+    public void AttachInputForHostTest_LetsANeverShownWindowTakeFocus()
+    {
+        var (window, stops) = WindowWith(new Button { Text = "A" }, new Button { Text = "B" });
+
+        window.AttachInputForHostTest();
+        window.SetFocus(stops[0], focusVisible: true);
+
+        Assert.Same(stops[0], window.FocusedControl);
+        Assert.True(stops[0].IsFocusVisible);
+        Assert.Equal(IntPtr.Zero, window.Handle);
+    }
+
+    [Fact]
+    public void AttachInputForHostTest_TwiceKeepsTheFocus()
+    {
+        var (window, stops) = WindowWith(new Button { Text = "A" });
+        window.AttachInputForHostTest();
+        window.SetFocus(stops[0], focusVisible: true);
+
+        window.AttachInputForHostTest();
+
+        Assert.Same(stops[0], window.FocusedControl);
+    }
+
+    [Fact]
+    public void MoveFocusForHostTest_WalksTabOrderBothWays()
+    {
+        var (window, stops) = WindowWith(new Button { Text = "A" }, new Button { Text = "B" }, new Button { Text = "C" });
+        window.AttachInputForHostTest();
+
+        var forward = Enumerable
+            .Range(0, 4)
+            .Select(_ =>
+            {
+                var stop = window.MoveFocusForHostTest()!.Value;
+                return (stop.Control, Ring: stop.Control.IsFocusVisible);
+            })
+            .ToArray();
+
+        Assert.Equal([stops[0], stops[1], stops[2], stops[0]], forward.Select(stop => stop.Control));
+        Assert.All(forward, stop => Assert.True(stop.Ring));
+        Assert.Same(stops[0], window.FocusedControl);
+        Assert.Same(stops[2], window.MoveFocusForHostTest(reverse: true)!.Value.Control);
+        Assert.Same(stops[2], window.FocusedControl);
+    }
+
+    [Fact]
+    public void MoveFocusForHostTest_ReportsAStopThatKeepsTab()
+    {
+        var (window, stops) = WindowWith(new CodeDisplay { ReadOnly = false }, new Button { Text = "OK" });
+        window.AttachInputForHostTest();
+
+        var editor = window.MoveFocusForHostTest()!.Value;
+        var button = window.MoveFocusForHostTest()!.Value;
+
+        Assert.Same(stops[0], editor.Control);
+        Assert.True(editor.KeepsTab);
+        Assert.Same(stops[1], button.Control);
+        Assert.False(button.KeepsTab);
+    }
+
+    [Fact]
+    public void MoveFocusForHostTest_WithoutStops_ReturnsNullAndChangesNothing()
+    {
+        var (window, _) = WindowWith(new Label { Text = "no stop" });
+        window.AttachInputForHostTest();
+
+        Assert.Null(window.MoveFocusForHostTest());
+        Assert.Null(window.FocusedControl);
+
+        var (detached, _) = WindowWith(new Button { Text = "A" });
+        var error = Assert.Throws<InvalidOperationException>(() => detached.MoveFocusForHostTest());
+        Assert.Equal("Call AttachInputForHostTest first.", error.Message);
+    }
 }
