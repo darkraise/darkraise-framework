@@ -45,7 +45,15 @@ internal static class ServerErrors
         );
     }
 
-    internal static bool IsFatal(ErrorFields fields) => Severity(fields) is "FATAL" or "PANIC";
+    // An unrecognised V does not decide: the session ends only when S reads FATAL or PANIC.
+    internal static bool IsFatal(ErrorFields fields) =>
+        (
+            fields.SeverityInvariant is "ERROR" or "FATAL" or "PANIC" or "WARNING" or "NOTICE" or "DEBUG" or "INFO" or "LOG"
+                ? fields.SeverityInvariant
+                : fields.Severity
+        )
+            is "FATAL"
+                or "PANIC";
 
     // The unlocalised V field (PostgreSQL 9.6+); S is translated under lc_messages.
     internal static string Severity(ErrorFields fields) => fields.SeverityInvariant ?? fields.Severity;

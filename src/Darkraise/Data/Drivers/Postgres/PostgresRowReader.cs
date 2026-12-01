@@ -115,7 +115,7 @@ internal sealed class PostgresRowReader : RowReader
                     break;
                 case (byte)'E':
                     DatabaseServerException error = ServerErrors.ToException(
-                        message.ReadErrorFields(),
+                        ReadErrorFields(message),
                         _connection.Options,
                         statementIndex: null
                     );
@@ -627,9 +627,22 @@ internal sealed class PostgresRowReader : RowReader
         }
     }
 
+    private ErrorFields ReadErrorFields(BackendMessage error)
+    {
+        try
+        {
+            return _connection.ReadErrorFields(error);
+        }
+        catch (DatabaseProtocolException)
+        {
+            _state = State.Finished;
+            throw;
+        }
+    }
+
     private async ValueTask<BackendMessage> FailAsync(BackendMessage error, CancellationToken cancellationToken)
     {
-        ErrorFields fields = error.ReadErrorFields();
+        ErrorFields fields = ReadErrorFields(error);
         DatabaseServerException exception = ServerErrors.ToException(
             fields,
             _connection.Options,

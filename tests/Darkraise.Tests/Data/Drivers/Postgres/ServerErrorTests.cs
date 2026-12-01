@@ -341,6 +341,198 @@ public sealed class ServerErrorTests
         }
     }
 
+    public static TheoryData<string, string> MalformedCodes()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (string phase in new[] { "startup", "command", "reset", "simple query", "notice" })
+        {
+            foreach (string code in new[] { "4", "42P0\n", "abcde", new string('x', 40) })
+            {
+                data.Add(phase, code);
+            }
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(MalformedCodes))]
+    public async Task A_malformed_sqlstate_is_a_protocol_error_that_breaks_the_connection(string phase, string code)
+    {
+        string shown =
+            code == "42P0\n" ? @"42P0\n"
+            : code.Length > 16 ? new string('x', 16) + "…(+24 chars)"
+            : code;
+        byte[] error = Backend.Message('E', Backend.Fields(('S', "ERROR"), ('V', "ERROR"), ('C', code), ('M', "m")));
+        DatabaseProtocolException failure;
+        if (phase == "startup")
+        {
+            await using ScriptedServer server = await ScriptedServer.StartAsync(
+                async (session, cancellation) =>
+                {
+                    await session.ReadStartupAsync(cancellation);
+                    await session.SendRawAsync(error, cancellation);
+                    await session.ReadMessageAsync(cancellation);
+                }
+            );
+            await using var source = new PostgresSource(Options(server.Port));
+            failure = await Assert.ThrowsAsync<DatabaseProtocolException>(() => source.OpenConnectionAsync().AsTask());
+        }
+        else
+        {
+            byte[] answer = phase switch
+            {
+                "command" => Backend.Join(Backend.Message('1'), Backend.Message('2'), error, Ready('I')),
+                "reset" => Backend.Join(Selected(), Ready('I'), error, Ready('I')),
+                "simple query" => Backend.Join(
+                    Backend.Message('1'),
+                    Backend.Message('2'),
+                    Backend.Message('C', Backend.CString("BEGIN")),
+                    Selected(),
+                    Ready('T'),
+                    error,
+                    Ready('I')
+                ),
+                _ => Backend.Join(
+                    Backend.Message('1'),
+                    Backend.Message('2'),
+                    Backend.Message('T', [Backend.Int16(1), Backend.Column("a", 23, 4)]),
+                    IntRow(1),
+                    Backend.Message('N', Backend.Fields(('S', "WARNING"), ('V', "WARNING"), ('C', code), ('M', "m"))),
+                    IntRow(2),
+                    Backend.Message('C', Backend.CString("SELECT 2")),
+                    Ready('I')
+                ),
+            };
+            await using PostgresConnection connection = PostgresConnection.ForStream(new ScriptedStream(answer), Options(5432));
+            failure = phase switch
+            {
+                "command" => await Assert.ThrowsAsync<DatabaseProtocolException>(() =>
+                    connection.CreateCommand("SELECT 1").ExecuteAsync().AsTask()
+                ),
+                "reset" => await ResetThenFailAsync(connection),
+                "simple query" => await RollbackThenFailAsync(connection),
+                _ => await ReadThenFailAsync(connection),
+            };
+            Assert.True(connection.IsBroken);
+        }
+
+        Assert.Contains($"SQLSTATE '{shown}'", failure.Message, StringComparison.Ordinal);
+        AssertNoLineBreakOrBidi(failure.Message);
+    }
+
+    [Fact]
+    public async Task An_unknown_v_severity_is_an_ordinary_server_error()
+    {
+        byte[] Answer(string severity) =>
+            Backend.Join(
+                Backend.Message('1'),
+                Backend.Message('2'),
+                Backend.Message('E', Backend.Fields(('S', severity), ('V', "BOGUS"), ('C', "42601"), ('M', "m"))),
+                Ready('I')
+            );
+
+        await using (
+            PostgresConnection connection = PostgresConnection.ForStream(new ScriptedStream(Answer("ERROR")), Options(5432))
+        )
+        {
+            DatabaseServerException error = await Assert.ThrowsAsync<DatabaseServerException>(() =>
+                connection.CreateCommand("SELECT 1").ExecuteAsync().AsTask()
+            );
+            Assert.Equal("42601", error.SqlState);
+            Assert.False(connection.IsBroken);
+        }
+
+        await using (
+            PostgresConnection connection = PostgresConnection.ForStream(new ScriptedStream(Answer("FATAL")), Options(5432))
+        )
+        {
+            await Assert.ThrowsAsync<DatabaseServerException>(() => connection.CreateCommand("SELECT 1").ExecuteAsync().AsTask());
+            Assert.True(connection.IsBroken);
+        }
+    }
+
+    [Fact]
+    public async Task A_malformed_notice_breaks_the_connection_without_a_logger()
+    {
+        byte[] answer = Backend.Join(
+            Backend.Message('1'),
+            Backend.Message('2'),
+            Backend.Message('T', [Backend.Int16(1), Backend.Column("a", 23, 4)]),
+            IntRow(1),
+            Backend.Message('N', Backend.Join(Backend.CString("SWARNING"), Backend.CString("C01000"))),
+            IntRow(2),
+            Backend.Message('C', Backend.CString("SELECT 2")),
+            Ready('I')
+        );
+        PostgresSourceOptions options = Options(5432);
+        Assert.Null(options.Logger);
+        await using PostgresConnection connection = PostgresConnection.ForStream(new ScriptedStream(answer), options);
+
+        DatabaseProtocolException failure = await ReadThenFailAsync(connection);
+
+        Assert.Contains("terminator", failure.Message, StringComparison.Ordinal);
+        Assert.True(connection.IsBroken);
+    }
+
+    [Fact]
+    public async Task The_notice_line_escapes_its_severity()
+    {
+        var logger = new CapturingLogger();
+        PostgresSourceOptions options = Options(5432);
+        options.Logger = logger;
+        byte[] answer = Backend.Join(
+            Backend.Message('1'),
+            Backend.Message('2'),
+            Backend.Message('n'),
+            Backend.Message('N', Backend.Fields(('S', "WARN\r\nforged"), ('C', "01000"), ('M', "m"))),
+            Backend.Message('C', Backend.CString("SELECT 0")),
+            Ready('I')
+        );
+        await using PostgresConnection connection = PostgresConnection.ForStream(new ScriptedStream(answer), options);
+
+        await connection.CreateCommand("SELECT 1").ExecuteAsync();
+
+        LogLine notice = Assert.Single(logger.Lines, l => l.Text.Contains("notice", StringComparison.Ordinal));
+        Assert.Contains(@"WARN\r\nforged 01000 (", notice.Text, StringComparison.Ordinal);
+        AssertNoLineBreakOrBidi(notice.Text);
+    }
+
+    private static async Task<DatabaseProtocolException> ResetThenFailAsync(PostgresConnection connection)
+    {
+        await connection.CreateCommand("SELECT 1").ExecuteAsync();
+        Assert.True(await connection.ReturnToIdleAsync());
+        return await Assert.ThrowsAsync<DatabaseProtocolException>(() =>
+            connection.CreateCommand("SELECT 1").ExecuteAsync().AsTask()
+        );
+    }
+
+    private static async Task<DatabaseProtocolException> RollbackThenFailAsync(PostgresConnection connection)
+    {
+        DatabaseTransaction transaction = await connection.BeginTransactionAsync(System.Data.IsolationLevel.Unspecified);
+        await connection.CreateCommand("SELECT 1").ExecuteAsync();
+        return await Assert.ThrowsAsync<DatabaseProtocolException>(() => transaction.RollbackAsync().AsTask());
+    }
+
+    private static async Task<DatabaseProtocolException> ReadThenFailAsync(PostgresConnection connection)
+    {
+        await using RowReader reader = await connection.CreateCommand("SELECT a FROM t").ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        return await Assert.ThrowsAsync<DatabaseProtocolException>(() => reader.ReadAsync().AsTask());
+    }
+
+    private static byte[] Selected() =>
+        Backend.Join(
+            Backend.Message('1'),
+            Backend.Message('2'),
+            Backend.Message('n'),
+            Backend.Message('C', Backend.CString("SELECT 0"))
+        );
+
+    private static byte[] IntRow(int value) => Backend.Message('D', [Backend.Int16(1), Backend.Int32(4), Backend.Int32(value)]);
+
+    private static byte[] Ready(char status) => Backend.Message('Z', [(byte)status]);
+
     [Fact]
     public void Logged_values_and_sql_cannot_forge_lines()
     {
