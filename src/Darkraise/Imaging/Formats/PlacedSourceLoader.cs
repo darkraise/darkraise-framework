@@ -67,7 +67,7 @@ public sealed class PlacedSourceLoader
         ImmutableArray<ImportWarning> warnings;
         try
         {
-            warnings = DocumentManager.BuildWarnings(path, info?.FrameCount ?? 1);
+            warnings = DocumentManager.BuildWarnings(path, info);
         }
         catch
         {
