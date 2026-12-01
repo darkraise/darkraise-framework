@@ -265,6 +265,36 @@ public sealed class ServerErrorTests
     }
 
     [Fact]
+    public void Logged_values_and_sql_cannot_forge_lines()
+    {
+        var logger = new CapturingLogger();
+        PostgresSourceOptions options = Options(5432);
+        options.Logger = logger;
+        options.LogParameters = true;
+        var parameters = new PostgresParameterWriter(new DatabaseLimits());
+        parameters.Add("x'\r\n2026-12-01 [ERR] forged\u2028\u202E");
+        parameters.Add(new string('v', 10_000));
+
+        DriverLog.Executing(options, "SELECT $1,\n$2", parameters);
+        DriverLog.Executing(options, new string('s', 5_000), new PostgresParameterWriter(new DatabaseLimits()));
+
+        Assert.Equal(2, logger.Lines.Count);
+        string text = Assert.Single(logger.Lines, l => l.Text.Contains("SELECT $1", StringComparison.Ordinal)).Text;
+        foreach (char raw in "\r\n\u2028\u202E")
+        {
+            Assert.DoesNotContain(raw, text);
+        }
+
+        Assert.Contains(@"SELECT $1,\n$2", text, StringComparison.Ordinal);
+        Assert.Contains(@"$1='x''\r\n2026-12-01 [ERR] forged\u2028\u202E'", text, StringComparison.Ordinal);
+        Assert.Contains($"$2='{new string('v', 256)}'…(+9744 chars)", text, StringComparison.Ordinal);
+        Assert.DoesNotContain(new string('v', 257), text, StringComparison.Ordinal);
+
+        string sql = Assert.Single(logger.Lines, l => l.Text.Contains("sss", StringComparison.Ordinal)).Text;
+        Assert.EndsWith($": {new string('s', 4_096)}…(+904 chars)", sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Logs_carry_no_secret()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
