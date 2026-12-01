@@ -573,7 +573,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     AddQueryHandler` (or `AddCommandHandler`).
   - `AddJob<TJob>()` throws for a job that implements `IJob<TArgs>`; register it with `AddJob<TJob, TArgs>()`.
   - Enqueueing, scheduling, adding a recurring job or a continuation for a job type not registered with `AddJob`
-    throws `InvalidOperationException`; `TriggerRecurringAsync` for an unregistered stored name throws too.
+    throws `InvalidOperationException`; `TriggerRecurringAsync` for an unregistered stored name throws too, and so
+    does every `TriggerRecurringAsync` on a `JobClient` built with its public constructor, which has no registry
+    (resolve `IJobClient` from a container set up with `AddJobs()` instead).
   - A stored typed job whose arguments type name differs from the registered one fails naming both, under the retry
     policy; it used to run the untyped `ExecuteAsync` when that name did not resolve.
   - A stored job whose type is not registered fails without retry (`Cannot resolve job type: X; register it with
