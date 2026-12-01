@@ -16,6 +16,8 @@ internal static class CheckRegistry
         SimdChecks.Register(checks);
         SettingsChecks.Register(checks);
         ConfigurationsChecks.Register(checks);
+        NetChecks.Register(checks);
+        ExtensionsChecks.Register(checks);
         return checks;
     }
 }

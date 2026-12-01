@@ -42,8 +42,9 @@ Each check also writes `start <Module> <Name>` on standard error before it runs,
 ## Adding checks
 
 - A module's checks live in `Modules/<Name>Checks.cs`, a class whose `Register(List<Check>)` `CheckRegistry` calls.
-  A check reads no repository file, uses no network and touches the file system only through
-  `CheckContext.CreateTempDirectory()`.
+  A check reads no repository file, opens no socket and touches the file system only through
+  `CheckContext.CreateTempDirectory()`. An `HttpClient` or `RestClient` in a check is built on a stub
+  `HttpMessageHandler` nested in its checks class.
 - A SIMD kernel's check lives in `Modules/SimdChecks.<Family>.cs`, named `simd <Type>.<Method>`, and runs through the
   harness in `Simd/` (`SimdHarness`, `Guarded<T>`) at every width. `Guarded<T>.Trailing` (a guard after the body
   only) is only for a kernel that takes a whole array and writes through bounds-checked spans; any other kernel's
