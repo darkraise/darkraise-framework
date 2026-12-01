@@ -118,7 +118,10 @@ public sealed class PostgresSourceOptions
         return options;
     }
 
-    /// <summary>The options as a keyword string, the password shown as <c>***</c>.</summary>
+    /// <summary>
+    /// The options as a keyword string, the password shown as <c>***</c>. A timeout is written in whole seconds, a
+    /// sub-second remainder rounded up, so a non-zero timeout never reads back as zero.
+    /// </summary>
     /// <returns>The keyword string.</returns>
     public override string ToString()
     {
@@ -197,7 +200,7 @@ public sealed class PostgresSourceOptions
         TimerBound(Timeout, Keyword.Timeout);
         NotNegative(CommandTimeout, Keyword.CommandTimeout);
         TimerBound(CancellationTimeout, Keyword.CancellationTimeout);
-        TimerBound(ConnectionIdleLifetime, Keyword.ConnectionIdleLifetime);
+        NotNegative(ConnectionIdleLifetime, Keyword.ConnectionIdleLifetime);
         TimerBound(ConnectionPruningInterval, Keyword.ConnectionPruningInterval);
         if (MinimumPoolSize < 0 || MaximumPoolSize < 0 || MinimumPoolSize > MaximumPoolSize)
         {
@@ -226,7 +229,8 @@ public sealed class PostgresSourceOptions
     }
 
     // Timers and CancellationTokenSource.CancelAfter refuse a delay above uint.MaxValue - 1 milliseconds (about 49.7
-    // days); Command Timeout is exempt because each command treats a longer bound as none.
+    // days); Command Timeout is exempt because each command treats a longer bound as none, and Connection Idle Lifetime
+    // because the pool compares it with an idle connection's age rather than arming a timer with it.
     private static void TimerBound(TimeSpan value, Keyword keyword)
     {
         NotNegative(value, keyword);
@@ -302,6 +306,7 @@ public sealed class PostgresSourceOptions
         bool quote =
             value.Length == 0
             || char.IsWhiteSpace(value[0])
+            || value[0] == '='
             || char.IsWhiteSpace(value[^1])
             || value.AsSpan().IndexOfAny(";\"'") >= 0;
         if (quote)
@@ -319,7 +324,7 @@ public sealed class PostgresSourceOptions
         {
             bool flag => flag ? "true" : "false",
             int number => number.ToString(CultureInfo.InvariantCulture),
-            TimeSpan span => ((long)span.TotalSeconds).ToString(CultureInfo.InvariantCulture),
+            TimeSpan span => ((long)Math.Ceiling(span.TotalSeconds)).ToString(CultureInfo.InvariantCulture),
             _ => throw new ArgumentOutOfRangeException(nameof(value)),
         };
 }
