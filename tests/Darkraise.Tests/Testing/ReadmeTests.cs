@@ -79,6 +79,7 @@ public sealed class ReadmeTests
             "--journal",
             "--report-from",
             "--minimum-expected-tests",
+            "--shard",
             "--verbose",
             "--help",
         ];

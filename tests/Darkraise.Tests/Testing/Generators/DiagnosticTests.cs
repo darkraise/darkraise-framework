@@ -110,6 +110,13 @@ public sealed class DiagnosticTests
             { "DRTEST012", "public class C { [Fact] public void Bad(int x) { } }", "Bad(", "Bad", "N.C.Bad" },
             { "DRTEST013", "public struct C { [Fact] public void Bad() { } }", "Bad()", "Bad", "N.C.Bad" },
             { "DRTEST013", "public record struct C { [Fact] public void Bad() { } }", "Bad()", "Bad", "N.C.Bad" },
+            {
+                "DRTEST014",
+                "internal static class MicrosoftTestingPlatformEntryPoint { }",
+                "class MicrosoftTestingPlatformEntryPoint",
+                "MicrosoftTestingPlatformEntryPoint",
+                "N.MicrosoftTestingPlatformEntryPoint.Main"
+            },
         };
 
     [Theory]
@@ -117,7 +124,7 @@ public sealed class DiagnosticTests
     public void Each_unsupported_shape_is_its_error(string id, string snippet, string context, string located, string method)
     {
         string source = "namespace N;\n\n" + snippet + "\n" + Healthy;
-        GeneratorRun run = GeneratorHarness.Run(OutputKind.DynamicallyLinkedLibrary, source);
+        GeneratorRun run = GeneratorHarness.Run(OutputKind.DynamicallyLinkedLibrary, platform: true, source);
 
         Diagnostic diagnostic = Assert.Single(run.GeneratorDiagnostics);
         Assert.Equal(id, diagnostic.Id);
@@ -198,7 +205,7 @@ public sealed class DiagnosticTests
                 .Select(cells => (cells[0], cells[2])),
         ];
 
-        Assert.Equal(13, Diagnostics.All.Count);
+        Assert.Equal(14, Diagnostics.All.Count);
         Assert.Equal(Diagnostics.All.Select(d => (d.Id, "Error")), rows);
         Assert.All(Diagnostics.All, d => Assert.Equal(DiagnosticSeverity.Error, d.DefaultSeverity));
     }

@@ -18,3 +18,4 @@ DRTEST010 | Darkraise.Testing | Error | MemberData member the registry cannot re
 DRTEST011 | Darkraise.Testing | Error | Unsupported test return type
 DRTEST012 | Darkraise.Testing | Error | Fact with parameters
 DRTEST013 | Darkraise.Testing | Error | Test method in a struct
+DRTEST014 | Darkraise.Testing | Error | Platform entry point present
