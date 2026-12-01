@@ -14,18 +14,7 @@ public sealed class TransactionTests
     public async Task Begin_is_pipelined_with_the_first_command()
     {
         var stream = new ScriptedStream(
-            Backend.Join(
-                Tag("BEGIN"),
-                Ready('T'),
-                Selected('T'),
-                Tag("COMMIT"),
-                Ready('I'),
-                Tag("BEGIN"),
-                Ready('T'),
-                Selected('T'),
-                Tag("ROLLBACK"),
-                Ready('I')
-            )
+            Backend.Join(Begun(), Selected('T'), Tag("COMMIT"), Ready('I'), Begun(), Selected('T'), Tag("ROLLBACK"), Ready('I'))
         );
         var writes = new List<byte[]>();
         await using PostgresConnection connection = PostgresConnection.ForStream(stream, Options(writes));
@@ -33,9 +22,9 @@ public sealed class TransactionTests
         DatabaseTransaction committed = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted);
         Assert.Empty(writes);
         Assert.Equal(7, await ValueAsync(connection));
-        Assert.Single(writes);
-        Assert.Equal("BEGIN ISOLATION LEVEL READ COMMITTED", QueryText(writes[0]));
-        Assert.Equal((byte)'P', writes[0][MessageLength(writes[0], 0)]);
+        List<(char Type, byte[] Body)> sent = Messages(Assert.Single(writes));
+        Assert.Equal("PBEPBDES", string.Concat(sent.Select(m => m.Type)));
+        Assert.Equal("BEGIN ISOLATION LEVEL READ COMMITTED", ParseText(sent[0].Body));
         await committed.CommitAsync();
         Assert.Equal("COMMIT", QueryText(writes[1]));
         await Assert.ThrowsAsync<InvalidOperationException>(() => committed.CommitAsync().AsTask());
@@ -45,7 +34,7 @@ public sealed class TransactionTests
         {
             Assert.Equal(2, writes.Count);
             Assert.Equal(7, await ValueAsync(connection));
-            Assert.Equal("BEGIN", QueryText(writes[2]));
+            Assert.Equal("BEGIN", ParseText(Messages(writes[2])[0].Body));
         }
 
         Assert.Equal("ROLLBACK", QueryText(writes[3]));
@@ -59,21 +48,83 @@ public sealed class TransactionTests
     [Fact]
     public async Task A_begin_error_surfaces_on_the_first_command()
     {
-        var stream = new ScriptedStream(Backend.Join(Error("25001"), Ready('I'), Selected('I'), Selected('I')));
+        // SELECT a runs twice and is prepared (Auto Prepare Min Usages 2); the transaction's first SELECT b is b's second
+        // run, so it is prepared too and evicts a (Max Auto Prepare 1): a's Close leads the pipeline.
+        var stream = new ScriptedStream(
+            Backend.Join(Selected('I'), Preparing('I'), Selected('I'), Backend.Message('3'), Error("25001"), Ready('I'))
+        );
         var writes = new List<byte[]>();
-        await using PostgresConnection connection = PostgresConnection.ForStream(stream, Options(writes));
+        PostgresSourceOptions options = Options(writes);
+        options.MaxAutoPrepare = 1;
+        await using PostgresConnection connection = PostgresConnection.ForStream(stream, options);
+        Assert.Equal(7, await ValueAsync(connection, "SELECT a"));
+        Assert.Equal(7, await ValueAsync(connection, "SELECT a"));
+        Assert.Equal(7, await ValueAsync(connection, "SELECT b"));
+        writes.Clear();
 
         DatabaseTransaction transaction = await connection.BeginTransactionAsync(IsolationLevel.RepeatableRead);
-        DatabaseServerException failure = await Assert.ThrowsAsync<DatabaseServerException>(() => ValueAsync(connection));
+        DatabaseServerException failure = await Assert.ThrowsAsync<DatabaseServerException>(() =>
+            ValueAsync(connection, "SELECT b")
+        );
         Assert.Equal("25001", failure.SqlState);
-        Assert.Equal("BEGIN ISOLATION LEVEL REPEATABLE READ", QueryText(writes[0]));
-
-        await Assert.ThrowsAsync<DatabaseException>(() => transaction.CommitAsync().AsTask());
+        Assert.False(failure.OutcomeUnknown);
+        Assert.Null(failure.StatementIndex);
+        List<(char Type, byte[] Body)> sent = Messages(Assert.Single(writes));
+        Assert.Equal("CPBEPDBES", string.Concat(sent.Select(m => m.Type)));
+        Assert.Equal("", CString(sent[1].Body, 0));
+        Assert.Equal("BEGIN ISOLATION LEVEL REPEATABLE READ", ParseText(sent[1].Body));
+        Assert.Equal("SELECT b", ParseText(sent[4].Body));
+        Assert.False(connection.IsBroken);
+        await transaction.RollbackAsync();
         Assert.Single(writes);
 
+        // In a batch the BEGIN's error belongs to no statement.
+        var batchStream = new ScriptedStream(Backend.Join(Error("25001"), Ready('I')));
+        await using PostgresConnection batchConnection = PostgresConnection.ForStream(batchStream, Options([]));
+        DatabaseTransaction batched = await batchConnection.BeginTransactionAsync(IsolationLevel.RepeatableRead);
+        DatabaseBatch batch = batchConnection.CreateBatch();
+        batch.Add("SELECT a");
+        batch.Add("SELECT b");
+        DatabaseServerException batchFailure = await Assert.ThrowsAsync<DatabaseServerException>(() =>
+            batch.ExecuteAsync().AsTask()
+        );
+        Assert.Equal("25001", batchFailure.SqlState);
+        Assert.Null(batchFailure.StatementIndex);
+        Assert.False(batchConnection.IsBroken);
+        await batched.RollbackAsync();
+    }
+
+    [Fact]
+    public async Task The_send_counts_only_the_statements_ready()
+    {
+        var stream = new ScriptedStream(
+            Backend.Join(
+                Begun(),
+                Selected('T'),
+                Tag("ROLLBACK"),
+                Ready('I'),
+                Selected('I'),
+                Tag("SET"),
+                Ready('I'),
+                Begun(),
+                Selected('T'),
+                Tag("ROLLBACK"),
+                Ready('I')
+            )
+        );
+        await using PostgresConnection connection = PostgresConnection.ForStream(stream, Options([]));
+
+        DatabaseTransaction alone = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted);
         Assert.Equal(7, await ValueAsync(connection));
-        Assert.Equal(2, writes.Count);
-        Assert.Equal((byte)'P', writes[1][0]);
+        Assert.Equal(1, connection.LastExpectedReadyForTests);
+        await alone.RollbackAsync();
+
+        Assert.Equal(7, await ValueAsync(connection));
+        Assert.True(await connection.ReturnToIdleAsync());
+        DatabaseTransaction afterReset = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted);
+        Assert.Equal(7, await ValueAsync(connection));
+        Assert.Equal(2, connection.LastExpectedReadyForTests);
+        await afterReset.RollbackAsync();
     }
 
     [Fact]
@@ -91,9 +142,7 @@ public sealed class TransactionTests
     [Fact]
     public async Task Commit_of_a_failed_transaction_throws()
     {
-        var stream = new ScriptedStream(
-            Backend.Join(Tag("BEGIN"), Ready('T'), Error("42P01"), Ready('E'), Tag("ROLLBACK"), Ready('I'))
-        );
+        var stream = new ScriptedStream(Backend.Join(Begun(), Error("42P01"), Ready('E'), Tag("ROLLBACK"), Ready('I')));
         var writes = new List<byte[]>();
         await using PostgresConnection connection = PostgresConnection.ForStream(stream, Options(writes));
 
@@ -105,9 +154,9 @@ public sealed class TransactionTests
         Assert.Equal((byte)'I', connection.TransactionStatus);
     }
 
-    private static async Task<int> ValueAsync(PostgresConnection connection)
+    private static async Task<int> ValueAsync(PostgresConnection connection, string sql = "SELECT a")
     {
-        await using RowReader reader = await connection.CreateCommand("SELECT a").ExecuteReaderAsync();
+        await using RowReader reader = await connection.CreateCommand(sql).ExecuteReaderAsync();
         Assert.True(await reader.ReadAsync());
         return reader.GetInt32(0);
     }
@@ -131,6 +180,24 @@ public sealed class TransactionTests
         return Encoding.UTF8.GetString(write, 5, end - 5);
     }
 
+    // The frontend messages of one write, in order.
+    private static List<(char Type, byte[] Body)> Messages(byte[] write)
+    {
+        var messages = new List<(char Type, byte[] Body)>();
+        for (int at = 0; at < write.Length; at += MessageLength(write, at))
+        {
+            messages.Add(((char)write[at], write.AsSpan(at + 5, MessageLength(write, at) - 5).ToArray()));
+        }
+
+        return messages;
+    }
+
+    // The statement text of a Parse body, after its statement name.
+    private static string ParseText(byte[] body) => CString(body, Array.IndexOf(body, (byte)0) + 1);
+
+    private static string CString(byte[] body, int start) =>
+        Encoding.UTF8.GetString(body, start, Array.IndexOf(body, (byte)0, start) - start);
+
     private static int MessageLength(byte[] write, int at) => 1 + BinaryPrimitives.ReadInt32BigEndian(write.AsSpan(at + 1));
 
     private static byte[] Selected(char status) =>
@@ -142,6 +209,20 @@ public sealed class TransactionTests
             Tag("SELECT 1"),
             Ready(status)
         );
+
+    private static byte[] Preparing(char status) =>
+        Backend.Join(
+            Backend.Message('1'),
+            Backend.Message('t', Backend.Int16(0)),
+            Backend.Message('T', Backend.Int16(1), Backend.Column("a", Int4, 4)),
+            Backend.Message('2'),
+            Backend.Message('D', Backend.Int16(1), Backend.Int32(4), Backend.Int32(7)),
+            Tag("SELECT 1"),
+            Ready(status)
+        );
+
+    // The extended-protocol BEGIN's answer: ParseComplete, BindComplete, CommandComplete.
+    private static byte[] Begun() => Backend.Join(Backend.Message('1'), Backend.Message('2'), Tag("BEGIN"));
 
     private static byte[] Tag(string tag) => Backend.Message('C', Backend.CString(tag));
 
