@@ -303,7 +303,7 @@ class JpegRecipeTests(unittest.TestCase):
             f.write(JPEG_STUB.replace("{python}", sys.executable))
         os.chmod(self.tool, 0o755)
 
-    def write_source(self, excluded=(), scales=None):
+    def write_source(self, excluded=(), scales=None, member="*.jpg"):
         with open(self.archive, "rb") as f:
             data = f.read()
         archive = {
@@ -315,7 +315,7 @@ class JpegRecipeTests(unittest.TestCase):
             "version": "1",
             "origin": "test",
             "licence": "test",
-            "member": "*.jpg",
+            "member": member,
         }
         if scales:
             archive["scales"] = scales
@@ -369,6 +369,24 @@ class JpegRecipeTests(unittest.TestCase):
         cases = self.manifest(out_dir)["cases"]
         self.assertEqual([c["id"] for c in cases], ["p"])
         self.assertFalse(os.path.exists(os.path.join(out_dir, "cases", "x.jpg")))
+
+    def test_excluded_case_is_left_out_whatever_its_reason(self):
+        self.write_source(excluded=[{"id": "x", "reason": "licence"}])
+        out_dir, code, out, err = self.generate_into("out")
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual([c["id"] for c in self.manifest(out_dir)["cases"]], ["p"])
+        self.assertEqual(os.listdir(os.path.join(out_dir, "cases")), ["p.jpg"])
+
+    def test_member_glob_with_a_slash_matches_the_member_path(self):
+        with tarfile.open(self.archive, "w:gz") as tar:
+            for name in ("photos/p.jpg", "photos/deep/q.jpg", "other/y.jpg"):
+                info = tarfile.TarInfo(f"top/{name}")
+                info.size = 1
+                tar.addfile(info, io.BytesIO(b"Y"))
+        self.write_source(member="*/photos/*.jpg")
+        out_dir, code, out, err = self.generate_into("out")
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual([c["id"] for c in self.manifest(out_dir)["cases"]], ["p", "q"])
 
     def test_reference_hash_and_scale_rows(self):
         self.write_source(scales=["1/2", "1/4", "1/8"])
