@@ -229,6 +229,7 @@ Every host takes the same options (`TestHost.RunAsync`); `darkraise-aot` keeps i
 | `--junit FILE` | write a JUnit report when the run ends |
 | `--journal FILE` | write the run's journal as it goes |
 | `--report-from JOURNAL` | write the reports from a journal and run nothing; only `--results` and `--junit` go with it |
+| `--shard I/N` | run only shard I of N (`1 <= I <= N <= 64`): a test's shard is the 32-bit FNV-1a hash of its first resource, else its group, else its id, modulo N, plus 1, so a class and a collection stay in one shard; applied after the other selection options |
 | `--minimum-expected-tests N` | fail with code 3 when fewer than N tests are selected |
 | `--verbose` | print a `pass` line for each passed test too |
 | `--help` | print the usage text |

@@ -74,7 +74,13 @@ public static class TestHost
             }
         }
 
-        List<TestCase> selected = [.. cases.Where(testCase => IsSelected(testCase, options))];
+        List<TestCase> selected =
+        [
+            .. cases.Where(testCase =>
+                IsSelected(testCase, options)
+                && (options.Shard is not { } shard || TestShard.Of(testCase, shard.Count) == shard.Index)
+            ),
+        ];
         if (selected.Count == 0)
         {
             string given = options.Selection.Count == 0 ? "" : " (" + string.Join(' ', options.Selection) + ")";
