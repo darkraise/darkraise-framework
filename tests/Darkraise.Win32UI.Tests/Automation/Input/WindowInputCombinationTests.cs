@@ -396,5 +396,8 @@ public sealed class WindowInputCombinationTests : IDisposable
         Assert.Equal(_saved, _sink.WrittenStates[^1]);
     }
 
+    [Fact]
+    public void ActiveWindowOf_AThreadOfZero_IsNoWindow() => Assert.Equal(0, new WindowInputSink().ActiveWindowOf(0));
+
     static long Bits(nint value, int shift, int width) => ((long)value >> shift) & ((1L << width) - 1);
 }
