@@ -57,6 +57,30 @@ public sealed record ConformanceCaseRow(
 
 public sealed record ConformanceDecodeRow(string? Scale);
 
+// encode.json; nullable for the same reason as ConformanceManifestFile.
+public sealed record EncodeManifestFile(
+    int SchemaVersion,
+    ConformanceReferenceRow? Reference,
+    EncodeSourceRow[]? Sources,
+    EncodeCaseRow[]? Cases
+);
+
+public sealed record EncodeSourceRow(string? File, string? Sha256);
+
+public sealed record EncodeCaseRow(
+    string? Id,
+    string? Source,
+    int? Quality,
+    string? Subsampling,
+    string? Mode,
+    EncodeMetadataRow? Metadata,
+    int? Orientation,
+    string? Expected,
+    string? Sha256
+);
+
+public sealed record EncodeMetadataRow(string? Exif, string? Xmp, string? Icc, string? Iptc);
+
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     ReadCommentHandling = JsonCommentHandling.Skip
@@ -64,4 +88,5 @@ public sealed record ConformanceDecodeRow(string? Scale);
 [JsonSerializable(typeof(ToleranceFile))]
 [JsonSerializable(typeof(RegisterFile))]
 [JsonSerializable(typeof(ConformanceManifestFile))]
+[JsonSerializable(typeof(EncodeManifestFile))]
 public sealed partial class ImagingTestingJsonContext : JsonSerializerContext;
