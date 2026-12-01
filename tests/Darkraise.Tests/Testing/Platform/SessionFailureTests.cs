@@ -87,6 +87,32 @@ public sealed partial class SessionFailureTests : IDisposable
         );
     }
 
+    [Theory]
+    [InlineData("cannot write /r/j.journal: denied", "cannot open the journal /r/j.journal: denied")]
+    [InlineData("cannot write /r/u.xml: denied", "cannot write /r/u.xml: denied")]
+    public async Task Only_the_journal_s_own_failure_names_the_journal(string writeFailure, string message)
+    {
+        RunSession session = new(
+            (selected, _, _, _, _, _) =>
+                Task.FromResult(
+                    new TestRunSummary(0, 0, 0, selected.Count, [], EndedEarly: false, WriteFailed: true)
+                    {
+                        WriteFailure = writeFailure,
+                    }
+                )
+        );
+
+        SessionOutcome outcome = await session.RunAsync(
+            [Case("a")],
+            new TestRunOptions { JournalPath = "/r/j.journal" },
+            new NodePublisher(_ => Task.CompletedTask),
+            TextWriter.Null,
+            CancellationToken.None
+        );
+
+        Assert.Equal(new SessionOutcome(false, message, ForceExit: false), outcome);
+    }
+
     [Fact]
     public void An_unwritable_junit_is_a_session_failure()
     {

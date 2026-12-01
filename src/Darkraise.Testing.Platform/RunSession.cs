@@ -61,8 +61,8 @@ internal sealed class RunSession(
 
         string? publishFailure = await CompleteAsync(publisher).ConfigureAwait(false);
         string? message =
-            summary.WriteFailed && !tracker.ObservedAny && options.JournalPath is { } journal
-                ? "cannot open the journal " + journal + ": " + Cause(summary.WriteFailure, journal)
+            JournalCause(summary, tracker, options.JournalPath) is { } cause
+                ? "cannot open the journal " + options.JournalPath + ": " + cause
             : summary.EndedEarly && !cancellationToken.IsCancellationRequested ? "the run ended early: " + summary.EndReason
             : summary.WriteFailure ?? publishFailure;
         return new SessionOutcome(message is null, message, summary.EndedEarly);
@@ -81,13 +81,18 @@ internal sealed class RunSession(
         }
     }
 
-    // WriteFailure reads "cannot write <path>: <message>"; the journal message keeps only <message>.
-    private static string Cause(string? writeFailure, string path)
+    // The journal opens before any case starts, so its failure is the first one and names its path:
+    // "cannot write <path>: <message>". The journal message keeps only <message>.
+    private static string? JournalCause(TestRunSummary summary, Tracker tracker, string? journal)
     {
-        string prefix = "cannot write " + path + ": ";
-        return writeFailure is null ? ""
-            : writeFailure.StartsWith(prefix, StringComparison.Ordinal) ? writeFailure[prefix.Length..]
-            : writeFailure;
+        string prefix = "cannot write " + journal + ": ";
+        return
+            journal is not null
+            && !tracker.ObservedAny
+            && summary.WriteFailure is { } failure
+            && failure.StartsWith(prefix, StringComparison.Ordinal)
+            ? failure[prefix.Length..]
+            : null;
     }
 
     private static TestNode Errored(TestCase testCase, Exception exception) =>
