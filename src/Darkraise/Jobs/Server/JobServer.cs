@@ -15,6 +15,7 @@ public sealed class JobServer : IJobServer
     private readonly JobsOptions _options;
     private readonly ISimpleLogger? _logger;
     private readonly IJobCancellationSignal? _cancellationSignal;
+    private readonly JobRegistry? _registry;
 
     private CancellationTokenSource? _cts;
     private JobWorker[]? _workers;
@@ -47,6 +48,19 @@ public sealed class JobServer : IJobServer
         _cancellationSignal = cancellationSignal;
     }
 
+    internal JobServer(
+        IJobStorage storage,
+        IServiceScopeFactory scopeFactory,
+        JobsOptions options,
+        ISimpleLogger? logger,
+        IJobCancellationSignal? cancellationSignal,
+        JobRegistry registry
+    )
+        : this(storage, scopeFactory, options, logger, cancellationSignal)
+    {
+        _registry = registry;
+    }
+
     /// <inheritdoc />
     public bool IsRunning => _cts is not null && !_cts.IsCancellationRequested;
 
@@ -68,7 +82,14 @@ public sealed class JobServer : IJobServer
         _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var token = _cts.Token;
 
-        var executor = new JobExecutor(_scopeFactory, _storage, _options, _logger, _cancellationSignal);
+        var executor = new JobExecutor(
+            _scopeFactory,
+            _storage,
+            _options,
+            _logger,
+            _registry ?? ReadRegistry(),
+            _cancellationSignal
+        );
 
         // Start workers
         _workers = new JobWorker[_options.WorkerCount];
@@ -93,6 +114,12 @@ public sealed class JobServer : IJobServer
         _logger?.Information($"Job server started with {_options.WorkerCount} workers (server: {_options.ServerName})");
 
         return Task.CompletedTask;
+    }
+
+    private JobRegistry ReadRegistry()
+    {
+        using var scope = _scopeFactory.CreateScope();
+        return scope.Resolver.GetService<JobRegistry>() ?? new JobRegistry();
     }
 
     /// <inheritdoc />

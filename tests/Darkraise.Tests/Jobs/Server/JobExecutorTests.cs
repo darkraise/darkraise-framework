@@ -124,9 +124,24 @@ public class JobExecutorTests : IDisposable
         _container.Register(typeof(CancellationObservingJob), typeof(CancellationObservingJob), ServiceLifetime.Scoped);
         _container.Register(typeof(CancellationThrowingJob), typeof(CancellationThrowingJob), ServiceLifetime.Scoped);
 
-        _executor = new JobExecutor(_container, _storage, _options, null);
+        _executor = new JobExecutor(_container, _storage, _options, null, Registry());
         SuccessJob.Executed = false;
         TypedExecutorJob.ReceivedValue = null;
+    }
+
+    private static JobRegistry Registry()
+    {
+        var container = new ServiceContainer();
+        container
+            .AddJobs()
+            .AddJob<SuccessJob>()
+            .AddJob<FailingJob>()
+            .AddJob<SlowJob>()
+            .AddJob<TypedExecutorJob, ExecutorTestArgs>()
+            .AddJob<SlowTypedJob, ExecutorTestArgs>()
+            .AddJob<CancellationObservingJob>()
+            .AddJob<CancellationThrowingJob>();
+        return container.GetRequiredService<JobRegistry>();
     }
 
     public void Dispose()
@@ -313,7 +328,7 @@ public class JobExecutorTests : IDisposable
     {
         CancellationObservingJob.ReturnedNormally = false;
         var signal = new JobCancellationSignal();
-        var executor = new JobExecutor(_container, _storage, _options, null, signal);
+        var executor = new JobExecutor(_container, _storage, _options, null, Registry(), signal);
         var job = new JobRecord
         {
             Id = "cancel-1",
@@ -339,7 +354,7 @@ public class JobExecutorTests : IDisposable
     {
         CancellationObservingJob.ReturnedNormally = false;
         var signal = new JobCancellationSignal();
-        var executor = new JobExecutor(_container, _storage, _options, null, signal);
+        var executor = new JobExecutor(_container, _storage, _options, null, Registry(), signal);
         var job = new JobRecord
         {
             Id = "cancel-2",
@@ -367,7 +382,7 @@ public class JobExecutorTests : IDisposable
         // omitted entirely and the suite would stay green while an escaping cancellation was
         // still treated as a failure and retried, which is the bug being fixed.
         var signal = new JobCancellationSignal();
-        var executor = new JobExecutor(_container, _storage, _options, null, signal);
+        var executor = new JobExecutor(_container, _storage, _options, null, Registry(), signal);
         var job = new JobRecord
         {
             Id = "cancel-throw",
@@ -392,7 +407,7 @@ public class JobExecutorTests : IDisposable
     public async Task ExecuteAsync_UnregistersTheJobAfterExecution()
     {
         var signal = new JobCancellationSignal();
-        var executor = new JobExecutor(_container, _storage, _options, null, signal);
+        var executor = new JobExecutor(_container, _storage, _options, null, Registry(), signal);
         var job = new JobRecord
         {
             Id = "cancel-3",
@@ -413,7 +428,7 @@ public class JobExecutorTests : IDisposable
     {
         SuccessJob.Executed = false;
         var signal = new JobCancellationSignal();
-        var executor = new JobExecutor(_container, _storage, _options, null, signal);
+        var executor = new JobExecutor(_container, _storage, _options, null, Registry(), signal);
 
         // The worker fetched this copy before CancelAsync persisted its marker. The persisted
         // copy therefore carries the request while the executor's stale copy does not.
@@ -448,7 +463,7 @@ public class JobExecutorTests : IDisposable
     public async Task ExecuteAsync_TimesOutATypedJob()
     {
         SlowTypedJob.ObservedCancellation = false;
-        var executor = new JobExecutor(_container, _storage, _options, null);
+        var executor = new JobExecutor(_container, _storage, _options, null, Registry());
         var job = new JobRecord
         {
             Id = "typed-timeout",
@@ -481,7 +496,7 @@ public class JobExecutorTests : IDisposable
     [Fact]
     public async Task ExecuteAsync_StillTimesOutAnUntypedJob()
     {
-        var executor = new JobExecutor(_container, _storage, _options, null);
+        var executor = new JobExecutor(_container, _storage, _options, null, Registry());
         var job = new JobRecord
         {
             Id = "untyped-timeout",
@@ -503,7 +518,7 @@ public class JobExecutorTests : IDisposable
     public async Task MarkFailed_UsesThePerJobRetryDelayWhenOneIsSet()
     {
         var options = new JobsOptions { MaxRetries = 3, RetryBaseDelay = TimeSpan.FromMinutes(10) };
-        var executor = new JobExecutor(_container, _storage, options, null);
+        var executor = new JobExecutor(_container, _storage, options, null, Registry());
         var job = new JobRecord
         {
             Id = "retry-delay",
@@ -528,7 +543,7 @@ public class JobExecutorTests : IDisposable
     public async Task MarkFailed_FallsBackToTheGlobalRetryDelay()
     {
         var options = new JobsOptions { MaxRetries = 3, RetryBaseDelay = TimeSpan.FromSeconds(5) };
-        var executor = new JobExecutor(_container, _storage, options, null);
+        var executor = new JobExecutor(_container, _storage, options, null, Registry());
         var job = new JobRecord
         {
             Id = "retry-default",
