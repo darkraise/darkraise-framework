@@ -1176,6 +1176,95 @@ public sealed class DataPostgresSweepAcceptance
         await waiting.DisposeAsync();
     }
 
+    // ------------------------------------------------------------------ A25, A28
+
+    [Fact]
+    public async Task a25_a_filter_naming_no_behaviour_test_gives_one_failing_row_in_both_hosts()
+    {
+        string directory = Directory.CreateTempSubdirectory("qa-sweep-a25-").FullName;
+        try
+        {
+            string servers = Path.Combine(directory, "servers.json");
+            await File.WriteAllTextAsync(
+                servers,
+                """[{"id": "postgres-18", "provider": "postgres", "version": "18", "host": "127.0.0.1", "port": 1, "user": "u", "password": "p", "database": "d"}]"""
+            );
+            Dictionary<string, string?> announced = new()
+            {
+                ["DARKRAISE_DATA_SERVERS"] = servers,
+                ["DARKRAISE_DATA_TESTS"] = "no_such_behaviour_test",
+                ["DARKRAISE_DATA_REQUIRE"] = null,
+            };
+            Dictionary<string, string?> unannounced = new()
+            {
+                ["DARKRAISE_DATA_SERVERS"] = null,
+                ["DARKRAISE_DATA_TESTS"] = "no_such_behaviour_test",
+                ["DARKRAISE_DATA_REQUIRE"] = null,
+            };
+            string xunit = Path.Combine(AppContext.BaseDirectory, "Darkraise.Tests.dll");
+            string native = Path.Combine(AppContext.BaseDirectory, "darkraise-data-tests.dll");
+            string[] xunitArguments = [xunit, "--filter-class", "Darkraise.Tests.Data.Behaviour.BehaviourSuiteTests"];
+
+            (int exit, string output) = await RunAsync(xunitArguments, announced);
+            Assert.NotEqual(0, exit);
+            Assert.Equal(1, Count(output, "failed"));
+            Assert.Contains("matches no behaviour test", output, StringComparison.Ordinal);
+
+            (exit, output) = await RunAsync([native], announced);
+            Assert.Equal(1, exit);
+            Assert.Contains("FAIL Behaviour_suite", output, StringComparison.Ordinal);
+            Assert.Contains("matches no behaviour test", output, StringComparison.Ordinal);
+            Assert.Contains("result: 1 passed, 1 failed, 0 skipped", output, StringComparison.Ordinal);
+
+            (exit, output) = await RunAsync(xunitArguments, unannounced);
+            Assert.Equal(0, exit);
+            Assert.Equal(0, Count(output, "failed"));
+            Assert.Equal(2, Count(output, "skipped"));
+            Assert.Contains("no database server announced", output, StringComparison.Ordinal);
+
+            (exit, output) = await RunAsync([native], unannounced);
+            Assert.Equal(0, exit);
+            Assert.Contains("skip Behaviour_suite no database server announced", output, StringComparison.Ordinal);
+            Assert.Contains("result: 0 passed, 0 failed, 2 skipped", output, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task a28_the_bench_started_from_its_build_output_reports_aot_false()
+    {
+        string bench = Path.Combine(AppContext.BaseDirectory, "darkraise-bench.dll");
+        Assert.True(File.Exists(bench), bench);
+        string directory = Directory.CreateTempSubdirectory("qa-sweep-a28-").FullName;
+        try
+        {
+            string png = Path.Combine(directory, "one.png");
+            await File.WriteAllBytesAsync(
+                png,
+                Convert.FromBase64String(
+                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+                )
+            );
+
+            (int exit, string output) = await RunAsync(
+                [bench, "run", "png.decode", "--warmup", "0", "--passes", "1", "--options", "{}", png],
+                new Dictionary<string, string?>()
+            );
+
+            Assert.Equal(0, exit);
+            string json = output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Last(l => l.TrimStart().StartsWith('{'));
+            using System.Text.Json.JsonDocument document = System.Text.Json.JsonDocument.Parse(json);
+            Assert.Equal(System.Text.Json.JsonValueKind.False, document.RootElement.GetProperty("aot").ValueKind);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     // ------------------------------------------------------------------ A32
 
     [Theory]
@@ -1746,6 +1835,52 @@ public sealed class DataPostgresSweepAcceptance
         start.ArgumentList.Add(className);
         start.Environment["DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"] = invariant ? "1" : "0";
         start.Environment.Remove("DARKRAISE_DATA_SERVERS");
+        using Process process = Process.Start(start)!;
+        Task<string> output = process.StandardOutput.ReadToEndAsync();
+        Task<string> errors = process.StandardError.ReadToEndAsync();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        try
+        {
+            await process.WaitForExitAsync(timeout.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            process.Kill(entireProcessTree: true);
+            throw;
+        }
+
+        return (process.ExitCode, await output + await errors);
+    }
+
+    // Runs `dotnet <arguments>` with the given environment changes (a null value removes the variable), five-minute bound.
+    private static async Task<(int Exit, string Output)> RunAsync(
+        string[] arguments,
+        IReadOnlyDictionary<string, string?> environment
+    )
+    {
+        var start = new ProcessStartInfo("dotnet")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            WorkingDirectory = AppContext.BaseDirectory,
+        };
+        foreach (string argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        foreach ((string name, string? value) in environment)
+        {
+            if (value is null)
+            {
+                start.Environment.Remove(name);
+            }
+            else
+            {
+                start.Environment[name] = value;
+            }
+        }
+
         using Process process = Process.Start(start)!;
         Task<string> output = process.StandardOutput.ReadToEndAsync();
         Task<string> errors = process.StandardError.ReadToEndAsync();
