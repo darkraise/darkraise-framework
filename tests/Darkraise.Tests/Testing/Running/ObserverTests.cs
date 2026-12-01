@@ -54,15 +54,9 @@ public sealed class ObserverTests : IDisposable
             }
         );
 
-        string[] journal =
-        [
-            .. File.ReadAllLines(path)
-                .Select(line => line.Split('\t'))
-                .Where(fields => fields[0] is "start" or "end")
-                .Select(fields => fields[0] == "start" ? $"start {fields[1]}" : $"end {fields[1]} {fields[2]}"),
-        ];
+        string[] journal = JournalEvents(path);
         Assert.Equal(20, summary.Results.Count);
-        Assert.Equal(5, summary.Results.Count(result => result.Message == "timed out after 0.05 s"));
+        Assert.Equal(5, summary.Results.Count(result => result.TimedOut));
         Assert.Equal(35, journal.Length);
         Assert.Equal(journal, observer.Events);
     }
@@ -109,13 +103,7 @@ public sealed class ObserverTests : IDisposable
 
         Assert.True(summary.EndedEarly);
         Assert.Equal(["start held", "end held NotRun", "end b NotRun", "end c NotRun"], observer.Events);
-        Assert.Equal(
-            observer.Events,
-            File.ReadAllLines(path)
-                .Select(line => line.Split('\t'))
-                .Where(fields => fields[0] is "start" or "end")
-                .Select(fields => fields[0] == "start" ? $"start {fields[1]}" : $"end {fields[1]} {fields[2]}")
-        );
+        Assert.Equal(observer.Events, JournalEvents(path));
     }
 
     [Fact]
@@ -182,6 +170,14 @@ public sealed class ObserverTests : IDisposable
         Assert.True(summary.WriteFailed);
         Assert.Empty(observer.Events);
     }
+
+    private static string[] JournalEvents(string path) =>
+        [
+            .. File.ReadAllLines(path)
+                .Select(line => line.Split('\t'))
+                .Where(fields => fields[0] is "start" or "end")
+                .Select(fields => fields[0] == "start" ? $"start {fields[1]}" : $"end {fields[1]} {fields[2]}"),
+        ];
 
     private static Task<TestRunSummary> RunAsync(IReadOnlyList<TestCase> cases, TestRunOptions options) =>
         TestRunner

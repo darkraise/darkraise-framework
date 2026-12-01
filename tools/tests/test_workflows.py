@@ -1081,29 +1081,25 @@ class FrameworkTestsStepsTests(unittest.TestCase):
                     if (name, job, step_name) != ("portable-tests.yml", "linux", "Framework coverage"):
                         self.assertNotIn("--coverage", "\n".join(step), f"{name} {job} {step_name}")
 
-    def test_the_rebuild_treats_a_report_with_no_result_as_missing(self):
-        # Under the platform a crashed test host leaves an empty TRX at the report path, so a guard on the file's
-        # existence alone would never rebuild it.
-        script = step_script(self.named("linux")["Rebuild reports from journals"][1])
+    EMPTY_TRX = "<TestRun><Results /></TestRun>"
+    PASSED_TRX = '<TestRun><Results><UnitTestResult testName="t" outcome="Passed" /></Results></TestRun>'
+
+    def rebuilt(self, script, reports, stubs=()):
+        """Run a rebuild step over (journal, report, content) triples, with no report written where content is
+        None, and return the arguments of every stubbed host it started: dotnet, and each stub under RUNNER_TEMP."""
+        self.assertNotIn("${{", script)
         root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, root)
         bin_dir, temp = os.path.join(root, "bin"), os.path.join(root, "runner")
         os.makedirs(bin_dir)
         os.makedirs(temp)
         calls = os.path.join(root, "calls")
-        with open(os.path.join(bin_dir, "dotnet"), "w", encoding="utf-8") as handle:
-            handle.write(f'#!/bin/sh\nprintf "%s\\n" "$*" >> "{calls}"\n')
-        os.chmod(os.path.join(bin_dir, "dotnet"), 0o755)
-        reports = {
-            "core-tests": ("$RUNNER_TEMP/core-tests.journal", "test-results/core-tests/core-tests.trx", "<TestRun><Results /></TestRun>"),
-            "core-tests-aot": (
-                "$RUNNER_TEMP/core-tests-aot.journal",
-                "test-results/core-tests-aot/core-tests-aot.trx",
-                '<TestRun><Results><UnitTestResult testName="t" outcome="Passed" /></Results></TestRun>',
-            ),
-            "aot": ("test-results/aot/aot.trx.journal", "test-results/aot/aot.trx", None),
-        }
-        for journal, report, content in reports.values():
+        for stub in [os.path.join(bin_dir, "dotnet")] + [os.path.join(temp, stub) for stub in stubs]:
+            os.makedirs(os.path.dirname(stub), exist_ok=True)
+            with open(stub, "w", encoding="utf-8") as handle:
+                handle.write(f'#!/bin/sh\nprintf "%s\\n" "$*" >> "{calls}"\n')
+            os.chmod(stub, 0o755)
+        for journal, report, content in reports:
             journal = os.path.join(root, journal.replace("$RUNNER_TEMP", "runner"))
             os.makedirs(os.path.dirname(journal), exist_ok=True)
             open(journal, "w", encoding="utf-8").close()
@@ -1114,11 +1110,62 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         env = dict(os.environ, PATH=bin_dir + os.pathsep + os.environ["PATH"], RUNNER_TEMP=temp)
         result = subprocess.run(["bash", "-c", script], cwd=root, env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual(0, result.returncode, result.stderr)
+        if not os.path.exists(calls):
+            return ""
         with open(calls, encoding="utf-8") as handle:
-            rebuilt = handle.read()
+            return handle.read()
+
+    def test_the_rebuild_treats_a_report_with_no_result_as_missing(self):
+        # Under the platform a crashed test host leaves an empty TRX at the report path, so a guard on the file's
+        # existence alone would never rebuild it.
+        rebuilt = self.rebuilt(
+            step_script(self.named("linux")["Rebuild reports from journals"][1]),
+            [
+                ("$RUNNER_TEMP/core-tests.journal", "test-results/core-tests/core-tests.trx", self.EMPTY_TRX),
+                ("$RUNNER_TEMP/core-tests-aot.journal", "test-results/core-tests-aot/core-tests-aot.trx", self.PASSED_TRX),
+                ("test-results/aot/aot.trx.journal", "test-results/aot/aot.trx", None),
+            ],
+        )
         self.assertIn("--results test-results/core-tests/core-tests.trx", rebuilt)
         self.assertIn("--results test-results/aot/aot.trx", rebuilt)
         self.assertNotIn("core-tests-aot.trx", rebuilt)
+
+    def test_the_macos_rebuild_treats_a_report_with_no_result_as_missing(self):
+        script = step_script(self.named("macos")["Rebuild reports from journals"][1])
+        empty = self.rebuilt(
+            script, [("$RUNNER_TEMP/core-tests.journal", "test-results/core-tests/core-tests.trx", self.EMPTY_TRX)]
+        )
+        passed = self.rebuilt(
+            script, [("$RUNNER_TEMP/core-tests.journal", "test-results/core-tests/core-tests.trx", self.PASSED_TRX)]
+        )
+        self.assertIn("--report-from", empty)
+        self.assertIn("--results test-results/core-tests/core-tests.trx", empty)
+        self.assertEqual("", passed)
+
+    def test_the_aot_leg_rebuild_treats_a_report_with_no_result_as_missing(self):
+        script = step_script(self.named("aot", "ci.yml")["Rebuild reports from journals"][1])
+        for expression, value in (
+            ("${{ steps.core-tests-publish.outcome }}", "success"),
+            ("${{ matrix.rid }}", "linux-arm64"),
+            ("${{ matrix.tests_exe }}", "darkraise-core-tests"),
+        ):
+            script = script.replace(expression, value)
+        rebuilt = self.rebuilt(
+            script,
+            [
+                (
+                    "$RUNNER_TEMP/core-tests-aot-linux-arm64.journal",
+                    "test-results/core-tests-aot/linux-arm64/core-tests-aot.trx",
+                    self.EMPTY_TRX,
+                ),
+                ("test-results/aot/linux-arm64/aot.trx.journal", "test-results/aot/linux-arm64/aot.trx", self.PASSED_TRX),
+            ],
+            stubs=["core-tests-linux-arm64/darkraise-core-tests"],
+        )
+        # One call, through the published binary rather than `dotnet run`, for the report with no result only.
+        self.assertEqual(1, len(rebuilt.splitlines()), rebuilt)
+        self.assertTrue(rebuilt.startswith("--report-from "), rebuilt)
+        self.assertIn("--results test-results/core-tests-aot/linux-arm64/core-tests-aot.trx", rebuilt)
 
     def test_a_crashed_run_gets_its_report_from_the_journal(self):
         linux = self.named("linux")
