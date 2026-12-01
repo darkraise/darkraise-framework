@@ -9,6 +9,7 @@ import tarfile
 import tempfile
 import unittest
 import zlib
+from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "conformance"))
@@ -557,7 +558,7 @@ class JpegRecipeTests(unittest.TestCase):
             code, out, err = self.run_main("jpeg", out_dir, "--root", self.root)
             self.assertEqual(code, 0, out + err)
             digests.append({
-                os.path.relpath(os.path.join(top, f), out_dir): sha256(open(os.path.join(top, f), "rb").read())
+                os.path.relpath(os.path.join(top, f), out_dir): sha256(Path(top, f).read_bytes())
                 for top, _, files in os.walk(out_dir) for f in files
             })
         self.assertEqual(digests[0], digests[1])
@@ -771,6 +772,13 @@ class EncodeTests(unittest.TestCase):
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = generate.main(list(argv))
         return code, out.getvalue(), err.getvalue()
+
+    def test_a_pnm_header_cut_after_its_last_token_is_refused(self):
+        path = os.path.join(self.dir, "cut.pgm")
+        with open(path, "wb") as f:
+            f.write(b"P5\n1 1 255")
+        with self.assertRaisesRegex(generate.GenerateError, "ends early"):
+            generate.read_pnm(path)
 
     def generate_into(self, name):
         out_dir = os.path.join(self.dir, name)
