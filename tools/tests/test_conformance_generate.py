@@ -495,6 +495,30 @@ class JpegRecipeTests(unittest.TestCase):
         for case_id in ids:
             self.assertRegex(case_id, r"^(photo|synthetic|grayphoto)-[a-z0-9-]+$")
 
+    def test_generator_reads_an_archive_member(self):
+        pixels = b"P5\n2 2\n255\n\x00\x40\x80\xff"
+        archive = os.path.join(self.dir, "images.tgz")
+        with tarfile.open(archive, "w:gz") as tar:
+            for name, data in (("top/images/a.pgm", pixels), ("top/other/a.pgm", b"P5\n1 1\n255\n\x00")):
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                tar.addfile(info, io.BytesIO(data))
+        with open(archive, "rb") as f:
+            digest = sha256(f.read())
+        entry = {"name": "grayphoto", "kind": "generator", "url": "file://" + archive, "sha256": digest,
+                 "size": os.path.getsize(archive), "member": "*/images/a.pgm"}
+        tool = os.path.join(self.dir, "fake_generate")
+        with open(tool, "w", encoding="utf-8") as f:
+            f.write('#!/bin/sh\ncp "$3/grayphoto.pam" "$4/grayphoto-copy.jpg"\n')
+        os.chmod(tool, 0o755)
+        work = os.path.join(self.dir, "work")
+        os.makedirs(work)
+        with mock.patch.dict(os.environ, {"DARKRAISE_CONFORMANCE_CACHE": os.path.join(self.dir, "cache")}):
+            generated = generate.generator_inputs({"set": "commit"}, [entry], work, tool)
+        self.assertEqual(list(generated), ["grayphoto-copy"])
+        with open(generated["grayphoto-copy"], "rb") as f:
+            self.assertEqual(f.read(), pixels)
+
     @staticmethod
     def manifest(directory):
         with open(os.path.join(directory, "manifest.json"), encoding="utf-8") as f:

@@ -244,7 +244,9 @@ def generator_inputs(source, entries, work, tool):
         path = fetch(entry)
         if entry.get("member"):
             members = {}
-            extract_members(path, entry["member"], os.path.join(work, "generator-members", entry["name"]), members)
+            extracted = os.path.join(work, "generator-members", entry["name"])
+            os.makedirs(extracted)
+            extract_members(path, entry["member"], extracted, members)
             if len(members) != 1:
                 raise GenerateError(f"generator source {entry['name']}: {entry['member']} matches {len(members)} members")
             path = next(iter(members.values()))
