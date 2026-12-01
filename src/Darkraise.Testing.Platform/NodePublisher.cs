@@ -19,7 +19,12 @@ internal sealed class NodePublisher
         pump = Task.Run(PumpAsync);
     }
 
-    public void Enqueue(TestNode node) => queue.Writer.TryWrite(node);
+    public void Enqueue(TestNode node)
+    {
+        // The runner reports nothing once it has concluded, so a write after completion is a session bug, not a late result.
+        if (!queue.Writer.TryWrite(node))
+            throw new InvalidOperationException($"the result of {node.Uid.Value} was published after the session completed");
+    }
 
     public Task CompleteAsync()
     {

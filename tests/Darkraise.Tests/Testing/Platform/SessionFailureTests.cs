@@ -203,8 +203,9 @@ public sealed partial class SessionFailureTests : IDisposable
             Limit
         );
 
-        // Probe answer (c): when the test host dies, the platform's controller writes an empty TRX at the requested path.
-        Assert.NotEqual(0, killed.ExitCode);
+        // Probe answer (c): when the test host dies, the platform's controller exits 7 and writes an empty TRX at the
+        // requested path.
+        Assert.Equal(7, killed.ExitCode);
         Assert.Equal("0", (string?)XDocument.Load(F("x.trx")).Descendants(Trx + "Counters").Single().Attribute("total"));
         Assert.DoesNotContain(
             File.ReadAllLines(journal),
@@ -217,12 +218,11 @@ public sealed partial class SessionFailureTests : IDisposable
             CallSiteCensus.RepositoryRoot(),
             $"tests/Darkraise.Core.Tests/bin/{configuration}/net10.0/darkraise-core-tests.dll"
         );
-        ProcessStartInfo start = new("dotnet") { RedirectStandardOutput = true, UseShellExecute = false };
-        foreach (string arg in new[] { coreTests, "--report-from", journal, "--results", F("core.trx") })
-            start.ArgumentList.Add(arg);
-        using Process core = Process.Start(start)!;
-        core.StandardOutput.ReadToEnd();
-        Assert.True(core.WaitForExit(Limit));
+        FixtureResult core = PlatformFixture.RunProcess(
+            "dotnet",
+            [coreTests, "--report-from", journal, "--results", F("core.trx")],
+            Limit
+        );
 
         Dictionary<string, string> expected = new()
         {
