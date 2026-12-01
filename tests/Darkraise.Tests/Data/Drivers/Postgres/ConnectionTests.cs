@@ -176,12 +176,14 @@ public sealed class ConnectionTests
         Assert.DoesNotContain(nameof(DatabaseLimits), protocol.Message, StringComparison.Ordinal);
     }
 
+    // 32 names of 3 bytes with values of 8,189 bytes retain exactly MaxServerParameterBytes (262,144).
     [Theory]
-    [InlineData(33, false)]
-    [InlineData(30, true)]
-    public async Task Retained_server_parameters_are_bounded_in_bytes(int count, bool opens)
+    [InlineData(32, 0, false, true)]
+    [InlineData(32, 1, false, false)]
+    [InlineData(40, 0, true, true)]
+    public async Task Retained_server_parameters_are_bounded_in_bytes(int count, int lastExtra, bool repeated, bool opens)
     {
-        string value = new('v', 8192);
+        string value = new('v', 8189);
         Exception? error = await OpenAgainstAsync(
             async (session, cancellation) =>
             {
@@ -193,7 +195,10 @@ public sealed class ConnectionTests
                     {
                         await session.SendAsync(
                             (byte)'S',
-                            Backend.Join(Backend.CString($"p{i:D2}"), Backend.CString(value)),
+                            Backend.Join(
+                                Backend.CString(repeated ? "p00" : $"p{i:D2}"),
+                                Backend.CString(i == count - 1 ? value + new string('v', lastExtra) : value)
+                            ),
                             cancellation
                         );
                     }

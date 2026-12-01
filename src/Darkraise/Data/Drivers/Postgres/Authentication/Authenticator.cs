@@ -10,8 +10,8 @@ namespace Darkraise.Data.Drivers.Postgres.Authentication;
 // DatabaseConnectionException with IsTransient false, except a server error that PostgreSQL defines as passing (too
 // many connections, shutting down, starting up), which is transient, and a NegotiateProtocolVersion or a protocol
 // message that is malformed or exceeds a limit, which is a DatabaseProtocolException (a malformed SCRAM attribute in a
-// well-formed message stays a DatabaseConnectionException). No message quotes the password, and the write buffer is
-// wiped once a message that carried it has been sent.
+// well-formed message, and a SCRAM iteration count above its limit, stay a DatabaseConnectionException). No message
+// quotes the password, and the write buffer is wiped once a message that carried it has been sent.
 [Experimental("DRDATA001")]
 internal static class Authenticator
 {

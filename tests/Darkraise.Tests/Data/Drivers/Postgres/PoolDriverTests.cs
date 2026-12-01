@@ -126,6 +126,45 @@ public sealed class PoolDriverTests
         Assert.Contains(logger.Lines, line => line.StartsWith("Evicted a pooled connection", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task A_fatal_ending_an_undisposed_reader_is_logged_when_its_connection_closes()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var logger = new CapturingLogger();
+        var state = new Server
+        {
+            Execute = async (sql, session, cancellation) =>
+            {
+                if (sql != "SELECT many")
+                {
+                    return true;
+                }
+
+                await session.SendRawAsync(Backend.Join(Row(1), Done("SELECT 1"), Fatal("57P01")), cancellation);
+                return false;
+            },
+        };
+        await using ScriptedServer server = await ScriptedServer.StartAsync(
+            (session, cancellation) => ServeAsync(session, state, cancellation)
+        );
+        PostgresSourceOptions options = Options(server.Port);
+        options.Pooling = false;
+        options.Logger = logger;
+        await using var source = new PostgresSource(options);
+        DatabaseConnection connection = await source.OpenConnectionAsync(timeout.Token);
+        RowReader reader = await connection.CreateCommand("SELECT many").ExecuteReaderAsync(timeout.Token);
+        while (await reader.ReadAsync(timeout.Token)) { }
+
+        await connection.DisposeAsync();
+
+        Assert.Equal(
+            [
+                "The statements' implicit transaction was rolled back when the reader was disposed with its connection: 57P01 (admin_shutdown).",
+            ],
+            logger.Entries.Where(e => e.Level == LogLevel.Warning).Select(e => e.Message)
+        );
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -273,6 +312,7 @@ public sealed class PoolDriverTests
     [InlineData("cancelled")]
     [InlineData("closed")]
     [InlineData("slow")]
+    [InlineData("notice")]
     public async Task Idle_rule_order(string outcome)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -289,10 +329,11 @@ public sealed class PoolDriverTests
                     return true;
                 }
 
-                if (outcome == "slow")
+                if (outcome is "slow" or "notice")
                 {
-                    // One row, then nothing until the cancel: only the drain's Cancellation Timeout sends it.
-                    await session.SendRawAsync(Row(1), cancellation);
+                    // One row (and a notice the driver buffers with it), then nothing until the cancel: only the drain's
+                    // Cancellation Timeout sends it.
+                    await session.SendRawAsync(outcome == "notice" ? Backend.Join(Row(1), Notice()) : Row(1), cancellation);
                     await cancelled.Task.WaitAsync(cancellation);
                     await session.SendRawAsync(Error("57014"), cancellation);
                     return true;
@@ -345,17 +386,17 @@ public sealed class PoolDriverTests
             {
                 var clock = new Stopwatch();
                 DatabaseCommand command = first.CreateCommand("SELECT many");
-                if (outcome == "slow")
+                if (outcome is "slow" or "notice")
                 {
                     command.Timeout = TimeSpan.Zero;
                 }
 
-                await using (RowReader reader = await command.ExecuteReaderAsync(timeout.Token))
-                {
-                    Assert.True(await reader.ReadAsync(timeout.Token));
-                    Assert.Equal(1, reader.GetInt32(0));
-                    clock.Start();
-                }
+                RowReader reader = await command.ExecuteReaderAsync(timeout.Token);
+                Assert.True(await reader.ReadAsync(timeout.Token));
+                Assert.Equal(1, reader.GetInt32(0));
+                clock.Start();
+                // Bounded, so a drain that waits with no token fails here instead of hanging the run.
+                await reader.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5), timeout.Token);
 
                 Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2), $"the reader was disposed after {clock.Elapsed}");
 
@@ -508,6 +549,12 @@ public sealed class PoolDriverTests
     private static byte[] Done(string tag) => Backend.Message('C', Backend.CString(tag));
 
     private static byte[] Ready(char status) => Backend.Message('Z', [(byte)status]);
+
+    private static byte[] Notice() =>
+        Backend.Message('N', Backend.Fields(('S', "NOTICE"), ('V', "NOTICE"), ('C', "00000"), ('M', "the scripted notice")));
+
+    private static byte[] Fatal(string code) =>
+        Backend.Message('E', Backend.Fields(('S', "FATAL"), ('V', "FATAL"), ('C', code), ('M', "the scripted error")));
 
     private static byte[] Error(string code) =>
         Backend.Message('E', Backend.Fields(('S', "ERROR"), ('V', "ERROR"), ('C', code), ('M', "the scripted error")));

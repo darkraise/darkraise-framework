@@ -46,7 +46,10 @@ public sealed class PostgresSourceOptions
     /// <summary>How long each wait for the server during a command may take; zero means none. Default 30 seconds.</summary>
     public TimeSpan CommandTimeout { get; set; } = TimeSpan.FromSeconds(30);
 
-    /// <summary>How long a cancellation waits for the server to answer. Default 2 seconds.</summary>
+    /// <summary>
+    /// How long a cancellation, or the disposal of a reader that has not reached its end, waits for the server to answer;
+    /// zero means no bound. Default 2 seconds.
+    /// </summary>
     public TimeSpan CancellationTimeout { get; set; } = TimeSpan.FromSeconds(2);
 
     /// <summary>The <c>application_name</c> the server reports for the session.</summary>
@@ -201,6 +204,11 @@ public sealed class PostgresSourceOptions
         NotNegative(CommandTimeout, Keyword.CommandTimeout);
         TimerBound(CancellationTimeout, Keyword.CancellationTimeout);
         NotNegative(ConnectionIdleLifetime, Keyword.ConnectionIdleLifetime);
+        if (Math.Ceiling(ConnectionIdleLifetime.TotalSeconds) > int.MaxValue)
+        {
+            // ToString writes whole seconds, which Parse reads as an int.
+            throw Invalid($"{Keywords.Name(Keyword.ConnectionIdleLifetime)} is longer than {int.MaxValue} seconds.");
+        }
         TimerBound(ConnectionPruningInterval, Keyword.ConnectionPruningInterval);
         if (MinimumPoolSize < 0 || MaximumPoolSize < 0 || MinimumPoolSize > MaximumPoolSize)
         {

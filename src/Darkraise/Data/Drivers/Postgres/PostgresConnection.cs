@@ -107,7 +107,8 @@ internal sealed class PostgresConnection : DatabaseConnection
 
     internal IReadOnlyDictionary<string, string> ServerParameters => _serverParameters;
 
-    // Test seam: when set, the next BeginTransactionAsync records this text in place of its isolation level's BEGIN.
+    // Test seam: when set, the next BeginTransactionAsync records this text in place of its isolation level's BEGIN, and
+    // clears it even when it throws.
     internal string? BeginTextForTests { get; set; }
 
     // Test seam: the ReadyForQuery count the last send handed to the write pump.
@@ -220,6 +221,9 @@ internal sealed class PostgresConnection : DatabaseConnection
         CancellationToken cancellationToken = default
     )
     {
+        // Consumed by this call whether or not it throws, so a refused begin cannot pass the text to a later one.
+        string? beginText = BeginTextForTests;
+        BeginTextForTests = null;
         string begin = isolationLevel switch
         {
             IsolationLevel.Unspecified => "BEGIN",
@@ -241,8 +245,7 @@ internal sealed class PostgresConnection : DatabaseConnection
             );
         }
 
-        _begin = BeginTextForTests ?? begin;
-        BeginTextForTests = null;
+        _begin = beginText ?? begin;
         _transaction = new PostgresTransaction(this);
         return new ValueTask<DatabaseTransaction>(_transaction);
     }
@@ -395,16 +398,22 @@ internal sealed class PostgresConnection : DatabaseConnection
         }
 
         // A reader read to its end only waits for ReadyForQuery, so it is read before Terminate to surface (as a log line) an
-        // error at the end of its statements; any other reader is abandoned to Terminate.
-        if (!_broken && _activeReader is { EveryResultRead: true } reader)
+        // error at the end of its statements; any other reader is abandoned to Terminate, and so is that one when a zero
+        // Cancellation Timeout leaves its wait unbounded.
+        if (!_broken && _options.CancellationTimeout > TimeSpan.Zero && _activeReader is { EveryResultRead: true } reader)
         {
             try
             {
                 await DisposeReaderAsync(reader).ConfigureAwait(false);
             }
-            catch (DatabaseException)
+            catch (DatabaseServerException e)
             {
                 // The end of the statements broke the connection (a FATAL); closing is all that is left.
+                DriverLog.StatementsRolledBack(_options, e);
+            }
+            catch (DatabaseException)
+            {
+                // The connection broke while the reader read on; closing is all that is left.
             }
         }
 

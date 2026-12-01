@@ -259,6 +259,28 @@ public sealed class ConnectionStringTests
     }
 
     [Theory]
+    [InlineData(2_147_483_647L, true)]
+    [InlineData(2_147_483_648L, false)]
+    public void Connection_idle_lifetime_is_bounded_by_what_parse_reads(long seconds, bool valid)
+    {
+        var options = new PostgresSourceOptions
+        {
+            Host = "h",
+            Username = "u",
+            ConnectionIdleLifetime = TimeSpan.FromSeconds(seconds),
+        };
+
+        if (!valid)
+        {
+            Assert.Throws<ArgumentException>(options.Validate);
+            return;
+        }
+
+        options.Validate();
+        Assert.Equal(options.ConnectionIdleLifetime, PostgresSourceOptions.Parse(options.ToString()).ConnectionIdleLifetime);
+    }
+
+    [Theory]
     [InlineData(nameof(DatabaseLimits.MaxFieldBytes))]
     [InlineData(nameof(DatabaseLimits.MaxRowBytes))]
     [InlineData(nameof(DatabaseLimits.MaxMessageBytes))]

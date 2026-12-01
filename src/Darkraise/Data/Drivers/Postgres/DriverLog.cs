@@ -39,8 +39,7 @@ internal static class DriverLog
         }
     }
 
-    // A server error's SQLSTATE and condition, any other exception's type, as for a failed cancel: what the pool logs
-    // next is the eviction.
+    // A server error's SQLSTATE and condition, any other exception's type: what the pool logs next is the eviction.
     internal static void ReturnFailed(PostgresSourceOptions options, Exception exception)
     {
         if (Enabled(options, LogLevel.Warning, out ISimpleLogger? logger))
@@ -114,7 +113,7 @@ internal static class DriverLog
         logger.Log(LogLevel.Debug, line.ToString());
     }
 
-    // Parsed whatever the level, so a malformed notice fails the same with or without a logger (Decision 17).
+    // Parsed whatever the level, so a malformed notice fails the same with or without a logger.
     internal static void Notice(PostgresSourceOptions options, BackendMessage notice)
     {
         ErrorFields fields = notice.ReadErrorFields();
