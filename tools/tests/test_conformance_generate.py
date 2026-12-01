@@ -8,6 +8,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+import zlib
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "conformance"))
@@ -275,8 +276,30 @@ with open(out, "wb") as f:
 """
 
 
+GENERATOR_STUB = """#!{python}
+import os, shutil, sys
+assert sys.argv[1] == "--set" and len(sys.argv) == 5
+for name in sorted(os.listdir(os.environ["STUB_GENERATED"])):
+    shutil.copyfile(os.path.join(os.environ["STUB_GENERATED"], name), os.path.join(sys.argv[4], name))
+"""
+LIBJPEG_TURBO_SHA256 = "ecae8008e2cc9ade2f2c1bb9d5e6d4fb73e7c433866a056bd82980741571a022"
+REAL_CACHE = os.environ.get("DARKRAISE_CONFORMANCE_CACHE") or os.path.expanduser("~/.cache/darkraise-conformance")
+STUB_PAM_HEADER = b"P7\nWIDTH 8\nHEIGHT 8\nDEPTH 4\nMAXVAL 65535\nTUPLTYPE RGB_ALPHA\nENDHDR\n"
+
+
 def segment(marker, payload):
     return bytes([0xFF, marker]) + (len(payload) + 2).to_bytes(2, "big") + payload
+
+
+def stream(sof, restart_at=None, sos_at=200, entropy_length=88):
+    """SOI, DQT, a one-component SOFn, a DHT padding the SOS header to sos_at, entropy data free of 0xFF except one
+    FF D0 restart marker at entropy offset restart_at, and EOI."""
+    head = b"\xff\xd8" + segment(0xDB, bytes(65)) + segment(sof, bytes([8, 0, 8, 0, 8, 1, 1, 0x11, 0]))
+    head += segment(0xC4, bytes(sos_at - len(head) - 4))
+    entropy = bytearray((i * 7 + 3) % 250 for i in range(entropy_length))
+    if restart_at is not None:
+        entropy[restart_at : restart_at + 2] = b"\xff\xd0"
+    return head + segment(0xDA, bytes([1, 1, 0, 0, 63, 0])) + bytes(entropy) + b"\xff\xd9"
 
 
 class JpegRecipeTests(unittest.TestCase):
@@ -289,6 +312,13 @@ class JpegRecipeTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
         os.environ.pop("STUB_BOUND", None)
         os.environ.pop("STUB_NO_SCALE", None)
+        self.generated = os.path.join(self.dir, "stub-generated")
+        os.makedirs(self.generated)
+        os.environ["STUB_GENERATED"] = self.generated
+        self.generator = os.path.join(self.dir, "stub-jpeg-generate")
+        with open(self.generator, "w", encoding="utf-8") as f:
+            f.write(GENERATOR_STUB.replace("{python}", sys.executable))
+        os.chmod(self.generator, 0o755)
 
         self.root = os.path.join(self.dir, "root")
         os.makedirs(os.path.join(self.root, "jpeg-full"))
@@ -303,7 +333,8 @@ class JpegRecipeTests(unittest.TestCase):
             f.write(JPEG_STUB.replace("{python}", sys.executable))
         os.chmod(self.tool, 0o755)
 
-    def write_source(self, excluded=(), scales=None, member="*.jpg"):
+    def write_source(self, excluded=(), scales=None, member="*.jpg", set_name="full", byte_cap=1 << 20, scale_ids=None,
+                     generator=False):
         with open(self.archive, "rb") as f:
             data = f.read()
         archive = {
@@ -319,7 +350,16 @@ class JpegRecipeTests(unittest.TestCase):
         }
         if scales:
             archive["scales"] = scales
-        source = {"set": "full", "byteCap": 1 << 20, "excluded": list(excluded), "sources": [archive]}
+        if scale_ids is not None:
+            archive["scaleIds"] = scale_ids
+        source = {"set": set_name, "byteCap": byte_cap, "excluded": list(excluded), "sources": [archive]}
+        if generator:
+            image = os.path.join(self.dir, "g.pam")
+            with open(image, "wb") as f:
+                f.write(b"P5\n1 1\n255\n\x80")
+            source["sources"].append({"name": "g", "kind": "generator", "url": "file://" + image,
+                                      "sha256": sha256(b"P5\n1 1\n255\n\x80"), "size": 12, "version": "1",
+                                      "origin": "test", "licence": "test"})
         with open(os.path.join(self.root, "jpeg-full", "source.json"), "w", encoding="utf-8") as f:
             json.dump(source, f)
 
@@ -331,8 +371,129 @@ class JpegRecipeTests(unittest.TestCase):
 
     def generate_into(self, name):
         out_dir = os.path.join(self.dir, name)
-        code, out, err = self.run_main("jpeg-full", out_dir, "--root", self.root, "--reference-tool", self.tool)
+        code, out, err = self.run_main("jpeg-full", out_dir, "--root", self.root, "--reference-tool", self.tool,
+                                       "--generator-tool", self.generator)
         return out_dir, code, out, err
+
+    def write_generated(self, name, data):
+        with open(os.path.join(self.generated, name), "wb") as f:
+            f.write(data)
+
+    @staticmethod
+    def case_bytes(out_dir, case_id):
+        with open(os.path.join(out_dir, "cases", f"{case_id}.jpg"), "rb") as f:
+            return f.read()
+
+    def test_derived_copies(self):
+        data = stream(0xC0, restart_at=40)
+        self.assertEqual(len(data), 300)
+        self.write_generated("g.jpg", data)
+        self.write_source(set_name="commit", generator=True)
+        out_dir, code, out, err = self.generate_into("out")
+        self.assertEqual(code, 0, out + err)
+        entropy = [i for i in range(210, 298) if i not in (250, 251)]
+        flip = entropy[len(entropy) // 2]
+        expected = {
+            "g-trunc-50": data[:150],
+            "g-trunc-sos-header": data[:203],
+            "g-trunc-after-sos": data[:210],
+            "g-bad-restart": data[:251] + b"\xd3" + data[252:],
+            "g-garbage-before-marker": data[:298] + b"\x00\x11\x22" + data[298:],
+            "g-flip-huffman": data[:flip] + bytes([data[flip] ^ 1]) + data[flip + 1 :],
+        }
+        for case_id, content in expected.items():
+            self.assertEqual(self.case_bytes(out_dir, case_id), content, case_id)
+
+    def test_commit_derives_one_row_per_kind(self):
+        self.write_generated("b.jpg", stream(0xC0, restart_at=40))
+        self.write_generated("a.jpg", stream(0xC9))
+        self.write_generated("c.jpg", stream(0xC0))
+        self.write_source(set_name="commit", generator=True)
+        out_dir, code, out, err = self.generate_into("out")
+        self.assertEqual(code, 0, out + err)
+        derived = sorted(c["id"] for c in self.manifest(out_dir)["cases"] if c["id"] not in ("a", "b", "c", "p", "x"))
+        self.assertEqual(derived, sorted([
+            "b-trunc-50", "b-trunc-sos-header", "b-trunc-after-sos", "b-bad-restart", "b-garbage-before-marker",
+            "b-flip-huffman", "a-flip-arith",
+        ]))
+
+    def test_byte_cap(self):
+        self.write_source(byte_cap=1000)
+        out_dir, code, out, err = self.generate_into("out")
+        total = 2 * (len(STUB_PAM_HEADER) + 8 * 8 * 8) + len(b"P-bytes") + len(b"X-bytes")
+        self.assertEqual(code, 1, out + err)
+        self.assertIn(f"::error::generated directory is {total} bytes; byteCap is 1000", err)
+        self.assertFalse(os.path.exists(out_dir))
+
+    def test_case_cap(self):
+        os.makedirs(os.path.join(self.root, "jpeg"))
+        self.write_source()
+        for committed, expected in ((1999, 1), (1998, 0)):
+            with self.subTest(committed=committed):
+                with open(os.path.join(self.root, "jpeg", "manifest.json"), "w", encoding="utf-8") as f:
+                    json.dump({"cases": [{"id": f"c{i}"} for i in range(committed)]}, f)
+                out_dir, code, out, err = self.generate_into(f"out{committed}")
+                self.assertEqual(code, expected, out + err)
+                if expected:
+                    self.assertIn("::error::the decode directories would hold 2001 cases; the cap is 2000", err)
+
+    def test_png_source_becomes_pam(self):
+        def chunk(kind, body):
+            return len(body).to_bytes(4, "big") + kind + body + zlib.crc32(kind + body).to_bytes(4, "big")
+
+        # 2x2 RGBA at depth 8: row 0 unfiltered, row 1 with the Up filter; the alpha channel is dropped.
+        rows = b"\x00" + bytes([10, 20, 30, 255, 40, 50, 60, 0]) + b"\x02" + bytes([1, 2, 3, 0, 4, 5, 6, 0])
+        png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", bytes([0, 0, 0, 2, 0, 0, 0, 2, 8, 6, 0, 0, 0]))
+               + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+        source, out = os.path.join(self.dir, "s.png"), os.path.join(self.dir, "s.pam")
+        with open(source, "wb") as f:
+            f.write(png)
+        generate.write_pam(source, out)
+        with open(out, "rb") as f:
+            self.assertEqual(f.read(), b"P7\nWIDTH 2\nHEIGHT 2\nDEPTH 3\nMAXVAL 255\nENDHDR\n"
+                             + bytes([10, 20, 30, 40, 50, 60, 11, 22, 33, 44, 55, 66]))
+
+    def test_scale_ids_filter(self):
+        self.write_source(scales=["1/2", "1/4", "1/8"], scale_ids=["p"])
+        out_dir, code, out, err = self.generate_into("out")
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual([c["id"] for c in self.manifest(out_dir)["cases"]], ["p", "p-scale2", "p-scale4", "p-scale8", "x"])
+
+    @unittest.skipUnless(
+        shutil.which("cmake") and os.path.isfile(os.path.join(REAL_CACHE, f"{LIBJPEG_TURBO_SHA256}.tar.gz")),
+        "needs cmake and the libjpeg-turbo archive in the conformance cache",
+    )
+    def test_generator_deterministic(self):
+        archive = os.path.join(REAL_CACHE, f"{LIBJPEG_TURBO_SHA256}.tar.gz")
+        sources = [{"name": "libjpeg-turbo", "kind": "library", "url": "file://" + archive,
+                    "sha256": LIBJPEG_TURBO_SHA256, "size": os.path.getsize(archive), "version": "3.1.4.1",
+                    "origin": "test", "licence": "test"}]
+        for name, channels in (("photo", 3), ("synthetic", 3), ("grayphoto", 1)):
+            pixels = bytes((x * 5 + y * 3 + c * 70) % 256 for y in range(64) for x in range(64) for c in range(channels))
+            data = b"P%d\n64 64\n255\n" % (6 if channels == 3 else 5) + pixels
+            path = os.path.join(self.dir, f"{name}.pam")
+            with open(path, "wb") as f:
+                f.write(data)
+            sources.append({"name": name, "kind": "generator", "url": "file://" + path, "sha256": sha256(data),
+                            "size": len(data), "version": "1", "origin": "test", "licence": "test"})
+        os.makedirs(os.path.join(self.root, "jpeg"))
+        with open(os.path.join(self.root, "jpeg", "source.json"), "w", encoding="utf-8") as f:
+            json.dump({"set": "commit", "byteCap": 1 << 26, "excluded": [], "sources": sources}, f)
+        digests = []
+        for name in ("one", "two"):
+            out_dir = os.path.join(self.dir, name)
+            code, out, err = self.run_main("jpeg", out_dir, "--root", self.root)
+            self.assertEqual(code, 0, out + err)
+            digests.append({
+                os.path.relpath(os.path.join(top, f), out_dir): sha256(open(os.path.join(top, f), "rb").read())
+                for top, _, files in os.walk(out_dir) for f in files
+            })
+        self.assertEqual(digests[0], digests[1])
+        ids = [c["id"] for c in self.manifest(os.path.join(self.dir, "one"))["cases"]]
+        self.assertIn("synthetic-arith-seq-rst1", ids)
+        self.assertIn("synthetic-arith-dac", ids)
+        for case_id in ids:
+            self.assertRegex(case_id, r"^(photo|synthetic|grayphoto)-[a-z0-9-]+$")
 
     @staticmethod
     def manifest(directory):

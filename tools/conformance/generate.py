@@ -20,6 +20,7 @@ import tarfile
 import tempfile
 import urllib.parse
 import urllib.request
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_ROOT = os.path.join(os.path.dirname(os.path.dirname(HERE)), "tests", "assets", "verification", "conformance")
@@ -37,6 +38,18 @@ FORMATS = {
 CASE_TIMEOUT_SECONDS = 60
 LIBJPEG_TURBO_BUILD_TIMEOUT_SECONDS = 900
 BOUND_EXCEEDED_EXIT = 3
+GENERATOR_TIMEOUT_SECONDS = 1800
+DECODE_PAIR = {"jpeg": "jpeg-full", "jpeg-full": "jpeg"}
+DECODE_CASE_CAP = 2000
+COMMIT_DERIVED = {
+    "huffman": ("trunc-50", "trunc-sos-header", "trunc-after-sos", "bad-restart", "garbage-before-marker", "flip-huffman"),
+    "arithmetic": ("flip-arith",),
+}
+DERIVED_KINDS = (
+    "trunc-25", "trunc-50", "trunc-75", "trunc-sos-header", "trunc-after-sos", "bad-restart", "garbage-before-marker",
+    "flip-huffman", "flip-arith",
+)
+HUFFMAN_SEQUENTIAL, HUFFMAN_PROGRESSIVE, ARITHMETIC_SEQUENTIAL, ARITHMETIC_PROGRESSIVE = (0xC0, 0xC1), (0xC2,), (0xC9,), (0xCA,)
 STRICT_CASE_FIELDS = ("id", "input", "sha256", "outcome", "reference", "referenceSha256", "decode")
 REFERENCE_FIELDS = ("library", "version", "compiler", "os", "canonical")
 
@@ -58,6 +71,7 @@ def main(argv):
     parser.add_argument("--carry-from")
     parser.add_argument("--root", default=DEFAULT_ROOT)
     parser.add_argument("--reference-tool")
+    parser.add_argument("--generator-tool")
     try:
         args = parser.parse_args(argv)
     except SystemExit as stop:
@@ -78,7 +92,7 @@ def main(argv):
     try:
         if args.verify:
             return verify(*args.verify)
-        generate(args.format, spec, args.out_dir, args.carry_from, args.root, args.reference_tool)
+        generate(args.format, spec, args.out_dir, args.carry_from, args.root, args.reference_tool, args.generator_tool)
         return 0
     except (GenerateError, OSError, ValueError, KeyError) as error:
         message = str(error)
@@ -86,7 +100,7 @@ def main(argv):
         return 1
 
 
-def generate(name, spec, out_dir, carry_from, root, reference_tool):
+def generate(name, spec, out_dir, carry_from, root, reference_tool, generator_tool=None):
     out_dir = os.path.abspath(out_dir)
     if os.path.lexists(out_dir):
         raise GenerateError(f"out-dir exists: {out_dir}")
@@ -103,7 +117,7 @@ def generate(name, spec, out_dir, carry_from, root, reference_tool):
         for directory in (os.path.join(tree, "cases"), os.path.join(tree, "references"), work):
             os.makedirs(directory)
 
-        inputs, scales = gather_inputs(source, carry_from, carried, work)
+        inputs, scales = gather_inputs(source, carry_from, carried, work, generator_tool)
         tool = reference_tool or compile_tool(spec, source, work)
         version = run([tool, "--version"]).stdout.strip()
         compiler = "n/a" if reference_tool else run(["cc", "--version"]).stdout.splitlines()[0].strip()
@@ -116,7 +130,13 @@ def generate(name, spec, out_dir, carry_from, root, reference_tool):
         for case_id in sorted(inputs):
             if case_id in excluded:
                 continue
-            case = reference_case(tool, case_id, inputs[case_id], tree, pending.get(case_id), hash_references)
+            # A corrupted copy can decode to coefficients the managed IDCT is not exact for; it is left out, not fixed.
+            derived = case_id.endswith(tuple(f"-{kind}" for kind in DERIVED_KINDS))
+            case = reference_case(tool, case_id, inputs[case_id], tree, pending.get(case_id), hash_references,
+                                  drop_over_bound=derived)
+            if case is None:
+                print(f"::notice::{case_id} exceeds bound B; the derived copy is not written")
+                continue
             cases.append(case)
             if case["outcome"] != "decode":
                 continue
@@ -128,6 +148,7 @@ def generate(name, spec, out_dir, carry_from, root, reference_tool):
         cases.sort(key=lambda c: c["id"])
         if visits is not None:
             print(f"::notice::max visits per block {visits[0]:g} ({visits[1]})")
+        check_caps(name, source, tree, len(cases), root)
 
         manifest = {
             "schemaVersion": 1,
@@ -149,11 +170,11 @@ def generate(name, spec, out_dir, carry_from, root, reference_tool):
         shutil.rmtree(build, ignore_errors=True)
 
 
-def gather_inputs(source, carry_from, carried, work):
-    """Returns ({case id: path}, {case id: [scale]}) from the pinned archives, or from the committed cases when one
-    cannot be fetched."""
+def gather_inputs(source, carry_from, carried, work, generator_tool=None):
+    """Returns ({case id: path}, {case id: [scale]}) from the pinned archives and the generator, or from the committed
+    cases when one cannot be fetched."""
     try:
-        return archive_inputs(source, work)
+        return archive_inputs(source, work, generator_tool)
     except FetchError as error:
         if not carried or not carried.get("cases"):
             raise
@@ -175,23 +196,269 @@ def gather_inputs(source, carry_from, carried, work):
         return inputs, scales
 
 
-def archive_inputs(source, work):
+def archive_inputs(source, work, generator_tool=None):
     extracted = os.path.join(work, "inputs")
     os.makedirs(extracted)
     inputs, scales = {}, {}
     if "sources" not in source:
         extract_members(fetch(source), source["member"], extracted, inputs)
         return inputs, scales
+    generators = []
     for entry in source["sources"]:
         if entry["kind"] == "library":
+            continue
+        if entry["kind"] == "generator":
+            generators.append(entry)
             continue
         if entry["kind"] != "archive":
             raise GenerateError(f"source {entry['name']} has kind {entry['kind']}, which generate.py does not read")
         added = extract_members(fetch(entry), entry.get("member", "*"), extracted, inputs)
-        if entry.get("scales"):
-            for case_id in added:
-                scales[case_id] = list(entry["scales"])
+        add_scales(entry, added, scales)
+    if generators:
+        generated = generator_inputs(source, generators, work, generator_tool)
+        for entry in generators:
+            add_scales(entry, [case_id for case_id in generated if case_id.startswith(entry["name"] + "-")], scales)
+        generated.update(derive_copies(generated, source.get("set"), work))
+        for case_id, path in generated.items():
+            if case_id in inputs:
+                raise GenerateError(f"the generator and an archive both hold {case_id}")
+            inputs[case_id] = path
     return inputs, scales
+
+
+def add_scales(entry, case_ids, scales):
+    """Gives each case the entry's scales, limited to its scaleIds when it lists them."""
+    if not entry.get("scales"):
+        return
+    allowed = entry.get("scaleIds")
+    for case_id in case_ids:
+        if allowed is None or case_id in allowed:
+            scales[case_id] = list(entry["scales"])
+
+
+def generator_inputs(source, entries, work, tool):
+    """Runs the matrix generator over the entries' images (one per entry, named by it); returns {case id: path}."""
+    images = os.path.join(work, "generator-sources")
+    os.makedirs(images)
+    for entry in entries:
+        path = fetch(entry)
+        if entry.get("member"):
+            members = {}
+            extract_members(path, entry["member"], os.path.join(work, "generator-members", entry["name"]), members)
+            if len(members) != 1:
+                raise GenerateError(f"generator source {entry['name']}: {entry['member']} matches {len(members)} members")
+            path = next(iter(members.values()))
+        write_pam(path, os.path.join(images, f"{entry['name']}.pam"))
+    if tool is None:
+        tool = os.path.join(work, "jpeg_generate")
+        include, library = build_libjpeg_turbo(source, work)
+        run(["cc", "-O2", "-o", tool, os.path.join(HERE, "jpeg_generate.c"), *include, library, "-lm"])
+    out = os.path.join(work, "generated")
+    os.makedirs(out)
+    run([tool, "--set", source.get("set", ""), images, out], timeout=GENERATOR_TIMEOUT_SECONDS)
+    return {os.path.splitext(name)[0]: os.path.join(out, name) for name in sorted(os.listdir(out)) if name.endswith(".jpg")}
+
+
+def write_pam(path, out):
+    """Copies a binary PNM or PAM file, or converts an 8- or 16-bit non-interlaced PNG to an 8-bit PAM."""
+    with open(path, "rb") as f:
+        data = f.read()
+    if data[:2] in (b"P5", b"P6", b"P7"):
+        with open(out, "wb") as f:
+            f.write(data)
+        return
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise GenerateError(f"{path} is neither PNM, PAM nor PNG")
+    at, idat, palette = 8, [], None
+    while at + 8 <= len(data):
+        length, kind = int.from_bytes(data[at : at + 4], "big"), data[at + 4 : at + 8]
+        body = data[at + 8 : at + 8 + length]
+        at += 12 + length
+        if kind == b"IHDR":
+            width, height = int.from_bytes(body[0:4], "big"), int.from_bytes(body[4:8], "big")
+            depth, color, interlace = body[8], body[9], body[12]
+        elif kind == b"PLTE":
+            palette = body
+        elif kind == b"IDAT":
+            idat.append(body)
+        elif kind == b"IEND":
+            break
+    channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}.get(color)
+    if channels is None or interlace != 0 or depth not in (8, 16) or (color == 3 and (depth != 8 or palette is None)):
+        raise GenerateError(f"{path}: PNG colour type {color} at depth {depth}, interlace {interlace} is not read")
+    step = channels * depth // 8
+    stride = width * step
+    raw = zlib.decompress(b"".join(idat))
+    rows, previous, at = [], bytearray(stride), 0
+    for _ in range(height):
+        kind, line = raw[at], bytearray(raw[at + 1 : at + 1 + stride])
+        at += 1 + stride
+        for i in range(stride):
+            left = line[i - step] if i >= step else 0
+            up, corner = previous[i], previous[i - step] if i >= step else 0
+            if kind == 1:
+                line[i] = (line[i] + left) & 255
+            elif kind == 2:
+                line[i] = (line[i] + up) & 255
+            elif kind == 3:
+                line[i] = (line[i] + (left + up) // 2) & 255
+            elif kind == 4:
+                p = left + up - corner
+                pa, pb, pc = abs(p - left), abs(p - up), abs(p - corner)
+                line[i] = (line[i] + (left if pa <= pb and pa <= pc else up if pb <= pc else corner)) & 255
+            elif kind != 0:
+                raise GenerateError(f"{path}: PNG filter {kind}")
+        rows.append(bytes(line))
+        previous = line
+    out_channels = 3 if color in (2, 3, 6) else 1
+    pixels = bytearray()
+    for line in rows:
+        samples = line[:: depth // 8]
+        for x in range(width):
+            if color == 3:
+                pixels += palette[3 * samples[x] : 3 * samples[x] + 3]
+            else:
+                pixels += samples[x * channels : x * channels + out_channels]
+    with open(out, "wb") as f:
+        f.write(f"P7\nWIDTH {width}\nHEIGHT {height}\nDEPTH {out_channels}\nMAXVAL 255\nENDHDR\n".encode() + pixels)
+
+
+def jpeg_layout(data):
+    """The first SOF marker, the first SOS segment's offset and end, the entropy-coded byte offsets (restart markers
+    and stuffed zeros left out), the restart markers' offsets and the EOI's offset (None when absent)."""
+    layout = {"sof": None, "sos": None, "sos_end": None, "entropy": [], "restarts": [], "eoi": None}
+    at = 2
+    while at + 1 < len(data):
+        if data[at] != 0xFF or data[at + 1] == 0xFF:
+            at += 1
+            continue
+        marker = data[at + 1]
+        if marker == 0xD9:
+            layout["eoi"] = at
+            break
+        if at + 4 > len(data):
+            break
+        end = at + 2 + int.from_bytes(data[at + 2 : at + 4], "big")
+        if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC) and layout["sof"] is None:
+            layout["sof"] = marker
+        if marker != 0xDA:
+            at = end
+            continue
+        if layout["sos"] is None:
+            layout["sos"], layout["sos_end"] = at, end
+        at = end
+        while at < len(data):
+            if data[at] == 0xFF and at + 1 < len(data):
+                follower = data[at + 1]
+                if 0xD0 <= follower <= 0xD7:
+                    layout["restarts"].append(at)
+                    at += 2
+                    continue
+                if follower != 0:
+                    break
+                layout["entropy"].append(at)
+                at += 2
+                continue
+            layout["entropy"].append(at)
+            at += 1
+    return layout
+
+
+def derive_copies(generated, set_name, work):
+    """The truncated and corrupted copies spec §6 asks for: {case id: path}."""
+    layouts = {}
+    for case_id, path in generated.items():
+        with open(path, "rb") as f:
+            layouts[case_id] = jpeg_layout(f.read())
+    plan = []
+    if set_name == "commit":
+        base = pick_file(layouts, layouts, HUFFMAN_SEQUENTIAL, need_restart=True)
+        arith = pick_file(layouts, layouts, ARITHMETIC_SEQUENTIAL + ARITHMETIC_PROGRESSIVE)
+        for chosen, kinds, label in ((base, COMMIT_DERIVED["huffman"], "baseline Huffman file with restart markers"),
+                                     (arith, COMMIT_DERIVED["arithmetic"], "arithmetic file")):
+            if chosen is None:
+                print(f"::notice::no {label} to derive copies from")
+            else:
+                plan.append((chosen, kinds))
+    elif set_name == "full":
+        for prefix in sorted({case_id.split("-")[0] for case_id in generated}):
+            own = {c: l for c, l in layouts.items() if c.split("-")[0] == prefix and not c.endswith("-large")}
+            for sofs in (HUFFMAN_SEQUENTIAL, HUFFMAN_PROGRESSIVE, ARITHMETIC_SEQUENTIAL, ARITHMETIC_PROGRESSIVE):
+                chosen = pick_file(own, layouts, sofs)
+                if chosen is None:
+                    continue
+                kinds = ["trunc-25", "trunc-50", "trunc-75", "trunc-sos-header", "trunc-after-sos"]
+                if layouts[chosen]["restarts"]:
+                    kinds.append("bad-restart")
+                kinds += ["garbage-before-marker", "flip-arith" if sofs[0] >= 0xC9 else "flip-huffman"]
+                plan.append((chosen, kinds))
+    out = os.path.join(work, "derived")
+    os.makedirs(out, exist_ok=True)
+    derived = {}
+    for case_id, kinds in plan:
+        with open(generated[case_id], "rb") as f:
+            data = f.read()
+        for kind in kinds:
+            copy = derive(data, layouts[case_id], kind)
+            if copy is None:
+                continue
+            path = os.path.join(out, f"{case_id}-{kind}.jpg")
+            with open(path, "wb") as f:
+                f.write(copy)
+            derived[f"{case_id}-{kind}"] = path
+    return derived
+
+
+def pick_file(candidates, layouts, sofs, need_restart=False):
+    """The first case id, by name, whose frame is one of sofs, preferring one with restart markers."""
+    matching = sorted(c for c in candidates if layouts[c]["sof"] in sofs and layouts[c]["sos"] is not None)
+    with_restarts = [c for c in matching if layouts[c]["restarts"]]
+    if with_restarts:
+        return with_restarts[0]
+    return None if need_restart or not matching else matching[0]
+
+
+def derive(data, layout, kind):
+    """One derived copy of a JPEG stream, or None when the kind does not apply to it."""
+    if kind.startswith("trunc-") and kind[6:].isdigit():
+        return data[: len(data) * int(kind[6:]) // 100]
+    if kind == "trunc-sos-header":
+        return data[: layout["sos"] + 3]
+    if kind == "trunc-after-sos":
+        return data[: layout["sos_end"]]
+    if kind == "bad-restart":
+        if not layout["restarts"]:
+            return None
+        at = layout["restarts"][0] + 1
+        return data[:at] + bytes([0xD0 + (data[at] - 0xD0 + 3) % 8]) + data[at + 1 :]
+    if kind == "garbage-before-marker":
+        if layout["eoi"] is None:
+            return None
+        return data[: layout["eoi"]] + b"\x00\x11\x22" + data[layout["eoi"] :]
+    if kind in ("flip-huffman", "flip-arith"):
+        entropy = layout["entropy"]
+        for at in entropy[len(entropy) // 2 :]:
+            if data[at] != 0xFF and data[at - 1] != 0xFF and data[at] ^ 1 != 0xFF:
+                return data[:at] + bytes([data[at] ^ 1]) + data[at + 1 :]
+        return None
+    raise GenerateError(f"unknown derived kind {kind}")
+
+
+def check_caps(name, source, tree, case_count, root):
+    """Fails over source.json's byteCap, and over the case cap the two JPEG decode directories share."""
+    cap = source.get("byteCap")
+    if cap is not None:
+        size = sum(os.path.getsize(os.path.join(directory, entry))
+                   for directory in (os.path.join(tree, "cases"), os.path.join(tree, "references"))
+                   for entry in os.listdir(directory))
+        if size > cap:
+            raise GenerateError(f"::error::generated directory is {size} bytes; byteCap is {cap}")
+    other = DECODE_PAIR.get(name)
+    if other is not None:
+        manifest = os.path.join(root, other, "manifest.json")
+        total = case_count + (len(load_manifest(os.path.dirname(manifest))["cases"]) if os.path.isfile(manifest) else 0)
+        if total > DECODE_CASE_CAP:
+            raise GenerateError(f"::error::the decode directories would hold {total} cases; the cap is {DECODE_CASE_CAP}")
 
 
 def extract_members(archive, pattern, extracted, inputs):
@@ -287,6 +554,14 @@ def build_libjpeg_turbo(source, work):
     if len(library) != 1:
         raise GenerateError("source.json must list exactly one library source")
     unpacked = os.path.join(work, "libjpeg-turbo")
+    build = os.path.join(work, "libjpeg-turbo-build")
+
+    def built(tree):
+        headers = os.path.join(tree, "src") if os.path.isfile(os.path.join(tree, "src", "jpeglib.h")) else tree
+        return [f"-I{headers}", f"-I{build}"], os.path.join(build, "libjpeg.a")
+
+    if os.path.isdir(unpacked):
+        return built(os.path.join(unpacked, os.listdir(unpacked)[0]))
     with tarfile.open(fetch(library[0])) as tar:
         if hasattr(tarfile, "data_filter"):
             tar.extractall(unpacked, filter="data")
@@ -296,8 +571,6 @@ def build_libjpeg_turbo(source, work):
     if len(tops) != 1:
         raise GenerateError(f"the library archive holds {len(tops)} top-level entries, not one")
     tree = os.path.join(unpacked, tops[0])
-    headers = os.path.join(tree, "src") if os.path.isfile(os.path.join(tree, "src", "jpeglib.h")) else tree
-    build = os.path.join(work, "libjpeg-turbo-build")
     timeout = LIBJPEG_TURBO_BUILD_TIMEOUT_SECONDS
     run(
         [
@@ -316,11 +589,12 @@ def build_libjpeg_turbo(source, work):
         timeout=timeout,
     )
     run(["cmake", "--build", build, "-j", "2"], timeout=timeout)
-    return [f"-I{headers}", f"-I{build}"], os.path.join(build, "libjpeg.a")
+    return built(tree)
 
 
-def reference_case(tool, case_id, input_path, tree, pending, hash_reference=False, scale=None):
-    """Runs the reference tool on one case and returns its manifest row."""
+def reference_case(tool, case_id, input_path, tree, pending, hash_reference=False, scale=None, drop_over_bound=False):
+    """Runs the reference tool on one case and returns its manifest row, or None for a case over bound B when
+    drop_over_bound is set."""
     base = os.path.basename(input_path)
     case_input = f"cases/{base}"
     reference = f"references/{case_id}.pam"
@@ -333,6 +607,8 @@ def reference_case(tool, case_id, input_path, tree, pending, hash_reference=Fals
     if result.returncode == BOUND_EXCEEDED_EXIT:
         if os.path.exists(reference_path):
             os.remove(reference_path)
+        if drop_over_bound:
+            return None
         raise GenerateError(f"::error::{case_id} exceeds bound B: {result.stderr.strip()}")
     shutil.copyfile(input_path, os.path.join(tree, case_input))
     case = {"id": case_id, "input": case_input, "sha256": file_sha256(input_path)}
