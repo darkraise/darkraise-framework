@@ -526,11 +526,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   arguments to the first. A later `Dispose` is harmless; an override of `Dispose(bool)` must tolerate a second call.
 - `TriggerManager.Stop` called from an action running on the manager's own message thread
   (`TriggerOptions.UseThreadPool = false`) returns at once instead of waiting 5 s for itself.
-- `ApplicationSettings<T>` with no file path keeps `{AppName}.config` beside the executable
-  (`AppContext.BaseDirectory`) instead of the current working directory. While that file does not exist, an existing
-  `{AppName}.config` in the working directory is read as the starting settings and never changed; pass
-  `filePath: $"{AppDomain.CurrentDomain.FriendlyName}.config"` to keep the old location. A file that fails to parse is
-  copied to `{path}.corrupt-<UTC timestamp>` before defaults replace it.
 - `Darkraise.Win32UI`: `Slider` paints its track one visible step above its host instead of in `SurfaceSunken`, which
   matched a sidebar's own colour and nearly vanished on a dark page (1.05:1 against `Background`).
 - `Darkraise.Imaging.Editor` visual pass: every option strip names its tool and is empty in Develop, the strips
@@ -579,6 +574,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - `AddJob<TJob>()` throws for a job that implements `IJob<TArgs>`; register it with `AddJob<TJob, TArgs>()`.
   - Enqueueing, scheduling, adding a recurring job or a continuation for a job type not registered with `AddJob`
     throws `InvalidOperationException`; `TriggerRecurringAsync` for an unregistered stored name throws too.
+  - A stored typed job whose arguments type name differs from the registered one fails naming both, under the retry
+    policy; it used to run the untyped `ExecuteAsync` when that name did not resolve.
   - A stored job whose type is not registered fails without retry (`Cannot resolve job type: X; register it with
     AddJob`), with its continuations; `RequeueAsync` runs it again once the type is registered. `JobServer.StartAsync`
     logs one Error per unregistered stored job name, and the recurring scheduler logs one per recurring id and does not

@@ -47,7 +47,8 @@ using var scope = container.CreateScope();
 container.AddQueryHandler<GetUserQuery, User, GetUserHandler>();
 container.AddCommandHandler<CreateUserCommand, CreateUserHandler>();
 
-var dispatcher = container.GetRequiredService<IDispatcher>();
+using var scope = container.CreateScope();
+var dispatcher = scope.Resolver.GetRequiredService<IDispatcher>();
 var user = await dispatcher.Query(new GetUserQuery(userId));
 await dispatcher.Execute(new CreateUserCommand(data));
 ```
