@@ -112,6 +112,9 @@ internal class WindowInputSink
     /// </summary>
     public virtual nint ActiveWindowOf(uint thread)
     {
+        // GetGUIThreadInfo reads the foreground thread for 0, the id of a window that is gone.
+        if (thread == 0)
+            return 0;
         var info = new GUITHREADINFO { CbSize = (uint)Marshal.SizeOf<GUITHREADINFO>() };
         return NativeMethods.GetGUIThreadInfo(thread, ref info) ? info.HwndActive : 0;
     }
