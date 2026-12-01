@@ -314,6 +314,87 @@ public sealed class CancellationTests
         Assert.False(((PostgresConnection)connection).IsBroken);
     }
 
+    [Fact]
+    public async Task A_stale_timer_callback_does_not_cancel_a_wait_without_timeout()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await using ScriptedServer server = await ScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                if (await OpenAsync(session, () => 4, cancellation) is not null)
+                {
+                    await session.CloseAsync();
+                    return;
+                }
+
+                await session.ReadMessageAsync(cancellation);
+            }
+        );
+        var hooked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        PostgresSourceOptions options = Options(server.Port);
+        options.BeforeCancelSend = _ =>
+        {
+            hooked.TrySetResult();
+            return Task.CompletedTask;
+        };
+        await using var source = new PostgresSource(options);
+        await using DatabaseConnection connection = await source.OpenConnectionAsync(timeout.Token);
+        CommandCancellation cancellation = ((PostgresConnection)connection).Cancellation;
+
+        cancellation.Begin(TimeSpan.FromMilliseconds(10));
+        cancellation.Arm(CancellationToken.None);
+        cancellation.Disarm();
+        await Task.Delay(20, timeout.Token);
+        cancellation.Begin(Timeout.InfiniteTimeSpan);
+        cancellation.Arm(CancellationToken.None);
+        // A callback the first wait's timer queued before Disarm stopped it, running during the second wait.
+        cancellation.OnTimer();
+        cancellation.Disarm();
+
+        Task first = await Task.WhenAny(hooked.Task, Task.Delay(500, timeout.Token));
+        Assert.NotSame(hooked.Task, first);
+    }
+
+    [Fact]
+    public async Task A_cancelled_token_stops_a_read_served_from_the_buffer()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        int cancels = 0;
+        await using ScriptedServer server = await ScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                if (await OpenAsync(session, () => 6, cancellation) is not null)
+                {
+                    Interlocked.Increment(ref cancels);
+                    await session.CloseAsync();
+                    return;
+                }
+
+                await ReadPipelineAsync(session, cancellation);
+                await session.SendRawAsync(Selected(1, 2, 3), cancellation);
+                await ReadPipelineAsync(session, cancellation);
+                await session.SendRawAsync(Selected(2), cancellation);
+                await session.ReadMessageAsync(cancellation);
+            }
+        );
+
+        await using var source = new PostgresSource(Options(server.Port));
+        await using DatabaseConnection connection = await source.OpenConnectionAsync(timeout.Token);
+        using var caller = new CancellationTokenSource();
+        await using (RowReader reader = await connection.CreateCommand("SELECT a").ExecuteReaderAsync(timeout.Token))
+        {
+            Assert.True(await reader.ReadAsync(caller.Token));
+            Assert.Equal(1, reader.GetInt32(0));
+            await caller.CancelAsync();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reader.ReadAsync(caller.Token).AsTask());
+        }
+
+        Assert.Equal(2, await ValueAsync(connection, timeout.Token));
+        Assert.Equal(0, Volatile.Read(ref cancels));
+        Assert.False(((PostgresConnection)connection).IsBroken);
+    }
+
     // Answers a startup with AuthenticationOk, BackendKeyData and ReadyForQuery; returns a CancelRequest's contents.
     private static async Task<(int ProcessId, byte[] Key)?> OpenAsync(
         ScriptedSession session,

@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Reflection;
 using System.Text;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Drivers.Postgres;
@@ -78,9 +80,16 @@ public sealed class ReaderTests
         );
     }
 
+    internal static bool IsDebugBuild =>
+        typeof(DatabaseSource).Assembly.GetCustomAttribute<DebuggableAttribute>()?.IsJITOptimizerDisabled == true;
+
     [Fact]
     public async Task Reading_rows_allocates_nothing_per_row()
     {
+        Assert.SkipWhen(
+            IsDebugBuild,
+            "Per-row allocation is measured in Release: run tools/test.sh --project core -c Release Reading_rows_allocates"
+        );
         const int rows = 1000;
         byte[][] parts = new byte[rows + 2][];
         parts[0] = Prologue(("a", Int4, 4), ("b", Int4, 4), ("c", Int4, 4));
@@ -108,6 +117,33 @@ public sealed class ReaderTests
         Assert.Equal(rows, read);
         Assert.Equal(3L * rows * (rows + 1) / 2, sum);
         Assert.Equal(0, allocated);
+    }
+
+    [Fact]
+    public async Task Disposing_a_fully_read_reader_allocates_nothing()
+    {
+        Assert.SkipWhen(
+            IsDebugBuild,
+            "Allocation is measured in Release: run tools/test.sh --project core -c Release Disposing_a_fully_read_reader_allocates_nothing"
+        );
+        // The ReadyForQuery of each command arrives in the same chunk as its CommandComplete.
+        byte[] answer = Backend.Join(Prologue(("a", Int4, 4)), Row(Backend.Int32(1)), Complete("SELECT 1"));
+        await using PostgresConnection connection = Connect(Backend.Join(answer, answer), null, out _);
+        await using (RowReader warm = await connection.CreateCommand("SELECT a FROM t").ExecuteReaderAsync())
+        {
+            while (await warm.ReadAsync()) { }
+        }
+
+        // Another text, so the second command is not prepared and its answer is the first one's.
+        RowReader reader = await connection.CreateCommand("SELECT a FROM u").ExecuteReaderAsync();
+        while (await reader.ReadAsync()) { }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        await reader.DisposeAsync();
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0, allocated);
+        Assert.False(connection.IsBroken);
     }
 
     [Fact]
@@ -205,7 +241,11 @@ public sealed class ReaderTests
             Row(Backend.Int32(2)),
             Complete("SELECT 2")
         );
-        await using PostgresConnection connection = Connect(answer, null, out _);
+        // One byte per read: the drain's next message is never buffered whole, so it creates its source at once.
+        await using PostgresConnection connection = PostgresConnection.ForStream(
+            ScriptedStream.OneByteReads(answer),
+            Options(null)
+        );
         RowReader reader = await connection.CreateCommand("SELECT id FROM t").ExecuteReaderAsync();
         Assert.True(await reader.ReadAsync());
         // Validate refuses this value; set behind its back, CancelAfter throws before the drain reads anything.

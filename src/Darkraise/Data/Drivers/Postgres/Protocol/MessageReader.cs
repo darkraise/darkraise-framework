@@ -85,6 +85,22 @@ internal sealed class MessageReader : IDisposable
         return ReadSlowAsync(cancellationToken);
     }
 
+    // A whole message (header and body) is buffered and no read-ahead is pending, so the next read does not wait.
+    internal bool HasBufferedMessage
+    {
+        get
+        {
+            int available = _filled - _position;
+            return !_disposed
+                && _pendingAhead is null
+                && available >= HeaderSize
+                && available - HeaderSize >= BinaryPrimitives.ReadInt32BigEndian(_buffer.AsSpan(_position + 1)) - 4;
+        }
+    }
+
+    // The type of the next message when its header is buffered; 0 otherwise.
+    internal byte BufferedType => !_disposed && _filled - _position >= HeaderSize ? _buffer[_position] : (byte)0;
+
     // The ReadyForQuery messages among the bytes read ahead; the read-ahead walks only message headers to count them.
     public int ReadyAhead => _readyAhead;
 
