@@ -108,7 +108,7 @@ public sealed class WindowInputMouseTests : IDisposable
 
     [Theory]
     [InlineData("click", 2)]
-    [InlineData("drag", 21)]
+    [InlineData("drag", 22)]
     public void ButtonUpThatFails_Throws(string gesture, int upPost)
     {
         _sink.PostResults[upPost] = NativeMethods.ERROR_NOT_ENOUGH_QUOTA;
@@ -162,19 +162,20 @@ public sealed class WindowInputMouseTests : IDisposable
         Assert.Equal(new WindowHandle(G), receiver);
         Assert.All(_sink.Posts, p => Assert.Equal(G, p.Hwnd));
         var calls = _sink.Calls;
-        Assert.Equal((NativeConstants.WM_LBUTTONDOWN, Pack(5, 5)), (calls[0].Message, calls[0].LParam));
+        Assert.Equal((NativeConstants.WM_MOUSEMOVE, Pack(5, 5)), (calls[0].Message, calls[0].LParam));
+        Assert.Equal((NativeConstants.WM_LBUTTONDOWN, Pack(5, 5)), (calls[1].Message, calls[1].LParam));
         for (var k = 1; k <= 20; k++)
         {
-            var move = calls[2 * k - 1];
+            var move = calls[2 * k];
             var x = 5 + (int)Math.Round(130 * k / 20.0, MidpointRounding.AwayFromZero);
             var y = 5 + (int)Math.Round(60 * k / 20.0, MidpointRounding.AwayFromZero);
             Assert.Equal((NativeConstants.WM_MOUSEMOVE, Pack(x, y)), (move.Message, move.LParam));
             Assert.Equal(0x0001, (int)move.WParam & 0x0001);
-            Assert.Equal(("Wait", 15), (calls[2 * k].Member, calls[2 * k].Ms));
+            Assert.Equal(("Wait", 15), (calls[2 * k + 1].Member, calls[2 * k + 1].Ms));
         }
-        Assert.Equal(Pack(135, 65), calls[39].LParam);
-        Assert.Equal((NativeConstants.WM_LBUTTONUP, Pack(135, 65)), (calls[41].Message, calls[41].LParam));
-        Assert.Equal(42, calls.Count);
+        Assert.Equal(Pack(135, 65), calls[40].LParam);
+        Assert.Equal((NativeConstants.WM_LBUTTONUP, Pack(135, 65)), (calls[42].Message, calls[42].LParam));
+        Assert.Equal(43, calls.Count);
         Assert.Equal(300, calls.Where(c => c.Member == "Wait").Sum(c => c.Ms));
     }
 
@@ -271,6 +272,84 @@ public sealed class WindowInputMouseTests : IDisposable
         using var window = new PumpedTestWindow(nameof(IsDpiScaled_IsFalseForThisProcessesWindow));
 
         Assert.False(new WindowHandle(window.Handle).IsDpiScaled);
+    }
+
+    [Fact]
+    public void Drag_PostsAMoveAtTheStart_BeforeTheButtonDown()
+    {
+        WindowInput.Drag(_window, new AutoPoint(10, 10), new AutoPoint(50, 10));
+
+        var posts = _sink.Posts.Take(2).Select(p => (p.Message, p.LParam));
+        Assert.Equal([(NativeConstants.WM_MOUSEMOVE, Pack(10, 10)), (NativeConstants.WM_LBUTTONDOWN, Pack(10, 10))], posts);
+    }
+
+    [Fact]
+    public void Wheel_ZeroNotches_RunsTheChecks_PostsNothing()
+    {
+        _sink.Minimized.Add(Top);
+        AssertRefused(WindowInputFailure.Minimized, () => WindowInput.Wheel(_window, new AutoPoint(5, 5), 0));
+        _sink.Minimized.Clear();
+
+        WindowInput.Wheel(_window, new AutoPoint(5, 5), 0);
+
+        Assert.Empty(_sink.Posts);
+    }
+
+    [Theory]
+    [InlineData(274, true)]
+    [InlineData(-274, true)]
+    [InlineData(273, false)]
+    [InlineData(-273, false)]
+    public void Wheel_Above273Notches_Throws(int notches, bool throws)
+    {
+        Action turn = () => WindowInput.Wheel(_window, new AutoPoint(60, 30), notches);
+
+        if (throws)
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(turn);
+            Assert.Empty(_sink.Calls);
+        }
+        else
+            turn();
+    }
+
+    [Theory]
+    [InlineData("window")]
+    [InlineData("child")]
+    public void PointInput_ToAMirroredWindow_IsRefused(string mirrored)
+    {
+        const uint WS_EX_LAYOUTRTL = 0x00400000;
+        using var plain = new PumpedTestWindow(nameof(PointInput_ToAMirroredWindow_IsRefused) + " plain");
+        using var real =
+            mirrored == "window"
+                ? new PumpedTestWindow(nameof(PointInput_ToAMirroredWindow_IsRefused), exStyle: WS_EX_LAYOUTRTL)
+                : new PumpedTestWindow(nameof(PointInput_ToAMirroredWindow_IsRefused), childExStyle: WS_EX_LAYOUTRTL);
+        var sink = new RecordingWindowInputSink();
+        try
+        {
+            sink.Add(real.Handle, 0, Screen(0, 0, 100, 100));
+            if (real.ChildHandle != 0)
+                sink.Add(real.ChildHandle, real.Handle, Screen(0, 0, 100, 100));
+            var window = new WindowHandle(real.Handle);
+            var point = new AutoPoint(20, 20);
+
+            AssertRefused(WindowInputFailure.RightToLeft, () => WindowInput.Click(window, point));
+            AssertRefused(WindowInputFailure.RightToLeft, () => WindowInput.Drag(window, point, new AutoPoint(40, 40)));
+            AssertRefused(WindowInputFailure.RightToLeft, () => WindowInput.Wheel(window, point, 1));
+            Assert.Empty(sink.Posts);
+
+            WindowInput.SendText(window, "a");
+            Assert.NotEmpty(sink.Posts);
+        }
+        finally
+        {
+            sink.Dispose();
+        }
+        var mirroredHandle = mirrored == "window" ? real.Handle : real.ChildHandle;
+        Assert.True(new WindowHandle(mirroredHandle).IsLaidOutRightToLeft);
+        Assert.False(new WindowHandle(plain.Handle).IsLaidOutRightToLeft);
+        if (mirrored == "child")
+            Assert.False(new WindowHandle(real.Handle).IsLaidOutRightToLeft);
     }
 
     static void AssertRefused(WindowInputFailure reason, Action action) =>

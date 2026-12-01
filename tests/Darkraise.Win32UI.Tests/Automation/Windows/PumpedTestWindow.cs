@@ -25,6 +25,8 @@ public sealed class AutomationWindowsCollectionDefinition
 internal sealed class PumpedTestWindow : IDisposable
 {
     const uint WS_POPUP = 0x80000000;
+    const uint WS_CHILD = 0x40000000;
+    const uint WS_VISIBLE = 0x10000000;
     const uint WS_EX_TOOLWINDOW = 0x00000080;
     const uint WS_EX_NOACTIVATE = 0x08000000;
     const uint WM_CLOSE = 0x0010;
@@ -32,12 +34,19 @@ internal sealed class PumpedTestWindow : IDisposable
 
     readonly Thread _thread;
     readonly ManualResetEventSlim _ready = new();
+    readonly uint _exStyle;
+    readonly uint? _childExStyle;
     uint _threadId;
     bool _disposed;
 
-    public PumpedTestWindow(string title)
+    /// <param name="title">The window's title.</param>
+    /// <param name="exStyle">Extended styles added to the window's own.</param>
+    /// <param name="childExStyle">When set, one child window filling the client area is created with this extended style.</param>
+    public PumpedTestWindow(string title, uint exStyle = 0, uint? childExStyle = null)
     {
         Title = title;
+        _exStyle = exStyle;
+        _childExStyle = childExStyle;
         _thread = new Thread(Run) { IsBackground = true, Name = nameof(PumpedTestWindow) };
         _thread.Start();
         if (!_ready.Wait(TimeSpan.FromSeconds(10)) || Handle == 0)
@@ -50,6 +59,9 @@ internal sealed class PumpedTestWindow : IDisposable
     public string Title { get; }
 
     public nint Handle { get; private set; }
+
+    /// <summary>The child window filling the client area, or 0 when none was asked for.</summary>
+    public nint ChildHandle { get; private set; }
 
     /// <summary>Asks the window to close; its own thread destroys it.</summary>
     public void Close() => PostMessageW(Handle, WM_CLOSE, 0, 0);
@@ -69,7 +81,22 @@ internal sealed class PumpedTestWindow : IDisposable
     {
         _threadId = GetCurrentThreadId();
         // Creating the window also creates this thread's message queue, so PostThreadMessageW works once _ready is set.
-        Handle = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, "STATIC", Title, WS_POPUP, 0, 0, 100, 100, 0, 0, 0, 0);
+        Handle = CreateWindowExW(
+            _exStyle | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+            "STATIC",
+            Title,
+            WS_POPUP,
+            0,
+            0,
+            100,
+            100,
+            0,
+            0,
+            0,
+            0
+        );
+        if (Handle != 0 && _childExStyle is { } childExStyle)
+            ChildHandle = CreateWindowExW(childExStyle, "STATIC", "", WS_CHILD | WS_VISIBLE, 0, 0, 100, 100, Handle, 0, 0, 0);
         _ready.Set();
         if (Handle == 0)
             return;

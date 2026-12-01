@@ -284,6 +284,14 @@ public readonly partial struct WindowHandle
     /// <summary>Gets the DPI scale factor (1.0 = 96 DPI, 1.25 = 120 DPI, etc.).</summary>
     public double DpiScale => Dpi / 96.0;
 
+    /// <summary>
+    /// True if the window has the WS_EX_LAYOUTRTL extended style: it is mirrored, so its client x coordinate runs from the
+    /// right edge.
+    /// </summary>
+    public bool IsLaidOutRightToLeft => (ExStyle & WsExLayoutRtl) != 0;
+
+    const uint WsExLayoutRtl = 0x00400000;
+
     /// <summary>True if the window has the WS_EX_LAYERED extended style (required for transparency).</summary>
     public bool HasTransparency => (ExStyle & NativeConstants.WS_EX_LAYERED) != 0;
 }
