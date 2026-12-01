@@ -13,6 +13,7 @@ import xml.etree.ElementTree as ET
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TESTING = "src/Darkraise.Testing/Darkraise.Testing.csproj"
 GENERATORS = "src/Darkraise.Testing.Generators/Darkraise.Testing.Generators.csproj"
+PLATFORM = "src/Darkraise.Testing.Platform/Darkraise.Testing.Platform.csproj"
 WIN32UI_GENERATORS = "src/Darkraise.Win32UI.Generators/Darkraise.Win32UI.Generators.csproj"
 SOLUTION = "Darkraise Framework.slnx"
 SRC_PROJECTS = "tools/gates/src-projects.txt"
@@ -79,12 +80,12 @@ class TestingFrameworkAcceptance(unittest.TestCase):
 
         solution = {element.get("Path") for element in project(SOLUTION).iter("Project")}
         gate = read(SRC_PROJECTS).splitlines()
-        for relative in (TESTING, GENERATORS):
+        for relative in (TESTING, GENERATORS, PLATFORM):
             self.assertIn(relative, solution)
             self.assertIn(relative, gate)
 
     def test_a2_no_other_src_project_references_the_framework(self):
-        own = {path(TESTING), path(GENERATORS)}
+        own = {path(TESTING), path(GENERATORS), path(PLATFORM)}
         projects = [p for p in glob.glob(path("src/**/*.csproj"), recursive=True) if p not in own]
         self.assertTrue(projects)
         offenders = [p for p in projects if references_framework(read(p))]
