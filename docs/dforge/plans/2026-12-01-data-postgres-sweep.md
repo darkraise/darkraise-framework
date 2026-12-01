@@ -129,8 +129,52 @@ gain range checks, and one internal helper (`LogText`) is added.
 
 **Depends on:** none
 
-(Expansion pending: Step 1 test contracts for A1, A2, A3, A35 and the C1 count; Step 3 per spec §2.1 #74 and #36.
-The guard of C2 and A36 is the separate next task after the renumbering in the draft note.)
+- [ ] **Step 1: Write the failing tests**
+
+- `TransactionTests.cs::A_begin_error_surfaces_on_the_first_command` (unit, rewritten): given a pending BEGIN with one
+  evicted prepared statement and a scripted answer `Error("25001")`, `Ready('I')`, asserts the single write holds, in
+  order, the Close, `Parse` of `BEGIN ISOLATION LEVEL REPEATABLE READ`, `Bind`, `Execute`, the statement's messages and
+  one `Sync`, and the caller gets `DatabaseServerException` 25001 with `OutcomeUnknown == false`; in a batch its
+  `StatementIndex` is null; fails today because BEGIN is a simple Query `Q` written before the Closes.
+- `TransactionTests.cs::The_send_counts_only_the_statements_ready` (unit): given a pending BEGIN with and without a
+  pending reset, asserts the ReadyForQuery count passed to `SendAsync` is `1` and `2` (C1); fails today because the
+  count adds the BEGIN's term.
+- `CancellationTests.cs::A_cancel_answering_the_pipelined_begin_is_a_timeout` (unit, a theory over timeout and token):
+  given a scripted server that waits for the CancelRequest and answers the BEGIN with `Error("57014")`, `Ready('I')`,
+  asserts `DatabaseTimeoutException` (timeout) or `OperationCanceledException` (token), and that the connection is not
+  broken; fails today because the BEGIN failure skips `AnsweredAsync` and breaks the connection.
+- Behaviour (PostgreSQL 14 and 18), `Transactions` file: `Begin_commits_only_on_commit` (A2: an insert inside a
+  transaction is invisible to a second connection until `CommitAsync`, absent after `RollbackAsync`, at every accepted
+  isolation level) and `A_refused_begin_runs_no_statement` (A35: an internal seam substitutes `BEGIN ISOLATION LEVEL
+  NOPE`; the caller gets the server's 42601 and the first command's INSERT is absent from a second connection).
+
+- [ ] **Step 2: Run the tests to verify they fail**
+
+Run: `tools/test.sh --project core "FullyQualifiedName~TransactionTests|FullyQualifiedName~CancellationTests"` and the
+behaviour rows with `DARKRAISE_DATA_TESTS=Begin_ DARKRAISE_DATA_SERVERS=<file>` (servers up first).
+Expected: the three unit tests and `A_refused_begin_runs_no_statement` fail; `Begin_commits_only_on_commit` passes
+today and must still pass after Step 3.
+
+- [ ] **Step 3: Implement**
+
+1. `WritePipeline`: write the reset Query, then the Closes, then a pending BEGIN through `WriteParse`, `BeginBind` /
+   `EndBind` with no values and `WriteExecute("", 0)`, then the statements and one `Sync` (C1). `RunAsync` passes
+   `1 + (reset ? 1 : 0)`.
+2. `PostgresRowReader`: remove `ReadBeginAsync`; `StartAsync` reads the BEGIN's ParseComplete, BindComplete and
+   CommandComplete through `NextAsync`. A flag marks the BEGIN's answer as pending; while it is, `FailAsync` passes
+   `statementIndex: null` and skips `StaleEntry`, and `StaleStatement` stays false. A BEGIN error then follows
+   `FailAsync` (read to ReadyForQuery, `AnsweredAsync`, break on FATAL, `Finish`).
+3. Correct the comments that count the BEGIN's ReadyForQuery; the internal seam for A35 is an `internal` hook on the
+   connection that replaces the BEGIN text, used only by the behaviour suite through `InternalsVisibleTo` if it
+   already reaches the driver, or else a test-only `PostgresSourceOptions` internal property.
+
+- [ ] **Step 4: Run the tests to verify they pass**
+
+Run the Step 2 commands. Expected: all pass, and `tools/test.sh --project core "FullyQualifiedName~Data.Drivers.Postgres"` passes.
+
+- [ ] **Step 5: Commit**
+
+`git commit -m "fix(data): send BEGIN in the statements' segment"` with the files above.
 
 ### Task 2: Write pump read-ahead for writes that do not complete at once
 
