@@ -24,6 +24,16 @@ def run(command, seconds):
     return subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=seconds)
 
 
+def with_log(result):
+    """The run's output and, when it failed, the tail of the log tools/test.sh names: a killed build prints no error."""
+    text = result.stdout + result.stderr
+    match = re.search(r"log: (\S+?)\)", result.stdout)
+    if result.returncode != 0 and match and os.path.exists(match.group(1)):
+        with open(match.group(1), encoding="utf-8", errors="replace") as handle:
+            text += "\n--- log tail\n" + "".join(handle.readlines()[-60:])
+    return f"exit {result.returncode}\n{text}"
+
+
 def capped(command):
     """The memory cap of CLAUDE.md for a build or test run, where systemd-run can start a scope.
 
@@ -76,14 +86,14 @@ class AllocationTestsSkipInDebug(unittest.TestCase):
 
     def test_a27_debug_skips_both_allocation_tests_naming_the_release_command_and_release_passes_both(self):
         debug = run(capped(["bash", TEST_SH, "--project", "core", "-c", "Debug", FILTER]), 1500)
-        self.assertEqual(0, debug.returncode, debug.stdout + debug.stderr)
+        self.assertEqual(0, debug.returncode, with_log(debug))
         self.assertEqual((2, 0, 0, 2), self.summary(debug.stdout), debug.stdout)
         for name in ("Reading_rows_allocates", "a21_reading_rows"):
             self.assertRegex(debug.stdout, rf"skipped .*{name}")
             self.assertIn(f"tools/test.sh --project core -c Release {name}", debug.stdout)
 
         release = run(capped(["bash", TEST_SH, "--project", "core", "-c", "Release", FILTER]), 1500)
-        self.assertEqual(0, release.returncode, release.stdout + release.stderr)
+        self.assertEqual(0, release.returncode, with_log(release))
         self.assertEqual((2, 0, 2, 0), self.summary(release.stdout), release.stdout)
 
     def test_a27_the_column_count_comparison_precedes_the_skip_in_the_a21_test(self):
