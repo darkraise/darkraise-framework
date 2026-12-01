@@ -188,11 +188,22 @@ SOFTWARE.
 
 ## libjpeg-turbo
 
-The JPEG entropy coding, DCT, colour conversion and resampling code under `src/Darkraise/IO/Compression`,
-`src/Darkraise/Imaging/Codecs/Dct` and `src/Darkraise/Imaging/Pixels` that carries an origin header naming
-[libjpeg-turbo](https://github.com/libjpeg-turbo/libjpeg-turbo) is ported to C# from release `3.1.4.1`
-(commit `9217719d3a58633923b096af4c1d50d304768a64`). This software is based in part on the work of the Independent
-JPEG Group.
+The JPEG code that carries an origin header naming [libjpeg-turbo](https://github.com/libjpeg-turbo/libjpeg-turbo)
+is ported to C# from release `3.1.4.1` (commit `9217719d3a58633923b096af4c1d50d304768a64`):
+
+- the entropy coding, DCT, colour conversion and resampling code under `src/Darkraise/IO/Compression`,
+  `src/Darkraise/Imaging/Codecs/Dct` and `src/Darkraise/Imaging/Pixels`;
+- the decoder under `src/Darkraise/Imaging/Codecs/Jpeg`: `JpegMarkerReader.cs` and `JpegMetadataCollector.cs`
+  (from `jdmarker.c`), `JpegColorSpaceRules.cs` (`jdapimin.c`), `HuffmanScanDecoder.cs` and
+  `JpegHuffmanDerivedTable.cs` (`jdhuff.c`), `HuffmanScanDecoder.Progressive.cs` (`jdphuff.c`),
+  `ArithmeticScanDecoder.cs` (`jdarith.c`), `LosslessScanDecoder.cs` (`jdlossls.c`, `jddiffct.c`, `jdlhuff.c`),
+  `JpegCoefficientStore.cs` (`jdcoefct.c`), `JpegOutputStage.cs` (`jdmainct.c`, `jdsample.c`), `JpegScalePlan.cs`
+  (`jdmaster.c`) and `JpegStandardHuffmanTables.cs` (`jstdhuff.c`);
+- the encoder in the same folder: `JpegEncoder.cs` (`jcparam.c`, `jcmaster.c`, `jcprepct.c`, `jcsample.c`,
+  `jccoefct.c`, `jcdctmgr.c`), `HuffmanScanEncoder.cs` and `JpegGenOptimalTable.cs` (`jchuff.c`),
+  `HuffmanScanEncoder.Progressive.cs` (`jcphuff.c`) and `JpegMarkerWriter.cs` (`jcmarker.c`, `jcicc.c`).
+
+This software is based in part on the work of the Independent JPEG Group.
 
 ### IJG License
 
