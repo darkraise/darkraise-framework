@@ -21,6 +21,10 @@
     {
       "id": "ycck",
       "reason": "licence"
+    },
+    {
+      "id": "jpg-size-6x6",
+      "reason": "a PNG file with a .jpg name: the reference refuses it, and the engine registry decodes it by content as PNG, so the row would test the PNG codec"
     }
   ],
   "sources": [
