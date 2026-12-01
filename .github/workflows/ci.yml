@@ -176,7 +176,7 @@ jobs:
       - name: Committed corpus
         run: |
           dir="tests/assets/verification/conformance/${REFERENCES%:verify}"
-          if [ -f "$dir/manifest.json" ]; then
+          if [ -f "$dir/manifest.json" ] || [ -f "$dir/encode.json" ]; then
             tools/ci-tool-check.sh git-lfs
             git lfs install --local --skip-smudge
             git config lfs.storage "${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
@@ -190,7 +190,7 @@ jobs:
           format="${REFERENCES%:verify}"
           dir="tests/assets/verification/conformance/$format"
           carry=()
-          if [ -f "$dir/manifest.json" ]; then carry=(--carry-from "$dir"); fi
+          if [ -f "$dir/manifest.json" ] || [ -f "$dir/encode.json" ]; then carry=(--carry-from "$dir"); fi
           rm -rf "$RUNNER_TEMP/gen1" "$RUNNER_TEMP/gen2"
           python3 tools/conformance/generate.py "$format" "$RUNNER_TEMP/gen1" "${carry[@]}"
           python3 tools/conformance/generate.py "$format" "$RUNNER_TEMP/gen2" "${carry[@]}"
@@ -208,7 +208,7 @@ jobs:
         run: |
           format="${REFERENCES%:verify}"
           dir="tests/assets/verification/conformance/$format"
-          if [ ! -f "$dir/manifest.json" ]; then
+          if [ ! -f "$dir/manifest.json" ] && [ ! -f "$dir/encode.json" ]; then
             case "$REFERENCES" in
               *:verify) echo "::error::no committed corpus to verify"; exit 1 ;;
             esac

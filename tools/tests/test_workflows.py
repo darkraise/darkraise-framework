@@ -198,6 +198,15 @@ class WorkflowTests(unittest.TestCase):
                     self.assertEqual(written, "")
                     self.assertIn(message, result.stdout)
 
+    def test_references_job_accepts_encode_json(self):
+        # An encode corpus's manifest is encode.json, never manifest.json; each step that looks for a committed corpus
+        # must find either.
+        job_steps = steps(jobs(read("ci.yml"))["references"])
+        for name in ("Committed corpus", "Generate twice", "Verify against the committed corpus"):
+            script = step_script(next(step for step in job_steps if name in step[0]))
+            for manifest in ("manifest.json", "encode.json"):
+                self.assertIn(f'-f "$dir/{manifest}"', script, name)
+
     def test_references_uploads_before_it_verifies(self):
         job_steps = steps(jobs(read("ci.yml"))["references"])
         texts = ["\n".join(step) for step in job_steps]
