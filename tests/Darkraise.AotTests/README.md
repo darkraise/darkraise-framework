@@ -61,7 +61,7 @@ The pool, on every push (`portable-tests.yml`, job `linux`):
 
 ```bash
 dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/aot" -m:2
-"$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 67 --results test-results/aot/aot.trx
+"$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 75 --results test-results/aot/aot.trx
 ```
 
 The pool runs both builds on every push: the one above and the x86-64-v3 build of the table's pool row, into
