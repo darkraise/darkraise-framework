@@ -95,6 +95,9 @@ The PNG benchmark corpus in `tests/assets/verification/benchmark/png/images/`
 is the Kodak Lossless True Color Image Suite (`kodim01.png` to `kodim24.png`),
 taken unchanged from `https://r0k.us/graphics/kodak/`; each file's URL, size and
 SHA-256 are pinned in `tests/assets/verification/benchmark/png/source.json`.
+The JPEG benchmark corpus in `tests/assets/verification/benchmark/jpeg/images/` is
+made from those files (quality 90 JPEGs, baseline and progressive); its
+`source.json` names the file each one is derived from.
 
 The suite was released by the Eastman Kodak Company for unrestricted usage. This
 wording comes from secondary citation: the source page refused scripted reads

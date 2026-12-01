@@ -105,6 +105,8 @@ def load_table(path):
             raise ValueError(f"native key {key} must match ^{NATIVE_KEY.pattern}$")
         if not isinstance(native, dict) or not all(isinstance(native.get(k), str) for k in ("source", "build")):
             raise ValueError(f"native {key} needs a source and a build")
+        if not isinstance(native.get("lossy", False), bool):
+            raise ValueError(f"native {key} lossy must be true or false")
         tools = native.get("tools", [])
         if not isinstance(tools, list):
             raise ValueError(f"native {key} tools must be a list of tool specs")
@@ -152,6 +154,11 @@ def check_data_keys(row, servers):
 
 def is_data_row(spec):
     return "provider" in spec or "managed" in spec
+
+
+def is_encode(spec):
+    """An encode row, such as encode or encode.progressive: its results carry bytesOut."""
+    return spec["operation"] == "encode" or spec["operation"].startswith("encode.")
 
 
 def is_pending(spec):
@@ -531,7 +538,7 @@ def result_problem(row, side, result, passes):
                 return f"{side} returned an allocBytesPerOp for a cold start, which has none"
         elif not is_number(alloc) or (alloc != 0 and not is_positive(alloc)):
             return f"{side} returned an invalid allocBytesPerOp: expected a number of bytes"
-    if spec["operation"] == "encode":
+    if is_encode(spec):
         sizes = result.get("bytesOut")
         count = len(row["inputs"])
         if not isinstance(sizes, list) or len(sizes) != count or not all(is_positive(v) for v in sizes):
@@ -675,22 +682,24 @@ def measure(row, natives, cpu, args, toolchain):
             if problem is not None:
                 fail_row(row, "checksum", problem)
                 return
-            if row["spec"]["operation"] == "encode":
+            if is_encode(row["spec"]):
                 problem = sizes_problem(results, side)
                 if problem is not None:
                     fail_row(row, "bytesOut", problem)
                     return
 
 
-def check_encodes(rows):
-    """An encode row must reproduce the pixels its corpus's decode row checksummed."""
+def check_encodes(table, rows):
+    """An encode row of a lossless native must reproduce the pixels its corpus's decode row checksummed."""
     decoded = {}
     for row in rows:
         if row["spec"]["operation"] == "decode" and row["error"] is None:
             decoded[row["spec"]["corpus"]] = row["results"]["managed"][0]["checksum"]
     for row in rows:
         spec = row["spec"]
-        if spec["operation"] != "encode" or row["error"] is not None or spec["corpus"] not in decoded:
+        if not is_encode(spec) or row["error"] is not None or spec["corpus"] not in decoded:
+            continue
+        if table["natives"][spec["native"]].get("lossy", False):
             continue
         checksum = row["results"]["managed"][0]["checksum"]
         if checksum != decoded[spec["corpus"]]:
@@ -701,7 +710,7 @@ def report_row(row):
     spec = row["spec"]
     results = row["results"]
     passes = {side: [r["passesMs"] for r in results[side]] for side in ("managed", "native")}
-    encode = spec["operation"] == "encode"
+    encode = is_encode(spec)
     bytes_out = None
     if encode and results["managed"] and results["native"]:
         bytes_out = {side: results[side][0]["bytesOut"] for side in ("managed", "native")}
@@ -1014,7 +1023,7 @@ def run(args):
     finally:
         if os.path.exists(SQLITE_PATH):
             os.remove(SQLITE_PATH)
-    check_encodes(rows)
+    check_encodes(table, rows)
     report["host"]["loadavgAfter"] = loadavg()
     load_warning(report["host"]["loadavgAfter"])
     report["rows"] = [report_row(row) for row in rows]

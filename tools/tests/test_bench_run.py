@@ -33,6 +33,7 @@ DATA_OPTIONS = {
     "driver.list": {"rows": 1000, "queries": 20},
     "driver.insert": {"batch": 100, "batches": 10},
 }
+JPEG_ROWS = ["jpeg.decode", "jpeg.decode.progressive", "jpeg.decode.scaled8", "jpeg.encode", "jpeg.encode.progressive"]
 BENCH_PROJECT = os.path.join(ROOT, "tests", "Darkraise.Benchmarks", "Darkraise.Benchmarks.csproj")
 
 SPEC_TABLE = {
@@ -286,7 +287,9 @@ class RowTableTests(unittest.TestCase):
             self.assertIn(service, services)
         self.assertEqual(table["natives"]["efcore"]["source"], "tools/benchmarks/efcore/EfCoreBench.csproj")
         self.assertEqual(table["natives"]["efcore"]["tools"], [])
-        data = table["rows"][2:]
+        self.assertEqual([row["id"] for row in table["rows"] if row["native"] == "jpeg"], JPEG_ROWS)
+        self.assertEqual([row["id"] for row in table["rows"][2:7]], JPEG_ROWS)
+        data = [row for row in table["rows"] if row["id"].startswith("data.")]
         self.assertEqual([row["id"] for row in data], [f"data.{p}.{op}" for p in DATA_PROVIDERS for op in DATA_OPTIONS])
         for row in data:
             provider, operation = row["id"].split(".", 2)[1:]
@@ -357,7 +360,7 @@ class SelectionTests(unittest.TestCase):
         proc = self.plan()
         self.assertEqual(
             (proc.returncode, proc.stdout),
-            (0, "corpora: benchmark.png\nservices: mysql-8.4 postgres-18 sqlserver-2022\n"),
+            (0, "corpora: benchmark.jpeg benchmark.png\nservices: mysql-8.4 postgres-18 sqlserver-2022\n"),
             proc.stderr,
         )
 
@@ -366,7 +369,8 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(
             proc.stdout.strip(),
-            "cc=gcc pkg-config=pkg-config pkg:libpng=libpng-dev clang pkg:zlib=zlib1g-dev python3 git-lfs taskset=util-linux",
+            "cc=gcc pkg-config=pkg-config pkg:libpng=libpng-dev cmake nasm clang pkg:zlib=zlib1g-dev python3 git-lfs "
+            "taskset=util-linux",
         )
         fixture = Fixture(self)
         fixture.table["natives"]["other"] = {"source": "x.c", "build": "true", "tools": ["cc=gcc", "make"]}
@@ -667,6 +671,40 @@ class ChecksTests(unittest.TestCase):
         self.assertEqual(encode["error"], "encode checksum 3333333333333333 differs from the decode checksum 1111111111111111")
         self.assertIsNone(encode["ratio"])
         self.assertIsNone(fixture.row(report, "png.decode")["error"])
+
+    def test_lossy_native_skips_the_round_trip_check(self):
+        fixture = Fixture(self)
+        fixture.table["natives"]["png"]["lossy"] = True
+        fixture.config["managed"] = {"png.encode": {"checksum": "3333333333333333"}}
+        fixture.config["native"] = {"encode": {"checksum": "3333333333333333"}}
+        proc = fixture.run()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIsNone(fixture.row(fixture.report(), "png.encode")["error"])
+        fixture = Fixture(self)
+        fixture.table["natives"]["png"]["lossy"] = "yes"
+        proc = fixture.run()
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertEqual(fixture.report()["errors"], ["cannot read the table: native png lossy must be true or false"])
+
+    def test_a_dotted_encode_operation_is_an_encode_row(self):
+        def fixture_with_row(sizes):
+            fixture = Fixture(self)
+            fixture.table["rows"].append(dict(fixture.table["rows"][1], id="png.encode.progressive",
+                                              operation="encode.progressive"))
+            fixture.config["list"].append("png.encode.progressive")
+            if sizes:
+                fixture.config["managed"] = {"png.encode.progressive": {"bytesOut": [30, 30]}}
+                fixture.config["native"] = {"encode.progressive": {"bytesOut": [20, 40]}}
+            proc = fixture.run("--rows", "png.encode.progressive")
+            return proc, fixture.row(fixture.report(), "png.encode.progressive")
+
+        proc, row = fixture_with_row(sizes=False)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertTrue(row["error"].startswith("managed returned an invalid bytesOut"), row["error"])
+        proc, row = fixture_with_row(sizes=True)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(row["sizeRatio"], 1.0)
+        self.assertEqual(row["bytesOut"], {"managed": [30, 30], "native": [20, 40]})
 
     def test_malformed_results_and_corpus_fail_the_row_and_keep_the_report(self):
         with self.subTest("no checksum"):
