@@ -310,8 +310,7 @@
       "sha256": "2cb628e3ad6d586c0eed90db10db3f2d8002f8eb2e652e19a2154d9d88bca29c",
       "outcome": "decode",
       "reference": "references/synthetic-huff-base-cmyk-app14-q90.pam",
-      "referenceSha256": "442aed522b4a34f7bdce80842f1fd3ee1bafb89be5027cdcf1afe9032242fb2d",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "442aed522b4a34f7bdce80842f1fd3ee1bafb89be5027cdcf1afe9032242fb2d"
     },
     {
       "id": "synthetic-huff-base-cmyk-noapp14-q90",
@@ -319,8 +318,7 @@
       "sha256": "f3e1b07d79c4690f27316a644040bfc8b2caf7a3ffa2f1c46f1adebbaaa53bc1",
       "outcome": "decode",
       "reference": "references/synthetic-huff-base-cmyk-noapp14-q90.pam",
-      "referenceSha256": "442aed522b4a34f7bdce80842f1fd3ee1bafb89be5027cdcf1afe9032242fb2d",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "442aed522b4a34f7bdce80842f1fd3ee1bafb89be5027cdcf1afe9032242fb2d"
     },
     {
       "id": "synthetic-huff-base-rgb-q90",
@@ -336,8 +334,7 @@
       "sha256": "00f35091a5f341a24f923f342a6882b32787c87396544f9a220b63f5f3b40051",
       "outcome": "decode",
       "reference": "references/synthetic-huff-base-ycck-app14-q90.pam",
-      "referenceSha256": "489def4d96fe22699942b8ee3594a13983e18c495ba35831feeb96d4ba5de013",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "489def4d96fe22699942b8ee3594a13983e18c495ba35831feeb96d4ba5de013"
     },
     {
       "id": "synthetic-huff-base-ycck-noapp14-q90",
@@ -345,8 +342,7 @@
       "sha256": "23f16f0942329a10c94d850a760778ac7b1d13ad3fa599831c16007c018812bc",
       "outcome": "decode",
       "reference": "references/synthetic-huff-base-ycck-noapp14-q90.pam",
-      "referenceSha256": "99f121d31e2bb83e83449a6695685283f04449a11c29263b060539ea1749dd68",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "99f121d31e2bb83e83449a6695685283f04449a11c29263b060539ea1749dd68"
     },
     {
       "id": "synthetic-huff-prog-420-q90",
@@ -362,8 +358,7 @@
       "sha256": "9cd148a56df2edd86898baae469c668bd634d51461933b49d6ef26b4c2acf1bf",
       "outcome": "decode",
       "reference": "references/synthetic-huff-seq-420-q90-p12.pam",
-      "referenceSha256": "69a3b1a17ca41953e11f7b9707b30e8edd16a3d32037b26964ad038a057556bc",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "69a3b1a17ca41953e11f7b9707b30e8edd16a3d32037b26964ad038a057556bc"
     },
     {
       "id": "synthetic-lossless-sel1-pt0-12bit",

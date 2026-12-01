@@ -163,24 +163,25 @@ internal static class JpegDecoder
             );
     }
 
-    // The modes this decoder does not read, refused by their SOF marker: libjpeg-turbo 3.1.4.1 refuses arithmetic
-    // lossless frames (jdmaster.c, JERR_ARITH_NOTIMPL) and every colour conversion of a lossless frame (jdcolor.c,
-    // JERR_CONVERSION_NOTIMPL); the others are modes later decoders read.
+    // The modes libjpeg-turbo 3.1.4.1 does not read, refused by their SOF marker: arithmetic lossless frames (jdmaster.c,
+    // JERR_ARITH_NOTIMPL) and every colour conversion of a lossless frame (jdcolor.c, JERR_CONVERSION_NOTIMPL).
     private static void RefuseUnsupported(JpegHeaders headers)
     {
         JpegFrame frame = headers.Frame;
+        if (!frame.Lossless)
+            return;
         string at = $"SOF{frame.Marker & 15} at offset {frame.Offset.ToString(CultureInfo.InvariantCulture)}";
-        if (frame.Lossless && frame.Arithmetic)
+        if (frame.Arithmetic)
             throw new UnsupportedFormatException($"{at}: arithmetic lossless decoding is not supported.");
-        if (frame.Lossless && JpegColorSpaceRules.Resolve(headers) == JpegColorSpace.YCbCr)
+        string? converted = JpegColorSpaceRules.Resolve(headers) switch
+        {
+            JpegColorSpace.YCbCr => "YCbCr",
+            JpegColorSpace.Ycck => "YCCK",
+            _ => null,
+        };
+        if (converted is not null)
             throw new UnsupportedFormatException(
-                $"{at}: a lossless frame in YCbCr needs a colour conversion, which lossless decoding does not allow."
+                $"{at}: a lossless frame in {converted} needs a colour conversion, which lossless decoding does not allow."
             );
-        string? reason =
-            !frame.Lossless && frame.Precision != 8 ? $"{frame.Precision}-bit decoding"
-            : frame.Components.Length == 4 ? "four-component decoding"
-            : null;
-        if (reason is not null)
-            throw new UnsupportedFormatException($"{at}: {reason} is not supported yet.");
     }
 }

@@ -102,25 +102,6 @@ public sealed class JpegDecodeTests
     }
 
     [Fact]
-    public void Later_mode_refused_naming_sof_and_offset()
-    {
-        var builder = new JpegStreamBuilder().Soi().Dqt(0).Sof(0xC1, 12, 8, 8, [(1, 1, 1, 0)]);
-        int sofOffset = builder.LastOffset;
-        byte[] file = builder.Dht(0, 0, Dc).Dht(1, 0, Ac).Sos([(1, 0, 0)]).Eoi().ToArray();
-
-        var ex = Assert.Throws<UnsupportedFormatException>(() =>
-            new JpegCodec().Decode(
-                ByteSource.FromMemory(file),
-                new DecodeRequest(),
-                new MemoryPixelSink(),
-                CancellationToken.None
-            )
-        );
-
-        Assert.Equal($"SOF1 at offset {sofOffset}: 12-bit decoding is not supported yet.", ex.Message);
-    }
-
-    [Fact]
     public void Parallel_decodes_match_serial()
     {
         string cases = VerificationAssets.Path("conformance/jpeg/cases");
