@@ -31,8 +31,12 @@ Green: `conformance pending: none`
 Evidence: output
 Applies: always
 Why: R5, no deviation from the reference is merged for a format the change touches; a change to shared code
-  (`Imaging/Codecs/Dct/`, `IO/Compression/`, `Imaging/Pixels/`) touches no format and is covered by gates 5 and 6;
-  the epic that first breaks the `Codecs/<Format>/` naming extends the mapping.
+  (`Imaging/Codecs/Dct/`, `IO/Compression/`, `Imaging/Pixels/`) touches no format and is covered by gates 5 and 6.
+  A conformance directory with a `manifest.json` maps to the codec folder of its own name when one exists, otherwise
+  to the folder named by the part before its first hyphen (names compared case-insensitively with hyphens removed):
+  `jpeg-full` maps to `Codecs/Jpeg/`, while a `jpeg-xl` directory beside a `JpegXl` folder maps to `JpegXl`. A change
+  under the directory or under its folder touches it; a directory with no folder for either name exits 2. A directory
+  without `manifest.json` (`jpeg-encode`, whose manifest is `encode.json`) is not read.
 
 ## 4. Fuzz floor
 Command: `python3 tools/gates/fuzz_floor.py`
