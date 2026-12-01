@@ -36,6 +36,7 @@ public sealed class WindowInputCombinationTests : IDisposable
         Assert.Equal(new WindowHandle(Edit), receiver);
         Assert.Equal(
             [
+                ("ActiveWindowOf", 0, 0u, (nint)7),
                 ("Attach", Top, 0u, (nint)1),
                 ("GetKeyState", 0, 0u, 0),
                 ("SetKeyState", 0, 0u, 0),
@@ -44,23 +45,24 @@ public sealed class WindowInputCombinationTests : IDisposable
                 ("RoundTrip", Edit, 0u, 0),
                 ("RoundTrip", Edit, 0u, 0),
                 ("Post", Edit, NativeConstants.WM_KEYUP, (nint)KeyCode.S),
+                ("GetKeyState", 0, 0u, 0),
                 ("SetKeyState", 0, 0u, 0),
                 ("Attach", Top, 0u, 0),
             ],
             _sink.Calls.Select(c => (c.Member, c.Hwnd, c.Message, c.WParam))
         );
-        Assert.Equal(Math.Max(AutomationSettings.Keyboard.KeySpeed, 40), _sink.Calls[4].Ms);
-        Assert.Equal(2000, _sink.Calls[5].Ms);
-        Assert.InRange(_sink.Calls[6].Ms, 1, 2000);
+        Assert.Equal(Math.Max(AutomationSettings.Keyboard.KeySpeed, 40), _sink.Calls[5].Ms);
+        Assert.Equal(2000, _sink.Calls[6].Ms);
+        Assert.InRange(_sink.Calls[7].Ms, 1, 2000);
 
         var marked = _sink.WrittenStates[0];
         Assert.Equal(Down, marked[(int)KeyCode.Control] & Down);
         Assert.Equal(0x01, marked['A']);
         Assert.Equal(_saved, _sink.WrittenStates[1]);
 
-        var keyUp = _sink.Calls[7];
-        Assert.Equal((long)_sink.Calls[3].LParam | 0xC0000000L, (long)keyUp.LParam);
-        Assert.Equal(0, Bits(_sink.Calls[3].LParam, 29, 1));
+        var keyUp = _sink.Calls[8];
+        Assert.Equal((long)_sink.Calls[4].LParam | 0xC0000000L, (long)keyUp.LParam);
+        Assert.Equal(0, Bits(_sink.Calls[4].LParam, 29, 1));
     }
 
     [Fact]
@@ -202,8 +204,8 @@ public sealed class WindowInputCombinationTests : IDisposable
         Assert.Equal(WindowInputFailure.KeysNotTaken, refused.Reason);
         Assert.Equal(failing + 1, _sink.Calls.Count(c => c.Member == "RoundTrip"));
         Assert.Equal(
-            [("Post", NativeConstants.WM_KEYUP), ("SetKeyState", 0u), ("Attach", 0u)],
-            _sink.Calls.TakeLast(3).Select(c => (c.Member, c.Message))
+            [("Post", NativeConstants.WM_KEYUP), ("GetKeyState", 0u), ("SetKeyState", 0u), ("Attach", 0u)],
+            _sink.Calls.TakeLast(4).Select(c => (c.Member, c.Message))
         );
         Assert.Equal(_saved, _sink.WrittenStates[^1]);
         Assert.Equal(0, _sink.Calls[^1].WParam);
@@ -217,9 +219,9 @@ public sealed class WindowInputCombinationTests : IDisposable
         using var cancel = new CancellationTokenSource();
         if (how == "cancelled")
         {
-            _sink.CancelAfter(4, cancel);
+            _sink.CancelAfter(5, cancel);
             Assert.ThrowsAny<OperationCanceledException>(() => WindowInput.SendKeys(_window, "Ctrl+S", cancel.Token));
-            Assert.Equal("Wait", _sink.Calls[4].Member);
+            Assert.Equal("Wait", _sink.Calls[5].Member);
             Assert.Contains(_sink.Posts, p => p.Message == NativeConstants.WM_KEYUP);
         }
         else
@@ -256,32 +258,142 @@ public sealed class WindowInputCombinationTests : IDisposable
     }
 
     [Fact]
-    public void KeyStateLock_ExcludesOnlyAnotherSenderToTheSameThread()
+    public void KeyStateLock_ExcludesAnotherSenderToAnyThread()
     {
         var sink = new WindowInputSink();
         var thread = (uint)Environment.ProcessId << 8;
         var first = sink.LockKeyState(thread, default);
-        using var taken = new ManualResetEventSlim();
+        using var sameTaken = new ManualResetEventSlim();
+        using var otherTaken = new ManualResetEventSlim();
         // Threads, not tasks: a lock is released by the thread that took it.
         var same = new Thread(() =>
         {
             using var second = sink.LockKeyState(thread, default);
-            taken.Set();
+            sameTaken.Set();
         });
-        var other = new Thread(() => sink.LockKeyState(thread + 1, default).Dispose());
+        var other = new Thread(() =>
+        {
+            using var third = sink.LockKeyState(thread + 1, default);
+            otherTaken.Set();
+        });
         same.Start();
         other.Start();
 
-        var otherThreadTaken = other.Join(TimeSpan.FromSeconds(5));
-        var takenWhileHeld = taken.Wait(TimeSpan.FromMilliseconds(300));
+        var takenWhileHeld = sameTaken.Wait(TimeSpan.FromMilliseconds(300)) || otherTaken.Wait(TimeSpan.FromMilliseconds(1));
         first.Dispose();
 
-        Assert.True(otherThreadTaken);
         Assert.False(takenWhileHeld);
         Assert.True(same.Join(TimeSpan.FromSeconds(5)));
+        Assert.True(other.Join(TimeSpan.FromSeconds(5)));
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
         Assert.ThrowsAny<OperationCanceledException>(() => sink.LockKeyState(thread, cancelled.Token));
+    }
+
+    [Fact]
+    public void Combination_IsRefused_WhenTheTargetThreadsActiveWindowIsTheForeground()
+    {
+        _sink.ActiveWindow = 0x900;
+        _sink.ForegroundWindowHandle = 0x900;
+
+        var refused = Assert.Throws<WindowInputException>(() => WindowInput.SendKeys(_window, "Ctrl+S"));
+
+        Assert.Equal(WindowInputFailure.SameThreadCombination, refused.Reason);
+        Assert.Empty(_sink.Posts);
+        Assert.DoesNotContain(_sink.Calls, c => c.Member == "Attach");
+        Assert.Equal("unlock", _sink.KeyStateLocks[^1].Event);
+    }
+
+    [Fact]
+    public void Combination_IsNotRefused_WhenThereIsNoForegroundWindow()
+    {
+        WindowInput.SendKeys(_window, "Ctrl+S");
+
+        Assert.Contains(_sink.Calls, c => c.Member == "ActiveWindowOf" && c.WParam == 7);
+        Assert.Equal([NativeConstants.WM_KEYDOWN, NativeConstants.WM_KEYUP], _sink.Posts.Select(p => p.Message));
+    }
+
+    [Fact]
+    public void Combination_IsNotRefused_WhenTheActiveWindowIsNotTheForeground()
+    {
+        _sink.ActiveWindow = 0x900;
+        _sink.ForegroundWindowHandle = 0x901;
+
+        WindowInput.SendKeys(_window, "Ctrl+S");
+
+        Assert.Equal([NativeConstants.WM_KEYDOWN, NativeConstants.WM_KEYUP], _sink.Posts.Select(p => p.Message));
+    }
+
+    [Fact]
+    public void GuardRuns_AfterTheKeyStateLock()
+    {
+        WindowInput.SendKeys(_window, "Ctrl+S");
+
+        var guard = _sink.Calls.FindIndex(c => c.Member == "ActiveWindowOf");
+        var attach = _sink.Calls.FindIndex(c => c.Member == "Attach");
+        Assert.Equal(("lock", 0), (_sink.KeyStateLocks[0].Event, _sink.KeyStateLocks[0].CallCount));
+        Assert.InRange(guard, _sink.KeyStateLocks[0].CallCount, attach - 1);
+    }
+
+    [Fact]
+    public void Restore_WritesBackOnlyTheMarkedModifiers()
+    {
+        var current = (byte[])_saved.Clone();
+        current[(int)KeyCode.Control] = Down;
+        current[(int)KeyCode.LControl] = Down;
+        current[(int)KeyCode.CapsLock] = 0x01;
+        current['A'] = 0x00;
+        _sink.KeyStateReads[1] = current;
+
+        WindowInput.SendKeys(_window, "Ctrl+S");
+
+        var restored = _sink.WrittenStates[^1];
+        Assert.Equal(0, restored[(int)KeyCode.Control]);
+        Assert.Equal(0, restored[(int)KeyCode.LControl]);
+        Assert.Equal(0x01, restored[(int)KeyCode.CapsLock]);
+        Assert.Equal(0x00, restored['A']);
+    }
+
+    [Fact]
+    public void TwoSenders_ToAttachedThreads_TakeTurns()
+    {
+        const nint Other = 0x300;
+        _sink.Add(Other, 0, new AutoRect(300, 0, 500, 100));
+        _sink.WindowThreads[Other] = 8;
+        _sink.UseRealKeyStateLock = true;
+        var first = Environment.CurrentManagedThreadId;
+        using var firstHolds = new ManualResetEventSlim();
+        _sink.OnWait = () =>
+        {
+            if (Environment.CurrentManagedThreadId != first || firstHolds.IsSet)
+                return;
+            firstHolds.Set();
+            Thread.Sleep(300);
+        };
+        Exception? secondError = null;
+        var second = new Thread(() =>
+        {
+            firstHolds.Wait(TimeSpan.FromSeconds(5));
+            try
+            {
+                WindowInput.SendKeys(new WindowHandle(Other), "Ctrl+S");
+            }
+            catch (Exception error)
+            {
+                secondError = error;
+            }
+        });
+
+        second.Start();
+        WindowInput.SendKeys(_window, "Ctrl+S");
+        Assert.True(second.Join(TimeSpan.FromSeconds(10)));
+
+        Assert.Null(secondError);
+        var calls = _sink.Calls.Select((c, i) => (c.Member, Thread: _sink.CallThreads[i])).ToList();
+        var firstRestore = calls.FindLastIndex(c => c.Thread == first && c.Member == "SetKeyState");
+        var secondSave = calls.FindIndex(c => c.Thread != first && c.Member == "GetKeyState");
+        Assert.True(secondSave > firstRestore, $"second save at {secondSave}, first restore at {firstRestore}");
+        Assert.Equal(_saved, _sink.WrittenStates[^1]);
     }
 
     static long Bits(nint value, int shift, int width) => ((long)value >> shift) & ((1L << width) - 1);

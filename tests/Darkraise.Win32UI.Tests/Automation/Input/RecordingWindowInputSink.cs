@@ -49,12 +49,35 @@ internal sealed class RecordingWindowInputSink : WindowInputSink, IDisposable
 
     public uint ForegroundThreadId { get; set; } = 99;
 
+    /// <summary>Overrides <see cref="TargetThread"/> for the windows it names.</summary>
+    public Dictionary<nint, uint> WindowThreads { get; } = [];
+
+    /// <summary>The window <see cref="ActiveWindowOf"/> answers for every thread.</summary>
+    public nint ActiveWindow { get; set; }
+
+    /// <summary>The window <see cref="ForegroundWindow"/> answers.</summary>
+    public nint ForegroundWindowHandle { get; set; }
+
+    /// <summary>Makes <see cref="LockKeyState"/> take the real session-wide lock, still recording its events.</summary>
+    public bool UseRealKeyStateLock { get; set; }
+
+    /// <summary>Runs on the calling thread after each <see cref="Wait"/> is recorded.</summary>
+    public Action? OnWait { get; set; }
+
+    /// <summary>The managed thread that made each entry of <see cref="Calls"/>, in the same order.</summary>
+    public List<int> CallThreads { get; } = [];
+
     public bool AttachResult { get; set; } = true;
 
     public bool DetachResult { get; set; } = true;
 
     /// <summary>The state <see cref="GetKeyState"/> answers a copy of; null makes the read fail.</summary>
     public byte[]? KeyState { get; set; } = new byte[256];
+
+    /// <summary>Overrides <see cref="KeyState"/> by the index of the read among all reads.</summary>
+    public Dictionary<int, byte[]> KeyStateReads { get; } = [];
+
+    int _keyStateReads;
 
     public bool SetKeyStateResult { get; set; } = true;
 
@@ -90,8 +113,11 @@ internal sealed class RecordingWindowInputSink : WindowInputSink, IDisposable
 
     public override int Post(nint hwnd, uint message, nint wParam, nint lParam)
     {
-        Record(nameof(Post), hwnd, message, wParam, lParam, 0);
-        return PostResults.GetValueOrDefault(_posts++);
+        lock (Calls)
+        {
+            Record(nameof(Post), hwnd, message, wParam, lParam, 0);
+            return PostResults.GetValueOrDefault(_posts++);
+        }
     }
 
     public override nint ChildAt(nint parent, AutoPoint clientPoint)
@@ -129,30 +155,53 @@ internal sealed class RecordingWindowInputSink : WindowInputSink, IDisposable
 
     public override byte[]? GetKeyState()
     {
-        Record(nameof(GetKeyState), 0, 0, 0, 0, 0);
-        return KeyState is null ? null : (byte[])KeyState.Clone();
+        lock (Calls)
+        {
+            Record(nameof(GetKeyState), 0, 0, 0, 0, 0);
+            var state = KeyStateReads.GetValueOrDefault(_keyStateReads++) ?? KeyState;
+            return state is null ? null : (byte[])state.Clone();
+        }
     }
 
     public override bool SetKeyState(byte[] state)
     {
-        Record(nameof(SetKeyState), 0, 0, 0, 0, 0);
-        WrittenStates.Add((byte[])state.Clone());
-        return SetKeyStateResults.GetValueOrDefault(WrittenStates.Count - 1, SetKeyStateResult);
+        lock (Calls)
+        {
+            Record(nameof(SetKeyState), 0, 0, 0, 0, 0);
+            WrittenStates.Add((byte[])state.Clone());
+            return SetKeyStateResults.GetValueOrDefault(WrittenStates.Count - 1, SetKeyStateResult);
+        }
     }
 
     public override uint ForegroundThread() => ForegroundThreadId;
 
-    public override uint ThreadOf(nint hwnd) => TargetThread;
+    public override uint ThreadOf(nint hwnd) => WindowThreads.GetValueOrDefault(hwnd, TargetThread);
+
+    public override nint ActiveWindowOf(uint thread)
+    {
+        Record(nameof(ActiveWindowOf), 0, 0, (nint)thread, 0, 0);
+        return ActiveWindow;
+    }
+
+    public override nint ForegroundWindow()
+    {
+        Record(nameof(ForegroundWindow), 0, 0, 0, 0, 0);
+        return ForegroundWindowHandle;
+    }
 
     public override bool RoundTrip(nint hwnd, int timeoutMs)
     {
-        Record(nameof(RoundTrip), hwnd, 0, 0, 0, timeoutMs);
-        return RoundTripResults.GetValueOrDefault(_roundTrips++, true);
+        lock (Calls)
+        {
+            Record(nameof(RoundTrip), hwnd, 0, 0, 0, timeoutMs);
+            return RoundTripResults.GetValueOrDefault(_roundTrips++, true);
+        }
     }
 
     public override void Wait(int ms, CancellationToken cancellationToken)
     {
         Record(nameof(Wait), 0, 0, 0, 0, ms);
+        OnWait?.Invoke();
         cancellationToken.ThrowIfCancellationRequested();
     }
 
@@ -161,8 +210,15 @@ internal sealed class RecordingWindowInputSink : WindowInputSink, IDisposable
 
     public override IDisposable LockKeyState(uint thread, CancellationToken cancellationToken)
     {
-        KeyStateLocks.Add(("lock", thread, Calls.Count));
-        return new Released(() => KeyStateLocks.Add(("unlock", thread, Calls.Count)));
+        var held = UseRealKeyStateLock ? base.LockKeyState(thread, cancellationToken) : null;
+        lock (Calls)
+            KeyStateLocks.Add(("lock", thread, Calls.Count));
+        return new Released(() =>
+        {
+            lock (Calls)
+                KeyStateLocks.Add(("unlock", thread, Calls.Count));
+            held?.Dispose();
+        });
     }
 
     sealed class Released(Action release) : IDisposable
@@ -179,7 +235,11 @@ internal sealed class RecordingWindowInputSink : WindowInputSink, IDisposable
 
     void Record(string member, nint hwnd, uint message, nint wParam, nint lParam, int ms)
     {
-        Calls.Add((member, hwnd, message, wParam, lParam, ms));
+        lock (Calls)
+        {
+            Calls.Add((member, hwnd, message, wParam, lParam, ms));
+            CallThreads.Add(Environment.CurrentManagedThreadId);
+        }
         if (_cancel is { } cancel && cancel.CallIndex == Calls.Count - 1)
             cancel.Source.Cancel();
     }
