@@ -220,7 +220,17 @@ class ToolScript(unittest.TestCase):
             "darkraise-core-tests",
         ):
             self.assertIn(needle, script)
-        self.assertRegex(script, r"\$rc -eq 3 \]\s*&&\s*return 3")
+        self.assertNotIn("run_native", script)
+        self.assertNotRegex(script, r"-eq 3\b")
+        self.assertRegex(script, r"run_process\(\) \{\n  local label=\$1 trx=\$2 exe=\$3 style=\$4")
+        run_core = re.search(r"\nrun_core\(\) \{\n(.*?)\n\}", script, re.S)
+        self.assertIsNotNone(run_core)
+        self.assertRegex(run_core.group(1), r'run_process "[^"]*" core-native\.trx "\$native" darkraise')
+        self.assertIn("[ $xunit -eq 8 ] && [ $native_rc -eq 8 ]", run_core.group(1))
+        self.assertIn('--junit "$JUNIT_DIR/core-native.xml"', script)
+        self.assertIn("--report-xunit-junit", script)
+        self.assertIn('journal="$RUN_DIR/core-native.journal"', script)
+        self.assertIn('--journal "$(winpath "$journal")"', script)
         pins = "".join(read(os.path.relpath(f, ROOT)) for f in source_files("tools/tests", (".py",)) if not f.endswith("_qa_acceptance.py"))
         for needle in (
             "darkraise-core-tests.exe",
