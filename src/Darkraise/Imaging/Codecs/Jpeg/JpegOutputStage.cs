@@ -18,6 +18,11 @@ namespace Darkraise.Imaging.Codecs.Jpeg;
 /// </summary>
 /// <remarks>
 /// <para>
+/// A 12-bit frame runs the same pipeline over 16-bit samples (<c>jidctint.c</c>, <c>jdsample.c</c> and <c>jdcolor.c</c>
+/// built for 12 bits) and widens each output sample to 16 bits by repeating its bit pattern. Four components are
+/// written as CMYK: stored values, or YCCK converted by <c>ycck_cmyk_convert</c>.
+/// </para>
+/// <para>
 /// A lossless frame has no IDCT: <see cref="EmitSamples"/> takes its sample planes, box-upsamples them (its
 /// <c>min_DCT_scaled_size</c> is 1, so <c>jinit_upsampler</c> never chooses a fancy method), copies or interleaves them
 /// (<c>jdcolor.c</c> allows no other conversion in lossless mode), and widens a precision other than 8 and 16 to 8 bits
@@ -53,12 +58,15 @@ internal sealed class JpegOutputStage
         public required int Stride { get; init; }
         public required int RowsPerMcu { get; init; }
 
-        // Two MCU rows of samples, by the row's parity, and the last sample row of the MCU row before them.
-        public required byte[] Samples { get; init; }
-        public required byte[] Above { get; init; }
-        public required byte[] Upsampled { get; init; }
+        // Two MCU rows of samples, by the row's parity, and the last sample row of the MCU row before them; a 12-bit
+        // frame's in WideSamples and WideAbove.
+        public byte[] Samples { get; init; } = [];
+        public byte[] Above { get; init; } = [];
+        public byte[] Upsampled { get; init; } = [];
+        public ushort[] WideSamples { get; init; } = [];
+        public ushort[] WideAbove { get; init; } = [];
 
-        // A lossless component's upsampled row.
+        // The upsampled row of a component whose samples are wider than 8 bits.
         public ushort[] Wide { get; init; } = [];
     }
 
@@ -68,6 +76,7 @@ internal sealed class JpegOutputStage
     private readonly Plane[] _planes;
     private readonly bool _context;
     private readonly int _bandHeight;
+    private readonly bool _wide;
     private readonly int _rowBytes;
     private readonly byte[] _band;
     private readonly ushort[]? _widen;
@@ -79,14 +88,12 @@ internal sealed class JpegOutputStage
     /// <param name="scale">The scale; only the full scale is supported.</param>
     /// <param name="sink">Receives the rows.</param>
     /// <exception cref="UnsupportedFormatException">A component's sampling factors do not divide the frame's largest ones.</exception>
-    /// <exception cref="NotSupportedException">The frame is a DCT frame with a precision other than 8, is lossless and needs a colour conversion, has four components or is scaled.</exception>
+    /// <exception cref="NotSupportedException">The frame is lossless and needs a colour conversion, its colour space does not match its component count, or it is scaled.</exception>
     public JpegOutputStage(JpegFrame frame, JpegColorSpace colorSpace, JpegScalePlan scale, IPixelSink sink)
     {
         ArgumentNullException.ThrowIfNull(frame);
         ArgumentNullException.ThrowIfNull(scale);
         ArgumentNullException.ThrowIfNull(sink);
-        if (!frame.Lossless && frame.Precision != 8)
-            throw new NotSupportedException($"JPEG output at precision {frame.Precision} is not implemented yet.");
         if (scale.Denominator != 1)
             throw new NotSupportedException("Scaled JPEG output is not implemented yet.");
         int channels = colorSpace switch
@@ -94,6 +101,8 @@ internal sealed class JpegOutputStage
             JpegColorSpace.Gray when frame.Components.Length == 1 => 1,
             JpegColorSpace.Rgb when frame.Components.Length == 3 => 3,
             JpegColorSpace.YCbCr when frame.Components.Length == 3 && !frame.Lossless => 3,
+            JpegColorSpace.Cmyk when frame.Components.Length == 4 => 4,
+            JpegColorSpace.Ycck when frame.Components.Length == 4 && !frame.Lossless => 4,
             _ => throw new NotSupportedException(
                 $"JPEG output of {frame.Components.Length} components as {colorSpace} is not implemented yet."
             ),
@@ -103,8 +112,9 @@ internal sealed class JpegOutputStage
         _colorSpace = colorSpace;
         _sink = sink;
         _bandHeight = frame.Lossless ? frame.MaxV : frame.MaxV * 8;
-        _rowBytes = frame.Width * channels * (frame.Precision > 8 ? 2 : 1);
-        if (frame.Lossless && frame.Precision is not (8 or 16))
+        _wide = frame.Precision > 8;
+        _rowBytes = frame.Width * channels * (_wide ? 2 : 1);
+        if (frame.Precision is not (8 or 16))
             _widen = WideningTable(frame.Precision, frame.Precision <= 8 ? 8 : 16);
         _band = new byte[_rowBytes * _bandHeight];
         _planes = new Plane[frame.Components.Length];
@@ -129,10 +139,20 @@ internal sealed class JpegOutputStage
 
         foreach (Plane plane in _planes)
         {
-            Span<byte> slot = Slot(plane, mcuRow);
-            if (_context && mcuRow >= 2)
-                slot.Slice((plane.RowsPerMcu - 1) * plane.Stride, plane.Stride).CopyTo(plane.Above);
-            Idct(store, plane, mcuRow, slot);
+            if (_wide)
+            {
+                Span<ushort> slot = Slot(plane.WideSamples, plane, mcuRow);
+                if (_context && mcuRow >= 2)
+                    slot.Slice((plane.RowsPerMcu - 1) * plane.Stride, plane.Stride).CopyTo(plane.WideAbove);
+                Idct12(store, plane, mcuRow, slot);
+            }
+            else
+            {
+                Span<byte> slot = Slot(plane.Samples, plane, mcuRow);
+                if (_context && mcuRow >= 2)
+                    slot.Slice((plane.RowsPerMcu - 1) * plane.Stride, plane.Stride).CopyTo(plane.Above);
+                Idct(store, plane, mcuRow, slot);
+            }
         }
         _nextRow++;
 
@@ -189,13 +209,12 @@ internal sealed class JpegOutputStage
                 Height = height,
                 Stride = component.BlocksPerLine,
                 RowsPerMcu = v,
-                Samples = [],
-                Above = [],
-                Upsampled = [],
                 Wide = method == Upsampling.Full ? [] : new ushort[width * hExpand],
             };
         int stride = component.BlocksPerLine * 8;
         int rowsPerMcu = v * 8;
+        bool wide = frame.Precision > 8;
+        bool full = method == Upsampling.Full;
         return new Plane
         {
             Component = component,
@@ -206,9 +225,12 @@ internal sealed class JpegOutputStage
             Height = height,
             Stride = stride,
             RowsPerMcu = rowsPerMcu,
-            Samples = new byte[stride * rowsPerMcu * 2],
-            Above = new byte[stride],
-            Upsampled = method == Upsampling.Full ? [] : new byte[width * hExpand],
+            Samples = wide ? [] : new byte[stride * rowsPerMcu * 2],
+            Above = wide ? [] : new byte[stride],
+            Upsampled = wide || full ? [] : new byte[width * hExpand],
+            WideSamples = wide ? new ushort[stride * rowsPerMcu * 2] : [],
+            WideAbove = wide ? new ushort[stride] : [],
+            Wide = wide && !full ? new ushort[width * hExpand] : [],
         };
     }
 
@@ -285,8 +307,8 @@ internal sealed class JpegOutputStage
         return table;
     }
 
-    private static Span<byte> Slot(Plane plane, int mcuRow) =>
-        plane.Samples.AsSpan((mcuRow & 1) * plane.RowsPerMcu * plane.Stride, plane.RowsPerMcu * plane.Stride);
+    private static Span<T> Slot<T>(T[] samples, Plane plane, int mcuRow) =>
+        samples.AsSpan((mcuRow & 1) * plane.RowsPerMcu * plane.Stride, plane.RowsPerMcu * plane.Stride);
 
     // decompress_onepass: only the blocks inside the component's own block area are transformed.
     private static void Idct(JpegCoefficientStore store, Plane plane, int mcuRow, Span<byte> slot)
@@ -308,38 +330,108 @@ internal sealed class JpegOutputStage
         }
     }
 
+    // The 12-bit IDCT: ISLOW_MULT_TYPE is the reference build's int MULTIPLIER, so the multipliers are the table's
+    // unsigned values, which the store keeps as wrapped shorts.
+    private static void Idct12(JpegCoefficientStore store, Plane plane, int mcuRow, Span<ushort> slot)
+    {
+        JpegComponent component = plane.Component;
+        ReadOnlySpan<short> stored = store.Multipliers(component.Index);
+        Span<int> multipliers = stackalloc int[64];
+        for (int k = 0; k < 64; k++)
+            multipliers[k] = (ushort)stored[k];
+        Span<short> output = MemoryMarshal.Cast<ushort, short>(slot);
+        for (int y = 0; y < component.V; y++)
+        {
+            int blockRow = (mcuRow * component.V) + y;
+            if (blockRow >= component.BlockRows)
+                break;
+            for (int x = 0; x < component.BlocksPerLine; x++)
+                JpegIdct.Islow8x8Bits12(
+                    store.StoredBlock(component.Index, blockRow, x),
+                    multipliers,
+                    output[((y * 8 * plane.Stride) + (x * 8))..],
+                    plane.Stride
+                );
+        }
+    }
+
     private void EmitBand(int band, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         JpegTestHooks.OnMcuRow?.Invoke("output");
         int top = band * _bandHeight;
         int count = Math.Min(_bandHeight, _frame.Height - top);
-        int width = _frame.Width;
         for (int i = 0; i < count; i++)
         {
             Span<byte> output = _band.AsSpan(i * _rowBytes, _rowBytes);
-            int y = top + i;
-            if (_colorSpace == JpegColorSpace.Gray)
-            {
-                Upsample(_planes[0], y)[..width].CopyTo(output);
-                continue;
-            }
-            ReadOnlySpan<byte> c0 = Upsample(_planes[0], y)[..width];
-            ReadOnlySpan<byte> c1 = Upsample(_planes[1], y)[..width];
-            ReadOnlySpan<byte> c2 = Upsample(_planes[2], y)[..width];
-            if (_colorSpace == JpegColorSpace.YCbCr)
-            {
-                JpegColor.YCbCrToRgb(c0, c1, c2, output, width, RgbLayout.Rgb);
-                continue;
-            }
-            for (int x = 0; x < width; x++)
-            {
-                output[3 * x] = c0[x];
-                output[(3 * x) + 1] = c1[x];
-                output[(3 * x) + 2] = c2[x];
-            }
+            if (_wide)
+                ConvertWide(MemoryMarshal.Cast<byte, ushort>(output), top + i);
+            else
+                Convert(output, top + i);
         }
         _sink.WriteRows(0, top, count, _band.AsSpan(0, count * _rowBytes), _rowBytes);
+    }
+
+    // color_convert for one 8-bit output row: grayscale and RGB and CMYK copied, YCbCr and YCCK converted.
+    private void Convert(Span<byte> output, int y)
+    {
+        int width = _frame.Width;
+        switch (_colorSpace)
+        {
+            case JpegColorSpace.YCbCr:
+                JpegColor.YCbCrToRgb(Row(0), Row(1), Row(2), output, width, RgbLayout.Rgb);
+                return;
+            case JpegColorSpace.Ycck:
+                JpegColor.YcckToCmyk(Row(0), Row(1), Row(2), Row(3), output, width);
+                return;
+            case JpegColorSpace.Gray:
+                Row(0).CopyTo(output);
+                return;
+            default:
+                int channels = _planes.Length;
+                for (int c = 0; c < channels; c++)
+                {
+                    ReadOnlySpan<byte> row = Row(c);
+                    for (int x = 0; x < width; x++)
+                        output[(x * channels) + c] = row[x];
+                }
+                return;
+        }
+
+        ReadOnlySpan<byte> Row(int c) => Upsample(_planes[c], y)[..width];
+    }
+
+    // The same at 12 bits, then every sample widened to 16.
+    private void ConvertWide(Span<ushort> output, int y)
+    {
+        int width = _frame.Width;
+        int bits = _frame.Precision;
+        switch (_colorSpace)
+        {
+            case JpegColorSpace.YCbCr:
+                JpegColor.YCbCrToRgb(Row(0), Row(1), Row(2), output, width, RgbLayout.Rgb, bits);
+                break;
+            case JpegColorSpace.Ycck:
+                JpegColor.YcckToCmyk(Row(0), Row(1), Row(2), Row(3), output, width, bits);
+                break;
+            case JpegColorSpace.Gray:
+                Row(0).CopyTo(output);
+                break;
+            default:
+                int channels = _planes.Length;
+                for (int c = 0; c < channels; c++)
+                {
+                    ReadOnlySpan<ushort> row = Row(c);
+                    for (int x = 0; x < width; x++)
+                        output[(x * channels) + c] = row[x];
+                }
+                break;
+        }
+        if (_widen is not null)
+            for (int i = 0; i < output.Length; i++)
+                output[i] = _widen[output[i]];
+
+        ReadOnlySpan<ushort> Row(int c) => UpsampleWide(_planes[c], y)[..width];
     }
 
     // One output row of a component, at least the image's width.
@@ -350,9 +442,9 @@ internal sealed class JpegOutputStage
         switch (plane.Method)
         {
             case Upsampling.Full:
-                return SampleRow(plane, y);
+                return SampleRow(plane.Samples, plane.Above, plane, y);
             case Upsampling.H2V1Fancy:
-                JpegResample.UpsampleH2V1Fancy(SampleRow(plane, y)[..width], width, output);
+                JpegResample.UpsampleH2V1Fancy(SampleRow(plane.Samples, plane.Above, plane, y)[..width], width, output);
                 return output;
             case Upsampling.H1V2Fancy:
             case Upsampling.H2V2Fancy:
@@ -360,8 +452,8 @@ internal sealed class JpegOutputStage
                 int row = y / 2;
                 bool lower = (y & 1) == 1;
                 int neighbour = Math.Clamp(lower ? row + 1 : row - 1, 0, plane.Height - 1);
-                ReadOnlySpan<byte> nearer = SampleRow(plane, row)[..width];
-                ReadOnlySpan<byte> further = SampleRow(plane, neighbour)[..width];
+                ReadOnlySpan<byte> nearer = SampleRow(plane.Samples, plane.Above, plane, row)[..width];
+                ReadOnlySpan<byte> further = SampleRow(plane.Samples, plane.Above, plane, neighbour)[..width];
                 if (plane.Method == Upsampling.H1V2Fancy)
                     JpegResample.UpsampleH1V2Fancy(nearer, further, width, lower, output);
                 else
@@ -369,21 +461,70 @@ internal sealed class JpegOutputStage
                 return output;
             }
             default:
-                JpegResample.UpsampleBox(SampleRow(plane, y / plane.VExpand)[..width], width, plane.HExpand, output);
+                JpegResample.UpsampleBox(
+                    SampleRow(plane.Samples, plane.Above, plane, y / plane.VExpand)[..width],
+                    width,
+                    plane.HExpand,
+                    output
+                );
+                return output;
+        }
+    }
+
+    // Upsample over a 12-bit frame's samples.
+    private ReadOnlySpan<ushort> UpsampleWide(Plane plane, int y)
+    {
+        int width = plane.Width;
+        int bits = _frame.Precision;
+        Span<ushort> output = plane.Wide;
+        switch (plane.Method)
+        {
+            case Upsampling.Full:
+                return SampleRow(plane.WideSamples, plane.WideAbove, plane, y);
+            case Upsampling.H2V1Fancy:
+                JpegResample.UpsampleH2V1Fancy(
+                    SampleRow(plane.WideSamples, plane.WideAbove, plane, y)[..width],
+                    width,
+                    output,
+                    bits
+                );
+                return output;
+            case Upsampling.H1V2Fancy:
+            case Upsampling.H2V2Fancy:
+            {
+                int row = y / 2;
+                bool lower = (y & 1) == 1;
+                int neighbour = Math.Clamp(lower ? row + 1 : row - 1, 0, plane.Height - 1);
+                ReadOnlySpan<ushort> nearer = SampleRow(plane.WideSamples, plane.WideAbove, plane, row)[..width];
+                ReadOnlySpan<ushort> further = SampleRow(plane.WideSamples, plane.WideAbove, plane, neighbour)[..width];
+                if (plane.Method == Upsampling.H1V2Fancy)
+                    JpegResample.UpsampleH1V2Fancy(nearer, further, width, lower, output, bits);
+                else
+                    JpegResample.UpsampleH2V2Fancy(nearer, further, width, output, bits);
+                return output;
+            }
+            default:
+                JpegResample.UpsampleBox(
+                    SampleRow(plane.WideSamples, plane.WideAbove, plane, y / plane.VExpand)[..width],
+                    width,
+                    plane.HExpand,
+                    output,
+                    bits
+                );
                 return output;
         }
     }
 
     // A sample row of the two MCU rows held, or the row just above them.
-    private ReadOnlySpan<byte> SampleRow(Plane plane, int row)
+    private ReadOnlySpan<T> SampleRow<T>(T[] samples, T[] above, Plane plane, int row)
     {
         int mcuRow = row / plane.RowsPerMcu;
         int within = row - (mcuRow * plane.RowsPerMcu);
         int latest = _nextRow - 1;
         if (mcuRow == latest || mcuRow == latest - 1)
-            return plane.Samples.AsSpan((((mcuRow & 1) * plane.RowsPerMcu) + within) * plane.Stride, plane.Stride);
+            return samples.AsSpan((((mcuRow & 1) * plane.RowsPerMcu) + within) * plane.Stride, plane.Stride);
         if (mcuRow == latest - 2 && within == plane.RowsPerMcu - 1)
-            return plane.Above;
+            return above;
         throw new InvalidOperationException($"Sample row {row} is not held.");
     }
 
