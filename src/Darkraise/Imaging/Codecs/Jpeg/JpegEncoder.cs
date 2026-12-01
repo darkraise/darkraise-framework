@@ -46,8 +46,9 @@ internal sealed class JpegEncodeComponent
 // The compressor libjpeg-turbo runs after jpeg_set_defaults and jpeg_set_quality(quality, TRUE): JFIF APP0, quant
 // tables 0 (luminance) and 1 (chrominance) scaled by jpeg_quality_scaling and limited to 255, the Annex K Huffman
 // tables or, with OptimizeHuffman, tables jpeg_gen_optimal_table builds from a statistics pass, and one interleaved
-// sequential scan (a lone gray component is its own scan). Colour runs as YCbCr with luma sampled 2x2 (4:2:0), 2x1
-// (4:2:2) or 1x1 (4:4:4) and chroma 1x1; gray as one component. The prep controller's edge expansion (the last
+// sequential scan (a lone gray component is its own scan); with Progressive, SOF2 and jpeg_simple_progression's
+// scans. Colour runs as YCbCr with luma sampled 2x2 (4:2:0), 2x1 (4:2:2) or 1x1 (4:4:4) and chroma 1x1; gray as one
+// component. The prep controller's edge expansion (the last
 // column and row repeated out to whole blocks and iMCU rows) and the coefficient controller's dummy blocks (zero AC,
 // DC copied from the last real block of the MCU) decide the bytes at sizes that are not multiples of the MCU.
 internal static class JpegEncoder
@@ -227,10 +228,9 @@ internal static class JpegEncoder
         markers.WriteJfifApp0();
 
         int imcuRows = source.ImcuRows;
-        var coefficients = new CoefficientRows(components, options.OptimizeHuffman ? imcuRows : 1);
-        JpegHuffmanTable[] dcTables,
-            acTables;
-        if (options.OptimizeHuffman)
+        bool wholeImage = options.OptimizeHuffman || options.Progressive;
+        var coefficients = new CoefficientRows(components, wholeImage ? imcuRows : 1);
+        if (wholeImage)
         {
             for (int row = 0; row < imcuRows; row++)
             {
@@ -238,8 +238,20 @@ internal static class JpegEncoder
                 source.Fill(row);
                 coefficients.Compute(row, imcuRows, source, divisors);
             }
-            (dcTables, acTables) = OptimalTables(components, coefficients, quant.Length, imcuRows);
         }
+        if (options.Progressive)
+        {
+            WriteFrameHeader(markers, components, quant, buffer.Width, buffer.Height, JpegMarkerWriter.Sof2);
+            EncodeScans(written, markers, components, coefficients, quant.Length, imcuRows, cancellationToken);
+            markers.WriteEoi();
+            output.Write(written.WrittenSpan);
+            return;
+        }
+
+        JpegHuffmanTable[] dcTables,
+            acTables;
+        if (options.OptimizeHuffman)
+            (dcTables, acTables) = OptimalTables(components, coefficients, quant.Length, imcuRows);
         else
         {
             dcTables = new JpegHuffmanTable[quant.Length];
@@ -251,7 +263,7 @@ internal static class JpegEncoder
             }
         }
 
-        WriteFrameHeader(markers, components, quant, buffer.Width, buffer.Height);
+        WriteFrameHeader(markers, components, quant, buffer.Width, buffer.Height, JpegMarkerWriter.Sof0);
         WriteScanHeader(markers, components, dcTables, acTables);
 
         var dc = new HuffmanScanEncoder.DerivedTable[quant.Length];
@@ -344,13 +356,14 @@ internal static class JpegEncoder
     }
 
     // jcmarker.c write_frame_header: one DQT per table in component order, then SOF0 (8-bit Huffman, tables 0 and 1,
-    // every quantizer at most 255).
+    // every quantizer at most 255) or SOF2.
     private static void WriteFrameHeader(
         JpegMarkerWriter markers,
         JpegEncodeComponent[] components,
         ushort[][] quant,
         int width,
-        int height
+        int height,
+        byte sof
     )
     {
         bool[] sent = new bool[quant.Length];
@@ -362,8 +375,88 @@ internal static class JpegEncoder
                 sent[component.QuantTable] = true;
             }
         }
-        markers.WriteSof(JpegMarkerWriter.Sof0, width, height, components);
+        markers.WriteSof(sof, width, height, components);
     }
+
+    // jcparam.c jpeg_simple_progression: the custom script for three YCbCr components, the all-purpose one otherwise.
+    private static ProgressiveScanInfo[] SimpleProgression(int components) =>
+        components == 3
+            ?
+            [
+                new([0, 1, 2], 0, 0, 0, 1),
+                new([0], 1, 5, 0, 2),
+                new([2], 1, 63, 0, 1),
+                new([1], 1, 63, 0, 1),
+                new([0], 6, 63, 0, 2),
+                new([0], 1, 63, 2, 1),
+                new([0, 1, 2], 0, 0, 1, 0),
+                new([2], 1, 63, 1, 0),
+                new([1], 1, 63, 1, 0),
+                new([0], 1, 63, 1, 0),
+            ]
+            :
+            [
+                new([0], 0, 0, 0, 1),
+                new([0], 1, 5, 0, 2),
+                new([0], 6, 63, 0, 2),
+                new([0], 1, 63, 2, 1),
+                new([0], 0, 0, 1, 0),
+                new([0], 1, 63, 1, 0),
+            ];
+
+    // jcmaster.c's passes for a progressive Huffman file: each scan gathers statistics and gets its own optimal tables,
+    // except a DC refinement scan, which uses none, then jcmarker.c write_scan_header emits each table the scan uses
+    // once, in component order, before the SOS.
+    private static void EncodeScans(
+        ArrayBufferWriter<byte> written,
+        JpegMarkerWriter markers,
+        JpegEncodeComponent[] components,
+        CoefficientRows coefficients,
+        int tableCount,
+        int imcuRows,
+        CancellationToken cancellationToken
+    )
+    {
+        foreach (ProgressiveScanInfo scan in SimpleProgression(components.Length))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            bool dcScan = scan.Ss == 0;
+            JpegEncodeComponent[] scanComponents = new JpegEncodeComponent[scan.Components.Length];
+            int[] tables = new int[scan.Components.Length];
+            for (int i = 0; i < scanComponents.Length; i++)
+            {
+                scanComponents[i] = components[scan.Components[i]];
+                tables[i] = dcScan ? scanComponents[i].DcTable : scanComponents[i].AcTable;
+            }
+
+            var derived = new HuffmanScanEncoder.DerivedTable?[tableCount];
+            if (!dcScan || scan.Ah == 0)
+            {
+                long[][] counts = new long[tableCount][];
+                for (int t = 0; t < tableCount; t++)
+                    counts[t] = new long[257];
+                var gather = HuffmanScanEncoder.ProgressiveScan.Gather(scan.Ss, scan.Se, scan.Ah, scan.Al, tables, counts);
+                coefficients.ForEachScanBlock(scan.Components, imcuRows, gather.EncodeBlock);
+                gather.Finish();
+                foreach (int t in tables)
+                {
+                    if (derived[t] is not null)
+                        continue;
+                    JpegHuffmanTable table = Optimal(counts[t]);
+                    markers.WriteDht(t, ac: !dcScan, table);
+                    derived[t] = HuffmanScanEncoder.Derive(table, dc: dcScan);
+                }
+            }
+
+            markers.WriteSos(scanComponents, scan.Ss, scan.Se, scan.Ah, scan.Al);
+            var bits = new MsbBitWriter(written, ByteStuffing.Jpeg);
+            var encoder = HuffmanScanEncoder.ProgressiveScan.Write(scan.Ss, scan.Se, scan.Ah, scan.Al, tables, derived, bits);
+            coefficients.ForEachScanBlock(scan.Components, imcuRows, encoder.EncodeBlock);
+            encoder.Finish();
+        }
+    }
+
+    private readonly record struct ProgressiveScanInfo(int[] Components, int Ss, int Se, int Ah, int Al);
 
     // jcmarker.c write_scan_header for a sequential Huffman scan: each component's DC then AC table, once each.
     private static void WriteScanHeader(
@@ -621,6 +714,43 @@ internal static class JpegEncoder
                         ReadOnlySpan<short> row = Row(ci, (imcuRow * component.V) + y);
                         for (int x = 0; x < component.H; x++)
                             visit(ci, row.Slice(((mcu * component.H) + x) * 64, 64));
+                    }
+                }
+            }
+        }
+
+        // The blocks of one scan over the whole image: interleaved MCUs, dummy blocks included, for several components;
+        // only the real blocks, row by row, for one (jcmaster.c per_scan_setup and jccoefct.c compress_output). The
+        // visitor gets each block's index among the scan's components.
+        public void ForEachScanBlock(int[] scanComponents, int imcuRows, Action<int, ReadOnlySpan<short>> visit)
+        {
+            if (scanComponents.Length == 1)
+            {
+                int ci = scanComponents[0];
+                var component = _components[ci];
+                for (int blockRow = 0; blockRow < component.HeightInBlocks; blockRow++)
+                {
+                    ReadOnlySpan<short> row = Row(ci, blockRow);
+                    for (int bx = 0; bx < component.WidthInBlocks; bx++)
+                        visit(0, row.Slice(bx * 64, 64));
+                }
+                return;
+            }
+            int mcus = _components[scanComponents[0]].BlocksAcross / _components[scanComponents[0]].H;
+            for (int imcuRow = 0; imcuRow < imcuRows; imcuRow++)
+            {
+                for (int mcu = 0; mcu < mcus; mcu++)
+                {
+                    for (int i = 0; i < scanComponents.Length; i++)
+                    {
+                        int ci = scanComponents[i];
+                        var component = _components[ci];
+                        for (int y = 0; y < component.V; y++)
+                        {
+                            ReadOnlySpan<short> row = Row(ci, (imcuRow * component.V) + y);
+                            for (int x = 0; x < component.H; x++)
+                                visit(i, row.Slice(((mcu * component.H) + x) * 64, 64));
+                        }
                     }
                 }
             }

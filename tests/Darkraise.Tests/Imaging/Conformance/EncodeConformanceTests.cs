@@ -27,7 +27,7 @@ public sealed class EncodeConformanceTests
 
     public static IEnumerable<TheoryDataRow<string>> Cases() =>
         Manifest
-            .Value.Cases.Where(c => c.Metadata is null && c.Mode is "baseline" or "optimized")
+            .Value.Cases.Where(c => c.Metadata is null)
             .Select(c => new TheoryDataRow<string>(c.Id) { TestDisplayName = $"{Format}/{c.Id}" });
 
     [Theory]
@@ -54,6 +54,7 @@ public sealed class EncodeConformanceTests
                 _ => ChromaSubsampling.Y420,
             },
             OptimizeHuffman = row.Mode == "optimized",
+            Progressive = row.Mode == "progressive",
         };
         using var output = new MemoryStream();
         Registry.Encode("jpeg", [new EncodeFrame(source)], output, options);
