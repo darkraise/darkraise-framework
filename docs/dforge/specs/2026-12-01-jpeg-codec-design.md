@@ -38,6 +38,8 @@ dispatch needs it; everything else is pushed once at the end)
 
 Finish: keep
 
+Worktree: in-place
+
 Rulings made while writing, not asked (the critic and Fable check them):
 
 6. **Reference version.** libjpeg-turbo `3.1.4.1`, the release M1 ported the transforms and colour kernels from
