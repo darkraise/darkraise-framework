@@ -18,7 +18,7 @@ internal static partial class HuffmanScanDecoder
 {
     // jpeg_natural_order: zigzag position to natural position, with 16 extra 63s so that a corrupt run past the end of a
     // block stores into position 63 instead of outside it.
-    private static ReadOnlySpan<byte> NaturalOrder =>
+    internal static ReadOnlySpan<byte> NaturalOrder =>
         [
             0,
             1,
@@ -219,7 +219,7 @@ internal static partial class HuffmanScanDecoder
 
     // read_restart_marker after process_restart: the bits left in the reader are dropped, bytes before the next marker
     // skipped, and the marker must be the RSTn expected. Returns the offset of the data after it.
-    private static int ReadRestartMarker(JpegDecodeState state, int from)
+    internal static int ReadRestartMarker(JpegDecodeState state, int from)
     {
         byte[] input = state.Input;
         int at = from;

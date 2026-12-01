@@ -6,7 +6,7 @@ namespace Darkraise.Imaging.Codecs.Jpeg;
 
 /// <summary>
 /// Decodes a whole JPEG file held in memory: the headers, the limits, then the scans into the output stage. A
-/// single-scan sequential Huffman file decodes one MCU row at a time straight to the sink; a progressive or multi-scan
+/// single-scan sequential file decodes one MCU row at a time straight to the sink; a progressive or multi-scan
 /// sequential one decodes every scan into a whole-image coefficient store, then runs one output pass.
 /// </summary>
 internal static class JpegDecoder
@@ -66,6 +66,8 @@ internal static class JpegDecoder
             DecodeScans(jpegInput, headers, store, state, limits, cancellationToken);
             store.LastGoodMcuRow = state.LastGoodMcuRow;
         }
+        else if (frame.Arithmetic)
+            ArithmeticScanDecoder.DecodeScan(headers.FirstScan, state, cancellationToken);
         else
             HuffmanScanDecoder.DecodeScan(headers.FirstScan, state, cancellationToken);
         store.Finish();
@@ -107,7 +109,9 @@ internal static class JpegDecoder
                     )
                 );
             store.BeginScan(scan, headers.QuantTables);
-            if (frame.Progressive)
+            if (frame.Arithmetic)
+                ArithmeticScanDecoder.DecodeScan(scan, state, cancellationToken);
+            else if (frame.Progressive)
                 HuffmanScanDecoder.DecodeProgressiveScan(scan, state, cancellationToken);
             else
                 HuffmanScanDecoder.DecodeScan(scan, state, cancellationToken);
@@ -127,14 +131,13 @@ internal static class JpegDecoder
             );
     }
 
-    // The modes later decoders read: a frame the Huffman paths cannot decode is refused by its SOF marker.
+    // The modes later decoders read: a frame the DCT paths cannot decode is refused by its SOF marker.
     private static void RefuseUnsupported(JpegHeaders headers)
     {
         JpegFrame frame = headers.Frame;
         string sof = $"SOF{frame.Marker & 15}";
         string? reason =
             frame.Lossless ? "lossless decoding"
-            : frame.Arithmetic ? "arithmetic decoding"
             : frame.Precision != 8 ? $"{frame.Precision}-bit decoding"
             : frame.Components.Length == 4 ? "four-component decoding"
             : null;
