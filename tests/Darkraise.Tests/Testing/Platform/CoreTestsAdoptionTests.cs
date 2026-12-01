@@ -74,4 +74,28 @@ public sealed class CoreTestsAdoptionTests
         }
         Assert.Equal("all", (string?)Reference(CoverageReference).Attribute("PrivateAssets"));
     }
+
+    [Fact]
+    public void The_readme_opt_in_sample_is_the_core_tests_project()
+    {
+        string root = CallSiteCensus.RepositoryRoot();
+        string[] readme = File.ReadAllLines(Path.Combine(root, "src/Darkraise.Testing/README.md"));
+        int heading = Array.IndexOf(readme, "### Opting in");
+        Assert.True(heading >= 0, "the README has no ### Opting in section");
+        int open = Array.IndexOf(readme, "```xml", heading);
+        int close = Array.IndexOf(readme, "```", open + 1);
+        Assert.True(open > heading && close > open, "the Opting in section has no xml block");
+        XElement sample = XElement.Parse("<Project>" + string.Join("\n", readme[(open + 1)..close]) + "</Project>");
+        XElement project = XDocument.Load(Path.Combine(root, "tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj")).Root!;
+
+        Assert.NotEmpty(sample.Elements());
+        foreach (XElement item in sample.Elements().SelectMany(group => group.Elements()))
+        {
+            string? condition = (string?)item.Parent!.Attribute("Condition");
+            Assert.Contains(
+                project.Elements(item.Parent.Name).Where(group => (string?)group.Attribute("Condition") == condition).Elements(),
+                candidate => XNode.DeepEquals(candidate, item)
+            );
+        }
+    }
 }
