@@ -308,6 +308,43 @@ public sealed class ConnectionPoolTests
         Assert.Equal(0, driver.Open);
     }
 
+    [Theory]
+    [InlineData("eviction")]
+    [InlineData("reset then close")]
+    public async Task Disposal_awaits_background_closes(string path)
+    {
+        var driver = new FakeDriver { CloseGate = new(TaskCreationOptions.RunContinuationsAsynchronously) };
+        var pool = new ConnectionPool<FakeConnection>(new ConnectionPoolOptions(PoolName, MaximumSize: 2), driver);
+        FakeConnection connection = await pool.RentAsync(CancellationToken.None);
+        Task disposal;
+        if (path == "eviction")
+        {
+            connection.Broken = true;
+            pool.Return(connection);
+            disposal = pool.DisposeAsync().AsTask();
+        }
+        else
+        {
+            driver.ResetGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            connection.Idle = false;
+            pool.Return(connection);
+            disposal = pool.DisposeAsync().AsTask();
+            driver.ResetGate.SetResult();
+            Assert.True(SpinWait.SpinUntil(() => connection.Idle, TimeSpan.FromSeconds(5)));
+        }
+
+        Assert.Equal(0, pool.Idle);
+        await Task.Delay(200);
+        Assert.False(disposal.IsCompleted);
+        Assert.Equal(1, driver.Open);
+
+        driver.CloseGate.SetResult();
+        await disposal.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(connection.Closed);
+        Assert.Equal(0, driver.Open);
+        Assert.Equal(0, pool.Open);
+    }
+
     [Fact]
     public async Task Pool_events_are_logged_without_secrets()
     {
