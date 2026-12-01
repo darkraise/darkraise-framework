@@ -159,6 +159,29 @@ public sealed class PlatformHostTests : IDisposable
     }
 
     [Fact]
+    public void Filter_and_trait_options_select_as_the_framework_host_does()
+    {
+        string[] all = Uids(List([]));
+        string text = all[0][..all[0].LastIndexOf('.')];
+        foreach (
+            string[] args in new[]
+            {
+                new[] { "--filter", text },
+                ["--not-trait", "Kind=pass"],
+                ["--trait", "Kind=pass", "--trait", "Kind=fail", "--not-trait", "Kind=fail"],
+                ["--filter", text, "--filter", "Kind10After"],
+            }
+        )
+        {
+            FixtureResult framework = FixtureProcess.Run(["--list", .. args], Limit);
+            Assert.Equal(0, framework.ExitCode);
+            string[] expected = Lines(framework.Output);
+            Assert.InRange(expected.Length, 1, all.Length - 1);
+            Assert.Equal(expected, Uids(List(args)));
+        }
+    }
+
+    [Fact]
     public void An_empty_selection_exits_8()
     {
         Assert.Equal(8, PlatformFixture.Run(["--filter", "no-such-test"], Limit).ExitCode);
@@ -188,6 +211,22 @@ public sealed class PlatformHostTests : IDisposable
             ["--trait", "Kind=after", "--workers", "1", "--journal", F("after.journal")],
             Limit
         );
+        // Neither test declares the 2 s limit, and the two classes would overlap under more than one worker.
+        FixtureResult serial = PlatformFixture.Run(
+            [
+                "--trait",
+                "Kind=slow",
+                "--trait",
+                "Kind=cancel",
+                "--test-timeout",
+                "2",
+                "--workers",
+                "1",
+                "--journal",
+                F("serial.journal"),
+            ],
+            Limit
+        );
 
         Assert.Equal(2, cancel.ExitCode);
         XElement awaits = Assert.Single(
@@ -200,6 +239,24 @@ public sealed class PlatformHostTests : IDisposable
         Assert.Equal(5, PlatformFixture.Run(["--test-timeout", "4294968"], Limit).ExitCode);
         Assert.Equal(5, PlatformFixture.Run(["--workers", "0"], Limit).ExitCode);
         Assert.Equal(0, after.ExitCode);
+        Assert.Equal(2, serial.ExitCode);
+        string[][] events =
+        [
+            .. File.ReadAllLines(F("serial.journal"))
+                .Select(line => line.Split('\t'))
+                .Where(fields => fields[0] is "start" or "end"),
+        ];
+        int running = 0;
+        foreach (string[] fields in events)
+        {
+            running += fields[0] == "start" ? 1 : -1;
+            Assert.InRange(running, 0, 1);
+        }
+        string[] slow = Assert.Single(
+            events,
+            fields => fields[0] == "end" && fields[1].EndsWith("AwaitsItsTokenForAMinute", StringComparison.Ordinal)
+        );
+        Assert.Contains("timed out after 2 s", slow[4], StringComparison.Ordinal);
         Assert.Equal(
             new[] { "First", "Second", "Third" }.Select(name => "start\t" + Fixture + "Kind10After." + name),
             File.ReadAllLines(F("after.journal")).Where(line => line.StartsWith("start\t", StringComparison.Ordinal))
