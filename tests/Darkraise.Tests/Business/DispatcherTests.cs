@@ -71,6 +71,21 @@ public sealed class DispatcherTests
     }
 
     [Fact]
+    public void Handlers_resolve_by_their_interface()
+    {
+        var container = new ServiceContainer();
+        container.AddQueryHandler<PingQuery, string, PingHandler>();
+        container.AddCommandHandler<SaveCommand, SaveHandler>();
+        container.AddCommandHandler<AddCommand, int, AddHandler>();
+        container.AddSingleton(new SaveLog());
+        using var scope = container.CreateScope();
+
+        Assert.IsType<PingHandler>(scope.Resolver.GetService<IQueryHandler<PingQuery, string>>());
+        Assert.IsType<SaveHandler>(scope.Resolver.GetService<ICommandHandler<SaveCommand>>());
+        Assert.IsType<AddHandler>(scope.Resolver.GetService<ICommandHandler<AddCommand, int>>());
+    }
+
+    [Fact]
     public async Task Missing_handler_names_the_type()
     {
         var container = new ServiceContainer();

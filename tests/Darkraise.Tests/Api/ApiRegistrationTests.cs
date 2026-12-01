@@ -67,6 +67,22 @@ public sealed class ApiRegistrationTests
     }
 
     [Fact]
+    public async Task Api_handlers_resolve_by_their_interface()
+    {
+        var builder = DarkraiseApi.CreateBuilder([]);
+        builder.AddQueryHandler<PingQuery, string, PingHandler>();
+        builder.AddCommandHandler<SaveCommand, SaveHandler>();
+        builder.AddCommandHandler<AddCommand, int, AddHandler>();
+        builder.Services.AddSingleton(new SaveLog());
+        await using var provider = builder.Services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+
+        Assert.IsType<PingHandler>(scope.ServiceProvider.GetService<IQueryHandler<PingQuery, string>>());
+        Assert.IsType<SaveHandler>(scope.ServiceProvider.GetService<ICommandHandler<SaveCommand>>());
+        Assert.IsType<AddHandler>(scope.ServiceProvider.GetService<ICommandHandler<AddCommand, int>>());
+    }
+
+    [Fact]
     public async Task Api_business_action_resolves_by_interface()
     {
         var builder = DarkraiseApi.CreateBuilder([]);
