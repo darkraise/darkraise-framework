@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
@@ -122,6 +123,24 @@ public sealed class ConformanceRunnerTests : IDisposable
         );
         Assert.IsType<ConformanceVerdict.Pass>(Run(Decode("references/off.pam", tolerance: "conformance/t1")));
         Assert.IsType<ConformanceVerdict.Fail>(Run(Decode(), Malformed()));
+    }
+
+    [Fact]
+    public void A_row_with_a_reference_hash_checks_both_files_against_the_manifest()
+    {
+        string Hash(string file) => Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(_dir, file))));
+        string input = Hash("cases/ok.png"),
+            reference = Hash("references/ok.pam");
+
+        Assert.IsType<ConformanceVerdict.Pass>(Run(Decode() with { Sha256 = input, ReferenceSha256 = reference }));
+        var staleReference = Assert.IsType<ConformanceVerdict.Fail>(
+            Run(Decode() with { Sha256 = input, ReferenceSha256 = Hash("references/off.pam") })
+        );
+        Assert.Contains("references/ok.pam does not match its manifest hash", staleReference.Message, StringComparison.Ordinal);
+        var staleInput = Assert.IsType<ConformanceVerdict.Fail>(
+            Run(Decode() with { Sha256 = reference, ReferenceSha256 = reference })
+        );
+        Assert.Contains("cases/ok.png does not match its manifest hash", staleInput.Message, StringComparison.Ordinal);
     }
 
     [Fact]
