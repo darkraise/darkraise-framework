@@ -5,7 +5,7 @@
 
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
-| 1 | JPEG codec | JPEG codec | R15, R16 | open | - |
+| 1 | JPEG codec | docs/dforge/specs/2026-12-01-jpeg-codec-design.md | R15, R16 | doing | - |
 | 2 | PNG and APNG | PNG and APNG | R17 | open | - |
 | 3 | GIF codec | GIF codec | R18 | open | - |
 | 4 | WebP codec | WebP codec | R19 | open | - |
