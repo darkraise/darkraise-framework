@@ -51,8 +51,8 @@ internal static class JpegDecoder
             : new JpegCoefficientStore(frame, headers.QuantTables, Emit);
 
         JpegScalePlan scale = JpegScalePlan.For(frame, request.TargetSize);
-        Begin(headers, native, scale, sink);
         stage = new JpegOutputStage(frame, JpegColorSpaceRules.Resolve(headers), scale, sink);
+        Begin(headers, native, scale, sink);
         var state = new JpegDecodeState(input, headers, store);
         StartEntropyData(jpegInput, headers, state);
         if (multiScan)
@@ -66,9 +66,13 @@ internal static class JpegDecoder
                 ArithmeticScanDecoder.DecodeScan(headers.FirstScan, state, cancellationToken);
             else
                 HuffmanScanDecoder.DecodeScan(headers.FirstScan, state, cancellationToken);
-            // jpeg_finish_decompress reads on to the EOI: only the marker search after the scan can warn.
+            // jpeg_finish_decompress reads the markers on to the EOI; a file without multiple scans meeting another SOS
+            // there is JERR_EOI_EXPECTED.
             jpegInput.Position = state.Position;
-            JpegMarkerReader.FindMarker(jpegInput, headers, state.Warnings, out _);
+            if (JpegMarkerReader.ReadNextScan(jpegInput, headers, state.Warnings, cancellationToken, out long next) is not null)
+                throw new MalformedFileException(
+                    $"SOS at offset {next.ToString(CultureInfo.InvariantCulture)}: a second scan follows a scan that held every component."
+                );
         }
         store.Finish();
 
@@ -92,8 +96,8 @@ internal static class JpegDecoder
         JpegFrame frame = headers.Frame;
         JpegSampleStore samples = JpegSampleStore.Create(frame, limits);
         JpegScalePlan scale = JpegScalePlan.Full(frame);
-        Begin(headers, native, scale, sink);
         var stage = new JpegOutputStage(frame, JpegColorSpaceRules.Resolve(headers), scale, sink);
+        Begin(headers, native, scale, sink);
         var state = new JpegDecodeState(input, headers, samples);
         StartEntropyData(jpegInput, headers, state);
         DecodeScans(jpegInput, headers, null, state, limits, cancellationToken);
