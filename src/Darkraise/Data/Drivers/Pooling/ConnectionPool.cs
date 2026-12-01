@@ -43,6 +43,9 @@ internal sealed class ConnectionPool<TConnection> : IAsyncDisposable
     // Oldest return first; a rent takes the newest, so pruning finds the connections idle longest at the front.
     private readonly List<(TConnection Connection, long ReturnedAt)> _idle = [];
     private readonly LinkedList<Waiter> _waiters = new();
+
+    // The evictions, resets and closes started in the background; each removes itself when it completes.
+    private readonly HashSet<Task> _background = [];
     private readonly ITimer _pruning;
     private readonly PoolMetrics _metrics;
     private int _open;
@@ -139,19 +142,20 @@ internal sealed class ConnectionPool<TConnection> : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(connection);
         if (_driver.IsBroken(connection, out string? reason))
         {
-            _ = EvictAsync(connection, reason);
+            Track(EvictAsync(connection, reason));
         }
         else if (!_driver.IsIdle(connection))
         {
-            _ = BringToIdleAsync(connection);
+            Track(BringToIdleAsync(connection));
         }
         else
         {
-            Release(connection);
+            _ = Release(connection);
         }
     }
 
-    // Closes the idle connections and fails the waiters; rented connections are closed as they come back.
+    // Closes the idle connections, fails the waiters and waits for the background work started before it; rented
+    // connections are closed as they come back, and that work is not waited for.
     public async ValueTask DisposeAsync()
     {
         List<(TConnection Connection, long ReturnedAt)> idle;
@@ -181,6 +185,13 @@ internal sealed class ConnectionPool<TConnection> : IAsyncDisposable
             await CloseAsync(connection, rented: false).ConfigureAwait(false);
         }
 
+        Task[] background;
+        lock (_gate)
+        {
+            background = [.. _background];
+        }
+
+        await Task.WhenAll(background).ConfigureAwait(false);
         _metrics.Dispose();
     }
 
@@ -264,7 +275,8 @@ internal sealed class ConnectionPool<TConnection> : IAsyncDisposable
         return connection;
     }
 
-    private void Release(TConnection connection)
+    // Returns the close it starts once the pool is disposed, so a caller can wait for it.
+    private Task Release(TConnection connection)
     {
         Waiter? waiter = null;
         lock (_gate)
@@ -281,18 +293,18 @@ internal sealed class ConnectionPool<TConnection> : IAsyncDisposable
                 {
                     _inUse--;
                     _idle.Add((connection, _time.GetTimestamp()));
-                    return;
+                    return Task.CompletedTask;
                 }
             }
         }
 
         if (waiter is null)
         {
-            _ = CloseAsync(connection, rented: true);
-            return;
+            return Track(CloseAsync(connection, rented: true));
         }
 
         waiter.TrySetResult(connection);
+        return Task.CompletedTask;
     }
 
     // Runs unobserved, so every failure ends in an eviction that frees the slot.
@@ -314,7 +326,7 @@ internal sealed class ConnectionPool<TConnection> : IAsyncDisposable
 
         if (reason is null)
         {
-            Release(connection);
+            await Release(connection).ConfigureAwait(false);
         }
         else
         {
@@ -398,7 +410,7 @@ internal sealed class ConnectionPool<TConnection> : IAsyncDisposable
 
         if (expired is not null)
         {
-            _ = CloseAllAsync(expired);
+            Track(CloseAllAsync(expired));
         }
     }
 
@@ -407,6 +419,36 @@ internal sealed class ConnectionPool<TConnection> : IAsyncDisposable
         foreach (TConnection connection in connections)
         {
             await CloseAsync(connection, rented: false).ConfigureAwait(false);
+        }
+    }
+
+    private Task Track(Task task)
+    {
+        if (task.IsCompleted)
+        {
+            return task;
+        }
+
+        lock (_gate)
+        {
+            _background.Add(task);
+        }
+
+        _ = task.ContinueWith(
+            static (done, state) => ((ConnectionPool<TConnection>)state!).Untrack(done),
+            this,
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default
+        );
+        return task;
+    }
+
+    private void Untrack(Task task)
+    {
+        lock (_gate)
+        {
+            _background.Remove(task);
         }
     }
 

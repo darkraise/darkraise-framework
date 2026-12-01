@@ -8,10 +8,15 @@ namespace Darkraise.Data.Drivers.Postgres;
 // Turns an ErrorResponse into DatabaseServerException under the redaction rules of spec §3.2: by default the message
 // holds the SQLSTATE, its condition name, the severity and the object names only, because the server's text can quote
 // a parameter or row value; Detail and Hint are dropped, and MessageText too for class 22 (data exceptions), whose
-// text quotes the offending value.
+// text quotes the offending value. Server text in the message is escaped and capped (LogText); the properties keep it
+// raw.
 [Experimental("DRDATA001")]
 internal static class ServerErrors
 {
+    private const int MaxSeverityChars = 32;
+    private const int MaxObjectNameChars = 128;
+    private const int MaxServerTextChars = 4096;
+
     // An error on a command that was written: FATAL and PANIC end the session, so the work may have run.
     internal static DatabaseServerException ToException(ErrorFields fields, PostgresSourceOptions options, int? statementIndex)
     {
@@ -40,12 +45,25 @@ internal static class ServerErrors
         );
     }
 
-    internal static bool IsFatal(ErrorFields fields) => Severity(fields) is "FATAL" or "PANIC";
+    // An unrecognised V does not decide: the session ends only when S reads FATAL or PANIC.
+    internal static bool IsFatal(ErrorFields fields) =>
+        (
+            fields.SeverityInvariant is "ERROR" or "FATAL" or "PANIC" or "WARNING" or "NOTICE" or "DEBUG" or "INFO" or "LOG"
+                ? fields.SeverityInvariant
+                : fields.Severity
+        )
+            is "FATAL"
+                or "PANIC";
 
     // The unlocalised V field (PostgreSQL 9.6+); S is translated under lc_messages.
     internal static string Severity(ErrorFields fields) => fields.SeverityInvariant ?? fields.Severity;
 
-    internal static string Condition(string sqlState) => $"{sqlState} ({ErrorCodes.NameOf(sqlState) ?? "unknown condition"})";
+    // A code newer than the table still names its class when the class is known.
+    internal static string Condition(string sqlState) =>
+        ErrorCodes.NameOf(sqlState) is string name ? $"{sqlState} ({name})"
+        : sqlState.Length == 5 && ErrorCodes.NameOf(string.Concat(sqlState.AsSpan(0, 2), "000")) is string className
+            ? $"{sqlState} ({className} class)"
+        : $"{sqlState} (unknown condition)";
 
     private static DatabaseServerException Build(
         ErrorFields fields,
@@ -59,13 +77,15 @@ internal static class ServerErrors
         string? messageText = detail || !fields.Code.StartsWith("22", StringComparison.Ordinal) ? fields.Message : null;
         string severity = Severity(fields);
         var message = new StringBuilder();
-        message.Append("The server reported ").Append(Condition(fields.Code)).Append(", severity ").Append(severity);
+        message.Append("The server reported ").Append(Condition(fields.Code)).Append(", severity ");
+        LogText.Append(message, severity, MaxSeverityChars);
         string separator = " on ";
         foreach ((string label, string? name) in Objects(fields))
         {
             if (name is not null)
             {
-                message.Append(separator).Append(label).Append(' ').Append(name);
+                message.Append(separator).Append(label).Append(' ');
+                LogText.Append(message, name, MaxObjectNameChars);
                 separator = ", ";
             }
         }
@@ -78,10 +98,12 @@ internal static class ServerErrors
 
         if (detail)
         {
-            message.Append(' ').Append(fields.Message);
+            message.Append(' ');
+            LogText.Append(message, fields.Message, MaxServerTextChars);
             if (fields.Detail is not null)
             {
-                message.Append(" Detail: ").Append(fields.Detail);
+                message.Append(" Detail: ");
+                LogText.Append(message, fields.Detail, MaxServerTextChars);
             }
         }
 

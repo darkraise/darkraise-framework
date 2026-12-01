@@ -57,12 +57,18 @@ internal sealed class ScramSha256
     {
         _maxIterations = maxIterations;
         _clientNonce = Encoding.ASCII.GetBytes(clientNonce);
-        _password = Authenticator.Encode(
-            Normalise(password, normaliser ?? (static p => p.Normalize(NormalizationForm.FormKC))),
-            "Password"
+        string normalised = Normalise(
+            password,
+            normaliser ?? (static p => p.Normalize(NormalizationForm.FormKC)),
+            out bool notNormalised
         );
+        NotNormalised = notNormalised;
+        _password = Authenticator.Encode(normalised, "Password");
         _clientFirstBare = Authenticator.Encode($"n={Escape(user)},r={clientNonce}", "Username");
     }
+
+    // The password is not ASCII and the normaliser could not normalise it, so it is sent as given.
+    internal bool NotNormalised { get; }
 
     internal ReadOnlySpan<byte> ExpectedServerSignature =>
         _serverSignature ?? throw new InvalidOperationException("The server-first message has not been read.");
@@ -210,8 +216,9 @@ internal sealed class ScramSha256
         }
     }
 
-    private static string Normalise(string password, Func<string, string?> normaliser)
+    private static string Normalise(string password, Func<string, string?> normaliser, out bool notNormalised)
     {
+        notNormalised = false;
         if (Ascii.IsValid(password))
         {
             return password;
@@ -219,10 +226,13 @@ internal sealed class ScramSha256
 
         try
         {
-            return normaliser(password) ?? password;
+            string? normalised = normaliser(password);
+            notNormalised = normalised is null;
+            return normalised ?? password;
         }
         catch (PlatformNotSupportedException)
         {
+            notNormalised = true;
             return password;
         }
         catch (ArgumentException)

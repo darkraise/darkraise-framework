@@ -262,6 +262,20 @@ public sealed class MessageWriterTests
         ArgumentException failure = Assert.Throws<ArgumentException>(write);
         Assert.Contains(limit, failure.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("secret", failure.Message, StringComparison.Ordinal);
+        Assert.Null(failure.InnerException);
+        Assert.Equal(0, writer.Written.Length);
+    }
+
+    [Fact]
+    public void A_cleared_writer_has_no_open_bind()
+    {
+        using var writer = new MessageWriter();
+        writer.BeginBind("", "", [], 1);
+        Assert.Throws<ArgumentOutOfRangeException>(() => writer.WriteBindValue(-1));
+
+        writer.Clear();
+
+        Assert.Throws<InvalidOperationException>(writer.WriteBindNull);
         Assert.Equal(0, writer.Written.Length);
     }
 

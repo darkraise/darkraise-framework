@@ -548,6 +548,10 @@ class ServersUpTests(FakeDockerTestCase):
 
     def test_second_up_needs_no_memory_for_running_servers(self):
         self.available(1048576)
+        os.makedirs(self.certificates())
+        for name in load_script().CERTIFICATE_FILES:
+            with open(os.path.join(self.certificates(), name), "w", encoding="utf-8") as f:
+                f.write(name)
 
         self.scenario(running=SERVICES)
         result = self.up()
@@ -563,6 +567,18 @@ class ServersUpTests(FakeDockerTestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn(f"host {socket.gethostname()}: 1024 MB available, {needed} MB needed", result.stdout.splitlines())
         self.assertIn(f"servers: not enough memory: 1024 MB available, {needed} MB needed", result.stderr.splitlines())
+
+    def test_second_up_with_other_out_refuses_without_certificates(self):
+        self.available(8388608)
+        self.scenario(running=SERVICES)
+        second = os.path.join(self.dir, "second.json")
+
+        result = self.run_script("up", "--project", "p1", "--out", second)
+
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("is running with certificates not found in", result.stderr)
+        self.assertFalse([call for call in self.calls() if call[0] == "down"])
+        self.assertFalse(os.path.exists(second + ".certs"))
 
     def test_up_failures_clean_up(self):
         closed = socket.socket()

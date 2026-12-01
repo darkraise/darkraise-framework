@@ -12,6 +12,9 @@ namespace Darkraise.Data.Drivers.Postgres;
 [Experimental("DRDATA001")]
 internal static class DriverLog
 {
+    private const int MaxLoggedSqlChars = 4096;
+    private const int MaxSeverityChars = 32;
+
     internal static void Opened(PostgresSourceOptions options, bool overTls)
     {
         if (Enabled(options, LogLevel.Debug, out ISimpleLogger? logger))
@@ -36,14 +39,42 @@ internal static class DriverLog
         }
     }
 
-    // The exception's type only, as for a failed cancel: what the pool logs next is the eviction.
+    // A server error's SQLSTATE and condition, any other exception's type: what the pool logs next is the eviction.
     internal static void ReturnFailed(PostgresSourceOptions options, Exception exception)
+    {
+        if (Enabled(options, LogLevel.Warning, out ISimpleLogger? logger))
+        {
+            string cause = exception is DatabaseServerException server
+                ? ServerErrors.Condition(server.SqlState)
+                : exception.GetType().Name;
+            logger.Log(
+                LogLevel.Warning,
+                $"A connection to {Target(options)} could not be brought to idle on its return to the pool: {cause}."
+            );
+        }
+    }
+
+    // The SQLSTATE and condition only: the server's text can quote a value.
+    internal static void StatementsRolledBack(PostgresSourceOptions options, DatabaseServerException exception)
     {
         if (Enabled(options, LogLevel.Warning, out ISimpleLogger? logger))
         {
             logger.Log(
                 LogLevel.Warning,
-                $"A connection to {Target(options)} could not be brought to idle on its return to the pool: {exception.GetType().Name}."
+                $"The statements' implicit transaction was rolled back when the reader was disposed with its connection: {ServerErrors.Condition(exception.SqlState)}."
+            );
+        }
+    }
+
+    // Says only that the password was not normalised: any part of it would be a fragment of the secret.
+    internal static void PasswordNotNormalised(PostgresSourceOptions options)
+    {
+        if (Enabled(options, LogLevel.Warning, out ISimpleLogger? logger))
+        {
+            logger.Log(
+                LogLevel.Warning,
+                "The SCRAM password is not ASCII and this runtime cannot normalise it; it is sent unnormalised, which "
+                    + "fails unless it is already in SASLprep form."
             );
         }
     }
@@ -64,7 +95,8 @@ internal static class DriverLog
             return;
         }
 
-        var line = new StringBuilder("Executing on ").Append(Target(options)).Append(": ").Append(sql);
+        var line = new StringBuilder("Executing on ").Append(Target(options)).Append(": ");
+        LogText.Append(line, sql, MaxLoggedSqlChars);
         if (parameters.Count > 0)
         {
             if (options.LogParameters)
@@ -81,15 +113,16 @@ internal static class DriverLog
         logger.Log(LogLevel.Debug, line.ToString());
     }
 
+    // Parsed whatever the level, so a malformed notice fails the same with or without a logger.
     internal static void Notice(PostgresSourceOptions options, BackendMessage notice)
     {
+        ErrorFields fields = notice.ReadErrorFields();
         if (Enabled(options, LogLevel.Debug, out ISimpleLogger? logger))
         {
-            ErrorFields fields = notice.ReadErrorFields();
-            logger.Log(
-                LogLevel.Debug,
-                $"The server sent a notice on {Target(options)}: {ServerErrors.Severity(fields)} {ServerErrors.Condition(fields.Code)}."
-            );
+            var line = new StringBuilder("The server sent a notice on ").Append(Target(options)).Append(": ");
+            LogText.Append(line, ServerErrors.Severity(fields), MaxSeverityChars);
+            line.Append(' ').Append(ServerErrors.Condition(fields.Code)).Append('.');
+            logger.Log(LogLevel.Debug, line.ToString());
         }
     }
 

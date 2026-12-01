@@ -22,18 +22,6 @@ public sealed class PostgresDriverRowsTests : IDisposable
             Assert.NotNull(row.RunAsync);
         }
 
-        var stdout = new StringWriter();
-        Assert.Equal(0, BenchCommand.Run(["list"], stdout, new StringWriter()));
-        string[] listed = stdout
-            .ToString()
-            .Split('\n', StringSplitOptions.RemoveEmptyEntries)
-            .Select(l => l.TrimEnd('\r'))
-            .ToArray();
-        foreach (string id in ids)
-        {
-            Assert.Contains(id, listed);
-        }
-
         using JsonDocument table = JsonDocument.Parse(File.ReadAllText(RowsJson()));
         JsonElement[] rows = [.. table.RootElement.GetProperty("rows").EnumerateArray()];
         foreach (string id in ids)

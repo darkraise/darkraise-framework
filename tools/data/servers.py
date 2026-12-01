@@ -458,6 +458,12 @@ def up(args):
 
     try:
         already = _running_services(project)
+        directory = certificate_directory(out)
+        running_postgres = [service_id for service_id in already if service_id in services
+                            and services[service_id]["labels"]["darkraise.provider"] == "postgres"]
+        if running_postgres and not all(os.path.exists(os.path.join(directory, name)) for name in CERTIFICATE_FILES):
+            raise Failure(f"a postgres server of project {project} is running with certificates not found in {directory}; "
+                          "run servers.py down with the same --out, or use the original --out")
         _check_memory(services, selected, already)
     except Failure as failure:
         print(f"servers: {failure}", file=sys.stderr)
@@ -470,8 +476,6 @@ def up(args):
     try:
         certificates = None
         if postgres:
-            running_postgres = [service_id for service_id in already if service_id in services
-                                and services[service_id]["labels"]["darkraise.provider"] == "postgres"]
             certificates = _certificates(out, reuse=bool(running_postgres))
             for service_id in postgres:
                 if service_id not in already:

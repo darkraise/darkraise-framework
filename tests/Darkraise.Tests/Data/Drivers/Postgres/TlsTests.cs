@@ -157,6 +157,54 @@ public sealed class TlsTests : IDisposable
         Assert.Equal(Backend.CString(Password), password);
     }
 
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("empty")]
+    [InlineData("not pem")]
+    public async Task A_root_certificate_that_cannot_be_read_fails_before_the_handshake(string file)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-root-{Guid.NewGuid():N}.pem");
+        if (file != "missing")
+        {
+            File.WriteAllText(path, file == "empty" ? "" : "not a certificate\n");
+        }
+
+        try
+        {
+            await using ScriptedServer server = await ScriptedServer.StartAsync(
+                async (session, cancellation) =>
+                {
+                    await session.ReadStartupAsync(cancellation);
+                    await session.SendRawAsync(new[] { (byte)'S' }, cancellation);
+                    try
+                    {
+                        await session.ReadStartupAsync(cancellation);
+                    }
+                    catch (IOException)
+                    {
+                        // The client closed the connection without a handshake.
+                    }
+                }
+            );
+            PostgresSourceOptions options = Options(server.Port, PostgresSslMode.VerifyFull);
+            options.RootCertificate = path;
+
+            Exception? error = await OpenAsync(server, options, timeout.Token);
+
+            var refused = Assert.IsType<DatabaseConnectionException>(error);
+            Assert.False(refused.IsTransient);
+            Assert.Contains("Root Certificate", refused.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain(path, refused.Message, StringComparison.Ordinal);
+            ReceivedMessage request = Assert.Single(Assert.Single(server.Sessions).Received);
+            Assert.Equal(SslRequestCode, BinaryPrimitives.ReadInt32BigEndian(request.Body));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [Fact]
     public async Task An_untrusted_certificate_fails_before_the_startup_message()
     {
