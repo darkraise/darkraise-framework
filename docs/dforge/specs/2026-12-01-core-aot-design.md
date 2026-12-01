@@ -27,6 +27,16 @@
 8. **JSON type metadata.** Answer: **"Resolver in options (Recommended)"**: as `SettingsStore` does, an options object
    takes an `IJsonTypeInfoResolver` once and generic call sites keep their signatures; a type missing from the context
    fails at run time with a message naming it.
+9. **`GetLoadableTypes` (A13, spec review).** Answer: **"Move out of core (Recommended)"**: an internal helper in
+   `Darkraise.Win32UI` and `Darkraise.WpfEx`; core keeps no marked member.
+10. **`FormUrlEncodedSerializer` (A14, spec review).** Answer: **"Delete it (Recommended)"**.
+11. **`Text/Ini/IniFileSerializer` IL2072 (spec review).** Answer: **"Fix in this epic"**, over the recommended
+    deferred register row. Register row 8.
+12. **How the INI mapper is fixed (spec review).** Answer: **"Delete both generics (Recommended)"**: `Serialize<T>` and
+    `Deserialize<T>` are removed, as decision 6 removed the unused `ObjectExtensions` reflection; `IniParser` and
+    `Serialize(IniFile)` stay.
+
+Early CI: none
 
 Worktree: in-place
 
@@ -35,8 +45,9 @@ Finish: keep
 ## 1. Goal
 
 After this epic, no public member of core's Jobs, Net, Settings, Configurations, Extensions and Business modules
-needs reflection that NativeAOT cannot serve: no member of `src/Darkraise` carries `RequiresUnreferencedCode` or `RequiresDynamicCode`
-(one exception is asked in A13), and `darkraise-aot` exercises each module natively on every push. A consumer whose
+needs reflection that NativeAOT cannot serve: no member of `src/Darkraise` carries `RequiresUnreferencedCode` or
+`RequiresDynamicCode`, no trimming or AOT warning is suppressed outside the one shared JSON helper (the INI mapper's
+IL2072 included, decision 11), and `darkraise-aot` exercises each module natively on every push. A consumer whose
 runtime has reflection enabled (`JsonSerializer.IsReflectionEnabledByDefault`, true under the JIT unless the project
 sets `PublishAot` or `JsonSerializerIsReflectionEnabledByDefault=false`) and supplies no JSON context keeps today's
 reflection-based JSON behaviour. Outside `Net/Http`, the Net module (`Routing`, `Watching`, `ProxyProviders`, the root
@@ -48,8 +59,6 @@ Not in scope:
 - Moving tests off xUnit (register row 7, the next epic). This epic's tests stay in `Darkraise.Tests`.
 - Win32UI's and WpfEx's reflective bootstrap (`Run()`, `ViewLocator`, `DataTemplateBinder`, `ViewModelDetector`,
   `ScriptScanner`): JIT-only paths beside Win32UI's existing `RunAot`.
-- `Text/Ini/IniFileSerializer`, whose IL2072 suppression lets trimming remove nested section types a consumer does not
-  preserve; it is outside the six modules (asked at the spec review whether to register it).
 - A source generator for registration (decision 7).
 
 ## 2. What exists
@@ -79,6 +88,11 @@ Not in scope:
   - **Settings:** the obsolete `ApplicationSettings<T>` and `AddApplicationSettings` overloads; `SettingsStore` is
     AOT-safe through `SettingsOptions.TypeInfoResolver`, with an IL2026/IL3050 suppression on `BuildJsonOptions`, whose
     reflection branch runs only while `JsonSerializer.IsReflectionEnabledByDefault` is true.
+- Outside the six modules, `Text/Ini/IniFileSerializer.Deserialize<T>` carries the one other trim suppression in core
+  (IL2072: nested section objects are created from `PropertyInfo.PropertyType`, which trimming may strip);
+  `Serialize<T>` reflects over an annotated `T`. Neither generic has a caller or a test in this repository, darkhold or
+  darkcloud; `GitConfigFile` and `IniFileExtensions.WriteTo` use only `IniParser` and `Serialize(IniFile)` (`rg`,
+  2026-12-01).
 - The interfaces carry the same marks as their implementations: `IDispatcher` (6), `IAppConfig` (4),
   `IRestClient.ExecuteAsync<T>`, `IJobClient` (11) and `IJobServer` (2); each loses them with its implementation.
 - `IServiceRegistry` is write-only; its one implementation, `ServiceContainer`, is also the `IServiceResolver`.
@@ -138,7 +152,7 @@ Every serialize or deserialize in the six modules goes through `For<T>` and the 
   check uses; the public constructors keep building their own `HttpClientHandler`.
 - `RestClient.ExecuteAsync<T>` keeps turning a `JsonException` into a failed `RestResponse<T>`; a type missing from the
   resolver throws `NotSupportedException`, a configuration error its XML documentation states.
-- `FormUrlEncodedSerializer` is deleted (asked in A14): unused, its `Deserialize` throws, and its property reflection
+- `FormUrlEncodedSerializer` is deleted (decision 10): unused, its `Deserialize` throws, and its property reflection
   over an unannotated `T` cannot pass through `IContentSerializer`.
 
 ### 3.3 Configurations
@@ -147,13 +161,15 @@ Every serialize or deserialize in the six modules goes through `For<T>` and the 
 and the resolver; `IConfigFileProvider` and `AppConfig<T>` keep their signatures and lose their marks.
 `IniConfigFileProvider` is deleted.
 
-### 3.4 Extensions
+### 3.4 Extensions and the INI mapper
 
+- `IniFileSerializer.Serialize<T>` and `Deserialize<T>` are deleted with their suppression (decision 12); the class
+  keeps its constructor and `Serialize(IniFile)`, and `IniParser` is unchanged.
 - `HttpClientExtensions.GetAsync`/`PostAsync` keep their signatures: `options ?? Constants.DefaultSerializerOptions`
   goes through `JsonResolution.Create(…, null)`, so an AOT caller passes options whose resolver lists its types.
 - `ObjectExtensions.GetPropertyValue`/`SetPropertyValue` are deleted.
 - `AssemblyExtensions.GetLoadableTypes` moves out of core into an internal helper in each of `Darkraise.Win32UI` and
-  `Darkraise.WpfEx`, its only callers once the scans are gone (asked in A13). `GetLocation` stays;
+  `Darkraise.WpfEx`, its only callers once the scans are gone (decision 9). `GetLocation` stays;
   `HasClosedGenericBase`, whose only callers are the deleted scans, is deleted with them.
 
 ### 3.5 Settings
@@ -306,12 +322,13 @@ change in its own repository that this epic does not make.
   `AppConfig<T>` and job arguments. The Settings and Configurations tests of deleted types are deleted with them.
 - A guard test in `Darkraise.Tests` inspects the metadata of the core assembly (`CustomAttributes` of every type and
   member) and fails on any `RequiresUnreferencedCode` or `RequiresDynamicCode` attribute, and on any
-  `UnconditionalSuppressMessage` for IL2026 or IL3050 outside `JsonResolution.Create`.
+  `UnconditionalSuppressMessage` whose check id starts with `IL2` or `IL3` (a trimming or AOT warning) outside
+  `JsonResolution.Create`, where only IL2026 and IL3050 are allowed.
 
 ## Acceptance
 
 A1. [test, high] `src/Darkraise` builds with zero warnings, and no member of it carries `RequiresUnreferencedCode` or `RequiresDynamicCode`; a guard test fails when one is added.
-A2. [test, neg, high] No IL2026 or IL3050 suppression exists in `src/Darkraise` outside the one shared JSON helper; the guard test of A1 fails on a second.
+A2. [test, neg, high] No trimming or AOT warning suppression (check id `IL2*` or `IL3*`) exists in `src/Darkraise` outside the one shared JSON helper, which suppresses only IL2026 and IL3050; the guard test of A1 fails on any other.
 A3. [test, high] Published with NativeAOT, `darkraise-aot` dispatches a query, a command and a command with a result through explicitly registered handlers and gets each handler's result; registering the same handler twice is accepted.
 A4. [test, high] Published with NativeAOT, `darkraise-aot` enqueues a typed job through `IJobClient`, `JobServer` runs it over `FileJobStorage`, and the job receives its arguments as enqueued.
 A5. [test, high] Published with NativeAOT, `darkraise-aot` round-trips an object through `RestClient`'s request body and response serializer, `HttpClientExtensions` over a stub handler, an `AppConfig<T>` file and a `SettingsStore` section, each with a source-generated context.
@@ -322,12 +339,13 @@ A9. [test, high] A job record whose stored type name is `"<FullName>, <AssemblyN
 A10. [test, neg, high] For a job type with no registration: enqueueing, scheduling, adding it as recurring or as a continuation throws naming the type and `AddJob`; `JobServer.StartAsync` logs an Error naming each such stored name; an execution fails with that message and is not retried; `TriggerRecurringAsync` throws. `AddJob<TJob>()` on a type implementing `IJob<TArgs>` throws at registration naming `AddJob<TJob, TArgs>()`.
 A11. [test, high] `Darkraise.Api`'s `AddQueryHandler` and `AddCommandHandler` on `DarkraiseApiBuilder` dispatch through MS DI with the core `Dispatcher`, and an action registered with its `AddBusinessAction<TAction>` resolves by its `IBusinessAction` sub-interface.
 A12. [test, high] `tools/ci-dispatch.sh --expect-step Build --expect-step "Win32UI tests" windows=true` is green on the pushed branch, and `tools/build.sh src/Darkraise.Jobs.EFCore/Darkraise.Jobs.EFCore.csproj` is clean on the dev host.
-A13. [test, medium] `GetLoadableTypes` leaves core and lives as an internal helper in `Darkraise.Win32UI` and `Darkraise.WpfEx`, so core's Extensions module has no reflection-only member. Q: move it (two 15-line copies), or keep it in core as the one marked member, its test staying on xUnit?
-A14. [test, medium] `FormUrlEncodedSerializer` is deleted. Q: delete it (unused, its `Deserialize` throws), or keep form encoding AOT-safe with `DynamicallyAccessedMembers(PublicProperties)` on a non-generic-interface API?
+A13. [test, high] `GetLoadableTypes` leaves core and lives as an internal helper in `Darkraise.Win32UI` and `Darkraise.WpfEx`, so core's Extensions module has no reflection-only member; both projects build clean in A12's Windows dispatch.
+A14. [test, high] `FormUrlEncodedSerializer` is deleted.
 A15. [test, high] `darkraise-aot`'s check count equals both workflows' `--minimum-expected-checks`, and `ModuleGuardTests` fails while any folder of its fixed list (`Business/Cqrs`, `Business/Actions`, `Jobs`, `Net/Http`, `Configurations`, `Extensions`, `Settings`) has no check in it or below it.
 A16. [test, neg, high] Published with NativeAOT, a `RestClient` built with no resolver anywhere constructs and completes a non-generic request over a stub handler, and `new TelegramBotClient(...)` constructs; neither throws for want of a resolver.
 A17. [test, high] Two `ServiceContainer`s that register different handlers for one query type each dispatch to their own handler; a second `AddJobs` call keeps the jobs registered before it; one request type implementing two request interfaces dispatches to the handler of each.
 A18. [demo, high] `CHANGELOG.md` names every removed public member with its replacement and each behaviour change of §3.6 and §3.7.
+A19. [test, high] `IniFileSerializer` has no generic `Serialize<T>` or `Deserialize<T>`, and the existing INI and `GitConfigFile` tests pass unchanged.
 
 ## Riskiest assumption
 
@@ -358,7 +376,7 @@ Critic round 1 (`dforge:judge-opus`, 2026-12-01): 0 Blocker, 5 High, 7 Medium, 4
 - [Medium, fixed] JIT fallback promise false for `PublishAot` consumers: §1, A7 and §3.8 narrowed to reflection-enabled runtimes.
 - [Nit, fixed] Interfaces missing from the inventory: §2.
 - [Nit, fixed] Text-matching guard: §3.9 inspects assembly metadata.
-- [Nit] A13 and A14 open: settled at the spec review.
+- [Nit, settled] A13 and A14 open: settled at the spec review (decisions 9, 10).
 - [Nit, fixed] `ExecuteAsync<T>` throwing on missing metadata: §3.2 documents it.
 
 ## Review rulings
