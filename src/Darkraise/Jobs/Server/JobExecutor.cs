@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-using System.Text.Json;
 using Darkraise.DependencyInjection;
 using Darkraise.Jobs.Storage;
 using Darkraise.Logging;
@@ -15,6 +13,7 @@ internal sealed class JobExecutor
     private readonly IJobStorage _storage;
     private readonly JobsOptions _options;
     private readonly ISimpleLogger? _logger;
+    private readonly JobRegistry _registry;
     private readonly IJobCancellationSignal? _cancellationSignal;
 
     public JobExecutor(
@@ -22,6 +21,7 @@ internal sealed class JobExecutor
         IJobStorage storage,
         JobsOptions options,
         ISimpleLogger? logger,
+        JobRegistry registry,
         IJobCancellationSignal? cancellationSignal = null
     )
     {
@@ -29,6 +29,7 @@ internal sealed class JobExecutor
         _storage = storage;
         _options = options;
         _logger = logger;
+        _registry = registry;
         _cancellationSignal = cancellationSignal;
     }
 
@@ -37,13 +38,6 @@ internal sealed class JobExecutor
     /// </summary>
     /// <param name="job">The job to execute.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    [RequiresUnreferencedCode(
-        "Resolves the job type from its stored name and deserializes its arguments to a runtime type via reflection; "
-            + "the job and argument types must be preserved for trimming."
-    )]
-    [RequiresDynamicCode(
-        "Deserializes job arguments to a runtime type and invokes the typed job method via reflection, which requires runtime code generation."
-    )]
     public async Task ExecuteAsync(JobRecord job, CancellationToken cancellationToken)
     {
         var startedAt = DateTime.UtcNow;
@@ -73,12 +67,16 @@ internal sealed class JobExecutor
                 return;
             }
 
-            var jobType =
-                JobTypeResolver.ResolveType(job.JobTypeName)
-                ?? throw new InvalidOperationException($"Cannot resolve job type: {job.JobTypeName}");
+            if (!_registry.TryGet(job.JobTypeName, out var entry))
+            {
+                var message = $"Cannot resolve job type: {job.JobTypeName}; register it with AddJob";
+                _logger?.Error($"Job {job.Id} failed: {message}");
+                await MarkUnregistered(job, startedAt, message);
+                return;
+            }
 
             var jobInstance =
-                scope.Resolver.GetService(jobType) as IJob
+                scope.Resolver.GetService(entry.JobType) as IJob
                 ?? throw new InvalidOperationException($"Cannot resolve job instance for type: {job.JobTypeName}");
 
             var context = new JobContext
@@ -93,50 +91,36 @@ internal sealed class JobExecutor
                 Resolver = scope.Resolver,
             };
 
-            // Deserialize args and set on context if this is a typed job
-            if (job.SerializedArgs is not null && job.ArgsTypeName is not null)
+            if (
+                entry.ArgsStoredName is null
+                || job.ArgsTypeName is null
+                || job.SerializedArgs is null
+                || job.SerializedArgs.AsSpan().Trim().SequenceEqual("null")
+            )
             {
-                var argsType = JobTypeResolver.ResolveType(job.ArgsTypeName);
-                if (argsType is not null)
-                {
-                    var args = JsonSerializer.Deserialize(job.SerializedArgs, argsType, Constants.DefaultSerializerOptions);
-                    if (args is not null)
-                    {
-                        // For IJob<TArgs>, we need to call the typed ExecuteAsync via reflection
-                        var typedInterface = jobType
-                            .GetInterfaces()
-                            .FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IJob<>));
-
-                        if (typedInterface is not null)
-                        {
-                            var typedMethod =
-                                typedInterface.GetMethod(
-                                    nameof(IJob<object>.ExecuteAsync),
-                                    [argsType, typeof(JobContext), typeof(CancellationToken)]
-                                )
-                                ?? throw new InvalidOperationException(
-                                    $"Job {job.Id}: typed ExecuteAsync({argsType.Name}, JobContext, CancellationToken) not found on {jobType.FullName}."
-                                );
-
-                            // The invocation is deferred into ExecuteWithTimeout so the job receives
-                            // the timeout-linked token. Invoking here and handing the wrapper an
-                            // already-running Task meant the timeout could never interrupt a typed
-                            // job: CancelAfter fired on a token nobody was observing.
-                            await ExecuteWithTimeout(
-                                ct => InvokeTyped(typedMethod, jobInstance, args, context, job, ct),
-                                job,
-                                jobCts.Token
-                            );
-
-                            await CompleteAsync(job, startedAt, jobCts, cancellationToken);
-                            return;
-                        }
-                    }
-                }
+                await ExecuteWithTimeout(ct => jobInstance.ExecuteAsync(context, ct), job, jobCts.Token);
             }
+            else
+            {
+                if (
+                    !string.Equals(
+                        JobRegistry.Normalize(job.ArgsTypeName),
+                        JobRegistry.Normalize(entry.ArgsStoredName),
+                        StringComparison.Ordinal
+                    )
+                )
+                {
+                    throw new InvalidOperationException(
+                        $"Stored arguments type {job.ArgsTypeName} does not match registered {entry.ArgsStoredName} for job {job.JobTypeName}"
+                    );
+                }
 
-            // Fall back to base IJob.ExecuteAsync
-            await ExecuteWithTimeout(ct => jobInstance.ExecuteAsync(context, ct), job, jobCts.Token);
+                // The invocation stays inside ExecuteWithTimeout so the typed job receives the
+                // timeout-linked token; invoking it outside handed the wrapper an already-running
+                // task, and the timeout then cancelled a token nobody observed.
+                var serializedArgs = job.SerializedArgs;
+                await ExecuteWithTimeout(ct => entry.Invoke(jobInstance, serializedArgs, context, ct), job, jobCts.Token);
+            }
 
             await CompleteAsync(job, startedAt, jobCts, cancellationToken);
         }
@@ -175,34 +159,6 @@ internal sealed class JobExecutor
         finally
         {
             _cancellationSignal?.Unregister(job.Id);
-        }
-    }
-
-    /// <summary>
-    /// Invokes a typed job's ExecuteAsync through reflection and returns its Task.
-    /// </summary>
-    /// <remarks>
-    /// A job that throws synchronously — before its first await — surfaces as
-    /// TargetInvocationException, which would defeat the cancellation and timeout catch filters
-    /// upstream. Unwrapping restores the original exception so those filters see what they expect.
-    /// </remarks>
-    private static Task InvokeTyped(
-        System.Reflection.MethodInfo method,
-        object instance,
-        object args,
-        JobContext context,
-        JobRecord job,
-        CancellationToken cancellationToken
-    )
-    {
-        try
-        {
-            return (Task)method.Invoke(instance, [args, context, cancellationToken])!
-                ?? throw new InvalidOperationException($"Job {job.Id}: typed ExecuteAsync returned null.");
-        }
-        catch (System.Reflection.TargetInvocationException ex) when (ex.InnerException is not null)
-        {
-            return Task.FromException(ex.InnerException);
         }
     }
 
@@ -348,6 +304,36 @@ internal sealed class JobExecutor
         {
             await FailContinuationsAsync(job.Id);
         }
+    }
+
+    /// <summary>
+    /// Fails a job whose type has no registry entry without consuming a retry: a retry in the
+    /// same process cannot succeed, and RequeueAsync runs it again once the type is registered.
+    /// </summary>
+    private async Task MarkUnregistered(JobRecord job, DateTime startedAt, string message)
+    {
+        var now = DateTime.UtcNow;
+        var expectedState = job.State;
+        job.State = JobState.Failed;
+        job.LastError = message;
+        job.LastErrorStackTrace = null;
+        job.CompletedAt = now;
+        job.NextRetryAt = null;
+        await _storage.UpdateJobAsync(job, expectedState);
+
+        await _storage.AddHistoryEntryAsync(
+            job.Id,
+            new JobHistoryEntry
+            {
+                State = JobState.Failed,
+                Timestamp = now,
+                ServerName = _options.ServerName,
+                Duration = now - startedAt,
+                Reason = message,
+            }
+        );
+
+        await FailContinuationsAsync(job.Id);
     }
 
     private async Task TriggerContinuationsAsync(string parentJobId)

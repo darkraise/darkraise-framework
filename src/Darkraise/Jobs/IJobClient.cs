@@ -22,10 +22,6 @@ public interface IJobClient
     /// <typeparam name="TArgs">The arguments type.</typeparam>
     /// <param name="args">The job arguments.</param>
     /// <returns>The job identifier.</returns>
-    [RequiresUnreferencedCode(
-        "Serializing job arguments uses reflection-based JSON; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
-    )]
-    [RequiresDynamicCode("Serializing job arguments uses reflection-based JSON which requires runtime code generation.")]
     Task<string> EnqueueAsync<TJob, TArgs>(TArgs args)
         where TJob : IJob<TArgs>;
 
@@ -55,10 +51,6 @@ public interface IJobClient
     /// <param name="args">The job arguments.</param>
     /// <param name="delay">The delay before execution.</param>
     /// <returns>The job identifier.</returns>
-    [RequiresUnreferencedCode(
-        "Serializing job arguments uses reflection-based JSON; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
-    )]
-    [RequiresDynamicCode("Serializing job arguments uses reflection-based JSON which requires runtime code generation.")]
     Task<string> ScheduleAsync<TJob, TArgs>(TArgs args, TimeSpan delay)
         where TJob : IJob<TArgs>;
 
@@ -70,10 +62,6 @@ public interface IJobClient
     /// <param name="args">The job arguments.</param>
     /// <param name="scheduledAt">The time to execute.</param>
     /// <returns>The job identifier.</returns>
-    [RequiresUnreferencedCode(
-        "Serializing job arguments uses reflection-based JSON; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
-    )]
-    [RequiresDynamicCode("Serializing job arguments uses reflection-based JSON which requires runtime code generation.")]
     Task<string> ScheduleAsync<TJob, TArgs>(TArgs args, DateTime scheduledAt)
         where TJob : IJob<TArgs>;
 
@@ -97,10 +85,6 @@ public interface IJobClient
     /// <param name="recurringJobId">A unique identifier for the recurring job.</param>
     /// <param name="cronExpression">The cron expression for scheduling.</param>
     /// <param name="args">The job arguments.</param>
-    [RequiresUnreferencedCode(
-        "Serializing job arguments uses reflection-based JSON; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
-    )]
-    [RequiresDynamicCode("Serializing job arguments uses reflection-based JSON which requires runtime code generation.")]
     Task AddRecurringAsync<TJob, TArgs>(string recurringJobId, string cronExpression, TArgs args)
         where TJob : IJob<TArgs>;
 
@@ -121,10 +105,6 @@ public interface IJobClient
     /// <param name="parentJobId">The parent job identifier.</param>
     /// <param name="args">The job arguments.</param>
     /// <returns>The continuation job identifier.</returns>
-    [RequiresUnreferencedCode(
-        "Serializing job arguments uses reflection-based JSON; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
-    )]
-    [RequiresDynamicCode("Serializing job arguments uses reflection-based JSON which requires runtime code generation.")]
     Task<string> ContinueWithAsync<TJob, TArgs>(string parentJobId, TArgs args)
         where TJob : IJob<TArgs>;
 
