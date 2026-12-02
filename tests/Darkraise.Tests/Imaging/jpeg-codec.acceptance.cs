@@ -700,8 +700,9 @@ public sealed class JpegCodecAcceptanceTests
         {
             // jpeg-full is generated, so only hosts that ran its generation step have its cases folder.
             string cases = Path.Combine(JpegAcc.Dir(dir), "cases");
-            if (Directory.Exists(cases))
-                inputs.AddRange(Directory.EnumerateFiles(cases, "*.jp*g"));
+            if (dir == "jpeg-full" && !Directory.Exists(cases))
+                continue;
+            inputs.AddRange(Directory.EnumerateFiles(cases, "*.jp*g"));
         }
         inputs.AddRange(Directory.EnumerateFiles(Path.Combine(seeds, "corpus")));
         string repros = Path.Combine(seeds, "repros");
