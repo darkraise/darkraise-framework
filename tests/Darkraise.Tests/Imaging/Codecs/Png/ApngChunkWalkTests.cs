@@ -146,6 +146,30 @@ public sealed class ApngChunkWalkTests
         Assert.Matches(@"at (offset|sequence) \d+", warning.Message);
     }
 
+    [Theory]
+    [InlineData("length-actl")]
+    [InlineData("range-field")]
+    public void ActlDefect_FallsBackWithOneWarning(string defect)
+    {
+        var b = new PngStreamBuilder().Ihdr(2, 2, 8, PngColorType.Rgb);
+        long actlAt = b.Position;
+        if (defect == "length-actl")
+            b.Chunk("acTL", new byte[7]);
+        else
+            b.Actl(0, 2);
+        byte[] file = b.Fctl(2, 2).Idat(PngStreamBuilder.Rows(new byte[12], 6)).Iend().Build();
+
+        var info = Codec.Identify(ByteSource.FromMemory(file), DecodeLimits.Default, CancellationToken.None);
+
+        Assert.Equal(1, info.FrameCount);
+        Assert.Null(info.Animation);
+        Assert.Equal(PixelFormat.Rgb8, info.PixelFormat);
+        var warning = Assert.Single(info.Warnings);
+        Assert.Equal("png.animation-ignored", warning.Code);
+        Assert.Contains(defect, warning.Message, StringComparison.Ordinal);
+        Assert.Contains($"at offset {actlAt}", warning.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void FctlLength64MiB_FallsBackWithoutAllocating()
     {
