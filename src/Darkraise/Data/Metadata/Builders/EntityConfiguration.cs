@@ -24,6 +24,9 @@ internal abstract class EntityConfiguration(
 
     public string? Schema { get; set; }
 
+    /// <summary>Whether a fluent call set <see cref="Schema"/>, null included.</summary>
+    public bool SchemaSet { get; set; }
+
     /// <summary>The configured key; a later <c>HasKey</c> replaces it.</summary>
     public KeyConfiguration? Key { get; set; }
 
@@ -38,11 +41,18 @@ internal abstract class EntityConfiguration(
 
     public void AddSetName(string name) => setNames.Add(name);
 
-    public PropertyConfiguration GetOrAddProperty(string name)
+    public PropertyConfiguration? FindProperty(string name)
     {
         foreach (PropertyConfiguration property in properties)
             if (string.Equals(property.Name, name, StringComparison.Ordinal))
                 return property;
+        return null;
+    }
+
+    public PropertyConfiguration GetOrAddProperty(string name)
+    {
+        if (FindProperty(name) is { } found)
+            return found;
         PropertyConfiguration added = new(name);
         properties.Add(added);
         return added;
@@ -58,6 +68,19 @@ internal abstract class EntityConfiguration(
         indexes.Add(added);
         return added;
     }
+
+    /// <summary>
+    /// Creates the built entity type with one binder per source: the property's named binder when <c>Property</c> set
+    /// one, else <see cref="ColumnBinders.Create{TEntity}"/>.
+    /// </summary>
+    public abstract RuntimeEntityType CreateEntityType(
+        string table,
+        string? schema,
+        IReadOnlyList<RuntimeProperty> properties,
+        RuntimeKey key,
+        IReadOnlyList<RuntimeIndex> indexes,
+        IReadOnlyList<BinderSource> sources
+    );
 }
 
 /// <summary>The configuration of entity type <typeparamref name="TEntity"/>.</summary>
@@ -69,4 +92,29 @@ internal sealed class EntityConfiguration<
     )]
         TEntity
 >() : EntityConfiguration(typeof(TEntity))
-    where TEntity : class;
+    where TEntity : class
+{
+    /// <inheritdoc/>
+    public override RuntimeEntityType CreateEntityType(
+        string table,
+        string? schema,
+        IReadOnlyList<RuntimeProperty> properties,
+        RuntimeKey key,
+        IReadOnlyList<RuntimeIndex> indexes,
+        IReadOnlyList<BinderSource> sources
+    )
+    {
+        ColumnBinder<TEntity>[] binders = new ColumnBinder<TEntity>[sources.Count];
+        for (int i = 0; i < binders.Length; i++)
+        {
+            BinderSource source = sources[i];
+            binders[i] = FindProperty(source.PropertyName)?.NamedBinder is Func<BinderSource, ColumnBinder<TEntity>> named
+                ? named(source)
+                : ColumnBinders.Create<TEntity>(source)
+                    ?? throw new InvalidOperationException(
+                        $"{source.EntityName}.{source.PropertyName}: the type {source.PropertyType.Name} has no binder."
+                    );
+        }
+        return new RuntimeEntityType<TEntity>(table, schema, properties, key, indexes, binders);
+    }
+}
