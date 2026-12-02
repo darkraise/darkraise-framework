@@ -19,7 +19,13 @@ public sealed class PngCodec : IImageCodec
 
     private const int IdatChunkBytes = 1024 * 1024;
 
-    private static readonly PixelFormat[] EncodableFormats = [PixelFormat.Rgba8, PixelFormat.Rgba16, PixelFormat.Bgra8, PixelFormat.Bgra16];
+    private static readonly PixelFormat[] EncodableFormats =
+    [
+        PixelFormat.Rgba8,
+        PixelFormat.Rgba16,
+        PixelFormat.Bgra8,
+        PixelFormat.Bgra16,
+    ];
 
     // Deflate cannot expand by more than 258 bytes per 2 bits, which is 1032 to 1.
     private const int MaxDeflateRatio = 1032;
@@ -54,7 +60,8 @@ public sealed class PngCodec : IImageCodec
 
     /// <inheritdoc />
     public bool Sniff(ReadOnlySpan<byte> header) =>
-        header.Length >= PngChunkReader.Signature.Length && header[..PngChunkReader.Signature.Length].SequenceEqual(PngChunkReader.Signature);
+        header.Length >= PngChunkReader.Signature.Length
+        && header[..PngChunkReader.Signature.Length].SequenceEqual(PngChunkReader.Signature);
 
     /// <inheritdoc />
     public ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken)
@@ -62,7 +69,7 @@ public sealed class PngCodec : IImageCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(limits);
         cancellationToken.ThrowIfCancellationRequested();
-        var png = PngChunkReader.Read(source, cancellationToken);
+        var png = PngChunkReader.Read(source, limits, cancellationToken);
         limits.CheckImage(png.Header.Width, png.Header.Height);
         return Describe(png);
     }
@@ -75,7 +82,7 @@ public sealed class PngCodec : IImageCodec
         ArgumentNullException.ThrowIfNull(sink);
         ArgumentOutOfRangeException.ThrowIfNotEqual(request.Frame, 0);
         cancellationToken.ThrowIfCancellationRequested();
-        var png = PngChunkReader.Read(source, cancellationToken);
+        var png = PngChunkReader.Read(source, request.Limits, cancellationToken);
         var header = png.Header;
         request.Limits.CheckImage(header.Width, header.Height);
         long rawBytes = header.Interlaced ? InterlacedRawBytes(header) : header.Height * (1L + header.RowBytes(header.Width));
@@ -84,7 +91,7 @@ public sealed class PngCodec : IImageCodec
                 $"The PNG inflates to {rawBytes} bytes; the limit is {request.Limits.MaxDecompressedBytes}."
             );
         // Checked before the sink allocates for the declared size: deflate cannot expand data more than this.
-        long compressedBytes = png.ImageData.Sum(segment => (long)segment.Length);
+        long compressedBytes = PngChunkReader.ImageSegments(png).Sum(segment => (long)segment.Length);
         if (compressedBytes < rawBytes / MaxDeflateRatio)
             throw new MalformedFileException("The PNG image data is too small for its declared size.");
         PngChunkReader.VerifyImageData(source, png, cancellationToken);
@@ -104,7 +111,10 @@ public sealed class PngCodec : IImageCodec
         );
         try
         {
-            using var zlib = new ZLibStream(new ImageDataStream(source, png.ImageData), CompressionMode.Decompress);
+            using var zlib = new ZLibStream(
+                new ImageDataStream(source, PngChunkReader.ImageSegments(png)),
+                CompressionMode.Decompress
+            );
             if (header.Interlaced)
                 DecodeInterlaced(zlib, header, rows, format, sink, cancellationToken);
             else
@@ -118,7 +128,12 @@ public sealed class PngCodec : IImageCodec
     }
 
     /// <inheritdoc />
-    public void Encode(IEnumerable<EncodeFrame> frames, Stream output, EncoderOptions options, CancellationToken cancellationToken)
+    public void Encode(
+        IEnumerable<EncodeFrame> frames,
+        Stream output,
+        EncoderOptions options,
+        CancellationToken cancellationToken
+    )
     {
         ArgumentNullException.ThrowIfNull(frames);
         ArgumentNullException.ThrowIfNull(output);
@@ -254,13 +269,34 @@ public sealed class PngCodec : IImageCodec
             FormatId = Info.Id,
             Width = png.Header.Width,
             Height = png.Header.Height,
-            PixelFormat = PngNativeRows.NativeFormat(png.Header, png.Transparency),
+            PixelFormat = png.Animation is null
+                ? PngNativeRows.NativeFormat(png.Header, png.Transparency)
+                : CanvasFormat(PngNativeRows.NativeFormat(png.Header, png.Transparency)),
             BitsPerSample = png.Header.BitDepth,
-            FrameCount = 1,
+            FrameCount = png.Animation?.NumFrames ?? 1,
+            Animation = png.Animation is { } animation
+                ? new AnimationInfo
+                {
+                    LoopCount = animation.NumPlays,
+                    FrameDelays =
+                    [
+                        .. animation.Frames.Select(f => TimeSpan.FromTicks(AnimationInfo.TicksFrom(f.DelayNum, f.DelayDen))),
+                    ],
+                }
+                : null,
+            Warnings = png.AnimationWarning is { } warning ? [warning] : [],
             IccProfile = png.IccProfile,
             Exif = png.Exif,
             Xmp = png.Xmp,
         };
+
+    // Decision 8: an animation composites onto a canvas with alpha at the file's depth.
+    private static PixelFormat CanvasFormat(PixelFormat native) =>
+        native == PixelFormat.Gray8 ? PixelFormat.GrayAlpha8
+        : native == PixelFormat.Gray16 ? PixelFormat.GrayAlpha16
+        : native == PixelFormat.Rgb8 ? PixelFormat.Rgba8
+        : native == PixelFormat.Rgb16 ? PixelFormat.Rgba16
+        : native;
 
     private static void DecodeSequential(
         Stream zlib,
@@ -409,9 +445,11 @@ public sealed class PngCodec : IImageCodec
     }
 
     // The IDAT payloads in file order, read through ReadAt as the one zlib stream they form together.
-    private sealed class ImageDataStream(IByteSource source, IReadOnlyList<(long Offset, int Length)> segments) : Stream
+    private sealed class ImageDataStream(IByteSource source, IEnumerable<(long Offset, int Length)> segments) : Stream
     {
-        private int _segment;
+        private readonly IEnumerator<(long Offset, int Length)> _segments = segments.GetEnumerator();
+        private bool _started;
+        private bool _done;
         private int _offset;
 
         public override bool CanRead => true;
@@ -427,13 +465,19 @@ public sealed class PngCodec : IImageCodec
 
         public override int Read(Span<byte> buffer)
         {
-            while (_segment < segments.Count)
+            while (!_done)
             {
-                var (offset, length) = segments[_segment];
+                if (!_started)
+                {
+                    _started = true;
+                    _done = !_segments.MoveNext();
+                    continue;
+                }
+                var (offset, length) = _segments.Current;
                 int remaining = length - _offset;
                 if (remaining == 0)
                 {
-                    _segment++;
+                    _done = !_segments.MoveNext();
                     _offset = 0;
                     continue;
                 }
@@ -447,6 +491,13 @@ public sealed class PngCodec : IImageCodec
         }
 
         public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                _segments.Dispose();
+            base.Dispose(disposing);
+        }
 
         public override void Flush() { }
 
