@@ -101,26 +101,6 @@ public class MenuBarSelectionTests
     }
 
     [Fact]
-    public void Escape_AfterMouseOpen_ReturnsTheRingToTheOpenItem()
-    {
-        var menu = NewMenu();
-        menu.OnMouseDown(MouseButton.Left, XInItem(menu, 1), 16);
-
-        menu.OpenPopupForTest!.DismissForEscapeForTest();
-
-        Assert.False(menu.IsDropdownOpenForTest);
-        Assert.Equal(1, menu.KeyboardIndexForTest);
-        Assert.True(menu.IsFocusVisible);
-        var ctx = Paint(menu);
-        var ring = Assert.Single(Rings(ctx));
-        // Paint measures through the drawing context, so the expected x does too.
-        int fileWidth = menu.ItemWidthForTest(
-            ctx.MeasureText("File", ThemeManager.Current.FontFamily, ThemeManager.Current.FontSizeMd, 0).Width
-        );
-        Assert.Equal(fileWidth + 2, (int)ring.X);
-    }
-
-    [Fact]
     public void OutsideDismiss_DropsTheSelection()
     {
         var menu = NewMenu();
@@ -179,16 +159,23 @@ public class MenuBarSelectionTests
     [Fact]
     public void Escape_FromDropdown_StaysInMenuMode()
     {
-        var (_, menu, _, router) = Wire();
+        var (_, menu, editor, router) = Wire();
         TapAlt(router);
         menu.OnKeyDown(VirtualKeys.Right);
         menu.OnKeyDown(VirtualKeys.Down);
+        router.PushOverlay(menu.OpenPopupForTest!);
 
-        menu.OpenPopupForTest!.DismissForEscapeForTest();
+        router.HandleKeyDown(VirtualKeys.Escape);
 
         Assert.True(router.IsMenuBarActive);
         Assert.Same(menu, router.FocusedControl);
         Assert.Equal(1, menu.KeyboardIndexForTest);
+
+        router.HandleKeyDown(VirtualKeys.Escape);
+
+        Assert.False(router.IsMenuBarActive);
+        Assert.Equal(-1, menu.KeyboardIndexForTest);
+        Assert.Same(editor, router.FocusedControl);
     }
 
     [Fact]

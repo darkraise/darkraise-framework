@@ -154,7 +154,7 @@ NOT for navigation between app sections (that is TabControl or Sidebar), NOT for
 | --- | --- |
 | Rest | `Foreground` label on `SurfaceHeader`. |
 | Hover | `Surface3` fill in the item style's shape (none for Ghost; its label brightens). |
-| Focus-visible | After Alt (on release, so a held Alt does nothing until it is let go; Alt+key chords and AltGr never enter), F10, Tab-in or an arrow key, the keyboard item shows the §6 ring (1px `BorderFocus` + 3px 25% halo) drawn inward on its highlight shape, inside the bar bounds. A mouse hover never moves it. Once a dropdown opens, the roving pill inside the dropdown takes over. Alt or F10 with a dropdown open closes it. Esc from a dropdown returns the ring to the item that was open, whether a key or the mouse opened it; any other dismissal (outside click, Alt/F10, running a command) drops the bar selection and ends menu mode. |
+| Focus-visible | After Alt (on release, so a held Alt does nothing until it is let go; Alt+key chords and AltGr never enter), F10, Tab-in or an arrow key, the keyboard item shows the §6 ring (1px `BorderFocus` + 3px 25% halo) drawn inward on its highlight shape, inside the bar bounds. A mouse hover never moves it. Once a dropdown opens, the roving pill inside the dropdown takes over. Alt or F10 with a dropdown open closes it. Esc from a dropdown returns the ring to the item that was open when Alt/F10 entered menu mode or the bar already had focus; Esc from a dropdown a click opened on an unfocused bar, like any other dismissal (outside click, Alt/F10, running a command), drops the bar selection and ends menu mode. |
 | Open (selected) | `Primary` 14% fill + `Foreground` text for the whole open duration (Ghost: `Foreground` text + the 2px accent underline, no fill). |
 | Disabled item | `ForegroundSubtle` label, no hover or open fill, default cursor; clicks and hover-switch are inert, arrow navigation skips it, and it never opens. |
 | Invalid / busy | Not applicable to the bar. |
@@ -179,12 +179,13 @@ top-level dropdown under ~16 rows; overflow into submenus by topic, not alphabet
 - Alt or F10 moves focus into the menubar (first item, focus ring); Alt again or Esc leaves it and restores prior
   focus.
 - A click that opens a dropdown enters the same menu mode without a ring: focus returns to the control that had it
-  when the menu ends (a command runs, an outside click, a click on the open item, Alt/F10, or Esc from the bar after
-  the dropdown's Esc), with the ring only when a key ended it. Tab or a click away from the bar ends menu mode where
-  focus went. A click on a command-only top-level item leaves focus where it was.
+  when the menu ends (a command runs, an outside click, a click on the open item, Alt/F10, or one Esc), with the
+  ring only when a key ended it. One Esc closes such a menu and leaves no box on the bar. A click on a bar that
+  already had focus (Tab, or Alt/F10 menu mode) keeps that bar's two-step Esc. Tab or a click away from the bar ends
+  menu mode where focus went. A click on a command-only top-level item leaves focus where it was.
 - Left/Right move across top-level items — and when a dropdown is open, they close it and open the neighbor's.
   Down (or Enter) opens the focused item's dropdown highlighting its first row; inside, DropdownMenu's key map
-  applies; Esc closes the dropdown first, then a second Esc exits the bar.
+  applies; in Alt/F10 menu mode Esc closes the dropdown first, then a second Esc exits the bar.
 - The bar participates in Tab order as a single stop; arrows do the internal work.
 - Contrast: `Foreground` on `SurfaceHeader` and on the `Primary` 14% fill both meet 4.5:1; verify per accent preset.
 

@@ -1251,6 +1251,14 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
             return null;
         }
 
+        // A click opened this menu from a bar that had no focus: one Esc leaves menu mode, and the menu's dismissal
+        // hands focus back to the control focused before the click (navigation.md MenuBar).
+        if (Trigger is Menu && OwnerWindow?.InputRouter is { IsMenuBarActiveByClick: true })
+        {
+            Dismiss();
+            return null;
+        }
+
         (Trigger as Menu)?.ReturnToBarOnDismiss();
         Dismiss();
         return Trigger;

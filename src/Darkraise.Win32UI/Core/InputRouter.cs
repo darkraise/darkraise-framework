@@ -1189,6 +1189,9 @@ internal sealed partial class InputRouter
     /// <summary>True while Alt/F10 menubar keyboard focus is active (drives Esc-exit vs. Esc-bubble).</summary>
     internal bool IsMenuBarActive => _menuBarActive is not null;
 
+    /// <summary>True while the menu mode in force was entered by a click on a bar that did not have focus.</summary>
+    internal bool IsMenuBarActiveByClick => _menuBarActive is not null && _menuBarByClick;
+
     public void SetFocus(Control? control, bool focusVisible = false)
     {
         // Record redirects made from inside an OnMouseDown dispatch (see HandleMouseDown): a same-control
