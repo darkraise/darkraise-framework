@@ -1793,7 +1793,12 @@ class ResultCheckTests(unittest.TestCase):
                 self.assertIsNone(row["ratio"])
 
     def test_bytes_out_validation(self):
-        for case, sizes in (("two sizes for three inputs", [10, 10]), ("a zero size", [10, 0, 10])):
+        for case, sizes, error in (
+            ("two sizes against the native's three", [10, 10], "bytesOut counts differ: managed 2, native 3"),
+            ("four sizes for three inputs", [10, 10, 10, 10], "managed returned an invalid bytesOut: expected 1 to 3 positive sizes"),
+            ("no size", [], "managed returned an invalid bytesOut: expected 1 to 3 positive sizes"),
+            ("a zero size", [10, 0, 10], "managed returned an invalid bytesOut: expected 1 to 3 positive sizes"),
+        ):
             with self.subTest(case):
                 fixture = Fixture(self)
                 fixture.files["c.png"] = b"cc-png"
@@ -1803,8 +1808,23 @@ class ResultCheckTests(unittest.TestCase):
                 fixture.config["managed"] = {"png.encode": {"bytesOut": sizes}}
                 proc = fixture.run("--rows", "png.encode")
                 self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
-                self.assertEqual(fixture.row(fixture.report(), "png.encode")["error"],
-                                 "managed returned an invalid bytesOut: expected 3 positive sizes")
+                self.assertEqual(fixture.row(fixture.report(), "png.encode")["error"], error)
+
+    def test_bytes_out_may_cover_a_subset_of_the_inputs(self):
+        # The JPEG encode rows encode only the sequential files of their corpus, on both sides.
+        fixture = Fixture(self)
+        fixture.files["c.png"] = b"cc-png"
+        with open(os.path.join(fixture.images, "c.png"), "wb") as f:
+            f.write(fixture.files["c.png"])
+        fixture.pin()
+        fixture.config["managed"] = {"png.encode": {"bytesOut": [10, 30]}}
+        fixture.config["native"] = {"encode": {"bytesOut": [20, 20]}}
+        proc = fixture.run("--rows", "png.encode")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        row = fixture.row(fixture.report(), "png.encode")
+        self.assertIsNone(row["error"])
+        self.assertEqual(row["bytesOut"], {"managed": [10, 30], "native": [20, 20]})
+        self.assertEqual(row["sizeRatio"], 1.0)
 
     def test_encode_row_alone_skips_cross_check(self):
         fixture = Fixture(self)
