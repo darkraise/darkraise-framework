@@ -210,6 +210,37 @@ public sealed class JpegDecodeTests
         return stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false) == head.Length && prefix.SequenceEqual(head);
     }
 
+    [Fact]
+    public void Decode_cancels_between_reads_of_a_slow_source()
+    {
+        using var cts = new CancellationTokenSource();
+        var source = new TricklingSource(new byte[1_000_000], onRead: cts.Cancel);
+
+        Assert.Throws<OperationCanceledException>(() =>
+            new JpegCodec().Decode(source, new DecodeRequest(), new MemoryPixelSink(), cts.Token)
+        );
+        Assert.Equal(1, source.Reads);
+    }
+
+    // Returns at most 1024 bytes a read, as a slow stream may.
+    private sealed class TricklingSource(byte[] data, Action onRead) : IByteSource
+    {
+        public int Reads { get; private set; }
+
+        public long Length => data.Length;
+
+        public int ReadAt(long offset, Span<byte> destination)
+        {
+            int n = (int)Math.Min(Math.Min(destination.Length, 1024), data.Length - offset);
+            data.AsSpan((int)offset, n).CopyTo(destination);
+            Reads++;
+            onRead();
+            return n;
+        }
+
+        public void Dispose() { }
+    }
+
     private sealed class ChoosingSink : IFormatChoosingSink
     {
         public List<PixelFormat> Offered { get; } = [];

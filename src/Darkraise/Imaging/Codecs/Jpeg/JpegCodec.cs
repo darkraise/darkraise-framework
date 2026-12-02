@@ -75,7 +75,7 @@ public sealed class JpegCodec : IImageCodec
                 nameof(request)
             );
         cancellationToken.ThrowIfCancellationRequested();
-        return JpegDecoder.Decode(ReadAll(source, request.Limits), request, sink, cancellationToken);
+        return JpegDecoder.Decode(ReadAll(source, request.Limits, cancellationToken), request, sink, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -130,8 +130,9 @@ public sealed class JpegCodec : IImageCodec
     }
 
     // The decoder runs over one array, so markers, restart resync and a premature end never meet a window edge. The
-    // length is checked before the array is allocated.
-    private static byte[] ReadAll(IByteSource source, DecodeLimits limits)
+    // length is checked before the array is allocated, and the token between reads, since a slow source may return little
+    // at a time.
+    private static byte[] ReadAll(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken)
     {
         long length = source.Length;
         if (length > limits.MaxInputBytes || length > Array.MaxLength)
@@ -142,6 +143,7 @@ public sealed class JpegCodec : IImageCodec
         int filled = 0;
         while (filled < input.Length)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             int read = source.ReadAt(filled, input.AsSpan(filled));
             if (read <= 0)
                 return input[..filled];
