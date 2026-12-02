@@ -230,7 +230,7 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
 
     // A 16,384 x 256 RGBA 16-bit file at the pixel cap: rows repeat a 4,096-byte pseudo-random pattern, so the image
     // data stays under the input ceiling yet above the codec's deflate-ratio floor, and iCCP and XMP each inflate to
-    // the 16 MiB metadata cap.
+    // half the 16 MiB metadata cap, which they share, so together they reach it.
     private static (byte[] File, long RawBytes, int ImageDataBytes) PeakFile(bool interlaced)
     {
         const int width = 16_384;
@@ -260,7 +260,7 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         }
 
         byte[] imageData = Zlib(raw.ToArray());
-        byte[] metadata = Zlib(new byte[16 * MiB]);
+        byte[] metadata = Zlib(new byte[8 * MiB]);
         byte[] file = PngFixture.File(
             PngFixture.Ihdr(width, height, 16, 6, interlaced),
             PngFixture.Chunk("iCCP", [.. "icc"u8, 0, 0, .. metadata]),

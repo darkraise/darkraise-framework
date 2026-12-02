@@ -10,6 +10,14 @@ namespace Darkraise.Imaging.Codecs.Png;
 /// The PNG codec: identifies and decodes PNG images into their native pixel format, and encodes one RGBA frame at 8 or 16
 /// bits with no ancillary chunks.
 /// </summary>
+/// <remarks>
+/// Decoding keeps the first <c>iCCP</c>, the first <c>eXIf</c> and the first XMP <c>iTXt</c>, and charges them together
+/// to <see cref="DecodeLimits.MaxMetadataBytes"/>: each is charged its stored length before its body is allocated, and a
+/// compressed one again for whatever its inflated size adds, checked before the inflate buffer grows, so a chunk costs
+/// the larger of its stored and inflated size. A text chunk with any other keyword is never allocated. Going over the
+/// limit refuses the file with <see cref="ImageLimitExceededException"/>. The orientation reported is tag 0x0112 of the
+/// <c>eXIf</c> chunk's first IFD, or 1 without one.
+/// </remarks>
 public sealed class PngCodec : IImageCodec
 {
     /// <summary>Creates the codec; it holds no state.</summary>
@@ -104,7 +112,7 @@ public sealed class PngCodec : IImageCodec
             new ImageHeader(
                 new SizeI(header.Width, header.Height),
                 format,
-                1,
+                Orientation(png),
                 png.IccProfile,
                 new RectI(0, 0, header.Width, header.Height)
             )
@@ -285,10 +293,13 @@ public sealed class PngCodec : IImageCodec
                 }
                 : null,
             Warnings = png.AnimationWarning is { } warning ? [warning] : [],
+            Orientation = Orientation(png),
             IccProfile = png.IccProfile,
             Exif = png.Exif,
             Xmp = png.Xmp,
         };
+
+    private static int Orientation(PngFile png) => png.Exif is null ? 1 : ExifOrientation.Read(png.Exif);
 
     // Decision 8: an animation composites onto a canvas with alpha at the file's depth.
     private static PixelFormat CanvasFormat(PixelFormat native) =>
