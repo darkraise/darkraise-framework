@@ -205,7 +205,7 @@ public sealed class ApngDecodeTests
         Assert.Equal(3, frames.Delivered.Count(f => f.RowsWritten == 2));
     }
 
-    public static TheoryData<string> LimitCases => ["raw-sum", "canvas-previous-adam7", "canvas-max-length"];
+    public static TheoryData<string> LimitCases => ["raw-sum", "canvas-previous-adam7", "canvas-max-length", "canvas-wide"];
 
     [Theory]
     [MemberData(nameof(LimitCases))]
@@ -250,16 +250,23 @@ public sealed class ApngDecodeTests
             }
             default:
             {
-                // A 32768 x 16385 RGBA16 canvas needs 4,295,229,440 bytes, past Array.MaxLength.
+                // A 32768 x 16385 RGBA16 canvas needs 4,295,229,440 bytes, past Array.MaxLength; a 2^28-wide RGBA16 row
+                // alone needs 2^31 bytes, past int.MaxValue.
+                var (width, height) = name == "canvas-wide" ? (1 << 28, 1) : (32768, 16385);
                 byte[] tiny = PngStreamBuilder.Zlib(new byte[9]);
                 byte[] file = new PngStreamBuilder()
-                    .Ihdr(32768, 16385, 16, PngColorType.Rgba)
+                    .Ihdr(width, height, 16, PngColorType.Rgba)
                     .Actl(1)
-                    .Fctl(32768, 16385)
+                    .Fctl((uint)width, (uint)height)
                     .Idat(tiny)
                     .Iend()
                     .Build();
-                var limits = new DecodeLimits { MaxPixels = long.MaxValue, MaxDecompressedBytes = long.MaxValue };
+                var limits = new DecodeLimits
+                {
+                    MaxWidth = int.MaxValue,
+                    MaxPixels = long.MaxValue,
+                    MaxDecompressedBytes = long.MaxValue,
+                };
                 long largest = 0;
                 AllocationHook.Requested = bytes => largest = Math.Max(largest, bytes);
                 try
