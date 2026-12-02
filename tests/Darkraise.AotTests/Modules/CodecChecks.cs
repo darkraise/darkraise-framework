@@ -23,6 +23,12 @@ internal static class CodecChecks
 
     private static readonly (string Name, PixelFormat Format)[] PngFormats =
     [
+        ("Gray8", PixelFormat.Gray8),
+        ("Gray16", PixelFormat.Gray16),
+        ("GrayAlpha8", PixelFormat.GrayAlpha8),
+        ("GrayAlpha16", PixelFormat.GrayAlpha16),
+        ("Rgb8", PixelFormat.Rgb8),
+        ("Rgb16", PixelFormat.Rgb16),
         ("Rgba8", PixelFormat.Rgba8),
         ("Rgba16", PixelFormat.Rgba16),
         ("Bgra8", PixelFormat.Bgra8),

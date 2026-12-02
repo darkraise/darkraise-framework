@@ -47,19 +47,31 @@ public sealed class PngCodecEncodeTests
 
         Assert.Equal(first, second);
         Assert.Equal(["IHDR", "IDAT", "IEND"], PngFixture.ChunkTypes(first));
-        Assert.Equal("F73FD68132E81B820D841254EB343A78E3FE9E27CF226BBB206E5A229A29E076", Convert.ToHexString(SHA256.HashData(first)));
+        Assert.Equal(
+            "F73FD68132E81B820D841254EB343A78E3FE9E27CF226BBB206E5A229A29E076",
+            Convert.ToHexString(SHA256.HashData(first))
+        );
     }
 
     [Fact]
     public void Encode_RefusesOtherFormatsAndSecondFrames()
     {
-        using PixelBuffer rgb = PixelBuffer.Allocate(W, H, PixelFormat.Rgb8);
+        using PixelBuffer cmyk = PixelBuffer.Allocate(W, H, PixelFormat.Cmyk8);
         using PixelBuffer bgra = Filled(PixelFormat.Bgra8);
 
-        var refused = Assert.Throws<ArgumentException>(() => Encode(new EncodeFrame(rgb)));
-        Assert.Contains("Rgba8, Rgba16, Bgra8, Bgra16", refused.Message, StringComparison.Ordinal);
+        var refused = Assert.Throws<ArgumentException>(() => Encode(new EncodeFrame(cmyk)));
+        Assert.Contains(
+            "Gray8, Gray16, GrayAlpha8, GrayAlpha16, Rgb8, Rgb16, Rgba8, Rgba16, Bgra8, Bgra16",
+            refused.Message,
+            StringComparison.Ordinal
+        );
         Assert.Throws<ArgumentException>(() =>
-            Codec.Encode([new EncodeFrame(bgra), new EncodeFrame(bgra)], new MemoryStream(), new PngEncoderOptions(), CancellationToken.None)
+            Codec.Encode(
+                [new EncodeFrame(bgra), new EncodeFrame(bgra)],
+                new MemoryStream(),
+                new PngEncoderOptions(),
+                CancellationToken.None
+            )
         );
     }
 
