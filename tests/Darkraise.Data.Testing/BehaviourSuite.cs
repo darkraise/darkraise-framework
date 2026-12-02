@@ -36,6 +36,7 @@ public static class BehaviourSuite
         // Qualified: Darkraise.Data.Testing.Model, the namespace, would hide the class.
         Test(Behaviour.Postgres.Model.Entities_round_trip_through_the_binders, "postgres"),
         Test(Behaviour.Postgres.Model.Narrowing_enums_out_of_range_throw, "postgres"),
+        Test(CastRule.Every_kind_round_trips_under_its_store_types, "postgres"),
 #endif
     ];
 
