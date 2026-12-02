@@ -301,6 +301,54 @@ internal static partial class PngChunkReader
     public static IEnumerable<(long Offset, int Length)> ImageSegments(PngFile png) =>
         Segments(png.Source, png.FirstDataChunkOffset, png.DataChunkCount, Idat);
 
+    // A frame's data: the IDAT run for the IDAT frame, else its fdAT payloads after their sequence numbers.
+    public static IEnumerable<(long Offset, int Length)> FrameSegments(PngFile png, ApngFrame frame) =>
+        frame.IsIdat ? ImageSegments(png) : Segments(png.Source, frame.FirstDataChunkOffset, frame.DataChunkCount, Fdat);
+
+    // The walk reads only an fdAT's sequence number, so every fdAT CRC, an empty payload's included, is checked here.
+    public static void VerifyFrameData(PngFile png, ApngFrame frame, CancellationToken cancellationToken)
+    {
+        if (frame.IsIdat)
+        {
+            VerifyImageData(png.Source, png, cancellationToken);
+            return;
+        }
+        byte[] header = new byte[8];
+        byte[] slice = CodecBuffers.Rent(CrcSliceBytes);
+        try
+        {
+            long slices = 0;
+            long pos = frame.FirstDataChunkOffset;
+            for (int seen = 0; seen < frame.DataChunkCount; )
+            {
+                ReadExactly(png.Source, pos, header);
+                uint length = BinaryPrimitives.ReadUInt32BigEndian(header);
+                if (BinaryPrimitives.ReadUInt32BigEndian(header.AsSpan(4)) == Fdat)
+                {
+                    seen++;
+                    if (
+                        !CrcMatches(
+                            png.Source,
+                            pos + 8,
+                            (int)length,
+                            "fdAT"u8,
+                            slice,
+                            ref slices,
+                            CancelEverySlices,
+                            cancellationToken
+                        )
+                    )
+                        throw new MalformedFileException("The APNG fdAT chunk fails its CRC check.");
+                }
+                pos += 12 + (long)length;
+            }
+        }
+        finally
+        {
+            CodecBuffers.Return(slice);
+        }
+    }
+
     // The non-empty payloads of the first `count` chunks of type `tag` from `first` on, found by re-reading each 8-byte
     // chunk header; an fdAT payload starts after its 4-byte sequence number.
     public static IEnumerable<(long Offset, int Length)> Segments(IByteSource source, long first, int count, uint tag)
@@ -333,11 +381,14 @@ internal static partial class PngChunkReader
         };
 
     // Reads the zlib header across IDAT segments, since the first one may hold a single byte.
-    public static bool ImageDataSetsPresetDictionary(IByteSource source, PngFile png)
+    public static bool ImageDataSetsPresetDictionary(IByteSource source, PngFile png) =>
+        SetsPresetDictionary(source, ImageSegments(png));
+
+    public static bool SetsPresetDictionary(IByteSource source, IEnumerable<(long Offset, int Length)> segments)
     {
         Span<byte> header = stackalloc byte[2];
         int have = 0;
-        foreach (var (offset, length) in ImageSegments(png))
+        foreach (var (offset, length) in segments)
         {
             int take = Math.Min(length, header.Length - have);
             if (take > 0)
