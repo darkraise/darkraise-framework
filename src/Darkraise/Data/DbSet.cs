@@ -11,12 +11,14 @@ public sealed class DbSet<
         DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
     )]
         TEntity
->
+> : ISetRegistration
     where TEntity : class
 {
     private readonly DbContext context;
 
     internal DbSet(DbContext context) => this.context = context;
+
+    void ISetRegistration.Register(ModelBuilder modelBuilder, string propertyName) => modelBuilder.AddSet<TEntity>(propertyName);
 
     internal RuntimeEntityType<TEntity> GetEntityType()
     {
