@@ -7,8 +7,9 @@ using Darkraise.IO;
 namespace Darkraise.Imaging.Codecs.Png;
 
 /// <summary>
-/// The PNG codec: identifies and decodes PNG images into their native pixel format, and encodes one RGBA frame at 8 or 16
-/// bits with no ancillary chunks.
+/// The PNG codec: identifies and decodes PNG images into their native pixel format, and encodes one frame in the colour
+/// type, bit depth and interlace <see cref="PngEncoderOptions"/> ask for (RGBA at the input's depth by default), with no
+/// ancillary chunk but a palette's <c>PLTE</c> and the <c>tRNS</c> its form needs.
 /// </summary>
 /// <remarks>
 /// Decoding keeps the first <c>iCCP</c>, the first <c>eXIf</c> and the first XMP <c>iTXt</c>, and charges them together
@@ -40,7 +41,7 @@ public sealed class PngCodec : IImageCodec
 
     private static readonly ImageFormatInfo Info = new("png", "PNG", ["image/png"], [".png"]);
 
-    private static readonly (int X0, int Y0, int Dx, int Dy)[] Adam7 =
+    internal static readonly (int X0, int Y0, int Dx, int Dy)[] Adam7 =
     [
         (0, 0, 8, 8),
         (4, 0, 8, 8),
@@ -208,85 +209,69 @@ public sealed class PngCodec : IImageCodec
             );
         }
 
-        WriteImage(buffer, output, cancellationToken);
+        var png = options as PngEncoderOptions ?? new PngEncoderOptions();
+        PngForm form = PngImageWriter.Select(
+            buffer,
+            png.ColorType,
+            png.BitDepth,
+            out PngPalette? palette,
+            out ushort[]? key,
+            nameof(options),
+            cancellationToken
+        );
+        WriteImage(buffer, form, palette, key, png.Interlace, output, cancellationToken);
 
         // Checked only now: the caller may reuse the first frame's buffer once the enumerator advances.
         if (frame.MoveNext())
             throw new ArgumentException("PNG encodes a single frame.", nameof(frames));
     }
 
-    // Today's encoder's filter choice, deflate level and 1 MiB IDAT split, so the bytes match it exactly.
-    private static void WriteImage(PixelBuffer buffer, Stream output, CancellationToken cancellationToken)
+    // Today's filter choice, deflate level and 1 MiB IDAT split, so the input's own form writes today's bytes exactly.
+    private static void WriteImage(
+        PixelBuffer buffer,
+        PngForm form,
+        PngPalette? palette,
+        ushort[]? key,
+        bool interlace,
+        Stream output,
+        CancellationToken cancellationToken
+    )
     {
-        PixelFormat format = buffer.Format;
-        bool wide = format.SampleType == SampleType.UInt16;
-        bool bgr = format.ChannelOrder == ChannelOrder.Bgr;
-        int width = buffer.Width;
-        int bpp = format.BytesPerPixel(0);
-        int rowBytes = format.MinStride(0, width);
-
         output.Write(PngChunkReader.Signature);
         Span<byte> ihdr = stackalloc byte[13];
-        BinaryPrimitives.WriteInt32BigEndian(ihdr, width);
+        BinaryPrimitives.WriteInt32BigEndian(ihdr, buffer.Width);
         BinaryPrimitives.WriteInt32BigEndian(ihdr[4..], buffer.Height);
-        ihdr[8] = (byte)(wide ? 16 : 8);
-        ihdr[9] = (byte)PngColorType.Rgba;
+        ihdr[8] = (byte)form.BitDepth;
+        ihdr[9] = (byte)form.ColorType;
+        ihdr[12] = interlace ? (byte)1 : (byte)0;
         WriteChunk(output, "IHDR"u8, ihdr);
-
-        byte[] rgba = CodecBuffers.Rent(rowBytes);
-        byte[] previous = CodecBuffers.Rent(rowBytes);
-        byte[] filtered = CodecBuffers.Rent(rowBytes + 1);
-        byte[] scratch = CodecBuffers.Rent(rowBytes);
-        try
+        if (palette is not null)
         {
-            Array.Clear(previous, 0, rowBytes);
-            using (var idat = new IdatStream(output))
-            using (var zlib = new ZLibStream(idat, CompressionLevel.Optimal, leaveOpen: true))
+            var plte = new byte[palette.Entries.Length * 3];
+            for (int i = 0; i < palette.Entries.Length; i++)
             {
-                for (int y = 0; y < buffer.Height; y++)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    ToPngOrder(buffer.GetRow(0, y), rgba.AsSpan(0, rowBytes), wide, bgr);
-                    PngFilters.FilterBest(
-                        rgba.AsSpan(0, rowBytes),
-                        previous.AsSpan(0, rowBytes),
-                        bpp,
-                        filtered.AsSpan(0, rowBytes + 1),
-                        scratch.AsSpan(0, rowBytes)
-                    );
-                    zlib.Write(filtered, 0, rowBytes + 1);
-                    (rgba, previous) = (previous, rgba);
-                }
+                uint entry = palette.Entries[i];
+                plte[i * 3] = (byte)(entry >> 24);
+                plte[(i * 3) + 1] = (byte)(entry >> 16);
+                plte[(i * 3) + 2] = (byte)(entry >> 8);
+            }
+            WriteChunk(output, "PLTE"u8, plte);
+            if (palette.TransparentCount > 0)
+            {
+                var alpha = new byte[palette.TransparentCount];
+                for (int i = 0; i < alpha.Length; i++)
+                    alpha[i] = (byte)palette.Entries[i];
+                WriteChunk(output, "tRNS"u8, alpha);
             }
         }
-        finally
-        {
-            CodecBuffers.Return(rgba);
-            CodecBuffers.Return(previous);
-            CodecBuffers.Return(filtered);
-            CodecBuffers.Return(scratch);
-        }
+        if (form.Key)
+            WriteChunk(output, "tRNS"u8, PngImageWriter.KeyChunk(form, key!, PngImageWriter.SampleDepth(buffer.Format)));
+
+        var writer = new PngImageWriter(form, buffer.Format, palette);
+        using (var idat = new IdatStream(output))
+        using (var zlib = new ZLibStream(idat, CompressionLevel.Optimal, leaveOpen: true))
+            writer.Write(buffer, zlib, interlace, cancellationToken);
         WriteChunk(output, "IEND"u8, []);
-    }
-
-    // Host-order samples in R, G, B, A or B, G, R, A; big-endian R, G, B, A out.
-    private static void ToPngOrder(ReadOnlySpan<byte> source, Span<byte> destination, bool wide, bool bgr)
-    {
-        int sampleBytes = wide ? 2 : 1;
-        int pixelBytes = 4 * sampleBytes;
-        for (int i = 0; i < source.Length; i += pixelBytes)
-        {
-            for (int channel = 0; channel < 4; channel++)
-            {
-                int from = bgr && channel < 3 ? 2 - channel : channel;
-                int s = i + (from * sampleBytes);
-                int d = i + (channel * sampleBytes);
-                if (wide)
-                    BinaryPrimitives.WriteUInt16BigEndian(destination[d..], BitConverter.ToUInt16(source[s..]));
-                else
-                    destination[d] = source[s];
-            }
-        }
     }
 
     private static void WriteChunk(Stream output, ReadOnlySpan<byte> type, ReadOnlySpan<byte> data)
