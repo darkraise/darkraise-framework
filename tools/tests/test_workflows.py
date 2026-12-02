@@ -963,6 +963,8 @@ class DataAotStepsTests(unittest.TestCase):
 class FrameworkTestsStepsTests(unittest.TestCase):
     DLL = "tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll"
     MINIMUM = re.compile(r"--minimum-expected-tests (\d+)")
+    # Skipped tests do not count toward the minimum, so it leaves out every test that can skip.
+    FILTER = "--not-trait Category=Timing --minimum-expected-tests 4152"
     JIT = "dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build"
 
     @staticmethod
@@ -1013,6 +1015,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         jit = self.text(linux, "Framework tests (JIT)")
         self.assertIn("if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}", jit)
         command = self.jit_line(jit, "core-tests")
+        self.assertIn(self.FILTER, command)
         self.assertIn("--report-trx --report-trx-filename core-tests.trx", command)
         self.assertIn('--journal "$RUNNER_TEMP/core-tests.journal"', command)
         self.assertIn(f'dotnet {self.DLL} --list-tests json > "$RUNNER_TEMP/core-tests.list.json"', jit)
@@ -1033,7 +1036,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         self.assertIn('"$RUNNER_TEMP/core-tests-aot/darkraise-core-tests"', native)
         native_command = self.flat(native)
         self.assertIn(
-            '"$RUNNER_TEMP/core-tests-aot/darkraise-core-tests" --minimum-expected-tests 959'
+            f'"$RUNNER_TEMP/core-tests-aot/darkraise-core-tests" {self.FILTER}'
             ' --results-directory "$GITHUB_WORKSPACE/test-results/core-tests-aot"'
             ' --report-trx --report-trx-filename core-tests-aot.trx --journal "$RUNNER_TEMP/core-tests-aot.journal"',
             native_command,
@@ -1070,6 +1073,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         command = self.jit_line(coverage, "core-tests-coverage")
         self.assertIn("--coverage --coverage-output-format cobertura --coverage-output core-tests.cobertura.xml", command)
         self.assertNotIn("--report-trx", command)
+        self.assertIn(self.FILTER, command)
         self.assertEqual(self.minimum(coverage), self.minimum(self.text(linux, "Framework tests (JIT)")))
         self.assertIn(
             "grep -q 'src/Darkraise/' \"$GITHUB_WORKSPACE/test-results/core-tests-coverage/core-tests.cobertura.xml\"",
@@ -1208,6 +1212,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         jit = self.text(macos, "Framework tests (JIT)")
         self.assertIn("steps.core-tests.outcome == 'success'", jit)
         command = self.jit_line(jit, "core-tests")
+        self.assertIn(self.FILTER, command)
         self.assertIn("--report-trx --report-trx-filename core-tests.trx", command)
         self.assertIn('--journal "$RUNNER_TEMP/core-tests.journal"', command)
         self.assertEqual(self.minimum(jit), self.minimum(self.text(self.named("linux"), "Framework tests (JIT)")))
@@ -1259,7 +1264,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         self.assertIn("        timeout-minutes: 10", run)
         self.assertIn('"$RUNNER_TEMP/core-tests-${{ matrix.rid }}/${{ matrix.tests_exe }}"', run)
         self.assertIn(
-            '"$RUNNER_TEMP/core-tests-${{ matrix.rid }}/${{ matrix.tests_exe }}" --minimum-expected-tests 959'
+            f'"$RUNNER_TEMP/core-tests-${{{{ matrix.rid }}}}/${{{{ matrix.tests_exe }}}}" {self.FILTER}'
             ' --results-directory "$GITHUB_WORKSPACE/test-results/core-tests-aot/${{ matrix.rid }}"'
             " --report-trx --report-trx-filename core-tests-aot.trx"
             ' --journal "$RUNNER_TEMP/core-tests-aot-${{ matrix.rid }}.journal"',

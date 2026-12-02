@@ -156,8 +156,13 @@ class TestingFrameworkAcceptance(unittest.TestCase):
     def test_a20_the_minimum_is_the_recorded_slice_count(self):
         register = read(REGISTER)
         row = next(line for line in register.splitlines() if re.match(r"^\| 5 \|", line))
-        match = re.search(r"darkraise-core-tests --list prints (\d+)", row)
-        self.assertIsNotNone(match, row)
+        recorded = re.findall(r"framework-host minimum is (\d+)", row)
+        if recorded:
+            expected = recorded[-1]
+        else:
+            match = re.search(r"darkraise-core-tests --list prints (\d+)", row)
+            self.assertIsNotNone(match, row)
+            expected = match.group(1)
         minimums, checks = [], []
         for name in ("portable-tests.yml", "ci.yml"):
             text = read(f".github/workflows/{name}")
@@ -166,7 +171,7 @@ class TestingFrameworkAcceptance(unittest.TestCase):
                     minimums += re.findall(r"--minimum-expected-tests (\d+)", command)
             checks += re.findall(r"--minimum-expected-checks (\d+)", text)
         self.assertGreaterEqual(len(minimums), 4, minimums)
-        self.assertEqual(set(minimums), {match.group(1)})
+        self.assertEqual(set(minimums), {expected})
         self.assertTrue(checks)
         # The value itself must equal CheckRegistry.All.Count, which AotWorkflowTests guards; it rises with every epic.
         self.assertEqual(len(set(checks)), 1, checks)
