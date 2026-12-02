@@ -16,6 +16,12 @@ XUNIT_USINGS = ("using Xunit;", "using Xunit.Sdk;")
 NEW_FILES = {"Portability/TimingTraitTests.cs"}
 
 EDITED = {
+    "Configurations/JsonConfigFileProviderTests.cs": "spec 3.2: passes a source-generated JSON context; spec 3.2: its fallback test moved to ReflectionFallbackTests",
+    "Extensions/HttpClientExtensionsJsonTests.cs": "spec 3.2: its fallback test moved to ReflectionFallbackTests",
+    "Serialization/JsonResolutionTests.cs": "decision 7: a reflection-fallback test moved to ReflectionFallbackTests",
+    "Settings/SettingsRegistrationTests.cs": "spec 3.2: passes a source-generated JSON context",
+    "Settings/SettingsStoreTests.cs": "spec 3.2: passes a source-generated JSON context",
+    "Settings/SettingsStoreUserFolderTests.cs": "spec 3.2: passes a source-generated JSON context",
     "ManualClockTests.cs": "spec 3.3: its assembly guard moved to ManualClockGuardTests on xUnit",
 }
 

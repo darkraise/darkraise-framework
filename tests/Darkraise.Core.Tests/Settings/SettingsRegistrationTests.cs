@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Darkraise.DependencyInjection;
 using Darkraise.Settings;
 
@@ -18,7 +19,7 @@ public sealed class SettingsRegistrationTests : IDisposable
         catch { }
     }
 
-    private sealed class AppPrefs
+    internal sealed class AppPrefs
     {
         public string Theme { get; set; } = "dark";
     }
@@ -27,7 +28,11 @@ public sealed class SettingsRegistrationTests : IDisposable
     public void AddSettingsSection_ResolvesTypedView()
     {
         var container = new ServiceContainer();
-        container.AddSettings(o => o.FilePath = Path.Combine(_dir, "s.json"));
+        container.AddSettings(o =>
+        {
+            o.FilePath = Path.Combine(_dir, "s.json");
+            o.TypeInfoResolver = SettingsRegistrationTestsJsonContext.Default;
+        });
         container.AddSettingsSection<AppPrefs>();
 
         var view = container.GetRequiredService<IApplicationSettings<AppPrefs>>();
@@ -61,6 +66,7 @@ public sealed class SettingsRegistrationTests : IDisposable
         var container = new ServiceContainer();
         container.AddSettingsSection<AppPrefs>();
         container.GetRequiredService<SettingsOptions>().FilePath = path; // before first materialization
+        container.GetRequiredService<SettingsOptions>().TypeInfoResolver = SettingsRegistrationTestsJsonContext.Default;
         var view = container.GetRequiredService<IApplicationSettings<AppPrefs>>();
         view.Settings.Theme = "light";
         view.Save();
@@ -69,3 +75,6 @@ public sealed class SettingsRegistrationTests : IDisposable
         Assert.Contains("light", File.ReadAllText(path));
     }
 }
+
+[JsonSerializable(typeof(SettingsRegistrationTests.AppPrefs))]
+internal sealed partial class SettingsRegistrationTestsJsonContext : JsonSerializerContext;

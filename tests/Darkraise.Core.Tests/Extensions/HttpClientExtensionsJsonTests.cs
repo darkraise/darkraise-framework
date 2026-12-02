@@ -51,16 +51,4 @@ public sealed class HttpClientExtensionsJsonTests
         Assert.Contains(typeof(Payload), resolver.Requested);
         Assert.False(options.IsReadOnly);
     }
-
-    [Fact]
-    public async Task Null_options_fall_back_to_reflection()
-    {
-        var stub = new StubHandler();
-        using var client = new HttpClient(stub);
-
-        var result = await client.PostAsync<Payload, Payload>("http://stub/x", new Payload { Value = 7 });
-
-        Assert.Equal("{\"value\":7}", stub.Body);
-        Assert.Equal(7, result!.Value);
-    }
 }

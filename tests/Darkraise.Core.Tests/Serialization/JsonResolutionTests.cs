@@ -33,18 +33,6 @@ internal sealed partial class ShadeNamesContext : JsonSerializerContext;
 public sealed class JsonResolutionTests
 {
     [Fact]
-    public void Reflection_without_resolver_round_trips_an_unlisted_type()
-    {
-        var options = JsonResolution.Create(new JsonSerializerOptions(), null, false, reflectionEnabled: true);
-
-        var json = JsonSerializer.Serialize(new Unlisted { Name = "a" }, JsonResolution.For<Unlisted>(options));
-        var back = JsonSerializer.Deserialize(json, JsonResolution.For<Unlisted>(options));
-
-        Assert.Equal("{\"Name\":\"a\"}", json);
-        Assert.Equal("a", back!.Name);
-    }
-
-    [Fact]
     public void No_reflection_fails_for_an_unlisted_type_at_the_call()
     {
         var options = JsonResolution.Create(new JsonSerializerOptions(), null, false, reflectionEnabled: false);
