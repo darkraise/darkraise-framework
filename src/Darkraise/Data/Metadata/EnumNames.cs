@@ -36,6 +36,13 @@ internal sealed class EnumNames
 
     public bool TryGetName(long value, [NotNullWhen(true)] out string? name) => names.TryGetValue(value, out name);
 
+    /// <summary>The name a value written as <paramref name="name"/> is written back as, so an alias gives its value's name.</summary>
+    public bool TryGetWrittenName(string name, [NotNullWhen(true)] out string? written)
+    {
+        written = null;
+        return values.TryGetValue(name, out long value) && names.TryGetValue(value, out written);
+    }
+
     public static bool IsFlags(Type enumType)
     {
         ArgumentNullException.ThrowIfNull(enumType);
