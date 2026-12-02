@@ -26,7 +26,9 @@ public sealed class MigrationBaselineTests
             if (onFramework && onXunit)
                 violations.Add($"{id}: on both hosts");
             else if (!onFramework && !onXunit)
-                violations.Add($"{id}: on neither host");
+                violations.Add(
+                    $"{id}: on neither host (a renamed or deleted test updates tests/Darkraise.Core.Tests/migration-baseline.txt)"
+                );
         }
         foreach (string id in kept.Keys)
         {

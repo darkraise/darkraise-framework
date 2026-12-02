@@ -49,8 +49,16 @@ public sealed class ManualClockGuardTests
             ["x/OtherClock.cs: OtherClock"],
             ForeignClocks([("x/OtherClock.cs", "internal sealed class OtherClock : TimeProvider { }")])
         );
-        Assert.Empty(ForeignClocks([("ManualClock.cs", "public sealed class ManualClock : TimeProvider { }")]));
+        Assert.Equal(
+            ["tests/Darkraise.Core.Tests/Net/ManualClock.cs: ManualClock"],
+            ForeignClocks([
+                ("tests/Darkraise.Core.Tests/Net/ManualClock.cs", "internal sealed class ManualClock : TimeProvider { }"),
+            ])
+        );
+        Assert.Empty(ForeignClocks([(HostClockPath, "public sealed class ManualClock : TimeProvider { }")]));
     }
+
+    private const string HostClockPath = "tests/Darkraise.Core.Tests/ManualClock.cs";
 
     internal static IReadOnlyList<string> ForeignClocks(IEnumerable<(string Path, string Text)> sources)
     {
@@ -65,7 +73,7 @@ public sealed class ManualClockGuardTests
                     .Groups["bases"]
                     .Value.Split(',')
                     .Any(baseType => Regex.IsMatch(baseType, @"(^|\.)\s*TimeProvider\s*$"));
-                if (timeProvider && name != "ManualClock")
+                if (timeProvider && (name != "ManualClock" || path != HostClockPath))
                     foreign.Add($"{path}: {name}");
             }
         }
