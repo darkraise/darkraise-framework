@@ -1,6 +1,7 @@
 /* Decodes one PNG or APNG with libpng and the APNG patch into composited canonical RGBA16 PAM frames.
  *
  *   apng_reference [--still] <in.png> <out-prefix>
+ *   apng_reference --check-encode <out.png> <source-prefix>
  *   apng_reference --version
  *
  * Exit 0: <out-prefix>-<i>.pam per composited frame and one JSON line on stdout,
@@ -8,7 +9,15 @@
  *   {"frames": 1, "fallback": true} for the default image of a file whose animation is broken (or with --still),
  *   {"frames": 1} for a file with no acTL.
  * Exit 2: libpng refused the file (its message on stderr).
+ *
+ * --check-encode decodes an encoder's output the same way, with every libpng warning fatal, and compares each frame
+ * with <source-prefix>-<i>.pam (8- or 16-bit RGB_ALPHA) after both are widened to RGBA16. Exit 0: one JSON line, the
+ * fields above plus "iccSha256", "exifSha256" and "xmpSha256" (the SHA-256 of the iCCP profile, the eXIf block and the
+ * XML:com.adobe.xmp iTXt text, null when absent). Exit 1: a frame differs, the frame counts differ, or libpng refused
+ * the file or warned (the reason on stderr).
+ *
  * Any other status is a tool failure, never a verdict on the file. */
+#define _GNU_SOURCE /* memmem */
 #include <png.h>
 #include <setjmp.h>
 #include <stdint.h>
@@ -29,8 +38,14 @@ static const char *const harmless_warnings[] = {
     "Invalid acTL after IDAT skipped",
 };
 
+static uint32_t sample(const png_byte *p, int wide);
+
 static char error_text[1024];
 static int warnings_fail;
+/* --check-encode: every warning fails, and frames are compared with the source's instead of written. */
+static int check_mode;
+static const char *check_prefix;
+static char icc_hex[65], exif_hex[65], xmp_hex[65];
 
 typedef struct {
     const png_byte *data;
@@ -48,12 +63,14 @@ static void on_error(png_structp png, png_const_charp message)
  * animation is broken and the file falls back to its default image. */
 static void on_warning(png_structp png, png_const_charp message)
 {
-    if (!warnings_fail)
-        return;
-    for (size_t i = 0; i < sizeof harmless_warnings / sizeof harmless_warnings[0]; i++)
-        if (strcmp(message, harmless_warnings[i]) == 0)
+    if (!check_mode) {
+        if (!warnings_fail)
             return;
-    snprintf(error_text, sizeof error_text, "%s", message);
+        for (size_t i = 0; i < sizeof harmless_warnings / sizeof harmless_warnings[0]; i++)
+            if (strcmp(message, harmless_warnings[i]) == 0)
+                return;
+    }
+    snprintf(error_text, sizeof error_text, check_mode ? "libpng warning: %s" : "%s", message);
     png_longjmp(png, 1);
 }
 
@@ -191,6 +208,142 @@ static int write_pam(const char *prefix, int index, const png_byte *canvas, png_
     return 0;
 }
 
+/* FIPS 180-4 SHA-256, for the metadata blocks --check-encode reports. */
+static const uint32_t sha_k[64] = {
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01,
+    0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc,
+    0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147,
+    0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08,
+    0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
+    0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2};
+
+static uint32_t rotr(uint32_t x, int n)
+{
+    return x >> n | x << (32 - n);
+}
+
+static void sha_block(uint32_t h[8], const png_byte *p)
+{
+    uint32_t w[64], v[8];
+    for (int i = 0; i < 16; i++)
+        w[i] = be32(p + 4 * i);
+    for (int i = 16; i < 64; i++) {
+        uint32_t s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ w[i - 15] >> 3;
+        uint32_t s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ w[i - 2] >> 10;
+        w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+    }
+    memcpy(v, h, sizeof v);
+    for (int i = 0; i < 64; i++) {
+        uint32_t t1 = v[7] + (rotr(v[4], 6) ^ rotr(v[4], 11) ^ rotr(v[4], 25)) + ((v[4] & v[5]) ^ (~v[4] & v[6])) +
+                      sha_k[i] + w[i];
+        uint32_t t2 = (rotr(v[0], 2) ^ rotr(v[0], 13) ^ rotr(v[0], 22)) + ((v[0] & v[1]) ^ (v[0] & v[2]) ^ (v[1] & v[2]));
+        memmove(v + 1, v, 7 * sizeof v[0]);
+        v[4] += t1;
+        v[0] = t1 + t2;
+    }
+    for (int i = 0; i < 8; i++)
+        h[i] += v[i];
+}
+
+static void sha256_hex(const png_byte *data, size_t size, char out[65])
+{
+    uint32_t h[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
+    size_t at = 0;
+    for (; size - at >= 64; at += 64)
+        sha_block(h, data + at);
+    png_byte tail[128] = {0};
+    size_t rest = size - at, blocks = rest < 56 ? 1 : 2;
+    memcpy(tail, data + at, rest);
+    tail[rest] = 0x80;
+    uint64_t bits = (uint64_t)size * 8;
+    for (int i = 0; i < 8; i++)
+        tail[blocks * 64 - 1 - i] = (png_byte)(bits >> (8 * i));
+    for (size_t b = 0; b < blocks; b++)
+        sha_block(h, tail + 64 * b);
+    for (int i = 0; i < 8; i++)
+        snprintf(out + 8 * i, 9, "%08x", h[i]);
+}
+
+/* Hashes the iCCP profile, the eXIf block and the XMP iTXt text that png_read_info stored. */
+static void record_metadata(png_structp png, png_infop info)
+{
+    png_charp name;
+    int compression;
+    png_bytep profile, exif;
+    png_uint_32 profile_length, exif_length;
+    png_textp text;
+    int texts = 0;
+    icc_hex[0] = exif_hex[0] = xmp_hex[0] = 0;
+    if (png_get_iCCP(png, info, &name, &compression, &profile, &profile_length))
+        sha256_hex(profile, profile_length, icc_hex);
+    if (png_get_eXIf_1(png, info, &exif_length, &exif))
+        sha256_hex(exif, exif_length, exif_hex);
+    png_get_text(png, info, &text, &texts);
+    for (int i = 0; i < texts; i++)
+        if (strcmp(text[i].key, "XML:com.adobe.xmp") == 0)
+            sha256_hex((const png_byte *)text[i].text,
+                       text[i].compression >= PNG_ITXT_COMPRESSION_NONE ? text[i].itxt_length : text[i].text_length,
+                       xmp_hex);
+}
+
+/* Compares a composited frame with <check_prefix>-<index>.pam after widening both to RGBA16; 0 when equal, 5 with
+ * error_text set when not. */
+static int compare_frame(int index, const png_byte *canvas, png_uint_32 width, png_uint_32 height, int wide)
+{
+    char path[4096];
+    snprintf(path, sizeof path, "%s-%d.pam", check_prefix, index);
+    png_byte *data = NULL;
+    size_t size = 0;
+    if (read_file(path, &data, &size) != 0) {
+        snprintf(error_text, sizeof error_text, "the output has frame %d; the source has no %s", index, path);
+        return 5;
+    }
+    unsigned w = 0, h = 0, depth = 0, maxval = 0;
+    char *end = memmem(data, size, "ENDHDR\n", 7);
+    if (size < 3 || memcmp(data, "P7\n", 3) != 0 || end == NULL) {
+        snprintf(error_text, sizeof error_text, "%s is not a PAM", path);
+        free(data);
+        return 5;
+    }
+    for (char *line = (char *)data + 3; line < end; line = strchr(line, '\n') + 1) {
+        sscanf(line, "WIDTH %u", &w);
+        sscanf(line, "HEIGHT %u", &h);
+        sscanf(line, "DEPTH %u", &depth);
+        sscanf(line, "MAXVAL %u", &maxval);
+    }
+    const png_byte *samples = (const png_byte *)end + 7;
+    int source_wide = maxval == 65535;
+    size_t count = (size_t)width * height * 4;
+    if (w != width || h != height || depth != 4 || (maxval != 255 && maxval != 65535) ||
+        (size_t)(data + size - samples) != count * (source_wide ? 2 : 1)) {
+        snprintf(error_text, sizeof error_text, "frame %d is %ux%u; %s is %ux%u of depth %u, maxval %u", index,
+                 (unsigned)width, (unsigned)height, path, w, h, depth, maxval);
+        free(data);
+        return 5;
+    }
+    for (size_t i = 0; i < count; i++) {
+        uint32_t got = wide ? sample(canvas + 2 * i, 1) : canvas[i] * 257u;
+        uint32_t want = source_wide ? sample(samples + 2 * i, 1) : samples[i] * 257u;
+        if (got != want) {
+            size_t pixel = i / 4;
+            snprintf(error_text, sizeof error_text, "frame %d differs at (%zu, %zu) channel %zu: %u, the source %u",
+                     index, pixel % width, pixel / width, i % 4, got, want);
+            free(data);
+            return 5;
+        }
+    }
+    free(data);
+    return 0;
+}
+
+static int emit_frame(const char *prefix, int index, const png_byte *canvas, png_uint_32 width, png_uint_32 height,
+                      int wide)
+{
+    return check_mode ? compare_frame(index, canvas, width, height, wide)
+                      : write_pam(prefix, index, canvas, width, height, wide);
+}
+
 static void remove_frames(const char *prefix, int from, int to)
 {
     char path[4096];
@@ -284,6 +437,8 @@ static int decode_animation(memory_reader *reader, const char *prefix, int *writ
     warnings_fail = 1;
     png_set_read_fn(state->png, reader, read_memory);
     png_read_info(state->png, state->info);
+    if (check_mode)
+        record_metadata(state->png, state->info);
 
     png_uint_32 num_frames = 0, num_plays = 0;
     if (!png_get_acTL(state->png, state->info, &num_frames, &num_plays)) {
@@ -349,7 +504,7 @@ static int decode_animation(memory_reader *reader, const char *prefix, int *writ
             for (png_uint_32 i = 0; i < w; i++)
                 blend_over(dst + i * pixel, src + i * pixel, wide);
         }
-        int status = write_pam(prefix, index, state->canvas, width, height, wide);
+        int status = emit_frame(prefix, index, state->canvas, width, height, wide);
         if (status != 0) {
             release(state);
             return status;
@@ -369,7 +524,7 @@ static int decode_animation(memory_reader *reader, const char *prefix, int *writ
     printf("{\"frames\": %d, \"loopCount\": %u, \"delayTicks\": [", frames, (unsigned)num_plays);
     for (int i = 0; i < frames; i++)
         printf(i == 0 ? "%lld" : ", %lld", state->delays[i]);
-    printf("]}\n");
+    printf("]");
     release(state);
     return 0;
 }
@@ -392,6 +547,8 @@ static int decode_still(memory_reader *reader, const char *prefix)
     }
     png_set_read_fn(state->png, reader, read_memory);
     png_read_info(state->png, state->info);
+    if (check_mode)
+        record_metadata(state->png, state->info);
     int wide = png_get_bit_depth(state->png, state->info) == 16;
     png_uint_32 width = png_get_image_width(state->png, state->info);
     png_uint_32 height = png_get_image_height(state->png, state->info);
@@ -414,9 +571,54 @@ static int decode_still(memory_reader *reader, const char *prefix)
     for (png_uint_32 y = 0; y < height; y++)
         state->rows[y] = state->canvas + y * stride;
     png_read_image(state->png, state->rows);
-    int status = write_pam(prefix, 0, state->canvas, width, height, wide);
+    if (check_mode)
+        png_read_end(state->png, NULL);
+    int status = emit_frame(prefix, 0, state->canvas, width, height, wide);
     release(state);
     return status;
+}
+
+/* --check-encode: exit 0 printing the JSON line, 1 with the reason on stderr, or a tool failure status. */
+static int check_encode(const char *output, const char *source_prefix)
+{
+    png_byte *data = NULL;
+    size_t size = 0;
+    int status = read_file(output, &data, &size);
+    if (status != 0)
+        return status;
+    check_mode = 1;
+    check_prefix = source_prefix;
+    memory_reader reader = {data, size, 0};
+    int frames = 0;
+    status = decode_animation(&reader, NULL, &frames);
+    if (status == 3) {
+        memory_reader still = {data, size, 0};
+        status = decode_still(&still, NULL);
+        frames = 1;
+        if (status == 0)
+            printf("{\"frames\": 1");
+    }
+    free(data);
+    if (status == 1 || status == 2 || status == 5) {
+        fprintf(stderr, "%s\n", error_text);
+        return 1;
+    }
+    if (status != 0)
+        return status;
+    char path[4096];
+    snprintf(path, sizeof path, "%s-%d.pam", source_prefix, frames);
+    FILE *extra = fopen(path, "rb");
+    if (extra != NULL) {
+        fclose(extra);
+        printf("\n");
+        fprintf(stderr, "the output has %d frames; the source has %s\n", frames, path);
+        return 1;
+    }
+    const char *hashes[] = {icc_hex, exif_hex, xmp_hex}, *names[] = {"iccSha256", "exifSha256", "xmpSha256"};
+    for (int i = 0; i < 3; i++)
+        printf(hashes[i][0] ? ", \"%s\": \"%s\"" : ", \"%s\": null", names[i], hashes[i]);
+    printf("}\n");
+    return 0;
 }
 
 int main(int argc, char **argv)
@@ -425,9 +627,12 @@ int main(int argc, char **argv)
         printf("libpng %s\n", png_get_libpng_ver(NULL));
         return 0;
     }
+    if (argc == 4 && strcmp(argv[1], "--check-encode") == 0)
+        return check_encode(argv[2], argv[3]);
     int still = argc == 4 && strcmp(argv[1], "--still") == 0;
     if (argc != 3 && !still) {
-        fprintf(stderr, "usage: apng_reference [--still] <in.png> <out-prefix> | --version\n");
+        fprintf(stderr, "usage: apng_reference [--still] <in.png> <out-prefix> | --check-encode <out.png> "
+                        "<source-prefix> | --version\n");
         return 64;
     }
     const char *input = argv[argc - 2], *prefix = argv[argc - 1];
@@ -443,6 +648,7 @@ int main(int argc, char **argv)
         int written = 0;
         status = decode_animation(&reader, prefix, &written);
         if (status == 0) {
+            printf("}\n");
             free(data);
             return 0;
         }
