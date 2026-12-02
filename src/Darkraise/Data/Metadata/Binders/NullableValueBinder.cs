@@ -34,4 +34,19 @@ internal sealed class NullableValueBinder<TEntity, T>(in BinderSource source, Sc
 
     private ScalarValue Value(T? value) =>
         value.HasValue ? ScalarIO<T>.ToValue(value.GetValueOrDefault()) : ScalarValue.Null(Kind);
+
+    public override void Set(TEntity entity, in ScalarValue value) =>
+        set(entity, value.IsNull ? null : ScalarIO<T>.FromValue(value));
+
+    public override bool TryConvertKey(object? value, out ScalarValue result)
+    {
+        if (value is T key)
+        {
+            result = ScalarIO<T>.ToValue(key);
+            return true;
+        }
+
+        result = default;
+        return false;
+    }
 }

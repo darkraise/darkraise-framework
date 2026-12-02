@@ -74,4 +74,33 @@ internal sealed class NamedNullableEnumTextBinder<TEntity, TProperty, TUnderlyin
         TProperty property = get(entity);
         return Unsafe.As<TProperty, TUnderlying?>(ref property);
     }
+
+    public override void Set(TEntity entity, in ScalarValue value)
+    {
+        TUnderlying? result = null;
+        if (!value.IsNull)
+        {
+            if (!names.TryGetValue(value.AsString(), out long found))
+                throw UnknownName(enumType);
+            result = TUnderlying.CreateTruncating(found);
+        }
+        set(entity, Unsafe.As<TUnderlying?, TProperty>(ref result));
+    }
+
+    // A boxed enum unboxes as its underlying type; a value with no name cannot be a stored key.
+    public override bool TryConvertKey(object? value, out ScalarValue result)
+    {
+        if (
+            value is not null
+            && value.GetType() == enumType
+            && names.TryGetName(EnumWidth<TUnderlying>.Widen((TUnderlying)value), out string? name)
+        )
+        {
+            result = ScalarValue.From(name);
+            return true;
+        }
+
+        result = default;
+        return false;
+    }
 }
