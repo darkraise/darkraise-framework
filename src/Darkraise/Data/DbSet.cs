@@ -1,6 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
 using Darkraise.Data.ChangeTracking;
+using Darkraise.Data.Drivers;
 using Darkraise.Data.Metadata;
+using Darkraise.Data.Sql;
 
 namespace Darkraise.Data;
 
@@ -67,6 +69,60 @@ public sealed class DbSet<
     /// <param name="entities">The entities.</param>
     public void RemoveRange(IEnumerable<TEntity> entities) => TrackRange(entities, TrackOperation.Remove);
 
+    /// <summary>
+    /// Finds the entity with the given key: a tracked instance with that key is returned, whatever its state, with no I/O;
+    /// otherwise the row is selected by key and tracked as Unchanged. EF Core's <c>FindAsync</c>.
+    /// </summary>
+    /// <param name="keyValues">The key's values in key order, each of its property's own type.</param>
+    /// <returns>The entity, or null when no row has the key.</returns>
+    /// <exception cref="ArgumentException">The values are not one of each key property's type, in key order.</exception>
+    /// <exception cref="ObjectDisposedException">The context is disposed.</exception>
+    public ValueTask<TEntity?> FindAsync(params object?[] keyValues) => FindAsync(keyValues, CancellationToken.None);
+
+    /// <summary>Finds the entity with the given key, as <see cref="FindAsync(object?[])"/>.</summary>
+    /// <param name="keyValues">The key's values in key order, each of its property's own type.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The entity, or null when no row has the key.</returns>
+    /// <exception cref="ArgumentException">The values are not one of each key property's type, in key order.</exception>
+    /// <exception cref="ObjectDisposedException">The context is disposed.</exception>
+    public async ValueTask<TEntity?> FindAsync(object?[] keyValues, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(keyValues);
+        RuntimeEntityType<TEntity> type = GetEntityType();
+        ScalarValue[] key = ConvertKey(type, keyValues);
+        StateManager manager = context.StateManager;
+        TEntity? tracked;
+        bool found = type.HasCompositeKey
+            ? manager.TryGetTracked(type, new CompositeKey(key), out tracked)
+            : manager.TryGetTracked(type, key[0], out tracked);
+        if (found)
+            return tracked;
+
+        string sql = context.GetStatements().GetOrAdd(type, StatementForm.SelectByKey, [], () => SelectByKey(type));
+        TEntity? entity = null;
+        DatabaseConnection connection = await context.Connection.RentAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            DatabaseCommand command = connection.CreateCommand(sql);
+            foreach (ScalarValue value in key)
+                value.WriteTo(command.Parameters);
+            RowReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            await using (reader.ConfigureAwait(false))
+            {
+                if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                    entity = EntityMaterializer<TEntity>.For(type, reader).Materialize(reader);
+            }
+        }
+        finally
+        {
+            await context.Connection.ReturnAsync().ConfigureAwait(false);
+        }
+
+        if (entity is not null)
+            manager.SetState(type, entity, EntityState.Unchanged);
+        return entity;
+    }
+
     private EntityEntry<TEntity> Track(TEntity entity, TrackOperation operation)
     {
         ArgumentNullException.ThrowIfNull(entity);
@@ -79,6 +135,32 @@ public sealed class DbSet<
         RuntimeEntityType<TEntity> type = GetEntityType();
         foreach (TEntity entity in entities)
             context.StateManager.Track(type, entity, operation);
+    }
+
+    // No message carries a key value.
+    private static ScalarValue[] ConvertKey(RuntimeEntityType<TEntity> type, object?[] keyValues)
+    {
+        int count = type.Key.Properties.Count;
+        ScalarValue[] key = new ScalarValue[count];
+        bool valid = keyValues.Length == count;
+        for (int i = 0; valid && i < count; i++)
+            valid = type.Binders[i].TryConvertKey(keyValues[i], out key[i]);
+        if (valid)
+            return key;
+        string properties = string.Join(", ", type.Key.Properties.Select(p => $"{p.Name}: {p.ClrType.Name}"));
+        throw new ArgumentException(
+            $"The key of {type.ClrType.Name} is ({properties}): FindAsync takes {count} value(s), each of its property's "
+                + "own type, in key order.",
+            nameof(keyValues)
+        );
+    }
+
+    private string SelectByKey(RuntimeEntityType<TEntity> type)
+    {
+        SqlColumn[] columns = [.. type.Properties.Select(p => new SqlColumn(p.Column, p.StoreType, p.Kind))];
+        return context.Options.Provider!.Dialect.Generate(
+            new SelectByKeyStatement(new SqlTable(type.Schema, type.Table), columns, columns[..type.Key.Properties.Count])
+        );
     }
 
     internal RuntimeEntityType<TEntity> GetEntityType()
