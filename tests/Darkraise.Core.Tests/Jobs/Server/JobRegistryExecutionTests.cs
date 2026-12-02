@@ -12,6 +12,7 @@ using Darkraise.Tests.Serialization;
 namespace Darkraise.Tests.Jobs.Server;
 
 [JsonSerializable(typeof(JobRegistryExecutionTests.TypedArgs))]
+[JsonSerializable(typeof(JobRegistryExecutionTests.GenericArgs<int>))]
 internal sealed partial class JobRegistryExecutionJsonContext : JsonSerializerContext;
 
 public sealed class JobRegistryExecutionTests : IDisposable
@@ -88,7 +89,12 @@ public sealed class JobRegistryExecutionTests : IDisposable
         "darkraise_registry_exec_" + Guid.NewGuid().ToString("N")[..8]
     );
     private readonly FileJobStorage _storage;
-    private readonly JobsOptions _options = new() { MaxRetries = 3, JobTimeout = TimeSpan.FromSeconds(5) };
+    private readonly JobsOptions _options = new()
+    {
+        MaxRetries = 3,
+        JobTimeout = TimeSpan.FromSeconds(5),
+        TypeInfoResolver = JobRegistryExecutionJsonContext.Default,
+    };
     private readonly JobLog _log = new();
 
     public JobRegistryExecutionTests()
@@ -391,19 +397,5 @@ public sealed class JobRegistryExecutionTests : IDisposable
         foreach (var state in new[] { JobState.Enqueued, JobState.Scheduled, JobState.AwaitingParent })
             Assert.Empty(await _storage.GetJobsByStateAsync(state));
         Assert.Empty(await _storage.GetAllRecurringJobsAsync());
-    }
-
-    [Fact]
-    public async Task No_resolver_round_trips_arguments_by_reflection()
-    {
-        var container = Container(b => b.AddJob<TypedJob, TypedArgs>());
-        Assert.Null(container.GetRequiredService<JobsOptions>().TypeInfoResolver);
-        var client = container.GetRequiredService<IJobClient>();
-
-        var id = await client.EnqueueAsync<TypedJob, TypedArgs>(new TypedArgs { N = 7 });
-        var updated = await RunStoredAsync(container, id);
-
-        Assert.Equal(JobState.Succeeded, updated.State);
-        Assert.Equal(["typed 7"], _log.Calls);
     }
 }

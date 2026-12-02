@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Darkraise.Net.Http;
 
 namespace Darkraise.Tests.Net.Http;
@@ -48,8 +49,8 @@ public class RestRequestBuilderTests
     [Fact]
     public void WithJsonBody_SetsBody()
     {
-        using var client = new RestClient();
-        var request = client.Post("api/data").WithJsonBody(new { Name = "test" }).Build();
+        using var client = new RestClient(o => o.TypeInfoResolver = RestRequestBuilderTestsJsonContext.Default);
+        var request = client.Post("api/data").WithJsonBody(new NamedBody { Name = "test" }).Build();
 
         Assert.NotNull(request.BodyBytes);
     }
@@ -100,3 +101,11 @@ public class RestRequestBuilderTests
         Assert.Equal(HttpMethod.Delete, client.Delete("r").Build().Method);
     }
 }
+
+internal sealed class NamedBody
+{
+    public string Name { get; set; } = "";
+}
+
+[JsonSerializable(typeof(NamedBody))]
+internal sealed partial class RestRequestBuilderTestsJsonContext : JsonSerializerContext;
