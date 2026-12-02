@@ -185,6 +185,7 @@ public class Menu : Control
     private const int PillInsetYMax = 4;
     private const float GhostUnderlineHeight = 2f;
 
+    // With items, the keyboard title carries the ring; with none there is no title, so the bar itself does.
     protected override BoxStyle ComputeBoxStyle() =>
         _showChrome
             ? new()
@@ -194,8 +195,11 @@ public class Menu : Control
                 // hand-painted DrawLine — the renderer draws it under the menu bar.
                 BorderColor = Tokens.BorderSubtle,
                 BorderThickness = new BorderThickness(0, 0, 0, 1),
+                FocusRing = EmptyBarRing,
             }
-            : new();
+            : new() { FocusRing = EmptyBarRing };
+
+    private FocusRing? EmptyBarRing => IsFocusVisible && Items.Count == 0 ? FocusRing.Default(Tokens) : null;
 
     // ── Painting ──
 

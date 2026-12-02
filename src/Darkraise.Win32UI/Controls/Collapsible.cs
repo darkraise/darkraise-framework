@@ -472,7 +472,11 @@ public class Collapsible : Panel, IFrameTickable
         // padding reserved by HeaderHeight, so paint it above the content box
         // (contentArea starts below the reserved strip).
         if (string.IsNullOrEmpty(Title))
+        {
+            // Still a Tab stop that Enter toggles, so its empty header band shows the ring.
+            PaintHeaderFocusRing(ctx, contentArea.Width);
             return;
+        }
         int headerHeight = HeaderHeight;
         int headerY = contentArea.Y - headerHeight;
 
@@ -546,11 +550,16 @@ public class Collapsible : Panel, IFrameTickable
         // this is painted manually, scoped to the header rect, reusing the same §6 ring recipe. Radius
         // matches the hover/press band above via BoxStyle.EffectiveRadius, so the ring never squares
         // off a rounded fill.
+        PaintHeaderFocusRing(ctx, contentArea.Width);
+    }
+
+    private void PaintHeaderFocusRing(IDrawingContext ctx, int width)
+    {
         if (IsFocusVisible)
             VisualTreeRenderer.PaintFocusRing(
                 ctx,
-                contentArea.Width,
-                headerHeight,
+                width,
+                HeaderHeight,
                 new BoxStyle { FocusRing = FocusRing.Default(Tokens), Radius = new CornerRadius(Tokens.RadiusSm) }
             );
     }
