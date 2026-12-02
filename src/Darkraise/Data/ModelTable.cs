@@ -46,18 +46,19 @@ internal static class ModelTable
         }
 
         (Type, object) key = (contextType, provider.ModelKey);
-        if (Building.Value?.Contains(key) == true)
-        {
-            throw new InvalidOperationException(
-                $"The model of {contextName} is being built by this flow: OnModelCreating or a DbSet property getter of "
-                    + $"{contextName} needs the model it is building. Keep model work and database work out of both."
-            );
-        }
-
         while (true)
         {
             if (Models.TryGetValue(key, out Entry? found))
             {
+                // A task started during the build keeps the flow's mark after the build ends, so only a build still in
+                // flight is this flow's own.
+                if (!found.IsCompleted && Building.Value?.Contains(key) == true)
+                {
+                    throw new InvalidOperationException(
+                        $"The model of {contextName} is being built by this flow: OnModelCreating or a DbSet property getter "
+                            + $"of {contextName} needs the model it is building. Keep model work and database work out of both."
+                    );
+                }
                 CheckOptions(found, contextName, options.ContextType);
                 return found.Wait();
             }
@@ -102,7 +103,7 @@ internal static class ModelTable
         return model;
     }
 
-    // Decision 7: the options' TContext names the sets that make the model, so one runtime type takes one TContext.
+    // The options' TContext names the sets that make the model, so one runtime type takes one TContext.
     private static void CheckOptions(Entry entry, string contextName, Type optionsContextType)
     {
         if (entry.OptionsContextType == optionsContextType)
@@ -122,7 +123,10 @@ internal static class ModelTable
 
         public Type OptionsContextType { get; } = optionsContextType;
 
-        // Blocks until the build ends; rethrows a failed build's exception itself.
+        public bool IsCompleted => completion.Task.IsCompleted;
+
+        // Blocks until the build ends; rethrows a failed build's exception itself. GetModel is synchronous, so a caller
+        // that joins another thread's build has nothing to do but wait for it.
         public RuntimeModel Wait() => completion.Task.GetAwaiter().GetResult();
 
         public void Complete(RuntimeModel model) => completion.SetResult(model);
