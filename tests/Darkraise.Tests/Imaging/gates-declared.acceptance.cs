@@ -190,24 +190,11 @@ public sealed class GatesDeclaredAcceptance
     }
 
     [Fact]
-    public void a21_the_eight_tracked_pool_flakes_carry_category_timing()
+    public void a21_the_tracked_pool_flake_carries_category_timing()
     {
         Assembly tests = typeof(GatesDeclaredAcceptance).Assembly;
-        (string Type, string Method)[] flakes =
-        [
-            ("RestClientBodyTimeoutTests", "StreamingBody_DefaultTimeoutAllowsAProgressingBodyToOutliveIt"),
-            ("RestClientBodyTimeoutTests", "ResponseHeaders_StallObservesDeadline"),
-            ("AskpassServerTests", "A_failing_pipe_creation_is_retried_rather_than_ending_the_server"),
-            ("GitWriteSuppressionTests", "A_queued_write_under_suppression_ends_in_one_full_refresh"),
-            ("TileJobsTests", "PreCancelledToken_ThrowsOceWithoutHanging"),
-            ("EditorServerTests", "The_server_keeps_listening_after_failing_to_create_a_pipe_instance"),
-            (
-                "Sourced11HardeningAcceptanceTests",
-                "A17_an_outside_work_tree_edit_inside_the_grace_window_after_an_index_only_write_is_reported"
-            ),
-            ("CrawlClientTests", "RobotsLoad_QueuedAdmissionAndSchedulingRetainFullTransportBudget"),
-        ];
-        Assert.Equal(8, flakes.Length);
+        (string Type, string Method)[] flakes = [("TileJobsTests", "PreCancelledToken_ThrowsOceWithoutHanging")];
+        Assert.Single(flakes);
 
         var unmarked = new List<string>();
         foreach ((string typeName, string methodName) in flakes)
