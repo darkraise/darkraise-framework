@@ -18,6 +18,13 @@ internal static class ModelConventions
 {
     private sealed record Candidate(ScannedProperty Scanned, ScalarType Scalar, PropertyConfiguration? Configured);
 
+    private enum KeyProblem
+    {
+        None,
+        Several,
+        Missing,
+    }
+
     /// <exception cref="InvalidOperationException">The model has failures; the message lists every one.</exception>
     public static RuntimeModel Build(
         IEnumerable<EntityConfiguration> entities,
@@ -27,9 +34,12 @@ internal static class ModelConventions
         NullabilityReader nullability
     )
     {
+        EntityConfiguration[] ordered = [.. entities.OrderBy(entity => entity.ClrType.FullName, StringComparer.Ordinal)];
+        HashSet<Type> modelTypes = [.. ordered.Select(entity => entity.ClrType)];
+        Dictionary<(string?, string), Type> tables = [];
         List<RuntimeEntityType> built = [];
-        foreach (EntityConfiguration entity in entities.OrderBy(entity => entity.ClrType.FullName, StringComparer.Ordinal))
-            if (BuildEntity(entity, failures, mapping, nullability) is { } entityType)
+        foreach (EntityConfiguration entity in ordered)
+            if (BuildEntity(entity, failures, mapping, nullability, modelTypes, tables) is { } entityType)
                 built.Add(entityType);
         failures.ThrowIfAny(contextType);
         return new RuntimeModel(built);
@@ -39,7 +49,9 @@ internal static class ModelConventions
         EntityConfiguration entity,
         ModelBuildFailures failures,
         StoreTypeMapping mapping,
-        NullabilityReader nullability
+        NullabilityReader nullability,
+        HashSet<Type> modelTypes,
+        Dictionary<(string?, string), Type> tables
     )
     {
         Type clrType = entity.ClrType;
@@ -49,45 +61,49 @@ internal static class ModelConventions
         string table = entity.Table ?? tableAnnotation?.Name ?? (entity.SetNames.Count == 1 ? entity.SetNames[0] : clrType.Name);
         string? schema = entity.SchemaSet ? entity.Schema : tableAnnotation?.Schema;
 
+        IReadOnlyList<ScannedProperty> scanned = PropertyScanner.Scan(clrType, nullability);
         Dictionary<string, Candidate> candidates = new(StringComparer.Ordinal);
-        foreach (ScannedProperty scanned in PropertyScanner.Scan(clrType, nullability))
+        foreach (ScannedProperty property in scanned)
         {
-            if (scanned.Shape != PropertyShape.Settable)
-                continue;
-            PropertyConfiguration? configured = entity.FindProperty(scanned.Name);
-            if (!ScalarTypes.TryClassify(scanned.PropertyType, out ScalarType scalar))
-            {
-                failures.Add(
-                    clrType,
-                    scanned.Name,
-                    $"the type {scanned.PropertyType.Name} is not a supported column type.",
-                    "map a supported type, or mark the property [NotMapped]."
-                );
-                continue;
-            }
-            if (scalar is { Nullable: true, EnumType: not null } && configured?.NamedBinder is null)
-            {
-                failures.Add(
-                    clrType,
-                    scanned.Name,
-                    "a nullable enum property must be named in OnModelCreating.",
-                    $"call modelBuilder.Entity<{clrType.Name}>().Property(e => e.{scanned.Name})."
-                );
-                continue;
-            }
-            candidates.Add(scanned.Name, new Candidate(scanned, scalar, configured));
+            PropertyConfiguration? configured = entity.FindProperty(property.Name);
+            if (
+                property.Shape == PropertyShape.Settable
+                && ScalarTypes.TryClassify(property.PropertyType, out ScalarType scalar)
+                && !(scalar is { Nullable: true, EnumType: not null } && configured?.NamedBinder is null)
+            )
+                candidates.Add(property.Name, new Candidate(property, scalar, configured));
         }
+        (IReadOnlyList<string>? keyNames, KeyProblem keyProblem) = KeyNames(entity, clrType, candidates);
+
+        Dictionary<string, string> columns = new(StringComparer.Ordinal);
+        foreach (ScannedProperty property in scanned)
+            PropertyFailures(clrType, property, candidates, keyNames, columns, failures);
 
         foreach (PropertyConfiguration configured in entity.Properties)
             Unmapped(failures, clrType, candidates, configured.Name, "Property");
-
-        IReadOnlyList<string>? keyNames = KeyNames(entity, clrType, candidates, failures);
         if (keyNames is not null)
             foreach (string name in keyNames)
                 Unmapped(failures, clrType, candidates, name, "HasKey");
         foreach (IndexConfiguration index in entity.Indexes)
         foreach (string name in index.PropertyNames)
             Unmapped(failures, clrType, candidates, name, "HasIndex");
+
+        EntityFailures(clrType, keyNames, keyProblem, candidates, failures);
+        for (Type? ancestor = clrType.BaseType; ancestor is not null; ancestor = ancestor.BaseType)
+            if (modelTypes.Contains(ancestor))
+                failures.Add(
+                    clrType,
+                    null,
+                    $"its base class {ancestor.Name} is also an entity type of the model, and inheritance mapping is not supported.",
+                    $"remove {ancestor.Name} from the model; an unmapped base class is allowed."
+                );
+        if (!tables.TryAdd((schema, table), clrType))
+            failures.Add(
+                clrType,
+                null,
+                $"the table {table} is also mapped by entity type {tables[(schema, table)].Name}.",
+                "map each entity type to its own table with ToTable or [Table]."
+            );
 
         if (failures.Count > before || keyNames is null)
             return null;
@@ -134,28 +150,19 @@ internal static class ModelConventions
         return entity.CreateEntityType(table, schema, properties, key, indexes, sources);
     }
 
-    private static IReadOnlyList<string>? KeyNames(
+    private static (IReadOnlyList<string>? Names, KeyProblem Problem) KeyNames(
         EntityConfiguration entity,
         Type clrType,
-        Dictionary<string, Candidate> candidates,
-        ModelBuildFailures failures
+        Dictionary<string, Candidate> candidates
     )
     {
         if (entity.Key is { } configured)
-            return configured.PropertyNames;
+            return (configured.PropertyNames, KeyProblem.None);
         Candidate[] annotated = [.. candidates.Values.Where(candidate => Annotation<KeyAttribute>(candidate) is not null)];
         if (annotated.Length > 1)
-        {
-            failures.Add(
-                clrType,
-                null,
-                "[Key] marks several properties.",
-                $"name a composite key with modelBuilder.Entity<{clrType.Name}>().HasKey(...)."
-            );
-            return null;
-        }
+            return (null, KeyProblem.Several);
         if (annotated.Length == 1)
-            return [annotated[0].Scanned.Name];
+            return ([annotated[0].Scanned.Name], KeyProblem.None);
         Candidate? byConvention =
             candidates.Values.FirstOrDefault(candidate =>
                 string.Equals(candidate.Scanned.Name, "Id", StringComparison.OrdinalIgnoreCase)
@@ -163,15 +170,193 @@ internal static class ModelConventions
             ?? candidates.Values.FirstOrDefault(candidate =>
                 string.Equals(candidate.Scanned.Name, clrType.Name + "Id", StringComparison.OrdinalIgnoreCase)
             );
-        if (byConvention is not null)
-            return [byConvention.Scanned.Name];
-        failures.Add(
-            clrType,
-            null,
-            "the entity type has no key.",
-            $"add a property named Id or {clrType.Name}Id, mark one with [Key], or call HasKey(...)."
-        );
-        return null;
+        return byConvention is null ? (null, KeyProblem.Missing) : ([byConvention.Scanned.Name], KeyProblem.None);
+    }
+
+    // The failures of one scanned property, in the order spec §3.4 lists them.
+    private static void PropertyFailures(
+        Type clrType,
+        ScannedProperty property,
+        Dictionary<string, Candidate> candidates,
+        IReadOnlyList<string>? keyNames,
+        Dictionary<string, string> columns,
+        ModelBuildFailures failures
+    )
+    {
+        string name = property.Name;
+        if (property.Shape is PropertyShape.NotMapped or PropertyShape.Computed)
+            return;
+        if (!ScalarTypes.TryClassify(property.PropertyType, out ScalarType scalar))
+        {
+            failures.Add(
+                clrType,
+                name,
+                $"the type {TypeName(property.PropertyType)} is not a supported column type.",
+                "map a supported type, or mark the property [NotMapped]."
+            );
+            return;
+        }
+        if (property.Shape == PropertyShape.GetOnlyAuto)
+        {
+            failures.Add(
+                clrType,
+                name,
+                "the property is get-only, so a row read cannot set it.",
+                "add a setter (private set; is enough), or mark the property [NotMapped]."
+            );
+            return;
+        }
+        if (!candidates.TryGetValue(name, out Candidate? candidate))
+        {
+            failures.Add(
+                clrType,
+                name,
+                "a nullable enum property must be named in OnModelCreating.",
+                $"call modelBuilder.Entity<{clrType.Name}>().Property(e => e.{name})."
+            );
+            return;
+        }
+
+        PropertyConfiguration? configured = candidate.Configured;
+        bool isKey = keyNames?.Contains(name) == true;
+        if (Annotation<ConcurrencyCheckAttribute>(candidate) is not null || Annotation<TimestampAttribute>(candidate) is not null)
+            failures.Add(
+                clrType,
+                name,
+                "[ConcurrencyCheck] and [Timestamp] are not supported yet.",
+                "remove the attribute, or mark the property [NotMapped]."
+            );
+
+        bool enumAsString = false;
+        if (configured?.Conversion is { } conversion)
+        {
+            if (conversion != typeof(string))
+                failures.Add(
+                    clrType,
+                    name,
+                    $"HasConversion<{conversion.Name}>() is not supported.",
+                    "use HasConversion<string>() on an enum property, or remove the call."
+                );
+            else if (scalar.EnumType is null)
+                failures.Add(
+                    clrType,
+                    name,
+                    "HasConversion<string>() is set, but the property is not an enum.",
+                    "remove HasConversion<string>()."
+                );
+            else if (EnumNames.IsFlags(scalar.EnumType))
+                failures.Add(
+                    clrType,
+                    name,
+                    "HasConversion<string>() is set on a [Flags] enum.",
+                    "store the [Flags] enum as its integer: remove HasConversion<string>()."
+                );
+            else
+                enumAsString = true;
+        }
+
+        ScalarKind stored = enumAsString ? ScalarKind.String : scalar.Kind;
+        bool hasLength = configured?.MaxLength is not null || Annotation<MaxLengthAttribute>(candidate) is { Length: > 0 };
+        if (hasLength && stored is not (ScalarKind.String or ScalarKind.Bytes))
+            failures.Add(
+                clrType,
+                name,
+                $"a maximum length is set, but the property is stored as {stored}.",
+                "remove HasMaxLength or [MaxLength]: a length applies only to a string, a byte array or an enum stored as a string."
+            );
+
+        bool valueType = property.PropertyType.IsValueType;
+        if (configured?.Required == false)
+        {
+            if (isKey)
+                failures.Add(
+                    clrType,
+                    name,
+                    "IsRequired(false) is set on a key property.",
+                    "remove IsRequired(false): a key column is never null."
+                );
+            else if (valueType && !scalar.Nullable)
+                failures.Add(
+                    clrType,
+                    name,
+                    $"IsRequired(false) is set, but the type {property.PropertyType.Name} cannot hold null.",
+                    "remove IsRequired(false), or make the property's type nullable."
+                );
+        }
+        else if (
+            !valueType
+            && !isKey
+            && configured?.Required is null
+            && Annotation<RequiredAttribute>(candidate) is null
+            && property.Nullability is null
+        )
+            failures.Add(
+                clrType,
+                name,
+                "nullability information is unavailable (NullabilityInfoContextSupport is off), so whether the column accepts NULL cannot be read.",
+                "turn NullabilityInfoContextSupport back on, or set [Required] or IsRequired(...) on the property."
+            );
+
+        string column = configured?.Column ?? Annotation<ColumnAttribute>(candidate)?.Name ?? name;
+        if (!columns.TryAdd(column, name))
+            failures.Add(
+                clrType,
+                name,
+                $"the column {column} is also mapped by property {columns[column]}.",
+                "give each property its own column with HasColumnName or [Column]."
+            );
+    }
+
+    private static void EntityFailures(
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] Type clrType,
+        IReadOnlyList<string>? keyNames,
+        KeyProblem keyProblem,
+        Dictionary<string, Candidate> candidates,
+        ModelBuildFailures failures
+    )
+    {
+        if (clrType.IsAbstract)
+            failures.Add(
+                clrType,
+                null,
+                "the entity type is abstract.",
+                "map a non-abstract class; an abstract base class may stay unmapped."
+            );
+        else if (clrType.GetConstructor(Type.EmptyTypes) is null)
+            failures.Add(
+                clrType,
+                null,
+                "the entity type has no public parameterless constructor.",
+                "add a public parameterless constructor."
+            );
+
+        if (keyProblem == KeyProblem.Several)
+            failures.Add(
+                clrType,
+                null,
+                "[Key] marks several properties.",
+                $"name a composite key with modelBuilder.Entity<{clrType.Name}>().HasKey(...)."
+            );
+        else if (keyProblem == KeyProblem.Missing)
+            failures.Add(
+                clrType,
+                null,
+                "the entity type has no key.",
+                $"add a property named Id or {clrType.Name}Id, mark one with [Key], or call HasKey(...)."
+            );
+        else if (keyNames is not null)
+            foreach (string name in keyNames)
+                if (
+                    candidates.TryGetValue(name, out Candidate? key)
+                    && key.Scalar.Nullable
+                    && key.Scanned.PropertyType.IsValueType
+                )
+                    failures.Add(
+                        clrType,
+                        name,
+                        $"the key property is of the nullable type {TypeName(key.Scanned.PropertyType)}.",
+                        "make the key property's type non-nullable."
+                    );
     }
 
     private static void Unmapped(
@@ -190,6 +375,9 @@ internal static class ModelConventions
                 "name a mapped property: a public property with a getter and a setter, not [NotMapped]."
             );
     }
+
+    private static string TypeName(Type type) =>
+        Nullable.GetUnderlyingType(type) is { } underlying ? underlying.Name + "?" : type.Name;
 
     private static RuntimeProperty Property(Candidate candidate, int index, bool isKey, bool soleKey, StoreTypeMapping mapping)
     {
