@@ -48,6 +48,31 @@ public sealed class SetDiscoveryTests
         public DbSet<Customer> Customers => throw new FormatException(failure);
     }
 
+    // Discovery reads none of these: each getter would throw.
+    public sealed class SkippedShapesContext(DbContextOptions options) : DbContext(options)
+    {
+        private readonly string failure = "read by discovery";
+
+        public DbSet<Customer> Customers => Set<Customer>();
+
+        public int Boom => throw new FormatException(failure);
+
+        public DbSet<OnlyDerived> Hidden
+        {
+            private get => throw new FormatException(failure);
+            set => _ = value;
+        }
+
+        public DbSet<OnlyDerived> this[int index] => throw new FormatException(failure + index);
+    }
+
+    [Fact]
+    public void Discovery_reads_only_public_set_properties()
+    {
+        RuntimeModel model = new SkippedShapesContext(Options<SkippedShapesContext>()).GetModel();
+        Assert.Equal([typeof(Customer)], model.EntityTypes.Select(entity => entity.ClrType));
+    }
+
     [Fact]
     public void Sets_of_the_options_context()
     {

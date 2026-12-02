@@ -138,9 +138,56 @@ public sealed class BuilderTests
         Assert.Contains(constant.ToString(), Assert.Throws<ArgumentException>(() => order.Property(constant)).Message);
         Assert.Contains(sum.ToString(), Assert.Throws<ArgumentException>(() => order.HasKey(sum)).Message);
         Assert.Contains(computed.ToString(), Assert.Throws<ArgumentException>(() => order.HasIndex(computed)).Message);
+        Expression<Func<Order, object>> boxed = o => o.Id;
+        Expression<Func<Order, object>> widened = o => o.Note;
+        Assert.Contains(boxed.ToString(), Assert.Throws<ArgumentException>(() => order.Property(boxed)).Message);
+        Assert.Contains(widened.ToString(), Assert.Throws<ArgumentException>(() => order.Property(widened)).Message);
         Assert.Equal(["CustomerId", "Number"], configuration.Key!.PropertyNames);
         Assert.Single(configuration.Indexes);
         Assert.Empty(configuration.Properties);
+    }
+
+    public static TheoryData<string> Guards =>
+        [
+            "HasMaxLength(0)",
+            "HasMaxLength(-1)",
+            "HasKey()",
+            "HasKey(\"\")",
+            "HasIndex()",
+            "HasIndex(\"\")",
+            "ToTable(\"\")",
+            "ToTable(\"\", schema)",
+            "HasColumnName(\"\")",
+            "HasColumnType(\"\")",
+            "HasDefaultValueSql(null)",
+            "HasDatabaseName(\"\")",
+            "HasName(\"\")",
+        ];
+
+    [Theory]
+    [MemberData(nameof(Guards))]
+    public void Builder_arguments_are_checked(string call)
+    {
+        EntityConfiguration<Order> configuration = new();
+        EntityTypeBuilder<Order> order = new(configuration);
+        Action action = call switch
+        {
+            "HasMaxLength(0)" => () => order.Property(o => o.Note).HasMaxLength(0),
+            "HasMaxLength(-1)" => () => order.Property(o => o.Note).HasMaxLength(-1),
+            "HasKey()" => () => order.HasKey(),
+            "HasKey(\"\")" => () => order.HasKey(""),
+            "HasIndex()" => () => order.HasIndex(),
+            "HasIndex(\"\")" => () => order.HasIndex(""),
+            "ToTable(\"\")" => () => order.ToTable(""),
+            "ToTable(\"\", schema)" => () => order.ToTable("", "sales"),
+            "HasColumnName(\"\")" => () => order.Property(o => o.Note).HasColumnName(""),
+            "HasColumnType(\"\")" => () => order.Property(o => o.Note).HasColumnType(""),
+            "HasDefaultValueSql(null)" => () => order.Property(o => o.Note).HasDefaultValueSql(null!),
+            "HasDatabaseName(\"\")" => () => order.HasIndex(nameof(Order.Placed)).HasDatabaseName(""),
+            "HasName(\"\")" => () => order.HasKey(nameof(Order.Id)).HasName(""),
+            _ => throw new ArgumentOutOfRangeException(nameof(call)),
+        };
+        Assert.ThrowsAny<ArgumentException>(action);
     }
 
     [Fact]

@@ -177,6 +177,38 @@ public sealed class ModelFailureTests
         public string Name { get; set; } = "";
     }
 
+    // Every reference property here says whether it holds null without nullability information.
+    public sealed class Settled
+    {
+        [Key]
+        public string Code { get; set; } = "";
+
+        [Required]
+        public string Name { get; set; } = "";
+
+        public string Note { get; set; } = "";
+
+        public int Count { get; set; }
+    }
+
+    public class NotMappedBase
+    {
+        public int Id { get; set; }
+
+        [NotMapped]
+        public virtual DateTime Stamp { get; set; }
+
+        [NotMapped]
+        public virtual object? Opaque { get; set; }
+    }
+
+    public sealed class NotMappedOverride : NotMappedBase
+    {
+        public override DateTime Stamp { get; set; }
+
+        public override object? Opaque { get; set; }
+    }
+
     public sealed class Columns
     {
         public int Id { get; set; }
@@ -253,6 +285,7 @@ public sealed class ModelFailureTests
     [InlineData("string-conversion-flags")]
     [InlineData("int-conversion")]
     [InlineData("nullability-unavailable")]
+    [InlineData("repeated-key")]
     [InlineData("same-column")]
     [InlineData("same-table")]
     public void Each_failure(string name)
@@ -297,6 +330,26 @@ public sealed class ModelFailureTests
             model.Build(typeof(ShopContext), PostgresStoreTypeMapping.Instance, NullabilityReaders.Create()).EntityTypes
         );
         Assert.Equal(["Id"], entity.Properties.Select(property => property.Name));
+    }
+
+    [Fact]
+    public void Without_nullability_a_key_a_value_type_or_a_stated_requirement_builds()
+    {
+        ModelBuilder model = new();
+        model.Entity<Settled>().Property(e => e.Note).IsRequired(false);
+        string debug = model.Build(typeof(ShopContext), PostgresStoreTypeMapping.Instance, _ => null).ToDebugString();
+        Assert.Contains("  Property Name column Name text not null", debug, StringComparison.Ordinal);
+        Assert.Contains("  Property Note column Note text null", debug, StringComparison.Ordinal);
+        Assert.Contains("  Key PK_Settled (Code)", debug, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_base_not_mapped_property_stays_unmapped_when_overridden()
+    {
+        ModelBuilder model = new();
+        model.Entity<NotMappedOverride>();
+        RuntimeModel built = model.Build(typeof(ShopContext), PostgresStoreTypeMapping.Instance, NullabilityReaders.Create());
+        Assert.Equal(["Id"], built.FindEntityType(typeof(NotMappedOverride))!.Properties.Select(property => property.Name));
     }
 
     private static string[] Fail(ModelBuilder model, NullabilityReader? nullability) =>
@@ -421,6 +474,12 @@ public sealed class ModelFailureTests
                 "Name",
                 ["NullabilityInfoContextSupport", "[Required]", "IsRequired"],
                 Nullability: _ => null
+            ),
+            "repeated-key" => new(
+                m => m.Entity<Referenced>().HasKey(nameof(Referenced.Id), nameof(Referenced.Id)),
+                "Referenced",
+                null,
+                ["once"]
             ),
             "same-column" => new(
                 m =>

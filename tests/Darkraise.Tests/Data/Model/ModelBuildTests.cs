@@ -345,6 +345,13 @@ public sealed class ModelBuildTests
             ),
             Build(model).ToDebugString()
         );
+
+        ModelBuilder defaultSchema = new();
+        defaultSchema.Entity<KeyedByAnnotation>().ToTable("plain", null);
+        Assert.StartsWith(
+            $"Entity {Prefix}KeyedByAnnotation table plain\n",
+            Build(defaultSchema).ToDebugString().ReplaceLineEndings("\n")
+        );
     }
 
     [Fact]

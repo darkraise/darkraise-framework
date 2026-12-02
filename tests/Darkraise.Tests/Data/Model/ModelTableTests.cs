@@ -99,6 +99,34 @@ public sealed class ModelTableTests
         protected override void OnModelCreating(ModelBuilder modelBuilder) => new SecondContext(Options).GetModel();
     }
 
+    public sealed class CycleA(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder) => new CycleB(Options<CycleB>()).GetModel();
+    }
+
+    public sealed class CycleB(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder) => new CycleA(Options<CycleA>()).GetModel();
+    }
+
+    // Starts a task during its build that asks for the model once the build has ended.
+    public sealed class LaterContext(DbContextOptions options) : DbContext(options)
+    {
+        public static TaskCompletionSource Built { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        internal static Task<RuntimeModel>? Later { get; private set; }
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            DbContextOptions options = Options;
+            Later = Task.Run(async () =>
+            {
+                await Built.Task.ConfigureAwait(false);
+                return new LaterContext(options).GetModel();
+            });
+        }
+    }
+
     public class GateBase(DbContextOptions options) : DbContext(options);
 
     public sealed class GatedContext(DbContextOptions options) : GateBase(options)
@@ -158,10 +186,11 @@ public sealed class ModelTableTests
             new InsideContext(Options<InsideContext>()),
             new GetterContext(Options<GetterContext>()),
             new SecondContext(Options<SecondContext>()),
+            new CycleA(Options<CycleA>()),
         ];
         foreach (DbContext context in contexts)
         {
-            InvalidOperationException error = await Task.Run(() =>
+            InvalidOperationException error = await OwnThread(() =>
                     Assert.Throws<InvalidOperationException>(() => context.GetModel())
                 )
                 .WaitAsync(Limit, TestContext.Current.CancellationToken);
@@ -171,19 +200,27 @@ public sealed class ModelTableTests
     }
 
     [Fact]
+    public async Task A_task_started_in_a_build_gets_the_built_model()
+    {
+        RuntimeModel model = await OwnThread(() => new LaterContext(Options<LaterContext>()).GetModel())
+            .WaitAsync(Limit, TestContext.Current.CancellationToken);
+        LaterContext.Built.SetResult();
+        Assert.Same(model, await LaterContext.Later!.WaitAsync(Limit, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task Context_checks_never_reach_a_waiter()
     {
         CancellationToken cancellation = TestContext.Current.CancellationToken;
         try
         {
-            Task<RuntimeModel> waiting = Task.Run(() => new GatedContext(Options<GatedContext>()).GetModel(), cancellation);
+            Task<RuntimeModel> waiting = OwnThread(() => new GatedContext(Options<GatedContext>()).GetModel());
             Assert.True(GatedContext.Gate.Entered.Wait(Limit, cancellation));
 
             foreach (DbContextOptions other in new DbContextOptions[] { Options<Unrelated>(), Options<GateBase>() })
             {
-                InvalidOperationException error = await Task.Run(
-                        () => Assert.Throws<InvalidOperationException>(() => new GatedContext(other).GetModel()),
-                        cancellation
+                InvalidOperationException error = await OwnThread(() =>
+                        Assert.Throws<InvalidOperationException>(() => new GatedContext(other).GetModel())
                     )
                     .WaitAsync(Limit, cancellation);
                 Assert.Contains(nameof(GatedContext), error.Message);
@@ -269,6 +306,11 @@ public sealed class ModelTableTests
             Assert.True(thread.Join(Limit));
         return [.. errors.Select(error => Assert.IsAssignableFrom<Exception>(error))];
     }
+
+    // A blocking call on a thread of its own: under a full run the thread pool can be slow to grow past the threads other
+    // tests block, and a pool task could miss its 5 s limit before it starts.
+    private static Task<T> OwnThread<T>(Func<T> call) =>
+        Task.Factory.StartNew(call, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
     private static DbContextOptions<TContext> Options<TContext>()
         where TContext : DbContext => new DbContextOptionsBuilder<TContext>().UsePostgres(ConnectionString).Options;

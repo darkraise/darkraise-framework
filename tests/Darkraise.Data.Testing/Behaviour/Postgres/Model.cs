@@ -315,7 +315,7 @@ public static class Model
 
     private static string Table(RuntimeEntityType entityType) => Quote(entityType.Table);
 
-    private static string Quote(string identifier) => $"\"{identifier}\"";
+    private static string Quote(string identifier) => $"\"{identifier.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
 
     private static RuntimeModel ModelOf(PostgresSource source) =>
         new EveryKindContext(new DbContextOptionsBuilder<EveryKindContext>().UsePostgres(source).Options).GetModel();
