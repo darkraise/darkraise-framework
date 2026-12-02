@@ -11,6 +11,10 @@ DRIVER = '<MethodWithGCInfo Name="Darkraise_Data_Drivers_Postgres_PostgresSource
 PROTOCOL = '<MethodWithGCInfo Name="Darkraise_Data_Drivers_Postgres_Protocol_MessageReader__ReadAsync" Length="40" />'
 CONTRACT = '<MethodWithGCInfo Name="Darkraise_Data_Drivers_DatabaseLimits___ctor" Length="24" />'
 SUITE = '<MethodWithGCInfo Name="Darkraise_Data_Testing_BehaviourSuite__Test" Length="32" />'
+PROVIDER = '<MethodWithGCInfo Name="Darkraise_Data_Providers_Postgres_PostgresProvider___ctor" Length="48" />'
+MAPPING = (
+    '<MethodWithGCInfo Name="Darkraise_Data_Providers_Postgres_PostgresStoreTypeMapping__StoreType" Length="64" />'
+)
 
 
 def map_text(*nodes):
@@ -49,7 +53,9 @@ class MapCheckTests(unittest.TestCase):
         return result.returncode, result.stdout + result.stderr
 
     def test_passes_when_postgres_only_in_default(self):
-        code, output = self.check(map_text(SUITE, CONTRACT, DRIVER, PROTOCOL), map_text(SUITE, CONTRACT), 2000, 1000)
+        code, output = self.check(
+            map_text(SUITE, CONTRACT, DRIVER, PROTOCOL, PROVIDER, MAPPING), map_text(SUITE, CONTRACT), 2000, 1000
+        )
         self.assertEqual(0, code, output)
         self.assertIn("driver selection: postgres removed", output)
 
@@ -64,6 +70,20 @@ class MapCheckTests(unittest.TestCase):
         self.assertEqual(1, code, output)
         self.assertIn("the none build holds 1 Darkraise_Data_Drivers_Postgres symbol", output)
         self.assertIn("Darkraise_Data_Drivers_Postgres_Protocol_MessageReader__ReadAsync", output)
+
+    def test_fails_when_none_holds_the_provider(self):
+        code, output = self.check(map_text(SUITE, DRIVER, PROVIDER), map_text(SUITE, PROVIDER), 2000, 1000)
+        self.assertEqual(1, code, output)
+        self.assertIn(
+            "::error::driver selection: the none build holds 1 Darkraise_Data_Providers_Postgres symbol", output
+        )
+        self.assertNotIn("Darkraise_Data_Drivers_Postgres symbol", output)
+
+    def test_fails_without_the_provider_control(self):
+        code, output = self.check(map_text(SUITE, DRIVER, MAPPING), map_text(SUITE), 2000, 1000)
+        self.assertEqual(1, code, output)
+        self.assertIn("matcher found PostgresProvider in neither map", output)
+        self.assertNotIn("driver selection: postgres removed", output)
 
     def test_fails_when_default_not_larger(self):
         code, output = self.check(map_text(SUITE, DRIVER), map_text(SUITE), 1000, 1000)
