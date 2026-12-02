@@ -13,5 +13,6 @@ public static class LocalChecks
         BehaviourSuite.Test(BinderChecks.Every_form_round_trips),
         BehaviourSuite.Test(BinderChecks.Narrowing_enum_reads_throw_without_the_value),
         BehaviourSuite.Test(BinderChecks.Enum_text_is_exact),
+        BehaviourSuite.Test(ScannerChecks.Member_reads_match_the_jit),
     ];
 }
