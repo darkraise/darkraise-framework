@@ -804,7 +804,7 @@ public sealed partial class DataEntityModelAcceptanceTests
             NClock = new TimeOnly(0, 0, 1),
             NStamp = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc),
             NOffset = new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero),
-            NSpan = TimeSpan.FromTicks(-5),
+            NSpan = TimeSpan.FromTicks(-50),
         };
 
     private static Kinds WithNulls() =>
