@@ -442,6 +442,13 @@ public class WindowDialog : Window, IFrameTickable
     /// its own Enter, so without it Enter would activate Cancel.</summary>
     public Button? InitialFocusButton { get; set; }
 
+    /// <summary>A preset footer button, named by its result, that takes the initial focus ahead of the text field
+    /// and the safest button: how a preset dialog nominates its own button, which <see cref="InitialFocusButton"/>
+    /// cannot reach. Skipped when the current preset has no such button or it is disabled or hidden;
+    /// <see cref="InitialFocusButton"/> wins over it. Setting it does not rebuild the dialog.</summary>
+    public DialogResult? InitialFocusResult { get; set; }
+
+    private readonly Dictionary<DialogResult, Button> _presetButtons = [];
     private bool _isBusy;
     private Button? _defaultButton;
     private Button? _cancelButton;
@@ -553,6 +560,7 @@ public class WindowDialog : Window, IFrameTickable
         // A preset built before Footer was assigned is gone; its buttons must not stay nominated.
         if (Footer is not null)
             _defaultButton = _cancelButton = null;
+        _presetButtons.Clear();
         var footer = Footer ?? BuildPresetFooter();
         _footerBand = null;
         _statusSlot = null;
@@ -829,12 +837,19 @@ public class WindowDialog : Window, IFrameTickable
     }
 
     /// <summary>modals.md: initial focus on <see cref="InitialFocusButton"/> when it is enabled and visible; else
-    /// on the first enabled, visible, writable text field in Tab order; else on the safest button — Cancel where
+    /// on the current preset's button for <see cref="InitialFocusResult"/> when it is enabled and visible; else on
+    /// the first enabled, visible, writable text field in Tab order; else on the safest button — Cancel where
     /// present, else the default. A nominated footer button wins over a preset's own.</summary>
     internal Control? InitialFocusTarget()
     {
         if (InitialFocusButton is { Enabled: true, Visible: true } nominated)
             return nominated;
+        if (
+            InitialFocusResult is { } result
+            && _presetButtons.TryGetValue(result, out var preset)
+            && preset is { Enabled: true, Visible: true }
+        )
+            return preset;
         foreach (var control in FocusManager.GetFocusableControls(this))
             if (control is TextBox { IsReadOnly: false } field)
                 return field;
@@ -879,6 +894,7 @@ public class WindowDialog : Window, IFrameTickable
             Height = ThemeManager.Current.ControlHeight,
             Command = new RelayCommand(() => RequestClose(result)),
         };
+        _presetButtons[result] = button;
         if (result == DefaultResult)
         {
             _defaultButton = button; // the Enter-default carries the busy spinner (modals.md Busy row)
