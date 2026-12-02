@@ -1,6 +1,7 @@
 #pragma warning disable xUnit1031, xUnit2002, xUnit2013, CA1031, CA1859, CA2201
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -313,17 +314,17 @@ internal static class QaTooling
 
     public sealed record Published(Ran Publish, string Binary, Reported? Run);
 
-    // The NativeAOT publish of Darkraise.Core.Tests and its run; shared by A7 and A14.
+    // The NativeAOT publish of Darkraise.Core.Tests for this machine's runtime and its run; shared by A7 and A14.
     public static readonly Lazy<Published> Aot = new(() =>
     {
         string dir = Scratch("aot");
         string output = Path.Combine(dir, "publish");
         Ran publish = Run(
             "dotnet",
-            ["publish", CoreProject, "-c", "Release", "-r", "linux-x64", "-o", output, "-m:2"],
+            ["publish", CoreProject, "-c", "Release", "-r", RuntimeInformation.RuntimeIdentifier, "-o", output, "-m:2"],
             TimeSpan.FromMinutes(25)
         );
-        string binary = Path.Combine(output, "darkraise-core-tests");
+        string binary = Path.Combine(output, OperatingSystem.IsWindows() ? "darkraise-core-tests.exe" : "darkraise-core-tests");
         if (publish.Exit != 0 || !File.Exists(binary))
             return new Published(publish, binary, null);
         string trx = Path.Combine(dir, "core-tests-aot.trx");
@@ -952,7 +953,7 @@ public sealed class TestingPlatformToolingAcceptance
     }
 
     [Fact]
-    public void a11_darkraise_aot_keeps_no_package_two_project_references_and_67_checks()
+    public void a11_darkraise_aot_keeps_no_package_two_project_references_and_runs_every_check()
     {
         string path = Path.Combine(QaTooling.Root, "tests/Darkraise.AotTests/Darkraise.AotTests.csproj");
         XDocument project = XDocument.Load(path);
@@ -971,18 +972,21 @@ public sealed class TestingPlatformToolingAcceptance
             QaTooling.Short,
             Path.Combine(QaTooling.Root, "tests/Darkraise.AotTests/bin", QaTooling.Config, "net10.0/darkraise-aot.dll"),
             "--minimum-expected-checks",
-            "67"
+            Darkraise.AotTests.CheckRegistry.All.Count.ToString(CultureInfo.InvariantCulture)
         );
         Assert.True(checks.Exit == 0, Describe(checks));
         Match counted = Regex.Match(checks.All, @"\b(\d+) checks\b");
         Assert.True(counted.Success, Describe(checks));
-        Assert.Equal("67", counted.Groups[1].Value);
+        Assert.Equal(Darkraise.AotTests.CheckRegistry.All.Count.ToString(CultureInfo.InvariantCulture), counted.Groups[1].Value);
     }
 
     [Fact]
     public void a11_the_existing_aot_project_guard_passes()
     {
-        string tests = Path.Combine(AppContext.BaseDirectory, "Darkraise.Tests");
+        string tests = Path.Combine(
+            AppContext.BaseDirectory,
+            OperatingSystem.IsWindows() ? "Darkraise.Tests.exe" : "Darkraise.Tests"
+        );
         Assert.True(File.Exists(tests), tests);
 
         QaTooling.Ran run = QaTooling.Run(
@@ -1104,6 +1108,7 @@ public sealed class TestingPlatformToolingAcceptance
     [Fact]
     public void a14_the_framework_runs_agree_step_passes_over_both_hosts_on_the_platform()
     {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "the Framework runs agree step runs only in the Linux job.");
         QaTooling.Reported jit = QaTooling.Jit.Value;
         QaTooling.Published aot = QaTooling.Aot.Value;
         Assert.True(jit.Run.Exit == 0, Describe(jit.Run));

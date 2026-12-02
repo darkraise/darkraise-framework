@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq;
 using System.Text;
@@ -24,96 +23,6 @@ public class IniFileSerializer(IniScheme? iniScheme = null)
         WriteComments(builder, iniFile.Comments, 0, scheme);
 
         return builder.ToString();
-    }
-
-    public string Serialize<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T>(T instance)
-    {
-        if (instance == null)
-        {
-            return string.Empty;
-        }
-        var scheme = IniScheme.Default;
-        var builder = new StringBuilder();
-        var properties = typeof(T).GetProperties();
-        foreach (var property in properties)
-        {
-            var value = property.GetValue(instance);
-            if (value is IHasProperties section)
-            {
-                WriteSection(builder, new IniSection(property.Name) { Properties = section.Properties }, scheme);
-                continue;
-            }
-            var iniProperty = new IniProperty(property.Name, value?.ToString());
-            WriteProperty(builder, iniProperty, scheme);
-        }
-        return builder.ToString();
-    }
-
-    [UnconditionalSuppressMessage(
-        "Trimming",
-        "IL2072",
-        Justification = "Section target types are obtained from PropertyInfo.PropertyType at runtime and cannot carry "
-            + "DynamicallyAccessedMembers annotations. Consumers of this reflection-based INI mapper must preserve their "
-            + "configuration model types under trimming."
-    )]
-    public T Deserialize<
-        [DynamicallyAccessedMembers(
-            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
-        )]
-            T
-    >(IniFile iniFile)
-    {
-        var targetType = typeof(T);
-        var targetInstance = Activator.CreateInstance(targetType);
-        if (targetInstance == null)
-        {
-            throw new InvalidOperationException($"Cannot create an instance of {targetType.Name}");
-        }
-        var properties = targetType.GetProperties();
-        foreach (var property in properties)
-        {
-            var section = iniFile.Sections[property.Name];
-            if (section != null)
-            {
-                var value = DeserializeSection(section, property.PropertyType);
-                property.SetValue(targetInstance, value);
-                continue;
-            }
-
-            var propertyValue = iniFile.Properties[property.Name];
-            if (propertyValue != null)
-            {
-                var value = Convert.ChangeType(propertyValue, property.PropertyType, CultureInfo.InvariantCulture);
-                property.SetValue(targetInstance, value);
-            }
-        }
-
-        return (T)targetInstance;
-    }
-
-    private static object? DeserializeSection(
-        IniSection section,
-        [DynamicallyAccessedMembers(
-            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
-        )]
-            Type targetType
-    )
-    {
-        var targetInstance = Activator.CreateInstance(targetType);
-        var properties = targetType.GetProperties();
-        foreach (var property in properties)
-        {
-            var iniProperty = section.Properties.FirstOrDefault(p =>
-                p.Key.Equals(property.Name, StringComparison.OrdinalIgnoreCase)
-            );
-            if (iniProperty != null)
-            {
-                var value = Convert.ChangeType(iniProperty.Value, property.PropertyType, CultureInfo.InvariantCulture);
-                property.SetValue(targetInstance, value);
-            }
-        }
-
-        return targetInstance;
     }
 
     private static void WriteBlankLines(StringBuilder builder, int count, IniScheme scheme)
