@@ -35,19 +35,34 @@ public sealed class ContainmentTests : IDisposable
     [InlineData("block-foreground", Fixture + "Kind06BlockForeground.BlocksWithAForegroundThread")]
     public void A_blocked_test_ends_the_run_with_code_4(string kind, string blocked)
     {
-        FixtureResult result = Run(
-            "--trait",
-            "Kind=" + kind,
-            "--trait",
-            "Kind=after",
-            "--results",
-            File("r.trx"),
-            "--journal",
-            File("r.journal")
+        // Timed from the blocked test's start, not the process start: a loaded machine can take seconds to start
+        // the fixture, and the bound is about the timeout and the two grace periods (1 + 5 + 5 s).
+        long blockedStarted = 0;
+        FixtureResult result = FixtureProcess.Run(
+            [
+                "--workers",
+                "1",
+                "--trait",
+                "Kind=" + kind,
+                "--trait",
+                "Kind=after",
+                "--results",
+                File("r.trx"),
+                "--journal",
+                File("r.journal"),
+            ],
+            Limit,
+            (line, _) =>
+            {
+                if (line == "start " + blocked)
+                    Interlocked.CompareExchange(ref blockedStarted, Stopwatch.GetTimestamp(), 0);
+            }
         );
+        TimeSpan afterStart = Stopwatch.GetElapsedTime(Interlocked.Read(ref blockedStarted));
 
         Assert.Equal(4, result.ExitCode);
-        Assert.True(result.Elapsed <= TimeSpan.FromSeconds(16), $"the run took {result.Elapsed.TotalSeconds} s");
+        Assert.NotEqual(0, Interlocked.Read(ref blockedStarted));
+        Assert.True(afterStart <= TimeSpan.FromSeconds(16), $"the run took {afterStart.TotalSeconds} s after {blocked} started");
         Dictionary<string, (string Outcome, string? Message)> trx = Trx(File("r.trx"));
         Assert.Equal(("Failed", "timed out after 1 s"), trx[blocked]);
         Assert.All(
