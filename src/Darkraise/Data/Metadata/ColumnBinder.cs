@@ -34,7 +34,7 @@ internal abstract class ColumnBinder<TEntity>(string entityName, string property
     /// <summary>The column of the current row as the value <see cref="Snapshot"/> gives for the property holding it.</summary>
     public abstract ScalarValue ReadValue(RowReader reader, int ordinal);
 
-    // No message carries a value read from a row or an entity (R5).
+    // No message carries a value read from a row or an entity.
     private protected InvalidOperationException NullIntoNonNullable(Type propertyType) =>
         new($"{EntityName}.{PropertyName}: the column holds NULL, but the property's type {propertyType.Name} cannot hold null.");
 

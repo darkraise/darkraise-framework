@@ -76,7 +76,7 @@ internal sealed class RuntimeEntityType<
     [SuppressMessage(
         "Performance",
         "CA1822:Mark members as static",
-        Justification = "Callers hold the entity type, not its type argument; C7 makes it an instance member."
+        Justification = "Callers hold the entity type, not its type argument; keeping it an instance member keeps every per-entity operation on the entity type."
     )]
     public TEntity Create() => Activator.CreateInstance<TEntity>();
 
