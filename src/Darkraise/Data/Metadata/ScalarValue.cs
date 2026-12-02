@@ -110,6 +110,66 @@ internal readonly struct ScalarValue : IEquatable<ScalarValue>
     /// <exception cref="InvalidOperationException">The value is null or of another kind.</exception>
     public TimeSpan AsTimeSpan() => Get<TimeSpan>(ScalarKind.TimeSpan);
 
+    /// <summary>Appends the value as a parameter of its kind, or a NULL of its kind.</summary>
+    public void WriteTo(ParameterWriter writer)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        if (!hasValue)
+        {
+            writer.AddNull(Kind);
+            return;
+        }
+
+        switch (Kind)
+        {
+            case ScalarKind.Boolean:
+                writer.Add(AsBoolean());
+                break;
+            case ScalarKind.Int16:
+                writer.Add(AsInt16());
+                break;
+            case ScalarKind.Int32:
+                writer.Add(AsInt32());
+                break;
+            case ScalarKind.Int64:
+                writer.Add(AsInt64());
+                break;
+            case ScalarKind.Single:
+                writer.Add(AsSingle());
+                break;
+            case ScalarKind.Double:
+                writer.Add(AsDouble());
+                break;
+            case ScalarKind.Decimal:
+                writer.Add(AsDecimal());
+                break;
+            case ScalarKind.String:
+                writer.Add(AsString());
+                break;
+            case ScalarKind.Bytes:
+                writer.Add(AsBytes());
+                break;
+            case ScalarKind.Guid:
+                writer.Add(AsGuid());
+                break;
+            case ScalarKind.DateOnly:
+                writer.Add(AsDateOnly());
+                break;
+            case ScalarKind.TimeOnly:
+                writer.Add(AsTimeOnly());
+                break;
+            case ScalarKind.DateTime:
+                writer.Add(AsDateTime());
+                break;
+            case ScalarKind.DateTimeOffset:
+                writer.Add(AsDateTimeOffset());
+                break;
+            case ScalarKind.TimeSpan:
+                writer.Add(AsTimeSpan());
+                break;
+        }
+    }
+
     public bool Equals(ScalarValue other)
     {
         if (Kind != other.Kind || hasValue != other.hasValue)

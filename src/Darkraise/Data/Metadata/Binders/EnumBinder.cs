@@ -43,4 +43,26 @@ internal sealed class EnumBinder<TEntity, TUnderlying>(in BinderSource source, S
             throw OutOfRange(enumType, typeof(TUnderlying));
         return EnumWidth<TUnderlying>.ToValue(Kind, wide);
     }
+
+    public override void Set(TEntity entity, in ScalarValue value)
+    {
+        if (value.IsNull)
+            throw NullIntoNonNullable(enumType);
+        if (!EnumWidth<TUnderlying>.TryNarrow(EnumWidth<TUnderlying>.FromValue(value), out TUnderlying narrow))
+            throw OutOfRange(enumType, typeof(TUnderlying));
+        set(entity, narrow);
+    }
+
+    // A boxed enum unboxes as its underlying type.
+    public override bool TryConvertKey(object? value, out ScalarValue result)
+    {
+        if (value is not null && value.GetType() == enumType)
+        {
+            result = EnumWidth<TUnderlying>.ToValue(Kind, EnumWidth<TUnderlying>.Widen((TUnderlying)value));
+            return true;
+        }
+
+        result = default;
+        return false;
+    }
 }
