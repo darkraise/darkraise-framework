@@ -40,16 +40,6 @@
   <ItemGroup Condition="'$(RuntimeIdentifier)' == '' and '$(_IsPublishing)' != 'true'">
     <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" Version="$(TestingCodeCoverageVersion)" PrivateAssets="all" />
   </ItemGroup>
-  <!-- Git helpers the moved Git tests share with the Git tests still on xUnit, compiled here until they move. -->
-  <ItemGroup>
-    <Compile Include="../Darkraise.Tests/Git/GitTestEnvironment.cs" Link="Git/GitTestEnvironment.cs" />
-    <Compile Include="../Darkraise.Tests/Git/BranchingFixture.cs" Link="Git/BranchingFixture.cs" />
-    <Compile Include="../Darkraise.Tests/Git/CatFileOracle.cs" Link="Git/CatFileOracle.cs" />
-    <Compile Include="../Darkraise.Tests/Git/BasicAuthGitServer.cs" Link="Git/BasicAuthGitServer.cs" />
-    <Compile Include="../Darkraise.Tests/Git/ObjectFixtures.cs" Link="Git/ObjectFixtures.cs" />
-    <Compile Include="../Darkraise.Tests/Git/CrossCheck/SyntheticHistory.cs" Link="Git/CrossCheck/SyntheticHistory.cs" />
-    <Compile Include="../Darkraise.Tests/Git/CrossCheck/CrossCheckHarness.cs" Link="Git/CrossCheck/CrossCheckHarness.cs" />
-  </ItemGroup>
   <!-- The askpass and editor tests start Darkraise.Tests.AskpassHost from beside the test binary: the build copies it
        there, and a NativeAOT publish publishes it natively into the same folder. A self-contained publish refuses a
        reference to an executable, so the reference is the JIT build's only. -->
@@ -63,12 +53,10 @@
     </MSBuild>
     <Copy SourceFiles="@(AskpassHostAssembly)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
   </Target>
-  <!-- Restore and Publish run as two calls: in one call the publish keeps the restore's JIT assets. -->
+  <!-- The helper is published by a separate dotnet process: restoring it for NativeAOT rewrites the imports its
+       evaluation reads, and an MSBuild node that already loaded the old ones publishes it self-contained for the JIT,
+       with no executable. -->
   <Target Name="PublishAskpassHost" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' != ''">
-    <PropertyGroup>
-      <_AskpassHostProperties>RuntimeIdentifier=$(RuntimeIdentifier);PublishAot=true;SelfContained=true;Configuration=$(Configuration);PublishDir=$([System.IO.Path]::GetFullPath('$(PublishDir)'))</_AskpassHostProperties>
-    </PropertyGroup>
-    <MSBuild Projects="../Darkraise.Tests.AskpassHost/Darkraise.Tests.AskpassHost.csproj" Targets="Restore" Properties="$(_AskpassHostProperties);MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" />
-    <MSBuild Projects="../Darkraise.Tests.AskpassHost/Darkraise.Tests.AskpassHost.csproj" Targets="Publish" Properties="$(_AskpassHostProperties)" />
+    <Exec Command="&quot;$(DOTNET_HOST_PATH)&quot; publish &quot;$(MSBuildThisFileDirectory)../Darkraise.Tests.AskpassHost/Darkraise.Tests.AskpassHost.csproj&quot; -c $(Configuration) -r $(RuntimeIdentifier) -p:PublishAot=true -p:SelfContained=true -o &quot;$([System.IO.Path]::GetFullPath('$(PublishDir)'))&quot; -nologo -nodeReuse:false" />
   </Target>
 </Project>
