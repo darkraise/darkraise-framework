@@ -23,6 +23,8 @@ public abstract record ConformanceVerdict
 
 public static class ConformanceRunner
 {
+    public const string FramesPendingReason = "frames case: per-frame comparison not yet implemented";
+
     private static ReadOnlySpan<byte> PointerPrefix => "version https://git-lfs.github.com/spec/v1"u8;
 
     public static ConformanceVerdict Evaluate(
@@ -47,7 +49,7 @@ public static class ConformanceRunner
 
         try
         {
-            string[] files = row.Reference is null ? [row.Input] : [row.Input, row.Reference];
+            string[] files = [row.Input, .. row.Reference is null ? [] : new[] { row.Reference }, .. row.Frames ?? []];
             foreach (var file in files)
             {
                 string path = Path.Combine(formatDirectory, file);
@@ -72,6 +74,9 @@ public static class ConformanceRunner
                     if (!string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
                         return new ConformanceVerdict.Fail($"{file} does not match its manifest hash: regenerate the corpus");
                 }
+
+            if (row.Frames is not null)
+                return new ConformanceVerdict.Skip(FramesPendingReason);
 
             string? disagreement = Disagreement(registry, row, formatDirectory, tolerances);
             if (disagreement is null)
