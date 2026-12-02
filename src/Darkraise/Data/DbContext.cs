@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using Darkraise.Data.ChangeTracking;
+using Darkraise.Data.Drivers;
 using Darkraise.Data.Metadata;
 
 namespace Darkraise.Data;
@@ -168,6 +169,21 @@ public class DbContext : IDisposable, IAsyncDisposable
     /// <exception cref="ObjectDisposedException">The context is disposed.</exception>
     /// <exception cref="InvalidOperationException">An entity's runtime type is not an entity type of the model.</exception>
     public void RemoveRange(IEnumerable<object> entities) => TrackRange(entities, TrackOperation.Remove);
+
+    /// <summary>
+    /// Writes every tracked change to the database atomically: inserts, updates and deletes, in one command or in one
+    /// transaction. Values the database generates are read back and set on the entities after the commit.
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the save.</param>
+    /// <returns>The number of rows written.</returns>
+    /// <exception cref="ObjectDisposedException">The context is disposed.</exception>
+    /// <exception cref="InvalidOperationException">A key or generated property changed, or two tracked instances share a key.</exception>
+    /// <exception cref="DatabaseException">The database refused the save; nothing of it was written.</exception>
+    public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        return SaveExecutor.SaveAsync(this, cancellationToken);
+    }
 
     /// <summary>Returns the context's set of <typeparamref name="TEntity"/>, creating it on the first call.</summary>
     /// <typeparam name="TEntity">The entity type.</typeparam>

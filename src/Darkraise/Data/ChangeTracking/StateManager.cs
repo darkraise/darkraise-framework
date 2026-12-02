@@ -349,7 +349,62 @@ internal sealed class StateManager
             Array.Clear(entry.ToWrite);
     }
 
-    private EntityTracker TrackerOf(RuntimeEntityType type)
+    /// <summary>The entries a save writes: Added, Modified and Deleted, in tracking order.</summary>
+    public IReadOnlyList<InternalEntry> Pending()
+    {
+        List<InternalEntry> pending = [];
+        foreach (InternalEntry entry in byEntity.Values)
+        {
+            if (entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+                pending.Add(entry);
+        }
+        pending.Sort(static (left, right) => left.Order.CompareTo(right.Order));
+        return pending;
+    }
+
+    /// <summary>
+    /// Accepts a saved entry: an Added or Modified one becomes Unchanged with a snapshot of its current values and enters
+    /// the key index if it was outside it; a Deleted one is detached.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The entry's key equals another tracked instance's; the entry is unchanged.</exception>
+    public void AcceptSaved(InternalEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        if (entry.State == EntityState.Deleted)
+        {
+            Detach(entry);
+            return;
+        }
+
+        RuntimeEntityType type = entry.EntityType;
+        EntityTracker tracker = TrackerOf(type);
+        ScalarValue[] snapshot = tracker.Snapshot(entry);
+        if (!entry.InKeyIndex)
+        {
+            IdentityMap map = MapOf(type);
+            if (type.Key.Properties.Count > 1)
+            {
+                CompositeKey key = tracker.GetCompositeKey(entry);
+                if (map.TryGet(key, out _))
+                    throw Conflict(type);
+                map.Add(entry, key);
+            }
+            else
+            {
+                ScalarValue key = tracker.GetKey(entry);
+                if (map.TryGet(key, out _))
+                    throw Conflict(type);
+                map.Add(entry, key);
+            }
+        }
+
+        entry.Snapshot = snapshot;
+        Array.Clear(entry.ToWrite);
+        entry.State = EntityState.Unchanged;
+    }
+
+    /// <summary>The typed operations of <paramref name="type"/>, created on first use.</summary>
+    public EntityTracker TrackerOf(RuntimeEntityType type)
     {
         if (!trackers.TryGetValue(type, out EntityTracker? tracker))
         {

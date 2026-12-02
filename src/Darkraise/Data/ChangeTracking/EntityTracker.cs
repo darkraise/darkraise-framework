@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using Darkraise.Data.Drivers;
 using Darkraise.Data.Metadata;
 
 namespace Darkraise.Data.ChangeTracking;
@@ -19,6 +20,22 @@ internal abstract class EntityTracker
     public abstract ScalarValue GetKey(InternalEntry entry);
 
     public abstract CompositeKey GetCompositeKey(InternalEntry entry);
+
+    /// <summary>Every property's current value, as <c>RuntimeEntityType&lt;TEntity&gt;.Snapshot</c>.</summary>
+    public abstract ScalarValue[] Snapshot(InternalEntry entry);
+
+    /// <summary>The current value of property <paramref name="property"/>, a byte array copied.</summary>
+    public abstract ScalarValue Get(InternalEntry entry, int property);
+
+    /// <summary>Appends property <paramref name="property"/>'s value through its binder.</summary>
+    public abstract void Write(InternalEntry entry, int property, ParameterWriter writer);
+
+    /// <summary>Reads a column of the current row as property <paramref name="property"/>'s value.</summary>
+    public abstract ScalarValue Read(int property, RowReader reader, int ordinal);
+
+    /// <summary>Sets property <paramref name="property"/> through its binder.</summary>
+    /// <exception cref="InvalidOperationException">The property cannot hold the value.</exception>
+    public abstract void Set(InternalEntry entry, int property, in ScalarValue value);
 
     /// <summary>The tracker of <paramref name="type"/>, created through its typed form.</summary>
     public static EntityTracker Create(StateManager manager, RuntimeEntityType type)
@@ -62,4 +79,17 @@ internal sealed class EntityTracker<
     public override ScalarValue GetKey(InternalEntry entry) => type.GetKey((TEntity)entry.Entity);
 
     public override CompositeKey GetCompositeKey(InternalEntry entry) => type.GetCompositeKey((TEntity)entry.Entity);
+
+    public override ScalarValue[] Snapshot(InternalEntry entry) => type.Snapshot((TEntity)entry.Entity);
+
+    public override ScalarValue Get(InternalEntry entry, int property) => type.Binders[property].Snapshot((TEntity)entry.Entity);
+
+    public override void Write(InternalEntry entry, int property, ParameterWriter writer) =>
+        type.Binders[property].Write((TEntity)entry.Entity, writer);
+
+    public override ScalarValue Read(int property, RowReader reader, int ordinal) =>
+        type.Binders[property].ReadValue(reader, ordinal);
+
+    public override void Set(InternalEntry entry, int property, in ScalarValue value) =>
+        type.Binders[property].Set((TEntity)entry.Entity, value);
 }
