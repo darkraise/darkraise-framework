@@ -12,7 +12,7 @@ namespace Darkraise.Data;
 public class DbContext : IDisposable, IAsyncDisposable
 {
     private readonly Dictionary<Type, object> sets = [];
-    private RuntimeModel? model;
+    private BuiltModel? built;
     private bool disposed;
 
     /// <summary>Creates a context from its options. Nothing is read or built here.</summary>
@@ -72,7 +72,13 @@ public class DbContext : IDisposable, IAsyncDisposable
     internal RuntimeModel GetModel()
     {
         ObjectDisposedException.ThrowIf(disposed, this);
-        return model ??= ModelTable.GetOrBuild(this, Options);
+        return (built ??= ModelTable.GetOrBuild(this, Options)).Model;
+    }
+
+    internal StatementCache GetStatements()
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        return (built ??= ModelTable.GetOrBuild(this, Options)).Statements;
     }
 
     internal void CreateModel(ModelBuilder modelBuilder) => OnModelCreating(modelBuilder);
