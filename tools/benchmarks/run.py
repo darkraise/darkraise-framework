@@ -650,6 +650,8 @@ def sizes_problem(results, side):
     """The error for an encode result whose bytesOut differs from its side's round one, or from the other side's in
     length, or None."""
     first, last = results[side][0]["bytesOut"], results[side][-1]["bytesOut"]
+    if len(first) != len(last):
+        return f"{side} bytesOut counts differ between rounds: {len(first)}, {len(last)}"
     for index, (a, b) in enumerate(zip(first, last)):
         if a != b:
             return f"{side} bytesOut differs between rounds for input {index}: {a}, {b}"

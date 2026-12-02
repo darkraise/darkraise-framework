@@ -1781,6 +1781,8 @@ class ResultCheckTests(unittest.TestCase):
              "managed result names side 'native'"),
             ("sizes between rounds", "png.encode", {"native": {"encode": {"bytesOut": [[10, 10], [10, 12]]}}},
              ("--rounds", "2"), "native bytesOut differs between rounds for input 1: 10, 12"),
+            ("size counts between rounds", "png.encode", {"native": {"encode": {"bytesOut": [[10, 10], [10]]}}},
+             ("--rounds", "2"), "native bytesOut counts differ between rounds: 2, 1"),
         ]
         for case, row_id, config, extra, message in cases:
             with self.subTest(case):
