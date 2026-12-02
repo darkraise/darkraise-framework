@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Darkraise.DependencyInjection;
 using Darkraise.Jobs;
 using Darkraise.Jobs.Server;
@@ -113,7 +114,12 @@ public class JobExecutorTests : IDisposable
     {
         _testDir = Path.Combine(Path.GetTempPath(), "darkraise_executor_test_" + Guid.NewGuid().ToString("N")[..8]);
         _storage = new FileJobStorage(new FileStorageOptions { Directory = _testDir });
-        _options = new JobsOptions { MaxRetries = 3, JobTimeout = TimeSpan.FromSeconds(5) };
+        _options = new JobsOptions
+        {
+            MaxRetries = 3,
+            JobTimeout = TimeSpan.FromSeconds(5),
+            TypeInfoResolver = JobExecutorTestsJsonContext.Default,
+        };
 
         _container = new ServiceContainer();
         _container.Register(typeof(SuccessJob), typeof(SuccessJob), ServiceLifetime.Scoped);
@@ -474,7 +480,7 @@ public class JobExecutorTests : IDisposable
             // misleads whoever copies this test next.
             SerializedArgs = System.Text.Json.JsonSerializer.Serialize(
                 new ExecutorTestArgs(),
-                Darkraise.Constants.DefaultSerializerOptions
+                JobExecutorTestsJsonContext.Default.ExecutorTestArgs
             ),
             State = JobState.Processing,
             CreatedAt = DateTime.UtcNow,
@@ -580,3 +586,7 @@ public class JobExecutorTests : IDisposable
         throw new TimeoutException($"Job {jobId} never registered its cancellation source.");
     }
 }
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(ExecutorTestArgs))]
+internal sealed partial class JobExecutorTestsJsonContext : JsonSerializerContext;

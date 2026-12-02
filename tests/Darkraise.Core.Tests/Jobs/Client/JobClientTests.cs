@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Darkraise.Jobs;
 using Darkraise.Jobs.Client;
 using Darkraise.Jobs.Storage;
@@ -41,7 +42,7 @@ public class JobClientTests : IDisposable
     {
         _testDir = Path.Combine(Path.GetTempPath(), "darkraise_client_test_" + Guid.NewGuid().ToString("N")[..8]);
         _storage = new FileJobStorage(new FileStorageOptions { Directory = _testDir });
-        _client = new JobClient(_storage, new JobsOptions());
+        _client = new JobClient(_storage, new JobsOptions { TypeInfoResolver = JobClientTestsJsonContext.Default });
     }
 
     public void Dispose()
@@ -296,3 +297,6 @@ public class JobClientTests : IDisposable
         Assert.Equal(JobState.Enqueued, history[0].State);
     }
 }
+
+[JsonSerializable(typeof(TestJobArgs))]
+internal sealed partial class JobClientTestsJsonContext : JsonSerializerContext;

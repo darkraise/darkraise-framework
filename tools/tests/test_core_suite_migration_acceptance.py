@@ -22,6 +22,11 @@ EDITED = {
     "Settings/SettingsRegistrationTests.cs": "spec 3.2: passes a source-generated JSON context",
     "Settings/SettingsStoreTests.cs": "spec 3.2: passes a source-generated JSON context",
     "Settings/SettingsStoreUserFolderTests.cs": "spec 3.2: passes a source-generated JSON context",
+    "Jobs/Client/JobClientTests.cs": "spec 3.2: passes a source-generated JSON context",
+    "Jobs/Server/JobExecutorTests.cs": "spec 3.2: passes a source-generated JSON context, its direct Serialize call included",
+    "Jobs/Server/JobRegistryExecutionTests.cs": "spec 3.2: passes a source-generated JSON context; spec 3.2: its fallback test moved to ReflectionFallbackTests",
+    "Net/Http/RestClientJsonTests.cs": "spec 3.2: its fallback test moved to ReflectionFallbackTests",
+    "Net/Http/RestRequestBuilderTests.cs": "spec 3.2: passes a source-generated JSON context, with a named body type in place of an anonymous one",
     "ManualClockTests.cs": "spec 3.3: its assembly guard moved to ManualClockGuardTests on xUnit",
 }
 

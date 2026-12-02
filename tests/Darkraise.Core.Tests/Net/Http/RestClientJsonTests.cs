@@ -60,18 +60,6 @@ public sealed class RestClientJsonTests
     }
 
     [Fact]
-    public async Task No_resolver_falls_back_to_reflection()
-    {
-        var stub = new StubHandler();
-        using var client = Client(new RestClientOptions(), stub);
-
-        var response = await client.Post("x").WithJsonBody(new NetPayload { Value = 3 }).ExecuteAsync<NetPayload>();
-
-        Assert.Contains("3", stub.Body);
-        Assert.Equal(4, response.Data!.Value);
-    }
-
-    [Fact]
     public async Task Per_call_options_use_the_client_resolver()
     {
         var stub = new StubHandler();
