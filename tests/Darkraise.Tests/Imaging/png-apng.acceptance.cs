@@ -130,8 +130,9 @@ public sealed class PngApngAcceptanceTests
         await new PngOpenTests().Open_PngWithOrientation6_IsUpright();
     }
 
-    [Fact(Skip = "Task 14")]
-    public void A22_Win32UiGoldens() { }
+    // The Linux half; the Win32UI goldens (png8-opaque re-pinned) run on the windows=true dispatch of Task 23.
+    [Fact]
+    public Task A22_Win32UiGoldens() => new PngCallerBytesTests().Export_AlphaFalse_WritesRgb();
 
     [Fact]
     public Task A23_BrokenAnimationOpens() => new PngOpenTests().Open_BrokenApng_OpensStillWithWarning();
@@ -172,8 +173,19 @@ public sealed class PngApngAcceptanceTests
         new ApngDecodeTests().FrameIndexPastCount_IsArgumentOutOfRange();
     }
 
-    [Fact(Skip = "Task 14")]
-    public void A31_CallerBytesUnchanged() { }
+    // The no-copy half excludes one request: the encoder's fixed 1 MiB IDAT gather buffer (spec §5), which every
+    // encode takes whatever the frame's size; each frame here is smaller, so a frame copy cannot hide in it.
+    [Fact]
+    public async Task A31_CallerBytesUnchanged()
+    {
+        var tests = new PngCallerBytesTests();
+        foreach (var row in PngCallerBytesTests.Callers)
+        {
+            var (caller, sha256) = row.Data;
+            await tests.Callers_WriteMastersBytes(caller, sha256);
+            await tests.Callers_CopyNoFrame(caller, sha256);
+        }
+    }
 
     [Fact]
     public void A32_AnimationInfoEquality()

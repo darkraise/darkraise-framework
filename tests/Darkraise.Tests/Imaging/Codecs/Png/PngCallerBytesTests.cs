@@ -15,6 +15,7 @@ using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
+using Darkraise.IO;
 using Darkraise.Tests.Games.DontStarve.Anim;
 using Darkraise.Tests.Games.DontStarve.Anim.Scml;
 using Xunit;
@@ -39,10 +40,11 @@ public sealed class PngCallerBytesTests
             { "SpineExport", "26ffc7ff69701189664e1a6c705dec2d32693d14b42d24da6369fb7ca4a7ff0a" },
             { "ScmlExport", "26ffc7ff69701189664e1a6c705dec2d32693d14b42d24da6369fb7ca4a7ff0a" },
             { "ExportService alpha", "2b98d827021b941a8ed803a477872351f92c719e91ebfc509d34111d9c4f70de" },
-            { "ExportService opaque", "5420899cd2cef474a767bfb590c87c3cd8163e100eed10672731c23a2e5569c8" },
+            { "ExportService opaque", "53027af30e5b0a7d45774a8198bab06b3a60df9558693c8f2310bbe453ab8a40" },
             { "TestPng", "72788edf6e2a41cd3d63516e0d78d452728625cb8b63177334aca79d889a246b" },
             { "Bgra8", "72788edf6e2a41cd3d63516e0d78d452728625cb8b63177334aca79d889a246b" },
             { "Bgra16", "b8cd24b786f7724ec9e14d14f08fbfc95c0f0c4f570c1d5eb6b475f1327390ed" },
+            { "Registry", "72788edf6e2a41cd3d63516e0d78d452728625cb8b63177334aca79d889a246b" },
         };
 
     [Theory]
@@ -60,11 +62,63 @@ public sealed class PngCallerBytesTests
             "TestPng" => TestPng.Encode(StraightBgra8(), Size, TileFormat.Bgra8),
             "Bgra8" => EncodeBgra(PixelFormat.Bgra8, StraightBgra8()),
             "Bgra16" => EncodeBgra(PixelFormat.Bgra16, Widen(StraightBgra8())),
+            "Registry" => EncodeRegistry(StraightBgra8()),
             _ => throw new ArgumentOutOfRangeException(nameof(caller)),
         };
 
         string actual = Convert.ToHexStringLower(SHA256.HashData(png));
         Assert.True(sha256 == actual, $"{caller}: {actual}");
+    }
+
+    // A31 no-copy: no caller's encode asks for a buffer as large as the frame. ExportService encodes on a pool thread,
+    // so its hook is installed inside the encode of a registry codec that wraps PngCodec. The encoder's fixed IDAT
+    // gather buffer (spec §5, 1 MiB) is the one request excluded; the frame is smaller, so a copy cannot hide in it.
+    [Theory]
+    [MemberData(nameof(Callers))]
+    public async Task Callers_CopyNoFrame(string caller, string sha256)
+    {
+        _ = sha256;
+        long frameBytes = (long)Size.Width * Size.Height * (caller == "Bgra16" ? 8 : 4);
+        Assert.True(frameBytes < IdatGatherBytes, $"the {caller} frame must be smaller than the IDAT gather buffer");
+        var requests = new Requests();
+        if (caller.StartsWith("ExportService", StringComparison.Ordinal))
+        {
+            var wrapper = new HookedPngCodec(requests);
+            await ExportBytesAsync(caller.EndsWith("alpha", StringComparison.Ordinal), wrapper);
+            Assert.Equal(1, wrapper.Count);
+        }
+        else
+        {
+            AllocationHook.Requested = requests.Add;
+            try
+            {
+                await Callers_WriteMastersBytes(caller, sha256);
+            }
+            catch (Xunit.Sdk.XunitException) { }
+            finally
+            {
+                AllocationHook.Requested = null;
+            }
+        }
+
+        Assert.True(requests.SawGather, $"{caller}: the hook saw no IDAT gather request, so it was not on the encoding thread");
+        Assert.True(requests.Largest < frameBytes, $"{caller} asked for {requests.Largest} bytes; the frame is {frameBytes}");
+    }
+
+    private const long IdatGatherBytes = 1024 * 1024;
+
+    // A22 Linux half: no alpha writes an RGB file with no tRNS, whose pixels are opaque.
+    [Fact]
+    public async Task Export_AlphaFalse_WritesRgb()
+    {
+        byte[] png = await ExportBytesAsync(alpha: false);
+
+        Assert.Equal((byte)PngColorType.Rgb, png[25]);
+        Assert.True(png.AsSpan().IndexOf("tRNS"u8) < 0, "a tRNS chunk was written");
+        var sink = new MemoryPixelSink();
+        new PngCodec().Decode(ByteSource.FromMemory(png), new DecodeRequest(), TestPng.ToBgra(sink), Ct);
+        for (int i = 3; i < sink.Pixels.Length; i += 4)
+            Assert.Equal(255, sink.Pixels[i]);
     }
 
     // Straight BGRA: varied opaque colours, and a last row of partial and zero alpha.
@@ -113,6 +167,15 @@ public sealed class PngCallerBytesTests
         return output.ToArray();
     }
 
+    private static byte[] EncodeRegistry(byte[] pixels)
+    {
+        using var buffer = PixelBuffer.Wrap(pixels, Size.Width, Size.Height, PixelFormat.Bgra8, Size.Width * 4);
+        using var output = new MemoryStream();
+        var options = new PngEncoderOptions { ColorType = PngColorType.Rgba, BitDepth = 8 };
+        CodecRegistry.CreateDefault().Encode("png", [new EncodeFrame(buffer)], output, options, Ct);
+        return output.ToArray();
+    }
+
     private static (TileStore Store, DocumentRevision Revision) Document()
     {
         var store = TileStore.CreateForTests(64L * 1024 * 1024);
@@ -155,10 +218,11 @@ public sealed class PngCallerBytesTests
         return payload.Png.ToArray();
     }
 
-    private static async Task<byte[]> ExportBytesAsync(bool alpha)
+    private static async Task<byte[]> ExportBytesAsync(bool alpha, IImageCodec? png = null)
     {
         var (_, revision) = Document();
-        var service = new ExportService(CodecRegistry.CreateDefault(), new ColorEngine(), TestEngines.Text);
+        CodecRegistry registry = png is null ? CodecRegistry.CreateDefault() : new CodecRegistryBuilder().Add(png).Build();
+        var service = new ExportService(registry, new ColorEngine(), TestEngines.Text);
         var settings = new ExportSettings(
             "png",
             new PngOptions(PixelDepthOption.Bpc8, alpha),
@@ -214,5 +278,69 @@ public sealed class PngCallerBytesTests
         var sink = new MemoryExportSink();
         ScmlExport.Write(plan, sink, Ct);
         return Assert.Single(sink.Files, f => f.Key.EndsWith(".png", StringComparison.Ordinal)).Value;
+    }
+
+    // The encoder's buffer requests: the largest apart from the IDAT gather buffer, and whether that one was seen.
+    private sealed class Requests
+    {
+        public long Largest { get; private set; }
+
+        public bool SawGather { get; private set; }
+
+        public void Add(long bytes)
+        {
+            if (bytes == IdatGatherBytes)
+                SawGather = true;
+            else
+                Largest = Math.Max(Largest, bytes);
+        }
+    }
+
+    private sealed class HookedPngCodec(Requests requests) : IImageCodec
+    {
+        private readonly PngCodec _png = new();
+
+        public int? Count { get; private set; }
+
+        public ImageFormatInfo Format => _png.Format;
+
+        public CodecCapabilities Capabilities => _png.Capabilities;
+
+        public IReadOnlyList<Darkraise.Imaging.Pixels.PixelFormat> EncodeFormats => _png.EncodeFormats;
+
+        public MetadataSupport MetadataSupport => _png.MetadataSupport;
+
+        public int SniffLength => _png.SniffLength;
+
+        public bool Sniff(ReadOnlySpan<byte> header) => _png.Sniff(header);
+
+        public ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken) =>
+            _png.Identify(source, limits, cancellationToken);
+
+        public ImageInfo Decode(
+            IByteSource source,
+            DecodeRequest request,
+            IPixelSink sink,
+            CancellationToken cancellationToken
+        ) => _png.Decode(source, request, sink, cancellationToken);
+
+        public void Encode(
+            IEnumerable<EncodeFrame> frames,
+            Stream output,
+            EncoderOptions options,
+            CancellationToken cancellationToken
+        )
+        {
+            Count = (frames as IReadOnlyCollection<EncodeFrame>)?.Count;
+            AllocationHook.Requested = requests.Add;
+            try
+            {
+                _png.Encode(frames, output, options, cancellationToken);
+            }
+            finally
+            {
+                AllocationHook.Requested = null;
+            }
+        }
     }
 }
