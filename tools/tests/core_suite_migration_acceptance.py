@@ -323,63 +323,64 @@ class A3_NoSuppressionInTheHost(unittest.TestCase):
             shutil.rmtree(out, ignore_errors=True)
 
 
+def row_stripped(test_id):
+    return re.sub(r"\[\d+\]$", "", test_id)
+
+
+def core_uids(extra=()):
+    done = run_host([CORE_BIN, *extra, "--list-tests", "json"], timeout=300)
+    assert done.returncode == 0, done.stderr[-2000:]
+    return [t["uid"] for t in json.loads(done.stdout)["tests"]]
+
+
 @unittest.skipUnless(HOSTS, "set ACCEPT_HOSTS=1")
 class HostListings(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        core = run_host([CORE_BIN, "--list-tests"], timeout=300)
-        cls.core_code = core.returncode
-        cls.core = set(listing_ids(core.stdout))
+        cls.core = set(core_uids())
         xunit = run_host([XUNIT_BIN, "--no-ansi", "--list-tests"], timeout=600)
-        cls.xunit_raw = xunit.stdout
-        cls.xunit_code = xunit.returncode
-
-    def xunit_has(self, test_id):
-        return test_id in self.xunit_raw
+        assert xunit.returncode == 0, xunit.stderr[-2000:]
+        cls.xunit = {line.strip().split("(")[0] for line in xunit.stdout.splitlines() if line.strip()}
 
     def test_A1_every_baseline_id_not_kept_is_listed_by_the_framework_host(self):
-        self.assertEqual(0, self.core_code)
         kept_old = {old for old, _ in kept()}
         missing = [i for i in baseline() if i not in kept_old and i not in self.core]
         self.assertEqual([], missing[:20], f"{len(missing)} missing")
 
     def test_A1_every_kept_id_is_listed_by_the_xunit_host(self):
-        self.assertEqual(0, self.xunit_code)
-        missing = [new for _, new in kept() if not self.xunit_has(new.split("[")[0].rsplit(".", 1)[1])
-                   or new.rsplit(".", 1)[0] not in self.xunit_raw]
-        self.assertEqual([], missing[:20])
+        missing = [new for _, new in kept() if row_stripped(new) not in self.xunit]
+        self.assertEqual([], missing[:20], f"{len(missing)} missing")
 
     def test_A11_no_baseline_id_is_listed_by_neither_host(self):
         kept_map = dict(kept())
-        lost = []
-        for i in baseline():
-            expected = kept_map.get(i)
-            if expected is None:
-                if i not in self.core:
-                    lost.append(i)
-            else:
-                cls, _, method = expected.split("[")[0].rpartition(".")
-                if method not in self.xunit_raw or cls.rsplit(".", 1)[1] not in self.xunit_raw:
-                    lost.append(i)
+        lost = [
+            i
+            for i in baseline()
+            if (i not in self.core if i not in kept_map else row_stripped(kept_map[i]) not in self.xunit)
+        ]
         self.assertEqual([], lost[:20], f"{len(lost)} lost")
 
     def test_A11_the_xunit_host_lists_no_moved_id(self):
         kept_old = {old for old, _ in kept()}
-        moved_classes = {i.split("[")[0].rsplit(".", 1)[0] for i in baseline() if i not in kept_old}
-        kept_classes = {n.split("[")[0].rsplit(".", 1)[0] for _, n in kept()} | {o.split("[")[0].rsplit(".", 1)[0] for o in kept_old}
-        for cls in sorted(moved_classes - kept_classes):
-            self.assertNotIn(cls + ".", self.xunit_raw, f"xUnit still lists moved class {cls}")
+        still = [i for i in baseline() if i not in kept_old and row_stripped(i) in self.xunit]
+        self.assertEqual([], still[:20], f"{len(still)} still on xUnit")
+
+    def test_A11_the_framework_host_lists_no_id_the_baseline_does_not_know(self):
+        known = set(baseline()) | {n for _, n in kept()} | set(read("tests/Darkraise.Tests/testing-platform-tooling.core-tests-baseline.txt").split())
+        extra = sorted(u for u in self.core if u not in known)
+        # new framework-only cases (the timing guard, the baseline guard) are allowed; a moved-area id is not.
+        stray = [u for u in extra if not u.startswith("Darkraise.Tests.Portability.")]
+        self.assertEqual([], stray[:20], f"{len(stray)} unknown ids")
 
     def test_A6_the_framework_host_marks_the_moved_flakes_as_timing(self):
-        done = run_host([CORE_BIN, "--trait", "Category=Timing", "--list-tests"], timeout=300)
-        timing = "\n".join(listing_ids(done.stdout))
-        flakes = re.findall(r"typeof\((\w+)\),\s*nameof\(\w+\.(\w+)\)|typeof\((\w+)\)", git("show", f"{BASE}:{ORIGIN}/Portability/TimingTraitTests.cs"))
-        wanted = [(a, b) for a, b, c in flakes if a]
+        timing = set(core_uids(["--trait", "Category=Timing"]))
+        source = git("show", f"{BASE}:{ORIGIN}/Portability/TimingTraitTests.cs")
+        wanted = re.findall(r"typeof\((\w+)\),\s*nameof\(\s*\w+\.(\w+)", source)
         self.assertEqual(8, len(wanted))
         moved = [(t, m) for t, m in wanted if t != "TileJobsTests"]
         self.assertEqual(7, len(moved))
         for cls, method in moved:
-            self.assertRegex(timing, rf"\.{cls}\.{method}\b", f"{cls}.{method} lacks Category=Timing")
+            self.assertTrue([u for u in timing if re.search(rf"\.{cls}\.{method}(\[\d+\])?$", u)], f"{cls}.{method} lacks Category=Timing")
 
 
 if __name__ == "__main__":
