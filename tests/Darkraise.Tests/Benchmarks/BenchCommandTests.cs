@@ -1,7 +1,10 @@
+using System.Diagnostics;
 using System.Globalization;
+using System.Reflection;
 using System.Text.Json;
 using Darkraise.Benchmarks;
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Pixels;
 
@@ -10,6 +13,13 @@ namespace Darkraise.Tests.Benchmarks;
 public sealed class BenchCommandTests : IDisposable
 {
     private readonly string _file = Path.Combine(Path.GetTempPath(), $"darkraise-bench-{Guid.NewGuid():N}.png");
+
+    // A sequential and a progressive JPEG: each JPEG row reads the one of its frame type.
+    private readonly string[] _jpegFiles =
+    [
+        Path.Combine(Path.GetTempPath(), $"darkraise-bench-{Guid.NewGuid():N}.jpg"),
+        Path.Combine(Path.GetTempPath(), $"darkraise-bench-{Guid.NewGuid():N}-progressive.jpg"),
+    ];
 
     public BenchCommandTests()
     {
@@ -21,11 +31,23 @@ public sealed class BenchCommandTests : IDisposable
                 row[i] = (byte)((y * 40) + (i * 7));
         }
 
-        using var stream = File.Create(_file);
-        CodecRegistry.CreateDefault().Encode("png", [new EncodeFrame(buffer)], stream, new PngEncoderOptions());
+        using (var stream = File.Create(_file))
+            CodecRegistry.CreateDefault().Encode("png", [new EncodeFrame(buffer)], stream, new PngEncoderOptions());
+        for (int i = 0; i < _jpegFiles.Length; i++)
+        {
+            using var stream = File.Create(_jpegFiles[i]);
+            CodecRegistry
+                .CreateDefault()
+                .Encode("jpeg", [new EncodeFrame(buffer)], stream, new JpegEncoderOptions { Progressive = i == 1 });
+        }
     }
 
-    public void Dispose() => File.Delete(_file);
+    public void Dispose()
+    {
+        File.Delete(_file);
+        foreach (string file in _jpegFiles)
+            File.Delete(file);
+    }
 
     [Fact]
     public void List_prints_the_row_ids()
@@ -33,7 +55,20 @@ public sealed class BenchCommandTests : IDisposable
         var (exit, output, _) = Run("list");
 
         Assert.Equal(0, exit);
-        Assert.Equal($"png.decode{Environment.NewLine}png.encode{Environment.NewLine}", output);
+        string[] ids =
+        [
+            "png.decode",
+            "png.encode",
+            "jpeg.decode",
+            "jpeg.decode.progressive",
+            "jpeg.decode.scaled8",
+            "jpeg.encode",
+            "jpeg.encode.progressive",
+            "data.postgres.driver.bykey",
+            "data.postgres.driver.list",
+            "data.postgres.driver.insert",
+        ];
+        Assert.Equal(string.Concat(ids.Select(id => id + Environment.NewLine)), output);
     }
 
     [Fact]
@@ -62,6 +97,57 @@ public sealed class BenchCommandTests : IDisposable
         Assert.True(simd.GetProperty("vector256").ValueKind is JsonValueKind.True or JsonValueKind.False);
     }
 
+    // The built (JIT) bench carries PublishAot's runtimeconfig, which turns IsDynamicCodeSupported off, so only a child
+    // process started from that build shows what the report says off NativeAOT.
+    [Fact]
+    public async Task The_jit_build_reports_aot_false()
+    {
+        string configuration = typeof(BenchCommandTests)
+            .Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()!
+            .Configuration;
+        string bench = Path.Combine(
+            RepositoryRoot(),
+            "tests",
+            "Darkraise.Benchmarks",
+            "bin",
+            configuration,
+            "net10.0",
+            "darkraise-bench.dll"
+        );
+        Assert.True(File.Exists(bench), bench);
+        var start = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (
+            string argument in new[] { bench, "run", "png.decode", "--warmup", "0", "--passes", "1", "--options", "{}", _file }
+        )
+            start.ArgumentList.Add(argument);
+        using var process = Process.Start(start)!;
+        Task<string> output = process.StandardOutput.ReadToEndAsync();
+        Task<string> error = process.StandardError.ReadToEndAsync();
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        try
+        {
+            await process.WaitForExitAsync(limit.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            process.Kill(entireProcessTree: true);
+            throw;
+        }
+
+        Assert.True(process.ExitCode == 0, await error);
+        using JsonDocument document = SingleObject(await output);
+        Assert.Equal(JsonValueKind.False, document.RootElement.GetProperty("aot").ValueKind);
+    }
+
+    private static string RepositoryRoot()
+    {
+        string? root = AppContext.BaseDirectory;
+        while (root is not null && !File.Exists(Path.Combine(root, "Darkraise Framework.slnx")))
+            root = Path.GetDirectoryName(root);
+        Assert.NotNull(root);
+        return root;
+    }
+
     [Fact]
     public void Run_encode_reports_bytes_out_per_input()
     {
@@ -79,7 +165,11 @@ public sealed class BenchCommandTests : IDisposable
 
     [Theory]
     [InlineData("run png.nope --warmup 0 --passes 1 --options {} <file>", "unknown row png.nope", true)]
-    [InlineData("run png.decode --warmup 0 --passes 1 --options {\"q\":1} <file>", "row png.decode takes no options", true)]
+    [InlineData(
+        "run png.decode --warmup 0 --passes 1 --options {\"q\":1} <file>",
+        "row png.decode takes no options: {\"q\":1}",
+        true
+    )]
     [InlineData("run png.decode --warmup 0 --passes 0 --options {} <file>", "--passes must be at least 1", true)]
     [InlineData("run png.decode --warmup -1 --passes 1 --options {} <file>", "--warmup must be at least 0", true)]
     [InlineData("run png.decode --warmup 0 --passes 1 --options {} --bogus <file>", "unknown option --bogus", true)]
@@ -107,6 +197,291 @@ public sealed class BenchCommandTests : IDisposable
 
         Assert.Equal(1, exit);
         Assert.Contains(missing, error, StringComparison.Ordinal);
+    }
+
+    public static TheoryData<string> ListedIdsAndOneUnlisted()
+    {
+        var (_, output, _) = Run("list");
+        var data = new TheoryData<string>();
+        foreach (string id in output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            data.Add(id.TrimEnd('\r'));
+        data.Add("png.unlisted");
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(ListedIdsAndOneUnlisted))]
+    public void Run_EveryListedId_RoutesToItsOwnRow(string id)
+    {
+        Dictionary<string, string> operations = RowOperations();
+
+        string[] files = id.StartsWith("jpeg.", StringComparison.Ordinal) ? _jpegFiles : [_file];
+        var (exit, output, error) = Run(["run", id, "--warmup", "0", "--passes", "1", "--options", "{}", .. files]);
+
+        if (!operations.TryGetValue(id, out string? operation))
+        {
+            Assert.Equal(2, exit);
+            Assert.Equal("unknown row " + id, error.TrimEnd());
+            return;
+        }
+
+        if (operation.StartsWith("driver.", StringComparison.Ordinal))
+        {
+            // A driver row needs its options and a server's connection file, so an empty object reaches only the
+            // row's own option check, which names one of the options rows.json gives it.
+            Assert.Equal(2, exit);
+            Assert.Contains(error.TrimEnd(), RowOptionNames(id).Select(name => $"option {name} must be a positive integer"));
+            return;
+        }
+
+        Assert.True(exit == 0, error);
+        using JsonDocument document = SingleObject(output);
+        Assert.Equal(id, document.RootElement.GetProperty("row").GetString());
+        JsonValueKind bytesOut = document.RootElement.GetProperty("bytesOut").ValueKind;
+        Assert.Equal(operation.StartsWith("decode", StringComparison.Ordinal), bytesOut == JsonValueKind.Null);
+    }
+
+    [Fact]
+    public void List_names_exactly_the_rows_json_ids()
+    {
+        var (_, output, _) = Run("list");
+
+        string[] listed = [.. output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.TrimEnd('\r'))];
+        Assert.Equal(RowOperations().Keys.Order(StringComparer.Ordinal), listed.Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("{")]
+    [InlineData("{ }")]
+    [InlineData("[]")]
+    public void Run_OptionsOtherThanEmptyObject_AreRefused(string options)
+    {
+        var (exit, output, error) = Run("run", "png.decode", "--warmup", "0", "--passes", "1", "--options", options, _file);
+
+        Assert.NotEqual(0, exit);
+        Assert.Equal("", output);
+        Assert.Equal("row png.decode takes no options: " + options, error.TrimEnd());
+    }
+
+    [Theory]
+    [InlineData("--passes", "1", "2")]
+    [InlineData("--warmup", "0", "0")]
+    [InlineData("--options", "{}", "{}")]
+    public void Run_RepeatedOption_IsRefused(string name, string first, string second)
+    {
+        var (exit, _, error) = Run(Repeat(name, first, second));
+
+        Assert.Equal(2, exit);
+        Assert.Equal("repeated option " + name, error.TrimEnd());
+    }
+
+    [Fact]
+    public void Run_Failure_NamesTheExceptionType()
+    {
+        string corrupt = Path.Combine(Path.GetTempPath(), $"darkraise-bench-corrupt-{Guid.NewGuid():N}.png");
+        File.WriteAllBytes(corrupt, [.. File.ReadAllBytes(_file).Take(40)]);
+        try
+        {
+            var (exit, output, error) = Run("run", "png.decode", "--warmup", "0", "--passes", "1", "--options", "{}", corrupt);
+
+            Assert.Equal(1, exit);
+            Assert.Equal("", output);
+            Assert.Matches(@"^[A-Z][A-Za-z0-9]*Exception: \S", error);
+        }
+        finally
+        {
+            File.Delete(corrupt);
+        }
+    }
+
+    [Theory]
+    [InlineData("run png.decode --warmup 0 --passes 1 --options", "usage: darkraise-bench")]
+    [InlineData("run png.decode --warmup 0 --options {} <file>", "usage: darkraise-bench")]
+    [InlineData("run png.decode --passes 1 --options {} <file>", "usage: darkraise-bench")]
+    [InlineData("run", "usage: darkraise-bench")]
+    [InlineData("run png.decode --warmup 0 --passes x --options {} <file>", "--passes is not an integer: x")]
+    [InlineData("run png.decode --warmup 1.5 --passes 1 --options {} <file>", "--warmup is not an integer: 1.5")]
+    public void Run_ErrorInputs_ExitNonZero(string arguments, string message)
+    {
+        string[] args = [.. arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(a => a == "<file>" ? _file : a)];
+
+        var (exit, _, error) = Run(args);
+
+        Assert.Equal(2, exit);
+        if (message.StartsWith("usage:", StringComparison.Ordinal))
+        {
+            Assert.StartsWith(message, error, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Equal(message, error.TrimEnd());
+        }
+    }
+
+    private string[] Repeat(string name, string first, string second)
+    {
+        List<string> args = ["run", "png.decode"];
+        foreach ((string option, string value) in new[] { ("--warmup", "0"), ("--passes", "1"), ("--options", "{}") })
+        {
+            if (option == name)
+            {
+                args.AddRange([option, first, option, second]);
+            }
+            else
+            {
+                args.AddRange([option, value]);
+            }
+        }
+
+        args.Add(_file);
+        return [.. args];
+    }
+
+    private static string[] RowOptionNames(string id)
+    {
+        using JsonDocument rows = RowsJson();
+        JsonElement row = rows
+            .RootElement.GetProperty("rows")
+            .EnumerateArray()
+            .Single(r => r.GetProperty("id").GetString() == id);
+        return [.. row.GetProperty("options").EnumerateObject().Select(option => option.Name)];
+    }
+
+    private static JsonDocument RowsJson()
+    {
+        string? root = AppContext.BaseDirectory;
+        while (root is not null && !File.Exists(Path.Combine(root, "src", "Darkraise", "Darkraise.csproj")))
+            root = Path.GetDirectoryName(root);
+        Assert.NotNull(root);
+        return JsonDocument.Parse(File.ReadAllBytes(Path.Combine(root, "tests", "Darkraise.Benchmarks", "rows.json")));
+    }
+
+    private static Dictionary<string, string> RowOperations()
+    {
+        using JsonDocument rows = RowsJson();
+        return rows
+            .RootElement.GetProperty("rows")
+            .EnumerateArray()
+            // A pending row has no managed side, so darkraise-bench does not list it.
+            .Where(row => !(row.TryGetProperty("managed", out JsonElement managed) && managed.GetString() == "pending"))
+            .ToDictionary(row => row.GetProperty("id").GetString()!, row => row.GetProperty("operation").GetString()!);
+    }
+
+    [Fact]
+    public void A_registered_third_row_runs_its_own_runner()
+    {
+        var calls = new List<string>();
+        var (exit, output, error) = RunWith(
+            ThreeRows(
+                calls,
+                (inputs, options, warmup, passes) =>
+                {
+                    calls.Add($"third {inputs.Count} {options} {warmup} {passes}");
+                    return new RowResult([1.0], "0000000000000000", null);
+                }
+            ),
+            "run",
+            "test.third",
+            "--warmup",
+            "0",
+            "--passes",
+            "1",
+            "--options",
+            "{}",
+            _file
+        );
+
+        Assert.Equal(0, exit);
+        Assert.Equal("", error);
+        Assert.Equal(["third 1 {} 0 1"], calls);
+        using JsonDocument json = SingleObject(output);
+        Assert.Equal("test.third", json.RootElement.GetProperty("row").GetString());
+    }
+
+    [Fact]
+    public void An_async_row_writes_through_the_given_output_and_reports_allocations()
+    {
+        BenchRow row = new(
+            "test.async",
+            async (inputs, options, warmup, passes, output) =>
+            {
+                await Task.Yield();
+                await output.WriteLineAsync("first-row");
+                return new RowResult([], "00000000000000aa", null, AllocBytesPerOp: 12.5);
+            },
+            TakesOptions: true
+        );
+
+        var (exit, output, error) = RunWith(
+            [row],
+            "run",
+            "test.async",
+            "--warmup",
+            "0",
+            "--passes",
+            "1",
+            "--options",
+            "{}",
+            _file
+        );
+
+        Assert.Equal(0, exit);
+        Assert.Equal("", error);
+        string[] lines = output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(2, lines.Length);
+        Assert.Equal("first-row", lines[0]);
+        using JsonDocument json = JsonDocument.Parse(lines[1]);
+        Assert.Equal(12.5, json.RootElement.GetProperty("allocBytesPerOp").GetDouble());
+        Assert.Equal(0, json.RootElement.GetProperty("passesMs").GetArrayLength());
+    }
+
+    [Fact]
+    public void A_row_without_allocations_prints_no_allocation_key()
+    {
+        var (exit, output, _) = Run("run", "png.decode", "--warmup", "0", "--passes", "1", "--options", "{}", _file);
+
+        Assert.Equal(0, exit);
+        using JsonDocument json = SingleObject(output);
+        Assert.False(json.RootElement.TryGetProperty("allocBytesPerOp", out _));
+    }
+
+    [Fact]
+    public void Unknown_row_exits_2()
+    {
+        var calls = new List<string>();
+        IReadOnlyList<BenchRow> rows = ThreeRows(calls, (_, _, _, _) => throw new InvalidOperationException("ran"));
+
+        var (exit, output, error) = RunWith(rows, "run", "nope", "--warmup", "0", "--passes", "1", "--options", "{}", _file);
+
+        Assert.Equal(2, exit);
+        Assert.Equal("", output);
+        Assert.Equal("unknown row nope" + Environment.NewLine, error);
+        Assert.Empty(calls);
+        var (listExit, list, _) = RunWith(rows, "list");
+        Assert.Equal(0, listExit);
+        Assert.Equal(string.Concat(rows.Select(r => r.Id + Environment.NewLine)), list);
+        Assert.Equal(["png.decode", "png.encode", "test.third"], rows.Select(r => r.Id));
+    }
+
+    private static IReadOnlyList<BenchRow> ThreeRows(List<string> calls, RowRunner third) =>
+        [
+            new BenchRow("png.decode", (_, _, _, _) => Record(calls, "decode"), TakesOptions: false),
+            new BenchRow("png.encode", (_, _, _, _) => Record(calls, "encode"), TakesOptions: false),
+            new BenchRow("test.third", third, TakesOptions: true),
+        ];
+
+    private static RowResult Record(List<string> calls, string name)
+    {
+        calls.Add(name);
+        return new RowResult([1.0], "0000000000000000", null);
+    }
+
+    private static (int Exit, string Output, string Error) RunWith(IReadOnlyList<BenchRow> rows, params string[] args)
+    {
+        using var stdout = new StringWriter(CultureInfo.InvariantCulture);
+        using var stderr = new StringWriter(CultureInfo.InvariantCulture);
+        int exit = BenchCommand.Run(args, stdout, stderr, rows);
+        return (exit, stdout.ToString(), stderr.ToString());
     }
 
     private static (int Exit, string Output, string Error) Run(params string[] args)

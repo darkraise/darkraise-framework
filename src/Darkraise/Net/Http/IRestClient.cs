@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Net.Http.Middleware;
 
 namespace Darkraise.Net.Http;
@@ -16,10 +15,6 @@ public interface IRestClient : IDisposable
 
     Task<RestResponse> ExecuteAsync(RestRequest request, CancellationToken cancellationToken = default);
 
-    [RequiresUnreferencedCode(
-        "Deserializing the response uses reflection-based JSON; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
-    )]
-    [RequiresDynamicCode("Deserializing the response uses reflection-based JSON which requires runtime code generation.")]
     Task<RestResponse<T>> ExecuteAsync<T>(RestRequest request, CancellationToken cancellationToken = default);
 
     /// <summary>

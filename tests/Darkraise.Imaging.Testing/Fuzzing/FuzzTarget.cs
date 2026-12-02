@@ -8,6 +8,10 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 /// <param name="Dictionary">The libFuzzer dictionary's file name in the target's store, or null.</param>
 /// <param name="SelfTest">A self-test target has no store, no ledger and is not replayed per push.</param>
 /// <param name="Run">Runs one input; it decodes on the thread it is called on.</param>
+/// <param name="Expected">
+/// The exceptions a run may end with and still pass, or null for the codec rule: a <c>FileFormatException</c> that is
+/// not a <c>CodecFaultException</c>.
+/// </param>
 public sealed record FuzzTarget(
     string Id,
     IReadOnlyList<string> InstrumentPrefixes,
@@ -15,10 +19,11 @@ public sealed record FuzzTarget(
     FuzzBudgets Budgets,
     string? Dictionary,
     bool SelfTest,
-    Action<ReadOnlyMemory<byte>, FuzzContext> Run
+    Action<ReadOnlyMemory<byte>, FuzzContext> Run,
+    Func<Exception, bool>? Expected = null
 );
 
-/// <param name="MaxRequest">The largest single CodecBuffers request.</param>
+/// <param name="MaxRequest">The largest single CodecBuffers or DatabaseBuffers request.</param>
 /// <param name="IdentifyBudget">The sum of requests before <see cref="FuzzContext.MarkIdentifyDone"/>.</param>
 /// <param name="BufferBudget">The sum of every request in the run.</param>
 /// <param name="HeapCeiling">GC-measured bytes allocated on the oracle's thread.</param>

@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Jobs.Cron;
 using Darkraise.Jobs.Storage;
 using Darkraise.Logging;
@@ -13,22 +12,22 @@ internal sealed class RecurringJobScheduler
     private readonly IJobStorage _storage;
     private readonly JobsOptions _options;
     private readonly ISimpleLogger? _logger;
+    private readonly JobRegistry _registry;
+    private readonly HashSet<string> _reportedUnregistered = new(StringComparer.Ordinal);
     private Task? _schedulerTask;
 
-    public RecurringJobScheduler(IJobStorage storage, JobsOptions options, ISimpleLogger? logger)
+    public RecurringJobScheduler(IJobStorage storage, JobsOptions options, ISimpleLogger? logger, JobRegistry registry)
     {
         _storage = storage;
         _options = options;
         _logger = logger;
+        _registry = registry;
     }
 
     /// <summary>
     /// Starts the recurring job scheduler background loop.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>
-    [RequiresUnreferencedCode(
-        "Resolves recurring job types from their stored names via reflection; the job types must be preserved for trimming."
-    )]
     public void Start(CancellationToken cancellationToken)
     {
         _schedulerTask = RunAsync(cancellationToken);
@@ -49,9 +48,6 @@ internal sealed class RecurringJobScheduler
         }
     }
 
-    [RequiresUnreferencedCode(
-        "Resolves recurring job types from their stored names via reflection; the job types must be preserved for trimming."
-    )]
     private async Task RunAsync(CancellationToken cancellationToken)
     {
         _logger?.Debug("Recurring job scheduler started");
@@ -86,20 +82,17 @@ internal sealed class RecurringJobScheduler
         _logger?.Debug("Recurring job scheduler stopped");
     }
 
-    [RequiresUnreferencedCode(
-        "Resolves recurring job types from their stored names via reflection; the job types must be preserved for trimming."
-    )]
     private async Task EnqueueRecurringJobAsync(RecurringJobRecord recurring, DateTime now)
     {
-        var jobType = JobTypeResolver.ResolveType(recurring.JobTypeName);
-        if (jobType is null)
+        if (!_registry.TryGet(recurring.JobTypeName, out var entry))
         {
-            _logger?.Warning($"Cannot resolve job type for recurring job '{recurring.Id}': {recurring.JobTypeName}");
+            if (_reportedUnregistered.Add(recurring.Id))
+                _logger?.Error(JobRegistry.UnregisteredMessage(recurring.JobTypeName));
             return;
         }
 
         var id = JobIdGenerator.NewId();
-        var (maxRetries, timeoutSeconds, retryBaseDelaySeconds) = JobAttributeReader.Read(jobType, _options);
+        var (maxRetries, timeoutSeconds, retryBaseDelaySeconds) = JobAttributeReader.Read(entry.JobType, _options);
 
         var job = new JobRecord
         {

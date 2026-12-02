@@ -5,7 +5,20 @@ namespace Darkraise.Imaging.Testing;
 
 public static class PamFile
 {
-    public static PixelBuffer Read(string path)
+    private const string TuplePrefix = "TUPLTYPE ";
+
+    // The references' 16-bit RGB_ALPHA and CMYK, and the 8-bit RGB and GRAYSCALE of the encode corpus inputs.
+    private static readonly (string Tuple, int Depth, int MaxVal)[] Supported =
+    [
+        ("RGB_ALPHA", 4, 65535),
+        ("CMYK", 4, 65535),
+        ("RGB", 3, 255),
+        ("GRAYSCALE", 1, 255),
+    ];
+
+    public static PixelBuffer Read(string path) => Read(path, out _);
+
+    public static PixelBuffer Read(string path, out string tupleType)
     {
         var bytes = File.ReadAllBytes(path);
         int pos = 0;
@@ -13,23 +26,31 @@ public static class PamFile
         Expect(NextLine(bytes, ref pos), "P7", "P7");
         int width = PositiveField(NextLine(bytes, ref pos), "WIDTH");
         int height = PositiveField(NextLine(bytes, ref pos), "HEIGHT");
-        Expect(NextLine(bytes, ref pos), "DEPTH 4", "DEPTH");
-        Expect(NextLine(bytes, ref pos), "MAXVAL 65535", "MAXVAL");
-        Expect(NextLine(bytes, ref pos), "TUPLTYPE RGB_ALPHA", "TUPLTYPE");
+        int depth = PositiveField(NextLine(bytes, ref pos), "DEPTH");
+        int maxVal = PositiveField(NextLine(bytes, ref pos), "MAXVAL");
+        string? tuple = NextLine(bytes, ref pos);
+        if (tuple is null || !tuple.StartsWith(TuplePrefix, StringComparison.Ordinal))
+            throw new InvalidDataException($"PAM TUPLTYPE: expected '{TuplePrefix}<name>', found '{tuple}'");
+        tupleType = tuple[TuplePrefix.Length..];
+        if (!Supported.Contains((tupleType, depth, maxVal)))
+            throw new InvalidDataException(
+                $"PAM: TUPLTYPE {tupleType} with DEPTH {depth} and MAXVAL {maxVal} is not one this reader reads"
+            );
         if (NextLine(bytes, ref pos) != "ENDHDR")
             throw new InvalidDataException("PAM ENDHDR: missing");
 
-        long expected = (long)width * height * 8;
+        int sampleBytes = maxVal > 255 ? 2 : 1;
+        long expected = (long)width * height * depth * sampleBytes;
         if (bytes.Length - pos != expected)
             throw new InvalidDataException($"PAM samples: expected {expected} bytes, found {bytes.Length - pos}");
-        var buffer = PixelBuffer.Allocate(width, height, 4, BitDepth.Sixteen);
+        var buffer = PixelBuffer.Allocate(width, height, depth, sampleBytes == 2 ? BitDepth.Sixteen : BitDepth.Eight);
 
         for (int y = 0; y < height; y++)
         for (int x = 0; x < width; x++)
-        for (int c = 0; c < 4; c++)
+        for (int c = 0; c < depth; c++)
         {
-            buffer.SetSample(x, y, c, (bytes[pos] << 8) | bytes[pos + 1]);
-            pos += 2;
+            buffer.SetSample(x, y, c, sampleBytes == 2 ? (bytes[pos] << 8) | bytes[pos + 1] : bytes[pos]);
+            pos += sampleBytes;
         }
         return buffer;
     }

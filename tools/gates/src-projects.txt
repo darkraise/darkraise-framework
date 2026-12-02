@@ -8,6 +8,9 @@ src/Darkraise.Imaging.Editor/Darkraise.Imaging.Editor.csproj
 src/Darkraise.Jobs.EFCore/Darkraise.Jobs.EFCore.csproj
 src/Darkraise.Logging.OpenTelemetry/Darkraise.Logging.OpenTelemetry.csproj
 src/Darkraise.Logging.Serilog/Darkraise.Logging.Serilog.csproj
+src/Darkraise.Testing.Generators/Darkraise.Testing.Generators.csproj
+src/Darkraise.Testing.Platform/Darkraise.Testing.Platform.csproj
+src/Darkraise.Testing/Darkraise.Testing.csproj
 src/Darkraise.Win32UI.Generators/Darkraise.Win32UI.Generators.csproj
 src/Darkraise.Win32UI/Darkraise.Win32UI.csproj
 src/Darkraise.WpfEx.MaterialDesign/Darkraise.WpfEx.MaterialDesign.csproj

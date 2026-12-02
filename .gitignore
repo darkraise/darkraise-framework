@@ -380,3 +380,7 @@ docs/dforge/
 # Git worktrees for isolated task execution
 .worktrees/
 .claude/worktrees/
+
+# The nightly JPEG corpus is regenerated from its manifest hashes (generate.py jpeg-full --materialize).
+tests/assets/verification/conformance/jpeg-full/cases/
+tests/assets/verification/conformance/jpeg-full/references/

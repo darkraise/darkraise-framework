@@ -1,3 +1,4 @@
+using Darkraise.Imaging.Codecs.Tiff;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
@@ -25,16 +26,16 @@ public sealed class SystemCodecExportTests
         );
 
     [Fact]
-    public async Task Export_Jpeg_WithoutSystemCodecs_IsCodecUnavailable()
+    public async Task Export_Tiff_WithoutSystemCodecs_IsCodecUnavailable()
     {
         await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = await NewDocAsync(engine);
-        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.jpg");
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.tif");
         try
         {
             var settings = new ExportSettings(
-                "jpeg",
-                new JpegOptions(90, ChromaSubsampling.Y444),
+                "tiff",
+                new TiffOptions(TiffCompression.Lzw, PixelDepthOption.Bpc8),
                 Resize: null,
                 Metadata: MetadataPolicy.StripAll,
                 ColorMode: ExportColorMode.ConvertToSRgb

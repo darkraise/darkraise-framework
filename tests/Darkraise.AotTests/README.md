@@ -1,0 +1,96 @@
+# darkraise-aot
+
+`Darkraise.AotTests` publishes with NativeAOT as `darkraise-aot`, a console app on the `Darkraise.Testing` runner (no
+xUnit). It proves two things on every platform it runs on:
+
+- every programme module of core (`src/Darkraise/IO`, the codecs, the pixel module and the engine, plus `Settings`,
+  `Configurations`, `Net/Http`, `Extensions`, `Business/Cqrs`, `Business/Actions` and `Jobs`) works when trimmed and
+  compiled ahead of time, with core rooted whole (`TrimmerRootAssembly`) and no trim or AOT warning; each checks class
+  that serializes JSON has its own source-generated `JsonSerializerContext`, and a type that context does not list
+  throws `NotSupportedException` natively and falls back to reflection under the JIT;
+- every SIMD kernel's scalar, 128-bit and 256-bit paths agree bit for bit (NaN payloads aside where the inputs mix
+  NaN patterns or infinities), and no path writes outside its destination or changes its source.
+
+The core suite references the app and runs every check under the JIT (`CheckRegistryTests`), so a wrong check fails
+on every push before any native build.
+
+## Command line
+
+```
+darkraise-aot [--module PREFIX]... [--expect WIDTHS] [--results FILE] [--minimum-expected-checks N]
+```
+
+- `--module` selects the checks whose module (a folder under `src/Darkraise`, such as `Imaging/Codecs/Png`) starts
+  with the prefix; it may repeat, and with none every check runs.
+- `--expect none|v128|v256|v128,v256` fails the run before any check when the hardware-accelerated widths differ.
+- `--results FILE` keeps a journal, `FILE.journal`, that gets a line after every check, and writes the TRX file
+  once, when the run ends; after a crash, `darkraise-core-tests --report-from FILE.journal --results FILE` rebuilds
+  the report from the journal.
+- `--minimum-expected-checks` fails the run when fewer checks ran.
+
+A usage error exits 2. Otherwise the exit code is 1 when a check failed, the run ended early, a check was left not run,
+fewer than the minimum ran, `--expect` named other widths than the host has, or the results file or its journal could
+not be written, and 0 otherwise. The output:
+
+```
+darkraise-aot: linux-x64, Vector128+ Vector256-, Ssse3+ Sse41+ Avx2-, 67 checks
+pass IO Crc32 of 123456789 0.00 s
+FAIL Imaging/Pixels simd YCbCrMatrix.Convert 0.12 s
+  YCbCrMatrix.Convert 9: V128 differs from Scalar at element 37: 0x3F800000 / 0x3F800001
+result: 66 passed, 1 failed
+```
+
+Each check also writes `start <Module> <Name>` on standard error before it runs, so a crash names the check.
+
+## Adding checks
+
+- A module's checks live in `Modules/<Name>Checks.cs`, a class whose `Register(List<Check>)` `CheckRegistry` calls.
+  A check reads no repository file, opens no socket and touches the file system only through
+  `CheckContext.CreateTempDirectory()`. An `HttpClient` or `RestClient` in a check is built on a stub
+  `HttpMessageHandler` nested in its checks class.
+- A SIMD kernel's check lives in `Modules/SimdChecks.<Family>.cs`, named `simd <Type>.<Method>`, and runs through the
+  harness in `Simd/` (`SimdHarness`, `Guarded<T>`) at every width. `Guarded<T>.Trailing` (a guard after the body
+  only) is only for a kernel that takes a whole array and writes through bounds-checked spans; any other kernel's
+  buffers are guarded on both sides. The vector helpers it reaches go into `SimdChecks.Helpers` under its name.
+- Guards in the core suite fail until a new module or kernel has its check: `ModuleGuardTests` (every documented
+  module folder, and each of the seven folders above, has a check, and every codec in core is in
+  `CodecChecks.Codecs`) and `SimdGuardTests` (every method that uses a vector has a 128-bit path, an Arm path beside
+  any x86 intrinsic, and a check or a reaching helper entry; only `SimdSupport` reads the acceleration flags).
+- `--minimum-expected-checks` in `.github/workflows/portable-tests.yml` and `.github/workflows/ci.yml` must equal
+  `CheckRegistry.All.Count`; `AotWorkflowTests` fails otherwise, so an epic that adds checks raises it in both.
+
+## Publishing
+
+The pool, on every push (`portable-tests.yml`, job `linux`):
+
+```bash
+dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/aot" -m:2
+"$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 92 --results test-results/aot/aot.trx
+```
+
+The pool runs both builds on every push: the one above and the x86-64-v3 build of the table's pool row, into
+`$RUNNER_TEMP/aot-v3` with results in `test-results/aot-v3/aot.trx`. A host without the x86-64-v3 instructions
+aborts the v3 binary at start: the Summary row then reads `aot-v3 | no results`, and the job log's "Machine name"
+line names the host.
+
+The hosted legs, from an `aot=true` dispatch of `ci.yml`:
+
+| Leg | Publish | Run |
+|---|---|---|
+| linux-x64, x86-64-v3 (pool) | `-r linux-x64 -p:IlcInstructionSet=x86-64-v3` | `--expect v128,v256` |
+| win-x64 | `-r win-x64` | `--expect v128` |
+| win-x64, x86-64-v3 | `-r win-x64 -p:IlcInstructionSet=x86-64-v3` | `--expect v128,v256` |
+| linux-arm64 | `-r linux-arm64` | `--expect v128` |
+| osx-arm64 | `-r osx-arm64` | `--expect v128` |
+
+Each leg publishes into `$RUNNER_TEMP/aot-<rid>[-v3]` and writes `test-results/aot/<rid>[-v3]/aot.trx`. On the dev
+host, publish under the memory cap and run with `--expect v128` (the default build uses 128-bit paths only; the dev
+host and both pool hosts have AVX2, which `-p:IlcInstructionSet=x86-64-v3` reaches):
+
+```bash
+export AOT_OUT=$(mktemp -d) AOT_V3=$(mktemp -d)
+systemd-run --scope -q -p MemoryMax=6G -p CPUQuota=800% -- bash -c 'timeout 900 dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -o "$AOT_OUT" -m:2 && timeout 900 dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -p:IlcInstructionSet=x86-64-v3 -o "$AOT_V3" -m:2'
+dotnet build-server shutdown
+"$AOT_OUT/darkraise-aot" --expect v128
+"$AOT_V3/darkraise-aot" --expect v128,v256
+```

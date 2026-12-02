@@ -1,6 +1,5 @@
 using System.Reflection;
 using Darkraise.DependencyInjection;
-using Darkraise.Extensions;
 using Darkraise.Mvvm.Attributes;
 
 namespace Darkraise.WpfEx;

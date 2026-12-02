@@ -4,7 +4,9 @@ using Xunit;
 namespace Darkraise.Imaging.Tests.Architecture;
 
 // Every file ported from libjpeg-turbo or RFC 6386 opens with its Origin header, and the notices carry both licences;
-// every other file that opens with an Origin header has the same five-line form and a project link in the notices.
+// every other file that opens with an Origin header has the same five-line form and a project link in the notices,
+// except data ports under src/Darkraise/Data/, which need only its first three lines and may not open with the
+// one-line "// Ported from" form.
 public sealed class PortedFileHeaderTests
 {
     private const string LibjpegTurboTag = "3.1.4.1";
@@ -31,6 +33,10 @@ public sealed class PortedFileHeaderTests
 
     private const string OriginPrefix = "// Origin: ";
 
+    private const string DataPrefix = "src/Darkraise/Data/";
+
+    private const string PortedFromPrefix = "// Ported from";
+
     private const string AttestationLine4 =
         "// Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use";
 
@@ -50,6 +56,15 @@ public sealed class PortedFileHeaderTests
     ];
 
     private const string ValidNotices = "[libfuzzer-dotnet](https://github.com/Metalnem/libfuzzer-dotnet) at commit\n";
+
+    private static readonly string[] DataValid =
+    [
+        "// Origin: https://github.com/npgsql/npgsql/blob/v10.0.0/src/Npgsql/Internal/NpgsqlReadBuffer.cs",
+        "// Version: Npgsql 10.0.0, adapted for Darkraise.Data.",
+        "// Licence: PostgreSQL License (THIRD-PARTY-NOTICES.md).",
+    ];
+
+    private const string DataNotices = "[Npgsql](https://github.com/npgsql/npgsql) 10.0.0\n";
 
     [Fact]
     public void Every_ported_file_carries_its_origin()
@@ -88,10 +103,13 @@ public sealed class PortedFileHeaderTests
             foreach (string file in SourceFiles(Path.Combine(repository, root)))
             {
                 string[] lines = [.. File.ReadLines(file).Take(5)];
-                if (lines.Length == 0 || !lines[0].StartsWith(OriginPrefix, StringComparison.Ordinal))
+                if (lines.Length == 0)
+                    continue;
+                string relativePath = Path.GetRelativePath(repository, file).Replace('\\', '/');
+                if (!IsScanned(relativePath, lines[0]))
                     continue;
                 scanned++;
-                string? fault = HeaderFault(Path.GetRelativePath(repository, file).Replace('\\', '/'), lines, notices);
+                string? fault = HeaderFault(relativePath, lines, notices);
                 if (fault is not null)
                     convictions.Add(fault);
             }
@@ -111,6 +129,7 @@ public sealed class PortedFileHeaderTests
                 ["// Origin: https://github.com/Metalnem/libfuzzer/blob/main/x.cc", .. Valid.Skip(1)],
                 ValidNotices
             },
+            { "three lines outside src/Darkraise/Data", [.. DataValid], DataNotices },
         };
 
     [Theory]
@@ -125,10 +144,63 @@ public sealed class PortedFileHeaderTests
         _ = reason;
     }
 
+    public static TheoryData<string, string[], string, string> DataConvicted =>
+        new()
+        {
+            {
+                "line 3 not the Licence line",
+                [DataValid[0], DataValid[1], AttestationLine4],
+                DataNotices,
+                $"line 3 is '{AttestationLine4}'"
+            },
+            {
+                "origin missing from the notices",
+                DataValid,
+                ValidNotices,
+                "THIRD-PARTY-NOTICES.md lacks https://github.com/npgsql/npgsql"
+            },
+            {
+                "one-line Ported from form",
+                ["// Ported from Npgsql 10.0.0 (PostgreSQL License): src/Npgsql/Internal/NpgsqlReadBuffer.cs", "", ""],
+                DataNotices,
+                "line 1 is the one-line '// Ported from' form"
+            },
+        };
+
+    [Theory]
+    [MemberData(nameof(DataConvicted))]
+    public void The_data_header_rules_convict(string reason, string[] lines, string notices, string fault)
+    {
+        Assert.Null(HeaderFault("src/Darkraise/Data/Valid.cs", DataValid, DataNotices));
+        Assert.Null(HeaderFault("src/Darkraise/Data/Valid.cs", [.. DataValid, AttestationLine4, AttestationLine5], DataNotices));
+        Assert.Equal("src/Darkraise/Data/Ported.cs: " + fault, HeaderFault("src/Darkraise/Data/Ported.cs", lines, notices));
+        _ = reason;
+    }
+
+    [Theory]
+    [InlineData("src/Darkraise/Data/Drivers/X.cs", "// Ported from Npgsql 10.0.0 (PostgreSQL License): x", true)]
+    [InlineData("src/Darkraise/Imaging/X.cs", "// Ported from libjpeg-turbo", false)]
+    [InlineData("tools/fuzz/x.cc", "// Origin: https://github.com/Metalnem/libfuzzer-dotnet/blob/main/x.cc", true)]
+    [InlineData("src/Darkraise/Data/X.cs", "namespace Darkraise.Data;", false)]
+    public void The_scan_reads_origin_and_data_ported_headers(string path, string firstLine, bool scanned)
+    {
+        Assert.Equal(scanned, IsScanned(path, firstLine));
+    }
+
+    private static bool IsScanned(string path, string firstLine) =>
+        firstLine.StartsWith(OriginPrefix, StringComparison.Ordinal)
+        || (
+            path.StartsWith(DataPrefix, StringComparison.Ordinal)
+            && firstLine.StartsWith(PortedFromPrefix, StringComparison.Ordinal)
+        );
+
     private static string? HeaderFault(string path, string[] lines, string notices)
     {
+        bool data = path.StartsWith(DataPrefix, StringComparison.Ordinal);
         string? fault =
-            lines.Length < 5 ? $"{lines.Length} lines"
+            data && lines.Length > 0 && lines[0].StartsWith(PortedFromPrefix, StringComparison.Ordinal)
+                ? $"line 1 is the one-line '{PortedFromPrefix}' form"
+            : lines.Length < (data ? 3 : 5) ? $"{lines.Length} lines"
             : !lines[0].StartsWith(OriginPrefix, StringComparison.Ordinal) ? $"line 1 is '{lines[0]}'"
             : !lines[1].StartsWith("// Version: ", StringComparison.Ordinal) ? $"line 2 is '{lines[1]}'"
             : !(
@@ -136,8 +208,8 @@ public sealed class PortedFileHeaderTests
                 && lines[2].EndsWith(" (THIRD-PARTY-NOTICES.md).", StringComparison.Ordinal)
             )
                 ? $"line 3 is '{lines[2]}'"
-            : lines[3] != AttestationLine4 ? $"line 4 is '{lines[3]}'"
-            : lines[4] != AttestationLine5 ? $"line 5 is '{lines[4]}'"
+            : !data && lines[3] != AttestationLine4 ? $"line 4 is '{lines[3]}'"
+            : !data && lines[4] != AttestationLine5 ? $"line 5 is '{lines[4]}'"
             : NoticesFault(lines[0], notices);
         return fault is null ? null : $"{path}: {fault}";
     }

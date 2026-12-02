@@ -16,10 +16,6 @@ public class TimingTraitTests
             nameof(RestClientBodyTimeoutTests.StreamingBody_DefaultTimeoutAllowsAProgressingBodyToOutliveIt)
         ),
         (typeof(RestClientBodyTimeoutTests), nameof(RestClientBodyTimeoutTests.ResponseHeaders_StallObservesDeadline)),
-        (
-            typeof(RestClientBodyTimeoutTests),
-            nameof(RestClientBodyTimeoutTests.ResponseBody_StallObservesDefaultOrExplicitDeadline)
-        ),
         (typeof(AskpassServerTests), nameof(AskpassServerTests.A_failing_pipe_creation_is_retried_rather_than_ending_the_server)),
         (
             typeof(GitWriteSuppressionTests),

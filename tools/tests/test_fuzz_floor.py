@@ -118,12 +118,19 @@ class FuzzFloorTests(unittest.TestCase):
             os.remove(os.path.join(f.repo, "a.cs"))
             f.commit()
 
+        def deleted_attempt(f):
+            f.ledger("t1", dict(f.line("r1", 3600.0), runAttempt=2))
+            os.remove(os.path.join(f.repo, "a.cs"))
+            f.commit()
+
         cases = [
             (short, ["t1: below floor — 3599 s of 3600"]),
             (edited, ["t1: below floor — no valid ledger line"]),
             (found, ["t1: below floor — findings at the current hash"]),
             (unlisted, ["t1: below floor — no valid ledger line"]),
             (deleted, ["t1: a.cs missing at HEAD (line r1 not counted)", "t1: below floor — no valid ledger line"]),
+            (deleted_attempt,
+             ["t1: a.cs missing at HEAD (line r1 attempt 2 not counted)", "t1: below floor — no valid ledger line"]),
         ]
         for arrange, expected in cases:
             with self.subTest(arrange.__name__):
@@ -136,6 +143,9 @@ class FuzzFloorTests(unittest.TestCase):
     def test_harness_errors_exit_2(self):
         def conflict(f):
             f.ledger("t1", f.line("r1", 1800.0), f.line("r1", 1900.0))
+
+        def conflict_attempt(f):
+            f.ledger("t1", dict(f.line("r1", 1800.0), runAttempt=2), dict(f.line("r1", 1900.0), runAttempt=2))
 
         def uncommitted(f):
             f.ledger("t1", f.line("r1", 3600.0))
@@ -152,6 +162,7 @@ class FuzzFloorTests(unittest.TestCase):
 
         cases = [
             (conflict, "runId r1"),
+            (conflict_attempt, "runId r1 attempt 2"),
             (uncommitted, "b.cs"),
             (no_fuzz_asset, "no fuzz. asset"),
             (register_not_json, "register.json"),
@@ -173,6 +184,47 @@ class FuzzFloorTests(unittest.TestCase):
         code, out, err = f.run()
         self.assertEqual(1, code, err)
         self.assertEqual(["t1: below floor — 1800 s of 3600"], out)
+
+
+
+class AttemptTests(unittest.TestCase):
+    def fixture(self):
+        fixture = FloorFixture()
+        self.addCleanup(fixture.close)
+        return fixture
+
+    def test_a_crashing_attempt_fails_the_floor(self):
+        f = self.fixture()
+        f.ledger("t1", f.line("r1", 3600.0), dict(f.line("r1", 10.0, findings=1), runAttempt=2))
+        code, out, err = f.run()
+        self.assertEqual(1, code, err)
+        self.assertEqual(["t1: below floor — findings at the current hash"], out)
+
+    def test_two_clean_attempts_add_up(self):
+        f = self.fixture()
+        f.ledger("t1", dict(f.line("r1", 1800.0), runAttempt=1), dict(f.line("r1", 1800.0), runAttempt=2))
+        code, out, err = f.run()
+        self.assertEqual(0, code, err)
+        self.assertEqual([f"t1: 3600.0 s at {f.code_hash()[:7]}", "fuzz floor: met (1 targets)"], out)
+
+    def test_an_absent_attempt_is_attempt_1(self):
+        f = self.fixture()
+        line = f.line("r1", 1800.0)
+        f.ledger("t1", line, dict(line, runAttempt=1))
+        code, out, err = f.run()
+        self.assertEqual(1, code, err)
+        self.assertEqual(["t1: below floor — 1800 s of 3600"], out)
+
+    def test_an_invalid_committed_attempt_is_a_harness_error(self):
+        path = "tests/assets/verification/fuzz/t1/campaigns.jsonl"
+        for attempt, shown in ((0, "0"), (-1, "-1"), ("2", "'2'"), (True, "True"), (1.0, "1.0")):
+            with self.subTest(shown):
+                f = self.fixture()
+                f.ledger("t1", f.line("r1", 3600.0), dict(f.line("r2", 10.0), runAttempt=attempt))
+                code, out, err = f.run()
+                self.assertEqual(2, code, out)
+                self.assertIn(f"fuzz_floor: {path} line 2: runAttempt {shown} is not a positive integer", err)
+                self.assertNotIn("Traceback", err)
 
 
 if __name__ == "__main__":

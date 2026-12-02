@@ -15,13 +15,27 @@ usage() {
     exit 2
 }
 
+# Callers pass specs through an unquoted $(...), which globs, and apt-get and pkg-config read a leading - as an
+# option: every part must be a plain name.
+part_ok() {
+    local LC_ALL=C
+    [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9.+_-]*$ ]]
+}
+
 [ $# -gt 0 ] || usage
 for spec in "$@"; do
     case $spec in
-        pkg:?*=?*) ;;
+        pkg:*=*)
+            module=${spec#pkg:}
+            parts=("${module%%=*}" "${module#*=}")
+            ;;
         pkg:*) usage ;;
-        =* | *=) usage ;;
+        *=*) parts=("${spec%%=*}" "${spec#*=}") ;;
+        *) parts=("$spec") ;;
     esac
+    for part in "${parts[@]}"; do
+        part_ok "$part" || usage
+    done
 done
 
 present() {

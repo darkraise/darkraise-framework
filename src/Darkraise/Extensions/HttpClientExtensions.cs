@@ -1,20 +1,16 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
+using Darkraise.Serialization;
 
 namespace Darkraise.Extensions;
 
 public static class HttpClientExtensions
 {
-    [RequiresUnreferencedCode(
-        "Reading JSON uses reflection over arbitrary types; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
-    )]
-    [RequiresDynamicCode("Reading JSON uses reflection over arbitrary types which requires runtime code generation.")]
     public static async Task<TResponse?> GetAsync<TResponse>(
         this HttpClient httpClient,
         string requestUri,
@@ -23,17 +19,10 @@ public static class HttpClientExtensions
     )
         where TResponse : class
     {
-        return await httpClient.GetFromJsonAsync<TResponse>(
-            requestUri,
-            options ?? Constants.DefaultSerializerOptions,
-            cancellationToken
-        );
+        var resolved = JsonResolution.Create(options ?? Constants.DefaultSerializerOptions, null);
+        return await httpClient.GetFromJsonAsync(requestUri, JsonResolution.For<TResponse>(resolved), cancellationToken);
     }
 
-    [RequiresUnreferencedCode(
-        "Reading JSON uses reflection over arbitrary types; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
-    )]
-    [RequiresDynamicCode("Reading JSON uses reflection over arbitrary types which requires runtime code generation.")]
     public static async Task<TResponse?> GetAsync<TResponse>(
         this HttpClient httpClient,
         string requestUri,
@@ -48,12 +37,6 @@ public static class HttpClientExtensions
         return await GetAsync<TResponse>(httpClient, $"{requestUri}?{queryString}", options, cancellationToken);
     }
 
-    [RequiresUnreferencedCode(
-        "Serializing the payload and reading JSON use reflection over arbitrary types; supply source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
-    )]
-    [RequiresDynamicCode(
-        "Serializing the payload and reading JSON use reflection over arbitrary types which requires runtime code generation."
-    )]
     public static async Task<TResponse?> PostAsync<TRequest, TResponse>(
         this HttpClient httpClient,
         string requestUri,
@@ -63,18 +46,17 @@ public static class HttpClientExtensions
     )
         where TResponse : class
     {
-        var resolvedOptions = options ?? Constants.DefaultSerializerOptions;
-        using var response = await httpClient.PostAsJsonAsync(requestUri, payload, resolvedOptions, cancellationToken);
+        var resolved = JsonResolution.Create(options ?? Constants.DefaultSerializerOptions, null);
+        using var response = await httpClient.PostAsJsonAsync(
+            requestUri,
+            payload,
+            JsonResolution.For<TRequest>(resolved),
+            cancellationToken
+        );
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<TResponse>(resolvedOptions, cancellationToken);
+        return await response.Content.ReadFromJsonAsync(JsonResolution.For<TResponse>(resolved), cancellationToken);
     }
 
-    [RequiresUnreferencedCode(
-        "Serializing the payload and reading JSON use reflection over arbitrary types; supply source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
-    )]
-    [RequiresDynamicCode(
-        "Serializing the payload and reading JSON use reflection over arbitrary types which requires runtime code generation."
-    )]
     public static async Task<TResponse?> PostAsync<TRequest, TResponse>(
         this HttpClient httpClient,
         string requestUri,
