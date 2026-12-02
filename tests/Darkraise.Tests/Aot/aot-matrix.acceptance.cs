@@ -1385,9 +1385,7 @@ public sealed class AotMatrixAcceptanceTests
         Assert.Empty(ModuleGuard.UnlistedCodecs([typeof(AcceptanceFakeCodec)], [typeof(AcceptanceFakeCodec)]));
     }
 
-    [Fact(
-        DisplayName = "A12: with the spec's three options-only folders allowlisted, core's real module folders are all covered"
-    )]
+    [Fact(DisplayName = "A12: with the options-only folders allowlisted, core's real module folders are all covered")]
     public void a12_the_real_folders_are_covered()
     {
         string source = Path.Combine(RepositoryRoot(), "src", "Darkraise");
@@ -1396,7 +1394,6 @@ public sealed class AotMatrixAcceptanceTests
             Assert.Contains(expected, folders);
         Dictionary<string, string> allowlist = new()
         {
-            ["Imaging/Codecs/Jpeg"] = Reason,
             ["Imaging/Codecs/Tiff"] = Reason,
             ["Imaging/Codecs/WebP"] = Reason,
             ["Data"] = "the data module's own app",

@@ -249,6 +249,11 @@ public sealed class RegisterSweep2AcceptanceTests : IDisposable
             [
                 "png.decode",
                 "png.encode",
+                "jpeg.decode",
+                "jpeg.decode.progressive",
+                "jpeg.decode.scaled8",
+                "jpeg.encode",
+                "jpeg.encode.progressive",
                 "data.postgres.driver.bykey",
                 "data.postgres.driver.list",
                 "data.postgres.driver.insert",
@@ -257,9 +262,9 @@ public sealed class RegisterSweep2AcceptanceTests : IDisposable
         );
         string file = WriteInput();
 
-        // The PostgreSQL driver rows, listed since this sweep, run only against a server's connection file;
-        // BenchCommandTests.Run_EveryListedId_RoutesToItsOwnRow checks that each reaches its own option check.
-        foreach (string id in ids.Where(id => !id.StartsWith("data.", StringComparison.Ordinal)))
+        // The PostgreSQL driver rows, listed since this sweep, run only against a server's connection file, and the
+        // JPEG rows need JPEG input; BenchCommandTests.Run_EveryListedId_RoutesToItsOwnRow checks both.
+        foreach (string id in ids.Where(id => id.StartsWith("png.", StringComparison.Ordinal)))
         {
             var (exit, stdout, stderr) = Bench("run", id, "--warmup", "0", "--passes", "1", "--options", "{}", file);
 

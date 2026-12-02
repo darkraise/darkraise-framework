@@ -176,7 +176,7 @@ jobs:
       - name: Committed corpus
         run: |
           dir="tests/assets/verification/conformance/${REFERENCES%:verify}"
-          if [ -f "$dir/manifest.json" ]; then
+          if [ -f "$dir/manifest.json" ] || [ -f "$dir/encode.json" ]; then
             tools/ci-tool-check.sh git-lfs
             git lfs install --local --skip-smudge
             git config lfs.storage "${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
@@ -190,7 +190,7 @@ jobs:
           format="${REFERENCES%:verify}"
           dir="tests/assets/verification/conformance/$format"
           carry=()
-          if [ -f "$dir/manifest.json" ]; then carry=(--carry-from "$dir"); fi
+          if [ -f "$dir/manifest.json" ] || [ -f "$dir/encode.json" ]; then carry=(--carry-from "$dir"); fi
           rm -rf "$RUNNER_TEMP/gen1" "$RUNNER_TEMP/gen2"
           python3 tools/conformance/generate.py "$format" "$RUNNER_TEMP/gen1" "${carry[@]}"
           python3 tools/conformance/generate.py "$format" "$RUNNER_TEMP/gen2" "${carry[@]}"
@@ -208,7 +208,7 @@ jobs:
         run: |
           format="${REFERENCES%:verify}"
           dir="tests/assets/verification/conformance/$format"
-          if [ ! -f "$dir/manifest.json" ]; then
+          if [ ! -f "$dir/manifest.json" ] && [ ! -f "$dir/encode.json" ]; then
             case "$REFERENCES" in
               *:verify) echo "::error::no committed corpus to verify"; exit 1 ;;
             esac
@@ -423,6 +423,7 @@ jobs:
           before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           include=""
           if [ "$FUZZ" = png-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.png)"; fi
+          if [ "$FUZZ" = jpeg-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.jpeg)"; fi
           if [ -n "$include" ]; then git lfs pull --include "$include"; fi
           after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           downloaded=$((after - before))
@@ -440,6 +441,7 @@ jobs:
         run: |
           seeds=()
           if [ "$FUZZ" = png-decode ]; then seeds=(--seeds tests/assets/verification/conformance/png/cases); fi
+          if [ "$FUZZ" = jpeg-decode ]; then seeds=(--seeds tests/assets/verification/conformance/jpeg/cases); fi
           python3 tools/fuzz/run.py --target "$FUZZ" --minutes "$FUZZ_MINUTES" --published "$RUNNER_TEMP/fuzz" \
             --sharpfuzz "$RUNNER_TEMP/tools/sharpfuzz" "${seeds[@]}" \
             --out "$RUNNER_TEMP/fuzz-out" --summary "$GITHUB_STEP_SUMMARY"
@@ -522,7 +524,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 84
+          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 92
           --results "$GITHUB_WORKSPACE/test-results/aot/${{ matrix.rid }}/aot.trx"
 
       # Runs whatever the first publish did, so one red leg does not hide the other's result.
@@ -538,7 +540,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 84
+          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 92
           --results "$GITHUB_WORKSPACE/test-results/aot/win-x64-v3/aot.trx"
 
       # Runs whatever the check app's publishes did, so a red check app does not hide the framework tests.

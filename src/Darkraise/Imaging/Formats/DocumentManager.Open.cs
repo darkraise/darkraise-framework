@@ -85,7 +85,7 @@ namespace Darkraise.Imaging.Documents
             ImmutableArray<ImportWarning> warnings;
             try
             {
-                warnings = extraWarnings.AddRange(BuildWarnings(path, info?.FrameCount ?? 1));
+                warnings = extraWarnings.AddRange(BuildWarnings(path, info));
                 rev0 = BuildInitialRevision(decoded, ResolveEmbeddedProfile(decoded.IccProfile), info);
                 // Ownership handoff: the revision AddRef'd every ingested tile in its constructor, so drop
                 // the decoder's writer-Rent transient refs — the revision is now sole owner. Mirrors
@@ -491,17 +491,20 @@ namespace Darkraise.Imaging.Documents
             }
         }
 
-        internal static ImmutableArray<ImportWarning> BuildWarnings(string path, int frameCount)
+        internal static ImmutableArray<ImportWarning> BuildWarnings(string path, CodecImageInfo? info)
         {
-            if (frameCount <= 1)
-                return [];
-            return
-            [
-                new ImportWarning(
-                    ImportWarningKind.FirstFrameOnly,
-                    $"'{Path.GetFileName(path)}' has {frameCount} frames; only the first was imported."
-                ),
-            ];
+            var warnings = ImmutableArray.CreateBuilder<ImportWarning>();
+            int frameCount = info?.FrameCount ?? 1;
+            if (frameCount > 1)
+                warnings.Add(
+                    new ImportWarning(
+                        ImportWarningKind.FirstFrameOnly,
+                        $"'{Path.GetFileName(path)}' has {frameCount} frames; only the first was imported."
+                    )
+                );
+            foreach (var warning in info?.Warnings ?? [])
+                warnings.Add(new ImportWarning(ImportWarningKind.RecoveredCorruptData, $"{warning.Code}: {warning.Message}"));
+            return warnings.ToImmutable();
         }
 
         // An embedded RGB profile the colour engine can parse becomes the document's working profile;

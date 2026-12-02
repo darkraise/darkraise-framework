@@ -1,0 +1,74 @@
+{
+  "set": "commit",
+  "byteCap": 2097152,
+  "excluded": [],
+  "sources": [
+    {
+      "name": "libjpeg-turbo",
+      "kind": "library",
+      "url": "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.1.4.1/libjpeg-turbo-3.1.4.1.tar.gz",
+      "sha256": "ecae8008e2cc9ade2f2c1bb9d5e6d4fb73e7c433866a056bd82980741571a022",
+      "size": 2528617,
+      "version": "3.1.4.1",
+      "origin": "libjpeg-turbo 3.1.4.1 release source archive (commit 9217719d3a58633923b096af4c1d50d304768a64)",
+      "licence": "IJG License and Modified (3-clause) BSD License (libjpeg-turbo LICENSE.md)"
+    },
+    {
+      "name": "photo",
+      "kind": "generator",
+      "url": "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.1.4.1/libjpeg-turbo-3.1.4.1.tar.gz",
+      "sha256": "ecae8008e2cc9ade2f2c1bb9d5e6d4fb73e7c433866a056bd82980741571a022",
+      "size": 2528617,
+      "version": "3.1.4.1",
+      "origin": "libjpeg-turbo 3.1.4.1 release source archive, testimages/testorig.ppm (227x149 colour photograph)",
+      "licence": "IJG License and Modified (3-clause) BSD License (libjpeg-turbo LICENSE.md)",
+      "member": "*/testimages/testorig.ppm",
+      "scales": [
+        "1/2",
+        "1/4",
+        "1/8"
+      ],
+      "scaleIds": [
+        "photo-huff-base-420-q90"
+      ]
+    },
+    {
+      "name": "synthetic",
+      "kind": "generator",
+      "url": "http://www.schaik.com/pngsuite/PngSuite-2017jul19.tgz",
+      "sha256": "0294b244c95a8342c01b00010cf34abdcabc7c6a34fd0fe1bd963917537bfdc8",
+      "size": 68521,
+      "version": "2017-07-19",
+      "origin": "PngSuite 2017-07-19, Willem van Schaik, basn2c08.png (32x32 8-bit RGB gradients)",
+      "licence": "Permission to use, copy, modify and distribute these images for any purpose and without fee is hereby granted. (c) Willem van Schaik, 1996, 2011.",
+      "member": "*basn2c08.png",
+      "scales": [
+        "1/2",
+        "1/4",
+        "1/8"
+      ],
+      "scaleIds": [
+        "photo-huff-base-420-q90"
+      ]
+    },
+    {
+      "name": "grayphoto",
+      "kind": "generator",
+      "url": "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.1.4.1/libjpeg-turbo-3.1.4.1.tar.gz",
+      "sha256": "ecae8008e2cc9ade2f2c1bb9d5e6d4fb73e7c433866a056bd82980741571a022",
+      "size": 2528617,
+      "version": "3.1.4.1",
+      "origin": "libjpeg-turbo 3.1.4.1 release source archive, testimages/testorig.pgm (227x149 grayscale photograph)",
+      "licence": "IJG License and Modified (3-clause) BSD License (libjpeg-turbo LICENSE.md)",
+      "member": "*/testimages/testorig.pgm",
+      "scales": [
+        "1/2",
+        "1/4",
+        "1/8"
+      ],
+      "scaleIds": [
+        "photo-huff-base-420-q90"
+      ]
+    }
+  ]
+}

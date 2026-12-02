@@ -23,6 +23,23 @@ internal static class BenchCommand
             (inputs, _, warmup, passes) => PngEncodeRow.Run(CodecRegistry.CreateDefault(), inputs, warmup, passes),
             TakesOptions: false
         ),
+        new(JpegDecodeRow.Id, (inputs, _, warmup, passes) => JpegDecodeRow.Run(inputs, warmup, passes), TakesOptions: false),
+        new(
+            JpegDecodeRow.ProgressiveId,
+            (inputs, _, warmup, passes) => JpegDecodeRow.RunProgressive(inputs, warmup, passes),
+            TakesOptions: false
+        ),
+        new(
+            JpegDecodeRow.Scaled8Id,
+            (inputs, _, warmup, passes) => JpegDecodeRow.RunScaled8(inputs, warmup, passes),
+            TakesOptions: false
+        ),
+        new(JpegEncodeRow.Id, (inputs, _, warmup, passes) => JpegEncodeRow.Run(inputs, warmup, passes), TakesOptions: false),
+        new(
+            JpegEncodeRow.ProgressiveId,
+            (inputs, _, warmup, passes) => JpegEncodeRow.RunProgressive(inputs, warmup, passes),
+            TakesOptions: false
+        ),
         new(PostgresDriverRows.ByKeyId, PostgresDriverRows.ByKeyAsync, TakesOptions: true),
         new(PostgresDriverRows.ListId, PostgresDriverRows.ListAsync, TakesOptions: true),
         new(PostgresDriverRows.InsertId, PostgresDriverRows.InsertAsync, TakesOptions: true),

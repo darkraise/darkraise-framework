@@ -32,6 +32,9 @@ HEAP_LIMIT = "0x40000000"
 MAX_LEN = 1_048_576
 TIMEOUT_SECONDS = 10
 SELECTORS = (3, 4, 5)
+# The targets whose first input byte is a selector (PngDecodeTarget); every other target reads the whole input as the
+# file, so its seeds are written unchanged.
+SELECTOR_TARGETS = ("png-decode",)
 SHARPFUZZ_VERSION = "2.3.0"
 REPLAY_TIMEOUT = 30
 MERGE_TIMEOUT = 30 * 60
@@ -262,10 +265,13 @@ def visible_files(directory):
     return sorted(p for p in directory.iterdir() if p.is_file() and not p.name.startswith("."))
 
 
-def write_seeds(seed_dirs, seeds):
+def write_seeds(seed_dirs, seeds, target_id):
     for seed_dir in seed_dirs:
         for source in visible_files(Path(seed_dir)):
             data = source.read_bytes()
+            if target_id not in SELECTOR_TARGETS:
+                (seeds / source.name).write_bytes(data)
+                continue
             for selector in SELECTORS:
                 (seeds / f"{selector}-{source.name}").write_bytes(bytes([selector]) + data)
 
@@ -544,7 +550,7 @@ def run_steps(args, target, minutes, repo, work, clean, report):
         store = repo / STORE / target["id"]
         committed = store / "corpus"
         seeds = fresh(work / "seeds")
-        write_seeds(args.seeds, seeds)
+        write_seeds(args.seeds, seeds, target["id"])
         directories += [committed, seeds]
         report["corpusIn"] = len(visible_files(committed)) + len(visible_files(seeds))
         if target["dictionary"]:

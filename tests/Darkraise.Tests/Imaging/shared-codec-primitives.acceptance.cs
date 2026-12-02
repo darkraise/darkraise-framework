@@ -2942,15 +2942,31 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
     }
 
     [Fact]
-    public void a25_the_fuzz_job_passes_seeds_only_for_png_decode_and_the_workflow_test_pins_it()
+    public void a25_the_fuzz_job_passes_seeds_only_for_the_decode_targets_and_the_workflow_test_pins_it()
     {
         string[] lines = File.ReadAllLines(Path.Combine(Acc.Repo(), ".github", "workflows", "ci.yml"));
         string[] seeded = [.. lines.Where(l => l.Contains("--seeds", StringComparison.Ordinal))];
         Assert.NotEmpty(seeded);
-        Assert.All(seeded, l => Assert.Contains("png-decode", l, StringComparison.Ordinal));
+        // Each decode target is seeded from its own format's conformance cases.
+        Assert.All(
+            seeded,
+            l =>
+                Assert.True(
+                    (
+                        l.Contains("png-decode", StringComparison.Ordinal)
+                        && l.Contains("conformance/png/cases", StringComparison.Ordinal)
+                    )
+                        || (
+                            l.Contains("jpeg-decode", StringComparison.Ordinal)
+                            && l.Contains("conformance/jpeg/cases", StringComparison.Ordinal)
+                        ),
+                    l
+                )
+        );
         string pins = File.ReadAllText(Path.Combine(Acc.Repo(), "tools", "tests", "test_workflows.py"));
         Assert.Contains("--seeds", pins, StringComparison.Ordinal);
         Assert.Contains("png-decode", pins, StringComparison.Ordinal);
+        Assert.Contains("jpeg-decode", pins, StringComparison.Ordinal);
 
         string peak = File.ReadAllText(
             Path.Combine(Acc.Repo(), "tests", "Darkraise.Tests", "Imaging", "Fuzzing", "ContainerTargetTests.cs")

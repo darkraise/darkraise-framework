@@ -30,6 +30,16 @@ public sealed record DecodeLimits
     /// <summary>The largest input, in bytes.</summary>
     public long MaxInputBytes { get; init; } = 2_147_483_648;
 
+    /// <summary>
+    /// The most metadata bytes (ICC, EXIF, XMP and IPTC together) a decode holds from one file. Only the blocks the codec
+    /// keeps are charged, so a skipped block costs nothing; an ICC profile is charged at its assembled size and IPTC at the
+    /// concatenated size of its segments. Going over refuses the file with <see cref="ImageLimitExceededException"/>.
+    /// </summary>
+    public long MaxMetadataBytes { get; init; } = 16_777_216;
+
+    /// <summary>The most scan headers in one file.</summary>
+    public int MaxScans { get; init; } = 1_000;
+
     /// <summary>Refuses an image whose declared size passes <see cref="MaxWidth"/>, <see cref="MaxHeight"/> or <see cref="MaxPixels"/>.</summary>
     /// <param name="width">The declared width.</param>
     /// <param name="height">The declared height.</param>
