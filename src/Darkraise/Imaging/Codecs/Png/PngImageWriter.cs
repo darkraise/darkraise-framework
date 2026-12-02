@@ -100,14 +100,14 @@ internal sealed class PngImageWriter
         );
 
     /// <summary>
-    /// The form the options ask for, chosen and checked by a <see cref="PngFormAnalysis"/> of <paramref name="buffer"/>
-    /// unless it is the input's own form; null options ask for the smallest form. A palette form also gets its palette,
-    /// and a keyed form its key in <paramref name="key"/>.
+    /// The form the options ask for, chosen and checked by a <see cref="PngFormAnalysis"/> of every frame in
+    /// <paramref name="frames"/>, which share one pixel format, unless it is the input's own form; null options ask for
+    /// the smallest form. A palette form also gets its palette, and a keyed form its key in <paramref name="key"/>.
     /// </summary>
     /// <exception cref="ArgumentException">The depth is illegal for the type or above the input's, or no form asked for
     /// holds every pixel exactly.</exception>
     public static PngForm Select(
-        PixelBuffer buffer,
+        IReadOnlyList<PixelBuffer> frames,
         PngColorType? colorType,
         int? bitDepth,
         out PngPalette? palette,
@@ -118,9 +118,10 @@ internal sealed class PngImageWriter
     {
         palette = null;
         key = null;
-        int sampleDepth = SampleDepth(buffer.Format);
+        PixelFormat input = frames[0].Format;
+        int sampleDepth = SampleDepth(input);
         // The input's own form holds every pixel, so it needs no pass over the image.
-        PngForm own = OwnForm(buffer.Format);
+        PngForm own = OwnForm(input);
         if (colorType == own.ColorType && bitDepth == own.BitDepth)
             return own;
         if (colorType is { } type && bitDepth is { } depth && !PngForm.IsLegal(type, depth))
@@ -135,7 +136,7 @@ internal sealed class PngImageWriter
             );
         }
 
-        var analysis = PngFormAnalysis.Gather([buffer], colorType, bitDepth, cancellationToken);
+        var analysis = PngFormAnalysis.Gather(frames, colorType, bitDepth, cancellationToken);
         var allowed = analysis.Allowed();
         if (allowed.Count == 0)
         {

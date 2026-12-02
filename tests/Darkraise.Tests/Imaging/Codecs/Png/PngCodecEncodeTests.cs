@@ -60,10 +60,11 @@ public sealed class PngCodecEncodeTests
     }
 
     [Fact]
-    public void Encode_RefusesOtherFormatsAndSecondFrames()
+    public void Encode_RefusesOtherFormatsAndSecondFramesOfAnotherSize()
     {
         using PixelBuffer cmyk = PixelBuffer.Allocate(W, H, PixelFormat.Cmyk8);
         using PixelBuffer bgra = Filled(PixelFormat.Bgra8);
+        using PixelBuffer smaller = PixelBuffer.Allocate(W - 1, H, PixelFormat.Bgra8);
 
         var refused = Assert.Throws<ArgumentException>(() => Encode(new EncodeFrame(cmyk)));
         Assert.Contains(
@@ -73,7 +74,7 @@ public sealed class PngCodecEncodeTests
         );
         Assert.Throws<ArgumentException>(() =>
             Codec.Encode(
-                [new EncodeFrame(bgra), new EncodeFrame(bgra)],
+                [new EncodeFrame(bgra), new EncodeFrame(smaller)],
                 new MemoryStream(),
                 new PngEncoderOptions(),
                 CancellationToken.None
