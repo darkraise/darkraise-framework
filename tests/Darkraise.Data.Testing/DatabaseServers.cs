@@ -9,6 +9,9 @@ public static class DatabaseServers
     public const string RequireVariable = "DARKRAISE_DATA_REQUIRE";
     public const string NotAnnounced = "no database server announced (DARKRAISE_DATA_SERVERS)";
 
+    /// <summary>The server of the server-less checks: no host, no credentials, no database.</summary>
+    public static readonly DatabaseServer Local = new(BehaviourRows.LocalServer, "local", "", "", 0, "", "", "");
+
     private static readonly string[] Providers = ["postgres", "mysql", "sqlserver"];
 
     public static DatabaseAnnouncement FromEnvironment() =>

@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Darkraise.Data.Testing;
 
 /// <summary>One line of a behaviour run: a test against a server, or the one line that says why there is none.</summary>
@@ -11,35 +13,83 @@ public static class BehaviourRows
     /// </summary>
     public const string FilterVariable = "DARKRAISE_DATA_TESTS";
 
-    public static IReadOnlyList<BehaviourRow> For(DatabaseAnnouncement announcement, IReadOnlyList<BehaviourTest> tests) =>
-        For(announcement, tests, Environment.GetEnvironmentVariable(FilterVariable));
+    /// <summary>The server of every server-less check's row.</summary>
+    public const string LocalServer = "local";
 
+    public static IReadOnlyList<BehaviourRow> For(DatabaseAnnouncement announcement, IReadOnlyList<BehaviourTest> tests) =>
+        For(announcement, tests, [], Environment.GetEnvironmentVariable(FilterVariable));
+
+    // Preferred over the overload with local checks when the third argument is a null literal.
+    [OverloadResolutionPriority(1)]
     public static IReadOnlyList<BehaviourRow> For(
         DatabaseAnnouncement announcement,
         IReadOnlyList<BehaviourTest> tests,
         string? filter
+    ) => For(announcement, tests, [], filter);
+
+    public static IReadOnlyList<BehaviourRow> For(
+        DatabaseAnnouncement announcement,
+        IReadOnlyList<BehaviourTest> tests,
+        IReadOnlyList<BehaviourTest> local
+    ) => For(announcement, tests, local, Environment.GetEnvironmentVariable(FilterVariable));
+
+    /// <summary>
+    /// One row per server-less check the filter keeps, first and whatever the announcement says, then the rows of the
+    /// server tests.
+    /// </summary>
+    public static IReadOnlyList<BehaviourRow> For(
+        DatabaseAnnouncement announcement,
+        IReadOnlyList<BehaviourTest> tests,
+        IReadOnlyList<BehaviourTest> local,
+        string? filter
     )
     {
         ArgumentNullException.ThrowIfNull(announcement);
+        ArgumentNullException.ThrowIfNull(tests);
+        ArgumentNullException.ThrowIfNull(local);
         string[] names = filter?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) ?? [];
+        bool Kept(BehaviourTest test) =>
+            names.Length == 0 || names.Any(name => test.Name.Contains(name, StringComparison.Ordinal));
+
+        BehaviourRow[] localRows =
+        [
+            .. from check in local where Kept(check) select new BehaviourRow(LocalServer, check.Name, null, null),
+        ];
         if (!announcement.Announced)
-            return [new BehaviourRow("-", "-", DatabaseServers.NotAnnounced, null)];
+            return [.. localRows, new BehaviourRow("-", "-", DatabaseServers.NotAnnounced, null)];
         if (announcement.Servers.Count == 0)
-            return [new BehaviourRow("-", "-", null, "no usable database server: see Announcement_is_usable")];
+            return [.. localRows, new BehaviourRow("-", "-", null, "no usable database server: see Announcement_is_usable")];
         // A misspelt filter would otherwise run nothing and pass.
-        if (names.Length > 0 && !tests.Any(test => names.Any(name => test.Name.Contains(name, StringComparison.Ordinal))))
+        if (names.Length > 0 && localRows.Length == 0 && !tests.Any(Kept))
             return [new BehaviourRow("-", "-", null, $"{FilterVariable} matches no behaviour test")];
         BehaviourRow[] rows =
         [
             .. from server in announcement.Servers
             from test in tests
             where test.AppliesTo(server)
-            where names.Length == 0 || names.Any(name => test.Name.Contains(name, StringComparison.Ordinal))
+            where Kept(test)
             select new BehaviourRow(server.Id, test.Name, null, null),
         ];
         // Likewise a filter naming only tests of a provider no announced server runs.
-        if (names.Length > 0 && rows.Length == 0)
+        if (names.Length > 0 && rows.Length == 0 && localRows.Length == 0)
             return [new BehaviourRow("-", "-", null, $"{FilterVariable} matches no behaviour test an announced server runs")];
-        return rows;
+        return [.. localRows, .. rows];
+    }
+
+    /// <summary>The test a row runs and the server it runs against: <see cref="DatabaseServers.Local"/> for a server-less check.</summary>
+    public static (BehaviourTest Test, DatabaseServer Server) Resolve(
+        BehaviourRow row,
+        DatabaseAnnouncement announcement,
+        IReadOnlyList<BehaviourTest> tests,
+        IReadOnlyList<BehaviourTest> local
+    )
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(announcement);
+        ArgumentNullException.ThrowIfNull(tests);
+        ArgumentNullException.ThrowIfNull(local);
+        return row.Server == LocalServer
+            ? (local.First(check => check.Name == row.Test), DatabaseServers.Local)
+            : (tests.First(test => test.Name == row.Test), announcement.Servers.First(server => server.Id == row.Server));
     }
 }

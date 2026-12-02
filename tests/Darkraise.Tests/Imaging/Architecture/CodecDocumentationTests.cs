@@ -2,8 +2,10 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Pixels;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.IO;
 using Xunit;
@@ -13,7 +15,8 @@ namespace Darkraise.Imaging.Tests.Architecture;
 
 public sealed class CodecDocumentationTests
 {
-    private const BindingFlags PublicDeclared = BindingFlags.DeclaredOnly | BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
+    private const BindingFlags PublicDeclared =
+        BindingFlags.DeclaredOnly | BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
 
     private static readonly Assembly Core = typeof(ImagingException).Assembly;
 
@@ -35,18 +38,21 @@ public sealed class CodecDocumentationTests
         Assert.True(missing.Length == 0, $"{missing.Length} undocumented:\n{string.Join("\n", missing)}");
     }
 
-    [Fact]
-    public void ReadmeSample_IsTheRunnableMethod()
+    [Theory]
+    [InlineData("## Codecs", "codecs")]
+    [InlineData("## JPEG", "jpeg")]
+    public void ReadmeSample_IsTheRunnableMethod(string heading, string marker)
     {
         string[] readme = File.ReadAllLines(Path.Combine(RepositoryRoot(), "src", "Darkraise", "Imaging", "README.md"));
-        int section = Array.FindIndex(readme, line => line.Trim() == "## Codecs");
-        Assert.True(section >= 0, "the README has no '## Codecs' section");
+        int section = Array.FindIndex(readme, line => line.Trim() == heading);
+        Assert.True(section >= 0, $"the README has no '{heading}' section");
         int open = Array.FindIndex(readme, section, line => line.TrimStart().StartsWith("```", StringComparison.Ordinal));
         int close = Array.FindIndex(readme, open + 1, line => line.TrimStart().StartsWith("```", StringComparison.Ordinal));
         string[] sample = [.. readme[(open + 1)..close].Select(line => line.Trim())];
 
         string[] source = File.ReadAllLines(ThisFile());
-        int start = Array.FindIndex(source, line => line.Trim() == "// README:codecs");
+        int start = Array.FindIndex(source, line => line.Trim() == $"// README:{marker}");
+        Assert.True(start >= 0, $"this file has no README:{marker} sample");
         int end = Array.FindIndex(source, start + 1, line => line.Trim() == "// README:end");
         string[] method = [.. source[(start + 1)..end].Select(line => line.Trim())];
 
@@ -70,7 +76,50 @@ public sealed class CodecDocumentationTests
         Assert.Equal(PixelFormat.Rgba8, decoded.Format);
         Assert.Equal((buffer.Width, buffer.Height), (decoded.Width, decoded.Height));
         for (int y = 0; y < buffer.Height; y++)
-            Assert.True(buffer.GetRow(0, y)[..(buffer.Width * 4)].SequenceEqual(decoded.GetRow(0, y)[..(decoded.Width * 4)]), $"row {y} differs");
+            Assert.True(
+                buffer.GetRow(0, y)[..(buffer.Width * 4)].SequenceEqual(decoded.GetRow(0, y)[..(decoded.Width * 4)]),
+                $"row {y} differs"
+            );
+    }
+
+    [Fact]
+    public void ReadmeJpegSample()
+    {
+        byte[] jpeg = GradientJpeg(320, 240);
+        // README:jpeg
+        CodecRegistry registry = CodecRegistry.CreateDefault();
+        using var sink = new BufferSink();
+        var request = new DecodeRequest { TargetSize = new SizeI(40, 30) };
+        ImageInfo info = registry.Decode(ByteSource.FromMemory(jpeg), request, sink);
+        using PixelBuffer preview = sink.TakeBuffer();
+        string[] notes = [.. info.Warnings.Select(warning => $"{warning.Code}: {warning.Message}")];
+
+        using var stream = new MemoryStream();
+        var options = new JpegEncoderOptions { Quality = 85, Progressive = true };
+        registry.Encode("jpeg", [new EncodeFrame(preview)], stream, options);
+        // README:end
+
+        Assert.Equal((320, 240), (info.Width, info.Height));
+        Assert.Equal((40, 30), (preview.Width, preview.Height));
+        Assert.Empty(notes);
+        byte[] encoded = stream.ToArray();
+        Assert.True(encoded.AsSpan().IndexOf([(byte)0xFF, (byte)0xC2]) > 0, "the encode is not progressive");
+        using PixelBuffer decoded = registry.DecodeToBuffer(ByteSource.FromMemory(encoded));
+        Assert.Equal((40, 30), (decoded.Width, decoded.Height));
+    }
+
+    private static byte[] GradientJpeg(int width, int height)
+    {
+        using var buffer = PixelBuffer.Allocate(width, height, PixelFormat.Rgb8);
+        for (int y = 0; y < height; y++)
+        {
+            Span<byte> row = buffer.GetRow(0, y);
+            for (int x = 0; x < width; x++)
+                (row[x * 3], row[(x * 3) + 1], row[(x * 3) + 2]) = ((byte)x, (byte)y, (byte)(x + y));
+        }
+        using var output = new MemoryStream();
+        new JpegCodec().Encode([new EncodeFrame(buffer)], output, new JpegEncoderOptions(), CancellationToken.None);
+        return output.ToArray();
     }
 
     private static bool InModule(Type type) =>
@@ -100,7 +149,11 @@ public sealed class CodecDocumentationTests
         foreach (FieldInfo field in type.GetFields(PublicDeclared))
             if (!field.IsSpecialName)
                 yield return $"F:{typeId}.{field.Name}";
-        foreach (ConstructorInfo constructor in type.GetConstructors(BindingFlags.DeclaredOnly | BindingFlags.Public | BindingFlags.Instance))
+        foreach (
+            ConstructorInfo constructor in type.GetConstructors(
+                BindingFlags.DeclaredOnly | BindingFlags.Public | BindingFlags.Instance
+            )
+        )
             if (!Synthesised(constructor))
                 yield return $"M:{typeId}.#ctor{Parameters(constructor.GetParameters())}";
         foreach (MethodInfo method in type.GetMethods(PublicDeclared))
@@ -127,7 +180,8 @@ public sealed class CodecDocumentationTests
         if (type.IsPointer)
             return TypeRef(type.GetElementType()!) + "*";
         if (type.IsArray)
-            return TypeRef(type.GetElementType()!) + (type.GetArrayRank() == 1 ? "[]" : $"[{string.Join(",", Enumerable.Repeat("0:", type.GetArrayRank()))}]");
+            return TypeRef(type.GetElementType()!)
+                + (type.GetArrayRank() == 1 ? "[]" : $"[{string.Join(",", Enumerable.Repeat("0:", type.GetArrayRank()))}]");
         if (type.IsGenericParameter)
             return (type.DeclaringMethod is null ? "`" : "``") + type.GenericParameterPosition;
         if (type.IsGenericType)

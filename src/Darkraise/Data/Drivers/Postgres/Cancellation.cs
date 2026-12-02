@@ -67,8 +67,9 @@ internal static class Cancellation
     }
 }
 
-// The timeout and token of the command running on a connection. Each wait for the server arms them, and ending the wait
-// disarms them, so a caller's pause between reads never counts and nothing fires for a command that is not waiting.
+// The timeout and token of the command running on a connection. Each wait for the server arms them, and so does a read
+// through ReadArmedAsync even when its message is already buffered; ending the wait or the read disarms them, so a
+// caller's pause between reads never counts and nothing fires for a command that is not waiting or reading.
 // When one fires, a CancelRequest is sent on its own socket; a command that has not ended within Cancellation Timeout of
 // that breaks its connection, which ends the wait.
 [Experimental("DRDATA001")]

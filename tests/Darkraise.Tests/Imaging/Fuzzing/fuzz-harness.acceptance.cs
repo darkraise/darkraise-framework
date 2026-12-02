@@ -20,6 +20,7 @@ public sealed class FuzzHarnessAcceptanceTests
     private static readonly string[] AllIds =
     [
         "png-decode",
+        "jpeg-decode",
         "tiff-ifd",
         "riff",
         "isobmff",
@@ -108,6 +109,13 @@ public sealed class FuzzHarnessAcceptanceTests
             }
 
             Assert.Equal(new[] { "Darkraise.Imaging.Codecs", "Darkraise.Imaging.Pixels", "Darkraise.IO" }, prefixes);
+
+            // JpegDecodeTargetTests pins the rest of jpeg-decode.
+            if (id == "jpeg-decode")
+            {
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
 
             long[][] budgetObjects =
             [

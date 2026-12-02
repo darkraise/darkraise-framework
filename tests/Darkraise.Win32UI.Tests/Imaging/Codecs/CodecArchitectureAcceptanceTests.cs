@@ -61,7 +61,13 @@ public sealed class CodecArchitectureAcceptanceTests
         return buffer;
     }
 
-    private static byte[] EncodeWith(CodecRegistry registry, string formatId, PixelFormat format, EncoderOptions options, int orientation = 1)
+    private static byte[] EncodeWith(
+        CodecRegistry registry,
+        string formatId,
+        PixelFormat format,
+        EncoderOptions options,
+        int orientation = 1
+    )
     {
         using PixelBuffer frame = Gradient(W, H, format, orientation);
         using var output = new MemoryStream();
@@ -69,7 +75,8 @@ public sealed class CodecArchitectureAcceptanceTests
         return output.ToArray();
     }
 
-    private static byte[] Jpeg(int orientation = 1) => EncodeWith(WindowsRegistry(), "jpeg", PixelFormat.Bgra8, new JpegEncoderOptions(), orientation);
+    private static byte[] Jpeg(int orientation = 1) =>
+        EncodeWith(WindowsRegistry(), "jpeg", PixelFormat.Bgra8, new JpegEncoderOptions(), orientation);
 
     private static byte[] Tiff(bool deep = false) =>
         EncodeWith(WindowsRegistry(), "tiff", deep ? PixelFormat.Bgra16 : PixelFormat.Bgra8, new TiffEncoderOptions());
@@ -100,7 +107,14 @@ public sealed class CodecArchitectureAcceptanceTests
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), SkipReason);
         CodecRegistry registry = WindowsRegistry();
-        (byte[] File, string Id)[] cases = [(Jpeg(), "jpeg"), (Tiff(), "tiff"), (Tiff(deep: true), "tiff"), (Gif(), "gif"), (Png(), "png")];
+        (byte[] File, string Id)[] cases =
+        [
+            (Jpeg(), "jpeg"),
+            (Tiff(), "tiff"),
+            (Tiff(deep: true), "tiff"),
+            (Gif(), "gif"),
+            (Png(), "png"),
+        ];
         foreach (var (file, id) in cases)
         {
             using IByteSource source = ByteSource.FromMemory(file);
@@ -117,7 +131,7 @@ public sealed class CodecArchitectureAcceptanceTests
         Assert.Null(registry.Detect(unknown));
         Assert.Throws<UnsupportedFormatException>(() => registry.DecodeToBuffer(unknown));
 
-        // With the WIC codecs present the same JPEG decodes.
+        // The same JPEG decodes, through the managed codec that outranks WIC's.
         using PixelBuffer decoded = registry.DecodeToBuffer(ByteSource.FromMemory(Jpeg()), cancellationToken: Ct);
         Assert.Equal(new SizeI(W, H), new SizeI(decoded.Width, decoded.Height));
     }
@@ -170,7 +184,9 @@ public sealed class CodecArchitectureAcceptanceTests
         {
             var expected = new byte[region.Width * region.Height * bpp];
             for (int y = 0; y < region.Height; y++)
-                full.GetRow(0, region.Y + y).Slice(region.X * bpp, region.Width * bpp).CopyTo(expected.AsSpan(y * region.Width * bpp));
+                full.GetRow(0, region.Y + y)
+                    .Slice(region.X * bpp, region.Width * bpp)
+                    .CopyTo(expected.AsSpan(y * region.Width * bpp));
 
             using PixelBuffer viaCodec = codec.DecodeRegion(source, 0, region, DecodeLimits.Default, Ct);
             using PixelBuffer viaRegistry = registry.DecodeRegion(source, 0, region, cancellationToken: Ct);
@@ -211,7 +227,12 @@ public sealed class CodecArchitectureAcceptanceTests
             return Identify(source, request.Limits, cancellationToken);
         }
 
-        public void Encode(IEnumerable<EncodeFrame> frames, Stream output, EncoderOptions options, CancellationToken cancellationToken)
+        public void Encode(
+            IEnumerable<EncodeFrame> frames,
+            Stream output,
+            EncoderOptions options,
+            CancellationToken cancellationToken
+        )
         {
             foreach (EncodeFrame frame in frames)
                 _ = frame;
@@ -226,14 +247,19 @@ public sealed class CodecArchitectureAcceptanceTests
         byte[] jpeg = Jpeg();
         var portable = new PortableCodec("jpeg");
 
-        Assert.NotNull(WindowsRegistry().Find("jpeg", CodecCapabilities.Decode));
-        Assert.NotNull(WindowsRegistry().Find("jpeg", CodecCapabilities.Encode));
+        // The built-in registry already holds the managed JPEG codec, so the stand-in meets WIC's JPEG codec on a
+        // builder without it.
+        CodecRegistry windowsOnly = new CodecRegistryBuilder().AddWindowsCodecs().Build();
+        Assert.IsType<WicJpegCodec>(windowsOnly.Find("jpeg", CodecCapabilities.Decode));
+        Assert.IsType<WicJpegCodec>(windowsOnly.Find("jpeg", CodecCapabilities.Encode));
 
-        foreach (CodecRegistry registry in new[]
-        {
-            CodecRegistry.CreateDefault().ToBuilder().AddWindowsCodecs().Add(portable).Build(),
-            CodecRegistry.CreateDefault().ToBuilder().Add(portable).AddWindowsCodecs().Build(),
-        })
+        foreach (
+            CodecRegistry registry in new[]
+            {
+                new CodecRegistryBuilder().AddWindowsCodecs().Add(portable).Build(),
+                new CodecRegistryBuilder().Add(portable).AddWindowsCodecs().Build(),
+            }
+        )
         {
             Assert.Equal("PORTABLE", registry.Detect(ByteSource.FromMemory(jpeg))?.DisplayName);
             Assert.Same(portable, registry.Find("jpeg", CodecCapabilities.Decode));
@@ -266,10 +292,29 @@ public sealed class CodecArchitectureAcceptanceTests
         Assembly windows = typeof(WindowsCodecStore).Assembly;
         string[] removed =
         [
-            "IImageCodecPlugin", "IImageCodecBackend", "IRasterSink", "SystemDecodeResult", "MetadataCarry", "FileFormat", "CodecSource",
-            "ProbeResult", "CodecDescriptor", "StoreCodecStatus", "PngImage", "Rgba8Image", "CodecRegistry", "GifAnimationWriter", "GifLoop", "IWebPEncoder",
+            "IImageCodecPlugin",
+            "IImageCodecBackend",
+            "IRasterSink",
+            "SystemDecodeResult",
+            "MetadataCarry",
+            "FileFormat",
+            "CodecSource",
+            "ProbeResult",
+            "CodecDescriptor",
+            "StoreCodecStatus",
+            "PngImage",
+            "Rgba8Image",
+            "CodecRegistry",
+            "GifAnimationWriter",
+            "GifLoop",
+            "IWebPEncoder",
         ];
-        Assert.DoesNotContain(windows.GetExportedTypes(), type => removed.Contains(type.Name) && type.Namespace?.StartsWith("Darkraise.Imaging.Formats", StringComparison.Ordinal) == true);
+        Assert.DoesNotContain(
+            windows.GetExportedTypes(),
+            type =>
+                removed.Contains(type.Name)
+                && type.Namespace?.StartsWith("Darkraise.Imaging.Formats", StringComparison.Ordinal) == true
+        );
         Assert.NotNull(typeof(WindowsCodecStore).GetMethod("Query", BindingFlags.Public | BindingFlags.Static));
     }
 
@@ -303,7 +348,9 @@ public sealed class CodecArchitectureAcceptanceTests
             int rows = Math.Min(tile, height - (ty * tile));
             int columns = Math.Min(tile, width - (tx * tile));
             for (int y = 0; y < rows; y++)
-                lease.Pixels.Slice(y * tile * bpp, columns * bpp).CopyTo(pixels.AsSpan(((((ty * tile) + y) * width) + (tx * tile)) * bpp));
+                lease
+                    .Pixels.Slice(y * tile * bpp, columns * bpp)
+                    .CopyTo(pixels.AsSpan(((((ty * tile) + y) * width) + (tx * tile)) * bpp));
         }
         return pixels;
     }
@@ -405,9 +452,10 @@ public sealed class CodecArchitectureAcceptanceTests
         byte[] withBlocks = WicDecodeCodecTests.WithBlocks(Jpeg());
         var (document, _) = await OpenAsync(engine, ".jpg", withBlocks);
         using var pin = document.PinForComposite();
-        FormatOptions options = id == "jpeg"
-            ? new JpegOptions(90, ChromaSubsampling.Y444)
-            : new TiffOptions(TiffCompression.None, PixelDepthOption.Bpc8);
+        FormatOptions options =
+            id == "jpeg"
+                ? new JpegOptions(90, ChromaSubsampling.Y444)
+                : new TiffOptions(TiffCompression.None, PixelDepthOption.Bpc8);
 
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-a14w-{Guid.NewGuid():N}{extension}");
         try
@@ -499,7 +547,11 @@ public sealed class CodecArchitectureAcceptanceTests
     [InlineData(".cr2", "Canon", false)]
     [InlineData(".nef", "NIKON CORPORATION", false)]
     [InlineData(".dng", "Adobe", true)]
-    public async Task a19_camera_raw_files_still_raise_needs_develop_with_the_windows_codecs(string extension, string make, bool dng)
+    public async Task a19_camera_raw_files_still_raise_needs_develop_with_the_windows_codecs(
+        string extension,
+        string make,
+        bool dng
+    )
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), SkipReason);
         await using var engine = WindowsEngine(out _);

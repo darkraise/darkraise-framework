@@ -43,9 +43,12 @@ public interface IImageCodec
     /// <param name="cancellationToken">Cancels the read.</param>
     ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken);
 
-    /// <summary>Decodes one frame into <paramref name="sink"/> and returns what <see cref="Identify"/> would.</summary>
+    /// <summary>
+    /// Decodes one frame into <paramref name="sink"/> and returns what <see cref="Identify"/> would, plus the warnings of the
+    /// decode.
+    /// </summary>
     /// <param name="source">The encoded image.</param>
-    /// <param name="request">The frame, region and limits.</param>
+    /// <param name="request">The frame, region, target size and limits.</param>
     /// <param name="sink">Receives the header and rows.</param>
     /// <param name="cancellationToken">Cancels the decode.</param>
     ImageInfo Decode(IByteSource source, DecodeRequest request, IPixelSink sink, CancellationToken cancellationToken);
@@ -69,7 +72,17 @@ public interface IImageCodec
         var sink = new RegionSink(region);
         try
         {
-            Decode(source, new DecodeRequest { Frame = frame, Region = region, Limits = limits }, sink, cancellationToken);
+            Decode(
+                source,
+                new DecodeRequest
+                {
+                    Frame = frame,
+                    Region = region,
+                    Limits = limits,
+                },
+                sink,
+                cancellationToken
+            );
             return sink.TakeBuffer();
         }
         finally

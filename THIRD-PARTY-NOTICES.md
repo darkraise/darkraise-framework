@@ -95,6 +95,9 @@ The PNG benchmark corpus in `tests/assets/verification/benchmark/png/images/`
 is the Kodak Lossless True Color Image Suite (`kodim01.png` to `kodim24.png`),
 taken unchanged from `https://r0k.us/graphics/kodak/`; each file's URL, size and
 SHA-256 are pinned in `tests/assets/verification/benchmark/png/source.json`.
+The JPEG benchmark corpus in `tests/assets/verification/benchmark/jpeg/images/` is
+made from those files (quality 90 JPEGs, baseline and progressive); its
+`source.json` names the file each one is derived from.
 
 The suite was released by the Eastman Kodak Company for unrestricted usage. This
 wording comes from secondary citation: the source page refused scripted reads
@@ -185,11 +188,23 @@ SOFTWARE.
 
 ## libjpeg-turbo
 
-The JPEG entropy coding, DCT, colour conversion and resampling code under `src/Darkraise/IO/Compression`,
-`src/Darkraise/Imaging/Codecs/Dct` and `src/Darkraise/Imaging/Pixels` that carries an origin header naming
-[libjpeg-turbo](https://github.com/libjpeg-turbo/libjpeg-turbo) is ported to C# from release `3.1.4.1`
-(commit `9217719d3a58633923b096af4c1d50d304768a64`). This software is based in part on the work of the Independent
-JPEG Group.
+The JPEG code that carries an origin header naming [libjpeg-turbo](https://github.com/libjpeg-turbo/libjpeg-turbo)
+is ported to C# from release `3.1.4.1` (commit `9217719d3a58633923b096af4c1d50d304768a64`):
+
+- the entropy coding, DCT, colour conversion and resampling code under `src/Darkraise/IO/Compression`,
+  `src/Darkraise/Imaging/Codecs/Dct` and `src/Darkraise/Imaging/Pixels`;
+- the decoder under `src/Darkraise/Imaging/Codecs/Jpeg`: `JpegMarkerReader.cs` and `JpegMetadataCollector.cs`
+  (from `jdmarker.c`), `JpegFrame.cs` (the frame, component and scan structures of `jpeglib.h`),
+  `JpegColorSpaceRules.cs` (`jdapimin.c`), `HuffmanScanDecoder.cs` and
+  `JpegHuffmanDerivedTable.cs` (`jdhuff.c`), `HuffmanScanDecoder.Progressive.cs` (`jdphuff.c`),
+  `ArithmeticScanDecoder.cs` (`jdarith.c`), `LosslessScanDecoder.cs` (`jdlossls.c`, `jddiffct.c`, `jdlhuff.c`),
+  `JpegCoefficientStore.cs` (`jdcoefct.c`), `JpegOutputStage.cs` (`jdmainct.c`, `jdsample.c`), `JpegScalePlan.cs`
+  (`jdmaster.c`) and `JpegStandardHuffmanTables.cs` (`jstdhuff.c`);
+- the encoder in the same folder: `JpegEncoder.cs` (`jcparam.c`, `jcmaster.c`, `jcprepct.c`, `jcsample.c`,
+  `jccoefct.c`, `jcdctmgr.c`), `HuffmanScanEncoder.cs` and `JpegGenOptimalTable.cs` (`jchuff.c`),
+  `HuffmanScanEncoder.Progressive.cs` (`jcphuff.c`) and `JpegMarkerWriter.cs` (`jcmarker.c`, `jcicc.c`).
+
+This software is based in part on the work of the Independent JPEG Group.
 
 ### IJG License
 
@@ -284,6 +299,46 @@ freely, subject to the following restrictions:
 2. Altered source versions must be plainly marked as such, and must not be
    misrepresented as being the original software.
 3. This notice may not be removed or altered from any source distribution.
+
+## libjpeg-turbo testimages
+
+The JPEG conformance corpus `tests/assets/verification/conformance/jpeg-full` takes the `testimages/*.jpg` files
+unchanged from the libjpeg-turbo 3.1.4.1 release source archive
+`https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.1.4.1/libjpeg-turbo-3.1.4.1.tar.gz`
+(SHA-256 `ecae8008e2cc9ade2f2c1bb9d5e6d4fb73e7c433866a056bd82980741571a022`), under the IJG License above and
+libjpeg-turbo's Modified (3-clause) BSD License. The cases are regenerated in CI from the pinned archive
+(`source.json`) and are not committed.
+
+## image-rs jpeg-decoder reftests
+
+The same corpus takes the `tests/reftest/images/**/*.jpg` files unchanged from the image-rs
+[jpeg-decoder](https://github.com/image-rs/jpeg-decoder) repository at commit
+`eb2d7c0f6a2d0298aba7a7f8b9ca1440353e8f8c`, licensed MIT OR Apache-2.0 (the MIT terms are reproduced here). The
+files under `lossless/1/` come from JPEGLosslessDecoderJS under their own MIT licence (Copyright (c) 2015
+RII-UTHSCSA, Copyright (c) 2021 Victor Saase, same terms). Files whose licence the repository does not state
+(`ycck.jpg` and its derivative `rgb.jpg`, `mjpeg.jpg`, `lossless/2/`) are excluded in `source.json`.
+
+MIT License
+
+Copyright (c) 2016 The jpeg-decoder Developers
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ## RFC 6386 reference code
 

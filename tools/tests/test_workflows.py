@@ -160,7 +160,7 @@ class WorkflowTests(unittest.TestCase):
         index = names.index("Tool tests")
         self.assertRegex(
             "\n".join(job_steps[index - 1]),
-            r"(?m)^\s+run: tools/ci-tool-check\.sh cc=gcc pkg-config pkg:libpng=libpng-dev pkg:zlib=zlib1g-dev$",
+            r"(?m)^\s+run: tools/ci-tool-check\.sh cc=gcc pkg-config pkg:libpng=libpng-dev pkg:zlib=zlib1g-dev cmake nasm$",
             names[index - 1],
         )
 
@@ -197,6 +197,15 @@ class WorkflowTests(unittest.TestCase):
                 else:
                     self.assertEqual(written, "")
                     self.assertIn(message, result.stdout)
+
+    def test_references_job_accepts_encode_json(self):
+        # An encode corpus's manifest is encode.json, never manifest.json; each step that looks for a committed corpus
+        # must find either.
+        job_steps = steps(jobs(read("ci.yml"))["references"])
+        for name in ("Committed corpus", "Generate twice", "Verify against the committed corpus"):
+            script = step_script(next(step for step in job_steps if name in step[0]))
+            for manifest in ("manifest.json", "encode.json"):
+                self.assertIn(f'-f "$dir/{manifest}"', script, name)
 
     def test_references_uploads_before_it_verifies(self):
         job_steps = steps(jobs(read("ci.yml"))["references"])
@@ -292,6 +301,44 @@ class WorkflowTests(unittest.TestCase):
         summary = next(text for text in texts if text.startswith("      - name: Summary\n"))
         self.assertIn("--suite core=test-results/core", summary)
         self.assertRegex(summary, r"-d test-results/corpus\b[^\n]*--suite corpus=test-results/corpus")
+
+    def test_corpus_generation_step(self):
+        portable = jobs(read("portable-tests.yml"))
+        texts = ["\n".join(step) for step in steps(portable["linux"])]
+        names = [re.match(r"      - (?:name: )?(.*)", text).group(1) for text in texts]
+        self.assertIn("Generate the nightly corpora", names)
+        self.assertLess(names.index("Generate the nightly corpora"), names.index("Test"))
+        step = texts[names.index("Generate the nightly corpora")]
+        self.assertIn("        if: ${{ inputs.corpus }}\n", step)
+
+        # The script, with generate.py stubbed, names every generated asset of the register and no other.
+        work = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, work)
+        register = os.path.join(work, "tests", "assets", "verification", "register.json")
+        os.makedirs(os.path.dirname(register))
+        with open(register, "w", encoding="utf-8") as f:
+            json.dump({"schemaVersion": 1, "assets": [
+                {"id": "conformance.jpeg", "storage": "lfs", "pathGlob": "conformance/jpeg/**"},
+                {"id": "conformance.jpeg-full", "storage": "generated", "pathGlob": "conformance/jpeg-full/**"},
+            ]}, f)
+        log = os.path.join(work, "calls")
+        stub = os.path.join(work, "python3")
+        real = shutil.which("python3")
+        with open(stub, "w", encoding="utf-8") as f:
+            f.write(f'#!/bin/sh\nif [ "$1" = tools/conformance/generate.py ]; then shift; echo "$*" >> "{log}"; exit 0; fi\n'
+                    f'exec "{real}" "$@"\n')
+        os.chmod(stub, 0o755)
+        env = dict(os.environ, PATH=f"{work}:/usr/bin:/bin")
+        result = subprocess.run(["bash", "-e", "-c", step_script(steps(portable["linux"])[names.index(
+            "Generate the nightly corpora")])], cwd=work, env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        with open(log, encoding="utf-8") as f:
+            self.assertEqual(f.read(), "jpeg-full --materialize tests/assets/verification/conformance/jpeg-full\n")
+
+        others = [("portable-tests.yml", "macos"), ("ci.yml", "windows"), ("publish.yml", "portable"),
+                  ("publish.yml", "publish")]
+        for workflow, job in others:
+            self.assertNotIn("Generate the nightly corpora", "\n".join(jobs(read(workflow))[job]), f"{workflow} {job}")
 
     def test_portable_is_skipped_in_a_references_dispatch(self):
         self.assertEqual(job_value(jobs(read("ci.yml"))["portable"], "if"), PORTABLE_SKIP)
@@ -697,15 +744,20 @@ class FuzzJobTests(unittest.TestCase):
         self.assertIn(
             'if [ "$FUZZ" = png-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.png)"; fi', fetch
         )
+        self.assertIn(
+            'if [ "$FUZZ" = jpeg-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.jpeg)"; fi', fetch
+        )
         self.assertNotIn('\n          include="$(python3 tools/lfs-include.py', fetch)
         campaign = texts[positions[5]]
-        seeds = 'if [ "$FUZZ" = png-decode ]; then seeds=(--seeds tests/assets/verification/conformance/png/cases); fi'
-        self.assertIn(seeds, campaign)
+        seeds = [
+            'if [ "$FUZZ" = png-decode ]; then seeds=(--seeds tests/assets/verification/conformance/png/cases); fi',
+            'if [ "$FUZZ" = jpeg-decode ]; then seeds=(--seeds tests/assets/verification/conformance/jpeg/cases); fi',
+        ]
+        for line in seeds:
+            self.assertIn(line, campaign)
         self.assertIn('"${seeds[@]}"', campaign)
-        # Every other target's campaign runs without PngSuite seeds.
-        for line in campaign.splitlines():
-            if "--seeds" in line:
-                self.assertEqual(line.strip(), seeds)
+        # Every other target's campaign runs without conformance seeds.
+        self.assertEqual(seeds, [line.strip() for line in campaign.splitlines() if "--seeds" in line])
         self.assertIn('--summary "$GITHUB_STEP_SUMMARY"', campaign)
         upload = [line.strip() for line in job_steps[positions[6]]]
         for line in ("if: always()", "name: fuzz-${{ inputs.fuzz }}-${{ github.run_attempt }}", "retention-days: 90"):
@@ -785,7 +837,7 @@ class DatabaseServersTests(unittest.TestCase):
         self.assertGreater(data_at, linux["Start database servers"][0])
         self.assertLess(data_at, linux["Stop database servers"][0])
         self.assertIn('--filter-trait "Category=Database"', data)
-        self.assertRegex(data, r"--minimum-expected-tests 40\s")
+        self.assertRegex(data, r"--minimum-expected-tests 60\s")
         self.assertIn("--timeout 600s", data)
         self.assertIn('--results-directory "$GITHUB_WORKSPACE/test-results/data"', data)
         self.assertIn("          DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json", data_lines)
@@ -895,7 +947,7 @@ class DataAotStepsTests(unittest.TestCase):
         self.assertLess(at, linux["Stop database servers"][0])
         self.assertIn(f"        if: {self.AOT_IF}", step)
         self.assertIn("        timeout-minutes: 10", step)
-        self.assertRegex(text, r"--minimum-expected-tests 40(\s|$)")
+        self.assertRegex(text, r"--minimum-expected-tests 60(\s|$)")
         self.assertIn('--results "$GITHUB_WORKSPACE/test-results/data-aot/data-aot.trx"', text)
         for body in jobs(read("portable-tests.yml")).values():
             for other in steps(body):
@@ -955,6 +1007,7 @@ class DataAotStepsTests(unittest.TestCase):
         self.assertEqual(len(run_lines), 1)
         self.assertIn("darkraise-data-tests.exe", run_lines[0])
         self.assertIn("--results", run_lines[0])
+        self.assertRegex(run_lines[0], r"--minimum-expected-tests 9(\s|'|$)")
         for step in steps(body):
             self.assertNotIn("DARKRAISE_DATA_", "\n".join(step))
         self.assertIn('--suite data-aot="$GITHUB_WORKSPACE/test-results/data-aot"', "\n".join(windows["Summary"][1]))
