@@ -866,7 +866,7 @@ public class WindowDialog : Window, IFrameTickable
             return;
         SetFocus(target, focusVisible: true);
         if (target is TextBox { Text.Length: > 0 } field)
-            field.Select(0, field is Textarea ? 0 : field.Text.Length);
+            field.Select(0, field.IsMultilineField ? 0 : field.Text.Length);
     }
 
     private Button MakeButton(string text, DialogResult result, ButtonVariant variant)

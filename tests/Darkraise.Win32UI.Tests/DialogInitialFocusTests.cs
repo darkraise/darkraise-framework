@@ -269,6 +269,42 @@ public class DialogInitialFocusTests
         Assert.Same(okEnabled ? ok : field, dialog.FocusedControl);
     }
 
+    private sealed class NotesBox : TextBox
+    {
+        protected override bool IsMultiline => true;
+    }
+
+    [Fact]
+    public void AMultiLineTextBoxSubclass_OpensWithTheCaretAtTheStart()
+    {
+        var notes = new NotesBox { Text = "first line" };
+        Opened(Body(notes));
+
+        Assert.Equal((0, 0), notes.PendingSelectionForTest);
+    }
+
+    [Fact]
+    public void AnOnShownFocusCall_WinsOverTheInitialField()
+    {
+        var first = new TextBox();
+        var second = new TextBox();
+        var dialog = new WindowDialog { Buttons = DialogButtons.OKCancel, Content = Body(first, second) };
+        Control? focusedBeforeOnShown = null;
+
+        Darkraise.Win32UI.Dialogs.DialogModalHost.Open(
+            dialog,
+            dialog.OpenForHostTest,
+            () =>
+            {
+                focusedBeforeOnShown = dialog.FocusedControl;
+                dialog.SetFocus(second, focusVisible: true);
+            }
+        );
+
+        Assert.Same(first, focusedBeforeOnShown);
+        Assert.Same(second, dialog.FocusedControl);
+    }
+
     [Fact]
     public void PrefilledText_IsSelectedOnlyInASingleLineField()
     {
