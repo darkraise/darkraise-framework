@@ -23,7 +23,7 @@ public sealed class PngCodec : IImageCodec
     /// <summary>Creates the codec; it holds no state.</summary>
     public PngCodec() { }
 
-    private const int BandRows = 256;
+    internal const int BandRows = 256;
 
     private const int IdatChunkBytes = 1024 * 1024;
 
@@ -36,7 +36,7 @@ public sealed class PngCodec : IImageCodec
     ];
 
     // Deflate cannot expand by more than 258 bytes per 2 bits, which is 1032 to 1.
-    private const int MaxDeflateRatio = 1032;
+    internal const int MaxDeflateRatio = 1032;
 
     private static readonly ImageFormatInfo Info = new("png", "PNG", ["image/png"], [".png"]);
 
@@ -55,7 +55,8 @@ public sealed class PngCodec : IImageCodec
     public ImageFormatInfo Format => Info;
 
     /// <inheritdoc />
-    public CodecCapabilities Capabilities => CodecCapabilities.Decode | CodecCapabilities.Encode;
+    public CodecCapabilities Capabilities =>
+        CodecCapabilities.Decode | CodecCapabilities.Encode | CodecCapabilities.MultiFrameDecode;
 
     /// <inheritdoc />
     public IReadOnlyList<PixelFormat> EncodeFormats => EncodableFormats;
@@ -88,11 +89,60 @@ public sealed class PngCodec : IImageCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
-        ArgumentOutOfRangeException.ThrowIfNotEqual(request.Frame, 0);
+        var png = Open(source, request, cancellationToken);
+        if (png.Animation is not null)
+            return PngAnimationDecoder.DecodeFrames(
+                source,
+                png,
+                request,
+                new OneFrameSink(sink),
+                request.Frame,
+                cancellationToken
+            );
+        return DecodeStill(source, png, request, sink, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public ImageInfo DecodeFrames(IByteSource source, DecodeRequest request, IFrameSink sink, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(sink);
+        var png = Open(source, request, cancellationToken);
+        if (png.Animation is { } animation)
+            return PngAnimationDecoder.DecodeFrames(source, png, request, sink, animation.NumFrames - 1, cancellationToken);
+        var pixels = sink.BeginFrame(0, TimeSpan.Zero);
+        return pixels is null ? Describe(png) : DecodeStill(source, png, request, pixels, cancellationToken);
+    }
+
+    // Reads the chunks and refuses a frame index at or past the frame count: 1 for a still image or a broken animation.
+    private static PngFile Open(IByteSource source, DecodeRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(request.Frame, nameof(request));
         cancellationToken.ThrowIfCancellationRequested();
         var png = PngChunkReader.Read(source, request.Limits, cancellationToken);
+        request.Limits.CheckImage(png.Header.Width, png.Header.Height);
+        int frameCount = png.Animation?.NumFrames ?? 1;
+        if (request.Frame >= frameCount)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(request),
+                request.Frame,
+                $"The PNG has {frameCount} frame(s); frame {request.Frame} does not exist."
+            );
+        }
+        return png;
+    }
+
+    private static ImageInfo DecodeStill(
+        IByteSource source,
+        PngFile png,
+        DecodeRequest request,
+        IPixelSink sink,
+        CancellationToken cancellationToken
+    )
+    {
         var header = png.Header;
-        request.Limits.CheckImage(header.Width, header.Height);
         long rawBytes = header.Interlaced ? InterlacedRawBytes(header) : header.Height * (1L + header.RowBytes(header.Width));
         if (rawBytes > request.Limits.MaxDecompressedBytes)
             throw new ImageLimitExceededException(
@@ -271,7 +321,7 @@ public sealed class PngCodec : IImageCodec
     // A region's rows end at its bottom edge, so a non-interlaced decode inflates no band past the one holding it.
     private static int LastRow(RectI? region, int height) => region is { } r ? Math.Clamp(r.Bottom, 0, height) : height;
 
-    private static ImageInfo Describe(PngFile png) =>
+    internal static ImageInfo Describe(PngFile png) =>
         new()
         {
             FormatId = Info.Id,
@@ -299,17 +349,17 @@ public sealed class PngCodec : IImageCodec
             Xmp = png.Xmp,
         };
 
-    private static int Orientation(PngFile png) => png.Exif is null ? 1 : ExifOrientation.Read(png.Exif);
+    internal static int Orientation(PngFile png) => png.Exif is null ? 1 : ExifOrientation.Read(png.Exif);
 
     // Decision 8: an animation composites onto a canvas with alpha at the file's depth.
-    private static PixelFormat CanvasFormat(PixelFormat native) =>
+    internal static PixelFormat CanvasFormat(PixelFormat native) =>
         native == PixelFormat.Gray8 ? PixelFormat.GrayAlpha8
         : native == PixelFormat.Gray16 ? PixelFormat.GrayAlpha16
         : native == PixelFormat.Rgb8 ? PixelFormat.Rgba8
         : native == PixelFormat.Rgb16 ? PixelFormat.Rgba16
         : native;
 
-    private static void DecodeSequential(
+    internal static void DecodeSequential(
         Stream zlib,
         PngHeader header,
         PngNativeRows rows,
@@ -359,7 +409,7 @@ public sealed class PngCodec : IImageCodec
     // one row tall has no pass 7, and the same loop flushes the even rows on their own. The even-row buffer
     // is allocated whole, so Decode refuses a header that declares far more rows than the compressed data could
     // ever hold before it gets here.
-    private static void DecodeInterlaced(
+    internal static void DecodeInterlaced(
         Stream zlib,
         PngHeader header,
         PngNativeRows rows,
@@ -442,7 +492,7 @@ public sealed class PngCodec : IImageCodec
         }
     }
 
-    private static long InterlacedRawBytes(PngHeader header)
+    internal static long InterlacedRawBytes(PngHeader header)
     {
         long total = 0;
         foreach (var (x0, y0, dx, dy) in Adam7)
@@ -456,7 +506,7 @@ public sealed class PngCodec : IImageCodec
     }
 
     // The IDAT payloads in file order, read through ReadAt as the one zlib stream they form together.
-    private sealed class ImageDataStream(IByteSource source, IEnumerable<(long Offset, int Length)> segments) : Stream
+    internal sealed class ImageDataStream(IByteSource source, IEnumerable<(long Offset, int Length)> segments) : Stream
     {
         private readonly IEnumerator<(long Offset, int Length)> _segments = segments.GetEnumerator();
         private bool _started;
@@ -517,6 +567,12 @@ public sealed class PngCodec : IImageCodec
         public override void SetLength(long value) => throw new NotSupportedException();
 
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    // Decode delivers only the requested frame, the one frame the decoder begins.
+    private sealed class OneFrameSink(IPixelSink sink) : IFrameSink
+    {
+        public IPixelSink BeginFrame(int index, TimeSpan delay) => sink;
     }
 
     // Gathers the zlib stream into IDAT chunks of IdatChunkBytes, the last one shorter, written as each fills.

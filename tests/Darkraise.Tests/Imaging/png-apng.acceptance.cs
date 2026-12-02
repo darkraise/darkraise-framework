@@ -1,5 +1,7 @@
 using Darkraise.Imaging.Tests.Architecture;
 using Darkraise.Imaging.Tests.Codecs;
+using Darkraise.Imaging.Tests.Codecs.Png;
+using Darkraise.Imaging.Tests.Formats;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests;
@@ -17,23 +19,57 @@ public sealed class PngApngAcceptanceTests
     [Fact(Skip = "Task 11")]
     public void A3_FallbackCorpusDecodes() { }
 
-    [Fact(Skip = "Task 10")]
-    public void A4_IdentifyReadsNoFrameData() { }
+    [Fact]
+    public void A4_IdentifyReadsNoFrameData() => new ApngChunkWalkTests().Identify_Apng_ReportsFramesDelaysAndCanvasFormat();
 
-    [Fact(Skip = "Task 10")]
-    public void A5_IdatOutsideAndOneFrame() { }
+    [Fact]
+    public void A5_IdatOutsideAndOneFrame()
+    {
+        var walk = new ApngChunkWalkTests();
+        walk.Identify_IdatOutsideAnimation_FrameZeroIsFirstFctl();
+        walk.Identify_OneFrameAnimation_IsAnimation();
+        new ApngDecodeTests().IdatOutsideAnimation_DeliversFctlFramesOnly();
+    }
 
-    [Fact(Skip = "Task 10")]
-    public void A6_DisposeBlendHandComputed() { }
+    [Fact]
+    public void A6_DisposeBlendHandComputed()
+    {
+        var tests = new ApngDecodeTests();
+        foreach (var row in ApngDecodeTests.DisposeBlendCases())
+        {
+            var (depth, frame0Dispose, dispose, blend) = row.Data;
+            tests.DisposeBlend_HandComputed(depth, frame0Dispose, dispose, blend);
+        }
+    }
 
-    [Fact(Skip = "Task 10")]
-    public void A7_FrameSinkAndRegion() { }
+    [Fact]
+    public void A7_FrameSinkAndRegion() => new ApngDecodeTests().DecodeFrames_FromFrameTwo_SinkStopsAtThree();
 
-    [Fact(Skip = "Task 10")]
-    public void A8_LimitsBeforeAllocation() { }
+    [Fact]
+    public void A8_LimitsBeforeAllocation()
+    {
+        var walk = new ApngChunkWalkTests();
+        walk.NumFramesOverMaxFrames_IsLimitException();
+        walk.FctlLength64MiB_FallsBackWithoutAllocating();
+        var metadata = new PngMetadataLimitTests();
+        foreach (var name in PngMetadataLimitTests.OverCapCases)
+            metadata.MetadataOverCap_IsLimitException(name.Data);
+        foreach (var length in PngMetadataLimitTests.NonXmpLengths)
+            metadata.NonXmpItxt_IsNeverAllocated(length.Data);
+        var decode = new ApngDecodeTests();
+        foreach (var name in ApngDecodeTests.LimitCases)
+            decode.Limits(name.Data);
+        decode.Limits_LongAnimation_IdentifiesAndOpensFrameZero();
+    }
 
-    [Fact(Skip = "Task 10")]
-    public void A9_CancellationCheckPoints() { }
+    [Fact]
+    public void A9_CancellationCheckPoints()
+    {
+        var metadata = new PngMetadataLimitTests();
+        foreach (var name in PngMetadataLimitTests.CancelCases)
+            metadata.CancelDuringWalk_ThrowsBeforeNextCheck(name.Data);
+        new ApngDecodeTests().CancelInFrameTwoRowsOrCompositing();
+    }
 
     [Fact(Skip = "Task 19")]
     public void A10_RefusalsAndFuzzSeedsTyped() { }
@@ -59,8 +95,8 @@ public sealed class PngApngAcceptanceTests
     [Fact(Skip = "Task 16")]
     public void A17_OneFrameWritesNoAnimation() { }
 
-    [Fact(Skip = "Task 10")]
-    public void A18_ParallelDecodesEqualSerial() { }
+    [Fact]
+    public void A18_ParallelDecodesEqualSerial() => new ApngDecodeTests().ParallelDecodes_EqualSerial();
 
     [Fact]
     public void A19_DefaultDecodeFrames()
@@ -74,14 +110,19 @@ public sealed class PngApngAcceptanceTests
     [Fact(Skip = "Task 19")]
     public void A20_FuzzTarget() { }
 
-    [Fact(Skip = "Task 10")]
-    public void A21_ExifOrientation() { }
+    [Fact]
+    public async Task A21_ExifOrientation()
+    {
+        new PngMetadataLimitTests().Exif_Orientation6_IsReported();
+        new ApngDecodeTests().Frames_CarryExifOrientation();
+        await new PngOpenTests().Open_PngWithOrientation6_IsUpright();
+    }
 
     [Fact(Skip = "Task 14")]
     public void A22_Win32UiGoldens() { }
 
-    [Fact(Skip = "Task 10")]
-    public void A23_BrokenAnimationOpens() { }
+    [Fact]
+    public Task A23_BrokenAnimationOpens() => new PngOpenTests().Open_BrokenApng_OpensStillWithWarning();
 
     [Fact(Skip = "Task 20")]
     public void A24_BenchRows() { }
@@ -106,8 +147,14 @@ public sealed class PngApngAcceptanceTests
     [Fact(Skip = "Task 11")]
     public void A29_IdentifyAgreesWithDecode() { }
 
-    [Fact(Skip = "Task 10")]
-    public void A30_FramePastCountThrows() { }
+    [Fact]
+    public void A30_FramePastCountThrows()
+    {
+        var registry = new CodecRegistryFrameTests();
+        foreach (var call in CodecRegistryFrameTests.Calls)
+            registry.FrameAtOrPastCount_IsArgumentOutOfRange(call.Data);
+        new ApngDecodeTests().FrameIndexPastCount_IsArgumentOutOfRange();
+    }
 
     [Fact(Skip = "Task 14")]
     public void A31_CallerBytesUnchanged() { }
