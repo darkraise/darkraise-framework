@@ -61,8 +61,14 @@ public sealed class PngApngAcceptanceTests
     [Fact(Skip = "Task 10")]
     public void A18_ParallelDecodesEqualSerial() { }
 
-    [Fact(Skip = "Task 4")]
-    public void A19_DefaultDecodeFrames() { }
+    [Fact]
+    public void A19_DefaultDecodeFrames()
+    {
+        var tests = new DefaultDecodeFramesTests();
+        tests.StillCodec_DeliversFrameZeroWithZeroDelay();
+        tests.StillCodec_SinkDeclinesFrameZero_ReturnsIdentify();
+        tests.MultiFrameCodecWithoutOverride_Throws();
+    }
 
     [Fact(Skip = "Task 19")]
     public void A20_FuzzTarget() { }
