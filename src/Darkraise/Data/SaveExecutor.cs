@@ -6,7 +6,7 @@ using Darkraise.Data.Metadata;
 
 namespace Darkraise.Data;
 
-/// <summary>Runs a save: its round trips, the read-back of each statement, then the apply phase after the commit.</summary>
+/// <summary>Runs a save: its round trips, the checks of each statement, then the apply phase after the commit.</summary>
 [Experimental("DRDATA001")]
 internal static class SaveExecutor
 {
@@ -24,20 +24,30 @@ internal static class SaveExecutor
 
         List<SaveCommand> commands = SaveCommandBuilder.Build(context, pending);
         var readBack = new ScalarValue[]?[commands.Count];
+        var progress = new Progress();
         long written = 0;
         if (commands.Count > 0)
         {
-            DatabaseConnection connection = await context.Connection.RentAsync(cancellationToken).ConfigureAwait(false);
             try
             {
-                written =
-                    commands.Count == 1
-                        ? await RunAloneAsync(connection, commands[0], readBack, cancellationToken).ConfigureAwait(false)
-                        : await RunInTransactionAsync(connection, commands, readBack, cancellationToken).ConfigureAwait(false);
+                DatabaseConnection connection = await context.Connection.RentAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    written =
+                        commands.Count == 1
+                            ? await RunAloneAsync(manager, connection, commands[0], readBack, cancellationToken)
+                                .ConfigureAwait(false)
+                            : await RunInTransactionAsync(manager, connection, commands, readBack, progress, cancellationToken)
+                                .ConfigureAwait(false);
+                }
+                finally
+                {
+                    await context.Connection.ReturnAsync().ConfigureAwait(false);
+                }
             }
-            finally
+            catch (DatabaseException error) when (error is not DbUpdateException)
             {
-                await context.Connection.ReturnAsync().ConfigureAwait(false);
+                throw Failure(error, EntriesOf(error, commands, progress));
             }
         }
 
@@ -55,9 +65,14 @@ internal static class SaveExecutor
         return checked((int)written);
     }
 
+    /// <summary>A failure of one entry found before or while its statement ran; nothing of the save is applied.</summary>
+    internal static DbUpdateException EntryFailure(string message, InternalEntry entry, Exception inner) =>
+        new($"{message}: {inner.Message}", [entry.ToEntityEntry()], false, false, inner);
+
     // One statement is atomic on its own: no BEGIN. Its answer is read to ReadyForQuery before anything is decided,
     // because the implicit transaction commits at the command's Sync.
     private static async Task<long> RunAloneAsync(
+        StateManager manager,
         DatabaseConnection connection,
         SaveCommand command,
         ScalarValue[]?[] readBack,
@@ -69,16 +84,18 @@ internal static class SaveExecutor
         RowReader reader = await databaseCommand.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         await using (reader.ConfigureAwait(false))
         {
-            long count = await ReadResultAsync(reader, command, readBack, 0, cancellationToken).ConfigureAwait(false);
+            long count = await ReadResultAsync(manager, reader, command, readBack, 0, cancellationToken).ConfigureAwait(false);
             while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false)) { }
             return count;
         }
     }
 
     private static async Task<long> RunInTransactionAsync(
+        StateManager manager,
         DatabaseConnection connection,
         List<SaveCommand> commands,
         ScalarValue[]?[] readBack,
+        Progress progress,
         CancellationToken cancellationToken
     )
     {
@@ -95,8 +112,10 @@ internal static class SaveExecutor
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     int end = BatchEnd(commands, start);
-                    written += await RunBatchAsync(connection, commands, start, end, readBack, cancellationToken)
+                    progress.Batch(start, end);
+                    written += await RunBatchAsync(manager, connection, commands, start, end, readBack, cancellationToken)
                         .ConfigureAwait(false);
+                    progress.Outside();
                     start = end;
                 }
                 cancellationToken.ThrowIfCancellationRequested();
@@ -125,6 +144,7 @@ internal static class SaveExecutor
     }
 
     private static async Task<long> RunBatchAsync(
+        StateManager manager,
         DatabaseConnection connection,
         List<SaveCommand> commands,
         int start,
@@ -144,15 +164,18 @@ internal static class SaveExecutor
             {
                 if (i > start && !await reader.NextResultAsync(cancellationToken).ConfigureAwait(false))
                     throw new DatabaseProtocolException($"The batch answered {i - start} of its {end - start} statements.");
-                written += await ReadResultAsync(reader, commands[i], readBack, i, cancellationToken).ConfigureAwait(false);
+                written += await ReadResultAsync(manager, reader, commands[i], readBack, i, cancellationToken)
+                    .ConfigureAwait(false);
             }
             while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false)) { }
             return written;
         }
     }
 
-    // Reads one statement's result to its end: its RETURNING row buffered per entry, then its row count.
+    // Reads one statement's result to its end and checks it: its RETURNING row buffered per entry (each value fitting
+    // its property, a read-back key free in the identity map), then a row count of exactly one.
     private static async Task<long> ReadResultAsync(
+        StateManager manager,
         RowReader reader,
         SaveCommand command,
         ScalarValue[]?[] readBack,
@@ -161,14 +184,101 @@ internal static class SaveExecutor
     )
     {
         if (command.ReturningCount > 0 && await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-        {
-            var values = new ScalarValue[command.ReturningCount];
-            for (int j = 0; j < values.Length; j++)
-                values[j] = command.Tracker.Read(command.Returning[j], reader, j);
-            readBack[index] = values;
-        }
+            readBack[index] = ReadBack(manager, reader, command);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) { }
-        return Math.Max(0, reader.RecordsAffected);
+        long count = reader.RecordsAffected;
+        if (count != 1)
+            throw ConcurrencyFailure(command, count);
+        return count;
+    }
+
+    private static ScalarValue[] ReadBack(StateManager manager, RowReader reader, SaveCommand command)
+    {
+        RuntimeEntityType type = command.Entry.EntityType;
+        var values = new ScalarValue[command.ReturningCount];
+        for (int j = 0; j < values.Length; j++)
+        {
+            RuntimeProperty property = type.Properties[command.Returning[j]];
+            try
+            {
+                values[j] = command.Tracker.Read(property.Index, reader, j);
+                if (values[j].IsNull && !property.IsNullable)
+                {
+                    throw new InvalidOperationException(
+                        $"{type.ClrType.Name}.{property.Name}: the column read back holds NULL, but the property is not nullable."
+                    );
+                }
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or InvalidCastException)
+            {
+                throw EntryFailure(
+                    $"The value read back into {type.ClrType.Name}.{property.Name} does not fit it",
+                    command.Entry,
+                    exception
+                );
+            }
+
+            if (property.Index == 0 && type.Key.Properties.Count == 1 && manager.IsKeyTaken(type, values[j], command.Entry))
+            {
+                throw EntryFailure(
+                    $"The key read back for {type.ClrType.Name} is taken",
+                    command.Entry,
+                    new InvalidOperationException(
+                        $"Another instance of {type.ClrType.Name} with the same key ({type.Key.Properties[0].Name}) is "
+                            + "already tracked."
+                    )
+                );
+            }
+        }
+        return values;
+    }
+
+    private static DbUpdateConcurrencyException ConcurrencyFailure(SaveCommand command, long count)
+    {
+        string verb = command.Kind switch
+        {
+            SaveKind.Insert => "INSERT",
+            SaveKind.Update => "UPDATE",
+            _ => "DELETE",
+        };
+        return new DbUpdateConcurrencyException(
+            $"The {verb} of {command.Entry.EntityType.ClrType.Name} affected {Math.Max(0, count)} rows where 1 was expected: "
+                + "the row was changed or deleted since it was read, or a trigger or rule stopped the write. Nothing of the "
+                + "save was written.",
+            [command.Entry.ToEntityEntry()],
+            false,
+            false,
+            null
+        );
+    }
+
+    // Spec §3.7: a statement's index maps to its entry; a lone command to its one entry; anything else to every entry.
+    private static List<InternalEntry> EntriesOf(DatabaseException error, List<SaveCommand> commands, Progress progress)
+    {
+        if (commands.Count == 1)
+            return [commands[0].Entry];
+        if (
+            progress.InBatch
+            && error is DatabaseServerException { StatementIndex: int index }
+            && index >= 0
+            && index < progress.End - progress.Start
+        )
+        {
+            return [commands[progress.Start + index].Entry];
+        }
+        return [.. commands.Select(command => command.Entry)];
+    }
+
+    private static DbUpdateException Failure(DatabaseException cause, List<InternalEntry> entries)
+    {
+        string types = string.Join(", ", entries.Select(entry => entry.EntityType.ClrType.Name).Distinct());
+        return new DbUpdateException(
+            $"The save of {entries.Count} entries ({types}) failed and wrote nothing: {cause.Message}",
+            [.. entries.Select(entry => entry.ToEntityEntry())],
+            cause.IsTransient,
+            cause.OutcomeUnknown,
+            cause
+        );
     }
 
     // The original failure is the one thrown; a failing ROLLBACK cannot add anything the caller can act on.
@@ -180,5 +290,24 @@ internal static class SaveExecutor
             await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception) { }
+    }
+
+    // Where a transaction's save stands, so a failure maps to the statements of the batch in flight.
+    private sealed class Progress
+    {
+        public bool InBatch { get; private set; }
+
+        public int Start { get; private set; }
+
+        public int End { get; private set; }
+
+        public void Batch(int start, int end)
+        {
+            InBatch = true;
+            Start = start;
+            End = end;
+        }
+
+        public void Outside() => InBatch = false;
     }
 }

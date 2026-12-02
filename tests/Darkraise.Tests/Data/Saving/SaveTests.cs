@@ -231,14 +231,14 @@ public sealed class SaveTests
     [InlineData(1000)]
     public async Task Two_statements_take_two_round_trips(int count)
     {
-        var source = new ScriptedSource(ScriptStep.Rows(Results(count, rows: 2)), ScriptStep.Ok());
+        var source = new ScriptedSource(ScriptStep.Rows(Results(count)), ScriptStep.Ok());
         await using var context = new SavingContext(Scripted.Options<SavingContext>(source));
         for (int i = 1; i <= count; i++)
             context.Stamp.Add(new Stamp { Id = i });
 
         int written = await context.SaveChangesAsync();
 
-        Assert.Equal(2 * count, written);
+        Assert.Equal(count, written);
         Assert.Equal(2, source.RoundTrips);
         Assert.Equal("BEGIN", source.Sent[0][0]);
         Assert.Equal(count + 1, source.Sent[0].Count);
@@ -355,12 +355,12 @@ public sealed class SaveTests
         Assert.Equal(0, source.InUse);
     }
 
-    private static StatementResult[] Results(int count, long rows = 1) =>
+    private static StatementResult[] Results(int count) =>
         [
             .. Enumerable
                 .Range(0, count)
                 .Select(_ => new StatementResult(
-                    rows,
+                    1,
                     [
                         [0L],
                     ]
