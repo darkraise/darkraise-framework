@@ -52,7 +52,11 @@ public sealed record ConformanceCaseRow(
     string? ReferenceMessage = null,
     string? Pending = null,
     ConformanceDecodeRow? Decode = null,
-    string? ReferenceSha256 = null
+    string? ReferenceSha256 = null,
+    string[]? Frames = null,
+    int? LoopCount = null,
+    long[]? DelayTicks = null,
+    string[]? Warnings = null
 );
 
 public sealed record ConformanceDecodeRow(string? Scale);

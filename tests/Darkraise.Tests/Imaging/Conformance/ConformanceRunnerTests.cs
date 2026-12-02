@@ -156,6 +156,42 @@ public sealed class ConformanceRunnerTests : IDisposable
         );
     }
 
+    private ConformanceCase Frames()
+    {
+        WritePam("ok-0.pam", 2, 2, Wide(Rgba8));
+        WritePam("ok-1.pam", 2, 2, Wide(Rgba8));
+        return Decode() with
+        {
+            Reference = null,
+            Frames = ["references/ok-0.pam", "references/ok-1.pam"],
+            LoopCount = 0,
+            DelayTicks = [100000, 200000],
+        };
+    }
+
+    [Fact]
+    public void Frames_row_skips_with_the_pending_reason()
+    {
+        var row = Frames();
+        var expected = new ConformanceVerdict.Skip(ConformanceRunner.FramesPendingReason);
+
+        Assert.Equal(expected, Run(row));
+        Assert.Equal(expected, Run(row, gates: ConformanceGates.Parse("commit")));
+    }
+
+    [Fact]
+    public void Frames_pointer_is_checked_too()
+    {
+        var row = Frames();
+        File.WriteAllText(Path.Combine(_dir, "references", "ok-1.pam"), Pointer);
+
+        Assert.Equal(
+            new ConformanceVerdict.Fail("LFS object missing: references/ok-1.pam"),
+            Run(row, gates: ConformanceGates.Parse("commit"))
+        );
+        Assert.Equal(new ConformanceVerdict.Skip("LFS object not fetched: references/ok-1.pam"), Run(row));
+    }
+
     [Fact]
     public void Colour_under_zero_alpha_is_compared()
     {
@@ -283,6 +319,40 @@ public sealed class ConformanceRunnerTests : IDisposable
             },
             manifest.Cases
         );
+    }
+
+    [Fact]
+    public void Manifest_loads_frames_fields()
+    {
+        var path = Path.Combine(_dir, "manifest.json");
+        File.WriteAllText(
+            path,
+            """
+            {
+              "schemaVersion": 1,
+              "format": "png-apng",
+              "toleranceId": "conformance/png",
+              "reference": { "library": "libpng-apng", "version": "1.6.48", "compiler": "gcc 14", "os": "debian", "canonical": "rgba16" },
+              "cases": [
+                { "id": "a", "input": "cases/a.png", "sha256": "aa", "outcome": "decode", "frames": ["references/a-0.pam", "references/a-1.pam"], "loopCount": 3, "delayTicks": [100000, 200000] },
+                { "id": "b", "input": "cases/b.png", "sha256": "bb", "outcome": "decode", "reference": "references/b-0.pam", "warnings": ["png.animation-ignored"] }
+              ]
+            }
+            """
+        );
+
+        var cases = ConformanceManifest.Load(path).Cases;
+
+        Assert.Null(cases[0].Reference);
+        Assert.Equal(["references/a-0.pam", "references/a-1.pam"], cases[0].Frames!);
+        Assert.Equal(3, cases[0].LoopCount);
+        Assert.Equal([100000L, 200000L], cases[0].DelayTicks!);
+        Assert.Null(cases[0].Warnings);
+        Assert.Equal("references/b-0.pam", cases[1].Reference);
+        Assert.Null(cases[1].Frames);
+        Assert.Null(cases[1].LoopCount);
+        Assert.Null(cases[1].DelayTicks);
+        Assert.Equal(["png.animation-ignored"], cases[1].Warnings!);
     }
 
     [Fact]
