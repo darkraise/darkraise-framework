@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json.Serialization;
 using Darkraise.Logging;
 using Darkraise.Settings;
 
@@ -33,7 +34,7 @@ public sealed class SettingsStoreUserFolderTests : IDisposable
 
     private string UserFile => Path.Combine(_userRoot, Folder, "settings.json");
 
-    private sealed class Prefs
+    internal sealed class Prefs
     {
         public string Name { get; set; } = "";
         public int Count { get; set; }
@@ -85,7 +86,14 @@ public sealed class SettingsStoreUserFolderTests : IDisposable
         Write(BaseFile, "old", 3);
         string path = Path.Combine(_root, "explicit", "settings.json");
 
-        var store = Store(new SettingsOptions { FilePath = path, UserFolderName = Folder });
+        var store = Store(
+            new SettingsOptions
+            {
+                FilePath = path,
+                UserFolderName = Folder,
+                TypeInfoResolver = SettingsStoreUserFolderTestsJsonContext.Default,
+            }
+        );
 
         Assert.Equal(path, store.ResolvedPath);
         Assert.Equal("", store.Section<Prefs>().Settings.Name);
@@ -96,7 +104,10 @@ public sealed class SettingsStoreUserFolderTests : IDisposable
     {
         Write(BaseFile, "old", 3);
         var logger = new RecordingLogger();
-        var store = new SettingsStore(new SettingsOptions { UserFolderName = Folder }, logger)
+        var store = new SettingsStore(
+            new SettingsOptions { UserFolderName = Folder, TypeInfoResolver = SettingsStoreUserFolderTestsJsonContext.Default },
+            logger
+        )
         {
             BaseDirectoryForTest = _baseDir,
             UserDataRootForTest = "",
@@ -117,7 +128,10 @@ public sealed class SettingsStoreUserFolderTests : IDisposable
         Write(BaseFile, "old", 3);
         byte[] before = File.ReadAllBytes(BaseFile);
         var logger = new RecordingLogger();
-        var store = Store(new SettingsOptions { UserFolderName = Folder }, logger);
+        var store = Store(
+            new SettingsOptions { UserFolderName = Folder, TypeInfoResolver = SettingsStoreUserFolderTestsJsonContext.Default },
+            logger
+        );
 
         var prefs = store.Section<Prefs>().Settings;
 
@@ -136,7 +150,11 @@ public sealed class SettingsStoreUserFolderTests : IDisposable
         prefs.Count = 4;
         store.Save();
 
-        var reloaded = new SettingsStore(new SettingsOptions { FilePath = UserFile }).Section<Prefs>().Settings;
+        var reloaded = new SettingsStore(
+            new SettingsOptions { FilePath = UserFile, TypeInfoResolver = SettingsStoreUserFolderTestsJsonContext.Default }
+        )
+            .Section<Prefs>()
+            .Settings;
         Assert.Equal(("old", 4), (reloaded.Name, reloaded.Count));
         Assert.Equal(before, File.ReadAllBytes(BaseFile));
     }
@@ -148,7 +166,16 @@ public sealed class SettingsStoreUserFolderTests : IDisposable
         Write(UserFile, "new", 7);
         var logger = new RecordingLogger();
 
-        var prefs = Store(new SettingsOptions { UserFolderName = Folder }, logger).Section<Prefs>().Settings;
+        var prefs = Store(
+                new SettingsOptions
+                {
+                    UserFolderName = Folder,
+                    TypeInfoResolver = SettingsStoreUserFolderTestsJsonContext.Default,
+                },
+                logger
+            )
+            .Section<Prefs>()
+            .Settings;
 
         Assert.Equal(("new", 7), (prefs.Name, prefs.Count));
         Assert.DoesNotContain(logger.Entries, e => e.Level == LogLevel.Information);
@@ -159,7 +186,10 @@ public sealed class SettingsStoreUserFolderTests : IDisposable
     {
         File.WriteAllText(BaseFile, "{ not json", Encoding.UTF8);
         var logger = new RecordingLogger();
-        var store = Store(new SettingsOptions { UserFolderName = Folder }, logger);
+        var store = Store(
+            new SettingsOptions { UserFolderName = Folder, TypeInfoResolver = SettingsStoreUserFolderTestsJsonContext.Default },
+            logger
+        );
 
         Assert.Equal("", store.Section<Prefs>().Settings.Name);
         Assert.Equal(UserFile, store.ResolvedPath);
@@ -170,3 +200,6 @@ public sealed class SettingsStoreUserFolderTests : IDisposable
         Assert.DoesNotContain(logger.Entries, e => e.Level == LogLevel.Information);
     }
 }
+
+[JsonSerializable(typeof(SettingsStoreUserFolderTests.Prefs))]
+internal sealed partial class SettingsStoreUserFolderTestsJsonContext : JsonSerializerContext;

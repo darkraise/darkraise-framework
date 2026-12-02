@@ -24,25 +24,25 @@ public sealed class SettingsStoreTests : IDisposable
 
     private string PathFor(string file) => Path.Combine(_dir, file);
 
-    private sealed class Prefs
+    internal sealed class Prefs
     {
         public string Name { get; set; } = "";
         public int Count { get; set; }
     }
 
-    private sealed class Other
+    internal sealed class Other
     {
         public bool Flag { get; set; }
     }
 
-    private enum Mood
+    internal enum Mood
     {
         Calm,
         Happy,
         Excited,
     }
 
-    private sealed class WithEnum
+    internal sealed class WithEnum
     {
         public Mood Mood { get; set; } = Mood.Calm;
     }
@@ -74,13 +74,17 @@ public sealed class SettingsStoreTests : IDisposable
     public void Sections_RoundTrip_ThroughOneFile()
     {
         var path = PathFor("settings.json");
-        var store = new SettingsStore(new SettingsOptions { FilePath = path });
+        var store = new SettingsStore(
+            new SettingsOptions { FilePath = path, TypeInfoResolver = SettingsStoreTestsJsonContext.Default }
+        );
         store.Section<Prefs>().Settings.Name = "alice";
         store.Section<Prefs>().Settings.Count = 3;
         store.Section<Other>().Settings.Flag = true;
         store.Save();
 
-        var reloaded = new SettingsStore(new SettingsOptions { FilePath = path });
+        var reloaded = new SettingsStore(
+            new SettingsOptions { FilePath = path, TypeInfoResolver = SettingsStoreTestsJsonContext.Default }
+        );
         Assert.Equal("alice", reloaded.Section<Prefs>().Settings.Name);
         Assert.Equal(3, reloaded.Section<Prefs>().Settings.Count);
         Assert.True(reloaded.Section<Other>().Settings.Flag);
@@ -91,7 +95,9 @@ public sealed class SettingsStoreTests : IDisposable
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "an open reader refuses a write only on Windows");
         var path = PathFor("settings.json");
-        var store = new SettingsStore(new SettingsOptions { FilePath = path });
+        var store = new SettingsStore(
+            new SettingsOptions { FilePath = path, TypeInfoResolver = SettingsStoreTestsJsonContext.Default }
+        );
         store.Section<Prefs>().Settings.Name = "before";
         store.Save();
 
@@ -109,14 +115,18 @@ public sealed class SettingsStoreTests : IDisposable
         reader.Dispose();
         Assert.Equal(1, refusals);
 
-        var reloaded = new SettingsStore(new SettingsOptions { FilePath = path });
+        var reloaded = new SettingsStore(
+            new SettingsOptions { FilePath = path, TypeInfoResolver = SettingsStoreTestsJsonContext.Default }
+        );
         Assert.Equal("after", reloaded.Section<Prefs>().Settings.Name);
     }
 
     [Fact]
     public void Section_ReturnsSameCachedView()
     {
-        var store = new SettingsStore(new SettingsOptions { FilePath = PathFor("s.json") });
+        var store = new SettingsStore(
+            new SettingsOptions { FilePath = PathFor("s.json"), TypeInfoResolver = SettingsStoreTestsJsonContext.Default }
+        );
         Assert.Same(store.Section<Prefs>(), store.Section<Prefs>());
     }
 
@@ -124,7 +134,9 @@ public sealed class SettingsStoreTests : IDisposable
     public void DefaultKey_IsCamelCasedTypeName()
     {
         var path = PathFor("s.json");
-        var store = new SettingsStore(new SettingsOptions { FilePath = path });
+        var store = new SettingsStore(
+            new SettingsOptions { FilePath = path, TypeInfoResolver = SettingsStoreTestsJsonContext.Default }
+        );
         store.Section<Prefs>().Settings.Name = "x";
         store.Save();
         var json = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
@@ -137,7 +149,9 @@ public sealed class SettingsStoreTests : IDisposable
         var path = PathFor("settings.json");
         File.WriteAllText(path, """{"foreign":{"keep":true},"prefs":{"name":"a","count":1}}""");
 
-        var store = new SettingsStore(new SettingsOptions { FilePath = path });
+        var store = new SettingsStore(
+            new SettingsOptions { FilePath = path, TypeInfoResolver = SettingsStoreTestsJsonContext.Default }
+        );
         store.Section<Prefs>().Settings.Count = 2; // materialize + change only prefs
         store.Save();
 
@@ -160,7 +174,9 @@ public sealed class SettingsStoreTests : IDisposable
     public void Enums_SerializeAsStrings()
     {
         var path = PathFor("settings.json");
-        var store = new SettingsStore(new SettingsOptions { FilePath = path });
+        var store = new SettingsStore(
+            new SettingsOptions { FilePath = path, TypeInfoResolver = SettingsStoreTestsJsonContext.Default }
+        );
         store.Section<WithEnum>().Settings.Mood = Mood.Excited;
         store.Save();
         Assert.Contains("\"Excited\"", File.ReadAllText(path));
@@ -171,7 +187,9 @@ public sealed class SettingsStoreTests : IDisposable
     {
         var path = PathFor("settings.json");
         File.WriteAllText(path, "{ this is not json ");
-        var store = new SettingsStore(new SettingsOptions { FilePath = path });
+        var store = new SettingsStore(
+            new SettingsOptions { FilePath = path, TypeInfoResolver = SettingsStoreTestsJsonContext.Default }
+        );
         Assert.Equal("", store.Section<Prefs>().Settings.Name); // defaults, no throw
     }
 
@@ -180,7 +198,9 @@ public sealed class SettingsStoreTests : IDisposable
     {
         var path = PathFor("settings.json");
         File.WriteAllText(path, """{"withEnum":{"mood":"Nope"},"prefs":{"name":"ok","count":5}}""");
-        var store = new SettingsStore(new SettingsOptions { FilePath = path });
+        var store = new SettingsStore(
+            new SettingsOptions { FilePath = path, TypeInfoResolver = SettingsStoreTestsJsonContext.Default }
+        );
         Assert.Equal(Mood.Calm, store.Section<WithEnum>().Settings.Mood); // bad enum -> default
         Assert.Equal("ok", store.Section<Prefs>().Settings.Name); // sibling fine
     }
@@ -189,12 +209,16 @@ public sealed class SettingsStoreTests : IDisposable
     public void SectionView_Save_WritesWholeDocument()
     {
         var path = PathFor("settings.json");
-        var store = new SettingsStore(new SettingsOptions { FilePath = path });
+        var store = new SettingsStore(
+            new SettingsOptions { FilePath = path, TypeInfoResolver = SettingsStoreTestsJsonContext.Default }
+        );
         store.Section<Prefs>().Settings.Name = "p";
         store.Section<Other>().Settings.Flag = true;
         store.Section<Prefs>().Save(); // saving via one view persists both
 
-        var reloaded = new SettingsStore(new SettingsOptions { FilePath = path });
+        var reloaded = new SettingsStore(
+            new SettingsOptions { FilePath = path, TypeInfoResolver = SettingsStoreTestsJsonContext.Default }
+        );
         Assert.Equal("p", reloaded.Section<Prefs>().Settings.Name);
         Assert.True(reloaded.Section<Other>().Settings.Flag);
     }
@@ -208,6 +232,7 @@ public sealed class SettingsStoreTests : IDisposable
             new SettingsOptions
             {
                 FilePath = path,
+                TypeInfoResolver = SettingsStoreTestsJsonContext.Default,
                 Marshal = action =>
                 {
                     ran = true;
@@ -228,7 +253,14 @@ public sealed class SettingsStoreTests : IDisposable
         var blocker = PathFor("blocker");
         File.WriteAllText(blocker, "x");
         var logger = new RecordingLogger();
-        var store = new SettingsStore(new SettingsOptions { FilePath = Path.Combine(blocker, "settings.json") }, logger);
+        var store = new SettingsStore(
+            new SettingsOptions
+            {
+                FilePath = Path.Combine(blocker, "settings.json"),
+                TypeInfoResolver = SettingsStoreTestsJsonContext.Default,
+            },
+            logger
+        );
         store.Section<Prefs>().Settings.Name = "y";
 
         store.Save(); // must not throw
@@ -241,7 +273,12 @@ public sealed class SettingsStoreTests : IDisposable
         var blocker = PathFor("blocker");
         File.WriteAllText(blocker, "x");
         var store = new SettingsStore(
-            new SettingsOptions { FilePath = Path.Combine(blocker, "settings.json"), Marshal = marshal },
+            new SettingsOptions
+            {
+                FilePath = Path.Combine(blocker, "settings.json"),
+                Marshal = marshal,
+                TypeInfoResolver = SettingsStoreTestsJsonContext.Default,
+            },
             logger
         );
         store.Section<Prefs>().Settings.Name = "y";
@@ -300,7 +337,9 @@ public sealed class SettingsStoreTests : IDisposable
     public void SaveFailed_IsNotRaisedForASuccessfulSave()
     {
         var path = PathFor("settings.json");
-        var store = new SettingsStore(new SettingsOptions { FilePath = path });
+        var store = new SettingsStore(
+            new SettingsOptions { FilePath = path, TypeInfoResolver = SettingsStoreTestsJsonContext.Default }
+        );
         store.Section<Prefs>().Settings.Name = "ok";
         var raised = 0;
         store.SaveFailed += (_, _) => raised++;
@@ -347,7 +386,9 @@ public sealed class SettingsStoreTests : IDisposable
     public void ConcurrentSaves_DoNotProduceTornFile()
     {
         var path = PathFor("settings.json");
-        var store = new SettingsStore(new SettingsOptions { FilePath = path });
+        var store = new SettingsStore(
+            new SettingsOptions { FilePath = path, TypeInfoResolver = SettingsStoreTestsJsonContext.Default }
+        );
         store.Section<Prefs>().Settings.Name = "concurrent";
 
         Parallel.For(0, 20, _ => store.Save()); // semaphore serializes writes
@@ -361,7 +402,9 @@ public sealed class SettingsStoreTests : IDisposable
     {
         var path = PathFor("settings.json");
         File.WriteAllText(path, """{"prefs":{"name":"seed","count":7}}""");
-        var store = new SettingsStore(new SettingsOptions { FilePath = path });
+        var store = new SettingsStore(
+            new SettingsOptions { FilePath = path, TypeInfoResolver = SettingsStoreTestsJsonContext.Default }
+        );
 
         var views = new System.Collections.Concurrent.ConcurrentBag<IApplicationSettings<Prefs>>();
         Parallel.For(0, 16, _ => views.Add(store.Section<Prefs>()));
@@ -413,3 +456,9 @@ internal sealed class AotProbe
 )]
 [JsonSerializable(typeof(AotProbe))]
 internal sealed partial class AotProbeContext : JsonSerializerContext;
+
+[JsonSourceGenerationOptions(UseStringEnumConverter = true)]
+[JsonSerializable(typeof(SettingsStoreTests.Prefs))]
+[JsonSerializable(typeof(SettingsStoreTests.Other))]
+[JsonSerializable(typeof(SettingsStoreTests.WithEnum))]
+internal sealed partial class SettingsStoreTestsJsonContext : JsonSerializerContext;

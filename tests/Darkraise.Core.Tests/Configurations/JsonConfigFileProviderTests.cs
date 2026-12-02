@@ -7,7 +7,7 @@ namespace Darkraise.Tests.Configurations;
 public class JsonConfigFileProviderTests : IDisposable
 {
     private readonly string _directory;
-    private readonly JsonConfigFileProvider _provider = new();
+    private readonly JsonConfigFileProvider _provider = new(JsonConfigFileProviderTestsJsonContext.Default);
 
     public JsonConfigFileProviderTests()
     {
@@ -26,7 +26,7 @@ public class JsonConfigFileProviderTests : IDisposable
 
     private string TempPath(string fileName) => Path.Combine(_directory, fileName);
 
-    private sealed class SampleConfig
+    internal sealed class SampleConfig
     {
         public string Name { get; set; } = "";
         public int Count { get; set; }
@@ -91,19 +91,6 @@ public class JsonConfigFileProviderTests : IDisposable
         Assert.Equal(8080, loaded.Port);
         Assert.Contains(typeof(PortConfig), resolver.Requested);
     }
-
-    [Fact]
-    public void No_resolver_round_trips_through_reflection()
-    {
-        var path = TempPath("reflection.json");
-        var first = new AppConfig<PortConfig>(new JsonConfigFileProvider(), path);
-        first.Value.Port = 9090;
-        first.Save();
-
-        var second = new AppConfig<PortConfig>(new JsonConfigFileProvider(), path);
-
-        Assert.Equal(9090, second.Value.Port);
-    }
 }
 
 public sealed class PortConfig
@@ -113,3 +100,6 @@ public sealed class PortConfig
 
 [JsonSerializable(typeof(PortConfig))]
 internal sealed partial class PortConfigContext : JsonSerializerContext;
+
+[JsonSerializable(typeof(JsonConfigFileProviderTests.SampleConfig))]
+internal sealed partial class JsonConfigFileProviderTestsJsonContext : JsonSerializerContext;

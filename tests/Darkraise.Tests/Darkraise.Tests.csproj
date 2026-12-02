@@ -45,6 +45,7 @@
   <ItemGroup>
     <Compile Include="../Darkraise.Core.Tests/ManualClock.cs" Link="ManualClock.cs" />
     <Compile Include="../Darkraise.Core.Tests/TestCulture.cs" Link="TestCulture.cs" />
+    <Compile Include="../Darkraise.Core.Tests/Serialization/RecordingResolver.cs" Link="Serialization/RecordingResolver.cs" />
   </ItemGroup>
 
   <ItemGroup>
