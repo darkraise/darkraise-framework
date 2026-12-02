@@ -46,7 +46,7 @@ public sealed class JobClient : IJobClient
     public Task<string> EnqueueAsync<TJob, TArgs>(TArgs args)
         where TJob : IJob<TArgs>
     {
-        EnsureRegistered<TJob>();
+        EnsureRegistered<TJob, TArgs>();
         var serializedArgs = SerializeArgs(args);
         var argsTypeName = JobTypeResolver.GetTypeName(typeof(TArgs));
         return CreateJobAsync<TJob>(argsTypeName, serializedArgs, JobState.Enqueued, null, null);
@@ -77,7 +77,7 @@ public sealed class JobClient : IJobClient
     public Task<string> ScheduleAsync<TJob, TArgs>(TArgs args, DateTime scheduledAt)
         where TJob : IJob<TArgs>
     {
-        EnsureRegistered<TJob>();
+        EnsureRegistered<TJob, TArgs>();
         var serializedArgs = SerializeArgs(args);
         var argsTypeName = JobTypeResolver.GetTypeName(typeof(TArgs));
         return CreateJobAsync<TJob>(argsTypeName, serializedArgs, JobState.Scheduled, scheduledAt, null);
@@ -111,7 +111,7 @@ public sealed class JobClient : IJobClient
     public async Task AddRecurringAsync<TJob, TArgs>(string recurringJobId, string cronExpression, TArgs args)
         where TJob : IJob<TArgs>
     {
-        EnsureRegistered<TJob>();
+        EnsureRegistered<TJob, TArgs>();
         var serializedArgs = SerializeArgs(args);
         var cron = CronExpression.Parse(cronExpression);
         var now = DateTime.UtcNow;
@@ -141,7 +141,7 @@ public sealed class JobClient : IJobClient
     public Task<string> ContinueWithAsync<TJob, TArgs>(string parentJobId, TArgs args)
         where TJob : IJob<TArgs>
     {
-        EnsureRegistered<TJob>();
+        EnsureRegistered<TJob, TArgs>();
         var serializedArgs = SerializeArgs(args);
         var argsTypeName = JobTypeResolver.GetTypeName(typeof(TArgs));
         return CreateJobAsync<TJob>(argsTypeName, serializedArgs, JobState.AwaitingParent, null, parentJobId);
@@ -375,6 +375,24 @@ public sealed class JobClient : IJobClient
         if (_registry is not null && !_registry.Contains(typeof(TJob)))
         {
             throw new InvalidOperationException($"Job type {typeof(TJob).FullName} is not registered; register it with AddJob");
+        }
+    }
+
+    private void EnsureRegistered<TJob, TArgs>()
+        where TJob : IJob<TArgs>
+    {
+        if (_registry is null)
+            return;
+
+        if (!_registry.TryGet(typeof(TJob), out var entry))
+            throw new InvalidOperationException($"Job type {typeof(TJob).FullName} is not registered; register it with AddJob");
+
+        if (entry.ArgsType != typeof(TArgs))
+        {
+            throw new InvalidOperationException(
+                $"Job type {typeof(TJob).FullName} is registered with arguments {entry.ArgsType?.FullName ?? "none"}; "
+                    + $"cannot enqueue it with {typeof(TArgs).FullName}"
+            );
         }
     }
 
