@@ -37,6 +37,111 @@ public sealed class MigrationBaselineTests
         Assert.True(violations.Count == 0, string.Join("\n", violations));
     }
 
+    [Fact]
+    public void No_moved_test_remains_on_xunit()
+    {
+        string root = CallSiteCensus.RepositoryRoot();
+        string[] baseline = ReadLines(Path.Combine(root, "tests/Darkraise.Core.Tests/migration-baseline.txt"));
+        Dictionary<string, string> kept = ReadKept(Path.Combine(root, "tests/Darkraise.Core.Tests/migration-kept-on-xunit.txt"));
+        HashSet<string> xunit = XunitNames();
+
+        List<string> violations = [];
+        foreach (string id in baseline)
+        {
+            if (!kept.ContainsKey(id) && xunit.Contains(MethodPart(id)))
+                violations.Add($"{id}: moved, but still on xUnit");
+        }
+        foreach ((string id, string final) in kept)
+        {
+            if (!xunit.Contains(MethodPart(final)))
+                violations.Add($"{id}: kept on xUnit, but {final} is not an xUnit test");
+        }
+
+        Assert.True(violations.Count == 0, string.Join("\n", violations));
+    }
+
+    [Fact]
+    public void The_moved_folders_hold_no_xunit_file()
+    {
+        string project = Path.Combine(CallSiteCensus.RepositoryRoot(), "tests/Darkraise.Tests");
+        List<string> violations = [];
+        foreach (string folder in MovedFolders)
+        {
+            foreach (string file in SourceFiles(project, folder, SearchOption.AllDirectories))
+            {
+                if (!KeptInMovedFolders.Contains(file))
+                    violations.Add($"{file}: in a moved folder");
+            }
+        }
+        foreach (string file in SourceFiles(project, "Documents", SearchOption.AllDirectories))
+        {
+            if (file != "Documents/Epub/EpubNamespaceTests.cs")
+                violations.Add($"{file}: in a moved folder");
+        }
+        violations.AddRange(Unexpected(SourceFiles(project, "Portability", SearchOption.AllDirectories), PortabilityFiles));
+        violations.AddRange(Unexpected(SourceFiles(project, ".", SearchOption.TopDirectoryOnly), RootFiles));
+
+        Assert.True(violations.Count == 0, string.Join("\n", violations));
+    }
+
+    private static readonly string[] MovedFolders =
+    [
+        "Games/SpaceRanger",
+        "Git",
+        "Jobs",
+        "Net",
+        "Settings",
+        "DependencyInjection",
+        "Mailing",
+        "Crawling",
+        "Mvvm",
+        "Telegram",
+        "Configurations",
+        "Extensions",
+        "Logging",
+        "Business",
+        "Serialization",
+    ];
+
+    // QuestModelCopyTests stays on xUnit: its reflection over the quest model cannot be made trim-safe.
+    private static readonly HashSet<string> KeptInMovedFolders = ["Games/SpaceRanger/Quests/QuestModelCopyTests.cs"];
+
+    private static readonly string[] PortabilityFiles =
+    [
+        "Portability/CoreAotGuardTests.cs",
+        "Portability/CorePortabilityTests.cs",
+        "Portability/ReflectionFallbackTests.cs",
+        "Portability/TimingTraitTests.cs",
+    ];
+
+    private static readonly string[] RootFiles =
+    [
+        "ManualClockGuardTests.cs",
+        "register-sweep-2.acceptance.cs",
+        "testing-framework.acceptance.cs",
+        "testing-platform-tooling.acceptance.cs",
+    ];
+
+    private static IEnumerable<string> Unexpected(IReadOnlyCollection<string> actual, string[] expected) =>
+        actual
+            .Except(expected, StringComparer.Ordinal)
+            .Select(file => $"{file}: not expected here")
+            .Concat(expected.Except(actual, StringComparer.Ordinal).Select(file => $"{file}: missing"));
+
+    private static string[] SourceFiles(string project, string folder, SearchOption option)
+    {
+        string directory = Path.GetFullPath(Path.Combine(project, folder));
+        if (!Directory.Exists(directory))
+            return [];
+        return
+        [
+            .. Directory
+                .EnumerateFiles(directory, "*.cs", option)
+                .Select(file => Path.GetRelativePath(project, file).Replace('\\', '/'))
+                .Order(StringComparer.Ordinal),
+        ];
+    }
+
     private static string[] ReadLines(string path)
     {
         Assert.True(File.Exists(path), $"{path} not found");

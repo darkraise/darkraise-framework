@@ -28,6 +28,9 @@ EDITED = {
     "Net/Http/RestClientJsonTests.cs": "spec 3.2: its fallback test moved to ReflectionFallbackTests",
     "Net/Http/RestRequestBuilderTests.cs": "spec 3.2: passes a source-generated JSON context, with a named body type in place of an anonymous one",
     "ManualClockTests.cs": "spec 3.3: its assembly guard moved to ManualClockGuardTests on xUnit",
+    "Games/SpaceRanger/Quests/QmConversionTests.cs": "decision 6: compares written bytes in place of Assert.Equivalent",
+    "Games/SpaceRanger/ScriptSchemaCorpusTests.cs": "spec 3.2: XunitException becomes AssertionFailedException",
+    "Games/SpaceRanger/Quests/Player/UpstreamPlayer.cs": "spec 3.2: XunitException becomes AssertionFailedException",
 }
 
 
