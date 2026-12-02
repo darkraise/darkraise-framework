@@ -51,7 +51,8 @@ Proposed by the author, each recorded where the design states it:
    (§3.6). With no relationships before epic 16, this is the order that lets a save delete a row and insert another
    with the same unique value.
 10. **Changing a key property, or a property generated on add or update, of a tracked entity fails** at the next
-    change detection (§3.5), instead of being ignored as a written value would be.
+    change detection (§3.5), instead of being ignored as a written value would be. EF Core ignores a changed computed
+    column, so the porting guide (epic 15) gets a row beside decision 7's.
 11. **A `Guid` key generated on add gets `Guid.CreateVersion7()` when tracking starts** (§3.5), as the Npgsql
     provider for EF Core 10 does with its sequential generator, so the value is known before the save and a retried
     save writes the same key.
@@ -63,24 +64,35 @@ Proposed by the author, each recorded where the design states it:
 14. **Commands are logged at `Information`**, as EF Core logs `CommandExecuted` (§3.10).
 15. **A save observes its token to the end** (§3.7), the `COMMIT` and a lone statement included. The first draft
     stopped observing it once the committing write was sent; the critic showed that this left a lock-blocked one-row
-    save deaf to cancellation for the whole command timeout, and that the driver already resolves the outcome of a
-    cancel: a cancel answered with `57014` committed nothing, a statement that finished anyway returns normally, and
-    only an unanswered cancel throws `OperationCanceledException` whose inner `DatabaseException` has
-    `OutcomeUnknown` (`Cancellation.cs`). The README tells a caller to read that inner exception.
-16. **A save inside a user transaction runs under an internal savepoint** (§3.6), rolled back on any failure of the
-    save, so a failed save leaves nothing of itself in the transaction and the transaction stays usable, as in EF
-    Core. Without it a zero-row `UPDATE` or a read-back failure leaves the save's other statements applied in an open
-    transaction while the tracker says nothing was written (critic Blocker). It is internal and is not epic 18's
-    public savepoint API.
+    save deaf to cancellation for the whole command timeout. The driver does not resolve every cancel by itself: the
+    row reader checks the token at the entry of each read and throws a bare `OperationCanceledException` without
+    reading the server's answer (`PostgresRowReader.ThrowIfCancelled`), so a lone statement could commit while the
+    save reported cancellation (Fable F1). The save therefore reads a lone statement's answer to its end before it
+    reports a cancellation (§3.7), and checks the token itself between batches and before `COMMIT`. The contract for a
+    caller: after a cancelled save, either nothing of it is on the server, or the save returned normally, or the
+    exception's inner `DatabaseException` has `OutcomeUnknown` true. The README tells a caller to read that inner
+    exception.
+16. **A save inside a user transaction runs under an internal savepoint of its own** (§3.6), named
+    `darkraise_save_<n>` with a counter per transaction and rolled back on any failure of the save, so a failed save
+    leaves nothing of itself in the transaction and the transaction stays usable, as in EF Core. Without it a zero-row
+    `UPDATE` or a read-back failure leaves the save's other statements applied in an open transaction while the
+    tracker says nothing was written (critic Blocker). One name per save, because a failure before the new savepoint
+    exists would otherwise roll back to an earlier, accepted save's savepoint of the same name (Fable F2). It is
+    internal and is not epic 18's public savepoint API.
 17. **The retrying strategy never replays a delegate against a tracker that accepted a rolled-back save** (§3.9). The
-    "inside the strategy" mark is an `AsyncLocal`, as EF Core's `ExecutionStrategy.Current` is, so a context created
-    inside the delegate may begin a transaction; the README's pattern creates the context inside the delegate. A
-    replay whose strategy's own context accepted a save inside the attempt's rolled-back transaction is refused with
-    `InvalidOperationException`, instead of losing that save's changes silently (critic Blocker).
+    "inside the strategy" mark is an `AsyncLocal` holding the current attempt, as EF Core's
+    `ExecutionStrategy.Current` is a flow-local, so a context created inside the delegate may begin a transaction;
+    the attempt is marked ended when the delegate returns or throws, so a flow that outlives it is not inside. The
+    README's pattern creates the context inside the delegate. Any context not created in the current attempt that
+    accepted a save inside a transaction that then ended without a commit makes the attempt not replayable:
+    `ExecuteAsync` throws `InvalidOperationException` instead of losing that save's changes silently (critic Blocker,
+    generalised by Fable F5 from the strategy's own context to every context created before the attempt).
 18. **Two guards, not one** (§3.8): a concurrency detector entered per operation and per `MoveNextAsync`, which the
     tracking members check, and a connection hold an open stream keeps until it is disposed, which every I/O
     operation checks. Tracking calls inside an `await foreach` over a query therefore work, as in EF Core, and only a
-    second command while a stream is open throws (critic High).
+    second command while a stream is open throws (critic High). Disposal enters neither guard and never throws for
+    concurrent use (§3.4; Fable F4): the container swallows an exception from `Dispose`, which would leave the context's
+    transaction and connection held.
 
 Early CI: none
 
@@ -218,21 +230,29 @@ epic 11), and for a `Modified` entry the set of properties to write. The identit
   `InvalidOperationException` naming the entity type and its key properties, and tracks nothing: neither instance's
   entry changes. A key property holding null (a reference-type key) throws the same way.
 - `Entry(e)` of an untracked entity returns an entry whose `State` is `Detached`, and does not start tracking it.
+- An `Added` entry's key can still change before its save (the application sets it). At the start of each save every
+  `Added` entry's key is read again: the identity map is re-keyed, an entry outside the key index whose key no longer
+  holds its CLR default enters it, and a key equal to another tracked instance's throws the identity-conflict
+  `InvalidOperationException` above, before any I/O.
 
-An entry whose key is generated by the database and still holds its CLR default can only be `Added` or `Detached`:
-any operation or `State` assignment the table below would take to `Unchanged`, `Modified` or `Deleted` throws
-`InvalidOperationException` naming the key property and that the database has not assigned it, and changes nothing
-(the cells marked †). EF Core refuses the same transitions for a temporary key.
+An entry whose key is generated on add and still holds its CLR default (`0` for an integer key, `Guid.Empty` for a
+`Guid` key) can only be `Added` or `Detached`: any operation or `State` assignment the table below would take to
+`Unchanged`, `Modified` or `Deleted` throws `InvalidOperationException` naming the key property and that it has not
+been assigned, and changes nothing (the cells marked †). EF Core refuses the same transitions for a temporary key. A
+`Guid` key receives its value whenever its entry becomes `Added` (§3.5), so `Attach` and `Update` of a detached entity
+holding `Guid.Empty` give `Added` with a new key.
 
 **State changes.** Each operation from each state gives this state. "All" means every property that is written on
-update (§3.5) is marked to write; a snapshot is taken from the entity's current values when the entry becomes
-`Unchanged` or is first tracked.
+update (§3.5) is marked to write. A snapshot is taken from the entity's current values when the entry becomes
+`Unchanged` or `Modified`; an `Added` entry takes none until its save succeeds, so `Add` never fails on a value. A
+snapshot that fails (a binder refusing a value, as an enum with no name does) propagates as the binder's
+`InvalidOperationException` and changes nothing.
 
 | Operation | Detached | Added | Unchanged | Modified | Deleted |
 |---|---|---|---|---|---|
 | `Add` | Added | Added | Added | Added | Modified, all |
-| `Attach` | Unchanged, or Added when its key is generated and holds the CLR default | Unchanged † | Unchanged | Unchanged | Unchanged |
-| `Update` | Modified, all, or Added when its key is generated and holds the CLR default | Added | Modified, all | Modified, all | Modified, all |
+| `Attach` | Unchanged, or Added when its key is generated on add and holds the CLR default | Unchanged † | Unchanged | Unchanged | Unchanged |
+| `Update` | Modified, all, or Added when its key is generated on add and holds the CLR default | Added | Modified, all | Modified, all | Modified, all |
 | `Remove` | Deleted † | Detached | Deleted | Deleted | Deleted |
 | `State = Added` | Added | Added | Added | Added | Added |
 | `State = Unchanged` | Unchanged † | Unchanged † | Unchanged | Unchanged | Unchanged |
@@ -242,7 +262,9 @@ update (§3.5) is marked to write; a snapshot is taken from the entity's current
 
 `Unchanged` reached from `Modified` or `Deleted` re-takes the snapshot from the current values, so the entity's
 current values become what the context believes the database holds, as in EF Core. `Detached` removes the entry and
-its identity-map slot; the entity is not changed.
+its identity-map slot; the entity is not changed. `Add` on a `Deleted` entry gives `Modified, all` because a `Deleted`
+entry's row is known to exist: re-adding the instance cancels the delete and writes its current values over the row,
+where an `INSERT` would fail on its key. `State = Added` is an explicit order to insert and is obeyed.
 
 ### 3.4 Connections and disposal
 
@@ -253,10 +275,11 @@ failed. `BeginTransactionAsync` rents one and holds it until the transaction com
 `DisposeAsync` disposes an open transaction (a rollback) and returns its connection, then marks the context disposed;
 it is idempotent. `Dispose()` does no I/O (decision 13): it marks the context disposed and starts the asynchronous
 disposal of a held transaction and connection without waiting for it; a failure there is logged at `Warning` through
-the context's logger. When an operation or an open stream holds the connection, neither form touches it: disposal
-marks the context disposed, and the holder disposes the transaction and returns the connection when it exits, so a
-connection is never returned while it is being read (architecture §3.9). After either, every member throws `ObjectDisposedException`, as epic 11's `Set<T>()` already
-does.
+the context's logger. Disposal enters neither guard of §3.8 and never throws for concurrent use (decision 18). When an
+operation or an open stream holds the detector or the connection, `Dispose()` and `DisposeAsync()` mark the context
+disposed and return; the holder finishes its own I/O, completes or fails as it would have, then disposes the
+transaction and returns the connection, so a connection is never returned while it is being read (architecture §3.9).
+After either, every later member throws `ObjectDisposedException`, as epic 11's `Set<T>()` already does.
 
 ### 3.5 Change detection and generated values
 
@@ -275,7 +298,7 @@ the properties it was marked with (by `Update` or `State = Modified`).
 | Property | On insert | On update |
 |---|---|---|
 | key generated on add, `short`, `int` or `long` | omitted and read back when it holds its CLR default; written otherwise | never written (a key) |
-| key generated on add, `Guid` | `Guid.CreateVersion7()` assigned when tracking starts if it holds `Guid.Empty`; written (decision 11) | never written |
+| key generated on add, `Guid` | `Guid.CreateVersion7()` assigned whenever its entry becomes `Added` if it holds `Guid.Empty`; written (decision 11) | never written |
 | other property generated on add, or with `HasDefaultValueSql` | omitted and read back when it holds its CLR default; written otherwise | written when changed |
 | property generated on add or update | never written; read back | never written; read back |
 | any other property | written | written when changed |
@@ -283,52 +306,80 @@ the properties it was marked with (by `Update` or `State = Modified`).
 A property with a default whose CLR default is a meaningful value (`false` for a column defaulting to `true`) cannot be
 written as that value on insert; EF Core has the same rule, and the README names it.
 
+**What `Metadata` gains** for saving and finding (internal): a binder member that sets a property from a
+`ScalarValue` (the buffered read-back is applied after the commit, §3.6), a conversion of a boxed key value to a
+`ScalarValue` with its type check (`FindAsync`, §3.12), and the writing of a `ScalarValue` as a parameter (a key in a
+`WHERE` clause).
+
 ### 3.6 Saving
 
 `SaveChangesAsync` runs detection, then builds one statement per entry:
 
 - `Added`: `INSERT INTO <table> (<written columns>) VALUES (<placeholders>)`, with `RETURNING <read-back columns>`
-  when there are any.
+  when there are any. An entry with no written column (a generated key and defaulted columns holding their CLR
+  defaults) is `INSERT INTO <table> DEFAULT VALUES`, with its `RETURNING`.
 - `Modified`: `UPDATE <table> SET <changed columns> WHERE <key columns> = <placeholders>`, with `RETURNING` of the
-  columns generated on add or update when the entity type has any.
+  columns generated on add or update when the entity type has any. A `Modified` entry with no column to set (`Update`
+  of an entity whose columns are all key columns) sends no statement, counts no row, and becomes `Unchanged` on
+  success.
 - `Deleted`: `DELETE FROM <table> WHERE <key columns> = <placeholders>`.
 
 Deletes run first, then updates, then inserts, each in the order its entries began tracking (decision 9). Parameters
 are written through epic 11's binders. Before any I/O, a `DateTime` value is checked against its column: Kind `Utc`
-for `timestamp with time zone`, `Unspecified` for `timestamp without time zone`, and `Local` for neither (the driver
-refuses it); a mismatch, and any `ArgumentException` a binder or the driver's `ParameterWriter` throws while the
-statements are written, fails the save with `DbUpdateException` naming that entry, with the `ArgumentException` as its
-inner exception.
+for `timestamp with time zone`, `Unspecified` for `timestamp without time zone` and for any other store type (`date`),
+and `Local` for none (the driver refuses it); a mismatch, and any `ArgumentException` or `InvalidOperationException` a
+binder or the driver's `ParameterWriter` throws while the statements are written (a binder's own write failure, as an
+enum value with no name, is `InvalidOperationException`), fails the save with `DbUpdateException` naming that entry,
+with that exception as its inner exception.
 
 **Round trips** (decision 6). With no user transaction:
 
-- one statement: sent alone as one command, with no `BEGIN`: one round trip, atomic on its own;
+- one statement: sent alone as one command, with no `BEGIN`: one round trip, atomic on its own. Its answer is read to
+  its end (ReadyForQuery, `NextResultAsync` returning false) before the save decides anything: the implicit
+  transaction ends at the command's Sync, after its CommandComplete, so a server error there (a deferred constraint,
+  a serialization failure at the implicit commit) is an ordinary failed save, rolled back, with `Entries` that entry
+  and the tracker unchanged;
 - two or more: a transaction is begun, its `BEGIN` travelling with the first batch, as the driver sends it; every
   statement's result is read and checked; then `COMMIT`, or `ROLLBACK` on any failure. Up to 1,000 statements this is
   two round trips.
+
+The save checks its token before each batch and before `COMMIT`; a cancellation seen there rolls back what the save
+began and throws `OperationCanceledException` (§3.7). The clean-up statements sent after a failure (`ROLLBACK`,
+`ROLLBACK TO SAVEPOINT`) use no token and are bounded by the command timeout. When a clean-up statement fails, the
+original failure is still the one thrown; inside a user transaction the transaction is then marked failed (below).
 
 A batch closes at 1,000 statements or when the estimated size of its parameters reaches 8 MiB (each value's encoded
 size: fixed per kind, a `byte[]`'s length, three bytes per `char` of a `string`), whichever comes first, so a save's
 memory is bounded by the batch and not by the save; the batches of a save share its transaction. A single statement
 larger than the budget is sent alone.
 
-Inside a user transaction (decision 16) the save never begins, commits or rolls back the transaction. Its first batch
-starts with `SAVEPOINT darkraise_save`; on any failure of the save, the server's or a context-side check, the save
-sends `ROLLBACK TO SAVEPOINT darkraise_save` before it throws, so the transaction holds nothing of the failed save and
-accepts further commands. On success the `RELEASE SAVEPOINT darkraise_save` travels at the head of the next command
-or batch the context sends in that transaction, so it costs no round trip; `COMMIT` and `ROLLBACK` make it
-unnecessary. A one-statement save inside a user transaction is sent as a batch of the savepoint and the statement.
+Inside a user transaction (decision 16) the save never begins, commits or rolls back the transaction. Each save that
+writes takes its own savepoint name, `darkraise_save_<n>`, from a counter per transaction. Its first batch starts
+with `SAVEPOINT darkraise_save_<n>`; on any failure of the save, the server's or a context-side check, the save sends
+`ROLLBACK TO SAVEPOINT darkraise_save_<n>`, naming only its own savepoint, before it throws, so the transaction holds
+nothing of the failed save and accepts further commands. On success, and after a `ROLLBACK TO SAVEPOINT` that
+succeeded, the `RELEASE SAVEPOINT darkraise_save_<n>` is pending: it travels at the head of the next command or batch
+the context sends in that transaction, so it costs no round trip; `COMMIT` and `ROLLBACK` make it unnecessary. A
+one-statement save inside a user transaction is sent as a batch of the savepoint and the statement.
+
+When the `ROLLBACK TO SAVEPOINT` fails (the savepoint was never established, because the failure landed on the
+batch's prefix, or the connection broke), the transaction is marked failed: every operation on the context except
+`RollbackAsync` and `DisposeAsync` of that transaction throws `InvalidOperationException` naming the original cause,
+and `CommitAsync` is refused the same way. Each savepoint costs PostgreSQL a subtransaction; the README says so
+(§3.15).
 
 **Checks.** Each statement's result is read in order: its rows affected must be 1, and its `RETURNING` row is read
 into a buffer of `ScalarValue`s per entry through the binders' `ReadValue`. A count other than 1 on an `UPDATE` or
-`DELETE` throws `DbUpdateConcurrencyException` for that entry. An `INSERT` cannot affect another count without an
-error. A read-back value that cannot be read into its property (NULL into a non-nullable property, an enum fault)
+`DELETE` throws `DbUpdateConcurrencyException` for that entry. So does an `INSERT` whose count is not 1 (a
+`BEFORE INSERT` trigger that returns null, a rule), whose `RETURNING` row is then not read. A read-back value that
+cannot be read into its property (NULL into a non-nullable property, an enum fault)
 throws `DbUpdateException` for that entry, with epic 11's `InvalidOperationException` as its inner exception. So does a
 read-back key equal to the key of another tracked instance, checked against the identity map while the results are
 read. With a save-owned transaction or the savepoint of a user transaction, any of these rolls the whole save back.
 
-A one-statement save outside a transaction has already committed when its result is read. A read-back failure there
-is a failure after the commit, below.
+A one-statement save outside a transaction has committed only once its answer has been read to ReadyForQuery. Its
+`RETURNING` row is read before that, but its values are only checked against their properties afterwards, so a
+read-back failure there is a failure after the commit, below.
 
 **Success.** After the commit (or after the last result inside a user transaction), the buffered values are written
 into the entities through the binders, every `Added` and `Modified` entry becomes `Unchanged` with a snapshot of its
@@ -343,12 +394,20 @@ applied as on success. Then the save throws `DbUpdateException` for the detached
 `OutcomeUnknown` both false, its message saying that the save committed. EF Core has the read-back exposure too; it
 needs a model whose default or computed column produces a value its property cannot hold, or a setter that throws.
 
+Inside a user transaction a setter that throws while the results are applied follows the same finish-the-phase rule,
+but the savepoint is not rolled back and the message says the save's statements were applied in the open
+transaction, which the caller commits or rolls back, not that the save committed.
+
 ### 3.7 A failed save
 
 `DbUpdateException` is the failure of `SaveChangesAsync`. It derives from `DatabaseException`, so it carries
 `IsTransient` and `OutcomeUnknown` (§3.9), and its inner exception is the cause.
 
-**Entries** (architecture §3.15 row 12). A save writes one statement per entry, so a statement's position is its entry:
+**Entries** (architecture §3.15 row 12). A save writes at most one statement per entry, so a statement maps to its
+entry: the entry index is the batch's first entry plus the error's `StatementIndex` minus the batch's prefix
+statements (a pending `RELEASE`, the `SAVEPOINT`). An index that falls on a prefix statement, and a null index, map to
+every entry of the save, except that a lone command, whose error has no index (`StatementIndex` is null outside a
+batch), maps to its one entry.
 
 | Cause | `Entries` |
 |---|---|
@@ -376,46 +435,75 @@ driver, decides what a caller may retry, because it knows where in the save the 
 | the `COMMIT` of a save-owned transaction, answered with an error or the `ROLLBACK` tag | the driver's (true for `40001` at commit) | false | the server reported that it did not commit |
 | the `COMMIT` of a save-owned transaction, once written, when the connection breaks or the command times out before its answer | false | true | the server may have committed |
 | a one-statement save, once the statement was written | the driver's | the driver's (true when the connection broke or the command timed out before its answer) | the statement commits on its own |
-| inside a user transaction | the driver's | the driver's | the savepoint undoes the save; `IsTransient` with a broken connection means the whole transaction is lost (driver spec §3.1) |
+| inside a user transaction, before the user's `COMMIT` is written | true when the cause is a `DatabaseConnectionException`; otherwise the driver's | false | PostgreSQL rolls back the uncommitted transaction when its connection ends, so the whole transaction is lost but nothing of it committed; the savepoint undoes a save that failed otherwise |
+| `FindAsync` (the driver's exception, unwrapped) | true when the cause is a `DatabaseConnectionException`; otherwise the driver's | false | a select by key applies nothing |
+
+In the rows that turn a broken connection into a transient failure, a `DatabaseServerException` of severity `FATAL`
+with SQLSTATE `57P01`, `57P02` or `57P03` counts as a broken connection: the server ended the session during a
+shutdown or a failover. The driver reports every connection break seen while reading as `IsTransient` false and
+`OutcomeUnknown` true (`MessageReader`); the context corrects it where it knows nothing committed, so the retrying
+strategy replays a transaction whose connection dropped mid-way (§3.9).
 
 **Cancellation** (decision 15). The save observes its token throughout, `COMMIT` and a lone statement included, and a
-cancellation ends it as a failed save (the tracker unchanged) with the driver's `OperationCanceledException`,
-unwrapped (architecture §3.8). The driver sends a cancel and waits for its answer: a statement the cancel stopped
-committed nothing; a statement that finished first completes the save normally; a cancel the server does not answer
-within the driver's cancellation timeout throws `OperationCanceledException` whose inner exception is a
-`DatabaseException` with `OutcomeUnknown` true, and only then may a cancelled save have committed. The README says
-so.
+cancellation ends it as a failed save (the tracker unchanged) with an `OperationCanceledException`, unwrapped
+(architecture §3.8): the driver's when a command was cancelled, the save's own when it saw the token between steps
+(§3.6). The driver sends a cancel and waits for its answer: a statement the cancel stopped committed nothing (its
+`57014` answer arrives as the driver's exception); a cancel the server does not answer within the driver's
+cancellation timeout throws `OperationCanceledException` whose inner exception is a `DatabaseException` with
+`OutcomeUnknown` true; a send abandoned mid-write on cancellation throws a bare `OperationCanceledException`, breaks the
+connection and committed nothing (`WritePump`).
+
+The row reader checks the token at the entry of each read and throws a bare `OperationCanceledException` without
+reading the server's answer (`PostgresRowReader.ThrowIfCancelled`). Once a lone statement outside a transaction is
+written, the save reads its answer to ReadyForQuery before reporting a cancellation: reads pass the caller's token; an
+`OperationCanceledException` with no inner `DatabaseException` is held while the save reads on with
+`CancellationToken.None`, bounded by the command timeout and, when a cancel was sent, by the cancellation timeout. The
+answer decides: the statement completed, so the save succeeds; the server answered the cancel, so the driver's
+exception is thrown; the connection broke, so the driver's exception with `OutcomeUnknown` is thrown. The plan may
+instead change `ThrowIfCancelled` in the driver, as long as this contract holds. A batch that completes despite a
+fired cancel makes the driver break the connection (`CommandCancellation.End`); the save then reports the
+cancellation as `OperationCanceledException`, not as a transient failure of its `COMMIT`.
+
+The contract the README states: after a cancelled save, either nothing of it is on the server, or the save returned
+normally (a `COMMIT` or a lone statement that completed despite the cancel), or the exception's inner
+`DatabaseException` has `OutcomeUnknown` true.
 
 `IDbContextTransaction.CommitAsync` of a user transaction throws the driver's exception unchanged, with its own
-`OutcomeUnknown`; its token is the caller's, so a cancellation there leaves the outcome unknown, as the driver
-documents.
+`OutcomeUnknown`. A cancellation there follows the driver's rule for a save's `COMMIT`: a cancel answered with `57014`
+committed nothing, and only an `OperationCanceledException` whose inner `DatabaseException` has `OutcomeUnknown` true
+may have committed. A `CommitAsync` that throws has ended the transaction: `CurrentTransaction` is null, the
+connection is returned (a broken one is discarded by the pool), a later `RollbackAsync` throws
+`InvalidOperationException`, and `DisposeAsync` does nothing.
 
 ### 3.8 Concurrent use and streaming
 
 A context is not thread-safe (R22). Two guards detect misuse (decision 18), each taken with an interlocked exchange:
 
 - **The concurrency detector.** Every member of the context, its sets and its entries that reads or changes tracking
-  state, every asynchronous operation (save, find, transaction calls, disposal, and from epic 13 each query
-  execution and each `MoveNextAsync` of a stream) enters it and leaves it when it completes. Entering while another
-  holds it throws `InvalidOperationException` naming the operation in progress and saying a context serves one
-  operation at a time; the holder is not disturbed.
+  state, every asynchronous operation (save, find, transaction calls, and from epic 13 each query execution and each
+  `MoveNextAsync` of a stream) enters it and leaves it when it completes. Entering while another holds it throws
+  `InvalidOperationException` naming the operation in progress and saying a context serves one operation at a time;
+  the holder is not disturbed. Disposal does not enter it (§3.4).
 - **The connection hold.** A streaming query (epic 13's `AsAsyncEnumerable`) holds the context's connection from its
   first `MoveNextAsync` until its enumerator is disposed or reaches the end (architecture §3.15 row 12). Any other
   operation that needs I/O (a save, a find, another query, a transaction call) throws `InvalidOperationException`
   naming the open stream meanwhile, never a second command on that connection. Tracking members between rows (`Add`,
-  `Remove`, `Entry`) do not need the connection and work, as in EF Core.
+  `Remove`, `Entry`) do not need the connection and work, as in EF Core; so do a `FindAsync` answered from the
+  identity map and a save with nothing to write, which send nothing.
 
 Epic 13 implements the stream; this epic builds both guards and tests them with an internal stand-in for a stream.
 
 ### 3.9 Transactions and retries
 
-**Transactions** (R22). `BeginTransactionAsync` rents a connection and begins on it at the level asked (the driver
-refuses a level PostgreSQL lacks before any I/O); a second while one is open throws `InvalidOperationException`.
-Saves and finds run on that connection until `CommitAsync`, `RollbackAsync` or `DisposeAsync` ends the transaction
-and returns the connection. Disposing it without a commit rolls it back.
+**Transactions** (R22). `BeginTransactionAsync` rents a connection and begins on it at the level asked; a level
+PostgreSQL lacks throws the driver's `NotSupportedException` before any I/O on it, and the rented connection is
+returned. A second `BeginTransactionAsync` while one is open throws `InvalidOperationException`. Saves and finds run
+on that connection until `CommitAsync`, `RollbackAsync` or `DisposeAsync` ends the transaction and returns the
+connection. Disposing it without a commit rolls it back. A failed `CommitAsync` ends it too (§3.7), and a failed
+savepoint rollback marks it failed (§3.6).
 
 **Retries** (decision 4). `EnableRetryOnFailure` installs a retrying execution strategy; without it the strategy runs
-each operation once.
+each operation once, and its `ExecuteAsync` runs the delegate once and throws the delegate's failure unchanged.
 
 - The strategy retries an operation whose failure has `IsTransient` true, up to `maxRetryCount` times. It never
   retries `OutcomeUnknown`, nor any other failure, nor `OperationCanceledException`. The failure of the last attempt
@@ -426,17 +514,22 @@ each operation once.
   A failed save left the tracker unchanged (§3.7), so the retry writes exactly the same statements.
 - With the retrying strategy, `BeginTransactionAsync` outside `ExecuteAsync` of an execution strategy throws
   `InvalidOperationException` naming `CreateExecutionStrategy().ExecuteAsync`, as EF Core does, because a transaction
-  cannot be retried one statement at a time. "Inside" is an `AsyncLocal` mark the strategy sets for the delegate's
-  flow (decision 17), so any context created inside the delegate may begin a transaction.
+  cannot be retried one statement at a time. "Inside" is an `AsyncLocal` holding the current attempt, which the
+  strategy sets for the delegate's flow and marks ended when the delegate returns or throws (decision 17), so any
+  context created inside the delegate may begin a transaction, and a flow that outlives the delegate is not inside.
 - `ExecuteAsync(operation)` runs the delegate; on a transient failure it disposes the open transaction of its own
   context (a rollback), waits, and runs the whole delegate again. Operations inside the delegate do not retry on their
   own. `ExecuteAsync` does not hold the concurrency detector itself (§3.8), so the delegate's operations can.
 - A save inside a user transaction accepts its changes when it succeeds, as in EF Core, before the transaction
-  commits. If that transaction then rolls back, the tracker no longer matches the database. So when an attempt fails
-  and the strategy's own context accepted a save inside the attempt's transaction, `ExecuteAsync` does not replay:
-  it throws `InvalidOperationException` (cause attached) saying to create the context inside the delegate (decision
-  17). The README's pattern does that, as EF Core's documentation recommends, and says that a context whose user
-  transaction rolled back after a save holds entities the database does not.
+  commits. If that transaction then rolls back, the tracker no longer matches the database. A context records the
+  attempt current when it is constructed. When an attempt fails and any context not created in that attempt (the
+  strategy's own, or any other created before `ExecuteAsync`) accepted a save inside a transaction that ended without
+  a successful commit during the attempt, `ExecuteAsync` does not replay: it throws `InvalidOperationException`
+  (cause attached) saying to create the context inside the delegate (decision 17). A transaction that committed does
+  not block a replay. The README's pattern creates the context inside the delegate, as EF Core's documentation
+  recommends, and says that a context whose user transaction rolled back after a save holds entities the database does
+  not, and that a scoped context from `AddDbContext` therefore cannot retry a transaction that saved unless the
+  delegate creates its own context or scope.
 
 ### 3.10 Logging and sensitive data
 
@@ -456,8 +549,10 @@ from a registered `ISimpleLoggerFactory` when the options set none (§3.11).
   or of unknown outcome, and its `IsTransient` and `OutcomeUnknown`.
 - A model built: `Debug`, epic 11's `ToDebugString()`.
 
-`EnableSensitiveDataLogging` is the one opt-in (R5, gate 9). Off, no log line, exception message or `ToString` of the
-context's types carries a parameter value, a row value or a key value. On:
+`EnableSensitiveDataLogging` is the context's one opt-in (R5, gate 9). Off, no log line, exception message or
+`ToString` of the context's types carries a parameter value, a row value or a key value. It does not change the
+source's own `Include Error Detail` and `Log Parameters` settings, which stay the driver's and govern the driver's
+exceptions and log lines (an inner exception's message included). On:
 
 - parameters in the command log lines;
 - key values in identity-conflict messages and in `DbUpdateException` messages;
@@ -472,8 +567,9 @@ context's types carries a parameter value, a row value or a key value. On:
 - `DbContextOptions<TContext>`, built by running `configure` on a new builder per resolution; when the options set no
   logger and the container holds an `ISimpleLoggerFactory`, the options get its logger for category
   `Darkraise.Data.DbContext`;
-- `TContext`, constructed by the container (constructor injection, `DynamicallyAccessedMembers(PublicConstructors)`
-  on `TContext`), so a context may take other services besides its options. The module invokes no constructor itself
+- `TContext`, constructed by the container (constructor injection, `DynamicallyAccessedMembers(PublicConstructors |
+  PublicProperties)` on `TContext`, the second because `DbContextOptionsBuilder<TContext>` requires it), so a context
+  may take other services besides its options. The module invokes no constructor itself
   (G3).
 
 A second `AddDbContext` for the same `TContext` throws `InvalidOperationException` naming it. The container itself
@@ -546,7 +642,10 @@ there; SQL text is tested as golden strings per statement form and cast.
 - The NativeAOT data test app publishes with zero warnings with this code reachable (R3).
 - `src/Darkraise/Data/README.md` gains a "Saving" section: the sample of §3.1 (kept equal to code in
   `tests/Darkraise.Data.Testing` that a test runs, as the model sample is), the state table, generated values, round
-  trips, the failure tables of §3.7, retries and their replay rule, and the sensitive-data option.
+  trips, the failure tables of §3.7, the cancellation contract, retries and their replay rule, and the sensitive-data
+  option. It says that each writing save inside a user transaction costs one PostgreSQL subtransaction, and that a
+  transaction with more than 64 of them overflows the server's per-session subtransaction cache (a known performance
+  cliff), so a loop of saves belongs in one save or in several transactions. No opt-out option until a consumer asks.
 - `CLAUDE.md`'s data bullet names the new public types; programme register row 13's note and architecture §3.15 row
   13 are told that the dialect and its cast rules exist (a dated note on each).
 
@@ -565,25 +664,25 @@ A1. [test, high] Against postgres-14 and postgres-18, under the JIT and in the N
 A2. [test, high] A `Guid` key generated on add that holds `Guid.Empty` holds a version-7 GUID as soon as `Add` returns, before any I/O, and the row is inserted with that value.
 A3. [test, high] A property with `HasDefaultValueSql` holding its CLR default is omitted from the `INSERT` and receives the database's default; holding another value, it is written; a property generated on add or update is never written and receives the database's value after every `INSERT` and `UPDATE` of its row.
 A4. [test, high] After one property of an `Unchanged` entity changes, `Entry(e).State` is `Modified` and the save's `UPDATE` sets exactly that column, as the logged SQL and the row on the server show; a tracked entity whose values match its snapshot makes the save send nothing and return 0, renting no connection.
-A5. [test, high] Every cell of the state table of §3.3 holds: each of `Add`, `Attach`, `Update`, `Remove` and `Entry(e).State = …` from each of the five states gives the state the table names, with all properties marked where it says so and the snapshot re-taken where it says so; each cell marked † throws `InvalidOperationException` for an entity whose generated key holds its CLR default and changes nothing.
-A6. [test, neg, high] Tracking an instance whose key equals that of a different tracked instance, or whose reference-type key is null, throws `InvalidOperationException` naming the entity type and the key properties; neither instance's entry changes; the message holds the key value only when sensitive data logging is on.
+A5. [test, high] Every cell of the state table of §3.3 holds: each of `Add`, `Attach`, `Update`, `Remove` and `Entry(e).State = …` from each of the five states gives the state the table names, with all properties marked where it says so and the snapshot re-taken where it says so; each cell marked † throws `InvalidOperationException` for an entity whose key generated on add holds its CLR default and changes nothing; the table holds for an `int` key and for a `Guid` key (where `Attach` and `Update` of a detached entity holding `Guid.Empty` give `Added` with a new version-7 key); `Entry(e)` of an untracked entity returns `Detached` and tracks nothing.
+A6. [test, neg, high] Tracking an instance whose key equals that of a different tracked instance, or whose reference-type key is null, throws `InvalidOperationException` naming the entity type and the key properties; neither instance's entry changes; the message holds the key value only when sensitive data logging is on. An `Added` entity whose key is set after `Add` to another tracked instance's key makes the next `SaveChangesAsync` throw the same exception before any I/O, and one set to a free key is found by `FindAsync` under that key.
 A7. [test, high] `FindAsync` returns a tracked instance for its key, whatever its state, with no I/O; otherwise it sends one `SELECT` by key, tracks the row `Unchanged` and returns it, or returns null when no row has that key; a composite key takes its values in key order; a wrong number of values or a value of another type throws `ArgumentException` before any I/O.
-A8. [test, high] A save of one statement sends one command and no `BEGIN`; a save of 2 to 1,000 small statements takes two round trips (`BEGIN` with the batch, then `COMMIT`); a save of 1,001 statements, and a save of 20 rows each holding a 1 MiB `byte[]`, each send more than one batch in one transaction; inside a user transaction a save sends neither `BEGIN` nor `COMMIT`; counted through the fake driver.
+A8. [test, high] A save of one statement sends one command and no `BEGIN`; a save of 2 to 1,000 small statements takes two round trips (`BEGIN` with the batch, then `COMMIT`); a save of 1,001 statements, and a save of 20 rows each holding a 1 MiB `byte[]`, each send more than one batch in one transaction, and a unique violation in the second batch of the 1,001-statement save gives `Entries` the entry of the failing statement; inside a user transaction a save sends neither `BEGIN` nor `COMMIT`; counted through the fake driver.
 A9. [test, high] Deletes are sent before updates and updates before inserts, each in the order its entries began tracking, so one save can delete a row and insert another with the same unique value.
 A10. [test, neg, high] An `UPDATE` or `DELETE` that affects no row makes `SaveChangesAsync` throw `DbUpdateConcurrencyException` whose `Entries` is that entry; on the server none of the save's other statements is committed.
 A11. [test, neg, high] A server error in statement *i* of a save (a unique violation) throws `DbUpdateException` whose `Entries` is the entry statement *i* wrote and whose inner exception is the `DatabaseServerException`; on the server nothing of the save is committed.
 A12. [test, neg, high] After any failed save (A10, A11, a broken connection, a cancelled token), every entry has the state, snapshot and properties to write it had before the save, no entity holds a value read back by that save, and calling `SaveChangesAsync` again after removing the cause writes the same rows with the same `Guid` keys.
-A13. [test, high] The outcome table of §3.7 holds, through the fake driver: a connection that breaks before a save-owned transaction's `COMMIT` is written gives `IsTransient` true and `OutcomeUnknown` false, while a `DatabaseProtocolException` there gives both false; a `COMMIT` answered with an error gives `OutcomeUnknown` false; one that breaks once that `COMMIT` is written, or once a one-statement save is written, gives `OutcomeUnknown` true and `IsTransient` false; a failure renting the connection keeps the driver's flags.
-A14. [test, neg, high] With `EnableRetryOnFailure(3)`, a save that fails transiently twice and then succeeds writes its rows once and returns their count; one that fails transiently four times makes four attempts and no fifth; a failure with `OutcomeUnknown`, a non-transient one and an `OperationCanceledException` are thrown after one attempt; a token cancelled during a retry delay ends the wait with `OperationCanceledException`; without `EnableRetryOnFailure` nothing is retried.
-A15. [test, neg, high] With the retrying strategy, `BeginTransactionAsync` outside `CreateExecutionStrategy().ExecuteAsync` throws `InvalidOperationException` naming that method; inside it, on a context created in the delegate, a transient failure anywhere in the delegate (its `CommitAsync` included) rolls back the transaction and runs the whole delegate again, whose update is then committed exactly once; an operation inside the delegate is not retried on its own; a delegate that saved on the strategy's own context inside the failed attempt's transaction is not replayed and throws `InvalidOperationException`.
-A16. [test, high] Against postgres-14 and postgres-18, `BeginTransactionAsync(level)` runs at that level (`SHOW transaction_isolation` inside it); saves inside it join it; `RollbackAsync` leaves none of their rows and `CommitAsync` keeps them all; disposing it without a commit rolls back; a second `BeginTransactionAsync` while one is open throws `InvalidOperationException`.
-A17. [test, neg, high] A second operation on a context (a tracking member, a save, a find, a transaction call, disposal) started while one is in progress throws `InvalidOperationException` naming the operation in progress, and the first completes unaffected; started after it completed, it succeeds. While an internal stand-in for an open stream holds the connection, `Add`, `Remove` and `Entry` succeed and a save, a find or a transaction call throws `InvalidOperationException` naming the open stream.
-A18. [test, high] Outside a transaction a context holds no connection between operations (the source's pool shows it returned after each save and find, failed ones included); `DisposeAsync` rolls back an open transaction and returns its connection, and the next rent of that connection sees no transaction; `Dispose()` returns without waiting and the connection reaches the pool; every member of a disposed context throws `ObjectDisposedException`.
+A13. [test, high] The outcome table of §3.7 holds, through the fake driver: a connection that breaks before a save-owned transaction's `COMMIT` is written gives `IsTransient` true and `OutcomeUnknown` false, while a `DatabaseProtocolException` there gives both false; a `COMMIT` answered with an error gives `OutcomeUnknown` false; one that breaks once that `COMMIT` is written, or once a one-statement save is written, gives `OutcomeUnknown` true and `IsTransient` false; a failure renting the connection keeps the driver's flags; a `FATAL` `57P01` before the `COMMIT` is written counts as a broken connection; inside a user transaction a connection that breaks before the user's `COMMIT` is written gives `IsTransient` true and `OutcomeUnknown` false; a `FindAsync` whose connection breaks throws the driver's exception unwrapped with `IsTransient` true and `OutcomeUnknown` false.
+A14. [test, neg, high] With `EnableRetryOnFailure(3)`, a save that fails transiently twice and then succeeds writes its rows once and returns their count; one that fails transiently four times makes four attempts and no fifth; a failure with `OutcomeUnknown`, a non-transient one and an `OperationCanceledException` are thrown after one attempt; a token cancelled during a retry delay ends the wait with `OperationCanceledException`; a `FindAsync` that fails transiently once then returns its row; without `EnableRetryOnFailure` nothing is retried, and `ExecuteAsync` runs its delegate once and throws its failure unchanged.
+A15. [test, neg, high] With the retrying strategy, `BeginTransactionAsync` outside `CreateExecutionStrategy().ExecuteAsync` throws `InvalidOperationException` naming that method; inside it, on a context created in the delegate, a transient failure anywhere in the delegate (its `CommitAsync` included) rolls back the transaction and runs the whole delegate again, whose update is then committed exactly once; a connection that breaks while a save's results are read inside the delegate's transaction is replayed; an operation inside the delegate is not retried on its own; a delegate that saved inside the failed attempt's uncommitted transaction on the strategy's own context, or on any other context created before `ExecuteAsync`, is not replayed and throws `InvalidOperationException`.
+A16. [test, high] Against postgres-14 and postgres-18, `BeginTransactionAsync(level)` runs at that level (`SHOW transaction_isolation` inside it); saves inside it join it; `RollbackAsync` leaves none of their rows and `CommitAsync` keeps them all; disposing it without a commit rolls back; a second `BeginTransactionAsync` while one is open throws `InvalidOperationException`; after a `CommitAsync` that throws (through the fake driver), `CurrentTransaction` is null, the connection is back in the pool, `RollbackAsync` throws `InvalidOperationException` and `DisposeAsync` does nothing.
+A17. [test, neg, high] A second operation on a context (a tracking member, a save, a find, a transaction call) started while one is in progress throws `InvalidOperationException` naming the operation in progress, and the first completes unaffected; started after it completed, it succeeds. While an internal stand-in for an open stream holds the connection, `Add`, `Remove` and `Entry` succeed and a `FindAsync` answered from the identity map and a save with nothing to write succeed, and a save that writes, a find that needs I/O or a transaction call throws `InvalidOperationException` naming the open stream.
+A18. [test, high] Outside a transaction a context holds no connection between operations (the source's pool shows it returned after each save and find, failed ones included); `DisposeAsync` rolls back an open transaction and returns its connection, and the next rent of that connection sees no transaction; `Dispose()` returns without waiting and the connection reaches the pool; `Dispose()` and `DisposeAsync()` called during an in-flight save do not throw, the save completes, and the connection is then back in the pool with no open transaction; every later member of a disposed context throws `ObjectDisposedException`.
 A19. [test, medium] `AddDbContext<TContext>` registers `TContext` and `DbContextOptions<TContext>` with the lifetime given (scoped by default: one context per scope, a new one in each scope); the resolver overload reads registered services; with no logger configured and an `ISimpleLoggerFactory` registered, the context logs through a logger of category `Darkraise.Data.DbContext`; a second `AddDbContext` for the same `TContext` throws `InvalidOperationException`. Q: should a second `AddDbContext` for the same context type throw (the repository's rule for a second registration), or be ignored as EF Core's `TryAdd` does?
-A20. [test, neg, high] Every command and batch a context executes is logged at `Information` with its SQL and elapsed time, and a failed one at `Error`; with sensitive data logging off, no log line, exception message or `ToString` produced by a test that saves, finds, conflicts and fails contains any parameter, row or key value the test used; with it on, the parameter values appear in the command lines.
+A20. [test, neg, high] Every command and batch a context executes is logged at `Information` with its SQL and elapsed time, and a failed one at `Error`; the `BEGIN`, `COMMIT`, `ROLLBACK` and savepoint statements are logged at `Information`; a failed command's `Error` line names the server's constraint; a failed save logs one `Warning` with its outcome (rolled back, committed or unknown) and both flags; each retry logs a `Warning` with the attempt and the delay; a model built logs its `ToDebugString()` at `Debug`; with sensitive data logging off, no log line, exception message or `ToString` produced by a test that saves, finds, conflicts and fails contains any parameter, row or key value the test used; with it on, the parameter values appear in the command lines.
 A21. [test, high] With sensitive data logging on, the out-of-range enum, unknown enum name and enum value with no name errors, the identity conflict and `DbUpdateException` messages carry the offending value; off, they carry none (entity model register row 12).
 A22. [test, neg, high] A `DateTime` property whose Kind does not match its column (`Utc` for `timestamp with time zone`, `Unspecified` for `timestamp without time zone`, `Local` for either) fails `SaveChangesAsync` with `DbUpdateException` naming that entry and property, before any I/O.
-A23. [test, high] `PostgresSqlDialect` produces golden text for each statement form (insert with and without `RETURNING`, update, delete, select by key, single and composite keys, a schema-qualified table, an identifier holding a double quote) and for each cast rule of §3.12: a parameter cast with the unsized name, none on `DateTime`, none when the store type is the kind's own under any alias, a column cast for a type the codec does not read; and against postgres-14 and postgres-18 a save and a find of an entity with `jsonb`, `citext`, `numeric` and `varchar(n)` columns over `string`, `int` and `decimal` properties round-trip.
+A23. [test, high] `PostgresSqlDialect` produces golden text for each statement form (insert with and without `RETURNING`, insert with `DEFAULT VALUES`, update, delete, select by key, single and composite keys, a schema-qualified table, an identifier holding a double quote) and for each cast rule of §3.12: a parameter cast with the unsized name, none on `DateTime`, none when the store type is the kind's own under any alias, a column cast for a type the codec does not read; and against postgres-14 and postgres-18 a save and a find of an entity with `jsonb`, `citext`, `numeric` and `varchar(n)` columns over `string`, `int` and `decimal` properties round-trip; an entity of a generated key and defaulted columns only is inserted with `DEFAULT VALUES` and reads both back; `Update` of an entity whose columns are all key columns sends no statement and leaves it `Unchanged`.
 A24. [test, neg, high] Publishing the NativeAOT data test app for linux-x64 reports zero trim and AOT warnings, and on the pool its `data-aot` run of this epic's behaviour tests passes with the same counts as the xUnit `data` run (`Data runs agree`).
 A25. [test, neg, high] `ModuleGuardTests` and `NamespaceGuardTests` pass with `GuardRules.Production`'s three allow lists unchanged.
 A26. [test, high] Every behaviour test of this epic runs in its own schema, dropped when it ends, so running the suite twice in a row against the same servers passes both times and leaves no `drt_` schema behind.
@@ -591,10 +690,11 @@ A27. [test, neg, high] Changing a key property of a tracked `Unchanged` or `Modi
 A28. [test, high] Adding entities of a type outside the model through `AddRange(params object[])` throws `InvalidOperationException` naming the type and tracks no entity of the range; entities of several model types in one range are each tracked under their own type.
 A29. [test, high] The README's saving sample equals code in `tests/Darkraise.Data.Testing` that a behaviour test runs against PostgreSQL, checked by a documentation test as `ModelDocumentationTests` checks the model sample.
 A30. [test, medium] When the last retry fails, `SaveChangesAsync` throws that attempt's `DbUpdateException` unchanged, so a caller catches the same type with or without retries. Q: throw the last failure unchanged, or wrap it in a `RetryLimitExceededException` as EF Core does, which ported `catch` blocks may name?
-A31. [test, neg, high] A token cancelled at any step of a save, its `COMMIT` included, ends it with the driver's `OperationCanceledException` unwrapped and every entry as before the save; against postgres-14 and postgres-18, a one-row `UPDATE` blocked on a row lock that another connection holds ends within 5 s of its token being cancelled, with the row unchanged.
-A32. [test, neg, high] Inside a user transaction, a save that fails (a zero-row `UPDATE` after a successful `INSERT` in the same save, and a unique violation) is undone back to its savepoint: a further save in the same transaction succeeds and, after `CommitAsync`, the server holds that further save's rows and none of the failed save's, each exactly once; a successful save sends no extra round trip for its savepoint.
-A33. [test, neg, high] When an entity's setter throws while a committed save's results are applied, or a one-statement save's read-back value does not fit its property, the save throws `DbUpdateException` with both flags false and a message saying it committed, the entry at fault is `Detached`, every other entry of the save is `Unchanged` or detached as on success, and a second `SaveChangesAsync` writes nothing; a read-back key equal to another tracked instance's key rolls a save-owned transaction back.
+A31. [test, neg, high] A token cancelled at a step of a save, its `COMMIT` included, that the server answers or that the save sees between steps ends it with an `OperationCanceledException` (the driver's when a command was cancelled) unwrapped and every entry as before the save, while a `COMMIT` or a lone statement that completes despite the cancel returns normally; through the fake driver, a token cancelled after a lone statement's answer is buffered returns normally with the entry `Unchanged` and the row written, and a batch that completes despite a fired cancel (the driver breaking the connection) ends with `OperationCanceledException`, not a transient `DbUpdateException`; against postgres-14 and postgres-18, a one-row `UPDATE` blocked on a row lock that another connection holds ends within 5 s of its token being cancelled, with the row unchanged.
+A32. [test, neg, high] Inside a user transaction, a save that fails (a zero-row `UPDATE` after a successful `INSERT` in the same save, and a unique violation) is undone back to its savepoint: a further save in the same transaction succeeds and, after `CommitAsync`, the server holds that further save's rows and none of the failed save's, each exactly once; the failed save's `Entries` is the failing statement's entry, not shifted by the savepoint prefix; a successful save sends no extra round trip for its savepoint; through the fake driver, a `57014` or `25P02` answered on the first statement of a second save's batch does not undo the first save, and when its `ROLLBACK TO SAVEPOINT` fails the transaction refuses further operations except `RollbackAsync` and `DisposeAsync` with `InvalidOperationException` naming the cause.
+A33. [test, neg, high] When an entity's setter throws while a committed save's results are applied, or a one-statement save's read-back value does not fit its property, the save throws `DbUpdateException` with both flags false and a message saying it committed, the entry at fault is `Detached`, every other entry of the save is `Unchanged` or detached as on success, and a second `SaveChangesAsync` writes nothing; a read-back key equal to another tracked instance's key rolls a save-owned transaction back; inside a user transaction a setter that throws while results are applied leaves the savepoint in place and the message says the statements were applied in the open transaction.
 A34. [test, high] `EnableRetryOnFailure`, `UseLogger` and `EnableSensitiveDataLogging` take effect whether they are called before or after `UsePostgres`.
+A35. [test, neg, high] Against postgres-14 and postgres-18, a one-statement save that violates a `DEFERRABLE INITIALLY DEFERRED` unique constraint throws `DbUpdateException` whose `Entries` is that entry, the entry stays `Added`, and no row is on the server; an `INSERT` that a `BEFORE INSERT` trigger returning null turns into zero rows throws `DbUpdateConcurrencyException` for that entry.
 
 ## Riskiest assumption
 
@@ -618,19 +718,24 @@ One `dforge:judge-opus` round, 2026-12-02 (`.dforge/critic-2026-12-02-data-conte
   nothing was written; an internal savepoint now undoes it (decision 16, §3.6, §3.7, A32).
 - Blocker, fixed: `ExecuteAsync` replayed the delegate on a context whose tracker had accepted a rolled-back save; the
   "inside" mark is an `AsyncLocal`, the README pattern creates the context in the delegate, and such a replay is
-  refused (decision 17, §3.9, A15).
+  refused (decision 17, §3.9, A15). Fable round 1 found it closed only for the strategy's own context; the refusal
+  now covers every context created before the attempt (F5, R6).
 - High, fixed: one guard for both tracking and streams would make `Add` and `Remove` throw inside an `await foreach`;
   split into a detector and a connection hold (decision 18, §3.8, A17).
 - Medium, fixed: decision 15 made most saves deaf to cancellation; the save now observes its token throughout and
-  the driver's own cancel outcome is documented (decision 15, §3.7, A31).
+  the driver's own cancel outcome is documented (decision 15, §3.7, A31). Fable round 1 found the driver's outcome
+  claim false for a lone statement; the save now reads its answer to the end (F1, R2) and checks its token between
+  steps (F8, R10).
 - Medium, fixed: any connection break before `COMMIT` was transient, so protocol and limit failures were retried; now
-  only a `DatabaseConnectionException` is made transient there (§3.7, A13).
+  only a `DatabaseConnectionException` is made transient there (§3.7, A13). Fable round 1 extended it to a `FATAL`
+  shutdown, to a user transaction and to `FindAsync` (F3, R4).
 - Medium, fixed: a setter or identity failure while applying a committed save's results was undefined; read-back keys
   are checked before the commit, and the apply phase finishes for every entry (§3.6, A33).
 - Medium, fixed: a one-statement save's read-back failure left a committed row `Added`; now the entry is detached and
   the message says the save committed (§3.6, A33).
 - Medium, fixed: disposal during an operation could return a connection mid-read; disposal enters the detector and
-  leaves the return to the holder (§3.4, §3.8, A17).
+  leaves the return to the holder (§3.4, §3.8, A17). Fable round 1 found §3.8 and A17 still making disposal throw;
+  disposal now enters neither guard (F4, R5).
 - Medium, fixed: batches had no byte bound; a batch also closes at 8 MiB of estimated parameters (§3.6, A8).
 - Medium, fixed: the statement cache had no owner; it sits beside the model in the model table's entry, concurrent and
   approximately capped (§3.12).
@@ -642,3 +747,28 @@ One `dforge:judge-opus` round, 2026-12-02 (`.dforge/critic-2026-12-02-data-conte
 - Nit, fixed: an `Added` entry whose generated key holds its default can only be `Added` or `Detached` (§3.3, A5).
 
 ## Review rulings
+
+One `dforge:judge-fable` round, 2026-12-02 (`.dforge/spec-review-2026-12-02-data-context-saving-design-1-report.md`):
+21 rulings, 3 items for the owner, 0 Blocker and 5 High open before the rulings were applied.
+
+- R1. Decisions 7 to 14 — sound; decision 10 gets a porting-guide row (EF Core ignores a changed computed column).
+- R2. Decision 15, §3.7, A31 (F1, High) — a lone statement's answer is read to ReadyForQuery before a cancellation is reported; the contract: nothing on the server, a normal return, or an inner `DatabaseException` with `OutcomeUnknown`.
+- R3. Decision 16, §3.6, A32 (F2, High) — one savepoint name per save, `darkraise_save_<n>`; a failed savepoint rollback marks the transaction failed.
+- R4. §3.7, §3.9, A13, A15 (F3, High) — a connection break inside a user transaction before its `COMMIT`, and in `FindAsync`, is transient with outcome known; a `FATAL` `57P01` to `57P03` counts as a break.
+- R5. §3.4, §3.8, A17, A18 (F4, High) — disposal never throws for concurrent use; the holder finishes and returns the connection.
+- R6. Decision 17, §3.9, A15 (F5, High) — the `AsyncLocal` holds an attempt that ends with the delegate; a save accepted in an uncommitted transaction by any context created before the attempt blocks the replay; a committed one does not.
+- R7. Decision 18 — sound; R5 applied.
+- R8. §3.6, A35 (F6) — a lone statement is committed only at ReadyForQuery; an error before it is an ordinary failed save.
+- R9. §3.7, A8, A32 (F7) — the statement-to-entry mapping subtracts the batch's prefix statements; a null index maps to every entry, or to the lone command's one entry.
+- R10. §3.6, §3.7, A31 (F8) — the save checks its token before each batch and before `COMMIT`; a cancelled save is never reported as a transient failure.
+- R11. §3.6, §3.7 (F9) — clean-up statements use no token, bounded by the command timeout; a failed clean-up keeps the original failure and marks a user transaction failed.
+- R12. §3.6, §3.12, A23 (F10) — `INSERT ... DEFAULT VALUES` for an entry with no written column; a `Modified` entry with nothing to set sends nothing.
+- R13. §3.3, A6 (F11) — `Added` entries are re-keyed at the start of a save.
+- R14. §3.3, §3.6 (F12) — a binder's `InvalidOperationException` is wrapped too; an `Added` entry takes no snapshot until its save succeeds.
+- R15. §3.6, A35 (F13) — an `INSERT` with a count other than 1 throws `DbUpdateConcurrencyException`.
+- R16. §3.7, §3.9, A16 (F14) — a `CommitAsync` that throws has ended the transaction; its cancellation follows the driver's `COMMIT` rule.
+- R17. §3.6, A33 (F15) — a setter failure inside a user transaction keeps the savepoint and says the statements were applied in the open transaction.
+- R18. §3.3, A5 (F16) — one wording for a key generated on add holding its CLR default, `Guid` keys included.
+- R19. A5, A14, A20 (F17) — acceptance for the transaction, savepoint, failed-save, constraint, retry and model log lines, a retried `FindAsync`, and `Entry` of an untracked entity.
+- R20. §3.15 (F18) — the README names the subtransaction cost of a savepoint per save past 64 in one transaction.
+- R21. §3.3, §3.5 to §3.11 (F19 to F27) — the `TContext` annotation, stream rules for no-I/O operations, the `date` Kind rule, the sensitive-data scope, the reason for `Add` on `Deleted`, the `Metadata` additions, the unsupported isolation level, the abandoned send, the non-retrying `ExecuteAsync`.
