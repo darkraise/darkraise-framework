@@ -1,15 +1,22 @@
 using System.Collections.Concurrent;
+using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using Darkraise.Data.Metadata;
 using Darkraise.Data.Providers;
 
 namespace Darkraise.Data;
 
-/// <summary>The process-wide models, one per context runtime type and provider model key.</summary>
+/// <summary>
+/// The process-wide models, one per context runtime type and provider model key. Concurrent first uses of a key wait
+/// for one build; a failed build is not kept.
+/// </summary>
 [Experimental("DRDATA001")]
 internal static class ModelTable
 {
     private static readonly ConcurrentDictionary<(Type Context, object ModelKey), Entry> Models = new();
+
+    // The keys whose build runs in the current flow: a lookup of one throws, where waiting would wait on itself.
+    private static readonly AsyncLocal<ImmutableHashSet<(Type Context, object ModelKey)>?> Building = new();
 
     /// <summary>Returns the model of <paramref name="context"/>'s type, building it on the first call.</summary>
     /// <param name="context">The context whose operation needs the model; a build runs its <c>OnModelCreating</c>.</param>
@@ -17,51 +24,114 @@ internal static class ModelTable
     /// <returns>The model shared by every context of that type and provider.</returns>
     /// <exception cref="InvalidOperationException">
     /// The options have no provider, were built for a context type <paramref name="context"/> is not, or name another
-    /// <c>TContext</c> than the options the model was built from; or the model cannot be built.
+    /// <c>TContext</c> than the options the model was built from; the model is being built by this flow; or the model
+    /// cannot be built. An exception <c>OnModelCreating</c> or a set getter throws propagates as itself.
     /// </exception>
     public static RuntimeModel GetOrBuild(DbContext context, DbContextOptions options)
     {
         Type contextType = context.GetType();
         string contextName = contextType.Name;
-        Type optionsType = options.ContextType;
         DatabaseProvider provider =
             options.Provider
             ?? throw new InvalidOperationException(
                 $"{contextName} has no database provider. Build its options with a provider, as in "
-                    + $"new DbContextOptionsBuilder<{optionsType.Name}>().UsePostgres(connectionString).Options."
+                    + $"new DbContextOptionsBuilder<{options.ContextType.Name}>().UsePostgres(connectionString).Options."
             );
-        if (!optionsType.IsAssignableFrom(contextType))
+        if (!options.ContextType.IsAssignableFrom(contextType))
         {
             throw new InvalidOperationException(
-                $"{contextName} was given DbContextOptions<{optionsType.Name}>, and {contextName} is not a {optionsType.Name}. "
-                    + $"Build its options with DbContextOptionsBuilder<{contextName}>."
+                $"{contextName} was given DbContextOptions<{options.ContextType.Name}>, and {contextName} is not a "
+                    + $"{options.ContextType.Name}. Build its options with DbContextOptionsBuilder<{contextName}>."
             );
         }
 
         (Type, object) key = (contextType, provider.ModelKey);
-        if (!Models.TryGetValue(key, out Entry? entry))
-        {
-            ModelBuilder modelBuilder = new();
-            SetDiscovery.Discover(context, optionsType, modelBuilder);
-            context.CreateModel(modelBuilder);
-            entry = Models.GetOrAdd(
-                key,
-                new Entry(optionsType, modelBuilder.Build(contextType, provider.Mapping, NullabilityReaders.Create()))
-            );
-        }
-
-        if (entry.OptionsContextType != optionsType)
+        if (Building.Value?.Contains(key) == true)
         {
             throw new InvalidOperationException(
-                $"The model of {contextName} was built from DbContextOptions<{entry.OptionsContextType.Name}>, and this "
-                    + $"{contextName} was given DbContextOptions<{optionsType.Name}>. Every {contextName} takes options of one "
-                    + "context type, because those options' sets make its model."
+                $"The model of {contextName} is being built by this flow: OnModelCreating or a DbSet property getter of "
+                    + $"{contextName} needs the model it is building. Keep model work and database work out of both."
             );
         }
 
-        return entry.Model;
+        while (true)
+        {
+            if (Models.TryGetValue(key, out Entry? found))
+            {
+                CheckOptions(found, contextName, options.ContextType);
+                return found.Wait();
+            }
+
+            Entry started = new(options.ContextType);
+            if (Models.TryAdd(key, started))
+                return Build(started, key, context, options.ContextType, provider);
+        }
     }
 
-    // The TContext the model was built from, whose sets made it.
-    private sealed record Entry(Type OptionsContextType, RuntimeModel Model);
+    private static RuntimeModel Build(
+        Entry entry,
+        (Type, object) key,
+        DbContext context,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] Type optionsContextType,
+        DatabaseProvider provider
+    )
+    {
+        ImmutableHashSet<(Type Context, object ModelKey)>? outer = Building.Value;
+        Building.Value = (outer ?? []).Add(key);
+        RuntimeModel model;
+        try
+        {
+            ModelBuilder modelBuilder = new();
+            SetDiscovery.Discover(context, optionsContextType, modelBuilder);
+            context.CreateModel(modelBuilder);
+            model = modelBuilder.Build(context.GetType(), provider.Mapping, NullabilityReaders.Create());
+        }
+        catch (Exception exception)
+        {
+            // Removed before the waiters wake, so the next use builds again.
+            Models.TryRemove(new KeyValuePair<(Type, object), Entry>(key, entry));
+            entry.Fail(exception);
+            throw;
+        }
+        finally
+        {
+            Building.Value = outer;
+        }
+
+        entry.Complete(model);
+        return model;
+    }
+
+    // Decision 7: the options' TContext names the sets that make the model, so one runtime type takes one TContext.
+    private static void CheckOptions(Entry entry, string contextName, Type optionsContextType)
+    {
+        if (entry.OptionsContextType == optionsContextType)
+            return;
+        throw new InvalidOperationException(
+            $"The model of {contextName} is built from DbContextOptions<{entry.OptionsContextType.Name}>, and this "
+                + $"{contextName} was given DbContextOptions<{optionsContextType.Name}>. Every {contextName} takes options of "
+                + "one context type, because those options' sets make its model."
+        );
+    }
+
+    // One build of a key: the TContext it is built from, and the model or the exception its waiters receive. It holds
+    // no reference to the context that started it.
+    private sealed class Entry(Type optionsContextType)
+    {
+        private readonly TaskCompletionSource<RuntimeModel> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Type OptionsContextType { get; } = optionsContextType;
+
+        // Blocks until the build ends; rethrows a failed build's exception itself.
+        public RuntimeModel Wait() => completion.Task.GetAwaiter().GetResult();
+
+        public void Complete(RuntimeModel model) => completion.SetResult(model);
+
+        public void Fail(Exception exception)
+        {
+            completion.SetException(exception);
+            // Observed here: a build nobody waited on must not raise TaskScheduler.UnobservedTaskException later.
+            _ = completion.Task.Exception;
+        }
+    }
 }
