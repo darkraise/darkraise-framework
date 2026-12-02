@@ -1,6 +1,5 @@
 using System.Reflection;
 using System.Windows;
-using Darkraise.Extensions;
 
 namespace Darkraise.WpfEx;
 
