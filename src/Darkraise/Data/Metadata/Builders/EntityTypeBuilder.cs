@@ -1,0 +1,101 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Linq.Expressions;
+
+namespace Darkraise.Data.Metadata.Builders;
+
+/// <summary>
+/// Configures how an entity type maps to its table. Calls for the same target configure the same facets, the later call
+/// winning per facet; property names are checked against the mapped properties when the model is built.
+/// </summary>
+/// <typeparam name="TEntity">The entity type.</typeparam>
+[Experimental("DRDATA001")]
+public sealed class EntityTypeBuilder<
+    [DynamicallyAccessedMembers(
+        DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+    )]
+        TEntity
+>
+    where TEntity : class
+{
+    private readonly EntityConfiguration<TEntity> configuration;
+
+    internal EntityTypeBuilder(EntityConfiguration<TEntity> configuration) => this.configuration = configuration;
+
+    /// <summary>Maps the entity type to a table in the default schema.</summary>
+    /// <param name="name">The table's name.</param>
+    /// <returns>This builder.</returns>
+    public EntityTypeBuilder<TEntity> ToTable(string name) => ToTable(name, null);
+
+    /// <summary>Maps the entity type to a table.</summary>
+    /// <param name="name">The table's name.</param>
+    /// <param name="schema">The table's schema; null for the default.</param>
+    /// <returns>This builder.</returns>
+    public EntityTypeBuilder<TEntity> ToTable(string name, string? schema)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        configuration.Table = name;
+        configuration.Schema = schema;
+        return this;
+    }
+
+    /// <summary>Sets the primary key, replacing any key configured before.</summary>
+    /// <param name="keyExpression">
+    /// A property (<c>o =&gt; o.Id</c>) or an anonymous type of properties in key order (<c>o =&gt; new { o.A, o.B }</c>).
+    /// The anonymous-type form raises trim warning IL2026 at the call site; <see cref="HasKey(string[])"/> does not.
+    /// </param>
+    /// <returns>A builder of the key.</returns>
+    /// <exception cref="ArgumentException">The expression names anything but properties of the entity.</exception>
+    public KeyBuilder HasKey(Expression<Func<TEntity, object?>> keyExpression) =>
+        SetKey(MemberExpressions.PropertyNames(keyExpression, allowComposite: true));
+
+    /// <summary>Sets the primary key, replacing any key configured before.</summary>
+    /// <param name="propertyNames">The key's properties, in key order.</param>
+    /// <returns>A builder of the key.</returns>
+    public KeyBuilder HasKey(params string[] propertyNames) => SetKey(Names(propertyNames));
+
+    /// <summary>Configures a mapped property.</summary>
+    /// <typeparam name="TProperty">The property's type.</typeparam>
+    /// <param name="propertyExpression">The property, as <c>o =&gt; o.Name</c>.</param>
+    /// <returns>A builder of the property.</returns>
+    /// <exception cref="ArgumentException">The expression names anything but a property of the entity.</exception>
+    public PropertyBuilder<TProperty> Property<TProperty>(Expression<Func<TEntity, TProperty>> propertyExpression)
+    {
+        string name = MemberExpressions.PropertyNames(propertyExpression, allowComposite: false)[0];
+        PropertyConfiguration property = configuration.GetOrAddProperty(name);
+        property.NamedBinder =
+            (Func<BinderSource, ColumnBinder<TEntity>>)(static source => ColumnBinders.CreateNamed<TEntity, TProperty>(source));
+        return new PropertyBuilder<TProperty>(property);
+    }
+
+    /// <summary>Configures an index; calling it again for the same properties configures the same index.</summary>
+    /// <param name="indexExpression">
+    /// A property (<c>o =&gt; o.Placed</c>) or an anonymous type of properties in index order. The anonymous-type form
+    /// raises trim warning IL2026 at the call site; <see cref="HasIndex(string[])"/> does not.
+    /// </param>
+    /// <returns>A builder of the index.</returns>
+    /// <exception cref="ArgumentException">The expression names anything but properties of the entity.</exception>
+    public IndexBuilder HasIndex(Expression<Func<TEntity, object?>> indexExpression) =>
+        new(configuration.GetOrAddIndex(MemberExpressions.PropertyNames(indexExpression, allowComposite: true)));
+
+    /// <summary>Configures an index; calling it again for the same properties configures the same index.</summary>
+    /// <param name="propertyNames">The indexed properties, in index order.</param>
+    /// <returns>A builder of the index.</returns>
+    public IndexBuilder HasIndex(params string[] propertyNames) => new(configuration.GetOrAddIndex(Names(propertyNames)));
+
+    private KeyBuilder SetKey(IReadOnlyList<string> propertyNames)
+    {
+        KeyConfiguration key = new(propertyNames);
+        configuration.Key = key;
+        return new KeyBuilder(key);
+    }
+
+    private static string[] Names(string[] propertyNames)
+    {
+        ArgumentNullException.ThrowIfNull(propertyNames);
+        if (propertyNames.Length == 0)
+            throw new ArgumentException("At least one property name is required.", nameof(propertyNames));
+        foreach (string name in propertyNames)
+            ArgumentException.ThrowIfNullOrEmpty(name, nameof(propertyNames));
+        return [.. propertyNames];
+    }
+}
