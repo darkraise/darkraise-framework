@@ -21,20 +21,25 @@ public sealed class EntityTypeBuilder<
 
     internal EntityTypeBuilder(EntityConfiguration<TEntity> configuration) => this.configuration = configuration;
 
-    /// <summary>Maps the entity type to a table in the default schema.</summary>
+    /// <summary>Maps the entity type to a table, keeping the schema of a <c>[Table]</c> annotation.</summary>
     /// <param name="name">The table's name.</param>
     /// <returns>This builder.</returns>
-    public EntityTypeBuilder<TEntity> ToTable(string name) => ToTable(name, null);
-
-    /// <summary>Maps the entity type to a table.</summary>
-    /// <param name="name">The table's name.</param>
-    /// <param name="schema">The table's schema; null for the default.</param>
-    /// <returns>This builder.</returns>
-    public EntityTypeBuilder<TEntity> ToTable(string name, string? schema)
+    public EntityTypeBuilder<TEntity> ToTable(string name)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
         configuration.Table = name;
+        return this;
+    }
+
+    /// <summary>Maps the entity type to a table in a schema.</summary>
+    /// <param name="name">The table's name.</param>
+    /// <param name="schema">The table's schema; null for the default schema.</param>
+    /// <returns>This builder.</returns>
+    public EntityTypeBuilder<TEntity> ToTable(string name, string? schema)
+    {
+        ToTable(name);
         configuration.Schema = schema;
+        configuration.SchemaSet = true;
         return this;
     }
 
