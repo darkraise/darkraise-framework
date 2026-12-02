@@ -949,6 +949,7 @@ public sealed class TestingFrameworkProcessAcceptanceTests : IDisposable
     [Fact]
     public void A39_sigterm_in_the_middle_of_a_run_writes_the_reports_and_exits_4()
     {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows has no SIGTERM to send.");
         int sent = 0;
         FixtureResult result = FixtureProcess.Run(
             [
@@ -1247,7 +1248,7 @@ public sealed class TestingFrameworkProcessAcceptanceTests : IDisposable
                 {
                     string journal = results + ".journal";
                     seen.Add(
-                        $"{name}: report={File.Exists(results)} journal={(File.Exists(journal) ? File.ReadAllText(journal) : "")}"
+                        $"{name}: report={File.Exists(results)} journal={(File.Exists(journal) ? ReadShared(journal) : "")}"
                     );
                 }
             );
@@ -1268,6 +1269,14 @@ public sealed class TestingFrameworkProcessAcceptanceTests : IDisposable
         Assert.Contains("end\tQa b\tPassed", seen[2]);
         Assert.True(File.Exists(results));
         Assert.Equal(3, QaFramework.Trx(results).Count);
+    }
+
+    // The host holds the journal open for writing; Windows refuses a reader that does not share write access.
+    private static string ReadShared(string path)
+    {
+        using FileStream stream = new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using StreamReader reader = new(stream, Encoding.UTF8);
+        return reader.ReadToEnd();
     }
 }
 
