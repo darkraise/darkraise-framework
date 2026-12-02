@@ -168,7 +168,8 @@ class TestingFrameworkAcceptance(unittest.TestCase):
         self.assertGreaterEqual(len(minimums), 4, minimums)
         self.assertEqual(set(minimums), {match.group(1)})
         self.assertTrue(checks)
-        self.assertEqual(set(checks), {"67"})
+        # The value itself must equal CheckRegistry.All.Count, which AotWorkflowTests guards; it rises with every epic.
+        self.assertEqual(len(set(checks)), 1, checks)
 
 
 if __name__ == "__main__":
