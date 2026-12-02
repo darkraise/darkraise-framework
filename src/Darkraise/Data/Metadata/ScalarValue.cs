@@ -1,0 +1,230 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
+using Darkraise.Data.Drivers;
+
+namespace Darkraise.Data.Metadata;
+
+/// <summary>
+/// One value of an R19 kind, or the null of a kind, held without boxing: value kinds in a 16-byte payload, a
+/// <see cref="string"/> or <see cref="byte"/> array by reference. Equality follows each type's own <c>Equals</c>, except
+/// a byte array, compared by content; a null equals only the null of the same kind.
+/// </summary>
+[Experimental("DRDATA001")]
+internal readonly struct ScalarValue : IEquatable<ScalarValue>
+{
+    private readonly Payload payload;
+    private readonly object? reference;
+    private readonly bool hasValue;
+
+    private ScalarValue(ScalarKind kind, Payload payload, object? reference, bool hasValue)
+    {
+        Kind = kind;
+        this.payload = payload;
+        this.reference = reference;
+        this.hasValue = hasValue;
+    }
+
+    public ScalarKind Kind { get; }
+
+    public bool IsNull => !hasValue;
+
+    public static ScalarValue Null(ScalarKind kind) => new(kind, default, null, hasValue: false);
+
+    public static ScalarValue From(bool value) => Of(ScalarKind.Boolean, value);
+
+    public static ScalarValue From(short value) => Of(ScalarKind.Int16, value);
+
+    public static ScalarValue From(int value) => Of(ScalarKind.Int32, value);
+
+    public static ScalarValue From(long value) => Of(ScalarKind.Int64, value);
+
+    public static ScalarValue From(float value) => Of(ScalarKind.Single, value);
+
+    public static ScalarValue From(double value) => Of(ScalarKind.Double, value);
+
+    public static ScalarValue From(decimal value) => Of(ScalarKind.Decimal, value);
+
+    /// <summary>The value, or the null of <see cref="ScalarKind.String"/> for null.</summary>
+    public static ScalarValue From(string? value) =>
+        value is null ? Null(ScalarKind.String) : new(ScalarKind.String, default, value, hasValue: true);
+
+    /// <summary>The array itself, not a copy, or the null of <see cref="ScalarKind.Bytes"/> for null.</summary>
+    public static ScalarValue From(byte[]? value) =>
+        value is null ? Null(ScalarKind.Bytes) : new(ScalarKind.Bytes, default, value, hasValue: true);
+
+    public static ScalarValue From(Guid value) => Of(ScalarKind.Guid, value);
+
+    public static ScalarValue From(DateOnly value) => Of(ScalarKind.DateOnly, value);
+
+    public static ScalarValue From(TimeOnly value) => Of(ScalarKind.TimeOnly, value);
+
+    public static ScalarValue From(DateTime value) => Of(ScalarKind.DateTime, value);
+
+    public static ScalarValue From(DateTimeOffset value) => Of(ScalarKind.DateTimeOffset, value);
+
+    public static ScalarValue From(TimeSpan value) => Of(ScalarKind.TimeSpan, value);
+
+    /// <exception cref="InvalidOperationException">The value is null or of another kind.</exception>
+    public bool AsBoolean() => Get<bool>(ScalarKind.Boolean);
+
+    /// <exception cref="InvalidOperationException">The value is null or of another kind.</exception>
+    public short AsInt16() => Get<short>(ScalarKind.Int16);
+
+    /// <exception cref="InvalidOperationException">The value is null or of another kind.</exception>
+    public int AsInt32() => Get<int>(ScalarKind.Int32);
+
+    /// <exception cref="InvalidOperationException">The value is null or of another kind.</exception>
+    public long AsInt64() => Get<long>(ScalarKind.Int64);
+
+    /// <exception cref="InvalidOperationException">The value is null or of another kind.</exception>
+    public float AsSingle() => Get<float>(ScalarKind.Single);
+
+    /// <exception cref="InvalidOperationException">The value is null or of another kind.</exception>
+    public double AsDouble() => Get<double>(ScalarKind.Double);
+
+    /// <exception cref="InvalidOperationException">The value is null or of another kind.</exception>
+    public decimal AsDecimal() => Get<decimal>(ScalarKind.Decimal);
+
+    /// <exception cref="InvalidOperationException">The value is null or of another kind.</exception>
+    public string AsString() => (string)Reference(ScalarKind.String);
+
+    /// <summary>The array the value holds, not a copy.</summary>
+    /// <exception cref="InvalidOperationException">The value is null or of another kind.</exception>
+    public byte[] AsBytes() => (byte[])Reference(ScalarKind.Bytes);
+
+    /// <exception cref="InvalidOperationException">The value is null or of another kind.</exception>
+    public Guid AsGuid() => Get<Guid>(ScalarKind.Guid);
+
+    /// <exception cref="InvalidOperationException">The value is null or of another kind.</exception>
+    public DateOnly AsDateOnly() => Get<DateOnly>(ScalarKind.DateOnly);
+
+    /// <exception cref="InvalidOperationException">The value is null or of another kind.</exception>
+    public TimeOnly AsTimeOnly() => Get<TimeOnly>(ScalarKind.TimeOnly);
+
+    /// <exception cref="InvalidOperationException">The value is null or of another kind.</exception>
+    public DateTime AsDateTime() => Get<DateTime>(ScalarKind.DateTime);
+
+    /// <exception cref="InvalidOperationException">The value is null or of another kind.</exception>
+    public DateTimeOffset AsDateTimeOffset() => Get<DateTimeOffset>(ScalarKind.DateTimeOffset);
+
+    /// <exception cref="InvalidOperationException">The value is null or of another kind.</exception>
+    public TimeSpan AsTimeSpan() => Get<TimeSpan>(ScalarKind.TimeSpan);
+
+    public bool Equals(ScalarValue other)
+    {
+        if (Kind != other.Kind || hasValue != other.hasValue)
+            return false;
+        if (!hasValue)
+            return true;
+        return Kind switch
+        {
+            ScalarKind.Boolean => Same<bool>(other),
+            ScalarKind.Int16 => Same<short>(other),
+            ScalarKind.Int32 => Same<int>(other),
+            ScalarKind.Int64 => Same<long>(other),
+            ScalarKind.Single => Same<float>(other),
+            ScalarKind.Double => Same<double>(other),
+            ScalarKind.Decimal => Same<decimal>(other),
+            ScalarKind.String => string.Equals((string)reference!, (string)other.reference!, StringComparison.Ordinal),
+            ScalarKind.Bytes => ((byte[])reference!).AsSpan().SequenceEqual((byte[])other.reference!),
+            ScalarKind.Guid => Same<Guid>(other),
+            ScalarKind.DateOnly => Same<DateOnly>(other),
+            ScalarKind.TimeOnly => Same<TimeOnly>(other),
+            ScalarKind.DateTime => Same<DateTime>(other),
+            ScalarKind.DateTimeOffset => Same<DateTimeOffset>(other),
+            ScalarKind.TimeSpan => Same<TimeSpan>(other),
+            _ => false,
+        };
+    }
+
+    public override bool Equals(object? obj) => obj is ScalarValue other && Equals(other);
+
+    public override int GetHashCode()
+    {
+        if (!hasValue)
+            return HashCode.Combine(Kind, false);
+        int value = Kind switch
+        {
+            ScalarKind.Boolean => Hash<bool>(),
+            ScalarKind.Int16 => Hash<short>(),
+            ScalarKind.Int32 => Hash<int>(),
+            ScalarKind.Int64 => Hash<long>(),
+            ScalarKind.Single => Hash<float>(),
+            ScalarKind.Double => Hash<double>(),
+            ScalarKind.Decimal => Hash<decimal>(),
+            ScalarKind.String => ((string)reference!).GetHashCode(StringComparison.Ordinal),
+            ScalarKind.Bytes => ContentHash((byte[])reference!),
+            ScalarKind.Guid => Hash<Guid>(),
+            ScalarKind.DateOnly => Hash<DateOnly>(),
+            ScalarKind.TimeOnly => Hash<TimeOnly>(),
+            ScalarKind.DateTime => Hash<DateTime>(),
+            ScalarKind.DateTimeOffset => Hash<DateTimeOffset>(),
+            ScalarKind.TimeSpan => Hash<TimeSpan>(),
+            _ => 0,
+        };
+        return HashCode.Combine(Kind, value);
+    }
+
+    public static bool operator ==(ScalarValue left, ScalarValue right) => left.Equals(right);
+
+    public static bool operator !=(ScalarValue left, ScalarValue right) => !left.Equals(right);
+
+    private static ScalarValue Of<T>(ScalarKind kind, T value)
+        where T : unmanaged
+    {
+        Payload payload = default;
+        Unsafe.As<Payload, T>(ref payload) = value;
+        return new ScalarValue(kind, payload, null, hasValue: true);
+    }
+
+    private T Get<T>(ScalarKind kind)
+        where T : unmanaged
+    {
+        Check(kind);
+        return Unpack<T>();
+    }
+
+    private object Reference(ScalarKind kind)
+    {
+        Check(kind);
+        return reference!;
+    }
+
+    // Names kinds only, never the value (R5).
+    private void Check(ScalarKind kind)
+    {
+        if (Kind != kind)
+            throw new InvalidOperationException($"The value is of kind {Kind}, not {kind}.");
+        if (!hasValue)
+            throw new InvalidOperationException($"The value is the null of {Kind}.");
+    }
+
+    private T Unpack<T>()
+        where T : unmanaged
+    {
+        Payload copy = payload;
+        return Unsafe.As<Payload, T>(ref copy);
+    }
+
+    private bool Same<T>(ScalarValue other)
+        where T : unmanaged, IEquatable<T> => Unpack<T>().Equals(other.Unpack<T>());
+
+    private int Hash<T>()
+        where T : unmanaged => Unpack<T>().GetHashCode();
+
+    private static int ContentHash(byte[] bytes)
+    {
+        HashCode hash = default;
+        hash.AddBytes(bytes);
+        return hash.ToHashCode();
+    }
+
+    // 16 bytes: the size of decimal, Guid and DateTimeOffset, the largest R19 value kinds.
+    private struct Payload
+    {
+#pragma warning disable CS0169 // Read and written only through Unsafe.As.
+        private long low;
+        private long high;
+#pragma warning restore CS0169
+    }
+}
