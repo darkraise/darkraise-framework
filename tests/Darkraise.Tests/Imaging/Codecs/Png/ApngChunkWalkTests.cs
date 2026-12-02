@@ -204,14 +204,19 @@ public sealed class ApngChunkWalkTests
     [Fact]
     public void ManyTinyIdatChunks_HeapProportionalToFrames()
     {
-        byte[] stream = PngStreamBuilder.Rows([0x7F], 1);
+        byte[] stream = PaddedZlib([0, 0x7F], emptyBlocks: 10_000);
         var split = new PngStreamBuilder().Ihdr(1, 1, 8, PngColorType.Gray);
-        for (int i = 0; i < 50_000; i++)
-            split.Idat(i < stream.Length ? stream.AsSpan(i, 1) : []);
+        for (int i = 0; i < stream.Length; i++)
+            split.Idat(stream.AsSpan(i, 1));
         byte[] file = split.Iend().Build();
-        byte[] whole = new PngStreamBuilder().Ihdr(1, 1, 8, PngColorType.Gray).Idat(stream).Iend().Build();
+        byte[] whole = new PngStreamBuilder()
+            .Ihdr(1, 1, 8, PngColorType.Gray)
+            .Idat(PngStreamBuilder.Rows([0x7F], 1))
+            .Iend()
+            .Build();
         long largest = 0;
         int reports = 0;
+        long allocated;
 
         AllocationHook.Requested = bytes =>
         {
@@ -220,18 +225,43 @@ public sealed class ApngChunkWalkTests
         };
         try
         {
+            long before = GC.GetAllocatedBytesForCurrentThread();
             PngChunkReader.Read(ByteSource.FromMemory(file));
+            allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         }
         finally
         {
             AllocationHook.Requested = null;
         }
 
+        Assert.True(stream.Length >= 50_000, $"only {stream.Length} chunks");
         Assert.True(reports > 0, "the walk allocated its kept bodies outside AllocationHook");
         Assert.True(largest < 100_000, $"largest allocation {largest}");
-        using var a = new CodecRegistryBuilder().Add(Codec).Build().DecodeToBuffer(ByteSource.FromMemory(file));
-        using var b = new CodecRegistryBuilder().Add(Codec).Build().DecodeToBuffer(ByteSource.FromMemory(whole));
+        Assert.True(allocated < 100_000, $"the walk allocated {allocated} bytes for {stream.Length} chunks");
+        var registry = new CodecRegistryBuilder().Add(Codec).Build();
+        using var a = registry.DecodeToBuffer(ByteSource.FromMemory(file));
+        using var b = registry.DecodeToBuffer(ByteSource.FromMemory(whole));
         Assert.Equal(b.GetRow(0, 0).ToArray(), a.GetRow(0, 0).ToArray());
+    }
+
+    // A zlib stream of `emptyBlocks` empty stored blocks (5 bytes each) and then one final stored block of `raw`.
+    private static byte[] PaddedZlib(byte[] raw, int emptyBlocks)
+    {
+        var bytes = new List<byte> { 0x78, 0x01 };
+        for (int i = 0; i < emptyBlocks; i++)
+            bytes.AddRange([0x00, 0x00, 0x00, 0xFF, 0xFF]);
+        bytes.AddRange([0x01, (byte)raw.Length, (byte)(raw.Length >> 8), (byte)~raw.Length, (byte)(~raw.Length >> 8)]);
+        bytes.AddRange(raw);
+        uint a = 1,
+            b = 0;
+        foreach (byte v in raw)
+        {
+            a = (a + v) % 65521;
+            b = (b + a) % 65521;
+        }
+        uint adler = (b << 16) | a;
+        bytes.AddRange([(byte)(adler >> 24), (byte)(adler >> 16), (byte)(adler >> 8), (byte)adler]);
+        return [.. bytes];
     }
 
     // The payload ranges no Identify may read: every IDAT body and every fdAT body after its sequence number.
