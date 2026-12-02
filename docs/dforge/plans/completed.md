@@ -59,3 +59,4 @@
 - 2026-12-01 `docs/dforge/plans/2026-11-30-data-postgres-driver.md` — merged into `master` at 20bf6ebdf
 - 2026-12-01 `docs/dforge/plans/2026-12-01-testing-platform-tooling.md` — merged into `master` at 55e73cda1
 - 2026-12-01 `docs/dforge/plans/2026-12-01-data-postgres-sweep.md` — merged into `master` at 55e402974
+- 2026-12-02 `docs/dforge/plans/2026-12-01-core-aot.md` — merged into `master` at df982598c
