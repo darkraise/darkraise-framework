@@ -1027,9 +1027,10 @@ public sealed partial class DataEntityModelAcceptanceTests
 
     private const int Passes = 3;
 
-    // While other tests run on other threads, the runtime can add a few hundred bytes (224 seen) to a measurement on the
-    // measuring thread. A measurement matches its budget when it is no less and less than Margin more: an allocation per
-    // iteration adds at least 24 bytes to each of Rows iterations, far above it. Another pass absorbs a larger one-time cost.
+    // While other tests run on other threads, the runtime can add a few hundred bytes (224 and 496 seen) to any measurement
+    // on the measuring thread, the by-hand budget's included. A measurement matches its budget when they differ by less
+    // than Margin: an allocation per iteration adds at least 24 bytes to each of Rows iterations, far above it, and a
+    // missing one removes as much. Another pass absorbs a larger one-time cost.
     private const long Margin = 1024;
 
     private static long Allocated() => GC.GetAllocatedBytesForCurrentThread();
@@ -1042,9 +1043,10 @@ public sealed partial class DataEntityModelAcceptanceTests
         return Allocated() - start;
     }
 
-    private static bool Matches(long budget, long allocated) => allocated >= budget && allocated - budget < Margin;
+    private static bool Matches(long budget, long allocated) => Math.Abs(allocated - budget) < Margin;
 
-    private static void AssertMatches(long budget, long allocated) => Assert.InRange(allocated, budget, budget + Margin - 1);
+    private static void AssertMatches(long budget, long allocated) =>
+        Assert.InRange(allocated, budget - Margin + 1, budget + Margin - 1);
 
     [Fact]
     public void A4_materializing_writing_snapshotting_comparing_and_keying_allocate_only_what_the_same_entities_by_hand_do()
