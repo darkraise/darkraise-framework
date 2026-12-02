@@ -296,7 +296,8 @@ internal sealed class CommandCancellation(PostgresConnection connection) : IDisp
             return;
         }
 
-        if (await Task.WhenAny(ended, Task.Delay(bound)).ConfigureAwait(false) != ended)
+        await ended.WaitAsync(bound).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        if (!ended.IsCompleted)
         {
             connection.Break();
         }
