@@ -517,6 +517,25 @@ internal sealed class PostgresConnection : DatabaseConnection
         }
     }
 
+    // Like ReadMessageAsync, but arms the command's timeout and token even when the message is already buffered, so a
+    // token cancelled before the read sends the cancel. A drain past its bound reads this way: a client slower than the
+    // server finds every message ready, never waits, and would otherwise never send it.
+    internal ValueTask<BackendMessage> ReadArmedAsync(CancellationToken cancellationToken)
+    {
+        ValueTask<BackendMessage> next;
+        try
+        {
+            next = _reader.ReadAsync(CancellationToken.None);
+        }
+        catch
+        {
+            Break();
+            throw;
+        }
+
+        return ReadSlowAsync(next, cancellationToken);
+    }
+
     internal void ReaderFinished(byte transactionStatus)
     {
         TransactionStatus = transactionStatus;
