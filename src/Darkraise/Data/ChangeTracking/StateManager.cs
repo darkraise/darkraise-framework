@@ -403,6 +403,12 @@ internal sealed class StateManager
         entry.State = EntityState.Unchanged;
     }
 
+    /// <summary>Whether another entry than <paramref name="self"/> holds <paramref name="key"/> in the key index.</summary>
+    public bool IsKeyTaken(RuntimeEntityType type, in ScalarValue key, InternalEntry self) =>
+        maps.TryGetValue(type, out IdentityMap? map)
+        && map.TryGet(key, out InternalEntry? other)
+        && !ReferenceEquals(other, self);
+
     /// <summary>The typed operations of <paramref name="type"/>, created on first use.</summary>
     public EntityTracker TrackerOf(RuntimeEntityType type)
     {
