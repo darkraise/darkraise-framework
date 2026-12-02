@@ -1,7 +1,7 @@
 # Darkraise.Benchmarks
 
 The portable benchmark harness: it times the engine's codecs, published with NativeAOT (`darkraise-bench`), against a
-native reference doing the same work on the same bytes (libpng for PNG), and records the managed/native ratio with the
+native reference doing the same work on the same bytes (libpng for PNG, libjpeg-turbo for JPEG), and records the managed/native ratio with the
 host's fingerprint. It runs only from a `ci.yml` dispatch on the ghr pool.
 
 `tests/Darkraise.Imaging.Benchmarks` is a separate harness: the Windows editor benchmarks with their own targets,
@@ -13,6 +13,7 @@ run through `tools/bench-imaging.sh`. Nothing here changes it.
 |---|---|
 | `tests/Darkraise.Benchmarks` (`darkraise-bench`) | the managed side of each row: `list`, and `run <row> --warmup <w> --passes <p> --options <json> <file>...`, printing one JSON object |
 | `tools/benchmarks/png_bench.c` (`png_bench`) | libpng's side: `<decode\|encode> --warmup <w> --passes <p> --options <json> <file>...`, printing the same timing, checksum and `bytesOut` keys plus the library and zlib versions (and the deflate settings for encode); built by `run.py` on the runner |
+| `tools/benchmarks/jpeg_bench.c` (`jpeg_bench`) | libjpeg-turbo's side of the JPEG rows: `<decode\|decode.progressive\|decode.scaled8\|encode\|encode.progressive> --warmup <w> --passes <p> --options {} <file>...`, printing the same keys plus the library version (and the quality, subsampling and progressive settings for encode); built by `run.py` on the runner |
 | `tests/Darkraise.Benchmarks/rows.json` | the row table: each row's corpus, native tool, operation, compare mode, options, bar and `gated` flag, and each native tool's source, build recipe and required tools |
 | `tools/benchmarks/run.py` | the orchestrator: preflight, rounds, checks, statistics, report, job summary and ledger |
 | `tests/Darkraise.Benchmarks/results.jsonl` | the ledger of kept baselines, one compact JSON line per dispatch |
@@ -24,6 +25,14 @@ run through `tools/bench-imaging.sh`. Nothing here changes it.
   Decision 7). On x64, `run.py` first reads the first `flags` line of `/proc/cpuinfo` and stops with a harness error
   naming every missing x86-64-v3 flag (`avx2`, `bmi1`, `bmi2`, `fma`, `abm`, `movbe`) before it starts the binary,
   which would otherwise fail at startup. Baselines kept before that date measured the SDK's default instruction set.
+- The two sides are not built alike: the managed side runs at x86-64-v3, while `png_bench` is compiled with `cc -O2`
+  against the distribution's libpng and zlib, whose versions differ by host (each report records them under
+  `toolchain.natives`). `jpeg_bench` links libjpeg-turbo 3.1.4.1, which its recipe downloads, checks against its
+  SHA-256 and builds static with SIMD (`-DWITH_SIMD=1 -DREQUIRE_SIMD=1`, so a runner without `nasm` fails the build).
+- `BENCH_CPUINFO`, when set, names the file `run.py` reads the CPU flags and model name from in place of
+  `/proc/cpuinfo` (the tests point it at a fixture file); the report records the path as `host.cpuinfoPath`, and an
+  unreadable file is refused like unreadable flags.
+- `run.py` runs only on Linux: on any other `platform.system()` it stops with a harness error before reading `/proc`.
 - Every selected row runs `--rounds` rounds (default 5). Odd rounds run the managed side first, even rounds the native
   side first, so neither side always runs warm.
 - Each process is pinned with `taskset` to one CPU, the highest in the job's affinity mask (`host.pinnedCpu`).
@@ -35,28 +44,52 @@ run through `tools/bench-imaging.sh`. Nothing here changes it.
   encoded bytes over the native side's: an encoder that is fast because it compresses worse shows above 1.
 - A row is over its bar when `ratio > bar`. Every row is `"gated": false` today, so a ratio over the bar is reported,
   not failed; a gated row over its bar fails the run.
+- When the one-minute load average after the rows (`host.loadavgAfter`) is above 2.0, the harness's own pinned
+  process plus one more, `run.py` prints a `::warning::` line: other work shared the host. The exit code does not
+  change.
 
 ## Same-work check
 
 Both sides print a checksum of the pixels they produced: FNV-1a 64 over, for each image in input order, its width and
 height as 4-byte big-endian integers, then its rows as RGBA 8-bit without stride padding, as 16 lowercase hex digits.
-Decode checksums the decoded pixels; encode decodes what it encoded and checksums that. Every result of a row must
-carry the same checksum, and an encode row must match its corpus's decode row (a lossless round trip) when that decode
-row runs and passes in the same dispatch; select both rows to get that check. The managed
-side must report `aot: true`. Any difference fails the row; the other rows still run.
+Each side checksums the output of its last timed pass, not a separate untimed run: decode checksums the pixels that
+pass decoded, converted to RGBA 8-bit after the timing (`CodecRowHelpers.ChecksumOf`; `png_bench` expands grey and
+adds an opaque alpha), and encode decodes what that pass encoded and checksums that. Every result of a row must carry
+the same checksum (an `exact` row fails with `checksum mismatch: managed <x>, native <y>`), and an encode row of a
+lossless native must match its corpus's decode row (a lossless round trip) when that decode row runs and passes in the
+same dispatch; select both rows to get that check. The managed side must report `aot: true`. Each result names its
+`side` and its `row`: the row id on the managed side and on a provider row's reference tool
+(`data.<provider>.<operation>`), `<native>.<operation>` on any other native tool. Any difference fails the row; the
+other rows still run.
 
 ## Report and ledger
 
 `run.py` writes the report (`bench-report.json`, uploaded as artifact `bench-report` for 90 days) for every row
 failure and harness error it reports (bad arguments, such as an unknown `--rows` id, exit 2 without one), and
-`--summary` appends a Markdown table and a host line to the job summary. The report and ledger fields are defined by
-`run.py` itself (`run`, `report_row`, `summary_lines` and `ledger`); the report carries the host block (CPU, kernel,
-virtualisation, pinned CPU, load average before and after), the toolchain (compiler, runtime, AOT, SIMD flags, native
-library and zlib versions), the protocol and each row's numbers, raw passes, checksum and error.
+`--summary` appends a Markdown table and a host line to the job summary (after a harness error, the error line and
+the host line) and prints the same lines to stdout, so the job log holds them too. The fields are defined by `run.py`
+itself (`run`, `host_block`, `report_row`, `summary_lines` and `ledger_line`):
+
+- **Report:** `schemaVersion`, `commit` (null when git fails), `runId` (`local` outside CI), `runAttempt`
+  (`GITHUB_RUN_ATTEMPT`, or null), `startedUtc`, `protocol` (`rounds`, `passes`, `warmup`), `errors`, and:
+  - `host`: `hostname`, `system`, `cpu`, `cpuinfoPath`, `logicalCpus`, `memTotalKb`, `kernel`, `os`,
+    `virtualization`, `pinnedCpu`, `loadavgBefore`, `loadavgAfter`. It is filled before any check, so a report
+    stopped by a harness error still names its host; off Linux the Linux-only facts are null.
+  - `toolchain`: `cc`, `runtime`, `aot`, `simd`, and `natives` with each tool's `library` and `zlib`. A report stopped
+    before any row ran holds `cc` only.
+  - per row: `id`, `compare`, `managedMs`, `nativeMs`, `ratio`, `spread`, `bar`, `gated`, `overBar`, `sizeRatio`,
+    `nativeSettings`, `bytesOut` (round one's sizes per side, encode rows only), `checksum`, `passesMs`, `stderr`
+    (each side's last 20 non-empty stderr lines of round one) and `error`.
+- **Ledger line:** `commit`, `runId`, `runAttempt`, `startedUtc`, `hostname`, `cpu`, `pinnedCpu`, `virtualization`,
+  `natives`, `runtime`, `simd`, `protocol`, and per row `id`, `managedMs`, `nativeMs`, `ratio`, `spread`, `sizeRatio`
+  and `nativeSettings`.
 
 `python3 tools/benchmarks/run.py ledger <report.json> tests/Darkraise.Benchmarks/results.jsonl` appends one line and
-refuses, leaving the file unchanged, a report with harness errors, a row with an error, or a run already in the ledger.
-The job never writes to the repository: a session downloads the report and commits the line.
+refuses, leaving the file unchanged: a report it cannot read or that lacks a key, one with harness errors or a row
+error, a commit that is not 40 hex digits, a run id that is `local` or empty, a null host fact (`hostname`, `cpu`,
+`pinnedCpu`, `virtualization`), a corrupt `results.jsonl` line, and a run id plus attempt already in the ledger (a
+missing attempt counts as 1, so a re-run attempt is a new measurement). The job never writes to the repository: a
+session downloads the report and commits the line.
 
 Keep a ledger line for a baseline worth comparing against later: a codec change, a host upgrade, or a gate decision.
 A routine dispatch needs none.
@@ -70,8 +103,9 @@ repository is queued or in progress, since another job on the host disturbs the 
 gh workflow run ci.yml --ref <branch> -f bench=true
 ```
 
-The bench job refuses to run with `windows`, `macos`, `corpus` or `references` set, and a bench dispatch skips the
-portable suite. Download the report with `gh run download <run id> -n bench-report -D <dir>`.
+The bench job refuses to run with any of the six other inputs set (`windows`, `macos`, `corpus`, `references`, `aot`
+or `fuzz`), and a bench dispatch skips the portable suite. Download the report with
+`gh run download <run id> -n bench-report -D <dir>`.
 
 ## Adding a row
 
@@ -79,10 +113,140 @@ portable suite. Download the report with `gh run download <run id> -n bench-repo
    returning a `RowResult`, and its entry in `BenchCommand` (`list` and `run`).
 2. **Native side:** an operation in an existing native tool, or a new tool with its `natives.<key>` entry in
    `rows.json`: `source`, a `build` recipe with `{source}` and `{out}`, and the `tools` it needs on the runner (the
-   job's tool check installs or names them).
+   job's tool check installs or names them). `run.py` substitutes the placeholders already shell-quoted, so the
+   recipe writes them bare (`cc -o {out} {source}`, never `"{out}"`). The key must match
+   `^[A-Za-z0-9][A-Za-z0-9._-]*$` and each part of a tool spec `^[A-Za-z0-9][A-Za-z0-9.+_-]*$`. A lossy format's
+   native sets `"lossy": true`, which skips the round-trip check of its encode rows against the decode row.
 3. **Row entry** in `rows.json`: `id`, `corpus`, `native`, `operation`, `compare` (only `exact` is implemented),
-   `options` (passed to both sides as JSON), `bar` and `gated`.
+   `options` (passed to both sides as JSON), `bar` and `gated`. An operation `encode` or `encode.<variant>` makes an
+   encode row: both sides report `bytesOut`, and the report gives its `sizeRatio`.
 4. **Corpus:** a register asset in `tests/assets/verification/register.json` with `pathGlob` `benchmark/<dir>/**`,
    storage `lfs` and gate `milestone` (so no push fetches it), holding `benchmark/<dir>/source.json` (each file's
-   `name`, `url`, `size` and `sha256`) and the files in `benchmark/<dir>/images/`; the bench job fetches it with
+   `name`, `size` and `sha256`, with its `url`, or `derivedFrom` for a file made from another corpus) and the files in `benchmark/<dir>/images/`; the bench job fetches it with
    `tools/lfs-include.py --asset <id>`. A new source needs its notice in `THIRD-PARTY-NOTICES.md`.
+
+## JPEG rows
+
+Five rows time `JpegCodec` against libjpeg-turbo 3.1.4.1 on `benchmark.jpeg`, all `exact`, bar 2.0, not gated:
+
+| Row | Work |
+|---|---|
+| `jpeg.decode` | decode the sequential files, djpeg's defaults (`JDCT_ISLOW`, fancy upsampling) |
+| `jpeg.decode.progressive` | decode the progressive files |
+| `jpeg.decode.scaled8` | decode the sequential files at 1/8 scale (`DecodeRequest.TargetSize` of an eighth of each side, rounded up) |
+| `jpeg.encode` | encode the sequential files' pixels at quality 90, 4:2:0, baseline |
+| `jpeg.encode.progressive` | the same with `jpeg_simple_progression` (`Progressive = true`) |
+
+The rows share one corpus and each side gets its files without names, so both pick by frame type: `decode.progressive`
+reads the progressive files (SOF2), every other row the sequential ones. The encode rows decode their inputs before
+the timing. The corpus is the 24 `benchmark.png` photographs encoded by the managed encoder, which is byte-identical
+to libjpeg-turbo, at quality 90 with 4:2:0 chroma, as `<name>.jpg` and `<name>-progressive.jpg`; its `source.json`
+names each file's `derivedFrom` and the encoder settings. JPEG is lossy, so `natives.jpeg` sets `lossy` and the
+encode rows are not compared with a decode row; their checksums still agree across sides.
+
+## Data rows
+
+The 40 `data.<provider>.<operation>` rows (providers `postgres`, `mysql`, `sqlserver`, `sqlite`; ten operations each,
+`orm.coldstart`, `orm.bykey`, `orm.list`, `orm.list-tracked`, `orm.page`, `orm.projection`, `orm.insert`,
+`driver.bykey`, `driver.list`, `driver.insert`) time the data module against EF Core 10 and each provider's ADO.NET
+driver on the same server. Their options and units of work are in the data benchmark rows spec
+(`docs/dforge/specs/2026-11-29-data-benchmark-rows-design.md`, §3.1). Every data row is `"gated": false`, with a bar
+of 0.5 for `orm.coldstart` and 1.2 otherwise.
+
+**Reference tool.** `tools/benchmarks/efcore` (`efcore-bench`) is the native of every data row (`natives.efcore` in
+`rows.json`). It is not in the solution, not packed, references no Darkraise project and links `BenchDataset.cs`,
+`RowChecksum.cs` and `BenchProtocol.cs` from this project. `run.py` builds it on the runner with a framework-dependent
+`dotnet publish -c Release -r linux-x64`: JIT on purpose, with no ReadyToRun, no trimming, tiered compilation and
+dynamic PGO at their defaults, workstation GC and globalization on. Packages are pinned exactly in its project file.
+Its MySQL side is Oracle's `MySql.EntityFrameworkCore` on `MySql.Data`, which is GPL with Oracle's exception: it is a
+reference to measure against, never a source to port from.
+
+**Connection file.** For each provider of the selection, `run.py` writes one `connection-<provider>.json` (mode 0600)
+into its temporary directory from the servers file `tools/data/servers.py up` wrote:
+`{"id","provider","host","port","user","password","database","tls"}`, or `{"provider":"sqlite","path"}` for SQLite,
+whose file is `/dev/shm/darkraise-bench-<pid>.db` and is removed when the run ends. `tls` is `off` for every server
+(Npgsql `SSL Mode=Disable`; MySql.Data `SslMode=Disabled` with `AllowPublicKeyRetrieval=true`; SqlClient
+`Encrypt=false`, which still encrypts the login), so the rows measure the data path; a side that cannot honour the
+value exits 2. Both sides take the file as their single input and the row's `options` unchanged.
+
+**Tables.** `efcore-bench seed <connection.json>` runs once per provider per dispatch, untimed, before that provider's
+first row. It never creates or drops a database: it drops and recreates `bench_customer` (10,000 rows from
+`BenchDataset`, indexed on `(country, created)`) and `bench_insert` (the same columns, emptied before each insert
+pass), and prints the server's reported version, which the report records in `host.servers`. A failed seed fails
+every row of that provider and no other. Store types are pinned per provider in the reference model:
+
+| Column | PostgreSQL | MySQL | SQL Server | SQLite |
+|---|---|---|---|---|
+| `id` | `bigint` | `bigint` | `bigint` | `INTEGER` |
+| `name` | `varchar(64)` | `varchar(64)` | `nvarchar(64)` | `TEXT` |
+| `email` | `varchar(128)` | `varchar(128)` | `nvarchar(128)` | `TEXT` |
+| `country` | `char(2)` | `char(2)` | `nchar(2)` | `TEXT` |
+| `is_active` | `boolean` | `tinyint(1)` | `bit` | `INTEGER` |
+| `visits` | `integer` | `int` | `int` | `INTEGER` |
+| `balance` | `numeric(18,2)` | `decimal(18,2)` | `decimal(18,2)` | `TEXT` |
+| `score` | `double precision` | `double` | `float` | `REAL` |
+| `created` | `timestamp with time zone` | `datetime(6)` | `datetime2` | `TEXT` |
+| `external_id` | `uuid` | `char(36)` | `uniqueidentifier` | `TEXT` |
+| `notes` | `varchar(256)` | `varchar(256)` | `nvarchar(256)` | `TEXT` |
+
+**Row checksum.** `RowChecksum` is FNV-1a 64 over every row a timed pass read, in result order, each column in
+declared order. Null is `0x00`; a present value is `0x01` and then: `long`, `int` and `bool` as an 8-byte big-endian
+`long`; `double` as its IEEE 754 bits big-endian; `decimal` with trailing zeros removed, then a sign byte, a scale byte
+and the 96-bit integer big-endian; `string` as a 4-byte big-endian length and its UTF-8; `DateTime` as its `Ticks`,
+8 bytes big-endian, `Kind` ignored; `Guid` in big-endian byte order. The reported checksum is the last timed pass's.
+Each side also computes the expected checksum from `BenchDataset` in process, untimed, and exits 1 with
+`checksum differs from the dataset: expected <x>, got <y>` when a pass differs; an insert row reads `bench_insert`
+back ordered by key after each pass and expects the generated batch.
+
+**Warm-up floor.** `efcore-bench` warms until both the `--warmup` passes and a 3,000 ms wall-time floor have run, so
+the JIT reaches steady state; the floor is printed in its `versions` and recorded in the report. It applies only to
+the reference: the NativeAOT side does not tier.
+
+**Cold start.** For `orm.coldstart`, `run.py` launches the child itself under the same `taskset` pinning, in its own
+session, with `--warmup 0 --passes 1`: `--warmup` untimed launches, then `--passes` timed ones, each timed from
+before `Popen` to reading the line `first-row`. The child prints its JSON result with an empty `passesMs` after that
+line; `run.py` fills `passesMs` with its launch times and kills the process group of a launch that passes
+`--timeout`. The page cache is warm: the timing covers process start, the model and the first query, not disk reads
+of the binaries. Its `allocBytesPerOp` is null.
+
+**Allocations.** `allocBytesPerOp` is the bytes `GC.GetTotalAllocatedBytes(precise: true)` counts inside the timed
+passes, divided by the row's units of work, as the median across a side's rounds. The harness's own hashing
+allocates nothing.
+
+**Pending rows.** A row with `"managed": "pending"` has no Darkraise side yet: `run.py` leaves it out of the comparison
+with `darkraise-bench list`, runs only the native side for every round, and reports `managedMs`, `ratio` and `spread`
+null with `pending: true`; the summary prints `pending` beside the reference median. A pending row that `list` prints
+is a harness error (`row <id> is pending but darkraise-bench lists it`), and `ledger` accepts those nulls only on
+pending rows. Every data row except the three PostgreSQL driver rows (`data.postgres.driver.bykey`, `.list` and
+`.insert`) is pending today. The reference baseline kept on 2026-11-30 (ledger run 46326536191)
+is not stable: 29 of its 36 steady rows miss a 10% spread between rounds or a 5% drift within them (worst 52.4% and
+26.9%). The owner accepted it as recorded; compare a later data run against it only with that spread in mind, and see
+register row 12 of `docs/dforge/registers/2026-11-29-data-benchmark-rows.md` for the open remedies.
+
+**Network path.** Connections use the port each container publishes on `127.0.0.1`, so the path includes Docker's
+userland proxy. The probe found neither the container's bridge address (lower spread at a higher median) nor pinning
+the containers off the bench CPU worth building (register row 8 of
+`docs/dforge/registers/2026-11-29-data-benchmark-rows.md` holds its figures); `host.servers[].cpuset` is null.
+
+**Selecting rows.** The dispatch input `bench_rows` takes ids and prefixes ending in `*`, comma-separated; empty runs
+every row, the data rows included, and `ledger` refuses a report with any failed row: a PNG baseline passes
+`bench_rows='png.*'` so a data row's failure cannot cost it its ledger line. A selection with server rows starts only
+the database servers it needs (`run.py --plan` names them) and stops them afterwards:
+
+```bash
+gh workflow run ci.yml --ref <branch> -f bench=true -f bench_rows='data.*'
+gh workflow run ci.yml --ref <branch> -f bench=true -f bench_rows='data.postgres.*,png.decode'
+```
+
+Locally, start servers under their own Compose project so the data tests' servers are left alone:
+`python3 tools/data/servers.py up --project darkraise-bench --out <scratch>/servers.json`, then
+`run.py --rows 'data.sqlite.*,data.postgres.*' --servers <scratch>/servers.json ...`, then `down` with the same
+flags.
+
+**Adding the Darkraise side.** Each driver epic takes two steps for each of its rows (spec §3.12): register a runner
+in `BenchCommand` that reads the connection file and runs the row's query through `BenchProtocol.TimeAsync`, then
+remove the row's `managed` key from `rows.json`. The runner is an `AsyncRowRunner`: it receives the output writer, to
+which a cold-start runner writes `first-row`, and returns a `RowResult` whose `AllocBytesPerOp` is the timed passes'
+allocations per unit of work (`run.py` refuses a steady data row without one). The Darkraise side may use its own
+statement cache, since that is its default; the reference runs the vendor driver as shipped, with no explicit
+`PrepareAsync`.

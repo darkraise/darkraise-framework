@@ -28,6 +28,11 @@ public abstract class QueryHandler<TContext, TQuery, TResult> : IQueryHandler<TQ
     /// </summary>
     protected IRepositoryContext RepoContext => Context.RepoContext;
 
+    /// <summary>
+    /// Initializes the handler with its bounded context and the interceptors <see cref="EnsureInterceptorsRegistered"/> registers.
+    /// </summary>
+    /// <param name="context">The bounded context.</param>
+    /// <param name="interceptors">The interceptors to register against the context's data events.</param>
     protected QueryHandler(TContext context, params IInterceptor[] interceptors)
     {
         Context = context ?? throw new ArgumentNullException(nameof(context));
@@ -62,6 +67,10 @@ public abstract class QueryHandler<TContext, TQuery, TResult> : IQueryHandler<TQ
         GC.SuppressFinalize(this);
     }
 
+    /// <summary>
+    /// Releases the handler's resources; the context is left to the container.
+    /// </summary>
+    /// <param name="disposing"><see langword="true"/> when called from <see cref="Dispose()"/>.</param>
     protected virtual void Dispose(bool disposing)
     {
         if (_disposed)

@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -26,22 +25,12 @@ public sealed class RestClient : IRestClient
 
     // Drives the request deadline and the per-read body timeout; HttpClient.Timeout stays on the real clock.
     internal RestClient(RestClientOptions? options, TimeProvider timeProvider)
+        : this(options, timeProvider, CreateHandler(options ?? new RestClientOptions())) { }
+
+    internal RestClient(RestClientOptions? options, TimeProvider timeProvider, HttpMessageHandler handler)
     {
         _timeProvider = timeProvider;
         Options = options ?? new RestClientOptions();
-
-        var handler = new HttpClientHandler();
-
-        if (Options.Proxy is not null)
-            handler.Proxy = Options.Proxy;
-
-        if (!Options.FollowRedirects)
-            handler.AllowAutoRedirect = false;
-        else
-            handler.MaxAutomaticRedirections = Options.MaxRedirects;
-
-        if (Options.AutoDecompress)
-            handler.AutomaticDecompression = DecompressionMethods.All;
 
         _httpClient = new HttpClient(handler) { Timeout = Options.Timeout };
 
@@ -51,8 +40,26 @@ public sealed class RestClient : IRestClient
         foreach (var (key, value) in Options.DefaultHeaders)
             _httpClient.DefaultRequestHeaders.TryAddWithoutValidation(key, value);
 
-        _serializer = new JsonContentSerializer(Options.JsonSerializerOptions);
+        _serializer = new JsonContentSerializer(Options.JsonSerializerOptions, Options.TypeInfoResolver);
         _retryPolicy = Options.Retry is not null ? new RetryPolicy(Options.Retry) : null;
+    }
+
+    private static HttpClientHandler CreateHandler(RestClientOptions options)
+    {
+        var handler = new HttpClientHandler();
+
+        if (options.Proxy is not null)
+            handler.Proxy = options.Proxy;
+
+        if (!options.FollowRedirects)
+            handler.AllowAutoRedirect = false;
+        else
+            handler.MaxAutomaticRedirections = options.MaxRedirects;
+
+        if (options.AutoDecompress)
+            handler.AutomaticDecompression = DecompressionMethods.All;
+
+        return handler;
     }
 
     public RestClient(Action<RestClientOptions> configure)
@@ -120,10 +127,12 @@ public sealed class RestClient : IRestClient
         }
     }
 
-    [RequiresUnreferencedCode(
-        "Deserializing the response uses reflection-based JSON; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
-    )]
-    [RequiresDynamicCode("Deserializing the response uses reflection-based JSON which requires runtime code generation.")]
+    /// <summary>Executes the request and deserializes a successful response body as <typeparamref name="T"/>.</summary>
+    /// <remarks>
+    /// A malformed body becomes a failed <see cref="RestResponse{T}"/>. A <typeparamref name="T"/> that
+    /// <see cref="RestClientOptions.TypeInfoResolver"/> does not list, where reflection is off (NativeAOT), throws
+    /// <see cref="NotSupportedException"/>.
+    /// </remarks>
     public async Task<RestResponse<T>> ExecuteAsync<T>(RestRequest request, CancellationToken cancellationToken = default)
     {
         // Fix #3: Guard against use after disposal.

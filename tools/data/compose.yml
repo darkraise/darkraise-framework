@@ -1,7 +1,49 @@
 {
   "services": {
+    "postgres-14": {
+      "image": "postgres:14@sha256:c0e9c0e9bac7e4c1834b698217a03ee5c708de30d313c84a506972de0e24b059",
+      "command": ["sh", "-c", "chown postgres:postgres /etc/darkraise/server.key && chmod 0600 /etc/darkraise/server.key && exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/etc/darkraise/server.crt -c ssl_key_file=/etc/darkraise/server.key -c hba_file=/etc/darkraise/pg_hba.conf -c max_wal_size=48MB -c min_wal_size=32MB"],
+      "labels": {
+        "darkraise.provider": "postgres",
+        "darkraise.version": "14",
+        "darkraise.port": "5432"
+      },
+      "environment": {
+        "POSTGRES_USER": "darkraise",
+        "POSTGRES_PASSWORD": "Darkraise_test_1",
+        "POSTGRES_DB": "darkraise_test"
+      },
+      "ports": [
+        {
+          "target": 5432,
+          "host_ip": "127.0.0.1",
+          "protocol": "tcp"
+        }
+      ],
+      "mem_limit": "512m",
+      "volumes": [
+        {
+          "type": "tmpfs",
+          "target": "/var/lib/postgresql/data",
+          "tmpfs": {
+            "size": 134217728
+          }
+        }
+      ],
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "pg_isready -h 127.0.0.1 -U darkraise -d darkraise_test && psql -h 127.0.0.1 -U darkraise -d darkraise_test -Atc 'select 1'"
+        ],
+        "interval": "2s",
+        "timeout": "5s",
+        "retries": 5,
+        "start_period": "180s"
+      }
+    },
     "postgres-18": {
       "image": "postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328",
+      "command": ["sh", "-c", "chown postgres:postgres /etc/darkraise/server.key && chmod 0600 /etc/darkraise/server.key && exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/etc/darkraise/server.crt -c ssl_key_file=/etc/darkraise/server.key -c hba_file=/etc/darkraise/pg_hba.conf -c max_wal_size=48MB -c min_wal_size=32MB"],
       "labels": {
         "darkraise.provider": "postgres",
         "darkraise.version": "18",
@@ -42,6 +84,7 @@
     },
     "mysql-8.4": {
       "image": "mysql:8.4@sha256:8c233bad33d520a7aae1c1e619c3a9775f4a1ba2d463d692fada04ec7f40be00",
+      "command": ["--disable-log-bin"],
       "labels": {
         "darkraise.provider": "mysql",
         "darkraise.version": "8.4",

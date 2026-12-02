@@ -9,6 +9,21 @@
         "pkg-config=pkg-config",
         "pkg:libpng=libpng-dev"
       ]
+    },
+    "efcore": {
+      "source": "tools/benchmarks/efcore/EfCoreBench.csproj",
+      "build": "dotnet publish {source} -c Release -r linux-x64 --disable-build-servers -o {out}.d && ln -sf {out}.d/efcore-bench {out}",
+      "tools": []
+    },
+    "jpeg": {
+      "source": "tools/benchmarks/jpeg_bench.c",
+      "build": "d={out}.d && mkdir -p \"$d\" && curl -fsSL --retry 3 -o \"$d/libjpeg-turbo.tar.gz\" https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.1.4.1/libjpeg-turbo-3.1.4.1.tar.gz && echo \"ecae8008e2cc9ade2f2c1bb9d5e6d4fb73e7c433866a056bd82980741571a022  $d/libjpeg-turbo.tar.gz\" | sha256sum -c --quiet - && tar -xzf \"$d/libjpeg-turbo.tar.gz\" -C \"$d\" && cmake -S \"$d/libjpeg-turbo-3.1.4.1\" -B \"$d/build\" -G \"Unix Makefiles\" -DCMAKE_BUILD_TYPE=Release -DWITH_SIMD=1 -DREQUIRE_SIMD=1 -DENABLE_SHARED=0 -DWITH_TURBOJPEG=0 >/dev/null && cmake --build \"$d/build\" -j 2 >/dev/null && cc -O2 -o {out} {source} -I\"$d/libjpeg-turbo-3.1.4.1/src\" -I\"$d/build\" \"$d/build/libjpeg.a\" -lm",
+      "tools": [
+        "cc=gcc",
+        "cmake",
+        "nasm"
+      ],
+      "lossy": true
     }
   },
   "rows": [
@@ -31,6 +46,638 @@
       "options": {},
       "bar": 2.0,
       "gated": false
+    },
+    {
+      "id": "jpeg.decode",
+      "corpus": "benchmark.jpeg",
+      "native": "jpeg",
+      "operation": "decode",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "jpeg.decode.progressive",
+      "corpus": "benchmark.jpeg",
+      "native": "jpeg",
+      "operation": "decode.progressive",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "jpeg.decode.scaled8",
+      "corpus": "benchmark.jpeg",
+      "native": "jpeg",
+      "operation": "decode.scaled8",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "jpeg.encode",
+      "corpus": "benchmark.jpeg",
+      "native": "jpeg",
+      "operation": "encode",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "jpeg.encode.progressive",
+      "corpus": "benchmark.jpeg",
+      "native": "jpeg",
+      "operation": "encode.progressive",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "data.postgres.orm.coldstart",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.coldstart",
+      "compare": "exact",
+      "options": {},
+      "bar": 0.5,
+      "gated": false,
+      "provider": "postgres",
+      "managed": "pending"
+    },
+    {
+      "id": "data.postgres.orm.bykey",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.bykey",
+      "compare": "exact",
+      "options": {
+        "lookups": 1000
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "postgres",
+      "managed": "pending"
+    },
+    {
+      "id": "data.postgres.orm.list",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.list",
+      "compare": "exact",
+      "options": {
+        "rows": 1000,
+        "queries": 20
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "postgres",
+      "managed": "pending"
+    },
+    {
+      "id": "data.postgres.orm.list-tracked",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.list-tracked",
+      "compare": "exact",
+      "options": {
+        "rows": 1000,
+        "queries": 20
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "postgres",
+      "managed": "pending"
+    },
+    {
+      "id": "data.postgres.orm.page",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.page",
+      "compare": "exact",
+      "options": {
+        "pageSize": 50,
+        "pages": 100
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "postgres",
+      "managed": "pending"
+    },
+    {
+      "id": "data.postgres.orm.projection",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.projection",
+      "compare": "exact",
+      "options": {
+        "rows": 1000,
+        "queries": 20
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "postgres",
+      "managed": "pending"
+    },
+    {
+      "id": "data.postgres.orm.insert",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.insert",
+      "compare": "exact",
+      "options": {
+        "batch": 100,
+        "batches": 10
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "postgres",
+      "managed": "pending"
+    },
+    {
+      "id": "data.postgres.driver.bykey",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "driver.bykey",
+      "compare": "exact",
+      "options": {
+        "lookups": 1000
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "postgres"
+    },
+    {
+      "id": "data.postgres.driver.list",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "driver.list",
+      "compare": "exact",
+      "options": {
+        "rows": 1000,
+        "queries": 20
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "postgres"
+    },
+    {
+      "id": "data.postgres.driver.insert",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "driver.insert",
+      "compare": "exact",
+      "options": {
+        "batch": 100,
+        "batches": 10
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "postgres"
+    },
+    {
+      "id": "data.mysql.orm.coldstart",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.coldstart",
+      "compare": "exact",
+      "options": {},
+      "bar": 0.5,
+      "gated": false,
+      "provider": "mysql",
+      "managed": "pending"
+    },
+    {
+      "id": "data.mysql.orm.bykey",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.bykey",
+      "compare": "exact",
+      "options": {
+        "lookups": 1000
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "mysql",
+      "managed": "pending"
+    },
+    {
+      "id": "data.mysql.orm.list",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.list",
+      "compare": "exact",
+      "options": {
+        "rows": 1000,
+        "queries": 20
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "mysql",
+      "managed": "pending"
+    },
+    {
+      "id": "data.mysql.orm.list-tracked",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.list-tracked",
+      "compare": "exact",
+      "options": {
+        "rows": 1000,
+        "queries": 20
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "mysql",
+      "managed": "pending"
+    },
+    {
+      "id": "data.mysql.orm.page",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.page",
+      "compare": "exact",
+      "options": {
+        "pageSize": 50,
+        "pages": 100
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "mysql",
+      "managed": "pending"
+    },
+    {
+      "id": "data.mysql.orm.projection",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.projection",
+      "compare": "exact",
+      "options": {
+        "rows": 1000,
+        "queries": 20
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "mysql",
+      "managed": "pending"
+    },
+    {
+      "id": "data.mysql.orm.insert",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.insert",
+      "compare": "exact",
+      "options": {
+        "batch": 100,
+        "batches": 10
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "mysql",
+      "managed": "pending"
+    },
+    {
+      "id": "data.mysql.driver.bykey",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "driver.bykey",
+      "compare": "exact",
+      "options": {
+        "lookups": 1000
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "mysql",
+      "managed": "pending"
+    },
+    {
+      "id": "data.mysql.driver.list",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "driver.list",
+      "compare": "exact",
+      "options": {
+        "rows": 1000,
+        "queries": 20
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "mysql",
+      "managed": "pending"
+    },
+    {
+      "id": "data.mysql.driver.insert",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "driver.insert",
+      "compare": "exact",
+      "options": {
+        "batch": 100,
+        "batches": 10
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "mysql",
+      "managed": "pending"
+    },
+    {
+      "id": "data.sqlserver.orm.coldstart",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.coldstart",
+      "compare": "exact",
+      "options": {},
+      "bar": 0.5,
+      "gated": false,
+      "provider": "sqlserver",
+      "managed": "pending"
+    },
+    {
+      "id": "data.sqlserver.orm.bykey",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.bykey",
+      "compare": "exact",
+      "options": {
+        "lookups": 1000
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "sqlserver",
+      "managed": "pending"
+    },
+    {
+      "id": "data.sqlserver.orm.list",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.list",
+      "compare": "exact",
+      "options": {
+        "rows": 1000,
+        "queries": 20
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "sqlserver",
+      "managed": "pending"
+    },
+    {
+      "id": "data.sqlserver.orm.list-tracked",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.list-tracked",
+      "compare": "exact",
+      "options": {
+        "rows": 1000,
+        "queries": 20
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "sqlserver",
+      "managed": "pending"
+    },
+    {
+      "id": "data.sqlserver.orm.page",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.page",
+      "compare": "exact",
+      "options": {
+        "pageSize": 50,
+        "pages": 100
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "sqlserver",
+      "managed": "pending"
+    },
+    {
+      "id": "data.sqlserver.orm.projection",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.projection",
+      "compare": "exact",
+      "options": {
+        "rows": 1000,
+        "queries": 20
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "sqlserver",
+      "managed": "pending"
+    },
+    {
+      "id": "data.sqlserver.orm.insert",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.insert",
+      "compare": "exact",
+      "options": {
+        "batch": 100,
+        "batches": 10
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "sqlserver",
+      "managed": "pending"
+    },
+    {
+      "id": "data.sqlserver.driver.bykey",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "driver.bykey",
+      "compare": "exact",
+      "options": {
+        "lookups": 1000
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "sqlserver",
+      "managed": "pending"
+    },
+    {
+      "id": "data.sqlserver.driver.list",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "driver.list",
+      "compare": "exact",
+      "options": {
+        "rows": 1000,
+        "queries": 20
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "sqlserver",
+      "managed": "pending"
+    },
+    {
+      "id": "data.sqlserver.driver.insert",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "driver.insert",
+      "compare": "exact",
+      "options": {
+        "batch": 100,
+        "batches": 10
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "sqlserver",
+      "managed": "pending"
+    },
+    {
+      "id": "data.sqlite.orm.coldstart",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.coldstart",
+      "compare": "exact",
+      "options": {},
+      "bar": 0.5,
+      "gated": false,
+      "provider": "sqlite",
+      "managed": "pending"
+    },
+    {
+      "id": "data.sqlite.orm.bykey",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.bykey",
+      "compare": "exact",
+      "options": {
+        "lookups": 1000
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "sqlite",
+      "managed": "pending"
+    },
+    {
+      "id": "data.sqlite.orm.list",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.list",
+      "compare": "exact",
+      "options": {
+        "rows": 1000,
+        "queries": 20
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "sqlite",
+      "managed": "pending"
+    },
+    {
+      "id": "data.sqlite.orm.list-tracked",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.list-tracked",
+      "compare": "exact",
+      "options": {
+        "rows": 1000,
+        "queries": 20
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "sqlite",
+      "managed": "pending"
+    },
+    {
+      "id": "data.sqlite.orm.page",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.page",
+      "compare": "exact",
+      "options": {
+        "pageSize": 50,
+        "pages": 100
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "sqlite",
+      "managed": "pending"
+    },
+    {
+      "id": "data.sqlite.orm.projection",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.projection",
+      "compare": "exact",
+      "options": {
+        "rows": 1000,
+        "queries": 20
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "sqlite",
+      "managed": "pending"
+    },
+    {
+      "id": "data.sqlite.orm.insert",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.insert",
+      "compare": "exact",
+      "options": {
+        "batch": 100,
+        "batches": 10
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "sqlite",
+      "managed": "pending"
+    },
+    {
+      "id": "data.sqlite.driver.bykey",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "driver.bykey",
+      "compare": "exact",
+      "options": {
+        "lookups": 1000
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "sqlite",
+      "managed": "pending"
+    },
+    {
+      "id": "data.sqlite.driver.list",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "driver.list",
+      "compare": "exact",
+      "options": {
+        "rows": 1000,
+        "queries": 20
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "sqlite",
+      "managed": "pending"
+    },
+    {
+      "id": "data.sqlite.driver.insert",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "driver.insert",
+      "compare": "exact",
+      "options": {
+        "batch": 100,
+        "batches": 10
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "sqlite",
+      "managed": "pending"
     }
-  ]
+  ],
+  "servers": {
+    "postgres": "postgres-18",
+    "mysql": "mysql-8.4",
+    "sqlserver": "sqlserver-2022"
+  }
 }

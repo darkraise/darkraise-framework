@@ -30,8 +30,8 @@ public sealed class YCbCrMatrixTests
             cb = Samples(random, count, max),
             cr = Samples(random, count, max);
 
-        int[] rgba = Run(0, y, cb, cr, bits, standard, fullRange, outputBits, alpha: true);
-        int[] rgb = Run(0, y, cb, cr, bits, standard, fullRange, outputBits, alpha: false);
+        int[] rgba = Run(y, cb, cr, bits, standard, fullRange, outputBits, alpha: true);
+        int[] rgb = Run(y, cb, cr, bits, standard, fullRange, outputBits, alpha: false);
         for (int i = 0; i < count; i++)
         {
             int[] expected = Reference(y[i], cb[i], cr[i], bits, standard, fullRange, outputMax);
@@ -49,7 +49,6 @@ public sealed class YCbCrMatrixTests
         int black = fullRange ? 0 : 16 << (bits - 8),
             white = fullRange ? max : 235 << (bits - 8);
         int[] ends = Run(
-            0,
             [(ushort)black, (ushort)white],
             [(ushort)center, (ushort)center],
             [(ushort)center, (ushort)center],
@@ -64,41 +63,11 @@ public sealed class YCbCrMatrixTests
 
         ushort[] every = [.. Enumerable.Range(0, max + 1).Select(v => (ushort)v)];
         ushort[] neutral = [.. Enumerable.Repeat((ushort)center, max + 1)];
-        int[] gray = Run(0, every, neutral, neutral, bits, standard, fullRange, outputBits, alpha: false);
+        int[] gray = Run(every, neutral, neutral, bits, standard, fullRange, outputBits, alpha: false);
         for (int i = 0; i <= max; i++)
         {
             if (gray[3 * i] != gray[(3 * i) + 1] || gray[3 * i] != gray[(3 * i) + 2])
                 Assert.Fail($"Y {i} with neutral chroma gives ({gray[3 * i]}, {gray[(3 * i) + 1]}, {gray[(3 * i) + 2]})");
-        }
-    }
-
-    [Theory]
-    [InlineData(8)]
-    [InlineData(16)]
-    public void Vector_paths_equal_scalar(int outputBits)
-    {
-        var random = new Random(12);
-        for (int row = 0; row < 100_000; row++)
-        {
-            int width = random.Next(1, 68);
-            var standard = (YCbCrStandard)random.Next(3);
-            bool fullRange = random.Next(2) == 0;
-            bool alpha = random.Next(2) == 0;
-            int bits = random.Next(8, 17);
-            // One row in eight carries samples above the depth's maximum, which every path masks alike.
-            int max = random.Next(8) == 0 ? ushort.MaxValue : (1 << bits) - 1;
-            ushort[] y = Samples(random, width, max),
-                cb = Samples(random, width, max),
-                cr = Samples(random, width, max);
-            int[] scalar = Run(0, y, cb, cr, bits, standard, fullRange, outputBits, alpha);
-            for (int path = 1; path < 4; path++)
-            {
-                int[] output = Run(path, y, cb, cr, bits, standard, fullRange, outputBits, alpha);
-                if (!output.AsSpan().SequenceEqual(scalar))
-                    Assert.Fail(
-                        $"Row {row}: path {path} differs from scalar ({standard}, full range {fullRange}, {bits} bits, width {width}, alpha {alpha})"
-                    );
-            }
         }
     }
 
@@ -110,9 +79,7 @@ public sealed class YCbCrMatrixTests
                 .Select(_ => (ushort)(random.Next(8) == 0 ? (random.Next(2) == 0 ? 0 : max) : random.Next(max + 1))),
         ];
 
-    // Path 0 is scalar, 1 V128, 2 V256 and 3 the dispatching entry point.
     private static int[] Run(
-        int path,
         ushort[] y,
         ushort[] cb,
         ushort[] cr,
@@ -128,39 +95,11 @@ public sealed class YCbCrMatrixTests
         if (outputBits == 8)
         {
             var output = new byte[length];
-            switch (path)
-            {
-                case 0:
-                    YCbCrMatrix.ConvertScalar(y, cb, cr, bits, standard, fullRange, output, width, alpha);
-                    break;
-                case 1:
-                    YCbCrMatrix.ConvertV128(y, cb, cr, bits, standard, fullRange, output, width, alpha);
-                    break;
-                case 2:
-                    YCbCrMatrix.ConvertV256(y, cb, cr, bits, standard, fullRange, output, width, alpha);
-                    break;
-                default:
-                    YCbCrMatrix.Convert(y, cb, cr, bits, standard, fullRange, output, width, alpha);
-                    break;
-            }
+            YCbCrMatrix.ConvertScalar(y, cb, cr, bits, standard, fullRange, output, width, alpha);
             return [.. output.Select(v => (int)v)];
         }
         var wide = new ushort[length];
-        switch (path)
-        {
-            case 0:
-                YCbCrMatrix.ConvertScalar(y, cb, cr, bits, standard, fullRange, wide, width, alpha);
-                break;
-            case 1:
-                YCbCrMatrix.ConvertV128(y, cb, cr, bits, standard, fullRange, wide, width, alpha);
-                break;
-            case 2:
-                YCbCrMatrix.ConvertV256(y, cb, cr, bits, standard, fullRange, wide, width, alpha);
-                break;
-            default:
-                YCbCrMatrix.Convert(y, cb, cr, bits, standard, fullRange, wide, width, alpha);
-                break;
-        }
+        YCbCrMatrix.ConvertScalar(y, cb, cr, bits, standard, fullRange, wide, width, alpha);
         return [.. wide.Select(v => (int)v)];
     }
 

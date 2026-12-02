@@ -97,10 +97,10 @@ class PortableWorkflowTests(unittest.TestCase):
         )
         self.assertEqual(expected, condition(self.aot))
 
-    def test_A9_the_run_step_has_a_timeout_a_results_file_and_the_minimum_of_4(self):
+    def test_A9_the_run_step_has_a_timeout_a_results_file_and_the_minimum_of_60(self):
         self.assertIsInstance(self.aot.get("timeout-minutes"), int)
         script = " ".join(str(self.aot["run"]).split())
-        self.assertIn("--minimum-expected-tests 4", script)
+        self.assertRegex(script, r"--minimum-expected-tests 60(\s|$)")
         match = re.search(r'--results\s+"?([^\s"]+)"?', script)
         self.assertIsNotNone(match, script)
         self.assertTrue(match.group(1).endswith(".trx"), match.group(1))
@@ -170,10 +170,9 @@ class PortableWorkflowTests(unittest.TestCase):
         for needle in ("data-aot", "AotTests", "same-counts", "DARKRAISE_DATA", "database", "Data tests"):
             self.assertNotIn(needle, text)
 
-    def test_A9_publish_yml_does_not_pass_database_and_no_other_workflow_sets_either_variable(self):
+    def test_A9_publish_yml_portable_passes_database_true_and_no_workflow_sets_either_variable(self):
         publish = workflow("publish.yml")
-        for job in publish["jobs"].values():
-            self.assertNotIn("database", job.get("with", {}))
+        self.assertIs(True, publish["jobs"]["portable"]["with"]["database"])
         for name in ("ci.yml", "publish.yml"):
             text = workflow_text(name)
             self.assertNotIn(SERVERS_VARIABLE, text, name)

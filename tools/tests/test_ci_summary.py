@@ -129,6 +129,11 @@ class CiSummaryTests(unittest.TestCase):
             text,
         )
 
+    def test_reads_the_aot_fixture(self):
+        result, text = self.run_script("--suite", "aot=" + self.suite_dir("aot", "aot.trx"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(any(line.startswith("| aot | 3 | 1 | 2 | 0 |") for line in text.splitlines()), text)
+
     def test_the_native_data_results_file_is_read(self):
         result, text = self.run_script("--suite", "data-aot=" + self.suite_dir("data-aot", "data-aot.trx"))
         self.assertEqual(result.returncode, 0, result.stderr)

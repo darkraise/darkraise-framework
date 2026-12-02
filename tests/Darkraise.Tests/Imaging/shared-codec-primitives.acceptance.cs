@@ -1100,362 +1100,8 @@ public sealed class SharedCodecPrimitivesAcceptanceCompression
 
 public sealed class SharedCodecPrimitivesAcceptanceKernels
 {
-    private delegate void IdctFn(
-        ReadOnlySpan<short> coefficients,
-        ReadOnlySpan<short> multipliers,
-        Span<byte> output,
-        int stride
-    );
-
-    private delegate void BlockFn(Span<int> block);
-
-    private static void FillCoefficients(Random rng, short[] c, short[] q, int mode)
-    {
-        for (int i = 0; i < 64; i++)
-        {
-            q[i] = (short)(mode == 3 ? rng.Next(1, 32768) : rng.Next(1, 300));
-            c[i] = mode switch
-            {
-                0 => (short)(rng.Next(5) == 0 ? rng.Next(-1023, 1024) : 0),
-                1 => (short)rng.Next(-2047, 2048),
-                2 => (short)(i == 0 ? rng.Next(-2047, 2048) : 0),
-                _ => (short)rng.Next(short.MinValue, short.MaxValue + 1),
-            };
-        }
-    }
-
     [Fact]
-    public void a12_idct_scalar_v128_and_v256_agree_over_100000_blocks()
-    {
-        IdctFn[] paths = [JpegIdct.Islow8x8Scalar, JpegIdct.Islow8x8V128, JpegIdct.Islow8x8V256, JpegIdct.Islow8x8];
-        var rng = new Random(1201);
-        var c = new short[64];
-        var q = new short[64];
-        var outputs = new byte[paths.Length][];
-        for (int i = 0; i < outputs.Length; i++)
-            outputs[i] = new byte[64];
-        for (int block = 0; block < 100_000; block++)
-        {
-            FillCoefficients(rng, c, q, block % 4);
-            if (block % 17 == 0)
-            {
-                Array.Fill(c, (short)0);
-                c[0] = (short)rng.Next(-2047, 2048);
-            }
-            for (int p = 0; p < paths.Length; p++)
-                paths[p](c, q, outputs[p], 8);
-            for (int p = 1; p < paths.Length; p++)
-                Assert.True(outputs[0].AsSpan().SequenceEqual(outputs[p]), $"path {p} differs on block {block}");
-        }
-    }
-
-    [Fact]
-    public void a12_idct_edge_inputs_agree_across_paths()
-    {
-        IdctFn[] paths = [JpegIdct.Islow8x8Scalar, JpegIdct.Islow8x8V128, JpegIdct.Islow8x8V256];
-        var c = new short[64];
-        var q = new short[64];
-        foreach (int magnitude in new[] { 1023, 2047 })
-        foreach (int multiplier in new[] { 1, 2, 17, 255, 1000, 32767 })
-        foreach (int sign in new[] { -1, 1 })
-        {
-            Array.Fill(q, (short)multiplier);
-            for (int pattern = 0; pattern < 4; pattern++)
-            {
-                for (int i = 0; i < 64; i++)
-                    c[i] = (short)(
-                        sign
-                        * magnitude
-                        * (
-                            pattern switch
-                            {
-                                0 => i == 0 ? 1 : 0,
-                                1 => 1,
-                                2 => i % 2 == 0 ? 1 : -1,
-                                _ => i < 8 ? 1 : 0,
-                            }
-                        )
-                    );
-                var reference = new byte[64];
-                paths[0](c, q, reference, 8);
-                for (int p = 1; p < paths.Length; p++)
-                {
-                    var other = new byte[64];
-                    paths[p](c, q, other, 8);
-                    Assert.Equal(reference, other);
-                }
-            }
-        }
-    }
-
-    [Fact]
-    public void a12_fdct_and_quantize_agree_across_paths_over_100000_blocks()
-    {
-        BlockFn[] fdct = [JpegFdct.Islow8x8Scalar, JpegFdct.Islow8x8V128, JpegFdct.Islow8x8V256, JpegFdct.Islow8x8];
-        var rng = new Random(1202);
-        var table = new ushort[64];
-        var divisors = new int[256];
-        for (int block = 0; block < 100_000; block++)
-        {
-            var samples = new int[64];
-            for (int i = 0; i < 64; i++)
-                samples[i] = block % 5 == 0 ? rng.Next(-30000, 30001) : rng.Next(-128, 128);
-            if (block % 11 == 0)
-                Array.Fill(samples, rng.Next(-128, 128));
-            int[][] results = new int[fdct.Length][];
-            for (int p = 0; p < fdct.Length; p++)
-            {
-                results[p] = (int[])samples.Clone();
-                fdct[p](results[p]);
-            }
-            for (int p = 1; p < fdct.Length; p++)
-                Assert.True(results[0].AsSpan().SequenceEqual(results[p]), $"fdct path {p} differs on block {block}");
-
-            for (int i = 0; i < 64; i++)
-                table[i] = (ushort)rng.Next(1, 256);
-            JpegFdct.ComputeDivisors(table, divisors);
-            var scalar = new short[64];
-            var v128 = new short[64];
-            var v256 = new short[64];
-            var dispatched = new short[64];
-            int[] input = results[0];
-            JpegFdct.QuantizeScalar(input, divisors, scalar);
-            JpegFdct.QuantizeV128(input, divisors, v128);
-            JpegFdct.QuantizeV256(input, divisors, v256);
-            JpegFdct.Quantize(input, divisors, dispatched);
-            Assert.True(scalar.AsSpan().SequenceEqual(v128), $"quantize v128 differs on block {block}");
-            Assert.True(scalar.AsSpan().SequenceEqual(v256), $"quantize v256 differs on block {block}");
-            Assert.True(scalar.AsSpan().SequenceEqual(dispatched), $"quantize dispatch differs on block {block}");
-        }
-    }
-
-    [Fact]
-    public void a12_ycbcr_rgb_conversions_agree_across_paths_for_every_layout_and_odd_widths()
-    {
-        var rng = new Random(1203);
-        long pixels = 0;
-        while (pixels < 100_000)
-        {
-            int width = rng.Next(1, 71);
-            pixels += width;
-            byte[] y = Acc.RandomBytes(rng.Next(), width);
-            byte[] cb = Acc.RandomBytes(rng.Next(), width);
-            byte[] cr = Acc.RandomBytes(rng.Next(), width);
-            if (rng.Next(7) == 0)
-            {
-                Array.Fill(y, (byte)255);
-                Array.Fill(cb, (byte)rng.Next(256));
-            }
-            foreach (RgbLayout layout in new[] { RgbLayout.Rgb, RgbLayout.Rgba, RgbLayout.Bgra })
-            {
-                int pixel = layout == RgbLayout.Rgb ? 3 : 4;
-                var scalar = new byte[width * pixel];
-                var v128 = new byte[width * pixel];
-                var v256 = new byte[width * pixel];
-                var dispatched = new byte[width * pixel];
-                JpegColor.YCbCrToRgbScalar(y, cb, cr, scalar, width, layout);
-                JpegColor.YCbCrToRgbV128(y, cb, cr, v128, width, layout);
-                JpegColor.YCbCrToRgbV256(y, cb, cr, v256, width, layout);
-                JpegColor.YCbCrToRgb(y, cb, cr, dispatched, width, layout);
-                Assert.Equal(scalar, v128);
-                Assert.Equal(scalar, v256);
-                Assert.Equal(scalar, dispatched);
-                if (layout != RgbLayout.Rgb)
-                {
-                    for (int i = 0; i < width; i++)
-                        Assert.Equal(255, scalar[(i * 4) + 3]);
-                }
-
-                var rgb = scalar;
-                var ys = new byte[width];
-                var cbs = new byte[width];
-                var crs = new byte[width];
-                var y128 = new byte[width];
-                var cb128 = new byte[width];
-                var cr128 = new byte[width];
-                var y256 = new byte[width];
-                var cb256 = new byte[width];
-                var cr256 = new byte[width];
-                JpegColor.RgbToYCbCrScalar(rgb, width, layout, ys, cbs, crs);
-                JpegColor.RgbToYCbCrV128(rgb, width, layout, y128, cb128, cr128);
-                JpegColor.RgbToYCbCrV256(rgb, width, layout, y256, cb256, cr256);
-                Assert.Equal(ys, y128);
-                Assert.Equal(cbs, cb128);
-                Assert.Equal(crs, cr128);
-                Assert.Equal(ys, y256);
-                Assert.Equal(cbs, cb256);
-                Assert.Equal(crs, cr256);
-            }
-        }
-    }
-
-    [Fact]
-    public void a12_up_and_downsampling_agree_across_paths_for_odd_widths_and_row_ends()
-    {
-        var rng = new Random(1204);
-        long samples = 0;
-        while (samples < 100_000)
-        {
-            int width = rng.Next(2, 90);
-            samples += width * 4L;
-            byte[] a = Acc.RandomBytes(rng.Next(), width);
-            byte[] b = Acc.RandomBytes(rng.Next(), width);
-            if (rng.Next(9) == 0)
-            {
-                Array.Fill(a, (byte)255);
-                Array.Fill(b, (byte)0);
-            }
-
-            var s1 = new byte[width * 2];
-            var v1 = new byte[width * 2];
-            var w1 = new byte[width * 2];
-            JpegResample.UpsampleH2V1FancyScalar(a, width, s1);
-            JpegResample.UpsampleH2V1FancyV128(a, width, v1);
-            JpegResample.UpsampleH2V1FancyV256(a, width, w1);
-            Assert.Equal(s1, v1);
-            Assert.Equal(s1, w1);
-
-            var s2 = new byte[width * 2];
-            var v2 = new byte[width * 2];
-            var w2 = new byte[width * 2];
-            JpegResample.UpsampleH2V2FancyScalar(a, b, width, s2);
-            JpegResample.UpsampleH2V2FancyV128(a, b, width, v2);
-            JpegResample.UpsampleH2V2FancyV256(a, b, width, w2);
-            Assert.Equal(s2, v2);
-            Assert.Equal(s2, w2);
-
-            byte[] wide = Acc.RandomBytes(rng.Next(), width * 2);
-            byte[] wide2 = Acc.RandomBytes(rng.Next(), width * 2);
-            var d1 = new byte[width];
-            var d1a = new byte[width];
-            var d1b = new byte[width];
-            JpegResample.DownsampleH2V1Scalar(wide, width, d1);
-            JpegResample.DownsampleH2V1V128(wide, width, d1a);
-            JpegResample.DownsampleH2V1V256(wide, width, d1b);
-            Assert.Equal(d1, d1a);
-            Assert.Equal(d1, d1b);
-
-            var d2 = new byte[width];
-            var d2a = new byte[width];
-            var d2b = new byte[width];
-            JpegResample.DownsampleH2V2Scalar(wide, wide2, width, d2);
-            JpegResample.DownsampleH2V2V128(wide, wide2, width, d2a);
-            JpegResample.DownsampleH2V2V256(wide, wide2, width, d2b);
-            Assert.Equal(d2, d2a);
-            Assert.Equal(d2, d2b);
-        }
-    }
-
-    [Fact]
-    public void a12_ycbcr_matrix_agrees_across_paths_for_every_depth_standard_and_range()
-    {
-        var rng = new Random(1205);
-        foreach (int bits in new[] { 8, 10, 12, 16 })
-        foreach (YCbCrStandard standard in Enum.GetValues<YCbCrStandard>())
-        foreach (bool full in new[] { false, true })
-        foreach (bool alpha in new[] { false, true })
-        {
-            int width = rng.Next(900, 1100);
-            var y = new ushort[width];
-            var cb = new ushort[width];
-            var cr = new ushort[width];
-            for (int i = 0; i < width; i++)
-            {
-                y[i] = (ushort)rng.Next(1 << bits);
-                cb[i] = (ushort)rng.Next(1 << bits);
-                cr[i] = (ushort)rng.Next(1 << bits);
-            }
-            int per = alpha ? 4 : 3;
-            var s8 = new byte[width * per];
-            var a8 = new byte[width * per];
-            var b8 = new byte[width * per];
-            var d8 = new byte[width * per];
-            YCbCrMatrix.ConvertScalar(y, cb, cr, bits, standard, full, s8, width, alpha);
-            YCbCrMatrix.ConvertV128(y, cb, cr, bits, standard, full, a8, width, alpha);
-            YCbCrMatrix.ConvertV256(y, cb, cr, bits, standard, full, b8, width, alpha);
-            YCbCrMatrix.Convert(y, cb, cr, bits, standard, full, d8, width, alpha);
-            Assert.Equal(s8, a8);
-            Assert.Equal(s8, b8);
-            Assert.Equal(s8, d8);
-
-            var s16 = new ushort[width * per];
-            var a16 = new ushort[width * per];
-            var b16 = new ushort[width * per];
-            YCbCrMatrix.ConvertScalar(y, cb, cr, bits, standard, full, s16, width, alpha);
-            YCbCrMatrix.ConvertV128(y, cb, cr, bits, standard, full, a16, width, alpha);
-            YCbCrMatrix.ConvertV256(y, cb, cr, bits, standard, full, b16, width, alpha);
-            Assert.Equal(s16, a16);
-            Assert.Equal(s16, b16);
-        }
-    }
-
-    private static PixelFormat Rgb(SampleType type, AlphaMode alpha, ChannelOrder order, bool alphaFirst = false) =>
-        new(ColorModel.Rgb, type, alpha, order, alphaFirst);
-
-    [Fact]
-    public void a12_pixel_converter_8_bit_permutations_gray_expansion_and_depth_changes_agree_across_paths()
-    {
-        PixelFormat rgb8 = PixelFormat.Rgb8;
-        PixelFormat rgba8 = PixelFormat.Rgba8;
-        PixelFormat bgra8 = PixelFormat.Bgra8;
-        PixelFormat argb8 = Rgb(SampleType.UInt8, AlphaMode.Straight, ChannelOrder.Rgb, true);
-        PixelFormat abgr8 = Rgb(SampleType.UInt8, AlphaMode.Straight, ChannelOrder.Bgr, true);
-        PixelFormat bgr8 = Rgb(SampleType.UInt8, AlphaMode.None, ChannelOrder.Bgr);
-        (PixelFormat From, PixelFormat To)[] pairs =
-        [
-            (rgb8, bgra8),
-            (rgb8, rgba8),
-            (rgba8, bgra8),
-            (bgra8, rgba8),
-            (bgra8, rgb8),
-            (rgba8, argb8),
-            (argb8, abgr8),
-            (abgr8, bgr8),
-            (bgr8, rgb8),
-            (PixelFormat.Gray8, rgb8),
-            (PixelFormat.Gray8, bgra8),
-            (PixelFormat.GrayAlpha8, rgba8),
-            (rgb8, PixelFormat.Rgb16),
-            (PixelFormat.Rgb16, rgb8),
-            (PixelFormat.Gray8, PixelFormat.Gray16),
-            (PixelFormat.Gray16, PixelFormat.Gray8),
-            (rgba8, PixelFormat.Rgba16),
-            (PixelFormat.Bgra16, bgra8),
-        ];
-        var rng = new Random(1206);
-        foreach ((PixelFormat from, PixelFormat to) in pairs)
-        {
-            Assert.True(PixelConverter.CanConvert(from, to));
-            long total = 0;
-            while (total < 100_000)
-            {
-                int width = rng.Next(1, 98);
-                int rows = 20;
-                total += (long)width * rows;
-                int sourceStride = (width * from.BytesPerPixel(0)) + rng.Next(0, 5);
-                int targetStride = (width * to.BytesPerPixel(0)) + rng.Next(0, 5);
-                byte[] source = Acc.RandomBytes(rng.Next(), sourceStride * rows);
-                var scalar = new byte[targetStride * rows];
-                var v128 = new byte[targetStride * rows];
-                var v256 = new byte[targetStride * rows];
-                var dispatched = new byte[targetStride * rows];
-                Array.Fill(scalar, (byte)0x5A);
-                Array.Fill(v128, (byte)0x5A);
-                Array.Fill(v256, (byte)0x5A);
-                Array.Fill(dispatched, (byte)0x5A);
-                PixelConverter.ConvertRowsScalar(from, source, sourceStride, to, scalar, targetStride, width, rows);
-                PixelConverter.ConvertRowsV128(from, source, sourceStride, to, v128, targetStride, width, rows);
-                PixelConverter.ConvertRowsV256(from, source, sourceStride, to, v256, targetStride, width, rows);
-                PixelConverter.ConvertRows(from, source, sourceStride, to, dispatched, targetStride, width, rows);
-                Assert.True(scalar.AsSpan().SequenceEqual(v128), $"{from} -> {to}: v128 differs");
-                Assert.True(scalar.AsSpan().SequenceEqual(v256), $"{from} -> {to}: v256 differs");
-                Assert.True(scalar.AsSpan().SequenceEqual(dispatched), $"{from} -> {to}: dispatch differs");
-            }
-        }
-    }
-
-    [Fact]
-    public void a12_isa_specific_helpers_run_both_branches_and_assert_the_isa()
+    public void a12_the_isa_specific_helpers_have_their_isa()
     {
         System.Runtime.InteropServices.Architecture architecture = RuntimeInformation.ProcessArchitecture;
         if (architecture == System.Runtime.InteropServices.Architecture.X64)
@@ -1467,40 +1113,6 @@ public sealed class SharedCodecPrimitivesAcceptanceKernels
         else if (architecture == System.Runtime.InteropServices.Architecture.Arm64)
         {
             Assert.True(AdvSimd.IsSupported, "AdvSimd must be supported on arm64");
-        }
-
-        var rng = new Random(1207);
-        var shorts = new short[32];
-        var other = new short[32];
-        var bytes = new byte[64];
-        var indices = new byte[64];
-        for (int round = 0; round < 100_000; round++)
-        {
-            for (int i = 0; i < 32; i++)
-            {
-                shorts[i] = (short)rng.Next(short.MinValue, short.MaxValue + 1);
-                other[i] = (short)rng.Next(short.MinValue, short.MaxValue + 1);
-            }
-            if (round % 50 == 0)
-            {
-                Array.Fill(shorts, short.MinValue);
-                Array.Fill(other, short.MinValue);
-            }
-            Vector128<short> a128 = Vector128.Create<short>(shorts.AsSpan(0, 8));
-            Vector128<short> b128 = Vector128.Create<short>(other.AsSpan(0, 8));
-            Assert.Equal(SimdOps.MultiplyAddAdjacentPortable(a128, b128), SimdOps.MultiplyAddAdjacentIsa(a128, b128));
-            Vector256<short> a256 = Vector256.Create<short>(shorts.AsSpan(0, 16));
-            Vector256<short> b256 = Vector256.Create<short>(other.AsSpan(0, 16));
-            Assert.Equal(SimdOps.MultiplyAddAdjacentPortable(a256, b256), SimdOps.MultiplyAddAdjacentIsa(a256, b256));
-
-            rng.NextBytes(bytes);
-            rng.NextBytes(indices);
-            Vector128<byte> x128 = Vector128.Create<byte>(bytes.AsSpan(0, 16));
-            Vector128<byte> i128 = Vector128.Create<byte>(indices.AsSpan(0, 16));
-            Assert.Equal(SimdOps.ShufflePortable(x128, i128), SimdOps.ShuffleIsa(x128, i128));
-            Vector256<byte> x256 = Vector256.Create<byte>(bytes.AsSpan(0, 32));
-            Vector256<byte> i256 = Vector256.Create<byte>(indices.AsSpan(0, 32));
-            Assert.Equal(SimdOps.ShufflePortable(x256, i256), SimdOps.ShuffleIsa(x256, i256));
         }
     }
 
@@ -3330,15 +2942,31 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
     }
 
     [Fact]
-    public void a25_the_fuzz_job_passes_seeds_only_for_png_decode_and_the_workflow_test_pins_it()
+    public void a25_the_fuzz_job_passes_seeds_only_for_the_decode_targets_and_the_workflow_test_pins_it()
     {
         string[] lines = File.ReadAllLines(Path.Combine(Acc.Repo(), ".github", "workflows", "ci.yml"));
         string[] seeded = [.. lines.Where(l => l.Contains("--seeds", StringComparison.Ordinal))];
         Assert.NotEmpty(seeded);
-        Assert.All(seeded, l => Assert.Contains("png-decode", l, StringComparison.Ordinal));
+        // Each decode target is seeded from its own format's conformance cases.
+        Assert.All(
+            seeded,
+            l =>
+                Assert.True(
+                    (
+                        l.Contains("png-decode", StringComparison.Ordinal)
+                        && l.Contains("conformance/png/cases", StringComparison.Ordinal)
+                    )
+                        || (
+                            l.Contains("jpeg-decode", StringComparison.Ordinal)
+                            && l.Contains("conformance/jpeg/cases", StringComparison.Ordinal)
+                        ),
+                    l
+                )
+        );
         string pins = File.ReadAllText(Path.Combine(Acc.Repo(), "tools", "tests", "test_workflows.py"));
         Assert.Contains("--seeds", pins, StringComparison.Ordinal);
         Assert.Contains("png-decode", pins, StringComparison.Ordinal);
+        Assert.Contains("jpeg-decode", pins, StringComparison.Ordinal);
 
         string peak = File.ReadAllText(
             Path.Combine(Acc.Repo(), "tests", "Darkraise.Tests", "Imaging", "Fuzzing", "ContainerTargetTests.cs")
@@ -3376,7 +3004,7 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
         Assert.True(start >= 0);
         int end = source.IndexOf("\ndef ", start + 1, StringComparison.Ordinal);
         string body = end < 0 ? source[start..] : source[start..end];
-        int check = body.IndexOf("missing_v3_flags()", StringComparison.Ordinal);
+        int check = body.IndexOf("missing_v3_flags(", StringComparison.Ordinal);
         int list = body.IndexOf("\"list\"", StringComparison.Ordinal);
         Assert.True(check >= 0 && list >= 0 && check < list, "the flag check must precede darkraise-bench list");
         Assert.Contains("errors", body[check..list], StringComparison.Ordinal);

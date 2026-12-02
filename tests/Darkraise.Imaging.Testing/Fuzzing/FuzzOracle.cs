@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Darkraise.Data.Drivers;
 using Darkraise.Imaging.Codecs;
 
 namespace Darkraise.Imaging.Testing.Fuzzing;
@@ -98,10 +99,13 @@ public sealed class FuzzOracle : IDisposable
         if (exceeded.Count > 0)
             return Verdict(FuzzKind.Overcap, string.Join("; ", exceeded), error);
 
-        if (error is not null && (error is not FileFormatException || error is CodecFaultException))
+        if (error is not null && !IsExpected(run.Target, error))
             return Verdict(FuzzKind.Crash, $"{error.GetType().FullName}: {error.Message}", error);
         return Verdict(FuzzKind.Pass, error?.Message, error);
     }
+
+    private static bool IsExpected(FuzzTarget target, Exception error) =>
+        target.Expected is { } expected ? expected(error) : error is FileFormatException and not CodecFaultException;
 
     private sealed class Run(FuzzTarget target, ReadOnlyMemory<byte> input, TimeSpan deadline)
     {
@@ -122,7 +126,7 @@ public sealed class FuzzOracle : IDisposable
         public bool DeadlineHit;
         public TimeSpan Elapsed;
 
-        public void Request(int length, bool identifyDone)
+        public void Request(long length, bool identifyDone)
         {
             Interlocked.Add(ref BufferBytes, length);
             if (!identifyDone)
@@ -211,6 +215,7 @@ public sealed class FuzzOracle : IDisposable
             var context = new FuzzContext(deadline.Token);
             run.Context = context;
             CodecBuffers.AcquiredForTests = length => run.Request(length, context.IdentifyDone);
+            DatabaseBuffers.RequestedForTests = length => run.Request(length, context.IdentifyDone);
             long before = GC.GetAllocatedBytesForCurrentThread();
             var watch = Stopwatch.StartNew();
             try
@@ -225,6 +230,7 @@ public sealed class FuzzOracle : IDisposable
             finally
             {
                 CodecBuffers.AcquiredForTests = null;
+                DatabaseBuffers.RequestedForTests = null;
                 run.HeapBytes = GC.GetAllocatedBytesForCurrentThread() - before;
                 run.Elapsed = watch.Elapsed;
                 run.Finish();

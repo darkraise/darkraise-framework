@@ -1,42 +1,27 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+using Darkraise.Serialization;
 
 namespace Darkraise.Configurations;
 
-public class JsonConfigFileProvider : IConfigFileProvider
+public class JsonConfigFileProvider(IJsonTypeInfoResolver? resolver = null) : IConfigFileProvider
 {
-    [RequiresUnreferencedCode(
-        "Config (de)serialization uses reflection-based System.Text.Json over the open generic config type; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
-    )]
-    [RequiresDynamicCode(
-        "Config (de)serialization uses reflection-based System.Text.Json which requires runtime code generation."
-    )]
+    private readonly JsonSerializerOptions _options = JsonResolution.Create(Constants.ConfigSerializerOptions, resolver);
+
     public async Task<T> ReadConfigAsync<T>(string filePath, CancellationToken cancellationToken = default)
         where T : class, new()
     {
         await using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
-        return await JsonSerializer.DeserializeAsync<T>(stream, cancellationToken: cancellationToken) ?? new();
+        return await JsonSerializer.DeserializeAsync(stream, JsonResolution.For<T>(_options), cancellationToken) ?? new();
     }
 
-    [RequiresUnreferencedCode(
-        "Config (de)serialization uses reflection-based System.Text.Json over the open generic config type; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
-    )]
-    [RequiresDynamicCode(
-        "Config (de)serialization uses reflection-based System.Text.Json which requires runtime code generation."
-    )]
     public T ReadConfig<T>(string filePath)
         where T : class, new()
     {
         using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
-        return JsonSerializer.Deserialize<T>(stream, Constants.ConfigSerializerOptions) ?? new();
+        return JsonSerializer.Deserialize(stream, JsonResolution.For<T>(_options)) ?? new();
     }
 
-    [RequiresUnreferencedCode(
-        "Config (de)serialization uses reflection-based System.Text.Json over the open generic config type; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
-    )]
-    [RequiresDynamicCode(
-        "Config (de)serialization uses reflection-based System.Text.Json which requires runtime code generation."
-    )]
     public async Task WriteConfigAsync<T>(string filePath, T config, CancellationToken cancellationToken = default)
         where T : class, new()
     {
@@ -51,7 +36,7 @@ public class JsonConfigFileProvider : IConfigFileProvider
         {
             await using (var stream = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                await JsonSerializer.SerializeAsync(stream, config, Constants.ConfigSerializerOptions, cancellationToken);
+                await JsonSerializer.SerializeAsync(stream, config, JsonResolution.For<T>(_options), cancellationToken);
                 stream.Flush(flushToDisk: true);
             }
 
@@ -66,12 +51,6 @@ public class JsonConfigFileProvider : IConfigFileProvider
         }
     }
 
-    [RequiresUnreferencedCode(
-        "Config (de)serialization uses reflection-based System.Text.Json over the open generic config type; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
-    )]
-    [RequiresDynamicCode(
-        "Config (de)serialization uses reflection-based System.Text.Json which requires runtime code generation."
-    )]
     public void WriteConfig<T>(string filePath, T config)
         where T : class, new()
     {
@@ -84,7 +63,7 @@ public class JsonConfigFileProvider : IConfigFileProvider
         {
             using (var stream = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                JsonSerializer.Serialize(stream, config, Constants.ConfigSerializerOptions);
+                JsonSerializer.Serialize(stream, config, JsonResolution.For<T>(_options));
                 stream.Flush(flushToDisk: true);
             }
 

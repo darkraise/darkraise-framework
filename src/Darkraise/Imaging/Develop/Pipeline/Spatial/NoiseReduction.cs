@@ -1,4 +1,5 @@
 using System.Runtime.Intrinsics;
+using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Imaging.Develop;
 
@@ -49,10 +50,10 @@ internal static class NoiseReduction
     /// <summary>Denoises the planes in place. They hold linear working RGB on entry and on return; the
     /// result is valid in the region inset by <see cref="MarginAt"/>.</summary>
     internal static void Apply(FloatPlane r, FloatPlane g, FloatPlane b, SpatialSettings s, int level, PlanePool pool) =>
-        Apply(r, g, b, s, level, pool, Vector256.IsHardwareAccelerated);
+        Apply(r, g, b, s, level, pool, SimdSupport.Detected);
 
     // The vector loops evaluate each pixel with the scalar loops' operations in the scalar order, as
-    // SpatialKernels.B3Smooth does, so the two agree bit for bit; `vectorize` exists only so the tests can
+    // SpatialKernels.B3Smooth does, so the three agree bit for bit; `width` exists only so the checks can
     // compare them. Per-scale decisions (denoise, a non-zero gain) stay per scale on both paths.
     internal static void Apply(
         FloatPlane r,
@@ -61,7 +62,7 @@ internal static class NoiseReduction
         SpatialSettings s,
         int level,
         PlanePool pool,
-        bool vectorize
+        SimdWidth width
     )
     {
         if (!s.HasWavelet)
@@ -71,27 +72,27 @@ internal static class NoiseReduction
         if (s.IsV036Wavelet)
         {
             if (s.Luminance > 0)
-                Shrink(r, LuminanceThresholds, s.Luminance / 100f, level, pool, vectorize);
+                Shrink(r, LuminanceThresholds, s.Luminance / 100f, level, pool, width);
             if (s.Color > 0)
             {
-                Shrink(g, ColorThresholds, s.Color / 100f, level, pool, vectorize);
-                Shrink(b, ColorThresholds, s.Color / 100f, level, pool, vectorize);
+                Shrink(g, ColorThresholds, s.Color / 100f, level, pool, width);
+                Shrink(b, ColorThresholds, s.Color / 100f, level, pool, width);
             }
         }
         else
         {
             if (LumaScalesAt(s, level) > 0)
-                Luma(r, s, level, pool, vectorize);
+                Luma(r, s, level, pool, width);
             if (s.Color > 0)
             {
-                Chroma(g, s, level, pool, vectorize);
-                Chroma(b, s, level, pool, vectorize);
+                Chroma(g, s, level, pool, width);
+                Chroma(b, s, level, pool, width);
             }
         }
         SpatialKernels.FromLumaChroma(r.Data, g.Data, b.Data, count);
     }
 
-    private static void Shrink(FloatPlane plane, float[] thresholds, float strength, int level, PlanePool pool, bool vectorize)
+    private static void Shrink(FloatPlane plane, float[] thresholds, float strength, int level, PlanePool pool, SimdWidth width)
     {
         int scales = ScalesAt(thresholds, level);
         if (scales == 0)
@@ -111,18 +112,18 @@ internal static class NoiseReduction
 
         for (int j = 0; j < scales; j++)
         {
-            SpatialKernels.B3Smooth(current, next, scratch.Data, w, h, 1 << j, vectorize);
+            SpatialKernels.B3Smooth(current, next, scratch.Data, w, h, 1 << j, width);
             float t = strength * thresholds[j + level];
-            AccumulateShrunk(current, next, total, n, t, vectorize);
+            AccumulateShrunk(current, next, total, n, t, width);
             (current, next) = (next, current);
         }
 
-        AddInto(plane.Data, total, current, n, vectorize);
+        AddInto(plane.Data, total, current, n, width);
     }
 
     /// <summary>The luma channel with Luminance Detail scaling every threshold and Luminance Contrast
     /// giving back part of what thresholding removed (spec §3.2).</summary>
-    private static void Luma(FloatPlane plane, SpatialSettings s, int level, PlanePool pool, bool vectorize)
+    private static void Luma(FloatPlane plane, SpatialSettings s, int level, PlanePool pool, SimdWidth width)
     {
         int scales = LumaScalesAt(s, level);
         float strength = s.Luminance / 100f;
@@ -144,23 +145,23 @@ internal static class NoiseReduction
         float k = s.Texture / 100f;
         for (int j = 0; j < scales; j++)
         {
-            SpatialKernels.B3Smooth(current, next, scratch.Data, w, h, 1 << j, vectorize);
+            SpatialKernels.B3Smooth(current, next, scratch.Data, w, h, 1 << j, width);
             int f = j + level;
             bool denoise = s.Luminance > 0 && f < LuminanceThresholds.Length;
             float t = denoise ? strength * LuminanceThresholds[f] * lambda : 0f;
             float addBack = denoise ? contrast * ContrastWeights[f] : 0f;
             float gain = k * TextureWeights[f];
-            AccumulateLuma(current, next, total, n, denoise, t, addBack, gain, vectorize);
+            AccumulateLuma(current, next, total, n, denoise, t, addBack, gain, width);
             (current, next) = (next, current);
         }
 
-        AddInto(plane.Data, total, current, n, vectorize);
+        AddInto(plane.Data, total, current, n, width);
     }
 
     /// <summary>A chroma channel with Color Detail scaling the fine scales' thresholds and Color
     /// Smoothness the coarse ones'. Smoothness adds no fifth scale, which would raise the level-0 margin
     /// to 62 px (spec §3.2).</summary>
-    private static void Chroma(FloatPlane plane, SpatialSettings s, int level, PlanePool pool, bool vectorize)
+    private static void Chroma(FloatPlane plane, SpatialSettings s, int level, PlanePool pool, SimdWidth width)
     {
         int scales = ScalesAt(ColorThresholds, level);
         if (scales == 0)
@@ -183,24 +184,30 @@ internal static class NoiseReduction
 
         for (int j = 0; j < scales; j++)
         {
-            SpatialKernels.B3Smooth(current, next, scratch.Data, w, h, 1 << j, vectorize);
+            SpatialKernels.B3Smooth(current, next, scratch.Data, w, h, 1 << j, width);
             int f = j + level;
             float t = strength * ColorThresholds[f] * (f < 2 ? detail : smoothness);
-            AccumulateShrunk(current, next, total, n, t, vectorize);
+            AccumulateShrunk(current, next, total, n, t, width);
             (current, next) = (next, current);
         }
 
-        AddInto(plane.Data, total, current, n, vectorize);
+        AddInto(plane.Data, total, current, n, width);
     }
 
-    private static void AccumulateShrunk(float[] current, float[] next, float[] total, int n, float t, bool vectorize)
+    private static void AccumulateShrunk(float[] current, float[] next, float[] total, int n, float t, SimdWidth width)
     {
         int i = 0;
-        if (vectorize)
+        if (width == SimdWidth.V256)
         {
             var tv = Vector256.Create(t);
             for (; i + Lanes <= n; i += Lanes)
                 Store(Load(total, i) + SoftThreshold(Load(current, i) - Load(next, i), tv), total, i);
+        }
+        else if (width == SimdWidth.V128)
+        {
+            var tv = Vector128.Create(t);
+            for (; i + Lanes128 <= n; i += Lanes128)
+                Store(Load128(total, i) + SoftThreshold(Load128(current, i) - Load128(next, i), tv), total, i);
         }
         for (; i < n; i++)
         {
@@ -219,11 +226,11 @@ internal static class NoiseReduction
         float t,
         float addBack,
         float gain,
-        bool vectorize
+        SimdWidth width
     )
     {
         int i = 0;
-        if (vectorize)
+        if (width == SimdWidth.V256)
         {
             var tv = Vector256.Create(t);
             var addBackV = Vector256.Create(addBack);
@@ -247,6 +254,30 @@ internal static class NoiseReduction
                 Store(Load(total, i) + d1, total, i);
             }
         }
+        else if (width == SimdWidth.V128)
+        {
+            var tv = Vector128.Create(t);
+            var addBackV = Vector128.Create(addBack);
+            var gainV = Vector128.Create(gain);
+            var one = Vector128.Create(1f);
+            var knee = Vector128.Create(TextureKnee);
+            for (; i + Lanes128 <= n; i += Lanes128)
+            {
+                var d = Load128(current, i) - Load128(next, i);
+                var d1 = d;
+                if (denoise)
+                {
+                    var shrunk = SoftThreshold(d, tv);
+                    d1 = shrunk + addBackV * (d - shrunk);
+                }
+                if (gain != 0f)
+                {
+                    var x = d1 / knee;
+                    d1 *= one + gainV / (one + x * x);
+                }
+                Store(Load128(total, i) + d1, total, i);
+            }
+        }
         for (; i < n; i++)
         {
             float d = current[i] - next[i];
@@ -266,12 +297,19 @@ internal static class NoiseReduction
         }
     }
 
-    private static void AddInto(float[] result, float[] total, float[] current, int n, bool vectorize)
+    private static void AddInto(float[] result, float[] total, float[] current, int n, SimdWidth width)
     {
         int i = 0;
-        if (vectorize)
+        if (width == SimdWidth.V256)
+        {
             for (; i + Lanes <= n; i += Lanes)
                 Store(Load(total, i) + Load(current, i), result, i);
+        }
+        else if (width == SimdWidth.V128)
+        {
+            for (; i + Lanes128 <= n; i += Lanes128)
+                Store(Load128(total, i) + Load128(current, i), result, i);
+        }
         for (; i < n; i++)
             result[i] = total[i] + current[i];
     }
@@ -289,9 +327,26 @@ internal static class NoiseReduction
         );
     }
 
+    private static Vector128<float> SoftThreshold(Vector128<float> d, Vector128<float> t)
+    {
+        var sign = Vector128.Create(-0f);
+        var m = Vector128.AndNot(d, sign) - t;
+        return Vector128.ConditionalSelect(
+            Vector128.GreaterThan(m, Vector128<float>.Zero),
+            Vector128.AndNot(m, sign) | (d & sign),
+            Vector128<float>.Zero
+        );
+    }
+
     private const int Lanes = 8;
+    private const int Lanes128 = 4;
 
     private static Vector256<float> Load(float[] a, int index) => Vector256.Create(new ReadOnlySpan<float>(a, index, Lanes));
 
     private static void Store(Vector256<float> v, float[] a, int index) => v.CopyTo(new Span<float>(a, index, Lanes));
+
+    private static Vector128<float> Load128(float[] a, int index) =>
+        Vector128.Create(new ReadOnlySpan<float>(a, index, Lanes128));
+
+    private static void Store(Vector128<float> v, float[] a, int index) => v.CopyTo(new Span<float>(a, index, Lanes128));
 }

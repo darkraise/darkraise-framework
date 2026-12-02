@@ -270,30 +270,40 @@ ledger line, and exits 2. Exit codes: 0 no finding; 1 at least one finding; 2 a 
 cancellation.
 
 `run.py take <artifact dir> [--repros]` brings a campaign back in one step: it appends the report's ledger line to the
-target's `campaigns.jsonl`, refusing a `runId` already present, a cancelled report, a self-test target and a null
-ledger line; with `--repros` it copies each finding's input to `repros/` as `<kind>-<sha256 first 12>`; it replaces
+target's `campaigns.jsonl`, refusing a run id and attempt already present (an absent attempt counts as 1), an invalid
+attempt (amended 2026-11-30, register sweep 3), a cancelled report, a self-test target and a null ledger line; with `--repros` it copies each finding's input to `repros/` as `<kind>-<sha256 first 12>`; it replaces
 `corpus/` with the artifact's `corpus/` when that is present and under 8 MiB, and says so when it is not.
 
 ### 3.5 Report and ledger
 
-`fuzz-report.json`: `schemaVersion` (1), `target`, `runId`, `commit`, `codeHash`, `host` (hostname, CPU model,
+`fuzz-report.json` (amended 2026-11-30, register sweep 3): `schemaVersion` (1), `target`, `runId`, `runAttempt` (GitHub's run attempt, or null), `commit`, `codeHash`, `host` (hostname, CPU model,
 logical CPUs), `startedAt` (UTC ISO 8601), `seconds`, `libFuzzerSeconds` (from the `Done` line, or null), `workers`
 (1), `execs`, `featuresInit`, `featuresFinal`, `corpusUnits`, `corpusIn` and `corpusOut` (file counts; `corpusOut`
 null on a merge failure), `findings` (each: `kind`, `artifactKind`, `file`, `sha256`, `message`, `exceptionType`,
-`stackTrace`), `slowUnits`, `versions` (SharpFuzz, clang, .NET), `libFuzzerExit`, `mergeError`, `cancelled`, and
-`ledger` (the line below, or null for a self-test target, a harness error before the campaign ended, a cancellation
-or uncommitted source changes).
+`stackTrace`), `slowUnits`, `versions` (SharpFuzz, clang, .NET), `libFuzzerExit`, `mergeError`, `harnessError` (the error's
+message, or null), `cancelled`, and `ledger` (the line below, or null for a self-test target, a harness error before
+the campaign ended, a cancellation or uncommitted source changes). A campaign stopped by a harness error still writes
+its report, with `harnessError` and the findings classified before the error.
 
 `codeHash` is the SHA-256 of the target's `SourcePaths` object ids at the commit (`git rev-parse <commit>:<path>` for
 each, joined in order), so it changes exactly when a source file of the codec, the shared code it uses, or the target
 and oracle changes.
 
 `tests/assets/verification/fuzz/<target>/campaigns.jsonl` gets one line per campaign, through `run.py take`:
-`runId`, `commit`, `codeHash`, `startedAt`, `seconds`, `workers`, `cpuSeconds` (`seconds * workers`), `execs`,
+`runId`, `runAttempt` (amended 2026-11-30, register sweep 3), `commit`, `codeHash`, `startedAt`, `seconds`, `workers`, `cpuSeconds` (`seconds * workers`), `execs`,
 `featuresFinal`, `findings` (count, `unconfirmed` included), `host` (CPU model only; no hostname in a committed file).
 R3's sum, for M13, is the `cpuSeconds` of lines with no findings whose `codeHash` equals the current one.
 
-Artifact `fuzz-<target>`: `fuzz-report.json`, `corpus/` (minimised), `findings/`, `libfuzzer.log`; retention 90 days.
+Which ended campaigns get the line (amended 2026-11-29, register sweep 2): a clean, non-self-test campaign with a
+finding always gets it, and its `execs` and `featuresFinal` may be null when the log has no `INITED`, `Done` or `ft:`
+line. A campaign with no finding needs the `Done` line, `execs > 0` and a non-null `featuresFinal > 0`. Growth over
+`featuresInit` is not required, since a corpus can already reach every feature; a finding-free campaign whose
+`featuresFinal` equals `featuresInit` prints `::warning::run.py: no new coverage (ft <n>)` to stderr and the step
+summary, and still gets its line. Instrumentation that did not happen is caught before the campaign instead: §3.4
+step 3 refuses a `Darkraise.dll` that `sharpfuzz` left byte-identical, and the fuzz project pins `PublishTrimmed` and
+`PublishReadyToRun` to `false` (a tool test guards both).
+
+Artifact `fuzz-<target>-<attempt>` (amended 2026-11-30, register sweep 3): `fuzz-report.json`, `corpus/` (minimised), `findings/`, `libfuzzer.log`; retention 90 days.
 
 ### 3.6 Store and replay theory
 
@@ -319,17 +329,17 @@ dictionary it names or its register asset, when one of its `SourcePaths` does no
 `ci.yml` gains dispatch inputs `fuzz` (string, default empty) and `fuzz_minutes` (number, default 60). Exact strings,
 which `tools/tests/test_workflows.py` pins:
 
-- concurrency group: `ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}-${{ inputs.fuzz }}-${{ inputs.fuzz != '' && github.run_id || '' }}`,
+- concurrency group: `ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.fuzz != '' && github.run_id || '' }}`,
   so a second campaign never cancels a running one;
 - `portable` job: `github.event_name != 'workflow_dispatch' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '')`;
-- `bench` job's refusal: `${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.fuzz != '' }}`;
+- `bench` job's refusal: `${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.fuzz != '' || inputs.aot }}`;
 - `fuzz` job: `github.event_name == 'workflow_dispatch' && inputs.fuzz != ''`.
 
 Job `fuzz` runs on `[self-hosted, homelab, darkraise-linux]` with `timeout-minutes: 360`:
 
-1. Refuse combined inputs (`windows`, `macos`, `corpus`, `references`, `bench`); the `fuzz` and `fuzz_minutes` values
-   reach the shell only through `env`; `fuzz` must match `^[a-z0-9-]+$` and `fuzz_minutes` must be an integer in
-   1-300.
+1. Refuse combined inputs (`windows`, `macos`, `corpus`, `references`, `bench`, `aot`); the `fuzz` and `fuzz_minutes`
+   values reach the shell only through `env`; `fuzz` must match `^[a-z0-9-]+$` and `fuzz_minutes` must be an integer
+   in 1-300.
 2. Host check; `tools/ci-tool-check.sh $(python3 tools/fuzz/run.py --tools)`; then compile a one-line fuzz target
    with `clang -fsanitize=fuzzer`. When that does not link, fetch `libclang-rt-<N>-dev` without root (`apt-get
    download`, then `dpkg-deb -x` into a cache beside the LFS cache) and compose a resource directory from the host
@@ -341,7 +351,7 @@ Job `fuzz` runs on `[self-hosted, homelab, darkraise-linux]` with `timeout-minut
 5. `dotnet publish tests/Darkraise.Fuzzing -c Release -r linux-x64 --self-contained -o "$RUNNER_TEMP/fuzz"`.
 6. `python3 tools/fuzz/run.py --target ... --minutes ... --published ... --sharpfuzz ... --seeds <PngSuite cases>
    --out "$RUNNER_TEMP/fuzz-out" --summary "$GITHUB_STEP_SUMMARY"`.
-7. Upload artifact `fuzz-<target>` on `always()`.
+7. Upload artifact `fuzz-<target>-<attempt>` on `always()` (amended 2026-11-30, register sweep 3).
 8. On `always()`: fail when a `darkraise-fuzz` process started by this job is still running, then kill it; shut down
    the build server.
 
@@ -369,8 +379,8 @@ A10. [test, neg, high] The workflow's fuzz strings are exactly §3.7's (checked 
 A11. [test, high] `run.py` runs libFuzzer with exactly one `--target_arg` (`run=<target>`), `-timeout=10`, `-max_len=1048576`, `-max_total_time` equal to the minutes times 60, the target's dictionary, the empty output directory first and the committed corpus and the seeds (each PngSuite file with the selector bytes 3, 4 and 5 prepended) after it (a self-test target: the output directory alone, no dictionary), with `DOTNET_GCHeapHardLimit=0x40000000` in the environment, and instruments only the target's prefixes; it exits 2 before the campaign when `sharpfuzz` fails or leaves `Darkraise.dll` unchanged.
 A12. [test, neg, high] Any finding fails the job (exit 1); each is classified by its own uninstrumented replay process as `crash`, `hang`, `overcap`, `contract` or `unconfirmed`, a replay ended by a signal or an unexpected status as `crash` with the status and its stderr tail, with libFuzzer's artifact kind beside it and its input in the artifact's `findings/`; a `slow-unit-` file whose replay passes goes in `slowUnits` and is not a finding.
 A13. [test, high] After the campaign, with or without a finding, `run.py` writes `fuzz-report.json` with every §3.5 field (`seconds` from its own monotonic clock, `featuresInit` and `featuresFinal` from libFuzzer's `ft:`) and then minimises into the artifact's `corpus/`; a merge failure keeps the ledger line, sets `mergeError` and `corpusOut: null`, and exits 2; the ledger line carries `codeHash` and no hostname, and is null when the target's `SourcePaths` have uncommitted changes.
-A14. [test, neg, high] A harness error (driver build, instrumentation, a libFuzzer exit with neither a finding nor the time limit reached) or a SIGTERM exits 2 with its own message, writes no finding and no ledger line, and leaves no process of its own process groups running.
-A15. [test, high] `run.py take` appends a report's ledger line to `campaigns.jsonl`, refuses a duplicate `runId`, a cancelled report, a self-test target and a null ledger line, copies findings to `repros/` as `<kind>-<sha256 first 12>` only with `--repros`, and replaces `corpus/` only when the artifact's corpus is under 8 MiB.
+A14. [test, neg, high] A harness error (driver build, instrumentation, a libFuzzer exit with neither a finding nor the time limit reached) or a SIGTERM exits 2 with its own message, writes no ledger line, and its report lists only the findings classified before the error (amended 2026-11-30, register sweep 3), and leaves no process of its own process groups running.
+A15. [test, high] `run.py take` appends a report's ledger line to `campaigns.jsonl`, refuses a run id and attempt already taken (amended 2026-11-30, register sweep 3), a cancelled report, a self-test target and a null ledger line, copies findings to `repros/` as `<kind>-<sha256 first 12>` only with `--repros`, and replaces `corpus/` only when the artifact's corpus is under 8 MiB.
 A16. [demo, high] On the pool, each self-test target's dispatch ends with exactly one finding of its kind (`crash`, `hang`, `overcap`, `contract`, and `crash` with an abort status for `self-test-abort`), and the job's final process check finds no `darkraise-fuzz` process left on the host.
 A17. [demo, confirmed] One `fuzz=png-decode fuzz_minutes=60` dispatch of the branch starts without a finding on any seed, fuzzes for at least 55 minutes on the pool with `featuresFinal` above `featuresInit`; its report and summary are read back, and `run.py take` commits its ledger line and, when under 8 MiB and new, its minimised corpus. A real decoder bug it finds is fixed in this branch with its repro committed beside the fix, and a further dispatch then shows the 55 clean minutes.
 A18. [test, neg, high] Core `Darkraise` and `Darkraise.Imaging.Testing` gain no package reference; SharpFuzz 2.3.0 is referenced only by `tests/Darkraise.Fuzzing`; `THIRD-PARTY-NOTICES.md` names SharpFuzz and libfuzzer-dotnet, and the vendored driver carries a §5.2 origin header naming its upstream commit.

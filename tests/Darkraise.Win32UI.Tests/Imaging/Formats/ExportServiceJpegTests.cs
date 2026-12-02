@@ -13,8 +13,8 @@ using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats;
 
-// The JPEG half of ExportServiceTests: JPEG export goes through the system codec backend, so it runs where
-// one is registered. Serialized for the same historical reason as ExportServiceTests.
+// The JPEG half of ExportServiceTests: the export encodes with the registry's managed JPEG codec, and WIC reads
+// the file back as an independent decoder. Serialized for the same historical reason as ExportServiceTests.
 [Collection("VerificationHooks")]
 public sealed class ExportServiceJpegTests
 {

@@ -21,6 +21,7 @@ import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 
 COMPOSE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "compose.yml")
@@ -45,6 +46,17 @@ HEADROOM_MEGABYTES = 512
 COMMAND_SECONDS = 60
 DOWN_SECONDS = 180
 CONNECT_SECONDS = 5
+POSTGRES_FILES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "postgres")
+CERTIFICATE_FILES = ("ca.crt", "server.crt", "server.key")
+CERTIFICATE_DAYS = "30"
+OPENSSL_SECONDS = 60
+# The roles darkraise-roles.sql creates; each postgres entry of the servers file announces them.
+ROLES = {
+    "scram": {"user": "darkraise_scram", "password": "Darkraise_scram_1"},
+    "password": {"user": "darkraise_password", "password": "Darkraise_password_1"},
+    "md5": {"user": "darkraise_md5", "password": "Darkraise_md5_1"},
+    "scram_nfkc": {"user": "darkraise_scram_nfkc", "password": "P\u00e4ssw\u00f6rt_1"},
+}
 
 
 def load_compose():
@@ -330,10 +342,83 @@ def _describe(project, service_id):
         print("last health probe: none", file=sys.stderr)
 
 
+def certificate_directory(out):
+    return out + ".certs"
+
+
+def _openssl(*args):
+    code, output, errors = _capture(["openssl", *args], OPENSSL_SECONDS)
+    if code != 0:
+        print(output + errors, file=sys.stderr, end="")
+        raise Failure(f"openssl cannot create the test certificates (exit {code})")
+
+
+def _certificates(out, reuse):
+    """The certificate directory: a test CA and a server certificate for IP 127.0.0.1 only, which a running server holds."""
+    directory = certificate_directory(out)
+    if reuse and all(os.path.exists(os.path.join(directory, name)) for name in CERTIFICATE_FILES):
+        return directory
+    shutil.rmtree(directory, ignore_errors=True)
+    os.makedirs(directory)
+    with tempfile.TemporaryDirectory(dir=directory) as work:
+        ca_key = os.path.join(work, "ca.key")
+        csr = os.path.join(work, "server.csr")
+        extensions = os.path.join(work, "server.ext")
+        with open(extensions, "w", encoding="utf-8") as f:
+            f.write("subjectAltName=IP:127.0.0.1\nbasicConstraints=critical,CA:FALSE\n")
+            f.write("keyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\n")
+        ec = ("-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes")
+        _openssl("req", "-x509", *ec, "-keyout", ca_key, "-out", os.path.join(directory, "ca.crt"), "-days", CERTIFICATE_DAYS,
+                 "-subj", "/CN=Darkraise test CA", "-addext", "basicConstraints=critical,CA:TRUE",
+                 "-addext", "keyUsage=critical,keyCertSign,cRLSign")
+        _openssl("req", "-new", *ec, "-keyout", os.path.join(directory, "server.key"), "-out", csr, "-subj", "/CN=127.0.0.1")
+        _openssl("x509", "-req", "-in", csr, "-CA", os.path.join(directory, "ca.crt"), "-CAkey", ca_key,
+                 "-set_serial", "0x" + os.urandom(8).hex(), "-days", CERTIFICATE_DAYS, "-extfile", extensions,
+                 "-out", os.path.join(directory, "server.crt"))
+    os.chmod(os.path.join(directory, "server.key"), 0o600)
+    os.chmod(os.path.join(directory, "server.crt"), 0o644)
+    os.chmod(os.path.join(directory, "ca.crt"), 0o644)
+    return directory
+
+
+def _copy(project, service_id, source, destination):
+    """Copies into a created container; a Compose without `cp` for a container that is not running falls back to docker cp."""
+    code, _, errors = _capture(_compose(project, "cp", source, f"{service_id}:{destination}"))
+    if code == 0:
+        return
+    _, output, _ = _capture(_compose(project, "ps", "-a", "-q", service_id))
+    containers = output.split()
+    if containers:
+        code, _, errors = _capture(["docker", "cp", source, f"{containers[0]}:{destination}"])
+        if code == 0:
+            return
+    print(errors, file=sys.stderr, end="")
+    raise Failure(f"{service_id}: cannot copy {os.path.basename(source.rstrip('/.'))} to {destination}", service_id)
+
+
+def _prepare_postgres(project, service_id, certificates):
+    """Creates the container and copies in the certificate, its key, pg_hba.conf and the roles script before its first start."""
+    code, output, errors = _capture(_compose(project, "create", service_id))
+    if code != 0:
+        print(output + errors, file=sys.stderr, end="")
+        raise Failure(f"{service_id}: create failed", service_id)
+    staged = os.path.join(certificates, "etc-darkraise")
+    shutil.rmtree(staged, ignore_errors=True)
+    os.makedirs(staged)
+    for name in ("server.crt", "server.key"):
+        shutil.copy2(os.path.join(certificates, name), staged)
+    shutil.copy(os.path.join(POSTGRES_FILES, "pg_hba.conf"), staged)
+    os.chmod(os.path.join(staged, "pg_hba.conf"), 0o644)
+    # /etc/darkraise does not exist in the image, and docker cp creates a missing directory only from a directory.
+    _copy(project, service_id, staged + "/.", "/etc/darkraise")
+    _copy(project, service_id, os.path.join(POSTGRES_FILES, "darkraise-roles.sql"), "/docker-entrypoint-initdb.d/darkraise-roles.sql")
+
+
 def _remove(project, out):
     code, output, errors = _capture(_compose(project, "down", "-v"), DOWN_SECONDS)
     if os.path.exists(out):
         os.remove(out)
+    shutil.rmtree(certificate_directory(out), ignore_errors=True)
     if code != 0:
         print(output + errors, file=sys.stderr, end="")
         print(f"servers: docker compose down failed for {project}", file=sys.stderr)
@@ -366,9 +451,20 @@ def up(args):
         return 2
     selected = [service_id for service_id in services if not args.services or service_id in args.services]
     out = os.path.abspath(args.out)
+    postgres = [service_id for service_id in selected if services[service_id]["labels"]["darkraise.provider"] == "postgres"]
+    if postgres and shutil.which("openssl") is None:
+        print("servers: openssl is not installed", file=sys.stderr)
+        return 2
 
     try:
-        _check_memory(services, selected, _running_services(project))
+        already = _running_services(project)
+        directory = certificate_directory(out)
+        running_postgres = [service_id for service_id in already if service_id in services
+                            and services[service_id]["labels"]["darkraise.provider"] == "postgres"]
+        if running_postgres and not all(os.path.exists(os.path.join(directory, name)) for name in CERTIFICATE_FILES):
+            raise Failure(f"a postgres server of project {project} is running with certificates not found in {directory}; "
+                          "run servers.py down with the same --out, or use the original --out")
+        _check_memory(services, selected, already)
     except Failure as failure:
         print(f"servers: {failure}", file=sys.stderr)
         return 1
@@ -378,6 +474,12 @@ def up(args):
         return 1
 
     try:
+        certificates = None
+        if postgres:
+            certificates = _certificates(out, reuse=bool(running_postgres))
+            for service_id in postgres:
+                if service_id not in already:
+                    _prepare_postgres(project, service_id, certificates)
         deadline = time.monotonic() + args.timeout
         seconds = {service_id: _start(project, service_id, services[service_id], deadline, args.timeout) for service_id in selected}
         running = _running_services(project)
@@ -388,6 +490,7 @@ def up(args):
             reported = _reported_version(project, service_id, service)
             port = _host_port(project, service_id, service)
             user, password, database = _credentials(service)
+            is_postgres = service["labels"]["darkraise.provider"] == "postgres"
             servers.append(
                 {
                     "id": service_id,
@@ -398,6 +501,8 @@ def up(args):
                     "user": user,
                     "password": password,
                     "database": database,
+                    "ca": os.path.join(certificate_directory(out), "ca.crt") if is_postgres else None,
+                    "roles": ROLES if is_postgres else {},
                 }
             )
             start = f"started in {seconds[service_id]:.1f} s" if service_id in seconds else "already running"
@@ -431,6 +536,7 @@ def down(args):
     if shutil.which("docker") is None:
         if os.path.exists(out):
             os.remove(out)
+        shutil.rmtree(certificate_directory(out), ignore_errors=True)
         print("servers: docker is not installed; nothing to stop")
         return 0
     return 0 if _remove(project, out) == 0 else 1
