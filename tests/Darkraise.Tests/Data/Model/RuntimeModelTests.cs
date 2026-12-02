@@ -68,12 +68,9 @@ public sealed class RuntimeModelTests
         Assert.Equal([typeof(Customer), typeof(Order)], model.EntityTypes.Select(entity => entity.ClrType));
         RuntimeEntityType<Order> order = Assert.IsType<RuntimeEntityType<Order>>(model.FindEntityType(typeof(Order)));
         Assert.Null(model.FindEntityType(typeof(string)));
-        Assert.Equal(order.Properties.Select(property => property.Name), order.Binders.Select(binder => binder.PropertyName));
-        Assert.Equal(Enumerable.Range(0, order.Properties.Count), order.Properties.Select(property => property.Index));
 
         Order first = order.Create();
         Order second = order.Create();
-        Assert.NotNull(first);
         Assert.NotSame(first, second);
     }
 

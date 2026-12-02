@@ -199,11 +199,11 @@ public static class BinderChecks
 
     public static async Task Narrowing_enum_reads_throw_without_the_value(DatabaseServer server, CancellationToken cancellation)
     {
-        string[] names = ["EByte", "ESByte", "EUShort", "EUInt"];
+        string[] names = ["EByte", "ESByte", "EUShort", "EUInt", "NEByte", "NESByte", "NEUShort", "NEUInt"];
         TestRowReader reader = new(
             names,
             [
-                [(short)300, (short)-200, 70_000, 5_000_000_000L],
+                [(short)300, (short)-200, 70_000, 5_000_000_000L, (short)300, (short)-200, 70_000, 5_000_000_000L],
             ]
         );
         Check.True(await reader.ReadAsync(cancellation).ConfigureAwait(false), "the reader has its row");
@@ -216,13 +216,16 @@ public static class BinderChecks
         ];
         for (int i = 0; i < names.Length; i++)
         {
-            ColumnBinder<AllForms> binder = ColumnBinders.Create<AllForms>(Source<AllForms>(names[i], false))!;
+            ColumnBinder<AllForms> binder = Binder(names[i], false);
+            (string Enum, string Underlying) type = types[i % types.Length];
             Exception? thrown = Throws(() => binder.Read(reader, i, new AllForms()));
             Check.Equal(
-                $"AllForms.{names[i]}: the column holds a value outside the range of {types[i].Enum}'s underlying type {types[i].Underlying}.",
+                $"AllForms.{names[i]}: the column holds a value outside the range of {type.Enum}'s underlying type {type.Underlying}.",
                 (thrown as InvalidOperationException)?.Message,
                 $"{names[i]}: the narrowing read's failure"
             );
+            thrown = Throws(() => binder.ReadValue(reader, i));
+            Check.True(thrown is InvalidOperationException, $"{names[i]}: the narrowing key read's failure");
         }
     }
 
@@ -261,6 +264,49 @@ public static class BinderChecks
             "a value with no name"
         );
         Check.Equal(0, recorder.Written.Count, "values written after the failure");
+
+        ColumnBinder<AllForms> nullable = Binder(nameof(AllForms.NEText), true);
+        TestRowReader nullableReader = new(
+            ["NEText"],
+            [
+                ["5"],
+                ["Red, Green"],
+                ["red"],
+            ]
+        );
+        while (await nullableReader.ReadAsync(cancellation).ConfigureAwait(false))
+        {
+            foreach (
+                Action read in new Action[]
+                {
+                    () => nullable.Read(nullableReader, 0, new AllForms()),
+                    () => nullable.ReadValue(nullableReader, 0),
+                }
+            )
+                Check.Equal(
+                    "AllForms.NEText: the column holds a text that names no member of Colour.",
+                    (Throws(read) as InvalidOperationException)?.Message,
+                    "a nullable enum's unknown name"
+                );
+        }
+        AllForms unnamedColour = new() { NEText = (Colour)42 };
+        foreach (
+            Action use in new Action[] { () => nullable.Write(unnamedColour, recorder), () => nullable.Snapshot(unnamedColour) }
+        )
+            Check.Equal(
+                "AllForms.NEText: the value has no member name in Colour, so it cannot be written as text.",
+                (Throws(use) as InvalidOperationException)?.Message,
+                "a nullable enum value with no name"
+            );
+        Check.Equal(0, recorder.Written.Count, "values written after the nullable failure");
+        Check.True(
+            !nullable.Matches(unnamedColour, nullable.Snapshot(new AllForms { NEText = Colour.Red })),
+            "a value with no name matches no snapshot"
+        );
+        Check.True(
+            !nullable.Matches(unnamedColour, ScalarValue.Null(ScalarKind.String)),
+            "a value with no name does not match null"
+        );
         Check.True(EnumNames.IsFlags(typeof(Options)), "a [Flags] enum is flags");
         Check.True(!EnumNames.IsFlags(typeof(Aliased)), "a plain enum is not flags");
     }

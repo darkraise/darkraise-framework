@@ -89,6 +89,21 @@ public sealed class SnapshotTests
         public Colour? NShadeText { get; set; }
     }
 
+    // Alias shares A's value; the ordinally smallest name, A, is the one written.
+    public enum Tone
+    {
+        A = 1,
+        Alias = A,
+        B = 2,
+    }
+
+    public sealed class Toned
+    {
+        public Tone Code { get; set; }
+
+        public Tone? NCode { get; set; }
+    }
+
     public sealed class Seventy
     {
         public int Id { get; set; }
@@ -326,6 +341,118 @@ public sealed class SnapshotTests
         Assert.Equal((ScalarValue.From(2), ScalarValue.From(1)), Pair(swapped.GetCompositeKey(first)));
         Assert.NotEqual(byNames.GetCompositeKey(first), swapped.GetCompositeKey(first));
     }
+
+    [Fact]
+    public async Task Values_read_from_rows_equal_snapshots()
+    {
+        CancellationToken cancellation = TestContext.Current.CancellationToken;
+        RuntimeEntityType<Forms> forms = Type<Forms>(Model);
+        Forms filled = Filled(new Forms());
+        Forms empty = Filled(new Forms());
+        foreach (PropertyInfo info in typeof(Forms).GetProperties())
+            if (
+                Nullable.GetUnderlyingType(info.PropertyType) is not null
+                || info.Name is nameof(Forms.Note) or nameof(Forms.NData)
+            )
+                info.SetValue(empty, null);
+
+        foreach (Forms entity in new[] { filled, empty })
+        {
+            TestRowReader reader = new(
+                [.. forms.Properties.Select(property => property.Column)],
+                [
+                    [
+                        .. forms.Properties.Select(property =>
+                            RowValue(property, typeof(Forms).GetProperty(property.Name)!.GetValue(entity))
+                        ),
+                    ],
+                ]
+            );
+            Assert.True(await reader.ReadAsync(cancellation));
+            ScalarValue[] snapshot = forms.Snapshot(entity);
+            for (int i = 0; i < forms.Binders.Count; i++)
+                Assert.True(snapshot[i].Equals(forms.Binders[i].ReadValue(reader, i)), forms.Properties[i].Name);
+        }
+    }
+
+    [Fact]
+    public async Task Key_and_compare_guards()
+    {
+        CancellationToken cancellation = TestContext.Current.CancellationToken;
+        RuntimeEntityType<Customer> customer = Type<Customer>(Model);
+        TestRowReader customers = new(
+            ["Id", "Name"],
+            [
+                [null, "Ada"],
+            ]
+        );
+        EntityMaterializer<Customer> customerRows = EntityMaterializer<Customer>.For(customer, customers);
+        Assert.True(await customers.ReadAsync(cancellation));
+        Customer ada = new() { Id = 7, Name = "Ada" };
+        Assert.Contains("one property", Assert.Throws<InvalidOperationException>(() => customer.GetCompositeKey(ada)).Message);
+        Assert.Contains(
+            "one property",
+            Assert.Throws<InvalidOperationException>(() => customerRows.ReadCompositeKey(customers)).Message
+        );
+        Assert.Contains("Customer.Id", Assert.Throws<InvalidOperationException>(() => customerRows.ReadKey(customers)).Message);
+
+        RuntimeEntityType<Line> line = LineType(l => l.HasKey(nameof(Line.CustomerId), nameof(Line.Number)));
+        TestRowReader lines = new(
+            ["CustomerId", "Number", "Text"],
+            [
+                [1, 2, "a"],
+            ]
+        );
+        EntityMaterializer<Line> lineRows = EntityMaterializer<Line>.For(line, lines);
+        Assert.True(await lines.ReadAsync(cancellation));
+        Assert.Contains("composite", Assert.Throws<InvalidOperationException>(() => line.GetKey(new Line())).Message);
+        Assert.Contains("composite", Assert.Throws<InvalidOperationException>(() => lineRows.ReadKey(lines)).Message);
+
+        RuntimeEntityType<Forms> forms = Type<Forms>(Model);
+        Forms entity = Filled(new Forms());
+        ScalarValue[] snapshot = forms.Snapshot(entity);
+        ulong[] words = new ulong[forms.ChangeWords];
+        Assert.Throws<ArgumentException>(() => forms.Compare(entity, snapshot[1..], words));
+        Assert.Throws<ArgumentException>(() => forms.Compare(entity, snapshot, words.AsSpan(0, forms.ChangeWords - 1)));
+    }
+
+    [Fact]
+    public async Task An_aliased_enum_name_reads_as_its_written_name()
+    {
+        ModelBuilder model = new();
+        model.Entity<Toned>(toned =>
+        {
+            toned.HasKey(nameof(Toned.Code));
+            toned.Property(t => t.Code).HasConversion<string>();
+            toned.Property(t => t.NCode).HasConversion<string>();
+        });
+        RuntimeEntityType<Toned> toned = Type<Toned>(Build(model));
+        TestRowReader reader = new(
+            [.. toned.Properties.Select(property => property.Column)],
+            [
+                [nameof(Tone.Alias), nameof(Tone.Alias)],
+            ]
+        );
+        EntityMaterializer<Toned> rows = EntityMaterializer<Toned>.For(toned, reader);
+        Assert.True(await reader.ReadAsync(TestContext.Current.CancellationToken));
+        Toned entity = new() { Code = Tone.A, NCode = Tone.A };
+
+        Assert.Equal(toned.GetKey(entity), rows.ReadKey(reader));
+        Assert.Equal(ScalarValue.From(nameof(Tone.A)), rows.ReadKey(reader));
+        int nullable = toned.Properties.Single(property => property.Name == nameof(Toned.NCode)).Index;
+        Assert.True(toned.Snapshot(entity)[nullable].Equals(toned.Binders[nullable].ReadValue(reader, nullable)));
+    }
+
+    // The value a row of the column holds for a property value: an enum stored as text is its name, one stored as a
+    // number its underlying value.
+    private static object? RowValue(RuntimeProperty property, object? value) =>
+        value switch
+        {
+            null => null,
+            Colour colour when property.EnumAsString => colour.ToString(),
+            Colour colour => (int)colour,
+            _ => value,
+        };
 
     private static void ChangeOne<TEntity>(RuntimeEntityType<TEntity> entityType, TEntity entity, string property)
         where TEntity : class
