@@ -15,7 +15,9 @@ XUNIT_USINGS = ("using Xunit;", "using Xunit.Sdk;")
 
 NEW_FILES = set()
 
-EDITED = {}
+EDITED = {
+    "ManualClockTests.cs": "spec 3.3: its assembly guard moved to ManualClockGuardTests on xUnit",
+}
 
 
 def git(*args, check=True):

@@ -3,25 +3,6 @@ namespace Darkraise.Tests;
 public sealed class ManualClockTests
 {
     [Fact]
-    public void The_test_assembly_has_one_manual_time_provider()
-    {
-        // The testing framework's own tests check the runner's clock readings one by one, with clocks that step on each
-        // reading; those are named here, so any other copy of ManualClock still fails.
-        string[] steppingClocks =
-        [
-            "Darkraise.Tests.Testing.Running.ConsoleLineTests+QuarterClock",
-            "Darkraise.Tests.Testing.Running.ConsoleLineTests+CountingClock",
-            "Darkraise.Tests.Testing.Reporting.JournalTests+QuarterClock",
-        ];
-        var providers = typeof(ManualClockTests)
-            .Assembly.GetTypes()
-            .Where(t => t.IsSubclassOf(typeof(TimeProvider)))
-            .Where(t => !steppingClocks.Contains(t.FullName));
-
-        Assert.Equal(new[] { typeof(ManualClock) }, providers);
-    }
-
-    [Fact]
     public void Advance_fires_due_timers_in_order_at_their_own_due_time()
     {
         var clock = new ManualClock();

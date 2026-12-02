@@ -1,6 +1,5 @@
 using Darkraise.Business.Cqrs;
 using Darkraise.DependencyInjection;
-using Xunit;
 
 namespace Darkraise.Tests.Business;
 

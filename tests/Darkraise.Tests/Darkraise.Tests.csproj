@@ -41,6 +41,11 @@
     <ProjectReference Include="../Darkraise.Data.Testing/Darkraise.Data.Testing.csproj" />
     <ProjectReference Include="../Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj" />
   </ItemGroup>
+  <!-- Files of the framework host that tests here still use. -->
+  <ItemGroup>
+    <Compile Include="../Darkraise.Core.Tests/ManualClock.cs" Link="ManualClock.cs" />
+    <Compile Include="../Darkraise.Core.Tests/TestCulture.cs" Link="TestCulture.cs" />
+  </ItemGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="Games/SpaceRanger/Quests/Fixtures/*.qmm" LogicalName="Darkraise.Tests.Quests.%(Filename)%(Extension)" />
