@@ -1,6 +1,7 @@
 using Darkraise.Imaging.Tests.Architecture;
 using Darkraise.Imaging.Tests.Codecs;
 using Darkraise.Imaging.Tests.Codecs.Png;
+using Darkraise.Imaging.Tests.Conformance;
 using Darkraise.Imaging.Tests.Formats;
 using Xunit;
 
@@ -10,14 +11,25 @@ namespace Darkraise.Imaging.Tests;
 // (A<n> -> A<n>_...), each calling the tests that prove it; a fact whose task has not landed is skipped with its number.
 public sealed class PngApngAcceptanceTests
 {
-    [Fact(Skip = "Task 11")]
-    public void A1_PngCorpusStillDecodes() { }
+    [Fact]
+    public void A1_PngCorpusStillDecodes()
+    {
+        using (var manifest = new ConformanceManifestTests())
+            manifest.Png_manifest_has_no_pending_mark();
+        RunCorpus("png", _ => true);
+    }
 
-    [Fact(Skip = "Task 11")]
-    public void A2_AnimatedCorpusDecodes() { }
+    [Fact]
+    public void A2_AnimatedCorpusDecodes() => RunCorpus("png-apng", id => !id.StartsWith("fallback-", StringComparison.Ordinal));
 
-    [Fact(Skip = "Task 11")]
-    public void A3_FallbackCorpusDecodes() { }
+    [Fact]
+    public void A3_FallbackCorpusDecodes()
+    {
+        RunCorpus("png-apng", id => id.StartsWith("fallback-", StringComparison.Ordinal));
+        var decode = new ApngDecodeTests();
+        foreach (var corruption in ApngDecodeTests.Corruptions)
+            decode.FrameThreeCorrupt_EarlierFramesDecode(corruption.Data);
+    }
 
     [Fact]
     public void A4_IdentifyReadsNoFrameData() => new ApngChunkWalkTests().Identify_Apng_ReportsFramesDelaysAndCanvasFormat();
@@ -144,8 +156,12 @@ public sealed class PngApngAcceptanceTests
         tests.Every_origin_header_is_complete_and_noticed();
     }
 
-    [Fact(Skip = "Task 11")]
-    public void A29_IdentifyAgreesWithDecode() { }
+    [Fact]
+    public void A29_IdentifyAgreesWithDecode()
+    {
+        RunCorpus("png", _ => true);
+        RunCorpus("png-apng", _ => true);
+    }
 
     [Fact]
     public void A30_FramePastCountThrows()
@@ -169,4 +185,17 @@ public sealed class PngApngAcceptanceTests
 
     [Fact(Skip = "Task 17")]
     public void A33_PreserveMetadataExport() { }
+
+    // Runs the conformance theory's rows of `format` whose ids `select` keeps; the runner compares every frame, the
+    // warnings and the Identify/Decode/DecodeFrames agreement of A29.
+    private static void RunCorpus(string format, Func<string, bool> select)
+    {
+        var conformance = new ConformanceTests();
+        foreach (var row in ConformanceTests.Cases())
+        {
+            var (rowFormat, id) = row.Data;
+            if (rowFormat == format && select(id))
+                conformance.Case(rowFormat, id);
+        }
+    }
 }
