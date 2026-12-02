@@ -3,7 +3,7 @@
 corpora.
 
 generate.py <format> --tools
-generate.py <format> <out-dir> [--carry-from <dir>] [--root <dir>] [--reference-tool <exe>]
+generate.py <format> <out-dir> [--carry-from <dir>] [--root <dir>] [--reference-tool <exe>] [--apngdis-tool <exe>]
 generate.py <format> --verify <generated-dir> <committed-dir>
 generate.py <format> --materialize <dir> [--root <dir>] [--reference-tool <exe>] [--generator-tool <exe>]
 generate.py <format> --build-only [--root <dir>]
@@ -97,6 +97,7 @@ def main(argv):
     parser.add_argument("--root", default=DEFAULT_ROOT)
     parser.add_argument("--reference-tool")
     parser.add_argument("--generator-tool")
+    parser.add_argument("--apngdis-tool")
     parser.add_argument("--build-only", action="store_true")
     try:
         args = parser.parse_args(argv)
@@ -133,7 +134,8 @@ def main(argv):
         if args.materialize:
             materialize(args.format, spec, args.materialize, args.root, args.reference_tool, args.generator_tool)
             return 0
-        generate(args.format, spec, args.out_dir, args.carry_from, args.root, args.reference_tool, args.generator_tool)
+        generate(args.format, spec, args.out_dir, args.carry_from, args.root, args.reference_tool, args.generator_tool,
+                 args.apngdis_tool)
         return 0
     except (GenerateError, OSError, ValueError, KeyError) as error:
         message = str(error)
@@ -141,7 +143,7 @@ def main(argv):
         return 1
 
 
-def generate(name, spec, out_dir, carry_from, root, reference_tool, generator_tool=None):
+def generate(name, spec, out_dir, carry_from, root, reference_tool, generator_tool=None, apngdis_tool=None):
     out_dir = os.path.abspath(out_dir)
     if os.path.lexists(out_dir):
         raise GenerateError(f"out-dir exists: {out_dir}")
@@ -160,6 +162,10 @@ def generate(name, spec, out_dir, carry_from, root, reference_tool, generator_to
             os.makedirs(directory)
         if encode:
             generate_encode(name, spec, source, tree, work, root, reference_tool)
+            os.replace(tree, out_dir)
+            return
+        if spec.get("build") == "libpng-apng":
+            generate_apng(name, spec, source, tree, work, root, reference_tool, generator_tool, apngdis_tool)
             os.replace(tree, out_dir)
             return
 
@@ -352,6 +358,94 @@ def generator_image(entry, work, out):
             raise GenerateError(f"generator source {entry['name']}: {entry['member']} matches {len(members)} members")
         path = next(iter(members.values()))
     write_pam(path, out)
+
+
+def generate_apng(name, spec, source, tree, work, root, reference_tool, generator_tool, apngdis_tool):
+    """Writes the APNG corpus into tree: the generator's files in cases/, the reference's frames in references/ and
+    manifest.json. Each animated case is cross-checked against apngdis; an excluded case is not, and stays."""
+    generated = os.path.join(work, "generated")
+    command = [generator_tool] if generator_tool else [sys.executable, os.path.join(HERE, "apng_generate.py")]
+    run(command + ["--out", generated], timeout=GENERATOR_TIMEOUT_SECONDS)
+    with open(os.path.join(generated, "cases.json"), encoding="utf-8") as f:
+        entries = sorted(json.load(f), key=lambda e: e["id"])
+    if reference_tool and apngdis_tool:
+        tool, apngdis = reference_tool, apngdis_tool
+    else:
+        built = build_libpng_apng(source)
+        tool, apngdis = reference_tool or built[0], apngdis_tool or built[1]
+    version = run([tool, "--version"]).stdout.strip()
+    compiler = "n/a" if reference_tool else run(["cc", "--version"]).stdout.splitlines()[0].strip()
+    excluded = {entry["id"]: entry.get("reason", "") for entry in source.get("excluded", [])}
+
+    cases = []
+    for entry in entries:
+        case_id = entry["id"]
+        if entry["expect"] == "seed":
+            continue
+        input_path = os.path.join(generated, f"{case_id}.png")
+        case = apng_case(tool, case_id, input_path, tree)
+        got = "animated" if "frames" in case else "fallback" if case.get("warnings") else case["outcome"]
+        if got != entry["expect"]:
+            raise GenerateError(f"::error::{case_id}: the reference gives {got}; the generator expects {entry['expect']}")
+        if got == "animated" and entry.get("crossCheck", True):
+            if case_id in excluded:
+                print(f"::notice::{case_id} excluded: {excluded[case_id]}")
+            else:
+                cross_check(tool, apngdis, case, input_path, tree, work)
+        cases.append(case)
+    check_caps(name, source, tree, len(cases), root)
+    manifest = {
+        "schemaVersion": 1,
+        "format": name,
+        "toleranceId": spec["tolerance"],
+        "reference": {"library": spec["build"], "version": version, "compiler": compiler, "os": os_name(),
+                      "canonical": "rgba16"},
+        "cases": cases,
+    }
+    with open(os.path.join(tree, "manifest.json"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(manifest, indent=2) + "\n")
+
+
+def cross_check(tool, apngdis, case, input_path, tree, work):
+    """Fails unless apngdis's frames, read back through the reference's still decode, equal the reference's frames in
+    the high byte of every sample (apngdis keeps 8 bits per sample, by the high byte)."""
+    case_id = case["id"]
+    out = os.path.join(work, "apngdis", case_id)
+    os.makedirs(out)
+    copy = os.path.join(out, "in.png")
+    shutil.copyfile(input_path, copy)
+    # apngdis writes <its input's directory>/<name><n>.png and reads a name starting with / as an option.
+    try:
+        result = subprocess.run([apngdis, copy, "f"], capture_output=True, text=True, timeout=CASE_TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired:
+        raise GenerateError(f"::error::{case_id}: apngdis timed out after {CASE_TIMEOUT_SECONDS} s")
+    frames = sorted(n for n in os.listdir(out) if n.startswith("f") and n.endswith(".png"))
+    # With IDAT outside the animation apngdis also writes the default image, numbered 0, first.
+    if len(frames) == len(case["frames"]) + 1:
+        frames = frames[1:]
+    if result.returncode != 0 or len(frames) != len(case["frames"]):
+        detail = (result.stderr.strip() or result.stdout.strip())[-300:]
+        raise GenerateError(f"::error::{case_id}: apngdis exited {result.returncode} with {len(frames)} frames for "
+                            f"{len(case['frames'])}: {detail}")
+    for index, (frame, rel) in enumerate(zip(frames, case["frames"])):
+        prefix = os.path.join(out, f"still-{index}")
+        run([tool, "--still", os.path.join(out, frame), prefix])
+        expected, actual = pam_pixels(os.path.join(tree, rel)), pam_pixels(prefix + "-0.pam")
+        width = pam_size(os.path.join(tree, rel))[0]
+        if len(expected) != len(actual):
+            raise GenerateError(f"::error::{case_id} frame {index} has {len(actual)} sample bytes from apngdis, "
+                                f"{len(expected)} from the reference")
+        for at in range(0, len(expected), 2):
+            if expected[at] != actual[at]:
+                pixel = at // 8
+                raise GenerateError(f"::error::{case_id} frame {index} differs from apngdis at "
+                                    f"({pixel % width}, {pixel // width})")
+
+
+def pam_pixels(path):
+    with open(path, "rb") as f:
+        data = f.read()
+    return data[data.index(b"ENDHDR\n") + len(b"ENDHDR\n"):]
 
 
 def generate_encode(name, spec, source, tree, work, root, reference_tool):

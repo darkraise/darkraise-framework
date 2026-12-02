@@ -1,0 +1,935 @@
+{
+  "schemaVersion": 1,
+  "format": "png-apng",
+  "toleranceId": "conformance/png",
+  "reference": {
+    "library": "libpng-apng",
+    "version": "libpng 1.6.48+apng",
+    "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+    "os": "Debian GNU/Linux 13 (trixie)",
+    "canonical": "rgba16"
+  },
+  "cases": [
+    {
+      "id": "den-0",
+      "input": "cases/den-0.png",
+      "sha256": "b8711b0e6bf788e931d5cbd4b1477d948cd19732df41efff88f0c3638245450c",
+      "outcome": "decode",
+      "frames": [
+        "references/den-0-0.pam",
+        "references/den-0-1.pam",
+        "references/den-0-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        700000,
+        800000,
+        900000
+      ]
+    },
+    {
+      "id": "den-256",
+      "input": "cases/den-256.png",
+      "sha256": "f9d63bf3b4e11b6335291fcf06484ddbfdacba809cd8d43dc18627807d5bad20",
+      "outcome": "decode",
+      "frames": [
+        "references/den-256-0.pam",
+        "references/den-256-1.pam",
+        "references/den-256-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        273438,
+        312500,
+        351563
+      ]
+    },
+    {
+      "id": "edge-1x1",
+      "input": "cases/edge-1x1.png",
+      "sha256": "8214600b81c8af3c59f4277dd01710ab2f7a7ade0341cef0c752677d0c763f46",
+      "outcome": "decode",
+      "frames": [
+        "references/edge-1x1-0.pam",
+        "references/edge-1x1-1.pam",
+        "references/edge-1x1-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "fallback-count-over",
+      "input": "cases/fallback-count-over.png",
+      "sha256": "3dd71751db577a38d6733ad6c5e4dc06549aa1387478a6cb1a6977a40562ccc9",
+      "outcome": "decode",
+      "reference": "references/fallback-count-over-0.pam",
+      "referenceSha256": "2330bb0bcc7a8b65c3cbcb8cb92def465fd5513b51cf385a2aea4aac72775920",
+      "warnings": [
+        "png.animation-ignored"
+      ]
+    },
+    {
+      "id": "fallback-count-under",
+      "input": "cases/fallback-count-under.png",
+      "sha256": "fd1a4d25e018089302d0dff02a82ebda829067e99c8767e61bc1a1338dd84856",
+      "outcome": "decode",
+      "reference": "references/fallback-count-under-0.pam",
+      "referenceSha256": "3cf50b7c9949d87e996230bb81da7c2a66a78b6eab1e41f6aab86b978eff0a42",
+      "warnings": [
+        "png.animation-ignored"
+      ]
+    },
+    {
+      "id": "fallback-crc-actl",
+      "input": "cases/fallback-crc-actl.png",
+      "sha256": "532901806a746c32a9fcc50f1188df974139751da5082a73af91fecadb35e2a5",
+      "outcome": "decode",
+      "reference": "references/fallback-crc-actl-0.pam",
+      "referenceSha256": "8e7567c70c1c7014562a84c178e59d91513c1ad11af492f82901fb9548213d7e",
+      "warnings": [
+        "png.animation-ignored"
+      ]
+    },
+    {
+      "id": "fallback-crc-fctl",
+      "input": "cases/fallback-crc-fctl.png",
+      "sha256": "a8af5a87edaf5d4d3563806aa0ff5a05929dd94b61a857f4b6f003142173c268",
+      "outcome": "decode",
+      "reference": "references/fallback-crc-fctl-0.pam",
+      "referenceSha256": "1d35e8ef4c0c1642b2c9d17a88cab1478d79a636ce355cbe7154d569f67cf930",
+      "warnings": [
+        "png.animation-ignored"
+      ]
+    },
+    {
+      "id": "fallback-data-missing",
+      "input": "cases/fallback-data-missing.png",
+      "sha256": "2acb73de887ef0291166acc34dac7b8b871f99580d0e1b697cd2e7a29edf701b",
+      "outcome": "decode",
+      "reference": "references/fallback-data-missing-0.pam",
+      "referenceSha256": "97145306c77f1cd5fe31b2a2b3eabfbd2653846897d1d2d0a43fe0051746fdee",
+      "warnings": [
+        "png.animation-ignored"
+      ]
+    },
+    {
+      "id": "fallback-length-fctl",
+      "input": "cases/fallback-length-fctl.png",
+      "sha256": "5c2dceaf89c0015af846ab608d03065652203db97f3d60e13a211145660c89d2",
+      "outcome": "decode",
+      "reference": "references/fallback-length-fctl-0.pam",
+      "referenceSha256": "920c245670a37c4a88e0632bc8cc9c3c8842ca576b27cb2b0440430243943856",
+      "warnings": [
+        "png.animation-ignored"
+      ]
+    },
+    {
+      "id": "fallback-length-fdat",
+      "input": "cases/fallback-length-fdat.png",
+      "sha256": "2bde7d9f6ee9c2f45f5589864bfa87253fe064e87df8a1bdae16f28748ad82db",
+      "outcome": "decode",
+      "reference": "references/fallback-length-fdat-0.pam",
+      "referenceSha256": "1e226c3a2e93fd23755234dd68a88efbc90eaefb58438e79e1629eca52341eab",
+      "warnings": [
+        "png.animation-ignored"
+      ]
+    },
+    {
+      "id": "fallback-position",
+      "input": "cases/fallback-position.png",
+      "sha256": "3760e0fd25fcf9a2fd7dbcf6ef759b17510a60976ee89083fd6733cc43c26a94",
+      "outcome": "decode",
+      "reference": "references/fallback-position-0.pam",
+      "referenceSha256": "49af42ea275cf363973555e5efc3ebf66f3e26edb968683f5b1344864f04529e",
+      "warnings": [
+        "png.animation-ignored"
+      ]
+    },
+    {
+      "id": "fallback-range-field",
+      "input": "cases/fallback-range-field.png",
+      "sha256": "e797748ccf505e61b8d44badadd3f453a5e5b63d887bda0440bc82b6704ecd7f",
+      "outcome": "decode",
+      "reference": "references/fallback-range-field-0.pam",
+      "referenceSha256": "9e7e581eaeb9b87ee531bc6f0fa393541c4114af857aac62bb1f1840bfb35abc",
+      "warnings": [
+        "png.animation-ignored"
+      ]
+    },
+    {
+      "id": "fallback-range-frame0",
+      "input": "cases/fallback-range-frame0.png",
+      "sha256": "a15ed4d00a385968097213f45f39e256db620f7ae65a53fe6b1b782730790b59",
+      "outcome": "decode",
+      "reference": "references/fallback-range-frame0-0.pam",
+      "referenceSha256": "8847efeedca594ca285aa11d5ae120080fe4dee895a7084c7039fad90081e0f5",
+      "warnings": [
+        "png.animation-ignored"
+      ]
+    },
+    {
+      "id": "fallback-range-op",
+      "input": "cases/fallback-range-op.png",
+      "sha256": "a1d3946ed60ef930ea49a151c49d0f3520e8bb90cd27e2bef53786c435792689",
+      "outcome": "decode",
+      "reference": "references/fallback-range-op-0.pam",
+      "referenceSha256": "086b85a207209df29d4bf716b7ae0b5537efbe0893ab1b4212b84e0d4c973aa2",
+      "warnings": [
+        "png.animation-ignored"
+      ]
+    },
+    {
+      "id": "fallback-range-region",
+      "input": "cases/fallback-range-region.png",
+      "sha256": "ef0f88f44e8e37898614b4363f5d7ebc457e6066fc474efcdfe1105bb613154f",
+      "outcome": "decode",
+      "reference": "references/fallback-range-region-0.pam",
+      "referenceSha256": "d0bb149d808c018880f1aa824d8a8f92d107bf849e1748278c70f6b7aa5ffe0c",
+      "warnings": [
+        "png.animation-ignored"
+      ]
+    },
+    {
+      "id": "fallback-sequence",
+      "input": "cases/fallback-sequence.png",
+      "sha256": "982f9bfec23bad295fece13b86bc13d22517c40c08bcf1a6b54da36c31da0e4c",
+      "outcome": "decode",
+      "reference": "references/fallback-sequence-0.pam",
+      "referenceSha256": "72672da15cc1377d0665544ba812603258a8dea4d1c375d3a700efb4ebe74741",
+      "warnings": [
+        "png.animation-ignored"
+      ]
+    },
+    {
+      "id": "gray-1-i-background-source",
+      "input": "cases/gray-1-i-background-source.png",
+      "sha256": "4f8efd16c71d542c76b93aad4620080c4b03df9df8499d0368db5efc5741a745",
+      "outcome": "decode",
+      "frames": [
+        "references/gray-1-i-background-source-0.pam",
+        "references/gray-1-i-background-source-1.pam",
+        "references/gray-1-i-background-source-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "gray-1-none-over",
+      "input": "cases/gray-1-none-over.png",
+      "sha256": "df53d4077757dd94e197321d8b98525482a00bb467fc992c961cf5cbee1d5a89",
+      "outcome": "decode",
+      "frames": [
+        "references/gray-1-none-over-0.pam",
+        "references/gray-1-none-over-1.pam",
+        "references/gray-1-none-over-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "gray-16-i-previous-over",
+      "input": "cases/gray-16-i-previous-over.png",
+      "sha256": "7b96888171102aba9d8cf3dc92a07e6bcb3405cdf1bcf58930c657bc4d004e16",
+      "outcome": "decode",
+      "frames": [
+        "references/gray-16-i-previous-over-0.pam",
+        "references/gray-16-i-previous-over-1.pam",
+        "references/gray-16-i-previous-over-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "gray-16-previous-source",
+      "input": "cases/gray-16-previous-source.png",
+      "sha256": "b3f042b472680b2a82f44c1cb1aa85fcedd0be52f3e72bf3706237debf235f28",
+      "outcome": "decode",
+      "frames": [
+        "references/gray-16-previous-source-0.pam",
+        "references/gray-16-previous-source-1.pam",
+        "references/gray-16-previous-source-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "gray-2-background-source",
+      "input": "cases/gray-2-background-source.png",
+      "sha256": "bb9c7dab897c0167791bc0a58b06a94b21ff374b5b54608d6cb7516bf26ed84f",
+      "outcome": "decode",
+      "frames": [
+        "references/gray-2-background-source-0.pam",
+        "references/gray-2-background-source-1.pam",
+        "references/gray-2-background-source-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "gray-2-i-background-over",
+      "input": "cases/gray-2-i-background-over.png",
+      "sha256": "fd02f6d2a0ffa0e4d2fa537faecad6e1f08441ed124d5abffbe6ec65c5199498",
+      "outcome": "decode",
+      "frames": [
+        "references/gray-2-i-background-over-0.pam",
+        "references/gray-2-i-background-over-1.pam",
+        "references/gray-2-i-background-over-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "gray-4-i-previous-over",
+      "input": "cases/gray-4-i-previous-over.png",
+      "sha256": "456cd282bb4cd7380494c57f8d6808cd23e6332096f961f5f3e795a5b9b842f8",
+      "outcome": "decode",
+      "frames": [
+        "references/gray-4-i-previous-over-0.pam",
+        "references/gray-4-i-previous-over-1.pam",
+        "references/gray-4-i-previous-over-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "gray-4-previous-source",
+      "input": "cases/gray-4-previous-source.png",
+      "sha256": "ca81a08a0abf8ab0395acdf78c18fb255d19f1936c85bd9328f8735460e6aae4",
+      "outcome": "decode",
+      "frames": [
+        "references/gray-4-previous-source-0.pam",
+        "references/gray-4-previous-source-1.pam",
+        "references/gray-4-previous-source-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "gray-8-background-source",
+      "input": "cases/gray-8-background-source.png",
+      "sha256": "370184e19fa09ff523694cbd47131e1d50c676463ab9311899bb5f93d35c350d",
+      "outcome": "decode",
+      "frames": [
+        "references/gray-8-background-source-0.pam",
+        "references/gray-8-background-source-1.pam",
+        "references/gray-8-background-source-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "gray-8-i-background-over",
+      "input": "cases/gray-8-i-background-over.png",
+      "sha256": "7f799114415cf721d95805382e3391f25c27502be000cc61c840cb8d755a36b1",
+      "outcome": "decode",
+      "frames": [
+        "references/gray-8-i-background-over-0.pam",
+        "references/gray-8-i-background-over-1.pam",
+        "references/gray-8-i-background-over-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "graya-16-i-background-source",
+      "input": "cases/graya-16-i-background-source.png",
+      "sha256": "173ab54ea0c82cea6742f2f75b43423736d39de58cb9cae7fbf485c3c3d8a31b",
+      "outcome": "decode",
+      "frames": [
+        "references/graya-16-i-background-source-0.pam",
+        "references/graya-16-i-background-source-1.pam",
+        "references/graya-16-i-background-source-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "graya-16-none-over",
+      "input": "cases/graya-16-none-over.png",
+      "sha256": "bb4d2f5b24b74b15ec1a8a63434a412ad663d287488c1f8a4bba747a9f41b3e7",
+      "outcome": "decode",
+      "frames": [
+        "references/graya-16-none-over-0.pam",
+        "references/graya-16-none-over-1.pam",
+        "references/graya-16-none-over-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "graya-8-i-none-source",
+      "input": "cases/graya-8-i-none-source.png",
+      "sha256": "1a0f14627d6d11d8fe03f71558b98557f491f3659b667ff3bd45d04b04eb3a91",
+      "outcome": "decode",
+      "frames": [
+        "references/graya-8-i-none-source-0.pam",
+        "references/graya-8-i-none-source-1.pam",
+        "references/graya-8-i-none-source-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "graya-8-previous-over",
+      "input": "cases/graya-8-previous-over.png",
+      "sha256": "132069c7289c9cce48dd6ea1eb526a9cb65136e1bac17066420490fac4a58e7d",
+      "outcome": "decode",
+      "frames": [
+        "references/graya-8-previous-over-0.pam",
+        "references/graya-8-previous-over-1.pam",
+        "references/graya-8-previous-over-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "pal-1-background-over",
+      "input": "cases/pal-1-background-over.png",
+      "sha256": "b6bcfbc10ec7bdd939fec0698baa7b93e57034f1fdd7c49f73ff60b561cb9d9b",
+      "outcome": "decode",
+      "frames": [
+        "references/pal-1-background-over-0.pam",
+        "references/pal-1-background-over-1.pam",
+        "references/pal-1-background-over-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "pal-1-i-previous-source",
+      "input": "cases/pal-1-i-previous-source.png",
+      "sha256": "9b5785fb01a8aab408dddd49d5c9ebea35916eeff26105979c79c6d0371b6c75",
+      "outcome": "decode",
+      "frames": [
+        "references/pal-1-i-previous-source-0.pam",
+        "references/pal-1-i-previous-source-1.pam",
+        "references/pal-1-i-previous-source-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "pal-2-i-previous-over",
+      "input": "cases/pal-2-i-previous-over.png",
+      "sha256": "b4c96399eb582f02adc818c77d10f066068462d4267202c43a7a4447b26848ad",
+      "outcome": "decode",
+      "frames": [
+        "references/pal-2-i-previous-over-0.pam",
+        "references/pal-2-i-previous-over-1.pam",
+        "references/pal-2-i-previous-over-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "pal-2-previous-source",
+      "input": "cases/pal-2-previous-source.png",
+      "sha256": "0d71ba6f431621a018b165b370ffe8e866fadf903e247392656ae007db7a5987",
+      "outcome": "decode",
+      "frames": [
+        "references/pal-2-previous-source-0.pam",
+        "references/pal-2-previous-source-1.pam",
+        "references/pal-2-previous-source-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "pal-4-i-none-over",
+      "input": "cases/pal-4-i-none-over.png",
+      "sha256": "8f8b51696876535c5e5f4047af860973f3e5579511535dfd8933636b4121d4cb",
+      "outcome": "decode",
+      "frames": [
+        "references/pal-4-i-none-over-0.pam",
+        "references/pal-4-i-none-over-1.pam",
+        "references/pal-4-i-none-over-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "pal-4-none-source",
+      "input": "cases/pal-4-none-source.png",
+      "sha256": "f250a8b22d626c35e1f0569cfe79c4ff5292a066b44bc6b3521afc24bdeccdb0",
+      "outcome": "decode",
+      "frames": [
+        "references/pal-4-none-source-0.pam",
+        "references/pal-4-none-source-1.pam",
+        "references/pal-4-none-source-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "pal-8-i-previous-over",
+      "input": "cases/pal-8-i-previous-over.png",
+      "sha256": "14d34280cfd90825646b957813f2039ba4e2e9c87d81f82ae48bf4b17931ce46",
+      "outcome": "decode",
+      "frames": [
+        "references/pal-8-i-previous-over-0.pam",
+        "references/pal-8-i-previous-over-1.pam",
+        "references/pal-8-i-previous-over-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "pal-8-previous-source",
+      "input": "cases/pal-8-previous-source.png",
+      "sha256": "b20fa6b1fbd6311c6307c590d187ceaf262360e748ce078184b7722267f599fe",
+      "outcome": "decode",
+      "frames": [
+        "references/pal-8-previous-source-0.pam",
+        "references/pal-8-previous-source-1.pam",
+        "references/pal-8-previous-source-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "plays-3",
+      "input": "cases/plays-3.png",
+      "sha256": "5d5b09217d95f6da7a6c0de8fb99a0ecc877352b25d236fbe9b90b4c147ab1b0",
+      "outcome": "decode",
+      "frames": [
+        "references/plays-3-0.pam",
+        "references/plays-3-1.pam",
+        "references/plays-3-2.pam"
+      ],
+      "loopCount": 3,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "rgb-16-i-none-source",
+      "input": "cases/rgb-16-i-none-source.png",
+      "sha256": "802e2b9ce09af74611c8f7606c61cc9f16b2e910233cb86a62ba8e80ffb05a11",
+      "outcome": "decode",
+      "frames": [
+        "references/rgb-16-i-none-source-0.pam",
+        "references/rgb-16-i-none-source-1.pam",
+        "references/rgb-16-i-none-source-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "rgb-16-previous-over",
+      "input": "cases/rgb-16-previous-over.png",
+      "sha256": "aad62554ab19c7b2969e2e52b7d0f76048fbe8de4563408898641e2bf38e9ff9",
+      "outcome": "decode",
+      "frames": [
+        "references/rgb-16-previous-over-0.pam",
+        "references/rgb-16-previous-over-1.pam",
+        "references/rgb-16-previous-over-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "rgb-8-background-over",
+      "input": "cases/rgb-8-background-over.png",
+      "sha256": "a2ea7302c083a2c169fb322db24c9e4767019efdf065876a11de3335ded4faef",
+      "outcome": "decode",
+      "frames": [
+        "references/rgb-8-background-over-0.pam",
+        "references/rgb-8-background-over-1.pam",
+        "references/rgb-8-background-over-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "rgb-8-i-previous-source",
+      "input": "cases/rgb-8-i-previous-source.png",
+      "sha256": "5c04e944c4ea59ce9e42caae854458b16e327ed22d1a0f3d9873d9b535c0f930",
+      "outcome": "decode",
+      "frames": [
+        "references/rgb-8-i-previous-source-0.pam",
+        "references/rgb-8-i-previous-source-1.pam",
+        "references/rgb-8-i-previous-source-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "rgba-16-background-over",
+      "input": "cases/rgba-16-background-over.png",
+      "sha256": "70daf83ecf590cbb0393be388991b0f6dc0fdee67ab702aa7462e821cd449f11",
+      "outcome": "decode",
+      "frames": [
+        "references/rgba-16-background-over-0.pam",
+        "references/rgba-16-background-over-1.pam",
+        "references/rgba-16-background-over-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "rgba-16-background-source",
+      "input": "cases/rgba-16-background-source.png",
+      "sha256": "742e56d36bc5f5c5e4fe16ea6ba3f440fe7f6af50dd8cf2c280879141c1c1ae3",
+      "outcome": "decode",
+      "frames": [
+        "references/rgba-16-background-source-0.pam",
+        "references/rgba-16-background-source-1.pam",
+        "references/rgba-16-background-source-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "rgba-16-i-background-over",
+      "input": "cases/rgba-16-i-background-over.png",
+      "sha256": "fe187507ee8cbd1cd25a153a616b0e577b31c547e95598f77504b1e6c23c7d0f",
+      "outcome": "decode",
+      "frames": [
+        "references/rgba-16-i-background-over-0.pam",
+        "references/rgba-16-i-background-over-1.pam",
+        "references/rgba-16-i-background-over-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "rgba-16-none-over",
+      "input": "cases/rgba-16-none-over.png",
+      "sha256": "b4a72897e9e7ec6f50ea0ff0e2e62ba5b16ee46447c4f269ab385e1942d3da1b",
+      "outcome": "decode",
+      "frames": [
+        "references/rgba-16-none-over-0.pam",
+        "references/rgba-16-none-over-1.pam",
+        "references/rgba-16-none-over-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "rgba-16-none-source",
+      "input": "cases/rgba-16-none-source.png",
+      "sha256": "53b8ea2124d94768911d5d0621e799afbf1f684c9a532e4561081cfa4e543e1e",
+      "outcome": "decode",
+      "frames": [
+        "references/rgba-16-none-source-0.pam",
+        "references/rgba-16-none-source-1.pam",
+        "references/rgba-16-none-source-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "rgba-16-previous-over",
+      "input": "cases/rgba-16-previous-over.png",
+      "sha256": "fc8ed8b7ea40c85753752e24f97bf45d37941984117b8b123f1a663d38f13fd4",
+      "outcome": "decode",
+      "frames": [
+        "references/rgba-16-previous-over-0.pam",
+        "references/rgba-16-previous-over-1.pam",
+        "references/rgba-16-previous-over-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "rgba-16-previous-source",
+      "input": "cases/rgba-16-previous-source.png",
+      "sha256": "c3f507aa40cab96609b8add433085cbc957db75edd99481b35a13a1e85551c1c",
+      "outcome": "decode",
+      "frames": [
+        "references/rgba-16-previous-source-0.pam",
+        "references/rgba-16-previous-source-1.pam",
+        "references/rgba-16-previous-source-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "rgba-8-background-over",
+      "input": "cases/rgba-8-background-over.png",
+      "sha256": "4138c9ccfe77a1db36938938981a1fd26eee6fd9129c2f4d74999d328b93f354",
+      "outcome": "decode",
+      "frames": [
+        "references/rgba-8-background-over-0.pam",
+        "references/rgba-8-background-over-1.pam",
+        "references/rgba-8-background-over-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "rgba-8-background-source",
+      "input": "cases/rgba-8-background-source.png",
+      "sha256": "b7a48381aa4e8879b422dc4f0534fdc9df7b8daf024fbc4a3833bfa16926d582",
+      "outcome": "decode",
+      "frames": [
+        "references/rgba-8-background-source-0.pam",
+        "references/rgba-8-background-source-1.pam",
+        "references/rgba-8-background-source-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "rgba-8-i-none-over",
+      "input": "cases/rgba-8-i-none-over.png",
+      "sha256": "fb20871ce6bfbda6723cee0e7f019f41449565c566cd35d667664ac6e3632a96",
+      "outcome": "decode",
+      "frames": [
+        "references/rgba-8-i-none-over-0.pam",
+        "references/rgba-8-i-none-over-1.pam",
+        "references/rgba-8-i-none-over-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "rgba-8-none-over",
+      "input": "cases/rgba-8-none-over.png",
+      "sha256": "9b6422c2f492591d4605924aeb6a6fc995f0c882a216876917c74562139d705d",
+      "outcome": "decode",
+      "frames": [
+        "references/rgba-8-none-over-0.pam",
+        "references/rgba-8-none-over-1.pam",
+        "references/rgba-8-none-over-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "rgba-8-none-source",
+      "input": "cases/rgba-8-none-source.png",
+      "sha256": "b42dc65bcf05e9b528df59a8b5775022eb704c1255b908d0d722c410fc2c1926",
+      "outcome": "decode",
+      "frames": [
+        "references/rgba-8-none-source-0.pam",
+        "references/rgba-8-none-source-1.pam",
+        "references/rgba-8-none-source-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "rgba-8-none-source-one",
+      "input": "cases/rgba-8-none-source-one.png",
+      "sha256": "13e1f8f940ed09d6f5634bf034bfcd411da51e4a1f658b3d5dc74e3fe6eb12c3",
+      "outcome": "decode",
+      "frames": [
+        "references/rgba-8-none-source-one-0.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000
+      ]
+    },
+    {
+      "id": "rgba-8-previous-over",
+      "input": "cases/rgba-8-previous-over.png",
+      "sha256": "adfc94df6adc5354a91c16415a6c074b5c24bc7d67f00eaa6154b31b8cb36add",
+      "outcome": "decode",
+      "frames": [
+        "references/rgba-8-previous-over-0.pam",
+        "references/rgba-8-previous-over-1.pam",
+        "references/rgba-8-previous-over-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "rgba-8-previous-over-idat-out",
+      "input": "cases/rgba-8-previous-over-idat-out.png",
+      "sha256": "5027fa74278af5a1305b19a7efb956965cd79c45c7adf9167bbb4df4173a43e9",
+      "outcome": "decode",
+      "frames": [
+        "references/rgba-8-previous-over-idat-out-0.pam",
+        "references/rgba-8-previous-over-idat-out-1.pam",
+        "references/rgba-8-previous-over-idat-out-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "rgba-8-previous-source",
+      "input": "cases/rgba-8-previous-source.png",
+      "sha256": "1ab5aae1f6701683801e349f03f97c4fbcc58c2c999efd33d448feeffe3cff61",
+      "outcome": "decode",
+      "frames": [
+        "references/rgba-8-previous-source-0.pam",
+        "references/rgba-8-previous-source-1.pam",
+        "references/rgba-8-previous-source-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    }
+  ]
+}

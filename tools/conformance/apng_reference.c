@@ -20,8 +20,14 @@
 #error "apng_reference needs libpng built with the APNG patch"
 #endif
 
-/* The warning libpng gives for an ancillary chunk between two frames, which the APNG specification allows. */
-#define BETWEEN_FRAMES "Skipped (ignored) a chunk between APNG chunks"
+/* Warnings that do not make an animation broken: an ancillary chunk between two frames, OVER on an opaque image (both
+ * allowed), and a second acTL or an acTL after IDAT (ignored, as the APNG rules say). */
+static const char *const harmless_warnings[] = {
+    "Skipped (ignored) a chunk between APNG chunks",
+    "PNG_BLEND_OP_OVER is meaningless and wasteful for opaque images, ignored",
+    "Duplicate acTL skipped",
+    "Invalid acTL after IDAT skipped",
+};
 
 static char error_text[1024];
 static int warnings_fail;
@@ -38,12 +44,15 @@ static void on_error(png_structp png, png_const_charp message)
     png_longjmp(png, 1);
 }
 
-/* While the animation is read, any warning but BETWEEN_FRAMES means the patch skipped or distrusted an animation
- * chunk, so the animation is broken and the file falls back to its default image. */
+/* While the animation is read, any other warning means the patch skipped or distrusted an animation chunk, so the
+ * animation is broken and the file falls back to its default image. */
 static void on_warning(png_structp png, png_const_charp message)
 {
-    if (!warnings_fail || strcmp(message, BETWEEN_FRAMES) == 0)
+    if (!warnings_fail)
         return;
+    for (size_t i = 0; i < sizeof harmless_warnings / sizeof harmless_warnings[0]; i++)
+        if (strcmp(message, harmless_warnings[i]) == 0)
+            return;
     snprintf(error_text, sizeof error_text, "%s", message);
     png_longjmp(png, 1);
 }
@@ -96,6 +105,21 @@ static int read_file(const char *path, png_byte **data, size_t *size)
 static uint32_t be32(const png_byte *p)
 {
     return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
+}
+
+/* The number of chunks of the type in a walk of the file, which stops where a length runs off the end. */
+static png_uint_32 count_chunks(const png_byte *data, size_t size, const char *type)
+{
+    png_uint_32 count = 0;
+    for (size_t at = 8; at + 12 <= size;) {
+        uint32_t length = be32(data + at);
+        if (length > size - at - 12)
+            break;
+        if (memcmp(data + at + 4, type, 4) == 0)
+            count++;
+        at += (size_t)length + 12;
+    }
+    return count;
 }
 
 /* The file without its acTL, fcTL and fdAT chunks: the still image a decoder that ignores the animation sees.
@@ -268,6 +292,9 @@ static int decode_animation(memory_reader *reader, const char *prefix, int *writ
         return 3;
     }
     int hidden = png_get_first_frame_is_hidden(state->png, state->info) != 0;
+    /* libpng passes fcTL chunks past acTL's count to its unknown-chunk handler without a word; they are a defect. */
+    if (count_chunks(reader->data, reader->size, "fcTL") > num_frames - (png_uint_32)hidden)
+        png_error(state->png, "an fcTL past num_frames");
     int wide = png_get_bit_depth(state->png, state->info) == 16;
     png_uint_32 width = png_get_image_width(state->png, state->info);
     png_uint_32 height = png_get_image_height(state->png, state->info);
@@ -336,7 +363,6 @@ static int decode_animation(memory_reader *reader, const char *prefix, int *writ
             memcpy(state->canvas, state->saved, bytes);
         }
     }
-    /* Frames past acTL's count are an animation defect too, and the patch warns of them here. */
     png_read_end(state->png, NULL);
     warnings_fail = 0;
 
