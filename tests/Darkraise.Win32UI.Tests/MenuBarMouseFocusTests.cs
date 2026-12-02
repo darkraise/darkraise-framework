@@ -183,6 +183,27 @@ public class MenuBarMouseFocusTests
     }
 
     [Fact]
+    public void MouseOpen_EscapeWithASubmenuOpen_ClosesOnlyTheSubmenu()
+    {
+        var rig = Wire();
+        Click(rig, 1);
+        var popup = rig.Menu.OpenPopupForTest!;
+        popup.AttachSubmenuForTest(new MenuPopup([], onDismiss: () => { }));
+
+        rig.Router.HandleKeyDown(VirtualKeys.Escape);
+
+        Assert.True(rig.Menu.IsDropdownOpenForTest);
+        Assert.Null(popup.SubPopupForTest);
+        Assert.True(rig.Router.IsMenuBarActiveByClick);
+
+        rig.Router.HandleKeyDown(VirtualKeys.Escape);
+
+        Assert.False(rig.Menu.IsDropdownOpenForTest);
+        Assert.False(rig.Router.IsMenuBarActive);
+        Assert.Same(rig.Field, rig.Router.FocusedControl);
+    }
+
+    [Fact]
     public void MouseOpen_WithNothingFocused_OneEscape_LeavesNothingFocused()
     {
         var rig = Wire();

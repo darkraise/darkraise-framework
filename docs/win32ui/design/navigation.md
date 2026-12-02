@@ -180,9 +180,10 @@ top-level dropdown under ~16 rows; overflow into submenus by topic, not alphabet
   focus.
 - A click that opens a dropdown enters the same menu mode without a ring: focus returns to the control that had it
   when the menu ends (a command runs, an outside click, a click on the open item, Alt/F10, or one Esc), with the
-  ring only when a key ended it. One Esc closes such a menu and leaves no box on the bar. A click on a bar that
-  already had focus (Tab, or Alt/F10 menu mode) keeps that bar's two-step Esc. Tab or a click away from the bar ends
-  menu mode where focus went. A click on a command-only top-level item leaves focus where it was.
+  ring only when a key ended it. One Esc closes such a menu and leaves no box on the bar. A click on a bar already in
+  Alt/F10 menu mode keeps that mode's two-step Esc. A click on a bar that had Tab focus enters no menu mode: Esc
+  closes the dropdown with the box on that title, and the bar keeps focus and its Tab ring after a second Esc. Tab
+  or a click away from the bar ends menu mode where focus went. A click on a command-only top-level item leaves focus where it was.
 - Left/Right move across top-level items — and when a dropdown is open, they close it and open the neighbor's.
   Down (or Enter) opens the focused item's dropdown highlighting its first row; inside, DropdownMenu's key map
   applies; in Alt/F10 menu mode Esc closes the dropdown first, then a second Esc exits the bar.

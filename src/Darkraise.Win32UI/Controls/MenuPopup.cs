@@ -1235,7 +1235,8 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
     /// <summary>
     /// Esc closes one level: the deepest open submenu if the chain has one (the chain itself stays
     /// registered on the router — a second Esc will land here again and close the rest), or the
-    /// whole chain, refocusing <see cref="Trigger"/>, once no submenu remains open. Only ever
+    /// whole chain once no submenu remains open: refocusing <see cref="Trigger"/>, except for a menu a click
+    /// opened from an unfocused bar, which leaves menu mode and refocuses nothing itself. Only ever
     /// invoked on the root — submenus never register on <see cref="InputRouter"/> themselves.
     /// </summary>
     Control? IDismissibleOverlay.DismissForEscape()

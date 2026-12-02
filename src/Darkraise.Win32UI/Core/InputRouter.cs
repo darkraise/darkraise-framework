@@ -1117,8 +1117,8 @@ internal sealed partial class InputRouter
     }
 
     /// <summary>
-    /// Focus left a bar a click put in menu mode (Tab or a click after Esc returned it the ring): menu mode ends where
-    /// focus went, so a later Alt enters the bar afresh instead of restoring a stale control.
+    /// Focus left a bar a click put in menu mode: menu mode ends where focus went, so a later Alt enters the bar
+    /// afresh instead of restoring a stale control.
     /// </summary>
     internal void LeaveMenuBarByClick(Menu menu)
     {
@@ -1138,7 +1138,8 @@ internal sealed partial class InputRouter
 
     /// <summary>Leave menubar keyboard focus and restore the control focused before entry. Invoked by the
     /// Alt/F10 toggle (<see cref="ToggleMenuBar"/>), by <see cref="Menu.OnKeyDown"/> on Esc while no
-    /// dropdown is open, and by the menu when a dropdown is dismissed any way other than Esc. Focus a
+    /// dropdown is open, and by the menu when a dropdown is dismissed any way other than Esc, or by Esc in a menu a
+    /// click opened (<see cref="MenuPopup"/>'s DismissForEscape). Focus a
     /// click took into the bar comes back with its ring only when a key ended menu mode (§6).</summary>
     internal void ExitMenuBar()
     {
