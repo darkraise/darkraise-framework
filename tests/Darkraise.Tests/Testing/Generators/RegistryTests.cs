@@ -618,6 +618,31 @@ public sealed class RegistryTests
         Assert.Equal(0, theory.Timeout);
     }
 
+    [Fact]
+    public async Task A_member_built_by_a_spread_yields_one_case_per_value()
+    {
+        GeneratorRun run = GeneratorHarness.Run(
+            OutputKind.DynamicallyLinkedLibrary,
+            """
+            namespace N;
+
+            public class C
+            {
+                public static TheoryData<string> Rows() => [.. new[] { "a", "b" }];
+
+                [Theory]
+                [MemberData(nameof(Rows))]
+                public void M(string s) => Assert.True(s is "a" or "b", s);
+            }
+            """
+        );
+
+        List<TestCase> cases = Loaded(run);
+        Assert.Equal(["N.C.M[0]", "N.C.M[1]"], cases.Select(c => c.Id));
+        TestRunSummary summary = await GeneratorHarness.Execute(cases);
+        Assert.Equal([TestOutcome.Passed, TestOutcome.Passed], summary.Results.Select(r => r.Outcome));
+    }
+
     private static List<TestCase> Loaded(GeneratorRun run)
     {
         Assert.Empty(run.Errors);

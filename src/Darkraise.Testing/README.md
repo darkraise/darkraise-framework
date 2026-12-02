@@ -70,6 +70,8 @@ public static TheoryData<int, int, int> Sums => new() { { 1, 2, 3 }, { -1, 1, 0 
 public void Adds(int left, int right, int sum) => Assert.Equal(sum, left + right);
 ```
 
+A one-column `TheoryData<T>` also takes a collection expression such as `[.. names]`, as xUnit's does, and enumerating it directly yields the values (the rows are its `IEnumerable<object?[]>`).
+
 A skip, by the attribute or at run time; a skipped test does not fail the run:
 
 <!-- sample: skip -->
