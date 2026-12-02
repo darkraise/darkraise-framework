@@ -76,6 +76,9 @@ internal sealed class JobRegistry
 
     public bool Contains(Type jobType) => _byType.ContainsKey(jobType);
 
+    public bool TryGet(Type jobType, [MaybeNullWhen(false)] out JobRegistryEntry entry) =>
+        _byType.TryGetValue(jobType, out entry);
+
     public void Add<
         [DynamicallyAccessedMembers(
             DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.Interfaces
@@ -132,8 +135,17 @@ internal sealed class JobRegistry
         return job.ExecuteAsync(context, cancellationToken);
     }
 
-    private void Add(JobRegistryEntry entry)
+    internal void Add(JobRegistryEntry entry)
     {
+        var name = Normalize(entry.StoredName);
+        if (_byName.TryGetValue(name, out var named) && named.JobType != entry.JobType)
+        {
+            throw new InvalidOperationException(
+                $"Job type {entry.JobType.AssemblyQualifiedName} has the stored name {entry.StoredName}, "
+                    + $"which is already registered for {named.JobType.AssemblyQualifiedName}"
+            );
+        }
+
         var existing = _byType.GetOrAdd(entry.JobType, entry);
         if (existing.ArgsType != entry.ArgsType)
         {
@@ -143,6 +155,6 @@ internal sealed class JobRegistry
             );
         }
 
-        _byName.TryAdd(Normalize(existing.StoredName), existing);
+        _byName.TryAdd(name, existing);
     }
 }
