@@ -397,7 +397,8 @@ The focused control gets Enter and Esc first, so Enter activates the focused but
 before it closes the dialog. An Enter nothing claims activates the default (visually primary) button, or a custom
 footer's `DefaultButton`; an Esc nothing claims triggers Cancel/No/close (maps to `DialogResult.Cancel`), or clicks a
 custom footer's `CancelButton`. Tab cycles the dialog's controls. Initial focus, shown with the focus ring, goes to
-the first of: `InitialFocusButton` when it is enabled and visible; the first enabled, visible, writable text field
+the first of: `InitialFocusButton` when it is enabled and visible; the current preset's button for
+`InitialFocusResult` when it is enabled and visible; the first enabled, visible, writable text field
 (`TextBox` or `Textarea`) in Tab order, so typing straight after opening lands in it; the safest button (Cancel where
 present, else the default), so a reflexive Enter cancels an OK/Cancel dialog without a field. Check boxes, combo boxes,
 radio groups and lists never take it. A prefilled single-line field opens with all its text selected, so typing
@@ -405,6 +406,12 @@ replaces it; a multi-line one opens with the caret at the start and nothing sele
 rule, and a focus call in the `onShown` callback still wins over all of it. Focus
 returns to the owner's previously focused control on close. Stacked dialogs: only the topmost accepts input; closing
 returns control to the one below. Alt+F4 equals the close button.
+
+A preset's footer buttons are private and rebuilt with the content, so `InitialFocusButton` cannot name one.
+`InitialFocusResult` is how a preset dialog nominates its own button by its `DialogResult`: a Push dialog sets
+`DialogResult.OK` so it opens on Push even beside a text field, and a Settings dialog sets `DialogResult.Cancel`. It is
+looked up in the footer the latest rebuild made, so it survives a `ConfirmText` change, and is skipped when that
+footer has no such button (a custom `Footer`, or a preset without it) or the button is disabled or hidden.
 
 ### Do / Don't
 - **Do** stack a `WindowDialog` above another when a dialog must spawn a dialog. **Don't** stack two in-tree `ModalDialog`s.

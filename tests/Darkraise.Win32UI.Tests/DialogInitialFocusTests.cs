@@ -269,6 +269,113 @@ public class DialogInitialFocusTests
         Assert.Same(okEnabled ? ok : field, dialog.FocusedControl);
     }
 
+    // A button reached through the dialog's own tree: a stale preset button detached by a rebuild has no path here.
+    private static Button LiveButton(Control root, string text) =>
+        FindButton(root, text) ?? throw new Xunit.Sdk.XunitException($"No live button \"{text}\" in the dialog.");
+
+    private static Button? FindButton(Control control, string text)
+    {
+        if (control is Button { } button && button.Text == text)
+            return button;
+        if (control is not ContainerControl container)
+            return null;
+        foreach (var child in container.Children)
+            if (FindButton(child, text) is { } found)
+                return found;
+        return null;
+    }
+
+    [Theory]
+    [InlineData(DialogResult.OK, "Push")]
+    [InlineData(DialogResult.Cancel, "Cancel")]
+    public void AnInitialFocusResult_OpensOnThatPresetButton(DialogResult result, string expected)
+    {
+        var dialog = new WindowDialog
+        {
+            Buttons = DialogButtons.OKCancel,
+            ConfirmText = "Push",
+            InitialFocusResult = result,
+            Content = Body(new TextBox { Text = "main" }),
+        };
+
+        dialog.OpenForHostTest();
+
+        var button = LiveButton(dialog, expected);
+        Assert.Same(button, dialog.FocusedControl);
+        Assert.True(button.IsFocusVisible);
+    }
+
+    [Theory]
+    [InlineData("default disabled")]
+    [InlineData("no such preset button")]
+    [InlineData("custom footer after the preset")]
+    public void AnInitialFocusResult_IsSkippedWhenItsButtonIsUnavailable(string unavailable)
+    {
+        var field = new TextBox();
+        var dialog = new WindowDialog { Content = Body(field) };
+        switch (unavailable)
+        {
+            case "default disabled":
+                dialog.Buttons = DialogButtons.OKCancel;
+                dialog.DefaultButtonEnabled = false;
+                dialog.InitialFocusResult = DialogResult.OK;
+                break;
+            case "no such preset button":
+                dialog.Buttons = DialogButtons.OK;
+                dialog.InitialFocusResult = DialogResult.Cancel;
+                break;
+            default:
+                dialog.Buttons = DialogButtons.OKCancel;
+                dialog.InitialFocusResult = DialogResult.OK;
+                var close = new Button { Text = "Close" };
+                var row = new Panel();
+                row.Add(close);
+                dialog.Footer = row;
+                dialog.CancelButton = close;
+                dialog.Buttons = null;
+                break;
+        }
+
+        dialog.OpenForHostTest();
+
+        Assert.Same(field, dialog.FocusedControl);
+    }
+
+    [Fact]
+    public void AnInitialFocusResult_SurvivesAContentRebuild()
+    {
+        var dialog = new WindowDialog
+        {
+            Buttons = DialogButtons.OKCancel,
+            InitialFocusResult = DialogResult.OK,
+            Content = Body(new TextBox()),
+        };
+        dialog.ConfirmText = "Save";
+
+        dialog.OpenForHostTest();
+
+        Assert.Same(LiveButton(dialog, "Save"), dialog.FocusedControl);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnInitialFocusButton_WinsOverAnInitialFocusResult(bool browseEnabled)
+    {
+        var browse = new Button { Text = "Browse", Enabled = browseEnabled };
+        var dialog = new WindowDialog
+        {
+            Buttons = DialogButtons.OKCancel,
+            InitialFocusResult = DialogResult.OK,
+            InitialFocusButton = browse,
+            Content = Body(new TextBox(), browse),
+        };
+
+        dialog.OpenForHostTest();
+
+        Assert.Same(browseEnabled ? browse : LiveButton(dialog, "OK"), dialog.FocusedControl);
+    }
+
     private sealed class NotesBox : TextBox
     {
         protected override bool IsMultiline => true;
