@@ -14,6 +14,16 @@
       "source": "tools/benchmarks/efcore/EfCoreBench.csproj",
       "build": "dotnet publish {source} -c Release -r linux-x64 --disable-build-servers -o {out}.d && ln -sf {out}.d/efcore-bench {out}",
       "tools": []
+    },
+    "jpeg": {
+      "source": "tools/benchmarks/jpeg_bench.c",
+      "build": "d={out}.d && mkdir -p \"$d\" && curl -fsSL --retry 3 -o \"$d/libjpeg-turbo.tar.gz\" https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.1.4.1/libjpeg-turbo-3.1.4.1.tar.gz && echo \"ecae8008e2cc9ade2f2c1bb9d5e6d4fb73e7c433866a056bd82980741571a022  $d/libjpeg-turbo.tar.gz\" | sha256sum -c --quiet - && tar -xzf \"$d/libjpeg-turbo.tar.gz\" -C \"$d\" && cmake -S \"$d/libjpeg-turbo-3.1.4.1\" -B \"$d/build\" -G \"Unix Makefiles\" -DCMAKE_BUILD_TYPE=Release -DWITH_SIMD=1 -DREQUIRE_SIMD=1 -DENABLE_SHARED=0 -DWITH_TURBOJPEG=0 >/dev/null && cmake --build \"$d/build\" -j 2 >/dev/null && cc -O2 -o {out} {source} -I\"$d/libjpeg-turbo-3.1.4.1/src\" -I\"$d/build\" \"$d/build/libjpeg.a\" -lm",
+      "tools": [
+        "cc=gcc",
+        "cmake",
+        "nasm"
+      ],
+      "lossy": true
     }
   },
   "rows": [
@@ -32,6 +42,56 @@
       "corpus": "benchmark.png",
       "native": "png",
       "operation": "encode",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "jpeg.decode",
+      "corpus": "benchmark.jpeg",
+      "native": "jpeg",
+      "operation": "decode",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "jpeg.decode.progressive",
+      "corpus": "benchmark.jpeg",
+      "native": "jpeg",
+      "operation": "decode.progressive",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "jpeg.decode.scaled8",
+      "corpus": "benchmark.jpeg",
+      "native": "jpeg",
+      "operation": "decode.scaled8",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "jpeg.encode",
+      "corpus": "benchmark.jpeg",
+      "native": "jpeg",
+      "operation": "encode",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "jpeg.encode.progressive",
+      "corpus": "benchmark.jpeg",
+      "native": "jpeg",
+      "operation": "encode.progressive",
       "compare": "exact",
       "options": {},
       "bar": 2.0,

@@ -17,9 +17,11 @@ using Xunit;
 namespace Darkraise.Imaging.Tests.Formats;
 
 // Pins the bytes every export format writes for three fixed documents, so a change meant to leave Encode
-// alone (modder-adoption spec §3.2) is caught by a hash rather than by eye. WIC's encoders ship with
-// Windows, so a difference on another Windows build skips unless DARKRAISE_REQUIRE_CORPUS=1 makes it fail;
-// matching hashes pass on any build, so a Windows update that leaves WIC alone keeps the check on.
+// alone (modder-adoption spec §3.2) is caught by a hash rather than by eye. PNG and JPEG are the managed
+// codecs, whose bytes are the same on every operating system; the JPEG hashes were recorded by a portable run
+// of these cases. TIFF goes through WIC, whose encoders ship with Windows, so a difference on another Windows
+// build skips unless DARKRAISE_REQUIRE_CORPUS=1 makes it fail; matching hashes pass on any build, so a
+// Windows update that leaves WIC alone keeps the check on.
 // DARKRAISE_IMAGING_EXPORT_GOLDENS=record rewrites Formats/ExportGoldens.json in the source tree.
 public sealed class ExportGoldenTests
 {
@@ -53,16 +55,8 @@ public sealed class ExportGoldenTests
         ("jpeg-444", GoldenDoc.Rgb8, Settings("jpeg", new JpegOptions(90, ChromaSubsampling.Y444))),
         ("jpeg-420-from16", GoldenDoc.Rgb16, Settings("jpeg", new JpegOptions(75, ChromaSubsampling.Y420))),
         ("tiff8-lzw", GoldenDoc.Rgb8, Settings("tiff", new TiffOptions(TiffCompression.Lzw, PixelDepthOption.Bpc8))),
-        (
-            "tiff16-none-from16",
-            GoldenDoc.Rgb16,
-            Settings("tiff", new TiffOptions(TiffCompression.None, PixelDepthOption.Bpc16))
-        ),
-        (
-            "tiff8-zip-from16",
-            GoldenDoc.Rgb16,
-            Settings("tiff", new TiffOptions(TiffCompression.Zip, PixelDepthOption.Bpc8))
-        ),
+        ("tiff16-none-from16", GoldenDoc.Rgb16, Settings("tiff", new TiffOptions(TiffCompression.None, PixelDepthOption.Bpc16))),
+        ("tiff8-zip-from16", GoldenDoc.Rgb16, Settings("tiff", new TiffOptions(TiffCompression.Zip, PixelDepthOption.Bpc8))),
         (
             "png8-lanczos-long-edge-100",
             GoldenDoc.Rgb8,

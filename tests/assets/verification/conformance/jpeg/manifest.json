@@ -1,0 +1,446 @@
+{
+  "schemaVersion": 1,
+  "format": "jpeg",
+  "toleranceId": "conformance/jpeg",
+  "reference": {
+    "library": "libjpeg-turbo",
+    "version": "libjpeg-turbo 3.1.4.1",
+    "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+    "os": "Debian GNU/Linux 13 (trixie)",
+    "canonical": "rgba16"
+  },
+  "cases": [
+    {
+      "id": "grayphoto-huff-base-gray-q90",
+      "input": "cases/grayphoto-huff-base-gray-q90.jpg",
+      "sha256": "5807b0ca8da3b2ba9156b93706025e4f4453d18a9972196d8c8b5978d28093ee",
+      "outcome": "decode",
+      "reference": "references/grayphoto-huff-base-gray-q90.pam",
+      "referenceSha256": "65fbca221d9ee93e6479edc17fefb09a1f0d1343d2e087862287426e232c7483"
+    },
+    {
+      "id": "photo-huff-base-420-q10",
+      "input": "cases/photo-huff-base-420-q10.jpg",
+      "sha256": "f321454dbb4886ad2783987cf0c61c45f6a3020b1d5832a67d5e676a0ced5c33",
+      "outcome": "decode",
+      "reference": "references/photo-huff-base-420-q10.pam",
+      "referenceSha256": "cdcbe79217681dd945181d1ad6b546503afade993d5b95e3c95f27a3f5e7605c"
+    },
+    {
+      "id": "photo-huff-base-420-q100",
+      "input": "cases/photo-huff-base-420-q100.jpg",
+      "sha256": "cff4e0db8d3c393823e5d6aed37841b9b11313de29670e590ed660baebd45958",
+      "outcome": "decode",
+      "reference": "references/photo-huff-base-420-q100.pam",
+      "referenceSha256": "d3fd65a382ed36300c687582446b3b56f94ccf73695ff496510f327e2dc59a71"
+    },
+    {
+      "id": "photo-huff-base-420-q50",
+      "input": "cases/photo-huff-base-420-q50.jpg",
+      "sha256": "37e019bffd8f3b09f22dc8257602611c474338ed0664d3d0f5aef72130a0bf5f",
+      "outcome": "decode",
+      "reference": "references/photo-huff-base-420-q50.pam",
+      "referenceSha256": "f4c8d3ad3f7a65d0645b87c185312766b71516e9885988aaf81c5069af3d7eca"
+    },
+    {
+      "id": "photo-huff-base-420-q90",
+      "input": "cases/photo-huff-base-420-q90.jpg",
+      "sha256": "f976abfcbf148e25abd945ecbb6a5ded4791c1f0395f7630ac94a6db9fb1eb9d",
+      "outcome": "decode",
+      "reference": "references/photo-huff-base-420-q90.pam",
+      "referenceSha256": "a5986d25dfa46faae229d8b0954c866f2cc9bd01af6c1c4982c95fe95d8f27a4"
+    },
+    {
+      "id": "photo-huff-base-420-q90-exif",
+      "input": "cases/photo-huff-base-420-q90-exif.jpg",
+      "sha256": "7620a44765a88d41f66154989ba4cc0ddf848206619f185956d90c4c184c29e8",
+      "outcome": "decode",
+      "reference": "references/photo-huff-base-420-q90-exif.pam",
+      "referenceSha256": "a5986d25dfa46faae229d8b0954c866f2cc9bd01af6c1c4982c95fe95d8f27a4"
+    },
+    {
+      "id": "photo-huff-base-420-q90-icc",
+      "input": "cases/photo-huff-base-420-q90-icc.jpg",
+      "sha256": "00f492e2ae12e0491a027aee2583e36461916d81dd3b7e46ea4ebadac4362491",
+      "outcome": "decode",
+      "reference": "references/photo-huff-base-420-q90-icc.pam",
+      "referenceSha256": "a5986d25dfa46faae229d8b0954c866f2cc9bd01af6c1c4982c95fe95d8f27a4"
+    },
+    {
+      "id": "photo-huff-base-420-q90-iptc",
+      "input": "cases/photo-huff-base-420-q90-iptc.jpg",
+      "sha256": "8b11d1800455ba1dce1a1f4d30e37aba43153e8f428f2f460b31515081008a13",
+      "outcome": "decode",
+      "reference": "references/photo-huff-base-420-q90-iptc.pam",
+      "referenceSha256": "a5986d25dfa46faae229d8b0954c866f2cc9bd01af6c1c4982c95fe95d8f27a4"
+    },
+    {
+      "id": "photo-huff-base-420-q90-rst1",
+      "input": "cases/photo-huff-base-420-q90-rst1.jpg",
+      "sha256": "94031cce717e07c95585b70fb88538febe63d1196b9f06c65db3b7511f807947",
+      "outcome": "decode",
+      "reference": "references/photo-huff-base-420-q90-rst1.pam",
+      "referenceSha256": "c1f9574424a3bb96afa84cae6cf24af4e013f7d4db169296c47e16fb4c9fe1e7"
+    },
+    {
+      "id": "photo-huff-base-420-q90-rst1-bad-restart",
+      "input": "cases/photo-huff-base-420-q90-rst1-bad-restart.jpg",
+      "sha256": "b2ef86409ca6c45ad3fdcfb22be3f120eba28e35b1816f7a854c2e6cdbec335b",
+      "outcome": "decode",
+      "reference": "references/photo-huff-base-420-q90-rst1-bad-restart.pam",
+      "referenceSha256": "c1f9574424a3bb96afa84cae6cf24af4e013f7d4db169296c47e16fb4c9fe1e7"
+    },
+    {
+      "id": "photo-huff-base-420-q90-rst1-flip-huffman",
+      "input": "cases/photo-huff-base-420-q90-rst1-flip-huffman.jpg",
+      "sha256": "b13dacf6be9d3217eb713c88f611043c7d15b4b0dac870048e402d7c18d1bbef",
+      "outcome": "decode",
+      "reference": "references/photo-huff-base-420-q90-rst1-flip-huffman.pam",
+      "referenceSha256": "b4e6a847da05ea4565ae1ae1fd35df976be559d5ad1315cfa46cb1c9777cbeb3"
+    },
+    {
+      "id": "photo-huff-base-420-q90-rst1-garbage-before-marker",
+      "input": "cases/photo-huff-base-420-q90-rst1-garbage-before-marker.jpg",
+      "sha256": "2000c564a7d64ca82de7c29f868dc5e86d3ff8d932aca0f77d94f374a20ac9f9",
+      "outcome": "decode",
+      "reference": "references/photo-huff-base-420-q90-rst1-garbage-before-marker.pam",
+      "referenceSha256": "c1f9574424a3bb96afa84cae6cf24af4e013f7d4db169296c47e16fb4c9fe1e7"
+    },
+    {
+      "id": "photo-huff-base-420-q90-rst1-trunc-50",
+      "input": "cases/photo-huff-base-420-q90-rst1-trunc-50.jpg",
+      "sha256": "a47486fe48e3e605e81a57fcc6c32f384103583c1ef5008156c329dbb8b00d33",
+      "outcome": "decode",
+      "reference": "references/photo-huff-base-420-q90-rst1-trunc-50.pam",
+      "referenceSha256": "d28bb544408a620d4590881924f73faa8785b2f3628343a8b0e50379e6ab9c72"
+    },
+    {
+      "id": "photo-huff-base-420-q90-rst1-trunc-after-sos",
+      "input": "cases/photo-huff-base-420-q90-rst1-trunc-after-sos.jpg",
+      "sha256": "8165b7894e0f50000f734f4801e04ab80267ebc8e8670c041c2efdeea91d7ab7",
+      "outcome": "decode",
+      "reference": "references/photo-huff-base-420-q90-rst1-trunc-after-sos.pam",
+      "referenceSha256": "165323a7570a5d074c05f748c96a09e5ef48fb0465ff54ac9134e085a0df3079"
+    },
+    {
+      "id": "photo-huff-base-420-q90-rst1-trunc-sos-header",
+      "input": "cases/photo-huff-base-420-q90-rst1-trunc-sos-header.jpg",
+      "sha256": "7f02bd66c9de432012f725351657d2451995d160d084747bc879fb96590fca5b",
+      "outcome": "refuse",
+      "referenceMessage": "Bogus marker length"
+    },
+    {
+      "id": "photo-huff-base-420-q90-rst7",
+      "input": "cases/photo-huff-base-420-q90-rst7.jpg",
+      "sha256": "7e9ba48f386217f6421a4b05b9bbb253bc500149b60cb4f0e39ed49df474f0d8",
+      "outcome": "decode",
+      "reference": "references/photo-huff-base-420-q90-rst7.pam",
+      "referenceSha256": "c1f9574424a3bb96afa84cae6cf24af4e013f7d4db169296c47e16fb4c9fe1e7"
+    },
+    {
+      "id": "photo-huff-base-420-q90-scale2",
+      "input": "cases/photo-huff-base-420-q90.jpg",
+      "sha256": "f976abfcbf148e25abd945ecbb6a5ded4791c1f0395f7630ac94a6db9fb1eb9d",
+      "outcome": "decode",
+      "reference": "references/photo-huff-base-420-q90-scale2.pam",
+      "referenceSha256": "924dd718bda87fda97a15ab47f0bc779b07e571e3d3893f1ba0723a18b2e69df",
+      "decode": {
+        "scale": "1/2"
+      }
+    },
+    {
+      "id": "photo-huff-base-420-q90-scale4",
+      "input": "cases/photo-huff-base-420-q90.jpg",
+      "sha256": "f976abfcbf148e25abd945ecbb6a5ded4791c1f0395f7630ac94a6db9fb1eb9d",
+      "outcome": "decode",
+      "reference": "references/photo-huff-base-420-q90-scale4.pam",
+      "referenceSha256": "2ce63002ca3a150f7ecde16487698feb945c21aec312b3476f0e680ebb2e678d",
+      "decode": {
+        "scale": "1/4"
+      }
+    },
+    {
+      "id": "photo-huff-base-420-q90-scale8",
+      "input": "cases/photo-huff-base-420-q90.jpg",
+      "sha256": "f976abfcbf148e25abd945ecbb6a5ded4791c1f0395f7630ac94a6db9fb1eb9d",
+      "outcome": "decode",
+      "reference": "references/photo-huff-base-420-q90-scale8.pam",
+      "referenceSha256": "514ac4a24bda8bffe1547128c22c22a03f46b244b96940ed3be2605b839942fc",
+      "decode": {
+        "scale": "1/8"
+      }
+    },
+    {
+      "id": "photo-huff-base-420-q90-xmp",
+      "input": "cases/photo-huff-base-420-q90-xmp.jpg",
+      "sha256": "ed4d585e2c43ec4ed317da38649a10f67ee3e3731abdd25fa5fdecf511b316f3",
+      "outcome": "decode",
+      "reference": "references/photo-huff-base-420-q90-xmp.pam",
+      "referenceSha256": "a5986d25dfa46faae229d8b0954c866f2cc9bd01af6c1c4982c95fe95d8f27a4"
+    },
+    {
+      "id": "photo-huff-ext-420-q90",
+      "input": "cases/photo-huff-ext-420-q90.jpg",
+      "sha256": "f1ec578a9bb95b09e0a70f2a7cea7ba9bfefdf03bc90a7587179d01ad68ec389",
+      "outcome": "decode",
+      "reference": "references/photo-huff-ext-420-q90.pam",
+      "referenceSha256": "a5986d25dfa46faae229d8b0954c866f2cc9bd01af6c1c4982c95fe95d8f27a4"
+    },
+    {
+      "id": "synthetic-arith-dac",
+      "input": "cases/synthetic-arith-dac.jpg",
+      "sha256": "cf45921545eba13e670870da300db237044cdfff59002ac99e9b999cad32774d",
+      "outcome": "decode",
+      "reference": "references/synthetic-arith-dac.pam",
+      "referenceSha256": "d0056fde69ca50c50552a45aca557d521e354ee0876d2f437deccb03cdf45533"
+    },
+    {
+      "id": "synthetic-arith-prog-420-q90",
+      "input": "cases/synthetic-arith-prog-420-q90.jpg",
+      "sha256": "7078ad81c7d7afabf4f29847281537070f15cb4d79347476fce1a1bff9cf597f",
+      "outcome": "decode",
+      "reference": "references/synthetic-arith-prog-420-q90.pam",
+      "referenceSha256": "d0056fde69ca50c50552a45aca557d521e354ee0876d2f437deccb03cdf45533"
+    },
+    {
+      "id": "synthetic-arith-seq-420-q90",
+      "input": "cases/synthetic-arith-seq-420-q90.jpg",
+      "sha256": "a3a59c11e2a82b7f8cb16c87469b6cb17e21db0888938a6ac6473f046f117e3c",
+      "outcome": "decode",
+      "reference": "references/synthetic-arith-seq-420-q90.pam",
+      "referenceSha256": "d0056fde69ca50c50552a45aca557d521e354ee0876d2f437deccb03cdf45533"
+    },
+    {
+      "id": "synthetic-arith-seq-rst1",
+      "input": "cases/synthetic-arith-seq-rst1.jpg",
+      "sha256": "3fea9e325161e8c6b3cb6ad1543c0c678798653660d49538eaeff05207387f6a",
+      "outcome": "decode",
+      "reference": "references/synthetic-arith-seq-rst1.pam",
+      "referenceSha256": "d0056fde69ca50c50552a45aca557d521e354ee0876d2f437deccb03cdf45533"
+    },
+    {
+      "id": "synthetic-arith-seq-rst1-flip-arith",
+      "input": "cases/synthetic-arith-seq-rst1-flip-arith.jpg",
+      "sha256": "989236204f95f9737c171be9a19fb17b370f029c32908a04cb8e163b05817dc4",
+      "outcome": "decode",
+      "reference": "references/synthetic-arith-seq-rst1-flip-arith.pam",
+      "referenceSha256": "aa22dd8a0e14cf63f972579626a1b5bfb1d8d0f1c1559f6fe9038ee22a4d702b"
+    },
+    {
+      "id": "synthetic-huff-base-1x2-2x1-1x1-q90",
+      "input": "cases/synthetic-huff-base-1x2-2x1-1x1-q90.jpg",
+      "sha256": "a8c62f242df3db3c7fda76c559118d52152314f29414fb025df048541b464875",
+      "outcome": "decode",
+      "reference": "references/synthetic-huff-base-1x2-2x1-1x1-q90.pam",
+      "referenceSha256": "41817260ee04b289ebb5e7daef32cc3072c1c827663a7370a20587f8f1c699eb"
+    },
+    {
+      "id": "synthetic-huff-base-3x1-1x1-1x1-q90",
+      "input": "cases/synthetic-huff-base-3x1-1x1-1x1-q90.jpg",
+      "sha256": "ecd2c8d68efb523db4a14632af353159e6945ca95ef3ef5afa653e6a62cadf97",
+      "outcome": "decode",
+      "reference": "references/synthetic-huff-base-3x1-1x1-1x1-q90.pam",
+      "referenceSha256": "2592cc93abf0b1c7272628a2d18e1637dfb750ccd7016ff0e103a87afdbc27e1"
+    },
+    {
+      "id": "synthetic-huff-base-411-q90",
+      "input": "cases/synthetic-huff-base-411-q90.jpg",
+      "sha256": "95f3a76f28856fa1b8183e7e44a6cb6e0f82a8b3c26a00ab64501db7a90a6afd",
+      "outcome": "decode",
+      "reference": "references/synthetic-huff-base-411-q90.pam",
+      "referenceSha256": "78759322ba246ca7e14db46158f137af344e006116081ae9156e8d7a8808d389"
+    },
+    {
+      "id": "synthetic-huff-base-420-q90-17x9",
+      "input": "cases/synthetic-huff-base-420-q90-17x9.jpg",
+      "sha256": "ca6e339fcbfd97ed26cd9922c3244f3eaaf6bb61d6b34d4b1257e40756b7a16b",
+      "outcome": "decode",
+      "reference": "references/synthetic-huff-base-420-q90-17x9.pam",
+      "referenceSha256": "bb000a343f670a773e97ce49e959bc6a80b6de3b82acb082555d8cb43fc6efb5"
+    },
+    {
+      "id": "synthetic-huff-base-420-q90-1x1",
+      "input": "cases/synthetic-huff-base-420-q90-1x1.jpg",
+      "sha256": "d79bc42661b7109e7294b911b500c962bbf09bbc3f9c23afe5c9d61e7b8b4ae7",
+      "outcome": "decode",
+      "reference": "references/synthetic-huff-base-420-q90-1x1.pam",
+      "referenceSha256": "696f2edbbbeda7518d548a3bc26f79f530c21cb92ee02e79098f060275624e85"
+    },
+    {
+      "id": "synthetic-huff-base-420-q90-7x3",
+      "input": "cases/synthetic-huff-base-420-q90-7x3.jpg",
+      "sha256": "c3ea55b04d69b550eaff221ad462c7683eb30ccda58f0905413c1f1e6c15c055",
+      "outcome": "decode",
+      "reference": "references/synthetic-huff-base-420-q90-7x3.pam",
+      "referenceSha256": "56798c08a51bd1d733fac165996fdde148632f03c7ebd05b79419f3965755aeb"
+    },
+    {
+      "id": "synthetic-huff-base-422-q90",
+      "input": "cases/synthetic-huff-base-422-q90.jpg",
+      "sha256": "f83f3e1a413819b094b7769f9c5df58acd2af71cb6775f4480420756e14b3052",
+      "outcome": "decode",
+      "reference": "references/synthetic-huff-base-422-q90.pam",
+      "referenceSha256": "4a16226c9acb6a912f1647e847ff8440e008b239aaf11ff38c8944a0b072f9cf"
+    },
+    {
+      "id": "synthetic-huff-base-440-q90",
+      "input": "cases/synthetic-huff-base-440-q90.jpg",
+      "sha256": "127c015b294c719122578ed5411cc113b30caa7fa541afe92745600ec535e467",
+      "outcome": "decode",
+      "reference": "references/synthetic-huff-base-440-q90.pam",
+      "referenceSha256": "87adbef47c7ad66b1df68eb8c97b31a73903a7c44ca5c3b31586da9a42c91bbd"
+    },
+    {
+      "id": "synthetic-huff-base-444-q90",
+      "input": "cases/synthetic-huff-base-444-q90.jpg",
+      "sha256": "d92c06d7fa3101b636ebfcbc0141bb112f32f57e3ec9aaa13811269cf6e07c10",
+      "outcome": "decode",
+      "reference": "references/synthetic-huff-base-444-q90.pam",
+      "referenceSha256": "badbc9c36e055d577becae6746b5b1b1ef221451483e511adff964eba9682dce"
+    },
+    {
+      "id": "synthetic-huff-base-cmyk-app14-q90",
+      "input": "cases/synthetic-huff-base-cmyk-app14-q90.jpg",
+      "sha256": "2cb628e3ad6d586c0eed90db10db3f2d8002f8eb2e652e19a2154d9d88bca29c",
+      "outcome": "decode",
+      "reference": "references/synthetic-huff-base-cmyk-app14-q90.pam",
+      "referenceSha256": "442aed522b4a34f7bdce80842f1fd3ee1bafb89be5027cdcf1afe9032242fb2d"
+    },
+    {
+      "id": "synthetic-huff-base-cmyk-noapp14-q90",
+      "input": "cases/synthetic-huff-base-cmyk-noapp14-q90.jpg",
+      "sha256": "f3e1b07d79c4690f27316a644040bfc8b2caf7a3ffa2f1c46f1adebbaaa53bc1",
+      "outcome": "decode",
+      "reference": "references/synthetic-huff-base-cmyk-noapp14-q90.pam",
+      "referenceSha256": "442aed522b4a34f7bdce80842f1fd3ee1bafb89be5027cdcf1afe9032242fb2d"
+    },
+    {
+      "id": "synthetic-huff-base-rgb-q90",
+      "input": "cases/synthetic-huff-base-rgb-q90.jpg",
+      "sha256": "1309b068e11dfdaccf42c4ccd177584d4f56f885216e5646463b9163c931d2e7",
+      "outcome": "decode",
+      "reference": "references/synthetic-huff-base-rgb-q90.pam",
+      "referenceSha256": "a4ec7e60938efbcc7dc1d5c53b9e5a3a9152ffdbf8f78a438311ba05058575e5"
+    },
+    {
+      "id": "synthetic-huff-base-ycck-app14-q90",
+      "input": "cases/synthetic-huff-base-ycck-app14-q90.jpg",
+      "sha256": "00f35091a5f341a24f923f342a6882b32787c87396544f9a220b63f5f3b40051",
+      "outcome": "decode",
+      "reference": "references/synthetic-huff-base-ycck-app14-q90.pam",
+      "referenceSha256": "489def4d96fe22699942b8ee3594a13983e18c495ba35831feeb96d4ba5de013"
+    },
+    {
+      "id": "synthetic-huff-base-ycck-noapp14-q90",
+      "input": "cases/synthetic-huff-base-ycck-noapp14-q90.jpg",
+      "sha256": "23f16f0942329a10c94d850a760778ac7b1d13ad3fa599831c16007c018812bc",
+      "outcome": "decode",
+      "reference": "references/synthetic-huff-base-ycck-noapp14-q90.pam",
+      "referenceSha256": "99f121d31e2bb83e83449a6695685283f04449a11c29263b060539ea1749dd68"
+    },
+    {
+      "id": "synthetic-huff-prog-420-q90",
+      "input": "cases/synthetic-huff-prog-420-q90.jpg",
+      "sha256": "7e79537fa2247e64a88469472695ce4eccb62e1fe099564218dfdd3838dc2edc",
+      "outcome": "decode",
+      "reference": "references/synthetic-huff-prog-420-q90.pam",
+      "referenceSha256": "d0056fde69ca50c50552a45aca557d521e354ee0876d2f437deccb03cdf45533"
+    },
+    {
+      "id": "synthetic-huff-seq-420-q90-p12",
+      "input": "cases/synthetic-huff-seq-420-q90-p12.jpg",
+      "sha256": "9cd148a56df2edd86898baae469c668bd634d51461933b49d6ef26b4c2acf1bf",
+      "outcome": "decode",
+      "reference": "references/synthetic-huff-seq-420-q90-p12.pam",
+      "referenceSha256": "69a3b1a17ca41953e11f7b9707b30e8edd16a3d32037b26964ad038a057556bc"
+    },
+    {
+      "id": "synthetic-lossless-sel1-pt0-12bit",
+      "input": "cases/synthetic-lossless-sel1-pt0-12bit.jpg",
+      "sha256": "f270e1ce98720fefa130a1eb5ba867caa61fd1de52ffacff9e951f75ba1473a5",
+      "outcome": "decode",
+      "reference": "references/synthetic-lossless-sel1-pt0-12bit.pam",
+      "referenceSha256": "44c8c9d9bc9b5ffc94a9784deadf45ae0e2674753e9fa8ecfce9e843a8bb19c9"
+    },
+    {
+      "id": "synthetic-lossless-sel1-pt0-16bit",
+      "input": "cases/synthetic-lossless-sel1-pt0-16bit.jpg",
+      "sha256": "96af3acbe11a07dff968399ab3f41f74540221c3721f9bf5709296ea3529391c",
+      "outcome": "decode",
+      "reference": "references/synthetic-lossless-sel1-pt0-16bit.pam",
+      "referenceSha256": "eae15c215f40ba810fd2edb3905be856606c9571d6c3e288031dc299679e68fe"
+    },
+    {
+      "id": "synthetic-lossless-sel1-pt0-2bit",
+      "input": "cases/synthetic-lossless-sel1-pt0-2bit.jpg",
+      "sha256": "c6a06f13383b236e509fb2ff974184abd7600a4c81bf7a284acdd9f4f124843b",
+      "outcome": "decode",
+      "reference": "references/synthetic-lossless-sel1-pt0-2bit.pam",
+      "referenceSha256": "6c04827756676cb0d3beb5bde61540d7814072e427dae37159466b7adbe5238b"
+    },
+    {
+      "id": "synthetic-lossless-sel1-pt0-8bit",
+      "input": "cases/synthetic-lossless-sel1-pt0-8bit.jpg",
+      "sha256": "52c7214efed48b1afab7d2620f20ab02329ded76ef35a7eb94c9ece8316d6532",
+      "outcome": "decode",
+      "reference": "references/synthetic-lossless-sel1-pt0-8bit.pam",
+      "referenceSha256": "eae15c215f40ba810fd2edb3905be856606c9571d6c3e288031dc299679e68fe"
+    },
+    {
+      "id": "synthetic-lossless-sel1-pt2-8bit",
+      "input": "cases/synthetic-lossless-sel1-pt2-8bit.jpg",
+      "sha256": "60a74f8bbc8e216e3eb066f5d3569464e685c2dbe7388c8eaf565af6452fb560",
+      "outcome": "decode",
+      "reference": "references/synthetic-lossless-sel1-pt2-8bit.pam",
+      "referenceSha256": "63a53446b6d8b5598c9ce08461e042e5e5f69a2f52bd8903694272f5129706e9"
+    },
+    {
+      "id": "synthetic-lossless-sel2-pt0-8bit",
+      "input": "cases/synthetic-lossless-sel2-pt0-8bit.jpg",
+      "sha256": "c37b79237c564ad33696d495e318de7bce7b7c550358e72f12934e474e237972",
+      "outcome": "decode",
+      "reference": "references/synthetic-lossless-sel2-pt0-8bit.pam",
+      "referenceSha256": "eae15c215f40ba810fd2edb3905be856606c9571d6c3e288031dc299679e68fe"
+    },
+    {
+      "id": "synthetic-lossless-sel3-pt0-8bit",
+      "input": "cases/synthetic-lossless-sel3-pt0-8bit.jpg",
+      "sha256": "f6a28ebb31bbbb8034189be2c2a562732e071d4993b898e216db497e8706bcca",
+      "outcome": "decode",
+      "reference": "references/synthetic-lossless-sel3-pt0-8bit.pam",
+      "referenceSha256": "eae15c215f40ba810fd2edb3905be856606c9571d6c3e288031dc299679e68fe"
+    },
+    {
+      "id": "synthetic-lossless-sel4-pt0-8bit",
+      "input": "cases/synthetic-lossless-sel4-pt0-8bit.jpg",
+      "sha256": "3a9381d6c21ea30e59471bac0642efa1107590c20faa7eaa727aae1946f7fd3c",
+      "outcome": "decode",
+      "reference": "references/synthetic-lossless-sel4-pt0-8bit.pam",
+      "referenceSha256": "eae15c215f40ba810fd2edb3905be856606c9571d6c3e288031dc299679e68fe"
+    },
+    {
+      "id": "synthetic-lossless-sel5-pt0-8bit",
+      "input": "cases/synthetic-lossless-sel5-pt0-8bit.jpg",
+      "sha256": "de00a00e5143195d4d53d27842e037ef14ff3238de6add909e22cbde1d463e8d",
+      "outcome": "decode",
+      "reference": "references/synthetic-lossless-sel5-pt0-8bit.pam",
+      "referenceSha256": "eae15c215f40ba810fd2edb3905be856606c9571d6c3e288031dc299679e68fe"
+    },
+    {
+      "id": "synthetic-lossless-sel6-pt0-8bit",
+      "input": "cases/synthetic-lossless-sel6-pt0-8bit.jpg",
+      "sha256": "d2073ac096cacf35cf8cc2706475df27bc17477494e3dbacd081d9c3897b7d12",
+      "outcome": "decode",
+      "reference": "references/synthetic-lossless-sel6-pt0-8bit.pam",
+      "referenceSha256": "eae15c215f40ba810fd2edb3905be856606c9571d6c3e288031dc299679e68fe"
+    },
+    {
+      "id": "synthetic-lossless-sel7-pt0-8bit",
+      "input": "cases/synthetic-lossless-sel7-pt0-8bit.jpg",
+      "sha256": "83635e68618102e286cd6606e4743e8a0f991f2613476b84d6e0f9ccd4f584a6",
+      "outcome": "decode",
+      "reference": "references/synthetic-lossless-sel7-pt0-8bit.pam",
+      "referenceSha256": "eae15c215f40ba810fd2edb3905be856606c9571d6c3e288031dc299679e68fe"
+    }
+  ]
+}

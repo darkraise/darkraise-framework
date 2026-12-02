@@ -9,6 +9,7 @@ internal static class Program
             args,
             DatabaseServers.FromEnvironment(),
             BehaviourSuite.All,
+            LocalChecks.All,
             BehaviourRunner.DefaultLimit,
             Console.Out,
             Console.Error,

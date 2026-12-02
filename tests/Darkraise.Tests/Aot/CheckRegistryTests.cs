@@ -16,6 +16,7 @@ public sealed class CheckRegistryTests
         "Imaging/Codecs/Png",
         "Imaging/Codecs/Bmp",
         "Imaging/Codecs/Gif",
+        "Imaging/Codecs/Jpeg",
         "Imaging/Pixels",
         "Imaging",
         "Settings",
@@ -69,6 +70,17 @@ public sealed class CheckRegistryTests
         ("Imaging/Develop/Pipeline/Spatial", "simd DehazeOp.ApplyRow"),
     ];
 
+    private static readonly string[] JpegChecks =
+    [
+        "baseline decode matches its checksum",
+        "progressive decode matches its checksum",
+        "arithmetic decode matches its checksum",
+        "lossless decode matches its checksum",
+        "12-bit decode matches its checksum",
+        "baseline encode matches its checksum",
+        "progressive encode matches its checksum",
+    ];
+
     public static TheoryData<string, string> Checks()
     {
         TheoryData<string, string> data = [];
@@ -98,6 +110,9 @@ public sealed class CheckRegistryTests
 
         foreach ((string module, string name) in PrimitiveSimdChecks)
             Assert.True(CheckRegistry.All.Any(c => c.Module == module && c.Name == name), $"no check {module} {name}");
+
+        foreach (string name in JpegChecks)
+            Assert.True(CheckRegistry.All.Any(c => c.Module == "Imaging/Codecs/Jpeg" && c.Name == name), $"no jpeg check {name}");
 
         Assert.Equal(CheckRegistry.All.Count, CheckRegistry.All.Select(c => (c.Module, c.Name)).Distinct().Count());
 

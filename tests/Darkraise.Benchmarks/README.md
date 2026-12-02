@@ -1,7 +1,7 @@
 # Darkraise.Benchmarks
 
 The portable benchmark harness: it times the engine's codecs, published with NativeAOT (`darkraise-bench`), against a
-native reference doing the same work on the same bytes (libpng for PNG), and records the managed/native ratio with the
+native reference doing the same work on the same bytes (libpng for PNG, libjpeg-turbo for JPEG), and records the managed/native ratio with the
 host's fingerprint. It runs only from a `ci.yml` dispatch on the ghr pool.
 
 `tests/Darkraise.Imaging.Benchmarks` is a separate harness: the Windows editor benchmarks with their own targets,
@@ -13,6 +13,7 @@ run through `tools/bench-imaging.sh`. Nothing here changes it.
 |---|---|
 | `tests/Darkraise.Benchmarks` (`darkraise-bench`) | the managed side of each row: `list`, and `run <row> --warmup <w> --passes <p> --options <json> <file>...`, printing one JSON object |
 | `tools/benchmarks/png_bench.c` (`png_bench`) | libpng's side: `<decode\|encode> --warmup <w> --passes <p> --options <json> <file>...`, printing the same timing, checksum and `bytesOut` keys plus the library and zlib versions (and the deflate settings for encode); built by `run.py` on the runner |
+| `tools/benchmarks/jpeg_bench.c` (`jpeg_bench`) | libjpeg-turbo's side of the JPEG rows: `<decode\|decode.progressive\|decode.scaled8\|encode\|encode.progressive> --warmup <w> --passes <p> --options {} <file>...`, printing the same keys plus the library version (and the quality, subsampling and progressive settings for encode); built by `run.py` on the runner |
 | `tests/Darkraise.Benchmarks/rows.json` | the row table: each row's corpus, native tool, operation, compare mode, options, bar and `gated` flag, and each native tool's source, build recipe and required tools |
 | `tools/benchmarks/run.py` | the orchestrator: preflight, rounds, checks, statistics, report, job summary and ledger |
 | `tests/Darkraise.Benchmarks/results.jsonl` | the ledger of kept baselines, one compact JSON line per dispatch |
@@ -26,7 +27,8 @@ run through `tools/bench-imaging.sh`. Nothing here changes it.
   which would otherwise fail at startup. Baselines kept before that date measured the SDK's default instruction set.
 - The two sides are not built alike: the managed side runs at x86-64-v3, while `png_bench` is compiled with `cc -O2`
   against the distribution's libpng and zlib, whose versions differ by host (each report records them under
-  `toolchain.natives`).
+  `toolchain.natives`). `jpeg_bench` links libjpeg-turbo 3.1.4.1, which its recipe downloads, checks against its
+  SHA-256 and builds static with SIMD (`-DWITH_SIMD=1 -DREQUIRE_SIMD=1`, so a runner without `nasm` fails the build).
 - `BENCH_CPUINFO`, when set, names the file `run.py` reads the CPU flags and model name from in place of
   `/proc/cpuinfo` (the tests point it at a fixture file); the report records the path as `host.cpuinfoPath`, and an
   unreadable file is refused like unreadable flags.
@@ -50,13 +52,15 @@ run through `tools/bench-imaging.sh`. Nothing here changes it.
 
 Both sides print a checksum of the pixels they produced: FNV-1a 64 over, for each image in input order, its width and
 height as 4-byte big-endian integers, then its rows as RGBA 8-bit without stride padding, as 16 lowercase hex digits.
-Decode checksums the decoded pixels; encode decodes what it encoded and checksums that. The decode checksum is taken
-from a separate decode to RGBA, not from the timed decode's own output (bench register row #5, until its deferred
-fix). Every result of a row must carry the same checksum, and an encode row must match its corpus's decode row (a
-lossless round trip) when that decode row runs and passes in the same dispatch; select both rows to get that check.
-The managed side must report `aot: true`. Each result names its `side` and its `row`: the row id on the managed side
-and on a provider row's reference tool (`data.<provider>.<operation>`), `<native>.<operation>` on any other native
-tool. Any difference fails the row; the other rows still run.
+Each side checksums the output of its last timed pass, not a separate untimed run: decode checksums the pixels that
+pass decoded, converted to RGBA 8-bit after the timing (`CodecRowHelpers.ChecksumOf`; `png_bench` expands grey and
+adds an opaque alpha), and encode decodes what that pass encoded and checksums that. Every result of a row must carry
+the same checksum (an `exact` row fails with `checksum mismatch: managed <x>, native <y>`), and an encode row of a
+lossless native must match its corpus's decode row (a lossless round trip) when that decode row runs and passes in the
+same dispatch; select both rows to get that check. The managed side must report `aot: true`. Each result names its
+`side` and its `row`: the row id on the managed side and on a provider row's reference tool
+(`data.<provider>.<operation>`), `<native>.<operation>` on any other native tool. Any difference fails the row; the
+other rows still run.
 
 ## Report and ledger
 
@@ -111,13 +115,34 @@ or `fuzz`), and a bench dispatch skips the portable suite. Download the report w
    `rows.json`: `source`, a `build` recipe with `{source}` and `{out}`, and the `tools` it needs on the runner (the
    job's tool check installs or names them). `run.py` substitutes the placeholders already shell-quoted, so the
    recipe writes them bare (`cc -o {out} {source}`, never `"{out}"`). The key must match
-   `^[A-Za-z0-9][A-Za-z0-9._-]*$` and each part of a tool spec `^[A-Za-z0-9][A-Za-z0-9.+_-]*$`.
+   `^[A-Za-z0-9][A-Za-z0-9._-]*$` and each part of a tool spec `^[A-Za-z0-9][A-Za-z0-9.+_-]*$`. A lossy format's
+   native sets `"lossy": true`, which skips the round-trip check of its encode rows against the decode row.
 3. **Row entry** in `rows.json`: `id`, `corpus`, `native`, `operation`, `compare` (only `exact` is implemented),
-   `options` (passed to both sides as JSON), `bar` and `gated`.
+   `options` (passed to both sides as JSON), `bar` and `gated`. An operation `encode` or `encode.<variant>` makes an
+   encode row: both sides report `bytesOut`, and the report gives its `sizeRatio`.
 4. **Corpus:** a register asset in `tests/assets/verification/register.json` with `pathGlob` `benchmark/<dir>/**`,
    storage `lfs` and gate `milestone` (so no push fetches it), holding `benchmark/<dir>/source.json` (each file's
-   `name`, `url`, `size` and `sha256`) and the files in `benchmark/<dir>/images/`; the bench job fetches it with
+   `name`, `size` and `sha256`, with its `url`, or `derivedFrom` for a file made from another corpus) and the files in `benchmark/<dir>/images/`; the bench job fetches it with
    `tools/lfs-include.py --asset <id>`. A new source needs its notice in `THIRD-PARTY-NOTICES.md`.
+
+## JPEG rows
+
+Five rows time `JpegCodec` against libjpeg-turbo 3.1.4.1 on `benchmark.jpeg`, all `exact`, bar 2.0, not gated:
+
+| Row | Work |
+|---|---|
+| `jpeg.decode` | decode the sequential files, djpeg's defaults (`JDCT_ISLOW`, fancy upsampling) |
+| `jpeg.decode.progressive` | decode the progressive files |
+| `jpeg.decode.scaled8` | decode the sequential files at 1/8 scale (`DecodeRequest.TargetSize` of an eighth of each side, rounded up) |
+| `jpeg.encode` | encode the sequential files' pixels at quality 90, 4:2:0, baseline |
+| `jpeg.encode.progressive` | the same with `jpeg_simple_progression` (`Progressive = true`) |
+
+The rows share one corpus and each side gets its files without names, so both pick by frame type: `decode.progressive`
+reads the progressive files (SOF2), every other row the sequential ones. The encode rows decode their inputs before
+the timing. The corpus is the 24 `benchmark.png` photographs encoded by the managed encoder, which is byte-identical
+to libjpeg-turbo, at quality 90 with 4:2:0 chroma, as `<name>.jpg` and `<name>-progressive.jpg`; its `source.json`
+names each file's `derivedFrom` and the encoder settings. JPEG is lossy, so `natives.jpeg` sets `lossy` and the
+encode rows are not compared with a decode row; their checksums still agree across sides.
 
 ## Data rows
 
