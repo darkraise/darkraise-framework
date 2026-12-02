@@ -4,18 +4,31 @@ namespace Darkraise.Testing;
 
 /// <summary>A theory's rows of one argument, in the order they were added.</summary>
 /// <typeparam name="T1">The type of argument 1.</typeparam>
+/// <remarks>
+/// Enumerating it directly yields the values, so a collection expression such as <c>[.. values]</c> builds one, as
+/// xUnit's does; its rows are its <see cref="IEnumerable{T}"/> of <see cref="object"/> arrays.
+/// </remarks>
 public sealed class TheoryData<T1> : IEnumerable<object?[]>
 {
-    private readonly TheoryRows rows = new();
+    private readonly List<T1> values = [];
 
     /// <summary>Adds a row.</summary>
     /// <param name="p1">Argument 1.</param>
-    public void Add(T1 p1) => rows.Add([p1]);
+    public void Add(T1 p1) => values.Add(p1);
 
-    /// <inheritdoc />
-    public IEnumerator<object?[]> GetEnumerator() => rows.GetEnumerator();
+    /// <summary>Returns the values in the order they were added.</summary>
+    /// <returns>An enumerator over the values.</returns>
+    public IEnumerator<T1> GetEnumerator() => values.GetEnumerator();
 
-    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    IEnumerator<object?[]> IEnumerable<object?[]>.GetEnumerator() => Rows().GetEnumerator();
+
+    IEnumerator IEnumerable.GetEnumerator() => Rows().GetEnumerator();
+
+    private IEnumerable<object?[]> Rows()
+    {
+        foreach (T1 value in values)
+            yield return [value];
+    }
 }
 
 /// <summary>A theory's rows of two arguments, in the order they were added.</summary>

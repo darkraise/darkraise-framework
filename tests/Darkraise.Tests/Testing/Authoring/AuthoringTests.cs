@@ -44,6 +44,20 @@ public sealed class AuthoringTests
     }
 
     [Fact]
+    public void Theory_data_of_one_column_takes_a_collection_expression()
+    {
+        Darkraise.Testing.TheoryData<string> data = [.. new[] { "a", "b" }];
+
+        X.Equal(
+            [
+                ["a"],
+                ["b"],
+            ],
+            ((IEnumerable<object?[]>)data).ToArray()
+        );
+    }
+
+    [Fact]
     public void A_fact_subclass_can_set_its_members()
     {
         var fact = new Darkraise.Testing.FactAttribute();
