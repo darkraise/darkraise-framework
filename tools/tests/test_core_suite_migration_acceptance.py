@@ -13,7 +13,7 @@ HOST = "tests/Darkraise.Core.Tests"
 ORIGIN = "tests/Darkraise.Tests"
 XUNIT_USINGS = ("using Xunit;", "using Xunit.Sdk;")
 
-NEW_FILES = set()
+NEW_FILES = {"Portability/TimingTraitTests.cs"}
 
 EDITED = {
     "ManualClockTests.cs": "spec 3.3: its assembly guard moved to ManualClockGuardTests on xUnit",
