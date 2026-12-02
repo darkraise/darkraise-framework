@@ -71,7 +71,7 @@ internal sealed class EntityMaterializer<
             }
             catch (Exception exception) when (exception is InvalidCastException or IndexOutOfRangeException)
             {
-                throw ReaderFault(i, exception);
+                throw ReaderFault(i, exception, setterRan: true);
             }
         }
         return entity;
@@ -119,7 +119,7 @@ internal sealed class EntityMaterializer<
         }
         catch (Exception exception) when (exception is InvalidCastException or IndexOutOfRangeException)
         {
-            throw ReaderFault(index, exception);
+            throw ReaderFault(index, exception, setterRan: false);
         }
     }
 
@@ -129,12 +129,15 @@ internal sealed class EntityMaterializer<
             throw Fault(entityType.Properties[index], "the column holds NULL, and the property is not nullable.", null);
     }
 
-    private InvalidOperationException ReaderFault(int index, Exception exception) =>
+    // A binder reads and sets in one call, so on the materializing path the exception may be the setter's own.
+    private InvalidOperationException ReaderFault(int index, Exception exception, bool setterRan) =>
         Fault(
             entityType.Properties[index],
-            exception is InvalidCastException
-                ? "the reader cannot read the column's value as the property's type, or the property's setter threw."
-                : "the reader has no such column.",
+            (
+                exception is InvalidCastException
+                    ? "the reader cannot read the column's value as the property's type"
+                    : "the reader has no such column"
+            ) + (setterRan ? ", or the property's setter threw." : "."),
             exception
         );
 
