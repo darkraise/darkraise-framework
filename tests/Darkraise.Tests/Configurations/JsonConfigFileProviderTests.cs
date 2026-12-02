@@ -1,4 +1,6 @@
+using System.Text.Json.Serialization;
 using Darkraise.Configurations;
+using Darkraise.Tests.Serialization;
 
 namespace Darkraise.Tests.Configurations;
 
@@ -75,4 +77,39 @@ public class JsonConfigFileProviderTests : IDisposable
 
         Assert.True(File.Exists(path));
     }
+
+    [Fact]
+    public async Task Resolver_round_trips_a_context_type()
+    {
+        var path = TempPath("context.json");
+        var resolver = new RecordingResolver(PortConfigContext.Default);
+        var provider = new JsonConfigFileProvider(resolver);
+
+        await provider.WriteConfigAsync(path, new PortConfig { Port = 8080 });
+        var loaded = await provider.ReadConfigAsync<PortConfig>(path);
+
+        Assert.Equal(8080, loaded.Port);
+        Assert.Contains(typeof(PortConfig), resolver.Requested);
+    }
+
+    [Fact]
+    public void No_resolver_round_trips_through_reflection()
+    {
+        var path = TempPath("reflection.json");
+        var first = new AppConfig<PortConfig>(new JsonConfigFileProvider(), path);
+        first.Value.Port = 9090;
+        first.Save();
+
+        var second = new AppConfig<PortConfig>(new JsonConfigFileProvider(), path);
+
+        Assert.Equal(9090, second.Value.Port);
+    }
 }
+
+public sealed class PortConfig
+{
+    public int Port { get; set; }
+}
+
+[JsonSerializable(typeof(PortConfig))]
+internal sealed partial class PortConfigContext : JsonSerializerContext;

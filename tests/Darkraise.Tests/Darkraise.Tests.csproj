@@ -26,6 +26,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Darkraise/Darkraise.csproj" />
+    <ProjectReference Include="../../src/Darkraise.Api/Darkraise.Api.csproj" />
     <ProjectReference Include="../../src/Darkraise.Testing/Darkraise.Testing.csproj" />
     <ProjectReference Include="../../src/Darkraise.Testing.Generators/Darkraise.Testing.Generators.csproj" />
     <ProjectReference Include="../../src/Darkraise.Testing.Platform/Darkraise.Testing.Platform.csproj" />

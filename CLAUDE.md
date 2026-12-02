@@ -142,8 +142,8 @@ deleted) and idles detached at `master` until the next epic.
 - **Async suffix** — All async methods end with `Async`
 
 ### Module Registration
-- **Each feature has a `*Registration.cs`** — Static class with extension methods on `IServiceRegistry` (e.g., `LoggingRegistration.AddLogging()`, `CqrsRegistration.AddCqrs()`)
-- **Assembly scanning** — `AddCqrs(Assembly)`, `AddBusinessActions<T>(Assembly)` discover handlers/jobs by interface
+- **Each feature has a `*Registration.cs`** — Static class with extension methods on `IServiceRegistry` (e.g., `LoggingRegistration.AddLogging()`, `CqrsRegistration.AddQueryHandler<TQuery, TResult, THandler>()`)
+- **Explicit registration** — every handler, action and job is registered by its type (`AddQueryHandler<TQuery, TResult, THandler>()`, `AddCommandHandler<TCommand, THandler>()`, `AddBusinessAction<TAction>()`, `AddJob<TJob>()`/`AddJob<TJob, TArgs>()`); nothing scans assemblies, and a type that is only in the container is not dispatched or run
 - **Lifetime defaults** — Scoped for handlers/jobs, Singleton for factories/clients/storage, Transient for loggers/stateless utils
 
 ### WPF Conventions
@@ -172,7 +172,7 @@ Modular .NET 10 framework. Zero third-party dependencies in core library, which 
 - **Helpers/** - `StringHelper`, `ByteArrayHelpers`, `TaskHelper`, `UrlHelper`, `UuidHelpers`, `PathHelper`
 - **Logging/** - `ISimpleLogger`, `ISimpleLoggerFactory`, `ILogSink`, `ILogFormatter`, `ILogEnricher`. Sinks: `SimpleConsoleSink`, `SimpleFileSink`, `SimpleDebugSink`. Formatters: `SimpleTextFormatter`, `SimpleJsonFormatter`. Builder via `LoggingRegistration`.
 - **Business/** - CQRS: `IDispatcher`, `IQueryHandler<TQuery,TResult>`, `ICommandHandler<TCommand>`. Actions: `Business<TContext>.Action<TResult>`, `BusinessActionsRegistration`. Audit: `AuditInterceptor<TAudit>`.
-- **Configurations/** - `IAppConfig<T>` / `AppConfig<T>` with `IConfigFileProvider` (`JsonConfigFileProvider`, `IniConfigFileProvider`).
+- **Configurations/** - `IAppConfig<T>` / `AppConfig<T>` with `IConfigFileProvider` (`JsonConfigFileProvider`, which takes an `IJsonTypeInfoResolver`).
 - **Translation/** - `ITranslator`, `ILanguageCodeMapper`, `Languages` (English, Russian, Vietnamese, Chinese, Japanese, Korean, French, German), `TranslationInput`, `TranslationResult`.
 - **Text/** - INI parsing (`IniParser`, `IniFile`), Structured text (`StructuredTextReader`), HTML parsing with XPath (`HtmlParser`, `HtmlDocument`, `XPathEvaluator`), `TextEncryptor`.
 - **Mailing/** - Raw SMTP client (zero deps, `TcpClient` + `SslStream`): `IEmailClient`, `DefaultSmtpClient`, `EmailMessage`, `SmtpOptions` (`SmtpSocketType`: Auto/PlainText/StartTls/ImplicitTls), `SendResult`.
@@ -180,8 +180,8 @@ Modular .NET 10 framework. Zero third-party dependencies in core library, which 
 - **Net/** - Proxy rotation (`IProxyProvider`, `ProxyService`, built-in providers). Route tracing (`RouteTracer`). Ping watching (`PingWatcher`). DNS (`DnsHelper`). **Http/**: REST client (`IRestClient`, `RestClient`, `RestRequestBuilder` with fluent API), Auth (`Bearer/Basic/ApiKey`), Middleware, Retry (`RetryPolicy`, `BackoffStrategy`).
 - **Telegram/** - Bot API client (zero deps, uses `IRestClient`): `ITelegramBotClient`, `TelegramBotClient`. Models, Keyboards (`InlineKeyboardBuilder`), Polling (`UpdatePoller`), Commands (`CommandDispatcher`, `ICommandHandler`). DI: `AddTelegramBot()`.
 - **Git/** - Engine: `GitRunner`/`GitProcess` (`Execution`), `RepositoryLocator`/`RepositoryLayout` (`Layout`), `RefStore` (`Refs`), `GitLog`/`GitCommitDetails` (`Log`), `LaneLayoutBuilder` (`Graph`); `GitConfigFile` reads a local config file. Host containment: `Darkraise.Win32UI.Git.WindowsJobContainment`.
-- **Settings/** - `SettingsStore` (one sectioned `settings.json`, AOT-safe), `IApplicationSettings<T>`. DI: `AddSettings()`, `AddSettingsSection<T>()`. `ApplicationSettings<T>` / `AddApplicationSettings<T>()` are obsolete.
-- **Jobs/** - Background job system: `IJob`, `IJobClient` (`EnqueueAsync`/`ScheduleAsync`/`AddRecurringAsync`/`ContinueWithAsync`), `IJobServer`, `IJobMonitor`. Cron: `CronExpression`. Storage: `IJobStorage`, `FileJobStorage`. Builder: `AddJobs()`.
+- **Settings/** - `SettingsStore` (one sectioned `settings.json`, AOT-safe), `IApplicationSettings<T>`. DI: `AddSettings()`, `AddSettingsSection<T>()`.
+- **Jobs/** - Background job system: `IJob`, `IJobClient` (`EnqueueAsync`/`ScheduleAsync`/`AddRecurringAsync`/`ContinueWithAsync`), `IJobServer`, `IJobMonitor`. Cron: `CronExpression`. Storage: `IJobStorage`, `FileJobStorage`. Builder: `AddJobs()`, then `AddJob<TJob>()`/`AddJob<TJob, TArgs>()` per job type.
 - **Games/SpaceRanger/** - Mod management (scan, compare, export), DAT file encryption/decryption. DI: `AddSpaceRanger()`.
 - **Mvvm/** - Shared, UI-framework-agnostic MVVM layer consumed by both WpfEx and Win32UI: `DarkraiseScreen` (lifecycle + `Resolve<T>`/`Logger`/`Dialog`/`IsBusy`), `IScreen`, `IConductor`, `OneActiveConductor`, `IApplicationContext`, `IUIDispatcher`, `RelayCommand`. Attributes: `[RootViewModel]`, `[ViewModel]`.
 - **Modules/** - `IRegistrationModule` for self-contained, composable DI registration units.
@@ -339,7 +339,7 @@ public class CreateUserAction(MyContext context)
         return user;
     }
 }
-container.AddBusinessActions<MyContext>(typeof(CreateUserAction).Assembly);
+container.AddBusinessAction<CreateUserAction>();  // also resolvable by its IBusinessAction sub-interfaces
 ```
 
 ### BoundedContext Registration
@@ -356,8 +356,10 @@ registry.AddBoundedContext<MyContext>()
 ### CQRS
 
 ```csharp
-container.AddCqrs(typeof(MyHandler).Assembly);
-var dispatcher = container.GetRequiredService<IDispatcher>();
+container.AddQueryHandler<GetUserQuery, User, GetUserHandler>();          // one call per handler; a different second
+container.AddCommandHandler<CreateUserCommand, CreateUserHandler>();      // handler for the same request type throws
+using var scope = container.CreateScope();                               // the dispatcher and handlers are scoped
+var dispatcher = scope.Resolver.GetRequiredService<IDispatcher>();
 var result = await dispatcher.Query(new GetUserQuery(userId));
 await dispatcher.Execute(new CreateUserCommand(userData));
 ```
@@ -391,14 +393,27 @@ public class MyJob : IJob
 {
     public async Task ExecuteAsync(JobContext context, CancellationToken ct = default) { /* ... */ }
 }
-container.AddJobs(o => { o.WorkerCount = 4; }).ConfigureFileStorage(f => f.Directory = "data/jobs").AddJob<MyJob>();
+public class ReportJob : IJob<ReportArgs> { /* ExecuteAsync(ReportArgs args, JobContext context, CancellationToken ct) */ }
+[JsonSerializable(typeof(ReportArgs))] internal partial class JobsJsonContext : JsonSerializerContext;
+
+container.AddJobs(o => { o.WorkerCount = 4; o.TypeInfoResolver = JobsJsonContext.Default; })
+    .ConfigureFileStorage(f => f.Directory = "data/jobs")
+    .AddJob<MyJob>()
+    .AddJob<ReportJob, ReportArgs>();
 var server = container.GetRequiredService<IJobServer>();
 await server.StartAsync();
 var client = container.GetRequiredService<IJobClient>();
 await client.EnqueueAsync<MyJob>();
 await client.ScheduleAsync<MyJob>(TimeSpan.FromMinutes(30));
 await client.AddRecurringAsync<MyJob>("daily", CronExpression.Predefined.Daily);
+await client.EnqueueAsync<ReportJob, ReportArgs>(new ReportArgs(2026));
 ```
+
+Enqueueing a job type that was not registered with `AddJob` throws, and a stored job whose type no server registered
+fails without retry, so every server sharing a job store registers every job type stored in it.
+`JobsOptions.TypeInfoResolver`, `RestClientOptions.TypeInfoResolver` and `SettingsOptions.TypeInfoResolver` take a
+source-generated `JsonSerializerContext` listing the types they serialize; a `PublishAot` project must supply one even
+under the JIT, where reflection-based JSON is off too.
 
 ### Job cancellation
 

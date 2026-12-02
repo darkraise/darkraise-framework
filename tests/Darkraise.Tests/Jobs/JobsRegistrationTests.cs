@@ -145,10 +145,14 @@ public class JobsRegistrationTests : IDisposable
     }
 
     [Fact]
-    public void AddJobs_Assembly_RegistersAllJobTypes()
+    public void AddJob_RegistersPlainAndTypedJobTypes()
     {
         var container = new ServiceContainer();
-        container.AddJobs().ConfigureFileStorage(fs => fs.Directory = _testDir).AddJobs(typeof(RegTestJob).Assembly);
+        container
+            .AddJobs()
+            .ConfigureFileStorage(fs => fs.Directory = _testDir)
+            .AddJob<RegTestJob>()
+            .AddJob<RegTypedJob, RegTestArgs>();
 
         Assert.True(container.IsRegistered(typeof(RegTestJob)));
         Assert.True(container.IsRegistered(typeof(RegTypedJob)));
