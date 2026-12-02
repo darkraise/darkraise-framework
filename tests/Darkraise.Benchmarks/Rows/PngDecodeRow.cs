@@ -12,13 +12,13 @@ internal static class PngDecodeRow
     {
         ArgumentNullException.ThrowIfNull(registry);
         ArgumentNullException.ThrowIfNull(inputs);
-        var sources = new List<IByteSource>(inputs.Count);
+        List<IByteSource> sources = CodecRowHelpers.Sources(inputs);
+        var decoded = new PixelBuffer?[sources.Count];
         try
         {
-            for (int i = 0; i < inputs.Count; i++)
+            for (int i = 0; i < sources.Count; i++)
             {
-                sources.Add(ByteSource.FromMemory(inputs[i]));
-                RequireEightBit(registry, sources[i], i);
+                CodecRowHelpers.RequireEightBit(registry, sources[i], i);
             }
 
             double[] times = BenchProtocol.Time(
@@ -26,50 +26,18 @@ internal static class PngDecodeRow
                 passes,
                 () =>
                 {
-                    foreach (IByteSource source in sources)
+                    for (int i = 0; i < sources.Count; i++)
                     {
-                        registry.DecodeToBuffer(source, target: null).Dispose();
+                        CodecRowHelpers.Keep(decoded, i, registry.DecodeToBuffer(sources[i], target: null));
                     }
                 }
             );
-            return new RowResult(times, DecodedChecksum(registry, sources), null);
+            return new RowResult(times, CodecRowHelpers.ChecksumOf(decoded), null);
         }
         finally
         {
-            foreach (IByteSource source in sources)
-            {
-                source.Dispose();
-            }
-        }
-    }
-
-    internal static void RequireEightBit(CodecRegistry registry, IByteSource source, int index)
-    {
-        using PixelBuffer native = registry.DecodeToBuffer(source, target: null);
-        if (native.Format.SampleType != SampleType.UInt8)
-        {
-            throw new InvalidDataException($"input {index}: only 8-bit samples are supported");
-        }
-    }
-
-    internal static string DecodedChecksum(CodecRegistry registry, IReadOnlyList<IByteSource> sources)
-    {
-        var decoded = new List<PixelBuffer>(sources.Count);
-        try
-        {
-            foreach (IByteSource source in sources)
-            {
-                decoded.Add(registry.DecodeToBuffer(source, target: PixelFormat.Rgba8));
-            }
-
-            return Checksum.Of(decoded);
-        }
-        finally
-        {
-            foreach (PixelBuffer buffer in decoded)
-            {
-                buffer.Dispose();
-            }
+            CodecRowHelpers.DisposeAll(decoded);
+            CodecRowHelpers.DisposeAll(sources);
         }
     }
 }

@@ -30,6 +30,7 @@ BASE_COMMIT = "a610755c9"
 PROVIDERS = ("postgres", "mysql", "sqlserver", "sqlite")
 # Rows whose Darkraise side darkraise-bench runs; every other data row is pending.
 MANAGED_ROWS = ("data.postgres.driver.bykey", "data.postgres.driver.list", "data.postgres.driver.insert")
+JPEG_ROWS = ("jpeg.decode", "jpeg.decode.progressive", "jpeg.decode.scaled8", "jpeg.encode", "jpeg.encode.progressive")
 SERVER_PROVIDERS = ("postgres", "mysql", "sqlserver")
 SERVICES = {"postgres": "postgres-18", "mysql": "mysql-8.4", "sqlserver": "sqlserver-2022"}
 OPERATIONS = [
@@ -304,7 +305,8 @@ class RowTable(unittest.TestCase):
         self.assertEqual(data, expected)
         for provider in PROVIDERS:
             self.assertEqual(sum(row["provider"] == provider for row in data), 10)
-        self.assertEqual([row["id"] for row in table["rows"] if not row["id"].startswith("data.")], ["png.decode", "png.encode"])
+        self.assertEqual([row["id"] for row in table["rows"] if not row["id"].startswith("data.")],
+                         ["png.decode", "png.encode", *JPEG_ROWS])
         self.assertEqual(set(table["servers"]), set(SERVER_PROVIDERS))
         compose = json.loads(read("tools/data/compose.yml"))["services"]
         for provider, service in table["servers"].items():
@@ -322,7 +324,8 @@ class Selection(unittest.TestCase):
             real = json.load(f)
         box.table["rows"] = real["rows"]
         box.table["servers"] = real["servers"]
-        box.config["list"] = ["png.decode", "png.encode", *MANAGED_ROWS]
+        box.table["natives"]["jpeg"] = dict(box.table["natives"]["png"])
+        box.config["list"] = ["png.decode", "png.encode", *JPEG_ROWS, *MANAGED_ROWS]
 
     def test_A10_prefix_selects_exactly_the_ten_postgres_rows(self):
         box = Sandbox(self)
@@ -363,7 +366,7 @@ class Selection(unittest.TestCase):
         everything = self.plan()
         self.assertEqual(
             (everything.returncode, everything.stdout),
-            (0, "corpora: benchmark.png\nservices: mysql-8.4 postgres-18 sqlserver-2022\n"))
+            (0, "corpora: benchmark.jpeg benchmark.png\nservices: mysql-8.4 postgres-18 sqlserver-2022\n"))
 
 
 class PngRowsUnchanged(unittest.TestCase):

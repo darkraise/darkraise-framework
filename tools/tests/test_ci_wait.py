@@ -58,9 +58,9 @@ class CiFixture:
         with open(self.scenario, "w", encoding="utf-8") as handle:
             json.dump({"repo": "owner/repo", "runs": list(runs), "dispatch": list(dispatch), "late": list(late)}, handle)
 
-    def run(self, script, *args):
+    def run(self, script, *args, env=None):
         env = {**os.environ, **GIT_ENV, "PATH": FAKE_GH + os.pathsep + os.environ["PATH"],
-               "FAKE_GH_SCENARIO": self.scenario, "FAKE_GH_LOG": self.log}
+               "FAKE_GH_SCENARIO": self.scenario, "FAKE_GH_LOG": self.log, **(env or {})}
         result = subprocess.run(["bash", script, *args], cwd=self.work, capture_output=True, text=True, timeout=120,
                                 env=env)
         return result.returncode, result.stdout, result.stderr
@@ -127,6 +127,27 @@ class CiWaitTests(unittest.TestCase):
         self.assertIn("job-22 | failure", out)
         self.assertNotIn("job-20", out)
         self.assertIn(["workflow", "run", "ci.yml", "--ref", BRANCH, "-f", "corpus=true"], f.gh_calls())
+
+    def test_dispatch_branch_override(self):
+        f = self.fixture()
+        f.git(f.work, "switch", "-q", "-c", "auto/x")
+        f.scenario_with([], [f.run_record(22, "workflow_dispatch")])
+        code, out, err = f.run(CI_DISPATCH, "corpus=true")
+        self.assertEqual(2, code, out + err)
+        self.assertFalse([call for call in f.gh_calls() if call[:2] == ["workflow", "run"]])
+
+        code, out, err = f.run(CI_DISPATCH, "corpus=true", env={"CI_DISPATCH_BRANCH": BRANCH})
+        self.assertEqual(0, code, out + err)
+        self.assertIn(["workflow", "run", "ci.yml", "--ref", BRANCH, "-f", "corpus=true"], f.gh_calls())
+
+        with open(os.path.join(f.work, "b.txt"), "w", encoding="utf-8") as handle:
+            handle.write("b\n")
+        f.git(f.work, "add", "-A")
+        f.git(f.work, "commit", "-q", "-m", "b")
+        calls = len(f.gh_calls())
+        code, out, err = f.run(CI_DISPATCH, "corpus=true", env={"CI_DISPATCH_BRANCH": BRANCH})
+        self.assertEqual(2, code, out + err)
+        self.assertFalse([call for call in f.gh_calls()[calls:] if call[:2] == ["workflow", "run"]])
 
     def test_expect_step(self):
         for step, expected in (("skipped", 1), ("success", 0)):
