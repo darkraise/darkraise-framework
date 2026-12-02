@@ -233,6 +233,20 @@
       "passCriteriaRef": "conformance/png"
     },
     {
+      "id": "conformance.png-apng",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5",
+        "R17"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/png-apng/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "apng_generate.py (deterministic APNG chunk streams); references from apng_reference (libpng 1.6.48 with the APNG patch), cross-checked against apngdis 2.9",
+      "passCriteriaRef": "conformance/png"
+    },
+    {
       "id": "conformance.jpeg",
       "kind": "corpus",
       "requirementIds": [
