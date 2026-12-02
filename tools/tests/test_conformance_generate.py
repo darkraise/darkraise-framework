@@ -1125,5 +1125,120 @@ class ApngGenerateTests(unittest.TestCase):
         self.assertEqual([c["id"] for c in generate.load_manifest(out_dir)["cases"]], ["anim"])
 
 
+def png_chunk(kind, body):
+    return len(body).to_bytes(4, "big") + kind + body + zlib.crc32(kind + body).to_bytes(4, "big")
+
+
+def png_file(level, fdat_level=None):
+    """A 2x2 RGBA8 APNG of two frames whose IDAT and fdAT data are deflated at the given levels."""
+    rows = b"".join(b"\0" + bytes(range(y * 8, y * 8 + 8)) for y in range(2))
+    ihdr = png_chunk(b"IHDR", (2).to_bytes(4, "big") * 2 + bytes([8, 6, 0, 0, 0]))
+    actl = png_chunk(b"acTL", (2).to_bytes(4, "big") + bytes(4))
+    fctl = [png_chunk(b"fcTL", seq.to_bytes(4, "big") + (2).to_bytes(4, "big") * 2 + bytes(8) + bytes([0, 1, 0, 0, 0, 0]))
+            for seq in (0, 1)]
+    idat = png_chunk(b"IDAT", zlib.compress(rows, level))
+    fdat = png_chunk(b"fdAT", (2).to_bytes(4, "big") + zlib.compress(rows[::-1], level if fdat_level is None else fdat_level))
+    return b"\x89PNG\r\n\x1a\n" + ihdr + actl + fctl[0] + idat + fctl[1] + fdat + png_chunk(b"IEND", b"")
+
+
+class PngEncodeRecipeTests(unittest.TestCase):
+    def setUp(self):
+        self.assertIsNotNone(generate, "tools/conformance/generate.py does not import")
+        self.dir = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.tree = os.path.join(self.dir, "tree")
+        for sub in ("cases", "references"):
+            os.makedirs(os.path.join(self.tree, sub))
+
+    def test_case_cap(self):
+        source = {"byteCap": 4 * 1024 * 1024}
+        generate.check_caps("png-encode", source, self.tree, 600, self.dir)
+        with self.assertRaises(generate.GenerateError) as raised:
+            generate.check_caps("png-encode", source, self.tree, 601, self.dir)
+        self.assertEqual(str(raised.exception), "::error::png-encode holds 601 cases (cap 600)")
+
+        with open(os.path.join(self.tree, "cases", "big.pam"), "wb") as f:
+            f.write(bytes(4 * 1024 * 1024))
+        generate.check_caps("png-encode", source, self.tree, 600, self.dir)
+        with open(os.path.join(self.tree, "references", "one.png"), "wb") as f:
+            f.write(b"x")
+        with self.assertRaises(generate.GenerateError) as raised:
+            generate.check_caps("png-encode", source, self.tree, 600, self.dir)
+        self.assertEqual(str(raised.exception), f"::error::generated directory is {4 * 1024 * 1024 + 1} bytes; "
+                                                f"byteCap is {4 * 1024 * 1024}")
+
+    def test_hash_modes(self):
+        paths = []
+        for name, level, fdat_level in (("fast", 1, 1), ("best", 9, 0), ("other", 9, 9)):
+            path = os.path.join(self.dir, f"{name}.png")
+            with open(path, "wb") as f:
+                f.write(png_file(level, fdat_level))
+            paths.append(path)
+        fast, best, _ = paths
+        with open(fast, "rb") as f:
+            self.assertEqual(generate.hash_case(fast, "file"), sha256(f.read()))
+        self.assertNotEqual(generate.hash_case(fast, "file"), generate.hash_case(best, "file"))
+        self.assertEqual(generate.hash_case(fast, "inflated"), generate.hash_case(best, "inflated"))
+
+        rows = b"".join(b"\0" + bytes(range(y * 8, y * 8 + 8)) for y in range(2))
+        with open(fast, "rb") as f:
+            data = f.read()
+        inflated, at = bytearray(data[:8]), 8
+        while at < len(data):
+            length, kind = int.from_bytes(data[at : at + 4], "big"), data[at + 4 : at + 8]
+            if kind == b"IDAT":
+                inflated += b"IDAT" + rows
+            elif kind == b"fdAT":
+                inflated += b"fdAT" + rows[::-1]
+            else:
+                inflated += data[at : at + 12 + length]
+            at += 12 + length
+        self.assertEqual(generate.hash_case(fast, "inflated"), sha256(bytes(inflated)))
+
+        actl = png_chunk(b"acTL", (2).to_bytes(4, "big") + bytes(4))
+        changed = data.replace(actl, png_chunk(b"acTL", (2).to_bytes(4, "big") + (3).to_bytes(4, "big")))
+        self.assertNotEqual(changed, data)
+        path = os.path.join(self.dir, "changed.png")
+        with open(path, "wb") as f:
+            f.write(changed)
+        self.assertNotEqual(generate.hash_case(path, "inflated"), generate.hash_case(fast, "inflated"))
+        with self.assertRaises(generate.GenerateError):
+            generate.hash_case(fast, "deflated")
+
+    def test_forced_forms(self):
+        # Gray 0 and 255 at 8 bits: every gray depth, every palette depth and the 8-bit wider forms.
+        two = [[(0, 0, 0, 255), (255, 255, 255, 255)]]
+        self.assertEqual(generate.png_forms(two, 8), [("Gray", 1), ("Gray", 2), ("Gray", 4), ("Gray", 8), ("Palette", 1),
+                                                     ("Palette", 2), ("Palette", 4), ("Palette", 8), ("Rgb", 8),
+                                                     ("GrayAlpha", 8), ("Rgba", 8)])
+        # 85 is on the 2-bit grid, not the 1-bit one.
+        self.assertNotIn(("Gray", 1), generate.png_forms([[(85, 85, 85, 255)]], 8))
+        self.assertIn(("Gray", 2), generate.png_forms([[(85, 85, 85, 255)]], 8))
+        # A transparent key colour keeps gray and RGB; partial alpha drops them.
+        keyed = [[(9, 9, 9, 0), (200, 200, 200, 255)]]
+        self.assertIn(("Gray", 8), generate.png_forms(keyed, 8))
+        self.assertNotIn(("Gray", 8), generate.png_forms([[(9, 9, 9, 0), (9, 9, 9, 255)]], 8))
+        self.assertNotIn(("Rgb", 8), generate.png_forms([[(1, 2, 3, 128)]], 8))
+        # Two transparent colours: no key.
+        self.assertNotIn(("Rgb", 8), generate.png_forms([[(1, 2, 3, 0), (4, 5, 6, 0)]], 8))
+        # 16-bit samples that are not multiples of 257: only the 16-bit forms; frames count together.
+        wide = [[(1000, 2000, 3000, 65535)], [(1, 1, 1, 65535)]]
+        self.assertEqual(generate.png_forms(wide, 16), [("Rgb", 16), ("Rgba", 16)])
+        many = [[(i, i // 2, 0, 255) for i in range(256)] + [(0, 1, 2, 255)]]
+        self.assertFalse([f for f in generate.png_forms(many, 8) if f[0] == "Palette"])
+
+    def test_format_holds(self):
+        gray = [[(5, 5, 5, 255)]]
+        self.assertEqual([f for f in generate.PNG_ENCODE_FORMATS if generate.png_holds(gray, 8, f)],
+                         list(generate.PNG_ENCODE_FORMATS))
+        alpha = [[(5, 6, 7, 128)]]
+        self.assertEqual([f for f in generate.PNG_ENCODE_FORMATS if generate.png_holds(alpha, 8, f)],
+                         ["Rgba8", "Rgba16", "Bgra8", "Bgra16"])
+        self.assertEqual([f for f in generate.PNG_ENCODE_FORMATS if generate.png_holds([[(257, 514, 0, 65535)]], 16, f)],
+                         ["Rgb8", "Rgb16", "Rgba8", "Rgba16", "Bgra8", "Bgra16"])
+        self.assertEqual([f for f in generate.PNG_ENCODE_FORMATS if generate.png_holds([[(1, 1, 1, 65535)]], 16, f)],
+                         ["Gray16", "GrayAlpha16", "Rgb16", "Rgba16", "Bgra16"])
+
+
 if __name__ == "__main__":
     unittest.main()

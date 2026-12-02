@@ -94,8 +94,14 @@ public sealed class PngApngAcceptanceTests
             tests.DefaultOptions_PickSpecForm(row.Data);
     }
 
-    [Fact(Skip = "Task 18")]
-    public void A12_EncodeCorpusHashes() { }
+    [Fact]
+    public void A12_EncodeCorpusHashes()
+    {
+        new EncodeConformanceManifestTests().PngEncode_GuardCoversForms();
+        var theory = new EncodeConformanceTests();
+        foreach (var row in EncodeConformanceTests.PngCases())
+            theory.Png_encodes_to_its_recorded_hash(row.Data);
+    }
 
     [Fact]
     public void A13_EveryFormRoundTrips()

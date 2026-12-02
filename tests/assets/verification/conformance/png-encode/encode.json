@@ -1,0 +1,4850 @@
+{
+  "schemaVersion": 1,
+  "reference": {
+    "library": "libpng-apng",
+    "version": "libpng 1.6.48+apng",
+    "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+    "os": "Debian GNU/Linux 13 (trixie)",
+    "dotnet": "10.0.15"
+  },
+  "sources": [
+    {
+      "file": "cases/anim-0.pam",
+      "sha256": "a183039dfae51c27f7c6f1f917edd1f5e7414cb4c73b73489752a88cfca5a84b"
+    },
+    {
+      "file": "cases/anim-1.pam",
+      "sha256": "45a04b91e2040e0746274e1443bdc0185e95a03c06588b7e7153ea3197882054"
+    },
+    {
+      "file": "cases/anim-2.pam",
+      "sha256": "484f52734520ed836236455185f83670dd289672c41ca1fd79f3a496b1c05b75"
+    },
+    {
+      "file": "cases/exif.bin",
+      "sha256": "e310cefc793f23c59d8cd0ecc3914f00b675f769799886b7520e49ae7f2a6a48"
+    },
+    {
+      "file": "cases/fewalpha-0.pam",
+      "sha256": "80b558b6e5c6731d03a606710f40c239b47b0f46defbc8febc8246e9a5b78a48"
+    },
+    {
+      "file": "cases/gray16-0.pam",
+      "sha256": "e4806e21743ad10786bba279999be8d51a89e6e3406b7b522518a26d6b74dc9f"
+    },
+    {
+      "file": "cases/gray2-0.pam",
+      "sha256": "f770a571ce7998b966d4d27052e27bc08acb7168b0c3395d756f001af99530f9"
+    },
+    {
+      "file": "cases/gray4-0.pam",
+      "sha256": "5e59c76dd96e18071751f282f2c7c7b481aa3c999972509bcfda21be04c892c6"
+    },
+    {
+      "file": "cases/graya16-0.pam",
+      "sha256": "6d210cda6de0cae2a723823841665f7b0dc5727772700754919559322e3e506a"
+    },
+    {
+      "file": "cases/graya8-0.pam",
+      "sha256": "0dd179bc5d9f13117593267ad782cb888d3e3a7a97b3554e97d185e908681fd3"
+    },
+    {
+      "file": "cases/grayramp-0.pam",
+      "sha256": "022ffffd8ca71e24cec019a2bb25759ae81e51758a3851958abc94dd47db9683"
+    },
+    {
+      "file": "cases/graywide-0.pam",
+      "sha256": "69f1a1b33a2db1b7302018ff3bb7fdbaf0bfdd755b2c60beb26c73c93fb312f7"
+    },
+    {
+      "file": "cases/icc.icc",
+      "sha256": "0be057068cda0c817534d750d63bfa0e80e69edcc961c6a1d002fcee610dba8b"
+    },
+    {
+      "file": "cases/key16-0.pam",
+      "sha256": "07e8548e943126efb559f61410ecf82fc602889821832913fb18870a46cde3dc"
+    },
+    {
+      "file": "cases/key8-0.pam",
+      "sha256": "b97928d0acfd51897f59ea30157db13f77465582ae1e0c661e00322ac7be38a3"
+    },
+    {
+      "file": "cases/large-0.pam",
+      "sha256": "6b6a2d50b7e3ea6b2c06072474148e6038cb652c699942c22ed07bdc70762c1d"
+    },
+    {
+      "file": "cases/meta-0.pam",
+      "sha256": "977c6b82944e597862586e217bc7b555ea4c29055db0814595d9974bdee20e26"
+    },
+    {
+      "file": "cases/photo-0.pam",
+      "sha256": "b083d144c51c342dbad80124ed4cf2c373a753c4f0a2b472b5216693fa519acb"
+    },
+    {
+      "file": "cases/pixel-0.pam",
+      "sha256": "289744a2c15621d5f9a12c1db28ed4508368e4deacd52c862b4e4c8d3c8a805f"
+    },
+    {
+      "file": "cases/rgb16-0.pam",
+      "sha256": "74bd83829ecce77e50b9ee8b5995c34944d7b0dc556195a2177013b6eddba346"
+    },
+    {
+      "file": "cases/rgba16-0.pam",
+      "sha256": "6337915e101a438bb1170d2d0c2b84e2ad0794ae3b21cf3518ba61e775064ff5"
+    },
+    {
+      "file": "cases/small-0.pam",
+      "sha256": "d83facd61d001f961c5320c89e571b9ab90c1310e04586138ca5c9c52694b2d7"
+    },
+    {
+      "file": "cases/three-0.pam",
+      "sha256": "8ffb6a9b6655f56cb46f188fd66d65e4683b5e493bf27da29474fff7c0757edb"
+    },
+    {
+      "file": "cases/xmp.xml",
+      "sha256": "2290b7ef4ac3be433a2d14a5dc848ec174a34b3efced425bf0ecfd6c74e6e57f"
+    }
+  ],
+  "cases": [
+    {
+      "id": "anim-bgra16-auto",
+      "source": "cases/anim",
+      "format": "Bgra16",
+      "options": {
+        "interlace": false,
+        "loopCount": 3
+      },
+      "delaysMs": [
+        40,
+        1500,
+        70000
+      ],
+      "expected": "references/anim-bgra16-auto.png",
+      "sha256": "a88ea630c21dcd56bf0660e86fc28816c81140e8139bced8e4689dbe1c57213b",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": true
+      }
+    },
+    {
+      "id": "anim-bgra8-auto",
+      "source": "cases/anim",
+      "format": "Bgra8",
+      "options": {
+        "interlace": false,
+        "loopCount": 3
+      },
+      "delaysMs": [
+        40,
+        1500,
+        70000
+      ],
+      "expected": "references/anim-bgra8-auto.png",
+      "sha256": "a88ea630c21dcd56bf0660e86fc28816c81140e8139bced8e4689dbe1c57213b",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": true
+      }
+    },
+    {
+      "id": "anim-rgba16-auto",
+      "source": "cases/anim",
+      "format": "Rgba16",
+      "options": {
+        "interlace": false,
+        "loopCount": 3
+      },
+      "delaysMs": [
+        40,
+        1500,
+        70000
+      ],
+      "expected": "references/anim-rgba16-auto.png",
+      "sha256": "a88ea630c21dcd56bf0660e86fc28816c81140e8139bced8e4689dbe1c57213b",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": true
+      }
+    },
+    {
+      "id": "anim-rgba8-auto",
+      "source": "cases/anim",
+      "format": "Rgba8",
+      "options": {
+        "interlace": false,
+        "loopCount": 3
+      },
+      "delaysMs": [
+        40,
+        1500,
+        70000
+      ],
+      "expected": "references/anim-rgba8-auto.png",
+      "sha256": "a88ea630c21dcd56bf0660e86fc28816c81140e8139bced8e4689dbe1c57213b",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": true
+      }
+    },
+    {
+      "id": "anim-rgba8-auto-i",
+      "source": "cases/anim",
+      "format": "Rgba8",
+      "options": {
+        "interlace": true,
+        "loopCount": 3
+      },
+      "delaysMs": [
+        40,
+        1500,
+        70000
+      ],
+      "expected": "references/anim-rgba8-auto-i.png",
+      "sha256": "2abf78e675a60827f4602f4980e9fd48dcc3c49c1fefb88d4072daea227b7930",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": true
+      }
+    },
+    {
+      "id": "anim-rgba8-palette8",
+      "source": "cases/anim",
+      "format": "Rgba8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "interlace": false,
+        "loopCount": 3
+      },
+      "delaysMs": [
+        40,
+        1500,
+        70000
+      ],
+      "expected": "references/anim-rgba8-palette8.png",
+      "sha256": "a88ea630c21dcd56bf0660e86fc28816c81140e8139bced8e4689dbe1c57213b",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": true
+      }
+    },
+    {
+      "id": "anim-rgba8-palette8-i",
+      "source": "cases/anim",
+      "format": "Rgba8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "interlace": true,
+        "loopCount": 3
+      },
+      "delaysMs": [
+        40,
+        1500,
+        70000
+      ],
+      "expected": "references/anim-rgba8-palette8-i.png",
+      "sha256": "2abf78e675a60827f4602f4980e9fd48dcc3c49c1fefb88d4072daea227b7930",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": true
+      }
+    },
+    {
+      "id": "anim-rgba8-rgba8",
+      "source": "cases/anim",
+      "format": "Rgba8",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "interlace": false,
+        "loopCount": 3
+      },
+      "delaysMs": [
+        40,
+        1500,
+        70000
+      ],
+      "expected": "references/anim-rgba8-rgba8.png",
+      "sha256": "62a3e35bf00d1c008f71339a23ba91900afaaabfb94713f15f884f55999aeb9a",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "anim-rgba8-rgba8-i",
+      "source": "cases/anim",
+      "format": "Rgba8",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "interlace": true,
+        "loopCount": 3
+      },
+      "delaysMs": [
+        40,
+        1500,
+        70000
+      ],
+      "expected": "references/anim-rgba8-rgba8-i.png",
+      "sha256": "27bf663a52feecc695bbebc2aed2a6b48e7b5c21f4fb58854a4a386ad482678d",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "fewalpha-bgra16-auto",
+      "source": "cases/fewalpha",
+      "format": "Bgra16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/fewalpha-bgra16-auto.png",
+      "sha256": "97bc90e41ea898e458c3a59e96585f6f10051df633443e916edcf978361f858c",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 4,
+        "trns": true
+      }
+    },
+    {
+      "id": "fewalpha-bgra8-auto",
+      "source": "cases/fewalpha",
+      "format": "Bgra8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/fewalpha-bgra8-auto.png",
+      "sha256": "97bc90e41ea898e458c3a59e96585f6f10051df633443e916edcf978361f858c",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 4,
+        "trns": true
+      }
+    },
+    {
+      "id": "fewalpha-rgba16-auto",
+      "source": "cases/fewalpha",
+      "format": "Rgba16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/fewalpha-rgba16-auto.png",
+      "sha256": "97bc90e41ea898e458c3a59e96585f6f10051df633443e916edcf978361f858c",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 4,
+        "trns": true
+      }
+    },
+    {
+      "id": "fewalpha-rgba8-auto",
+      "source": "cases/fewalpha",
+      "format": "Rgba8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/fewalpha-rgba8-auto.png",
+      "sha256": "97bc90e41ea898e458c3a59e96585f6f10051df633443e916edcf978361f858c",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 4,
+        "trns": true
+      }
+    },
+    {
+      "id": "fewalpha-rgba8-auto-i",
+      "source": "cases/fewalpha",
+      "format": "Rgba8",
+      "options": {
+        "interlace": true
+      },
+      "expected": "references/fewalpha-rgba8-auto-i.png",
+      "sha256": "d5f9fa44a312baa73a46487d6c58cf1115b42478e155fb6d7c5787a6e4b9f1b3",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 4,
+        "trns": true
+      }
+    },
+    {
+      "id": "fewalpha-rgba8-palette4",
+      "source": "cases/fewalpha",
+      "format": "Rgba8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 4,
+        "interlace": false
+      },
+      "expected": "references/fewalpha-rgba8-palette4.png",
+      "sha256": "97bc90e41ea898e458c3a59e96585f6f10051df633443e916edcf978361f858c",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 4,
+        "trns": true
+      }
+    },
+    {
+      "id": "fewalpha-rgba8-palette4-i",
+      "source": "cases/fewalpha",
+      "format": "Rgba8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 4,
+        "interlace": true
+      },
+      "expected": "references/fewalpha-rgba8-palette4-i.png",
+      "sha256": "d5f9fa44a312baa73a46487d6c58cf1115b42478e155fb6d7c5787a6e4b9f1b3",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 4,
+        "trns": true
+      }
+    },
+    {
+      "id": "fewalpha-rgba8-palette8",
+      "source": "cases/fewalpha",
+      "format": "Rgba8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/fewalpha-rgba8-palette8.png",
+      "sha256": "aa189c4e3adf0a79000b8564cd0310fd0f683403a0e94f9fa308964b7ce5d700",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": true
+      }
+    },
+    {
+      "id": "fewalpha-rgba8-palette8-i",
+      "source": "cases/fewalpha",
+      "format": "Rgba8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/fewalpha-rgba8-palette8-i.png",
+      "sha256": "d84e9b2e197efc2867c1c027998a53de929b656583b23a0589b77add48aa4264",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": true
+      }
+    },
+    {
+      "id": "fewalpha-rgba8-rgba8",
+      "source": "cases/fewalpha",
+      "format": "Rgba8",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/fewalpha-rgba8-rgba8.png",
+      "sha256": "d9c72a46db1fd81349ee126e1df786aba631a026bfcb981668cd2b740009d500",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "fewalpha-rgba8-rgba8-i",
+      "source": "cases/fewalpha",
+      "format": "Rgba8",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/fewalpha-rgba8-rgba8-i.png",
+      "sha256": "90097c41f27adeda76966e5350764eae8329cfe40fdc56893afa13c8d55f87b2",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray16-bgra16-auto",
+      "source": "cases/gray16",
+      "format": "Bgra16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/gray16-bgra16-auto.png",
+      "sha256": "b1b72b6c08f8e2dc16a080111d37bf1f2172c0efcaedcc1ca3be0fec2a63141b",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 4,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray16-bgra8-auto",
+      "source": "cases/gray16",
+      "format": "Bgra8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/gray16-bgra8-auto.png",
+      "sha256": "b1b72b6c08f8e2dc16a080111d37bf1f2172c0efcaedcc1ca3be0fec2a63141b",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 4,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray16-gray16-auto",
+      "source": "cases/gray16",
+      "format": "Gray16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/gray16-gray16-auto.png",
+      "sha256": "b1b72b6c08f8e2dc16a080111d37bf1f2172c0efcaedcc1ca3be0fec2a63141b",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 4,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray16-gray8-auto",
+      "source": "cases/gray16",
+      "format": "Gray8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/gray16-gray8-auto.png",
+      "sha256": "b1b72b6c08f8e2dc16a080111d37bf1f2172c0efcaedcc1ca3be0fec2a63141b",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 4,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray16-gray8-auto-i",
+      "source": "cases/gray16",
+      "format": "Gray8",
+      "options": {
+        "interlace": true
+      },
+      "expected": "references/gray16-gray8-auto-i.png",
+      "sha256": "1a47f0f2ed91f53d6b6f84e00f1fdc56d6360ac19a75e0785c54ac7f4d35251d",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 4,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray16-gray8-gray4",
+      "source": "cases/gray16",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Gray",
+        "bitDepth": 4,
+        "interlace": false
+      },
+      "expected": "references/gray16-gray8-gray4.png",
+      "sha256": "b1b72b6c08f8e2dc16a080111d37bf1f2172c0efcaedcc1ca3be0fec2a63141b",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 4,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray16-gray8-gray4-i",
+      "source": "cases/gray16",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Gray",
+        "bitDepth": 4,
+        "interlace": true
+      },
+      "expected": "references/gray16-gray8-gray4-i.png",
+      "sha256": "1a47f0f2ed91f53d6b6f84e00f1fdc56d6360ac19a75e0785c54ac7f4d35251d",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 4,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray16-gray8-gray8",
+      "source": "cases/gray16",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Gray",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/gray16-gray8-gray8.png",
+      "sha256": "cca24e65ecb6f3eacc7bdf56afcc47b4286c7d87c2fed05297a56273071eb7fe",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray16-gray8-gray8-i",
+      "source": "cases/gray16",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Gray",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/gray16-gray8-gray8-i.png",
+      "sha256": "a2066023ca59f2aed936595d4a6813c928c1d58375c521a939c2b8950641f927",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray16-gray8-grayalpha8",
+      "source": "cases/gray16",
+      "format": "Gray8",
+      "options": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/gray16-gray8-grayalpha8.png",
+      "sha256": "173f1c0f12b0743006c1c861b0ce40324b24742536831d8d87a945b02468d5f6",
+      "hashMode": "file",
+      "written": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray16-gray8-grayalpha8-i",
+      "source": "cases/gray16",
+      "format": "Gray8",
+      "options": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/gray16-gray8-grayalpha8-i.png",
+      "sha256": "9fee1d691dffead6c8d612a69e6132c4e0073bd6e932e1c7fd0fdb0234add6c5",
+      "hashMode": "file",
+      "written": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray16-gray8-palette4",
+      "source": "cases/gray16",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 4,
+        "interlace": false
+      },
+      "expected": "references/gray16-gray8-palette4.png",
+      "sha256": "b31715759643e55deb063fb214b2f622fe42c9cb824c87a92e2b353ab4116a2c",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 4,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray16-gray8-palette4-i",
+      "source": "cases/gray16",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 4,
+        "interlace": true
+      },
+      "expected": "references/gray16-gray8-palette4-i.png",
+      "sha256": "857113ad759293114324f4ded2c76b00795dd204174f760aca669fa745187d31",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 4,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray16-gray8-palette8",
+      "source": "cases/gray16",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/gray16-gray8-palette8.png",
+      "sha256": "491cafa95e4fe94851fa2472cecc284423525169f630f900eba708f66d2ffd0c",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray16-gray8-palette8-i",
+      "source": "cases/gray16",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/gray16-gray8-palette8-i.png",
+      "sha256": "0a7b130379d1d5cec88d6e148e57dd1c32e7f0f2e143090d803b094b3b0fdf68",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray16-gray8-rgb8",
+      "source": "cases/gray16",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/gray16-gray8-rgb8.png",
+      "sha256": "f9246b08b67bc28224b6ca9210b21928e25c0e174f851bc985444ecbdebb3c81",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray16-gray8-rgb8-i",
+      "source": "cases/gray16",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/gray16-gray8-rgb8-i.png",
+      "sha256": "4cc03c9092ca98413bbc67ec08430f36568bdef6b32d0a37eab484c207bd3c38",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray16-gray8-rgba8",
+      "source": "cases/gray16",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/gray16-gray8-rgba8.png",
+      "sha256": "68224b4ffa0bd502256e5e8378d92d885b9e87f61490781573a582045c8eeca6",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray16-gray8-rgba8-i",
+      "source": "cases/gray16",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/gray16-gray8-rgba8-i.png",
+      "sha256": "ec660e87c29fe55af5868f15f63c853dbdd9e878654681a6f80c2b3d95e40621",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray16-grayalpha16-auto",
+      "source": "cases/gray16",
+      "format": "GrayAlpha16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/gray16-grayalpha16-auto.png",
+      "sha256": "b1b72b6c08f8e2dc16a080111d37bf1f2172c0efcaedcc1ca3be0fec2a63141b",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 4,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray16-grayalpha8-auto",
+      "source": "cases/gray16",
+      "format": "GrayAlpha8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/gray16-grayalpha8-auto.png",
+      "sha256": "b1b72b6c08f8e2dc16a080111d37bf1f2172c0efcaedcc1ca3be0fec2a63141b",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 4,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray16-rgb16-auto",
+      "source": "cases/gray16",
+      "format": "Rgb16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/gray16-rgb16-auto.png",
+      "sha256": "b1b72b6c08f8e2dc16a080111d37bf1f2172c0efcaedcc1ca3be0fec2a63141b",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 4,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray16-rgb8-auto",
+      "source": "cases/gray16",
+      "format": "Rgb8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/gray16-rgb8-auto.png",
+      "sha256": "b1b72b6c08f8e2dc16a080111d37bf1f2172c0efcaedcc1ca3be0fec2a63141b",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 4,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray16-rgba16-auto",
+      "source": "cases/gray16",
+      "format": "Rgba16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/gray16-rgba16-auto.png",
+      "sha256": "b1b72b6c08f8e2dc16a080111d37bf1f2172c0efcaedcc1ca3be0fec2a63141b",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 4,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray16-rgba8-auto",
+      "source": "cases/gray16",
+      "format": "Rgba8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/gray16-rgba8-auto.png",
+      "sha256": "b1b72b6c08f8e2dc16a080111d37bf1f2172c0efcaedcc1ca3be0fec2a63141b",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 4,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray2-bgra16-auto",
+      "source": "cases/gray2",
+      "format": "Bgra16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/gray2-bgra16-auto.png",
+      "sha256": "79285f738ec33634c08d7376b0ab7d0f81eef92b7ae6eb0bda0068d238dce759",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 1,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray2-bgra8-auto",
+      "source": "cases/gray2",
+      "format": "Bgra8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/gray2-bgra8-auto.png",
+      "sha256": "79285f738ec33634c08d7376b0ab7d0f81eef92b7ae6eb0bda0068d238dce759",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 1,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray2-gray16-auto",
+      "source": "cases/gray2",
+      "format": "Gray16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/gray2-gray16-auto.png",
+      "sha256": "79285f738ec33634c08d7376b0ab7d0f81eef92b7ae6eb0bda0068d238dce759",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 1,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray2-gray8-auto",
+      "source": "cases/gray2",
+      "format": "Gray8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/gray2-gray8-auto.png",
+      "sha256": "79285f738ec33634c08d7376b0ab7d0f81eef92b7ae6eb0bda0068d238dce759",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 1,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray2-gray8-auto-i",
+      "source": "cases/gray2",
+      "format": "Gray8",
+      "options": {
+        "interlace": true
+      },
+      "expected": "references/gray2-gray8-auto-i.png",
+      "sha256": "1e66f5cc7cdb57061e6d29acea33af31ef8ca98ded3d494dedacce13c9248edc",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 1,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray2-gray8-gray1",
+      "source": "cases/gray2",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Gray",
+        "bitDepth": 1,
+        "interlace": false
+      },
+      "expected": "references/gray2-gray8-gray1.png",
+      "sha256": "79285f738ec33634c08d7376b0ab7d0f81eef92b7ae6eb0bda0068d238dce759",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 1,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray2-gray8-gray1-i",
+      "source": "cases/gray2",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Gray",
+        "bitDepth": 1,
+        "interlace": true
+      },
+      "expected": "references/gray2-gray8-gray1-i.png",
+      "sha256": "1e66f5cc7cdb57061e6d29acea33af31ef8ca98ded3d494dedacce13c9248edc",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 1,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray2-gray8-gray2",
+      "source": "cases/gray2",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Gray",
+        "bitDepth": 2,
+        "interlace": false
+      },
+      "expected": "references/gray2-gray8-gray2.png",
+      "sha256": "ccd1adefa0da0632129f39be32764ae9ee52ea458e63beccce2c9bc4abe54ae8",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 2,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray2-gray8-gray2-i",
+      "source": "cases/gray2",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Gray",
+        "bitDepth": 2,
+        "interlace": true
+      },
+      "expected": "references/gray2-gray8-gray2-i.png",
+      "sha256": "5af0bcd832307ccd3f5733f49fe5b4e27301dfb7b95bada691587e643685b999",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 2,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray2-gray8-gray4",
+      "source": "cases/gray2",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Gray",
+        "bitDepth": 4,
+        "interlace": false
+      },
+      "expected": "references/gray2-gray8-gray4.png",
+      "sha256": "d9e9c55c35d31ee0730dbfd4f678d2f54f9c03a0c92bdcdd77d1cfbf4f8a3695",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 4,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray2-gray8-gray4-i",
+      "source": "cases/gray2",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Gray",
+        "bitDepth": 4,
+        "interlace": true
+      },
+      "expected": "references/gray2-gray8-gray4-i.png",
+      "sha256": "cb82a5b27ef62f8ad6286623ed2bd343d56bb30e68f8f4162be231e610d99f3b",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 4,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray2-gray8-gray8",
+      "source": "cases/gray2",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Gray",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/gray2-gray8-gray8.png",
+      "sha256": "11a493a4111c85aaedf4efb1baea71efdf69c3b4ac16a6d88ee2e90dc9cb5a4c",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray2-gray8-gray8-i",
+      "source": "cases/gray2",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Gray",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/gray2-gray8-gray8-i.png",
+      "sha256": "9edf11d950ba487e9c4e1f49e4a017ee115d613368bc564674069b14951522f0",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray2-gray8-grayalpha8",
+      "source": "cases/gray2",
+      "format": "Gray8",
+      "options": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/gray2-gray8-grayalpha8.png",
+      "sha256": "028a7d363169b87ff9f13367a11216b44fce5e58300b037a6a6989de3edb3c5d",
+      "hashMode": "file",
+      "written": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray2-gray8-grayalpha8-i",
+      "source": "cases/gray2",
+      "format": "Gray8",
+      "options": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/gray2-gray8-grayalpha8-i.png",
+      "sha256": "a498b9428d277d0f7aaa25cc377c03b4a96f35e03d2f2b68fd0e091e43fb57ea",
+      "hashMode": "file",
+      "written": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray2-gray8-palette1",
+      "source": "cases/gray2",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 1,
+        "interlace": false
+      },
+      "expected": "references/gray2-gray8-palette1.png",
+      "sha256": "0c95dcaa5abccc4d373847221d456940fb74332d770bdea96a5af04c66ae311f",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 1,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray2-gray8-palette1-i",
+      "source": "cases/gray2",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 1,
+        "interlace": true
+      },
+      "expected": "references/gray2-gray8-palette1-i.png",
+      "sha256": "1c08ddabd616b7c392bdadb55a359eb67d502c62799344bf00e51058ec1eb67e",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 1,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray2-gray8-palette2",
+      "source": "cases/gray2",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 2,
+        "interlace": false
+      },
+      "expected": "references/gray2-gray8-palette2.png",
+      "sha256": "344e92284bcc9004f74996c6e9a8c9e23147c243bd6fa820a755c0cf7c3436d1",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 2,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray2-gray8-palette2-i",
+      "source": "cases/gray2",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 2,
+        "interlace": true
+      },
+      "expected": "references/gray2-gray8-palette2-i.png",
+      "sha256": "640a589d7943078a7e0facddb4c963eccae2575051363eb2861209df0ee15005",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 2,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray2-gray8-palette4",
+      "source": "cases/gray2",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 4,
+        "interlace": false
+      },
+      "expected": "references/gray2-gray8-palette4.png",
+      "sha256": "16a0560ad0246565563ec7846616bd9ea72380d6641d9c60014f4418e364ade6",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 4,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray2-gray8-palette4-i",
+      "source": "cases/gray2",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 4,
+        "interlace": true
+      },
+      "expected": "references/gray2-gray8-palette4-i.png",
+      "sha256": "fecd301ef5bd70014eb230056ef623bece0c4021b1990a91b528b7fca8c9580e",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 4,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray2-gray8-palette8",
+      "source": "cases/gray2",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/gray2-gray8-palette8.png",
+      "sha256": "6f968c8791470055a983850378da9ce3e09f71376bc5228bf6328326256c507d",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray2-gray8-palette8-i",
+      "source": "cases/gray2",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/gray2-gray8-palette8-i.png",
+      "sha256": "86bbe689a3287877877f694c97c7fcd34f8112b5646a74765f8f63779bd8de32",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray2-gray8-rgb8",
+      "source": "cases/gray2",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/gray2-gray8-rgb8.png",
+      "sha256": "08fbd927ecaf0731eccb22ac919e1f02ad864681e2bbe40aef9b847047a15f45",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray2-gray8-rgb8-i",
+      "source": "cases/gray2",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/gray2-gray8-rgb8-i.png",
+      "sha256": "3b1cd71963567bba25d1b1fd7b55771dd141f53cb371a4967a6c266a55ae8515",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray2-gray8-rgba8",
+      "source": "cases/gray2",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/gray2-gray8-rgba8.png",
+      "sha256": "742b669fe63f60dabf52607d301d817c845d5c24ff16ff8bc4ba6a7d377799c8",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray2-gray8-rgba8-i",
+      "source": "cases/gray2",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/gray2-gray8-rgba8-i.png",
+      "sha256": "904570d88426f5381cf53cb3ed2b417110397ae209d34496e19dd745fb39f13b",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray2-grayalpha16-auto",
+      "source": "cases/gray2",
+      "format": "GrayAlpha16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/gray2-grayalpha16-auto.png",
+      "sha256": "79285f738ec33634c08d7376b0ab7d0f81eef92b7ae6eb0bda0068d238dce759",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 1,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray2-grayalpha8-auto",
+      "source": "cases/gray2",
+      "format": "GrayAlpha8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/gray2-grayalpha8-auto.png",
+      "sha256": "79285f738ec33634c08d7376b0ab7d0f81eef92b7ae6eb0bda0068d238dce759",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 1,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray2-rgb16-auto",
+      "source": "cases/gray2",
+      "format": "Rgb16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/gray2-rgb16-auto.png",
+      "sha256": "79285f738ec33634c08d7376b0ab7d0f81eef92b7ae6eb0bda0068d238dce759",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 1,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray2-rgb8-auto",
+      "source": "cases/gray2",
+      "format": "Rgb8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/gray2-rgb8-auto.png",
+      "sha256": "79285f738ec33634c08d7376b0ab7d0f81eef92b7ae6eb0bda0068d238dce759",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 1,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray2-rgba16-auto",
+      "source": "cases/gray2",
+      "format": "Rgba16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/gray2-rgba16-auto.png",
+      "sha256": "79285f738ec33634c08d7376b0ab7d0f81eef92b7ae6eb0bda0068d238dce759",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 1,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray2-rgba8-auto",
+      "source": "cases/gray2",
+      "format": "Rgba8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/gray2-rgba8-auto.png",
+      "sha256": "79285f738ec33634c08d7376b0ab7d0f81eef92b7ae6eb0bda0068d238dce759",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 1,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray4-bgra16-auto",
+      "source": "cases/gray4",
+      "format": "Bgra16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/gray4-bgra16-auto.png",
+      "sha256": "4720fe5d00d63be7d5556ff13020ef5be4ad4fe5b533b455b02c686f208537d6",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 2,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray4-bgra8-auto",
+      "source": "cases/gray4",
+      "format": "Bgra8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/gray4-bgra8-auto.png",
+      "sha256": "4720fe5d00d63be7d5556ff13020ef5be4ad4fe5b533b455b02c686f208537d6",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 2,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray4-gray16-auto",
+      "source": "cases/gray4",
+      "format": "Gray16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/gray4-gray16-auto.png",
+      "sha256": "4720fe5d00d63be7d5556ff13020ef5be4ad4fe5b533b455b02c686f208537d6",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 2,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray4-gray8-auto",
+      "source": "cases/gray4",
+      "format": "Gray8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/gray4-gray8-auto.png",
+      "sha256": "4720fe5d00d63be7d5556ff13020ef5be4ad4fe5b533b455b02c686f208537d6",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 2,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray4-gray8-auto-i",
+      "source": "cases/gray4",
+      "format": "Gray8",
+      "options": {
+        "interlace": true
+      },
+      "expected": "references/gray4-gray8-auto-i.png",
+      "sha256": "25be14f870dcabcfa3e786cad34138c9b5d76b56bce028cee75b02e0d684ba18",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 2,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray4-gray8-gray2",
+      "source": "cases/gray4",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Gray",
+        "bitDepth": 2,
+        "interlace": false
+      },
+      "expected": "references/gray4-gray8-gray2.png",
+      "sha256": "4720fe5d00d63be7d5556ff13020ef5be4ad4fe5b533b455b02c686f208537d6",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 2,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray4-gray8-gray2-i",
+      "source": "cases/gray4",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Gray",
+        "bitDepth": 2,
+        "interlace": true
+      },
+      "expected": "references/gray4-gray8-gray2-i.png",
+      "sha256": "25be14f870dcabcfa3e786cad34138c9b5d76b56bce028cee75b02e0d684ba18",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 2,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray4-gray8-gray4",
+      "source": "cases/gray4",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Gray",
+        "bitDepth": 4,
+        "interlace": false
+      },
+      "expected": "references/gray4-gray8-gray4.png",
+      "sha256": "ba1c8203c3b394a6093baa3f3676c57066cd5253e3b721e357de1cc71d75febf",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 4,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray4-gray8-gray4-i",
+      "source": "cases/gray4",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Gray",
+        "bitDepth": 4,
+        "interlace": true
+      },
+      "expected": "references/gray4-gray8-gray4-i.png",
+      "sha256": "9dde573143c5d7893a6ce708088d962852564c17b30ecb04470c9f68ea23cba7",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 4,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray4-gray8-gray8",
+      "source": "cases/gray4",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Gray",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/gray4-gray8-gray8.png",
+      "sha256": "2353344e2128a56a87c780820242cc15d062fe2e1e23f2f0af3acb862c2672a2",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray4-gray8-gray8-i",
+      "source": "cases/gray4",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Gray",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/gray4-gray8-gray8-i.png",
+      "sha256": "120864414f8be98893e5db68cf3aae28e654b09297074ec53cc75e71b6871d82",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray4-gray8-grayalpha8",
+      "source": "cases/gray4",
+      "format": "Gray8",
+      "options": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/gray4-gray8-grayalpha8.png",
+      "sha256": "a4a84bbe04279e281cedd345941bd26fbb157addd38e357202b28dd1fdd0edfb",
+      "hashMode": "file",
+      "written": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray4-gray8-grayalpha8-i",
+      "source": "cases/gray4",
+      "format": "Gray8",
+      "options": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/gray4-gray8-grayalpha8-i.png",
+      "sha256": "ea8384ffe0f9e68c4d6c82df349fd16adc87c2014790a89fd5e718fe2c9869cc",
+      "hashMode": "file",
+      "written": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray4-gray8-palette2",
+      "source": "cases/gray4",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 2,
+        "interlace": false
+      },
+      "expected": "references/gray4-gray8-palette2.png",
+      "sha256": "db45681f3780b1e045c3ee97c1d11be30ef56fa77c798c18abb4e725e518877b",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 2,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray4-gray8-palette2-i",
+      "source": "cases/gray4",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 2,
+        "interlace": true
+      },
+      "expected": "references/gray4-gray8-palette2-i.png",
+      "sha256": "02f61d9b35c2b7f79355b7ddc3947c5b43de42172d3bff7b9cfbae4c636fdd64",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 2,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray4-gray8-palette4",
+      "source": "cases/gray4",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 4,
+        "interlace": false
+      },
+      "expected": "references/gray4-gray8-palette4.png",
+      "sha256": "d8570320fc7ca19cb81f453a4bbcaf4261d51bd94d4587d901a0eb0aa519b9fe",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 4,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray4-gray8-palette4-i",
+      "source": "cases/gray4",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 4,
+        "interlace": true
+      },
+      "expected": "references/gray4-gray8-palette4-i.png",
+      "sha256": "9e404d78070066053eee36e720c9ac7f095ea1f14340c64026da3972b262197a",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 4,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray4-gray8-palette8",
+      "source": "cases/gray4",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/gray4-gray8-palette8.png",
+      "sha256": "dc3a573891c927f003a21315cf2b9bb6fd9afdce6f66195b0aea366856ad03e5",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray4-gray8-palette8-i",
+      "source": "cases/gray4",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/gray4-gray8-palette8-i.png",
+      "sha256": "899242c03f4a7329aab1fb37acfcd1415420765dee502f3dc08653d56278e543",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray4-gray8-rgb8",
+      "source": "cases/gray4",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/gray4-gray8-rgb8.png",
+      "sha256": "f457f2b50b4e13e9da499ee94b4c1b3cf4c4fa9518d0ee24d87412911ef0aee8",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray4-gray8-rgb8-i",
+      "source": "cases/gray4",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/gray4-gray8-rgb8-i.png",
+      "sha256": "af7af8b6f32c262de59d45f611e4f20770324850e9fe87f6e90c42a6e8a2cb86",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray4-gray8-rgba8",
+      "source": "cases/gray4",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/gray4-gray8-rgba8.png",
+      "sha256": "0c0225c961ad3d6aa0184007f89ce345ad580fd300f85ceee4d57e9580b42018",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray4-gray8-rgba8-i",
+      "source": "cases/gray4",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/gray4-gray8-rgba8-i.png",
+      "sha256": "050ff0091e402f5969bc8391b267bd8f9f449779c8f8328dcf99aae8e318b4e5",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray4-grayalpha16-auto",
+      "source": "cases/gray4",
+      "format": "GrayAlpha16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/gray4-grayalpha16-auto.png",
+      "sha256": "4720fe5d00d63be7d5556ff13020ef5be4ad4fe5b533b455b02c686f208537d6",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 2,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray4-grayalpha8-auto",
+      "source": "cases/gray4",
+      "format": "GrayAlpha8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/gray4-grayalpha8-auto.png",
+      "sha256": "4720fe5d00d63be7d5556ff13020ef5be4ad4fe5b533b455b02c686f208537d6",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 2,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray4-rgb16-auto",
+      "source": "cases/gray4",
+      "format": "Rgb16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/gray4-rgb16-auto.png",
+      "sha256": "4720fe5d00d63be7d5556ff13020ef5be4ad4fe5b533b455b02c686f208537d6",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 2,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray4-rgb8-auto",
+      "source": "cases/gray4",
+      "format": "Rgb8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/gray4-rgb8-auto.png",
+      "sha256": "4720fe5d00d63be7d5556ff13020ef5be4ad4fe5b533b455b02c686f208537d6",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 2,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray4-rgba16-auto",
+      "source": "cases/gray4",
+      "format": "Rgba16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/gray4-rgba16-auto.png",
+      "sha256": "4720fe5d00d63be7d5556ff13020ef5be4ad4fe5b533b455b02c686f208537d6",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 2,
+        "trns": false
+      }
+    },
+    {
+      "id": "gray4-rgba8-auto",
+      "source": "cases/gray4",
+      "format": "Rgba8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/gray4-rgba8-auto.png",
+      "sha256": "4720fe5d00d63be7d5556ff13020ef5be4ad4fe5b533b455b02c686f208537d6",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 2,
+        "trns": false
+      }
+    },
+    {
+      "id": "graya16-bgra16-auto",
+      "source": "cases/graya16",
+      "format": "Bgra16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/graya16-bgra16-auto.png",
+      "sha256": "08e5e3d8fd1dee15e9723afccc8e129cf876f8ccfebcb636640862a7849bccc8",
+      "hashMode": "file",
+      "written": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "graya16-grayalpha16-auto",
+      "source": "cases/graya16",
+      "format": "GrayAlpha16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/graya16-grayalpha16-auto.png",
+      "sha256": "08e5e3d8fd1dee15e9723afccc8e129cf876f8ccfebcb636640862a7849bccc8",
+      "hashMode": "file",
+      "written": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "graya16-grayalpha16-auto-i",
+      "source": "cases/graya16",
+      "format": "GrayAlpha16",
+      "options": {
+        "interlace": true
+      },
+      "expected": "references/graya16-grayalpha16-auto-i.png",
+      "sha256": "4b7685b64ca8ff547f3179e0bf1ace73a9f9604ac3a6fceb4e107ff52d1f371e",
+      "hashMode": "file",
+      "written": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "graya16-grayalpha16-grayalpha16",
+      "source": "cases/graya16",
+      "format": "GrayAlpha16",
+      "options": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 16,
+        "interlace": false
+      },
+      "expected": "references/graya16-grayalpha16-grayalpha16.png",
+      "sha256": "08e5e3d8fd1dee15e9723afccc8e129cf876f8ccfebcb636640862a7849bccc8",
+      "hashMode": "file",
+      "written": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "graya16-grayalpha16-grayalpha16-i",
+      "source": "cases/graya16",
+      "format": "GrayAlpha16",
+      "options": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 16,
+        "interlace": true
+      },
+      "expected": "references/graya16-grayalpha16-grayalpha16-i.png",
+      "sha256": "4b7685b64ca8ff547f3179e0bf1ace73a9f9604ac3a6fceb4e107ff52d1f371e",
+      "hashMode": "file",
+      "written": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "graya16-grayalpha16-rgba16",
+      "source": "cases/graya16",
+      "format": "GrayAlpha16",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 16,
+        "interlace": false
+      },
+      "expected": "references/graya16-grayalpha16-rgba16.png",
+      "sha256": "be558c4997c7ad0564e027209e577784251a1e8477aa2b98e06077a077292290",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "graya16-grayalpha16-rgba16-i",
+      "source": "cases/graya16",
+      "format": "GrayAlpha16",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 16,
+        "interlace": true
+      },
+      "expected": "references/graya16-grayalpha16-rgba16-i.png",
+      "sha256": "a381b7a16d7996097599ab8dfcaf3c53f269896cd0761f4eb7737922f31723ce",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "graya16-rgba16-auto",
+      "source": "cases/graya16",
+      "format": "Rgba16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/graya16-rgba16-auto.png",
+      "sha256": "08e5e3d8fd1dee15e9723afccc8e129cf876f8ccfebcb636640862a7849bccc8",
+      "hashMode": "file",
+      "written": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "graya8-bgra16-auto",
+      "source": "cases/graya8",
+      "format": "Bgra16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/graya8-bgra16-auto.png",
+      "sha256": "5dfd7837d82ddaf63c2b96e2d7061549530bf0d082614e520d975202903015d1",
+      "hashMode": "file",
+      "written": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "graya8-bgra8-auto",
+      "source": "cases/graya8",
+      "format": "Bgra8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/graya8-bgra8-auto.png",
+      "sha256": "5dfd7837d82ddaf63c2b96e2d7061549530bf0d082614e520d975202903015d1",
+      "hashMode": "file",
+      "written": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "graya8-grayalpha16-auto",
+      "source": "cases/graya8",
+      "format": "GrayAlpha16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/graya8-grayalpha16-auto.png",
+      "sha256": "5dfd7837d82ddaf63c2b96e2d7061549530bf0d082614e520d975202903015d1",
+      "hashMode": "file",
+      "written": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "graya8-grayalpha8-auto",
+      "source": "cases/graya8",
+      "format": "GrayAlpha8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/graya8-grayalpha8-auto.png",
+      "sha256": "5dfd7837d82ddaf63c2b96e2d7061549530bf0d082614e520d975202903015d1",
+      "hashMode": "file",
+      "written": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "graya8-grayalpha8-auto-i",
+      "source": "cases/graya8",
+      "format": "GrayAlpha8",
+      "options": {
+        "interlace": true
+      },
+      "expected": "references/graya8-grayalpha8-auto-i.png",
+      "sha256": "21315df59056f759904c767f14deddcbfccad090e3bf0849036126691d9b40c5",
+      "hashMode": "file",
+      "written": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "graya8-grayalpha8-grayalpha8",
+      "source": "cases/graya8",
+      "format": "GrayAlpha8",
+      "options": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/graya8-grayalpha8-grayalpha8.png",
+      "sha256": "5dfd7837d82ddaf63c2b96e2d7061549530bf0d082614e520d975202903015d1",
+      "hashMode": "file",
+      "written": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "graya8-grayalpha8-grayalpha8-i",
+      "source": "cases/graya8",
+      "format": "GrayAlpha8",
+      "options": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/graya8-grayalpha8-grayalpha8-i.png",
+      "sha256": "21315df59056f759904c767f14deddcbfccad090e3bf0849036126691d9b40c5",
+      "hashMode": "file",
+      "written": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "graya8-grayalpha8-rgba8",
+      "source": "cases/graya8",
+      "format": "GrayAlpha8",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/graya8-grayalpha8-rgba8.png",
+      "sha256": "6184d51ed7583f1209e0d851eb23e715d76a764c49e0f24d0b9807e784f9df19",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "graya8-grayalpha8-rgba8-i",
+      "source": "cases/graya8",
+      "format": "GrayAlpha8",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/graya8-grayalpha8-rgba8-i.png",
+      "sha256": "70dbc9471f9230b441a16a8716b4bb4c62204eba093ab5023fbb5541d658961a",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "graya8-rgba16-auto",
+      "source": "cases/graya8",
+      "format": "Rgba16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/graya8-rgba16-auto.png",
+      "sha256": "5dfd7837d82ddaf63c2b96e2d7061549530bf0d082614e520d975202903015d1",
+      "hashMode": "file",
+      "written": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "graya8-rgba8-auto",
+      "source": "cases/graya8",
+      "format": "Rgba8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/graya8-rgba8-auto.png",
+      "sha256": "5dfd7837d82ddaf63c2b96e2d7061549530bf0d082614e520d975202903015d1",
+      "hashMode": "file",
+      "written": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "grayramp-bgra16-auto",
+      "source": "cases/grayramp",
+      "format": "Bgra16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/grayramp-bgra16-auto.png",
+      "sha256": "c1b6e7ddf07e5dccadc03aabe634c2718e87142e1b58ad35aef05ab8408bc7b3",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "grayramp-bgra8-auto",
+      "source": "cases/grayramp",
+      "format": "Bgra8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/grayramp-bgra8-auto.png",
+      "sha256": "c1b6e7ddf07e5dccadc03aabe634c2718e87142e1b58ad35aef05ab8408bc7b3",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "grayramp-gray16-auto",
+      "source": "cases/grayramp",
+      "format": "Gray16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/grayramp-gray16-auto.png",
+      "sha256": "c1b6e7ddf07e5dccadc03aabe634c2718e87142e1b58ad35aef05ab8408bc7b3",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "grayramp-gray8-auto",
+      "source": "cases/grayramp",
+      "format": "Gray8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/grayramp-gray8-auto.png",
+      "sha256": "c1b6e7ddf07e5dccadc03aabe634c2718e87142e1b58ad35aef05ab8408bc7b3",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "grayramp-gray8-auto-i",
+      "source": "cases/grayramp",
+      "format": "Gray8",
+      "options": {
+        "interlace": true
+      },
+      "expected": "references/grayramp-gray8-auto-i.png",
+      "sha256": "7549bc3429abd10d9212a4684c31970444d35201ae877af288228deb07a729a6",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "grayramp-gray8-gray8",
+      "source": "cases/grayramp",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Gray",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/grayramp-gray8-gray8.png",
+      "sha256": "c1b6e7ddf07e5dccadc03aabe634c2718e87142e1b58ad35aef05ab8408bc7b3",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "grayramp-gray8-gray8-i",
+      "source": "cases/grayramp",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Gray",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/grayramp-gray8-gray8-i.png",
+      "sha256": "7549bc3429abd10d9212a4684c31970444d35201ae877af288228deb07a729a6",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "grayramp-gray8-grayalpha8",
+      "source": "cases/grayramp",
+      "format": "Gray8",
+      "options": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/grayramp-gray8-grayalpha8.png",
+      "sha256": "313f1fc280080b4346605217830c8d8427c05bf3ba5fb001202d026e7f0b444c",
+      "hashMode": "file",
+      "written": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "grayramp-gray8-grayalpha8-i",
+      "source": "cases/grayramp",
+      "format": "Gray8",
+      "options": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/grayramp-gray8-grayalpha8-i.png",
+      "sha256": "e68ff51a13cf5bace1e5697f616ba36a95cc34745f93904a02ec7d91476cfd50",
+      "hashMode": "file",
+      "written": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "grayramp-gray8-palette8",
+      "source": "cases/grayramp",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/grayramp-gray8-palette8.png",
+      "sha256": "7cedbdb53378aa524f3c5e6c96c827d40bcc9dacdec9f5014a2c7ee4b40c0b40",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "grayramp-gray8-palette8-i",
+      "source": "cases/grayramp",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/grayramp-gray8-palette8-i.png",
+      "sha256": "e6e2234f39a9cba5ec621921580a1ef4536d8e2467e3ca89fbd7f3320a0f2881",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "grayramp-gray8-rgb8",
+      "source": "cases/grayramp",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/grayramp-gray8-rgb8.png",
+      "sha256": "0de2ea5d8f7ea37072bd839816208621f870973db10c2b7d17432d64c0bc80fa",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "grayramp-gray8-rgb8-i",
+      "source": "cases/grayramp",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/grayramp-gray8-rgb8-i.png",
+      "sha256": "4f0ba33b0d1a9fe24841d9b063063fca527695cd68e6c9b23dda187e892d6c82",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "grayramp-gray8-rgba8",
+      "source": "cases/grayramp",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/grayramp-gray8-rgba8.png",
+      "sha256": "ff59c8953b1159b9e5daa3be954f16401c69e2235f09f98969d849640ea08ee5",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "grayramp-gray8-rgba8-i",
+      "source": "cases/grayramp",
+      "format": "Gray8",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/grayramp-gray8-rgba8-i.png",
+      "sha256": "2e1736f04d7a3c3a22b386814908fa3f0318232ce9a4fca80433ad535f7ca11c",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "grayramp-grayalpha16-auto",
+      "source": "cases/grayramp",
+      "format": "GrayAlpha16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/grayramp-grayalpha16-auto.png",
+      "sha256": "c1b6e7ddf07e5dccadc03aabe634c2718e87142e1b58ad35aef05ab8408bc7b3",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "grayramp-grayalpha8-auto",
+      "source": "cases/grayramp",
+      "format": "GrayAlpha8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/grayramp-grayalpha8-auto.png",
+      "sha256": "c1b6e7ddf07e5dccadc03aabe634c2718e87142e1b58ad35aef05ab8408bc7b3",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "grayramp-rgb16-auto",
+      "source": "cases/grayramp",
+      "format": "Rgb16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/grayramp-rgb16-auto.png",
+      "sha256": "c1b6e7ddf07e5dccadc03aabe634c2718e87142e1b58ad35aef05ab8408bc7b3",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "grayramp-rgb8-auto",
+      "source": "cases/grayramp",
+      "format": "Rgb8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/grayramp-rgb8-auto.png",
+      "sha256": "c1b6e7ddf07e5dccadc03aabe634c2718e87142e1b58ad35aef05ab8408bc7b3",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "grayramp-rgba16-auto",
+      "source": "cases/grayramp",
+      "format": "Rgba16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/grayramp-rgba16-auto.png",
+      "sha256": "c1b6e7ddf07e5dccadc03aabe634c2718e87142e1b58ad35aef05ab8408bc7b3",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "grayramp-rgba8-auto",
+      "source": "cases/grayramp",
+      "format": "Rgba8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/grayramp-rgba8-auto.png",
+      "sha256": "c1b6e7ddf07e5dccadc03aabe634c2718e87142e1b58ad35aef05ab8408bc7b3",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "graywide-bgra16-auto",
+      "source": "cases/graywide",
+      "format": "Bgra16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/graywide-bgra16-auto.png",
+      "sha256": "01f28db81b40b4003cb3ba3d349ae475e2d5940a0ac131aa2fb6a2765f7ba389",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "graywide-gray16-auto",
+      "source": "cases/graywide",
+      "format": "Gray16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/graywide-gray16-auto.png",
+      "sha256": "01f28db81b40b4003cb3ba3d349ae475e2d5940a0ac131aa2fb6a2765f7ba389",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "graywide-gray16-auto-i",
+      "source": "cases/graywide",
+      "format": "Gray16",
+      "options": {
+        "interlace": true
+      },
+      "expected": "references/graywide-gray16-auto-i.png",
+      "sha256": "617dc610405fc1134357940e1a1e555569071b99bb824e14c48dfee4bf4b8026",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "graywide-gray16-gray16",
+      "source": "cases/graywide",
+      "format": "Gray16",
+      "options": {
+        "colorType": "Gray",
+        "bitDepth": 16,
+        "interlace": false
+      },
+      "expected": "references/graywide-gray16-gray16.png",
+      "sha256": "01f28db81b40b4003cb3ba3d349ae475e2d5940a0ac131aa2fb6a2765f7ba389",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "graywide-gray16-gray16-i",
+      "source": "cases/graywide",
+      "format": "Gray16",
+      "options": {
+        "colorType": "Gray",
+        "bitDepth": 16,
+        "interlace": true
+      },
+      "expected": "references/graywide-gray16-gray16-i.png",
+      "sha256": "617dc610405fc1134357940e1a1e555569071b99bb824e14c48dfee4bf4b8026",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "graywide-gray16-grayalpha16",
+      "source": "cases/graywide",
+      "format": "Gray16",
+      "options": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 16,
+        "interlace": false
+      },
+      "expected": "references/graywide-gray16-grayalpha16.png",
+      "sha256": "ca62fa27d42588448db7b25fe0ed8452ac0c84f3f195f32e574e882bbd1f8afe",
+      "hashMode": "file",
+      "written": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "graywide-gray16-grayalpha16-i",
+      "source": "cases/graywide",
+      "format": "Gray16",
+      "options": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 16,
+        "interlace": true
+      },
+      "expected": "references/graywide-gray16-grayalpha16-i.png",
+      "sha256": "e2b26d1267ed3e488131d6faf28b3f0a5dbc62e5984e1b75be589d7f6edb30a4",
+      "hashMode": "file",
+      "written": {
+        "colorType": "GrayAlpha",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "graywide-gray16-rgb16",
+      "source": "cases/graywide",
+      "format": "Gray16",
+      "options": {
+        "colorType": "Rgb",
+        "bitDepth": 16,
+        "interlace": false
+      },
+      "expected": "references/graywide-gray16-rgb16.png",
+      "sha256": "4682d8f14b55a06fb414445935ecc346352d991d4024d4ac8375bffd3543656c",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "graywide-gray16-rgb16-i",
+      "source": "cases/graywide",
+      "format": "Gray16",
+      "options": {
+        "colorType": "Rgb",
+        "bitDepth": 16,
+        "interlace": true
+      },
+      "expected": "references/graywide-gray16-rgb16-i.png",
+      "sha256": "7e4aa0eef3bda681ff22855833a76b9c94963d59191483ad1c46fabacc11c43a",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "graywide-gray16-rgba16",
+      "source": "cases/graywide",
+      "format": "Gray16",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 16,
+        "interlace": false
+      },
+      "expected": "references/graywide-gray16-rgba16.png",
+      "sha256": "501603a29cfe368203e9c909b115ced61cf5d758690f03d8a63582e16331d6fa",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "graywide-gray16-rgba16-i",
+      "source": "cases/graywide",
+      "format": "Gray16",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 16,
+        "interlace": true
+      },
+      "expected": "references/graywide-gray16-rgba16-i.png",
+      "sha256": "be1de33961dc10c8661c7267c7e9f9b697a07c947457e24b44ad020637241264",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "graywide-grayalpha16-auto",
+      "source": "cases/graywide",
+      "format": "GrayAlpha16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/graywide-grayalpha16-auto.png",
+      "sha256": "01f28db81b40b4003cb3ba3d349ae475e2d5940a0ac131aa2fb6a2765f7ba389",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "graywide-rgb16-auto",
+      "source": "cases/graywide",
+      "format": "Rgb16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/graywide-rgb16-auto.png",
+      "sha256": "01f28db81b40b4003cb3ba3d349ae475e2d5940a0ac131aa2fb6a2765f7ba389",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "graywide-rgba16-auto",
+      "source": "cases/graywide",
+      "format": "Rgba16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/graywide-rgba16-auto.png",
+      "sha256": "01f28db81b40b4003cb3ba3d349ae475e2d5940a0ac131aa2fb6a2765f7ba389",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Gray",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "key16-bgra16-auto",
+      "source": "cases/key16",
+      "format": "Bgra16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/key16-bgra16-auto.png",
+      "sha256": "ebc3439f318b1a43fdd357d3532924cd1f4531bbe8a9161e6524acd530c249c5",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 16,
+        "trns": true
+      }
+    },
+    {
+      "id": "key16-rgba16-auto",
+      "source": "cases/key16",
+      "format": "Rgba16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/key16-rgba16-auto.png",
+      "sha256": "ebc3439f318b1a43fdd357d3532924cd1f4531bbe8a9161e6524acd530c249c5",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 16,
+        "trns": true
+      }
+    },
+    {
+      "id": "key16-rgba16-auto-i",
+      "source": "cases/key16",
+      "format": "Rgba16",
+      "options": {
+        "interlace": true
+      },
+      "expected": "references/key16-rgba16-auto-i.png",
+      "sha256": "3eeceb0c72427659e6317de1957ea4196554d6861b7129e3e97a68bcf5fbdc65",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 16,
+        "trns": true
+      }
+    },
+    {
+      "id": "key16-rgba16-rgb16",
+      "source": "cases/key16",
+      "format": "Rgba16",
+      "options": {
+        "colorType": "Rgb",
+        "bitDepth": 16,
+        "interlace": false
+      },
+      "expected": "references/key16-rgba16-rgb16.png",
+      "sha256": "ebc3439f318b1a43fdd357d3532924cd1f4531bbe8a9161e6524acd530c249c5",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 16,
+        "trns": true
+      }
+    },
+    {
+      "id": "key16-rgba16-rgb16-i",
+      "source": "cases/key16",
+      "format": "Rgba16",
+      "options": {
+        "colorType": "Rgb",
+        "bitDepth": 16,
+        "interlace": true
+      },
+      "expected": "references/key16-rgba16-rgb16-i.png",
+      "sha256": "3eeceb0c72427659e6317de1957ea4196554d6861b7129e3e97a68bcf5fbdc65",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 16,
+        "trns": true
+      }
+    },
+    {
+      "id": "key16-rgba16-rgba16",
+      "source": "cases/key16",
+      "format": "Rgba16",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 16,
+        "interlace": false
+      },
+      "expected": "references/key16-rgba16-rgba16.png",
+      "sha256": "ce58c5daf3f82ed8c1458a2575bf1c75e3dad2009785482ca8c0429221ef8cd7",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "key16-rgba16-rgba16-i",
+      "source": "cases/key16",
+      "format": "Rgba16",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 16,
+        "interlace": true
+      },
+      "expected": "references/key16-rgba16-rgba16-i.png",
+      "sha256": "8a5f0ab5bbe80e402f04a2c30a11b7b8a092acb097bffe3a1203d01c034d7abd",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "key8-bgra16-auto",
+      "source": "cases/key8",
+      "format": "Bgra16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/key8-bgra16-auto.png",
+      "sha256": "722ce871b480256749f4c284acd9dc1775fea2bbc3f58c11a9735db271238467",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "trns": true
+      }
+    },
+    {
+      "id": "key8-bgra8-auto",
+      "source": "cases/key8",
+      "format": "Bgra8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/key8-bgra8-auto.png",
+      "sha256": "722ce871b480256749f4c284acd9dc1775fea2bbc3f58c11a9735db271238467",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "trns": true
+      }
+    },
+    {
+      "id": "key8-rgba16-auto",
+      "source": "cases/key8",
+      "format": "Rgba16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/key8-rgba16-auto.png",
+      "sha256": "722ce871b480256749f4c284acd9dc1775fea2bbc3f58c11a9735db271238467",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "trns": true
+      }
+    },
+    {
+      "id": "key8-rgba8-auto",
+      "source": "cases/key8",
+      "format": "Rgba8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/key8-rgba8-auto.png",
+      "sha256": "722ce871b480256749f4c284acd9dc1775fea2bbc3f58c11a9735db271238467",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "trns": true
+      }
+    },
+    {
+      "id": "key8-rgba8-auto-i",
+      "source": "cases/key8",
+      "format": "Rgba8",
+      "options": {
+        "interlace": true
+      },
+      "expected": "references/key8-rgba8-auto-i.png",
+      "sha256": "d73607c25acad7e40c0f60214a951c5c2b1cfdee5ae87bbce5cf07702f8ead4b",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "trns": true
+      }
+    },
+    {
+      "id": "key8-rgba8-rgb8",
+      "source": "cases/key8",
+      "format": "Rgba8",
+      "options": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/key8-rgba8-rgb8.png",
+      "sha256": "722ce871b480256749f4c284acd9dc1775fea2bbc3f58c11a9735db271238467",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "trns": true
+      }
+    },
+    {
+      "id": "key8-rgba8-rgb8-i",
+      "source": "cases/key8",
+      "format": "Rgba8",
+      "options": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/key8-rgba8-rgb8-i.png",
+      "sha256": "d73607c25acad7e40c0f60214a951c5c2b1cfdee5ae87bbce5cf07702f8ead4b",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "trns": true
+      }
+    },
+    {
+      "id": "key8-rgba8-rgba8",
+      "source": "cases/key8",
+      "format": "Rgba8",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/key8-rgba8-rgba8.png",
+      "sha256": "b6e704f15ec128a55be3b8c18d3d2ce12f12bc3f2605678035a74c554762ce1e",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "key8-rgba8-rgba8-i",
+      "source": "cases/key8",
+      "format": "Rgba8",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/key8-rgba8-rgba8-i.png",
+      "sha256": "6369895e4ccdca379ee49eccbfb8b4b31cdbc03333f445a5c44c281511a6bf4b",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "large-bgra16-auto",
+      "source": "cases/large",
+      "format": "Bgra16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/large-bgra16-auto.png",
+      "sha256": "d83503c614c8a33e2df377749cf2c7794e0ee92a6de4e6c2196451701788e9ce",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "large-bgra8-auto",
+      "source": "cases/large",
+      "format": "Bgra8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/large-bgra8-auto.png",
+      "sha256": "d83503c614c8a33e2df377749cf2c7794e0ee92a6de4e6c2196451701788e9ce",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "large-rgba16-auto",
+      "source": "cases/large",
+      "format": "Rgba16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/large-rgba16-auto.png",
+      "sha256": "d83503c614c8a33e2df377749cf2c7794e0ee92a6de4e6c2196451701788e9ce",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "large-rgba8-auto",
+      "source": "cases/large",
+      "format": "Rgba8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/large-rgba8-auto.png",
+      "sha256": "d83503c614c8a33e2df377749cf2c7794e0ee92a6de4e6c2196451701788e9ce",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "large-rgba8-auto-i",
+      "source": "cases/large",
+      "format": "Rgba8",
+      "options": {
+        "interlace": true
+      },
+      "expected": "references/large-rgba8-auto-i.png",
+      "sha256": "4100b4cbb241ebf8bb3e75dfc1dd1ddaa7cd3ec8c36e9628a423ed2626d71665",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "large-rgba8-rgba8",
+      "source": "cases/large",
+      "format": "Rgba8",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/large-rgba8-rgba8.png",
+      "sha256": "d83503c614c8a33e2df377749cf2c7794e0ee92a6de4e6c2196451701788e9ce",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "large-rgba8-rgba8-i",
+      "source": "cases/large",
+      "format": "Rgba8",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/large-rgba8-rgba8-i.png",
+      "sha256": "4100b4cbb241ebf8bb3e75dfc1dd1ddaa7cd3ec8c36e9628a423ed2626d71665",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "meta-bgra16-auto",
+      "source": "cases/meta",
+      "format": "Bgra16",
+      "options": {
+        "interlace": false
+      },
+      "metadata": {
+        "icc": "cases/icc.icc",
+        "exif": "cases/exif.bin",
+        "xmp": "cases/xmp.xml"
+      },
+      "orientation": 6,
+      "expected": "references/meta-bgra16-auto.png",
+      "sha256": "75fd332697444f182bb2ee3ef6f9c7b51aa0fe46fb387ab1462202665765ba07",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "meta-bgra8-auto",
+      "source": "cases/meta",
+      "format": "Bgra8",
+      "options": {
+        "interlace": false
+      },
+      "metadata": {
+        "icc": "cases/icc.icc",
+        "exif": "cases/exif.bin",
+        "xmp": "cases/xmp.xml"
+      },
+      "orientation": 6,
+      "expected": "references/meta-bgra8-auto.png",
+      "sha256": "75fd332697444f182bb2ee3ef6f9c7b51aa0fe46fb387ab1462202665765ba07",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "meta-rgb16-auto",
+      "source": "cases/meta",
+      "format": "Rgb16",
+      "options": {
+        "interlace": false
+      },
+      "metadata": {
+        "icc": "cases/icc.icc",
+        "exif": "cases/exif.bin",
+        "xmp": "cases/xmp.xml"
+      },
+      "orientation": 6,
+      "expected": "references/meta-rgb16-auto.png",
+      "sha256": "75fd332697444f182bb2ee3ef6f9c7b51aa0fe46fb387ab1462202665765ba07",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "meta-rgb8-auto",
+      "source": "cases/meta",
+      "format": "Rgb8",
+      "options": {
+        "interlace": false
+      },
+      "metadata": {
+        "icc": "cases/icc.icc",
+        "exif": "cases/exif.bin",
+        "xmp": "cases/xmp.xml"
+      },
+      "orientation": 6,
+      "expected": "references/meta-rgb8-auto.png",
+      "sha256": "75fd332697444f182bb2ee3ef6f9c7b51aa0fe46fb387ab1462202665765ba07",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "meta-rgb8-auto-i",
+      "source": "cases/meta",
+      "format": "Rgb8",
+      "options": {
+        "interlace": true
+      },
+      "metadata": {
+        "icc": "cases/icc.icc",
+        "exif": "cases/exif.bin",
+        "xmp": "cases/xmp.xml"
+      },
+      "orientation": 6,
+      "expected": "references/meta-rgb8-auto-i.png",
+      "sha256": "368cf9e2bcef5ddab0cbcef9e807ed23eab2afd158825113dfd8a70caa80c3a6",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "meta-rgb8-palette8",
+      "source": "cases/meta",
+      "format": "Rgb8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "metadata": {
+        "icc": "cases/icc.icc",
+        "exif": "cases/exif.bin",
+        "xmp": "cases/xmp.xml"
+      },
+      "orientation": 6,
+      "expected": "references/meta-rgb8-palette8.png",
+      "sha256": "75fd332697444f182bb2ee3ef6f9c7b51aa0fe46fb387ab1462202665765ba07",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "meta-rgb8-palette8-i",
+      "source": "cases/meta",
+      "format": "Rgb8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "metadata": {
+        "icc": "cases/icc.icc",
+        "exif": "cases/exif.bin",
+        "xmp": "cases/xmp.xml"
+      },
+      "orientation": 6,
+      "expected": "references/meta-rgb8-palette8-i.png",
+      "sha256": "368cf9e2bcef5ddab0cbcef9e807ed23eab2afd158825113dfd8a70caa80c3a6",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "meta-rgb8-rgb8",
+      "source": "cases/meta",
+      "format": "Rgb8",
+      "options": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "metadata": {
+        "icc": "cases/icc.icc",
+        "exif": "cases/exif.bin",
+        "xmp": "cases/xmp.xml"
+      },
+      "orientation": 6,
+      "expected": "references/meta-rgb8-rgb8.png",
+      "sha256": "220b5f8e22874a11fc9107cac646b4a15f84557313f2d056af7bbed376569a63",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "meta-rgb8-rgb8-i",
+      "source": "cases/meta",
+      "format": "Rgb8",
+      "options": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "metadata": {
+        "icc": "cases/icc.icc",
+        "exif": "cases/exif.bin",
+        "xmp": "cases/xmp.xml"
+      },
+      "orientation": 6,
+      "expected": "references/meta-rgb8-rgb8-i.png",
+      "sha256": "cced83d88f207161f3e431989cd31cb961967455125339c4d9fe499580bfe8e6",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "meta-rgb8-rgba8",
+      "source": "cases/meta",
+      "format": "Rgb8",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "metadata": {
+        "icc": "cases/icc.icc",
+        "exif": "cases/exif.bin",
+        "xmp": "cases/xmp.xml"
+      },
+      "orientation": 6,
+      "expected": "references/meta-rgb8-rgba8.png",
+      "sha256": "6915233f1e5b8610945027b9b9f81b24ed84e70d05ad1133a2065fcbaba4db5d",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "meta-rgb8-rgba8-i",
+      "source": "cases/meta",
+      "format": "Rgb8",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "metadata": {
+        "icc": "cases/icc.icc",
+        "exif": "cases/exif.bin",
+        "xmp": "cases/xmp.xml"
+      },
+      "orientation": 6,
+      "expected": "references/meta-rgb8-rgba8-i.png",
+      "sha256": "920d9a6fc8c6880c18a51b1ce378064d9be7974ff9bccb795d83fc85636591e6",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "meta-rgba16-auto",
+      "source": "cases/meta",
+      "format": "Rgba16",
+      "options": {
+        "interlace": false
+      },
+      "metadata": {
+        "icc": "cases/icc.icc",
+        "exif": "cases/exif.bin",
+        "xmp": "cases/xmp.xml"
+      },
+      "orientation": 6,
+      "expected": "references/meta-rgba16-auto.png",
+      "sha256": "75fd332697444f182bb2ee3ef6f9c7b51aa0fe46fb387ab1462202665765ba07",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "meta-rgba8-auto",
+      "source": "cases/meta",
+      "format": "Rgba8",
+      "options": {
+        "interlace": false
+      },
+      "metadata": {
+        "icc": "cases/icc.icc",
+        "exif": "cases/exif.bin",
+        "xmp": "cases/xmp.xml"
+      },
+      "orientation": 6,
+      "expected": "references/meta-rgba8-auto.png",
+      "sha256": "75fd332697444f182bb2ee3ef6f9c7b51aa0fe46fb387ab1462202665765ba07",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "photo-bgra16-auto",
+      "source": "cases/photo",
+      "format": "Bgra16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/photo-bgra16-auto.png",
+      "sha256": "b0bac97f29098599348e1894e847d58da563a1eedbc01ed3a3e37634b61f0f85",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "photo-bgra8-auto",
+      "source": "cases/photo",
+      "format": "Bgra8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/photo-bgra8-auto.png",
+      "sha256": "b0bac97f29098599348e1894e847d58da563a1eedbc01ed3a3e37634b61f0f85",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "photo-rgb16-auto",
+      "source": "cases/photo",
+      "format": "Rgb16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/photo-rgb16-auto.png",
+      "sha256": "b0bac97f29098599348e1894e847d58da563a1eedbc01ed3a3e37634b61f0f85",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "photo-rgb8-auto",
+      "source": "cases/photo",
+      "format": "Rgb8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/photo-rgb8-auto.png",
+      "sha256": "b0bac97f29098599348e1894e847d58da563a1eedbc01ed3a3e37634b61f0f85",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "photo-rgb8-auto-i",
+      "source": "cases/photo",
+      "format": "Rgb8",
+      "options": {
+        "interlace": true
+      },
+      "expected": "references/photo-rgb8-auto-i.png",
+      "sha256": "bf51b1896f1766e68bda351af6d05323c9189ad503a0cdcf4c3912313423195f",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "photo-rgb8-rgb8",
+      "source": "cases/photo",
+      "format": "Rgb8",
+      "options": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/photo-rgb8-rgb8.png",
+      "sha256": "b0bac97f29098599348e1894e847d58da563a1eedbc01ed3a3e37634b61f0f85",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "photo-rgb8-rgb8-i",
+      "source": "cases/photo",
+      "format": "Rgb8",
+      "options": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/photo-rgb8-rgb8-i.png",
+      "sha256": "bf51b1896f1766e68bda351af6d05323c9189ad503a0cdcf4c3912313423195f",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "photo-rgb8-rgba8",
+      "source": "cases/photo",
+      "format": "Rgb8",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/photo-rgb8-rgba8.png",
+      "sha256": "3ff9eb0b7b916d9dad0cc6c4a459681f71c2c26be9db87301564b96430fdc874",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "photo-rgb8-rgba8-i",
+      "source": "cases/photo",
+      "format": "Rgb8",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/photo-rgb8-rgba8-i.png",
+      "sha256": "5730106133de684c7aa55693e35e7a43970db2d82a39b269984937fe833d90b6",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "photo-rgba16-auto",
+      "source": "cases/photo",
+      "format": "Rgba16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/photo-rgba16-auto.png",
+      "sha256": "b0bac97f29098599348e1894e847d58da563a1eedbc01ed3a3e37634b61f0f85",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "photo-rgba8-auto",
+      "source": "cases/photo",
+      "format": "Rgba8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/photo-rgba8-auto.png",
+      "sha256": "b0bac97f29098599348e1894e847d58da563a1eedbc01ed3a3e37634b61f0f85",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "pixel-bgra16-auto",
+      "source": "cases/pixel",
+      "format": "Bgra16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/pixel-bgra16-auto.png",
+      "sha256": "1688dc0862be8bcbad7d34c105503b2b7c2ef28f7cfd89b3feded0ce20fb7cd2",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 1,
+        "trns": false
+      }
+    },
+    {
+      "id": "pixel-bgra8-auto",
+      "source": "cases/pixel",
+      "format": "Bgra8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/pixel-bgra8-auto.png",
+      "sha256": "1688dc0862be8bcbad7d34c105503b2b7c2ef28f7cfd89b3feded0ce20fb7cd2",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 1,
+        "trns": false
+      }
+    },
+    {
+      "id": "pixel-rgb16-auto",
+      "source": "cases/pixel",
+      "format": "Rgb16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/pixel-rgb16-auto.png",
+      "sha256": "1688dc0862be8bcbad7d34c105503b2b7c2ef28f7cfd89b3feded0ce20fb7cd2",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 1,
+        "trns": false
+      }
+    },
+    {
+      "id": "pixel-rgb8-auto",
+      "source": "cases/pixel",
+      "format": "Rgb8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/pixel-rgb8-auto.png",
+      "sha256": "1688dc0862be8bcbad7d34c105503b2b7c2ef28f7cfd89b3feded0ce20fb7cd2",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 1,
+        "trns": false
+      }
+    },
+    {
+      "id": "pixel-rgba16-auto",
+      "source": "cases/pixel",
+      "format": "Rgba16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/pixel-rgba16-auto.png",
+      "sha256": "1688dc0862be8bcbad7d34c105503b2b7c2ef28f7cfd89b3feded0ce20fb7cd2",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 1,
+        "trns": false
+      }
+    },
+    {
+      "id": "pixel-rgba8-auto",
+      "source": "cases/pixel",
+      "format": "Rgba8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/pixel-rgba8-auto.png",
+      "sha256": "1688dc0862be8bcbad7d34c105503b2b7c2ef28f7cfd89b3feded0ce20fb7cd2",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 1,
+        "trns": false
+      }
+    },
+    {
+      "id": "pixel-rgba8-auto-i",
+      "source": "cases/pixel",
+      "format": "Rgba8",
+      "options": {
+        "interlace": true
+      },
+      "expected": "references/pixel-rgba8-auto-i.png",
+      "sha256": "9b807fa5a838dd1a2bbb3cb3d602a87c19376ed473fac80c9c3dfc1709104bb7",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 1,
+        "trns": false
+      }
+    },
+    {
+      "id": "pixel-rgba8-palette1",
+      "source": "cases/pixel",
+      "format": "Rgba8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 1,
+        "interlace": false
+      },
+      "expected": "references/pixel-rgba8-palette1.png",
+      "sha256": "1688dc0862be8bcbad7d34c105503b2b7c2ef28f7cfd89b3feded0ce20fb7cd2",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 1,
+        "trns": false
+      }
+    },
+    {
+      "id": "pixel-rgba8-palette1-i",
+      "source": "cases/pixel",
+      "format": "Rgba8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 1,
+        "interlace": true
+      },
+      "expected": "references/pixel-rgba8-palette1-i.png",
+      "sha256": "9b807fa5a838dd1a2bbb3cb3d602a87c19376ed473fac80c9c3dfc1709104bb7",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 1,
+        "trns": false
+      }
+    },
+    {
+      "id": "pixel-rgba8-palette2",
+      "source": "cases/pixel",
+      "format": "Rgba8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 2,
+        "interlace": false
+      },
+      "expected": "references/pixel-rgba8-palette2.png",
+      "sha256": "1119b076a4bb19e4910af8b0b8434d47519851a393b664be539c737bf3efcddf",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 2,
+        "trns": false
+      }
+    },
+    {
+      "id": "pixel-rgba8-palette2-i",
+      "source": "cases/pixel",
+      "format": "Rgba8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 2,
+        "interlace": true
+      },
+      "expected": "references/pixel-rgba8-palette2-i.png",
+      "sha256": "0d0be691a466667964ced6dfa818986c4a3c73cf7b381c64c3157d789fc314dc",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 2,
+        "trns": false
+      }
+    },
+    {
+      "id": "pixel-rgba8-palette4",
+      "source": "cases/pixel",
+      "format": "Rgba8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 4,
+        "interlace": false
+      },
+      "expected": "references/pixel-rgba8-palette4.png",
+      "sha256": "7c34f94cd6b7e772a34c0ed30a8342a2665ba29bbb6eb96151b2523267d43dfb",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 4,
+        "trns": false
+      }
+    },
+    {
+      "id": "pixel-rgba8-palette4-i",
+      "source": "cases/pixel",
+      "format": "Rgba8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 4,
+        "interlace": true
+      },
+      "expected": "references/pixel-rgba8-palette4-i.png",
+      "sha256": "1e43166b1f3fc0c1720dc03d8186da052f9523d46e0e9a98d415750351a7b38d",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 4,
+        "trns": false
+      }
+    },
+    {
+      "id": "pixel-rgba8-palette8",
+      "source": "cases/pixel",
+      "format": "Rgba8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/pixel-rgba8-palette8.png",
+      "sha256": "2c5642e01a008b17d8f894927335a1792604842fa2f10b00a564ad0b1b39ca8e",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "pixel-rgba8-palette8-i",
+      "source": "cases/pixel",
+      "format": "Rgba8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/pixel-rgba8-palette8-i.png",
+      "sha256": "f665ef31659edbae67211faebd4d7dda4d318864897fe346570446c7170d2c45",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "pixel-rgba8-rgb8",
+      "source": "cases/pixel",
+      "format": "Rgba8",
+      "options": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/pixel-rgba8-rgb8.png",
+      "sha256": "7cfa7af160ef089e4a0417314e1c2ed5bae4f001ad612625b757233ada77c11b",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "pixel-rgba8-rgb8-i",
+      "source": "cases/pixel",
+      "format": "Rgba8",
+      "options": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/pixel-rgba8-rgb8-i.png",
+      "sha256": "999c1ee1565ad0a356ed5d51c3c747b7dc6d89573e07248654f516d52d82d13f",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "pixel-rgba8-rgba8",
+      "source": "cases/pixel",
+      "format": "Rgba8",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/pixel-rgba8-rgba8.png",
+      "sha256": "76b46ee6db1961dd550e2160c249e6de6594cb8d275a85690ddaa6d99f50aae3",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "pixel-rgba8-rgba8-i",
+      "source": "cases/pixel",
+      "format": "Rgba8",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/pixel-rgba8-rgba8-i.png",
+      "sha256": "bd727d497fc6e9296dfebce1af0b854734b36bfd35deae31e7ae10680f4a3bdb",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "rgb16-bgra16-auto",
+      "source": "cases/rgb16",
+      "format": "Bgra16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/rgb16-bgra16-auto.png",
+      "sha256": "38b7c12421218368ad4cbc3f53fcc9d8ced9f12667e1e092ace1c4f59e089196",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "rgb16-rgb16-auto",
+      "source": "cases/rgb16",
+      "format": "Rgb16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/rgb16-rgb16-auto.png",
+      "sha256": "38b7c12421218368ad4cbc3f53fcc9d8ced9f12667e1e092ace1c4f59e089196",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "rgb16-rgb16-auto-i",
+      "source": "cases/rgb16",
+      "format": "Rgb16",
+      "options": {
+        "interlace": true
+      },
+      "expected": "references/rgb16-rgb16-auto-i.png",
+      "sha256": "b35a48aeef2abaf5b3e2fe4f80c84031351741a8ddc5577f8a2c15c7ffa8fa76",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "rgb16-rgb16-rgb16",
+      "source": "cases/rgb16",
+      "format": "Rgb16",
+      "options": {
+        "colorType": "Rgb",
+        "bitDepth": 16,
+        "interlace": false
+      },
+      "expected": "references/rgb16-rgb16-rgb16.png",
+      "sha256": "38b7c12421218368ad4cbc3f53fcc9d8ced9f12667e1e092ace1c4f59e089196",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "rgb16-rgb16-rgb16-i",
+      "source": "cases/rgb16",
+      "format": "Rgb16",
+      "options": {
+        "colorType": "Rgb",
+        "bitDepth": 16,
+        "interlace": true
+      },
+      "expected": "references/rgb16-rgb16-rgb16-i.png",
+      "sha256": "b35a48aeef2abaf5b3e2fe4f80c84031351741a8ddc5577f8a2c15c7ffa8fa76",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "rgb16-rgb16-rgba16",
+      "source": "cases/rgb16",
+      "format": "Rgb16",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 16,
+        "interlace": false
+      },
+      "expected": "references/rgb16-rgb16-rgba16.png",
+      "sha256": "3ac4c5c6cd65d15f40eb7551416610ecefdd3f137d0cd22be09690ee1f916242",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "rgb16-rgb16-rgba16-i",
+      "source": "cases/rgb16",
+      "format": "Rgb16",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 16,
+        "interlace": true
+      },
+      "expected": "references/rgb16-rgb16-rgba16-i.png",
+      "sha256": "e07956f0490290391114cd7cad34c094e403a26ce53f3154367d483f9eb21e2d",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "rgb16-rgba16-auto",
+      "source": "cases/rgb16",
+      "format": "Rgba16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/rgb16-rgba16-auto.png",
+      "sha256": "38b7c12421218368ad4cbc3f53fcc9d8ced9f12667e1e092ace1c4f59e089196",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "rgba16-bgra16-auto",
+      "source": "cases/rgba16",
+      "format": "Bgra16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/rgba16-bgra16-auto.png",
+      "sha256": "a787ca0ee7dce1306754f668557078d74638e23e4b9804683c53fa1b9b33ad1e",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "rgba16-rgba16-auto",
+      "source": "cases/rgba16",
+      "format": "Rgba16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/rgba16-rgba16-auto.png",
+      "sha256": "a787ca0ee7dce1306754f668557078d74638e23e4b9804683c53fa1b9b33ad1e",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "rgba16-rgba16-auto-i",
+      "source": "cases/rgba16",
+      "format": "Rgba16",
+      "options": {
+        "interlace": true
+      },
+      "expected": "references/rgba16-rgba16-auto-i.png",
+      "sha256": "527e762c4eea6a6ab3cce417085ea2a1d0a91cfb4f9dc06e3b330fd01ce133d0",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "rgba16-rgba16-rgba16",
+      "source": "cases/rgba16",
+      "format": "Rgba16",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 16,
+        "interlace": false
+      },
+      "expected": "references/rgba16-rgba16-rgba16.png",
+      "sha256": "a787ca0ee7dce1306754f668557078d74638e23e4b9804683c53fa1b9b33ad1e",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "rgba16-rgba16-rgba16-i",
+      "source": "cases/rgba16",
+      "format": "Rgba16",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 16,
+        "interlace": true
+      },
+      "expected": "references/rgba16-rgba16-rgba16-i.png",
+      "sha256": "527e762c4eea6a6ab3cce417085ea2a1d0a91cfb4f9dc06e3b330fd01ce133d0",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 16,
+        "trns": false
+      }
+    },
+    {
+      "id": "small-bgra16-auto",
+      "source": "cases/small",
+      "format": "Bgra16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/small-bgra16-auto.png",
+      "sha256": "a9ca095d50402adb1760ae8be5a2cb191d49e855c55ffddcaa2b0c6519e51d6a",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "small-bgra8-auto",
+      "source": "cases/small",
+      "format": "Bgra8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/small-bgra8-auto.png",
+      "sha256": "a9ca095d50402adb1760ae8be5a2cb191d49e855c55ffddcaa2b0c6519e51d6a",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "small-rgb16-auto",
+      "source": "cases/small",
+      "format": "Rgb16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/small-rgb16-auto.png",
+      "sha256": "a9ca095d50402adb1760ae8be5a2cb191d49e855c55ffddcaa2b0c6519e51d6a",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "small-rgb8-auto",
+      "source": "cases/small",
+      "format": "Rgb8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/small-rgb8-auto.png",
+      "sha256": "a9ca095d50402adb1760ae8be5a2cb191d49e855c55ffddcaa2b0c6519e51d6a",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "small-rgb8-auto-i",
+      "source": "cases/small",
+      "format": "Rgb8",
+      "options": {
+        "interlace": true
+      },
+      "expected": "references/small-rgb8-auto-i.png",
+      "sha256": "4fa3458a22b974bfd6921f1767f91c312de555676fc0bcb8afcf46a2f616eb94",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "small-rgb8-palette8",
+      "source": "cases/small",
+      "format": "Rgb8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/small-rgb8-palette8.png",
+      "sha256": "a9ca095d50402adb1760ae8be5a2cb191d49e855c55ffddcaa2b0c6519e51d6a",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "small-rgb8-palette8-i",
+      "source": "cases/small",
+      "format": "Rgb8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/small-rgb8-palette8-i.png",
+      "sha256": "4fa3458a22b974bfd6921f1767f91c312de555676fc0bcb8afcf46a2f616eb94",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "small-rgb8-rgb8",
+      "source": "cases/small",
+      "format": "Rgb8",
+      "options": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/small-rgb8-rgb8.png",
+      "sha256": "a289db64612a17935f4d85cd62401f8ad6fac4db72144d19a321515e09c330ac",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "small-rgb8-rgb8-i",
+      "source": "cases/small",
+      "format": "Rgb8",
+      "options": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/small-rgb8-rgb8-i.png",
+      "sha256": "5d1c96d5a2a99f70d4aad3422a4f8afc708b9b501c0ff32d1242c56a589b1e18",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "small-rgb8-rgba8",
+      "source": "cases/small",
+      "format": "Rgb8",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/small-rgb8-rgba8.png",
+      "sha256": "b0a6193225146ac40d5e651c5f8d3af6c269fa85a4808c7f6c82ef66dd910e35",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "small-rgb8-rgba8-i",
+      "source": "cases/small",
+      "format": "Rgb8",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/small-rgb8-rgba8-i.png",
+      "sha256": "ef9d20fce4904d0bc25b86375c3c863c1f3f137de82ac865b2b319a9e81a6ecc",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "small-rgba16-auto",
+      "source": "cases/small",
+      "format": "Rgba16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/small-rgba16-auto.png",
+      "sha256": "a9ca095d50402adb1760ae8be5a2cb191d49e855c55ffddcaa2b0c6519e51d6a",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "small-rgba8-auto",
+      "source": "cases/small",
+      "format": "Rgba8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/small-rgba8-auto.png",
+      "sha256": "a9ca095d50402adb1760ae8be5a2cb191d49e855c55ffddcaa2b0c6519e51d6a",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "three-bgra16-auto",
+      "source": "cases/three",
+      "format": "Bgra16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/three-bgra16-auto.png",
+      "sha256": "b238bd2df57e2c16f3ff4361820a6e77575406df4f7cacd906e336855cfc971c",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 2,
+        "trns": false
+      }
+    },
+    {
+      "id": "three-bgra8-auto",
+      "source": "cases/three",
+      "format": "Bgra8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/three-bgra8-auto.png",
+      "sha256": "b238bd2df57e2c16f3ff4361820a6e77575406df4f7cacd906e336855cfc971c",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 2,
+        "trns": false
+      }
+    },
+    {
+      "id": "three-rgb16-auto",
+      "source": "cases/three",
+      "format": "Rgb16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/three-rgb16-auto.png",
+      "sha256": "b238bd2df57e2c16f3ff4361820a6e77575406df4f7cacd906e336855cfc971c",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 2,
+        "trns": false
+      }
+    },
+    {
+      "id": "three-rgb8-auto",
+      "source": "cases/three",
+      "format": "Rgb8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/three-rgb8-auto.png",
+      "sha256": "b238bd2df57e2c16f3ff4361820a6e77575406df4f7cacd906e336855cfc971c",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 2,
+        "trns": false
+      }
+    },
+    {
+      "id": "three-rgb8-auto-i",
+      "source": "cases/three",
+      "format": "Rgb8",
+      "options": {
+        "interlace": true
+      },
+      "expected": "references/three-rgb8-auto-i.png",
+      "sha256": "03d15486118ba9d38bd5287348eceeaab6c78f648999150230b273131dd2a0fd",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 2,
+        "trns": false
+      }
+    },
+    {
+      "id": "three-rgb8-palette2",
+      "source": "cases/three",
+      "format": "Rgb8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 2,
+        "interlace": false
+      },
+      "expected": "references/three-rgb8-palette2.png",
+      "sha256": "b238bd2df57e2c16f3ff4361820a6e77575406df4f7cacd906e336855cfc971c",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 2,
+        "trns": false
+      }
+    },
+    {
+      "id": "three-rgb8-palette2-i",
+      "source": "cases/three",
+      "format": "Rgb8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 2,
+        "interlace": true
+      },
+      "expected": "references/three-rgb8-palette2-i.png",
+      "sha256": "03d15486118ba9d38bd5287348eceeaab6c78f648999150230b273131dd2a0fd",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 2,
+        "trns": false
+      }
+    },
+    {
+      "id": "three-rgb8-palette4",
+      "source": "cases/three",
+      "format": "Rgb8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 4,
+        "interlace": false
+      },
+      "expected": "references/three-rgb8-palette4.png",
+      "sha256": "9da483ee1397b61307487fd970edadeb2702422325846357dfd595ac7d5db4b9",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 4,
+        "trns": false
+      }
+    },
+    {
+      "id": "three-rgb8-palette4-i",
+      "source": "cases/three",
+      "format": "Rgb8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 4,
+        "interlace": true
+      },
+      "expected": "references/three-rgb8-palette4-i.png",
+      "sha256": "79b7e6ab63f91643434979006d17ca2790ebbfc09dabdebadb5085ed360e8d69",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 4,
+        "trns": false
+      }
+    },
+    {
+      "id": "three-rgb8-palette8",
+      "source": "cases/three",
+      "format": "Rgb8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/three-rgb8-palette8.png",
+      "sha256": "9bcb332558b4c34359a4d725f49b9fa98c1b949890f59886a88c293c56ee5276",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "three-rgb8-palette8-i",
+      "source": "cases/three",
+      "format": "Rgb8",
+      "options": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/three-rgb8-palette8-i.png",
+      "sha256": "0cc5ffb5fb0e089ddd97b7a60dd40f67ff508fd3223998294077c933cb6e3b7e",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "three-rgb8-rgb8",
+      "source": "cases/three",
+      "format": "Rgb8",
+      "options": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/three-rgb8-rgb8.png",
+      "sha256": "9b97432f294dbeeef0358ffefd415b6eefd0b961555b1a88e317fea978ff2409",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "three-rgb8-rgb8-i",
+      "source": "cases/three",
+      "format": "Rgb8",
+      "options": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/three-rgb8-rgb8-i.png",
+      "sha256": "36aacaa098d9ee82e3b248ea34044a03f35daf09711c5d34db38167f57992924",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgb",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "three-rgb8-rgba8",
+      "source": "cases/three",
+      "format": "Rgb8",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "interlace": false
+      },
+      "expected": "references/three-rgb8-rgba8.png",
+      "sha256": "c55a8d11e1b43e132efee7f818c6cf5f96b0b4d2f8ec927ee46495a52cc6c808",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "three-rgb8-rgba8-i",
+      "source": "cases/three",
+      "format": "Rgb8",
+      "options": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "interlace": true
+      },
+      "expected": "references/three-rgb8-rgba8-i.png",
+      "sha256": "3b34bbccc26f44ac39bb5d3cac616913ae2b913564555efb31278878f67d8d49",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Rgba",
+        "bitDepth": 8,
+        "trns": false
+      }
+    },
+    {
+      "id": "three-rgba16-auto",
+      "source": "cases/three",
+      "format": "Rgba16",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/three-rgba16-auto.png",
+      "sha256": "b238bd2df57e2c16f3ff4361820a6e77575406df4f7cacd906e336855cfc971c",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 2,
+        "trns": false
+      }
+    },
+    {
+      "id": "three-rgba8-auto",
+      "source": "cases/three",
+      "format": "Rgba8",
+      "options": {
+        "interlace": false
+      },
+      "expected": "references/three-rgba8-auto.png",
+      "sha256": "b238bd2df57e2c16f3ff4361820a6e77575406df4f7cacd906e336855cfc971c",
+      "hashMode": "file",
+      "written": {
+        "colorType": "Palette",
+        "bitDepth": 2,
+        "trns": false
+      }
+    }
+  ]
+}

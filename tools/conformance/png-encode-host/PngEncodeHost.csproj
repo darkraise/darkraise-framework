@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The managed PNG encoder for generate.py png-encode: it writes every case's output, whose hash the corpus records.
+       Not in the solution, not packed, built by the generator. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>png-encode-host</AssemblyName>
+    <RootNamespace>PngEncodeHost</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <IsPackable>false</IsPackable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <NoWarn>$(NoWarn);DRDATA001</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../tests/Darkraise.Imaging.Testing/Darkraise.Imaging.Testing.csproj" />
+  </ItemGroup>
+</Project>

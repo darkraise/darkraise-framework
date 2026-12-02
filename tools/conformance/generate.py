@@ -4,6 +4,7 @@ corpora.
 
 generate.py <format> --tools
 generate.py <format> <out-dir> [--carry-from <dir>] [--root <dir>] [--reference-tool <exe>] [--apngdis-tool <exe>]
+            [--encoder-tool <exe>]
 generate.py <format> --verify <generated-dir> <committed-dir>
 generate.py <format> --materialize <dir> [--root <dir>] [--reference-tool <exe>] [--generator-tool <exe>]
 generate.py <format> --build-only [--root <dir>]
@@ -67,7 +68,7 @@ DERIVED_KINDS = (
 HUFFMAN_SEQUENTIAL, HUFFMAN_PROGRESSIVE, ARITHMETIC_SEQUENTIAL, ARITHMETIC_PROGRESSIVE = (0xC0, 0xC1), (0xC2,), (0xC9,), (0xCA,)
 STRICT_CASE_FIELDS = ("id", "input", "sha256", "outcome", "reference", "referenceSha256", "decode", "frames", "loopCount",
                       "delayTicks")
-REFERENCE_FIELDS = ("library", "version", "compiler", "os", "canonical")
+REFERENCE_FIELDS = ("library", "version", "compiler", "os", "canonical", "dotnet")
 ENCODE_SIZES = ((1, 1), (7, 3), (17, 9), (33, 65))
 ENCODE_PHOTO_MAX = 256
 ENCODE_QUALITIES = (1, 25, 50, 75, 90, 95, 100)
@@ -76,6 +77,18 @@ ENCODE_MODES = ("baseline", "optimized", "progressive")
 ENCODE_METADATA_CASE = ("17x9", 75, "4:2:0", "baseline")
 ENCODE_METADATA_KINDS = ("exif", "xmp", "icc", "iptc")
 ENCODE_ICC_SIZE = 70_000
+ENCODE_CASE_CAPS = {"png-encode": 600}
+PNG_ENCODE_FORMATS = ("Gray8", "Gray16", "GrayAlpha8", "GrayAlpha16", "Rgb8", "Rgb16", "Rgba8", "Rgba16", "Bgra8", "Bgra16")
+# The legal (colour type, depths) of spec section 5, in its tie order.
+PNG_LEGAL = (("Gray", (1, 2, 4, 8, 16)), ("Palette", (1, 2, 4, 8)), ("Rgb", (8, 16)), ("GrayAlpha", (8, 16)),
+             ("Rgba", (8, 16)))
+PNG_COLOR_TYPES = {0: "Gray", 2: "Rgb", 3: "Palette", 4: "GrayAlpha", 6: "Rgba"}
+PNG_ENCODE_PHOTO = (64, 48)
+PNG_ENCODE_DELAYS_MS = (40, 1500, 70_000)
+PNG_ENCODE_LOOP_COUNT = 3
+PNG_ENCODE_ORIENTATION = 6
+PNG_ENCODE_HOST = os.path.join(HERE, "png-encode-host", "PngEncodeHost.csproj")
+PNG_ENCODE_HOST_BUILD_TIMEOUT_SECONDS = 900
 
 
 class GenerateError(Exception):
@@ -98,6 +111,7 @@ def main(argv):
     parser.add_argument("--reference-tool")
     parser.add_argument("--generator-tool")
     parser.add_argument("--apngdis-tool")
+    parser.add_argument("--encoder-tool")
     parser.add_argument("--build-only", action="store_true")
     try:
         args = parser.parse_args(argv)
@@ -135,7 +149,7 @@ def main(argv):
             materialize(args.format, spec, args.materialize, args.root, args.reference_tool, args.generator_tool)
             return 0
         generate(args.format, spec, args.out_dir, args.carry_from, args.root, args.reference_tool, args.generator_tool,
-                 args.apngdis_tool)
+                 args.apngdis_tool, args.encoder_tool)
         return 0
     except (GenerateError, OSError, ValueError, KeyError) as error:
         message = str(error)
@@ -143,7 +157,8 @@ def main(argv):
         return 1
 
 
-def generate(name, spec, out_dir, carry_from, root, reference_tool, generator_tool=None, apngdis_tool=None):
+def generate(name, spec, out_dir, carry_from, root, reference_tool, generator_tool=None, apngdis_tool=None,
+             encoder_tool=None):
     out_dir = os.path.abspath(out_dir)
     if os.path.lexists(out_dir):
         raise GenerateError(f"out-dir exists: {out_dir}")
@@ -160,6 +175,10 @@ def generate(name, spec, out_dir, carry_from, root, reference_tool, generator_to
         work = os.path.join(build, "work")
         for directory in (os.path.join(tree, "cases"), os.path.join(tree, "references"), work):
             os.makedirs(directory)
+        if encode and spec.get("build") == "libpng-apng":
+            generate_png_encode(name, source, tree, work, root, reference_tool, encoder_tool)
+            os.replace(tree, out_dir)
+            return
         if encode:
             generate_encode(name, spec, source, tree, work, root, reference_tool)
             os.replace(tree, out_dir)
@@ -547,6 +566,335 @@ def encode_case(image, label, source, quality, subsampling, mode, suffix=None, m
     return case
 
 
+def generate_png_encode(name, source, tree, work, root, reference_tool, encoder_tool):
+    """Writes the PNG encode corpus into tree: generated sources and metadata blocks in cases/, the managed encoder's
+    output for every case in references/, and encode.json. Every output must decode through libpng-apng to its source's
+    pixels with no libpng warning, and the metadata cases' ICC, EXIF and XMP must come back."""
+    photos = [entry for entry in source.get("sources", []) if entry["kind"] == "generator"]
+    if len(photos) != 1:
+        raise GenerateError("png-encode needs exactly one generator source, the photograph")
+    photo = os.path.join(work, "photo.pam")
+    generator_image(photos[0], work, photo)
+    sources = png_encode_sources(read_pnm(photo))
+    for source_name, width, height, depth, frames, _ in sources:
+        for index, frame in enumerate(frames):
+            write_rgba_pam(os.path.join(tree, "cases", f"{source_name}-{index}.pam"), width, height, depth, frame)
+    exif = exif_block(PNG_ENCODE_ORIENTATION)
+    blocks = {"icc": ("cases/icc.icc", png_icc_block()), "exif": ("cases/exif.bin", exif),
+              "xmp": ("cases/xmp.xml", XMP_BLOCK.replace(b"image/jpeg", b"image/png"))}
+    for rel, data in blocks.values():
+        with open(os.path.join(tree, rel), "wb") as f:
+            f.write(data)
+    cases = sorted(png_encode_cases(sources, {kind: rel for kind, (rel, _) in blocks.items()}), key=lambda c: c["id"])
+    check_caps(name, {}, tree, len(cases), root)
+    corpus = {
+        "schemaVersion": 1,
+        "sources": [{"file": f"cases/{n}", "sha256": file_sha256(os.path.join(tree, "cases", n))}
+                    for n in sorted(os.listdir(os.path.join(tree, "cases")))],
+        "cases": cases,
+    }
+    write_json(os.path.join(tree, "encode.json"), corpus)
+
+    host = [encoder_tool] if encoder_tool else png_encode_host(work)
+    dotnet = run(host + ["--version"]).stdout.strip()
+    run(host + [tree], timeout=GENERATOR_TIMEOUT_SECONDS)
+    os.remove(os.path.join(tree, "encode.json"))
+    tool = reference_tool or build_libpng_apng(source)[0]
+    version = run([tool, "--version"]).stdout.strip()
+    compiler = "n/a" if reference_tool else run(["cc", "--version"]).stdout.splitlines()[0].strip()
+    for case in cases:
+        output = os.path.join(tree, case["expected"])
+        if not os.path.isfile(output):
+            raise GenerateError(f"::error::{case['id']}: the encoder host wrote no output")
+        case["sha256"] = hash_case(output, "file")
+        case["hashMode"] = "file"
+        case["written"] = written_form(output)
+        check_encode(tool, case, tree, {kind: data for kind, (_, data) in blocks.items()})
+    check_caps(name, source, tree, len(cases), root)
+    corpus = {"schemaVersion": 1,
+              "reference": {"library": "libpng-apng", "version": version, "compiler": compiler, "os": os_name(),
+                            "dotnet": dotnet},
+              "sources": corpus["sources"], "cases": cases}
+    write_json(os.path.join(tree, "encode.json"), corpus)
+
+
+def write_json(path, document):
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(document, indent=2) + "\n")
+
+
+def png_encode_host(work):
+    """Builds tools/conformance/png-encode-host and returns the command that runs it."""
+    out = os.path.join(work, "png-encode-host")
+    try:
+        run(["dotnet", "build", PNG_ENCODE_HOST, "-c", "Release", "-o", out, "-m:2", "-nologo", "-v:q"],
+            timeout=PNG_ENCODE_HOST_BUILD_TIMEOUT_SECONDS)
+    finally:
+        subprocess.run(["dotnet", "build-server", "shutdown"], capture_output=True, timeout=120)
+    return ["dotnet", os.path.join(out, "png-encode-host.dll")]
+
+
+def png_encode_sources(photo):
+    """The generated sources of spec section 6: (name, width, height, sample depth, frames, natural format), each frame
+    a list of (r, g, b, a) tuples in raster order."""
+    def grid(w, h, pixel):
+        return [pixel(x, y) for y in range(h) for x in range(w)]
+
+    def opaque(m, colour):
+        return lambda x, y: (*colour(x, y), m)
+
+    width, height, depth, pixels = photo
+    pw, ph = PNG_ENCODE_PHOTO
+    if depth != 3 or width < pw or height < ph:
+        raise GenerateError(f"the photograph is {width}x{height} of depth {depth}; png-encode crops {pw}x{ph} RGB")
+    photo_crop = [(*pixels[(y * width + x) * 3 : (y * width + x) * 3 + 3], 255) for y in range(ph) for x in range(pw)]
+    three = ((255, 0, 0), (0, 128, 255), (20, 200, 60))
+    gray = lambda v: (v, v, v)  # noqa: E731
+
+    def key8(x, y):
+        return (1, 2, 3, 0) if (x + y) % 9 == 0 else (x * 7, y * 13, (x * y * 3) % 256, 255)
+
+    def key16(x, y):
+        return (11, 22, 33, 0) if (x + y) % 9 == 0 else (x * 2053 + 1, y * 4099 + 7, (x * y * 31 + 5) % 65536, 65535)
+
+    anim0 = grid(16, 12, lambda x, y: (x * 16, y * 20, 100, 255))
+    anim1 = [(250, 10, 10, 128) if 4 <= i % 16 < 10 and 3 <= i // 16 < 8 else p for i, p in enumerate(anim0)]
+    anim2 = [(0, 0, 0, 0) if 10 <= i % 16 and 8 <= i // 16 else p for i, p in enumerate(anim1)]
+    return [
+        ("pixel", 1, 1, 8, [[(200, 40, 90, 255)]], "Rgba8"),
+        ("small", 7, 3, 8, [grid(7, 3, opaque(255, lambda x, y: ((x + 7 * y) * 37 % 256, ((x + 7 * y) * 91 + 13) % 256,
+                                                                      ((x + 7 * y) * 53 + 7) % 256)))], "Rgb8"),
+        ("large", 33, 65, 8, [grid(33, 65, lambda x, y: (x * 7 % 256, y * 3 % 256, x * y % 256, (x * 5 + y * 11) % 256))],
+         "Rgba8"),
+        ("photo", pw, ph, 8, [photo_crop], "Rgb8"),
+        ("gray2", 16, 8, 8, [grid(16, 8, opaque(255, lambda x, y: gray(255 if (x + y) % 3 == 0 else 0)))], "Gray8"),
+        ("gray4", 16, 8, 8, [grid(16, 8, opaque(255, lambda x, y: gray((x + 2 * y) % 4 * 85)))], "Gray8"),
+        ("gray16", 16, 8, 8, [grid(16, 8, opaque(255, lambda x, y: gray((x + 3 * y) % 16 * 17)))], "Gray8"),
+        ("grayramp", 16, 16, 8, [grid(16, 16, opaque(255, lambda x, y: gray(x * 16 + y)))], "Gray8"),
+        ("graywide", 16, 16, 16, [grid(16, 16, opaque(65535, lambda x, y: gray((x * 16 + y) * 251 + 3)))], "Gray16"),
+        ("three", 9, 5, 8, [grid(9, 5, opaque(255, lambda x, y: three[(x + y) % 3]))], "Rgb8"),
+        ("fewalpha", 8, 8, 8, [grid(8, 8, lambda x, y: (((x + 3 * y) % 12) * 20, 255 - ((x + 3 * y) % 12) * 20,
+                                                         ((x + 3 * y) % 12) * 50 % 256, (255, 128, 0, 64)[(x + 3 * y) % 4]))],
+         "Rgba8"),
+        ("key8", 32, 16, 8, [grid(32, 16, key8)], "Rgba8"),
+        ("key16", 32, 16, 16, [grid(32, 16, key16)], "Rgba16"),
+        ("graya8", 32, 16, 8, [grid(32, 16, lambda x, y: (*gray((x * 8 + y) % 256), (x * 5 + y * 17) % 256))], "GrayAlpha8"),
+        ("graya16", 32, 16, 16, [grid(32, 16, lambda x, y: (*gray((x * 8 + y) * 241 + 5), (x * 5 + y * 17) * 157 + 3))],
+         "GrayAlpha16"),
+        ("rgb16", 32, 16, 16, [grid(32, 16, opaque(65535, lambda x, y: (x * 2053 + 1, y * 4099 + 7,
+                                                                        (x * y * 31 + 5) % 65536)))], "Rgb16"),
+        ("rgba16", 32, 16, 16, [grid(32, 16, lambda x, y: (x * 2053 + 1, y * 4099 + 7, (x * y * 31 + 5) % 65536,
+                                                           (x * 1999 + y * 37) % 65536))], "Rgba16"),
+        ("anim", 16, 12, 8, [anim0, anim1, anim2], "Rgba8"),
+        ("meta", 7, 3, 8, [grid(7, 3, opaque(255, lambda x, y: (((x + 7 * y) * 61 + 20) % 256, ((x + 7 * y) * 23 + 90) % 256,
+                                                                    ((x + 7 * y) * 41 + 150) % 256)))], "Rgb8"),
+    ]
+
+
+def png_encode_cases(sources, blocks):
+    """Each source automatically in every format that holds it, then automatically with Adam7 and in every legal forced
+    form, with and without Adam7, in its own format."""
+    cases = []
+    for name, _, _, depth, frames, natural in sources:
+        def case(fmt, form, interlace):
+            options = {}
+            if form is not None:
+                options["colorType"], options["bitDepth"] = form
+            options["interlace"] = interlace
+            if len(frames) > 1:
+                options["loopCount"] = PNG_ENCODE_LOOP_COUNT
+            label = "auto" if form is None else f"{form[0].lower()}{form[1]}"
+            case_id = f"{name}-{fmt.lower()}-{label}{'-i' if interlace else ''}"
+            entry = {"id": case_id, "source": f"cases/{name}", "format": fmt, "options": options}
+            if len(frames) > 1:
+                entry["delaysMs"] = list(PNG_ENCODE_DELAYS_MS)
+            if name == "meta":
+                entry["metadata"] = dict(blocks)
+                entry["orientation"] = PNG_ENCODE_ORIENTATION
+            entry["expected"] = f"references/{case_id}.png"
+            return entry
+
+        for fmt in PNG_ENCODE_FORMATS:
+            if png_holds(frames, depth, fmt):
+                cases.append(case(fmt, None, False))
+        cases.append(case(natural, None, True))
+        for form in png_forms(png_at_depth(frames, depth, 16 if natural.endswith("16") else 8), 16 if natural.endswith("16") else 8):
+            for interlace in (False, True):
+                cases.append(case(natural, form, interlace))
+    return cases
+
+
+def png_replicates(sample, depth, sample_depth):
+    """Whether the sample equals the bit replication of its own top depth bits, which is what a decoder widens to."""
+    if depth >= sample_depth:
+        return True
+    top, widened = sample >> (sample_depth - depth), 0
+    for _ in range(sample_depth // depth):
+        widened = widened << depth | top
+    return widened == sample
+
+
+def png_forms(frames, depth):
+    """The legal (colour type, depth) forms at or below the sample depth that hold every pixel of every frame exactly,
+    in spec section 5's tie order (an independent statement of the encoder's rule)."""
+    pixels = [p for frame in frames for p in frame]
+    full = (1 << depth) - 1
+    gray = all(r == g == b for r, g, b, _ in pixels)
+    opaque = all(a == full for *_, a in pixels)
+    transparent = {(r, g, b) for r, g, b, a in pixels if a == 0}
+    key = (all(a in (0, full) for *_, a in pixels) and len(transparent) == 1
+           and not any(a != 0 and (r, g, b) in transparent for r, g, b, a in pixels))
+    colour = [s for p in pixels for s in p[:3]]
+    alpha = [p[3] for p in pixels]
+    colours = len(set(pixels))
+
+    def exact(d, samples):
+        return all(png_replicates(v, d, depth) for v in samples)
+
+    forms = []
+    for kind, depths in PNG_LEGAL:
+        for d in depths:
+            if d > depth:
+                continue
+            if kind in ("Gray", "Rgb"):
+                holds = (kind == "Rgb" or gray) and exact(d, colour) and (opaque or key)
+            elif kind == "Palette":
+                holds = exact(8, colour) and exact(8, alpha) and colours <= 1 << d
+            elif kind == "GrayAlpha":
+                holds = gray and exact(d, colour) and exact(d, alpha)
+            else:
+                holds = exact(d, colour) and exact(d, alpha)
+            if holds:
+                forms.append((kind, d))
+    return forms
+
+
+def png_holds(frames, depth, fmt):
+    """Whether the encode format holds the source's pixels exactly: gray needs R = G = B, no alpha needs opaque pixels,
+    an 8-bit format from 16-bit samples needs multiples of 257."""
+    pixels = [p for frame in frames for p in frame]
+    full = (1 << depth) - 1
+    if not fmt.endswith("16") and depth == 16 and any(v % 257 for p in pixels for v in p):
+        return False
+    gray = all(r == g == b for r, g, b, _ in pixels)
+    opaque = all(a == full for *_, a in pixels)
+    return {"Gray": gray and opaque, "GrayAlpha": gray, "Rgb": opaque}.get(fmt.rstrip("0123456789"), True)
+
+
+def png_at_depth(frames, depth, target):
+    if depth == target:
+        return frames
+    if target == 16:
+        return [[tuple(v * 257 for v in p) for p in frame] for frame in frames]
+    return [[tuple(v // 257 for v in p) for p in frame] for frame in frames]
+
+
+def write_rgba_pam(path, width, height, depth, pixels):
+    wide = depth == 16
+    data = b"".join(v.to_bytes(2, "big") if wide else bytes([v]) for p in pixels for v in p)
+    with open(path, "wb") as f:
+        f.write(f"P7\nWIDTH {width}\nHEIGHT {height}\nDEPTH 4\nMAXVAL {65535 if wide else 255}\nTUPLTYPE RGB_ALPHA\nENDHDR\n"
+                .encode() + data)
+
+
+def png_icc_block():
+    """A 1,024-byte RGB display profile (version 4.3, PCS XYZ, D50 illuminant, an empty tag table) padded with a fixed
+    pattern, which libpng accepts on a colour image without a warning. The padding keeps the deflated profile longer
+    than the 81 bytes libpng 1.6.48 reads of an iCCP chunk before inflating it, below which it refuses the chunk."""
+    header = bytearray(136)
+    header[0:4] = (1024).to_bytes(4, "big")
+    header[8:12] = bytes([4, 0x30, 0, 0])
+    header[12:24] = b"mntrRGB XYZ "
+    header[36:40] = b"acsp"
+    header[68:80] = (0xF6D6).to_bytes(4, "big") + (0x10000).to_bytes(4, "big") + (0xD32D).to_bytes(4, "big")
+    return bytes(header) + bytes((i * 31 + 7) % 251 for i in range(1024 - len(header)))
+
+
+def png_chunks(data):
+    """(type, body) for each chunk of a PNG file, in order."""
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise GenerateError("not a PNG file")
+    at, chunks = 8, []
+    while at + 12 <= len(data):
+        length = int.from_bytes(data[at : at + 4], "big")
+        chunks.append((data[at + 4 : at + 8], data[at + 8 : at + 8 + length], data[at : at + 12 + length]))
+        at += 12 + length
+    return chunks
+
+
+def hash_case(path, mode):
+    """A case hash: "file" is the file's SHA-256; "inflated" hashes the signature, every chunk but IDAT and fdAT whole,
+    and each run of consecutive IDAT (or fdAT) chunks as its type and its inflated data, sequence numbers dropped, so a
+    different deflate output of the same rows hashes the same (PngEncodeCorpus.Hash)."""
+    if mode == "file":
+        return file_sha256(path)
+    if mode != "inflated":
+        raise GenerateError(f"unknown hash mode {mode}")
+    with open(path, "rb") as f:
+        data = f.read()
+    canonical, run_type, run_data = bytearray(data[:8]), None, bytearray()
+    for kind, body, raw in png_chunks(data) + [(None, b"", b"")]:
+        if kind != run_type and run_type is not None:
+            canonical += run_type + zlib.decompress(bytes(run_data))
+            run_type, run_data = None, bytearray()
+        if kind in (b"IDAT", b"fdAT"):
+            run_type = kind
+            run_data += body[4:] if kind == b"fdAT" else body
+        else:
+            canonical += raw
+    return hashlib.sha256(bytes(canonical)).hexdigest()
+
+
+def written_form(path):
+    with open(path, "rb") as f:
+        chunks = png_chunks(f.read())
+    ihdr = chunks[0][1]
+    return {"colorType": PNG_COLOR_TYPES[ihdr[9]], "bitDepth": ihdr[8], "trns": any(k == b"tRNS" for k, _, _ in chunks)}
+
+
+def exif_with_orientation(block, orientation):
+    """The EXIF block with IFD0's orientation entry set, as the encoder stamps it; unchanged without the entry."""
+    order = "little" if block[:2] == b"II" else "big"
+    ifd = int.from_bytes(block[4:8], order)
+    out = bytearray(block)
+    for i in range(int.from_bytes(block[ifd : ifd + 2], order)):
+        entry = ifd + 2 + 12 * i
+        if int.from_bytes(block[entry : entry + 2], order) == 0x0112:
+            out[entry + 8 : entry + 10] = orientation.to_bytes(2, order)
+    return bytes(out)
+
+
+def png_delay_ticks(ms):
+    return delay_ticks(ms, 1000) if ms <= 65535 else delay_ticks(ms // 1000, 1)
+
+
+def check_encode(tool, case, tree, blocks):
+    """Runs apng_reference --check-encode on the case's output: every frame must equal the source's after canonical
+    widening, with no libpng warning, and the frame count, loop count, delays and metadata must be the case's."""
+    output = os.path.join(tree, case["expected"])
+    try:
+        result = subprocess.run([tool, "--check-encode", output, os.path.join(tree, case["source"])], capture_output=True,
+                                text=True, timeout=CASE_TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired:
+        raise GenerateError(f"::error::the libpng check timed out on {case['id']} after {CASE_TIMEOUT_SECONDS} s")
+    if result.returncode != 0:
+        raise GenerateError(f"::error::{case['id']}: the libpng check exited {result.returncode}: {result.stderr.strip()}")
+    report = json.loads(result.stdout.strip().splitlines()[-1])
+    delays = case.get("delaysMs")
+    want = {"frames": len(delays) if delays else 1}
+    if delays:
+        want["loopCount"] = case["options"]["loopCount"]
+        want["delayTicks"] = [png_delay_ticks(ms) for ms in delays]
+    metadata = case.get("metadata", {})
+    expected = {"icc": blocks["icc"], "exif": exif_with_orientation(blocks["exif"], case.get("orientation", 1)),
+                "xmp": blocks["xmp"]}
+    for kind in ("icc", "exif", "xmp"):
+        want[f"{kind}Sha256"] = hashlib.sha256(expected[kind]).hexdigest() if kind in metadata else None
+    got = {field: report.get(field) for field in want}
+    if got != want:
+        raise GenerateError(f"::error::{case['id']}: the libpng check read {got}; the case expects {want}")
+
+
 def exif_block(orientation):
     """A little-endian TIFF header and an IFD0 holding ImageDescription "enc" and Orientation, with no next IFD."""
     entries = [(0x010E, 2, 4, b"enc\0"), (0x0112, 3, 1, orientation.to_bytes(2, "little") + bytes(2))]
@@ -808,7 +1156,8 @@ def derive(data, layout, kind):
 
 
 def check_caps(name, source, tree, case_count, root):
-    """Fails over source.json's byteCap, and over the case cap the two JPEG decode directories share."""
+    """Fails over source.json's byteCap, over an encode corpus's case cap, and over the case cap the two JPEG decode
+    directories share."""
     cap = source.get("byteCap")
     if cap is not None:
         size = sum(os.path.getsize(os.path.join(directory, entry))
@@ -816,6 +1165,8 @@ def check_caps(name, source, tree, case_count, root):
                    for entry in os.listdir(directory))
         if size > cap:
             raise GenerateError(f"::error::generated directory is {size} bytes; byteCap is {cap}")
+    if case_count > ENCODE_CASE_CAPS.get(name, case_count):
+        raise GenerateError(f"::error::{name} holds {case_count} cases (cap {ENCODE_CASE_CAPS[name]})")
     other = DECODE_PAIR.get(name)
     if other is not None:
         manifest = os.path.join(root, other, "manifest.json")
