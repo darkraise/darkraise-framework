@@ -39,11 +39,12 @@ Proposed by the author:
    (`private set;`); a get-only property with a body (computed) is not mapped, as in EF Core. The first draft left
    both unmapped, which the critic showed silently loses the auto-property's data (Critic findings, Blocker); the
    attribute needs no `NonPublicFields` annotation, and the probe of 2026-12-02 read it under NativeAOT.
-7. **One runtime context type given options of different `TContext`** (§3.15 row 11), open at the spec review (A15,
-   rated `medium`). Proposed: the first operation of a context whose runtime type already has a model built from
+7. **One runtime context type given options of different `TContext`** (§3.15 row 11). Asked at the spec review:
+   throw on a second `TContext`, or one model per pair. Answer: **"Throw on second TContext (Recommended)"** — the first operation of a context whose runtime type already has a model built from
    another `TContext` throws `InvalidOperationException` naming both, so the model key stays (runtime type, provider
    model key) and one runtime type has one model. The alternative, which the first draft proposed and the critic
    argued against, keys the model by the options' `TContext` as well and builds one model per pair.
+8. **Approval.** Answer: **"Approve and run unattended"** (2026-12-02).
 
 Carried into this epic by the author on 2026-12-02 when programme row 10 was closed: register 2026-11-30-data-postgres-
 driver row 87 (the Debug-build `Idle_rule_cases` timeout), because this epic's dev loop runs the behaviour suite in
@@ -51,7 +52,7 @@ Debug.
 
 Early CI: none
 
-The `Early CI:` line above is provisional: the spec review asks it.
+Asked at the spec review; answer: **"No early run (Recommended)"**.
 
 Finish: merge
 
@@ -412,7 +413,7 @@ A11. [test, high] Each fluent call of R18 and §3.1 (`ToTable`, composite `HasKe
 A12. [test, high] Store types follow §3.3's PostgreSQL table: each kind's default, `character varying(n)` for a string with a length, an enum's underlying integer type, `text` for an enum stored as a string (`character varying(n)` with a length), and a configured type verbatim.
 A13. [test, neg, high] Each build failure of §3.4 throws one `InvalidOperationException` at the first operation that needs the model, listing every failure of the build with the context type, the entity type, the property where one is at fault, and the fix; waiting callers receive it, and the next use throws the same. The nullability case is tested under the JIT through the internal seam; an exception thrown by `OnModelCreating` or a set getter propagates as itself, unwrapped and uncollected; the three context checks of §3.4 are thrown alone and never reach a context waiting on a valid build.
 A14. [test, neg, high] A builder lambda that is not a member access on its parameter (optionally converted to `object`), or an anonymous type of them, throws `ArgumentException` naming the expression; a names-form call naming no mapped property fails the build; `HasKey(o => o.Id)` over a value-type `Id` and both `HasKey` forms over the same members are accepted and give the same key.
-A15. [test, neg, medium] A context type given `DbContextOptions<BaseContext>` discovers only `BaseContext`'s sets, and using a set of an entity type outside that model names the options' `TContext`; the first operation of the same runtime type given options of a second `TContext` throws `InvalidOperationException` naming both. Q: throw on a second `TContext` (decision 7, recommended after the critic), or key the model by the options' `TContext` and build one model per pair?
+A15. [test, neg, confirmed] A context type given `DbContextOptions<BaseContext>` discovers only `BaseContext`'s sets, and using a set of an entity type outside that model names the options' `TContext`; the first operation of the same runtime type given options of a second `TContext` throws `InvalidOperationException` naming both.
 A16. [test, high] Under concurrent first use from 16 threads, `OnModelCreating` runs once per model key and every context gets the same model, which holds no reference to the context that built it; constructing a context runs no set getter and no `OnModelCreating`, and `Set<T>()` returns the same set on each call and runs neither.
 A17. [test, neg, high] An operation that needs the model from inside `OnModelCreating` or a set getter of the building context, or on a second context of the same type created there, throws `InvalidOperationException` (unwrapped in the set-getter case) within 5 s instead of waiting on its own build.
 A18. [test, neg, high] Using a set whose entity type is not in the closed model throws `InvalidOperationException` naming the type and both ways to add it; `Set<T>()` and both internal accessors throw `ObjectDisposedException` on a disposed context; a context with no provider throws naming `UsePostgres`.
@@ -529,7 +530,7 @@ applied:
 - Stands: `Early CI: none`.
 - Stands: scope matches decision 2; nothing over-built.
 - Stands: R17-R19, architecture §3.15 row 11 and the register rows are met, subject to these rulings.
-- Undecided, asked at the spec review: decision 7 (A15).
+- Undecided, asked at the spec review: decision 7 (A15); the owner chose the throw.
 
 Fable spec review, round 2 (`.dforge/spec-review-2026-12-02-data-entity-model-design-2-report.md`): the three round-1
 High findings are resolved; open 0 Blocker, 0 High. Applied: the README and A21 carry the IL2026 sentence; A27 says
