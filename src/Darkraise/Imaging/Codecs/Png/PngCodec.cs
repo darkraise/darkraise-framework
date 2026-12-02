@@ -9,16 +9,21 @@ namespace Darkraise.Imaging.Codecs.Png;
 /// <summary>
 /// The PNG codec: identifies and decodes PNG images into their native pixel format, and APNG animations as composited
 /// frames; encodes one frame as a PNG and several as an APNG, in the colour type, bit depth and interlace
-/// <see cref="PngEncoderOptions"/> ask for (the smallest lossless form by default), with no ancillary chunk but a
-/// palette's <c>PLTE</c>, the <c>tRNS</c> its form needs and the animation chunks.
+/// <see cref="PngEncoderOptions"/> ask for (the smallest lossless form by default), with the ICC profile, EXIF and XMP
+/// of <see cref="EncoderOptions.Metadata"/>.
 /// </summary>
 /// <remarks>
+/// Encoding writes the ICC profile as <c>iCCP</c> (named <c>ICC Profile</c>, deflated), EXIF as <c>eXIf</c> with tag
+/// 0x0112 set to frame 0's orientation, and XMP as an uncompressed <c>iTXt</c> keyed <c>XML:com.adobe.xmp</c>, all
+/// before the palette and the image data. IPTC has no PNG chunk and is not written.
+/// <para>
 /// Decoding keeps the first <c>iCCP</c>, the first <c>eXIf</c> and the first XMP <c>iTXt</c>, and charges them together
 /// to <see cref="DecodeLimits.MaxMetadataBytes"/>: each is charged its stored length before its body is allocated, and a
 /// compressed one again for whatever its inflated size adds, checked before the inflate buffer grows, so a chunk costs
 /// the larger of its stored and inflated size. A text chunk with any other keyword is never allocated. Going over the
 /// limit refuses the file with <see cref="ImageLimitExceededException"/>. The orientation reported is tag 0x0112 of the
 /// <c>eXIf</c> chunk's first IFD, or 1 without one.
+/// </para>
 /// </remarks>
 public sealed class PngCodec : IImageCodec
 {
@@ -73,7 +78,7 @@ public sealed class PngCodec : IImageCodec
     public IReadOnlyList<PixelFormat> EncodeFormats => EncodableFormats;
 
     /// <inheritdoc />
-    public MetadataSupport MetadataSupport => MetadataSupport.None;
+    public MetadataSupport MetadataSupport => MetadataSupport.IccProfile | MetadataSupport.Exif | MetadataSupport.Xmp;
 
     /// <inheritdoc />
     public int SniffLength => 8;
@@ -250,7 +255,7 @@ public sealed class PngCodec : IImageCodec
             for (int i = 1; i < pulled.Count; i++)
                 animation.Regions[i] = PngFrameBuffer.Changed(pulled[i - 1], pulled[i], cancellationToken);
         }
-        WriteImage(pulled, animation, form, palette, key, png.Interlace, output, cancellationToken);
+        WriteImage(pulled, animation, png.Metadata, form, palette, key, png.Interlace, output, cancellationToken);
     }
 
     // A sequence that says it holds one frame is written from the caller's buffer with no copy, so a second frame can
@@ -276,7 +281,7 @@ public sealed class PngCodec : IImageCodec
             "options",
             cancellationToken
         );
-        WriteImage([buffer], null, form, palette, key, png.Interlace, output, cancellationToken);
+        WriteImage([buffer], null, png.Metadata, form, palette, key, png.Interlace, output, cancellationToken);
 
         // Checked only now: the caller may reuse the first frame's buffer once the enumerator advances.
         if (frame.MoveNext())
@@ -324,6 +329,7 @@ public sealed class PngCodec : IImageCodec
     private static void WriteImage(
         IReadOnlyList<PixelBuffer> frames,
         EncodeAnimation? animation,
+        ImageMetadata? metadata,
         PngForm form,
         PngPalette? palette,
         ushort[]? key,
@@ -348,6 +354,7 @@ public sealed class PngCodec : IImageCodec
             BinaryPrimitives.WriteInt32BigEndian(actl[4..], animation.LoopCount);
             WriteChunk(output, "acTL"u8, actl);
         }
+        WriteMetadata(output, metadata, first.Orientation);
         if (palette is not null)
         {
             var plte = new byte[palette.Entries.Length * 3];
@@ -392,6 +399,28 @@ public sealed class PngCodec : IImageCodec
         }
         WriteChunk(output, "IEND"u8, []);
     }
+
+    // iCCP, eXIf stamped with frame 0's orientation, and the XMP iTXt, uncompressed, in the order spec §5 gives.
+    private static void WriteMetadata(Stream output, ImageMetadata? metadata, int orientation)
+    {
+        if (metadata?.IccProfile is { } icc)
+        {
+            using var body = new MemoryStream();
+            body.Write("ICC Profile\0\0"u8);
+            using (var zlib = new ZLibStream(body, CompressionLevel.Optimal, leaveOpen: true))
+                zlib.Write(icc);
+            WriteChunk(output, "iCCP"u8, body.GetBuffer().AsSpan(0, (int)body.Length));
+        }
+        if (ExifOrientation.Stamp(metadata?.Exif, orientation) is { Length: > 0 } exif)
+            WriteChunk(output, "eXIf"u8, exif);
+        if (metadata?.Xmp is { } xmp)
+        {
+            // Keyword, then compression flag and method 0, an empty language tag and an empty translated keyword.
+            WriteChunk(output, "iTXt"u8, [.. XmpKeyword, 0, 0, 0, 0, 0, .. xmp]);
+        }
+    }
+
+    private static ReadOnlySpan<byte> XmpKeyword => "XML:com.adobe.xmp"u8;
 
     private static void WriteFctl(Stream output, int sequence, RectI region, (ushort Num, ushort Den) delay)
     {

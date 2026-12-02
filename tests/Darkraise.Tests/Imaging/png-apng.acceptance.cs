@@ -130,8 +130,17 @@ public sealed class PngApngAcceptanceTests
     [Fact]
     public void A15_AnimationEncode() => new ApngEncodeTests().ThreeFrames_WriteApng();
 
-    [Fact(Skip = "Task 17")]
-    public void A16_MetadataEncode() { }
+    [Fact]
+    public void A16_MetadataEncode()
+    {
+        var tests = new PngMetadataEncodeTests();
+        foreach (var row in PngMetadataEncodeTests.Rows())
+        {
+            var (palette, withOrientationTag) = row.Data;
+            tests.Metadata_WrittenBeforeImageData(palette, withOrientationTag);
+        }
+        tests.Apng_StampsFrameZeroOrientation();
+    }
 
     [Fact]
     public void A17_OneFrameWritesNoAnimation()
@@ -230,9 +239,6 @@ public sealed class PngApngAcceptanceTests
         tests.ImageInfo_AnimationDefaultsToNull();
     }
 
-    [Fact(Skip = "Task 17")]
-    public void A33_PreserveMetadataExport() { }
-
     // Runs the conformance theory's rows of `format` whose ids `select` keeps; the runner compares every frame, the
     // warnings and the Identify/Decode/DecodeFrames agreement of A29.
     private static void RunCorpus(string format, Func<string, bool> select)
@@ -244,5 +250,18 @@ public sealed class PngApngAcceptanceTests
             if (rowFormat == format && select(id))
                 conformance.Case(rowFormat, id);
         }
+    }
+}
+
+// ===== A33: the engine's export, beside the other tests that run ExportService =====
+[Collection("VerificationHooks")]
+public sealed class PngApngAcceptanceExportTests
+{
+    [Fact]
+    public async Task A33_PreserveMetadataExport()
+    {
+        var tests = new PngMetadataEncodeTests();
+        await tests.Export_Preserve_CarriesExifAndXmp(withIptc: false);
+        await tests.Export_Preserve_CarriesExifAndXmp(withIptc: true);
     }
 }

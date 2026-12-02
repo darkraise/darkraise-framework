@@ -130,9 +130,15 @@ internal sealed class PngFrameBuffer : IDisposable
                 cancellationToken.ThrowIfCancellationRequested();
             source.GetRow(0, y).CopyTo(array.AsSpan(y * rowBytes, rowBytes));
         }
-        _frames.Add(
-            PixelBuffer.Wrap(array.AsMemory(0, rowBytes * source.Height), source.Width, source.Height, source.Format, rowBytes)
+        PixelBuffer copy = PixelBuffer.Wrap(
+            array.AsMemory(0, rowBytes * source.Height),
+            source.Width,
+            source.Height,
+            source.Format,
+            rowBytes
         );
+        copy.Orientation = source.Orientation;
+        _frames.Add(copy);
         _delays.Add(frame.Delay);
     }
 
