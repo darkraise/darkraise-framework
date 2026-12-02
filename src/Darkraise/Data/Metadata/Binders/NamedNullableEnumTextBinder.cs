@@ -64,10 +64,9 @@ internal sealed class NamedNullableEnumTextBinder<TEntity, TProperty, TUnderlyin
     {
         if (reader.IsNull(ordinal))
             return ScalarValue.Null(Kind);
-        string text = reader.GetString(ordinal);
-        if (!names.TryGetValue(text, out _))
+        if (!names.TryGetWrittenName(reader.GetString(ordinal), out string? name))
             throw UnknownName(enumType);
-        return ScalarValue.From(text);
+        return ScalarValue.From(name);
     }
 
     private TUnderlying? Value(TEntity entity)
