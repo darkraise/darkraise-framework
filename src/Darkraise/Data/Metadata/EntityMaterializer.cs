@@ -133,12 +133,12 @@ internal sealed class EntityMaterializer<
         Fault(
             entityType.Properties[index],
             exception is InvalidCastException
-                ? "the reader cannot read the column's value as the property's type."
+                ? "the reader cannot read the column's value as the property's type, or the property's setter threw."
                 : "the reader has no such column.",
             exception
         );
 
-    // Names the entity, the property, the column and its store type, never a value (R5).
+    // Names the entity, the property, the column and its store type, never a value.
     private static InvalidOperationException Fault(RuntimeProperty property, string fault, Exception? inner) =>
         new($"{typeof(TEntity).Name}.{property.Name} (column {property.Column}, {property.StoreType}): {fault}", inner);
 }
