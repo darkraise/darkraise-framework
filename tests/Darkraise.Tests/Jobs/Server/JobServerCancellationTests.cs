@@ -33,10 +33,10 @@ public class JobServerCancellationTests : IDisposable
     public async Task AJobRunningOnTheServerIsCancellableThroughTheResolvedSignal()
     {
         var container = new ServiceContainer();
-        container.Register(typeof(ServerCancellableJob), typeof(ServerCancellableJob), ServiceLifetime.Scoped);
         container
             .AddJobs(o => o.PollingInterval = TimeSpan.FromMilliseconds(50))
-            .ConfigureFileStorage(fs => fs.Directory = _testDir);
+            .ConfigureFileStorage(fs => fs.Directory = _testDir)
+            .AddJob<ServerCancellableJob>();
 
         var client = container.GetRequiredService<IJobClient>();
         var signal = container.GetRequiredService<IJobCancellationSignal>();

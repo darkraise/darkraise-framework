@@ -42,6 +42,27 @@ public sealed class ModuleGuardTests
     }
 
     [Fact]
+    public void Fixed_folders_need_a_check()
+    {
+        string[] fixedFolders =
+        [
+            "Business/Cqrs",
+            "Business/Actions",
+            "Jobs",
+            "Net/Http",
+            "Configurations",
+            "Extensions",
+            "Settings",
+        ];
+        IReadOnlyList<string> folders = ModuleGuard.Folders(Path.Combine(RepositoryRoot(), "src", "Darkraise"));
+
+        Assert.All(fixedFolders, folder => Assert.Contains(folder, folders));
+        Assert.DoesNotContain("Jobs/Server", folders);
+        string[] withoutJobs = [.. fixedFolders.Where(folder => folder != "Jobs")];
+        Assert.Equal(["Jobs: no check covers this folder"], ModuleGuard.Problems(fixedFolders, withoutJobs, NoAllowlist()));
+    }
+
+    [Fact]
     public void An_uncovered_folder_is_named()
     {
         Assert.Equal(["IO/Bits: no check covers this folder"], ModuleGuard.Problems(["IO", "IO/Bits"], ["IO"], NoAllowlist()));
