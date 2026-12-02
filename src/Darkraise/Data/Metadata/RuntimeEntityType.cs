@@ -35,6 +35,22 @@ internal abstract class RuntimeEntityType
     public RuntimeKey Key { get; }
 
     public IReadOnlyList<RuntimeIndex> Indexes { get; }
+
+    /// <summary>Calls <paramref name="visitor"/> with this entity type as its typed <c>RuntimeEntityType&lt;TEntity&gt;</c>.</summary>
+    public abstract void Accept(IEntityTypeVisitor visitor);
+}
+
+/// <summary>Code that needs an entity type's type argument, reached from a <see cref="RuntimeEntityType"/> by <c>Accept</c>.</summary>
+[Experimental("DRDATA001")]
+internal interface IEntityTypeVisitor
+{
+    void Visit<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+        )]
+            TEntity
+    >(RuntimeEntityType<TEntity> type)
+        where TEntity : class;
 }
 
 /// <summary>A built entity type with its typed binders.</summary>
@@ -138,6 +154,8 @@ internal sealed class RuntimeEntityType<
             values[i] = binderArray[keyIndexes[i]].Snapshot(entity);
         return new CompositeKey(values);
     }
+
+    public override void Accept(IEntityTypeVisitor visitor) => visitor.Visit(this);
 
     /// <summary>The property indexes of the key, in key order.</summary>
     internal ReadOnlySpan<int> KeyIndexes => keyIndexes;
