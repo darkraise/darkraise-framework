@@ -18,6 +18,7 @@ public static class LocalChecks
         BehaviourSuite.Test(ModelChecks.Every_kind_model),
         BehaviourSuite.Test(ModelChecks.Startup_failures_under_aot),
         BehaviourSuite.Test(ModelChecks.Anonymous_key),
+        BehaviourSuite.Test(ReadmeModel.Model_sample),
 #endif
         BehaviourSuite.Test(ModelChecks.Scalar_values),
     ];
