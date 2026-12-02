@@ -150,7 +150,10 @@ public class FocusRingSweepTests
         [typeof(AdornedInput)] = One(() => new AdornedInput()),
         [typeof(AlphaSlider)] = One(() => new AlphaSlider()),
         [typeof(AngleSlider)] = One(() => new AngleSlider()),
-        [typeof(Breadcrumb)] = One(() => new Breadcrumb { Items = [new BreadcrumbItem("Home"), new BreadcrumbItem("Docs")] }),
+        [typeof(Breadcrumb)] = Items(
+            () => new Breadcrumb { Items = [new BreadcrumbItem("Home"), new BreadcrumbItem("Docs")] },
+            () => new Breadcrumb()
+        ),
         [typeof(Button)] = One(() => new Button { Text = "OK" }),
         [typeof(Calendar)] = One(() => new Calendar()),
         [typeof(Carousel)] = One(PopulatedCarousel),
@@ -158,13 +161,19 @@ public class FocusRingSweepTests
         [typeof(Chart)] = One(PopulatedChart),
         [typeof(CheckBox)] = One(() => new CheckBox { Text = "Check" }),
         [typeof(CodeDisplay)] = One(() => new CodeDisplay()),
-        [typeof(Collapsible)] = One(() =>
-            new Collapsible
-            {
-                Title = "Pane",
-                Content = new Panel { Height = 10 },
-            }
-        ),
+        [typeof(Collapsible)] =
+        [
+            (
+                "titled",
+                () =>
+                    new Collapsible
+                    {
+                        Title = "Pane",
+                        Content = new Panel { Height = 10 },
+                    }
+            ),
+            ("untitled", () => new Collapsible { Content = new Panel { Height = 10 } }),
+        ],
         [typeof(ColorPicker)] = One(() => new ColorPicker()),
         [typeof(ColorSpectrum)] = One(() => new ColorSpectrum()),
         [typeof(ColorSwatchButton)] = One(() => new ColorSwatchButton()),
@@ -191,7 +200,7 @@ public class FocusRingSweepTests
             ("empty borderless", () => List(populated: false, showBorder: false)),
         ],
         [typeof(LogView)] = Items(() => Log(populated: true), () => Log(populated: false)),
-        [typeof(Menu)] = One(PopulatedMenu),
+        [typeof(Menu)] = Items(PopulatedMenu, () => new Menu()),
         [typeof(MergePanes)] = One(() => new MergePanes()),
         [typeof(MergeView)] = One(() => new MergeView()),
         [typeof(MultiSelect)] = One(() => new MultiSelect()),
@@ -229,15 +238,17 @@ public class FocusRingSweepTests
         [typeof(ThemeModeToggle)] = One(() => new ThemeModeToggle()),
         [typeof(ThemeSettings)] = One(() => new ThemeSettings()),
         [typeof(ThemeSwitcher)] = One(() => new ThemeSwitcher()),
-        [typeof(TimelineStrip)] = One(() =>
-            new TimelineStrip
-            {
-                Items =
-                [
-                    new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero),
-                    new DateTimeOffset(2026, 2, 1, 0, 0, 0, TimeSpan.Zero),
-                ],
-            }
+        [typeof(TimelineStrip)] = Items(
+            () =>
+                new TimelineStrip
+                {
+                    Items =
+                    [
+                        new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero),
+                        new DateTimeOffset(2026, 2, 1, 0, 0, 0, TimeSpan.Zero),
+                    ],
+                },
+            () => new TimelineStrip()
         ),
         [typeof(TimePicker)] = One(() => new TimePicker()),
         [typeof(Toggle)] = One(() => new Toggle()),
@@ -322,6 +333,32 @@ public class FocusRingSweepTests
         [typeof(WindowTitleBar)] = NoTabStop,
     };
 
+    /// <summary>Excluded types with no public parameterless constructor, built as their own factories build them
+    /// (without the <c>Show</c> factories, which open a window).</summary>
+    private static readonly Dictionary<Type, Func<Control>> ExcludedBuilders = new Dictionary<Type, Func<Control>>
+    {
+        [typeof(AsyncContent)] = () =>
+            (Control)
+                Activator.CreateInstance(
+                    typeof(AsyncContent),
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic,
+                    null,
+                    [new Panel()],
+                    null
+                )!,
+        [typeof(GraphPanel)] = () => new GraphPanel(GraphPanelPosition.TopLeft, new Panel()),
+        [typeof(NotificationBanner)] = () => (Control)Activator.CreateInstance(typeof(NotificationBanner), nonPublic: true)!,
+        [typeof(SidebarSection)] = () => new SidebarSection("Section"),
+        [typeof(SpacerControl)] = () => new SpacerControl(8),
+        [typeof(SystemCaptionButton)] = () => new SystemCaptionButton(SystemCaptionButtonKind.Minimize),
+        [typeof(Toast)] = () => (Control)Activator.CreateInstance(typeof(Toast), nonPublic: true)!,
+    };
+
+    private static Control? Probe(Type type) =>
+        ExcludedBuilders.TryGetValue(type, out var build) ? build()
+        : type.GetConstructor(Type.EmptyTypes) is not null ? (Control)Activator.CreateInstance(type)!
+        : null;
+
     public static TheoryData<string> Cases()
     {
         var data = new TheoryData<string>();
@@ -360,16 +397,24 @@ public class FocusRingSweepTests
         return recording.Rects.Where(rect => colours.Contains(rect.Color)).ToList();
     }
 
+    // An outline is visible only along its stroke, so it counts as inside its clip when one of its four stroke bands
+    // is; a ring stroked just outside a clip its bounding box overlaps is invisible. A fill counts by its own rectangle.
     private static bool IsInsideClip(RecordingDrawingContext.RecordedRect mark)
     {
         if (mark.ActiveClip is not { } clip)
             return true;
-        float x0 = MathF.Max(mark.X, clip.X);
-        float y0 = MathF.Max(mark.Y, clip.Y);
-        float x1 = MathF.Min(mark.X + MathF.Max(mark.W, 1f), clip.X + clip.W);
-        float y1 = MathF.Min(mark.Y + MathF.Max(mark.H, 1f), clip.Y + clip.H);
-        return x1 > x0 && y1 > y0;
+        if (!mark.Op.StartsWith("Draw", StringComparison.Ordinal) && !mark.Op.StartsWith("Stroke", StringComparison.Ordinal))
+            return Overlaps(mark.X, mark.Y, MathF.Max(mark.W, 1f), MathF.Max(mark.H, 1f), clip);
+        float t = MathF.Max(mark.Thickness, 1f);
+        float half = t / 2f;
+        return Overlaps(mark.X - half, mark.Y - half, mark.W + t, t, clip)
+            || Overlaps(mark.X - half, mark.Y + mark.H - half, mark.W + t, t, clip)
+            || Overlaps(mark.X - half, mark.Y - half, t, mark.H + t, clip)
+            || Overlaps(mark.X + mark.W - half, mark.Y - half, t, mark.H + t, clip);
     }
+
+    private static bool Overlaps(float x, float y, float w, float h, (float X, float Y, float W, float H) clip) =>
+        MathF.Min(x + w, clip.X + clip.W) > MathF.Max(x, clip.X) && MathF.Min(y + h, clip.Y + clip.H) > MathF.Max(y, clip.Y);
 
     private static (Window Window, int Height) Host(Control control)
     {
@@ -454,13 +499,58 @@ public class FocusRingSweepTests
 
         var missing = types.Where(type => !Factories.ContainsKey(type) && !Excluded.ContainsKey(type)).Select(t => t.FullName);
         var unreasoned = Excluded.Where(entry => string.IsNullOrWhiteSpace(entry.Value)).Select(entry => entry.Key.FullName);
-        var claimedStopless = Excluded
-            .Where(entry => entry.Value == NoTabStop && entry.Key.GetConstructor(Type.EmptyTypes) is not null)
-            .Where(entry => HasAStop((Control)Activator.CreateInstance(entry.Key)!))
-            .Select(entry => entry.Key.FullName);
+        var probes = Excluded.Keys.ToDictionary(type => type, Probe);
+        var unprobed = probes.Where(probe => probe.Value is null).Select(probe => probe.Key.FullName);
+        var excludedWithAStop = probes
+            .Where(probe => probe.Value is { } control && HasAStop(control))
+            .Select(probe => probe.Key.FullName);
 
         Assert.Empty(missing);
         Assert.Empty(unreasoned);
-        Assert.Empty(claimedStopless);
+        Assert.True(!unprobed.Any(), "no parameterless constructor: " + string.Join(", ", unprobed));
+        Assert.True(!excludedWithAStop.Any(), "excluded but a Tab stop: " + string.Join(", ", excludedWithAStop));
+    }
+
+    [Fact]
+    public void ARingStrokedJustOutsideItsClip_IsNotInsideIt()
+    {
+        var outside = new RecordingDrawingContext.RecordedRect(
+            "DrawRectangle",
+            -2f,
+            -2f,
+            14f,
+            14f,
+            default,
+            Thickness: 1f,
+            ActiveClip: (0f, 0f, 10f, 10f)
+        );
+
+        Assert.False(IsInsideClip(outside));
+        Assert.True(IsInsideClip(outside with { X = 1f, Y = 1f, W = 8f, H = 8f }));
+    }
+
+    [Fact]
+    public void AnEmptyRadioGroup_IsATabStopOnlyOnceItHasAnOption()
+    {
+        var group = new RadioGroup();
+        Assert.False(HasAStop(group));
+
+        Assert.True(HasAStop(new RadioGroup().AddOption("One", "1")));
+    }
+
+    [Fact]
+    public void ATabControl_MovesItsRing_WhenItsTabCountChangesWhileFocusVisible()
+    {
+        var tabs = Tabs(populated: false);
+        var (window, _) = Host(tabs);
+        window.SetFocus(tabs, focusVisible: true);
+        Assert.NotNull(tabs.CurrentBoxStyle.FocusRing);
+
+        var tab = new TabItem { Header = "One", Content = new Panel() };
+        tabs.AddTab(tab);
+        Assert.Null(tabs.CurrentBoxStyle.FocusRing);
+
+        tabs.RemoveTab(tab);
+        Assert.NotNull(tabs.CurrentBoxStyle.FocusRing);
     }
 }

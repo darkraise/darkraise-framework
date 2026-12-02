@@ -32,7 +32,8 @@ public class RadioGroup : Panel
     {
         Padding = Padding.Zero;
         Layout = new StackLayout(Orientation.Vertical, ThemeTokens.FormLabelGap);
-        Focusable = true;
+        // Not a Tab stop until it has an option: an empty group has no height, so focus there would vanish.
+        Focusable = false;
         // The router's same-control reconcile flips IsFocusVisible without a focus event.
         FocusVisibleChanged += SyncFocusRing;
     }
@@ -112,6 +113,8 @@ public class RadioGroup : Panel
         btn.GroupReadOnly = _isReadOnly;
 
         int index = _options.Count;
+        if (index == 0)
+            Focusable = true;
         _options.Add((btn, value));
         // RadioButton.OnClick() doesn't call base.OnClick() (it owns GroupName-based sibling
         // deselection instead), so the base Click event never fires for it — SelectedChanged does.
