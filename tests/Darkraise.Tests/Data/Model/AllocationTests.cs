@@ -11,6 +11,12 @@ public sealed class AllocationTests
 {
     private const int Rows = 1_000;
 
+    // While other tests run on other threads, the runtime can add a few hundred bytes (224 seen) to a pass on the
+    // measuring thread. A pass matches its budget when it allocates no less and less than Margin more: an allocation on
+    // every row adds at least 24 bytes to each of Rows rows, far above it. A further attempt absorbs a larger one-time cost.
+    private const long Margin = 1024;
+    private const int Attempts = 3;
+
     // Every allocation of both passes is kept here, so neither the JIT's stack allocation nor dead-code removal elides one.
     private static object? sink;
     private static ScalarValue keySink;
@@ -266,10 +272,16 @@ public sealed class AllocationTests
         Assert.Equal(0UL, Measured(entityType, reader, materializer, out _));
         Budget(entityType, reader, byteOrdinals, create);
 
-        ulong changes = Measured(entityType, reader, materializer, out long measured);
-        long budget = Budget(entityType, reader, byteOrdinals, create);
-        Assert.Equal(0UL, changes);
-        Assert.Equal(budget, measured);
+        long measured = 0;
+        long budget = 0;
+        for (int attempt = 0; attempt < Attempts; attempt++)
+        {
+            Assert.Equal(0UL, Measured(entityType, reader, materializer, out measured));
+            budget = Budget(entityType, reader, byteOrdinals, create);
+            if (measured >= budget && measured - budget < Margin)
+                break;
+        }
+        Assert.InRange(measured, budget, budget + Margin - 1);
     }
 
     // Materializes each row, writes every property, snapshots, compares and keys the entity, from the entity and from the

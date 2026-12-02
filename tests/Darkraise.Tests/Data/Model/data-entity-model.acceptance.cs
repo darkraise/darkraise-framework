@@ -1025,7 +1025,26 @@ public sealed partial class DataEntityModelAcceptanceTests
 
     private const int Rows = 1000;
 
+    private const int Passes = 3;
+
+    // While other tests run on other threads, the runtime can add a few hundred bytes (224 seen) to a measurement on the
+    // measuring thread. A measurement matches its budget when it is no less and less than Margin more: an allocation per
+    // iteration adds at least 24 bytes to each of Rows iterations, far above it. Another pass absorbs a larger one-time cost.
+    private const long Margin = 1024;
+
     private static long Allocated() => GC.GetAllocatedBytesForCurrentThread();
+
+    // The bytes Rows iterations of run allocate.
+    private static long PerRows(Action<int> run)
+    {
+        long start = Allocated();
+        run(Rows);
+        return Allocated() - start;
+    }
+
+    private static bool Matches(long budget, long allocated) => allocated >= budget && allocated - budget < Margin;
+
+    private static void AssertMatches(long budget, long allocated) => Assert.InRange(allocated, budget, budget + Margin - 1);
 
     [Fact]
     public void A4_materializing_writing_snapshotting_comparing_and_keying_allocate_only_what_the_same_entities_by_hand_do()
@@ -1038,7 +1057,7 @@ public sealed partial class DataEntityModelAcceptanceTests
         Sink sink = new();
         object[] keep = new object[Rows];
         Kinds[] entities = new Kinds[Rows];
-        Span<ulong> changed = stackalloc ulong[type.ChangeWords];
+        ulong[] changed = new ulong[type.ChangeWords];
         ScalarValue[] snapshot = type.Snapshot(kinds);
 
         long materialized = 0,
@@ -1048,60 +1067,66 @@ public sealed partial class DataEntityModelAcceptanceTests
             handSnapshots = 0,
             compared = 0,
             keyed = 0;
-        for (int pass = 0; pass < 2; pass++)
+        for (int pass = 0; pass < Passes; pass++)
         {
-            long start = Allocated();
-            for (int i = 0; i < Rows; i++)
-                entities[i] = materializer.Materialize(reader);
-            materialized = Allocated() - start;
-
-            start = Allocated();
-            for (int i = 0; i < Rows; i++)
-                entities[i] = new Kinds();
-            handEntities = Allocated() - start;
-
-            start = Allocated();
-            for (int i = 0; i < Rows; i++)
+            materialized = PerRows(rows =>
             {
-                for (int b = 0; b < type.Binders.Count; b++)
-                    type.Binders[b].Write(kinds, sink);
-            }
-            written = Allocated() - start;
-
-            start = Allocated();
-            for (int i = 0; i < Rows; i++)
-                keep[i] = type.Snapshot(kinds);
-            snapshots = Allocated() - start;
-
-            start = Allocated();
-            for (int i = 0; i < Rows; i++)
-                keep[i] = new ScalarValue[31];
-            long arrays = Allocated() - start;
-            start = Allocated();
-            for (int i = 0; i < Rows; i++)
+                for (int i = 0; i < rows; i++)
+                    entities[i] = materializer.Materialize(reader);
+            });
+            handEntities = PerRows(rows =>
             {
-                keep[i] = new byte[3];
-                keep[i] = new byte[1];
-            }
-            handSnapshots = arrays + (Allocated() - start);
-            // The byte[] copies of the loop above overwrite one slot: both objects are allocated all the same.
-
-            start = Allocated();
-            for (int i = 0; i < Rows; i++)
-                type.Compare(kinds, snapshot, changed);
-            compared = Allocated() - start;
-
-            start = Allocated();
-            for (int i = 0; i < Rows; i++)
-                _ = type.GetKey(kinds);
-            keyed = Allocated() - start;
+                for (int i = 0; i < rows; i++)
+                    entities[i] = new Kinds();
+            });
+            written = PerRows(rows =>
+            {
+                for (int i = 0; i < rows; i++)
+                {
+                    for (int b = 0; b < type.Binders.Count; b++)
+                        type.Binders[b].Write(kinds, sink);
+                }
+            });
+            snapshots = PerRows(rows =>
+            {
+                for (int i = 0; i < rows; i++)
+                    keep[i] = type.Snapshot(kinds);
+            });
+            // The byte[] copies overwrite one slot: both objects are allocated all the same.
+            handSnapshots = PerRows(rows =>
+            {
+                for (int i = 0; i < rows; i++)
+                {
+                    keep[i] = new ScalarValue[31];
+                    keep[i] = new byte[3];
+                    keep[i] = new byte[1];
+                }
+            });
+            compared = PerRows(rows =>
+            {
+                for (int i = 0; i < rows; i++)
+                    type.Compare(kinds, snapshot, changed);
+            });
+            keyed = PerRows(rows =>
+            {
+                for (int i = 0; i < rows; i++)
+                    _ = type.GetKey(kinds);
+            });
+            if (
+                Matches(handEntities, materialized)
+                && Matches(0, written)
+                && Matches(handSnapshots, snapshots)
+                && Matches(0, compared)
+                && Matches(0, keyed)
+            )
+                break;
         }
 
-        Assert.Equal(handEntities, materialized);
-        Assert.Equal(0, written);
-        Assert.Equal(handSnapshots, snapshots);
-        Assert.Equal(0, compared);
-        Assert.Equal(0, keyed);
+        AssertMatches(handEntities, materialized);
+        AssertMatches(0, written);
+        AssertMatches(handSnapshots, snapshots);
+        AssertMatches(0, compared);
+        AssertMatches(0, keyed);
         Assert.Equal(Rows, entities.Count(entity => entity is not null));
     }
 
@@ -1125,51 +1150,56 @@ public sealed partial class DataEntityModelAcceptanceTests
         ScalarValue[] snapshot = type.Snapshot(template);
         Sink sink = new();
         object[] keep = new object[Rows];
-        Span<ulong> changed = stackalloc ulong[type.ChangeWords];
+        ulong[] changed = new ulong[type.ChangeWords];
         long materialized = 0,
             hand = 0,
             written = 0,
             snapshots = 0,
             handSnapshots = 0,
             compared = 0;
-        for (int pass = 0; pass < 2; pass++)
+        for (int pass = 0; pass < Passes; pass++)
         {
-            long start = Allocated();
-            for (int i = 0; i < Rows; i++)
-                keep[i] = materializer.Materialize(reader);
-            materialized = Allocated() - start;
-            start = Allocated();
-            for (int i = 0; i < Rows; i++)
-                keep[i] = make();
-            hand = Allocated() - start;
-
-            start = Allocated();
-            for (int i = 0; i < Rows; i++)
+            materialized = PerRows(rows =>
             {
-                for (int b = 0; b < type.Binders.Count; b++)
-                    type.Binders[b].Write(template, sink);
-            }
-            written = Allocated() - start;
-
-            start = Allocated();
-            for (int i = 0; i < Rows; i++)
-                keep[i] = type.Snapshot(template);
-            snapshots = Allocated() - start;
-            start = Allocated();
-            for (int i = 0; i < Rows; i++)
-                keep[i] = new ScalarValue[properties];
-            handSnapshots = Allocated() - start;
-
-            start = Allocated();
-            for (int i = 0; i < Rows; i++)
-                type.Compare(template, snapshot, changed);
-            compared = Allocated() - start;
+                for (int i = 0; i < rows; i++)
+                    keep[i] = materializer.Materialize(reader);
+            });
+            hand = PerRows(rows =>
+            {
+                for (int i = 0; i < rows; i++)
+                    keep[i] = make();
+            });
+            written = PerRows(rows =>
+            {
+                for (int i = 0; i < rows; i++)
+                {
+                    for (int b = 0; b < type.Binders.Count; b++)
+                        type.Binders[b].Write(template, sink);
+                }
+            });
+            snapshots = PerRows(rows =>
+            {
+                for (int i = 0; i < rows; i++)
+                    keep[i] = type.Snapshot(template);
+            });
+            handSnapshots = PerRows(rows =>
+            {
+                for (int i = 0; i < rows; i++)
+                    keep[i] = new ScalarValue[properties];
+            });
+            compared = PerRows(rows =>
+            {
+                for (int i = 0; i < rows; i++)
+                    type.Compare(template, snapshot, changed);
+            });
+            if (Matches(hand, materialized) && Matches(0, written) && Matches(handSnapshots, snapshots) && Matches(0, compared))
+                break;
         }
 
-        Assert.Equal(hand, materialized);
-        Assert.Equal(0, written);
-        Assert.Equal(handSnapshots, snapshots);
-        Assert.Equal(0, compared);
+        AssertMatches(hand, materialized);
+        AssertMatches(0, written);
+        AssertMatches(handSnapshots, snapshots);
+        AssertMatches(0, compared);
     }
 
     [Fact]
@@ -1185,29 +1215,35 @@ public sealed partial class DataEntityModelAcceptanceTests
         RecordingReader reader = RecordingReader.Of(("First", 1), ("Second", "b"), ("Third", 3L));
         EntityMaterializer<Pair> materializer = EntityMaterializer<Pair>.For(type, reader);
         object[] keep = new object[Rows];
+        // Each CompositeKey is a struct boxed into the object slot: one box (header, method table and the array reference)
+        // on top of the array.
+        long box = 3 * IntPtr.Size;
         long fromEntity = 0,
             fromRow = 0,
             hand = 0;
-        for (int pass = 0; pass < 2; pass++)
+        for (int pass = 0; pass < Passes; pass++)
         {
-            long start = Allocated();
-            for (int i = 0; i < Rows; i++)
-                keep[i] = type.GetCompositeKey(pair);
-            fromEntity = Allocated() - start;
-            start = Allocated();
-            for (int i = 0; i < Rows; i++)
-                keep[i] = new ScalarValue[2];
-            hand = Allocated() - start;
-            start = Allocated();
-            for (int i = 0; i < Rows; i++)
-                keep[i] = materializer.ReadCompositeKey(reader);
-            fromRow = Allocated() - start;
+            fromEntity = PerRows(rows =>
+            {
+                for (int i = 0; i < rows; i++)
+                    keep[i] = type.GetCompositeKey(pair);
+            });
+            hand = PerRows(rows =>
+            {
+                for (int i = 0; i < rows; i++)
+                    keep[i] = new ScalarValue[2];
+            });
+            fromRow = PerRows(rows =>
+            {
+                for (int i = 0; i < rows; i++)
+                    keep[i] = materializer.ReadCompositeKey(reader);
+            });
+            if (Matches(hand + Rows * box, fromEntity) && Matches(hand + Rows * box, fromRow))
+                break;
         }
 
-        // Each CompositeKey is a struct boxed into the object slot: one box (24 bytes) on top of the array.
-        long box = (fromEntity - hand) / Rows;
-        Assert.Equal(box * Rows, fromEntity - hand);
-        Assert.Equal(fromEntity, fromRow);
+        AssertMatches(hand + Rows * box, fromEntity);
+        AssertMatches(hand + Rows * box, fromRow);
     }
 
     // A5
