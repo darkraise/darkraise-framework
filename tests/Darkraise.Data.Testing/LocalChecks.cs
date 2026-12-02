@@ -14,5 +14,11 @@ public static class LocalChecks
         BehaviourSuite.Test(BinderChecks.Narrowing_enum_reads_throw_without_the_value),
         BehaviourSuite.Test(BinderChecks.Enum_text_is_exact),
         BehaviourSuite.Test(ScannerChecks.Member_reads_match_the_jit),
+#if DATA_DRIVER_POSTGRES
+        BehaviourSuite.Test(ModelChecks.Every_kind_model),
+        BehaviourSuite.Test(ModelChecks.Startup_failures_under_aot),
+        BehaviourSuite.Test(ModelChecks.Anonymous_key),
+#endif
+        BehaviourSuite.Test(ModelChecks.Scalar_values),
     ];
 }
