@@ -7,7 +7,7 @@ namespace Darkraise.Tests.Data.Behaviour;
 public sealed class BehaviourSuiteTests
 {
     public static IEnumerable<TheoryDataRow<string, string>> Rows() =>
-        from row in BehaviourRows.For(DatabaseServers.FromEnvironment(), BehaviourSuite.All)
+        from row in BehaviourRows.For(DatabaseServers.FromEnvironment(), BehaviourSuite.All, LocalChecks.All)
         select new TheoryDataRow<string, string>(row.Server, row.Test) { Skip = row.Skip };
 
     [Theory]
@@ -17,17 +17,18 @@ public sealed class BehaviourSuiteTests
     {
         DatabaseAnnouncement announcement = DatabaseServers.FromEnvironment();
         BehaviourRow row = BehaviourRows
-            .For(announcement, BehaviourSuite.All)
+            .For(announcement, BehaviourSuite.All, LocalChecks.All)
             .Single(row => row.Server == server && row.Test == test);
         if (row.Fail is not null)
             Assert.Fail(row.Fail);
 
-        await BehaviourRunner.RunAsync(
-            BehaviourSuite.All.Single(behaviour => behaviour.Name == test),
-            announcement.Servers.Single(listed => listed.Id == server),
-            BehaviourRunner.DefaultLimit,
-            TestContext.Current.CancellationToken
+        (BehaviourTest behaviour, DatabaseServer target) = BehaviourRows.Resolve(
+            row,
+            announcement,
+            BehaviourSuite.All,
+            LocalChecks.All
         );
+        await BehaviourRunner.RunAsync(behaviour, target, BehaviourRunner.DefaultLimit, TestContext.Current.CancellationToken);
     }
 
     [Fact]

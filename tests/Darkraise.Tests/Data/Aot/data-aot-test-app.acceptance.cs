@@ -41,6 +41,7 @@ public sealed partial class DataAotTestAppAcceptanceTests
             arguments,
             announcement,
             tests,
+            [],
             limit ?? ShortLimit,
             output,
             error,
