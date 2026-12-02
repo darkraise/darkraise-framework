@@ -5,7 +5,7 @@ using Darkraise.Data.Drivers;
 namespace Darkraise.Data.Metadata;
 
 /// <summary>
-/// One value of an R19 kind, or the null of a kind, held without boxing: value kinds in a 16-byte payload, a
+/// One value of a column kind, or the null of a kind, held without boxing: value kinds in a 16-byte payload, a
 /// <see cref="string"/> or <see cref="byte"/> array by reference. Equality follows each type's own <c>Equals</c>, except
 /// a byte array, compared by content; a null equals only the null of the same kind.
 /// </summary>
@@ -190,7 +190,7 @@ internal readonly struct ScalarValue : IEquatable<ScalarValue>
         return reference!;
     }
 
-    // Names kinds only, never the value (R5).
+    // Names kinds only, never the value.
     private void Check(ScalarKind kind)
     {
         if (Kind != kind)
@@ -219,7 +219,7 @@ internal readonly struct ScalarValue : IEquatable<ScalarValue>
         return hash.ToHashCode();
     }
 
-    // 16 bytes: the size of decimal, Guid and DateTimeOffset, the largest R19 value kinds.
+    // 16 bytes: the size of decimal, Guid and DateTimeOffset, the largest value kinds.
     private struct Payload
     {
 #pragma warning disable CS0169 // Read and written only through Unsafe.As.
