@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Text.Json;
 using Darkraise.Benchmarks;
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Pixels;
 
@@ -12,6 +13,13 @@ namespace Darkraise.Tests.Benchmarks;
 public sealed class BenchCommandTests : IDisposable
 {
     private readonly string _file = Path.Combine(Path.GetTempPath(), $"darkraise-bench-{Guid.NewGuid():N}.png");
+
+    // A sequential and a progressive JPEG: each JPEG row reads the one of its frame type.
+    private readonly string[] _jpegFiles =
+    [
+        Path.Combine(Path.GetTempPath(), $"darkraise-bench-{Guid.NewGuid():N}.jpg"),
+        Path.Combine(Path.GetTempPath(), $"darkraise-bench-{Guid.NewGuid():N}-progressive.jpg"),
+    ];
 
     public BenchCommandTests()
     {
@@ -23,11 +31,23 @@ public sealed class BenchCommandTests : IDisposable
                 row[i] = (byte)((y * 40) + (i * 7));
         }
 
-        using var stream = File.Create(_file);
-        CodecRegistry.CreateDefault().Encode("png", [new EncodeFrame(buffer)], stream, new PngEncoderOptions());
+        using (var stream = File.Create(_file))
+            CodecRegistry.CreateDefault().Encode("png", [new EncodeFrame(buffer)], stream, new PngEncoderOptions());
+        for (int i = 0; i < _jpegFiles.Length; i++)
+        {
+            using var stream = File.Create(_jpegFiles[i]);
+            CodecRegistry
+                .CreateDefault()
+                .Encode("jpeg", [new EncodeFrame(buffer)], stream, new JpegEncoderOptions { Progressive = i == 1 });
+        }
     }
 
-    public void Dispose() => File.Delete(_file);
+    public void Dispose()
+    {
+        File.Delete(_file);
+        foreach (string file in _jpegFiles)
+            File.Delete(file);
+    }
 
     [Fact]
     public void List_prints_the_row_ids()
@@ -39,6 +59,11 @@ public sealed class BenchCommandTests : IDisposable
         [
             "png.decode",
             "png.encode",
+            "jpeg.decode",
+            "jpeg.decode.progressive",
+            "jpeg.decode.scaled8",
+            "jpeg.encode",
+            "jpeg.encode.progressive",
             "data.postgres.driver.bykey",
             "data.postgres.driver.list",
             "data.postgres.driver.insert",
@@ -190,7 +215,8 @@ public sealed class BenchCommandTests : IDisposable
     {
         Dictionary<string, string> operations = RowOperations();
 
-        var (exit, output, error) = Run("run", id, "--warmup", "0", "--passes", "1", "--options", "{}", _file);
+        string[] files = id.StartsWith("jpeg.", StringComparison.Ordinal) ? _jpegFiles : [_file];
+        var (exit, output, error) = Run(["run", id, "--warmup", "0", "--passes", "1", "--options", "{}", .. files]);
 
         if (!operations.TryGetValue(id, out string? operation))
         {
@@ -212,7 +238,7 @@ public sealed class BenchCommandTests : IDisposable
         using JsonDocument document = SingleObject(output);
         Assert.Equal(id, document.RootElement.GetProperty("row").GetString());
         JsonValueKind bytesOut = document.RootElement.GetProperty("bytesOut").ValueKind;
-        Assert.Equal(operation == "decode", bytesOut == JsonValueKind.Null);
+        Assert.Equal(operation.StartsWith("decode", StringComparison.Ordinal), bytesOut == JsonValueKind.Null);
     }
 
     [Fact]

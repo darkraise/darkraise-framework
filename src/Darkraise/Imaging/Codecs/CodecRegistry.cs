@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Codecs.Bmp;
 using Darkraise.Imaging.Codecs.Gif;
+using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
@@ -27,10 +28,10 @@ public sealed class CodecRegistry
     /// <summary>The codecs in resolution order.</summary>
     public IReadOnlyList<IImageCodec> Codecs { get; }
 
-    /// <summary>A registry of the built-in PNG, BMP and GIF codecs at <see cref="CodecPriority.Default"/>.</summary>
+    /// <summary>A registry of the built-in PNG, BMP, GIF and JPEG codecs at <see cref="CodecPriority.Default"/>.</summary>
     /// <returns>The registry.</returns>
     public static CodecRegistry CreateDefault() =>
-        new CodecRegistryBuilder().Add(new PngCodec()).Add(new BmpCodec()).Add(new GifCodec()).Build();
+        new CodecRegistryBuilder().Add(new PngCodec()).Add(new BmpCodec()).Add(new GifCodec()).Add(new JpegCodec()).Build();
 
     /// <summary>A builder holding this registry's codecs with their priorities, to add more to.</summary>
     /// <returns>The builder.</returns>
@@ -82,13 +83,16 @@ public sealed class CodecRegistry
 
     /// <summary>Decodes one frame of <paramref name="source"/> into <paramref name="sink"/>.</summary>
     /// <param name="source">The encoded image.</param>
-    /// <param name="request">The frame, region and limits.</param>
+    /// <param name="request">The frame, region, target size and limits.</param>
     /// <param name="sink">Receives the header and rows.</param>
     /// <param name="extensionHint">The file extension with its dot, if known.</param>
     /// <param name="cancellationToken">Cancels the decode.</param>
     /// <returns>The image's description.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The frame is negative.</exception>
-    /// <exception cref="ArgumentException">The frame is not 0 and the codec decodes one frame only.</exception>
+    /// <exception cref="ArgumentException">
+    /// The request carries both <see cref="DecodeRequest.Region"/> and <see cref="DecodeRequest.TargetSize"/>, or the frame
+    /// is not 0 and the codec decodes one frame only.
+    /// </exception>
     /// <exception cref="CodecUnavailableException">The content is a known format no codec here decodes.</exception>
     /// <exception cref="UnsupportedFormatException">No codec here and no known signature recognises the content.</exception>
     /// <exception cref="ImageLimitExceededException">The source, the frame index or the image passes the request's limits.</exception>
@@ -104,13 +108,19 @@ public sealed class CodecRegistry
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        if (request.Region is not null && request.TargetSize is not null)
+            throw new ArgumentException(
+                $"A request cannot carry both {nameof(DecodeRequest.Region)} and {nameof(DecodeRequest.TargetSize)}.",
+                nameof(request)
+            );
         IImageCodec codec = ResolveDecoder(source, request.Limits, request.Frame, extensionHint);
         return Invoke(codec, () => codec.Decode(source, request, sink, cancellationToken));
     }
 
     /// <summary>
     /// Decodes one frame of <paramref name="source"/> into a new buffer carrying the image's ICC profile and orientation,
-    /// in <paramref name="target"/> when given and in the codec's native format otherwise.
+    /// in <paramref name="target"/> when given and in the codec's native format otherwise. The decode's
+    /// <see cref="ImageInfo.Warnings"/> are dropped: a caller that needs them decodes with <see cref="Decode"/>.
     /// </summary>
     /// <param name="source">The encoded image.</param>
     /// <param name="frame">The frame index.</param>

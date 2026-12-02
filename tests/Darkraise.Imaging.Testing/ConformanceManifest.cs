@@ -12,8 +12,13 @@ public sealed record ConformanceCase(
     string? Reference,
     string? ReferenceMessage,
     string? Pending,
-    string ToleranceId
+    string ToleranceId,
+    ConformanceDecode? Decode = null,
+    string? ReferenceSha256 = null
 );
+
+// A scaled decode: Scale is "1/2", "1/4" or "1/8", run as DecodeRequest.TargetSize = ceil(W/d) x ceil(H/d).
+public sealed record ConformanceDecode(string Scale);
 
 public sealed record ConformanceManifest(
     int SchemaVersion,
@@ -39,7 +44,9 @@ public sealed record ConformanceManifest(
                 c.Reference,
                 c.ReferenceMessage,
                 c.Pending,
-                toleranceId
+                toleranceId,
+                c.Decode is null ? null : new ConformanceDecode(Required(c.Decode.Scale, "cases[].decode.scale", path)),
+                c.ReferenceSha256
             ))
             .ToArray();
         return new ConformanceManifest(

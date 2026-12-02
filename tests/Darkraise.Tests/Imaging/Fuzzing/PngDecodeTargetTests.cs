@@ -17,6 +17,7 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
     private static readonly string[] Ids =
     [
         "png-decode",
+        "jpeg-decode",
         "tiff-ifd",
         "riff",
         "isobmff",
