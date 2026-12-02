@@ -1,0 +1,103 @@
+using Darkraise.Data.Drivers;
+
+namespace Darkraise.Tests.Data.Saving.Fakes;
+
+/// <summary>
+/// A driver source that answers each round trip from a queue of <see cref="ScriptStep"/>s and records what was sent.
+/// A <c>BeginTransactionAsync</c> costs no round trip: its BEGIN is recorded at the head of the next one.
+/// </summary>
+public sealed class ScriptedSource : DatabaseSource
+{
+    private readonly Lock gate = new();
+    private readonly Queue<ScriptStep> script = new();
+    private readonly List<IReadOnlyList<string>> sent = [];
+    private readonly List<IReadOnlyList<(ScalarKind Kind, object? Value)>> parameters = [];
+    private int rented;
+    private int returned;
+
+    public ScriptedSource(params ScriptStep[] steps)
+        : base(new DatabaseLimits()) => Enqueue(steps);
+
+    /// <summary>The round trips sent, each the SQL of its statements in order.</summary>
+    public IReadOnlyList<IReadOnlyList<string>> Sent
+    {
+        get
+        {
+            lock (gate)
+                return [.. sent];
+        }
+    }
+
+    public int RoundTrips
+    {
+        get
+        {
+            lock (gate)
+                return sent.Count;
+        }
+    }
+
+    /// <summary>The parameters of each statement sent (BEGIN, COMMIT and ROLLBACK excluded), in order.</summary>
+    public IReadOnlyList<IReadOnlyList<(ScalarKind Kind, object? Value)>> Parameters
+    {
+        get
+        {
+            lock (gate)
+                return [.. parameters];
+        }
+    }
+
+    public int Rented => Volatile.Read(ref rented);
+
+    public int Returned => Volatile.Read(ref returned);
+
+    public int InUse => Rented - Returned;
+
+    /// <summary>The steps not answered yet.</summary>
+    public int Remaining
+    {
+        get
+        {
+            lock (gate)
+                return script.Count;
+        }
+    }
+
+    public void Enqueue(params ScriptStep[] steps)
+    {
+        lock (gate)
+        {
+            foreach (ScriptStep step in steps)
+                script.Enqueue(step);
+        }
+    }
+
+    public override ValueTask<DatabaseConnection> OpenConnectionAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Interlocked.Increment(ref rented);
+        return new ValueTask<DatabaseConnection>(new ScriptedConnection(this));
+    }
+
+    public override ValueTask DisposeAsync() => default;
+
+    internal void Return() => Interlocked.Increment(ref returned);
+
+    // Records the round trip and takes its answer in one step, so concurrent round trips pair up with their answers.
+    internal ScriptStep Send(
+        IReadOnlyList<string> sql,
+        IEnumerable<IReadOnlyList<(ScalarKind Kind, object? Value)>> statementParameters
+    )
+    {
+        lock (gate)
+        {
+            sent.Add(sql);
+            parameters.AddRange(statementParameters);
+            return script.Count > 0
+                ? script.Dequeue()
+                : throw new InvalidOperationException(
+                    $"The script has no step left for the round trip {string.Join("; ", sql)}."
+                );
+        }
+    }
+}

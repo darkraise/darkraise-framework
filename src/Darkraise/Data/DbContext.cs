@@ -15,6 +15,7 @@ public class DbContext : IDisposable, IAsyncDisposable
     private readonly Dictionary<Type, object> sets = [];
     private BuiltModel? built;
     private bool disposed;
+    private ContextConnection? connection;
 
     /// <summary>Creates a context from its options. Nothing is read or built here.</summary>
     /// <param name="options">The options, built by <see cref="DbContextOptionsBuilder{TContext}"/>.</param>
@@ -28,6 +29,8 @@ public class DbContext : IDisposable, IAsyncDisposable
     internal DbContextOptions Options { get; }
 
     internal StateManager StateManager { get; } = new();
+
+    internal ContextConnection Connection => connection ??= new ContextConnection(Options);
 
     /// <summary>
     /// The entry of <paramref name="entity"/>: its state, which can be read and set. An untracked entity's entry is
@@ -104,6 +107,37 @@ public class DbContext : IDisposable, IAsyncDisposable
             TEntity
     >(TEntity entity)
         where TEntity : class => Set<TEntity>().Remove(entity);
+
+    /// <summary>Finds the entity with the given key, as <see cref="DbSet{TEntity}.FindAsync(object?[])"/>.</summary>
+    /// <typeparam name="TEntity">The entity type.</typeparam>
+    /// <param name="keyValues">The key's values in key order, each of its property's own type.</param>
+    /// <returns>The entity, or null when no row has the key.</returns>
+    /// <exception cref="ArgumentException">The values are not one of each key property's type, in key order.</exception>
+    /// <exception cref="ObjectDisposedException">The context is disposed.</exception>
+    /// <exception cref="InvalidOperationException">The entity type is not in the model.</exception>
+    public ValueTask<TEntity?> FindAsync<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+        )]
+            TEntity
+    >(params object?[] keyValues)
+        where TEntity : class => Set<TEntity>().FindAsync(keyValues);
+
+    /// <summary>Finds the entity with the given key, as <see cref="DbSet{TEntity}.FindAsync(object?[], CancellationToken)"/>.</summary>
+    /// <typeparam name="TEntity">The entity type.</typeparam>
+    /// <param name="keyValues">The key's values in key order, each of its property's own type.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The entity, or null when no row has the key.</returns>
+    /// <exception cref="ArgumentException">The values are not one of each key property's type, in key order.</exception>
+    /// <exception cref="ObjectDisposedException">The context is disposed.</exception>
+    /// <exception cref="InvalidOperationException">The entity type is not in the model.</exception>
+    public ValueTask<TEntity?> FindAsync<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+        )]
+            TEntity
+    >(object?[] keyValues, CancellationToken cancellationToken)
+        where TEntity : class => Set<TEntity>().FindAsync(keyValues, cancellationToken);
 
     /// <summary>
     /// Adds each entity under the model's entity type of its runtime type, as <see cref="DbSet{TEntity}.Add"/>. Every
