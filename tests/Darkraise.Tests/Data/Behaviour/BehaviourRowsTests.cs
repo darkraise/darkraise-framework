@@ -11,6 +11,8 @@ public sealed class BehaviourRowsTests
     private static readonly DatabaseServer S2 = new("mysql-8.4", "mysql", "8.4", "127.0.0.1", 2, "u", "p", "d");
     private static readonly BehaviourTest T1 = new("Works", (_, _) => Task.CompletedTask, []);
     private static readonly BehaviourTest T2 = new("Only_mysql", (_, _) => Task.CompletedTask, ["mysql"]);
+    private static readonly BehaviourTest LocalA = new("a", (_, _) => Task.CompletedTask, []);
+    private static readonly BehaviourTest LocalB = new("b", (_, _) => Task.CompletedTask, []);
 
     [Fact]
     public void Rows_follow_the_announcement()
@@ -67,6 +69,77 @@ public sealed class BehaviourRowsTests
         Assert.Equal(
             [new BehaviourRow("-", "-", null, "DARKRAISE_DATA_TESTS matches no behaviour test an announced server runs")],
             BehaviourRows.For(postgres, [mysqlOnly], "Only_mysql")
+        );
+    }
+
+    [Fact]
+    public void Local_checks_run_whatever_the_announcement()
+    {
+        BehaviourTest t = new("t", (_, _) => Task.CompletedTask, ["postgres"]);
+        DatabaseServer postgres = new("postgres-14", "postgres", "14", "127.0.0.1", 1, "u", "p", "d");
+
+        Assert.Equal(
+            [
+                new BehaviourRow("local", "a", null, null),
+                new BehaviourRow("local", "b", null, null),
+                new BehaviourRow("-", "-", "no database server announced (DARKRAISE_DATA_SERVERS)", null),
+            ],
+            BehaviourRows.For(new DatabaseAnnouncement(false, [], []), [t], [LocalA, LocalB], null)
+        );
+        Assert.Equal(
+            [
+                new BehaviourRow("local", "a", null, null),
+                new BehaviourRow("local", "b", null, null),
+                new BehaviourRow("postgres-14", "t", null, null),
+            ],
+            BehaviourRows.For(new DatabaseAnnouncement(true, [postgres], []), [t], [LocalA, LocalB], null)
+        );
+    }
+
+    [Fact]
+    public void Filter_reaches_local_checks()
+    {
+        BehaviourTest t = new("t", (_, _) => Task.CompletedTask, ["postgres"]);
+        DatabaseAnnouncement unset = new(false, [], []);
+        DatabaseAnnouncement postgres = new(true, [new("postgres-14", "postgres", "14", "127.0.0.1", 1, "u", "p", "d")], []);
+
+        Assert.Equal(
+            [
+                new BehaviourRow("local", "b", null, null),
+                new BehaviourRow("-", "-", "no database server announced (DARKRAISE_DATA_SERVERS)", null),
+            ],
+            BehaviourRows.For(unset, [t], [LocalA, LocalB], "b")
+        );
+        Assert.Equal([new BehaviourRow("local", "b", null, null)], BehaviourRows.For(postgres, [t], [LocalA, LocalB], "b"));
+        Assert.Equal(
+            [new BehaviourRow("-", "-", null, "DARKRAISE_DATA_TESTS matches no behaviour test")],
+            BehaviourRows.For(postgres, [t], [LocalA, LocalB], "zzz")
+        );
+        Assert.Equal(
+            [new BehaviourRow("-", "-", "no database server announced (DARKRAISE_DATA_SERVERS)", null)],
+            BehaviourRows.For(unset, [t], [LocalA, LocalB], "zzz")
+        );
+    }
+
+    [Fact]
+    public void Resolve_gives_the_local_server()
+    {
+        DatabaseAnnouncement announcement = new(true, [S1], []);
+
+        (BehaviourTest test, DatabaseServer server) = BehaviourRows.Resolve(
+            new BehaviourRow("local", "a", null, null),
+            announcement,
+            [T1],
+            [LocalA, LocalB]
+        );
+
+        Assert.Same(LocalA, test);
+        Assert.Same(DatabaseServers.Local, server);
+        Assert.Equal(("local", "local", 0), (server.Id, server.Provider, server.Port));
+        Assert.Equal(("", "", "", ""), (server.Host, server.User, server.Password, server.Database));
+        Assert.Equal(
+            (T1, S1),
+            BehaviourRows.Resolve(new BehaviourRow("postgres-18", "Works", null, null), announcement, [T1], [LocalA])
         );
     }
 
