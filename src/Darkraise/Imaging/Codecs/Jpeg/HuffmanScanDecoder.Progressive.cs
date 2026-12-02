@@ -68,7 +68,12 @@ internal static partial class HuffmanScanDecoder
                 // process_restart: the predictions and the EOB run start again, and so does the data.
                 if (interval != 0 && restartsToGo == 0)
                 {
-                    segmentStart = ReadRestartMarker(state, segmentStart + reader.BytePosition, out bool markerLeft);
+                    segmentStart = ReadRestartMarker(
+                        state,
+                        segmentStart + reader.BytePosition,
+                        cancellationToken,
+                        out bool markerLeft
+                    );
                     reader = new MsbBitReader(state.Input.AsSpan(segmentStart), ByteStuffing.Jpeg);
                     lastDc.Clear();
                     eobRun = 0;

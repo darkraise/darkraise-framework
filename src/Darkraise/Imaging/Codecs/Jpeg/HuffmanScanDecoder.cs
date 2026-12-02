@@ -104,6 +104,7 @@ internal static partial class HuffmanScanDecoder
         ];
 
     private const int RestartMarker0 = 0xD0;
+    private const int SkipCheckInterval = 4096;
     private const int Sof0 = 0xC0;
     private const int Eoi = 0xD9;
 
@@ -154,7 +155,12 @@ internal static partial class HuffmanScanDecoder
             {
                 if (interval != 0 && restartsToGo == 0)
                 {
-                    segmentStart = ReadRestartMarker(state, segmentStart + reader.BytePosition, out bool markerLeft);
+                    segmentStart = ReadRestartMarker(
+                        state,
+                        segmentStart + reader.BytePosition,
+                        cancellationToken,
+                        out bool markerLeft
+                    );
                     reader = new MsbBitReader(state.Input.AsSpan(segmentStart), ByteStuffing.Jpeg);
                     lastDc.Clear();
                     restartsToGo = interval;
@@ -258,10 +264,15 @@ internal static partial class HuffmanScanDecoder
     // marker takes libjpeg's recovery action by its distance from the one expected: 1 passes it, 2 scans on to the next
     // marker and decides again, 3 leaves it unread, so that the segment after it reads as empty and the marker is met
     // again at the next restart. Returns the offset where the next segment's data starts.
-    internal static int ReadRestartMarker(JpegDecodeState state, int from, out bool markerLeft)
+    internal static int ReadRestartMarker(
+        JpegDecodeState state,
+        int from,
+        CancellationToken cancellationToken,
+        out bool markerLeft
+    )
     {
         int desired = state.NextRestart;
-        (int marker, int at) = NextMarker(state, from);
+        (int marker, int at) = NextMarker(state, from, cancellationToken);
         int resume = at + 2;
         markerLeft = false;
         if (marker != RestartMarker0 + desired)
@@ -272,7 +283,7 @@ internal static partial class HuffmanScanDecoder
                 int action = ResyncAction(marker, desired);
                 if (action == 2)
                 {
-                    (marker, at) = NextMarker(state, at + 2);
+                    (marker, at) = NextMarker(state, at + 2, cancellationToken);
                     continue;
                 }
                 markerLeft = action == 3;
@@ -304,14 +315,16 @@ internal static partial class HuffmanScanDecoder
     /// <summary>
     /// <c>next_marker</c> over the entropy data from <paramref name="from"/>: non-FF bytes and stuffed FF 00 pairs before
     /// the marker are discarded, with a corrupt-data warning, and fill FFs are not. The end of the file reads as the EOI
-    /// marker libjpeg's source manager inserts there, at the file's length.
+    /// marker libjpeg's source manager inserts there, at the file's length. The token is checked every
+    /// <see cref="SkipCheckInterval"/> bytes scanned, fill FFs included, so a long run of garbage stays cancellable.
     /// </summary>
     /// <returns>The marker code and the offset of the FF just before it.</returns>
-    internal static (int Marker, int At) NextMarker(JpegDecodeState state, int from)
+    internal static (int Marker, int At) NextMarker(JpegDecodeState state, int from, CancellationToken cancellationToken)
     {
         byte[] input = state.Input;
         int at = from;
         long discarded = 0;
+        long checkAt = (long)from + SkipCheckInterval;
         int marker;
         while (true)
         {
@@ -319,10 +332,16 @@ internal static partial class HuffmanScanDecoder
             {
                 at++;
                 discarded++;
+                if (at >= checkAt)
+                    checkAt = Check(at, cancellationToken);
             }
             int next = at + 1;
             while (next < input.Length && input[next] == 0xFF)
+            {
                 next++;
+                if (next >= checkAt)
+                    checkAt = Check(next, cancellationToken);
+            }
             if (next >= input.Length)
             {
                 state.Warnings.InputEnded();
@@ -338,10 +357,18 @@ internal static partial class HuffmanScanDecoder
             }
             discarded += 2;
             at = next + 1;
+            if (at >= checkAt)
+                checkAt = Check(at, cancellationToken);
         }
         if (discarded > 0)
             state.Warnings.Corrupt($"Corrupt JPEG data: {discarded} extraneous bytes before marker 0x{marker:x2}.");
         return (marker, at);
+
+        static long Check(int position, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return (long)position + SkipCheckInterval;
+        }
     }
 
     internal static JpegHuffmanDerivedTable Derive(JpegHuffmanTable?[] slots, int slot, bool isDc, bool lossless, long sosOffset)

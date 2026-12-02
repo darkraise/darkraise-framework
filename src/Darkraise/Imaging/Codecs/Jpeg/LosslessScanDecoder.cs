@@ -84,6 +84,7 @@ internal static class LosslessScanDecoder
                     segmentStart = HuffmanScanDecoder.ReadRestartMarker(
                         state,
                         segmentStart + reader.BytePosition,
+                        cancellationToken,
                         out bool markerLeft
                     );
                     reader = new MsbBitReader(state.Input.AsSpan(segmentStart), ByteStuffing.Jpeg);
