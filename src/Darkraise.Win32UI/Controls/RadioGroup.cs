@@ -33,6 +33,8 @@ public class RadioGroup : Panel
         Padding = Padding.Zero;
         Layout = new StackLayout(Orientation.Vertical, ThemeTokens.FormLabelGap);
         Focusable = true;
+        // The router's same-control reconcile flips IsFocusVisible without a focus event.
+        FocusVisibleChanged += SyncFocusRing;
     }
 
     public string SelectedValue { get; private set; } = "";
