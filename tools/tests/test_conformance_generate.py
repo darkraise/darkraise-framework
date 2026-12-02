@@ -877,5 +877,120 @@ class EncodeTests(unittest.TestCase):
         self.assertTrue(any(case["orientation"] != 1 for case in metadata))
 
 
+APNG_STUB = """#!{python}
+import json, os, sys
+args = sys.argv[1:]
+if args == ["--version"]:
+    print("libpng 1.6.48+apng")
+    sys.exit(0)
+prefix = args[-1]
+header = b"P7\\nWIDTH 1\\nHEIGHT 1\\nDEPTH 4\\nMAXVAL 65535\\nTUPLTYPE RGB_ALPHA\\nENDHDR\\n"
+if os.environ.get("STUB_APNG") == "fallback":
+    with open(prefix + "-0.pam", "wb") as f:
+        f.write(header + bytes(8))
+    print(json.dumps({"frames": 1, "fallback": True}))
+    sys.exit(0)
+for i in range(2):
+    with open(prefix + "-%d.pam" % i, "wb") as f:
+        f.write(header + bytes([i]) * 8)
+print(json.dumps({"frames": 2, "loopCount": 0, "delayTicks": [1000000, 500000]}))
+"""
+
+
+class ApngRecipeTests(unittest.TestCase):
+    def setUp(self):
+        self.assertIsNotNone(generate, "tools/conformance/generate.py does not import")
+        self.dir = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        patcher = mock.patch.dict(os.environ, {"DARKRAISE_CONFORMANCE_CACHE": os.path.join(self.dir, "cache")})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        os.environ.pop("STUB_APNG", None)
+        self.tool = os.path.join(self.dir, "stub-apng-reference")
+        with open(self.tool, "w", encoding="utf-8") as f:
+            f.write(APNG_STUB.replace("{python}", sys.executable))
+        os.chmod(self.tool, 0o755)
+        self.tree = os.path.join(self.dir, "tree")
+        for sub in ("cases", "references"):
+            os.makedirs(os.path.join(self.tree, sub))
+        self.input = os.path.join(self.dir, "anim.png")
+        with open(self.input, "wb") as f:
+            f.write(b"\x89PNG-stub")
+
+    def run_main(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = generate.main(list(argv))
+        return code, out.getvalue(), err.getvalue()
+
+    def test_tools_line(self):
+        for name in ("png-apng", "png-encode"):
+            code, out, err = self.run_main(name, "--tools")
+            self.assertEqual(code, 0, out + err)
+            self.assertEqual(out, "cc=gcc c++ python3 curl git-lfs patch\n")
+
+    def test_sources_from_source_json(self):
+        entries = []
+        for name, kind in (("libpng", "library"), ("apng-patch", "patch"), ("apngdis", "archive")):
+            data = f"{name}-bytes".encode()
+            path = os.path.join(self.dir, f"{name}.bin")
+            with open(path, "wb") as f:
+                f.write(data)
+            entries.append({"name": name, "kind": kind, "url": "file://" + path, "sha256": sha256(data),
+                            "size": len(data), "version": "1", "origin": "test", "licence": "test"})
+        paths = generate.fetch_sources({"sources": entries})
+        self.assertEqual(sorted(paths), ["apng-patch", "apngdis", "libpng"])
+        for name, path in paths.items():
+            with open(path, "rb") as f:
+                self.assertEqual(f.read(), f"{name}-bytes".encode())
+        entries[1]["sha256"] = "0" * 64
+        with self.assertRaises(generate.GenerateError) as raised:
+            generate.fetch_sources({"sources": entries})
+        self.assertIn("apng-patch", str(raised.exception))
+
+    def test_animated_case_fields(self):
+        case = generate.apng_case(self.tool, "anim", self.input, self.tree)
+        self.assertEqual(case["frames"], ["references/anim-0.pam", "references/anim-1.pam"])
+        self.assertEqual(case["loopCount"], 0)
+        self.assertEqual(case["delayTicks"], [1000000, 500000])
+        self.assertEqual((case["outcome"], case["input"]), ("decode", "cases/anim.png"))
+        self.assertNotIn("warnings", case)
+        for rel in case["frames"]:
+            self.assertTrue(os.path.isfile(os.path.join(self.tree, rel)), rel)
+        self.assertEqual(generate.FORMATS["png-apng"]["tolerance"], "conformance/png")
+
+    def test_fallback_case_fields(self):
+        with mock.patch.dict(os.environ, {"STUB_APNG": "fallback"}):
+            case = generate.apng_case(self.tool, "anim", self.input, self.tree)
+        self.assertEqual(case["reference"], "references/anim-0.pam")
+        self.assertEqual(case["warnings"], ["png.animation-ignored"])
+        for field in ("frames", "loopCount", "delayTicks"):
+            self.assertNotIn(field, case)
+        with open(os.path.join(self.tree, case["reference"]), "rb") as f:
+            self.assertEqual(case["referenceSha256"], sha256(f.read()))
+
+    def test_verify_strict_on_frame_fields(self):
+        directories = []
+        for name, ticks in (("first", [1000000, 500000]), ("second", [1000000, 400000])):
+            directory = os.path.join(self.dir, name)
+            for sub in ("cases", "references"):
+                os.makedirs(os.path.join(directory, sub))
+            case = {"id": "anim", "input": "cases/anim.png", "sha256": "0" * 64, "outcome": "decode",
+                    "frames": ["references/anim-0.pam"], "loopCount": 0, "delayTicks": ticks}
+            manifest = {"schemaVersion": 1, "format": "png-apng", "toleranceId": "conformance/png", "cases": [case]}
+            with open(os.path.join(directory, "manifest.json"), "w", encoding="utf-8") as f:
+                json.dump(manifest, f)
+            directories.append(directory)
+        code, out, err = self.run_main("png-apng", "--verify", *directories)
+        self.assertEqual(code, 1, out + err)
+        self.assertEqual([line for line in out.splitlines() if line.startswith("differs: ")], ["differs: anim/delayTicks"])
+
+    def test_delay_ticks_rule(self):
+        self.assertEqual(generate.delay_ticks(1, 0), 100_000)
+        self.assertEqual(generate.delay_ticks(1, 3), 3_333_333)
+        self.assertEqual(generate.delay_ticks(1, 256), 39_063)
+        self.assertEqual(generate.delay_ticks(0, 0), 0)
+
+
 if __name__ == "__main__":
     unittest.main()
