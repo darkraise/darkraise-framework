@@ -9,8 +9,9 @@ namespace Darkraise.Data.Metadata.Builders;
 internal static class MemberExpressions
 {
     /// <summary>
-    /// The names of a member access on the lambda's parameter, optionally converted to <see cref="object"/>, or (when
-    /// <paramref name="allowComposite"/>) of each member of an anonymous type of such accesses.
+    /// The names of a member access on the lambda's parameter whose type is the lambda's return type, or (when
+    /// <paramref name="allowComposite"/>) of a member access converted to <see cref="object"/> or of each member of an
+    /// anonymous type of such accesses.
     /// </summary>
     /// <exception cref="ArgumentException">The lambda is anything else; the message names the expression.</exception>
     public static IReadOnlyList<string> PropertyNames(LambdaExpression lambda, bool allowComposite)
@@ -18,10 +19,24 @@ internal static class MemberExpressions
         ArgumentNullException.ThrowIfNull(lambda);
         ParameterExpression parameter = lambda.Parameters[0];
         Expression body = lambda.Body;
-        if (body is UnaryExpression { NodeType: ExpressionType.Convert } convert && convert.Type == typeof(object))
+        if (
+            allowComposite
+            && body is UnaryExpression { NodeType: ExpressionType.Convert } convert
+            && convert.Type == typeof(object)
+        )
             body = convert.Operand;
         if (TryName(body, parameter, out string? name))
+        {
+            if (!allowComposite && body.Type != lambda.ReturnType)
+            {
+                throw new ArgumentException(
+                    $"The expression '{lambda}' names a property of type {body.Type.Name} as {lambda.ReturnType.Name}; "
+                        + "call Property with the property's own type.",
+                    nameof(lambda)
+                );
+            }
             return [name];
+        }
         if (allowComposite && body is NewExpression { Members: not null, Arguments.Count: > 0 } created)
         {
             string[] names = new string[created.Arguments.Count];

@@ -23,6 +23,7 @@ internal static class ModelConventions
         None,
         Several,
         Missing,
+        Repeated,
     }
 
     /// <exception cref="InvalidOperationException">The model has failures; the message lists every one.</exception>
@@ -157,7 +158,10 @@ internal static class ModelConventions
     )
     {
         if (entity.Key is { } configured)
-            return (configured.PropertyNames, KeyProblem.None);
+        {
+            bool repeated = configured.PropertyNames.Distinct(StringComparer.Ordinal).Count() != configured.PropertyNames.Count;
+            return (configured.PropertyNames, repeated ? KeyProblem.Repeated : KeyProblem.None);
+        }
         Candidate[] annotated = [.. candidates.Values.Where(candidate => Annotation<KeyAttribute>(candidate) is not null)];
         if (annotated.Length > 1)
             return (null, KeyProblem.Several);
@@ -173,7 +177,7 @@ internal static class ModelConventions
         return byConvention is null ? (null, KeyProblem.Missing) : ([byConvention.Scanned.Name], KeyProblem.None);
     }
 
-    // The failures of one scanned property, in the order spec §3.4 lists them.
+    // The failures of one scanned property, in the order the README's Startup failures list them.
     private static void PropertyFailures(
         Type clrType,
         ScannedProperty property,
@@ -336,6 +340,13 @@ internal static class ModelConventions
                 null,
                 "[Key] marks several properties.",
                 $"name a composite key with modelBuilder.Entity<{clrType.Name}>().HasKey(...)."
+            );
+        else if (keyProblem == KeyProblem.Repeated)
+            failures.Add(
+                clrType,
+                null,
+                $"HasKey({string.Join(", ", keyNames!)}) names a property more than once.",
+                "name each key property once."
             );
         else if (keyProblem == KeyProblem.Missing)
             failures.Add(

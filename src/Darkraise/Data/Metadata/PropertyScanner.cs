@@ -87,7 +87,6 @@ internal static class PropertyScanner
         Type? declaringType = null;
         MethodInfo? getter = null;
         MethodInfo? setter = null;
-        bool notMapped = false;
 
         for (Type? type = entityType; type is not null; type = type.BaseType)
         {
@@ -100,7 +99,6 @@ internal static class PropertyScanner
                 property = declared;
                 declaringType = type;
             }
-            notMapped |= declared.IsDefined(typeof(NotMappedAttribute), inherit: false);
             MethodInfo? declaredGetter = declared.GetGetMethod(nonPublic: true);
             MethodInfo? declaredSetter = declared.GetSetMethod(nonPublic: true);
             getter ??= declaredGetter;
@@ -114,8 +112,9 @@ internal static class PropertyScanner
         if (property is null || declaringType is null || getter is null || !getter.IsPublic)
             return null;
 
+        // inherit: true reads the overridden declarations too, as the other annotations do.
         PropertyShape shape =
-            notMapped ? PropertyShape.NotMapped
+            Attribute.IsDefined(property, typeof(NotMappedAttribute), inherit: true) ? PropertyShape.NotMapped
             : setter is not null ? PropertyShape.Settable
             : getter.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false) ? PropertyShape.GetOnlyAuto
             : PropertyShape.Computed;
