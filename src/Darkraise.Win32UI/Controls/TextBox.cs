@@ -819,6 +819,8 @@ public partial class TextBox : Control, IFrameTickable
     /// </summary>
     protected virtual bool IsMultiline => false;
 
+    internal bool IsMultilineField => IsMultiline;
+
     /// <summary>
     /// Build the native EDIT window style. The single-line TextBox uses ES_AUTOHSCROLL;
     /// <see cref="Textarea"/> overrides this to a multi-line, word-wrapping style.
