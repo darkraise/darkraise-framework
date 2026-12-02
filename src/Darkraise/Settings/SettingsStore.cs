@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Darkraise.Logging;
+using Darkraise.Serialization;
 
 namespace Darkraise.Settings;
 
@@ -28,6 +29,12 @@ namespace Darkraise.Settings;
 )]
 public sealed class SettingsStore
 {
+    private static readonly JsonSerializerOptions Template = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+    };
+
     private readonly SettingsOptions _options;
     private readonly ISimpleLogger? _logger;
     private readonly SemaphoreSlim _ioLock = new(1, 1);
@@ -314,41 +321,8 @@ public sealed class SettingsStore
         }
     }
 
-    [UnconditionalSuppressMessage(
-        "Trimming",
-        "IL2026:RequiresUnreferencedCode",
-        Justification = "The reflection resolver/converter are only constructed when JsonSerializer.IsReflectionEnabledByDefault is true; "
-            + "AOT/trimmed builds disable it and supply a source-generated TypeInfoResolver instead."
-    )]
-    [UnconditionalSuppressMessage(
-        "AOT",
-        "IL3050:RequiresDynamicCode",
-        Justification = "The reflection resolver/converter are only constructed when JsonSerializer.IsReflectionEnabledByDefault is true; "
-            + "AOT/trimmed builds disable it and supply a source-generated TypeInfoResolver instead."
-    )]
-    private static JsonSerializerOptions BuildJsonOptions(IJsonTypeInfoResolver? provided)
-    {
-        var json = new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-
-        if (JsonSerializer.IsReflectionEnabledByDefault)
-        {
-            // Desktop / reflection-enabled: resolve any consumer section type without a source-gen context,
-            // and render enums as readable strings. A supplied context (e.g. the theme's) takes precedence.
-            var reflection = new DefaultJsonTypeInfoResolver();
-            json.TypeInfoResolver = provided is null ? reflection : JsonTypeInfoResolver.Combine(provided, reflection);
-            json.Converters.Add(new JsonStringEnumConverter());
-        }
-        else if (provided is not null)
-        {
-            // NativeAOT / trimmed: only the supplied source-generated context(s) can resolve types; they bake
-            // their own string-enum handling (JsonSourceGenerationOptions.UseStringEnumConverter).
-            json.TypeInfoResolver = provided;
-        }
-        // else: AOT build with no context — GetTypeInfo/serialize throw a clear System.Text.Json error, which
-        // SaveCore logs and swallows. The Win32UI bootstrap always supplies a context for the theme section.
-
-        return json;
-    }
+    private static JsonSerializerOptions BuildJsonOptions(IJsonTypeInfoResolver? provided) =>
+        JsonResolution.Create(Template, provided, enumsAsStrings: true);
 
     private interface ISectionView
     {

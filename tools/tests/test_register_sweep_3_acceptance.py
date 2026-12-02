@@ -784,12 +784,11 @@ class PortableWorkflowTests(unittest.TestCase):
 
     def test_a10_the_default_publish_and_test_steps_are_unchanged(self):
         before = steps_of(job_text(base_text(PORTABLE), "linux"))
-        # The check minimum follows the registry's check count (AotWorkflowTests), which grows with each codec.
-        def unchanged(block):
+        # The check count rises with every epic that adds checks (AotWorkflowTests guards its value), so it is masked.
+        def unchanged_part(block):
             return re.sub(r"--minimum-expected-checks \d+", "--minimum-expected-checks N", without_trailing_comments(block))
-
         for name in (PUBLISH, TEST):
-            self.assertEqual(unchanged(step(before, name)), unchanged(step(self.steps, name)), name)
+            self.assertEqual(unchanged_part(step(before, name)), unchanged_part(step(self.steps, name)), name)
         publish = step(self.steps, PUBLISH)
         self.assertIn('-o "$RUNNER_TEMP/aot"', run_text(publish))
         self.assertNotIn("IlcInstructionSet", publish)

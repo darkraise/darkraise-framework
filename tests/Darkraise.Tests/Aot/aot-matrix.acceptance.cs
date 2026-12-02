@@ -742,7 +742,13 @@ public sealed class AotMatrixAcceptanceTests
                 foreach (Type referenced in TypesReferenced(method).SelectMany(Flatten).Distinct())
                 {
                     string name = referenced.FullName ?? "";
-                    if (forbidden.Contains(name) || name.StartsWith("System.Net.", StringComparison.Ordinal))
+                    if (
+                        forbidden.Contains(name)
+                        || (
+                            name.StartsWith("System.Net.", StringComparison.Ordinal)
+                            && CheckIsolationTests.Reaches(outer, referenced)
+                        )
+                    )
                         offences.Add($"{type.FullName}.{method.Name} references {name}");
                 }
             }
@@ -751,7 +757,13 @@ public sealed class AotMatrixAcceptanceTests
                 foreach (Type referenced in Flatten(field.FieldType))
                 {
                     string name = referenced.FullName ?? "";
-                    if (forbidden.Contains(name) || name.StartsWith("System.Net.", StringComparison.Ordinal))
+                    if (
+                        forbidden.Contains(name)
+                        || (
+                            name.StartsWith("System.Net.", StringComparison.Ordinal)
+                            && CheckIsolationTests.Reaches(outer, referenced)
+                        )
+                    )
                         offences.Add($"{type.FullName}.{field.Name} is a {name}");
                 }
             }

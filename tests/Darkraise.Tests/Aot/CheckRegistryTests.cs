@@ -19,6 +19,13 @@ public sealed class CheckRegistryTests
         "Imaging/Codecs/Jpeg",
         "Imaging/Pixels",
         "Imaging",
+        "Settings",
+        "Configurations",
+        "Net/Http",
+        "Extensions",
+        "Business/Cqrs",
+        "Business/Actions",
+        "Jobs",
     ];
 
     private static readonly (string Module, string Name)[] PrimitiveSimdChecks =

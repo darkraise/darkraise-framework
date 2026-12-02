@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization.Metadata;
+
 namespace Darkraise.Jobs;
 
 /// <summary>
@@ -90,4 +92,11 @@ public sealed class JobsOptions
     /// Gets or sets the ceiling for the exponential retry backoff. Default is 1 hour.
     /// </summary>
     public TimeSpan MaxRetryDelay { get; set; } = TimeSpan.FromHours(1);
+
+    /// <summary>
+    /// Gets or sets the JSON type metadata for job arguments, consulted before reflection. Under NativeAOT, where
+    /// reflection-based JSON is off, every arguments type must be in it, or enqueueing a typed job throws
+    /// <see cref="NotSupportedException"/>.
+    /// </summary>
+    public IJsonTypeInfoResolver? TypeInfoResolver { get; set; }
 }

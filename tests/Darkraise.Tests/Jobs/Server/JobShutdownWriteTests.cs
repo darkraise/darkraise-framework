@@ -20,7 +20,14 @@ public sealed class JobShutdownWriteTests : IDisposable
         _storage = new FileJobStorage(new FileStorageOptions { Directory = _testDir });
         var container = new ServiceContainer();
         container.Register(typeof(SlowJob), typeof(SlowJob), ServiceLifetime.Scoped);
-        _executor = new JobExecutor(container, _storage, _options, null);
+        _executor = new JobExecutor(container, _storage, _options, null, Registry());
+    }
+
+    private static JobRegistry Registry()
+    {
+        var container = new ServiceContainer();
+        container.AddJobs().AddJob<SlowJob>();
+        return container.GetRequiredService<JobRegistry>();
     }
 
     public void Dispose()
