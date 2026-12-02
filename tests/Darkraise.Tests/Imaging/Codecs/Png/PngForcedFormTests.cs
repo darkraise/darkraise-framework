@@ -20,6 +20,12 @@ public sealed class PngForcedFormTests
 
     private static readonly PixelFormat[] InputFormats =
     [
+        PixelFormat.Gray8,
+        PixelFormat.Gray16,
+        PixelFormat.GrayAlpha8,
+        PixelFormat.GrayAlpha16,
+        PixelFormat.Rgb8,
+        PixelFormat.Rgb16,
         PixelFormat.Rgba8,
         PixelFormat.Rgba16,
         PixelFormat.Bgra8,
@@ -64,7 +70,8 @@ public sealed class PngForcedFormTests
             foreach (var (type, depth, key) in Forms)
             foreach (bool interlace in new[] { false, true })
             {
-                if (depth <= SampleDepth(format))
+                // A keyed form marks transparent pixels, which an input without alpha cannot have.
+                if (depth <= SampleDepth(format) && (!key || HasAlpha(format)))
                     rows.Add(format.ToString(), type, depth, key, interlace);
             }
             return rows;
@@ -76,7 +83,7 @@ public sealed class PngForcedFormTests
     public void ForcedForm_RoundTrips(string formatName, PngColorType type, int depth, bool key, bool interlace)
     {
         PixelFormat format = InputFormats.Single(f => f.ToString() == formatName);
-        byte[] pixels = Pack(Image(type, depth, key, SampleDepth(format)), format);
+        byte[] pixels = Pack(Fit(Image(type, depth, key, SampleDepth(format)), format), format);
 
         byte[] file = Encode(
             pixels,
@@ -93,7 +100,7 @@ public sealed class PngForcedFormTests
         Assert.Equal((byte)type, file[25]);
         Assert.Equal(interlace ? (byte)1 : (byte)0, file[28]);
         // The palette image has entries of partial alpha; gray and RGB carry a key only when the image needs one.
-        Assert.Equal(key || type == PngColorType.Palette, Chunks(file).Any(c => c.Type == "tRNS"));
+        Assert.Equal(key || (type == PngColorType.Palette && HasAlpha(format)), Chunks(file).Any(c => c.Type == "tRNS"));
         var sink = new MemoryPixelSink();
         Codec.Decode(ByteSource.FromMemory(file), new DecodeRequest(), new ConvertingSink(sink, format), Ct);
         Assert.Equal(format, sink.Header!.Format);
@@ -247,19 +254,45 @@ public sealed class PngForcedFormTests
         return px;
     }
 
+    private static bool HasAlpha(PixelFormat format) => format.ChannelCount is 2 or 4;
+
+    // An image made for a form, narrowed to what the input holds: gray inputs get gray pixels, inputs without alpha
+    // opaque ones. Neither change takes the image out of its form: palette colours stay distinct by their red sample.
+    private static ushort[] Fit(ushort[] rgba, PixelFormat format)
+    {
+        ushort max = (ushort)((1 << SampleDepth(format)) - 1);
+        for (int p = 0; p < rgba.Length; p += 4)
+        {
+            if (format.ChannelCount <= 2)
+                rgba[p + 1] = rgba[p + 2] = rgba[p];
+            if (!HasAlpha(format))
+                rgba[p + 3] = max;
+        }
+        return rgba;
+    }
+
+    // R, G, B, A per pixel into the input's own channels, in host order.
     private static byte[] Pack(ushort[] rgba, PixelFormat format)
     {
-        bool wide = format.SampleType == SampleType.UInt16;
-        bool bgr = format.ChannelOrder == ChannelOrder.Bgr;
-        var bytes = new byte[rgba.Length * (wide ? 2 : 1)];
-        for (int i = 0; i < rgba.Length; i++)
+        int[] channels = format.ChannelCount switch
         {
-            int channel = i % 4;
-            int to = (i - channel) + (bgr && channel < 3 ? 2 - channel : channel);
+            1 => [0],
+            2 => [0, 3],
+            3 => [0, 1, 2],
+            _ => format.ChannelOrder == ChannelOrder.Bgr ? [2, 1, 0, 3] : [0, 1, 2, 3],
+        };
+        bool wide = format.SampleType == SampleType.UInt16;
+        int pixels = rgba.Length / 4;
+        var bytes = new byte[pixels * channels.Length * (wide ? 2 : 1)];
+        for (int p = 0; p < pixels; p++)
+        for (int c = 0; c < channels.Length; c++)
+        {
+            ushort value = rgba[(p * 4) + channels[c]];
+            int at = (p * channels.Length) + c;
             if (wide)
-                BitConverter.TryWriteBytes(bytes.AsSpan(to * 2), rgba[i]);
+                BitConverter.TryWriteBytes(bytes.AsSpan(at * 2), value);
             else
-                bytes[to] = (byte)rgba[i];
+                bytes[at] = (byte)value;
         }
         return bytes;
     }

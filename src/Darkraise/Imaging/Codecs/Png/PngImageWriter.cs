@@ -90,8 +90,19 @@ internal sealed class PngImageWriter
 
     public static int SampleDepth(PixelFormat format) => format.SampleType == SampleType.UInt16 ? 16 : 8;
 
-    /// <summary>The input's own form: RGBA at its sample depth.</summary>
-    public static PngForm OwnForm(PixelFormat input) => new(PngColorType.Rgba, SampleDepth(input), false);
+    /// <summary>The input's own form: its own channels at its sample depth, BGRA written as RGBA.</summary>
+    public static PngForm OwnForm(PixelFormat input) =>
+        new(
+            input.ChannelCount switch
+            {
+                1 => PngColorType.Gray,
+                2 => PngColorType.GrayAlpha,
+                3 => PngColorType.Rgb,
+                _ => PngColorType.Rgba,
+            },
+            SampleDepth(input),
+            false
+        );
 
     /// <summary>
     /// The form the options ask for, checked against every pixel of <paramref name="buffer"/>; a palette form also gets its
@@ -214,7 +225,7 @@ internal sealed class PngImageWriter
     {
         int rowBytes = _form.RowBytes(passWidth);
         int unit = Math.Max(1, _form.BitsPerPixel / 8);
-        bool direct = _form == OwnForm(_input) && dx == 1;
+        bool direct = _form.ColorType == PngColorType.Rgba && _form == OwnForm(_input) && dx == 1;
         byte[] raw = CodecBuffers.Rent(rowBytes);
         byte[] previous = CodecBuffers.Rent(rowBytes);
         byte[] filtered = CodecBuffers.Rent(rowBytes + 1);
@@ -348,30 +359,38 @@ internal sealed class PngImageWriter
         }
     }
 
-    // One row of an encodable format as R, G, B, A samples at its own depth.
+    // One row of an encodable format as R, G, B, A samples at its own depth: gray repeats into R, G and B, and a format
+    // without alpha reads as opaque.
     internal static void ReadSamples(ReadOnlySpan<byte> row, PixelFormat format, int width, Span<ushort> samples)
     {
+        int channels = format.ChannelCount;
+        bool wide = format.SampleType == SampleType.UInt16;
         bool bgr = format.ChannelOrder == ChannelOrder.Bgr;
-        if (format.SampleType == SampleType.UInt16)
+        ushort max = wide ? ushort.MaxValue : byte.MaxValue;
+        ReadOnlySpan<ushort> wideRow = wide ? MemoryMarshal.Cast<byte, ushort>(row[..(width * channels * 2)]) : [];
+        for (int x = 0; x < width; x++)
         {
-            ReadOnlySpan<ushort> wide = MemoryMarshal.Cast<byte, ushort>(row[..(width * 8)]);
-            for (int i = 0; i < width * 4; i += 4)
+            int s = x * channels;
+            int d = x * 4;
+            switch (channels)
             {
-                samples[i] = wide[bgr ? i + 2 : i];
-                samples[i + 1] = wide[i + 1];
-                samples[i + 2] = wide[bgr ? i : i + 2];
-                samples[i + 3] = wide[i + 3];
+                case 1:
+                case 2:
+                    samples[d] = samples[d + 1] = samples[d + 2] = At(row, wideRow, wide, s);
+                    samples[d + 3] = channels == 2 ? At(row, wideRow, wide, s + 1) : max;
+                    break;
+                default:
+                    samples[d] = At(row, wideRow, wide, s + (bgr ? 2 : 0));
+                    samples[d + 1] = At(row, wideRow, wide, s + 1);
+                    samples[d + 2] = At(row, wideRow, wide, s + (bgr ? 0 : 2));
+                    samples[d + 3] = channels == 4 ? At(row, wideRow, wide, s + 3) : max;
+                    break;
             }
-            return;
-        }
-        for (int i = 0; i < width * 4; i += 4)
-        {
-            samples[i] = row[bgr ? i + 2 : i];
-            samples[i + 1] = row[i + 1];
-            samples[i + 2] = row[bgr ? i : i + 2];
-            samples[i + 3] = row[i + 3];
         }
     }
+
+    private static ushort At(ReadOnlySpan<byte> row, ReadOnlySpan<ushort> wideRow, bool wide, int i) =>
+        wide ? wideRow[i] : row[i];
 
     // What one pass over the image learns about the forms that can hold it.
     private sealed class ImageFacts

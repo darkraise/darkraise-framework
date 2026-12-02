@@ -30,6 +30,12 @@ public sealed class PngCodec : IImageCodec
 
     private static readonly PixelFormat[] EncodableFormats =
     [
+        PixelFormat.Gray8,
+        PixelFormat.Gray16,
+        PixelFormat.GrayAlpha8,
+        PixelFormat.GrayAlpha16,
+        PixelFormat.Rgb8,
+        PixelFormat.Rgb16,
         PixelFormat.Rgba8,
         PixelFormat.Rgba16,
         PixelFormat.Bgra8,
