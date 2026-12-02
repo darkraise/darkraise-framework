@@ -24,12 +24,14 @@ public sealed class GpgFactAttribute : FactAttribute
                 .GitAsync(environment.Root, "-c", "alias.darkraise-gpg=!gpg --version", "darkraise-gpg")
                 .GetAwaiter()
                 .GetResult();
-            return version.StartsWith("gpg (GnuPG)", StringComparison.Ordinal) ? null : "gpg is not available to git.";
+            if (!version.StartsWith("gpg (GnuPG)", StringComparison.Ordinal))
+                return "gpg is not available to git.";
         }
         catch (InvalidOperationException)
         {
             return "gpg is not available to git.";
         }
+        return GitSigningGpgTests.ProbeKeyGeneration(environment);
     });
 
     public GpgFactAttribute([CallerFilePath] string? sourceFilePath = null, [CallerLineNumber] int sourceLineNumber = -1)
@@ -51,25 +53,59 @@ public sealed class GitSigningGpgTests : IDisposable
     private readonly GitTestEnvironment _environment = new();
 
     // Runs one gpg-suite command through git's shell, so it is the gpg git itself would run.
-    private Task<string> GpgAsync(string repository, string command) =>
-        _environment.GitAsync(repository, "-c", "alias.darkraise-gpg=!" + Isolated + command, "darkraise-gpg");
+    private Task<string> GpgAsync(string repository, string command) => GpgAsync(_environment, repository, command);
+
+    private static Task<string> GpgAsync(GitTestEnvironment environment, string repository, string command) =>
+        environment.GitAsync(repository, "-c", "alias.darkraise-gpg=!" + Isolated + command, "darkraise-gpg");
+
+    private static string KeyGeneration(string userId) =>
+        $"gpg --batch --pinentry-mode loopback --passphrase '' --quick-generate-key '{userId}' ed25519 sign never";
+
+    // gpg 2.4 turns on keyboxd for a new home unless common.conf already exists, and keyboxd does not start
+    // under the test home on Windows; an empty common.conf keeps the plain keyring file.
+    private static void PrepareHome(string home)
+    {
+        var gnupg = Path.Combine(home, ".gnupg");
+        Directory.CreateDirectory(gnupg);
+        File.WriteAllText(Path.Combine(gnupg, "common.conf"), "");
+    }
+
+    // A gpg that prints its version can still be unable to start gpg-agent (a hosted Windows image fails every key
+    // generation with "No agent running"), so the probe generates a key the way the tests do.
+    internal static string? ProbeKeyGeneration(GitTestEnvironment environment)
+    {
+        PrepareHome(environment.Home);
+        string? reason = null;
+        CleanUp(
+            () =>
+            {
+                try
+                {
+                    GpgAsync(environment, environment.Root, KeyGeneration("Probe <probe@darkraise.invalid>"))
+                        .GetAwaiter()
+                        .GetResult();
+                }
+                catch (InvalidOperationException exception)
+                {
+                    reason = "gpg cannot generate a key here: " + exception.Message.Trim().Split('\n')[^1];
+                }
+                GpgAsync(environment, environment.Root, "gpgconf --kill all").GetAwaiter().GetResult();
+                WaitForAgentToExit(environment.Home);
+            },
+            () => { }
+        );
+        return reason;
+    }
 
     private const string UserId = "Nguyễn Văn Bình <binh@darkraise.invalid>";
 
     private async Task<(string Repository, RepositoryLayout Layout, string Sha, string Fingerprint)> CreateSignedCommitAsync()
     {
-        // gpg 2.4 turns on keyboxd for a new home unless common.conf already exists, and keyboxd does not start
-        // under the test home on Windows; an empty common.conf keeps the plain keyring file.
-        var gnupg = Path.Combine(_environment.Home, ".gnupg");
-        Directory.CreateDirectory(gnupg);
-        await File.WriteAllTextAsync(Path.Combine(gnupg, "common.conf"), "");
+        PrepareHome(_environment.Home);
         var wrapper = Path.Combine(_environment.Home, "gpg-isolated");
         GitTestEnvironment.WriteExecutableScript(wrapper, "#!/bin/sh\n" + Isolated + "exec gpg \"$@\"\n");
         var repository = await _environment.InitRepositoryAsync("repo");
-        await GpgAsync(
-            repository,
-            $"gpg --batch --pinentry-mode loopback --passphrase '' --quick-generate-key '{UserId}' ed25519 sign never"
-        );
+        await GpgAsync(repository, KeyGeneration(UserId));
         var listing = await GpgAsync(repository, "gpg --batch --with-colons --list-secret-keys");
         var fingerprint = listing.Split('\n').First(line => line.StartsWith("fpr:", StringComparison.Ordinal)).Split(':')[9];
         await _environment.GitAsync(repository, "config", "gpg.program", wrapper);
@@ -106,7 +142,7 @@ public sealed class GitSigningGpgTests : IDisposable
             () =>
             {
                 GpgAsync(_environment.Root, "gpgconf --kill all").GetAwaiter().GetResult();
-                WaitForAgentToExit();
+                WaitForAgentToExit(_environment.Home);
             },
             _environment.Dispose
         );
@@ -145,9 +181,9 @@ public sealed class GitSigningGpgTests : IDisposable
     }
 
     // The agent may still hold its socket when gpgconf --kill returns, and a held socket blocks the delete.
-    private void WaitForAgentToExit()
+    private static void WaitForAgentToExit(string home)
     {
-        var socket = Path.Combine(_environment.Home, ".gnupg", "S.gpg-agent");
+        var socket = Path.Combine(home, ".gnupg", "S.gpg-agent");
         var deadline = Stopwatch.StartNew();
         while (File.Exists(socket) && deadline.Elapsed < AgentExitLimit)
             Thread.Sleep(50);

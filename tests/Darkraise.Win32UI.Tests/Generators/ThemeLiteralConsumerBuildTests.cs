@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Reflection;
 using System.Text;
 
 namespace Darkraise.Win32UI.Tests.Generators;
@@ -77,6 +78,11 @@ public sealed class ThemeLiteralConsumerBuildTests : IDisposable
     // The referenced Generators project is neither restored nor built (RestoreRecursive, BuildProjectReferences): the
     // build uses the analyzer this test run already built and writes nothing outside the temp folder, so it cannot
     // collide with another build of the framework.
+    // The consumer builds in this test run's configuration, since that is the one whose analyzer is built.
+    private static readonly string Configuration = typeof(ThemeLiteralConsumerBuildTests)
+        .Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()!
+        .Configuration;
+
     private static async Task<(int ExitCode, string Output)> BuildAsync(string directory)
     {
         var start = new ProcessStartInfo("dotnet")
@@ -92,6 +98,8 @@ public sealed class ThemeLiteralConsumerBuildTests : IDisposable
             {
                 "build",
                 "Consumer.csproj",
+                "-c",
+                Configuration,
                 "-nologo",
                 "-v:q",
                 "-nodeReuse:false",
