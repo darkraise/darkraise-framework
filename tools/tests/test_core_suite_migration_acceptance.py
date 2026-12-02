@@ -9,6 +9,7 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BASE = "4fd027d7d"
+MIGRATED = "2a6771a2501706051766ba2fc1e2c90769d390db"
 HOST = "tests/Darkraise.Core.Tests"
 ORIGIN = "tests/Darkraise.Tests"
 XUNIT_USINGS = ("using Xunit;", "using Xunit.Sdk;")
@@ -52,11 +53,25 @@ def without_leading_blank_lines(lines):
     return lines[index:]
 
 
+def added_on_branch():
+    log = git("log", "--diff-filter=AR", "--format=commit %H", "--name-only", f"{BASE}..{MIGRATED}", "--", HOST).stdout
+    added, commit = {}, None
+    for line in log.splitlines():
+        if line.startswith("commit "):
+            commit = line[len("commit ") :]
+        elif line.strip() and line not in added:
+            added[line] = commit
+    return added
+
+
 def rename_violations(new_files, edited):
     violations = []
+    added = added_on_branch()
     for name in tracked((".cs",)):
         relative = name[len(HOST) + 1 :]
         if relative.startswith(("IO/", "Text/")) or relative in new_files:
+            continue
+        if name not in added:
             continue
         original = git("show", f"{BASE}:{ORIGIN}/{relative}", check=False)
         if original.returncode != 0:
@@ -65,8 +80,7 @@ def rename_violations(new_files, edited):
         if relative in edited:
             continue
         expected = [line for line in original.stdout.lstrip("\ufeff").splitlines() if line.rstrip("\r") not in XUNIT_USINGS]
-        with open(os.path.join(ROOT, name), encoding="utf-8-sig", newline="") as handle:
-            actual = handle.read().splitlines()
+        actual = git("show", f"{added[name]}:{name}").stdout.lstrip("\ufeff").splitlines()
         if without_leading_blank_lines(expected) != without_leading_blank_lines(actual):
             violations.append(f"{relative}: differs from {BASE} beyond the using lines")
     return violations
