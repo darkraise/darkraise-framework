@@ -175,7 +175,7 @@ class A7_MovedFilesDifferOnlyByTheNamedEdits(unittest.TestCase):
     @staticmethod
     def diff_lines(old_path, new_path):
         old = git("show", f"{BASE}:{old_path}").splitlines()
-        new = git("show", f"HEAD:{new_path}").splitlines()
+        new = read(new_path).splitlines()
         removed, added = [], []
         for line in difflib.unified_diff(old, new, lineterm="", n=0):
             if line.startswith(("---", "+++", "@@")):
