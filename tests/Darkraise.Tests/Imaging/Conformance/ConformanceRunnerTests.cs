@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
@@ -58,17 +59,26 @@ public sealed class ConformanceRunnerTests : IDisposable
 
     private static int[] Wide(int[] samples) => [.. samples.Select(v => v * 257)];
 
-    private void WritePam(string name, int width, int height, int[] samples)
+    private void WritePam(
+        string name,
+        int width,
+        int height,
+        int[] samples,
+        string tuple = "RGB_ALPHA",
+        int depth = 4,
+        int maxval = 65535
+    )
     {
         var header = Encoding.ASCII.GetBytes(
-            $"P7\nWIDTH {width}\nHEIGHT {height}\nDEPTH 4\nMAXVAL 65535\nTUPLTYPE RGB_ALPHA\nENDHDR\n"
+            $"P7\nWIDTH {width}\nHEIGHT {height}\nDEPTH {depth}\nMAXVAL {maxval}\nTUPLTYPE {tuple}\nENDHDR\n"
         );
-        var body = new byte[samples.Length * 2];
-        for (int i = 0; i < samples.Length; i++)
-        {
-            body[2 * i] = (byte)(samples[i] >> 8);
-            body[2 * i + 1] = (byte)samples[i];
-        }
+        byte[] body = maxval > 255 ? new byte[samples.Length * 2] : [.. samples.Select(v => (byte)v)];
+        if (maxval > 255)
+            for (int i = 0; i < samples.Length; i++)
+            {
+                body[2 * i] = (byte)(samples[i] >> 8);
+                body[2 * i + 1] = (byte)samples[i];
+            }
         File.WriteAllBytes(Path.Combine(_dir, "references", name), [.. header, .. body]);
     }
 
@@ -113,6 +123,24 @@ public sealed class ConformanceRunnerTests : IDisposable
         );
         Assert.IsType<ConformanceVerdict.Pass>(Run(Decode("references/off.pam", tolerance: "conformance/t1")));
         Assert.IsType<ConformanceVerdict.Fail>(Run(Decode(), Malformed()));
+    }
+
+    [Fact]
+    public void A_row_with_a_reference_hash_checks_both_files_against_the_manifest()
+    {
+        string Hash(string file) => Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(_dir, file))));
+        string input = Hash("cases/ok.png"),
+            reference = Hash("references/ok.pam");
+
+        Assert.IsType<ConformanceVerdict.Pass>(Run(Decode() with { Sha256 = input, ReferenceSha256 = reference }));
+        var staleReference = Assert.IsType<ConformanceVerdict.Fail>(
+            Run(Decode() with { Sha256 = input, ReferenceSha256 = Hash("references/off.pam") })
+        );
+        Assert.Contains("references/ok.pam does not match its manifest hash", staleReference.Message, StringComparison.Ordinal);
+        var staleInput = Assert.IsType<ConformanceVerdict.Fail>(
+            Run(Decode() with { Sha256 = reference, ReferenceSha256 = reference })
+        );
+        Assert.Contains("cases/ok.png does not match its manifest hash", staleInput.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -255,6 +283,113 @@ public sealed class ConformanceRunnerTests : IDisposable
             },
             manifest.Cases
         );
+    }
+
+    [Fact]
+    public void Absent_file_skips_when_gates_unset()
+    {
+        Assert.Equal(
+            new ConformanceVerdict.Skip("corpus not generated: cases/a.jpg"),
+            Run(Decode(input: "cases/a.jpg"), gate: AssetGate.Nightly)
+        );
+        Assert.Equal(
+            new ConformanceVerdict.Skip("corpus not generated: references/a.pam"),
+            Run(Decode("references/a.pam"), gate: AssetGate.Nightly)
+        );
+    }
+
+    [Fact]
+    public void Absent_file_fails_when_gate_selected()
+    {
+        Assert.Equal(
+            new ConformanceVerdict.Fail("corpus not generated: cases/a.jpg"),
+            Run(Decode(input: "cases/a.jpg"), gate: AssetGate.Nightly, gates: ConformanceGates.Parse("nightly"))
+        );
+    }
+
+    [Fact]
+    public void Decode_scale_becomes_TargetSize()
+    {
+        File.WriteAllBytes(Path.Combine(_dir, "cases", "scaled.fake"), [1, 2, 3, 4]);
+        WritePam("scaled.pam", 5, 3, new int[5 * 3 * 4]);
+        var codec = new PixelsCodec(PixelFormat.Rgba16, 17, 9, new byte[8]);
+        var row = Decode("references/scaled.pam", "cases/scaled.fake") with { Decode = new ConformanceDecode("1/4") };
+
+        var verdict = Run(row, new CodecRegistryBuilder().Add(codec).Build());
+
+        Assert.Equal(new Darkraise.Imaging.Primitives.SizeI(5, 3), codec.LastRequest?.TargetSize);
+        Assert.IsType<ConformanceVerdict.Pass>(verdict);
+    }
+
+    [Fact]
+    public void Cmyk_reference_compares_stored_values()
+    {
+        File.WriteAllBytes(Path.Combine(_dir, "cases", "cmyk.fake"), [1, 2, 3, 4]);
+        WritePam("cmyk.pam", 1, 1, [2570, 5140, 7710, 10280], tuple: "CMYK");
+        WritePam("cmyk-off.pam", 1, 1, [2571, 5140, 7710, 10280], tuple: "CMYK");
+        var registry = new CodecRegistryBuilder().Add(new PixelsCodec(PixelFormat.Cmyk8, 1, 1, [10, 20, 30, 40])).Build();
+
+        Assert.IsType<ConformanceVerdict.Pass>(Run(Decode("references/cmyk.pam", "cases/cmyk.fake"), registry));
+        var off = Assert.IsType<ConformanceVerdict.Fail>(Run(Decode("references/cmyk-off.pam", "cases/cmyk.fake"), registry));
+        Assert.StartsWith("sample differs at (0, 0) channel 0: 2570 vs 2571", off.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Pam_reads_8bit_rgb_and_gray()
+    {
+        WritePam("rgb8.pam", 2, 1, [1, 2, 3, 4, 5, 6], tuple: "RGB", depth: 3, maxval: 255);
+        WritePam("gray8.pam", 2, 1, [7, 8], tuple: "GRAYSCALE", depth: 1, maxval: 255);
+
+        var rgb = PamFile.Read(Path.Combine(_dir, "references", "rgb8.pam"));
+        var gray = PamFile.Read(Path.Combine(_dir, "references", "gray8.pam"));
+
+        Assert.Equal((2, 1, 3, BitDepth.Eight), (rgb.Width, rgb.Height, rgb.Channels, rgb.Depth));
+        Assert.Equal([1, 2, 3, 4, 5, 6], Enumerable.Range(0, 6).Select(i => rgb.SampleAt(i / 3, 0, i % 3)).ToArray());
+        Assert.Equal((2, 1, 1, BitDepth.Eight), (gray.Width, gray.Height, gray.Channels, gray.Depth));
+        Assert.Equal([7, 8], new[] { gray.SampleAt(0, 0, 0), gray.SampleAt(1, 0, 0) });
+    }
+
+    // Decodes to a fixed pixel at the requested target size, or the stored size, and records the request.
+    private sealed class PixelsCodec(PixelFormat format, int width, int height, byte[] pixel) : IImageCodec
+    {
+        public DecodeRequest? LastRequest { get; private set; }
+        public ImageFormatInfo Format { get; } = new("fake", "Fake", ["image/x-fake"], [".fake"]);
+        public CodecCapabilities Capabilities => CodecCapabilities.Decode;
+        public IReadOnlyList<PixelFormat> EncodeFormats => [];
+        public MetadataSupport MetadataSupport => MetadataSupport.None;
+        public int SniffLength => 4;
+
+        public bool Sniff(ReadOnlySpan<byte> header) => true;
+
+        public ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken) =>
+            new()
+            {
+                FormatId = "fake",
+                Width = width,
+                Height = height,
+                PixelFormat = format,
+                BitsPerSample = 8,
+            };
+
+        public ImageInfo Decode(IByteSource source, DecodeRequest request, IPixelSink sink, CancellationToken cancellationToken)
+        {
+            LastRequest = request;
+            var size = request.TargetSize ?? new Darkraise.Imaging.Primitives.SizeI(width, height);
+            sink.Begin(
+                new ImageHeader(size, format, 1, null, new Darkraise.Imaging.Primitives.RectI(0, 0, size.Width, size.Height))
+            );
+            byte[] row = [.. Enumerable.Range(0, size.Width).SelectMany(_ => pixel)];
+            for (int y = 0; y < size.Height; y++)
+                sink.WriteRows(0, y, 1, row, row.Length);
+            return Identify(source, request.Limits, cancellationToken);
+        }
+
+        public void Encode(
+            IEnumerable<EncodeFrame> frames,
+            Stream output,
+            EncoderOptions options,
+            CancellationToken cancellationToken
+        ) => throw new NotSupportedException();
     }
 
     private sealed class ThrowingCodec(Exception exception) : IImageCodec

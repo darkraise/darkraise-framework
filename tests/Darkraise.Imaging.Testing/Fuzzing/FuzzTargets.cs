@@ -6,6 +6,7 @@ public static class FuzzTargets
     public static IReadOnlyList<FuzzTarget> All { get; } =
     [
         PngDecodeTarget.Target,
+        JpegDecodeTarget.Target,
         TiffIfdTarget.Target,
         RiffTarget.Target,
         IsoBmffTarget.Target,

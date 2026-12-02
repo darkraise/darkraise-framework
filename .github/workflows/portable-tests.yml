@@ -58,7 +58,7 @@ jobs:
 
       # PngBenchBuildTests skips without these; the pool must never skip it.
       - name: Bench tools
-        run: tools/ci-tool-check.sh cc=gcc pkg-config pkg:libpng=libpng-dev pkg:zlib=zlib1g-dev
+        run: tools/ci-tool-check.sh cc=gcc pkg-config pkg:libpng=libpng-dev pkg:zlib=zlib1g-dev cmake nasm
 
       - name: Tool tests
         run: python3 -m unittest discover -s tools/tests -v
@@ -68,6 +68,17 @@ jobs:
       - name: Build
         id: build
         run: dotnet build tests/Darkraise.Tests/Darkraise.Tests.csproj -c Release -m:2
+
+      # A generated corpus (register storage "generated") is not in LFS: it is rebuilt from its pinned sources into a
+      # host cache keyed by its manifest's hash, checked against that manifest, and copied beside it.
+      - name: Generate the nightly corpora
+        if: ${{ inputs.corpus }}
+        timeout-minutes: 30
+        run: |
+          names="$(python3 -c 'import json; print("\n".join(a["pathGlob"].removeprefix("conformance/").removesuffix("/**") for a in json.load(open("tests/assets/verification/register.json"))["assets"] if a.get("storage") == "generated"))')"
+          for name in $names; do
+            python3 tools/conformance/generate.py "$name" --materialize "tests/assets/verification/conformance/$name"
+          done
 
       # Wall-clock gates (Category=Timing) are calibrated to a dev machine; the corpus tests read LFS.
       # tools/test.sh is a Windows tool, so this job runs the suite's dll itself.
@@ -102,7 +113,7 @@ jobs:
         if: ${{ !cancelled() && steps.aot.outcome == 'success' }}
         timeout-minutes: 10
         run: >-
-          "$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 84
+          "$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 92
           --results "$GITHUB_WORKSPACE/test-results/aot/aot.trx"
 
       # Gated on the build alone, not on the default publish, so one red leg does not hide the other.
@@ -118,7 +129,7 @@ jobs:
         if: ${{ !cancelled() && steps.aot-v3.outcome == 'success' }}
         timeout-minutes: 10
         run: >-
-          "$RUNNER_TEMP/aot-v3/darkraise-aot" --expect v128,v256 --minimum-expected-checks 84
+          "$RUNNER_TEMP/aot-v3/darkraise-aot" --expect v128,v256 --minimum-expected-checks 92
           --results "$GITHUB_WORKSPACE/test-results/aot-v3/aot.trx"
 
       - name: Build the framework tests
