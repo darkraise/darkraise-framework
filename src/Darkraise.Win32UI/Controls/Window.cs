@@ -1037,8 +1037,11 @@ public partial class Window : ContainerControl
             return;
 
         NativeMethods.GetClientRect(Handle, out var rect);
-        int clientW = ToLogical(rect.Width),
-            clientH = ToLogical(rect.Height);
+        ArrangeClientArea(ToLogical(rect.Width), ToLogical(rect.Height));
+    }
+
+    private void ArrangeClientArea(int clientW, int clientH)
+    {
         LastLayoutClientSize = (clientW, clientH);
 
         if (Children.Count == 0)
@@ -1049,7 +1052,7 @@ public partial class Window : ContainerControl
         // panels and status bar under its Fill child, which then paints over all of them.
         if (Layout is not null)
         {
-            base.PerformLayout();
+            ArrangeWithin(new Rectangle(0, 0, clientW, clientH));
             return;
         }
 
@@ -2531,6 +2534,34 @@ public partial class Window : ContainerControl
         OwnerWindow = this;
         PropagateRetainedMode();
         _inputRouter = new InputRouter(this);
+    }
+
+    /// <summary>
+    /// Host-test seam: the counterpart of a shown window's resize for a window that was never shown. It arranges the
+    /// title bar and body (or an assigned <c>Layout</c>) in a client area of
+    /// <paramref name="width"/> by <paramref name="height"/> logical pixels exactly as a shown window does, marks the
+    /// content retained-mode as <see cref="AttachInputForHostTest"/> does, then runs every descendant container's layout
+    /// pass, innermost first. Never creates an HWND.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The window has a handle.</exception>
+    public void ArrangeForHostTest(int width, int height)
+    {
+        if (Handle != IntPtr.Zero)
+            throw new InvalidOperationException("ArrangeForHostTest is for a window that was never shown.");
+        OwnerWindow = this;
+        PropagateRetainedMode();
+        ArrangeClientArea(width, height);
+        foreach (var child in Children)
+            LayOutInnermostFirst(child);
+    }
+
+    private static void LayOutInnermostFirst(Control control)
+    {
+        if (control is not ContainerControl container)
+            return;
+        foreach (var child in container.Children)
+            LayOutInnermostFirst(child);
+        container.PerformLayout();
     }
 
     /// <summary>A Tab stop <see cref="MoveFocusForHostTest"/> reached, and whether it keeps the key itself.</summary>
