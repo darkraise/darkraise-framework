@@ -191,7 +191,14 @@ public sealed class ExportService
         var (options, dstWide) = s.Options switch
         {
             JpegOptions j => ((EncoderOptions)new JpegEncoderOptions { Quality = j.Quality, Subsampling = j.Subsampling }, false),
-            PngOptions p => (new PngEncoderOptions(), p.Depth == PixelDepthOption.Bpc16),
+            PngOptions p => (
+                new PngEncoderOptions
+                {
+                    ColorType = p.Alpha ? PngColorType.Rgba : PngColorType.Rgb,
+                    BitDepth = p.Depth == PixelDepthOption.Bpc16 ? 16 : 8,
+                },
+                p.Depth == PixelDepthOption.Bpc16
+            ),
             TiffOptions t => (new TiffEncoderOptions { Compression = t.Compression }, t.Depth == PixelDepthOption.Bpc16),
             WebPOptions w => (new WebPEncoderOptions { Lossless = w.Lossless, Quality = w.Quality }, false),
             GifOptions g => (new GifEncoderOptions { LoopForever = false, Dither = g.Dither }, false),
@@ -356,8 +363,7 @@ public sealed class ExportService
         }
     }
 
-    // PNG's "Alpha: false" still writes an RGBA file (the encoder has no 24bpp true-color path), so
-    // "no alpha" means the export carries no transparency rather than a narrower pixel format.
+    // PNG's "Alpha: false" writes an RGB file, which holds only opaque pixels, so the alpha is dropped first.
     private static byte[] ForceOpaque(byte[] pixels, int pixelCount, bool wide)
     {
         var dst = (byte[])pixels.Clone();
