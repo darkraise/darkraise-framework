@@ -28,4 +28,19 @@ internal sealed class EnumBinder<TEntity, TUnderlying>(in BinderSource source, S
 
     public override void Write(TEntity entity, ParameterWriter writer) =>
         EnumWidth<TUnderlying>.WriteWide(writer, Kind, EnumWidth<TUnderlying>.Widen(get(entity)));
+
+    public override ScalarValue Snapshot(TEntity entity) =>
+        EnumWidth<TUnderlying>.ToValue(Kind, EnumWidth<TUnderlying>.Widen(get(entity)));
+
+    public override bool Matches(TEntity entity, in ScalarValue value) => Snapshot(entity).Equals(value);
+
+    public override ScalarValue ReadValue(RowReader reader, int ordinal)
+    {
+        if (reader.IsNull(ordinal))
+            throw NullIntoNonNullable(enumType);
+        long wide = EnumWidth<TUnderlying>.ReadWide(reader, ordinal, Kind);
+        if (!EnumWidth<TUnderlying>.TryNarrow(wide, out _))
+            throw OutOfRange(enumType, typeof(TUnderlying));
+        return EnumWidth<TUnderlying>.ToValue(Kind, wide);
+    }
 }

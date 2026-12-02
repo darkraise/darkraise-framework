@@ -30,4 +30,23 @@ internal sealed class EnumTextBinder<TEntity, TUnderlying>(in BinderSource sourc
             throw NoName(enumType);
         writer.Add(name);
     }
+
+    public override ScalarValue Snapshot(TEntity entity) =>
+        names.TryGetName(EnumWidth<TUnderlying>.Widen(get(entity)), out string? name)
+            ? ScalarValue.From(name)
+            : throw NoName(enumType);
+
+    // A value with no name matches nothing: a snapshot never holds one.
+    public override bool Matches(TEntity entity, in ScalarValue value) =>
+        names.TryGetName(EnumWidth<TUnderlying>.Widen(get(entity)), out string? name) && ScalarValue.From(name).Equals(value);
+
+    public override ScalarValue ReadValue(RowReader reader, int ordinal)
+    {
+        if (reader.IsNull(ordinal))
+            throw NullIntoNonNullable(enumType);
+        string text = reader.GetString(ordinal);
+        if (!names.TryGetValue(text, out _))
+            throw UnknownName(enumType);
+        return ScalarValue.From(text);
+    }
 }

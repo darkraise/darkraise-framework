@@ -25,6 +25,15 @@ internal abstract class ColumnBinder<TEntity>(string entityName, string property
     /// <summary>Appends the property's value, or a NULL of <see cref="Kind"/>.</summary>
     public abstract void Write(TEntity entity, ParameterWriter writer);
 
+    /// <summary>The property's value, a byte array copied so that a change made in place differs from it.</summary>
+    public abstract ScalarValue Snapshot(TEntity entity);
+
+    /// <summary>Whether the property's value equals <paramref name="value"/>; allocates nothing.</summary>
+    public abstract bool Matches(TEntity entity, in ScalarValue value);
+
+    /// <summary>The column of the current row as the value <see cref="Snapshot"/> gives for the property holding it.</summary>
+    public abstract ScalarValue ReadValue(RowReader reader, int ordinal);
+
     // No message carries a value read from a row or an entity (R5).
     private protected InvalidOperationException NullIntoNonNullable(Type propertyType) =>
         new($"{EntityName}.{PropertyName}: the column holds NULL, but the property's type {propertyType.Name} cannot hold null.");

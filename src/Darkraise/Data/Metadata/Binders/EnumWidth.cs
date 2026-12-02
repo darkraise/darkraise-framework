@@ -31,6 +31,15 @@ internal static class EnumWidth<TUnderlying>
 
     public static long Widen(TUnderlying value) => long.CreateTruncating(value);
 
+    /// <summary>A widened value as the kind it is stored as.</summary>
+    public static ScalarValue ToValue(ScalarKind kind, long wide) =>
+        kind switch
+        {
+            ScalarKind.Int16 => ScalarValue.From((short)wide),
+            ScalarKind.Int32 => ScalarValue.From((int)wide),
+            _ => ScalarValue.From(wide),
+        };
+
     public static void WriteWide(ParameterWriter writer, ScalarKind kind, long wide)
     {
         switch (kind)

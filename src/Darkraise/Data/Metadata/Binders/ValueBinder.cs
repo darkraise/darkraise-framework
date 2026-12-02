@@ -21,4 +21,15 @@ internal sealed class ValueBinder<TEntity, T>(in BinderSource source, ScalarKind
     }
 
     public override void Write(TEntity entity, ParameterWriter writer) => ScalarIO<T>.Write(writer, get(entity));
+
+    public override ScalarValue Snapshot(TEntity entity) => ScalarIO<T>.ToValue(get(entity));
+
+    public override bool Matches(TEntity entity, in ScalarValue value) => ScalarIO<T>.ToValue(get(entity)).Equals(value);
+
+    public override ScalarValue ReadValue(RowReader reader, int ordinal)
+    {
+        if (reader.IsNull(ordinal))
+            throw NullIntoNonNullable(typeof(T));
+        return ScalarIO<T>.ToValue(ScalarIO<T>.Read(reader, ordinal));
+    }
 }

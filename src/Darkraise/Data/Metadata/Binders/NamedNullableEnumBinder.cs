@@ -43,4 +43,30 @@ internal sealed class NamedNullableEnumBinder<TEntity, TProperty, TUnderlying>(
         else
             writer.AddNull(Kind);
     }
+
+    public override ScalarValue Snapshot(TEntity entity)
+    {
+        TUnderlying? value = Value(entity);
+        return value.HasValue
+            ? EnumWidth<TUnderlying>.ToValue(Kind, EnumWidth<TUnderlying>.Widen(value.GetValueOrDefault()))
+            : ScalarValue.Null(Kind);
+    }
+
+    public override bool Matches(TEntity entity, in ScalarValue value) => Snapshot(entity).Equals(value);
+
+    public override ScalarValue ReadValue(RowReader reader, int ordinal)
+    {
+        if (reader.IsNull(ordinal))
+            return ScalarValue.Null(Kind);
+        long wide = EnumWidth<TUnderlying>.ReadWide(reader, ordinal, Kind);
+        if (!EnumWidth<TUnderlying>.TryNarrow(wide, out _))
+            throw OutOfRange(enumType, typeof(TUnderlying));
+        return EnumWidth<TUnderlying>.ToValue(Kind, wide);
+    }
+
+    private TUnderlying? Value(TEntity entity)
+    {
+        TProperty property = get(entity);
+        return Unsafe.As<TProperty, TUnderlying?>(ref property);
+    }
 }

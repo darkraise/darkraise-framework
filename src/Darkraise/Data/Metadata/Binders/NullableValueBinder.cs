@@ -24,4 +24,14 @@ internal sealed class NullableValueBinder<TEntity, T>(in BinderSource source, Sc
         else
             writer.AddNull(Kind);
     }
+
+    public override ScalarValue Snapshot(TEntity entity) => Value(get(entity));
+
+    public override bool Matches(TEntity entity, in ScalarValue value) => Value(get(entity)).Equals(value);
+
+    public override ScalarValue ReadValue(RowReader reader, int ordinal) =>
+        reader.IsNull(ordinal) ? ScalarValue.Null(Kind) : ScalarIO<T>.ToValue(ScalarIO<T>.Read(reader, ordinal));
+
+    private ScalarValue Value(T? value) =>
+        value.HasValue ? ScalarIO<T>.ToValue(value.GetValueOrDefault()) : ScalarValue.Null(Kind);
 }

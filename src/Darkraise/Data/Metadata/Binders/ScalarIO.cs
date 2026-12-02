@@ -83,5 +83,49 @@ internal static class ScalarIO<T>
             throw new UnreachableException();
     }
 
+    /// <summary>The value, holding a byte array itself; a null reference gives the null of its kind.</summary>
+    public static ScalarValue ToValue(T value)
+    {
+        if (typeof(T) == typeof(bool))
+            return ScalarValue.From(Unsafe.As<T, bool>(ref value));
+        if (typeof(T) == typeof(short))
+            return ScalarValue.From(Unsafe.As<T, short>(ref value));
+        if (typeof(T) == typeof(int))
+            return ScalarValue.From(Unsafe.As<T, int>(ref value));
+        if (typeof(T) == typeof(long))
+            return ScalarValue.From(Unsafe.As<T, long>(ref value));
+        if (typeof(T) == typeof(float))
+            return ScalarValue.From(Unsafe.As<T, float>(ref value));
+        if (typeof(T) == typeof(double))
+            return ScalarValue.From(Unsafe.As<T, double>(ref value));
+        if (typeof(T) == typeof(decimal))
+            return ScalarValue.From(Unsafe.As<T, decimal>(ref value));
+        if (typeof(T) == typeof(Guid))
+            return ScalarValue.From(Unsafe.As<T, Guid>(ref value));
+        if (typeof(T) == typeof(DateOnly))
+            return ScalarValue.From(Unsafe.As<T, DateOnly>(ref value));
+        if (typeof(T) == typeof(TimeOnly))
+            return ScalarValue.From(Unsafe.As<T, TimeOnly>(ref value));
+        if (typeof(T) == typeof(DateTime))
+            return ScalarValue.From(Unsafe.As<T, DateTime>(ref value));
+        if (typeof(T) == typeof(DateTimeOffset))
+            return ScalarValue.From(Unsafe.As<T, DateTimeOffset>(ref value));
+        if (typeof(T) == typeof(TimeSpan))
+            return ScalarValue.From(Unsafe.As<T, TimeSpan>(ref value));
+        if (typeof(T) == typeof(string))
+            return ScalarValue.From(Unsafe.As<T, string?>(ref value));
+        if (typeof(T) == typeof(byte[]))
+            return ScalarValue.From(Unsafe.As<T, byte[]?>(ref value));
+        throw new UnreachableException();
+    }
+
+    /// <summary>As <see cref="ToValue"/>, with a byte array copied, so that a change made in place differs from it.</summary>
+    public static ScalarValue Snapshot(T value)
+    {
+        if (typeof(T) == typeof(byte[]) && Unsafe.As<T, byte[]?>(ref value) is { } bytes)
+            return ScalarValue.From(bytes.AsSpan().ToArray());
+        return ToValue(value);
+    }
+
     private static T As<TValue>(TValue value) => Unsafe.As<TValue, T>(ref value);
 }

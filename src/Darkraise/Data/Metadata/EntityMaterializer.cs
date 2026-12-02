@@ -66,25 +66,77 @@ internal sealed class EntityMaterializer<
             int ordinal = ordinals[i];
             try
             {
-                if (required[i] && reader.IsNull(ordinal))
-                    throw Fault(entityType.Properties[i], "the column holds NULL, and the property is not nullable.", null);
+                CheckNull(reader, i, ordinal);
                 binders[i].Read(reader, ordinal, entity);
             }
-            catch (InvalidCastException exception)
+            catch (Exception exception) when (exception is InvalidCastException or IndexOutOfRangeException)
             {
-                throw Fault(
-                    entityType.Properties[i],
-                    "the reader cannot read the column's value as the property's type.",
-                    exception
-                );
-            }
-            catch (IndexOutOfRangeException exception)
-            {
-                throw Fault(entityType.Properties[i], "the reader has no such column.", exception);
+                throw ReaderFault(i, exception);
             }
         }
         return entity;
     }
+
+    /// <summary>The single key of the reader's current row, equal to the key of an entity holding the same values.</summary>
+    /// <param name="reader">The reader the materializer was made for, on a row.</param>
+    /// <returns>The key.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// The key is composite, a key column holds NULL, or the reader cannot read it as its property's type.
+    /// </exception>
+    /// <exception cref="DatabaseException">The reader's own failure, unchanged.</exception>
+    public ScalarValue ReadKey(RowReader reader)
+    {
+        if (entityType.HasCompositeKey)
+            throw RuntimeEntityType<TEntity>.CompositeMismatch(composite: true);
+        return ReadValue(reader, entityType.KeyIndexes[0]);
+    }
+
+    /// <summary>The composite key of the reader's current row, in key order.</summary>
+    /// <param name="reader">The reader the materializer was made for, on a row.</param>
+    /// <returns>The key.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// The key has one property, a key column holds NULL, or the reader cannot read it as its property's type.
+    /// </exception>
+    /// <exception cref="DatabaseException">The reader's own failure, unchanged.</exception>
+    public CompositeKey ReadCompositeKey(RowReader reader)
+    {
+        if (!entityType.HasCompositeKey)
+            throw RuntimeEntityType<TEntity>.CompositeMismatch(composite: false);
+        ReadOnlySpan<int> keyIndexes = entityType.KeyIndexes;
+        ScalarValue[] values = new ScalarValue[keyIndexes.Length];
+        for (int i = 0; i < values.Length; i++)
+            values[i] = ReadValue(reader, keyIndexes[i]);
+        return new CompositeKey(values);
+    }
+
+    private ScalarValue ReadValue(RowReader reader, int index)
+    {
+        int ordinal = ordinals[index];
+        try
+        {
+            CheckNull(reader, index, ordinal);
+            return binders[index].ReadValue(reader, ordinal);
+        }
+        catch (Exception exception) when (exception is InvalidCastException or IndexOutOfRangeException)
+        {
+            throw ReaderFault(index, exception);
+        }
+    }
+
+    private void CheckNull(RowReader reader, int index, int ordinal)
+    {
+        if (required[index] && reader.IsNull(ordinal))
+            throw Fault(entityType.Properties[index], "the column holds NULL, and the property is not nullable.", null);
+    }
+
+    private InvalidOperationException ReaderFault(int index, Exception exception) =>
+        Fault(
+            entityType.Properties[index],
+            exception is InvalidCastException
+                ? "the reader cannot read the column's value as the property's type."
+                : "the reader has no such column.",
+            exception
+        );
 
     // Names the entity, the property, the column and its store type, never a value (R5).
     private static InvalidOperationException Fault(RuntimeProperty property, string fault, Exception? inner) =>

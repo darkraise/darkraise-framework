@@ -62,7 +62,12 @@ internal sealed class RuntimeEntityType<
         if (binders.Count != properties.Count)
             throw new ArgumentException($"{typeof(TEntity).Name}: one binder per property is required.", nameof(binders));
         Binders = binders;
+        binderArray = [.. binders];
+        keyIndexes = [.. key.Properties.Select(property => property.Index)];
     }
+
+    private readonly ColumnBinder<TEntity>[] binderArray;
+    private readonly int[] keyIndexes;
 
     /// <summary>One binder per property, at the property's index.</summary>
     public IReadOnlyList<ColumnBinder<TEntity>> Binders { get; }
@@ -74,4 +79,73 @@ internal sealed class RuntimeEntityType<
         Justification = "Callers hold the entity type, not its type argument; C7 makes it an instance member."
     )]
     public TEntity Create() => Activator.CreateInstance<TEntity>();
+
+    /// <summary>The number of <see cref="ulong"/> words <see cref="Compare"/> writes: one bit per property.</summary>
+    public int ChangeWords => (binderArray.Length + 63) / 64;
+
+    /// <summary>Whether the key has more than one property.</summary>
+    public bool HasCompositeKey => keyIndexes.Length > 1;
+
+    /// <summary>Every property's value in property order, each byte array copied.</summary>
+    /// <exception cref="InvalidOperationException">An enum stored as text holds a value with no member name.</exception>
+    public ScalarValue[] Snapshot(TEntity entity)
+    {
+        ScalarValue[] values = new ScalarValue[binderArray.Length];
+        for (int i = 0; i < values.Length; i++)
+            values[i] = binderArray[i].Snapshot(entity);
+        return values;
+    }
+
+    /// <summary>
+    /// Clears <paramref name="changed"/>, then sets bit <c>i % 64</c> of word <c>i / 64</c> for each property <c>i</c>
+    /// whose value differs from <paramref name="snapshot"/>; allocates nothing.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="snapshot"/> is not one value per property, or <paramref name="changed"/> is shorter than
+    /// <see cref="ChangeWords"/>.
+    /// </exception>
+    public void Compare(TEntity entity, ScalarValue[] snapshot, Span<ulong> changed)
+    {
+        if (snapshot.Length != binderArray.Length)
+            throw new ArgumentException($"{typeof(TEntity).Name}: the snapshot holds one value per property.", nameof(snapshot));
+        if (changed.Length < ChangeWords)
+            throw new ArgumentException($"{typeof(TEntity).Name}: {ChangeWords} change words are required.", nameof(changed));
+        changed.Clear();
+        for (int i = 0; i < binderArray.Length; i++)
+        {
+            if (!binderArray[i].Matches(entity, in snapshot[i]))
+                changed[i >> 6] |= 1UL << (i & 63);
+        }
+    }
+
+    /// <summary>The value of the single key property, a byte array copied.</summary>
+    /// <exception cref="InvalidOperationException">The key is composite.</exception>
+    public ScalarValue GetKey(TEntity entity)
+    {
+        if (HasCompositeKey)
+            throw CompositeMismatch(composite: true);
+        return binderArray[keyIndexes[0]].Snapshot(entity);
+    }
+
+    /// <summary>The key's values in key order, each byte array copied.</summary>
+    /// <exception cref="InvalidOperationException">The key has one property.</exception>
+    public CompositeKey GetCompositeKey(TEntity entity)
+    {
+        if (!HasCompositeKey)
+            throw CompositeMismatch(composite: false);
+        ScalarValue[] values = new ScalarValue[keyIndexes.Length];
+        for (int i = 0; i < values.Length; i++)
+            values[i] = binderArray[keyIndexes[i]].Snapshot(entity);
+        return new CompositeKey(values);
+    }
+
+    /// <summary>The property indexes of the key, in key order.</summary>
+    internal ReadOnlySpan<int> KeyIndexes => keyIndexes;
+
+    internal static InvalidOperationException CompositeMismatch(bool composite) =>
+        new(
+            composite
+                ? $"The key of {typeof(TEntity).Name} is composite: read it as a CompositeKey."
+                : $"The key of {typeof(TEntity).Name} has one property: read it as a ScalarValue."
+        );
 }
