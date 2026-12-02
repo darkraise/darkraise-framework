@@ -60,3 +60,4 @@
 - 2026-12-01 `docs/dforge/plans/2026-12-01-testing-platform-tooling.md` — merged into `master` at 55e73cda1
 - 2026-12-01 `docs/dforge/plans/2026-12-01-data-postgres-sweep.md` — merged into `master` at 55e402974
 - 2026-12-02 `docs/dforge/plans/2026-12-01-core-aot.md` — merged into `master` at df982598c
+- 2026-12-02 `docs/dforge/plans/2026-12-02-data-entity-model.md` — merged into `master` at 66722e91c
