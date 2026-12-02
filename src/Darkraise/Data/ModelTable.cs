@@ -6,6 +6,10 @@ using Darkraise.Data.Providers;
 
 namespace Darkraise.Data;
 
+/// <summary>A built model and the statement texts of every context that shares it.</summary>
+[Experimental("DRDATA001")]
+internal sealed record BuiltModel(RuntimeModel Model, StatementCache Statements);
+
 /// <summary>
 /// The process-wide models, one per context runtime type and provider model key. Concurrent first uses of a key wait
 /// for one build; a failed build is not kept.
@@ -21,13 +25,13 @@ internal static class ModelTable
     /// <summary>Returns the model of <paramref name="context"/>'s type, building it on the first call.</summary>
     /// <param name="context">The context whose operation needs the model; a build runs its <c>OnModelCreating</c>.</param>
     /// <param name="options">The context's options.</param>
-    /// <returns>The model shared by every context of that type and provider.</returns>
+    /// <returns>The model shared by every context of that type and provider, with its statement cache.</returns>
     /// <exception cref="InvalidOperationException">
     /// The options have no provider, were built for a context type <paramref name="context"/> is not, or name another
     /// <c>TContext</c> than the options the model was built from; the model is being built by this flow; or the model
     /// cannot be built. An exception <c>OnModelCreating</c> or a set getter throws propagates as itself.
     /// </exception>
-    public static RuntimeModel GetOrBuild(DbContext context, DbContextOptions options)
+    public static BuiltModel GetOrBuild(DbContext context, DbContextOptions options)
     {
         Type contextType = context.GetType();
         string contextName = contextType.Name;
@@ -69,7 +73,7 @@ internal static class ModelTable
         }
     }
 
-    private static RuntimeModel Build(
+    private static BuiltModel Build(
         Entry entry,
         (Type, object) key,
         DbContext context,
@@ -99,8 +103,9 @@ internal static class ModelTable
             Building.Value = outer;
         }
 
-        entry.Complete(model);
-        return model;
+        BuiltModel built = new(model, new StatementCache());
+        entry.Complete(built);
+        return built;
     }
 
     // The options' TContext names the sets that make the model, so one runtime type takes one TContext.
@@ -119,7 +124,7 @@ internal static class ModelTable
     // no reference to the context that started it.
     private sealed class Entry(Type optionsContextType)
     {
-        private readonly TaskCompletionSource<RuntimeModel> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource<BuiltModel> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public Type OptionsContextType { get; } = optionsContextType;
 
@@ -127,9 +132,9 @@ internal static class ModelTable
 
         // Blocks until the build ends; rethrows a failed build's exception itself. GetModel is synchronous, so a caller
         // that joins another thread's build has nothing to do but wait for it.
-        public RuntimeModel Wait() => completion.Task.GetAwaiter().GetResult();
+        public BuiltModel Wait() => completion.Task.GetAwaiter().GetResult();
 
-        public void Complete(RuntimeModel model) => completion.SetResult(model);
+        public void Complete(BuiltModel model) => completion.SetResult(model);
 
         public void Fail(Exception exception)
         {
