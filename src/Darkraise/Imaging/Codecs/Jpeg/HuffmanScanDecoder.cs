@@ -283,6 +283,8 @@ internal static partial class HuffmanScanDecoder
                 int action = ResyncAction(marker, desired);
                 if (action == 2)
                 {
+                    // Each search starts its own byte count, so a run of invalid markers two bytes apart is checked here.
+                    cancellationToken.ThrowIfCancellationRequested();
                     (marker, at) = NextMarker(state, at + 2, cancellationToken);
                     continue;
                 }

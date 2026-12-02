@@ -111,6 +111,36 @@ public sealed class HuffmanScanDecoderTests
         );
     }
 
+    [Theory]
+    [InlineData(0x01)]
+    [InlineData(0xD6)]
+    public void Cancels_while_resyncing_past_a_run_of_unexpected_markers(int marker)
+    {
+        // RST0 is expected; 0x01 is an invalid marker and RST6 one of the two restarts before it, both passed over.
+        byte[] run = new byte[200_000];
+        for (int i = 0; i < run.Length; i += 2)
+        {
+            run[i] = 0xFF;
+            run[i + 1] = (byte)marker;
+        }
+        JpegStreamBuilder builder = Gray(8, 8).HuffmanBlocks(Dc, Ac, Zigzag((0, 5)));
+        int from = builder.Length;
+        byte[] file = builder.Raw(run).Eoi().ToArray();
+        JpegHeaders headers = JpegMarkerReader.ReadHeaders(
+            new JpegInput(file),
+            DecodeLimits.Default,
+            stopAtFirstSos: true,
+            CancellationToken.None
+        );
+        var state = new JpegDecodeState(file, headers, new ArraySink());
+
+        Assert.Equal(file.Length - 2, HuffmanScanDecoder.ReadRestartMarker(state, from, CancellationToken.None, out _));
+        state.NextRestart = 0;
+        Assert.Throws<OperationCanceledException>(() =>
+            HuffmanScanDecoder.ReadRestartMarker(state, from, new CancellationToken(canceled: true), out _)
+        );
+    }
+
     [Fact]
     public void Long_codes_take_the_slow_path()
     {
