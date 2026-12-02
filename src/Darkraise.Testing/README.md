@@ -404,7 +404,9 @@ The generator reports these errors; a method with one builds no case, and the re
 A moved file keeps its path, namespace and class names. Beyond its `using Xunit;` and `using Xunit.Sdk;` lines, it changes only in these ways:
 
 - A test that serializes JSON passes a source-generated `JsonSerializerContext`, declared in the test's own file with `[JsonSerializable(typeof(...))]` for the types it serializes, through the API's `TypeInfoResolver` option: the host runs with reflection-based JSON off, under the JIT as in a NativeAOT binary. What the test asserts does not change.
+- A private nested type the JSON context must name becomes `internal`, and an anonymous request body it must name becomes a named type.
 - A throw of `XunitException` becomes `AssertionFailedException`.
+- An assertion this framework leaves out is rewritten only where the spec of the move names the rewrite (`QmConversionTests` compares the written bytes where it called `Assert.Equivalent`).
 - A test of what happens without a resolver, which needs reflection-based JSON, stays on xUnit (`tests/Darkraise.Tests/Portability/ReflectionFallbackTests.cs`), with its test types copied beside it.
 
 A shared helper file that a staying file still uses is compiled into it as a link (`<Compile Include="../Darkraise.Core.Tests/<path>" Link="<path>" />`), never copied. A test that starts a helper executable finds it beside the test binary: `Darkraise.Core.Tests.csproj` references `Darkraise.Tests.AskpassHost` without its assembly and copies it into the build output, and its publish target publishes it with NativeAOT into the same folder.
