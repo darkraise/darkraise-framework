@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Metadata;
 
 namespace Darkraise.Data;
@@ -25,6 +26,28 @@ public class DbContext : IDisposable, IAsyncDisposable
     }
 
     internal DbContextOptions Options { get; }
+
+    internal StateManager StateManager { get; } = new();
+
+    /// <summary>
+    /// The entry of <paramref name="entity"/>: its state, which can be read and set. An untracked entity's entry is
+    /// <see cref="EntityState.Detached"/> and does not start tracking it.
+    /// </summary>
+    /// <typeparam name="TEntity">The entity type.</typeparam>
+    /// <param name="entity">The entity.</param>
+    /// <exception cref="ObjectDisposedException">The context is disposed.</exception>
+    /// <exception cref="InvalidOperationException">The entity type is not in the model.</exception>
+    public EntityEntry<TEntity> Entry<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+        )]
+            TEntity
+    >(TEntity entity)
+        where TEntity : class
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        return StateManager.Entry(Set<TEntity>().GetEntityType(), entity);
+    }
 
     /// <summary>Returns the context's set of <typeparamref name="TEntity"/>, creating it on the first call.</summary>
     /// <typeparam name="TEntity">The entity type.</typeparam>
