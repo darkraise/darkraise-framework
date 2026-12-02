@@ -20,7 +20,8 @@ internal sealed class RecordingDrawingContext : IDrawingContext
         float Radius = 0f,
         Color BorderColor = default,
         int Sequence = 0,
-        CornerRadius Corners = default
+        CornerRadius Corners = default,
+        (float X, float Y, float W, float H)? ActiveClip = null
     );
 
     internal readonly record struct RecordedShadow(
@@ -173,6 +174,8 @@ internal sealed class RecordingDrawingContext : IDrawingContext
         return (x0, y0, MathF.Max(0f, x1 - x0), MathF.Max(0f, y1 - y0));
     }
 
+    private (float X, float Y, float W, float H)? ActiveClip => _clipStack.Count > 0 ? _clipStack[^1] : null;
+
     private void PushClip(float x, float y, float w, float h) =>
         _clipStack.Add(_clipStack.Count > 0 ? Intersect(_clipStack[^1], (x, y, w, h)) : (x, y, w, h));
 
@@ -267,7 +270,8 @@ internal sealed class RecordingDrawingContext : IDrawingContext
                 thickness,
                 radius,
                 borderColor,
-                NextSequence()
+                NextSequence(),
+                ActiveClip: ActiveClip
             )
         );
     }
@@ -325,7 +329,9 @@ internal sealed class RecordingDrawingContext : IDrawingContext
     )
     {
         var (tx, ty) = TransformPoint(x, y);
-        Texts.Add(new RecordedText(text, fontFamily, fontSize, fontStyle, color, tx, ty, w, h, hAlign, vAlign, trim, NextSequence()));
+        Texts.Add(
+            new RecordedText(text, fontFamily, fontSize, fontStyle, color, tx, ty, w, h, hAlign, vAlign, trim, NextSequence())
+        );
     }
 
     public (float Width, float Height) MeasureText(
@@ -366,7 +372,19 @@ internal sealed class RecordingDrawingContext : IDrawingContext
             maxX = MathF.Max(maxX, tx);
             maxY = MathF.Max(maxY, ty);
         }
-        Rects.Add(new RecordedRect(op, minX, minY, maxX - minX, maxY - minY, color, thickness, Sequence: NextSequence()));
+        Rects.Add(
+            new RecordedRect(
+                op,
+                minX,
+                minY,
+                maxX - minX,
+                maxY - minY,
+                color,
+                thickness,
+                Sequence: NextSequence(),
+                ActiveClip: ActiveClip
+            )
+        );
         PathPointCounts.Add(rp.Points.Count);
         PathPoints.Add(rp.Points.ToArray());
     }
