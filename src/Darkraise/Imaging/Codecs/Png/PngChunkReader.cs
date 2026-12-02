@@ -5,15 +5,6 @@ using Darkraise.IO;
 
 namespace Darkraise.Imaging.Codecs.Png;
 
-internal enum PngColorType : byte
-{
-    Gray = 0,
-    Rgb = 2,
-    Palette = 3,
-    GrayAlpha = 4,
-    Rgba = 6,
-}
-
 internal readonly record struct PngHeader(int Width, int Height, int BitDepth, PngColorType ColorType, bool Interlaced)
 {
     public int Channels =>
@@ -30,11 +21,42 @@ internal readonly record struct PngHeader(int Width, int Height, int BitDepth, P
     public int RowBytes(int width) => checked((int)(((long)width * Channels * BitDepth + 7) / 8));
 }
 
+internal readonly record struct ApngFrame(
+    int Width,
+    int Height,
+    int X,
+    int Y,
+    ushort DelayNum,
+    ushort DelayDen,
+    byte Dispose,
+    byte Blend,
+    long FirstDataChunkOffset,
+    int DataChunkCount,
+    bool IsIdat
+);
+
+internal sealed class ApngAnimation
+{
+    public required int NumFrames { get; init; }
+    public required int NumPlays { get; init; }
+    public required bool IdatIsFrame0 { get; init; }
+    public required IReadOnlyList<ApngFrame> Frames { get; init; }
+}
+
 internal sealed class PngFile
 {
     public required PngHeader Header { get; init; }
-    // The IDAT payloads, in file order, as ranges of the source.
-    public required IReadOnlyList<(long Offset, int Length)> ImageData { get; init; }
+    public required IByteSource Source { get; init; }
+
+    // The IDAT run: the offset of its first chunk and the number of IDAT chunks; the payloads are found by re-reading
+    // chunk headers, so the walk keeps nothing per chunk.
+    public required long FirstDataChunkOffset { get; init; }
+    public required int DataChunkCount { get; init; }
+
+    // The non-empty IDAT payloads in file order, gathered on each call.
+    public IReadOnlyList<(long Offset, int Length)> ImageData => [.. PngChunkReader.ImageSegments(this)];
+    public ApngAnimation? Animation { get; init; }
+    public DecodeWarning? AnimationWarning { get; init; }
     public byte[]? Palette { get; init; }
     public byte[]? Transparency { get; init; }
     public byte[]? IccProfile { get; init; }
@@ -44,7 +66,7 @@ internal sealed class PngFile
 
 // Splits a PNG into its header, its IDAT segments and the ancillary chunks the engine keeps. Metadata is
 // best-effort: a damaged iCCP, eXIf or iTXt chunk yields no metadata rather than failing the open.
-internal static class PngChunkReader
+internal static partial class PngChunkReader
 {
     public const int MaxMetadataBytes = 16 * 1024 * 1024;
 
@@ -65,6 +87,9 @@ internal static class PngChunkReader
     private const uint Iccp = 0x69434350;
     private const uint Exif = 0x65584966;
     private const uint Itxt = 0x69545874;
+    private const uint Actl = 0x6163544C;
+    private const uint Fctl = 0x6663544C;
+    private const uint Fdat = 0x66644154;
 
     public static ReadOnlySpan<byte> Signature => [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
@@ -73,16 +98,22 @@ internal static class PngChunkReader
     // Reads chunk headers through ReadAt and the payloads of the chunks it keeps, never an IDAT payload, so nothing
     // proportional to the pixel data is read before the caller has checked the declared size; VerifyImageData then
     // checks the IDAT CRCs.
-    public static PngFile Read(IByteSource source, CancellationToken cancellationToken = default)
+    public static PngFile Read(IByteSource source, CancellationToken cancellationToken = default) =>
+        Read(source, DecodeLimits.Default, cancellationToken);
+
+    public static PngFile Read(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(limits);
         long fileLength = source.Length;
         Span<byte> chunkHeader = stackalloc byte[8];
         if (fileLength < Signature.Length || source.ReadAt(0, chunkHeader) != 8 || !chunkHeader.SequenceEqual(Signature))
             throw new MalformedFileException("Not a PNG file: the signature is missing.");
 
         PngHeader? header = null;
-        var imageData = new List<(long Offset, int Length)>();
+        long firstIdat = -1;
+        int idatCount = 0;
+        ApngWalk? apng = null;
         bool idatSeen = false;
         long chunks = 0;
         byte[]? palette = null;
@@ -111,6 +142,7 @@ internal static class PngChunkReader
             uint length = BinaryPrimitives.ReadUInt32BigEndian(chunkHeader);
             if (length > fileLength - pos - 12)
             {
+                apng?.Truncated(BinaryPrimitives.ReadUInt32BigEndian(chunkHeader[4..]), length, pos);
                 if (idatSeen)
                     break;
                 throw new MalformedFileException("A PNG chunk runs past the end of the file.");
@@ -128,15 +160,28 @@ internal static class PngChunkReader
             int dataLength = (int)length;
             long dataOffset = pos + 8;
             bool critical = (type[0] & 0x20) == 0;
+            long chunkStart = pos;
             pos += 12 + (long)dataLength;
+            if (tag == Actl && apng is null && !idatSeen)
+            {
+                apng = ApngWalk.Start(source, chunkStart, dataLength, header!.Value, limits, fileLength);
+                continue;
+            }
+            if (tag is Fctl or Fdat)
+            {
+                apng?.Chunk(tag, chunkStart, dataLength, idatSeen);
+                continue;
+            }
             if (tag == Idat)
             {
+                apng?.Idat(chunkStart);
+                if (firstIdat < 0)
+                    firstIdat = chunkStart;
+                idatCount++;
                 // An empty IDAT records no segment for VerifyImageData, so its CRC is checked here.
                 if (dataLength == 0 && !CrcMatches(source, dataOffset, dataLength, type))
                     throw new MalformedFileException(IdatCrcMessage);
                 idatSeen = true;
-                if (dataLength > 0)
-                    imageData.Add((dataOffset, dataLength));
                 continue;
             }
             if (!Keeps(tag))
@@ -173,7 +218,7 @@ internal static class PngChunkReader
                 continue;
             }
 
-            byte[] data = CodecBuffers.Allocate(dataLength);
+            byte[] data = AllocationHook.Allocate<byte>(dataLength);
             ReadExactly(source, dataOffset, data);
             ReadExactly(source, dataOffset + dataLength, crcBytes);
             if (Crc32.Compute(type, data) != BinaryPrimitives.ReadUInt32BigEndian(crcBytes))
@@ -229,16 +274,45 @@ internal static class PngChunkReader
             throw new MalformedFileException("The PNG file has no image data.");
         if (h.ColorType == PngColorType.Palette && palette is null)
             throw new MalformedFileException("The PNG palette image has no PLTE chunk.");
+        apng?.Finish(pos, firstIdat, idatCount);
         return new PngFile
         {
             Header = h,
-            ImageData = imageData,
+            Source = source,
+            FirstDataChunkOffset = firstIdat,
+            DataChunkCount = idatCount,
+            Animation = apng?.Animation,
+            AnimationWarning = apng?.Warning,
             Palette = palette,
             Transparency = transparency,
             IccProfile = icc,
             Exif = exif,
             Xmp = xmp,
         };
+    }
+
+    public static IEnumerable<(long Offset, int Length)> ImageSegments(PngFile png) =>
+        Segments(png.Source, png.FirstDataChunkOffset, png.DataChunkCount, Idat);
+
+    // The non-empty payloads of the first `count` chunks of type `tag` from `first` on, found by re-reading each 8-byte
+    // chunk header; an fdAT payload starts after its 4-byte sequence number.
+    public static IEnumerable<(long Offset, int Length)> Segments(IByteSource source, long first, int count, uint tag)
+    {
+        byte[] header = new byte[8];
+        int skip = tag == Fdat ? 4 : 0;
+        long pos = first;
+        for (int seen = 0; seen < count; )
+        {
+            ReadExactly(source, pos, header);
+            uint length = BinaryPrimitives.ReadUInt32BigEndian(header);
+            if (BinaryPrimitives.ReadUInt32BigEndian(header.AsSpan(4)) == tag)
+            {
+                seen++;
+                if (length > skip)
+                    yield return (pos + 8 + skip, (int)length - skip);
+            }
+            pos += 12 + (long)length;
+        }
     }
 
     private static bool Keeps(uint tag) => tag is Ihdr or Plte or Iend or Trns or Iccp or Exif or Itxt;
@@ -248,7 +322,7 @@ internal static class PngChunkReader
     {
         Span<byte> header = stackalloc byte[2];
         int have = 0;
-        foreach (var (offset, length) in png.ImageData)
+        foreach (var (offset, length) in ImageSegments(png))
         {
             int take = Math.Min(length, header.Length - have);
             if (take > 0)
@@ -266,13 +340,13 @@ internal static class PngChunkReader
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(png);
         int largest = 0;
-        foreach (var (_, length) in png.ImageData)
+        foreach (var (_, length) in ImageSegments(png))
             largest = Math.Max(largest, length);
         byte[] slice = CodecBuffers.Rent(Math.Min(largest, CrcSliceBytes));
         try
         {
             long slices = 0;
-            foreach (var (offset, length) in png.ImageData)
+            foreach (var (offset, length) in ImageSegments(png))
             {
                 if (!CrcMatches(source, offset, length, "IDAT"u8, slice, ref slices, cancellationToken))
                     throw new MalformedFileException(IdatCrcMessage);
