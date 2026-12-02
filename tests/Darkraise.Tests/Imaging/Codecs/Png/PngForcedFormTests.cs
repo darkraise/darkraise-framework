@@ -1,6 +1,5 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
-using System.Security.Cryptography;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Pixels;
@@ -174,26 +173,7 @@ public sealed class PngForcedFormTests
             Assert.Equal(0, raw[y * rowBytes]);
     }
 
-    // Recorded from master before the encoder learned any form but RGBA; Task 15 drops this test when the default flips.
-    [Theory]
-    [InlineData(false, "88466021921eea8902122f218aa1d15dff6409286c4f1c5361135cad946cfcba")]
-    [InlineData(true, "21817a2abda5c8b5acc8a06f156986415a5ef8728da54307988172216d4f3a40")]
-    public void NullOptions_WriteTodaysBytes(bool wide, string sha256)
-    {
-        PixelFormat format = wide ? PixelFormat.Rgba16 : PixelFormat.Rgba8;
-        var pixels = new byte[23 * 11 * format.BytesPerPixel(0)];
-        for (int i = 0; i < pixels.Length; i++)
-            pixels[i] = (byte)((i * 37) ^ (i >> 3));
-        using var buffer = PixelBuffer.Wrap(pixels, 23, 11, format, format.MinStride(0, 23));
-        using var output = new MemoryStream();
-
-        Codec.Encode([new EncodeFrame(buffer)], output, new PngEncoderOptions(), Ct);
-
-        string actual = Convert.ToHexStringLower(SHA256.HashData(output.ToArray()));
-        Assert.True(sha256 == actual, actual);
-    }
-
-    private static int SampleDepth(PixelFormat format) => format.SampleType == SampleType.UInt16 ? 16 : 8;
+    internal static int SampleDepth(PixelFormat format) => format.SampleType == SampleType.UInt16 ? 16 : 8;
 
     // The value of a depth-bit sample k widened to target bits by repeating its bits, as the decoder widens.
     private static ushort Replicate(int k, int depth, int target)
@@ -254,11 +234,11 @@ public sealed class PngForcedFormTests
         return px;
     }
 
-    private static bool HasAlpha(PixelFormat format) => format.ChannelCount is 2 or 4;
+    internal static bool HasAlpha(PixelFormat format) => format.ChannelCount is 2 or 4;
 
     // An image made for a form, narrowed to what the input holds: gray inputs get gray pixels, inputs without alpha
     // opaque ones. Neither change takes the image out of its form: palette colours stay distinct by their red sample.
-    private static ushort[] Fit(ushort[] rgba, PixelFormat format)
+    internal static ushort[] Fit(ushort[] rgba, PixelFormat format)
     {
         ushort max = (ushort)((1 << SampleDepth(format)) - 1);
         for (int p = 0; p < rgba.Length; p += 4)
@@ -272,7 +252,7 @@ public sealed class PngForcedFormTests
     }
 
     // R, G, B, A per pixel into the input's own channels, in host order.
-    private static byte[] Pack(ushort[] rgba, PixelFormat format)
+    internal static byte[] Pack(ushort[] rgba, PixelFormat format)
     {
         int[] channels = format.ChannelCount switch
         {
@@ -339,7 +319,7 @@ public sealed class PngForcedFormTests
         return error.Message;
     }
 
-    private static IEnumerable<(string Type, byte[] Data)> Chunks(byte[] file)
+    internal static IEnumerable<(string Type, byte[] Data)> Chunks(byte[] file)
     {
         for (int at = 8; at < file.Length; )
         {
