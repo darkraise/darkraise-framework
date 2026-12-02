@@ -30,7 +30,11 @@ internal static class PngAnimationDecoder
         var rows = new PngNativeRows(header, png.Palette, png.Transparency);
         PixelFormat canvasFormat = PngCodec.CanvasFormat(rows.Format);
         int pixelBytes = canvasFormat.BytesPerPixel(0);
-        int stride = checked(header.Width * pixelBytes);
+        long wideStride = (long)header.Width * pixelBytes;
+        Int128 canvasBytes = (Int128)wideStride * header.Height;
+        if (canvasBytes > Array.MaxLength)
+            throw new ImageLimitExceededException($"The APNG canvas needs {canvasBytes} bytes, more than one buffer can hold.");
+        int stride = (int)wideStride;
         var canvasRect = new RectI(0, 0, header.Width, header.Height);
         RectI extent = request.Region is { } region ? RectI.Intersect(region, canvasRect) : canvasRect;
         if (extent.IsEmpty)
@@ -88,7 +92,7 @@ internal static class PngAnimationDecoder
         return PngCodec.Describe(png);
     }
 
-    // §3 Memory: the canvas, doubled when a frame keeps a PREVIOUS copy, plus the largest frame's Adam7 even-row buffer.
+    // §3 Memory, for a canvas the caller has checked fits one buffer: the canvas, doubled when a frame keeps a PREVIOUS copy, plus the largest frame's Adam7 even-row buffer.
     private static void CheckCanvas(
         PngHeader header,
         ApngAnimation animation,
@@ -98,8 +102,6 @@ internal static class PngAnimationDecoder
         DecodeLimits limits
     )
     {
-        if (canvasBytes > Array.MaxLength)
-            throw new ImageLimitExceededException($"The APNG canvas needs {canvasBytes} bytes, more than one buffer can hold.");
         bool previous = false;
         long adam7 = 0;
         for (int i = 0; i <= lastFrame; i++)
