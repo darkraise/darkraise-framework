@@ -9,6 +9,9 @@ internal static class PngEncodeRow
 {
     public const string Id = "png.encode";
 
+    // Forced, so the row keeps measuring the RGBA encode now that default options choose the smallest form.
+    internal static readonly PngEncoderOptions Options = new() { ColorType = PngColorType.Rgba, BitDepth = 8 };
+
     public static RowResult Run(CodecRegistry registry, IReadOnlyList<byte[]> inputs, int warmup, int passes)
     {
         ArgumentNullException.ThrowIfNull(registry);
@@ -17,7 +20,7 @@ internal static class PngEncodeRow
             inputs,
             warmup,
             passes,
-            (buffer, stream) => registry.Encode("png", [new EncodeFrame(buffer)], stream, new PngEncoderOptions())
+            (buffer, stream) => registry.Encode("png", [new EncodeFrame(buffer)], stream, Options)
         );
     }
 

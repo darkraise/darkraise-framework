@@ -73,18 +73,19 @@ public sealed class PngEncoderTests
         Assert.Equal(pixels, sink.Pixels);
     }
 
+    // All-zero pixels are one transparent colour, so the smallest form is gray 1 whose tRNS key marks black.
     [Theory]
-    [InlineData(false, 8)]
-    [InlineData(true, 16)]
-    public void Encode_WritesAnRgbaImageWithNoAncillaryChunks(bool wide, int depth)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Encode_WritesAnRgbaImageWithNoAncillaryChunks(bool wide)
     {
         var format = wide ? PixelFormat.Bgra16 : PixelFormat.Bgra8;
         byte[] file = Encode(new byte[5 * 3 * format.BytesPerPixel(0)], new SizeI(5, 3), format);
 
         var png = PngChunkReader.Read(ByteSource.FromMemory(file));
 
-        Assert.Equal(new PngHeader(5, 3, depth, PngColorType.Rgba, Interlaced: false), png.Header);
-        Assert.Equal(new[] { "IHDR", "IDAT", "IEND" }, PngFixture.ChunkTypes(file));
+        Assert.Equal(new PngHeader(5, 3, 1, PngColorType.Gray, Interlaced: false), png.Header);
+        Assert.Equal(new[] { "IHDR", "tRNS", "IDAT", "IEND" }, PngFixture.ChunkTypes(file));
     }
 
     [Fact]

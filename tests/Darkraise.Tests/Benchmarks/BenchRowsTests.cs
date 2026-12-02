@@ -125,7 +125,7 @@ public sealed class BenchRowsTests
             {
                 using PixelBuffer copy = Copy(buffer);
                 copy.GetRow(0, 0)[0] ^= 0xFF;
-                registry.Encode("png", [new EncodeFrame(copy)], stream, new PngEncoderOptions());
+                registry.Encode("png", [new EncodeFrame(copy)], stream, PngEncodeRow.Options);
             }
         );
 
@@ -167,7 +167,7 @@ public sealed class BenchRowsTests
         using var source = ByteSource.FromMemory(input);
         using PixelBuffer decoded = registry.DecodeToBuffer(source, target: PixelFormat.Rgba8);
         using var stream = new MemoryStream();
-        registry.Encode("png", [new EncodeFrame(decoded)], stream, new PngEncoderOptions());
+        registry.Encode("png", [new EncodeFrame(decoded)], stream, PngEncodeRow.Options);
         return stream.Length;
     }
 
@@ -417,7 +417,13 @@ public sealed class BenchRowsTests
         using (buffer)
         {
             using var stream = new MemoryStream();
-            registry.Encode("png", [new EncodeFrame(buffer)], stream, new PngEncoderOptions());
+            // Forced, so a fixture keeps its RGBA form and depth now that default options choose the smallest form.
+            var options = new PngEncoderOptions
+            {
+                ColorType = PngColorType.Rgba,
+                BitDepth = buffer.Format.SampleType == SampleType.UInt16 ? 16 : 8,
+            };
+            registry.Encode("png", [new EncodeFrame(buffer)], stream, options);
             return stream.ToArray();
         }
     }

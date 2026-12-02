@@ -40,7 +40,13 @@ public sealed class PngCodecEncodeTests
     public void Encode_IsDeterministicAndCarriesNoAncillaryChunks()
     {
         using PixelBuffer input = Filled(PixelFormat.Bgra8);
-        var options = new PngEncoderOptions { Metadata = new ImageMetadata(IccProfile: [1, 2, 3], Exif: [4, 5], Xmp: [6]) };
+        // Forced, so the pinned bytes stay those of the RGBA form now that default options choose the smallest one.
+        var options = new PngEncoderOptions
+        {
+            Metadata = new ImageMetadata(IccProfile: [1, 2, 3], Exif: [4, 5], Xmp: [6]),
+            ColorType = PngColorType.Rgba,
+            BitDepth = 8,
+        };
 
         byte[] first = Encode(new EncodeFrame(input), options);
         byte[] second = Encode(new EncodeFrame(input), options);

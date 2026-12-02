@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Numerics;
 using System.Runtime.InteropServices;
 using Darkraise.Imaging.Pixels;
 
@@ -71,10 +70,6 @@ internal sealed class PngPalette
 /// </summary>
 internal sealed class PngImageWriter
 {
-    private const int MaxPaletteColours = 256;
-
-    private static readonly int[] Depths = [1, 2, 4, 8, 16];
-
     private readonly PngForm _form;
     private readonly PixelFormat _input;
     private readonly int _sampleDepth;
@@ -105,8 +100,9 @@ internal sealed class PngImageWriter
         );
 
     /// <summary>
-    /// The form the options ask for, checked against every pixel of <paramref name="buffer"/>; a palette form also gets its
-    /// palette, and a keyed form its key in <paramref name="key"/>.
+    /// The form the options ask for, chosen and checked by a <see cref="PngFormAnalysis"/> of <paramref name="buffer"/>
+    /// unless it is the input's own form; null options ask for the smallest form. A palette form also gets its palette,
+    /// and a keyed form its key in <paramref name="key"/>.
     /// </summary>
     /// <exception cref="ArgumentException">The depth is illegal for the type or above the input's, or no form asked for
     /// holds every pixel exactly.</exception>
@@ -125,7 +121,7 @@ internal sealed class PngImageWriter
         int sampleDepth = SampleDepth(buffer.Format);
         // The input's own form holds every pixel, so it needs no pass over the image.
         PngForm own = OwnForm(buffer.Format);
-        if (colorType is null && bitDepth is null || colorType == own.ColorType && bitDepth == own.BitDepth)
+        if (colorType == own.ColorType && bitDepth == own.BitDepth)
             return own;
         if (colorType is { } type && bitDepth is { } depth && !PngForm.IsLegal(type, depth))
             throw new ArgumentException($"PNG {type} takes {LegalDepths(type)} bits per sample, not {depth}.", paramName);
@@ -139,15 +135,9 @@ internal sealed class PngImageWriter
             );
         }
 
-        var facts = ImageFacts.Gather(buffer, cancellationToken);
-        var candidates = PngForm
-            .TieOrder.Where(t => colorType is null || t == colorType)
-            .SelectMany(t => Depths.Select(dd => (Type: t, Depth: dd)))
-            .Where(c => PngForm.IsLegal(c.Type, c.Depth) && c.Depth <= sampleDepth && (bitDepth is null || c.Depth == bitDepth))
-            .OrderBy(c => new PngForm(c.Type, c.Depth, false).BitsPerPixel)
-            .ThenBy(c => Array.IndexOf(PngForm.TieOrder, c.Type))
-            .ToList();
-        if (candidates.Count == 0)
+        var analysis = PngFormAnalysis.Gather([buffer], colorType, bitDepth, cancellationToken);
+        var allowed = analysis.Allowed();
+        if (allowed.Count == 0)
         {
             throw new ArgumentException(
                 $"PNG has no {colorType?.ToString() ?? "colour type"} form at {bitDepth} bits.",
@@ -155,21 +145,17 @@ internal sealed class PngImageWriter
             );
         }
 
-        string? reason = null;
-        foreach (var (t, dd) in candidates)
+        if (analysis.Candidates() is [var form, ..])
         {
-            reason = facts.WhyNot(t, dd);
-            if (reason is not null)
-                continue;
-            bool keyed = t is PngColorType.Gray or PngColorType.Rgb && !facts.Opaque;
-            if (keyed)
-                key = facts.Key;
-            if (t == PngColorType.Palette)
-                palette = new PngPalette(facts.Colours);
-            return new PngForm(t, dd, keyed);
+            if (form.Key)
+                key = analysis.Key;
+            if (form.ColorType == PngColorType.Palette)
+                palette = new PngPalette(analysis.Colours);
+            return form;
         }
+        string reason = analysis.WhyNot(allowed[^1].Type, allowed[^1].Depth)!;
         string asked =
-            candidates.Count == 1 ? $"{candidates[0].Type} at {candidates[0].Depth} bits"
+            allowed.Count == 1 ? $"{allowed[0].Type} at {allowed[0].Depth} bits"
             : colorType is { } named ? $"{named} at any depth"
             : $"{bitDepth}-bit form";
         throw new ArgumentException($"PNG {asked} cannot hold this image exactly: {reason}.", paramName);
@@ -391,141 +377,4 @@ internal sealed class PngImageWriter
 
     private static ushort At(ReadOnlySpan<byte> row, ReadOnlySpan<ushort> wideRow, bool wide, int i) =>
         wide ? wideRow[i] : row[i];
-
-    // What one pass over the image learns about the forms that can hold it.
-    private sealed class ImageFacts
-    {
-        private readonly int _sampleDepth;
-        private readonly bool[] _colourExact = [true, true, true, true, true];
-        private readonly bool[] _alphaExact = [true, true, true, true, true];
-        private readonly Dictionary<uint, int> _seen = [];
-        private bool _gray = true;
-        private bool _alphaBinary = true;
-        private bool _keyConsistent = true;
-        private bool _keyCollides;
-
-        private ImageFacts(int sampleDepth) => _sampleDepth = sampleDepth;
-
-        public bool Opaque { get; private set; } = true;
-
-        public ushort[]? Key { get; private set; }
-
-        public List<uint> Colours { get; } = [];
-
-        private bool KeyUsable => Key is not null && _alphaBinary && _keyConsistent && !_keyCollides;
-
-        public static ImageFacts Gather(PixelBuffer buffer, CancellationToken cancellationToken)
-        {
-            int depth = SampleDepth(buffer.Format);
-            var facts = new ImageFacts(depth);
-            var samples = new ushort[buffer.Width * 4];
-            for (int y = 0; y < buffer.Height; y++)
-            {
-                if (y % PngCodec.BandRows == 0)
-                    cancellationToken.ThrowIfCancellationRequested();
-                ReadSamples(buffer.GetRow(0, y), buffer.Format, buffer.Width, samples);
-                facts.Add(samples);
-            }
-            // An opaque pixel of the key colour would turn transparent, so the key needs a second look.
-            if (facts.Key is not null && facts._alphaBinary && facts._keyConsistent)
-            {
-                for (int y = 0; y < buffer.Height && !facts._keyCollides; y++)
-                {
-                    if (y % PngCodec.BandRows == 0)
-                        cancellationToken.ThrowIfCancellationRequested();
-                    ReadSamples(buffer.GetRow(0, y), buffer.Format, buffer.Width, samples);
-                    facts.CheckKey(samples);
-                }
-            }
-            return facts;
-        }
-
-        private void Add(ReadOnlySpan<ushort> samples)
-        {
-            int max = (1 << _sampleDepth) - 1;
-            int narrow = _sampleDepth - 8;
-            for (int p = 0; p < samples.Length; p += 4)
-            {
-                ushort r = samples[p],
-                    g = samples[p + 1],
-                    b = samples[p + 2],
-                    a = samples[p + 3];
-                _gray &= r == g && g == b;
-                for (int i = 0; i < 4; i++)
-                {
-                    int depth = 1 << i;
-                    _colourExact[i] &= Exact(r, depth) && Exact(g, depth) && Exact(b, depth);
-                    _alphaExact[i] &= Exact(a, depth);
-                }
-                if (a != max)
-                {
-                    Opaque = false;
-                    _alphaBinary &= a == 0;
-                }
-                if (a == 0)
-                {
-                    if (Key is null)
-                        Key = [r, g, b];
-                    else
-                        _keyConsistent &= Key[0] == r && Key[1] == g && Key[2] == b;
-                }
-                if (Colours.Count <= MaxPaletteColours)
-                {
-                    uint colour = PngPalette.Pack(r >> narrow, g >> narrow, b >> narrow, a >> narrow);
-                    if (_seen.TryAdd(colour, Colours.Count))
-                        Colours.Add(colour);
-                }
-            }
-        }
-
-        private void CheckKey(ReadOnlySpan<ushort> samples)
-        {
-            for (int p = 0; p < samples.Length; p += 4)
-            {
-                if (samples[p + 3] != 0 && samples[p] == Key![0] && samples[p + 1] == Key[1] && samples[p + 2] == Key[2])
-                    _keyCollides = true;
-            }
-        }
-
-        // Whether a sample equals the bit replication of its own top depth bits, which is what the decoder widens to.
-        private bool Exact(int sample, int depth)
-        {
-            if (depth >= _sampleDepth)
-                return true;
-            int top = sample >> (_sampleDepth - depth);
-            int widened = 0;
-            for (int filled = 0; filled < _sampleDepth; filled += depth)
-                widened = (widened << depth) | top;
-            return widened == sample;
-        }
-
-        private static int Slot(int depth) => BitOperations.Log2((uint)depth);
-
-        public string? WhyNot(PngColorType type, int depth)
-        {
-            bool colourExact = depth >= _sampleDepth || _colourExact[Slot(depth)];
-            bool alphaExact = depth >= _sampleDepth || _alphaExact[Slot(depth)];
-            string inexact = $"a sample is not exact at {depth} bits";
-            switch (type)
-            {
-                case PngColorType.Gray:
-                case PngColorType.Rgb:
-                    if (type == PngColorType.Gray && !_gray)
-                        return "a pixel is not gray";
-                    if (!colourExact)
-                        return inexact;
-                    return Opaque || KeyUsable ? null : "its alpha is neither opaque nor one transparent colour a key can mark";
-                case PngColorType.Palette:
-                    if (!_colourExact[Slot(8)] || !_alphaExact[Slot(8)])
-                        return "a sample is not exact at 8 bits";
-                    return Colours.Count > 1 << depth ? $"it has more than {1 << depth} colours" : null;
-                case PngColorType.GrayAlpha:
-                    if (!_gray)
-                        return "a pixel is not gray";
-                    return colourExact && alphaExact ? null : inexact;
-                default:
-                    return colourExact && alphaExact ? null : inexact;
-            }
-        }
-    }
 }

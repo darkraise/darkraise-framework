@@ -86,14 +86,33 @@ public sealed class PngApngAcceptanceTests
     [Fact(Skip = "Task 19")]
     public void A10_RefusalsAndFuzzSeedsTyped() { }
 
-    [Fact(Skip = "Task 15")]
-    public void A11_AutomaticFormChoice() { }
+    [Fact]
+    public void A11_AutomaticFormChoice()
+    {
+        var tests = new PngAutoFormTests();
+        foreach (var row in PngAutoFormTests.SpecRows)
+            tests.DefaultOptions_PickSpecForm(row.Data);
+    }
 
     [Fact(Skip = "Task 18")]
     public void A12_EncodeCorpusHashes() { }
 
-    [Fact(Skip = "Task 15")]
-    public void A13_EveryFormRoundTrips() { }
+    [Fact]
+    public void A13_EveryFormRoundTrips()
+    {
+        var auto = new PngAutoFormTests();
+        foreach (var row in PngAutoFormTests.RoundTripRows)
+        {
+            var (format, interlace, few) = row.Data;
+            auto.Auto_RoundTrips(format, interlace, few);
+        }
+        var forced = new PngForcedFormTests();
+        foreach (var row in PngForcedFormTests.RoundTripRows)
+        {
+            var (format, type, depth, key, interlace) = row.Data;
+            forced.ForcedForm_RoundTrips(format, type, depth, key, interlace);
+        }
+    }
 
     [Fact(Skip = "Task 16")]
     public void A14_EncodeErrorsWriteNothing() { }
