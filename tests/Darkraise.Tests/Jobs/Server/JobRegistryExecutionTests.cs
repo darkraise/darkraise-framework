@@ -57,6 +57,17 @@ public sealed class JobRegistryExecutionTests : IDisposable
         }
     }
 
+    public sealed class MultiJob : IJob<TypedArgs>, IJob<OtherArgs>
+    {
+        public Task ExecuteAsync(JobContext context, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task ExecuteAsync(TypedArgs args, JobContext context, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+
+        public Task ExecuteAsync(OtherArgs args, JobContext context, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+    }
+
     public sealed class GenericJob(JobLog log) : IJob<GenericArgs<int>>
     {
         public Task ExecuteAsync(JobContext context, CancellationToken cancellationToken = default)
@@ -352,6 +363,34 @@ public sealed class JobRegistryExecutionTests : IDisposable
             var ex = await Assert.ThrowsAsync<InvalidOperationException>(call);
             Assert.Equal(expected, ex.Message);
         }
+    }
+
+    [Fact]
+    public async Task Enqueue_with_arguments_other_than_the_registered_ones_throws_and_stores_nothing()
+    {
+        var container = Container(b => b.AddJob<MultiJob, TypedArgs>());
+        var client = container.GetRequiredService<IJobClient>();
+        var expected =
+            $"Job type {typeof(MultiJob).FullName} is registered with arguments {typeof(TypedArgs).FullName}; "
+            + $"cannot enqueue it with {typeof(OtherArgs).FullName}";
+
+        var calls = new Func<Task>[]
+        {
+            () => client.EnqueueAsync<MultiJob, OtherArgs>(new OtherArgs()),
+            () => client.ScheduleAsync<MultiJob, OtherArgs>(new OtherArgs(), TimeSpan.FromMinutes(1)),
+            () => client.AddRecurringAsync<MultiJob, OtherArgs>("id", CronExpression.Predefined.Daily, new OtherArgs()),
+            () => client.ContinueWithAsync<MultiJob, OtherArgs>("parent", new OtherArgs()),
+        };
+
+        foreach (var call in calls)
+        {
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(call);
+            Assert.Equal(expected, ex.Message);
+        }
+
+        foreach (var state in new[] { JobState.Enqueued, JobState.Scheduled, JobState.AwaitingParent })
+            Assert.Empty(await _storage.GetJobsByStateAsync(state));
+        Assert.Empty(await _storage.GetAllRecurringJobsAsync());
     }
 
     [Fact]

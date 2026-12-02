@@ -76,6 +76,9 @@ internal sealed class JobRegistry
 
     public bool Contains(Type jobType) => _byType.ContainsKey(jobType);
 
+    public bool TryGet(Type jobType, [MaybeNullWhen(false)] out JobRegistryEntry entry) =>
+        _byType.TryGetValue(jobType, out entry);
+
     public void Add<
         [DynamicallyAccessedMembers(
             DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.Interfaces
