@@ -28,6 +28,14 @@ public sealed class ConformanceManifestTests : IDisposable
         Assert.Empty(ConformanceManifestCheck.Check(root, repository));
     }
 
+    [Fact]
+    public void Png_manifest_has_no_pending_mark()
+    {
+        var manifest = ConformanceManifest.Load(VerificationAssets.Path(Path.Combine("conformance", "png", "manifest.json")));
+
+        Assert.All(manifest.Cases, row => Assert.Null(row.Pending));
+    }
+
     [Theory]
     [InlineData("schema", "schemaVersion")]
     [InlineData("duplicate", "duplicate id a")]

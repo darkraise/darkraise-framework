@@ -1,8 +1,10 @@
 using System.Security.Cryptography;
 using System.Text;
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Testing;
+using Darkraise.Imaging.Tests.Codecs.Png;
 using Darkraise.IO;
 using Xunit;
 
@@ -156,11 +158,25 @@ public sealed class ConformanceRunnerTests : IDisposable
         );
     }
 
+    // A two-frame APNG of the Rgba8 image, delays 10 ms and 20 ms, and its two references.
     private ConformanceCase Frames()
     {
+        byte[] rows = PngStreamBuilder.Rows([.. Rgba8.Select(v => (byte)v)], 8);
+        File.WriteAllBytes(
+            Path.Combine(_dir, "cases", "anim.png"),
+            new PngStreamBuilder()
+                .Ihdr(2, 2, 8, PngColorType.Rgba)
+                .Actl(2)
+                .Fctl(2, 2, delayNum: 1, delayDen: 100)
+                .Idat(rows)
+                .Fctl(2, 2, delayNum: 2, delayDen: 100)
+                .Fdat(rows)
+                .Iend()
+                .Build()
+        );
         WritePam("ok-0.pam", 2, 2, Wide(Rgba8));
         WritePam("ok-1.pam", 2, 2, Wide(Rgba8));
-        return Decode() with
+        return Decode(input: "cases/anim.png") with
         {
             Reference = null,
             Frames = ["references/ok-0.pam", "references/ok-1.pam"],
@@ -170,13 +186,16 @@ public sealed class ConformanceRunnerTests : IDisposable
     }
 
     [Fact]
-    public void Frames_row_skips_with_the_pending_reason()
+    public void Frames_row_compares_every_frame()
     {
         var row = Frames();
-        var expected = new ConformanceVerdict.Skip(ConformanceRunner.FramesPendingReason);
+        Assert.Equal(new ConformanceVerdict.Pass(), Run(row));
 
-        Assert.Equal(expected, Run(row));
-        Assert.Equal(expected, Run(row, gates: ConformanceGates.Parse("commit")));
+        var off = Wide(Rgba8);
+        off[6] = OffExpected;
+        WritePam("ok-1.pam", 2, 2, off);
+        var fail = Assert.IsType<ConformanceVerdict.Fail>(Run(row));
+        Assert.StartsWith("frame 1: sample differs at (1, 0) channel 2", fail.Message);
     }
 
     [Fact]
