@@ -114,17 +114,33 @@ public sealed class PngApngAcceptanceTests
         }
     }
 
-    [Fact(Skip = "Task 16")]
-    public void A14_EncodeErrorsWriteNothing() { }
+    [Fact]
+    public void A14_EncodeErrorsWriteNothing()
+    {
+        var forced = new PngForcedFormTests();
+        foreach (var row in PngForcedFormTests.ErrorRows)
+            forced.ForcedOptionErrors(row.Data);
+        forced.ForcedOptionErrors_Cmyk8Frame_IsRefused();
+        var tests = new ApngEncodeTests();
+        foreach (var row in ApngEncodeTests.FrameErrorRows())
+            tests.FrameErrors_WriteNothing(row.Data);
+        tests.CountedOneYieldingTwo_ThrowsAfterWriting();
+    }
 
-    [Fact(Skip = "Task 16")]
-    public void A15_AnimationEncode() { }
+    [Fact]
+    public void A15_AnimationEncode() => new ApngEncodeTests().ThreeFrames_WriteApng();
 
     [Fact(Skip = "Task 17")]
     public void A16_MetadataEncode() { }
 
-    [Fact(Skip = "Task 16")]
-    public void A17_OneFrameWritesNoAnimation() { }
+    [Fact]
+    public void A17_OneFrameWritesNoAnimation()
+    {
+        var tests = new ApngEncodeTests();
+        foreach (var row in ApngEncodeTests.CountedRows())
+            tests.OneFrame_WritesNoAnimationChunks(row.Data);
+        tests.Registry_ThreeFrameIterator_EnumeratedOnce();
+    }
 
     [Fact]
     public void A18_ParallelDecodesEqualSerial() => new ApngDecodeTests().ParallelDecodes_EqualSerial();
