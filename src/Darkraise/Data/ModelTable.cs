@@ -42,6 +42,7 @@ internal static class ModelTable
         if (!Models.TryGetValue(key, out Entry? entry))
         {
             ModelBuilder modelBuilder = new();
+            SetDiscovery.Discover(context, optionsType, modelBuilder);
             context.CreateModel(modelBuilder);
             entry = Models.GetOrAdd(
                 key,
