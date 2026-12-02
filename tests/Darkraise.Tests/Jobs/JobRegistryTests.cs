@@ -49,7 +49,33 @@ public sealed class JobRegistryTests
             Task.CompletedTask;
     }
 
+    public sealed class OtherPlainJob : IJob
+    {
+        public Task ExecuteAsync(JobContext context, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
     private static string ShortName(Type type) => $"{type.FullName}, {type.Assembly.GetName().Name}";
+
+    [Fact]
+    public void Second_type_with_the_same_stored_name_throws_and_keeps_the_first()
+    {
+        var registry = new JobRegistry();
+        registry.Add<PlainJob>();
+        var impostor = new JobRegistryEntry(
+            typeof(OtherPlainJob),
+            ShortName(typeof(PlainJob)) + ", Version=2.0.0.0, Culture=neutral, PublicKeyToken=null",
+            null,
+            static (job, _, _, context, ct) => job.ExecuteAsync(context, ct)
+        );
+
+        var ex = Assert.Throws<InvalidOperationException>(() => registry.Add(impostor));
+
+        Assert.Contains(typeof(OtherPlainJob).AssemblyQualifiedName!, ex.Message);
+        Assert.Contains(typeof(PlainJob).AssemblyQualifiedName!, ex.Message);
+        Assert.False(registry.Contains(typeof(OtherPlainJob)));
+        Assert.True(registry.TryGet(ShortName(typeof(PlainJob)), out var entry));
+        Assert.Equal(typeof(PlainJob), entry.JobType);
+    }
 
     [Fact]
     public void Normalize_strips_version_culture_and_token_everywhere()

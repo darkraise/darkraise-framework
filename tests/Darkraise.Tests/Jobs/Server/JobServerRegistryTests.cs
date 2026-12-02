@@ -185,9 +185,11 @@ public sealed class JobServerRegistryTests : IDisposable
         storage.Gate = gate.Task;
         await StoreAsync(storage, "a", GoneJob, JobState.Enqueued);
 
+        // Declared outside the try so the finally releases the gate before the server's disposal,
+        // which awaits the gated scan.
+        await using var server = Server(storage);
         try
         {
-            await using var server = Server(storage);
             await server.StartAsync().WaitAsync(TimeSpan.FromSeconds(5));
             await Task.Delay(TimeSpan.FromMilliseconds(200));
             bool loggedBeforeTheScanRan = _logger.Errors.Any(e => e.Contains(GoneJob));
