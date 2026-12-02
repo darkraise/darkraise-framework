@@ -125,7 +125,7 @@ Namespace `Darkraise.Testing`, with xUnit's names so that moving a file is a `us
 
 | Kind | Names |
 |---|---|
-| Test attributes | `Fact` and `Theory` (`Skip`, `DisplayName`, `Timeout` in milliseconds), `InlineData`, `MemberData` (`MemberType`), `Trait`, `Collection`, `CollectionDefinition` (`DisableParallelization`); `FactAttribute` and `TheoryAttribute` are unsealed; `ITraitAttribute` with `GetTraits()` |
+| Test attributes | `Fact` and `Theory` (`Skip`, `DisplayName`, `Timeout` in milliseconds; xUnit v3's caller-info constructor `(sourceFilePath, sourceLineNumber)`, both optional, with `SourceFilePath` and `SourceLineNumber`, null when the line is below 1), `InlineData`, `MemberData` (`MemberType`), `Trait`, `Collection`, `CollectionDefinition` (`DisableParallelization`); `FactAttribute` and `TheoryAttribute` are unsealed; `ITraitAttribute` with `GetTraits()` |
 | Assertions | `Equal`, `NotEqual`, `True`, `False`, `Null`, `NotNull`, `Same`, `NotSame`, `Contains`, `DoesNotContain`, `Single`, `Empty`, `NotEmpty`, `All`, `Collection`, `Superset`, `InRange`, `NotInRange`, `StartsWith`, `EndsWith`, `Matches`, `DoesNotMatch`, `IsType`, `IsNotType`, `IsAssignableFrom`, `Throws`, `ThrowsAny`, `ThrowsAsync`, `ThrowsAnyAsync`, `Fail`, `Skip`, `SkipWhen`, `SkipUnless` |
 | Helpers | `Record.Exception`, `Record.ExceptionAsync`, `TheoryData<T1..T8>`, `TestContext.Current` (`CancellationToken`, `TestOutputHelper`), `ITestOutputHelper` (`WriteLine`), `IAsyncLifetime` |
 | Exceptions | `AssertionFailedException`, `SkipException` |
