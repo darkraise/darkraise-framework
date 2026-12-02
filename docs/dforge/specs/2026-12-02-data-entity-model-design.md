@@ -364,7 +364,8 @@ the snapshot array, the copy of each `byte[]` a snapshot takes and, for a compos
   announced server.
 - `src/Darkraise/Data/README.md` gains a "Model" section: the sample above (checked against the `// README:model`
   block as `DriverDocumentationTests` checks the driver's), the mapping rules of §3.2, the store-type table, the
-  startup failures, that the get-only check relies on `[CompilerGenerated]` and nullability on the default
+  startup failures, that the anonymous-type form of `HasKey` and `HasIndex` raises IL2026 at the application's call
+  site (the names form raises none), that the get-only check relies on `[CompilerGenerated]` and nullability on the default
   `NullabilityInfoContextSupport`, that two builds whose `OnModelCreating` each need the other's model deadlock, and the
   new G3 entry in its rules table.
 
@@ -417,13 +418,13 @@ A17. [test, neg, high] An operation that needs the model from inside `OnModelCre
 A18. [test, neg, high] Using a set whose entity type is not in the closed model throws `InvalidOperationException` naming the type and both ways to add it; `Set<T>()` and both internal accessors throw `ObjectDisposedException` on a disposed context; a context with no provider throws naming `UsePostgres`.
 A19. [test, high] `UsePostgres(string)` called with equal strings from 16 threads creates exactly one `PostgresSource`, shared by every options object; `UsePostgres(source)` uses the application's source.
 A20. [test, neg, high] The data guard tests pass with the new types: G3's allow list holds exactly one new entry, the set discovery type, with its reason; G4's list is empty; G1, G5 and G6 report nothing; the core build stays warning-free; the `DataDrivers=none` publish holds no symbol of `Darkraise.Data.Drivers.Postgres` or `Darkraise.Data.Providers.Postgres`, `map_check.py` checking both.
-A21. [test, high] `src/Darkraise/Data/README.md` has a Model section whose sample equals the `// README:model` block of a server-less check both hosts run, checked by a test as `DriverDocumentationTests` checks the driver's; the section states the mapping rules, the store-type table, the startup failures, the `[CompilerGenerated]` and nullability-switch reliance, the unsupported cross-thread mutual `OnModelCreating` dependency and the G3 entry; `CLAUDE.md`'s Data entries list the new namespaces and public types.
+A21. [test, high] `src/Darkraise/Data/README.md` has a Model section whose sample equals the `// README:model` block of a server-less check both hosts run, checked by a test as `DriverDocumentationTests` checks the driver's; the section states the mapping rules, the store-type table, the startup failures, the IL2026 of the anonymous-type key and index form, the `[CompilerGenerated]` and nullability-switch reliance, the unsupported cross-thread mutual `OnModelCreating` dependency and the G3 entry; `CLAUDE.md`'s Data entries list the new namespaces and public types.
 A22. [test, high] `Idle_rule_cases` passes on postgres-14 and postgres-18 in a Debug build run by `tools/test.sh --project core`, with its assertions unchanged, or register row 87 is answered with evidence that the cause lies outside the test and the driver.
 A23. [test, high] The pushed branch's last commit passes the pool run (portable suite, `data` and `data-aot` with equal counts at the raised minimum, the NativeAOT publishes, `Data driver selection`); `tools/ci-dispatch.sh --expect-step "Publish the data test app" --expect-step "Data test app (no server)" windows=true aot=true` passes with the win-x64 app running every server-less row (`--minimum-expected-tests`), or, when GitHub refuses hosted runners, register 2026-11-29-data-aot-test-app row 6 stays deferred with that run's id.
 A24. [test, neg, high] Reading an enum stored as text accepts only an exact member name, each name of members sharing a value included, and throws naming the entity and the property, the message not containing the text, for `"5"`, `"A, B"` and an unknown name; writing members that share a value writes the ordinally smallest name; writing or snapshotting an enum value with no member name throws without the value and never writes NULL; a `[Flags]` enum with `HasConversion<string>()` fails the build.
 A25. [test, neg, high] Materializing a result that lacks a mapped column, holds NULL for a property the model holds as not nullable (a required `string` included), or holds a value the reader's typed getter refuses throws `InvalidOperationException` naming the entity, the property, the column and its store type, with the driver's exception as inner; a `DatabaseException` passes unchanged.
 A26. [test, high] The model's internal `ToDebugString()` lists every entity type, property, key and index with the facets the build chose, and is stable across builds of the same model.
-A27. [test, high] The server-less model checks run as rows of server `local` under both the JIT suite and the NativeAOT app, with or without announced servers, and the two hosts report equal total and skipped counts.
+A27. [test, high] The server-less model checks run as rows of server `local` under both the JIT suite and the NativeAOT app, with or without announced servers, and in the default build the two hosts report equal total and skipped counts.
 
 ## Riskiest assumption
 
@@ -529,3 +530,9 @@ applied:
 - Stands: scope matches decision 2; nothing over-built.
 - Stands: R17-R19, architecture §3.15 row 11 and the register rows are met, subject to these rulings.
 - Undecided, asked at the spec review: decision 7 (A15).
+
+Fable spec review, round 2 (`.dforge/spec-review-2026-12-02-data-entity-model-design-2-report.md`): the three round-1
+High findings are resolved; open 0 Blocker, 0 High. Applied: the README and A21 carry the IL2026 sentence; A27 says
+"in the default build". For the plan: anonymous-type builder cases other than the one excepted `HasKey` live in
+`tests/Darkraise.Tests` (JIT only), or A3 fails; the provider half of `map_check.py` needs a control symbol in the
+default map, so it cannot pass with nothing checked.
