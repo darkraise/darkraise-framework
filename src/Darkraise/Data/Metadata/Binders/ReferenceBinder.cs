@@ -24,4 +24,11 @@ internal sealed class ReferenceBinder<TEntity, T>(in BinderSource source, Scalar
         else
             ScalarIO<T>.Write(writer, value);
     }
+
+    public override ScalarValue Snapshot(TEntity entity) => ScalarIO<T>.Snapshot(get(entity)!);
+
+    public override bool Matches(TEntity entity, in ScalarValue value) => ScalarIO<T>.ToValue(get(entity)!).Equals(value);
+
+    public override ScalarValue ReadValue(RowReader reader, int ordinal) =>
+        reader.IsNull(ordinal) ? ScalarValue.Null(Kind) : ScalarIO<T>.ToValue(ScalarIO<T>.Read(reader, ordinal));
 }

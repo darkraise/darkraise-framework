@@ -39,4 +39,40 @@ internal sealed class NamedNullableEnumTextBinder<TEntity, TProperty, TUnderlyin
         else
             throw NoName(enumType);
     }
+
+    public override ScalarValue Snapshot(TEntity entity)
+    {
+        TUnderlying? value = Value(entity);
+        if (!value.HasValue)
+            return ScalarValue.Null(Kind);
+        return names.TryGetName(EnumWidth<TUnderlying>.Widen(value.GetValueOrDefault()), out string? name)
+            ? ScalarValue.From(name)
+            : throw NoName(enumType);
+    }
+
+    // A value with no name matches nothing: a snapshot never holds one.
+    public override bool Matches(TEntity entity, in ScalarValue value)
+    {
+        TUnderlying? current = Value(entity);
+        if (!current.HasValue)
+            return value.Equals(ScalarValue.Null(Kind));
+        return names.TryGetName(EnumWidth<TUnderlying>.Widen(current.GetValueOrDefault()), out string? name)
+            && ScalarValue.From(name).Equals(value);
+    }
+
+    public override ScalarValue ReadValue(RowReader reader, int ordinal)
+    {
+        if (reader.IsNull(ordinal))
+            return ScalarValue.Null(Kind);
+        string text = reader.GetString(ordinal);
+        if (!names.TryGetValue(text, out _))
+            throw UnknownName(enumType);
+        return ScalarValue.From(text);
+    }
+
+    private TUnderlying? Value(TEntity entity)
+    {
+        TProperty property = get(entity);
+        return Unsafe.As<TProperty, TUnderlying?>(ref property);
+    }
 }
