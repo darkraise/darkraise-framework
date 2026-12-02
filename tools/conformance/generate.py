@@ -6,10 +6,12 @@ generate.py <format> --tools
 generate.py <format> <out-dir> [--carry-from <dir>] [--root <dir>] [--reference-tool <exe>]
 generate.py <format> --verify <generated-dir> <committed-dir>
 generate.py <format> --materialize <dir> [--root <dir>] [--reference-tool <exe>] [--generator-tool <exe>]
+generate.py <format> --build-only [--root <dir>]
 """
 
 import argparse
 import fnmatch
+import gzip
 import hashlib
 import json
 import os
@@ -22,6 +24,7 @@ import tarfile
 import tempfile
 import urllib.parse
 import urllib.request
+import zipfile
 import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -42,9 +45,13 @@ FORMATS = {
         "tolerance": "conformance/jpeg",
         "kind": "encode",
     },
+    "png-apng": {"source": "apng_reference.c", "build": "libpng-apng", "tolerance": "conformance/png", "kind": "decode"},
+    "png-encode": {"source": "apng_reference.c", "build": "libpng-apng", "tolerance": "conformance/png", "kind": "encode"},
 }
 CASE_TIMEOUT_SECONDS = 60
 LIBJPEG_TURBO_BUILD_TIMEOUT_SECONDS = 900
+LIBPNG_APNG_BUILD_TIMEOUT_SECONDS = 900
+ANIMATION_IGNORED = "png.animation-ignored"
 BOUND_EXCEEDED_EXIT = 3
 GENERATOR_TIMEOUT_SECONDS = 1800
 DECODE_PAIR = {"jpeg": "jpeg-full", "jpeg-full": "jpeg"}
@@ -58,7 +65,8 @@ DERIVED_KINDS = (
     "flip-huffman", "flip-arith",
 )
 HUFFMAN_SEQUENTIAL, HUFFMAN_PROGRESSIVE, ARITHMETIC_SEQUENTIAL, ARITHMETIC_PROGRESSIVE = (0xC0, 0xC1), (0xC2,), (0xC9,), (0xCA,)
-STRICT_CASE_FIELDS = ("id", "input", "sha256", "outcome", "reference", "referenceSha256", "decode")
+STRICT_CASE_FIELDS = ("id", "input", "sha256", "outcome", "reference", "referenceSha256", "decode", "frames", "loopCount",
+                      "delayTicks")
 REFERENCE_FIELDS = ("library", "version", "compiler", "os", "canonical")
 ENCODE_SIZES = ((1, 1), (7, 3), (17, 9), (33, 65))
 ENCODE_PHOTO_MAX = 256
@@ -89,25 +97,37 @@ def main(argv):
     parser.add_argument("--root", default=DEFAULT_ROOT)
     parser.add_argument("--reference-tool")
     parser.add_argument("--generator-tool")
+    parser.add_argument("--build-only", action="store_true")
     try:
         args = parser.parse_args(argv)
     except SystemExit as stop:
         return stop.code if isinstance(stop.code, int) else 2
 
-    modes = sum([args.tools, args.verify is not None, args.materialize is not None, args.out_dir is not None])
+    modes = sum([args.tools, args.verify is not None, args.materialize is not None, args.out_dir is not None,
+                 args.build_only])
     if modes != 1 or args.format not in FORMATS:
         parser.print_usage(sys.stderr)
-        print(f"generate.py: give exactly one of --tools, --verify, --materialize or <out-dir> for one of {sorted(FORMATS)}",
-              file=sys.stderr)
+        print(f"generate.py: give exactly one of --tools, --verify, --materialize, --build-only or <out-dir> for one of "
+              f"{sorted(FORMATS)}", file=sys.stderr)
         return 2
     spec = FORMATS[args.format]
     if args.tools:
-        if spec.get("build") == "libjpeg-turbo":
+        if spec.get("build") == "libpng-apng":
+            print("cc=gcc c++ python3 curl git-lfs patch")
+        elif spec.get("build") == "libjpeg-turbo":
             print("cc=gcc cmake python3 curl git-lfs")
         else:
             print(f"cc=gcc pkg-config=pkg-config pkg:{spec['pkg_config']}={spec['apt']} python3 curl git-lfs")
         return 0
     try:
+        if args.build_only:
+            if spec.get("build") != "libpng-apng":
+                raise GenerateError(f"--build-only builds the libpng-apng recipe; {args.format} does not use it")
+            with open(os.path.join(args.root, args.format, "source.json"), encoding="utf-8") as f:
+                reference, apngdis = build_libpng_apng(json.load(f))
+            print(f"apng_reference={reference}")
+            print(f"apngdis={apngdis}")
+            return 0
         if args.verify:
             return verify(*args.verify)
         if args.materialize:
@@ -273,7 +293,7 @@ def archive_inputs(source, work, generator_tool=None):
         return inputs, scales
     generators = []
     for entry in source["sources"]:
-        if entry["kind"] == "library":
+        if entry["kind"] in ("library", "patch"):
             continue
         if entry["kind"] == "generator":
             generators.append(entry)
@@ -742,6 +762,19 @@ def fetch(source):
         return fetch_url(source, source["mirror"])
 
 
+def fetch_sources(source):
+    """Fetches and hash-checks every library, patch and archive entry of source.json's sources: {name: local path}."""
+    paths = {}
+    for entry in source.get("sources", []):
+        if entry["kind"] not in ("library", "patch", "archive"):
+            continue
+        try:
+            paths[entry["name"]] = fetch(entry)
+        except GenerateError as error:
+            raise GenerateError(f"source {entry['name']}: {error}") from error
+    return paths
+
+
 def fetch_url(source, url):
     want = source["sha256"]
     path = urllib.parse.urlparse(url).path
@@ -788,6 +821,8 @@ def fetch_url(source, url):
 
 def compile_tool(spec, source, work):
     tool = os.path.join(work, os.path.splitext(spec["source"])[0])
+    if spec.get("build") == "libpng-apng":
+        return build_libpng_apng(source)[0]
     if spec.get("build") == "libjpeg-turbo":
         include, library = build_libjpeg_turbo(source, work)
         run(["cc", "-O2", "-o", tool, os.path.join(HERE, spec["source"]), *include, library, "-lm"])
@@ -811,19 +846,7 @@ def build_libjpeg_turbo(source, work):
 
     if os.path.isdir(unpacked):
         return built(os.path.join(unpacked, os.listdir(unpacked)[0]))
-    with tarfile.open(fetch(library[0])) as tar:
-        if hasattr(tarfile, "data_filter"):
-            tar.extractall(unpacked, filter="data")
-        else:
-            for member in tar.getmembers():
-                parts = member.name.replace("\\", "/").split("/")
-                if os.path.isabs(member.name) or ".." in parts or not (member.isfile() or member.isdir()):
-                    raise GenerateError(f"the library archive holds an unsafe member: {member.name}")
-            tar.extractall(unpacked)
-    tops = os.listdir(unpacked)
-    if len(tops) != 1:
-        raise GenerateError(f"the library archive holds {len(tops)} top-level entries, not one")
-    tree = os.path.join(unpacked, tops[0])
+    tree = unpack_library(fetch(library[0]), unpacked)
     timeout = LIBJPEG_TURBO_BUILD_TIMEOUT_SECONDS
     run(
         [
@@ -843,6 +866,122 @@ def build_libjpeg_turbo(source, work):
     )
     run(["cmake", "--build", build, "-j", "2"], timeout=timeout)
     return built(tree)
+
+
+def unpack_library(archive, unpacked):
+    """Extracts a library source archive into unpacked and returns its one top-level directory."""
+    with tarfile.open(archive) as tar:
+        if hasattr(tarfile, "data_filter"):
+            tar.extractall(unpacked, filter="data")
+        else:
+            for member in tar.getmembers():
+                parts = member.name.replace("\\", "/").split("/")
+                if os.path.isabs(member.name) or ".." in parts or not (member.isfile() or member.isdir()):
+                    raise GenerateError(f"the library archive holds an unsafe member: {member.name}")
+            tar.extractall(unpacked)
+    tops = os.listdir(unpacked)
+    if len(tops) != 1:
+        raise GenerateError(f"the library archive holds {len(tops)} top-level entries, not one")
+    return os.path.join(unpacked, tops[0])
+
+
+def build_libpng_apng(source):
+    """Builds the pinned libpng with the APNG patch static, then apng_reference and apngdis against it, into a cache
+    directory keyed by the pins and the reference's source; returns the two executables' paths."""
+    by_kind = {}
+    for entry in source.get("sources", []):
+        by_kind.setdefault(entry["kind"], []).append(entry)
+    if [len(by_kind.get(kind, [])) for kind in ("library", "patch", "archive")] != [1, 1, 1]:
+        raise GenerateError("source.json must list exactly one library, one patch and one archive (apngdis) source")
+    reference_source = os.path.join(HERE, "apng_reference.c")
+    key = hashlib.sha256()
+    for kind in ("library", "patch", "archive"):
+        key.update(by_kind[kind][0]["sha256"].encode() + b"\n")
+    key.update(by_kind["archive"][0].get("member", "").encode() + b"\n")
+    key.update(file_sha256(reference_source).encode())
+    cache = os.environ.get("DARKRAISE_CONFORMANCE_CACHE") or os.path.expanduser("~/.cache/darkraise-conformance")
+    target = os.path.join(cache, "build", f"libpng-apng-{key.hexdigest()[:16]}")
+    tools = os.path.join(target, "apng_reference"), os.path.join(target, "apngdis")
+    if all(os.path.isfile(tool) for tool in tools):
+        return tools
+
+    paths = fetch_sources(source)
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    work = tempfile.mkdtemp(dir=os.path.dirname(target), prefix=".build-")
+    try:
+        timeout = LIBPNG_APNG_BUILD_TIMEOUT_SECONDS
+        tree = unpack_library(paths[by_kind["library"][0]["name"]], os.path.join(work, "libpng"))
+        with open(paths[by_kind["patch"][0]["name"]], "rb") as f:
+            patch = f.read()
+        patch_file = os.path.join(work, "apng.patch")
+        with open(patch_file, "wb") as f:
+            f.write(gzip.decompress(patch) if patch[:2] == b"\x1f\x8b" else patch)
+        # The SourceForge APNG patch names files relative to the libpng tree, without a leading directory.
+        run(["patch", "-p0", "--batch", "--forward", "-i", patch_file], timeout=timeout, cwd=tree)
+        run(["./configure", "--disable-shared", "--enable-static"], timeout=timeout, cwd=tree)
+        run(["make", "-j2"], timeout=timeout, cwd=tree)
+        library = os.path.join(tree, ".libs", "libpng16.a")
+
+        apngdis = by_kind["archive"][0]
+        members = os.path.join(work, "apngdis")
+        os.makedirs(members)
+        with zipfile.ZipFile(paths[apngdis["name"]]) as archive:
+            names = [n for n in archive.namelist() if fnmatch.fnmatchcase(n, apngdis.get("member", "*.cpp"))]
+            if len(names) != 1:
+                raise GenerateError(f"apngdis archive: {apngdis.get('member')} matches {len(names)} members")
+            cpp = os.path.join(members, os.path.basename(names[0]))
+            with archive.open(names[0]) as data, open(cpp, "wb") as f:
+                shutil.copyfileobj(data, f)
+
+        staged = os.path.join(work, "tools")
+        os.makedirs(staged)
+        run(["cc", "-O2", "-o", os.path.join(staged, "apng_reference"), reference_source, f"-I{tree}", library, "-lz",
+             "-lm"], timeout=timeout)
+        run(["c++", "-O2", "-o", os.path.join(staged, "apngdis"), cpp, f"-I{tree}", library, "-lz"], timeout=timeout)
+        if os.path.isdir(target):
+            shutil.rmtree(target)
+        os.replace(staged, target)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return tools
+
+
+def delay_ticks(num, den):
+    """An APNG frame delay in 100 ns ticks: delay_den 0 means 100; rounded half up (Contracts, the delay rule)."""
+    den = den or 100
+    return (num * 10_000_000 + den // 2) // den
+
+
+def apng_case(tool, case_id, input_path, tree):
+    """Runs the APNG reference on one case and returns its manifest row: an animation's composited frames, loop count
+    and delays, or the default image of a file whose animation is broken, with its warning."""
+    case_input = f"cases/{os.path.basename(input_path)}"
+    prefix = os.path.join(tree, "references", case_id)
+    try:
+        result = subprocess.run([tool, input_path, prefix], capture_output=True, text=True, timeout=CASE_TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired:
+        raise GenerateError(f"::error::reference tool failed on {case_id}: timed out after {CASE_TIMEOUT_SECONDS} s")
+    shutil.copyfile(input_path, os.path.join(tree, case_input))
+    case = {"id": case_id, "input": case_input, "sha256": file_sha256(input_path)}
+    if result.returncode == 2:
+        case.update(outcome="refuse", referenceMessage=result.stderr.strip())
+        return case
+    if result.returncode != 0:
+        raise GenerateError(
+            f"::error::reference tool failed on {case_id}: exit {result.returncode}: {result.stderr.strip()}")
+    report = json.loads(result.stdout.strip().splitlines()[-1])
+    frames = [f"references/{case_id}-{i}.pam" for i in range(report["frames"])]
+    for rel in frames:
+        if not os.path.isfile(os.path.join(tree, rel)):
+            raise GenerateError(f"::error::reference tool wrote no {rel} for {case_id}")
+    case["outcome"] = "decode"
+    if "delayTicks" in report:
+        case.update(frames=frames, loopCount=report["loopCount"], delayTicks=report["delayTicks"])
+    else:
+        case.update(reference=frames[0], referenceSha256=file_sha256(os.path.join(tree, frames[0])))
+        if report.get("fallback"):
+            case["warnings"] = [ANIMATION_IGNORED]
+    return case
 
 
 def reference_case(tool, case_id, input_path, tree, pending, hash_reference=False, scale=None, drop_over_bound=False):
@@ -1051,8 +1190,8 @@ def os_name():
     return platform.platform()
 
 
-def run(command, timeout=300):
-    result = subprocess.run(command, capture_output=True, text=True, timeout=timeout)
+def run(command, timeout=300, cwd=None):
+    result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, cwd=cwd)
     if result.returncode != 0:
         raise GenerateError(f"{' '.join(command)} exited {result.returncode}: {result.stderr.strip()}")
     return result
