@@ -2,7 +2,7 @@
 
 `Darkraise.Testing` is this repository's own test framework: a runner that schedules test cases under a worker cap with groups, resources and timeouts and writes a journal, TRX and JUnit reports; an authoring surface with xUnit's names and a reflection-free `Assert`; and, in `Darkraise.Testing.Generators`, a source generator that turns attributed test methods into a registry and an entry point, so a test project runs under the JIT and NativeAOT alike.
 
-It is not the repository's only framework. Two projects run on it, `tests/Darkraise.AotTests` (`darkraise-aot`) and `tests/Darkraise.Core.Tests` (`darkraise-core-tests`, the core suite's `IO` and `Text` tests); the rest of `Darkraise.Tests`, the Win32UI suite and the editor suite stay on xUnit. `darkraise-core-tests` runs on the Microsoft Testing Platform through the adapter `Darkraise.Testing.Platform` (see [Platform](#platform)), which gives it `dotnet test`, IDE Test Explorers and coverage under the JIT. The framework has no fixtures (`IClassFixture`, `ICollectionFixture`, assembly fixtures), `[ClassData]`, `Assert.Equivalent` or test orderers; no supervisor that restarts a crashed run, no process per test and no watch mode. Neither project is packed.
+It is not the repository's only framework. Two projects run on it, `tests/Darkraise.AotTests` (`darkraise-aot`) and `tests/Darkraise.Core.Tests` (`darkraise-core-tests`, the core suite's portable tests); the rest of `Darkraise.Tests` (Imaging, Data, Api, Aot, Benchmarks, `Games/DontStarve`, the reflection guards and the framework's own tests), the Win32UI suite and the editor suite stay on xUnit. `darkraise-core-tests` runs on the Microsoft Testing Platform through the adapter `Darkraise.Testing.Platform` (see [Platform](#platform)), which gives it `dotnet test`, IDE Test Explorers and coverage under the JIT. The framework has no fixtures (`IClassFixture`, `ICollectionFixture`, assembly fixtures), `[ClassData]`, `Assert.Equivalent` or test orderers; no supervisor that restarts a crashed run, no process per test and no watch mode. Neither project is packed.
 
 ## Writing a test
 
@@ -394,14 +394,24 @@ The generator reports these errors; a method with one builds no case, and the re
 
 ## Moving a file from xUnit
 
-`tests/Darkraise.Core.Tests` was made this way, from the 24 files of `tests/Darkraise.Tests/IO` and `Text`:
+`tests/Darkraise.Core.Tests` was made this way, first from the 24 files of `tests/Darkraise.Tests/IO` and `Text`, then from the rest of the portable core suite:
 
 1. Move the files with `git mv` into a project made like the model above, and delete their `using Xunit;` lines: the project's `<Using Include="Darkraise.Testing" />` supplies the same names. Change nothing else; a test that does not compile or pass unchanged is a framework defect to fix here.
 2. Grant the project's assembly name the internals it needs (`src/Darkraise/Darkraise.csproj` grants `darkraise-core-tests`).
 3. Compare the counts: xUnit's `--list-tests` over the moved tests before the move, the host's `--list` after it (`--list-tests` once the project is on the platform), and a run under the JIT and as a NativeAOT binary, which must publish with no trim or AOT warning.
 4. Run the host where the suite ran: `tools/test.sh --project core` runs both core hosts, and the CI steps run it with `--minimum-expected-tests` set to the moved count.
 
-A file stays on xUnit when it uses what this framework leaves out: fixtures (`IClassFixture`, `ICollectionFixture`, assembly fixtures), `[ClassData]`, `Assert.Equivalent` (it compares by reflection), test orderers, or an overload the census marks excluded. The framework's own tests stay on xUnit too, in `tests/Darkraise.Tests/Testing`, because `Xunit.Assert` is the oracle every assertion here is measured against.
+A moved file keeps its path, namespace and class names. Beyond its `using Xunit;` and `using Xunit.Sdk;` lines, it changes only in these ways:
+
+- A test that serializes JSON passes a source-generated `JsonSerializerContext`, declared in the test's own file with `[JsonSerializable(typeof(...))]` for the types it serializes, through the API's `TypeInfoResolver` option: the host runs with reflection-based JSON off, under the JIT as in a NativeAOT binary. What the test asserts does not change.
+- A throw of `XunitException` becomes `AssertionFailedException`.
+- A test of what happens without a resolver, which needs reflection-based JSON, stays on xUnit (`tests/Darkraise.Tests/Portability/ReflectionFallbackTests.cs`), with its test types copied beside it.
+
+A shared helper file that a staying file still uses is compiled into it as a link (`<Compile Include="../Darkraise.Core.Tests/<path>" Link="<path>" />`), never copied. A test that starts a helper executable finds it beside the test binary: `Darkraise.Core.Tests.csproj` references `Darkraise.Tests.AskpassHost` without its assembly and copies it into the build output, and its publish target publishes it with NativeAOT into the same folder.
+
+A test that walks up from `AppContext.BaseDirectory` for inputs outside the repository (the modder's fixtures, a real repository) and returns without asserting when none is found moves unchanged. Only a JIT run on a host with those inputs beside the checkout covers it; CI runs neither host with them, and the native run, from a publish folder, never finds them.
+
+A file stays on xUnit when it uses what this framework leaves out: fixtures (`IClassFixture`, `ICollectionFixture`, assembly fixtures), `[ClassData]`, `Assert.Equivalent` (it compares by reflection), test orderers, or an overload the census marks excluded. The framework's own tests stay on xUnit too, in `tests/Darkraise.Tests/Testing`, because `Xunit.Assert` is the oracle every assertion here is measured against, and so do the guards that inspect an assembly by reflection (`CorePortabilityTests`, `CoreAotGuardTests`, `EpubNamespaceTests`, `ManualClockGuardTests`) and a test whose types the trimmer cannot follow (`QuestModelCopyTests`). `MigrationBaselineTests` holds that every test of the migration baseline runs on exactly one host, and `The_moved_folders_hold_no_xunit_file` that no xUnit file is added under a moved folder: a branch that adds one merges `master` and moves the file by this procedure.
 
 ## Measuring against xUnit
 
