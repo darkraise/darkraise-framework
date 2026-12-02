@@ -1,3 +1,4 @@
+using Darkraise.Imaging.Tests.Architecture;
 using Darkraise.Imaging.Tests.Codecs;
 using Xunit;
 
@@ -94,8 +95,13 @@ public sealed class PngApngAcceptanceTests
     [Fact(Skip = "Task 22")]
     public void A27_DocumentedAndReadmeSample() { }
 
-    [Fact(Skip = "Task 9")]
-    public void A28_PortedBlendHeader() { }
+    [Fact]
+    public void A28_PortedBlendHeader()
+    {
+        var tests = new PortedFileHeaderTests();
+        tests.Every_ported_file_carries_its_origin();
+        tests.Every_origin_header_is_complete_and_noticed();
+    }
 
     [Fact(Skip = "Task 11")]
     public void A29_IdentifyAgreesWithDecode() { }
