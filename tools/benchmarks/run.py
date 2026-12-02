@@ -539,10 +539,12 @@ def result_problem(row, side, result, passes):
         elif not is_number(alloc) or (alloc != 0 and not is_positive(alloc)):
             return f"{side} returned an invalid allocBytesPerOp: expected a number of bytes"
     if is_encode(spec):
+        # One size per input the operation encodes, which may be a subset (the JPEG rows encode the sequential files);
+        # sizes_problem requires both sides to report the same number.
         sizes = result.get("bytesOut")
         count = len(row["inputs"])
-        if not isinstance(sizes, list) or len(sizes) != count or not all(is_positive(v) for v in sizes):
-            return f"{side} returned an invalid bytesOut: expected {count} positive sizes"
+        if not isinstance(sizes, list) or not 1 <= len(sizes) <= count or not all(is_positive(v) for v in sizes):
+            return f"{side} returned an invalid bytesOut: expected 1 to {count} positive sizes"
     if not isinstance(result.get("checksum"), str):
         return f"{side} returned no checksum"
     if side == "managed" and result.get("aot") is not True:
@@ -645,11 +647,16 @@ def checksum_problem(row, side, checksum):
 
 
 def sizes_problem(results, side):
-    """The error for an encode result whose bytesOut differs from its side's round one, or None."""
+    """The error for an encode result whose bytesOut differs from its side's round one, or from the other side's in
+    length, or None."""
     first, last = results[side][0]["bytesOut"], results[side][-1]["bytesOut"]
     for index, (a, b) in enumerate(zip(first, last)):
         if a != b:
             return f"{side} bytesOut differs between rounds for input {index}: {a}, {b}"
+    if results["managed"] and results["native"]:
+        managed, native = len(results["managed"][0]["bytesOut"]), len(results["native"][0]["bytesOut"])
+        if managed != native:
+            return f"bytesOut counts differ: managed {managed}, native {native}"
     return None
 
 
