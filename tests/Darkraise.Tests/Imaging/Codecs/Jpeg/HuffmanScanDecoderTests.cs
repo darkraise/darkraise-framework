@@ -82,6 +82,35 @@ public sealed class HuffmanScanDecoderTests
         Assert.Equal(1, state.NextRestart);
     }
 
+    [Theory]
+    [InlineData("zeros")]
+    [InlineData("fill")]
+    [InlineData("stuffed-pairs")]
+    public void Cancels_while_searching_for_a_restart_marker(string payload)
+    {
+        byte[] skipped = new byte[200_000];
+        if (payload == "fill")
+            skipped.AsSpan().Fill(0xFF);
+        else if (payload == "stuffed-pairs")
+            for (int i = 0; i < skipped.Length; i += 2)
+                skipped[i] = 0xFF;
+        JpegStreamBuilder builder = Gray(8, 8).HuffmanBlocks(Dc, Ac, Zigzag((0, 5)));
+        int from = builder.Length;
+        byte[] file = builder.Raw(skipped).Eoi().ToArray();
+        JpegHeaders headers = JpegMarkerReader.ReadHeaders(
+            new JpegInput(file),
+            DecodeLimits.Default,
+            stopAtFirstSos: true,
+            CancellationToken.None
+        );
+        var state = new JpegDecodeState(file, headers, new ArraySink());
+
+        Assert.Equal(0xD9, HuffmanScanDecoder.NextMarker(state, from, CancellationToken.None).Marker);
+        Assert.Throws<OperationCanceledException>(() =>
+            HuffmanScanDecoder.NextMarker(state, from, new CancellationToken(canceled: true))
+        );
+    }
+
     [Fact]
     public void Long_codes_take_the_slow_path()
     {

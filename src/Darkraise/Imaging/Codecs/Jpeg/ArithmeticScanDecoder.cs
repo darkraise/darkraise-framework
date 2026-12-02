@@ -88,7 +88,7 @@ internal static class ArithmeticScanDecoder
                         if (decoder.Overrun)
                             state.Warnings.InputEnded();
                         int from = segmentStart + decoder.Position - (decoder.Marker >= 0 ? 2 : 0);
-                        segmentStart = HuffmanScanDecoder.ReadRestartMarker(state, from, out _);
+                        segmentStart = HuffmanScanDecoder.ReadRestartMarker(state, from, cancellationToken, out _);
                         decoder = new QmDecoder(state.Input.AsSpan(segmentStart));
                         for (int i = 0; i < count; i++)
                         {
