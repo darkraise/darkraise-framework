@@ -7,14 +7,13 @@ using Xunit;
 
 namespace Darkraise.Tests.Data.Model;
 
+[Collection(AllocationCollectionDefinition.Name)]
 public sealed class AllocationTests
 {
     private const int Rows = 1_000;
 
-    // While other tests run on other threads, the runtime can add a few hundred bytes (224 and 496 seen) to any pass on
-    // the measuring thread, the budget's included. A pass matches its budget when they differ by less than Margin: an
-    // allocation on every row adds at least 24 bytes to each of Rows rows, far above it, and a missing one removes as much.
-    // A further attempt absorbs a larger one-time cost.
+    // A pass matches its budget when they differ by less than Margin: an allocation on every row adds at least 24 bytes to
+    // each of Rows rows, far above it, and a missing one removes as much. A further attempt absorbs a one-time cost.
     private const long Margin = 1024;
     private const int Attempts = 3;
 
