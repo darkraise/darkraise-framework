@@ -1,16 +1,56 @@
 using System.Buffers.Binary;
 
-namespace Darkraise.Imaging.Codecs.Jpeg;
+namespace Darkraise.Imaging.Codecs;
 
-// Writes a frame's orientation into tag 0x0112 of an EXIF block's IFD0 (spec §5): an existing entry is rewritten in
+// Reads and writes tag 0x0112 of an EXIF block's IFD0, for every codec that carries EXIF. The block starts at its
+// TIFF byte-order mark (no "Exif\0\0" header). Stamp writes a frame's orientation: an existing entry is rewritten in
 // place; a missing one is added, unless the orientation is 1, by appending a copy of IFD0 that holds it and
 // repointing the header, so no offset elsewhere in the block moves; with no block, a minimal one is built. A block
 // that does not parse as a TIFF header and IFD0 is returned unchanged. The caller's array is never modified.
-internal static class JpegExifOrientation
+internal static class ExifOrientation
 {
     private const int OrientationTag = 0x0112;
     private const int ShortType = 3;
     private const int EntrySize = 12;
+
+    // IFD0 tag 0x0112, a SHORT. Any read outside the block or a value outside 1-8 gives 1.
+    public static int Read(ReadOnlySpan<byte> exif)
+    {
+        if (exif.Length < 8)
+            return 1;
+        bool little;
+        if (exif[0] == 0x49 && exif[1] == 0x49)
+            little = true;
+        else if (exif[0] == 0x4D && exif[1] == 0x4D)
+            little = false;
+        else
+            return 1;
+        if (U16(exif, 2, little) != 42)
+            return 1;
+        long ifd = U32(exif, 4, little);
+        if (ifd > exif.Length - 2)
+            return 1;
+        long entries = U16(exif, (int)ifd, little);
+        for (long i = 0; i < entries; i++)
+        {
+            long entry = ifd + 2 + (i * EntrySize);
+            if (entry > exif.Length - EntrySize)
+                return 1;
+            if (U16(exif, (int)entry, little) != OrientationTag)
+                continue;
+            if (U16(exif, (int)entry + 2, little) != ShortType || U32(exif, (int)entry + 4, little) < 1)
+                return 1;
+            uint value = U16(exif, (int)entry + 8, little);
+            return value is >= 1 and <= 8 ? (int)value : 1;
+        }
+        return 1;
+    }
+
+    private static uint U16(ReadOnlySpan<byte> data, int at, bool little) =>
+        little ? BinaryPrimitives.ReadUInt16LittleEndian(data[at..]) : BinaryPrimitives.ReadUInt16BigEndian(data[at..]);
+
+    private static uint U32(ReadOnlySpan<byte> data, int at, bool little) =>
+        little ? BinaryPrimitives.ReadUInt32LittleEndian(data[at..]) : BinaryPrimitives.ReadUInt32BigEndian(data[at..]);
 
     public static byte[]? Stamp(byte[]? exif, int orientation)
     {

@@ -283,7 +283,7 @@ public sealed class ExportService
         if (
             exif is not null
             && MetadataBlockLimits.For(formatId, MetadataBlock.Exif) is not null
-            && TooLarge(formatId, MetadataBlock.Exif, JpegExifOrientation.Stamp(exif, 1)!.Length, "EXIF", codec, warnings)
+            && TooLarge(formatId, MetadataBlock.Exif, ExifOrientation.Stamp(exif, 1)!.Length, "EXIF", codec, warnings)
         )
             exif = null;
         byte[]? xmp = carried.Xmp;
