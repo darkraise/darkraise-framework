@@ -49,6 +49,92 @@ public class DbContext : IDisposable, IAsyncDisposable
         return StateManager.Entry(Set<TEntity>().GetEntityType(), entity);
     }
 
+    /// <summary>Tracks <paramref name="entity"/> as Added, as <see cref="DbSet{TEntity}.Add"/>.</summary>
+    /// <typeparam name="TEntity">The entity type.</typeparam>
+    /// <param name="entity">The entity.</param>
+    /// <returns>The entity's entry.</returns>
+    /// <exception cref="ObjectDisposedException">The context is disposed.</exception>
+    /// <exception cref="InvalidOperationException">The entity type is not in the model, or another instance with the same key is tracked.</exception>
+    public EntityEntry<TEntity> Add<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+        )]
+            TEntity
+    >(TEntity entity)
+        where TEntity : class => Set<TEntity>().Add(entity);
+
+    /// <summary>Tracks <paramref name="entity"/> as Unchanged, as <see cref="DbSet{TEntity}.Attach"/>.</summary>
+    /// <typeparam name="TEntity">The entity type.</typeparam>
+    /// <param name="entity">The entity.</param>
+    /// <returns>The entity's entry.</returns>
+    /// <exception cref="ObjectDisposedException">The context is disposed.</exception>
+    /// <exception cref="InvalidOperationException">The entity type is not in the model, another instance with the same key is tracked, or the key is not assigned.</exception>
+    public EntityEntry<TEntity> Attach<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+        )]
+            TEntity
+    >(TEntity entity)
+        where TEntity : class => Set<TEntity>().Attach(entity);
+
+    /// <summary>Tracks <paramref name="entity"/> as Modified, as <see cref="DbSet{TEntity}.Update"/>.</summary>
+    /// <typeparam name="TEntity">The entity type.</typeparam>
+    /// <param name="entity">The entity.</param>
+    /// <returns>The entity's entry.</returns>
+    /// <exception cref="ObjectDisposedException">The context is disposed.</exception>
+    /// <exception cref="InvalidOperationException">The entity type is not in the model, or another instance with the same key is tracked.</exception>
+    public EntityEntry<TEntity> Update<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+        )]
+            TEntity
+    >(TEntity entity)
+        where TEntity : class => Set<TEntity>().Update(entity);
+
+    /// <summary>Marks <paramref name="entity"/> Deleted, as <see cref="DbSet{TEntity}.Remove"/>.</summary>
+    /// <typeparam name="TEntity">The entity type.</typeparam>
+    /// <param name="entity">The entity.</param>
+    /// <returns>The entity's entry.</returns>
+    /// <exception cref="ObjectDisposedException">The context is disposed.</exception>
+    /// <exception cref="InvalidOperationException">The entity type is not in the model, another instance with the same key is tracked, or the key is not assigned.</exception>
+    public EntityEntry<TEntity> Remove<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+        )]
+            TEntity
+    >(TEntity entity)
+        where TEntity : class => Set<TEntity>().Remove(entity);
+
+    /// <summary>
+    /// Adds each entity under the model's entity type of its runtime type, as <see cref="DbSet{TEntity}.Add"/>. Every
+    /// entity's type is checked before any is tracked.
+    /// </summary>
+    /// <param name="entities">The entities.</param>
+    /// <exception cref="ObjectDisposedException">The context is disposed.</exception>
+    /// <exception cref="InvalidOperationException">An entity's runtime type is not an entity type of the model.</exception>
+    public void AddRange(params object[] entities) => TrackRange(entities, TrackOperation.Add);
+
+    /// <summary>Adds each entity, as <see cref="AddRange(object[])"/>.</summary>
+    /// <param name="entities">The entities.</param>
+    /// <exception cref="ObjectDisposedException">The context is disposed.</exception>
+    /// <exception cref="InvalidOperationException">An entity's runtime type is not an entity type of the model.</exception>
+    public void AddRange(IEnumerable<object> entities) => TrackRange(entities, TrackOperation.Add);
+
+    /// <summary>
+    /// Removes each entity under the model's entity type of its runtime type, as <see cref="DbSet{TEntity}.Remove"/>.
+    /// Every entity's type is checked before any is tracked.
+    /// </summary>
+    /// <param name="entities">The entities.</param>
+    /// <exception cref="ObjectDisposedException">The context is disposed.</exception>
+    /// <exception cref="InvalidOperationException">An entity's runtime type is not an entity type of the model.</exception>
+    public void RemoveRange(params object[] entities) => TrackRange(entities, TrackOperation.Remove);
+
+    /// <summary>Removes each entity, as <see cref="RemoveRange(object[])"/>.</summary>
+    /// <param name="entities">The entities.</param>
+    /// <exception cref="ObjectDisposedException">The context is disposed.</exception>
+    /// <exception cref="InvalidOperationException">An entity's runtime type is not an entity type of the model.</exception>
+    public void RemoveRange(IEnumerable<object> entities) => TrackRange(entities, TrackOperation.Remove);
+
     /// <summary>Returns the context's set of <typeparamref name="TEntity"/>, creating it on the first call.</summary>
     /// <typeparam name="TEntity">The entity type.</typeparam>
     /// <returns>The same set on every call.</returns>
@@ -105,4 +191,26 @@ public class DbContext : IDisposable, IAsyncDisposable
     }
 
     internal void CreateModel(ModelBuilder modelBuilder) => OnModelCreating(modelBuilder);
+
+    // The types are found through the model's own per-type objects, never by generic code over a runtime Type (G1).
+    private void TrackRange(IEnumerable<object> entities, TrackOperation operation)
+    {
+        ArgumentNullException.ThrowIfNull(entities);
+        RuntimeModel model = GetModel();
+        List<(RuntimeEntityType Type, object Entity)> items = [];
+        foreach (object entity in entities)
+        {
+            ArgumentNullException.ThrowIfNull(entity, nameof(entities));
+            RuntimeEntityType type =
+                model.FindEntityType(entity.GetType())
+                ?? throw new InvalidOperationException(
+                    $"{entity.GetType().FullName} is not an entity type of the model of {GetType().Name}, so no entity of "
+                        + "the range was tracked. Track only instances of the model's entity types."
+                );
+            items.Add((type, entity));
+        }
+
+        foreach ((RuntimeEntityType type, object entity) in items)
+            StateManager.Track(type, entity, operation);
+    }
 }

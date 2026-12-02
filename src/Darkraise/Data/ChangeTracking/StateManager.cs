@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Numerics;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Metadata;
 
@@ -20,6 +21,7 @@ internal sealed class StateManager
 {
     private readonly Dictionary<object, InternalEntry> byEntity = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<RuntimeEntityType, IdentityMap> maps = [];
+    private readonly Dictionary<RuntimeEntityType, EntityTracker> trackers = [];
     private long order;
 
     public EntityEntry<TEntity> Track<
@@ -33,6 +35,13 @@ internal sealed class StateManager
         ArgumentNullException.ThrowIfNull(entity);
         Transition(type, entity, Cell(operation, Find(entity)?.State ?? EntityState.Detached));
         return new EntityEntry<TEntity>(this, type, entity);
+    }
+
+    /// <summary>Tracks <paramref name="entity"/>, an instance of <paramref name="type"/>, through the type's typed code.</summary>
+    public EntityEntry Track(RuntimeEntityType type, object entity, TrackOperation operation)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        return TrackerOf(type).Track(entity, operation);
     }
 
     /// <summary>The entity's entry; an untracked entity's is Detached and is not tracked.</summary>
@@ -91,12 +100,120 @@ internal sealed class StateManager
         return entity is not null;
     }
 
-    /// <summary>Detects a tracked entry's changes; the comparison itself comes with the save pipeline.</summary>
+    /// <summary>Detects the changes of every tracked entry, as <see cref="DetectChanges(InternalEntry)"/>.</summary>
+    /// <exception cref="InvalidOperationException">A key property or a property generated on add or update changed.</exception>
+    public void DetectChanges()
+    {
+        foreach (InternalEntry entry in byEntity.Values)
+            DetectChanges(entry);
+    }
+
+    /// <summary>
+    /// Compares an Unchanged or Modified entry's entity with its snapshot: changed properties are marked to write and an
+    /// Unchanged entry with any becomes Modified. A Modified entry whose comparison finds nothing keeps its marks.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// A key property or a property generated on add or update changed; the entry is left as it was.
+    /// </exception>
     public void DetectChanges(InternalEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
+        if (entry.State is not (EntityState.Unchanged or EntityState.Modified) || entry.Snapshot is null)
+            return;
         if (!byEntity.ContainsKey(entry.Entity))
             return;
+
+        int words = entry.ToWrite.Length;
+        Span<ulong> changed = words <= 4 ? stackalloc ulong[4] : new ulong[words];
+        changed = changed[..words];
+        TrackerOf(entry.EntityType).Compare(entry, changed);
+
+        RuntimeEntityType type = entry.EntityType;
+        int keys = type.Key.Properties.Count;
+        bool any = false;
+        for (int word = 0; word < words; word++)
+        {
+            ulong bits = changed[word];
+            any |= bits != 0;
+            while (bits != 0)
+            {
+                int index = (word << 6) + BitOperations.TrailingZeroCount(bits);
+                bits &= bits - 1;
+                RuntimeProperty property = type.Properties[index];
+                if (index < keys)
+                    throw KeyChanged(type, property);
+                if (property.Generated == ValueGeneration.OnAddOrUpdate)
+                    throw GeneratedChanged(type, property);
+            }
+        }
+
+        if (!any)
+            return;
+        for (int word = 0; word < words; word++)
+            entry.ToWrite[word] |= changed[word];
+        entry.State = EntityState.Modified;
+    }
+
+    /// <summary>
+    /// Reads every Added entry's key again and re-keys the identity map (spec §3.3): an entry outside the key index whose
+    /// key was assigned enters it, and one whose generated key holds its CLR default again leaves it.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// A key equals another tracked instance's, or a key property holds null; the map is left as it was.
+    /// </exception>
+    public void PrepareAddedKeys()
+    {
+        List<(InternalEntry Entry, bool Indexed, ScalarValue Key, CompositeKey Composite)> added = [];
+        HashSet<(RuntimeEntityType, ScalarValue)> singles = [];
+        HashSet<(RuntimeEntityType, CompositeKey)> composites = [];
+        foreach (InternalEntry entry in byEntity.Values)
+        {
+            if (entry.State != EntityState.Added)
+                continue;
+            RuntimeEntityType type = entry.EntityType;
+            EntityTracker tracker = TrackerOf(type);
+            IdentityMap map = MapOf(type);
+            InternalEntry? other;
+            if (type.Key.Properties.Count > 1)
+            {
+                CompositeKey key = tracker.GetCompositeKey(entry);
+                for (int i = 0; i < key.Count; i++)
+                {
+                    if (key[i].IsNull)
+                        throw NullKey(type);
+                }
+                // Another Added entry's slot is free: that entry is re-keyed too, and the set catches two equal new keys.
+                if (!composites.Add((type, key)) || (map.TryGet(key, out other) && other.State != EntityState.Added))
+                    throw Conflict(type);
+                added.Add((entry, true, default, key));
+            }
+            else if (tracker.IsUnassigned(entry))
+            {
+                added.Add((entry, false, default, default));
+            }
+            else
+            {
+                ScalarValue key = tracker.GetKey(entry);
+                if (key.IsNull)
+                    throw NullKey(type);
+                if (!singles.Add((type, key)) || (map.TryGet(key, out other) && other.State != EntityState.Added))
+                    throw Conflict(type);
+                added.Add((entry, true, key, default));
+            }
+        }
+
+        foreach ((InternalEntry entry, _, _, _) in added)
+            MapOf(entry.EntityType).Remove(entry);
+        foreach ((InternalEntry entry, bool indexed, ScalarValue key, CompositeKey composite) in added)
+        {
+            if (!indexed)
+                continue;
+            IdentityMap map = MapOf(entry.EntityType);
+            if (entry.EntityType.Key.Properties.Count > 1)
+                map.Add(entry, composite);
+            else
+                map.Add(entry, key);
+        }
     }
 
     /// <summary>Stops tracking the entry and frees its identity-map slot; the entity is not changed.</summary>
@@ -232,6 +349,17 @@ internal sealed class StateManager
             Array.Clear(entry.ToWrite);
     }
 
+    private EntityTracker TrackerOf(RuntimeEntityType type)
+    {
+        if (!trackers.TryGetValue(type, out EntityTracker? tracker))
+        {
+            tracker = EntityTracker.Create(this, type);
+            trackers.Add(type, tracker);
+        }
+
+        return tracker;
+    }
+
     private IdentityMap MapOf(RuntimeEntityType type)
     {
         if (!maps.TryGetValue(type, out IdentityMap? map))
@@ -256,7 +384,7 @@ internal sealed class StateManager
     }
 
     // A single key generated on add that still holds its CLR default: 0 for an integer key, Guid.Empty for a Guid.
-    private static bool IsUnassigned<TEntity>(RuntimeEntityType<TEntity> type, TEntity entity)
+    internal static bool IsUnassigned<TEntity>(RuntimeEntityType<TEntity> type, TEntity entity)
         where TEntity : class
     {
         if (type.HasCompositeKey || type.Key.Properties[0].Generated != ValueGeneration.OnAdd)
@@ -296,6 +424,18 @@ internal sealed class StateManager
         new(
             $"Another instance of {type.ClrType.Name} with the same key ({KeyNames(type)}) is already tracked. A context "
                 + "tracks one instance per key: use the tracked instance, or detach it first."
+        );
+
+    private static InvalidOperationException KeyChanged(RuntimeEntityType type, RuntimeProperty property) =>
+        new(
+            $"{type.ClrType.Name}.{property.Name}: a key property of a tracked entity changed, and a save cannot change a "
+                + "key. Restore its value, or delete and add the entity to give it a new key."
+        );
+
+    private static InvalidOperationException GeneratedChanged(RuntimeEntityType type, RuntimeProperty property) =>
+        new(
+            $"{type.ClrType.Name}.{property.Name}: the property is generated by the database on add and update, so a save "
+                + "has nothing to set for it, and its value changed. Restore its value; the database writes it."
         );
 
     private static InvalidOperationException NullKey(RuntimeEntityType type) =>
