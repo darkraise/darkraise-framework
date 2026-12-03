@@ -19,7 +19,13 @@ internal readonly record struct PngHeader(int Width, int Height, int BitDepth, P
 
     public int FilterUnit => Math.Max(1, Channels * BitDepth / 8);
 
-    public int RowBytes(int width) => checked((int)(((long)width * Channels * BitDepth + 7) / 8));
+    public int RowBytes(int width)
+    {
+        long bytes = (((long)width * Channels * BitDepth) + 7) / 8;
+        if (bytes >= Array.MaxLength)
+            throw new ImageLimitExceededException($"A {width}-pixel PNG row needs {bytes} bytes, more than one buffer can hold.");
+        return (int)bytes;
+    }
 }
 
 internal readonly record struct ApngFrame(
@@ -55,7 +61,9 @@ internal sealed class PngFile
     public required int DataChunkCount { get; init; }
 
     // The non-empty IDAT payloads in file order, gathered on each call.
-    public IReadOnlyList<(long Offset, int Length)> ImageData => [.. PngChunkReader.ImageSegments(this)];
+    // Re-reads every IDAT chunk header from the source.
+    public List<(long Offset, int Length)> ReadImageSegments() => [.. PngChunkReader.ImageSegments(this)];
+
     public ApngAnimation? Animation { get; init; }
     public DecodeWarning? AnimationWarning { get; init; }
     public byte[]? Palette { get; init; }
@@ -167,7 +175,7 @@ internal static partial class PngChunkReader
             pos += 12 + (long)dataLength;
             if (tag == Actl && apng is null && !idatSeen)
             {
-                apng = ApngWalk.Start(source, chunkStart, dataLength, header!.Value, limits, fileLength);
+                apng = ApngWalk.Start(source, chunkStart, dataLength, header!.Value, limits);
                 continue;
             }
             if (tag is Fctl or Fdat)
@@ -203,6 +211,12 @@ internal static partial class PngChunkReader
             // allocating for it; a skipped ancillary chunk needs no CRC check, a skipped critical one does.
             if (tag == Ihdr && dataLength != 13)
                 throw new MalformedFileException("The PNG IHDR chunk has an invalid length.");
+            // libpng reports a non-empty IEND as a benign error and still ends there; its body is never read.
+            if (tag == Iend && dataLength != 0)
+            {
+                ended = true;
+                continue;
+            }
             if (tag == Plte && (dataLength == 0 || dataLength % 3 != 0 || dataLength > 256 * 3))
                 throw new MalformedFileException("The PNG palette has an invalid length.");
             if (tag == Plte && (palette is not null || idatSeen))

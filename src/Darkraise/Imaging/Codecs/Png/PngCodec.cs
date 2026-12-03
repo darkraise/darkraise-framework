@@ -127,8 +127,43 @@ public sealed class PngCodec : IImageCodec
         var png = Open(source, request, cancellationToken);
         if (png.Animation is { } animation)
             return PngAnimationDecoder.DecodeFrames(source, png, request, sink, animation.NumFrames - 1, cancellationToken);
+        var canvas = new RectI(0, 0, png.Header.Width, png.Header.Height);
+        RectI extent = request.Region is { } region ? RectI.Intersect(region, canvas) : canvas;
+        if (extent.IsEmpty)
+            throw new ArgumentOutOfRangeException(
+                nameof(request),
+                $"The region {request.Region} misses the {png.Header.Width}x{png.Header.Height} canvas."
+            );
         var pixels = sink.BeginFrame(0, TimeSpan.Zero);
-        return pixels is null ? Describe(png) : DecodeStill(source, png, request, pixels, cancellationToken);
+        if (pixels is null)
+            return Describe(png);
+        return DecodeStill(source, png, request, extent == canvas ? pixels : new CroppingSink(pixels, extent), cancellationToken);
+    }
+
+    // Narrows a full-canvas decode to the frame contract's extent: the rows and columns outside it are dropped.
+    private sealed class CroppingSink(IPixelSink inner, RectI extent) : IFormatChoosingSink
+    {
+        private int _pixelBytes;
+
+        public PixelFormat ChooseFormat(PixelFormat native, IReadOnlyList<PixelFormat> available) =>
+            inner is IFormatChoosingSink chooser ? chooser.ChooseFormat(native, available) : native;
+
+        public void Begin(ImageHeader header)
+        {
+            _pixelBytes = header.Format.BytesPerPixel(0);
+            inner.Begin(header with { Extent = extent });
+        }
+
+        public void WriteRows(int plane, int y, int rowCount, ReadOnlySpan<byte> rows, int stride)
+        {
+            int first = Math.Max(y, extent.Y);
+            int end = Math.Min(y + rowCount, extent.Bottom);
+            if (first >= end)
+                return;
+            int offset = ((first - y) * stride) + (extent.X * _pixelBytes);
+            int length = ((end - first - 1) * stride) + (extent.Width * _pixelBytes);
+            inner.WriteRows(plane, first - extent.Y, end - first, rows.Slice(offset, length), stride);
+        }
     }
 
     // Reads the chunks and refuses a frame index at or past the frame count: 1 for a still image or a broken animation.
@@ -212,7 +247,7 @@ public sealed class PngCodec : IImageCodec
         ArgumentNullException.ThrowIfNull(frames);
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(options);
-        var png = options as PngEncoderOptions ?? new PngEncoderOptions();
+        var png = options as PngEncoderOptions ?? new PngEncoderOptions { Metadata = options.Metadata };
         int? count = frames switch
         {
             ICollection<EncodeFrame> collection => collection.Count,
@@ -232,14 +267,11 @@ public sealed class PngCodec : IImageCodec
             cancellationToken
         );
         IReadOnlyList<PixelBuffer> pulled = buffered.Frames;
-        EncodeAnimation? animation = null;
-        if (pulled.Count > 1)
-        {
-            var delays = new (ushort Num, ushort Den)[pulled.Count];
-            for (int i = 0; i < delays.Length; i++)
-                delays[i] = Delay(buffered.Delays[i], i, nameof(frames));
-            animation = new EncodeAnimation(delays, new RectI[pulled.Count], png.LoopCount);
-        }
+        var delays = new (ushort Num, ushort Den)[pulled.Count];
+        for (int i = 0; i < delays.Length; i++)
+            delays[i] = Delay(buffered.Delays[i], i, nameof(frames));
+        EncodeAnimation? animation =
+            pulled.Count > 1 ? new EncodeAnimation(delays, new RectI[pulled.Count], png.LoopCount) : null;
         PngForm form = PngImageWriter.Select(
             pulled,
             png.ColorType,
@@ -272,6 +304,7 @@ public sealed class PngCodec : IImageCodec
             throw new ArgumentException("There is no frame to encode.", nameof(frames));
         PixelBuffer buffer = frame.Current.Buffer;
         CheckFormat(buffer.Format, nameof(frames));
+        Delay(frame.Current.Delay, 0, nameof(frames));
         PngForm form = PngImageWriter.Select(
             [buffer],
             png.ColorType,
@@ -400,7 +433,7 @@ public sealed class PngCodec : IImageCodec
         WriteChunk(output, "IEND"u8, []);
     }
 
-    // iCCP, eXIf stamped with frame 0's orientation, and the XMP iTXt, uncompressed, in the order spec §5 gives.
+    // Written in this order: iCCP, eXIf stamped with frame 0's orientation, then the XMP iTXt, uncompressed.
     private static void WriteMetadata(Stream output, ImageMetadata? metadata, int orientation)
     {
         if (metadata?.IccProfile is { } icc)
@@ -498,7 +531,8 @@ public sealed class PngCodec : IImageCodec
 
     internal static int Orientation(PngFile png) => png.Exif is null ? 1 : ExifOrientation.Read(png.Exif);
 
-    // Decision 8: an animation composites onto a canvas with alpha at the file's depth.
+    // An animation composites onto a canvas with alpha at the file's depth, since a frame's transparent pixels can
+    // leave any canvas pixel transparent.
     internal static PixelFormat CanvasFormat(PixelFormat native) =>
         native == PixelFormat.Gray8 ? PixelFormat.GrayAlpha8
         : native == PixelFormat.Gray16 ? PixelFormat.GrayAlpha16

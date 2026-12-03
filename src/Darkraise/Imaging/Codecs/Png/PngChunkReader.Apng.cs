@@ -5,12 +5,10 @@ namespace Darkraise.Imaging.Codecs.Png;
 
 internal static partial class PngChunkReader
 {
-    // Validates acTL, fcTL and fdAT in the chunk walk's single pass against spec §3's closed defect list. The first
-    // defect drops the animation with one warning and every later animation chunk is skipped; an acTL num_frames over
-    // MaxFrames is a limit, not a defect.
+    // Validates acTL, fcTL and fdAT in the chunk walk's single pass. The first defect drops the animation with one
+    // warning and every later animation chunk is skipped; an acTL num_frames over MaxFrames is a limit, not a defect.
     private sealed class ApngWalk
     {
-        private const int FctlChunkBytes = 38;
         private const string WarningCode = "png.animation-ignored";
 
         private readonly IByteSource _source;
@@ -23,13 +21,14 @@ internal static partial class PngChunkReader
         private bool _fctlBeforeIdat;
         private bool _afterIdat;
 
-        private ApngWalk(IByteSource source, PngHeader header, int numFrames, int numPlays, int capacity)
+        private ApngWalk(IByteSource source, PngHeader header, int numFrames, int numPlays)
         {
             _source = source;
             _header = header;
             _numFrames = numFrames;
             _numPlays = numPlays;
-            _frames = AllocationHook.Allocate<ApngFrame>(capacity);
+            // The list grows with the fcTL chunks read, so a large num_frames in a small file allocates little.
+            _frames = AllocationHook.Allocate<ApngFrame>(Math.Min(numFrames, 4));
         }
 
         private ApngWalk(IByteSource source, PngHeader header, DecodeWarning warning)
@@ -45,14 +44,7 @@ internal static partial class PngChunkReader
 
         private bool Active => Warning is null;
 
-        public static ApngWalk Start(
-            IByteSource source,
-            long chunkStart,
-            int length,
-            PngHeader header,
-            DecodeLimits limits,
-            long fileLength
-        )
+        public static ApngWalk Start(IByteSource source, long chunkStart, int length, PngHeader header, DecodeLimits limits)
         {
             if (length != 8)
                 return new ApngWalk(source, header, Defect("length-actl", chunkStart));
@@ -68,9 +60,7 @@ internal static partial class PngChunkReader
                 throw new ImageLimitExceededException($"The APNG declares {numFrames} frames; the limit is {limits.MaxFrames}.");
             if (numPlays > int.MaxValue)
                 return new ApngWalk(source, header, Defect("range-field", chunkStart));
-            // Each frame needs an fcTL of 38 bytes, so the rest of the file bounds the list as well as num_frames does.
-            long capacity = Math.Min(numFrames, ((fileLength - chunkStart) / FctlChunkBytes) + 1);
-            return new ApngWalk(source, header, (int)numFrames, (int)numPlays, (int)capacity);
+            return new ApngWalk(source, header, (int)numFrames, (int)numPlays);
         }
 
         public void Truncated(uint tag, uint length, long chunkStart)
@@ -164,7 +154,13 @@ internal static partial class PngChunkReader
             }
             if (idatSeen)
                 _afterIdat = true;
-            _frames![_count++] = new ApngFrame(
+            if (_count == _frames!.Length)
+            {
+                var grown = AllocationHook.Allocate<ApngFrame>(Math.Min(_numFrames, _frames.Length * 2));
+                _frames.CopyTo(grown, 0);
+                _frames = grown;
+            }
+            _frames[_count++] = new ApngFrame(
                 (int)width,
                 (int)height,
                 (int)x,
@@ -243,7 +239,7 @@ internal static partial class PngChunkReader
             }
             Warning = new DecodeWarning(
                 WarningCode,
-                $"The APNG animation is ignored: sequence at sequence {sequence}, expected {_sequence}."
+                $"The APNG animation is ignored: sequence: number {sequence}, expected {_sequence}."
             );
             _frames = null;
             return false;

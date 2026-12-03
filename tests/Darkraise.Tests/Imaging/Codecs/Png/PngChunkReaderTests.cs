@@ -31,7 +31,7 @@ public sealed class PngChunkReaderTests
             PngFixture.Iend(),
         ]);
 
-        Assert.Single(PngChunkReader.Read(ByteSource.FromMemory(file)).ImageData);
+        Assert.Single(PngChunkReader.Read(ByteSource.FromMemory(file)).ReadImageSegments());
 
         using var cts = new CancellationTokenSource();
         var source = new CancelAfterReads(ByteSource.FromMemory(file), 1_000, cts);
@@ -57,7 +57,7 @@ public sealed class PngChunkReaderTests
     private static PngFile Read(ReadOnlyMemory<byte> file) => PngChunkReader.Read(ByteSource.FromMemory(file));
 
     private static byte[][] Segments(byte[] file, PngFile png) =>
-        [.. png.ImageData.Select(range => file.AsSpan((int)range.Offset, range.Length).ToArray())];
+        [.. png.ReadImageSegments().Select(range => file.AsSpan((int)range.Offset, range.Length).ToArray())];
 
     [Fact]
     public void Read_AMinimalFile_ReturnsTheHeaderAndTheImageData()
@@ -191,7 +191,7 @@ public sealed class PngChunkReaderTests
 
         Assert.Null(png.Transparency);
         Assert.Null(png.Exif);
-        Assert.Single(png.ImageData);
+        Assert.Single(png.ReadImageSegments());
     }
 
     [Fact]
@@ -223,9 +223,9 @@ public sealed class PngChunkReaderTests
         int secondIdat = 8 + 25 + 15;
 
         // No IEND, a few stray bytes, a second IDAT that runs past the end of the file.
-        Assert.Single(Read(whole.AsMemory(0, secondIdat)).ImageData);
-        Assert.Single(Read(whole.AsMemory(0, secondIdat + 5)).ImageData);
-        Assert.Single(Read(whole.AsMemory(0, secondIdat + 14)).ImageData);
+        Assert.Single(Read(whole.AsMemory(0, secondIdat)).ReadImageSegments());
+        Assert.Single(Read(whole.AsMemory(0, secondIdat + 5)).ReadImageSegments());
+        Assert.Single(Read(whole.AsMemory(0, secondIdat + 14)).ReadImageSegments());
     }
 
     [Fact]
@@ -259,8 +259,8 @@ public sealed class PngChunkReaderTests
         Assert.True(source.BytesRequested < 2_000, $"Read requested {source.BytesRequested} bytes.");
 
         var withData = PngChunkReader.Read(ByteSource.FromMemory(file));
-        Assert.Equal(3, withData.ImageData.Count);
-        Assert.Equal(120_000, withData.ImageData.Sum(range => range.Length));
+        Assert.Equal(3, withData.ReadImageSegments().Count);
+        Assert.Equal(120_000, withData.ReadImageSegments().Sum(range => range.Length));
     }
 
     [Fact]
@@ -268,7 +268,7 @@ public sealed class PngChunkReaderTests
     {
         byte[] file = [.. Rgba(Idat()), .. PngFixture.Chunk("IDAT", [7, 7]), .. PngFixture.Chunk("XYZa", [1])];
 
-        Assert.Single(Read(file).ImageData);
+        Assert.Single(Read(file).ReadImageSegments());
     }
 
     [Fact]
@@ -619,5 +619,41 @@ public sealed class PngChunkReaderTests
             PngChunkReader.VerifyImageData(badSource, PngChunkReader.Read(badSource), CancellationToken.None)
         );
         Assert.Equal("The PNG IDAT chunk fails its CRC check.", refused.Message);
+    }
+
+    // A non-empty IEND ends the file unread: its body and CRC, here wrong, are never looked at.
+    [Fact]
+    public void Read_NonEmptyIend_EndsWithoutReadingItsBody()
+    {
+        byte[] file = new PngStreamBuilder()
+            .Ihdr(1, 1, 8, PngColorType.Rgba)
+            .Idat(PngStreamBuilder.Rows([1, 2, 3, 4], 4))
+            .Chunk("IEND", new byte[4096], crc: 0xDEADBEEF)
+            .Build();
+
+        var sink = new MemoryPixelSink();
+        new PngCodec().Decode(ByteSource.FromMemory(file), new DecodeRequest(), sink, CancellationToken.None);
+
+        Assert.Equal(new byte[] { 1, 2, 3, 4 }, sink.Pixels);
+    }
+
+    [Fact]
+    public void Decode_RowOverOneBuffer_IsALimitUnderRaisedLimits()
+    {
+        byte[] file = new PngStreamBuilder()
+            .Ihdr(1 << 28, 1, 16, PngColorType.Rgba)
+            .Idat(PngStreamBuilder.Rows([0, 0, 0, 0, 0, 0, 0, 0], 8))
+            .Iend()
+            .Build();
+        var limits = DecodeLimits.Default with { MaxWidth = int.MaxValue, MaxPixels = long.MaxValue };
+
+        Assert.Throws<ImageLimitExceededException>(() =>
+            new PngCodec().Decode(
+                ByteSource.FromMemory(file),
+                new DecodeRequest { Limits = limits },
+                new MemoryPixelSink(),
+                CancellationToken.None
+            )
+        );
     }
 }

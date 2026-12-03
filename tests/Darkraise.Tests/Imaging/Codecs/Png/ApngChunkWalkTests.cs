@@ -53,18 +53,19 @@ public sealed class ApngChunkWalkTests
             b.Fctl(2, 2, delayNum: 1, delayDen: 3, crc: 0xDEADBEEF);
         else
             b.Fctl(
-                2,
+                defect == "range-zero" ? 0u : 2,
                 2,
                 x: defect == "range-region" ? 1u : 0,
                 delayNum: 1,
                 delayDen: 3,
                 dispose: defect == "range-op" ? (byte)3 : (byte)0,
+                blend: defect == "range-blend" ? (byte)2 : (byte)0,
                 sequence: defect == "sequence" ? 5u : null
             );
         if (defect == "length-fdat")
             b.Chunk("fdAT", new byte[3]);
         else if (defect != "data-missing")
-            b.Fdat(full);
+            b.Fdat(full, sequence: defect == "sequence-fdat" ? 9u : null);
         b.Fctl(1, 1, delayNum: 1, delayDen: 256);
         b.Fdat(small);
         return b.Iend().Build();
@@ -143,7 +144,23 @@ public sealed class ApngChunkWalkTests
         var warning = Assert.Single(info.Warnings);
         Assert.Equal("png.animation-ignored", warning.Code);
         Assert.Contains(defect, warning.Message, StringComparison.Ordinal);
-        Assert.Matches(@"at (offset|sequence) \d+", warning.Message);
+        Assert.Matches(@"(at offset|sequence: number) \d+", warning.Message);
+    }
+
+    // Rows beyond the defect list: a blend_op of 2, a zero-width frame and an fdAT out of sequence.
+    [Theory]
+    [InlineData("range-blend", "range-op")]
+    [InlineData("range-zero", "range-region")]
+    [InlineData("sequence-fdat", "sequence")]
+    public void FieldDefect_FallsBackNamingTheDefect(string row, string defect)
+    {
+        var info = Codec.Identify(ByteSource.FromMemory(Apng(row)), DecodeLimits.Default, CancellationToken.None);
+
+        Assert.Equal(1, info.FrameCount);
+        Assert.Null(info.Animation);
+        var warning = Assert.Single(info.Warnings);
+        Assert.Equal("png.animation-ignored", warning.Code);
+        Assert.Contains(defect, warning.Message, StringComparison.Ordinal);
     }
 
     [Theory]

@@ -254,4 +254,32 @@ public sealed class PngMetadataEncodeTests
         }
         return chunks;
     }
+
+    [Fact]
+    public void Registry_PlainEncoderOptions_KeepTheirMetadata()
+    {
+        using PixelBuffer image = FewColours();
+        using var output = new MemoryStream();
+        var options = new EncoderOptions { Metadata = new ImageMetadata(Icc, ExifWithOrientation(), Xmp) };
+
+        CodecRegistry.CreateDefault().Encode("png", [new EncodeFrame(image)], output, options, Ct);
+
+        string[] types = [.. Chunks(output.ToArray()).Select(c => c.Type)];
+        Assert.Contains("iCCP", types);
+        Assert.Contains("eXIf", types);
+        Assert.Contains("iTXt", types);
+    }
+
+    // IFD0 with one orientation entry and no 4-byte next-IFD pointer: Read sees 6, so Stamp must rewrite it.
+    [Fact]
+    public void ExifStamp_RewritesEveryEntryReadSees()
+    {
+        byte[] exif = [.. "II"u8, 0x2A, 0, 8, 0, 0, 0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0];
+        Assert.Equal(6, ExifOrientation.Read(exif));
+
+        byte[]? stamped = ExifOrientation.Stamp(exif, 1);
+
+        Assert.Equal(1, ExifOrientation.Read(stamped));
+        Assert.Equal(6, ExifOrientation.Read(exif));
+    }
 }

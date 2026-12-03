@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO.Compression;
+using System.Reflection;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Pixels;
@@ -98,7 +99,7 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         var (region, regionSink) = Evaluate(Input(5, tall), FuzzOracle.ReplayDeadline);
         Assert.Equal(FuzzKind.Pass, region.Kind);
         Assert.NotNull(regionSink?.Header);
-        Assert.Equal(new RectI(0, 0, 8, 1024), regionSink.Header.Extent);
+        Assert.Equal(new RectI(0, 0, 4, 512), regionSink.Header.Extent);
         Assert.Equal(512, regionSink.RowsSeen[0]);
         Assert.Equal(1024, Evaluate(Input(3, tall), FuzzOracle.ReplayDeadline).Sink?.RowsSeen[0]);
 
@@ -355,6 +356,11 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         );
 
         Assert.True(verdict.Kind == FuzzKind.Pass, $"{verdict.Kind}: {verdict.Message}");
+        // The bound is the Release campaign's; an unoptimised Debug build takes 5-21 s.
+        Assert.SkipWhen(
+            typeof(PngCodec).Assembly.GetCustomAttribute<DebuggableAttribute>()?.IsJITOptimizerDisabled == true,
+            "The two-second bound holds for a Release build; this is a Debug build."
+        );
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"{watch.Elapsed.TotalMilliseconds:F0} ms");
     }
 

@@ -131,8 +131,8 @@ encodes are pinned by SHA-256 on the `png-encode` corpus, each checked against t
 - **Frames:** `ImageInfo.FrameCount` is the APNG's frame count (1 for a still PNG) and `ImageInfo.Animation` its
   `AnimationInfo` (`LoopCount`, 0 for forever, and `FrameDelays`; `null` for a still PNG). `Decode` with
   `DecodeRequest.Frame` set returns one composited frame; `DecodeFrames` (on `IImageCodec` and `CodecRegistry`) hands
-  every frame, composited on the full canvas, to an `IFrameSink`, whose `BeginFrame(index, delay)` returns the
-  `IPixelSink` for that frame or `null` to skip it. A frame index at or past `FrameCount` throws
+  every frame, composited on the full canvas and cropped to `DecodeRequest.Region`, to an `IFrameSink`, whose
+  `BeginFrame(index, delay)` returns the `IPixelSink` for that frame or `null` to stop the decode. A frame index at or past `FrameCount` throws
   `ArgumentOutOfRangeException`. A codec without `MultiFrameDecode` delivers its one image as frame 0.
 - **Broken animations:** an APNG whose animation chunks are damaged (misplaced, wrong length or CRC, a field out of
   range, a broken sequence, too few or too many frames, missing frame data) opens as its still image with one
@@ -142,9 +142,12 @@ encodes are pinned by SHA-256 on the `png-encode` corpus, each checked against t
 - **Limits:** `DecodeLimits.MaxMetadataBytes` caps the chunks the codec keeps, the first `iCCP`, `eXIf` and XMP
   `iTXt` together. Each is charged its stored length before its body is allocated, and an `iCCP` or compressed XMP is
   charged again for what its inflated size adds, so a chunk costs the larger of the two; every other ancillary chunk
-  is skipped unread. `MaxDecompressedBytes` covers the image data one call inflates and the canvas (doubled for a
+  is skipped unread. The charge comes before the chunk's CRC is read, so a kept chunk over the limit refuses the file
+  even when its CRC is corrupt, where a corrupt one under the limit is skipped. `MaxDecompressedBytes` covers the image data one call inflates and the canvas (doubled for a
   frame that disposes to the previous canvas). The decode checks its cancellation token as it inflates and
-  composites. EXIF orientation reaches `ImageInfo`, with the ICC profile and XMP.
+  composites. Each frame is delivered as a whole canvas (or region), so `DecodeFrames` writes up to `MaxFrames` times
+  the canvas to its sink even when every frame changes one pixel: a sink that cannot afford that returns `null` from
+  `BeginFrame` to stop. EXIF orientation reaches `ImageInfo`, with the ICC profile and XMP.
 - **Encode:** `Gray8`, `Gray16`, `GrayAlpha8`, `GrayAlpha16`, `Rgb8`, `Rgb16`, `Rgba8`, `Rgba16`, `Bgra8` and
   `Bgra16`. With default options the encoder writes the smallest lossless form that holds every pixel of every frame:
   gray, palette, RGB, gray-alpha or RGBA at the fewest bits, with a `tRNS` colour key or palette alpha where that is
@@ -158,7 +161,8 @@ encodes are pinned by SHA-256 on the `png-encode` corpus, each checked against t
 - **Metadata:** an ICC profile (`iCCP`), EXIF (`eXIf`, with frame 0's orientation stamped in) and XMP (an
   uncompressed `iTXt`) are written after `IHDR` and before the image data.
 
-`FrameBuffers` below is an `IFrameSink` that hands out one `BufferSink` per frame and whose indexer takes that
+`FrameBuffers` below is not an engine type: it is the caller's own `IFrameSink`, whose `BeginFrame` returns a new
+`BufferSink` for each frame and keeps it, whose indexer takes that frame's buffer, and whose `Dispose` disposes every
 frame's buffer.
 
 ```csharp
