@@ -95,6 +95,21 @@ internal static class QaTooling
 
     public static string CoreProject => Path.Combine(Root, "tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj");
 
+    // The measured floor CI's framework-host steps pass as --minimum-expected-tests.
+    public static int CiFrameworkFloor()
+    {
+        string workflow = File.ReadAllText(Path.Combine(Root, ".github/workflows/portable-tests.yml"));
+        int[] floors =
+        [
+            .. Regex
+                .Matches(workflow, @"(?i)darkraise[.-]core[.-]tests.*--minimum-expected-tests (\d+)")
+                .Select(match => int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture))
+                .Distinct(),
+        ];
+        Assert.True(floors.Length == 1, "portable-tests.yml framework floors: " + string.Join(", ", floors));
+        return floors[0];
+    }
+
     public sealed record Ran(int Exit, string Out, string Err, TimeSpan Elapsed)
     {
         public string All => Out + Err;
@@ -323,7 +338,18 @@ internal static class QaTooling
         string output = Path.Combine(dir, "publish");
         Ran publish = Run(
             "dotnet",
-            ["publish", CoreProject, "-c", "Release", "-r", RuntimeInformation.RuntimeIdentifier, "-o", output, "-m:2"],
+            [
+                "publish",
+                CoreProject,
+                "-c",
+                "Release",
+                "-r",
+                RuntimeInformation.RuntimeIdentifier,
+                "-o",
+                output,
+                "-m:2",
+                "--disable-build-servers",
+            ],
             TimeSpan.FromMinutes(25)
         );
         string binary = Path.Combine(output, OperatingSystem.IsWindows() ? "darkraise-core-tests.exe" : "darkraise-core-tests");
@@ -362,7 +388,8 @@ public sealed class TestingPlatformToolingAcceptance
 
         QaTooling.Node[] listed = QaTooling.ListOf(QaTooling.CoreDll);
         int total = jit.Counters["total"];
-        Assert.True(total >= 959, $"{total} tests ran");
+        int floor = QaTooling.CiFrameworkFloor();
+        Assert.True(total >= floor, $"{total} tests ran; CI expects at least {floor}");
         Assert.Equal(0, jit.Counters["failed"]);
         Assert.Equal(0, jit.Counters["timeout"]);
         Assert.Equal(total, jit.Outcomes.Count);
@@ -801,6 +828,7 @@ public sealed class TestingPlatformToolingAcceptance
             "-c",
             QaTooling.Config,
             "-m:2",
+            "--disable-build-servers",
             "-nologo",
             "-v",
             "q"
@@ -889,14 +917,23 @@ public sealed class TestingPlatformToolingAcceptance
         Assert.True(jit.Run.Exit == 0, "dotnet test: " + Describe(jit.Run));
         int expected = jit.Counters["total"] - jit.Counters["notExecuted"];
         string dir = QaTooling.Scratch("a10");
+        // Coverage instruments the assemblies in place, so it runs on a copy: a killed run would otherwise leave the
+        // shared output folder instrumented, and every later run would report no class.
+        string host = Path.Combine(dir, "host");
+        string output = Path.GetDirectoryName(QaTooling.CoreDll)!;
+        foreach (string file in Directory.GetFiles(output, "*", SearchOption.AllDirectories))
+        {
+            string target = Path.Combine(host, Path.GetRelativePath(output, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(file, target);
+        }
         QaTooling.Ran run = QaTooling.Dotnet(
             TimeSpan.FromMinutes(20),
             "test",
-            "--project",
-            QaTooling.CoreProject,
-            "-c",
-            QaTooling.Config,
-            "--no-build",
+            "--test-modules",
+            Path.GetFileName(QaTooling.CoreDll),
+            "--root-directory",
+            host,
             "--not-trait",
             "Category=Timing",
             "--minimum-expected-tests",
