@@ -63,3 +63,4 @@
 - 2026-12-02 `docs/dforge/plans/2026-12-02-data-entity-model.md` — merged into `master` at 66722e91c
 - 2026-12-03 `docs/dforge/plans/2026-12-02-core-suite-migration.md` — merged into `master` at beb4528c6
 - 2026-12-03 `docs/dforge/plans/2026-12-02-png-apng.md` — merged into `master` at 226e7b8
+- 2026-12-03 `docs/dforge/plans/2026-12-02-data-context-saving.md` — merged into `master` at b635909

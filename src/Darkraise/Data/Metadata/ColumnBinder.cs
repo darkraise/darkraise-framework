@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using Darkraise.Data.Drivers;
 
 namespace Darkraise.Data.Metadata;
@@ -34,6 +35,16 @@ internal abstract class ColumnBinder<TEntity>(string entityName, string property
     /// <summary>The column of the current row as the value <see cref="Snapshot"/> gives for the property holding it.</summary>
     public abstract ScalarValue ReadValue(RowReader reader, int ordinal);
 
+    /// <summary>Sets the property from a value of <see cref="Kind"/>; throws for a value the property cannot hold.</summary>
+    /// <exception cref="InvalidOperationException">A null into a non-nullable property, an enum value out of range or a name of no member.</exception>
+    public abstract void Set(TEntity entity, in ScalarValue value);
+
+    /// <summary>
+    /// Converts a key value given by a caller: true only for a non-null value of exactly the property's CLR type (an enum
+    /// key as its enum type).
+    /// </summary>
+    public abstract bool TryConvertKey(object? value, out ScalarValue result);
+
     // No message carries a value read from a row or an entity.
     private protected InvalidOperationException NullIntoNonNullable(Type propertyType) =>
         new($"{EntityName}.{PropertyName}: the column holds NULL, but the property's type {propertyType.Name} cannot hold null.");
@@ -46,6 +57,12 @@ internal abstract class ColumnBinder<TEntity>(string entityName, string property
     private protected InvalidOperationException UnknownName(Type enumType) =>
         new($"{EntityName}.{PropertyName}: the column holds a text that names no member of {enumType.Name}.");
 
-    private protected InvalidOperationException NoName(Type enumType) =>
-        new($"{EntityName}.{PropertyName}: the value has no member name in {enumType.Name}, so it cannot be written as text.");
+    private protected InvalidOperationException NoName<TValue>(Type enumType, TValue value)
+        where TValue : IFormattable =>
+        RefusedValues.Attach(
+            new InvalidOperationException(
+                $"{EntityName}.{PropertyName}: the value has no member name in {enumType.Name}, so it cannot be written as text."
+            ),
+            value.ToString(null, CultureInfo.InvariantCulture)
+        );
 }

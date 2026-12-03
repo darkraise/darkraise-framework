@@ -1,0 +1,606 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Numerics;
+using Darkraise.Data.Drivers;
+using Darkraise.Data.Metadata;
+
+namespace Darkraise.Data.ChangeTracking;
+
+/// <summary>An operation of <c>DbSet</c> that tracks an entity.</summary>
+[Experimental("DRDATA001")]
+internal enum TrackOperation
+{
+    Add,
+    Attach,
+    Update,
+    Remove,
+}
+
+/// <summary>A context's tracked entities: their entries, the identity map and the state table of spec §3.3.</summary>
+[Experimental("DRDATA001")]
+internal sealed class StateManager
+{
+    private readonly Dictionary<object, InternalEntry> byEntity = new(ReferenceEqualityComparer.Instance);
+    private object? disposedContext;
+    private readonly Dictionary<RuntimeEntityType, IdentityMap> maps = [];
+    private readonly Dictionary<RuntimeEntityType, EntityTracker> trackers = [];
+
+    /// <summary>The context's concurrency detector, which its sets and entries enter too.</summary>
+    public ConcurrencyDetector Detector { get; } = new();
+
+    /// <summary>Whether messages may carry key values (the options' sensitive data logging).</summary>
+    public bool SensitiveDataLogging { get; set; }
+
+    /// <summary>Marks <paramref name="context"/> disposed, for its sets and entries.</summary>
+    public void MarkDisposed(object context) => Interlocked.Exchange(ref disposedContext, context);
+
+    /// <exception cref="ObjectDisposedException">The context is disposed.</exception>
+    public void ThrowIfDisposed()
+    {
+        object? context = Volatile.Read(ref disposedContext);
+        ObjectDisposedException.ThrowIf(context is not null, context ?? this);
+    }
+
+    /// <summary>
+    /// Runs after a synchronous member leaves the detector: the context's release of a transaction that a disposal
+    /// overlapping the member left to it (spec §3.4).
+    /// </summary>
+    public Action? AfterSynchronousLeave { get; set; }
+
+    /// <summary>Checks the context is not disposed, then enters the synchronous member <paramref name="operation"/>.</summary>
+    /// <exception cref="ObjectDisposedException">The context is disposed.</exception>
+    /// <exception cref="InvalidOperationException">Another operation is in progress.</exception>
+    public ConcurrencyDetector.Scope Enter(string operation)
+    {
+        ThrowIfDisposed();
+        ConcurrencyDetector.Scope scope = Detector.Enter(operation, AfterSynchronousLeave);
+        LeaveIfDisposed(scope, release: false);
+        return scope;
+    }
+
+    /// <summary>
+    /// Checks the context is not disposed, then enters the asynchronous operation <paramref name="operation"/>, which
+    /// awaits the context's release itself after leaving.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">The context is disposed.</exception>
+    /// <exception cref="InvalidOperationException">Another operation is in progress.</exception>
+    public ConcurrencyDetector.Scope EnterAsyncOperation(string operation)
+    {
+        ThrowIfDisposed();
+        ConcurrencyDetector.Scope scope = Detector.Enter(operation);
+        LeaveIfDisposed(scope, release: true);
+        return scope;
+    }
+
+    // A disposal between the first check and the entry saw the detector free and started the release, or saw it held
+    // and left the release to this holder: the operation is refused either way, and leaving starts that release.
+    private void LeaveIfDisposed(ConcurrencyDetector.Scope scope, bool release)
+    {
+        if (Volatile.Read(ref disposedContext) is null)
+            return;
+        scope.Dispose();
+        if (release)
+            AfterSynchronousLeave?.Invoke();
+        ThrowIfDisposed();
+    }
+
+    private long order;
+
+    public EntityEntry<TEntity> Track<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+        )]
+            TEntity
+    >(RuntimeEntityType<TEntity> type, TEntity entity, TrackOperation operation)
+        where TEntity : class
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        Transition(type, entity, Cell(operation, Find(entity)?.State ?? EntityState.Detached));
+        return new EntityEntry<TEntity>(this, type, entity);
+    }
+
+    /// <summary>Tracks <paramref name="entity"/>, an instance of <paramref name="type"/>, through the type's typed code.</summary>
+    public EntityEntry Track(RuntimeEntityType type, object entity, TrackOperation operation)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        return TrackerOf(type).Track(entity, operation);
+    }
+
+    /// <summary>The entity's entry; an untracked entity's is Detached and is not tracked.</summary>
+    public EntityEntry<TEntity> Entry<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+        )]
+            TEntity
+    >(RuntimeEntityType<TEntity> type, TEntity entity)
+        where TEntity : class
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        return new EntityEntry<TEntity>(this, type, entity);
+    }
+
+    public void SetState<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+        )]
+            TEntity
+    >(RuntimeEntityType<TEntity> type, TEntity entity, EntityState state)
+        where TEntity : class
+    {
+        if (!Enum.IsDefined(state))
+            throw new ArgumentOutOfRangeException(nameof(state), state, "Not an EntityState member.");
+        Transition(type, entity, Cell(state, Find(entity)?.State ?? EntityState.Detached));
+    }
+
+    public InternalEntry? Find(object entity) => byEntity.GetValueOrDefault(entity);
+
+    public bool TryGetTracked<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+        )]
+            TEntity
+    >(RuntimeEntityType<TEntity> type, in ScalarValue key, [NotNullWhen(true)] out TEntity? entity)
+        where TEntity : class
+    {
+        entity =
+            maps.TryGetValue(type, out IdentityMap? map) && map.TryGet(key, out InternalEntry? entry)
+                ? (TEntity)entry.Entity
+                : null;
+        return entity is not null;
+    }
+
+    public bool TryGetTracked<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+        )]
+            TEntity
+    >(RuntimeEntityType<TEntity> type, in CompositeKey key, [NotNullWhen(true)] out TEntity? entity)
+        where TEntity : class
+    {
+        entity =
+            maps.TryGetValue(type, out IdentityMap? map) && map.TryGet(key, out InternalEntry? entry)
+                ? (TEntity)entry.Entity
+                : null;
+        return entity is not null;
+    }
+
+    /// <summary>Detects the changes of every tracked entry, as <see cref="DetectChanges(InternalEntry)"/>.</summary>
+    /// <exception cref="InvalidOperationException">A key property or a property generated on add or update changed.</exception>
+    public void DetectChanges()
+    {
+        foreach (InternalEntry entry in byEntity.Values)
+            DetectChanges(entry);
+    }
+
+    /// <summary>
+    /// Compares an Unchanged or Modified entry's entity with its snapshot: changed properties are marked to write and an
+    /// Unchanged entry with any becomes Modified. A Modified entry whose comparison finds nothing keeps its marks.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// A key property or a property generated on add or update changed; the entry is left as it was.
+    /// </exception>
+    public void DetectChanges(InternalEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        if (entry.State is not (EntityState.Unchanged or EntityState.Modified) || entry.Snapshot is null)
+            return;
+        if (!byEntity.ContainsKey(entry.Entity))
+            return;
+
+        int words = entry.ToWrite.Length;
+        Span<ulong> changed = words <= 4 ? stackalloc ulong[4] : new ulong[words];
+        changed = changed[..words];
+        TrackerOf(entry.EntityType).Compare(entry, changed);
+
+        RuntimeEntityType type = entry.EntityType;
+        int keys = type.Key.Properties.Count;
+        bool any = false;
+        for (int word = 0; word < words; word++)
+        {
+            ulong bits = changed[word];
+            any |= bits != 0;
+            while (bits != 0)
+            {
+                int index = (word << 6) + BitOperations.TrailingZeroCount(bits);
+                bits &= bits - 1;
+                RuntimeProperty property = type.Properties[index];
+                if (index < keys)
+                    throw KeyChanged(type, property);
+                if (property.Generated == ValueGeneration.OnAddOrUpdate)
+                    throw GeneratedChanged(type, property);
+            }
+        }
+
+        if (!any)
+            return;
+        for (int word = 0; word < words; word++)
+            entry.ToWrite[word] |= changed[word];
+        entry.State = EntityState.Modified;
+    }
+
+    /// <summary>
+    /// Reads every Added entry's key again and re-keys the identity map (spec §3.3): an entry outside the key index whose
+    /// key was assigned enters it, and one whose generated key holds its CLR default again leaves it.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// A key equals another tracked instance's, or a key property holds null; the map is left as it was.
+    /// </exception>
+    public void PrepareAddedKeys()
+    {
+        List<(InternalEntry Entry, bool Indexed, ScalarValue Key, CompositeKey Composite)> added = [];
+        HashSet<(RuntimeEntityType, ScalarValue)> singles = [];
+        HashSet<(RuntimeEntityType, CompositeKey)> composites = [];
+        foreach (InternalEntry entry in byEntity.Values)
+        {
+            if (entry.State != EntityState.Added)
+                continue;
+            RuntimeEntityType type = entry.EntityType;
+            EntityTracker tracker = TrackerOf(type);
+            IdentityMap map = MapOf(type);
+            InternalEntry? other;
+            if (type.Key.Properties.Count > 1)
+            {
+                CompositeKey key = tracker.GetCompositeKey(entry);
+                for (int i = 0; i < key.Count; i++)
+                {
+                    if (key[i].IsNull)
+                        throw NullKey(type);
+                }
+                // Another Added entry's slot is free: that entry is re-keyed too, and the set catches two equal new keys.
+                if (!composites.Add((type, key)) || (map.TryGet(key, out other) && other.State != EntityState.Added))
+                    throw Conflict(type, key.ToInvariantText());
+                added.Add((entry, true, default, key));
+            }
+            else if (tracker.IsUnassigned(entry))
+            {
+                added.Add((entry, false, default, default));
+            }
+            else
+            {
+                ScalarValue key = tracker.GetKey(entry);
+                if (key.IsNull)
+                    throw NullKey(type);
+                if (!singles.Add((type, key)) || (map.TryGet(key, out other) && other.State != EntityState.Added))
+                    throw Conflict(type, key.ToInvariantText());
+                added.Add((entry, true, key, default));
+            }
+        }
+
+        foreach ((InternalEntry entry, _, _, _) in added)
+            MapOf(entry.EntityType).Remove(entry);
+        foreach ((InternalEntry entry, bool indexed, ScalarValue key, CompositeKey composite) in added)
+        {
+            if (!indexed)
+                continue;
+            IdentityMap map = MapOf(entry.EntityType);
+            if (entry.EntityType.Key.Properties.Count > 1)
+                map.Add(entry, composite);
+            else
+                map.Add(entry, key);
+        }
+    }
+
+    /// <summary>Stops tracking the entry and frees its identity-map slot; the entity is not changed.</summary>
+    public void Detach(InternalEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        if (maps.TryGetValue(entry.EntityType, out IdentityMap? map))
+            map.Remove(entry);
+        byEntity.Remove(entry.Entity);
+        entry.State = EntityState.Detached;
+    }
+
+    // A cell of the table: the state reached, whether every property written on update is marked, and whether a key
+    // generated on add that still holds its CLR default gives Added instead (Attach and Update from Detached).
+    private readonly record struct Target(EntityState State, bool All = false, bool AddedWhenUnassigned = false);
+
+    private static Target Cell(TrackOperation operation, EntityState start) =>
+        (operation, start) switch
+        {
+            (TrackOperation.Add, EntityState.Deleted) => new(EntityState.Modified, All: true),
+            (TrackOperation.Add, _) => new(EntityState.Added),
+            (TrackOperation.Attach, EntityState.Detached) => new(EntityState.Unchanged, AddedWhenUnassigned: true),
+            (TrackOperation.Attach, _) => new(EntityState.Unchanged),
+            (TrackOperation.Update, EntityState.Detached) => new(EntityState.Modified, All: true, AddedWhenUnassigned: true),
+            (TrackOperation.Update, EntityState.Added) => new(EntityState.Added),
+            (TrackOperation.Update, _) => new(EntityState.Modified, All: true),
+            (TrackOperation.Remove, EntityState.Added) => new(EntityState.Detached),
+            (TrackOperation.Remove, _) => new(EntityState.Deleted),
+            _ => throw new ArgumentOutOfRangeException(nameof(operation)),
+        };
+
+    private static Target Cell(EntityState state, EntityState start) =>
+        state switch
+        {
+            EntityState.Modified => new(EntityState.Modified, All: true),
+            EntityState.Deleted when start == EntityState.Added => new(EntityState.Detached),
+            _ => new(state),
+        };
+
+    // Every check runs before anything changes, so a refused transition leaves the entry and the map as they were.
+    private void Transition<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+        )]
+            TEntity
+    >(RuntimeEntityType<TEntity> type, TEntity entity, Target target)
+        where TEntity : class
+    {
+        var entry = (InternalEntry<TEntity>?)Find(entity);
+        EntityState start = entry?.State ?? EntityState.Detached;
+        EntityState state = target.State;
+        bool all = target.All;
+        bool unassigned = IsUnassigned(type, entity);
+        if (unassigned && target.AddedWhenUnassigned)
+        {
+            state = EntityState.Added;
+            all = false;
+        }
+
+        if (unassigned && state is EntityState.Unchanged or EntityState.Modified or EntityState.Deleted)
+        {
+            throw new InvalidOperationException(
+                $"{type.ClrType.Name}.{type.Key.Properties[0].Name}: the key is generated on add and has not been assigned, "
+                    + "so the entity can only be Added or Detached. Add it, or assign its key first."
+            );
+        }
+
+        if (state == EntityState.Detached)
+        {
+            if (entry is not null)
+                Detach(entry);
+            return;
+        }
+
+        if (state == EntityState.Added && AssignGuidKey(type, entity))
+            unassigned = false;
+
+        IdentityMap map = MapOf(type);
+        bool indexed = !(state == EntityState.Added && unassigned);
+        ScalarValue key = default;
+        CompositeKey compositeKey = default;
+        if (indexed)
+        {
+            InternalEntry? other;
+            if (type.HasCompositeKey)
+            {
+                compositeKey = type.GetCompositeKey(entity);
+                for (int i = 0; i < compositeKey.Count; i++)
+                {
+                    if (compositeKey[i].IsNull)
+                        throw NullKey(type);
+                }
+                map.TryGet(compositeKey, out other);
+            }
+            else
+            {
+                key = type.GetKey(entity);
+                if (key.IsNull)
+                    throw NullKey(type);
+                map.TryGet(key, out other);
+            }
+
+            if (other is not null && !ReferenceEquals(other, entry))
+                throw Conflict(type, type.HasCompositeKey ? compositeKey.ToInvariantText() : key.ToInvariantText());
+        }
+
+        ScalarValue[]? snapshot = entry?.Snapshot;
+        if (state == EntityState.Added)
+            snapshot = null;
+        else if (state == EntityState.Unchanged ? start != EntityState.Unchanged : snapshot is null)
+            snapshot = type.Snapshot(entity);
+
+        if (entry is null)
+        {
+            entry = new InternalEntry<TEntity>(this, type, entity, ++order);
+            byEntity.Add(entity, entry);
+        }
+
+        map.Remove(entry);
+        if (indexed)
+        {
+            if (type.HasCompositeKey)
+                map.Add(entry, compositeKey);
+            else
+                map.Add(entry, key);
+        }
+
+        entry.State = state;
+        entry.Snapshot = snapshot;
+        if (all)
+            MarkAll(type, entry.ToWrite);
+        else if (state != EntityState.Modified)
+            Array.Clear(entry.ToWrite);
+    }
+
+    /// <summary>The entries a save writes: Added, Modified and Deleted, in tracking order.</summary>
+    public IReadOnlyList<InternalEntry> Pending()
+    {
+        List<InternalEntry> pending = [];
+        foreach (InternalEntry entry in byEntity.Values)
+        {
+            if (entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+                pending.Add(entry);
+        }
+        pending.Sort(static (left, right) => left.Order.CompareTo(right.Order));
+        return pending;
+    }
+
+    /// <summary>
+    /// Accepts a saved entry: an Added or Modified one becomes Unchanged with a snapshot of its current values and enters
+    /// the key index if it was outside it; a Deleted one is detached.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The entry's key equals another tracked instance's; the entry is unchanged.</exception>
+    public void AcceptSaved(InternalEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        if (entry.State == EntityState.Deleted)
+        {
+            Detach(entry);
+            return;
+        }
+
+        RuntimeEntityType type = entry.EntityType;
+        EntityTracker tracker = TrackerOf(type);
+        ScalarValue[] snapshot = tracker.Snapshot(entry);
+        if (!entry.InKeyIndex)
+        {
+            IdentityMap map = MapOf(type);
+            if (type.Key.Properties.Count > 1)
+            {
+                CompositeKey key = tracker.GetCompositeKey(entry);
+                if (map.TryGet(key, out _))
+                    throw Conflict(type, key.ToInvariantText());
+                map.Add(entry, key);
+            }
+            else
+            {
+                ScalarValue key = tracker.GetKey(entry);
+                if (map.TryGet(key, out _))
+                    throw Conflict(type, key.ToInvariantText());
+                map.Add(entry, key);
+            }
+        }
+
+        entry.Snapshot = snapshot;
+        Array.Clear(entry.ToWrite);
+        entry.State = EntityState.Unchanged;
+    }
+
+    /// <summary>Whether another entry than <paramref name="self"/> holds <paramref name="key"/> in the key index.</summary>
+    public bool IsKeyTaken(RuntimeEntityType type, in ScalarValue key, InternalEntry self) =>
+        maps.TryGetValue(type, out IdentityMap? map)
+        && map.TryGet(key, out InternalEntry? other)
+        && !ReferenceEquals(other, self);
+
+    /// <summary>
+    /// The entries' keys for a failure message (the first 20), or empty text with sensitive data logging off.
+    /// </summary>
+    public string KeysOf(IEnumerable<InternalEntry> entries)
+    {
+        if (!SensitiveDataLogging)
+            return "";
+        const int shown = 20;
+        var keys = new List<string>();
+        int count = 0;
+        foreach (InternalEntry entry in entries)
+        {
+            if (count++ >= shown)
+                continue;
+            RuntimeEntityType type = entry.EntityType;
+            EntityTracker tracker = TrackerOf(type);
+            string key =
+                type.Key.Properties.Count > 1
+                    ? tracker.GetCompositeKey(entry).ToInvariantText()
+                    : tracker.GetKey(entry).ToInvariantText();
+            keys.Add($"{type.ClrType.Name}({key})");
+        }
+        return $" Keys: {string.Join(", ", keys)}{(count > shown ? $" and {count - shown} more" : "")}.";
+    }
+
+    /// <summary>The typed operations of <paramref name="type"/>, created on first use.</summary>
+    public EntityTracker TrackerOf(RuntimeEntityType type)
+    {
+        if (!trackers.TryGetValue(type, out EntityTracker? tracker))
+        {
+            tracker = EntityTracker.Create(this, type);
+            trackers.Add(type, tracker);
+        }
+
+        return tracker;
+    }
+
+    private IdentityMap MapOf(RuntimeEntityType type)
+    {
+        if (!maps.TryGetValue(type, out IdentityMap? map))
+        {
+            map = new IdentityMap();
+            maps.Add(type, map);
+        }
+
+        return map;
+    }
+
+    // Every property written on update: neither a key property nor one generated on add or update.
+    private static void MarkAll(RuntimeEntityType type, ulong[] toWrite)
+    {
+        Array.Clear(toWrite);
+        int keys = type.Key.Properties.Count;
+        for (int i = keys; i < type.Properties.Count; i++)
+        {
+            if (type.Properties[i].Generated != ValueGeneration.OnAddOrUpdate)
+                toWrite[i >> 6] |= 1UL << (i & 63);
+        }
+    }
+
+    // A single key generated on add that still holds its CLR default: 0 for an integer key, Guid.Empty for a Guid.
+    internal static bool IsUnassigned<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+        )]
+            TEntity
+    >(RuntimeEntityType<TEntity> type, TEntity entity)
+        where TEntity : class
+    {
+        if (type.HasCompositeKey || type.Key.Properties[0].Generated != ValueGeneration.OnAdd)
+            return false;
+        ScalarValue key = type.GetKey(entity);
+        return key.Kind switch
+        {
+            ScalarKind.Int16 => key == ScalarValue.From((short)0),
+            ScalarKind.Int32 => key == ScalarValue.From(0),
+            ScalarKind.Int64 => key == ScalarValue.From(0L),
+            ScalarKind.Guid => key == ScalarValue.From(Guid.Empty),
+            _ => false,
+        };
+    }
+
+    private static bool AssignGuidKey<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+        )]
+            TEntity
+    >(RuntimeEntityType<TEntity> type, TEntity entity)
+        where TEntity : class
+    {
+        if (type.HasCompositeKey)
+            return false;
+        RuntimeProperty property = type.Key.Properties[0];
+        if (
+            property.Generated != ValueGeneration.OnAdd
+            || property.Kind != ScalarKind.Guid
+            || type.GetKey(entity) != ScalarValue.From(Guid.Empty)
+        )
+        {
+            return false;
+        }
+
+        type.Binders[property.Index].Set(entity, ScalarValue.From(Guid.CreateVersion7()));
+        return true;
+    }
+
+    // The key's value only with sensitive data logging on.
+    private InvalidOperationException Conflict(RuntimeEntityType type, string keyText) =>
+        new(
+            $"Another instance of {type.ClrType.Name} with the same key ({KeyNames(type)}"
+                + (SensitiveDataLogging ? $" = {keyText}" : "")
+                + ") is already tracked. A context tracks one instance per key: use the tracked instance, or detach it "
+                + "first."
+        );
+
+    private static InvalidOperationException KeyChanged(RuntimeEntityType type, RuntimeProperty property) =>
+        new(
+            $"{type.ClrType.Name}.{property.Name}: a key property of a tracked entity changed, and a save cannot change a "
+                + "key. Restore its value, or delete and add the entity to give it a new key."
+        );
+
+    private static InvalidOperationException GeneratedChanged(RuntimeEntityType type, RuntimeProperty property) =>
+        new(
+            $"{type.ClrType.Name}.{property.Name}: the property is generated by the database on add and update, so a save "
+                + "has nothing to set for it, and its value changed. Restore its value; the database writes it."
+        );
+
+    private static InvalidOperationException NullKey(RuntimeEntityType type) =>
+        new($"{type.ClrType.Name}: a key property ({KeyNames(type)}) holds null, and an entity is tracked by its key.");
+
+    private static string KeyNames(RuntimeEntityType type) => string.Join(", ", type.Key.Properties.Select(p => p.Name));
+}

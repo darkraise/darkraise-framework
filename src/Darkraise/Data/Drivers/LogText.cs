@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 
-namespace Darkraise.Data.Drivers.Postgres;
+namespace Darkraise.Data.Drivers;
 
 // Text from a caller or a server written into a log line or an exception message: escaping line breaks, controls,
 // bidirectional controls and zero-width characters keeps it from forging a line, reordering what a reader sees or

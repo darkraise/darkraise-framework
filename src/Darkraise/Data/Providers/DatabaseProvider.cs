@@ -14,6 +14,9 @@ internal abstract class DatabaseProvider
     /// <summary>The provider's default store type of each scalar kind.</summary>
     public abstract StoreTypeMapping Mapping { get; }
 
+    /// <summary>The provider's SQL dialect.</summary>
+    public abstract SqlDialect Dialect { get; }
+
     /// <summary>
     /// The model table's second key: two providers with equal keys map every entity type alike, so they share a model.
     /// </summary>
