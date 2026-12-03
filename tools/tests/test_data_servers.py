@@ -18,8 +18,22 @@ TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(TOOLS, "data", "servers.py")
 COMPOSE_FILE = os.path.join(TOOLS, "data", "compose.yml")
 SERVICE = "postgres-18"
-SERVICES = ["postgres-18", "mysql-8.4", "sqlserver-2022"]
-REPORTED = {"postgres-18": "18.7 (Debian 18.7-1.pgdg13+5)", "mysql-8.4": "8.4.13", "sqlserver-2022": "16"}
+SERVICES = ["postgres-14", "postgres-18", "mysql-8.4", "sqlserver-2022"]
+POSTGRES = ["postgres-14", "postgres-18"]
+REPORTED = {
+    "postgres-14": "14.25 (Debian 14.25-1.pgdg13+1)",
+    "postgres-18": "18.7 (Debian 18.7-1.pgdg13+5)",
+    "mysql-8.4": "8.4.13",
+    "sqlserver-2022": "16",
+}
+POSTGRES_COMMAND = [
+    "sh",
+    "-c",
+    "chown postgres:postgres /etc/darkraise/server.key && chmod 0600 /etc/darkraise/server.key"
+    " && exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/etc/darkraise/server.crt"
+    " -c ssl_key_file=/etc/darkraise/server.key -c hba_file=/etc/darkraise/pg_hba.conf -c max_wal_size=48MB -c min_wal_size=32MB",
+]
+ROLE_KEYS = ["scram", "password", "md5", "scram_nfkc"]
 ISOLATED = (
     "GITHUB_ACTIONS",
     "GITHUB_RUN_ID",
@@ -167,11 +181,61 @@ class ComposeRulesTests(unittest.TestCase):
         self.assertEqual(
             labels,
             [
+                ("postgres-14", "postgres", "14", "5432"),
                 ("postgres-18", "postgres", "18", "5432"),
                 ("mysql-8.4", "mysql", "8.4", "3306"),
                 ("sqlserver-2022", "sqlserver", "2022", "1433"),
             ],
         )
+
+    def test_servers_bound_their_log_growth(self):
+        services = load_script().load_compose()["services"]
+
+        for service_id in POSTGRES:
+            self.assertEqual(services[service_id]["command"], POSTGRES_COMMAND, service_id)
+        self.assertEqual(services["mysql-8.4"]["command"], ["--disable-log-bin"])
+
+    def test_postgres_14_keeps_its_data_on_a_tmpfs(self):
+        service = load_script().load_compose()["services"]["postgres-14"]
+
+        self.assertRegex(service["image"], r"^postgres:14@sha256:[0-9a-f]{64}$")
+        self.assertEqual([(v["type"], v["target"]) for v in service["volumes"]], [("tmpfs", "/var/lib/postgresql/data")])
+        self.assertGreater(service["volumes"][0]["tmpfs"]["size"], 0)
+
+    def test_role_lines_precede_every_trust_line(self):
+        with open(os.path.join(TOOLS, "data", "postgres", "pg_hba.conf"), encoding="utf-8") as f:
+            entries = [line.split() for line in f if line.strip() and not line.startswith("#")]
+        roles = [i for i, entry in enumerate(entries) if any(user.startswith("darkraise_") for user in entry[2].split(","))]
+        trusts = [i for i, entry in enumerate(entries) if entry[-1] == "trust"]
+
+        self.assertEqual(
+            [(entries[i][0], entries[i][2], entries[i][-1]) for i in roles],
+            [
+                ("hostssl", "darkraise_scram,darkraise_scram_nfkc", "scram-sha-256"),
+                ("hostssl", "darkraise_password", "password"),
+                ("host", "darkraise_md5", "md5"),
+            ],
+        )
+        self.assertTrue(trusts)
+        self.assertLess(max(roles), min(trusts))
+        self.assertEqual([entry for entry in entries if entry[2] == "darkraise"][-2:], [
+            ["host", "all", "darkraise", "0.0.0.0/0", "scram-sha-256"],
+            ["host", "all", "darkraise", "::/0", "scram-sha-256"],
+        ])
+
+    def test_the_roles_script_creates_the_announced_roles(self):
+        with open(os.path.join(TOOLS, "data", "postgres", "darkraise-roles.sql"), encoding="utf-8") as f:
+            script = f.read()
+        roles = load_script().ROLES
+
+        self.assertEqual(list(roles), ROLE_KEYS)
+        self.assertEqual(roles["scram_nfkc"], {"user": "darkraise_scram_nfkc", "password": "P\u00e4ssw\u00f6rt_1"})
+        for role in roles.values():
+            self.assertIn(f"CREATE ROLE {role['user']} LOGIN PASSWORD '{role['password']}';", script)
+        md5 = script.index("CREATE ROLE darkraise_md5")
+        self.assertLess(script.index("SET password_encryption = 'md5';"), md5)
+        self.assertGreater(script.index("RESET password_encryption;"), md5)
+        self.assertIn("GRANT ALL PRIVILEGES ON DATABASE darkraise_test TO", script)
 
     def test_each_broken_rule_is_reported(self):
         servers = load_script()
@@ -203,6 +267,7 @@ class ComposeRulesTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
             result.stdout,
+            "postgres-14 provider=postgres version=14 port=5432\n"
             "postgres-18 provider=postgres version=18 port=5432\n"
             "mysql-8.4 provider=mysql version=8.4 port=3306\n"
             "sqlserver-2022 provider=sqlserver version=2022 port=1433\n",
@@ -313,8 +378,17 @@ class FakeDockerTestCase(unittest.TestCase):
         with open(self.out, encoding="utf-8") as f:
             return json.load(f)
 
+    def certificates(self):
+        return self.out + ".certs"
+
     def expected_servers(self):
-        ports = {"postgres-18": ("postgres", "18"), "mysql-8.4": ("mysql", "8.4"), "sqlserver-2022": ("sqlserver", "2022")}
+        ports = {
+            "postgres-14": ("postgres", "14"),
+            "postgres-18": ("postgres", "18"),
+            "mysql-8.4": ("mysql", "8.4"),
+            "sqlserver-2022": ("sqlserver", "2022"),
+        }
+        roles = load_script().ROLES
         return [
             {
                 "id": service_id,
@@ -325,6 +399,8 @@ class FakeDockerTestCase(unittest.TestCase):
                 "user": "darkraise",
                 "password": "Darkraise_test_1",
                 "database": "darkraise_test",
+                "ca": os.path.join(self.certificates(), "ca.crt") if provider == "postgres" else None,
+                "roles": roles if provider == "postgres" else {},
             }
             for service_id, (provider, version) in ports.items()
         ]
@@ -341,23 +417,23 @@ class ServersUpTests(FakeDockerTestCase):
         calls = self.calls()
         self.assertEqual(calls[0], ["ps", "--services", "--status", "running"])
         self.assertEqual(calls[1], ["pull", "--policy", "missing", *SERVICES])
-        self.assertEqual([call[:4] + call[5:] for call in calls[2:5]], [["up", "-d", "--wait", "--wait-timeout", s] for s in SERVICES])
-        for call in calls[2:5]:
-            self.assertTrue(1 <= int(call[4]) <= 180, call)
+        ups = [i for i, call in enumerate(calls) if call[0] == "up"]
+        self.assertEqual([calls[i][:4] + calls[i][5:] for i in ups], [["up", "-d", "--wait", "--wait-timeout", s] for s in SERVICES])
+        for i in ups:
+            self.assertTrue(1 <= int(calls[i][4]) <= 180, calls[i])
         self.assertEqual([call[0] for call in calls].count("pull"), 1)
-        self.assertEqual([call[0] for call in calls].count("up"), 3)
         self.assertEqual([call[0] for call in calls].count("down"), 0)
 
         executed = {s: [i for i, call in enumerate(calls) if call[:3] == ["exec", "-T", s]] for s in SERVICES}
-        self.assertEqual([len(executed[s]) for s in SERVICES], [1, 1, 2])
+        self.assertEqual([len(executed[s]) for s in SERVICES], [1, 1, 1, 2])
         setup, version = (calls[i] for i in executed["sqlserver-2022"])
         self.assertIn("sa", setup)
         self.assertIn("create database", setup[-1])
         self.assertIn("ProductMajorVersion", version[-1])
-        self.assertGreater(min(i for indexes in executed.values() for i in indexes), 4)
+        self.assertGreater(min(i for indexes in executed.values() for i in indexes), max(ups))
         self.assertEqual(
             [call for call in calls if call[0] == "port"],
-            [["port", "postgres-18", "5432"], ["port", "mysql-8.4", "3306"], ["port", "sqlserver-2022", "1433"]],
+            [["port", s, "5432" if s in POSTGRES else {"mysql-8.4": "3306", "sqlserver-2022": "1433"}[s]] for s in SERVICES],
         )
         for call in calls:
             self.assertNotIn("--remove-orphans", call)
@@ -373,14 +449,116 @@ class ServersUpTests(FakeDockerTestCase):
             self.assertGreater(matching[0], path_line)
         self.assertEqual(self.servers_file(), self.expected_servers())
 
+    def test_postgres_gets_certificates_and_files_before_start(self):
+        self.scenario()
+        self.available(8388608)
+
+        result = self.up()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.calls()
+        staged = os.path.join(self.certificates(), "etc-darkraise")
+        roles = os.path.join(TOOLS, "data", "postgres", "darkraise-roles.sql")
+        for service_id in POSTGRES:
+            prepared = [
+                i
+                for i, call in enumerate(calls)
+                if call[0] in ("create", "cp", "up") and any(arg == service_id or arg.startswith(service_id + ":") for arg in call)
+            ]
+            self.assertEqual(
+                [calls[i] for i in prepared][:3],
+                [
+                    ["create", service_id],
+                    ["cp", staged + "/.", f"{service_id}:/etc/darkraise"],
+                    ["cp", roles, f"{service_id}:/docker-entrypoint-initdb.d/darkraise-roles.sql"],
+                ],
+            )
+            self.assertEqual(calls[prepared[3]][0], "up")
+        self.assertLess(max(i for i, call in enumerate(calls) if call[0] in ("create", "cp")), min(i for i, c in enumerate(calls) if c[0] == "up"))
+        for service_id in ("mysql-8.4", "sqlserver-2022"):
+            self.assertFalse([call for call in calls if call[0] in ("create", "cp") and any(service_id in arg for arg in call)])
+
+        self.assertEqual(sorted(os.listdir(staged)), ["pg_hba.conf", "server.crt", "server.key"])
+        for name in ("server.crt", "server.key"):
+            with open(os.path.join(staged, name), "rb") as a, open(os.path.join(self.certificates(), name), "rb") as b:
+                self.assertEqual(a.read(), b.read(), name)
+        self.assertEqual(os.stat(os.path.join(self.certificates(), "server.key")).st_mode & 0o777, 0o600)
+        text = subprocess.run(
+            ["openssl", "x509", "-in", os.path.join(self.certificates(), "server.crt"), "-noout", "-ext", "subjectAltName"],
+            capture_output=True, text=True, timeout=60,
+        )
+        self.assertEqual(text.returncode, 0, text.stderr)
+        self.assertEqual(text.stdout.split("\n")[1].strip(), "IP Address:127.0.0.1")
+        verify = subprocess.run(
+            ["openssl", "verify", "-CAfile", os.path.join(self.certificates(), "ca.crt"), os.path.join(self.certificates(), "server.crt")],
+            capture_output=True, text=True, timeout=60,
+        )
+        self.assertEqual(verify.returncode, 0, verify.stdout + verify.stderr)
+        self.assertEqual(sorted(os.listdir(self.certificates())), ["ca.crt", "etc-darkraise", "server.crt", "server.key"])
+
+    def test_servers_file_announces_ca_and_roles(self):
+        self.scenario()
+        self.available(8388608)
+
+        result = self.up()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for entry in self.servers_file():
+            with self.subTest(entry["id"]):
+                if entry["provider"] == "postgres":
+                    self.assertEqual(entry["ca"], os.path.join(self.certificates(), "ca.crt"))
+                    self.assertTrue(os.path.isabs(entry["ca"]) and os.path.isfile(entry["ca"]))
+                    self.assertEqual(list(entry["roles"]), ROLE_KEYS)
+                    self.assertEqual(entry["roles"]["md5"], {"user": "darkraise_md5", "password": "Darkraise_md5_1"})
+                else:
+                    self.assertIsNone(entry["ca"])
+                    self.assertEqual(entry["roles"], {})
+
+    def test_cp_falls_back_to_docker_cp(self):
+        self.scenario(cp={"postgres-18:/etc/darkraise": {"exit": 1, "stderr": "no such service\n"}})
+        self.available(8388608)
+
+        result = self.up("postgres-18")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.calls()
+        failed = calls.index(["cp", os.path.join(self.certificates(), "etc-darkraise") + "/.", "postgres-18:/etc/darkraise"])
+        self.assertEqual(calls[failed + 1], ["ps", "-a", "-q", "postgres-18"])
+        self.assertEqual(calls[failed + 2], ["cp", os.path.join(self.certificates(), "etc-darkraise") + "/.", "c0ffee:/etc/darkraise"])
+
+        self.scenario(cp={"default": {"exit": 1}})
+        result = self.up("postgres-18")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("servers: postgres-18: cannot copy etc-darkraise to /etc/darkraise", result.stderr.splitlines())
+        self.assertEqual(self.calls().count(["down", "-v"]), 1)
+        self.assertFalse(os.path.exists(self.certificates()))
+
+    def test_up_without_openssl_refuses_for_postgres_only(self):
+        self.scenario()
+        self.available(8388608)
+        os.symlink(sys.executable, os.path.join(self.bin, "python3"))
+
+        result = self.up("postgres-18", PATH=self.bin)
+
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stderr.splitlines(), ["servers: openssl is not installed"])
+        self.assertEqual(self.calls(), [])
+        result = self.up("mysql-8.4", PATH=self.bin)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_second_up_needs_no_memory_for_running_servers(self):
         self.available(1048576)
+        os.makedirs(self.certificates())
+        for name in load_script().CERTIFICATE_FILES:
+            with open(os.path.join(self.certificates(), name), "w", encoding="utf-8") as f:
+                f.write(name)
 
         self.scenario(running=SERVICES)
         result = self.up()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(f"host {socket.gethostname()}: 1024 MB available, 0 MB needed", result.stdout.splitlines())
         self.assertEqual(self.servers_file(), self.expected_servers())
+        self.assertFalse([call for call in self.calls() if call[0] in ("create", "cp")])
 
         os.remove(self.out)
         self.scenario(running=["postgres-18"])
@@ -389,6 +567,18 @@ class ServersUpTests(FakeDockerTestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn(f"host {socket.gethostname()}: 1024 MB available, {needed} MB needed", result.stdout.splitlines())
         self.assertIn(f"servers: not enough memory: 1024 MB available, {needed} MB needed", result.stderr.splitlines())
+
+    def test_second_up_with_other_out_refuses_without_certificates(self):
+        self.available(8388608)
+        self.scenario(running=SERVICES)
+        second = os.path.join(self.dir, "second.json")
+
+        result = self.run_script("up", "--project", "p1", "--out", second)
+
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("is running with certificates not found in", result.stderr)
+        self.assertFalse([call for call in self.calls() if call[0] == "down"])
+        self.assertFalse(os.path.exists(second + ".certs"))
 
     def test_up_failures_clean_up(self):
         closed = socket.socket()
@@ -564,6 +754,22 @@ class ServersDownTests(FakeDockerTestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.splitlines(), ["servers: docker is not installed; nothing to stop"])
         self.assertEqual(self.calls(), [])
+
+    def test_down_removes_the_certificate_directory(self):
+        for docker in (True, False):
+            with self.subTest(docker=docker):
+                self.scenario()
+                os.makedirs(os.path.join(self.certificates(), "etc-darkraise"))
+                with open(os.path.join(self.certificates(), "ca.crt"), "w", encoding="utf-8") as f:
+                    f.write("x")
+                other = os.path.join(self.dir, "other.json.certs")
+                os.makedirs(other, exist_ok=True)
+
+                result = self.run_script("down", "--project", "p1", "--out", self.out, docker=docker)
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertFalse(os.path.exists(self.certificates()))
+                self.assertTrue(os.path.isdir(other))
 
     def test_a_terminated_down_leaves_compose_to_finish(self):
         self.scenario(down={"default": {"sleep": 3}})

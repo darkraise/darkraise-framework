@@ -1,6 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+using Darkraise.Serialization;
 
 namespace Darkraise.Net.Http.Serialization;
 
@@ -10,33 +11,17 @@ public sealed class JsonContentSerializer : IContentSerializer
 
     public string ContentType => Http.ContentType.Json;
 
-    public JsonContentSerializer(JsonSerializerOptions? options = null)
+    public JsonContentSerializer(JsonSerializerOptions? options = null, IJsonTypeInfoResolver? resolver = null)
     {
-        _options = options ?? Constants.DefaultSerializerOptions;
+        _options = JsonResolution.Create(options ?? Constants.DefaultSerializerOptions, resolver);
     }
 
-    [RequiresUnreferencedCode(
-        "JSON serialization uses reflection over arbitrary types; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
-    )]
-    [RequiresDynamicCode("JSON serialization uses reflection over arbitrary types which requires runtime code generation.")]
-    public string Serialize<T>(T value) => JsonSerializer.Serialize(value, _options);
+    public string Serialize<T>(T value) => JsonSerializer.Serialize(value, JsonResolution.For<T>(_options));
 
-    [RequiresUnreferencedCode(
-        "JSON serialization uses reflection over arbitrary types; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
-    )]
-    [RequiresDynamicCode("JSON serialization uses reflection over arbitrary types which requires runtime code generation.")]
-    public byte[] SerializeToBytes<T>(T value) => JsonSerializer.SerializeToUtf8Bytes(value, _options);
+    public byte[] SerializeToBytes<T>(T value) => JsonSerializer.SerializeToUtf8Bytes(value, JsonResolution.For<T>(_options));
 
-    [RequiresUnreferencedCode(
-        "JSON deserialization uses reflection over arbitrary types; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
-    )]
-    [RequiresDynamicCode("JSON deserialization uses reflection over arbitrary types which requires runtime code generation.")]
-    public T? Deserialize<T>(string content) => JsonSerializer.Deserialize<T>(content, _options);
+    public T? Deserialize<T>(string content) => JsonSerializer.Deserialize(content, JsonResolution.For<T>(_options));
 
-    [RequiresUnreferencedCode(
-        "JSON serialization uses reflection over arbitrary types; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
-    )]
-    [RequiresDynamicCode("JSON serialization uses reflection over arbitrary types which requires runtime code generation.")]
     public HttpContent ToHttpContent<T>(T value)
     {
         var bytes = SerializeToBytes(value);

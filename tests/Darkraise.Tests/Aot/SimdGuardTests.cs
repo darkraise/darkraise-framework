@@ -1,0 +1,176 @@
+using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
+using Darkraise.AotTests;
+using Darkraise.AotTests.Modules;
+using Darkraise.Imaging.Pixels;
+using Xunit;
+
+namespace Darkraise.Tests.Aot;
+
+public sealed class SimdGuardTests
+{
+    private static readonly Dictionary<string, string> Allowlist = new()
+    {
+        ["ColorRows.Gather"] = "the 256-bit Avx2 gather has no Arm counterpart; arm64 runs the element-wise fallback",
+    };
+
+    // 256-bit helpers whose 128-bit twin carries another name than an overload or a V128 suffix.
+    private static readonly Dictionary<string, string> NamedTwins = new()
+    {
+        ["ColorRows.Load"] = "ColorRows.Load128",
+        ["NoiseReduction.Load"] = "NoiseReduction.Load128",
+        ["SpatialKernels.Load"] = "SpatialKernels.Load128",
+        ["JpegColor.Load256"] = "JpegColor.Load128",
+        ["JpegFdct.Quantize256"] = "JpegFdct.Quantize128",
+        ["JpegResample.ColumnSums256"] = "JpegResample.ColumnSums128",
+        ["JpegResample.PairSums256"] = "JpegResample.PairSums128",
+        ["PixelConverter.Narrow256"] = "PixelConverter.Narrow128",
+        ["PixelConverter.Widen256"] = "PixelConverter.Widen128",
+        ["PyramidMath.Downsample8Bgra"] = "PyramidMath.Downsample8Bgra128",
+        ["YCbCrMatrix.Vector256Path"] = "YCbCrMatrix.Vector128Path",
+    };
+
+    private static readonly Dictionary<string, string> TwinAllowlist = NamedTwins.ToDictionary(
+        pair => pair.Key,
+        pair => $"its 128-bit twin is {pair.Value}"
+    );
+
+    private static readonly Dictionary<string, IReadOnlyList<string>> NoHelpers = new();
+
+    private static Type[] Core => typeof(SimdSupport).Assembly.GetTypes();
+
+    [Fact]
+    public void Every_kernel_has_an_arm_path_two_widths_and_a_check()
+    {
+        IReadOnlyList<SimdUse> uses = SimdGuard.Inventory(Core);
+        IReadOnlySet<string> @checked = SimdGuard.Checked(CheckRegistry.All.Select(c => c.Name), SimdChecks.Helpers);
+
+        IReadOnlyList<string> problems = SimdGuard.Problems(uses, @checked, Allowlist);
+        Assert.True(problems.Count == 0, string.Join("\n", problems));
+        IReadOnlyList<string> unreached = SimdGuard.UnreachedHelpers(SimdChecks.Helpers, SimdGuard.CallGraph(Core));
+        Assert.True(unreached.Count == 0, string.Join("\n", unreached));
+        Assert.Contains(uses, u => u.Key == "JpegIdct.Islow8x8V128");
+        Assert.Contains(uses, u => u.Key == "CompositeKernels.OverNormal8");
+        Assert.Contains(uses, u => u.Key == "SpatialKernels.B3Smooth");
+    }
+
+    [Fact]
+    public void Each_kind_of_gap_is_named()
+    {
+        Assert.Equal(
+            ["WideOnly: references a vector above 128 bits but no Vector128<T>"],
+            SimdGuard.Problems(SimdGuard.Inventory([typeof(WideOnly)]), Checked("simd WideOnly.Twice"), Allowlist)
+        );
+        Assert.Equal(
+            ["X86Only.Add: calls an x86 intrinsic and no Arm intrinsic"],
+            SimdGuard.Problems(SimdGuard.Inventory([typeof(X86Only)]), Checked("simd X86Only.Add"), Allowlist)
+        );
+        Assert.Equal(
+            ["Unchecked.Run: no SIMD check names this method"],
+            SimdGuard.Problems(SimdGuard.Inventory([typeof(Unchecked)]), Checked(), Allowlist)
+        );
+        Assert.Equal(
+            ["Holder: references a vector above 128 bits but no Vector128<T>", "Holder.Run: no SIMD check names this method"],
+            SimdGuard.Problems(SimdGuard.Inventory(Nested(typeof(Holder))), Checked(), Allowlist)
+        );
+        Assert.Empty(
+            SimdGuard.Problems(
+                SimdGuard.Inventory([typeof(X86Only)]),
+                Checked(),
+                new Dictionary<string, string> { ["X86Only.Add"] = "r" }
+            )
+        );
+
+        IReadOnlySet<string> wide = Checked("simd Wide.Run");
+        Assert.Contains("Wide.RunV128", wide);
+        Assert.Contains("Wide.RunScalar", wide);
+        Assert.Empty(SimdGuard.Problems(SimdGuard.Inventory([typeof(Wide)]), wide, Allowlist));
+
+        Func<string, IReadOnlySet<string>> graph = name =>
+            name == "Holder.Run" ? new HashSet<string> { "Holder.Load" } : new HashSet<string>();
+        Assert.Equal(
+            ["Holder.Stray: listed under simd Holder.Run but not reached from Holder.Run"],
+            SimdGuard.UnreachedHelpers(Helpers("simd Holder.Run", "Holder.Stray"), graph)
+        );
+        Assert.Empty(SimdGuard.UnreachedHelpers(Helpers("simd Holder.Run", "Holder.Load"), graph));
+    }
+
+    [Fact]
+    public void Only_SimdSupport_reads_the_acceleration_flags()
+    {
+        Assert.Equal(["SimdSupport"], SimdGuard.FlagReaders(Core));
+        Assert.Equal(["FlagReader"], SimdGuard.FlagReaders([typeof(FlagReader)]));
+    }
+
+    [Fact]
+    public void Every_wide_method_has_a_narrow_twin()
+    {
+        IReadOnlyList<SimdUse> uses = SimdGuard.Inventory(Core);
+        IReadOnlyList<string> missing = SimdGuard.MissingNarrowTwins(uses, TwinAllowlist);
+        Assert.True(missing.Count == 0, string.Join("\n", missing));
+        Assert.All(NamedTwins.Values, twin => Assert.Contains(uses, u => u.Key == twin && u.Has128 && !u.Above128));
+
+        Assert.Equal(
+            ["WideAlone.Run: references a vector above 128 bits but has no Vector128<T> twin"],
+            SimdGuard.MissingNarrowTwins(SimdGuard.Inventory([typeof(WideAlone)]), TwinAllowlist)
+        );
+        Assert.Empty(SimdGuard.MissingNarrowTwins(SimdGuard.Inventory([typeof(Wide)]), TwinAllowlist));
+    }
+
+    private static IReadOnlySet<string> Checked(params string[] checks) => SimdGuard.Checked(checks, NoHelpers);
+
+    private static Dictionary<string, IReadOnlyList<string>> Helpers(string check, string helper) => new() { [check] = [helper] };
+
+    private static Type[] Nested(Type type) => [type, .. type.GetNestedTypes(System.Reflection.BindingFlags.NonPublic)];
+}
+
+internal static class WideOnly
+{
+    internal static Vector256<float> Twice(Vector256<float> v) => v + v;
+}
+
+internal static class X86Only
+{
+    internal static Vector128<float> Add(Vector128<float> a, Vector128<float> b) => Sse41.Add(a, b);
+}
+
+internal static class Unchecked
+{
+    internal static Vector128<float> Run(Vector128<float> v) => v;
+}
+
+internal static class Holder
+{
+    internal static float Run(float x)
+    {
+        Func<float, float> f = v => Vector256.Create(v).GetElement(1);
+        return f(x);
+    }
+
+    internal static float Load(float x) => x;
+
+    internal static float Stray(float x) => x;
+}
+
+internal static class Wide
+{
+    internal static Vector256<float> Run(Vector256<float> v) => v;
+
+    internal static Vector128<float> Run(Vector128<float> v) => v;
+
+    internal static Vector256<float> RunV256(Vector256<float> v) => v;
+
+    internal static Vector128<float> RunV128(Vector128<float> v) => v;
+
+    internal static float RunScalar(float v) => v;
+}
+
+internal static class WideAlone
+{
+    internal static Vector256<float> Run(Vector256<float> v) => v;
+}
+
+internal static class FlagReader
+{
+    internal static bool Fast() => Vector256.IsHardwareAccelerated;
+}

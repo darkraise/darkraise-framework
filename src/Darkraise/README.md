@@ -21,7 +21,7 @@ dotnet add package Darkraise
 | Telegram | Bot API client, update polling, command dispatch, inline keyboard builder |
 | Text | HTML parsing with XPath, INI, EPUB read/write, structured text, encryption |
 | MVVM | `DarkraiseScreen`, `IConductor` / `OneActiveConductor`, `RelayCommand`, `IUIDispatcher` — UI-framework agnostic |
-| Settings and config | `IApplicationSettings<T>`, `IAppConfig<T>` with JSON and INI providers |
+| Settings and config | `IApplicationSettings<T>` sections of one `settings.json` (`SettingsStore`), `IAppConfig<T>` with a JSON provider |
 | Imaging | a tiled, layered image engine: documents, layers and history, compositing, colour management, raw develop, `.dfp`, PSD, managed PNG and BMP, text and shapes; the Windows codecs and text come from `Darkraise.Win32UI` |
 
 Also: `ActionResult<T>` / `OperationResult<T>` result types, pagination, debouncing, pause and interruption tokens, and
@@ -44,9 +44,11 @@ using var scope = container.CreateScope();
 ### CQRS
 
 ```csharp
-container.AddCqrs(typeof(GetUserHandler).Assembly);
+container.AddQueryHandler<GetUserQuery, User, GetUserHandler>();
+container.AddCommandHandler<CreateUserCommand, CreateUserHandler>();
 
-var dispatcher = container.GetRequiredService<IDispatcher>();
+using var scope = container.CreateScope();
+var dispatcher = scope.Resolver.GetRequiredService<IDispatcher>();
 var user = await dispatcher.Query(new GetUserQuery(userId));
 await dispatcher.Execute(new CreateUserCommand(data));
 ```
@@ -56,14 +58,26 @@ await dispatcher.Execute(new CreateUserCommand(data));
 ```csharp
 container.AddJobs(o => o.WorkerCount = 4)
          .ConfigureFileStorage(f => f.Directory = "data/jobs")
-         .AddJob<SendDigestJob>();
+         .AddJob<SendDigestJob>()
+         .AddJob<ExportJob, ExportArgs>();
 
 await container.GetRequiredService<IJobServer>().StartAsync();
 
 var jobs = container.GetRequiredService<IJobClient>();
 await jobs.EnqueueAsync<SendDigestJob>();
 await jobs.AddRecurringAsync<SendDigestJob>("daily", CronExpression.Predefined.Daily);
+await jobs.EnqueueAsync<ExportJob, ExportArgs>(new ExportArgs("2026-12"));
 ```
+
+Handlers, business actions (`AddBusinessAction<TAction>()`) and jobs are registered by their type; nothing scans
+assemblies, and a job type not registered with `AddJob` throws when enqueued.
+
+### NativeAOT
+
+Core is NativeAOT-compatible (`IsAotCompatible`). JSON goes through the `TypeInfoResolver` of `JobsOptions`,
+`RestClientOptions` and `SettingsOptions` (a source-generated `JsonSerializerContext` listing the types); where
+reflection is enabled, a type it does not list falls back to reflection. A `PublishAot` project turns reflection-based
+JSON off under the JIT too, so it supplies a context either way.
 
 ### REST client
 

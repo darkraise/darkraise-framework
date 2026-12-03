@@ -1,6 +1,6 @@
 # Darkraise.Data
 
-The data module: an object-relational mapper with its own database drivers, in the core library, with no package reference and no native import. It holds no types yet; every public type added to it carries `[Experimental("DRDATA001")]`.
+The data module: an object-relational mapper with its own database drivers, in the core library, with no package reference and no native import. Today it holds the driver contract (`Darkraise.Data.Drivers`), the PostgreSQL driver (`Darkraise.Data.Drivers.Postgres`), and the entity model: the context, sets and options (`Darkraise.Data`), the runtime model and its builders (`Darkraise.Data.Metadata`, `.Metadata.Builders`), store-type mapping (`Darkraise.Data.Sql`) and the PostgreSQL provider (`Darkraise.Data.Providers`, `.Providers.Postgres`); every public type carries `[Experimental("DRDATA001")]`, so a consumer adds `DRDATA001` to its `NoWarn`.
 
 ## Layers
 
@@ -58,16 +58,216 @@ Nothing in the module turns a runtime `Type` into generic code: no `MakeGenericT
 | G5. The layer table above, including its one exception, in every position metadata can hold a type: base type, implemented interface, field, property and event type, method signature, local variable, generic argument and constraint, catch clause, the member and type tokens of a method body, and custom attributes (the attribute's type, its `typeof` arguments, and any string argument that starts with `Darkraise.Data.`, which is how `DynamicDependency` names a type) | R1 | `tests/Darkraise.Tests/Data/Guards` |
 | G6. Every top-level public type carries `[Experimental("DRDATA001")]`; a public nested type is covered by its declaring type's | §3.1 | `tests/Darkraise.Tests/Data/Guards` |
 | G7. `Darkraise.dll` references only assemblies of the .NET shared framework: those whose file is in the directory of `typeof(object).Assembly.Location` in the framework-dependent test process | R1 | `tests/Darkraise.Tests/Data/Guards` |
+| G8. Every `.cs` file under `src/Darkraise/Data` declares exactly one file-scoped namespace, `Darkraise.Data` or one that starts with `Darkraise.Data.` | R1, R2 | `tests/Darkraise.Tests/Data/Guards` |
 
-`ModuleGuardTests.DataModule_HasNoViolation` runs rules G1 to G6 over `Darkraise.dll`, and `ModuleGuardTests.Core_ReferencesOnlyTheSharedFramework` runs G7. A reference is attributed to its outermost declaring type, because lambdas, async methods and iterators compile into nested types.
+`ModuleGuardTests.DataModule_HasNoViolation` runs rules G1 to G6 over `Darkraise.dll`, and `ModuleGuardTests.Core_ReferencesOnlyTheSharedFramework` runs G7. A reference is attributed to its outermost declaring type, because lambdas, async methods and iterators compile into nested types. `NamespaceGuardTests.DataFolder_DeclaresOnlyDataNamespaces` runs G8 over the source files, so no type in the folder escapes the namespace-selected rules G1 to G6.
 
 The three allow lists are edited in one place, `GuardRules.Production` in `tests/Darkraise.Tests/Data/Guards/GuardRules.cs`, and each entry carries its reason:
 
 - `CompileAllowed` (G2), keyed by a type's full name. It holds `Darkraise.Data.Query.ParameterEvaluator`.
-- `InvokeAllowed` (G3), keyed by a type's full name. It is empty.
+- `InvokeAllowed` (G3), keyed by a type's full name. It holds `Darkraise.Data.SetDiscovery`, which reads each public `DbSet<…>` property of a context once per model built.
 - `SuppressAllowed` (G4), keyed by `<type's full name>.<member name>`, or by the type's full name for an attribute on the type. It is empty. An entry excuses every overload of that member name, a type's entry also covers the attribute on its nested types, and an assembly- or module-level suppression that names nothing or something under `Darkraise.Data` is keyed by its `Target` string.
 
-Known limit: the scanner selects by namespace and cannot see folders. A type in `src/Darkraise/Data` declared outside `Darkraise.Data.*` escapes every rule, and that is left to review.
+## PostgreSQL driver
+
+`PostgresSource` is built from `PostgresSourceOptions`, from an Npgsql-style keyword string (`Host=db;Username=app;Password=…;SSL Mode=VerifyFull`) or from a libpq URI (`postgresql://app:…@db:5432/shop?sslmode=verify-full`). It pools its connections; disposing the source closes them. Parameters are positional (`$1`, `$2`, …) and binary; `Command.Timeout` overrides `Command Timeout` (30 s), and `TimeSpan.Zero` means none.
+
+```csharp
+await using var source = new PostgresSource(options);
+DatabaseConnection connection = await source.OpenConnectionAsync(cancellation);
+await using (connection)
+{
+    await connection
+        .CreateCommand("CREATE TEMP TABLE drt_notes (id int PRIMARY KEY, body text)")
+        .ExecuteAsync(cancellation);
+
+    DatabaseCommand insert = connection.CreateCommand("INSERT INTO drt_notes VALUES ($1, $2), ($3, $4)");
+    insert.Parameters.Add(1);
+    insert.Parameters.Add("first");
+    insert.Parameters.Add(2);
+    insert.Parameters.Add("second");
+    inserted = await insert.ExecuteAsync(cancellation);
+
+    DatabaseCommand select = connection.CreateCommand("SELECT id, body FROM drt_notes WHERE id = ANY($1) ORDER BY id");
+    select.Parameters.AddArray<int>([1, 2]);
+    RowReader reader = await select.ExecuteReaderAsync(cancellation);
+    await using (reader)
+    {
+        while (await reader.ReadAsync(cancellation))
+            notes.Add($"{reader.GetInt32(0)}: {reader.GetString(1)}");
+    }
+
+    try
+    {
+        await connection.CreateCommand("SELECT * FROM drt_missing").ExecuteAsync(cancellation);
+    }
+    catch (DatabaseServerException error)
+    {
+        // error.Message: "The server reported 42P01 (undefined_table), severity ERROR."
+        // error.MessageText: the server's own text, "relation \"drt_missing\" does not exist".
+        missing = error;
+    }
+}
+```
+
+**TLS.** The default mode is `Require`: TLS or fail, with the chain and the host name validated against the system trust store, or against the PEM file of `Root Certificate`, which then replaces the store. `VerifyFull` validates the same, `VerifyCA` the chain only, `Prefer` uses TLS when the server accepts it (validated) and plaintext when it refuses, `Disable` never asks. `Trust Server Certificate=true` turns validation off, and together with `VerifyCA` or `VerifyFull` it throws `ArgumentException`. Certificate revocation is not checked. A cleartext password is sent only over TLS.
+
+**Who chooses the password method.** With `Disable`, `Prefer` or `Trust Server Certificate=true`, whoever answers the connection chooses how the password is asked for, and the driver answers what it is asked: a cleartext password goes to any TLS endpoint when validation is off, an MD5 digest is sent without TLS, and a SCRAM exchange can be relayed to the real server or its proof guessed offline. `Require` (or `VerifyCA`, `VerifyFull`) with a validated certificate avoids all three. The driver has no `Require Auth` or `Channel Binding` keyword yet to refuse a weaker method or bind the exchange to the TLS channel.
+
+**Limits.** Everything the server declares is checked against `DatabaseLimits` (on `PostgresSourceOptions.Limits`) before the allocation or work it sizes; a violation throws `DatabaseProtocolException` (an iteration count `DatabaseConnectionException`), names the property, and the connection is evicted.
+
+| Limit | Default | Bounds |
+|---|---|---|
+| `MaxMessageBytes` | 65 MiB | one message from the server |
+| `MaxRowBytes` | 65 MiB | one data row; the default leaves room for a field at its cap |
+| `MaxFieldBytes` | 64 MiB | one field value |
+| `MaxColumns` | 1,664 | the columns of a row description (the server's own limit) |
+| `MaxArrayLength` | 10,000,000 | the elements of an array parameter (`ArgumentException` before any I/O) |
+| `MaxDrainBytes` | 16 MiB | what returning a connection reads to finish an unread result before it sends a cancel |
+| `MaxScramIterations` | 100,000 | the server's SCRAM iteration count (PostgreSQL uses 4,096); a server whose `scram_iterations` is higher needs it raised |
+
+Two bounds are fixed protocol bounds, not `DatabaseLimits` properties: until the first ReadyForQuery every message from the server is held to `MessageReader.MaxStartupMessageBytes`, 64 KiB, and the ParameterStatus names and values a connection keeps to `PostgresConnection.MaxServerParameterBytes`, 256 KiB in UTF-8 (besides the 1,024 distinct names `MaxServerParameters` allows). Either violation throws `DatabaseProtocolException` and fails the open, or breaks the connection after it.
+
+Worst-case read-buffer memory of one source is `Maximum Pool Size` × `MaxRowBytes`: 100 × 65 MiB, about 6.3 GiB, at the defaults. Lower `MaxRowBytes` (and the field and message caps with it) where rows are known to be small. Each cap is checked on its own, so a `MaxRowBytes` below `MaxFieldBytes` bounds a field by the row cap.
+
+**Logging.** The `Executing` Debug line escapes the SQL, and under `Log Parameters` each text parameter value: `\`, CR, LF and TAB are written as `\\`, `\r`, `\n` and `\t`, every other control character, U+2028, U+2029, the bidirectional controls U+061C, U+200E, U+200F, U+202A-U+202E and U+2066-U+2069, and the zero-width U+200B-U+200D, U+2060 and U+FEFF as `\uXXXX`, and a value's `'` is doubled inside its quotes (the SQL's quotes stay as written), so neither can start a forged line or reorder what a reader sees. The SQL is capped at 4,096 characters and a text value at 256, each followed by `…(+N chars)` with the number of characters left out; a cut never splits a surrogate pair.
+
+**Errors.** A server error is a `DatabaseServerException` with `SqlState`, `Severity`, `MessageText`, `Detail`, `Hint`, `Position`, the schema, table, column and constraint names and, in a batch, `StatementIndex`. By default (`Include Error Detail=false`) `Message` holds only the SQLSTATE, its condition name, the severity and those names, because the server's text can quote a parameter or row value: "relation does not exist" reads as `42P01 (undefined_table)`, and `MessageText` holds the server's text, except for SQLSTATE class 22 (data exceptions), where it is null; `Detail` and `Hint` are null. `Include Error Detail=true` fills them all and appends the text to `Message`. `IsTransient` is true only when the work was not applied and the cause can clear by itself (a socket-level connect failure, a pool timeout, a write that failed before the command was sent, 40001, 40P01, and at connect 53300, 57P01, 57P03); `OutcomeUnknown` is true when the connection broke after the command was written, so the work may have run.
+
+**Readers.** Dispose a reader before its connection. Once every result was read to its end, the reader's `DisposeAsync` throws the server error that failed the end of its statements (a deferred constraint, a serialization failure at commit; their writes were rolled back). A reader still open when its connection is disposed or returned to the pool does not throw it: the error is only logged, as the Warning `The statements' implicit transaction was rolled back when the reader was disposed with its connection: <SQLSTATE> (<condition>).`, and a pooled connection is kept (an unpooled one closes after it). Without a `Logger` nothing reports that loss, so dispose the reader first wherever its writes matter. A reader that had not read every result is drained on a return to the pool and abandoned to the `Terminate` of an unpooled connection's dispose, as is any reader there when `Cancellation Timeout` is zero. Inside `await using`, an error the reader's `DisposeAsync` rethrows replaces an exception the block threw; calling `NextResultAsync` until it returns false raises it inside the block instead.
+
+**Pooling and state.** A rented connection is reset before its next use, not when it returns: the next command is preceded, in the same write, by `SET SESSION AUTHORIZATION DEFAULT; RESET ALL; CLOSE ALL; UNLISTEN *; SELECT pg_advisory_unlock_all(); DISCARD SEQUENCES; DISCARD TEMP`. As in Npgsql, an idle connection therefore keeps what its last session left (session advisory locks, temporary tables, a changed role) until its next use or its close. A reset that fails breaks the connection, and the command that travelled with it fails with `DatabaseConnectionException`, `OutcomeUnknown` true: the server may still have run that command, and committed it under autocommit, with the previous renter's role and settings, since the reset is not a separate round trip. `No Reset On Close=true` skips the reset. Prepared statements survive it.
+
+**Cancellation.** A command timeout or a cancelled token sends a `CancelRequest` on a second connection. Inside an explicit transaction a cancel that lands aborts the transaction, so the next command in it fails with SQLSTATE 25P02 (`in_failed_sql_transaction`) until the transaction is rolled back. A transaction whose `BEGIN` failed or was cancelled, or which a statement such as `COMMIT` ended, is no longer open on the server: it refuses every command with `InvalidOperationException`, writing nothing, until `RollbackAsync`.
+
+**Prepared statements.** A statement run `Auto Prepare Min Usages` times (default 2) is prepared on its connection, up to `Max Auto Prepare` (default 64) per connection, least recently used closed first. Npgsql's defaults are 0 and 5: Npgsql prepares nothing automatically unless asked. Set `Max Auto Prepare=0` behind a transaction-pooling proxy such as PgBouncer in transaction mode, where a prepared statement does not follow the client from one server connection to the next.
+
+**Connection strings.** Keywords and their aliases are Npgsql 10.0's, matched case-insensitively with spaces ignored; the driver has no keyword of its own. A keyword Npgsql has that the driver does not support (`Multiplexing`, `Load Balance Hosts`, a host list, `Kerberos Service Name`, …) or one nobody has throws `ArgumentException` naming it; so does a `Host` starting with `/` or `@` (no Unix-domain sockets). A URI's query takes `sslmode`, `sslrootcert`, `application_name` and `connect_timeout`. No message quotes the string, the URI or a value, and `ToString` prints `Password=***`. The driver reads no environment variable and no password file.
+
+**Password normalisation.** SCRAM asks for SASLprep. An ASCII password is sent as it is; a non-ASCII one is normalised to NFKC when the runtime can, and sent unchanged when it cannot (a NativeAOT app with `InvariantGlobalization`), with the Warning `The SCRAM password is not ASCII and this runtime cannot normalise it; it is sent unnormalised, which fails unless it is already in SASLprep form.` An unnormalised password authenticates only when it already equals its SASLprep form. The driver applies NFKC only, not the rest of SASLprep, so a password SASLprep would change in another way (a soft hyphen it removes, a non-ASCII space it maps to U+0020) does not authenticate yet.
+
+## Model
+
+A context declares its entity types and configures them as an EF Core 10 context does; `UsePostgres` selects the provider. The model is built once per context type and provider, by the first operation that needs it, from conventions, data annotations and `OnModelCreating`, and is never rebuilt for a new context:
+
+```csharp
+public enum OrderStatus
+{
+    Placed,
+    Shipped,
+}
+
+public enum Rating
+{
+    Poor = 1,
+    Good = 2,
+}
+
+public sealed class Customer
+{
+    public int Id { get; set; }
+
+    public string Name { get; set; } = "";
+}
+
+public sealed class Order
+{
+    public int CustomerId { get; set; }
+
+    public int Number { get; set; }
+
+    public OrderStatus Status { get; set; }
+
+    public Rating? Review { get; set; }
+
+    public string? Note { get; set; }
+
+    public DateTime CreatedAt { get; set; }
+
+    public DateTime Placed { get; set; }
+}
+
+public sealed class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
+{
+    public DbSet<Customer> Customers => Set<Customer>(); // a set property: read once when the model is built
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Order>(order =>
+        {
+            order.ToTable("orders", "sales");
+            order.HasKey(nameof(Order.CustomerId), nameof(Order.Number));
+            order.Property(o => o.Status).HasConversion<string>().HasMaxLength(16);
+            order.Property(o => o.Review).IsRequired(false); // a nullable enum is named with Property(...)
+            order.Property(o => o.Note).HasColumnName("note").HasColumnType("varchar(200)");
+            order.Property(o => o.CreatedAt).HasDefaultValueSql("now()");
+            order.HasIndex(o => o.Placed).IsUnique();
+        });
+    }
+}
+
+public static async Task OpenAsync(string connectionString)
+{
+    var options = new DbContextOptionsBuilder<AppDb>().UsePostgres(connectionString).Options;
+    await using var db = new AppDb(options);
+}
+```
+
+`ReadmeModel.Model_sample` in `tests/Darkraise.Data.Testing` holds this code, and `ModelDocumentationTests` keeps the block above equal to it.
+
+**Entity types.** The type of each public `DbSet<…>` property of the options' `TContext` (read once per model built, the module's one `PropertyInfo.GetValue`) and each type `OnModelCreating` names with `Entity<T>()`. An entity type is a non-abstract class with a public parameterless constructor; a set comes only from `Set<T>()`, and a set property must return it (`=> Set<T>()`, or assigned in the constructor).
+
+**Properties.** Every public instance property, declared or inherited, that is not an indexer and carries no `[NotMapped]`, with a public getter and a setter of any accessibility (`init` and a base class's `private set` included). A get-only property whose getter has a body is not mapped; a get-only auto-property fails the build. Supported types are `bool`, `short`, `int`, `long`, `float`, `double`, `decimal`, `string`, `byte[]`, `Guid`, `DateOnly`, `TimeOnly`, `DateTime`, `DateTimeOffset`, `TimeSpan`, their nullable forms, and enums.
+
+**Enums.** An enum is stored as its underlying integer, widened to the next kind that holds it: `byte`, `sbyte` and `short` as `smallint`; `ushort` and `int` as `integer`; `uint` and `long` as `bigint`. An enum over `ulong` fails the build. A read that narrows and finds a value outside the underlying type throws `InvalidOperationException` naming the entity and the property, never the value. `HasConversion<string>()` stores the member name instead: a read accepts only an exact member name (ordinal), a write of a value with no member name throws, and members sharing a value write the ordinally smallest name; a `[Flags]` enum cannot be stored as a string. A nullable enum must be named with `Property(e => e.X)`, whose type argument gives the binder its type.
+
+**Conventions.** Fluent configuration beats an annotation, which beats a convention, per facet:
+
+| Facet | Convention | Annotation | Fluent |
+|---|---|---|---|
+| Table | the set property's name; the type's name for a type named only by `Entity<T>()` or by two set properties; no schema | `[Table(Name, Schema =)]` | `ToTable` |
+| Column | the property's name | `[Column(Name, TypeName =)]` | `HasColumnName`, `HasColumnType` |
+| Key | `Id` or `<TypeName>Id`, ignoring case; `Id` wins | `[Key]` on one property | `HasKey`, composite in the order given; name `PK_<table>` |
+| Nullability | value types by `Nullable<T>`; reference types by their nullable annotation, an oblivious one being nullable; a key column is never null | `[Required]` | `IsRequired(bool)` |
+| Length | none | `[MaxLength(n)]` | `HasMaxLength` |
+| Generation | a single-column key of `short`, `int`, `long` or `Guid` is generated on add | `[DatabaseGenerated]` | `ValueGeneratedNever`, `ValueGeneratedOnAdd`, `ValueGeneratedOnAddOrUpdate` |
+| Default | none | none | `HasDefaultValueSql` |
+| Index | none | none | `HasIndex`, `IsUnique`, `HasDatabaseName`; name `IX_<table>_<column>_…` |
+
+`[StringLength]`, `[ForeignKey]` and `[InverseProperty]` are not read. A store type configured with `HasColumnType` or `[Column(TypeName =)]` is kept verbatim; otherwise PostgreSQL's is:
+
+| Kind | Store type | Kind | Store type |
+|---|---|---|---|
+| `bool` | `boolean` | `byte[]` | `bytea` |
+| `short` | `smallint` | `Guid` | `uuid` |
+| `int` | `integer` | `DateOnly` | `date` |
+| `long` | `bigint` | `TimeOnly` | `time without time zone` |
+| `float` | `real` | `DateTime` | `timestamp with time zone` |
+| `double` | `double precision` | `DateTimeOffset` | `timestamp with time zone` |
+| `decimal` | `numeric` | `TimeSpan` | `interval` |
+| `string` | `text`; `character varying(n)` with a length | enum as string | as `string` |
+
+**Startup failures.** A build collects every failure and throws one `InvalidOperationException`, one line per failure naming the context, the entity type and the property at fault, with the fix. A failed build is not kept: the next use builds again. The failures are an entity type that is abstract or has no public parameterless constructor; a get-only auto-property (the fix shows `private set;` and `[NotMapped]`); a property of an unsupported type, an enum over `ulong` included (the fix shows `[NotMapped]`); a nullable enum not named with `Property(...)`; no key, `[Key]` on several properties without `HasKey`, a `HasKey` naming one property twice, or a key over a `Nullable<T>` property; `Property`, `HasKey` or `HasIndex` naming a property that is not mapped; `IsRequired(false)` on a property that cannot hold null or on a key property; a length on a property not stored as `string` or `byte[]`; `[ConcurrencyCheck]` or `[Timestamp]` on a mapped property; an entity type whose base class is also an entity type of the model; `HasConversion` to anything but `string`, or to `string` on a property that is not an enum or is a `[Flags]` enum; nullability information unavailable; two properties on one column or two entity types on one table; and a set property whose getter returns null. Three failures belong to the context and are thrown alone: options with no provider (call `UsePostgres`), options whose `TContext` is neither the context's type nor a base of it, and a context type whose model was already built from another `TContext`. An exception the application throws during the build (`OnModelCreating`, a set getter, a builder's `ArgumentException` for a lambda that is not a member access or names a property as another type) propagates as itself. After the build, a set whose entity type is not in the model throws `InvalidOperationException` naming the type, the options' `TContext` and both ways to add it (a `DbSet<T>` property on that `TContext`, or `modelBuilder.Entity<T>()` in its `OnModelCreating`), and any use of a disposed context throws `ObjectDisposedException`.
+
+**Sources.** `UsePostgres(connectionString)` shares one pooled `PostgresSource` per exact connection string, kept for the life of the process. Use it for a fixed set of strings; a host whose strings vary (a database per tenant, a string built from request data) passes its own source to `UsePostgres(source)` and disposes it.
+
+**Concurrency.** Concurrent first uses of one context type wait for one build, and `OnModelCreating` runs once. An operation that needs a model from inside `OnModelCreating` or a set getter of that model's build, in the same asynchronous flow, throws instead of waiting on itself. Two builds on different threads whose `OnModelCreating` each need the other's model deadlock: that is unsupported.
+
+**NativeAOT.** The anonymous-type form of `HasKey` and `HasIndex` (`HasKey(o => new { o.A, o.B })`) raises IL2026 at the application's call site, where the module cannot suppress it; the names form (`HasKey(nameof(Order.CustomerId), nameof(Order.Number))`) and a single-member lambda raise none. The get-only check tells an auto-property from a computed one by the `[CompilerGenerated]` attribute on its getter, which the trimmer keeps. Reference-type nullability is read through `NullabilityInfoContext`, which needs the default `NullabilityInfoContextSupport`; an application that turns that switch off gets a startup failure naming it, with `[Required]` or `IsRequired` as the fix, never a model that differs from the JIT's.
+
+## Ports and review
+
+A file adapted from an origin opens with three lines, and the origin's link is added to `THIRD-PARTY-NOTICES.md` in the same change:
+
+```
+// Origin: https://github.com/npgsql/npgsql/blob/v10.0.0/src/Npgsql/Internal/NpgsqlReadBuffer.cs
+// Version: Npgsql 10.0.0, adapted for Darkraise.Data.
+// Licence: PostgreSQL License (THIRD-PARTY-NOTICES.md).
+```
+
+`PortedFileHeaderTests` checks the three lines and the notice, and convicts a file here that opens with the one-line `// Ported from` form.
+
+Gate 9, "Data review", of `docs/dforge/gates.md` asks the reviewer of every change under this folder for the TLS default mode and its certificate validation, that log calls, exception messages and `ToString` overrides carry no credential or parameter value unless an option opts in, that every query value becomes a parameter with only dialect-quoted identifiers spliced into SQL, and which files were adapted from which origin.
 
 ## Suppressions
 

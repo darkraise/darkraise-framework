@@ -95,6 +95,9 @@ The PNG benchmark corpus in `tests/assets/verification/benchmark/png/images/`
 is the Kodak Lossless True Color Image Suite (`kodim01.png` to `kodim24.png`),
 taken unchanged from `https://r0k.us/graphics/kodak/`; each file's URL, size and
 SHA-256 are pinned in `tests/assets/verification/benchmark/png/source.json`.
+The JPEG benchmark corpus in `tests/assets/verification/benchmark/jpeg/images/` is
+made from those files (quality 90 JPEGs, baseline and progressive); its
+`source.json` names the file each one is derived from.
 
 The suite was released by the Eastman Kodak Company for unrestricted usage. This
 wording comes from secondary citation: the source page refused scripted reads
@@ -185,11 +188,23 @@ SOFTWARE.
 
 ## libjpeg-turbo
 
-The JPEG entropy coding, DCT, colour conversion and resampling code under `src/Darkraise/IO/Compression`,
-`src/Darkraise/Imaging/Codecs/Dct` and `src/Darkraise/Imaging/Pixels` that carries an origin header naming
-[libjpeg-turbo](https://github.com/libjpeg-turbo/libjpeg-turbo) is ported to C# from release `3.1.4.1`
-(commit `9217719d3a58633923b096af4c1d50d304768a64`). This software is based in part on the work of the Independent
-JPEG Group.
+The JPEG code that carries an origin header naming [libjpeg-turbo](https://github.com/libjpeg-turbo/libjpeg-turbo)
+is ported to C# from release `3.1.4.1` (commit `9217719d3a58633923b096af4c1d50d304768a64`):
+
+- the entropy coding, DCT, colour conversion and resampling code under `src/Darkraise/IO/Compression`,
+  `src/Darkraise/Imaging/Codecs/Dct` and `src/Darkraise/Imaging/Pixels`;
+- the decoder under `src/Darkraise/Imaging/Codecs/Jpeg`: `JpegMarkerReader.cs` and `JpegMetadataCollector.cs`
+  (from `jdmarker.c`), `JpegFrame.cs` (the frame, component and scan structures of `jpeglib.h`),
+  `JpegColorSpaceRules.cs` (`jdapimin.c`), `HuffmanScanDecoder.cs` and
+  `JpegHuffmanDerivedTable.cs` (`jdhuff.c`), `HuffmanScanDecoder.Progressive.cs` (`jdphuff.c`),
+  `ArithmeticScanDecoder.cs` (`jdarith.c`), `LosslessScanDecoder.cs` (`jdlossls.c`, `jddiffct.c`, `jdlhuff.c`),
+  `JpegCoefficientStore.cs` (`jdcoefct.c`), `JpegOutputStage.cs` (`jdmainct.c`, `jdsample.c`), `JpegScalePlan.cs`
+  (`jdmaster.c`) and `JpegStandardHuffmanTables.cs` (`jstdhuff.c`);
+- the encoder in the same folder: `JpegEncoder.cs` (`jcparam.c`, `jcmaster.c`, `jcprepct.c`, `jcsample.c`,
+  `jccoefct.c`, `jcdctmgr.c`), `HuffmanScanEncoder.cs` and `JpegGenOptimalTable.cs` (`jchuff.c`),
+  `HuffmanScanEncoder.Progressive.cs` (`jcphuff.c`) and `JpegMarkerWriter.cs` (`jcmarker.c`, `jcicc.c`).
+
+This software is based in part on the work of the Independent JPEG Group.
 
 ### IJG License
 
@@ -285,6 +300,46 @@ freely, subject to the following restrictions:
    misrepresented as being the original software.
 3. This notice may not be removed or altered from any source distribution.
 
+## libjpeg-turbo testimages
+
+The JPEG conformance corpus `tests/assets/verification/conformance/jpeg-full` takes the `testimages/*.jpg` files
+unchanged from the libjpeg-turbo 3.1.4.1 release source archive
+`https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.1.4.1/libjpeg-turbo-3.1.4.1.tar.gz`
+(SHA-256 `ecae8008e2cc9ade2f2c1bb9d5e6d4fb73e7c433866a056bd82980741571a022`), under the IJG License above and
+libjpeg-turbo's Modified (3-clause) BSD License. The cases are regenerated in CI from the pinned archive
+(`source.json`) and are not committed.
+
+## image-rs jpeg-decoder reftests
+
+The same corpus takes the `tests/reftest/images/**/*.jpg` files unchanged from the image-rs
+[jpeg-decoder](https://github.com/image-rs/jpeg-decoder) repository at commit
+`eb2d7c0f6a2d0298aba7a7f8b9ca1440353e8f8c`, licensed MIT OR Apache-2.0 (the MIT terms are reproduced here). The
+files under `lossless/1/` come from JPEGLosslessDecoderJS under their own MIT licence (Copyright (c) 2015
+RII-UTHSCSA, Copyright (c) 2021 Victor Saase, same terms). Files whose licence the repository does not state
+(`ycck.jpg` and its derivative `rgb.jpg`, `mjpeg.jpg`, `lossless/2/`) are excluded in `source.json`.
+
+MIT License
+
+Copyright (c) 2016 The jpeg-decoder Developers
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 ## RFC 6386 reference code
 
 `src/Darkraise/IO/Compression/BoolDecoder.cs` and `BoolEncoder.cs` are ported to C# from the boolean entropy coder
@@ -327,3 +382,58 @@ AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
 LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY
 WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
+
+## Npgsql
+
+Files under `src/Darkraise/Data/Drivers/Postgres/` that open with an `// Origin:` header naming Npgsql are adapted
+from [Npgsql](https://github.com/npgsql/npgsql) 10.0.4 (release tag `v10.0.4`). Nothing in this repository
+references or ships Npgsql itself.
+
+PostgreSQL License
+
+Copyright (c) 2002-2025, Npgsql
+
+Permission to use, copy, modify, and distribute this software and its
+documentation for any purpose, without fee, and without a written agreement
+is hereby granted, provided that the above copyright notice and this
+paragraph and the following two paragraphs appear in all copies.
+
+IN NO EVENT SHALL NPGSQL BE LIABLE TO ANY PARTY FOR DIRECT, INDIRECT,
+SPECIAL, INCIDENTAL, OR CONSEQUENTIAL DAMAGES, INCLUDING LOST PROFITS,
+ARISING OUT OF THE USE OF THIS SOFTWARE AND ITS DOCUMENTATION, EVEN IF
+Npgsql HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+NPGSQL SPECIFICALLY DISCLAIMS ANY WARRANTIES, INCLUDING, BUT NOT LIMITED
+TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+PURPOSE. THE SOFTWARE PROVIDED HEREUNDER IS ON AN "AS IS" BASIS, AND Npgsql
+HAS NO OBLIGATIONS TO PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS,
+OR MODIFICATIONS.
+
+## PostgreSQL
+
+`src/Darkraise/Data/Drivers/Postgres/ErrorCodes.cs` takes the SQLSTATE codes Npgsql 10.0.4 lacks, and some condition
+names, from [PostgreSQL](https://github.com/postgres/postgres)'s `src/backend/utils/errcodes.txt` (branch
+`REL_18_STABLE`, read 2026-12-01).
+
+PostgreSQL License
+
+Portions Copyright (c) 1996-2025, PostgreSQL Global Development Group
+
+Portions Copyright (c) 1994, The Regents of the University of California
+
+Permission to use, copy, modify, and distribute this software and its
+documentation for any purpose, without fee, and without a written agreement
+is hereby granted, provided that the above copyright notice and this
+paragraph and the following two paragraphs appear in all copies.
+
+IN NO EVENT SHALL THE UNIVERSITY OF CALIFORNIA BE LIABLE TO ANY PARTY FOR
+DIRECT, INDIRECT, SPECIAL, INCIDENTAL, OR CONSEQUENTIAL DAMAGES, INCLUDING
+LOST PROFITS, ARISING OUT OF THE USE OF THIS SOFTWARE AND ITS
+DOCUMENTATION, EVEN IF THE UNIVERSITY OF CALIFORNIA HAS BEEN ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+
+THE UNIVERSITY OF CALIFORNIA SPECIFICALLY DISCLAIMS ANY WARRANTIES,
+INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY
+AND FITNESS FOR A PARTICULAR PURPOSE.  THE SOFTWARE PROVIDED HEREUNDER IS
+ON AN "AS IS" BASIS, AND THE UNIVERSITY OF CALIFORNIA HAS NO OBLIGATIONS TO
+PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.

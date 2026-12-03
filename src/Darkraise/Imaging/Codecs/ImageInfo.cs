@@ -43,4 +43,7 @@ public sealed record ImageInfo
 
     /// <summary>The raw IPTC-IIM block, or null.</summary>
     public byte[]? Iptc { get; init; }
+
+    /// <summary>The recoveries the decode made, in the order made; <see cref="IImageCodec.Identify"/> returns none.</summary>
+    public IReadOnlyList<DecodeWarning> Warnings { get; init; } = [];
 }

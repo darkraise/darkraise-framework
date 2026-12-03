@@ -236,15 +236,18 @@ public sealed class ChangeDebouncerTests
         Assert.Equal("graceWindow", refused.ParamName);
     }
 
-    // A report handler that stops inside the report until released, to hold a report in flight.
+    // A report handler that stops inside the report until released, to hold a report in flight. The report runs on a
+    // thread of its own that advances a manual clock, so a busy thread pool cannot delay it.
     private sealed class BlockingReports : IDisposable
     {
+        private static readonly TimeSpan Debounce = TimeSpan.FromMilliseconds(20);
         private readonly ManualResetEventSlim _entered = new();
         private readonly ManualResetEventSlim _release = new();
+        private Thread? _reporter;
 
         public BlockingReports() =>
             Debouncer = new ChangeDebouncer(
-                TimeSpan.FromMilliseconds(20),
+                Debounce,
                 kinds =>
                 {
                     Reports.Add(kinds);
@@ -253,60 +256,76 @@ public sealed class ChangeDebouncerTests
                         _entered.Set();
                         _release.Wait(Wait);
                     }
-                }
+                },
+                time: Clock
             );
+
+        public ManualClock Clock { get; } = new();
 
         public ChangeDebouncer Debouncer { get; }
 
         public BlockingCollection<RepositoryChangeKind> Reports { get; } = [];
 
-        public void WaitUntilInsideReport() => Assert.True(_entered.Wait(Wait), "the report never started");
+        public void HoldReportInFlight(RepositoryChangeKind kinds)
+        {
+            Debouncer.Add(kinds);
+            _reporter = new Thread(() => Clock.Advance(Debounce)) { IsBackground = true };
+            _reporter.Start();
+            Assert.True(_entered.Wait(Wait), "the report never started");
+        }
 
-        public void Release() => _release.Set();
+        public void Release()
+        {
+            _release.Set();
+            Assert.True(_reporter?.Join(Wait) ?? true, "the report never returned");
+        }
+
+        public void AdvancePastDebounce() => Clock.Advance(Debounce * ChangeDebouncer.MaxDelayFactor);
 
         public void Dispose()
         {
             _release.Set();
+            _reporter?.Join(Wait);
             Debouncer.Dispose();
         }
     }
 
     [Fact]
-    public async Task Suppress_waits_for_a_report_in_flight_and_no_report_starts_after_it()
+    public void Suppress_waits_for_a_report_in_flight_and_no_report_starts_after_it()
     {
         using var reports = new BlockingReports();
-        reports.Debouncer.Add(RepositoryChangeKind.Refs);
-        reports.WaitUntilInsideReport();
+        reports.HoldReportInFlight(RepositoryChangeKind.Refs);
 
-        var suppressing = Task.Run(reports.Debouncer.Suppress);
+        IDisposable? suppression = null;
+        var suppressing = new Thread(() => suppression = reports.Debouncer.Suppress()) { IsBackground = true };
+        suppressing.Start();
         Thread.Sleep(300);
-        Assert.False(suppressing.IsCompleted, "Suppress returned while a report was still running");
+        Assert.True(suppressing.IsAlive, "Suppress returned while a report was still running");
         reports.Release();
-        var suppression = await suppressing.WaitAsync(Wait);
+        Assert.True(suppressing.Join(Wait), "Suppress never returned");
         reports.Debouncer.Add(RepositoryChangeKind.Head);
-        Thread.Sleep(300);
+        reports.AdvancePastDebounce();
 
         Assert.Equal(new[] { RepositoryChangeKind.Refs }, reports.Reports.ToArray());
-        suppression.Dispose();
-        Assert.True(SpinWait.SpinUntil(() => reports.Reports.Count == 2, Wait));
-        Assert.Equal(RepositoryChangeKind.Full, reports.Reports.ToArray()[1]);
+        suppression!.Dispose();
+        reports.AdvancePastDebounce();
+        Assert.Equal(new[] { RepositoryChangeKind.Refs, RepositoryChangeKind.Full }, reports.Reports.ToArray());
     }
 
-    [Trait("Category", "Timing")]
     [Fact]
-    public async Task Dispose_waits_for_a_report_in_flight_and_no_report_starts_after_it()
+    public void Dispose_waits_for_a_report_in_flight_and_no_report_starts_after_it()
     {
         using var reports = new BlockingReports();
-        reports.Debouncer.Add(RepositoryChangeKind.Refs);
-        reports.WaitUntilInsideReport();
+        reports.HoldReportInFlight(RepositoryChangeKind.Refs);
 
-        var disposing = Task.Run(reports.Debouncer.Dispose);
+        var disposing = new Thread(reports.Debouncer.Dispose) { IsBackground = true };
+        disposing.Start();
         Thread.Sleep(300);
-        Assert.False(disposing.IsCompleted, "Dispose returned while a report was still running");
+        Assert.True(disposing.IsAlive, "Dispose returned while a report was still running");
         reports.Release();
-        await disposing.WaitAsync(Wait);
+        Assert.True(disposing.Join(Wait), "Dispose never returned");
         reports.Debouncer.Add(RepositoryChangeKind.Head);
-        Thread.Sleep(300);
+        reports.AdvancePastDebounce();
 
         Assert.Equal(new[] { RepositoryChangeKind.Refs }, reports.Reports.ToArray());
     }

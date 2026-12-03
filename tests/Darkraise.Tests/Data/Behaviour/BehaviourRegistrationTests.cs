@@ -1,5 +1,6 @@
 using System.Reflection;
 using Darkraise.Data.Testing;
+using Darkraise.Data.Testing.Behaviour.Postgres;
 using Xunit;
 
 namespace Darkraise.Tests.Data.Behaviour;
@@ -11,19 +12,21 @@ public sealed class BehaviourRegistrationTests
     {
         MethodInfo[] methods = [.. BehaviourRegistration.BehaviourMethods(typeof(BehaviourSuite).Assembly)];
 
-        Assert.NotEmpty(methods);
+        Assert.Contains(
+            methods,
+            method => method.Name == "Opens_from_options_string_and_uri" && method.DeclaringType == typeof(Connecting)
+        );
         Assert.Empty(BehaviourRegistration.Problems(methods, BehaviourSuite.All));
+        BehaviourTest connecting = Assert.Single(BehaviourSuite.All, test => test.Name == "Opens_from_options_string_and_uri");
+        Assert.Equal(["postgres"], connecting.Providers);
     }
 
     [Fact]
-    public void The_skeleton_suite_holds_only_the_opening_exchange_for_every_provider()
+    public void The_opening_exchange_runs_for_every_provider()
     {
-        MethodInfo[] methods = [.. BehaviourRegistration.BehaviourMethods(typeof(BehaviourSuite).Assembly)];
+        BehaviourTest opening = Assert.Single(BehaviourSuite.All, test => test.Name == "Server_answers_its_opening_exchange");
 
-        Assert.Equal(["Server_answers_its_opening_exchange"], methods.Select(method => method.Name));
-        BehaviourTest only = Assert.Single(BehaviourSuite.All);
-        Assert.Equal("Server_answers_its_opening_exchange", only.Name);
-        Assert.Empty(only.Providers);
+        Assert.Empty(opening.Providers);
     }
 
     [Fact]

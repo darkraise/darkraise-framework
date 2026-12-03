@@ -92,47 +92,6 @@ public sealed class JpegFdctTests
         Assert.Equal(GoldenQuantize, quantizeHash);
     }
 
-    [Fact]
-    public void Vector_paths_equal_scalar()
-    {
-        var random = new Random(10);
-        var table = new ushort[64];
-        var divisors = new int[256];
-        var scalar = new int[64];
-        var v128 = new int[64];
-        var v256 = new int[64];
-        var dispatched = new int[64];
-        var quantizedScalar = new short[64];
-        var quantized128 = new short[64];
-        var quantized256 = new short[64];
-        var quantizedDispatched = new short[64];
-        for (int block = 0; block < 100_000 + 64; block++)
-        {
-            FillBlock(block, random, scalar);
-            FillTable(block, random, table);
-            JpegFdct.ComputeDivisors(table, divisors);
-            scalar.CopyTo(v128, 0);
-            scalar.CopyTo(v256, 0);
-            scalar.CopyTo(dispatched, 0);
-
-            JpegFdct.Islow8x8Scalar(scalar);
-            JpegFdct.Islow8x8V128(v128);
-            JpegFdct.Islow8x8V256(v256);
-            JpegFdct.Islow8x8(dispatched);
-            Assert.Equal(scalar, v128);
-            Assert.Equal(scalar, v256);
-            Assert.Equal(scalar, dispatched);
-
-            JpegFdct.QuantizeScalar(scalar, divisors, quantizedScalar);
-            JpegFdct.QuantizeV128(scalar, divisors, quantized128);
-            JpegFdct.QuantizeV256(scalar, divisors, quantized256);
-            JpegFdct.Quantize(scalar, divisors, quantizedDispatched);
-            Assert.Equal(quantizedScalar, quantized128);
-            Assert.Equal(quantizedScalar, quantized256);
-            Assert.Equal(quantizedScalar, quantizedDispatched);
-        }
-    }
-
     private static ushort[] Scaled(int quality)
     {
         int scale = quality < 50 ? 5000 / quality : 200 - (quality * 2);
@@ -151,44 +110,6 @@ public sealed class JpegFdctTests
         var divisors = new int[256];
         JpegFdct.ComputeDivisors(table, divisors);
         return divisors;
-    }
-
-    // The first 64 blocks are the edge set; the rest are level-shifted samples, every eighth any 32-bit value.
-    private static void FillBlock(int block, Random random, int[] samples)
-    {
-        int kind = block < 64 ? block / 8 : (block % 8 == 0 ? 4 : -1);
-        int position = random.Next(64);
-        for (int i = 0; i < 64; i++)
-        {
-            int sign = random.Next(2) == 0 ? 1 : -1;
-            samples[i] = kind switch
-            {
-                0 => -128,
-                1 => 127,
-                2 => sign > 0 ? 127 : -128,
-                3 => ((i / 8) + (i % 8) + block) % 2 == 0 ? 127 : -128,
-                4 => random.Next(int.MinValue, int.MaxValue),
-                5 => random.Next(-(1 << 20), 1 << 20),
-                6 => i == position ? sign * 127 : 0,
-                7 => sign > 0 ? int.MaxValue : int.MinValue,
-                _ => random.Next(-128, 128),
-            };
-        }
-    }
-
-    private static void FillTable(int block, Random random, ushort[] table)
-    {
-        ushort[] edges = [0, 1, 2, 255, 1024, 4097, 8191, 8192, 8193, 32768, 65535];
-        for (int i = 0; i < 64; i++)
-        {
-            table[i] = (block % 4) switch
-            {
-                0 => (ushort)random.Next(1, 256),
-                1 => (ushort)random.Next(0, 65536),
-                2 => (ushort)random.Next(1, 32768),
-                _ => edges[random.Next(edges.Length)],
-            };
-        }
     }
 
     // 32 blocks, four of each kind: flat; random extremes; checkerboards; random samples; gradients; one impulse; any

@@ -19,8 +19,31 @@ conformance/
 ```
 
 `.gitattributes` puts `cases/**` and `references/**` in Git LFS; `source.json`, `manifest.json` and this file stay
-text. `register.json` holds one asset per format, `conformance.<format>`, which states the format's gate;
-`tolerances.json` holds its row `conformance/<format>` at depth 16.
+text. `register.json` holds one asset per directory, `conformance.<directory>`, which states its gate;
+`tolerances.json` holds the row `conformance/<format>` at depth 16.
+
+A format may have several directories, `<format>` and `<format>-<suffix>`, each its own register asset and gate but
+sharing the format's reference tool, build recipe and tolerance row (`generate.py`'s `FORMATS` entry names the
+`tolerance` row and the `kind`, `decode` or `encode`). JPEG has three: `jpeg` (gate `commit`, in LFS), `jpeg-full`
+(gate `nightly`, storage `generated`) and `jpeg-encode` (gate `commit`, in LFS). Gate 3
+(`tools/gates/conformance_pending.py`) maps a directory to the codec folder of its own name when one exists, otherwise
+to the folder named by the part before its first hyphen, so a change under `Codecs/Jpeg/` touches `jpeg` and
+`jpeg-full`; a directory without `manifest.json` is not read by it.
+
+**Generated storage.** A directory whose register asset has storage `generated` commits only `source.json` and
+`manifest.json`; `.gitignore` excludes its `cases/` and `references/`. `generate.py <format> --materialize <dir>`
+regenerates them into the host cache `${DARKRAISE_CORPUS_CACHE:-$HOME/.cache/darkraise-framework-corpus}/<format>/<sha256
+of manifest.json>/` when that entry is absent, fails with `::error::<file> has sha256 <x>, the manifest says <y>` (exit
+1) on any case or reference that differs from the manifest, then copies `cases/` and `references/` into `<dir>`. The
+Linux job's step "Generate the nightly corpora" runs it for every `generated` asset in a `corpus=true` dispatch.
+
+**Encode layout.** An encode directory (`jpeg-encode`) has `source.json`, `encode.json` (never `manifest.json`, so no
+decode tool reads it), `cases/` (source PAM files, `P7`, `MAXVAL 255`, `TUPLTYPE GRAYSCALE` or `RGB`, and metadata
+blocks) and `references/` (the reference encoder's `.jpg` files). `encode.json`: `schemaVersion` 1, the `reference`
+block, `sources` (`file`, `sha256`), and `cases` sorted by `id`: `id`, `source`, `quality`, `subsampling` (`4:4:4`,
+`4:2:2` or `4:2:0`; absent for a grayscale source), `mode` (`baseline`, `optimized` or `progressive`), `metadata`
+(optional `exif`, `xmp`, `icc`, `iptc`, each a `cases/` file), `orientation`, `expected` (`references/<id>.jpg`) and
+its `sha256`. A byte difference fails: encode cases have no `pending` field.
 
 ## Manifest
 
@@ -31,6 +54,11 @@ text. `register.json` holds one asset per format, `conformance.<format>`, which 
 - `cases`, sorted by `id`: `id`, `input` (`cases/<file>`), `sha256` of the input, `outcome` (`decode` when the
   reference decoded the file, `refuse` when it reported an error), `reference` (`references/<id>.pam`, `decode` rows
   only), `referenceMessage` (the reference's error, `refuse` rows only), and `pending` when set.
+- `referenceSha256`: the reference file's SHA-256, on `decode` rows of a format whose `source.json` lists `sources`
+  (JPEG).
+- `decode`: optional decode options, one member `scale` (`"1/2"`, `"1/4"` or `"1/8"`). The runner turns scale `1/d`
+  into `DecodeRequest.TargetSize` = `ceil(W/d)` × `ceil(H/d)`; the reference is the library's decode at that scale
+  (djpeg's `-scale`). A scaled row shares its input with the full-scale row (`<id>-scale<d>`).
 
 `ConformanceManifestTests` checks every manifest on each push: schema 1, unique ids, every named file present, no
 unnamed file in `cases/` or `references/`, a reference on each `decode` row and none on a `refuse` row, the tolerance
@@ -40,7 +68,9 @@ row, the register asset, and each `pending` value.
 
 A reference is a PAM file: `P7`, `WIDTH`, `HEIGHT`, `DEPTH 4`, `MAXVAL 65535`, `TUPLTYPE RGB_ALPHA`, `ENDHDR`, then
 big-endian 16-bit RGBA samples. The engine's decode is converted to RGBA 16-bit (8-bit samples widen by `v * 257`)
-before the comparison. A `refuse` row passes when the codec throws a typed `FileFormatException` other than
+before the comparison. A four-component JPEG reference is `TUPLTYPE CMYK`, `DEPTH 4`, `MAXVAL 65535`, holding the
+stored values; the codec's decode is compared in its native four-channel format, not converted to RGBA. A `refuse` row
+passes when the codec throws a typed `FileFormatException` other than
 `CodecFaultException`; a crash always fails.
 
 ## Gates
@@ -48,7 +78,9 @@ before the comparison. A `refuse` row passes when the codec throws a typed `File
 `DARKRAISE_CONFORMANCE_GATES` is a comma-separated list of `commit`, `nightly` and `milestone`. Unset or empty, every
 row runs and a row whose file is an LFS pointer (a checkout without LFS) is skipped with "LFS object not fetched". Set,
 a row of an unlisted gate is skipped, a pointer file fails with "LFS object missing", and an unknown name fails every
-row. Push runs set `commit`; a `corpus=true` dispatch sets all three.
+row. Push runs set `commit`; a `corpus=true` dispatch sets all three. A row of a `generated` directory whose file is
+absent is skipped with "corpus not generated: <file>" when the variable is unset, and fails with that reason when the
+variable selects the row's gate.
 
 ## Pending
 
@@ -61,7 +93,12 @@ file with `git add -f`.
 ## Adding a format
 
 1. `<format>/source.json`: `url`, `sha256`, `size` of the pinned archive, `version`, `origin`, `licence`, and the
-   `member` glob over archive member names.
+   `member` glob over archive member names. JPEG's is the list form: `set` (`commit`, `full` or `encode`), `byteCap`
+   (generation fails when `cases/` and `references/` exceed it), `excluded` (`{id, reason}` entries left out, such as
+   a file over bound B or of unclear licence), and `sources`, each with `name`, `kind` (`library`: the libjpeg-turbo
+   archive the tools build against; `archive`: files taken by its `member` glob; `generator`: a source image for
+   `jpeg_generate`), `url`, `sha256`, `size`, `version`, `origin`, `licence`, and optionally `member`, `mirror` (fetched
+   when `url` is unavailable), `scales` and `scaleIds` (the scaled rows written, limited to those cases).
 2. A reference tool `tools/conformance/<format>_reference.c` with the contract of `png_reference.c`: `<tool> <in> <out.pam>`
    exits 0 with a complete PAM, exits 2 with the library's message on stderr when the library refuses the file, and
    `--version` prints the library version. Add its `FORMATS` entry to `generate.py` (`source`, `pkg_config`, `apt`).

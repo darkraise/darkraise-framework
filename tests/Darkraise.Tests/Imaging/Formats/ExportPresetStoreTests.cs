@@ -123,9 +123,15 @@ public sealed class ExportPresetStoreTests
 
     // A format the options were not written for ("jpg", or none at all) is a corrupt file like any other.
     [Theory]
-    [InlineData("""{"presets":[{"name":"x","settings":{"format":"jpg","options":{"kind":"jpeg","quality":85,"subsampling":"Y420"},"metadata":"StripAll","colorMode":"ConvertToSRgb"}}]}""")]
-    [InlineData("""{"presets":[{"name":"x","settings":{"options":{"kind":"png","depth":"Bpc8","alpha":true},"metadata":"StripAll","colorMode":"ConvertToSRgb"}}]}""")]
-    [InlineData("""{"presets":[{"name":"x","settings":{"format":"gif","options":{"kind":"png","depth":"Bpc16","alpha":true},"metadata":"StripAll","colorMode":"ConvertToSRgb"}}]}""")]
+    [InlineData(
+        """{"presets":[{"name":"x","settings":{"format":"jpg","options":{"kind":"jpeg","quality":85,"subsampling":"Y420"},"metadata":"StripAll","colorMode":"ConvertToSRgb"}}]}"""
+    )]
+    [InlineData(
+        """{"presets":[{"name":"x","settings":{"options":{"kind":"png","depth":"Bpc8","alpha":true},"metadata":"StripAll","colorMode":"ConvertToSRgb"}}]}"""
+    )]
+    [InlineData(
+        """{"presets":[{"name":"x","settings":{"format":"gif","options":{"kind":"png","depth":"Bpc16","alpha":true},"metadata":"StripAll","colorMode":"ConvertToSRgb"}}]}"""
+    )]
     public void Load_AFormatTheOptionsDoNotMatch_ReturnsEmpty_WithoutThrowing(string json)
     {
         string dir = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-presets-{Guid.NewGuid():N}");
@@ -148,7 +154,13 @@ public sealed class ExportPresetStoreTests
     public void Settings_RefuseAFormatTheOptionsAreNotFor()
     {
         var ex = Assert.Throws<ArgumentException>(() =>
-            new ExportSettings("png", new JpegOptions(80, ChromaSubsampling.Y420), null, MetadataPolicy.StripAll, ExportColorMode.ConvertToSRgb)
+            new ExportSettings(
+                "png",
+                new JpegOptions(80, ChromaSubsampling.Y420),
+                null,
+                MetadataPolicy.StripAll,
+                ExportColorMode.ConvertToSRgb
+            )
         );
         Assert.Contains("jpeg", ex.Message, StringComparison.Ordinal);
     }
@@ -200,8 +212,20 @@ public sealed class ExportPresetStoreTests
                 Assert.Contains($"\"format\":\"{id}\"", written, StringComparison.Ordinal);
             Assert.DoesNotContain("\"Jpeg\"", written, StringComparison.Ordinal);
             Assert.Equal(
-                new ExportSettings("jpeg", new JpegOptions(85, ChromaSubsampling.Y420), null, MetadataPolicy.StripAll, ExportColorMode.ConvertToSRgb),
-                new ExportSettings("JPEG", new JpegOptions(85, ChromaSubsampling.Y420), null, MetadataPolicy.StripAll, ExportColorMode.ConvertToSRgb)
+                new ExportSettings(
+                    "jpeg",
+                    new JpegOptions(85, ChromaSubsampling.Y420),
+                    null,
+                    MetadataPolicy.StripAll,
+                    ExportColorMode.ConvertToSRgb
+                ),
+                new ExportSettings(
+                    "JPEG",
+                    new JpegOptions(85, ChromaSubsampling.Y420),
+                    null,
+                    MetadataPolicy.StripAll,
+                    ExportColorMode.ConvertToSRgb
+                )
             );
         }
         finally
@@ -218,11 +242,23 @@ public sealed class ExportPresetStoreTests
 
     private static readonly ExportPreset PresetA = new(
         "a",
-        new ExportSettings("png", new PngOptions(PixelDepthOption.Bpc8, Alpha: true), null, MetadataPolicy.StripAll, ExportColorMode.ConvertToSRgb)
+        new ExportSettings(
+            "png",
+            new PngOptions(PixelDepthOption.Bpc8, Alpha: true),
+            null,
+            MetadataPolicy.StripAll,
+            ExportColorMode.ConvertToSRgb
+        )
     );
     private static readonly ExportPreset PresetB = new(
         "b",
-        new ExportSettings("jpeg", new JpegOptions(85, ChromaSubsampling.Y420), null, MetadataPolicy.StripAll, ExportColorMode.ConvertToSRgb)
+        new ExportSettings(
+            "jpeg",
+            new JpegOptions(85, ChromaSubsampling.Y420),
+            null,
+            MetadataPolicy.StripAll,
+            ExportColorMode.ConvertToSRgb
+        )
     );
     private static readonly ExportPreset PresetC = new(
         "c",
@@ -370,7 +406,10 @@ public sealed class ExportPresetStoreTests
         var store = new ExportPresetStore(dir.Presets);
         store.Load();
         VerificationHooks.ResetForTests(
-            new Dictionary<string, string?> { ["DARKRAISE_IMAGING_FAULT"] = $"preset-backup.temp-write={IoErrors.DiskFullError}:1" }
+            new Dictionary<string, string?>
+            {
+                ["DARKRAISE_IMAGING_FAULT"] = $"preset-backup.temp-write={IoErrors.DiskFullError}:1",
+            }
         );
         try
         {
@@ -383,5 +422,36 @@ public sealed class ExportPresetStoreTests
 
         Assert.Equal(presetsBefore, File.ReadAllBytes(dir.Presets));
         Assert.Equal(backupBefore, File.ReadAllBytes(dir.Backup));
+    }
+
+    private static readonly byte[] Utf8ByteOrderMark = [0xEF, 0xBB, 0xBF];
+
+    [Fact]
+    public void Load_FileWithUtf8ByteOrderMark_ReturnsEveryPreset_AndSaveWritesNoBackup()
+    {
+        using var dir = new PresetDir();
+        File.WriteAllBytes(dir.Presets, [.. Utf8ByteOrderMark, .. System.Text.Encoding.UTF8.GetBytes(WholeFile)]);
+        var store = new ExportPresetStore(dir.Presets);
+
+        var loaded = store.Load();
+
+        Assert.Equal(["a", "b"], loaded.Select(p => p.Name));
+        store.Save(loaded);
+        Assert.False(File.Exists(dir.Backup));
+    }
+
+    [Fact]
+    public void Load_ByteOrderMarkFollowedByNonJson_ReturnsNoPresets_AndSaveKeepsBackup()
+    {
+        using var dir = new PresetDir();
+        byte[] original = [.. Utf8ByteOrderMark, .. "not json"u8.ToArray()];
+        File.WriteAllBytes(dir.Presets, original);
+        var store = new ExportPresetStore(dir.Presets);
+
+        var loaded = store.Load();
+
+        Assert.Empty(loaded);
+        store.Save([PresetC]);
+        Assert.Equal(original, File.ReadAllBytes(dir.Backup));
     }
 }
