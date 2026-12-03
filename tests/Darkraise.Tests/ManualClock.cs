@@ -112,10 +112,23 @@ internal sealed class ManualClock : TimeProvider
         Advance(duration);
     }
 
+    // A thread started with flow suppressed inherits no context. Not Task.Run: waiting on it can run the delegate inline
+    // on this thread, where suppressed flow makes Capture return null.
     private static ExecutionContext CaptureCleanContext()
     {
-        using (ExecutionContext.SuppressFlow())
-            return Task.Run(() => ExecutionContext.Capture()!).GetAwaiter().GetResult();
+        ExecutionContext? clean = null;
+        var thread = new Thread(() => clean = ExecutionContext.Capture());
+        if (ExecutionContext.IsFlowSuppressed())
+        {
+            thread.Start();
+        }
+        else
+        {
+            using (ExecutionContext.SuppressFlow())
+                thread.Start();
+        }
+        thread.Join();
+        return clean ?? throw new InvalidOperationException("A fresh thread captured no execution context.");
     }
 
     private sealed class ManualTimer(ManualClock clock, TimerCallback callback, object? state, ExecutionContext? context) : ITimer
