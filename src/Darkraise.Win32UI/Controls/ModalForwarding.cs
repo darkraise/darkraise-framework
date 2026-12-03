@@ -10,15 +10,16 @@ internal static class ModalForwarding
 {
     /// <summary>
     /// The window to activate in place of <paramref name="window"/>, or null when it is enabled, minimized, not
-    /// blocked, or a link of its blocking chain has a dead handle.
+    /// blocked, a link of its blocking chain has a dead handle, or the chain returns to a window it passed.
     /// </summary>
     internal static Window? Target(Window window, bool minimized, Func<Window, bool> isEnabled, Func<IntPtr, bool> isLive)
     {
         if (minimized || isEnabled(window))
             return null;
+        var visited = new HashSet<Window>(ReferenceEqualityComparer.Instance) { window };
         for (var link = window.BlockingDialog; link is not null; link = link.BlockingDialog)
         {
-            if (!isLive(link.Handle))
+            if (!visited.Add(link) || !isLive(link.Handle))
                 return null;
             if (isEnabled(link))
                 return link;
