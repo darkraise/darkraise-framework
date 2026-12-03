@@ -553,4 +553,86 @@ public class FocusRingSweepTests
         tabs.RemoveTab(tab);
         Assert.NotNull(tabs.CurrentBoxStyle.FocusRing);
     }
+
+    private static (Window Window, int Height) FocusVisibleAndPainted(Menu menu)
+    {
+        var (window, height) = Host(menu);
+        window.SetFocus(menu, focusVisible: true);
+        Paint(window, height);
+        return (window, height);
+    }
+
+    [Fact]
+    public void A_focused_empty_menu_bar_that_gains_items_drops_its_ring()
+    {
+        var menu = new Menu();
+        FocusVisibleAndPainted(menu);
+        Assert.NotNull(menu.CurrentBoxStyle.FocusRing);
+
+        menu.Items.Add(new MenuItem { Text = "File" });
+        menu.Invalidate();
+
+        Assert.Null(menu.CurrentBoxStyle.FocusRing);
+    }
+
+    [Fact]
+    public void A_focused_menu_bar_that_loses_all_items_gains_its_ring_inside_the_dirty_rectangle()
+    {
+        var menu = PopulatedMenu();
+        var (window, height) = FocusVisibleAndPainted(menu);
+        Assert.Null(menu.CurrentBoxStyle.FocusRing);
+        window.TakePendingInvalidation();
+
+        menu.Items.Clear();
+        menu.Invalidate();
+
+        var ring = menu.CurrentBoxStyle.FocusRing;
+        Assert.NotNull(ring);
+        int reach = (int)MathF.Ceiling(ring.Value.Offset + ring.Value.Width);
+        var (x, y) = (0, 0);
+        for (Control? c = menu; c is not null and not Window; c = c.Parent)
+            (x, y) = (x + c.X, y + c.Y);
+        int left = x - reach,
+            top = y - reach,
+            right = x + menu.Width + reach,
+            bottom = y + menu.Height + reach;
+        (left, top, right, bottom) = (Math.Max(left, 0), Math.Max(top, 0), Math.Min(right, W), Math.Min(bottom, height));
+        for (var (ancestor, ox, oy) = (menu.Parent, x - menu.X, y - menu.Y); ancestor is not null and not Window; )
+        {
+            if (ancestor.CurrentBoxStyle.ClipChildren)
+                (left, top, right, bottom) = (
+                    Math.Max(left, ox),
+                    Math.Max(top, oy),
+                    Math.Min(right, ox + ancestor.Width),
+                    Math.Min(bottom, oy + ancestor.Height)
+                );
+            (ox, oy) = (ox - ancestor.X, oy - ancestor.Y);
+            ancestor = ancestor.Parent;
+        }
+
+        var (dirty, whole) = window.TakePendingInvalidation();
+        Assert.False(whole);
+        Assert.NotNull(dirty);
+        var d = dirty.Value;
+        Assert.True(
+            left >= d.Left && top >= d.Top && right <= d.Right && bottom <= d.Bottom,
+            $"dirty {d} does not hold the ring's extent ({left}, {top})-({right}, {bottom})"
+        );
+    }
+
+    [Fact]
+    public void An_empty_menu_bar_rendered_after_gaining_items_paints_no_ring()
+    {
+        var menu = new Menu();
+        var (window, height) = Host(menu);
+        window.SetFocus(menu, focusVisible: true);
+        Assert.NotEmpty(FocusMarks(Paint(window, height)));
+
+        menu.Items.Add(new MenuItem { Text = "File" });
+        var recording = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(window, recording, W, height);
+
+        Assert.Null(menu.CurrentBoxStyle.FocusRing);
+        Assert.Empty(FocusMarks(recording));
+    }
 }
