@@ -19,6 +19,9 @@ internal static class UiaProviderIds
     public const int IsOffscreenProperty = 30022;
     public const int FrameworkIdProperty = 30024;
 
+    public const int InvokePattern = 10000;
+
+    public const int ButtonControlType = 50000;
     public const int CustomControlType = 50025;
     public const int GroupControlType = 50026;
     public const int WindowControlType = 50032;
@@ -55,6 +58,13 @@ internal partial interface IRawElementProviderSimple
 
     /// <summary>The host provider with a reference the caller owns, or 0.</summary>
     nint get_HostRawElementProvider();
+}
+
+[GeneratedComInterface]
+[Guid("54fcb24b-e18e-47a2-b4d3-eccbe77599a2")]
+internal partial interface IInvokeProvider
+{
+    void Invoke();
 }
 
 [GeneratedComInterface]

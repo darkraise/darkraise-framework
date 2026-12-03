@@ -62,6 +62,15 @@ internal static class UiThreadInvoker
         throw timedOut ? Marshal.GetExceptionForHR(UIA_E_TIMEOUT)! : ElementNotAvailable();
     }
 
+    /// <summary>Queues <paramref name="action"/> on the window's thread without waiting for it; dropped when the
+    /// window is gone.</summary>
+    internal static void Post(nint hwnd, Action action)
+    {
+        var handle = GCHandle.Alloc(new Posted(action));
+        if (!NativeMethods.PostMessage(hwnd, Message, GCHandle.ToIntPtr(handle), 0))
+            handle.Free();
+    }
+
     /// <summary>Runs the work a <see cref="Message"/> carries; called by the window on its own thread.</summary>
     internal static void Dispatch(nint wParam)
     {
@@ -80,6 +89,16 @@ internal static class UiThreadInvoker
     {
         /// <summary>Runs the work; false when the caller had already given up on it, so the handle is the window's to free.</summary>
         bool RunUnlessAbandoned();
+    }
+
+    sealed class Posted(Action action) : IWork
+    {
+        public bool RunUnlessAbandoned()
+        {
+            CallObservedForTest?.Invoke(NativeMethods.GetCurrentThreadId());
+            action();
+            return false;
+        }
     }
 
     sealed class Work<T>(Func<T> call) : IWork

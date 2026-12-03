@@ -32,6 +32,9 @@ internal partial class ControlElementProvider : IRawElementProviderSimple, IRawE
 
     protected Control Control { get; }
 
+    /// <summary>The handle of the window the control belongs to.</summary>
+    protected nint WindowHandle => _hwnd;
+
     /// <summary>The <c>UIA_*ControlTypeId</c> this control reports.</summary>
     protected internal virtual int ControlTypeId =>
         Control is ContainerControl ? UiaProviderIds.GroupControlType : UiaProviderIds.CustomControlType;
@@ -87,7 +90,8 @@ internal partial class ControlElementProvider : IRawElementProviderSimple, IRawE
     IRawElementProviderFragmentRoot? IRawElementProviderFragment.get_FragmentRoot() =>
         OnUiThread(() => (IRawElementProviderFragmentRoot?)_window!.AutomationRoot);
 
-    T OnUiThread<T>(Func<T> call)
+    /// <summary>Runs <paramref name="call"/> on the window's UI thread once the control is still in its tree.</summary>
+    protected T OnUiThread<T>(Func<T> call)
     {
         if (_window is null)
             throw UiThreadInvoker.ElementNotAvailable();
@@ -108,6 +112,27 @@ internal partial class ControlElementProvider : IRawElementProviderSimple, IRawE
 /// their subtrees are left out. Overlays (modal dialogs, toasts, drawers, and the menus and popovers that own a
 /// popup HWND) are children of the window's root wherever they sit in the tree.
 /// </summary>
+/// <summary>A <see cref="Button"/>: the Button control type and the Invoke pattern.</summary>
+[GeneratedComClass]
+internal sealed partial class ButtonElementProvider(Button button) : ControlElementProvider(button), IInvokeProvider
+{
+    protected internal override int ControlTypeId => UiaProviderIds.ButtonControlType;
+
+    protected internal override unsafe nint GetPatternProvider(int patternId) =>
+        patternId == UiaProviderIds.InvokePattern ? (nint)ComInterfaceMarshaller<IInvokeProvider>.ConvertToUnmanaged(this) : 0;
+
+    // The click is queued rather than run inside the call: a click that opens a modal loop would otherwise hold
+    // the client until the call times out.
+    void IInvokeProvider.Invoke() =>
+        OnUiThread(() =>
+        {
+            if (!AutomationTree.IsEnabled(button))
+                throw Marshal.GetExceptionForHR(UiaProviderIds.UIA_E_ELEMENTNOTENABLED)!;
+            UiThreadInvoker.Post(WindowHandle, button.PerformClick);
+            return 0;
+        });
+}
+
 internal static class AutomationTree
 {
     /// <summary>The window whose tree <paramref name="control"/> belongs to, or null when it is detached.</summary>
