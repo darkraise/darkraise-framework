@@ -57,10 +57,16 @@ public sealed class GitTraceTests : IDisposable
         }
         finally
         {
-            // Disposal waits for git to exit and for the tree-kill task, so the gate opens first.
-            gate.Release();
-            await process.DisposeAsync().AsTask().WaitAsync(Limit);
-            Trace.Listeners.Remove(listener);
+            try
+            {
+                // Disposal waits for git to exit and for the tree-kill task, so the gate opens first.
+                gate.Release();
+                await process.DisposeAsync().AsTask().WaitAsync(Limit);
+            }
+            finally
+            {
+                Trace.Listeners.Remove(listener);
+            }
         }
 
         Assert.Equal(1, containment.Terminations);
@@ -83,9 +89,15 @@ public sealed class GitTraceTests : IDisposable
         }
         finally
         {
-            gate.Release();
-            await process.DisposeAsync().AsTask().WaitAsync(Limit);
-            Trace.Listeners.Remove(recorder);
+            try
+            {
+                gate.Release();
+                await process.DisposeAsync().AsTask().WaitAsync(Limit);
+            }
+            finally
+            {
+                Trace.Listeners.Remove(recorder);
+            }
         }
 
         Assert.Equal(1, containment.Terminations);

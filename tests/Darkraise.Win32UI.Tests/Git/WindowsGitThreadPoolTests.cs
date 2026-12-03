@@ -81,7 +81,7 @@ public sealed class WindowsGitThreadPoolTests : IDisposable
             }
             try
             {
-                await process.DisposeAsync();
+                await process.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(30));
             }
             catch (Exception exception)
             {
