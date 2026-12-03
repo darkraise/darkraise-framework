@@ -509,6 +509,7 @@ public class ThemeSettings : Panel
     /// does not fit beside the label column).</summary>
     private Panel LabeledRow(string label, Control control, bool stack)
     {
+        NameForAutomation(label, control);
         if (stack)
         {
             var col = new Panel
@@ -527,6 +528,17 @@ public class ThemeSettings : Panel
         return row;
     }
 
+    /// <summary>
+    /// The row label names its editor for UI Automation, which cannot see the label beside it; an id the caller
+    /// set is kept.
+    /// </summary>
+    private static void NameForAutomation(string label, Control control)
+    {
+        control.AutomationName ??= label;
+        control.AutomationId ??=
+            "theme." + string.Join('-', label.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries));
+    }
+
     /// <summary>A segmented control preconfigured with the form's shared <see cref="SegmentedVariant"/>.</summary>
     private SegmentedControl NewSegmented() => new() { Variant = _segmentedVariant, SizeVariant = FontSize.Sm };
 
@@ -537,6 +549,7 @@ public class ThemeSettings : Panel
     /// </summary>
     private Panel SegmentedRow(string label, SegmentedControl seg)
     {
+        NameForAutomation(label, seg);
         // Stack (label above) when the control's min-content doesn't fit beside the label column, so
         // it gets the full content width; otherwise keep it side-by-side. Either way it fills its slot
         // — the widest label then fits in slot/count (the measured padding is breathing room, not a
@@ -575,7 +588,9 @@ public class ThemeSettings : Panel
     {
         var row = NewRow();
         row.Add(NewSectionLabel(label));
-        row.Add(CreateToggle(getCurrent, setCurrent, _syncs));
+        var toggle = CreateToggle(getCurrent, setCurrent, _syncs);
+        NameForAutomation(label, toggle);
+        row.Add(toggle);
         return row;
     }
 

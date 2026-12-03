@@ -27,6 +27,26 @@ public class ThemeSettingsTests
     }
 
     [Fact]
+    public void Rows_NameTheirEditorsForAutomation()
+    {
+        var settings = new ThemeSettings();
+        try
+        {
+            var mode = Assert.IsType<SegmentedControl>(FindDescendant<SegmentedControl>(settings));
+            var toggle = Assert.IsType<ToggleSwitch>(FindDescendant<ToggleSwitch>(settings));
+
+            Assert.Equal("Mode", mode.AutomationName);
+            Assert.Equal("theme.mode", mode.AutomationId);
+            Assert.False(string.IsNullOrEmpty(toggle.AutomationName));
+            Assert.StartsWith("theme.", toggle.AutomationId);
+        }
+        finally
+        {
+            settings.Dispose();
+        }
+    }
+
+    [Fact]
     public void ToggleRow_ReflectsExternalThemeChange()
     {
         bool initial = ThemeManager.AccentTitleBar;
