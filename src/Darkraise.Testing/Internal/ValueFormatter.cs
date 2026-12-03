@@ -23,8 +23,18 @@ internal static class ValueFormatter
     {
         StringBuilder builder = new(text.Length + 2);
         builder.Append('"');
-        foreach (char character in text)
-            builder.Append(Escape(character));
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (char.IsSurrogatePair(text, i))
+            {
+                builder.Append(text, i, 2);
+                i++;
+            }
+            else
+            {
+                builder.Append(Escape(text[i]));
+            }
+        }
         return builder.Append('"').ToString();
     }
 
@@ -65,6 +75,14 @@ internal static class ValueFormatter
             '\n' => "\\n",
             '\r' => "\\r",
             '\t' => "\\t",
+            '\0' => "\\0",
+            '\a' => "\\a",
+            '\b' => "\\b",
+            '\f' => "\\f",
+            '\v' => "\\v",
+            < ' ' => "\\x" + ((int)character).ToString("x2", CultureInfo.InvariantCulture),
+            _ when char.IsSurrogate(character) || character is '\ufffe' or '\uffff' => "\\x"
+                + ((int)character).ToString("x4", CultureInfo.InvariantCulture),
             _ => character.ToString(),
         };
 }

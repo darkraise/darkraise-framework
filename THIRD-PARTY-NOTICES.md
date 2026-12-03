@@ -54,7 +54,7 @@ SOFTWARE.
 
 The text quest reader, formula language and random generator under
 `src/Darkraise/Games/SpaceRanger/Quests/` are ported from, and the test quests in
-`tests/Darkraise.Tests/Games/SpaceRanger/Quests/Fixtures/` are copied from,
+`tests/Darkraise.Core.Tests/Games/SpaceRanger/Quests/Fixtures/` are copied from,
 [space-rangers-quest](https://github.com/roginvs/space-rangers-quest) at commit
 `8d9a321365b3a462965dd089283cb18b2089253c`.
 

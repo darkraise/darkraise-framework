@@ -2,7 +2,11 @@ namespace Darkraise.Tests.Testing.Census;
 
 internal static class SliceSources
 {
-    public static readonly IReadOnlyList<string> Directories = ["tests/Darkraise.Core.Tests"];
+    public static readonly IReadOnlyList<string> Directories =
+    [
+        "tests/Darkraise.Core.Tests/IO",
+        "tests/Darkraise.Core.Tests/Text",
+    ];
 
     public static IReadOnlyList<(string Path, string Text)> Read()
     {

@@ -23,6 +23,7 @@ import xml.etree.ElementTree as ET
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SLICE = os.path.join(ROOT, "tests", "Darkraise.Core.Tests")
+SLICE_FOLDERS = ("IO", "Text")
 CORE = os.path.join(ROOT, "src", "Darkraise", "Darkraise.csproj")
 TESTING = os.path.join(ROOT, "src", "Darkraise.Testing", "Darkraise.Testing.csproj")
 GENERATORS = os.path.join(ROOT, "src", "Darkraise.Testing.Generators", "Darkraise.Testing.Generators.csproj")
@@ -209,12 +210,10 @@ def prepare(name, work, sources):
 
 def slice_sources():
     sources = []
-    for path in sorted(glob.glob(os.path.join(SLICE, "**", "*.cs"), recursive=True)):
-        relative = os.path.relpath(path, SLICE)
-        if relative.split(os.sep)[0] in ("bin", "obj"):
-            continue
-        with open(path, encoding="utf-8") as handle:
-            sources.append((relative, handle.read()))
+    for folder in SLICE_FOLDERS:
+        for path in sorted(glob.glob(os.path.join(SLICE, folder, "**", "*.cs"), recursive=True)):
+            with open(path, encoding="utf-8") as handle:
+                sources.append((os.path.relpath(path, SLICE), handle.read()))
     return sources
 
 
