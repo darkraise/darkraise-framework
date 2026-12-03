@@ -364,7 +364,8 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
             {
                 var cstate = _d2dContext.SaveState();
                 _d2dContext.Translate(content.X, content.Y);
-                VisualTreeRenderer.Render(content, _d2dContext, content.Width, content.Height);
+                using (OffscreenRenderScope.Suspend())
+                    VisualTreeRenderer.Render(content, _d2dContext, content.Width, content.Height);
                 _d2dContext.RestoreState(cstate);
             }
 
@@ -401,6 +402,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         height = 0;
         if (!IsOpen || _popupWidth <= 0 || _popupHeight <= 0)
             return null;
+        using var scope = OffscreenRenderScope.Open(this);
         var rendered = Graphics.ControlRasterizer.Render(
             _popupWidth,
             _popupHeight,
@@ -958,6 +960,27 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
     /// so a test cannot pass against bookkeeping the real open paths do not actually do.
     /// </summary>
     internal void MarkOpenForTest() => LogicalOpen();
+
+    /// <summary>Test seam — counts this popover as on screen for <see cref="OffscreenRenderScope.IsShownTree"/>
+    /// without a real HWND.</summary>
+    internal void MarkShownForTest() => IsMarkedShownForTest = true;
+
+    internal bool IsMarkedShownForTest { get; private set; }
+
+    /// <summary>Test seam — opens the popover as <see cref="Open"/> leaves it for <see cref="RenderToBitmap"/>: content
+    /// adopted, the popup sized and the content arranged inside its insets, with no window handle.</summary>
+    internal void OpenForRenderTest(int width, int height)
+    {
+        MarkOpenForTest();
+        if (_content is { } content && !ReferenceEquals(_adopted, content))
+            AttachContent(content);
+        _popupWidth = width;
+        _popupHeight = height;
+        var pad = GetContentInsets();
+        _adopted?.ArrangeOverride(
+            new Layout.Rectangle(pad.Left, pad.Top, width - pad.Left - pad.Right, height - pad.Top - pad.Bottom)
+        );
+    }
 
     /// <summary>Drives the Esc path <see cref="InputRouter.HandleEscape"/> takes against the overlay stack.</summary>
     internal Control? DismissForEscapeForTest() => ((IDismissibleOverlay)this).DismissForEscape();
