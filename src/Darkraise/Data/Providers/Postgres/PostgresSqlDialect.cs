@@ -53,4 +53,41 @@ internal sealed class PostgresSqlDialect : SqlDialect
             column.Kind == ScalarKind.DateTime ? "timestamp without time zone" : PostgresTypeNames.Written(column.Kind);
         return name + "::" + target + " AS " + name;
     }
+
+    /// <inheritdoc/>
+    public override bool Reads(ScalarKind kind, string storeType) =>
+        PostgresTypeNames.Reads(kind, PostgresTypeNames.Normalize(storeType));
+
+    /// <inheritdoc/>
+    public override string WrittenType(ScalarKind kind) => PostgresTypeNames.Written(kind);
+
+    /// <inheritdoc/>
+    protected override string StringFunction(SqlStringOperation operation, IReadOnlyList<string> arguments) =>
+        operation switch
+        {
+            SqlStringOperation.Contains => "strpos(" + arguments[0] + ", " + arguments[1] + ") > 0",
+            SqlStringOperation.StartsWith => "starts_with(" + arguments[0] + ", " + arguments[1] + ")",
+            SqlStringOperation.EndsWith => "right(" + arguments[0] + ", length(" + arguments[1] + ")) = " + arguments[1],
+            SqlStringOperation.Length => "length(" + arguments[0] + ")",
+            SqlStringOperation.Lower => "lower(" + arguments[0] + ")",
+            SqlStringOperation.Upper => "upper(" + arguments[0] + ")",
+            _ => "btrim(" + string.Join(", ", arguments) + ")",
+        };
+
+    /// <inheritdoc/>
+    protected override bool StringFunctionCompares(SqlStringOperation operation) =>
+        operation is SqlStringOperation.Contains or SqlStringOperation.EndsWith;
+
+    /// <inheritdoc/>
+    protected override string Like(string match, string pattern) => match + " LIKE " + pattern;
+
+    /// <inheritdoc/>
+    protected override string Any(string item, string array) => item + " = ANY(" + array + ")";
+
+    /// <inheritdoc/>
+    protected override string Cast(string operand, string targetType) => operand + "::" + targetType;
+
+    /// <inheritdoc/>
+    protected override string Paging(string? limit, string? offset) =>
+        (limit is null ? "" : " LIMIT " + limit) + (offset is null ? "" : " OFFSET " + offset);
 }
