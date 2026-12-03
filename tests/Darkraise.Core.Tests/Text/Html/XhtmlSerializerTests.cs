@@ -60,6 +60,26 @@ public sealed class XhtmlSerializerTests
     }
 
     [Fact]
+    public void DeepNesting_ThrowsInsteadOfOverflowingTheStack()
+    {
+        var html = string.Concat(Enumerable.Repeat("<div>", 5000)) + "x";
+
+        Assert.Throws<InvalidOperationException>(() => XhtmlSerializer.Serialize(HtmlDocument.Parse(html)));
+    }
+
+    [Theory]
+    [InlineData("<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.1//EN\" \"http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd\"><p>x</p>", "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.1//EN\" \"http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd\">")]
+    [InlineData("<!DOCTYPE html SYSTEM 'a\" [<!ENTITY e \"boom\">]'><p>x</p>", "<!DOCTYPE html>")]
+    [InlineData("<!DOCTYPE html><p>x</p>", "<!DOCTYPE html>")]
+    public void Doctype_OnlyKnownIdentifiersAreCopied(string html, string expectedDoctype)
+    {
+        var xhtml = XhtmlSerializer.Serialize(HtmlDocument.Parse(html));
+
+        Assert.Contains(expectedDoctype, xhtml, StringComparison.Ordinal);
+        Assert.DoesNotContain("ENTITY", xhtml, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void CharactersOutsideXml_AreDroppedAndCounted()
     {
         var xhtml = XhtmlSerializer.Serialize(HtmlDocument.Parse("<p>a\u0001b\u000Bc</p>"), out var dropped);
