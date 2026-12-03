@@ -348,4 +348,41 @@ public class HostTestSeamsTests
         var error = Assert.Throws<InvalidOperationException>(() => detached.MoveFocusForHostTest());
         Assert.Equal("Call AttachInputForHostTest first.", error.Message);
     }
+
+    private static Rectangle BoundsOf(Control control) => new(control.X, control.Y, control.Width, control.Height);
+
+    [Fact]
+    public void ArrangeForHostTest_LaysOutTheTitleBarAndBody()
+    {
+        var titleBar = new WindowTitleBar();
+        var button = new Button { Text = "Go" };
+        var body = new Panel { Layout = new StackLayout(Orientation.Vertical) };
+        body.Add(button);
+        var window = new Window { TitleBar = titleBar };
+        window.Chrome.TitleBarHeight = 32;
+        window.Add(body);
+
+        window.ArrangeForHostTest(800, 600);
+
+        Assert.Equal(new Rectangle(0, 0, 800, 32), BoundsOf(titleBar));
+        Assert.Equal(new Rectangle(0, 32, 800, 568), BoundsOf(body));
+        Assert.True(button.Width > 0 && button.Height > 0, $"button arranged at {BoundsOf(button)}");
+    }
+
+    [Fact]
+    public void ArrangeForHostTest_HonoursAnAssignedLayout()
+    {
+        var dock = new DockLayout();
+        var top = new Panel { Height = 40 };
+        var fill = new Panel();
+        dock.SetDockPosition(top, DockPosition.Top);
+        dock.SetDockPosition(fill, DockPosition.Fill);
+        var window = new Window { Layout = dock };
+        window.Add(top);
+        window.Add(fill);
+
+        window.ArrangeForHostTest(400, 300);
+
+        Assert.Equal(new Rectangle(0, 40, 400, 260), BoundsOf(fill));
+    }
 }

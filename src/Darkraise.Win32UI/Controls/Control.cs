@@ -803,9 +803,10 @@ public abstract partial class Control : IDisposable
 
     /// <summary>
     /// When true, the renderer handles bg/border/shadow/focus-ring/clip via BoxStyle.
-    /// When false (default), the legacy OnPaint path is used.
+    /// When false (default), the legacy OnPaint path is used. A control sets it in its constructor, before
+    /// <see cref="ComputeBoxStyle"/> is first read; until it does, that override is never painted.
     /// </summary>
-    internal bool UsesBoxModel { get; set; }
+    protected internal bool UsesBoxModel { get; set; }
 
     // Initialize to BoxStyle.Default (which runs the struct ctor and field
     // initializers — Opacity = 1f, ClipChildren = true). Plain field
