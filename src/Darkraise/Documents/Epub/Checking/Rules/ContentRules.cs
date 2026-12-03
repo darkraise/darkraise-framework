@@ -173,9 +173,14 @@ internal sealed partial class ContentRule : IEpubCheckRule
             first = exception;
         }
 
-        // Still bounded: MaxCharactersInDocument stays at the per-entry bound.
+        // Up to its failure the first parse read at most the text and the entity cap, so a document bound past that
+        // replays a malformed document exactly while an expansion stops on the document bound instead, cheaply.
         var uncapped = settings.Clone();
         uncapped.MaxCharactersFromEntities = 0;
+        uncapped.MaxCharactersInDocument = Math.Min(
+            settings.MaxCharactersInDocument,
+            text.Length + (2 * settings.MaxCharactersFromEntities) + 1
+        );
         if (!FailsAt(text, uncapped, first))
         {
             context.Report(
