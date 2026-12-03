@@ -118,6 +118,22 @@ public sealed class FailureMessageTests
         }
     }
 
+    [Fact]
+    public void Values_escape_the_characters_xml_cannot_carry()
+    {
+        X.Equal("\"a\\0b\"", ValueFormatter.Format("a\0b"));
+        X.Equal("\"\\a\\b\\f\\v\"", ValueFormatter.Format("\a\b\f\v"));
+        X.Equal("\"\\x01\"", ValueFormatter.Format("\u0001"));
+        X.Equal("\"\\x1f\"", ValueFormatter.Format("\u001f"));
+        X.Equal("\"\\xd800\"", ValueFormatter.Format("\ud800"));
+        X.Equal("\"x\\xdc00\"", ValueFormatter.Format("x\udc00"));
+        X.Equal("\"\\xfffe\"", ValueFormatter.Format("\ufffe"));
+        X.Equal("\"\\xffff\"", ValueFormatter.Format("\uffff"));
+        X.Equal("\"\ud83d\ude00\"", ValueFormatter.Format("\ud83d\ude00"));
+        X.Equal("'\\0'", ValueFormatter.Format('\0'));
+        X.Equal("m(\"a\\0b\")", Darkraise.Testing.Running.TestCaseNames.WithArguments("m", ["a\0b"]));
+    }
+
     private sealed class Custom
     {
         public override string ToString() => "custom";
