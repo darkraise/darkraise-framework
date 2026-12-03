@@ -275,7 +275,7 @@ public sealed class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
 public static void Register(IServiceRegistry registry, string connectionString) =>
     registry.AddDbContext<AppDb>(o => o.UsePostgres(connectionString).EnableRetryOnFailure());
 
-public static async Task<(int Written, Note Note, Note? Found)> SampleAsync(
+public static async Task<(int Written, int Updated, EntityState State, Note Note, Note? Found)> SampleAsync(
     DbContextOptions<AppDb> options,
     CancellationToken cancellation
 )
@@ -288,7 +288,7 @@ public static async Task<(int Written, Note Note, Note? Found)> SampleAsync(
     Note? found = await db.Notes.FindAsync([note.Id], cancellation); // the same instance, no I/O
     found!.Body = "changed";
     EntityState state = db.Entry(found).State; // Modified
-    await db.SaveChangesAsync(cancellation); // UPDATE "Notes" SET "Body" = $1 WHERE "Id" = $2
+    int updated = await db.SaveChangesAsync(cancellation); // 1: UPDATE "Notes" SET "Body" = $1 WHERE "Id" = $2
 
     await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(
         IsolationLevel.Serializable,
@@ -297,7 +297,7 @@ public static async Task<(int Written, Note Note, Note? Found)> SampleAsync(
     db.Notes.Remove(found);
     await db.SaveChangesAsync(cancellation); // joins the transaction
     await transaction.CommitAsync(cancellation);
-    return (written, note, found);
+    return (written, updated, state, note, found);
 }
 ```
 
