@@ -228,7 +228,7 @@ def probes():
     # (i) versions other than 87a and 89a.
     for version in ("88a", "90a"):
         out.append(case(f"d7-i-version-{version}", header(4, 4, RGBG, version=version.encode()) + full_green + end,
-                        0, [], expect="refuse"))
+                        1, [10]))
 
     # (j) an unknown block introducer between two frames.
     out.append(case("d7-j-unknown-block",
@@ -255,18 +255,18 @@ def probes():
     plain_text = bytes([0x21, 0x01, 12]) + bytes(12) + bytes([2]) + b"Hi" + b"\x00"
     out.append(case("d7-l-plain-text",
                     header(4, 4, RGBG) + full_green + gce(1, 2, 9) + plain_text + image(0, 0, 4, 1, [1, 2, 1, 2])
-                    + end, 2, [10, 0]))
+                    + end, 2, [10, 9]))
 
     # (m) where the input can end: in an extension, in a local table, before the code size, in the data.
     two = header(4, 4, RGBG) + full_green
     out.append(case("d7-m-in-extension",
-                    two + gce(1, None, 10) + image(0, 0, 1, 1, [1]) + loop_block(3)[:-1], 2, [10, 10],
+                    two + gce(1, None, 10) + image(0, 0, 1, 1, [1]) + loop_block(3)[:-1], 2, [10, 10], loop=3,
                     warnings=[TRUNCATED]))
     out.append(case("d7-m-in-local-table",
                     two + gce(1, None, 10) + image(0, 0, 1, 1, [1]) + gce(1, None, 10)
                     + descriptor(0, 0, 1, 1, (RED, GREEN, BLUE, WHITE))[:15], 2, [10, 10], warnings=[TRUNCATED]))
     out.append(case("d7-m-before-code-size",
-                    two + gce(1, None, 10) + descriptor(0, 0, 1, 1, (RED, GREEN, BLUE, WHITE)), 2, [10, 10],
+                    two + gce(1, None, 10) + descriptor(0, 0, 1, 1, (RED, GREEN, BLUE, WHITE)), 1, [10],
                     warnings=[TRUNCATED]))
     stripes = [1, 3] * 8
     blocks = sub_blocks(pack(lzw_codes(stripes, 2)), 2)
