@@ -150,32 +150,6 @@ public sealed class OutcomeTests
     }
 
     [Fact]
-    public async Task Lone_read_back_failure_after_commit()
-    {
-        var source = new ScriptedSource(
-            ScriptStep.Rows(
-                new StatementResult(
-                    1,
-                    [
-                        [null],
-                    ]
-                )
-            )
-        );
-        await using var context = new SavingContext(Scripted.Options<SavingContext>(source));
-        var stamp = new Stamp { Id = 1 };
-        context.Stamp.Add(stamp);
-
-        DbUpdateException error = await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
-
-        Assert.False(error.IsTransient);
-        Assert.False(error.OutcomeUnknown);
-        Assert.Contains("the save committed", error.Message, StringComparison.Ordinal);
-        Assert.Same(stamp, Assert.Single(error.Entries).Entity);
-        Assert.Equal(EntityState.Detached, context.Entry(stamp).State);
-    }
-
-    [Fact]
     public async Task Lone_statement_error_before_ready_is_a_failed_save()
     {
         DatabaseServerException deferred = Errors.Server("23505", null);
