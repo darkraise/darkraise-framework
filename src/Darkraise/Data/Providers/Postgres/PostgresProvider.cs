@@ -16,6 +16,9 @@ internal sealed class PostgresProvider(PostgresSource source) : DatabaseProvider
     public override StoreTypeMapping Mapping => PostgresStoreTypeMapping.Instance;
 
     /// <inheritdoc/>
+    public override SqlDialect Dialect => PostgresSqlDialect.Instance;
+
+    /// <inheritdoc/>
     // No option of the provider changes type mapping yet, so every PostgreSQL context of one type shares a model.
     public override object ModelKey => typeof(PostgresProvider);
 }
