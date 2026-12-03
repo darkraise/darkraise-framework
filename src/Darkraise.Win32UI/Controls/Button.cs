@@ -657,6 +657,9 @@ public class Button : Control, IFrameTickable
             Command.Execute(CommandParameter);
     }
 
+    internal override Automation.Providers.ControlElementProvider CreateAutomationProvider() =>
+        new Automation.Providers.ButtonElementProvider(this);
+
     /// <summary>Activates the button as a click would: raises <see cref="Control.Click"/> and runs its command. A
     /// disabled or busy button ignores it, as it ignores the pointer and the keyboard.</summary>
     public void PerformClick()
