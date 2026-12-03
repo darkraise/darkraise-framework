@@ -230,11 +230,36 @@ public sealed class PngApngAcceptanceTests(ITestOutputHelper output)
         registry.Every_check_passes_under_the_jit("Imaging/Codecs/Png", "PNG encode hashes match the corpus");
     }
 
-    [Fact(Skip = "Task 22")]
-    public void A26_NoProjectNoImportNoWarning() { }
+    // Zero warnings is the build itself: Darkraise.csproj keeps TreatWarningsAsErrors at latest-recommended.
+    [Fact]
+    public void A26_NoProjectNoImportNoWarning()
+    {
+        string root = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(root, "tools", "gates", "src-projects.txt")))
+            root = Path.GetDirectoryName(root)!;
+        string[] listed =
+        [
+            .. File.ReadAllLines(Path.Combine(root, "tools", "gates", "src-projects.txt")).Where(l => l.Length > 0),
+        ];
+        string[] projects =
+        [
+            .. Directory
+                .GetFiles(Path.Combine(root, "src"), "*.csproj", SearchOption.AllDirectories)
+                .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
+                .Order(StringComparer.Ordinal),
+        ];
+        Assert.Equal(listed.Order(StringComparer.Ordinal), projects);
+        new Darkraise.Tests.Portability.CorePortabilityTests().CoreAssembly_DeclaresNoPlatformInvokeMethods();
+    }
 
-    [Fact(Skip = "Task 22")]
-    public void A27_DocumentedAndReadmeSample() { }
+    [Fact]
+    public void A27_DocumentedAndReadmeSample()
+    {
+        var docs = new CodecDocumentationTests();
+        docs.EveryPublicMember_IsDocumented();
+        docs.ReadmeSample_IsTheRunnableMethod("## PNG", "png");
+        docs.ReadmePngSample();
+    }
 
     [Fact]
     public void A28_PortedBlendHeader()
