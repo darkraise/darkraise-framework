@@ -33,57 +33,58 @@ public sealed class EpubPackageEditor
         }
     }
 
-    public async Task<EpubPackageEditResult> WriteMetadataAsync(
+    /// <summary>
+    /// Writes a copy of the package with the patch applied to <paramref name="stagePath"/>, which must
+    /// not exist; it is deleted again if the edit fails. EPUB 3 packages also get
+    /// <c>dcterms:modified</c> set to <paramref name="modifiedUtc"/> in whole UTC seconds.
+    /// </summary>
+    /// <exception cref="EpubException">The patch would remove the last <c>dc:title</c> or <c>dc:language</c>.</exception>
+    public async Task<EpubPackageEditResult> EditAsync(
         string sourcePath,
-        string destinationPath,
+        string stagePath,
         EpubPackageMetadataPatch patch,
+        DateTimeOffset modifiedUtc,
         CancellationToken cancellationToken
     )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
-        ArgumentException.ThrowIfNullOrWhiteSpace(destinationPath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(stagePath);
         ArgumentNullException.ThrowIfNull(patch);
         cancellationToken.ThrowIfCancellationRequested();
         ValidatePatch(patch);
 
-        if (Path.GetFullPath(sourcePath).Equals(Path.GetFullPath(destinationPath), StringComparison.OrdinalIgnoreCase))
+        if (Path.GetFullPath(sourcePath).Equals(Path.GetFullPath(stagePath), StringComparison.OrdinalIgnoreCase))
         {
-            throw new ArgumentException("The destination path must differ from the source path.", nameof(destinationPath));
+            throw new ArgumentException("The stage path must differ from the source path.", nameof(stagePath));
         }
 
-        var destinationDirectory = Path.GetDirectoryName(Path.GetFullPath(destinationPath));
-        if (string.IsNullOrWhiteSpace(destinationDirectory))
-        {
-            throw new ArgumentException("The destination path must include a directory.", nameof(destinationPath));
-        }
-
-        var temporaryPath = Path.Combine(destinationDirectory, $".{Path.GetRandomFileName()}");
+        var created = false;
+        var completed = false;
         try
         {
             EpubPackageKind packageKind;
             using (var source = File.Open(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read))
             using (var archive = new ZipArchive(source, ZipArchiveMode.Read, leaveOpen: false, EpubConstants.DefaultEncoding))
-            using (var destination = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            using (
-                var output = new ZipArchive(destination, ZipArchiveMode.Create, leaveOpen: false, EpubConstants.DefaultEncoding)
-            )
             {
+                using var destination = new FileStream(stagePath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                created = true;
+                using var output = new ZipArchive(destination, ZipArchiveMode.Create, leaveOpen: false, EpubConstants.DefaultEncoding);
                 cancellationToken.ThrowIfCancellationRequested();
                 var wrapper = InspectWrapper(archive);
                 if (wrapper != null)
                 {
                     packageKind = EpubPackageKind.WrappedEpub;
-                    WriteWrappedArchive(archive, output, wrapper, patch, cancellationToken);
+                    WriteWrappedArchive(archive, output, wrapper, patch, modifiedUtc, cancellationToken);
                 }
                 else
                 {
                     packageKind = EpubPackageKind.Epub;
-                    WritePackageArchive(archive, output, patch, cancellationToken);
+                    WritePackageArchive(archive, output, patch, modifiedUtc, cancellationToken);
                 }
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            var probeResult = await new EpubPackageProbe(_options).ProbeAsync(temporaryPath, cancellationToken);
+            var probeResult = await new EpubPackageProbe(_options).ProbeAsync(stagePath, cancellationToken);
             if (
                 probeResult.Compatibility == EpubPackageCompatibility.Unreadable
                 || string.IsNullOrWhiteSpace(probeResult.Metadata.OpfPath)
@@ -98,14 +99,14 @@ public sealed class EpubPackageEditor
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            File.Move(temporaryPath, destinationPath);
+            completed = true;
             return new EpubPackageEditResult(packageKind, probeResult.Metadata.OpfPath, probeResult.Metadata);
         }
         finally
         {
-            if (File.Exists(temporaryPath))
+            if (created && !completed && File.Exists(stagePath))
             {
-                File.Delete(temporaryPath);
+                File.Delete(stagePath);
             }
         }
     }
@@ -145,6 +146,7 @@ public sealed class EpubPackageEditor
         ZipArchive destination,
         ZipArchiveEntry wrappedEntry,
         EpubPackageMetadataPatch patch,
+        DateTimeOffset modifiedUtc,
         CancellationToken cancellationToken
     )
     {
@@ -165,7 +167,7 @@ public sealed class EpubPackageEditor
             )
         )
         {
-            WritePackageArchive(wrappedSource, wrappedDestination, patch, cancellationToken);
+            WritePackageArchive(wrappedSource, wrappedDestination, patch, modifiedUtc, cancellationToken);
         }
 
         if (transformedBytes.Length > _options.MaximumWrapperUncompressedBytes)
@@ -193,6 +195,7 @@ public sealed class EpubPackageEditor
         ZipArchive source,
         ZipArchive destination,
         EpubPackageMetadataPatch patch,
+        DateTimeOffset modifiedUtc,
         CancellationToken cancellationToken
     )
     {
@@ -210,7 +213,7 @@ public sealed class EpubPackageEditor
         var opfEntry =
             source.TryGetEntryImproved(opfPath)
             ?? throw new InvalidDataException($"The OPF root file '{opfPath}' is missing from the archive.");
-        var updatedOpf = UpdateMetadata(ReadXml(opfEntry, cancellationToken), patch);
+        var updatedOpf = UpdateMetadata(ReadXml(opfEntry, cancellationToken), patch, modifiedUtc);
 
         var outputBudget = new ArchiveOutputBudget(_options);
         foreach (var entry in source.Entries)
@@ -257,74 +260,134 @@ public sealed class EpubPackageEditor
         return XDocument.Load(reader, LoadOptions.PreserveWhitespace);
     }
 
-    private static XDocument UpdateMetadata(XDocument document, EpubPackageMetadataPatch patch)
+    private static XDocument UpdateMetadata(XDocument document, EpubPackageMetadataPatch patch, DateTimeOffset modifiedUtc)
     {
         var metadata =
             document.Root?.Element(EpubConstants.OpfNamespace + "metadata")
             ?? throw new InvalidDataException("The OPF package does not contain metadata.");
 
-        ReplaceSingle(metadata, EpubConstants.OpfMetadataNamespace + "title", patch.Title);
-        ReplaceMultiple(metadata, EpubConstants.OpfMetadataNamespace + "creator", patch.Creators);
-        ReplaceMultiple(metadata, EpubConstants.OpfMetadataNamespace + "language", patch.Languages);
-        ReplaceMultiple(metadata, EpubConstants.OpfMetadataNamespace + "subject", patch.Subjects);
-        if (patch.ModifiedUtc.IsSpecified)
+        var removedIds = new HashSet<string>(StringComparer.Ordinal);
+        if (patch.Title.IsSpecified)
         {
-            var modified = metadata
-                .Elements(EpubConstants.OpfNamespace + "meta")
-                .Where(element => (string?)element.Attribute("property") == "dcterms:modified")
-                .ToList();
-            foreach (var element in modified)
-            {
-                element.Remove();
-            }
-
-            metadata.Add(
-                new XElement(
-                    EpubConstants.OpfNamespace + "meta",
-                    new XAttribute("property", "dcterms:modified"),
-                    patch
-                        .ModifiedUtc.Value.ToUniversalTime()
-                        .ToString("yyyy-MM-ddTHH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture)
-                )
-            );
+            EditValues(metadata, EpubConstants.OpfMetadataNamespace + "title", [patch.Title.Value!], removedIds);
         }
 
+        EditValues(metadata, EpubConstants.OpfMetadataNamespace + "creator", patch.Creators, removedIds);
+        EditValues(metadata, EpubConstants.OpfMetadataNamespace + "language", patch.Languages, removedIds);
+        EditValues(metadata, EpubConstants.OpfMetadataNamespace + "subject", patch.Subjects, removedIds);
+        if (((string?)document.Root!.Attribute("version"))?.StartsWith('3') == true)
+        {
+            SetModified(metadata, modifiedUtc, removedIds);
+        }
+
+        DropRefinements(metadata, removedIds);
         return document;
     }
 
-    private static void ReplaceSingle(XElement metadata, XName name, EpubPatchValue<string> patch)
+    private static void EditValues(
+        XElement metadata,
+        XName name,
+        EpubPatchValue<IReadOnlyList<string>> patch,
+        HashSet<string> removedIds
+    )
     {
-        if (!patch.IsSpecified)
+        if (patch.IsSpecified)
         {
-            return;
-        }
-
-        foreach (var element in metadata.Elements(name).ToList())
-        {
-            element.Remove();
-        }
-
-        if (patch.Value != null)
-        {
-            metadata.Add(new XElement(name, patch.Value));
+            EditValues(metadata, name, patch.Value ?? [], removedIds);
         }
     }
 
-    private static void ReplaceMultiple(XElement metadata, XName name, EpubPatchValue<IReadOnlyList<string>> patch)
+    // Elements are edited in place, pairing values by position, so an element keeps its id, its
+    // EPUB 2 opf: attributes and the EPUB 3 refinements that point at it.
+    private static void EditValues(XElement metadata, XName name, IReadOnlyList<string> values, HashSet<string> removedIds)
     {
-        if (!patch.IsSpecified)
+        var existing = metadata.Elements(name).ToList();
+        for (var index = 0; index < existing.Count; index++)
         {
+            if (index < values.Count)
+            {
+                existing[index].Value = values[index];
+            }
+            else
+            {
+                Remove(existing[index], removedIds);
+            }
+        }
+
+        var anchor = existing.Count > 0 ? existing[^1] : null;
+        for (var index = existing.Count; index < values.Count; index++)
+        {
+            var added = new XElement(name, values[index]);
+            if (anchor == null)
+            {
+                metadata.Add(added);
+            }
+            else
+            {
+                anchor.AddAfterSelf(added);
+            }
+
+            anchor = added;
+        }
+    }
+
+    private static void SetModified(XElement metadata, DateTimeOffset modifiedUtc, HashSet<string> removedIds)
+    {
+        var value = modifiedUtc
+            .ToUniversalTime()
+            .ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture);
+        var existing = metadata
+            .Elements(EpubConstants.OpfNamespace + "meta")
+            .Where(element => (string?)element.Attribute("property") == "dcterms:modified")
+            .ToList();
+        if (existing.Count == 0)
+        {
+            metadata.Add(
+                new XElement(EpubConstants.OpfNamespace + "meta", new XAttribute("property", "dcterms:modified"), value)
+            );
             return;
         }
 
-        foreach (var element in metadata.Elements(name).ToList())
+        existing[0].Value = value;
+        foreach (var duplicate in existing.Skip(1))
         {
-            element.Remove();
+            Remove(duplicate, removedIds);
+        }
+    }
+
+    private static void Remove(XElement element, HashSet<string> removedIds)
+    {
+        if ((string?)element.Attribute("id") is { Length: > 0 } id)
+        {
+            removedIds.Add(id);
         }
 
-        foreach (var value in patch.Value ?? [])
+        element.Remove();
+    }
+
+    /// <summary>
+    /// Drops refinements of the elements this edit removed, and refinements of those in turn.
+    /// Refinements that were already dangling are left for the caller's checker to report.
+    /// </summary>
+    private static void DropRefinements(XElement metadata, HashSet<string> removedIds)
+    {
+        var pending = new HashSet<string>(removedIds, StringComparer.Ordinal);
+        while (pending.Count > 0)
         {
-            metadata.Add(new XElement(name, value));
+            var orphans = metadata
+                .Elements()
+                .Where(element => (string?)element.Attribute("refines") is { } target && pending.Contains(target.TrimStart('#')))
+                .ToList();
+            pending.Clear();
+            foreach (var orphan in orphans)
+            {
+                if ((string?)orphan.Attribute("id") is { Length: > 0 } id && removedIds.Add(id))
+                {
+                    pending.Add(id);
+                }
+
+                orphan.Remove();
+            }
         }
     }
 
@@ -439,15 +502,14 @@ public sealed class EpubPackageEditor
 
     private static void ValidatePatch(EpubPackageMetadataPatch patch)
     {
-        if (
-            !patch.Title.IsSpecified
-            && !patch.Creators.IsSpecified
-            && !patch.Languages.IsSpecified
-            && !patch.Subjects.IsSpecified
-            && !patch.ModifiedUtc.IsSpecified
-        )
+        if (patch.Title.IsSpecified && string.IsNullOrWhiteSpace(patch.Title.Value))
         {
-            throw new ArgumentException("At least one metadata field must be specified.", nameof(patch));
+            throw new EpubException("The edit would remove the last dc:title, which every EPUB package requires.");
+        }
+
+        if (patch.Languages.IsSpecified && (patch.Languages.Value ?? []).All(string.IsNullOrWhiteSpace))
+        {
+            throw new EpubException("The edit would remove the last dc:language, which every EPUB package requires.");
         }
     }
 }

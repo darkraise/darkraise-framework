@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
+using System.Xml.Linq;
 using Darkraise.Documents.Epub;
 
 namespace Darkraise.Tests.Documents.Epub;
@@ -26,7 +27,7 @@ public sealed class EpubPackageEditorTests : IDisposable
         await EpubFixture.AddEntryAsync(source, "OPS/cover.jpg", [0, 1, 2, 3, 255]);
         var sourceHash = await HashAsync(source);
 
-        await _editor.WriteMetadataAsync(source, _output, Patch(title: "After", subjects: ["New"]), CancellationToken.None);
+        await _editor.EditAsync(source, _output, Patch(title: "After", subjects: ["New"]), Modified, CancellationToken.None);
 
         var result = await _probe.ProbeAsync(_output, CancellationToken.None);
         Assert.Equal("After", result.Metadata.Title);
@@ -50,7 +51,7 @@ public sealed class EpubPackageEditorTests : IDisposable
         var source = await EpubFixture.WriteWrappedAsync(_temporaryDirectory, "wrapper.zip", "Before", ["Old"]);
         var sourceHash = await HashAsync(source);
 
-        await _editor.WriteMetadataAsync(source, _output, Patch(languages: ["fr"]), CancellationToken.None);
+        await _editor.EditAsync(source, _output, Patch(languages: ["fr"]), Modified, CancellationToken.None);
 
         await using var outputStream = File.OpenRead(_output);
         using var outputArchive = new ZipArchive(outputStream, ZipArchiveMode.Read, leaveOpen: false);
@@ -64,47 +65,20 @@ public sealed class EpubPackageEditorTests : IDisposable
     public async Task WriteMetadataAsync_replaces_specified_values_and_clears_empty_repeatable_values()
     {
         var source = await EpubFixture.WriteEpubAsync(_temporaryDirectory, "all-fields.epub", "Before", ["Old"]);
-        var modified = new DateTimeOffset(2025, 2, 3, 4, 5, 6, TimeSpan.FromHours(7));
         var patch = new EpubPackageMetadataPatch(
             EpubPatchValue<string>.Replace("After"),
             EpubPatchValue<IReadOnlyList<string>>.Replace(["Author Two", "Author Three"]),
-            EpubPatchValue<IReadOnlyList<string>>.Replace([]),
-            EpubPatchValue<IReadOnlyList<string>>.Replace(["New"]),
-            EpubPatchValue<DateTimeOffset>.Replace(modified)
+            EpubPatchValue<IReadOnlyList<string>>.Replace(["fr", "de"]),
+            EpubPatchValue<IReadOnlyList<string>>.Replace([])
         );
 
-        await _editor.WriteMetadataAsync(source, _output, patch, CancellationToken.None);
+        await _editor.EditAsync(source, _output, patch, Modified, CancellationToken.None);
 
         var result = await _probe.ProbeAsync(_output, CancellationToken.None);
         Assert.Equal("After", result.Metadata.Title);
         Assert.Equal(["Author Two", "Author Three"], result.Metadata.Creators);
-        Assert.Empty(result.Metadata.Languages);
-        Assert.Equal(["New"], result.Metadata.Subjects);
-        Assert.Contains(
-            "property=\"dcterms:modified\">2025-02-02T21:05:06Z",
-            Encoding.UTF8.GetString(await ReadEntryAsync(_output, "OPS/package.opf"))
-        );
-    }
-
-    [Fact]
-    public async Task WriteMetadataAsync_rejects_an_unspecified_patch_without_writing_an_output()
-    {
-        var source = await EpubFixture.WriteEpubAsync(_temporaryDirectory, "unspecified.epub", "Before", ["Old"]);
-        var sourceHash = await HashAsync(source);
-        var patch = new EpubPackageMetadataPatch(
-            EpubPatchValue<string>.Unspecified(),
-            EpubPatchValue<IReadOnlyList<string>>.Unspecified(),
-            EpubPatchValue<IReadOnlyList<string>>.Unspecified(),
-            EpubPatchValue<IReadOnlyList<string>>.Unspecified(),
-            EpubPatchValue<DateTimeOffset>.Unspecified()
-        );
-
-        await Assert.ThrowsAsync<ArgumentException>(() =>
-            _editor.WriteMetadataAsync(source, _output, patch, CancellationToken.None)
-        );
-
-        Assert.False(File.Exists(_output));
-        Assert.Equal(sourceHash, await HashAsync(source));
+        Assert.Equal(["fr", "de"], result.Metadata.Languages);
+        Assert.Empty(result.Metadata.Subjects);
     }
 
     [Fact]
@@ -198,11 +172,136 @@ public sealed class EpubPackageEditorTests : IDisposable
         var sourceHash = await HashAsync(source);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            _editor.WriteMetadataAsync(source, _output, Patch(title: "After"), new CancellationToken(canceled: true))
+            _editor.EditAsync(source, _output, Patch(title: "After"), Modified, new CancellationToken(canceled: true))
         );
 
         Assert.False(File.Exists(_output));
         Assert.Equal(sourceHash, await HashAsync(source));
+    }
+
+    [Fact]
+    public async Task EditCreator_KeepsIdAndRefines()
+    {
+        var source = await EpubFixture.WriteOpfAsync(
+            _temporaryDirectory,
+            "creator.epub",
+            Epub3Opf(
+                """
+                <dc:creator id="c1">Author One</dc:creator>
+                <meta refines="#c1" property="role" scheme="marc:relators">aut</meta>
+                """
+            )
+        );
+
+        await _editor.EditAsync(source, _output, Patch(creators: ["Author Two"]), Modified, CancellationToken.None);
+
+        var metadata = await ReadMetadataAsync(_output);
+        var creator = Assert.Single(metadata.Elements(Dc + "creator"));
+        Assert.Equal("Author Two", creator.Value);
+        Assert.Equal("c1", (string?)creator.Attribute("id"));
+        var role = Assert.Single(metadata.Elements(Opf + "meta"), meta => (string?)meta.Attribute("refines") == "#c1");
+        Assert.Equal("role", (string?)role.Attribute("property"));
+        Assert.Equal("aut", role.Value);
+    }
+
+    [Fact]
+    public async Task RemovedTarget_DropsRefinement()
+    {
+        var source = await EpubFixture.WriteOpfAsync(
+            _temporaryDirectory,
+            "two-creators.epub",
+            Epub3Opf(
+                """
+                <dc:creator id="c1">Author One</dc:creator>
+                <meta refines="#c1" property="role" scheme="marc:relators">aut</meta>
+                <dc:creator id="c2">Author Two</dc:creator>
+                <meta refines="#c2" property="role" scheme="marc:relators">ill</meta>
+                <meta refines="#c2" property="file-as">Two, Author</meta>
+                """
+            )
+        );
+
+        await _editor.EditAsync(source, _output, Patch(creators: ["Author One"]), Modified, CancellationToken.None);
+
+        var metadata = await ReadMetadataAsync(_output);
+        Assert.Equal(["c1"], metadata.Elements(Dc + "creator").Select(creator => (string?)creator.Attribute("id")));
+        var refined = metadata.Elements().Select(element => (string?)element.Attribute("refines")).OfType<string>().ToList();
+        Assert.Equal(["#c1"], refined);
+    }
+
+    [Fact]
+    public async Task Epub2FileAs_Survives()
+    {
+        var source = await EpubFixture.WriteOpfAsync(
+            _temporaryDirectory,
+            "file-as.epub",
+            """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="book-id">
+              <metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf">
+                <dc:title>Before</dc:title>
+                <dc:creator opf:file-as="One, Author" opf:role="aut">Author One</dc:creator>
+                <dc:language>en</dc:language>
+                <dc:identifier id="book-id">urn:test:1</dc:identifier>
+              </metadata>
+              <manifest><item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml" /></manifest>
+              <spine><itemref idref="chapter" /></spine>
+            </package>
+            """
+        );
+
+        await _editor.EditAsync(source, _output, Patch(title: "After"), Modified, CancellationToken.None);
+
+        var metadata = await ReadMetadataAsync(_output);
+        Assert.Equal("After", Assert.Single(metadata.Elements(Dc + "title")).Value);
+        var creator = Assert.Single(metadata.Elements(Dc + "creator"));
+        Assert.Equal("One, Author", (string?)creator.Attribute(Opf + "file-as"));
+        Assert.Equal("aut", (string?)creator.Attribute(Opf + "role"));
+        Assert.DoesNotContain(metadata.Elements(Opf + "meta"), meta => (string?)meta.Attribute("property") == "dcterms:modified");
+    }
+
+    [Theory]
+    [InlineData("dc:title")]
+    [InlineData("dc:language")]
+    public async Task RemovingLastTitleOrLanguage_Refused(string element)
+    {
+        var source = await EpubFixture.WriteEpubAsync(_temporaryDirectory, "required.epub", "Before", ["Old"]);
+        var sourceHash = await HashAsync(source);
+        var patch = element == "dc:title"
+            ? Patch() with { Title = EpubPatchValue<string>.Replace(null) }
+            : Patch(languages: []);
+
+        var exception = await Assert.ThrowsAsync<EpubException>(() =>
+            _editor.EditAsync(source, _output, patch, Modified, CancellationToken.None)
+        );
+
+        Assert.Contains(element, exception.Message, StringComparison.Ordinal);
+        Assert.False(File.Exists(_output));
+        Assert.Equal(sourceHash, await HashAsync(source));
+    }
+
+    [Fact]
+    public async Task Epub3Modified_IsWholeSecondsUtc()
+    {
+        var source = await EpubFixture.WriteOpfAsync(
+            _temporaryDirectory,
+            "modified.epub",
+            Epub3Opf("""<meta property="dcterms:modified">2020-01-01T00:00:00Z</meta>""")
+        );
+        var modified = new DateTimeOffset(2026, 12, 3, 11, 15, 30, 789, TimeSpan.FromHours(1));
+
+        await _editor.EditAsync(source, _output, Patch(), modified, CancellationToken.None);
+
+        var metadata = await ReadMetadataAsync(_output);
+        var stamp = Assert.Single(
+            metadata.Elements(Opf + "meta"),
+            meta => (string?)meta.Attribute("property") == "dcterms:modified"
+        );
+        Assert.Equal("2026-12-03T10:15:30Z", stamp.Value);
+        Assert.Equal(
+            new DateTimeOffset(2026, 12, 3, 10, 15, 30, TimeSpan.Zero),
+            (await _probe.ProbeAsync(_output, CancellationToken.None)).Metadata.ModifiedUtc
+        );
     }
 
     public void Dispose()
@@ -210,21 +309,48 @@ public sealed class EpubPackageEditorTests : IDisposable
         Directory.Delete(_temporaryDirectory, recursive: true);
     }
 
+    private static readonly XNamespace Dc = "http://purl.org/dc/elements/1.1/";
+    private static readonly XNamespace Opf = "http://www.idpf.org/2007/opf";
+    private static readonly DateTimeOffset Modified = new(2026, 12, 3, 10, 15, 30, TimeSpan.Zero);
+
+    private static string Epub3Opf(string metadata) =>
+        $"""
+        <?xml version="1.0" encoding="UTF-8"?>
+        <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id">
+          <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+            <dc:identifier id="book-id">urn:test:1</dc:identifier>
+            <dc:title>Before</dc:title>
+            <dc:language>en</dc:language>
+            {metadata}
+          </metadata>
+          <manifest><item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml" /></manifest>
+          <spine><itemref idref="chapter" /></spine>
+        </package>
+        """;
+
+    private static async Task<XElement> ReadMetadataAsync(string path)
+    {
+        using var opf = new MemoryStream(await ReadEntryAsync(path, "OPS/package.opf"));
+        return XDocument.Load(opf).Root!.Element(Opf + "metadata")!;
+    }
+
     private static EpubPackageMetadataPatch Patch(
         string? title = null,
         IReadOnlyList<string>? subjects = null,
-        IReadOnlyList<string>? languages = null
+        IReadOnlyList<string>? languages = null,
+        IReadOnlyList<string>? creators = null
     ) =>
         new(
             title == null ? EpubPatchValue<string>.Unspecified() : EpubPatchValue<string>.Replace(title),
-            EpubPatchValue<IReadOnlyList<string>>.Unspecified(),
+            creators == null
+                ? EpubPatchValue<IReadOnlyList<string>>.Unspecified()
+                : EpubPatchValue<IReadOnlyList<string>>.Replace(creators),
             languages == null
                 ? EpubPatchValue<IReadOnlyList<string>>.Unspecified()
                 : EpubPatchValue<IReadOnlyList<string>>.Replace(languages),
             subjects == null
                 ? EpubPatchValue<IReadOnlyList<string>>.Unspecified()
-                : EpubPatchValue<IReadOnlyList<string>>.Replace(subjects),
-            EpubPatchValue<DateTimeOffset>.Unspecified()
+                : EpubPatchValue<IReadOnlyList<string>>.Replace(subjects)
         );
 
     private static async Task<string> HashAsync(string path)
@@ -253,7 +379,7 @@ public sealed class EpubPackageEditorTests : IDisposable
         var sourceHash = await HashAsync(source);
 
         await Assert.ThrowsAnyAsync<Exception>(() =>
-            editor.WriteMetadataAsync(source, _output, Patch(title: "After"), cancellationToken)
+            editor.EditAsync(source, _output, Patch(title: "After"), Modified, cancellationToken)
         );
 
         Assert.False(File.Exists(_output));
@@ -303,6 +429,28 @@ public sealed class EpubPackageEditorTests : IDisposable
                 </package>
                 """
             );
+            return path;
+        }
+
+        public static async Task<string> WriteOpfAsync(string directory, string fileName, string opf)
+        {
+            var path = Path.Combine(directory, fileName);
+            await using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            using var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: false);
+            WriteEntry(archive, "mimetype", "application/epub+zip", CompressionLevel.NoCompression);
+            WriteEntry(
+                archive,
+                "META-INF/container.xml",
+                """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0">
+                  <rootfiles>
+                    <rootfile full-path="OPS/package.opf" media-type="application/oebps-package+xml" />
+                  </rootfiles>
+                </container>
+                """
+            );
+            WriteEntry(archive, "OPS/package.opf", opf);
             return path;
         }
 
