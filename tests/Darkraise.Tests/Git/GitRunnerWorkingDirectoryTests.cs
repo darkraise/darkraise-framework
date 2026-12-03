@@ -37,7 +37,7 @@ public sealed class GitRunnerWorkingDirectoryTests : IDisposable
         var observer = new RecordingObserver();
         var runner = Runner(scheduler, observer);
         var holder = Hold(runner, first);
-        Task<GitRunResult> run;
+        Task<GitRunResult>? run = null;
         string expected;
         var id = NewId("empty");
         try
@@ -61,6 +61,9 @@ public sealed class GitRunnerWorkingDirectoryTests : IDisposable
         finally
         {
             await ReleaseAsync(holder);
+            // Releasing the holder admits the run, which must end before Dispose deletes its repositories.
+            if (run is not null)
+                await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(20)));
         }
 
         var result = await run.WaitAsync(TimeSpan.FromSeconds(20));
