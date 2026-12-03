@@ -55,6 +55,9 @@ public abstract partial class Control : IDisposable
     /// <summary>Creates the provider UI Automation reads this control through; a control with patterns overrides it.</summary>
     internal virtual Automation.Providers.ControlElementProvider CreateAutomationProvider() => new(this);
 
+    /// <summary>The popup this control opens when UI Automation expands it (a <see cref="DropdownMenu"/> it triggers).</summary>
+    internal Popover? AutomationExpandTarget { get; set; }
+
     private Control? _parent;
 
     /// <summary>

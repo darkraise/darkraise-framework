@@ -11,7 +11,12 @@ using Darkraise.Win32UI.Theming;
 /// Shared popup window used by both Menu (dropdown) and ContextMenu.
 /// Renders menu items vertically with icon area, text, shortcut, and sub-popup support.
 /// </summary>
-internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, IScaleVolatilePopup
+internal class MenuPopup
+    : Control,
+        IKeyboardNavigableOverlay,
+        IOverlayHost,
+        IScaleVolatilePopup,
+        Automation.Providers.IAutomationFragmentSource
 {
     /// <summary>
     /// A self-painting leaf overlay: it clears its popup window to <c>SurfaceOverlay</c> and paints
@@ -970,6 +975,21 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
     /// dialog closed. The popup HWND may be torn down inside that loop while the caller is still on the
     /// stack; nothing after Execute touches instance state.
     /// </summary>
+    internal override Automation.Providers.ControlElementProvider CreateAutomationProvider() =>
+        new Automation.Providers.TypedElementProvider(this, Automation.Providers.UiaProviderIds.MenuControlType);
+
+    IReadOnlyList<Automation.Providers.AutomationFragment> Automation.Providers.IAutomationFragmentSource.GetAutomationFragments() =>
+        MenuRendering.AutomationFragments(
+            _items,
+            i => new Layout.Rectangle(
+                1,
+                1 + Rows.Top(i) - _scrollOffset,
+                Math.Max(0, _popupWidth - 2 - ScrollbarReserve),
+                Rows.RowHeight(i)
+            ),
+            i => ActivateLeaf(this, i)
+        );
+
     private void ActivateLeaf(MenuPopup popup, int index)
     {
         var item = popup._items[index];

@@ -594,7 +594,9 @@ public class SegmentedControl : Control, IAutomationFragmentSource
         return new Size(HasExplicitWidth ? AuthoredWidth : box.Width, HasExplicitHeight ? AuthoredHeight : box.Height);
     }
 
-    internal override ControlElementProvider CreateAutomationProvider() => new SegmentedControlElementProvider(this);
+    // A segment can be moved but never cleared, as with a group of radio buttons, so a selection is required.
+    internal override ControlElementProvider CreateAutomationProvider() =>
+        new FragmentListElementProvider(this, selectionRequired: true);
 
     /// <summary>
     /// One ListItem per segment. <see cref="Items"/> is a live list, so a change is noticed here by comparing it with

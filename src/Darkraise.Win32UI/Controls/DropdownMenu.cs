@@ -28,6 +28,19 @@ public class DropdownMenu : Popover
         Content = _view;
     }
 
+    protected override void AttachTrigger(Control target)
+    {
+        base.AttachTrigger(target);
+        target.AutomationExpandTarget = this;
+    }
+
+    protected override void DetachTrigger(Control target)
+    {
+        base.DetachTrigger(target);
+        if (ReferenceEquals(target.AutomationExpandTarget, this))
+            target.AutomationExpandTarget = null;
+    }
+
     /// <summary>
     /// Rows shown before the menu caps its height and scrolls (mouse wheel, scrollbar drag).
     /// Long menus only paint their visible rows. Defaults to 10.

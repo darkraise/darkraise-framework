@@ -233,10 +233,10 @@ internal sealed partial class FragmentElementProvider
     }
 }
 
-/// <summary>A <see cref="SegmentedControl"/>: a List whose segments are single-select ListItem parts.</summary>
+/// <summary>A List whose painted parts are single-select ListItems (segments, a combo box's dropdown rows).</summary>
 [GeneratedComClass]
-internal sealed partial class SegmentedControlElementProvider(SegmentedControl segments)
-    : ControlElementProvider(segments),
+internal sealed partial class FragmentListElementProvider(Control owner, bool selectionRequired)
+    : ControlElementProvider(owner),
         ISelectionProvider
 {
     protected internal override int ControlTypeId => UiaProviderIds.ListControlType;
@@ -250,14 +250,13 @@ internal sealed partial class SegmentedControlElementProvider(SegmentedControl s
         OnUiThread(() =>
             AutomationTree.ProviderArray([
                 .. FragmentElementProvider
-                    .FragmentsOf(segments)
+                    .FragmentsOf(Control)
                     .Where(f => f.IsSelected?.Invoke() == true)
-                    .Select(f => FragmentElementProvider.ProviderFor(segments, f)!),
+                    .Select(f => FragmentElementProvider.ProviderFor(Control, f)!),
             ])
         );
 
     bool ISelectionProvider.get_CanSelectMultiple() => OnUiThread(() => false);
 
-    // A segment can be moved but never cleared from the control, as with a group of radio buttons.
-    bool ISelectionProvider.get_IsSelectionRequired() => OnUiThread(() => true);
+    bool ISelectionProvider.get_IsSelectionRequired() => OnUiThread(() => selectionRequired);
 }

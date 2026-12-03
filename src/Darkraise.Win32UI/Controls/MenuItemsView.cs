@@ -18,7 +18,12 @@ using Darkraise.Win32UI.Layout;
 /// through <see cref="IScrollable"/>), a drag on the themed scrollbar, and a smooth offset
 /// drive it, and only the visible rows are painted — so a 5,000-item menu stays responsive.
 /// </remarks>
-internal sealed class MenuItemsView : Control, IScrollable, IFrameTickable, IMenuKeyboardTarget
+internal sealed class MenuItemsView
+    : Control,
+        IScrollable,
+        IFrameTickable,
+        IMenuKeyboardTarget,
+        Automation.Providers.IAutomationFragmentSource
 {
     /// <summary>Top/bottom breathing room around the rows, clear of the popup's rounded corners.</summary>
     public const int VerticalPad = 4;
@@ -237,6 +242,16 @@ internal sealed class MenuItemsView : Control, IScrollable, IFrameTickable, IMen
         }
         _pressed = -1;
     }
+
+    internal override Automation.Providers.ControlElementProvider CreateAutomationProvider() =>
+        new Automation.Providers.TypedElementProvider(this, Automation.Providers.UiaProviderIds.MenuControlType);
+
+    IReadOnlyList<Automation.Providers.AutomationFragment> Automation.Providers.IAutomationFragmentSource.GetAutomationFragments() =>
+        MenuRendering.AutomationFragments(
+            _items,
+            i => new Rectangle(0, MenuRendering.ItemTop(_items, i, VerticalPad) - _scroller.Offset, Width, ItemHeight),
+            i => ActivateLeaf(_items[i])
+        );
 
     // Dismiss first, then execute — see MenuPopup.ActivateLeaf.
     private void ActivateLeaf(MenuItem item)

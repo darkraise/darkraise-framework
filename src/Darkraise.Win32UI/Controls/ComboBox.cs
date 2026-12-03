@@ -1,5 +1,6 @@
 ﻿namespace Darkraise.Win32UI.Controls;
 
+using Darkraise.Win32UI.Automation.Providers;
 using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
@@ -619,6 +620,24 @@ public class ComboBox : Control, IFrameTickable
         base.OnDisposing();
     }
 
+    internal override ControlElementProvider CreateAutomationProvider() => new ComboBoxElementProvider(this);
+
+    /// <summary>The live dropdown list once it exists.</summary>
+    internal ComboBoxList? DropdownList => _list;
+
+    /// <summary>Opens or closes the dropdown as the keyboard does.</summary>
+    internal void SetOpenFromAutomation(bool open)
+    {
+        if (open)
+        {
+            EnsurePopover();
+            SyncListState();
+            _popover!.IsOpen = true;
+        }
+        else if (_popover is not null)
+            _popover.IsOpen = false;
+    }
+
     private void SyncListState()
     {
         if (_list is null)
@@ -679,7 +698,7 @@ public class ComboBox : Control, IFrameTickable
 
     // ── Dropdown list content ──
 
-    internal class ComboBoxList : Control, IScrollable, IFrameTickable
+    internal class ComboBoxList : Control, IScrollable, IFrameTickable, IAutomationFragmentSource
     {
         private const int SkeletonRowCount = 3;
         private const string NoMatchesText = "No matches";
@@ -789,6 +808,34 @@ public class ComboBox : Control, IFrameTickable
             Invalidate();
             if (!animating)
                 OwnerWindow?.FrameScheduler?.UnregisterContinuous(this);
+        }
+
+        internal override ControlElementProvider CreateAutomationProvider() =>
+            new FragmentListElementProvider(this, selectionRequired: false);
+
+        /// <summary>One ListItem per row the filter shows, keyed by the item's index in the combo box.</summary>
+        IReadOnlyList<AutomationFragment> IAutomationFragmentSource.GetAutomationFragments()
+        {
+            if (_owner._isBusy)
+                return [];
+            var box = LocalContentBox();
+            int itemHeight = ItemHeight;
+            var fragments = new AutomationFragment[RowCount];
+            for (int row = 0; row < RowCount; row++)
+            {
+                int source = _owner.SourceIndex(row);
+                fragments[row] = new AutomationFragment(
+                    source,
+                    UiaProviderIds.ListItemControlType,
+                    _owner.VisibleItem(row),
+                    new Layout.Rectangle(box.X, box.Y + row * itemHeight - _scroller.Offset, box.Width, itemHeight),
+                    AutomationPatterns.SelectionItem,
+                    Invoke: null,
+                    IsSelected: () => _owner._selectedIndex == source,
+                    Select: () => _owner.OnItemSelected(source)
+                );
+            }
+            return fragments;
         }
 
         public void CommitHighlight()
