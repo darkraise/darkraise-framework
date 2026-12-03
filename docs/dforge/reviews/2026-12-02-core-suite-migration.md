@@ -258,3 +258,15 @@ Cost if wrong: one dispatch leg with a skip nobody found exits 9; the fix is one
 ````text
 1. `<M>`: Task 1 measured that a skipped test does not count toward the minimum, so `<M>` is the smallest executed count (total minus skipped) that every framework host is sure of, from a fresh C1b on the final tree with JIT and native agreeing. Let `X` be the dev host's executed count. A Linux or macOS host (the pool's JIT, native and coverage steps, macOS, linux-arm64, osx-arm64) runs `X` minus every `[LfsFact]` and `[GpgFact]` test that passed on the dev host. The cross-check fact already skips everywhere, and the `ObjectDirectoriesTests` case-sensitivity pair skips exactly one test on any volume. win-x64 runs at least `X`, plus every `Assert.SkipUnless(OperatingSystem.IsWindows(), …)` test, minus the same git-lfs and gpg tests, minus the link tests that skip without symlink rights: the two link rows of `GitWorkTreeDiffTests.An_untracked_read_refuses_a_path_that_leaves_the_work_tree`, `An_untracked_file_link_never_shows_the_file_it_points_to`, `RepositoryScannerTests`' two link tests and `GitConflictResolutionTests.Resolving_a_conflicted_symbolic_link_replaces_the_link_instead_of_writing_through_it`. The 8.3 short-name row counts as skipped. `<M>` is the smaller of the two counts. On the 2026-12-02 tree that is 4152 = 4156 − 2 − 2, against at least 4165 on win-x64. Count each set by listing its ids, and record the derivation and both host counts in the ledger. The xUnit steps keep `--minimum-expected-tests 4000`.
 ````
+
+## Acceptance evidence after the run (register row 29, ruled 2026-12-03)
+
+The statements QA could not run hold on executed results outside the QA seat:
+
+- A1, A11: `MigrationBaselineTests` (xUnit host) passed in push run 47005318319 and corpus run 47011219742, and again locally on 2026-12-03. QA's host-gated listing tests were not run: they wait for 7.5 GB free, which the shared host did not reach.
+- A2: `Framework runs agree` (same counts, JIT and a NativeAOT binary in `$RUNNER_TEMP`, Timing excluded, no failure) passed in both runs.
+- A3: Task 9's capped `dotnet publish -r linux-x64` exited 0 with no IL or AOT warning line; CI's `Publish the framework tests` passed in both runs.
+- A5, A6: the guards pass on both hosts in both runs, and locally on 2026-12-03 (`ManualClockGuardTests`, both `TimingTraitTests`).
+- A8: `Framework tests (linux-x64)` ran the four Git helper test classes from the publish folder in `$RUNNER_TEMP` in both runs.
+- A10: a1, a2, a7, a10 and a14 passed in Task 9's capped tooling-acceptance part (26 passed) and again on 2026-12-03 after the follow-up fixes (26 passed with a private `QA_SCRATCH`; a1 and a10 rerun after the last edit).
+- A7: QA's QmConversionTests test now pins amendment A10's form, QA's A7 checks read the moved files at the migration commit, and all 13 of QA's A4 and A7 tests pass.

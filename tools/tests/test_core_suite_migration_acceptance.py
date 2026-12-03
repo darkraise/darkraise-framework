@@ -80,7 +80,7 @@ def rename_violations(new_files, edited):
         if relative in edited:
             continue
         expected = [line for line in original.stdout.lstrip("\ufeff").splitlines() if line.rstrip("\r") not in XUNIT_USINGS]
-        actual = git("show", f"{added[name]}:{name}").stdout.lstrip("\ufeff").splitlines()
+        actual = git("show", f"{MIGRATED}:{name}").stdout.lstrip("\ufeff").splitlines()
         if without_leading_blank_lines(expected) != without_leading_blank_lines(actual):
             violations.append(f"{relative}: differs from {BASE} beyond the using lines")
     return violations

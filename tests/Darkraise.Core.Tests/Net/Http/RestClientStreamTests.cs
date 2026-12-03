@@ -386,17 +386,29 @@ public sealed class RestClientStreamTests
         }
     }
 
+    // HttpListener cannot bind port 0, so a free port is reserved and released first; another process can take it in
+    // between, hence the retry.
     private static HttpListener StartListener(out string url)
     {
-        var reservation = new TcpListener(IPAddress.Loopback, 0);
-        reservation.Start();
-        var port = ((IPEndPoint)reservation.LocalEndpoint).Port;
-        reservation.Stop();
-        url = $"http://127.0.0.1:{port}/";
+        for (var attempt = 1; ; attempt++)
+        {
+            var reservation = new TcpListener(IPAddress.Loopback, 0);
+            reservation.Start();
+            var port = ((IPEndPoint)reservation.LocalEndpoint).Port;
+            reservation.Stop();
+            url = $"http://127.0.0.1:{port}/";
 
-        var listener = new HttpListener();
-        listener.Prefixes.Add(url);
-        listener.Start();
-        return listener;
+            var listener = new HttpListener();
+            listener.Prefixes.Add(url);
+            try
+            {
+                listener.Start();
+                return listener;
+            }
+            catch (HttpListenerException) when (attempt < 10)
+            {
+                listener.Close();
+            }
+        }
     }
 }
