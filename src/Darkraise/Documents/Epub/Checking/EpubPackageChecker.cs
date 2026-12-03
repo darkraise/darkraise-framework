@@ -16,7 +16,18 @@ public sealed class EpubPackageChecker
     public const int Version = 1;
 
     // Bounds first: it flags the entries no later rule may inflate.
-    private static readonly IEpubCheckRule[] BuiltInRules = [new BoundsRule(), new MimetypeRule(), new BackslashRule()];
+    private static readonly IEpubCheckRule[] BuiltInRules =
+    [
+        new BoundsRule(),
+        // Encryption before the rules whose data says whether fonts are obfuscated.
+        new EncryptionRule(),
+        new MimetypeRule(),
+        new BackslashRule(),
+        new PackageRule(),
+        new MetadataRule(),
+    ];
+
+    private static readonly EpubPackageProbeOptions WrapperLimits = new();
 
     private readonly IReadOnlyList<IEpubCheckRule> _rules;
 
@@ -51,6 +62,25 @@ public sealed class EpubPackageChecker
         ArgumentNullException.ThrowIfNull(options);
         ct.ThrowIfCancellationRequested();
 
+        var result = Check(stream, options, allowWrapper: true, ct, out var readable);
+        if (!readable)
+        {
+            return Task.FromResult(result);
+        }
+
+        // Display metadata comes from the probe's reader, the one the rest of the framework reads books with.
+        var metadata = new EpubPackageProbe().ProbeAsync(stream, ct).GetAwaiter().GetResult();
+        return Task.FromResult(result with { Metadata = metadata });
+    }
+
+    private EpubCheckResult Check(
+        Stream stream,
+        EpubCheckOptions options,
+        bool allowWrapper,
+        CancellationToken ct,
+        out bool readable
+    )
+    {
         ZipArchive? archive = null;
         IReadOnlyList<EpubEntryInfo> entries;
         try
@@ -65,6 +95,7 @@ public sealed class EpubPackageChecker
         {
             archive?.Dispose();
             ThrowIfWrappedIo(exception);
+            readable = false;
             var unreadable = new EpubCheckFinding(
                 EpubCheckCodes.ArchiveUnreadable,
                 EpubCheckSeverity.Error,
@@ -72,13 +103,28 @@ public sealed class EpubPackageChecker
                 "The file cannot be opened as a ZIP archive.",
                 EpubCheckContext.NoData
             );
-            return Task.FromResult(
-                new EpubCheckResult(Version, EpubPackageVersion.Unknown, false, false, null, [unreadable], [])
-            );
+            return new EpubCheckResult(Version, EpubPackageVersion.Unknown, false, false, null, [unreadable], []);
         }
 
+        readable = true;
         using (archive)
         {
+            if (allowWrapper && WrappedEntry(archive) is { } wrapper && CopyWrapped(wrapper, ct) is { } inner)
+            {
+                using (inner)
+                {
+                    var package = Check(inner, options, allowWrapper: false, ct, out _);
+                    var note = new EpubCheckFinding(
+                        EpubCheckCodes.WrappedPackage,
+                        EpubCheckSeverity.Info,
+                        new EpubCheckLocation(wrapper.FullName, null, null),
+                        $"The book is an EPUB inside a ZIP archive, {wrapper.FullName}; the inner EPUB was checked.",
+                        EpubCheckContext.NoData
+                    );
+                    return package with { IsWrapped = true, Findings = [note, .. package.Findings] };
+                }
+            }
+
             var context = new EpubCheckContext(archive, entries, ZipCentralDirectory.ReadMethods(stream, entries.Count), options);
             foreach (var rule in _rules)
             {
@@ -86,18 +132,61 @@ public sealed class EpubPackageChecker
                 Run(rule, context, ct);
             }
 
-            return Task.FromResult(
-                new EpubCheckResult(
-                    Version,
-                    EpubPackageVersion.Unknown,
-                    false,
-                    false,
-                    null,
-                    Cap(context.Findings, options.MaxFindingsPerCode),
-                    entries
-                )
+            return new EpubCheckResult(
+                Version,
+                context.Package?.Version ?? EpubPackageVersion.Unknown,
+                false,
+                context.IsEncrypted,
+                null,
+                Cap(context.Findings, options.MaxFindingsPerCode),
+                entries
             );
         }
+    }
+
+    /// <summary>The one EPUB inside a plain ZIP, recognised as the probe recognises it.</summary>
+    private static ZipArchiveEntry? WrappedEntry(ZipArchive archive)
+    {
+        if (archive.GetEntry(PackageNames.ContainerPath) is not null)
+        {
+            return null;
+        }
+
+        var files = archive.Entries.Where(entry => !string.IsNullOrEmpty(entry.Name)).ToList();
+        return
+            files.Count == WrapperLimits.MaximumWrapperEntryCount
+            && files[0].Name.EndsWith(".epub", StringComparison.OrdinalIgnoreCase)
+            ? files[0]
+            : null;
+    }
+
+    /// <summary>The inner EPUB in memory, or null when it inflates past the probe's wrapper limit.</summary>
+    private static MemoryStream? CopyWrapped(ZipArchiveEntry entry, CancellationToken ct)
+    {
+        var limit = WrapperLimits.MaximumWrapperUncompressedBytes;
+        if (entry.Length > limit)
+        {
+            return null;
+        }
+
+        var copy = new MemoryStream();
+        using var source = entry.Open();
+        var buffer = new byte[81920];
+        int read;
+        while ((read = source.Read(buffer)) > 0)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (copy.Length + read > limit)
+            {
+                copy.Dispose();
+                return null;
+            }
+
+            copy.Write(buffer, 0, read);
+        }
+
+        copy.Position = 0;
+        return copy;
     }
 
     private static void Run(IEpubCheckRule rule, EpubCheckContext context, CancellationToken ct)
@@ -203,6 +292,14 @@ internal sealed class EpubCheckContext
     public EpubCheckOptions Options { get; }
 
     internal IReadOnlyList<EpubCheckFinding> Findings => _findings;
+
+    /// <summary>The package document, once <see cref="PackageRule"/> has parsed it; null when it could not.</summary>
+    public EpubCheckPackage? Package { get; set; }
+
+    /// <summary>Entries <c>encryption.xml</c> lists as obfuscated fonts, by archive path.</summary>
+    public IReadOnlySet<string> ObfuscatedEntries { get; set; } = new HashSet<string>();
+
+    public bool IsEncrypted { get; set; }
 
     /// <summary>
     /// Marks an entry a bound rule found unsafe to inflate, so <see cref="OpenEntry"/> refuses it to every later rule.

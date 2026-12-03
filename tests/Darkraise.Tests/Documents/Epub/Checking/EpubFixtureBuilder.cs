@@ -100,7 +100,8 @@ internal sealed class EpubFixtureBuilder
         {
             foreach (var (name, content, stored) in _entries)
             {
-                var bytes = name == OpfPath ? Utf8(_opf.Declaration + "\n" + _opf.Root) : content;
+                // A test that writes the OPF entry itself supplies raw bytes, such as malformed XML.
+                var bytes = name == OpfPath && content.Length == 0 ? Utf8(_opf.Declaration + "\n" + _opf.Root) : content;
                 var level = stored ? CompressionLevel.NoCompression : CompressionLevel.Optimal;
                 using var entry = archive.CreateEntry(name, level).Open();
                 entry.Write(bytes);

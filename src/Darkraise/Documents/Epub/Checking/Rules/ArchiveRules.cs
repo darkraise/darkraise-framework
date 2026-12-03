@@ -178,7 +178,10 @@ internal sealed class BackslashRule : IEpubCheckRule
                     new EpubCheckLocation(entry.Name, null, null),
                     $"Entry {entry.Name} uses a backslash in its name.",
                     // A rename breaks the CipherReference URIs of obfuscated fonts, so the repair needs to know.
-                    new Dictionary<string, string> { ["fontsObfuscated"] = "false" }
+                    new Dictionary<string, string>
+                    {
+                        ["fontsObfuscated"] = context.ObfuscatedEntries.Count > 0 ? "true" : "false",
+                    }
                 );
             }
         }
