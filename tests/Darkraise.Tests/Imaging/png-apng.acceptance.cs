@@ -4,6 +4,7 @@ using Darkraise.Imaging.Tests.Codecs.Png;
 using Darkraise.Imaging.Tests.Conformance;
 using Darkraise.Imaging.Tests.Formats;
 using Darkraise.Imaging.Tests.Fuzzing;
+using Darkraise.Tests.Aot;
 using Darkraise.Tests.Benchmarks;
 using Xunit;
 
@@ -219,8 +220,15 @@ public sealed class PngApngAcceptanceTests(ITestOutputHelper output)
         rows.Encode_row_checksum_equals_the_decode_checksum();
     }
 
-    [Fact(Skip = "Task 21")]
-    public void A25_NativeAotChecks() { }
+    // The JIT half; the native runs are darkraise-aot on the pool and the aot=true legs (Task 23).
+    [Fact]
+    public void A25_NativeAotChecks()
+    {
+        var registry = new CheckRegistryTests();
+        registry.Every_check_passes_under_the_jit("Imaging/Codecs/Png", "APNG frames decode composited");
+        registry.Every_check_passes_under_the_jit("Imaging/Codecs/Png", "automatic encode writes a palette");
+        registry.Every_check_passes_under_the_jit("Imaging/Codecs/Png", "PNG encode hashes match the corpus");
+    }
 
     [Fact(Skip = "Task 22")]
     public void A26_NoProjectNoImportNoWarning() { }
