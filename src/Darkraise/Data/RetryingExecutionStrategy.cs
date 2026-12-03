@@ -78,7 +78,7 @@ internal sealed class RetryingExecutionStrategy(
                     );
                 }
                 await RollBackOwnTransactionAsync().ConfigureAwait(false);
-                await delay(Delay(retry), cancellationToken).ConfigureAwait(false);
+                await WaitAsync(retry, error, cancellationToken).ConfigureAwait(false);
             }
         }
     }
@@ -97,7 +97,7 @@ internal sealed class RetryingExecutionStrategy(
             }
             catch (DatabaseException error) when (retry <= settings.MaxRetryCount && IsRetried(error))
             {
-                await delay(Delay(retry), cancellationToken).ConfigureAwait(false);
+                await WaitAsync(retry, error, cancellationToken).ConfigureAwait(false);
             }
         }
     }
@@ -123,6 +123,13 @@ internal sealed class RetryingExecutionStrategy(
         }
     }
 
+    private Task WaitAsync(int retry, DatabaseException error, CancellationToken cancellationToken)
+    {
+        TimeSpan wait = Delay(retry);
+        context.Connection.Log?.Retry(retry, settings.MaxRetryCount, wait, error);
+        return delay(wait, cancellationToken);
+    }
+
     // Capped in seconds before a TimeSpan is built: 2^(n-1) s passes TimeSpan.MaxValue from retry 41 on.
     private TimeSpan Delay(int retry)
     {
@@ -144,6 +151,13 @@ internal sealed class RetryingExecutionStrategy(
         {
             await transaction.DisposeAsync().ConfigureAwait(false);
         }
-        catch (Exception) { }
+        catch (Exception exception)
+        {
+            context.Connection.Log?.Warning(
+                "Disposing the execution strategy's own transaction before a retry failed; the retry runs on a new "
+                    + "connection.",
+                exception
+            );
+        }
     }
 }

@@ -30,6 +30,7 @@ public class DbContext : IDisposable, IAsyncDisposable
         ArgumentNullException.ThrowIfNull(options);
         Options = options;
         StateManager.AfterSynchronousLeave = ReleaseIfLeftToUs;
+        StateManager.SensitiveDataLogging = options.SensitiveDataLogging;
     }
 
     internal DbContextOptions Options { get; }

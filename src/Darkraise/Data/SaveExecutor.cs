@@ -15,6 +15,27 @@ internal static class SaveExecutor
 
     public static async Task<int> SaveAsync(DbContext context, CancellationToken cancellationToken)
     {
+        try
+        {
+            return await SaveCoreAsync(context, cancellationToken).ConfigureAwait(false);
+        }
+        catch (DbUpdateException error) when (context.Connection.Log is { } log)
+        {
+            log.SaveFailed(error, OutcomeOf(error));
+            throw;
+        }
+    }
+
+    // The C9 messages say whether the save committed or was applied in the open transaction; else it rolled back.
+    private static string OutcomeOf(DbUpdateException error) =>
+        error.OutcomeUnknown ? "outcome unknown"
+        : error.Message.Contains("were applied in the open transaction", StringComparison.Ordinal)
+            ? "applied in the open transaction"
+        : error.Message.Contains("the save committed", StringComparison.Ordinal) ? "committed"
+        : "rolled back";
+
+    private static async Task<int> SaveCoreAsync(DbContext context, CancellationToken cancellationToken)
+    {
         StateManager manager = context.StateManager;
         manager.DetectChanges();
         manager.PrepareAddedKeys();
@@ -69,7 +90,8 @@ internal static class SaveExecutor
                 // A COMMIT that failed without an answer may have committed; one the server answered did not.
                 SavePhase phase =
                     progress.Phase == SavePhase.CommitAnswered && error.OutcomeUnknown ? SavePhase.CommitWritten : progress.Phase;
-                throw Failure(error, EntriesOf(error, commands, progress), SaveOutcome.Classify(phase, error));
+                context.Connection.Log?.FailedOnce(error);
+                throw Failure(manager, error, EntriesOf(error, commands, progress), SaveOutcome.Classify(phase, error));
             }
         }
 
@@ -93,7 +115,7 @@ internal static class SaveExecutor
                 manager.AcceptSaved(entry);
         }
         if (failed is not null)
-            throw ApplyFailure(failed, inUserTransaction: user is not null);
+            throw ApplyFailure(manager, failed, inUserTransaction: user is not null);
         return checked((int)written);
     }
 
@@ -120,7 +142,11 @@ internal static class SaveExecutor
 
     // The setters' messages are the entity's own and may carry the value, so none is quoted.
     // Inside a user transaction the savepoint stays: the statements are applied in the transaction, which the caller ends.
-    private static DbUpdateException ApplyFailure(List<(InternalEntry Entry, Exception Error)> failed, bool inUserTransaction)
+    private static DbUpdateException ApplyFailure(
+        StateManager manager,
+        List<(InternalEntry Entry, Exception Error)> failed,
+        bool inUserTransaction
+    )
     {
         string types = string.Join(", ", failed.Select(f => f.Entry.EntityType.ClrType.Name).Distinct());
         return new DbUpdateException(
@@ -130,7 +156,8 @@ internal static class SaveExecutor
                     : "The statements ran and the save committed"
             )
                 + $", but setting the values read back threw for {failed.Count} entries ({types}), so they were detached: "
-                + "their entities hold values the context cannot vouch for. Every other entry was saved.",
+                + "their entities hold values the context cannot vouch for. Every other entry was saved."
+                + manager.KeysOf(failed.Select(f => f.Entry)),
             [.. failed.Select(f => f.Entry.ToEntityEntry())],
             false,
             false,
@@ -139,8 +166,8 @@ internal static class SaveExecutor
     }
 
     /// <summary>A failure of one entry found before or while its statement ran; nothing of the save is applied.</summary>
-    internal static DbUpdateException EntryFailure(string message, InternalEntry entry, Exception inner) =>
-        new($"{message}: {inner.Message}", [entry.ToEntityEntry()], false, false, inner);
+    internal static DbUpdateException EntryFailure(StateManager manager, string message, InternalEntry entry, Exception inner) =>
+        new($"{message}: {inner.Message}{manager.KeysOf([entry])}", [entry.ToEntityEntry()], false, false, inner);
 
     // One statement is atomic on its own: no BEGIN. Its answer is read to ReadyForQuery before anything is decided,
     // because the implicit transaction commits at the command's Sync. A check that fails once the statement wrote a
@@ -189,9 +216,9 @@ internal static class SaveExecutor
             }
 
             if (count <= 0)
-                throw ConcurrencyFailure(command, count);
+                throw ConcurrencyFailure(manager, command, count);
             if (count != 1)
-                failure ??= ConcurrencyFailure(command, count, committed: true);
+                failure ??= ConcurrencyFailure(manager, command, count, committed: true);
             if (failure is null)
                 return count;
             manager.Detach(command.Entry);
@@ -401,7 +428,7 @@ internal static class SaveExecutor
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) { }
         long count = reader.RecordsAffected;
         if (count != 1)
-            throw ConcurrencyFailure(command, count);
+            throw ConcurrencyFailure(manager, command, count);
         return count;
     }
 
@@ -425,7 +452,9 @@ internal static class SaveExecutor
             catch (Exception exception) when (exception is InvalidOperationException or InvalidCastException)
             {
                 throw EntryFailure(
-                    $"The value read back into {type.ClrType.Name}.{property.Name} does not fit it",
+                    manager,
+                    $"The value read back into {type.ClrType.Name}.{property.Name}{RefusedText(manager, reader, j, property)} "
+                        + "does not fit it",
                     command.Entry,
                     exception
                 );
@@ -434,6 +463,7 @@ internal static class SaveExecutor
             if (property.Index == 0 && type.Key.Properties.Count == 1 && manager.IsKeyTaken(type, values[j], command.Entry))
             {
                 throw EntryFailure(
+                    manager,
                     $"The key read back for {type.ClrType.Name} is taken",
                     command.Entry,
                     new InvalidOperationException(
@@ -446,7 +476,32 @@ internal static class SaveExecutor
         return values;
     }
 
-    private static DbUpdateConcurrencyException ConcurrencyFailure(SaveCommand command, long count, bool committed = false)
+    // The value a property refused, only with sensitive data logging on.
+    [SuppressMessage(
+        "Design",
+        "CA1031:Do not catch general exception types",
+        Justification = "A value that cannot be read again leaves the message without it."
+    )]
+    private static string RefusedText(StateManager manager, RowReader reader, int ordinal, RuntimeProperty property)
+    {
+        if (!manager.SensitiveDataLogging)
+            return "";
+        try
+        {
+            return $" ({ScalarValue.Read(reader, ordinal, property.Kind).ToInvariantText()})";
+        }
+        catch (Exception)
+        {
+            return "";
+        }
+    }
+
+    private static DbUpdateConcurrencyException ConcurrencyFailure(
+        StateManager manager,
+        SaveCommand command,
+        long count,
+        bool committed = false
+    )
     {
         string verb = command.Kind switch
         {
@@ -462,7 +517,8 @@ internal static class SaveExecutor
                             + "detached: its entity no longer matches what the context knows of its rows."
                         : "the row was changed or deleted since it was read, or a trigger or rule stopped the write. Nothing "
                             + "of the save was written."
-                ),
+                )
+                + manager.KeysOf([command.Entry]),
             [command.Entry.ToEntityEntry()],
             false,
             false,
@@ -486,6 +542,7 @@ internal static class SaveExecutor
     }
 
     private static DbUpdateException Failure(
+        StateManager manager,
         DatabaseException cause,
         List<InternalEntry> entries,
         (bool IsTransient, bool OutcomeUnknown) outcome
@@ -493,9 +550,11 @@ internal static class SaveExecutor
     {
         string types = string.Join(", ", entries.Select(entry => entry.EntityType.ClrType.Name).Distinct());
         return new DbUpdateException(
-            outcome.OutcomeUnknown
-                ? $"The save of {entries.Count} entries ({types}) failed, and whether it was written is unknown: {cause.Message}"
-                : $"The save of {entries.Count} entries ({types}) failed and wrote nothing: {cause.Message}",
+            (
+                outcome.OutcomeUnknown
+                    ? $"The save of {entries.Count} entries ({types}) failed, and whether it was written is unknown: {cause.Message}"
+                    : $"The save of {entries.Count} entries ({types}) failed and wrote nothing: {cause.Message}"
+            ) + manager.KeysOf(entries),
             [.. entries.Select(entry => entry.ToEntityEntry())],
             outcome.IsTransient,
             outcome.OutcomeUnknown,

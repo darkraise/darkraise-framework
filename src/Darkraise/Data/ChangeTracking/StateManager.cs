@@ -27,6 +27,9 @@ internal sealed class StateManager
     /// <summary>The context's concurrency detector, which its sets and entries enter too.</summary>
     public ConcurrencyDetector Detector { get; } = new();
 
+    /// <summary>Whether messages may carry key values (the options' sensitive data logging).</summary>
+    public bool SensitiveDataLogging { get; set; }
+
     /// <summary>Marks <paramref name="context"/> disposed, for its sets and entries.</summary>
     public void MarkDisposed(object context) => Volatile.Write(ref disposedContext, context);
 
@@ -226,7 +229,7 @@ internal sealed class StateManager
                 }
                 // Another Added entry's slot is free: that entry is re-keyed too, and the set catches two equal new keys.
                 if (!composites.Add((type, key)) || (map.TryGet(key, out other) && other.State != EntityState.Added))
-                    throw Conflict(type);
+                    throw Conflict(type, key.ToInvariantText());
                 added.Add((entry, true, default, key));
             }
             else if (tracker.IsUnassigned(entry))
@@ -239,7 +242,7 @@ internal sealed class StateManager
                 if (key.IsNull)
                     throw NullKey(type);
                 if (!singles.Add((type, key)) || (map.TryGet(key, out other) && other.State != EntityState.Added))
-                    throw Conflict(type);
+                    throw Conflict(type, key.ToInvariantText());
                 added.Add((entry, true, key, default));
             }
         }
@@ -359,7 +362,7 @@ internal sealed class StateManager
             }
 
             if (other is not null && !ReferenceEquals(other, entry))
-                throw Conflict(type);
+                throw Conflict(type, type.HasCompositeKey ? compositeKey.ToInvariantText() : key.ToInvariantText());
         }
 
         ScalarValue[]? snapshot = entry?.Snapshot;
@@ -428,14 +431,14 @@ internal sealed class StateManager
             {
                 CompositeKey key = tracker.GetCompositeKey(entry);
                 if (map.TryGet(key, out _))
-                    throw Conflict(type);
+                    throw Conflict(type, key.ToInvariantText());
                 map.Add(entry, key);
             }
             else
             {
                 ScalarValue key = tracker.GetKey(entry);
                 if (map.TryGet(key, out _))
-                    throw Conflict(type);
+                    throw Conflict(type, key.ToInvariantText());
                 map.Add(entry, key);
             }
         }
@@ -450,6 +453,31 @@ internal sealed class StateManager
         maps.TryGetValue(type, out IdentityMap? map)
         && map.TryGet(key, out InternalEntry? other)
         && !ReferenceEquals(other, self);
+
+    /// <summary>
+    /// The entries' keys for a failure message (the first 20), or empty text with sensitive data logging off.
+    /// </summary>
+    public string KeysOf(IEnumerable<InternalEntry> entries)
+    {
+        if (!SensitiveDataLogging)
+            return "";
+        const int shown = 20;
+        var keys = new List<string>();
+        int count = 0;
+        foreach (InternalEntry entry in entries)
+        {
+            if (count++ >= shown)
+                continue;
+            RuntimeEntityType type = entry.EntityType;
+            EntityTracker tracker = TrackerOf(type);
+            string key =
+                type.Key.Properties.Count > 1
+                    ? tracker.GetCompositeKey(entry).ToInvariantText()
+                    : tracker.GetKey(entry).ToInvariantText();
+            keys.Add($"{type.ClrType.Name}({key})");
+        }
+        return $" Keys: {string.Join(", ", keys)}{(count > shown ? $" and {count - shown} more" : "")}.";
+    }
 
     /// <summary>The typed operations of <paramref name="type"/>, created on first use.</summary>
     public EntityTracker TrackerOf(RuntimeEntityType type)
@@ -522,11 +550,13 @@ internal sealed class StateManager
         return true;
     }
 
-    // No message carries a key value.
-    private static InvalidOperationException Conflict(RuntimeEntityType type) =>
+    // The key's value only with sensitive data logging on.
+    private InvalidOperationException Conflict(RuntimeEntityType type, string keyText) =>
         new(
-            $"Another instance of {type.ClrType.Name} with the same key ({KeyNames(type)}) is already tracked. A context "
-                + "tracks one instance per key: use the tracked instance, or detach it first."
+            $"Another instance of {type.ClrType.Name} with the same key ({KeyNames(type)}"
+                + (SensitiveDataLogging ? $" = {keyText}" : "")
+                + ") is already tracked. A context tracks one instance per key: use the tracked instance, or detach it "
+                + "first."
         );
 
     private static InvalidOperationException KeyChanged(RuntimeEntityType type, RuntimeProperty property) =>

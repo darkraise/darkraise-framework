@@ -18,6 +18,10 @@ internal sealed class ContextConnection(DbContext context)
     /// <summary>The context this connection serves.</summary>
     public DbContext Context => context;
 
+    /// <summary>The command log, or null when the options name no logger.</summary>
+    public ContextLog? Log { get; } =
+        context.Options.Logger is { } logger ? new ContextLog(logger, context.Options.SensitiveDataLogging) : null;
+
     /// <summary>The open user transaction, or null.</summary>
     public ContextTransaction? Transaction { get; private set; }
 
@@ -40,7 +44,8 @@ internal sealed class ContextConnection(DbContext context)
         DatabaseSource source =
             context.Options.Provider?.Source
             ?? throw new InvalidOperationException("The context's options name no database provider; call UsePostgres.");
-        rented = await source.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        DatabaseConnection opened = await source.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        rented = Log is null ? opened : Log.Wrap(opened);
         return rented;
     }
 
