@@ -148,9 +148,85 @@ public sealed class EpubPackageProbeTests : IDisposable
         Assert.Contains(result.Findings, finding => finding.Code == "ArchiveUnreadable");
     }
 
+    [Fact]
+    public async Task IOException_Propagates()
+    {
+        var path = await EpubFixture.WriteEpubAsync(_temporaryDirectory, "Locked title");
+        var probe = new EpubPackageProbe();
+
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            await Assert.ThrowsAsync<IOException>(() => probe.ProbeAsync(path, CancellationToken.None));
+        }
+
+        using var failing = new FailingReadStream(await File.ReadAllBytesAsync(path), failOnRead: 3);
+        await Assert.ThrowsAsync<IOException>(() => probe.ProbeAsync(failing, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task MalformedZip_StillUnreadable()
+    {
+        var bytes = new byte[100];
+        new Random(14).NextBytes(bytes);
+        var path = Path.Combine(_temporaryDirectory, "random.epub");
+        await File.WriteAllBytesAsync(path, bytes);
+
+        var result = await new EpubPackageProbe().ProbeAsync(path, CancellationToken.None);
+
+        Assert.Equal(EpubPackageCompatibility.Unreadable, result.Compatibility);
+        Assert.Contains(result.Findings, finding => finding.Code == "ArchiveUnreadable");
+    }
+
     public void Dispose()
     {
         Directory.Delete(_temporaryDirectory, recursive: true);
+    }
+
+    private sealed class FailingReadStream(byte[] content, int failOnRead) : Stream
+    {
+        private readonly MemoryStream _inner = new(content, writable: false);
+        private int _reads;
+
+        public override bool CanRead => true;
+        public override bool CanSeek => true;
+        public override bool CanWrite => false;
+        public override long Length => _inner.Length;
+
+        public override long Position
+        {
+            get => _inner.Position;
+            set => _inner.Position = value;
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            Fail();
+            return _inner.Read(buffer, offset, count);
+        }
+
+        public override int Read(Span<byte> buffer)
+        {
+            Fail();
+            return _inner.Read(buffer);
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => _inner.Seek(offset, origin);
+
+        public override void Flush()
+        {
+        }
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        private void Fail()
+        {
+            if (++_reads == failOnRead)
+            {
+                throw new IOException("The device is not ready.");
+            }
+        }
     }
 
     private static class EpubFixture
