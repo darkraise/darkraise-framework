@@ -375,6 +375,79 @@ public sealed class GitProcessSchedulerTests
         }
     }
 
+    [Fact]
+    public async Task In_flow_admission_does_not_cross_schedulers()
+    {
+        var first = new GitProcessScheduler(1, 1);
+        var second = new GitProcessScheduler(1, 1);
+        var repository = Repo("r");
+        var secondHolder = await HeldAsync(second, repository, GitPriority.Visible);
+
+        async Task<(GitSlot Held, Task<GitSlot> Crossing)> HoldFlowAsync()
+        {
+            var held = await HeldAsync(first, repository, GitPriority.Visible);
+            held.MarkFlow();
+            return (held, Acquire(second, repository));
+        }
+
+        var (held, crossing) = await HoldFlowAsync();
+
+        Assert.False(crossing.IsCompleted);
+        held.Dispose();
+        secondHolder.Dispose();
+        (await crossing).Dispose();
+    }
+
+    private static readonly AsyncLocal<string?> Marker = new();
+
+    [Fact]
+    public async Task A_long_wait_handler_sees_none_of_the_requesters_async_locals()
+    {
+        var time = new ManualClock { CapturesExecutionContext = true };
+        var scheduler = new GitProcessScheduler(1, 1, TimeSpan.FromSeconds(3), time);
+        var seen = new List<string?>();
+        scheduler.LongWait += _ => seen.Add(Marker.Value);
+        var repository = Repo("r");
+        var holder = await HeldAsync(scheduler, repository, GitPriority.Visible);
+        var waiter = await Task.Run(() =>
+        {
+            Marker.Value = "requester";
+            return Task.FromResult(Acquire(scheduler, repository));
+        });
+        Marker.Value = "advancer";
+
+        time.Advance(TimeSpan.FromSeconds(3));
+
+        Assert.Equal([null], seen);
+        holder.Dispose();
+        (await waiter).Dispose();
+    }
+
+    [Fact]
+    public async Task A_timer_that_cannot_be_created_fails_the_request_and_leaves_nothing()
+    {
+        var time = new ManualClock();
+        var scheduler = new GitProcessScheduler(1, 1, TimeSpan.FromSeconds(3), time);
+        var repository = Repo("r");
+        var holder = await scheduler.AcquireAsync(Named("holder", repository, ["status"], GitPriority.Visible), default);
+        var failure = new InvalidOperationException("no timer");
+        time.FailNextTimer(failure);
+
+        var thrown = Assert.Throws<InvalidOperationException>(() =>
+        {
+            _ = Acquire(scheduler, repository);
+        });
+
+        Assert.Same(failure, thrown);
+        var snapshot = scheduler.Snapshot();
+        Assert.Equal("holder", Assert.Single(snapshot.Holders).OperationId);
+        Assert.Empty(snapshot.Waiters);
+        holder.Dispose();
+        var third = Acquire(scheduler, repository);
+        Assert.True(third.IsCompletedSuccessfully);
+        (await third).Dispose();
+    }
+
     private static GitSlotRequest Named(string id, string repository, string[] arguments, GitPriority priority) =>
         new(id, repository, arguments, priority, null);
 
@@ -670,6 +743,7 @@ public sealed class GitProcessSchedulerTests
             Assert.Single(waits);
             Assert.Single(recorder.Lines);
 
+            var armed = time.Armed;
             using var cancellation = new CancellationTokenSource();
             var cancelled = scheduler.AcquireAsync(
                 Named(prefix + "-w3", repository, ["status"], GitPriority.Visible),
@@ -679,10 +753,13 @@ public sealed class GitProcessSchedulerTests
                 Named(prefix + "-w2", repository, ["status"], GitPriority.Interactive),
                 default
             );
+            Assert.Equal(armed + 2, time.Armed);
             cancellation.Cancel();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelled);
+            Assert.Equal(armed + 1, time.Armed);
             holder.Dispose();
             Assert.True(admitted.IsCompletedSuccessfully);
+            Assert.Equal(armed, time.Armed);
             time.Advance(TimeSpan.FromSeconds(10));
 
             Assert.Single(waits);
