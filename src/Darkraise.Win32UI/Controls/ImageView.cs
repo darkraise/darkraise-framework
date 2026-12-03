@@ -461,9 +461,12 @@ public class ImageView : Control
         );
         if (rect.Width <= 0f || rect.Height <= 0f)
             return;
-        _paintedRect = rect;
-        _paintedImageWidth = _imgW;
-        _paintedImageHeight = _imgH;
+        if (!OffscreenRenderScope.IsGating)
+        {
+            _paintedRect = rect;
+            _paintedImageWidth = _imgW;
+            _paintedImageHeight = _imgH;
+        }
 
         byte[] buffer;
         if (_alphaOnly)
@@ -478,7 +481,9 @@ public class ImageView : Control
         }
         if (_pendingRegion is { } pending)
         {
-            _pendingRegion = null;
+            // A capture refreshes its own context's copy; the region stays pending for the on-screen context's.
+            if (!OffscreenRenderScope.IsGating)
+                _pendingRegion = null;
             int rw = pending.X1 - pending.X0;
             int rh = pending.Y1 - pending.Y0;
             ctx.RefreshImageData(_pixels, _imgW, _imgH, pending.X0, pending.Y0, rw, rh);

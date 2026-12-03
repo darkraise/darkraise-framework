@@ -1065,7 +1065,8 @@ public partial class CodeDisplay
 
     protected internal override void OnPaintForeground(IDrawingContext ctx, Rectangle contentArea)
     {
-        _popupPaintedLastFrame = AnyPopupShown();
+        if (!OffscreenRenderScope.IsGating)
+            _popupPaintedLastFrame = AnyPopupShown();
         if (_showMinimap)
             PaintMinimap(ctx);
         if (_vbar)

@@ -195,4 +195,25 @@ public class WholeWindowInvalidationTests
             "the editor whose picker overflows the dirty rectangle is not culled"
         );
     }
+
+    [Fact]
+    public void A_capture_after_a_popup_closes_keeps_the_whole_window_repaint()
+    {
+        var window = WindowTreeFixture.Create();
+        window.MarkShownForTest();
+        var code = new CodeDisplay { Language = Controls.CodeHighlighting.CodeLanguage.CSharp };
+        window.Add(code);
+        (code.X, code.Y, code.Width, code.Height) = (100, 100, 400, 60);
+        code.Code = "class C\n{\n    void M() { }\n    void N() { }\n}";
+        window.RenderRegionForTest(new RecordingDrawingContext(), 800, 600, null);
+        code.ShowGoToSymbol();
+        window.RenderRegionForTest(new RecordingDrawingContext(), 800, 600, null);
+        code.HandleKey(0x1B, ctrl: false, shift: false);
+        code.TickFrameForTest(1000f);
+
+        using (var renderer = new OffscreenRenderer(800, 600))
+            renderer.Render(window);
+
+        Assert.True(code.PaintsBeyondOverscan, "the picker the last on-screen paint drew is still to be erased whole");
+    }
 }
