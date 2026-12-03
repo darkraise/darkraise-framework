@@ -163,19 +163,33 @@ internal static class SequenceEquality
     {
         if (x is IStructuralEquatable structural && structural.Equals(y, StructuralComparer.Instance))
             return true;
-        if (x is IComparable<T> comparable && TryCompare(() => comparable.CompareTo(y), out bool genericResult))
+        if (x is IComparable<T> comparable && TryCompare(comparable, y, out bool genericResult))
             return genericResult;
-        if (x is IComparable untyped && TryCompare(() => untyped.CompareTo(y), out bool untypedResult))
+        if (x is IComparable untyped && TryCompare(untyped, y, out bool untypedResult))
             return untypedResult;
         return x!.Equals(y);
     }
 
     // xUnit swallows whatever CompareTo throws (an argument of another type throws ArgumentException) and tries the next rule.
-    private static bool TryCompare(Func<int> compare, out bool equal)
+    private static bool TryCompare<T>(IComparable<T> comparable, T other, out bool equal)
     {
         try
         {
-            equal = compare() == 0;
+            equal = comparable.CompareTo(other) == 0;
+            return true;
+        }
+        catch (Exception)
+        {
+            equal = false;
+            return false;
+        }
+    }
+
+    private static bool TryCompare(IComparable comparable, object? other, out bool equal)
+    {
+        try
+        {
+            equal = comparable.CompareTo(other) == 0;
             return true;
         }
         catch (Exception)
