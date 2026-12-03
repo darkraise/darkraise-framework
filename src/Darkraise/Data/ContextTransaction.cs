@@ -21,6 +21,8 @@ internal sealed class ContextTransaction(ContextConnection owner, DatabaseConnec
 
     public Exception? FailedCause { get; set; }
 
+    public Exception? FailedRollback { get; set; }
+
     public bool Ended { get; private set; }
 
     public bool Committed { get; private set; }
@@ -41,10 +43,11 @@ internal sealed class ContextTransaction(ContextConnection owner, DatabaseConnec
     {
         if (FailedCause is { } cause)
         {
+            string rollback = FailedRollback is { } failed ? $" ({failed.GetType().Name}: {failed.Message})" : "";
             throw new InvalidOperationException(
                 $"The transaction can only be rolled back or disposed: a save in it failed ({cause.GetType().Name}: "
-                    + $"{cause.Message}), and rolling that save back to its savepoint failed too, so what the transaction "
-                    + "holds is unknown.",
+                    + $"{cause.Message}), and rolling that save back to its savepoint failed too{rollback}, so what the "
+                    + "transaction holds is unknown.",
                 cause
             );
         }
