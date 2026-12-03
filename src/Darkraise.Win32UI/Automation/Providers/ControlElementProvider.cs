@@ -179,6 +179,86 @@ internal sealed partial class TextBoxElementProvider(TextBox textBox) : ControlE
     bool IValueProvider.get_IsReadOnly() => OnUiThread(() => textBox.IsReadOnly || !AutomationTree.IsEnabled(textBox));
 }
 
+/// <summary>The panel of a <see cref="SidebarSection"/>'s items: a List whose items select one page at a time.</summary>
+[GeneratedComClass]
+internal sealed partial class SidebarListElementProvider(Panel host) : ControlElementProvider(host), ISelectionProvider
+{
+    protected internal override int ControlTypeId => UiaProviderIds.ListControlType;
+
+    protected internal override unsafe nint GetPatternProvider(int patternId) =>
+        patternId == UiaProviderIds.SelectionPattern
+            ? (nint)ComInterfaceMarshaller<ISelectionProvider>.ConvertToUnmanaged(this)
+            : 0;
+
+    nint ISelectionProvider.GetSelection() =>
+        OnUiThread(() =>
+            AutomationTree.ProviderArray([
+                .. AutomationTree
+                    .ChildrenOf(host, AutomationTree.WindowOf(host)!)
+                    .OfType<SidebarItem>()
+                    .Where(item => item.IsActive)
+                    .Select(item => item.AutomationProvider),
+            ])
+        );
+
+    bool ISelectionProvider.get_CanSelectMultiple() => OnUiThread(() => false);
+
+    // The active page may sit in another section, so this list can have none selected.
+    bool ISelectionProvider.get_IsSelectionRequired() => OnUiThread(() => false);
+}
+
+/// <summary>A <see cref="SidebarItem"/>: a ListItem that is selected while its page is active.</summary>
+[GeneratedComClass]
+internal sealed partial class SidebarItemElementProvider(SidebarItem item) : ControlElementProvider(item), ISelectionItemProvider
+{
+    protected internal override int ControlTypeId => UiaProviderIds.ListItemControlType;
+
+    protected internal override unsafe nint GetPatternProvider(int patternId) =>
+        patternId == UiaProviderIds.SelectionItemPattern
+            ? (nint)ComInterfaceMarshaller<ISelectionItemProvider>.ConvertToUnmanaged(this)
+            : 0;
+
+    // Queued through the click path: navigation may stop on a dialog, whose modal loop would hold the client.
+    void ISelectionItemProvider.Select() =>
+        OnUiThread(() =>
+        {
+            RequireEnabled();
+            if (!item.IsActive)
+                UiThreadInvoker.Post(WindowHandle, item.OnClick);
+            return 0;
+        });
+
+    void ISelectionItemProvider.AddToSelection() =>
+        OnUiThread(() =>
+        {
+            RequireEnabled();
+            if (item.IsActive)
+                return 0;
+            if (item.Parent is ContainerControl list && list.Children.OfType<SidebarItem>().Any(other => other.IsActive))
+                throw Marshal.GetExceptionForHR(UiaProviderIds.UIA_E_INVALIDOPERATION)!;
+            UiThreadInvoker.Post(WindowHandle, item.OnClick);
+            return 0;
+        });
+
+    void ISelectionItemProvider.RemoveFromSelection() =>
+        OnUiThread(() =>
+        {
+            RequireEnabled();
+            return item.IsActive ? throw Marshal.GetExceptionForHR(UiaProviderIds.UIA_E_INVALIDOPERATION)! : 0;
+        });
+
+    bool ISelectionItemProvider.get_IsSelected() => OnUiThread(() => item.IsActive);
+
+    IRawElementProviderSimple? ISelectionItemProvider.get_SelectionContainer() =>
+        OnUiThread(() => (IRawElementProviderSimple?)item.Parent?.AutomationProvider);
+
+    void RequireEnabled()
+    {
+        if (!AutomationTree.IsEnabled(item))
+            throw Marshal.GetExceptionForHR(UiaProviderIds.UIA_E_ELEMENTNOTENABLED)!;
+    }
+}
+
 /// <summary>
 /// The automation view of a window's retained control tree, read on the window's UI thread. Hidden controls and
 /// their subtrees are left out. Overlays (modal dialogs, toasts, drawers, and the menus and popovers that own a
@@ -234,6 +314,7 @@ internal static class AutomationTree
             CheckBox checkBox => checkBox.Text,
             RadioButton radio => radio.Text,
             Toggle toggle => toggle.Text,
+            SidebarItem item => item.Label,
             _ => null,
         };
         if (!string.IsNullOrEmpty(own))
@@ -432,10 +513,9 @@ internal static class AutomationTree
         return array;
     }
 
-    /// <summary>A <c>SAFEARRAY</c> of <c>IRawElementProviderSimple</c> the caller owns, one per part.</summary>
-    internal static unsafe nint ProviderArray(Control owner, IEnumerable<AutomationFragment> fragments)
+    /// <summary>A <c>SAFEARRAY</c> of <c>IRawElementProviderSimple</c> the caller owns.</summary>
+    internal static unsafe nint ProviderArray(IReadOnlyList<IRawElementProviderSimple> providers)
     {
-        var providers = fragments.Select(fragment => FragmentElementProvider.ProviderFor(owner, fragment)!).ToList();
         var array = NativeMethods.SafeArrayCreateVector(NativeMethods.VT_UNKNOWN, 0, (uint)providers.Count);
         if (array == 0)
             throw Marshal.GetExceptionForHR(unchecked((int)0x8007000E))!;

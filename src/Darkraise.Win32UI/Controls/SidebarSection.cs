@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Controls;
 
+using Darkraise.Win32UI.Automation.Providers;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -37,7 +38,7 @@ public class SidebarSection : Panel
     private const int InterRowGap = 2;
 
     private readonly Label? _labelControl;
-    private readonly Panel _itemsHost;
+    private readonly ItemsHost _itemsHost;
     private bool _isCollapsed;
 
     public SidebarSection(string? label = null)
@@ -62,8 +63,9 @@ public class SidebarSection : Panel
             Add(_labelControl);
         }
 
-        _itemsHost = new Panel
+        _itemsHost = new ItemsHost
         {
+            AutomationName = string.IsNullOrEmpty(label) ? null : label,
             Padding = Padding.Zero,
             Surface = SurfaceLevel.None,
             // Center, not Stretch: expanded items measure full-width so both
@@ -154,5 +156,11 @@ public class SidebarSection : Panel
                     si.IsCollapsed = value;
             PerformLayout();
         }
+    }
+
+    /// <summary>The panel that stacks the section's items; UI Automation reads it as the List of nav items.</summary>
+    private sealed class ItemsHost : Panel
+    {
+        internal override ControlElementProvider CreateAutomationProvider() => new SidebarListElementProvider(this);
     }
 }
