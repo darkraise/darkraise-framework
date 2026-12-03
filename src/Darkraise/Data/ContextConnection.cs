@@ -33,6 +33,7 @@ internal sealed class ContextConnection(DbContext context)
     /// </exception>
     public async ValueTask<DatabaseConnection> RentAsync(string operation, CancellationToken cancellationToken)
     {
+        Log?.BeginOperation();
         context.Hold.ThrowIfHeld(operation);
         if (Transaction is { } open)
         {
