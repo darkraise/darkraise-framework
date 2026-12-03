@@ -18,6 +18,8 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BASE = "4fd027d7d"
+# The migration's last commit: a moved file edited after it (a later fix) is not the migration's edit.
+MIGRATED = "2a6771a2501706051766ba2fc1e2c90769d390db"
 HOST = "tests/Darkraise.Core.Tests"
 ORIGIN = "tests/Darkraise.Tests"
 HOSTS = os.environ.get("ACCEPT_HOSTS") == "1"
@@ -71,17 +73,14 @@ def wait_for_quiet(limit=900):
 
 def run_host(args, timeout=900, cwd=None):
     wait_for_quiet()
-    try:
-        return subprocess.run(
-            [*CAP, "timeout", str(timeout), *args],
-            cwd=cwd or ROOT,
-            capture_output=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout + 60,
-        )
-    finally:
-        subprocess.run(["dotnet", "build-server", "shutdown"], capture_output=True, timeout=120)
+    return subprocess.run(
+        [*CAP, "timeout", str(timeout), *args],
+        cwd=cwd or ROOT,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=timeout + 60,
+    )
 
 
 def listing_ids(output):
@@ -166,7 +165,7 @@ class A7_MovedFilesDifferOnlyByTheNamedEdits(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.moves = []
-        for line in git("diff", "-M30%", "--name-status", BASE, "HEAD", "--", "tests").splitlines():
+        for line in git("diff", "-M30%", "--name-status", BASE, MIGRATED, "--", "tests").splitlines():
             parts = line.split("\t")
             if parts[0].startswith("R") and parts[2].startswith(HOST + "/") and parts[1].startswith(ORIGIN + "/"):
                 cls.moves.append((parts[1], parts[2]))
@@ -175,7 +174,7 @@ class A7_MovedFilesDifferOnlyByTheNamedEdits(unittest.TestCase):
     @staticmethod
     def diff_lines(old_path, new_path):
         old = git("show", f"{BASE}:{old_path}").splitlines()
-        new = read(new_path).splitlines()
+        new = git("show", f"{MIGRATED}:{new_path}").splitlines()
         removed, added = [], []
         for line in difflib.unified_diff(old, new, lineterm="", n=0):
             if line.startswith(("---", "+++", "@@")):
@@ -214,7 +213,9 @@ class A7_MovedFilesDifferOnlyByTheNamedEdits(unittest.TestCase):
         self.assertEqual([], stray)
 
     def test_A7_no_assertion_is_added_or_changed_in_a_moved_file_except_the_named_ones(self):
-        fallback_hosts = read(f"{ORIGIN}/Portability/ReflectionFallbackTests.cs") + read(f"{ORIGIN}/ManualClockGuardTests.cs")
+        fallback_hosts = git("show", f"{MIGRATED}:{ORIGIN}/Portability/ReflectionFallbackTests.cs") + git(
+            "show", f"{MIGRATED}:{ORIGIN}/ManualClockGuardTests.cs"
+        )
         problems = []
         for old, new in self.cs_moves:
             removed, added = self.diff_lines(old, new)
@@ -226,11 +227,32 @@ class A7_MovedFilesDifferOnlyByTheNamedEdits(unittest.TestCase):
                     problems.append(f"{new}: line added: {line}")
         self.assertEqual([], problems)
 
-    def test_A7_decision_6_line_is_the_only_change_to_qmconversion(self):
+    # Amendment A10 of Task 10 replaced decision 6's line: writing a .qm header throws, so both documents are written
+    # under the QMM v7 header, and the header itself is compared on its own.
+    def test_A7_amended_decision_6_is_the_only_change_to_qmconversion(self):
         path = f"{HOST}/Games/SpaceRanger/Quests/QmConversionTests.cs"
         removed, added = self.diff_lines(f"{ORIGIN}/Games/SpaceRanger/Quests/QmConversionTests.cs", path)
         self.assertEqual(["Assert.Equivalent(Load(), qm, strict: true);"], removed)
-        self.assertEqual(["Assert.Equal(QuestWriter.Write(Load()), QuestWriter.Write(qm));"], added)
+        self.assertEqual(
+            [
+                "static byte[] Written(QuestDocument doc)",
+                "{",
+                "uint header = doc.Header;",
+                "doc.Header = QmmHeaders.V7;",
+                "try",
+                "{",
+                "return QuestWriter.Write(doc);",
+                "}",
+                "finally",
+                "{",
+                "doc.Header = header;",
+                "}",
+                "}",
+                "Assert.Equal(Load().Header, qm.Header);",
+                "Assert.Equal(Written(Load()), Written(qm));",
+            ],
+            added,
+        )
 
     def test_A7_exception_type_is_the_only_change_in_the_two_spaceranger_files(self):
         for name in ("ScriptSchemaCorpusTests.cs", "Quests/Player/UpstreamPlayer.cs"):
@@ -312,7 +334,7 @@ class A3_NoSuppressionInTheHost(unittest.TestCase):
         out = tempfile.mkdtemp(prefix="aot-a3-")
         try:
             done = run_host(
-                ["dotnet", "publish", f"{HOST}/Darkraise.Core.Tests.csproj", "-c", "Release", "-r", "linux-x64", "-o", out, "-m:2"],
+                ["dotnet", "publish", f"{HOST}/Darkraise.Core.Tests.csproj", "-c", "Release", "-r", "linux-x64", "-o", out, "-m:2", "--disable-build-servers"],
                 timeout=1500,
             )
             text = done.stdout + done.stderr
