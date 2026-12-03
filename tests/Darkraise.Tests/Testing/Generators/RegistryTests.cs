@@ -4,6 +4,8 @@ using Darkraise.Testing.Running;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using FrameworkFact = Darkraise.Testing.FactAttribute;
+using FrameworkTheory = Darkraise.Testing.TheoryAttribute;
 using TestResult = Darkraise.Testing.Running.TestResult;
 
 namespace Darkraise.Tests.Testing.Generators;
@@ -564,6 +566,81 @@ public sealed class RegistryTests
         Assert.Empty(source.ParameterTypes);
         Assert.Equal("B.cs", source.FilePath);
         Assert.Equal(4, source.Line);
+    }
+
+    [Fact]
+    public async Task A_derived_attribute_calling_the_caller_info_constructor_builds_a_case()
+    {
+        GeneratorRun run = GeneratorHarness.Run(
+            OutputKind.DynamicallyLinkedLibrary,
+            """
+            using System.Runtime.CompilerServices;
+
+            namespace N;
+
+            public sealed class ProbeFactAttribute : FactAttribute
+            {
+                public ProbeFactAttribute([CallerFilePath] string? sourceFilePath = null, [CallerLineNumber] int sourceLineNumber = -1)
+                    : base(sourceFilePath, sourceLineNumber)
+                {
+                    Skip = "probe";
+                }
+            }
+
+            public class C
+            {
+                [ProbeFact]
+                public void M() { }
+            }
+            """
+        );
+
+        TestCase only = Assert.Single(Loaded(run));
+        Assert.Equal("probe", only.Skip);
+        TestRunSummary summary = await GeneratorHarness.Execute([only]);
+        Assert.Equal([TestOutcome.Skipped], summary.Results.Select(r => r.Outcome));
+    }
+
+    [Fact]
+    public void The_caller_info_constructor_records_file_and_line()
+    {
+        FrameworkFact fact = new("a.cs", 7);
+        Assert.Equal("a.cs", fact.SourceFilePath);
+        Assert.Equal(7, fact.SourceLineNumber);
+
+        FrameworkFact unknown = new(null, 0);
+        Assert.Null(unknown.SourceFilePath);
+        Assert.Null(unknown.SourceLineNumber);
+
+        FrameworkTheory theory = new();
+        Assert.Null(theory.Skip);
+        Assert.Null(theory.DisplayName);
+        Assert.Equal(0, theory.Timeout);
+    }
+
+    [Fact]
+    public async Task A_member_built_by_a_spread_yields_one_case_per_value()
+    {
+        GeneratorRun run = GeneratorHarness.Run(
+            OutputKind.DynamicallyLinkedLibrary,
+            """
+            namespace N;
+
+            public class C
+            {
+                public static TheoryData<string> Rows() => [.. new[] { "a", "b" }];
+
+                [Theory]
+                [MemberData(nameof(Rows))]
+                public void M(string s) => Assert.True(s is "a" or "b", s);
+            }
+            """
+        );
+
+        List<TestCase> cases = Loaded(run);
+        Assert.Equal(["N.C.M[0]", "N.C.M[1]"], cases.Select(c => c.Id));
+        TestRunSummary summary = await GeneratorHarness.Execute(cases);
+        Assert.Equal([TestOutcome.Passed, TestOutcome.Passed], summary.Results.Select(r => r.Outcome));
     }
 
     private static List<TestCase> Loaded(GeneratorRun run)
