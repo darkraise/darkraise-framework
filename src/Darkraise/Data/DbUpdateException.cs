@@ -6,7 +6,8 @@ namespace Darkraise.Data;
 
 /// <summary>
 /// The failure of <c>DbContext.SaveChangesAsync</c>: its inner exception is the cause, and <see cref="Entries"/> the
-/// entries it concerns. Unless the message says the save committed, the save wrote nothing and every entry keeps its state.
+/// entries it concerns. Unless the message says the save committed, or <see cref="DatabaseException.OutcomeUnknown"/> is true,
+/// the save wrote nothing and every entry keeps its state.
 /// </summary>
 [Experimental("DRDATA001")]
 public class DbUpdateException : DatabaseException

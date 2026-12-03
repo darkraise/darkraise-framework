@@ -70,7 +70,8 @@ internal static class SaveExecutor
         new($"{message}: {inner.Message}", [entry.ToEntityEntry()], false, false, inner);
 
     // One statement is atomic on its own: no BEGIN. Its answer is read to ReadyForQuery before anything is decided,
-    // because the implicit transaction commits at the command's Sync.
+    // because the implicit transaction commits at the command's Sync. A check that fails once the statement wrote a
+    // row is a failure after the commit (spec §3.6): the entry is detached so a retry cannot write it twice.
     private static async Task<long> RunAloneAsync(
         StateManager manager,
         DatabaseConnection connection,
@@ -84,9 +85,39 @@ internal static class SaveExecutor
         RowReader reader = await databaseCommand.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         await using (reader.ConfigureAwait(false))
         {
-            long count = await ReadResultAsync(manager, reader, command, readBack, 0, cancellationToken).ConfigureAwait(false);
+            DbUpdateException? failure = null;
+            if (command.ReturningCount > 0 && await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                try
+                {
+                    readBack[0] = ReadBack(manager, reader, command);
+                }
+                catch (DbUpdateException error)
+                {
+                    failure = error;
+                }
+            }
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) { }
+            long count = reader.RecordsAffected;
             while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false)) { }
-            return count;
+
+            if (count <= 0)
+                throw ConcurrencyFailure(command, count);
+            if (count != 1)
+                failure ??= ConcurrencyFailure(command, count, committed: true);
+            if (failure is null)
+                return count;
+            manager.Detach(command.Entry);
+            throw failure is DbUpdateConcurrencyException
+                ? failure
+                : new DbUpdateException(
+                    "The statement ran and the save committed, but a check of what it read back failed, so the entry was "
+                        + $"detached: its entity no longer matches what the context knows of its row. {failure.Message}",
+                    failure.Entries,
+                    false,
+                    false,
+                    failure.InnerException
+                );
         }
     }
 
@@ -233,7 +264,7 @@ internal static class SaveExecutor
         return values;
     }
 
-    private static DbUpdateConcurrencyException ConcurrencyFailure(SaveCommand command, long count)
+    private static DbUpdateConcurrencyException ConcurrencyFailure(SaveCommand command, long count, bool committed = false)
     {
         string verb = command.Kind switch
         {
@@ -243,8 +274,13 @@ internal static class SaveExecutor
         };
         return new DbUpdateConcurrencyException(
             $"The {verb} of {command.Entry.EntityType.ClrType.Name} affected {Math.Max(0, count)} rows where 1 was expected: "
-                + "the row was changed or deleted since it was read, or a trigger or rule stopped the write. Nothing of the "
-                + "save was written.",
+                + (
+                    committed
+                        ? "a trigger or rule changed what the statement wrote, and the save committed. The entry was "
+                            + "detached: its entity no longer matches what the context knows of its rows."
+                        : "the row was changed or deleted since it was read, or a trigger or rule stopped the write. Nothing "
+                            + "of the save was written."
+                ),
             [command.Entry.ToEntityEntry()],
             false,
             false,
@@ -273,7 +309,9 @@ internal static class SaveExecutor
     {
         string types = string.Join(", ", entries.Select(entry => entry.EntityType.ClrType.Name).Distinct());
         return new DbUpdateException(
-            $"The save of {entries.Count} entries ({types}) failed and wrote nothing: {cause.Message}",
+            cause.OutcomeUnknown
+                ? $"The save of {entries.Count} entries ({types}) failed, and whether it was written is unknown: {cause.Message}"
+                : $"The save of {entries.Count} entries ({types}) failed and wrote nothing: {cause.Message}",
             [.. entries.Select(entry => entry.ToEntityEntry())],
             cause.IsTransient,
             cause.OutcomeUnknown,
