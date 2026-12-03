@@ -18,6 +18,16 @@ public sealed class GitTestEnvironmentTests
     }
 
     [Fact]
+    public async Task A_repository_path_is_the_one_git_reports()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "git reports Windows paths with forward slashes.");
+        using var environment = new GitTestEnvironment();
+        var repository = await environment.InitRepositoryAsync("repo");
+
+        Assert.Equal(repository, await environment.GitAsync(repository, "rev-parse", "--show-toplevel"));
+    }
+
+    [Fact]
     public async Task GitAsync_throws_with_the_error_text()
     {
         using var environment = new GitTestEnvironment();
