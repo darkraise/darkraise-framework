@@ -73,4 +73,27 @@ public class WindowDialogModalityTests
 
         Assert.Null(ModalForwarding.Target(window, minimized: false, _ => true, _ => true));
     }
+
+    [Fact]
+    public async Task A_blocking_chain_that_returns_to_a_window_it_passed_ends_without_a_target()
+    {
+        var window = new Window();
+        var dialog = new WindowDialog();
+        window.BlockingDialog = dialog;
+        dialog.BlockingDialog = dialog;
+        var selfOwned = new WindowDialog();
+        selfOwned.BlockingDialog = selfOwned;
+
+        var lookup = Task.Run(() =>
+            (
+                Chain: ModalForwarding.Target(window, minimized: false, _ => false, _ => true),
+                Self: ModalForwarding.Target(selfOwned, minimized: false, _ => false, _ => true)
+            )
+        );
+
+        var (chain, self) = await lookup.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Null(chain);
+        Assert.Null(self);
+    }
 }
