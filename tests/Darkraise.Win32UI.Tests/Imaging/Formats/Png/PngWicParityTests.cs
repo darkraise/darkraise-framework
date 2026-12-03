@@ -44,6 +44,33 @@ public sealed class PngWicParityTests
         return (sink, icc, decoder.ReadFrameMetadata(file, WicMetadataBlocks.Read));
     }
 
+    // WIC narrows 16-bit grey to 8 bits, rounding or truncating, so a narrowed pixel may be one step off. A grey image's
+    // fully transparent pixels compare by alpha alone: PNG 3rd edition 11.3.2.1 (tRNS) makes a keyed grey sample
+    // "equivalent to alpha value 0" and keeps the sample, which the managed decoder reports and WIC zeroes.
+    private static string? PixelDifference(MemoryPixelSink managed, MemoryPixelSink wic, bool grey, bool narrowed)
+    {
+        int tolerance = narrowed ? 1 : 0;
+        for (int y = 0; y < managed.Size.Height; y++)
+        for (int x = 0; x < managed.Size.Width; x++)
+        {
+            int[] m = Channels(managed, x, y, narrowed);
+            int[] w = Channels(wic, x, y, narrow: false);
+            if (grey && m[3] == 0 && w[3] == 0)
+                continue;
+            for (int c = 0; c < 4; c++)
+                if (Math.Abs(m[c] - w[c]) > tolerance)
+                    return $"pixel ({x}, {y}): managed [{string.Join(", ", m)}], WIC [{string.Join(", ", w)}]";
+        }
+        return null;
+    }
+
+    private static int[] Channels(MemoryPixelSink sink, int x, int y, bool narrow)
+    {
+        if (sink.Format != TileFormat.Bgra16)
+            return [.. sink.Pixel8At(x, y).Select(v => (int)v)];
+        return [.. sink.Pixel16At(x, y).Select(v => narrow ? ((v * 255) + 32767) / 65535 : v)];
+    }
+
     // A PNG whose eXIf holds a big-endian IFD with one entry, Orientation (0x0112) = 6, and whose iTXt holds an XMP packet.
     private static (byte[] File, byte[] Exif, byte[] Xmp) ExifAndXmpFixture()
     {
@@ -93,15 +120,17 @@ public sealed class PngWicParityTests
     // difference too, so one bad file is reported by name instead of ending the run.
     private static string? Difference(byte[] file)
     {
-        (MemoryPixelSink Sink, byte[]? Icc, MetadataBlocks Blocks) managed;
-        (MemoryPixelSink Sink, byte[]? Icc, MetadataBlocks Blocks) wic;
+        (MemoryPixelSink Sink, byte[]? Icc, MetadataBlocks Blocks) managed = default;
+        (MemoryPixelSink Sink, byte[]? Icc, MetadataBlocks Blocks) wic = default;
+        string? managedRefusal = null,
+            wicRefusal = null;
         try
         {
             managed = Managed(file);
         }
         catch (FileFormatException ex)
         {
-            return $"the managed decoder refuses it: {ex.Message}";
+            managedRefusal = ex.Message;
         }
         try
         {
@@ -109,15 +138,23 @@ public sealed class PngWicParityTests
         }
         catch (FileFormatException ex)
         {
-            return $"WIC refuses it: {ex.Message}";
+            wicRefusal = ex.Message;
         }
-        if (managed.Sink.Format != wic.Sink.Format)
-            return $"format: managed {managed.Sink.Format}, WIC {wic.Sink.Format}";
-        if (managed.Sink.Size != wic.Sink.Size)
+        // PngSuite's x* files are malformed on purpose: two decoders that both refuse a file agree on it.
+        if (managedRefusal is not null && wicRefusal is not null)
+            return null;
+        if (managedRefusal is not null)
+            return $"the managed decoder refuses it: {managedRefusal}";
+        if (wicRefusal is not null)
+            return $"WIC refuses it: {wicRefusal}";
+        if (managed.Sink!.Size != wic.Sink!.Size)
             return $"size: managed {managed.Sink.Size}, WIC {wic.Sink.Size}";
-        int at = managed.Sink.Pixels.AsSpan().CommonPrefixLength(wic.Sink.Pixels);
-        if (at != managed.Sink.Pixels.Length)
-            return $"first differing byte {at}: managed {managed.Sink.Pixels[at]}, WIC {wic.Sink.Pixels[at]}";
+        bool grey = file[25] == 0;
+        bool narrowed = grey && managed.Sink.Format == TileFormat.Bgra16 && wic.Sink.Format == TileFormat.Bgra8;
+        if (managed.Sink.Format != wic.Sink.Format && !narrowed)
+            return $"format: managed {managed.Sink.Format}, WIC {wic.Sink.Format}";
+        if (PixelDifference(managed.Sink, wic.Sink, grey, narrowed) is { } pixel)
+            return pixel;
         if (!(managed.Icc ?? []).AsSpan().SequenceEqual(wic.Icc ?? []))
             return $"ICC profile: managed {managed.Icc?.Length ?? 0} bytes, WIC {wic.Icc?.Length ?? 0} bytes";
         if (managed.Sink.ExifOrientation != wic.Sink.ExifOrientation)
@@ -208,6 +245,11 @@ public sealed class PngWicParityTests
         Assert.Null(Difference(file));
     }
 
+    // PngSuite's corrupt files with a wrong IDAT (xcsn0g01) or IHDR (xhdn0g08) CRC. PNG 3rd edition 13.1 (error handling)
+    // treats a CRC error in a critical chunk as an error, which the managed decoder reports; WIC does not check CRCs and
+    // decodes them, so it is no oracle for these two.
+    private static readonly HashSet<string> WicIgnoresTheCrc = ["xcsn0g01.png", "xhdn0g08.png"];
+
     [Fact]
     public void EveryPngInTheRepository_DecodesAsWicDecodesIt()
     {
@@ -219,7 +261,15 @@ public sealed class PngWicParityTests
             string name = Path.GetRelativePath(root, path).Replace('\\', '/');
             byte[] file = File.ReadAllBytes(path);
             compared++;
-            if (Difference(file) is { } difference)
+            string? difference = Difference(file);
+            if (WicIgnoresTheCrc.Contains(Path.GetFileName(path)))
+            {
+                if (difference?.StartsWith("the managed decoder refuses it", StringComparison.Ordinal) != true)
+                    differences.Add(
+                        $"{name}: expected the managed decoder to refuse its bad CRC, got {difference ?? "agreement"}"
+                    );
+            }
+            else if (difference is not null)
                 differences.Add($"{name}: {difference}");
         }
 
