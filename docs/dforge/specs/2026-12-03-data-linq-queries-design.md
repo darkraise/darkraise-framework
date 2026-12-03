@@ -181,14 +181,17 @@ The layer table of architecture §3.1 is unchanged: `Query` references `Metadata
 Bounds and counters:
 
 - The cache holds at most 1,024 SQL texts per model, the default of architecture §3.6, counting texts, not shapes.
-  When an insertion passes the limit, the least recently used texts are evicted, judged by a use stamp each hit
-  updates; under concurrent use the order is approximate. A shape left with no text is removed with its last text.
+  When an insertion passes the limit, the least recently used eighth of the texts is evicted in one sweep, judged by
+  a use stamp each hit updates; under concurrent use the order is approximate. A shape left with no text is removed
+  with its last text; a shape carries a removed mark, and a text added to a shape marked removed meanwhile is
+  re-added through a fresh lookup, so no text is held by a shape the table no longer lists.
 - Concurrent first executions of one shape may each translate; one result is kept, and each execution uses a correct
   text either way.
 - `QueryMetrics` publishes three counters on a `Meter` named `Darkraise.Data` (decision 13):
   `darkraise.data.query.cache_hits` (a text found), `darkraise.data.query.cache_misses` (a text translated) and
-  `darkraise.data.query.cache_evictions`, each tagged `db.context.type` with the context type's name. The cache also
-  keeps the same three counts internally, which the tests and the `orm.bykey` runner read.
+  `darkraise.data.query.cache_evictions`, each tagged `db.context.type` with the context type's name. They are
+  observable counters over the three counts the cache keeps, the one source the tests and the `orm.bykey` runner
+  read directly.
 
 ### 3.5 Translation: the SQL tree and the operator order
 
@@ -210,7 +213,11 @@ so a later `Where` or `OrderBy` on a projected member translates to that express
 | a terminal: `Count`, `LongCount`, `Sum`, `Min`, `Max`, `Average`, `Any`, `All` | aggregates or tests the select | a limit, an offset or `DISTINCT` |
 
 Wrapping makes the current select a derived table, `FROM (SELECT …) AS "t1"`, whose columns are the inner
-projection's, named after their columns or members and made unique with a numeric suffix. When the inner select has
+projection's under module aliases `"c0"`, `"c1"`, … in projection order. A derived table passes each column through
+with its original store type: the select-list casts of §3.10 apply only to the outermost select, and a parameter
+inside or outside a derived table is cast against the store type of the model column it is compared with. The
+translator records the ordinal of every column of the outermost projection, and every shaper, entity shapers
+included, reads by those ordinals, never by name. When the inner select has
 a limit or an offset, its orderings stay inside it and are repeated on the outer select, so the result keeps LINQ's
 order. Any other `Queryable` method (`GroupBy`, `Join`, `SelectMany`, `Union`, `Last`, `ElementAt`, `Reverse`,
 `OfType`, `Cast`, `DefaultIfEmpty`, …) throws `NotSupportedException` naming it (§3.8).
@@ -277,7 +284,11 @@ raise the server's error (SQLSTATE 22003, 22012) where C# would wrap or throw `D
 counts characters where C# counts UTF-16 code units; `ToLower`/`ToUpper` follow the database's collation, not the
 current culture; `StartsWith` and `EndsWith` compare ordinally where C# compares by the current culture; a null
 argument to `Contains`, `StartsWith` or `EndsWith` matches no row where C# throws; `OrderBy` of strings follows the
-database's collation; ordering of a text enum follows the text (decision 11).
+database's collation; ordering of a text enum follows the text (decision 11); and, because every constant is a
+parameter (decision 7), a statement the driver prepares may get PostgreSQL's generic plan after five executions,
+which cannot use a partial index whose predicate names a constant (`WHERE NOT "IsDeleted"`) and estimates
+`LIMIT $n` without its value; `plan_cache_mode = force_custom_plan` on the server or the role restores per-value
+plans.
 
 ### 3.7 Projections, shaping and tracking
 
@@ -286,7 +297,7 @@ The shaper reads each row of the result:
 
 | Result | Shaper |
 |---|---|
-| The entity (no `Select`, or `Select(c => c)`) | the entity materializer of epic 11 (`EntityMaterializer<T>`), its ordinals found once per result |
+| The entity (no `Select`, or `Select(c => c)`) | the entity materializer of epic 11 (`EntityMaterializer<T>`), given the ordinals the translator recorded through a new factory beside `For(type, reader)`, which finds them by name |
 | A scalar of an R19 type or its nullable form, enums included | a typed getter per kind into `TResult`: no boxing |
 | An initializer projection (`new Dto { A = c.A }`) at the top level | `ConstructorInvoker` and typed setters `Action<TResult, TProperty>`, created once per text with `MethodInfo.CreateDelegate` (programme spec §12) |
 | A constructor projection (record, anonymous type, `new Dto(c.A)`) | `ConstructorInvoker` with boxed arguments (architecture §3.6) |
@@ -294,6 +305,18 @@ The shaper reads each row of the result:
 
 Projection code uses only the members the tree references (architecture §3.5): the constructor and each
 initializer's setter. A projected type is never created with `Activator`.
+
+**NULL into a non-nullable target.** SQL yields NULL where C# would throw: `.Value` of a NULL, `.Length` or a string
+method of a NULL string, a `?:` branch over them. Every shaper checks the column for NULL before it reads a value
+whose target (a scalar `TResult`, a constructor argument, an initializer property) cannot hold null, and throws
+`InvalidOperationException` naming the projection member and its source expression ("`Dto.Discount` from
+`c.Discount.Value`: the column holds NULL and the target cannot"), as the entity materializer does for an entity
+(`EntityMaterializer.cs`, `CheckNull`). No shaper returns `default` for a NULL.
+
+**Initializer setters by property type.** A non-nullable enum property's setter binds as
+`Action<TResult, TUnderlying>` over its underlying integer type, as epic 11's binders do; a nullable enum property,
+whose delegate the runtime refuses (programme spec §12, Enums), is set through `MethodInvoker` with a boxed argument;
+every other R19 type binds typed.
 
 **Tracking.** By default every entity a query returns, at the top level or inside a projection, is tracked: for each
 row the shaper reads the key first; when an instance with that key is tracked, the row returns it unchanged, whatever
@@ -327,8 +350,8 @@ Failures, before any I/O and before a connection is rented:
   `InvalidOperationException`;
 - a disposed context: `ObjectDisposedException`; a token already cancelled: `OperationCanceledException`.
 
-During and after I/O the error model of architecture §3.8 applies unchanged: server errors are `DatabaseException`s,
-cancellation is `OperationCanceledException`, never wrapped.
+During and after I/O the error model of architecture §3.8 applies: failures are `DatabaseException`s, classified and
+wrapped as §3.9 says; cancellation is `OperationCanceledException`, never wrapped.
 
 ### 3.9 Execution on the context: concurrency, streaming, transactions, retries
 
@@ -339,28 +362,44 @@ cancellation is `OperationCanceledException`, never wrapped.
   uncommitted rows.
 - **Stream.** `AsAsyncEnumerable()` returns an `IAsyncEnumerable<T>` whose enumerator, on its first `MoveNextAsync`,
   takes the context's `ConnectionHold`, rents the connection and executes; each `MoveNextAsync` reads one row and
-  shapes it. Reaching the end or disposing the enumerator disposes the reader, returns the connection, releases the
-  hold and then calls the context's `LeaveAsync`, so a context disposed while the stream was open completes its
-  deferred release (context saving register row 18). While the hold is taken, every operation that needs I/O throws
+  shapes it. Reaching the end or disposing the enumerator disposes the reader, returns the connection and releases
+  the hold; then, after the `MoveNextAsync` or disposal scope has left the detector, it calls the context's
+  `LeaveAsync`, so a context disposed while the stream was open completes its deferred release (context saving
+  register row 18) whether the stream ended or was disposed early. A context disposed while a stream holds the
+  connection logs a Warning naming the stream's operator: its connection returns only when the stream ends or is
+  disposed. While the hold is taken, every operation that needs I/O throws
   `InvalidOperationException` naming the stream (context saving §3.8); tracking members, a `FindAsync` answered from
   the identity map and a save with nothing to write keep working.
+- **Failure classification.** A query writes nothing, so a `DatabaseException` it meets is classified as
+  `FindAsync`'s is, through `SaveOutcome.Classify(SavePhase.Find, …)` (`SaveOutcome.cs`): a broken connection, or a
+  server that ended the session (`FATAL` 57P01 to 57P03), is transient with a known outcome. When the classification
+  changes either flag, the caller receives a `DatabaseConnectionException` or `DatabaseTimeoutException` carrying the
+  new flags, its message naming the operator, with the driver's exception as its inner exception, exactly as
+  `FindAsync` wraps it (`DbSet.cs`); otherwise the driver's exception is rethrown unchanged.
 - **Retries.** With `EnableRetryOnFailure`, a buffered terminal operator outside a user transaction and outside a
-  strategy delegate runs through `RetryingExecutionStrategy.RetryOperationAsync` and is retried on
-  `DatabaseException.IsTransient`, as `FindAsync` is; `OutcomeUnknown` is never retried. A stream is retried only
-  while opening: a failure before it hands out its first row is retried, a failure after it propagates (decision 12).
+  strategy delegate runs through `RetryingExecutionStrategy.RetryOperationAsync` and is retried when the classified
+  failure is transient and its outcome known, as `FindAsync` is. A stream is retried only while opening: a failure
+  before it hands out its first row is retried, a failure after it propagates, classified the same way
+  (decision 12).
 - **Cancellation.** A buffered operator takes its token as its last parameter; a stream takes the token of
   `GetAsyncEnumerator` (`WithCancellation`). Cancellation surfaces as `OperationCanceledException` and returns the
   connection.
 - **Logging.** The command goes through the context's wrapped connection, so its SQL is logged at `Information` and
-  its parameter values only under sensitive data logging, as saving's are (context saving §3.10).
+  its parameter values only under sensitive data logging, as saving's are (context saving §3.10). A
+  `DatabaseException` raised while rows are read, after the command was logged as executed, is logged once at
+  `Error` through `ContextLog.FailedOnce`, as `FindAsync` does, by the buffered executor and by the stream. A limit or
+  offset written without an ordering logs a Warning naming the operator once per cached text, as EF Core's
+  `RowLimitingOperationWithoutOrderByWarning` does.
 
 ### 3.10 The PostgreSQL dialect
 
 `SqlDialect.Generate(SelectExpression)` writes the SQL tree; `PostgresSqlDialect` supplies:
 
 - identifiers and aliases in double quotes (`Quote`), aliases `"t0"`, `"t1"`, … generated by the module;
-- placeholders `$1`, `$2`, … numbered in order of first appearance in the text; a slot used twice in one text uses one
-  placeholder;
+- placeholders `$1`, `$2`, … numbered in order of first appearance in the text. A placeholder is one use of a slot
+  with one value transform (§3.4) and one store type (§3.6): two uses share a placeholder only when all three are
+  equal, so in `c.Name == s || c.Name.StartsWith(s)` the raw `s` and its escaped pattern are `$1` and `$2`, and a value
+  compared with an integer enum column and with a text enum column travels as two parameters;
 - paging `LIMIT $n OFFSET $m` (`OFFSET` alone after `Skip` without `Take`);
 - `Contains(string)` as `strpos(x, y) > 0`; `StartsWith`/`EndsWith` with a parameter argument as `x LIKE $n`, the
   parameter's `%`, `_` and `\` escaped with `\` (PostgreSQL's default `LIKE` escape) and `%` appended or prepended on
@@ -385,12 +424,15 @@ cancellation is `OperationCanceledException`, never wrapped.
 - **Execution on the server** (`tests/Darkraise.Data.Testing/Behaviour/Postgres/Querying*.cs`, in the behaviour suite,
   so the xUnit host and the NativeAOT app both run them): per operator group, a test seeds rows in its own schema
   (`SchemaScope`) and compares the query's result with the same operators applied to the seeded rows by LINQ to
-  Objects (`Enumerable` over delegates, never `AsQueryable`, whose `EnumerableQuery` warns under NativeAOT). Rows
+  Objects (`Enumerable` over delegates, never `AsQueryable`, whose `EnumerableQuery` warns under NativeAOT). Every
+  seeded row has a unique key; a query whose order is not total (no `OrderBy`, or ties) is compared as a multiset,
+  and an unordered `First` or `Take` is checked only for count and membership; a test that checks order orders by a
+  unique key last. Rows
   include NULLs in every nullable column, the strings `%`, `_`, `\`, tabs, newlines and U+3000, an enum stored as
   integer and one stored as text, and `decimal` values (R26).
 - **Gate check** (data gates register row 9): over every golden case, each value of the query is replaced by a
   sentinel no SQL could contain, and the test asserts that no sentinel appears in the text, that every literal in the
-  text is one of §3.10's, and that every identifier is a dialect-quoted table, column or module alias.
+  text is one of §3.10's, and that every identifier is a dialect-quoted model table or column or a module alias (`"t<n>"`, `"c<n>"`).
 - **Projections under NativeAOT** (decision 14): constructor and record projections throughout the behaviour suite,
   plus one anonymous-type and one initializer projection test, each in its own method carrying
   `[UnconditionalSuppressMessage("Trimming", "IL2026", Justification = …)]`; the data test app's project guard keeps
@@ -410,10 +452,11 @@ cancellation is `OperationCanceledException`, never wrapped.
   tracking and `AsNoTracking`, streaming and its hold, the differences of §3.6, the cache and its counters, and a
   sample checked by a test, as `ReadmeSaving.cs` checks saving's.
 - Guards: G2 still names only `ParameterEvaluator`. G3's list gains the shapers that call `ConstructorInvoker.Invoke`
-  and `MethodInvoker.Invoke`, each with its reason, and G3's member list gains `ConstructorInvoker.Invoke`. G4's list
+  and `MethodInvoker.Invoke`, each with its reason, and G3's member list gains `ConstructorInvoker.Invoke`; its fixture moves from architecture A3's near-neighbour
+  list (not reported) to G3's reported fixtures, and the architecture spec gets a note saying so. G4's list
   stays empty. G5 checks the new types against the unchanged layer table.
 - Rows for the porting guide (epic 15), added to the programme register's row 15 note: the terminal operators not
-  offered (decision 4), synchronous execution, constants as parameters (decision 7), narrowing conversions
+  offered (decision 4), synchronous execution, constants as parameters and their effect on generic plans (decision 7), narrowing conversions
   (decision 9), text enum ordering (decision 11), streams under retries (decision 12), and the differences of §3.6.
 
 ### 3.13 Delivery
@@ -429,28 +472,28 @@ A1. [test, high] For every operator of §3.5, every form of §3.6 and every term
 A2. [test, high] For every operator group, a behaviour-suite test on PostgreSQL returns exactly the rows (and order, where the query orders) that the same operators give over the seeded rows in LINQ to Objects; the suite passes in both the xUnit host and the NativeAOT data test app.
 A3. [test, high] Comparisons between two nullable columns (`==`, `!=`), comparisons with a null parameter, `!` over a comparison with a nullable column, `AllAsync` over rows with NULLs, `?:` with a nullable test and `!list.Contains(x)` with a null element and a NULL `x` all return the rows LINQ to Objects returns.
 A4. [test, neg, high] A query whose predicate or projection calls a method the module does not translate, uses `GroupBy`, `Join` or `Last`, reaches a second set, or calls `string.Contains(string, StringComparison)` throws `NotSupportedException` naming the subexpression, and the test source records that no connection was opened.
-A5. [test, neg, high] Over every golden case with each query value replaced by a sentinel, no sentinel appears in the SQL text, every literal in it is `0`, `1`, `2` or `''` (the keywords `TRUE`, `FALSE` and `NULL` aside), and every identifier is a quoted model table or column or a module alias.
+A5. [test, neg, high] Over every golden case with each query value replaced by a sentinel, no sentinel appears in the SQL text, every literal in it is `0`, `1`, `2` or `''` (the keywords `TRUE`, `FALSE` and `NULL` aside), and every identifier is a quoted model table or column or a module alias (`"t<n>"`, `"c<n>"`).
 A6. [test, high] Two executions of one query with different captured values translate once (one miss, then a hit, by the cache's counts); the same query with a captured value that is null adds one text (one more miss) and then hits; queries `c.A == x` and `c.B == x`, tracked and untracked forms, and the same chain with different operators produce different texts.
-A7. [test, high] After more than 1,024 distinct texts have been executed against one model, the cache holds 1,024 texts, and a text hit just before the overflow is still a hit afterwards.
+A7. [test, high] After more than 1,024 distinct texts have been executed against one model, the cache holds at most 1,024 texts and no shape without a text, and a text hit just before the overflow is still a hit afterwards.
 A8. [test, neg, high] After a query that captured an object has run and every reference to the object and the context has been dropped, both are collected by a full garbage collection while the query's shape is still cached.
 A9. [test, high] A tracking query returns its entities tracked as `Unchanged`; a row whose key is already tracked returns the tracked instance with its in-memory values untouched, whatever its state; under `AsNoTracking()` each execution returns new instances whose entries are `Detached`.
-A10. [test, high] Projections to an entity, a scalar of each R19 type and its nullable form (enums stored as integer and as text, and a named nullable enum, included), an anonymous type, a record, a constructor DTO, an initializer DTO, a nested anonymous type and an entity inside an anonymous type return the values LINQ to Objects returns, and the entity inside a projection is tracked.
+A10. [test, high] `Select(c => c.Discount.Value)`, `Select(c => c.Nickname.Length)` and a constructor DTO with an `int` argument over a NULL row throw `InvalidOperationException` naming the member and its source expression. Projections to an entity, a scalar of each R19 type and its nullable form (enums stored as integer and as text, and a named nullable enum, included), an anonymous type, a record, a constructor DTO, an initializer DTO (one with a nullable enum property included), a nested anonymous type and an entity inside an anonymous type return the values LINQ to Objects returns, and the entity inside a projection is tracked.
 A11. [test, high] Shaping 1,000 rows from the test reader allocates, beyond the entities or results and the returned list, under 1 KiB for an untracked entity query and for an `int` scalar projection.
 A12. [test, high] `First`/`Single` on an empty result and both `Single` forms on two rows throw `InvalidOperationException` with LINQ's messages; the `OrDefault` forms return `default`; `SumAsync` of an empty set is 0; `MinAsync`, `MaxAsync` and `AverageAsync` of an empty set throw for a non-nullable result and return null for a nullable one; `AverageAsync` of `int` equals LINQ's `double`.
-A13. [test, high] `Distinct().CountAsync()`, `Take(n).Where(…)`, `OrderBy(…).Skip(n).CountAsync()`, `Select(…).Distinct().OrderBy(…)`, `Take(a).Skip(b)`, `Skip(a).Skip(b)` and `Take(n).FirstAsync()` return what LINQ to Objects returns, and their golden texts hold a derived table.
+A13. [test, high] `Distinct().CountAsync()`, `OrderBy(c => c.Id).Take(n).Where(…)`, `OrderBy(…).Skip(n).CountAsync()`, `Select(…).Distinct().OrderBy(…)`, `OrderBy(c => c.Id).Take(a).Skip(b)`, `OrderBy(c => c.Id).Skip(a).Skip(b)` and `OrderBy(c => c.Id).Take(n).FirstAsync()` return what LINQ to Objects returns, and their golden texts hold a derived table.
 A14. [test, high] A stream hands out its first row before the test reader is asked for the second; between rows `Add`, `Remove` and `Entry` work, while `SaveChangesAsync` with changes, a `FindAsync` that needs the server and another query throw `InvalidOperationException` naming the stream; after the stream ends or is disposed early, they work and the connection is back in the source.
 A15. [test, neg, high] A query started while a `ToListAsync` of the same context is in progress throws `InvalidOperationException` naming the operation in progress, and the first query completes with its rows.
-A16. [test, high] A context disposed while a stream is open has its transaction ended and its connection returned when the stream is disposed (context saving register row 18).
+A16. [test, high] A context disposed while a stream is open logs a Warning naming the stream, and has its transaction ended and its connection returned when the stream is disposed early, and likewise when the stream is read to its end (context saving register row 18).
 A17. [test, neg, high] `ToList()`, `First()`, `Count()` and `foreach` over a set throw `NotSupportedException` naming `ToListAsync` (or `AsAsyncEnumerable`), `FirstAsync` and `CountAsync`, and open no connection.
 A18. [test, neg, high] `ToListAsync` on `new List<T>().AsQueryable()` throws `InvalidOperationException` saying the source is not a query of a Darkraise context.
-A19. [test, medium] With `EnableRetryOnFailure`, a transient failure before `ToListAsync` reads its first row is retried and the call returns the rows; a transient failure after a stream handed out its first row propagates without a retry; an `OutcomeUnknown` failure and any failure inside a user transaction are never retried. Q: should a stream under a retrying strategy keep streaming and be retried only until its first row (decision 12), or buffer every row first, as EF Core does?
+A19. [test, medium] With `EnableRetryOnFailure`, a transient failure before `ToListAsync` reads its first row is retried and the call returns the rows, and so is a `DatabaseConnectionException` the driver raised with `IsTransient` false and `OutcomeUnknown` true; a transient failure after a stream handed out its first row propagates without a retry; an `OutcomeUnknown` failure and any failure inside a user transaction are never retried. Q: should a stream under a retrying strategy keep streaming and be retried only until its first row (decision 12), or buffer every row first, as EF Core does?
 A20. [test, high] A token cancelled before execution throws `OperationCanceledException` with no I/O; one cancelled while rows are read throws `OperationCanceledException`, unwrapped, and the connection returns to the source.
 A21. [test, high] Inside a user transaction, a query runs on the transaction's connection and returns a row the transaction inserted and has not committed.
-A22. [test, high] A parameter compared with a `citext`, `jsonb` or `numeric`-mapped `int` column is cast `$n::<type>` and the query returns the right rows on the server; a `DateTime` parameter is never cast; a `DateTime` with the wrong `Kind` for a `timestamptz` or `timestamp` column throws `ArgumentException` naming the column before any I/O; a selected `numeric`-mapped integer, a text enum in a non-`text` column and a `date`-mapped `DateTime` are cast in the select list.
-A23. [test, high] On the server, `Contains`, `StartsWith` and `EndsWith` with arguments holding `%`, `_` and `\` match them literally, and `Length`, `ToLower`, `ToUpper` and `Trim` (tabs, newlines and U+3000 included) return what LINQ to Objects returns over the seeded ASCII and whitespace rows.
+A22. [test, high] `Take(10).Where(c => c.Mood == m)` over a column of a PostgreSQL enum type returns the right rows on the server, the derived table passing the column uncast. A parameter compared with a `citext`, `jsonb` or `numeric`-mapped `int` column is cast `$n::<type>` and the query returns the right rows on the server; a `DateTime` parameter is never cast; a `DateTime` with the wrong `Kind` for a `timestamptz` or `timestamp` column throws `ArgumentException` naming the column before any I/O; a selected `numeric`-mapped integer, a text enum in a non-`text` column and a `date`-mapped `DateTime` are cast in the select list.
+A23. [test, high] `c.Name == s || c.Name.StartsWith(s)` sends `s` as two parameters, raw and as an escaped pattern, and returns the rows LINQ to Objects returns. On the server, `Contains`, `StartsWith` and `EndsWith` with arguments holding `%`, `_` and `\` match them literally, and `Length`, `ToLower`, `ToUpper` and `Trim` (tabs, newlines and U+3000 included) return what LINQ to Objects returns over the seeded ASCII and whitespace rows.
 A24. [test, high] `Contains` over an `int[]` (C# 14's span-bound form), a `List<T>`, a `HashSet<T>`, an `IEnumerable<T>`, a list of integer enums, a list of text enums, an empty collection and a collection holding null translates to `= ANY($n)` and returns the rows LINQ to Objects returns.
 A25. [test, medium] Enum comparisons with captured and constant values return the right rows for enums stored as integer and as text; an ordering comparison on a text enum throws `NotSupportedException`; a text-enum comparison with a value that has no member name throws `InvalidOperationException` before any I/O. Q: should `<`, `<=`, `>`, `>=` on an enum stored as text throw (decision 11), or compare the stored text as EF Core does?
-A26. [test, high] A query's SQL is logged through the context's `ISimpleLogger` at `Information`, its parameter values only when sensitive data logging is on.
+A26. [test, high] A query's SQL is logged through the context's `ISimpleLogger` at `Information`, its parameter values only when sensitive data logging is on; a `DatabaseException` raised while rows are read is logged once at `Error`; `Take(5)` with no `OrderBy` logs one Warning per cached text.
 A27. [test, medium] A `MeterListener` sees `darkraise.data.query.cache_hits`, `cache_misses` and `cache_evictions` on the meter `Darkraise.Data`, tagged with the context type, matching the cache's own counts. Q: should the SQL cache counters be public `Meter` instruments like the pool's (decision 13), or internal counts read only by tests and the benchmark runner?
 A28. [test, medium] The behaviour suite holds exactly one anonymous-type and one initializer projection with `IL2026` suppressed, each on its own method; the data test app publishes with NativeAOT with no warning; and CI's `Data runs agree` step passes. Q: should the behaviour suite carry the initializer projection's server test with a second method-level suppression (decision 14), or keep data AOT test app register row 9's single anonymous case and test the initializer form only without a server?
 A29. [test, medium] `x + y` on strings (null as empty), `??`, `?:`, `string.IsNullOrEmpty` and `Equals` translate and return what LINQ to Objects returns. Q: should these five forms beyond R24's list be added now (decision 10), or left to the porting guide as unsupported?
@@ -481,3 +524,46 @@ NativeAOT, with values it can extract without compiling a span. Evidence:
 
 Not yet shown: the span-bound `Contains` and the typed scalar getters for an enum `TResult` under NativeAOT.
 Unverified — the plan's first task runs both in the NativeAOT data test app before the translator is built on them.
+
+## Critic findings
+
+Architecture critic, 2026-12-03 (`dforge:judge-opus`): 0 Blocker, 3 High, 9 Medium, 5 Nit. Every High finding is
+fixed in the spec.
+
+- [High, fixed] Query retries keyed on `IsTransient` alone never fire on a broken connection, which the driver reports
+  as not transient with an unknown outcome; `FindAsync` reclassifies through `SaveOutcome.Classify(SavePhase.Find, …)`.
+  §3.9 now classifies a query's failure the same way and wraps it as `FindAsync` does; §3.8's error line and A19
+  follow.
+- [High, fixed] One placeholder per slot cannot carry a raw value and its escaped `LIKE` pattern, or an enum's integer
+  and its name. §3.10 makes a placeholder one (slot, transform, store type); A23 tests
+  `c.Name == s || c.Name.StartsWith(s)`.
+- [High, fixed] A NULL arriving for a non-nullable projected target was undefined. §3.7 makes every shaper check and
+  throw `InvalidOperationException` naming the member and its source; A10 tests `.Value`, `.Length` and a constructor
+  argument.
+- [Medium, fixed] Entity shaping found columns by name, which breaks with duplicate or renamed columns: shapers read
+  by recorded ordinals, through a new materializer factory (§3.5, §3.7).
+- [Medium, fixed] Casts through a derived table: select-list casts only on the outermost select, derived tables pass
+  columns through with their store types (§3.5); A22 adds a wrapped enum comparison.
+- [Medium, fixed] A stream ending inside `MoveNextAsync` called `LeaveAsync` while holding the detector: `LeaveAsync`
+  now runs after the scope leaves the detector (§3.9); A16 covers a stream read to its end.
+- [Medium, answered] An abandoned stream holds its connection: context disposal now logs a Warning naming the stream
+  (§3.9, A16). The design keeps the release with the stream, as context saving §3.4 does; marking the stream
+  abandoned so disposal reclaims the connection would race a `MoveNextAsync` in flight, which the context cannot
+  stop.
+- [Medium, fixed] The LINQ to Objects oracle was not deterministic: unique keys, multiset comparison without a total
+  order, membership checks for unordered `First`/`Take` (§3.11); A13's cases order by a unique key.
+- [Medium, fixed] Decision 7's generic-plan effect is stated among §3.6's differences, with
+  `plan_cache_mode`, and in §3.12's porting rows.
+- [Medium, fixed] A5's identifier rule rejected derived-table member names: derived columns are module aliases
+  `"c<n>"` (§3.5).
+- [Medium, fixed] Initializer setters for nullable enums: bound through `MethodInvoker` with a boxed argument, plain
+  enums through their underlying integer (§3.7); A10 includes such a DTO.
+- [Medium, fixed] A failure while rows are read was not logged: `ContextLog.FailedOnce` from the executor and the
+  stream (§3.9); A26 tests it.
+- [Nit, fixed] Eviction sweeps the least recently used eighth at once (§3.4).
+- [Nit, fixed] `ConstructorInvoker.Invoke`'s fixture moves from architecture A3's near-neighbour list to G3's
+  reported fixtures (§3.12).
+- [Nit, fixed] The counters have one source: observable instruments over the cache's own counts (§3.4).
+- [Nit, fixed] A shape removed with its last text carries a removed mark, so a racing add re-looks it up (§3.4); A7
+  checks no shape is left without a text.
+- [Nit, fixed] Paging without an order logs a Warning once per cached text (§3.9); A26 tests it.
