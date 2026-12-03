@@ -7,20 +7,30 @@ using Darkraise.Win32UI.Core;
 /// Keeps an offscreen render of an on-screen tree from writing the paint record partial repaint reads: the
 /// record must describe what the screen shows, and a capture that paints a moved control would make the next
 /// partial repaint skip the box the screen still shows it in. A detached tree has no screen to disagree with,
-/// so its renders keep recording.
+/// so its renders keep recording, even inside the capture of a shown tree. Only the paint record and the state
+/// that checks <see cref="IsGating"/> are kept: layout, hit-test and scroll state that other controls compute
+/// while painting follows the last render, so a capture of a shown tree at a size other than its on-screen size
+/// can leave it describing the capture until the next on-screen paint.
 /// </summary>
 internal sealed class OffscreenRenderScope : IDisposable
 {
     [ThreadStatic]
     private static int t_depth;
 
-    private bool _gating;
+    private readonly bool _gating;
+    private readonly int _saved;
+    private bool _disposed;
 
     private OffscreenRenderScope(bool gating)
     {
         _gating = gating;
         if (gating)
             t_depth++;
+        else
+        {
+            _saved = t_depth;
+            t_depth = 0;
+        }
     }
 
     internal static bool IsGating => t_depth > 0;
@@ -42,16 +52,21 @@ internal sealed class OffscreenRenderScope : IDisposable
         {
             Window window => window.IsMarkedShownForTest || IsVisible(window),
             Popover popover => popover.IsMarkedShownForTest || IsVisible(popover),
-            _ => false,
+            // A root with its own native window (a notification banner), or one a host attached through its owner
+            // window without parenting it.
+            _ => IsVisible(top) || top.OwnerWindow is { } host && (host.IsMarkedShownForTest || IsVisible(host)),
         };
     }
 
     public void Dispose()
     {
-        if (!_gating)
+        if (_disposed)
             return;
-        _gating = false;
-        t_depth--;
+        _disposed = true;
+        if (_gating)
+            t_depth--;
+        else
+            t_depth = _saved;
     }
 
     private static bool IsVisible(Control top) => top.Handle != IntPtr.Zero && NativeMethods.IsWindowVisible(top.Handle);

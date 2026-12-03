@@ -145,6 +145,45 @@ public class PartialInvalidationTests
     }
 
     [Fact]
+    public void A_parentless_control_attached_to_a_shown_window_is_shown()
+    {
+        var window = WindowTreeFixture.Create();
+        var hosted = new Panel { OwnerWindow = window };
+
+        Assert.False(OffscreenRenderScope.IsShownTree(hosted));
+        window.MarkShownForTest();
+        Assert.True(OffscreenRenderScope.IsShownTree(hosted));
+    }
+
+    [Fact]
+    public void A_capture_of_a_detached_tree_inside_a_shown_trees_capture_records()
+    {
+        var window = WindowTreeFixture.Create();
+        window.MarkShownForTest();
+        var detached = new Panel
+        {
+            Width = 200,
+            Height = 100,
+            IsVisualNode = true,
+        };
+        var probe = new StyleProbe();
+        detached.Add(probe);
+        (probe.X, probe.Y, probe.Width, probe.Height) = (20, 10, 80, 20);
+
+        using (OffscreenRenderScope.Open(window))
+        {
+            using (OffscreenRenderScope.Open(detached))
+            {
+                Assert.False(OffscreenRenderScope.IsGating);
+                detached.RenderForHostTest(new RecordingDrawingContext(), 200, 100);
+            }
+            Assert.True(OffscreenRenderScope.IsGating);
+        }
+
+        Assert.Equal(new Rectangle(20, 10, 80, 20), probe.LastPaintedBox);
+    }
+
+    [Fact]
     public void The_shown_predicate()
     {
         var window = WindowTreeFixture.Create();
