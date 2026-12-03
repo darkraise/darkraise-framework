@@ -57,7 +57,8 @@ Rulings made while writing, not asked (the critic and Fable check them):
    Each row has an expected answer (unverified until the first task runs); a row where libnsgif differs stops the first
    task for the owner (§10):
    (a) dispose-to-background (2): always clears the region to transparent, as browsers do (owner, A32: any case
-   where libnsgif uses the background colour is `excluded` with a hand-computed test); (b) restore-to-previous (3) on the first frame, and disposal values 4-7: treated as none;
+   where libnsgif uses the background colour is `excluded` with a hand-computed test); (b) restore-to-previous (3) on the first frame: restores the starting transparent canvas; disposal 4: read as 3;
+   disposal values 5-7: treated as none (ruled 2026-12-04, following libnsgif);
    (c) a logical screen with a zero side, or of a size libnsgif special-cases: the canvas the first frame's extent
    settles; (d1) a first frame partly or wholly outside the logical screen, and every frame of an `87a` file whose first
    frame is not the screen: the canvas grows to cover the first frame; (d2) a later frame outside the canvas: clipped;
@@ -65,13 +66,17 @@ Rulings made while writing, not asked (the critic and Fable check them):
    default table; (f) a pixel index or a transparent index past the colour table's size: libnsgif's rule, silent;
    (g) an LZW minimum code size: valid 1-8 (`LzwDecoder.cs:30-31`; the shared codec primitives spec fixes "1-8 for GIF
    decode", `2026-11-28-shared-codec-primitives-design.md:180`), anything else `gif.corrupt-frame-data`, and a value
-   libnsgif decodes outside 1-8 is listed in `source.json` `excluded`; (h) an LZW stream that ends before the region is
+   libnsgif decodes outside 1-8 is listed in `source.json` `excluded`; a value of 12 or more (where libnsgif drops that
+   frame and every later one) is excluded like 0 and 9-11, and code size 1 is read by `LzwDecoder` as is and excluded,
+   because libnsgif and giflib disagree there; the generator writes no case at code size 1 (ruled 2026-12-04); (h) an LZW stream that ends before the region is
    full or holds an invalid code: the rest of the region left as it was, `gif.corrupt-frame-data`; data past the end
-   code or past the region: ignored, silent; (i) a version other than `87a` or `89a`: refused as libnsgif refuses it,
-   `UnsupportedFormatException`; (j) an unknown block introducer: the walk stops there, `gif.unknown-block`;
+   code or past the region: ignored, silent; (i) a version other than `87a` or `89a`: accepted, as libnsgif and giflib accept any
+   two bytes after `GIF8`, silently (ruled 2026-12-04); (j) an unknown block introducer: the walk stops there, `gif.unknown-block`;
    (k) the NETSCAPE2.0 and ANIMEXTS1.0 loop field: plays `n + 1` times for a count `n` of 1 or more (Decision 8), and
-   what libnsgif's `loop_max` field means; (l) a graphic control extension with no image after it, and a plain-text
-   extension: ignored; (m) where the input can end (the four points of §3 Errors, and whether the bytes of a final
+   what libnsgif's `loop_max` field means; (l) graphic control extensions before an image: each one updates a pending state (delay and
+   disposal replaced; the transparent index set when its flag is set, kept when it is clear) that the next image takes;
+   plain-text and every other extension neither consume nor reset it; one after the last image is dropped (ruled
+   2026-12-04, following libnsgif); (m) where the input can end (the four points of §3 Errors, and whether the bytes of a final
    partial sub-block are decoded): as §3 Errors states.
    A row's record may be conditional (for (a), keyed on the disposed frame's transparency flag and on whether a global
    table exists), and the decoder implements the record as written, so A1 compares with libnsgif at zero tolerance. A
@@ -138,7 +143,7 @@ Rulings made while writing, not asked (the critic and Fable check them):
 
 In:
 
-- **Decode (R18):** GIF87a and GIF89a; global and local colour tables; interlaced and sequential images; every frame
+- **Decode (R18):** GIF87a and GIF89a (other version bytes decode the same way, Decision 7 (i)); global and local colour tables; interlaced and sequential images; every frame
   composited with its disposal (§3); transparency; delays; loop count; recovery from damage (Decision 3); XMP and ICC.
 - **Identify:** size, format, frame count, loop count and delays, XMP and ICC, and the structural warnings, reading
   block headers, sub-block length bytes and the metadata it keeps, no LZW payload.
@@ -159,8 +164,8 @@ Out:
 `Darkraise.Imaging.Codecs.Gif.GifCodec`, stateless and safe to call concurrently:
 
 - `Capabilities`: `Decode | Encode | MultiFrameDecode | MultiFrameEncode`. `MetadataSupport`: `IccProfile | Xmp`.
-- `EncodeFormats`: `Bgra8`, `Rgba8`. `Sniff` unchanged (`GIF8`, 4 bytes); the decoder refuses a version libnsgif refuses
-  (Decision 7 (i)) with `UnsupportedFormatException`. Like PNG, the decoder offers an `IFormatChoosingSink` `Bgra8`
+- `EncodeFormats`: `Bgra8`, `Rgba8`. `Sniff` unchanged (`GIF8`, 4 bytes); the decoder accepts any version bytes after `GIF8`
+  (Decision 7 (i)) and never throws `UnsupportedFormatException`. Like PNG, the decoder offers an `IFormatChoosingSink` `Bgra8`
   beside its `Rgba8` canvas, so a BGRA consumer pays no conversion.
 - `Identify`, `Decode` and `DecodeFrames` implement the shared contract of the PNG epic
   (`docs/dforge/specs/2026-12-02-png-apng-design.md` §2.2): `Decode` with `Frame` = N returns composited frame N;
@@ -187,7 +192,7 @@ Out:
 
 **Block walk.** `GifBlockReader` (internal) reads the header and logical screen descriptor, then blocks until the
 trailer: an image descriptor (with its local table and LZW minimum code size, then its data sub-blocks), a graphic
-control extension (applies to the next image only), an application extension (NETSCAPE2.0 or ANIMEXTS1.0 loop, `XMP
+control extension (its fields apply to the next image, merged with any earlier one before it, Decision 7 (l)), an application extension (NETSCAPE2.0 or ANIMEXTS1.0 loop, `XMP
 DataXMP`, `ICCRGBG1012`; others skipped), and any other extension skipped by its sub-blocks. For each frame it records
 the descriptor's offset, its region, interlace flag, table location, disposal, transparent index, delay and the offset
 of its first data sub-block; it reads data sub-blocks' length bytes only. The walk is the one source of frame count,
@@ -200,9 +205,9 @@ output past the region is discarded and the frame's remaining sub-blocks are ski
 canvas unless it is the transparent index; a pixel outside the logical screen is dropped (Decision 7 (d)).
 
 **Compositing.** Before frame `i` is drawn, frame `i - 1`'s disposal is applied: none (0, 1) leaves the canvas;
-background (2) clears frame `i - 1`'s region (clipped) to the value of Decision 7 (a); previous (3) restores the
-region from the copy taken before frame `i - 1` was drawn. The copy is the region only, taken only for a frame whose
-disposal is 3.
+background (2) clears frame `i - 1`'s region (clipped) to the value of Decision 7 (a); previous (3, and 4, which is read as 3) restores
+the region from the copy taken before frame `i - 1` was drawn, frame 0 included (its copy is the starting transparent
+canvas). The copy is the region only, taken only for a frame whose disposal is 3 or 4; disposals 5-7 are none.
 
 **Output.** `Decode(Frame = N)` decodes and composites frames 0..N and delivers frame N. `DecodeFrames` composites
 every frame once and delivers each from `request.Frame` on. A frame cut off by `gif.truncated` is delivered with the
@@ -215,11 +220,14 @@ as lengths), with the magic trailer (257 bytes, 0x01 then 0xFF down to 0x00, bef
 
 **Errors.** `MalformedFileException` for: not a GIF header, a header or logical screen descriptor cut off, or a walk
 that ends with no frame, whatever ended it (the trailer, the end of input, an unknown block, or a first image cut off
-inside its local table). Everything else is recovered (Decision 3), by this closed list of where the input can end
+inside its local table or followed by fewer than three bytes). Everything else is recovered (Decision 3), by this closed list of where the input can end
 (row (m) of Decision 7: each point is recorded from libnsgif and changed to match it before the decoder is written): inside an extension (graphic control, application, metadata or other), the extension
-is dropped (partial metadata is not kept, and was charged only for what was read); after an image descriptor but inside
-its local table, the frame does not exist; after the local table but before the LZW minimum code size byte, the frame
-exists with its region unchanged; inside its data sub-blocks, the frame keeps what was decoded. Each gives one
+is dropped (partial metadata is not kept, and was charged only for what was read), except that a NETSCAPE2.0 or
+ANIMEXTS1.0 block whose first sub-block (length 3, id 1, two count bytes) is complete keeps its loop count; after an image descriptor but inside
+its local table, the frame does not exist; after the local table, when fewer than three bytes follow it (the code size byte, the first
+sub-block's length byte and one byte after it), the frame does not exist and the pending graphic control state is
+dropped; inside its data sub-blocks, the frame keeps what its complete sub-blocks decoded (the bytes of a final partial
+sub-block are not decoded). Each gives one
 `gif.truncated`, which ends the walk.
 
 ## 4. Untrusted input (R2, gate 7, M2 register #15)
@@ -228,7 +236,7 @@ exists with its region unchanged; inside its data sub-blocks, the frame keeps wh
   (`CheckImage`) before it is decoded; the frame count (`MaxFrames`: the walk refuses the file with
   `ImageLimitExceededException` when it meets frame `MaxFrames + 1`, and grows its frame list as frames are met, never
   from a declared count); per decode call, against `MaxDecompressedBytes`, the canvas bytes plus one copy the size of
-  the largest disposal-3 region among the frames the call decodes (only one copy is live at a time), charged once
+  the largest disposal-3 (or disposal-4) region among the frames the call decodes (only one copy is live at a time), charged once
   before the canvas is allocated, then each decoded frame's descriptor area (width × height bytes of indices),
   charged cumulatively before that frame is decoded; a canvas or copy past `Array.MaxLength` bytes is
   `ImageLimitExceededException` too, whatever the limits say; the first `XMP DataXMP` and the first `ICCRGBG1012` together against `MaxMetadataBytes`,
@@ -453,9 +461,9 @@ A2. [test, high] On every case of `conformance/gif`, `Identify`'s `FrameCount`, 
 A3. [test, high] Each disposal (0-7) after each other, on hand-built frames with and without transparency, gives the pixels of §3 and Decision 7 (a) and (b) computed by hand in the test, including restore-to-previous over a region that a disposal-2 frame cleared.
 A4. [test, high] An interlaced image of each height 1 to 9 and of 33 rows decodes to the same pixels as its sequential twin.
 A5. [test, high] A file cut off inside frame 3's data decodes to 4 frames, frame 3 holding the rows drawn before the cut and the rest of its region as frame 2 left it, with one `gif.truncated` warning; a file whose frame 2 holds an invalid LZW code decodes every frame, frame 2's region past the code unchanged, with one `gif.corrupt-frame-data` warning naming frame 2 and its descriptor's offset; a file with an unknown block introducer after frame 1 decodes 2 frames with one `gif.unknown-block` warning; a file with no trailer after a complete last frame decodes with no warning.
-A6. [test, neg, high] A file whose only image's data is cut off decodes to its partial frame 0 with `gif.truncated`; a file whose walk ends with no frame (no image descriptor, or a first image cut off inside its local table), a truncated logical screen descriptor, or a header not starting `GIF8` fails with `MalformedFileException`; a version libnsgif refuses (Decision 7 (i)) fails with `UnsupportedFormatException`.
+A6. [test, neg, high] A file whose only image's data is cut off decodes to its partial frame 0 with `gif.truncated`; a file whose walk ends with no frame (no image descriptor, a first image cut off inside its local table, or a first image followed by fewer than three bytes after its table), a truncated logical screen descriptor, or a header not starting `GIF8` fails with `MalformedFileException`; any two version bytes after `GIF8` decode (Decision 7 (i)).
 A7. [test, neg, high] An LZW minimum code size of 0, 9, 10, 11, 12 and 255 gives `gif.corrupt-frame-data` for that frame, never `ArgumentOutOfRangeException` or any exception from `LzwDecoder`.
-A8. [test, neg, high] A frame count past `MaxFrames`, a logical screen or frame descriptor past `MaxWidth`, `MaxHeight` or `MaxPixels`, a decode whose canvas plus its largest disposal-3 region copy plus frame areas pass `MaxDecompressedBytes` (a long animation using disposal 3 on every frame is charged one copy, not one per frame), a canvas past `Array.MaxLength` bytes under raised limits, and XMP plus ICC past `MaxMetadataBytes` each throw `ImageLimitExceededException` before any allocation sized by the offending value (`AllocationHook`); a second XMP block is skipped with no allocation over 1 KiB; `Decode(Frame = 0)` of a 500-frame file whose frames together pass `MaxDecompressedBytes` but whose frame 0 does not succeeds.
+A8. [test, neg, high] A frame count past `MaxFrames`, a logical screen or frame descriptor past `MaxWidth`, `MaxHeight` or `MaxPixels`, a decode whose canvas plus its largest disposal-3 or disposal-4 region copy plus frame areas pass `MaxDecompressedBytes` (a long animation using disposal 3 or 4 on every frame is charged one copy, not one per frame), a canvas past `Array.MaxLength` bytes under raised limits, and XMP plus ICC past `MaxMetadataBytes` each throw `ImageLimitExceededException` before any allocation sized by the offending value (`AllocationHook`); a second XMP block is skipped with no allocation over 1 KiB; `Decode(Frame = 0)` of a 500-frame file whose frames together pass `MaxDecompressedBytes` but whose frame 0 does not succeeds.
 A9. [test, neg, high] A token cancelled during the walk (after 1 MiB of input or 4,096 blocks), during metadata assembly, inside frame 2's LZW rows or during a disposal ends the operation with `OperationCanceledException` before the next check point of §4.
 A10. [test, neg, high] Every fuzz seed and every damaged case of `conformance/gif` fails, if it fails, only with `MalformedFileException`, `UnsupportedFormatException` or `ImageLimitExceededException`.
 A11. [test, high] `DecodeFrames` with `Frame` = 2 delivers frames 2.. only; a frame sink returning null from `BeginFrame(3, …)` ends the decode with only frame 2 written; every row of a frame is written before the next `BeginFrame` call or the return; `Region` crops every delivered frame; a one-frame GIF reports `FrameCount` 1, `Animation` null and is delivered with delay zero.
@@ -484,7 +492,7 @@ A33. [test, high] A NETSCAPE2.0 count `n` of 1 or more reads back as `LoopCount`
 A34. [test, high] An animation encoded in `Local` and in `Global` mode from one buffer that the caller rewrites between frames decodes back to the frames as they were when each was pulled.
 A35. [test, neg, high] `GifCodec.Encode` with XMP holding a 0x00 byte throws `ArgumentException` and writes nothing; a GIF export with `MetadataPolicy.Preserve` of a document whose XMP holds a 0x00 byte succeeds without it, with an `export.metadata-not-carried` warning.
 A36. [test, high] A later frame whose changed region holds exactly `MaxColors` colours and has unchanged pixels inside it draws those pixels instead of skipping them and stays on the exact path, decoding to its input frame.
-A37. [test, neg, high] An input ending inside a graphic control, application or metadata extension, inside a local colour table, between a local table and its LZW minimum code size, and inside data sub-blocks gives the frame count and frames of §3's closed list with one `gif.truncated` warning each, the same from `Identify` and every decode, and keeps no partial metadata.
+A37. [test, neg, high] An input ending inside a graphic control, application or metadata extension, inside a local colour table, after a local table with fewer than three bytes left (no frame), and inside data sub-blocks gives the frame count and frames of §3's closed list with one `gif.truncated` warning each, the same from `Identify` and every decode, and keeps no partial metadata (a loop block whose first sub-block is complete keeps its count, §3 Errors).
 A38. [test, high] The file holding Wu's quantizer carries an origin header naming the Graphics Gems II gem, its published C code and the owner's attestation, `THIRD-PARTY-NOTICES.md` lists it, and `PortedFileHeaderTests` passes.
 A39. [test, high] An `Rgba8` frame encodes to the same bytes as its `Bgra8` twin, and a sink that chooses `Bgra8` through `IFormatChoosingSink` receives rows equal to the `Rgba8` decode with red and blue swapped.
 
@@ -539,3 +547,7 @@ Fable spec review, round 1 (`dforge:judge-fable`, 2026-12-03): 16 rulings, 1 und
 - References are canonical `rgba16` PAMs.
 - A walk that ends with no frame is `MalformedFileException`, whatever ended it.
 - Where the input can end is recorded from libnsgif (row (m)) before the decoder is written.
+
+Decision 7 owner rulings (ruling seat `dforge:judge-fable`, approved by the owner 2026-12-04, after Task 2's record):
+rows (b), (i), (l) and (m) follow libnsgif; row (g) keeps the spec, with code sizes 0, 1, 9-11 and 12 or more excluded.
+The text above states each rule.
