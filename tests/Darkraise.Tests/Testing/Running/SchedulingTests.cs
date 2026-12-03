@@ -150,6 +150,56 @@ public sealed class SchedulingTests
     }
 
     [Fact]
+    public async Task A_large_run_of_few_groups_and_resources_never_overlaps_and_ends()
+    {
+        const int Count = 6000;
+        string[][] names =
+        [
+            [],
+            ["a"],
+            ["b"],
+            ["a", "b"],
+            [],
+        ];
+        int[] inGroup = new int[7];
+        int[] inResource = new int[2];
+        int overlaps = 0;
+        TestCase[] cases =
+        [
+            .. Enumerable
+                .Range(0, Count)
+                .Select(i => new TestCase
+                {
+                    Id = $"c{i}",
+                    Group = i % 9 == 0 ? null : $"g{i % 7}",
+                    Resources = names[i % 5],
+                    Body = _ =>
+                    {
+                        bool grouped = i % 9 != 0;
+                        if (grouped && Interlocked.Increment(ref inGroup[i % 7]) != 1)
+                            Interlocked.Increment(ref overlaps);
+                        foreach (string name in names[i % 5])
+                        {
+                            if (Interlocked.Increment(ref inResource[name[0] - 'a']) != 1)
+                                Interlocked.Increment(ref overlaps);
+                        }
+                        Thread.Yield();
+                        foreach (string name in names[i % 5])
+                            Interlocked.Decrement(ref inResource[name[0] - 'a']);
+                        if (grouped)
+                            Interlocked.Decrement(ref inGroup[i % 7]);
+                        return default;
+                    },
+                }),
+        ];
+
+        TestRunSummary summary = await Run(cases, 8).WaitAsync(RunProbe.Limit);
+
+        Assert.Equal(Count, summary.Passed);
+        Assert.Equal(0, overlaps);
+    }
+
+    [Fact]
     public async Task Workers_are_background_threads_and_awaits_resume()
     {
         bool? background = null;
