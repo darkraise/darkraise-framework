@@ -220,7 +220,7 @@ internal static class JpegEncoder
                 $"JPEG holds at most {MaxDimension} pixels per side, not {buffer.Width}x{buffer.Height}.",
                 nameof(frame)
             );
-        byte[]? exif = JpegExifOrientation.Stamp(metadata?.Exif, buffer.Orientation);
+        byte[]? exif = ExifOrientation.Stamp(metadata?.Exif, buffer.Orientation);
         CheckLimits(exif, metadata);
 
         var source = new SampleSource(buffer, options.Subsampling);

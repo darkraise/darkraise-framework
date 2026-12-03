@@ -49,6 +49,36 @@ public sealed class JournalTests : IDisposable
     }
 
     [Fact]
+    public async Task Text_is_utf8_with_four_escapes()
+    {
+        string path = Path.Combine(root, "journal.txt");
+        TestCase[] cases =
+        [
+            new()
+            {
+                Id = "a\tb",
+                DisplayName = "A\\B\r",
+                Body = context =>
+                {
+                    context.TestOutputHelper.WriteLine("line 1\nligne \u00E9 2");
+                    throw new TestFailedException("\u00E9\U0001F600\\\r\uD83D\tz\uDE00");
+                },
+            },
+        ];
+
+        await RunAsync(cases, new TestRunOptions { Workers = 1, JournalPath = path }, clock: new QuarterClock());
+
+        // A surrogate with no partner is written as U+FFFD, whether an escape or the end of the field follows it.
+        Assert.Equal(
+            Encoding.UTF8.GetBytes(
+                "darkraise-journal\t1\t1\ncase\ta\\tb\tA\\\\B\\r\nstart\ta\\tb\n"
+                    + "end\ta\\tb\tFailed\t2500000\t\u00E9\U0001F600\\\\\\r\uFFFD\\tz\uFFFD\tline 1\\nligne \u00E9 2\\n\n"
+            ),
+            File.ReadAllBytes(path)
+        );
+    }
+
+    [Fact]
     public async Task A_line_is_complete_as_soon_as_a_test_ends()
     {
         string path = Path.Combine(root, "journal.txt");

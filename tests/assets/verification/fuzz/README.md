@@ -9,6 +9,7 @@ dispatch on the ghr pool. Every push replays what this store has committed.
 fuzz/<target>/
   corpus/           minimised corpus, replaced (never added to) by a campaign's merge; at most 8 MiB in total
   repros/           one input per fixed finding, named <kind>-<sha256 first 12>, committed with its fix
+  seeds/            raw seed files a campaign always starts from (optional; a merge never touches them)
   <target>.dict     libFuzzer dictionary (optional; the target names it)
   campaigns.jsonl   one ledger line per kept campaign (merge=union, so branches append without conflict)
 ```
@@ -85,7 +86,8 @@ gh workflow run ci.yml --ref <branch> -f fuzz=png-decode -f fuzz_minutes=60
 1. Link `-fsanitize=fuzzer`. A host without the libFuzzer runtime installed gets a rootless copy of
    `libclang-rt-<N>-dev`, and the job prints a warning naming the package.
 2. Fetch the seed cases from LFS: the PngSuite cases for `png-decode`, the `conformance/jpeg` cases for
-   `jpeg-decode`; no other target is seeded.
+   `jpeg-decode`; no other target is seeded. `png-decode` also starts from its store's `seeds/` (the animated
+   `conformance/png-apng` cases and the `fuzz-worst` APNG, copied so the campaign fetches no more LFS objects).
 3. Install SharpFuzz 2.3.0 and publish `darkraise-fuzz`.
 4. Run `run.py`, which builds the driver, instruments `Darkraise.dll`, fuzzes, classifies, writes the report and
    minimises the corpus.

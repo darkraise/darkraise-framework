@@ -50,17 +50,22 @@ public static class ConformanceManifestCheck
             {
                 if (!seen.Add(row.Id))
                     problems.Add($"{prefix}manifest.json: duplicate id {row.Id}");
-                string[] files = row.Reference is null ? [row.Input] : [row.Input, row.Reference];
+                string[] files = [row.Input, .. row.Reference is null ? [] : new[] { row.Reference }, .. row.Frames ?? []];
                 foreach (var file in files)
                 {
                     named.Add(file);
                     if (!generated && !File.Exists(Path.Combine(directory, file)))
                         problems.Add($"{prefix}manifest.json: missing file {prefix}{file}");
                 }
-                if (row.Outcome == "decode" && row.Reference is null)
+                bool hasFrames = row.Frames is { Count: > 0 };
+                if (row.Outcome == "decode" && row.Reference is null && !hasFrames)
                     problems.Add($"{prefix}manifest.json: decode row {row.Id} has no reference");
-                if (row.Outcome == "refuse" && row.Reference is not null)
+                if (row.Outcome == "decode" && row.Reference is not null && hasFrames)
+                    problems.Add($"{prefix}manifest.json: decode row {row.Id} has both reference and frames");
+                if (row.Outcome == "refuse" && (row.Reference is not null || row.Frames is not null))
                     problems.Add($"{prefix}manifest.json: refuse row {row.Id} has a reference");
+                else if (row.Frames is not null && (row.LoopCount is null || row.DelayTicks?.Count != row.Frames.Count))
+                    problems.Add($"{prefix}manifest.json: frames row {row.Id} lacks loopCount or delayTicks matching its frames");
                 if (row.Pending is not null && !PendingNamesARow(row.Pending, repositoryRoot))
                     problems.Add($"{prefix}manifest.json: case {row.Id} has bad pending {row.Pending}");
             }

@@ -32,6 +32,8 @@ public static partial class Assert
 
     private static void GuardRange<T>(T actual, T low, T high)
     {
+        if (typeof(T).IsValueType)
+            return;
         ArgumentNullException.ThrowIfNull(actual);
         ArgumentNullException.ThrowIfNull(low);
         ArgumentNullException.ThrowIfNull(high);
@@ -41,6 +43,9 @@ public static partial class Assert
     private static int RangeCompare<T>(T x, T y)
         where T : IComparable
     {
+        // Two values of one value type: the default comparer applies the rule below without boxing them.
+        if (typeof(T).IsValueType)
+            return Comparer<T>.Default.Compare(x, y);
         if (x.GetType() != y.GetType())
             return -1;
         return x is IComparable<T> comparable ? comparable.CompareTo(y) : x.CompareTo(y);
