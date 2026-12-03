@@ -750,7 +750,7 @@ class FuzzJobTests(unittest.TestCase):
         self.assertNotIn('\n          include="$(python3 tools/lfs-include.py', fetch)
         campaign = texts[positions[5]]
         seeds = [
-            'if [ "$FUZZ" = png-decode ]; then seeds=(--seeds tests/assets/verification/conformance/png/cases); fi',
+            'if [ "$FUZZ" = png-decode ]; then seeds=(--seeds tests/assets/verification/conformance/png/cases --seeds tests/assets/verification/fuzz/png-decode/seeds); fi',
             'if [ "$FUZZ" = jpeg-decode ]; then seeds=(--seeds tests/assets/verification/conformance/jpeg/cases); fi',
         ]
         for line in seeds:

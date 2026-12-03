@@ -98,6 +98,16 @@
       "gated": false
     },
     {
+      "id": "png.encode.auto",
+      "corpus": "benchmark.png",
+      "native": "png",
+      "operation": "encode",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
       "id": "data.postgres.orm.coldstart",
       "corpus": null,
       "native": "efcore",

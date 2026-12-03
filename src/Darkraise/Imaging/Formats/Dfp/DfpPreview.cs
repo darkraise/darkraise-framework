@@ -55,7 +55,12 @@ internal static class DfpPreview
             : throw new ArgumentException($"PNG encodes Bgra8 or Bgra16, not {format}.", nameof(format));
         using var buffer = PixelBuffer.Wrap(pixels, w, h, pixelFormat, w * format.BytesPerPixel);
         using var output = new MemoryStream();
-        new PngCodec().Encode([new EncodeFrame(buffer)], output, new PngEncoderOptions(), ct);
+        new PngCodec().Encode(
+            [new EncodeFrame(buffer)],
+            output,
+            new PngEncoderOptions { ColorType = PngColorType.Rgba, BitDepth = pixelFormat == PixelFormat.Bgra16 ? 16 : 8 },
+            ct
+        );
         return output.ToArray();
     }
 

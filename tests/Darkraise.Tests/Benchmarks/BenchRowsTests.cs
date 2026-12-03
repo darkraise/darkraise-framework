@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Globalization;
+using System.Text.Json;
 using Darkraise.Benchmarks;
 using Darkraise.Benchmarks.Data;
 using Darkraise.Imaging.Codecs;
@@ -93,6 +94,39 @@ public sealed class BenchRowsTests
     }
 
     [Fact]
+    public async Task Png_encode_auto_row_is_declared_and_runs()
+    {
+        using (JsonDocument table = JsonDocument.Parse(File.ReadAllBytes(RowsJsonPath())))
+        {
+            JsonElement row = Assert.Single(
+                table.RootElement.GetProperty("rows").EnumerateArray(),
+                r => r.GetProperty("id").GetString() == "png.encode.auto"
+            );
+            Assert.Equal("benchmark.png", row.GetProperty("corpus").GetString());
+            Assert.Equal("png", row.GetProperty("native").GetString());
+            Assert.Equal("encode", row.GetProperty("operation").GetString());
+            Assert.Equal("exact", row.GetProperty("compare").GetString());
+            Assert.Empty(row.GetProperty("options").EnumerateObject());
+            Assert.Equal(2.0, row.GetProperty("bar").GetDouble());
+            Assert.False(row.GetProperty("gated").GetBoolean());
+        }
+
+        var registry = CodecRegistry.CreateDefault();
+        List<byte[]> inputs = [Inputs(registry)[0]];
+        BenchRow registered = Assert.Single(BenchCommand.DefaultRows, r => r.Id == "png.encode.auto");
+        Assert.False(registered.TakesOptions);
+
+        RowResult result = await registered.RunAsync(inputs, "{}", 0, 1, TextWriter.Null);
+
+        Assert.Single(result.PassesMs);
+        Assert.Equal(PngDecodeRow.Run(registry, inputs, 0, 1).Checksum, result.Checksum);
+        Assert.NotNull(result.BytesOut);
+        long automatic = EncodedLength(registry, inputs[0], new PngEncoderOptions());
+        Assert.Equal([automatic], result.BytesOut);
+        Assert.NotEqual(EncodedLength(registry, inputs[0], PngEncodeRow.Options), automatic);
+    }
+
+    [Fact]
     public void Rows_refuse_a_16_bit_input()
     {
         var registry = CodecRegistry.CreateDefault();
@@ -125,7 +159,7 @@ public sealed class BenchRowsTests
             {
                 using PixelBuffer copy = Copy(buffer);
                 copy.GetRow(0, 0)[0] ^= 0xFF;
-                registry.Encode("png", [new EncodeFrame(copy)], stream, new PngEncoderOptions());
+                registry.Encode("png", [new EncodeFrame(copy)], stream, PngEncodeRow.Options);
             }
         );
 
@@ -162,14 +196,26 @@ public sealed class BenchRowsTests
         return copy;
     }
 
-    private static long IndependentEncodeLength(CodecRegistry registry, byte[] input)
+    private static long EncodedLength(CodecRegistry registry, byte[] input, PngEncoderOptions options)
     {
         using var source = ByteSource.FromMemory(input);
         using PixelBuffer decoded = registry.DecodeToBuffer(source, target: PixelFormat.Rgba8);
         using var stream = new MemoryStream();
-        registry.Encode("png", [new EncodeFrame(decoded)], stream, new PngEncoderOptions());
+        registry.Encode("png", [new EncodeFrame(decoded)], stream, options);
         return stream.Length;
     }
+
+    private static string RowsJsonPath()
+    {
+        string? root = AppContext.BaseDirectory;
+        while (root is not null && !File.Exists(Path.Combine(root, "src", "Darkraise", "Darkraise.csproj")))
+            root = Path.GetDirectoryName(root);
+        Assert.NotNull(root);
+        return Path.Combine(root, "tests", "Darkraise.Benchmarks", "rows.json");
+    }
+
+    private static long IndependentEncodeLength(CodecRegistry registry, byte[] input) =>
+        EncodedLength(registry, input, PngEncodeRow.Options);
 
     private static string Fnv1a(params (int Width, int Height, byte[] Rgba)[] images)
     {
@@ -417,7 +463,13 @@ public sealed class BenchRowsTests
         using (buffer)
         {
             using var stream = new MemoryStream();
-            registry.Encode("png", [new EncodeFrame(buffer)], stream, new PngEncoderOptions());
+            // Forced, so a fixture keeps its RGBA form and depth now that default options choose the smallest form.
+            var options = new PngEncoderOptions
+            {
+                ColorType = PngColorType.Rgba,
+                BitDepth = buffer.Format.SampleType == SampleType.UInt16 ? 16 : 8,
+            };
+            registry.Encode("png", [new EncodeFrame(buffer)], stream, options);
             return stream.ToArray();
         }
     }
