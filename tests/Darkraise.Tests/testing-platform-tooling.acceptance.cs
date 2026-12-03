@@ -130,14 +130,14 @@ internal static class QaTooling
         int Line
     );
 
+    // Scratch deletes the folder it hands out, so the default lives in this test binary's own output: a folder shared
+    // by the whole host would let a run in another checkout, or another pool job on the same host, delete this run's
+    // files.
     public static string Scratch(string name)
     {
         string baseDirectory = Environment.GetEnvironmentVariable("QA_SCRATCH") is { Length: > 0 } given
             ? given
-            : Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                ".cache/darkraise-platform-probe/qa"
-            );
+            : Path.Combine(AppContext.BaseDirectory, "qa-scratch");
         string path = Path.Combine(baseDirectory, "run", name);
         if (Directory.Exists(path))
             Directory.Delete(path, recursive: true);
