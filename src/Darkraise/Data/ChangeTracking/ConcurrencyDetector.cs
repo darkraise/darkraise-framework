@@ -16,7 +16,9 @@ internal sealed class ConcurrencyDetector
 
     /// <summary>Enters <paramref name="operation"/>; disposing the scope leaves it.</summary>
     /// <exception cref="InvalidOperationException">Another operation holds the detector.</exception>
-    public Scope Enter(string operation)
+    /// <param name="operation">The operation's name, given to an operation started meanwhile.</param>
+    /// <param name="afterLeave">Runs after the scope leaves the detector, or null.</param>
+    public Scope Enter(string operation, Action? afterLeave = null)
     {
         if (Interlocked.CompareExchange(ref current, operation, null) is { } inProgress)
         {
@@ -25,7 +27,7 @@ internal sealed class ConcurrencyDetector
                     + "serves one operation at a time; use one context per concurrent flow."
             );
         }
-        return new Scope(this);
+        return new Scope(this, afterLeave);
     }
 
     private void Leave() => Interlocked.Exchange(ref current, null);
@@ -34,9 +36,18 @@ internal sealed class ConcurrencyDetector
     public readonly struct Scope : IDisposable
     {
         private readonly ConcurrencyDetector? detector;
+        private readonly Action? afterLeave;
 
-        internal Scope(ConcurrencyDetector detector) => this.detector = detector;
+        internal Scope(ConcurrencyDetector detector, Action? afterLeave)
+        {
+            this.detector = detector;
+            this.afterLeave = afterLeave;
+        }
 
-        public void Dispose() => detector?.Leave();
+        public void Dispose()
+        {
+            detector?.Leave();
+            afterLeave?.Invoke();
+        }
     }
 }

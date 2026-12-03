@@ -37,10 +37,28 @@ internal sealed class StateManager
         ObjectDisposedException.ThrowIf(context is not null, context ?? this);
     }
 
-    /// <summary>Checks the context is not disposed, then enters <paramref name="operation"/>.</summary>
+    /// <summary>
+    /// Runs after a synchronous member leaves the detector: the context's release of a transaction that a disposal
+    /// overlapping the member left to it (spec §3.4).
+    /// </summary>
+    public Action? AfterSynchronousLeave { get; set; }
+
+    /// <summary>Checks the context is not disposed, then enters the synchronous member <paramref name="operation"/>.</summary>
     /// <exception cref="ObjectDisposedException">The context is disposed.</exception>
     /// <exception cref="InvalidOperationException">Another operation is in progress.</exception>
     public ConcurrencyDetector.Scope Enter(string operation)
+    {
+        ThrowIfDisposed();
+        return Detector.Enter(operation, AfterSynchronousLeave);
+    }
+
+    /// <summary>
+    /// Checks the context is not disposed, then enters the asynchronous operation <paramref name="operation"/>, which
+    /// awaits the context's release itself after leaving.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">The context is disposed.</exception>
+    /// <exception cref="InvalidOperationException">Another operation is in progress.</exception>
+    public ConcurrencyDetector.Scope EnterAsyncOperation(string operation)
     {
         ThrowIfDisposed();
         return Detector.Enter(operation);

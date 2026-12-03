@@ -163,6 +163,24 @@ public sealed class ConcurrencyTests
     }
 
     [Fact]
+    public async Task Disposal_during_a_synchronous_member()
+    {
+        var source = new ScriptedSource(ScriptStep.Rows(Done(), Stamped()), ScriptStep.Ok());
+        SavingContext context = await SavedInTransactionAsync(source, logger: null);
+
+        // A member such as Add running on another thread holds the detector while Dispose() runs.
+        var scope = context.StateManager.Enter("Add");
+        context.Dispose();
+        Assert.Null(context.BackgroundDisposal);
+        Assert.Equal(1, source.InUse);
+
+        scope.Dispose();
+        await Assert.IsAssignableFrom<Task>(context.BackgroundDisposal);
+        Assert.Equal(["ROLLBACK"], source.Sent[^1]);
+        Assert.Equal(0, source.InUse);
+    }
+
+    [Fact]
     public async Task Disposed_context_members_throw()
     {
         var source = new ScriptedSource();

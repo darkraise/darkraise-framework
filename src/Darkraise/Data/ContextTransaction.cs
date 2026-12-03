@@ -41,7 +41,7 @@ internal sealed class ContextTransaction(ContextConnection owner, DatabaseConnec
 
     public async Task CommitAsync(CancellationToken cancellationToken = default)
     {
-        ConcurrencyDetector.Scope scope = owner.Context.StateManager.Enter(nameof(CommitAsync));
+        ConcurrencyDetector.Scope scope = owner.Context.StateManager.EnterAsyncOperation(nameof(CommitAsync));
         try
         {
             ThrowIfEnded();
@@ -65,7 +65,7 @@ internal sealed class ContextTransaction(ContextConnection owner, DatabaseConnec
 
     public async Task RollbackAsync(CancellationToken cancellationToken = default)
     {
-        ConcurrencyDetector.Scope scope = owner.Context.StateManager.Enter(nameof(RollbackAsync));
+        ConcurrencyDetector.Scope scope = owner.Context.StateManager.EnterAsyncOperation(nameof(RollbackAsync));
         try
         {
             ThrowIfEnded();

@@ -28,6 +28,7 @@ public class DbContext : IDisposable, IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(options);
         Options = options;
+        StateManager.AfterSynchronousLeave = ReleaseIfLeftToUs;
     }
 
     internal DbContextOptions Options { get; }
@@ -57,6 +58,13 @@ public class DbContext : IDisposable, IAsyncDisposable
     /// when the context was disposed meanwhile, the last holder disposes the transaction and returns its connection.
     /// </summary>
     internal ValueTask LeaveAsync() => disposed && !Busy ? new ValueTask(ReleaseAsync()) : default;
+
+    // A synchronous member does no I/O, so it starts the release without waiting, as Dispose() does.
+    private void ReleaseIfLeftToUs()
+    {
+        if (disposed && !Busy)
+            BackgroundDisposal ??= ReleaseAsync();
+    }
 
     /// <summary>
     /// The entry of <paramref name="entity"/>: its state, which can be read and set. An untracked entity's entry is
@@ -214,7 +222,7 @@ public class DbContext : IDisposable, IAsyncDisposable
 
     private async Task<int> SaveAsync(CancellationToken cancellationToken)
     {
-        ConcurrencyDetector.Scope scope = StateManager.Enter(nameof(SaveChangesAsync));
+        ConcurrencyDetector.Scope scope = StateManager.EnterAsyncOperation(nameof(SaveChangesAsync));
         try
         {
             return await SaveExecutor.SaveAsync(this, cancellationToken).ConfigureAwait(false);

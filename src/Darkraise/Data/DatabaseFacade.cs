@@ -37,7 +37,7 @@ public sealed class DatabaseFacade
     )
     {
         context.ThrowIfDisposed();
-        ConcurrencyDetector.Scope scope = context.StateManager.Enter(nameof(BeginTransactionAsync));
+        ConcurrencyDetector.Scope scope = context.StateManager.EnterAsyncOperation(nameof(BeginTransactionAsync));
         try
         {
             return await context.Connection.BeginTransactionAsync(isolationLevel, cancellationToken).ConfigureAwait(false);
