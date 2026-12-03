@@ -162,7 +162,12 @@ internal static class SaveCommandBuilder
         {
             throw SaveExecutor.EntryFailure(
                 manager,
-                $"The value of {type.ClrType.Name}.{properties[current].Name} cannot be written",
+                $"The value of {type.ClrType.Name}.{properties[current].Name} cannot be written"
+                    + (
+                        manager.SensitiveDataLogging && RefusedValues.TryGet(exception, out string? refused)
+                            ? $" ({refused})"
+                            : ""
+                    ),
                 entry,
                 exception
             );
