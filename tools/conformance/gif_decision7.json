@@ -1,0 +1,100 @@
+{
+  "a": {
+    "expected": "Dispose to background (2) clears the disposed frame's region to transparent (0, 0, 0, 0), as browsers do (owner, A32); a case where libnsgif uses the background colour is excluded",
+    "libnsgif": "Before frame i, disposal 2 of frame i - 1 clears that frame's region, clipped to the canvas: to (0, 0, 0, 0) when frame i - 1 has the transparency flag; otherwise to the background colour, opaque: the global table's entry at the background index when a global table exists and the index is inside it, else the global table's entry 0, and with no global table black (0, 0, 0, 255). A frame whose origin is at or past the canvas edge clears nothing. Probes: d7-a-trans clears to (0, 0, 0, 0), d7-a-notrans-global to the background entry, d7-a-notrans-noglobal to black",
+    "source": "src/gif.c:nsgif__restore_bg",
+    "verdict": "excluded"
+  },
+  "b": {
+    "expected": "Restore to previous (3) on the first frame, and disposal values 4-7: treated as none",
+    "libnsgif": "Disposal 3 restores the whole canvas as it stood before the disposed frame was drawn (after its predecessor's disposal was applied), so disposal 3 on frame 0 restores the starting canvas, all (0, 0, 0, 0) (d7-b-previous-first). Disposal 4 is read as 3, the restore quirk of nsgif__parse_extension_graphic_control (d7-b-disposal-4 restores). Disposals 0, 1, 5, 6 and 7 leave the canvas as it is",
+    "source": "src/gif.c:nsgif__update_bitmap",
+    "verdict": "owner"
+  },
+  "c": {
+    "expected": "A logical screen with a zero side, or of a size libnsgif special-cases: the canvas the first frame's extent settles",
+    "libnsgif": "A logical screen with a zero side, wider or taller than 2048, or exactly 640x480, 640x512, 800x600, 1024x768, 1280x1024 or 1600x1200 is replaced by 1x1 before the walk (both sides, even when only one is zero); the first frame then grows it as row d1 says, so the canvas is (max(1, x + w), max(1, y + h)) of the first frame (d7-c-zero-width and d7-c-zero-height: 4x3 from a 3x2 frame at (1, 1); d7-c-tiny-screen: 3x2)",
+    "source": "src/gif.c:nsgif_data_scan",
+    "verdict": "as expected"
+  },
+  "d1": {
+    "expected": "A first frame partly or wholly outside the logical screen, and every frame of an 87a file whose first frame is not the screen: the canvas grows to cover the first frame",
+    "libnsgif": "Each image descriptor read while no frame has been counted grows the canvas to (max(width, x + w), max(height, y + h)); the version plays no part, so a first frame inside the screen leaves the screen as the canvas (d7-d1-first-outside: 5x5 from a 4x4 screen; d7-d1-87a-not-screen: the 6x6 screen)",
+    "source": "src/gif.c:nsgif__parse_image_descriptor",
+    "verdict": "as expected"
+  },
+  "d2": {
+    "expected": "A later frame outside the canvas: clipped",
+    "libnsgif": "A later frame is clipped to the canvas; one whose origin is at or past the canvas edge draws nothing",
+    "source": "src/gif.c:nsgif__decode_complex",
+    "verdict": "as expected"
+  },
+  "d3": {
+    "expected": "A frame with a zero side: draws nothing",
+    "libnsgif": "A frame with a zero width or height is counted (its delay and disposal apply) and draws nothing; its LZW data is not read",
+    "source": "src/gif.c:nsgif__decode_complex",
+    "verdict": "as expected"
+  },
+  "e": {
+    "expected": "A frame with no colour table (no local and no global): libnsgif's default table",
+    "libnsgif": "With no global table, a frame without a local table uses a 256-entry table whose entry 0 is black (0, 0, 0, 255), entry 1 white (255, 255, 255, 255) and every other entry (0, 0, 0, 0), drawn like any colour (d7-e-no-table: black, white, then two pixels written as (0, 0, 0, 0))",
+    "source": "src/gif.c:nsgif_data_scan",
+    "verdict": "as expected"
+  },
+  "f": {
+    "expected": "A pixel index or a transparent index past the colour table's size: libnsgif's rule, silent",
+    "libnsgif": "Tables are read into two 256-entry arrays that start all (0, 0, 0, 0): the global array, of which only the global table's entries are written, and one local array shared by every frame, into which each local table's entries are written over the earlier ones. An index past the frame's table draws the array's entry and is written, not skipped: (0, 0, 0, 0) from the global array; from the local array, the entry a previous frame's larger local table left there (frames are decoded in order), else (0, 0, 0, 0) (d7-f-index-past). A transparent index past the table still leaves its pixels as they were (d7-f-transparent-past)",
+    "source": "src/gif.c:nsgif__parse_colour_table",
+    "verdict": "as expected"
+  },
+  "g": {
+    "expected": "LZW minimum code size: valid 1-8, anything else gif.corrupt-frame-data with the frame's region as it was; a value libnsgif decodes outside 1-8 is excluded",
+    "libnsgif": "Code sizes 0 to 11 decode (excluded where outside 1-8): 0 reads 1-bit codes, clear 1 and end 2, so only literal 0 and clear can be written (d7-g-code-size-0 draws index 0); 9 to 11 decode with clear 2^size (d7-g-code-size-9 to -11 draw their indices). A code size of 12 or more ends the walk at that frame: the frame and every later frame are dropped, and a first frame so dropped leaves no frame, so the file is refused (d7-g-code-size-12 and -255: one frame). Inside 1-8, the code width grows only when the table entry just added has index 2^width - 1 (src/lzw.c:lzw__decode), which never happens at code size 1 (first free entry 4): its codes stay 2 bits wide, where giflib widens them after the first code after a clear and LzwDecoder after the second",
+    "source": "src/gif.c:nsgif__parse_image_data",
+    "verdict": "owner"
+  },
+  "h": {
+    "expected": "An LZW stream that ends before the region is full or holds an invalid code: the rest of the region left as it was, gif.corrupt-frame-data; data past the end code or past the region: ignored, silent",
+    "libnsgif": "Decoding stops at an end code, a zero-length sub-block, the end of the data, a code greater than the next table entry, or a first code after a clear that is not a literal; every index produced before it is drawn, the rest of the region stays as it was, and later frames decode (d7-h-early-end, d7-h-invalid-code). Indices past the region and anything after the end code are ignored (d7-h-data-past-end)",
+    "source": "src/gif.c:nsgif__decode_complex",
+    "verdict": "as expected"
+  },
+  "i": {
+    "expected": "A version other than 87a or 89a: refused as libnsgif refuses it, UnsupportedFormatException",
+    "libnsgif": "nsgif_data_scan calls nsgif__parse_header with strict false, which checks only the GIF signature: any three version bytes are accepted and the file decodes as any other (d7-i-version-88a and -90a decode their frame)",
+    "source": "src/gif.c:nsgif__parse_header",
+    "verdict": "owner"
+  },
+  "j": {
+    "expected": "An unknown block introducer: the walk stops there, gif.unknown-block",
+    "libnsgif": "After a frame's extensions, a byte other than the image separator 0x2C stops the walk with the frames already counted; no later frame is read (d7-j-unknown-block: one frame). A walk stopped before any frame leaves no frame, so the file is refused",
+    "source": "src/gif.c:nsgif__parse_image_descriptor",
+    "verdict": "as expected"
+  },
+  "k": {
+    "expected": "The NETSCAPE2.0 and ANIMEXTS1.0 loop field: plays n + 1 times for a count n of 1 or more (Decision 8); record what loop_max means",
+    "libnsgif": "loop_max is the number of plays: 1 with no loop block, 0 (forever) for a stored count of 0, n + 1 for a stored count n of 1 or more, which is Decision 8's LoopCount; NETSCAPE2.0 and ANIMEXTS1.0 alike, read only when the first sub-block is 3 bytes long with id 1, the last such block read winning. nsgif_frame_info_t.delay is the stored centiseconds of the frame's graphic control extension, with no floor (the 2 cs minimum and 10 cs default apply only to nsgif_frame_prepare's delay); a frame with no graphic control extension reports 10, where Decision 9 reports 0",
+    "source": "src/gif.c:nsgif__parse_extension_application",
+    "verdict": "as expected",
+    "loopMax": {
+      "none": 1,
+      "0": 0,
+      "1": 2,
+      "3": 4
+    },
+    "delayIsStored": true,
+    "delayWithoutGce": 10
+  },
+  "l": {
+    "expected": "A graphic control extension with no image after it, and a plain-text extension: ignored",
+    "libnsgif": "Every graphic control extension before an image descriptor applies to that image, whatever extensions lie between, a plain-text extension included (d7-l-plain-text: the frame takes the delay of the extension before the plain text): each sets the delay and disposal, and one with the transparency flag sets the transparent index, which a later extension without the flag does not clear (d7-l-gce-no-image: the second frame draws nothing because the first extension's transparent index 1 holds). One after the last image is ignored. Plain-text, comment and unknown extensions are skipped and draw nothing",
+    "source": "src/gif.c:nsgif__parse_extension_graphic_control",
+    "verdict": "owner"
+  },
+  "m": {
+    "expected": "Where the input can end (spec section 3 Errors), each gif.truncated ending the walk: inside an extension, the extension is dropped; inside a local table, the frame does not exist; after the local table but before the LZW minimum code size byte, the frame exists with its region unchanged; inside the data sub-blocks, the frame keeps what was decoded",
+    "libnsgif": "Inside an extension: the extension is dropped, except that a loop block whose 3-byte loop sub-block is complete has already set loop_max (d7-m-in-extension: loop_max 4). Inside a local table: the frame does not exist (d7-m-in-local-table). After the local table, before or just after the code size byte: the frame does not exist (d7-m-before-code-size: one frame), because nsgif_data_complete shows a cut frame only when some of its data sub-block bytes were read; an image whose code size byte, or the byte after it at the end of the input, is the trailer 0x3B is no frame either. Inside the data sub-blocks once the first length byte is read: the frame exists and draws what its complete sub-blocks decode; the bytes of a final partial sub-block are not decoded (src/lzw.c:lzw__block_advance), a complete final sub-block is (d7-m-in-data and d7-m-partial-sub-block draw the same first row). No later frame is read",
+    "source": "src/gif.c:nsgif_data_complete",
+    "verdict": "owner"
+  }
+}
