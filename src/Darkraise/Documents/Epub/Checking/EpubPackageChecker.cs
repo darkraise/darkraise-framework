@@ -29,6 +29,7 @@ public sealed class EpubPackageChecker
         new SpineRule(),
         new CoverRule(),
         new NavigationRule(),
+        new ContentRule(),
     ];
 
     private static readonly EpubPackageProbeOptions WrapperLimits = new();
