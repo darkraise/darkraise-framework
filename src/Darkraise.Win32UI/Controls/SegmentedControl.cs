@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Controls;
 
+using Darkraise.Win32UI.Automation.Providers;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -9,7 +10,7 @@ using Darkraise.Win32UI.Theming;
 /// A row or column of mutually exclusive items inside a rounded border.
 /// Supports selection, hover, icons, and horizontal/vertical orientation.
 /// </summary>
-public class SegmentedControl : Control
+public class SegmentedControl : Control, IAutomationFragmentSource
 {
     private const int VkLeft = 0x25;
     private const int VkUp = 0x26;
@@ -31,6 +32,8 @@ public class SegmentedControl : Control
     private Tooltip? _tooltip;
     private int _selectedIndex = -1;
     private int _hoveredIndex = -1;
+    private string[] _automationSnapshot = [];
+    private int _automationGeneration;
 
     internal void SetHoveredIndexForTest(int index) => _hoveredIndex = index;
 
@@ -589,6 +592,48 @@ public class SegmentedControl : Control
                 : new Size(itemW * _items.Count, segSize);
         var box = InflateByBoxInsets(content);
         return new Size(HasExplicitWidth ? AuthoredWidth : box.Width, HasExplicitHeight ? AuthoredHeight : box.Height);
+    }
+
+    internal override ControlElementProvider CreateAutomationProvider() => new SegmentedControlElementProvider(this);
+
+    /// <summary>
+    /// One ListItem per segment. <see cref="Items"/> is a live list, so a change is noticed here by comparing it with
+    /// the segments last reported; a changed set takes a new generation in every key, and clients holding the old
+    /// segments are told they are gone.
+    /// </summary>
+    IReadOnlyList<AutomationFragment> IAutomationFragmentSource.GetAutomationFragments()
+    {
+        if (!_items.SequenceEqual(_automationSnapshot))
+        {
+            _automationGeneration++;
+            _automationSnapshot = [.. _items];
+        }
+
+        var box = LocalContentBox();
+        var count = _items.Count;
+        var vertical = Orientation == Orientation.Vertical;
+        var fragments = new AutomationFragment[count];
+        for (int i = 0; i < count; i++)
+        {
+            int index = i;
+            int start = (vertical ? box.Height : box.Width) * i / count;
+            int end = (vertical ? box.Height : box.Width) * (i + 1) / count;
+            var bounds = vertical
+                ? new Layout.Rectangle(box.X, box.Y + start, box.Width, end - start)
+                : new Layout.Rectangle(box.X + start, box.Y, end - start, box.Height);
+            string name = !string.IsNullOrEmpty(_items[i]) ? _items[i] : (i < _tooltips.Count ? _tooltips[i] : null) ?? "";
+            fragments[i] = new AutomationFragment(
+                ((_automationGeneration & 0x7FFF) << 16) | i,
+                UiaProviderIds.ListItemControlType,
+                name,
+                bounds,
+                AutomationPatterns.SelectionItem,
+                Invoke: null,
+                IsSelected: () => _selectedIndex == index,
+                Select: () => SelectedIndex = index
+            );
+        }
+        return fragments;
     }
 
     private static void DrawIconAt(

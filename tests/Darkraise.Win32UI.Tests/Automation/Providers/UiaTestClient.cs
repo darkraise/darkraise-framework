@@ -222,7 +222,7 @@ internal sealed partial class UiaTestClient : IDisposable
 }
 
 /// <summary>An element read through <see cref="UiaTestClient"/>; every member runs on the client thread.</summary>
-internal sealed class UiaElement
+internal sealed partial class UiaElement
 {
     readonly UiaTestClient _client;
 
@@ -269,6 +269,28 @@ internal sealed class UiaElement
 
     public void SetFocus() => _client.Run(Native.SetFocus);
 
+    /// <summary>The element's runtime id, read from the provider on every call.</summary>
+    public unsafe int[] RuntimeId =>
+        _client.Run(() =>
+        {
+            var array = Native.GetRuntimeId();
+            if (array == 0)
+                return Array.Empty<int>();
+            try
+            {
+                Marshal.ThrowExceptionForHR(SafeArrayGetUBound(array, 1, out var upper));
+                int* data;
+                Marshal.ThrowExceptionForHR(SafeArrayAccessData(array, (void**)&data));
+                var ids = new ReadOnlySpan<int>(data, upper + 1).ToArray();
+                _ = SafeArrayUnaccessData(array);
+                return ids;
+            }
+            finally
+            {
+                _ = SafeArrayDestroy(array);
+            }
+        });
+
     /// <summary>Whether the element answers for the pattern <paramref name="patternId"/> (a <see cref="UiaIds"/> value).</summary>
     public bool Supports(int patternId) =>
         _client.Run(() =>
@@ -305,6 +327,15 @@ internal sealed class UiaElement
 
     public bool IsSelected =>
         WithPattern<IUIAutomationSelectionItemPattern, bool>(UiaIds.SelectionItemPattern, p => p.get_CurrentIsSelected() != 0);
+
+    public bool CanSelectMultiple =>
+        WithPattern<IUIAutomationSelectionPattern, bool>(UiaIds.SelectionPattern, p => p.get_CurrentCanSelectMultiple() != 0);
+
+    public IReadOnlyList<UiaElement> Selection =>
+        WithPattern<IUIAutomationSelectionPattern, IReadOnlyList<UiaElement>>(
+            UiaIds.SelectionPattern,
+            p => Unpack(p.GetCurrentSelection())
+        );
 
     public UiaElement? SelectionContainer =>
         WithPattern<IUIAutomationSelectionItemPattern, UiaElement?>(
@@ -392,6 +423,18 @@ internal sealed class UiaElement
         action();
         return 0;
     }
+
+    [LibraryImport("oleaut32.dll")]
+    private static partial int SafeArrayGetUBound(nint array, uint dimension, out int upperBound);
+
+    [LibraryImport("oleaut32.dll")]
+    private static unsafe partial int SafeArrayAccessData(nint array, void** data);
+
+    [LibraryImport("oleaut32.dll")]
+    private static partial int SafeArrayUnaccessData(nint array);
+
+    [LibraryImport("oleaut32.dll")]
+    private static partial int SafeArrayDestroy(nint array);
 }
 
 internal enum UiaEventKind
@@ -504,6 +547,7 @@ internal static class UiaIds
     public const int TreeScopeSubtree = 0x7;
 
     public const int InvokePattern = 10000;
+    public const int SelectionPattern = 10001;
     public const int ValuePattern = 10002;
     public const int ExpandCollapsePattern = 10005;
     public const int GridItemPattern = 10007;
@@ -599,7 +643,7 @@ internal partial interface IUIAutomation
 internal partial interface IUIAutomationElement
 {
     void SetFocus();
-    void GetRuntimeId();
+    nint GetRuntimeId();
     IUIAutomationElement? FindFirst(int scope, IUIAutomationCondition condition);
     IUIAutomationElementArray? FindAll(int scope, IUIAutomationCondition condition);
     void FindFirstBuildCache();
@@ -686,6 +730,15 @@ internal partial interface IUIAutomationValuePattern
     void SetValue(string value);
     string? get_CurrentValue();
     int get_CurrentIsReadOnly();
+}
+
+[GeneratedComInterface]
+[Guid("5ed5202e-b2ac-47a6-b638-4b0bf140d78e")]
+internal partial interface IUIAutomationSelectionPattern
+{
+    IUIAutomationElementArray? GetCurrentSelection();
+    int get_CurrentCanSelectMultiple();
+    int get_CurrentIsSelectionRequired();
 }
 
 [GeneratedComInterface]
