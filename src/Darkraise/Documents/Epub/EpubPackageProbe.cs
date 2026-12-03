@@ -32,6 +32,10 @@ public sealed class EpubPackageProbe
         }
     }
 
+    /// <summary>
+    /// Reads the package's container and OPF metadata. A malformed package is reported as an
+    /// unreadable result; I/O failures propagate because they say nothing about the package.
+    /// </summary>
     /// <remarks>
     /// The archive is read synchronously and the returned task is already complete, so a UI-thread
     /// caller blocks for the whole read; run it on a worker thread.
@@ -41,10 +45,18 @@ public sealed class EpubPackageProbe
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         cancellationToken.ThrowIfCancellationRequested();
 
+        using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        return ProbeAsync(stream, cancellationToken);
+    }
+
+    internal Task<EpubPackageProbeResult> ProbeAsync(Stream stream, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        cancellationToken.ThrowIfCancellationRequested();
+
         try
         {
-            using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false, Format.Constants.DefaultEncoding);
+            using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true, Format.Constants.DefaultEncoding);
 
             var wrapper = InspectWrapper(archive);
             if (wrapper.DiagnosticCode != null)
@@ -70,7 +82,7 @@ public sealed class EpubPackageProbe
         {
             throw;
         }
-        catch (Exception exception) when (IsExpectedArchiveException(exception))
+        catch (Exception exception) when (IsMalformedArchive(exception))
         {
             return Task.FromResult(Unreadable("ArchiveUnreadable", "The file cannot be opened as a ZIP archive."));
         }
@@ -251,7 +263,7 @@ public sealed class EpubPackageProbe
         {
             return Unreadable("XmlTooLarge", "An EPUB XML document exceeds the configured probe size limit.", packageKind);
         }
-        catch (Exception)
+        catch (Exception exception) when (!IsTransientIo(exception))
         {
             return Unreadable("PackageXmlUnreadable", "The EPUB container or OPF XML cannot be read.", packageKind);
         }
@@ -445,8 +457,13 @@ public sealed class EpubPackageProbe
             Diagnostics = [new EpubProbeFinding(code, message)],
         };
 
-    private static bool IsExpectedArchiveException(Exception exception) =>
-        exception is IOException or UnauthorizedAccessException or InvalidDataException or XmlDocumentTooLargeException;
+    // EndOfStreamException derives from IOException but means the archive's own records run short,
+    // which is malformed content rather than a failure to read the file.
+    private static bool IsMalformedArchive(Exception exception) =>
+        exception is InvalidDataException or EndOfStreamException or XmlDocumentTooLargeException;
+
+    private static bool IsTransientIo(Exception exception) =>
+        exception is (IOException and not EndOfStreamException) or UnauthorizedAccessException;
 
     private sealed class XmlDocumentTooLargeException : Exception;
 
