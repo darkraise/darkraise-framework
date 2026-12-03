@@ -78,25 +78,29 @@ public sealed class NavigationFragmentTests : IDisposable
                     new Conductor(),
                     [
                         ShellPage.ForControl("home", "Home", IconKind.House, () => new Panel()),
-                        ShellPage.ForControl("library", "Library", IconKind.Info, () => new Panel()),
+                        ShellPage.ForControl("library", "Library", IconKind.Info, () => new Panel(), "Shelves"),
                     ]
                 );
                 window.Add(shell);
             }
         );
-        var list = FindFirst(_client.ElementFromHandle(_window.Handle), ListControlType)!;
+        var root = _client.ElementFromHandle(_window.Handle);
+        var list = _client.FindByAutomationId(root, "nav.shelves")!;
 
         var items = _client.Children(list);
 
-        Assert.Equal(["Home", "Library"], items.Select(item => item.CurrentName));
+        Assert.Equal("Shelves", list.CurrentName);
+        Assert.Equal("Navigation", _client.FindByAutomationId(root, "nav.main")!.CurrentName);
+        Assert.Equal("nav.home", _client.Children(_client.FindByAutomationId(root, "nav.main")!)[0].CurrentAutomationId);
+        Assert.Equal(["Library"], items.Select(item => item.CurrentName));
+        Assert.Equal(["nav.library"], items.Select(item => item.CurrentAutomationId));
         Assert.All(items, item => Assert.Equal(ListItemControlType, item.CurrentControlType));
         Assert.False(list.CanSelectMultiple);
 
-        items[1].Select();
+        items[0].Select();
 
         Assert.True(SpinWait.SpinUntil(() => _window.Run(() => shell.CurrentPageKey) == "library", Wait));
-        Assert.True(SpinWait.SpinUntil(() => items[1].IsSelected, Wait));
-        Assert.False(items[0].IsSelected);
+        Assert.True(SpinWait.SpinUntil(() => items[0].IsSelected, Wait));
         Assert.Equal(["Library"], list.Selection.Select(item => item.CurrentName));
     }
 

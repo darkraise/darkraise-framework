@@ -90,6 +90,20 @@ public class SidebarSection : Panel
         }
     }
 
+    /// <summary>The AutomationId UI Automation reads on the List that holds this section's items.</summary>
+    public string? ListAutomationId
+    {
+        get => _itemsHost.AutomationId;
+        set => _itemsHost.AutomationId = value;
+    }
+
+    /// <summary>The Name UI Automation reads on the List that holds this section's items; defaults to the label.</summary>
+    public string? ListAutomationName
+    {
+        get => _itemsHost.AutomationName;
+        set => _itemsHost.AutomationName = value;
+    }
+
     /// <summary>Optional section header text, rendered as authored. Defaults to subtle color.</summary>
     public string? Title
     {
