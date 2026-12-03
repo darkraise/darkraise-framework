@@ -63,8 +63,9 @@ public sealed class EpubPackageCheckerTests
         var result = await checker.CheckAsync(stream, new EpubCheckOptions(), CancellationToken.None);
 
         Assert.Equal(20, result.Findings.Count(finding => finding.Code == EpubCheckCodes.DuplicateIds));
-        Assert.Equal("25", result.Findings[0].Data["total"]);
-        Assert.All(result.Findings.Skip(1), finding => Assert.False(finding.Data.ContainsKey("total")));
+        var duplicates = result.Findings.Where(finding => finding.Code == EpubCheckCodes.DuplicateIds).ToList();
+        Assert.Equal("25", duplicates[0].Data["total"]);
+        Assert.All(duplicates.Skip(1), finding => Assert.False(finding.Data.ContainsKey("total")));
     }
 
     [Fact]
