@@ -27,7 +27,11 @@ public sealed class ScriptedConnection : DatabaseConnection
         return new ScriptedCommand(this, sql);
     }
 
-    public override DatabaseBatch CreateBatch() => new ScriptedBatch(this);
+    public override DatabaseBatch CreateBatch()
+    {
+        source.CancelOnBatch?.Cancel();
+        return new ScriptedBatch(this);
+    }
 
     public override ValueTask<DatabaseTransaction> BeginTransactionAsync(
         IsolationLevel isolationLevel,
@@ -85,6 +89,8 @@ public sealed class ScriptedConnection : DatabaseConnection
     )
     {
         ObjectDisposedException.ThrowIf(disposed, this);
+        // As the driver's RunAsync: a token cancelled before the write sends nothing.
+        cancellationToken.ThrowIfCancellationRequested();
         if (IsBroken)
             throw Errors.Broken("The connection is broken.");
         List<string> sql = [];

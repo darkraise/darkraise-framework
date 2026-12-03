@@ -399,7 +399,11 @@ internal static class SaveExecutor
         for (int i = start; i < end; i++)
             commands[i].WriteParameters(batch.Add(commands[i].Sql));
         if (savepoint is not null)
+        {
+            // The driver writes nothing for a token cancelled before its write, so the savepoint exists only past this check.
+            cancellationToken.ThrowIfCancellationRequested();
             progress.SavepointSent = true;
+        }
         RowReader reader = await batch.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         await using (reader.ConfigureAwait(false))
         {
