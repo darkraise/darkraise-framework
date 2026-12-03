@@ -247,6 +247,20 @@
       "passCriteriaRef": "conformance/png"
     },
     {
+      "id": "conformance.gif",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5",
+        "R18"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/gif/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "gif_generate.py (deterministic GIF block streams with their own LZW coder); references from gif_reference (libnsgif 1.0.0), cross-checked against gif_check (giflib 5.2.2)",
+      "passCriteriaRef": "conformance/gif"
+    },
+    {
       "id": "conformance.jpeg",
       "kind": "corpus",
       "requirementIds": [

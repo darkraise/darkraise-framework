@@ -4,7 +4,7 @@ corpora.
 
 generate.py <format> --tools
 generate.py <format> <out-dir> [--carry-from <dir>] [--root <dir>] [--reference-tool <exe>] [--apngdis-tool <exe>]
-            [--encoder-tool <exe>]
+            [--encoder-tool <exe>] [--check-tool <exe>]
 generate.py <format> --verify <generated-dir> <committed-dir>
 generate.py <format> --materialize <dir> [--root <dir>] [--reference-tool <exe>] [--generator-tool <exe>]
 generate.py <format> --build-only [--root <dir>]
@@ -58,6 +58,9 @@ LIBPNG_APNG_BUILD_TIMEOUT_SECONDS = 900
 LIBNSGIF_GIFLIB_BUILD_TIMEOUT_SECONDS = 900
 GIFLIB_SOURCES = ("dgif_lib.c", "egif_lib.c", "gifalloc.c", "gif_err.c", "gif_hash.c", "openbsd-reallocarray.c")
 BUILD_ONLY_RECIPES = ("libpng-apng", "libnsgif-giflib")
+GIF_DECISION7 = os.path.join(HERE, "gif_decision7.json")
+GIF_PENDING = "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+GIF_TICKS_PER_CS = 100_000
 ANIMATION_IGNORED = "png.animation-ignored"
 BOUND_EXCEEDED_EXIT = 3
 GENERATOR_TIMEOUT_SECONDS = 1800
@@ -140,6 +143,7 @@ def main(argv):
     parser.add_argument("--generator-tool")
     parser.add_argument("--apngdis-tool")
     parser.add_argument("--encoder-tool")
+    parser.add_argument("--check-tool")
     parser.add_argument("--build-only", action="store_true")
     try:
         args = parser.parse_args(argv)
@@ -187,7 +191,7 @@ def main(argv):
             materialize(args.format, spec, args.materialize, args.root, args.reference_tool, args.generator_tool)
             return 0
         generate(args.format, spec, args.out_dir, args.carry_from, args.root, args.reference_tool, args.generator_tool,
-                 args.apngdis_tool, args.encoder_tool)
+                 args.apngdis_tool, args.encoder_tool, args.check_tool)
         return 0
     except (GenerateError, OSError, ValueError, KeyError) as error:
         message = str(error)
@@ -196,7 +200,7 @@ def main(argv):
 
 
 def generate(name, spec, out_dir, carry_from, root, reference_tool, generator_tool=None, apngdis_tool=None,
-             encoder_tool=None):
+             encoder_tool=None, check_tool=None):
     out_dir = os.path.abspath(out_dir)
     if os.path.lexists(out_dir):
         raise GenerateError(f"out-dir exists: {out_dir}")
@@ -223,6 +227,10 @@ def generate(name, spec, out_dir, carry_from, root, reference_tool, generator_to
             return
         if spec.get("build") == "libpng-apng":
             generate_apng(name, spec, source, tree, work, root, reference_tool, generator_tool, apngdis_tool)
+            os.replace(tree, out_dir)
+            return
+        if spec.get("build") == "libnsgif-giflib":
+            generate_gif(name, spec, source, tree, work, root, reference_tool, generator_tool, check_tool)
             os.replace(tree, out_dir)
             return
 
@@ -501,6 +509,158 @@ def cross_check(tool, apngdis, case, input_path, tree, work):
                 pixel = at // 8
                 raise GenerateError(f"::error::{case_id} frame {index} differs from apngdis at "
                                     f"({pixel % width}, {pixel // width})")
+
+
+def generate_gif(name, spec, source, tree, work, root, reference_tool, generator_tool, check_tool):
+    """Writes the GIF corpus into tree: the generator's files in cases/, libnsgif's composited frames in references/
+    and manifest.json. A case listed in excluded is left out. libnsgif must agree with the generator's truth on the
+    outcome, the frame count, the loop field and the delays (read by row (k) of the Decision 7 record); each decoded
+    case is cross-checked against giflib's raw indices where giflib reads it."""
+    generated = os.path.join(work, "generated")
+    command = [generator_tool] if generator_tool else [sys.executable, os.path.join(HERE, "gif_generate.py")]
+    run(command + ["--out", generated], timeout=GENERATOR_TIMEOUT_SECONDS)
+    with open(os.path.join(generated, "cases.json"), encoding="utf-8") as f:
+        entries = sorted(json.load(f), key=lambda e: e["id"])
+    if reference_tool and check_tool:
+        tool, check = reference_tool, check_tool
+    else:
+        built = build_libnsgif_giflib(source)
+        tool, check = reference_tool or built[0], check_tool or built[1]
+    version = run([tool, "--version"]).stdout.strip()
+    compiler = "n/a" if reference_tool else run(["cc", "--version"]).stdout.splitlines()[0].strip()
+    with open(GIF_DECISION7, encoding="utf-8") as f:
+        fields = json.load(f)["k"]
+    excluded = {entry["id"]: entry.get("reason", "") for entry in source.get("excluded", [])}
+
+    cases = []
+    for entry in entries:
+        case_id = entry["id"]
+        if case_id in excluded:
+            print(f"::notice::{case_id} excluded: {excluded[case_id]}")
+            continue
+        input_path = os.path.join(generated, f"{case_id}.gif")
+        case = gif_case(tool, entry, input_path, tree, fields)
+        if case["outcome"] == "decode":
+            gif_cross_check(check, case, input_path, tree, work)
+        cases.append(case)
+    try:
+        check_caps(name, source, tree, len(cases), root)
+    except GenerateError as error:
+        raise GenerateError(f"::error::conformance/{name}: {str(error).removeprefix('::error::')}") from error
+    manifest = {
+        "schemaVersion": 1,
+        "format": name,
+        "toleranceId": spec["tolerance"],
+        "reference": {"library": spec["build"], "version": version, "compiler": compiler, "os": os_name(),
+                      "canonical": "rgba16"},
+        "cases": cases,
+    }
+    with open(os.path.join(tree, "manifest.json"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(manifest, indent=2) + "\n")
+
+
+def gif_loop_count(field):
+    """Decision 8: the plays a stored loop field means; no field plays once, 0 forever."""
+    return 1 if field is None else 0 if field == 0 else field + 1
+
+
+def gif_expected_loop_max(fields, field):
+    """libnsgif's loop_max for a stored loop field, by row (k) of the Decision 7 record."""
+    listed = fields["loopMax"]
+    key = "none" if field is None else str(field)
+    return listed[key] if key in listed else field + listed["3"] - 3
+
+
+def gif_case(tool, entry, input_path, tree, fields):
+    """Runs libnsgif on one case, checks it against the generator's truth and returns the case's manifest row."""
+    case_id = entry["id"]
+    case_input = f"cases/{case_id}.gif"
+    prefix = os.path.join(tree, "references", case_id)
+    try:
+        result = subprocess.run([tool, input_path, prefix], capture_output=True, text=True, timeout=CASE_TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired:
+        raise GenerateError(f"::error::reference tool failed on {case_id}: timed out after {CASE_TIMEOUT_SECONDS} s")
+    if result.returncode not in (0, 2):
+        raise GenerateError(
+            f"::error::reference tool failed on {case_id}: exit {result.returncode}: {result.stderr.strip()}")
+    got = "refuse" if result.returncode == 2 else "decode"
+    if got != entry["expect"]:
+        raise GenerateError(f"::error::{case_id}: libnsgif gives {got}; the generator expects {entry['expect']}: "
+                            f"{result.stderr.strip()}")
+    shutil.copyfile(input_path, os.path.join(tree, case_input))
+    case = {"id": case_id, "input": case_input, "sha256": file_sha256(input_path)}
+    if got == "refuse":
+        case.update(outcome="refuse", referenceMessage=result.stderr.strip())
+        return case
+    if not result.stdout.strip():
+        raise GenerateError(f"::error::reference tool printed no report for {case_id}")
+    report = json.loads(result.stdout.strip().splitlines()[-1])
+    if report["frames"] != entry["frames"]:
+        raise GenerateError(f"::error::{case_id} frames: libnsgif decodes {report['frames']}; the generator wrote "
+                            f"{entry['frames']}")
+    loop_max = gif_expected_loop_max(fields, entry["loopField"])
+    if report["loopMax"] != loop_max:
+        raise GenerateError(f"::error::{case_id} loop field {entry['loopField']}: libnsgif loop_max "
+                            f"{report['loopMax']}, row (k) expects {loop_max}")
+    if fields.get("delayIsStored"):
+        # libnsgif reports its own default for a frame with no graphic control extension, where the truth holds 0.
+        without = fields.get("delayWithoutGce", 0)
+        delays = report["delaysCs"]
+        if len(delays) != len(entry["delaysCs"]) or any(
+                got_cs != want and not (want == 0 and got_cs == without)
+                for got_cs, want in zip(delays, entry["delaysCs"])):
+            raise GenerateError(f"::error::{case_id} delays: libnsgif {delays}; the generator wrote {entry['delaysCs']}")
+    frames = [f"references/{case_id}-{k}.pam" for k in range(report["frames"])]
+    for rel in frames:
+        if not os.path.isfile(os.path.join(tree, rel)):
+            raise GenerateError(f"::error::reference tool wrote no {rel} for {case_id}")
+    case["outcome"] = "decode"
+    if len(frames) > 1:
+        case.update(frames=frames, loopCount=gif_loop_count(entry["loopField"]),
+                    delayTicks=[cs * GIF_TICKS_PER_CS for cs in entry["delaysCs"]])
+    else:
+        case.update(reference=frames[0], referenceSha256=file_sha256(os.path.join(tree, frames[0])))
+    if entry.get("warnings"):
+        case["warnings"] = list(entry["warnings"])
+    case["pending"] = GIF_PENDING
+    return case
+
+
+def gif_cross_check(check, case, input_path, tree, work):
+    """Fails unless, on a file giflib reads, libnsgif's frame k equals giflib's colour at every pixel of frame k's
+    region inside the canvas that giflib marks opaque (an index that is not transparent and names an entry of the
+    frame's table, spec section 6)."""
+    case_id = case["id"]
+    out = os.path.join(work, "giflib", case_id)
+    os.makedirs(out)
+    try:
+        result = subprocess.run([check, input_path, os.path.join(out, "f")], capture_output=True, text=True,
+                                timeout=CASE_TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired:
+        raise GenerateError(f"::error::{case_id}: gif_check timed out after {CASE_TIMEOUT_SECONDS} s")
+    if result.returncode == 2:
+        print(f"::notice::{case_id} giflib refused: {result.stderr.strip().removeprefix('giflib: ')}")
+        return
+    if result.returncode != 0:
+        raise GenerateError(f"::error::{case_id}: gif_check exited {result.returncode}: {result.stderr.strip()}")
+    report = json.loads(result.stdout.strip().splitlines()[-1])
+    frames = case.get("frames") or [case["reference"]]
+    if report["frames"] != len(frames):
+        raise GenerateError(f"::error::{case_id}: giflib reads {report['frames']} frames, libnsgif {len(frames)}")
+    for index, (rel, (x, y, width, height)) in enumerate(zip(frames, report["regions"])):
+        canvas_width, canvas_height = pam_size(os.path.join(tree, rel))
+        reference, raw = pam_pixels(os.path.join(tree, rel)), pam_pixels(os.path.join(out, f"f-{index}.pam"))
+        for row in range(height):
+            for column in range(width):
+                at = (row * width + column) * 8
+                if raw[at + 6 : at + 8] != b"\xff\xff":
+                    continue
+                cx, cy = x + column, y + row
+                if cx >= canvas_width or cy >= canvas_height:
+                    continue
+                there = (cy * canvas_width + cx) * 8
+                if reference[there : there + 8] != raw[at : at + 8]:
+                    raise GenerateError(f"::error::{case_id} frame {index} differs from giflib at ({cx}, {cy})")
 
 
 def pam_pixels(path):
