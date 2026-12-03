@@ -106,6 +106,7 @@ public sealed class DbSet<
 
     private async ValueTask<TEntity?> FindCoreAsync(object?[] keyValues, CancellationToken cancellationToken)
     {
+        context.Connection.Transaction?.ThrowIfFailed();
         RuntimeEntityType<TEntity> type = GetEntityType();
         ScalarValue[] key = ConvertKey(type, keyValues);
         StateManager manager = context.StateManager;
