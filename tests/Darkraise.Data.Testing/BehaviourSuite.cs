@@ -37,6 +37,15 @@ public static class BehaviourSuite
         Test(Behaviour.Postgres.Model.Entities_round_trip_through_the_binders, "postgres"),
         Test(Behaviour.Postgres.Model.Narrowing_enums_out_of_range_throw, "postgres"),
         Test(CastRule.Every_kind_round_trips_under_its_store_types, "postgres"),
+        Test(Saving.Insert_reads_back_keys_and_defaults, "postgres"),
+        Test(Saving.Guid_key_inserted_as_assigned, "postgres"),
+        Test(Saving.Generated_on_update_read_back, "postgres"),
+        Test(Saving.Update_sets_only_the_changed_column, "postgres"),
+        Test(Saving.Delete_then_insert_same_unique_value, "postgres"),
+        Test(Saving.Find_selects_and_tracks, "postgres"),
+        Test(Saving.Cast_columns_round_trip, "postgres"),
+        Test(Saving.Defaults_only_insert, "postgres"),
+        Test(Saving.Schemas_are_dropped, "postgres"),
 #endif
     ];
 

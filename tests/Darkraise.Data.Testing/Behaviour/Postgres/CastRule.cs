@@ -1,5 +1,4 @@
 #if DATA_DRIVER_POSTGRES
-using System.Security.Cryptography;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Drivers.Postgres;
 using Darkraise.Data.Providers.Postgres;
@@ -13,24 +12,13 @@ public static class CastRule
 {
     public static async Task Every_kind_round_trips_under_its_store_types(DatabaseServer server, CancellationToken cancellation)
     {
-        // BehaviourIsolationTests recognises a test schema by the literal "drt_" prefix.
-        string schema = "drt_" + "cast_" + RandomNumberGenerator.GetHexString(16, lowercase: true);
-        await using var source = new PostgresSource(PostgresServers.Options(server));
-        DatabaseConnection connection = await source.OpenConnectionAsync(cancellation).ConfigureAwait(false);
+        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        string schema = scope.Schema;
+        DatabaseConnection connection = await scope.Source.OpenConnectionAsync(cancellation).ConfigureAwait(false);
         await using (connection.ConfigureAwait(false))
         {
-            await ExecuteAsync(connection, $"CREATE SCHEMA {schema}", cancellation).ConfigureAwait(false);
-            try
-            {
-                await ExecuteAsync(connection, $"SET search_path TO {schema}, public", cancellation).ConfigureAwait(false);
-                await ExecuteAsync(connection, $"CREATE DOMAIN {schema}.drt_text_domain AS text", cancellation)
-                    .ConfigureAwait(false);
-                await new Rows(connection, schema, cancellation).RunAsync().ConfigureAwait(false);
-            }
-            finally
-            {
-                await ExecuteAsync(connection, $"DROP SCHEMA {schema} CASCADE", CancellationToken.None).ConfigureAwait(false);
-            }
+            await ExecuteAsync(connection, $"CREATE DOMAIN {schema}.drt_text_domain AS text", cancellation).ConfigureAwait(false);
+            await new Rows(connection, schema, cancellation).RunAsync().ConfigureAwait(false);
         }
     }
 
