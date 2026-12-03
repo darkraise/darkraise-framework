@@ -159,9 +159,10 @@ public sealed class ConformanceRunnerTests : IDisposable
     }
 
     // A two-frame APNG of the Rgba8 image, delays 10 ms and 20 ms, and its two references.
-    private ConformanceCase Frames()
+    private ConformanceCase Frames(int[]? second = null)
     {
         byte[] rows = PngStreamBuilder.Rows([.. Rgba8.Select(v => (byte)v)], 8);
+        byte[] secondRows = PngStreamBuilder.Rows([.. (second ?? Rgba8).Select(v => (byte)v)], 8);
         File.WriteAllBytes(
             Path.Combine(_dir, "cases", "anim.png"),
             new PngStreamBuilder()
@@ -170,12 +171,12 @@ public sealed class ConformanceRunnerTests : IDisposable
                 .Fctl(2, 2, delayNum: 1, delayDen: 100)
                 .Idat(rows)
                 .Fctl(2, 2, delayNum: 2, delayDen: 100)
-                .Fdat(rows)
+                .Fdat(secondRows)
                 .Iend()
                 .Build()
         );
         WritePam("ok-0.pam", 2, 2, Wide(Rgba8));
-        WritePam("ok-1.pam", 2, 2, Wide(Rgba8));
+        WritePam("ok-1.pam", 2, 2, Wide(second ?? Rgba8));
         return Decode(input: "cases/anim.png") with
         {
             Reference = null,
@@ -225,6 +226,51 @@ public sealed class ConformanceRunnerTests : IDisposable
         var fail = Assert.IsType<ConformanceVerdict.Fail>(Run(Frames(), registry));
 
         Assert.StartsWith("DecodeFrames reports 3 frames", fail.Message);
+    }
+
+    [Fact]
+    public void Still_row_fails_when_Decode_disagrees_with_Identify()
+    {
+        var registry = new CodecRegistryBuilder().Add(new FrameCountLyingCodec(Lie.Decode)).Build();
+
+        var fail = Assert.IsType<ConformanceVerdict.Fail>(Run(Decode(), registry));
+
+        Assert.StartsWith("Decode reports ", fail.Message);
+    }
+
+    [Fact]
+    public void Still_row_fails_when_DecodeFrames_disagrees_with_Identify()
+    {
+        var registry = new CodecRegistryBuilder().Add(new FrameCountLyingCodec(Lie.DecodeFrames)).Build();
+
+        var fail = Assert.IsType<ConformanceVerdict.Fail>(Run(Decode(), registry));
+
+        Assert.StartsWith("DecodeFrames reports ", fail.Message);
+    }
+
+    [Fact]
+    public void Frames_row_fails_when_Decode_of_a_frame_disagrees_with_Identify()
+    {
+        var registry = new CodecRegistryBuilder().Add(new FrameCountLyingCodec(Lie.Decode)).Build();
+
+        var fail = Assert.IsType<ConformanceVerdict.Fail>(Run(Frames(), registry));
+
+        Assert.StartsWith("Decode of frame 0 reports ", fail.Message);
+    }
+
+    [Fact]
+    public void Frames_row_fails_when_Decode_ignores_the_frame_index()
+    {
+        // Pixel (0, 0) is opaque and the default blend is SOURCE, so frame 1 is delivered as written.
+        int[] second = [.. Rgba8];
+        second[0] = 11;
+        var row = Frames(second);
+        Assert.Equal(new ConformanceVerdict.Pass(), Run(row));
+        var registry = new CodecRegistryBuilder().Add(new FrameCountLyingCodec(Lie.DecodeIgnoresFrame)).Build();
+
+        var fail = Assert.IsType<ConformanceVerdict.Fail>(Run(row, registry));
+
+        Assert.StartsWith("Decode of frame 1 differs from DecodeFrames' frame 1", fail.Message);
     }
 
     [Fact]
@@ -511,7 +557,14 @@ public sealed class ConformanceRunnerTests : IDisposable
     }
 
     // PNG, except that DecodeFrames reports one frame more than Identify does.
-    private sealed class FrameCountLyingCodec : IImageCodec
+    private enum Lie
+    {
+        DecodeFrames,
+        Decode,
+        DecodeIgnoresFrame,
+    }
+
+    private sealed class FrameCountLyingCodec(Lie lie = Lie.DecodeFrames) : IImageCodec
     {
         private readonly PngCodec _inner = new();
 
@@ -526,12 +579,13 @@ public sealed class ConformanceRunnerTests : IDisposable
         public ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken) =>
             _inner.Identify(source, limits, cancellationToken);
 
-        public ImageInfo Decode(
-            IByteSource source,
-            DecodeRequest request,
-            IPixelSink sink,
-            CancellationToken cancellationToken
-        ) => _inner.Decode(source, request, sink, cancellationToken);
+        public ImageInfo Decode(IByteSource source, DecodeRequest request, IPixelSink sink, CancellationToken cancellationToken)
+        {
+            if (lie == Lie.DecodeIgnoresFrame)
+                return _inner.Decode(source, request with { Frame = 0 }, sink, cancellationToken);
+            ImageInfo info = _inner.Decode(source, request, sink, cancellationToken);
+            return lie == Lie.Decode ? info with { FrameCount = (info.FrameCount ?? 1) + 1 } : info;
+        }
 
         public ImageInfo DecodeFrames(
             IByteSource source,
@@ -541,7 +595,7 @@ public sealed class ConformanceRunnerTests : IDisposable
         )
         {
             ImageInfo info = _inner.DecodeFrames(source, request, sink, cancellationToken);
-            return info with { FrameCount = info.FrameCount + 1 };
+            return lie == Lie.DecodeFrames ? info with { FrameCount = (info.FrameCount ?? 1) + 1 } : info;
         }
 
         public void Encode(
