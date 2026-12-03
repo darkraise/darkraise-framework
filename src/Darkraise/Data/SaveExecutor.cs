@@ -26,13 +26,15 @@ internal static class SaveExecutor
         }
     }
 
-    // The C9 messages say whether the save committed or was applied in the open transaction; else it rolled back.
     private static string OutcomeOf(DbUpdateException error) =>
-        error.OutcomeUnknown ? "outcome unknown"
-        : error.Message.Contains("were applied in the open transaction", StringComparison.Ordinal)
-            ? "applied in the open transaction"
-        : error.Message.Contains("the save committed", StringComparison.Ordinal) ? "committed"
-        : "rolled back";
+        error.OutcomeUnknown
+            ? "outcome unknown"
+            : error.Outcome switch
+            {
+                SaveFailureOutcome.AppliedInTransaction => "applied in the open transaction",
+                SaveFailureOutcome.Committed => "committed",
+                _ => "rolled back",
+            };
 
     private static async Task<int> SaveCoreAsync(DbContext context, CancellationToken cancellationToken)
     {
@@ -162,7 +164,10 @@ internal static class SaveExecutor
             false,
             false,
             failed.Count == 1 ? failed[0].Error : new AggregateException(failed.Select(f => f.Error))
-        );
+        )
+        {
+            Outcome = inUserTransaction ? SaveFailureOutcome.AppliedInTransaction : SaveFailureOutcome.Committed,
+        };
     }
 
     /// <summary>A failure of one entry found before or while its statement ran; nothing of the save is applied.</summary>
@@ -231,7 +236,10 @@ internal static class SaveExecutor
                     false,
                     false,
                     failure.InnerException
-                );
+                )
+                {
+                    Outcome = SaveFailureOutcome.Committed,
+                };
         }
     }
 
@@ -523,7 +531,10 @@ internal static class SaveExecutor
             false,
             false,
             null
-        );
+        )
+        {
+            Outcome = committed ? SaveFailureOutcome.Committed : SaveFailureOutcome.RolledBack,
+        };
     }
 
     // Spec §3.7: a statement's index, less the first batch's prefix (a pending RELEASE, the SAVEPOINT), maps to its entry;

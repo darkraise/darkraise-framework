@@ -148,6 +148,25 @@ public sealed class LoggingTests
     }
 
     [Fact]
+    public async Task Logged_outcome_does_not_read_the_message()
+    {
+        var trigger = new DatabaseServerException(
+            "ERROR P0001: the save committed",
+            "P0001",
+            "ERROR",
+            "the save committed",
+            statementIndex: 1
+        );
+        var source = new ScriptedSource(ScriptStep.Fail(trigger, completedStatements: 1), ScriptStep.Ok());
+        await using var context = new SavingContext(Options<SavingContext>(source));
+        context.Stamp.AddRange(new Stamp { Id = 1 }, new Stamp { Id = 2 });
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+
+        Assert.Contains(": rolled back;", Assert.Single(Lines(LogLevel.Warning)), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Quoted_values_escaped_and_capped_when_sensitive()
     {
         const string Forged = "x\r\n2026-12-03 [ERR] forged";
