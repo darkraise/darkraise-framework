@@ -198,7 +198,7 @@ public sealed class SelectGenerationTests
 
         GeneratedQuery query = PostgresSqlDialect.Instance.Generate(Select([a, b, aAgain, variant, module, otherType]));
 
-        Assert.Equal("SELECT $1, $2, $1, $3, $4, $5" + From, query.Sql);
+        Assert.Equal("SELECT $1, $2, $1, $3, $4, $5::citext::text" + From, query.Sql);
         Assert.Equal([a, b, variant, module, otherType], query.Placeholders);
     }
 
