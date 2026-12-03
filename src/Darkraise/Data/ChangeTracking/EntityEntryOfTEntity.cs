@@ -29,6 +29,8 @@ public sealed class EntityEntry<
 
     private protected override object EntityObject => Entity;
 
+    private protected override StateManager Manager => manager;
+
     private protected override EntityState GetState()
     {
         if (manager.Find(Entity) is not { } entry)

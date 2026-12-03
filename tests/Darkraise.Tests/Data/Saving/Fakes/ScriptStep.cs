@@ -26,8 +26,12 @@ public abstract record ScriptStep
     /// <summary>Never answers; the round trip ends when the caller's token is cancelled.</summary>
     public static ScriptStep BlockUntilCancelled() => new BlockUntilCancelledStep();
 
-    /// <summary>Waits for <paramref name="release"/>, then answers <paramref name="then"/>.</summary>
-    public static ScriptStep Block(Task release, ScriptStep then) => new BlockStep(release, then);
+    /// <summary>
+    /// Signals <paramref name="reached"/> when the round trip arrives, waits for <paramref name="release"/>, then answers
+    /// <paramref name="then"/>.
+    /// </summary>
+    public static ScriptStep Block(Task release, ScriptStep then, TaskCompletionSource? reached = null) =>
+        new BlockStep(release, then, reached);
 
     /// <summary>Cancels <paramref name="source"/>, then answers <paramref name="then"/>.</summary>
     public static ScriptStep CancelThen(CancellationTokenSource source, ScriptStep then) => new CancelThenStep(source, then);
@@ -51,7 +55,7 @@ public abstract record ScriptStep
 
     internal sealed record BlockUntilCancelledStep : ScriptStep;
 
-    internal sealed record BlockStep(Task Release, ScriptStep Then) : ScriptStep;
+    internal sealed record BlockStep(Task Release, ScriptStep Then, TaskCompletionSource? Reached) : ScriptStep;
 
     internal sealed record CancelThenStep(CancellationTokenSource Source, ScriptStep Then) : ScriptStep;
 

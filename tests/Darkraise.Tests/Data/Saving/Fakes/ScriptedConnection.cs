@@ -169,6 +169,7 @@ public sealed class ScriptedConnection : DatabaseConnection
                 await Task.Delay(Timeout.Infinite, cancellationToken);
                 throw new UnreachableException();
             case ScriptStep.BlockStep block:
+                block.Reached?.TrySetResult();
                 await block.Release;
                 return await AnswerAsync(block.Then, statements, deferFailure, cancellationToken);
             case ScriptStep.CancelThenStep cancel:
