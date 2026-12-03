@@ -444,7 +444,7 @@ jobs:
       - name: Campaign
         run: |
           seeds=()
-          if [ "$FUZZ" = png-decode ]; then seeds=(--seeds tests/assets/verification/conformance/png/cases); fi
+          if [ "$FUZZ" = png-decode ]; then seeds=(--seeds tests/assets/verification/conformance/png/cases --seeds tests/assets/verification/fuzz/png-decode/seeds); fi
           if [ "$FUZZ" = jpeg-decode ]; then seeds=(--seeds tests/assets/verification/conformance/jpeg/cases); fi
           python3 tools/fuzz/run.py --target "$FUZZ" --minutes "$FUZZ_MINUTES" --published "$RUNNER_TEMP/fuzz" \
             --sharpfuzz "$RUNNER_TEMP/tools/sharpfuzz" "${seeds[@]}" \

@@ -238,11 +238,11 @@ def partial_alpha_16(colour, depth, blend):
 
 
 def fuzz_worst():
-    """2048x2048 RGBA16, a zero default image outside the animation and 64 one-pixel OVER frames."""
+    """2048x2048 RGBA16, a zero default image outside the animation and 16 one-pixel OVER frames."""
     image = Image(6, 16, width=2048, height=2048)
     image.default = zlib.compress(bytes(2048 * (1 + 2048 * 8)), 9)
     rnd = random.Random("fuzz-worst")
-    for k in range(64):
+    for k in range(16):
         frame = Frame(1, 1, (k * 97) % 2048, (k * 389) % 2048, 0, 1)
         frame.samples = [[tuple(rnd.randrange(65536) for _ in range(4))]]
         image.frames.append(frame)

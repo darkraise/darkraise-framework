@@ -75,4 +75,29 @@ public sealed class PngCrcRepairTests
         Assert.Equal(expected, repaired);
         Assert.Equal(before, input);
     }
+
+    [Fact]
+    public void Repair_RewritesApngChunkCrcs()
+    {
+        byte[] valid = File.ReadAllBytes(
+            VerificationAssets.Path(Path.Combine("fuzz", "png-decode", "seeds", "rgba-8-none-over.png"))
+        );
+        byte[] input = (byte[])valid.Clone();
+        var corrupted = new HashSet<string>();
+        int pos = 8;
+        while (pos + 12 <= input.Length)
+        {
+            int length = (input[pos] << 24) | (input[pos + 1] << 16) | (input[pos + 2] << 8) | input[pos + 3];
+            string type = System.Text.Encoding.ASCII.GetString(input, pos + 4, 4);
+            if (type is "acTL" or "fcTL" or "fdAT")
+            {
+                input[pos + 8 + length] ^= 0xFF;
+                corrupted.Add(type);
+            }
+            pos += 12 + length;
+        }
+        Assert.Equal(["acTL", "fcTL", "fdAT"], corrupted.Order());
+
+        Assert.Equal(valid, PngCrcRepair.Repair(input));
+    }
 }
