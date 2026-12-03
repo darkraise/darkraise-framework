@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Runtime.InteropServices;
 
 namespace Darkraise.Testing.Internal;
 
@@ -40,6 +41,8 @@ internal static class SequenceEquality
             return Result(Dictionaries(xDictionary, yDictionary));
         if (x is ISet<T> xSet && y is ISet<T> ySet)
             return Result(xSet.Count == ySet.Count && xSet.SetEquals(ySet));
+        if (TryGetSpan(x, out ReadOnlySpan<T> xSpan) && TryGetSpan(y, out ReadOnlySpan<T> ySpan))
+            return Compare(xSpan, ySpan);
 
         using IEnumerator<T> xItems = x.GetEnumerator();
         using IEnumerator<T> yItems = y.GetEnumerator();
@@ -60,6 +63,8 @@ internal static class SequenceEquality
             return Result(Dictionaries(xDictionary, yDictionary));
         if (x is Array xArray && y is Array yArray && !(IsVector(xArray) && IsVector(yArray)))
             return Result(Arrays(xArray, yArray));
+        if (x is object[] xObjects && y is object[] yObjects)
+            return Compare<object>(xObjects, yObjects);
 
         IEnumerator xItems = x.GetEnumerator();
         IEnumerator yItems = y.GetEnumerator();
@@ -80,6 +85,34 @@ internal static class SequenceEquality
             (xItems as IDisposable)?.Dispose();
             (yItems as IDisposable)?.Dispose();
         }
+    }
+
+    private static int Compare<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y)
+    {
+        int shared = Math.Min(x.Length, y.Length);
+        for (int index = 0; index < shared; index++)
+        {
+            if (!ItemsEqual(x[index], y[index]))
+                return index;
+        }
+        return x.Length == y.Length ? Same : shared;
+    }
+
+    // Only an array and a List<T> itself: a class derived from List<T> may enumerate something else.
+    private static bool TryGetSpan<T>(IEnumerable<T> sequence, out ReadOnlySpan<T> span)
+    {
+        if (sequence is T[] array)
+        {
+            span = array;
+            return true;
+        }
+        if (sequence.GetType() == typeof(List<T>))
+        {
+            span = CollectionsMarshal.AsSpan((List<T>)sequence);
+            return true;
+        }
+        span = default;
+        return false;
     }
 
     private static bool ItemsEqual<T>(T x, T y) =>
