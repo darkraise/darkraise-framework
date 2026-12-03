@@ -1400,6 +1400,201 @@ class GifRecordTests(unittest.TestCase):
         self.assertIs(type(record["k"]["delayIsStored"]), bool)
 
 
+# The GIF stubs read the test's spec file (STUB_GIF_SPEC): the generator's cases, libnsgif's answer per case and
+# giflib's answer per case. Every PAM a stub writes holds one colour per frame.
+GIF_GENERATOR_STUB = """#!{python}
+import json, os, sys
+out = sys.argv[2]
+os.makedirs(out, exist_ok=True)
+with open(os.environ["STUB_GIF_SPEC"]) as f:
+    spec = json.load(f)
+for entry in spec["cases"]:
+    with open(os.path.join(out, entry["id"] + ".gif"), "wb") as f:
+        f.write(entry["id"].encode())
+with open(os.path.join(out, "cases.json"), "w") as f:
+    json.dump(spec["cases"], f)
+"""
+GIF_TOOL_STUB = """#!{python}
+import json, os, sys
+args = sys.argv[1:]
+if args == ["--version"]:
+    print("{version}")
+    sys.exit(0)
+with open(os.environ["STUB_GIF_SPEC"]) as f:
+    answer = json.load(f)["{tool}"][os.path.basename(args[0])[:-4]]
+if answer.get("exit"):
+    sys.stderr.write(answer["message"] + "\\n")
+    sys.exit(answer["exit"])
+for k, (width, height) in enumerate(answer["sizes"]):
+    header = "P7\\nWIDTH %d\\nHEIGHT %d\\nDEPTH 4\\nMAXVAL 65535\\nTUPLTYPE RGB_ALPHA\\nENDHDR\\n" % (width, height)
+    pixel = b"".join(v.to_bytes(2, "big") for v in answer["colours"][k])
+    with open("%s-%d.pam" % (args[1], k), "wb") as f:
+        f.write(header.encode() + pixel * (width * height))
+print(json.dumps(answer["report"]))
+"""
+RED16, GREEN16 = [65535, 0, 0, 65535], [0, 65535, 0, 65535]
+
+
+class GifGenerateTests(unittest.TestCase):
+    def setUp(self):
+        self.assertIsNotNone(generate, "tools/conformance/generate.py does not import")
+        self.dir = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.tools = {}
+        for name, text in (("generator", GIF_GENERATOR_STUB),
+                           ("reference", GIF_TOOL_STUB.replace("{tool}", "nsgif").replace("{version}", "libnsgif 1.0.0")),
+                           ("check", GIF_TOOL_STUB.replace("{tool}", "giflib").replace("{version}", "giflib 5.2.2"))):
+            path = os.path.join(self.dir, f"stub-{name}")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text.replace("{python}", sys.executable))
+            os.chmod(path, 0o755)
+            self.tools[name] = path
+        self.root = os.path.join(self.dir, "root")
+        os.makedirs(os.path.join(self.root, "gif"))
+        self.record = os.path.join(self.dir, "decision7.json")
+        with open(self.record, "w", encoding="utf-8") as f:
+            json.dump({"k": {"loopMax": {"none": 1, "0": 0, "1": 1, "3": 3}, "delayIsStored": True}}, f)
+        patcher = mock.patch.object(generate, "GIF_DECISION7", self.record)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def write_source(self, excluded=(), cap=2097152):
+        with open(os.path.join(self.root, "gif", "source.json"), "w", encoding="utf-8") as f:
+            json.dump({"set": "commit", "byteCap": cap, "excluded": list(excluded), "sources": []}, f)
+
+    @staticmethod
+    def spec():
+        """Three cases: an animation whose fields agree, a damaged still, and a file libnsgif refuses."""
+        return {
+            "cases": [
+                {"id": "anim", "loopField": 3, "delaysCs": [0, 1, 65535], "frames": 3, "expect": "decode", "warnings": []},
+                {"id": "still", "loopField": None, "delaysCs": [0], "frames": 1, "expect": "decode",
+                 "warnings": ["gif.truncated"]},
+                {"id": "bad", "loopField": None, "delaysCs": [], "frames": 0, "expect": "refuse", "warnings": []},
+            ],
+            "nsgif": {
+                "anim": {"sizes": [[2, 2]] * 3, "colours": [RED16] * 3,
+                         "report": {"frames": 3, "width": 2, "height": 2, "loopMax": 3, "delaysCs": [0, 1, 65535]}},
+                "still": {"sizes": [[2, 2]], "colours": [GREEN16],
+                          "report": {"frames": 1, "width": 2, "height": 2, "loopMax": 1, "delaysCs": [0]}},
+                "bad": {"exit": 2, "message": "libnsgif: the file holds no frame"},
+            },
+            "giflib": {
+                "anim": {"sizes": [[1, 1]] * 3, "colours": [RED16] * 3,
+                         "report": {"frames": 3, "regions": [[1, 1, 1, 1]] * 3, "xmpSha256": None, "iccSha256": None}},
+                "still": {"exit": 2, "message": "giflib: Failed to read from given file"},
+                "bad": {"exit": 2, "message": "giflib: No Image Descriptor detected"},
+            },
+        }
+
+    def generate_into(self, name, spec):
+        path = os.path.join(self.dir, f"{name}.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(spec, f)
+        out_dir = os.path.join(self.dir, name)
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.dict(os.environ, {"STUB_GIF_SPEC": path}), contextlib.redirect_stdout(out), \
+                contextlib.redirect_stderr(err):
+            code = generate.main(["gif", out_dir, "--root", self.root, "--reference-tool", self.tools["reference"],
+                                  "--check-tool", self.tools["check"], "--generator-tool", self.tools["generator"]])
+        return out_dir, code, out.getvalue(), err.getvalue()
+
+    def test_matrix_groups(self):
+        out = os.path.join(self.dir, "matrix")
+        result = subprocess.run([sys.executable, os.path.join(CONFORMANCE_TOOLS, "gif_generate.py"), "--out", out],
+                                capture_output=True, text=True, timeout=300)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        with open(os.path.join(out, "cases.json"), encoding="utf-8") as f:
+            ids = [c["id"] for c in json.load(f)]
+        for prefix in ("table-global-", "table-local-", "seq-h", "interlace-h", "dispose-", "region-edge-", "region-1x1",
+                       "outside-partly", "outside-wholly", "codesize-growth-12", "clear-mid", "no-leading-clear",
+                       "version-87a", "version-89a", "loop-none", "loop-0", "loop-3", "delay-0", "delay-1",
+                       "delay-65535", "xmp-trailer", "xmp-no-trailer", "icc", "warn-truncated",
+                       "warn-corrupt-frame-data", "warn-unknown-block"):
+            self.assertTrue(any(i.startswith(prefix) for i in ids), prefix)
+        for first in range(8):
+            for second in range(8):
+                for flag in (0, 1):
+                    self.assertIn(f"dispose-{first}-{second}-t{flag}", ids)
+        for kind in ("global", "local"):
+            for entries in (2, 4, 8, 16, 32, 64, 128, 256):
+                self.assertIn(f"table-{kind}-{entries}", ids)
+        for height in (*range(1, 10), 33):
+            self.assertIn(f"seq-h{height}", ids)
+            self.assertIn(f"interlace-h{height}", ids)
+        for probe in GIF_PROBES:
+            self.assertIn(probe, ids)
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual(sorted(name[:-4] for name in os.listdir(out) if name.endswith(".gif")), sorted(ids))
+
+    def test_crosscheck(self):
+        self.write_source()
+        out_dir, code, out, err = self.generate_into("agree", self.spec())
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("::notice::still giflib refused: Failed to read from given file", out)
+        self.assertEqual([c["id"] for c in generate.load_manifest(out_dir)["cases"]], ["anim", "bad", "still"])
+
+        spec = self.spec()
+        spec["giflib"]["anim"]["colours"][0] = GREEN16
+        out_dir, code, out, err = self.generate_into("differ", spec)
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("::error::anim frame 0 differs from giflib at (1, 1)", err)
+        self.assertFalse(os.path.exists(out_dir))
+
+        self.write_source(excluded=[{"id": "anim", "reason": "libnsgif differs on purpose"}])
+        out_dir, code, out, err = self.generate_into("excluded", spec)
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("::notice::anim excluded: libnsgif differs on purpose", out)
+        self.assertEqual([c["id"] for c in generate.load_manifest(out_dir)["cases"]], ["bad", "still"])
+        self.assertNotIn("anim.gif", os.listdir(os.path.join(out_dir, "cases")))
+
+    def test_fields_agree(self):
+        self.write_source()
+        spec = self.spec()
+        spec["nsgif"]["anim"]["report"]["loopMax"] = 4
+        out_dir, code, out, err = self.generate_into("loop", spec)
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("::error::anim loop field", err)
+
+        spec = self.spec()
+        spec["nsgif"]["anim"]["report"]["delaysCs"] = [0, 2, 65535]
+        out_dir, code, out, err = self.generate_into("delays", spec)
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("::error::anim delays", err)
+
+        out_dir, code, out, err = self.generate_into("agree", self.spec())
+        self.assertEqual(code, 0, out + err)
+        cases = {c["id"]: c for c in generate.load_manifest(out_dir)["cases"]}
+        self.assertEqual(cases["anim"]["loopCount"], 4)
+        self.assertEqual(cases["anim"]["delayTicks"], [0, 100000, 6553500000])
+        self.assertEqual(cases["anim"]["frames"], [f"references/anim-{k}.pam" for k in range(3)])
+        self.assertEqual(cases["still"]["reference"], "references/still-0.pam")
+        self.assertEqual(cases["still"]["warnings"], ["gif.truncated"])
+        self.assertNotIn("loopCount", cases["still"])
+        self.assertEqual(cases["bad"]["outcome"], "refuse")
+        self.assertEqual(cases["bad"]["referenceMessage"], "libnsgif: the file holds no frame")
+        self.assertEqual([generate.gif_loop_count(f) for f in (None, 0, 3)], [1, 0, 4])
+
+    def test_byte_cap_and_pending(self):
+        self.write_source()
+        out_dir, code, out, err = self.generate_into("pending", self.spec())
+        self.assertEqual(code, 0, out + err)
+        for case in generate.load_manifest(out_dir)["cases"]:
+            if case["outcome"] == "decode":
+                self.assertEqual(case["pending"], "docs/dforge/registers/2026-12-03-gif-codec.md#1", case["id"])
+            else:
+                self.assertNotIn("pending", case, case["id"])
+
+        spec = self.spec()
+        spec["nsgif"]["anim"]["sizes"] = [[300, 300]] * 3
+        spec["nsgif"]["anim"]["report"].update(width=300, height=300)
+        out_dir, code, out, err = self.generate_into("big", spec)
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("::error::conformance/gif: generated directory is", err)
+        self.assertIn("byteCap is 2097152", err)
+        self.assertFalse(os.path.exists(out_dir))
+
+
 @unittest.skipUnless(os.environ.get("GIF_TOOLS_DIR"), "GIF_TOOLS_DIR names no directory of built GIF tools")
 class GifToolTests(unittest.TestCase):
     def setUp(self):

@@ -1,7 +1,104 @@
 {
   "set": "commit",
   "byteCap": 2097152,
-  "excluded": [],
+  "excluded": [
+    {
+      "id": "d7-a-notrans-global",
+      "reason": "libnsgif 1.0.0 clears a disposed frame without the transparency flag to the opaque background colour (src/gif.c nsgif__restore_bg); the decoder clears the region to (0, 0, 0, 0), as browsers do (owner ruling A32, spec Decision 7 (a))"
+    },
+    {
+      "id": "d7-a-notrans-noglobal",
+      "reason": "libnsgif 1.0.0 clears a disposed frame without the transparency flag to the opaque background colour (src/gif.c nsgif__restore_bg); the decoder clears the region to (0, 0, 0, 0), as browsers do (owner ruling A32, spec Decision 7 (a))"
+    },
+    {
+      "id": "d7-g-code-size-0",
+      "reason": "libnsgif 1.0.0 decodes an LZW minimum code size of 0 (1-bit codes) (src/gif.c nsgif__parse_image_data); the decoder accepts 1-8 only (LzwDecoder's range, shared codec primitives spec), leaves the region unchanged and reports gif.corrupt-frame-data (spec Decision 7 (g))"
+    },
+    {
+      "id": "d7-g-code-size-1",
+      "reason": "at an LZW minimum code size of 1 libnsgif 1.0.0 never widens its 2-bit codes (src/lzw.c lzw__decode) and giflib 5.2.2 widens them after the first code following a clear (dgif_lib.c DGifDecompressInput), so the two references disagree; the decoder reads the stream with LzwDecoder, which widens after the second code following a clear (spec Decision 7 (g), section 3 Frames); the generator writes no case with code size 1"
+    },
+    {
+      "id": "d7-g-code-size-10",
+      "reason": "libnsgif 1.0.0 decodes an LZW minimum code size of 10 (src/gif.c nsgif__parse_image_data); the decoder accepts 1-8 only (LzwDecoder's range, shared codec primitives spec), leaves the region unchanged and reports gif.corrupt-frame-data (spec Decision 7 (g))"
+    },
+    {
+      "id": "d7-g-code-size-11",
+      "reason": "libnsgif 1.0.0 decodes an LZW minimum code size of 11 (src/gif.c nsgif__parse_image_data); the decoder accepts 1-8 only (LzwDecoder's range, shared codec primitives spec), leaves the region unchanged and reports gif.corrupt-frame-data (spec Decision 7 (g))"
+    },
+    {
+      "id": "d7-g-code-size-12",
+      "reason": "libnsgif 1.0.0 stops its scan at an image whose LZW minimum code size is 12 or more and drops that frame and every later one (src/gif.c nsgif__parse_image_data); the decoder keeps the frame with its region unchanged, reports gif.corrupt-frame-data and decodes the frames after it (spec Decision 3, Decision 7 (g), A7)"
+    },
+    {
+      "id": "d7-g-code-size-255",
+      "reason": "libnsgif 1.0.0 stops its scan at an image whose LZW minimum code size is 12 or more and drops that frame and every later one (src/gif.c nsgif__parse_image_data); the decoder keeps the frame with its region unchanged, reports gif.corrupt-frame-data and decodes the frames after it (spec Decision 3, Decision 7 (g), A7)"
+    },
+    {
+      "id": "d7-g-code-size-9",
+      "reason": "libnsgif 1.0.0 decodes an LZW minimum code size of 9 (src/gif.c nsgif__parse_image_data); the decoder accepts 1-8 only (LzwDecoder's range, shared codec primitives spec), leaves the region unchanged and reports gif.corrupt-frame-data (spec Decision 7 (g))"
+    },
+    {
+      "id": "dispose-0-2-t0",
+      "reason": "libnsgif 1.0.0 clears a disposed frame without the transparency flag to the opaque background colour (src/gif.c nsgif__restore_bg); the decoder clears the region to (0, 0, 0, 0), as browsers do (owner ruling A32, spec Decision 7 (a))"
+    },
+    {
+      "id": "dispose-1-2-t0",
+      "reason": "libnsgif 1.0.0 clears a disposed frame without the transparency flag to the opaque background colour (src/gif.c nsgif__restore_bg); the decoder clears the region to (0, 0, 0, 0), as browsers do (owner ruling A32, spec Decision 7 (a))"
+    },
+    {
+      "id": "dispose-2-0-t0",
+      "reason": "libnsgif 1.0.0 clears a disposed frame without the transparency flag to the opaque background colour (src/gif.c nsgif__restore_bg); the decoder clears the region to (0, 0, 0, 0), as browsers do (owner ruling A32, spec Decision 7 (a))"
+    },
+    {
+      "id": "dispose-2-1-t0",
+      "reason": "libnsgif 1.0.0 clears a disposed frame without the transparency flag to the opaque background colour (src/gif.c nsgif__restore_bg); the decoder clears the region to (0, 0, 0, 0), as browsers do (owner ruling A32, spec Decision 7 (a))"
+    },
+    {
+      "id": "dispose-2-2-t0",
+      "reason": "libnsgif 1.0.0 clears a disposed frame without the transparency flag to the opaque background colour (src/gif.c nsgif__restore_bg); the decoder clears the region to (0, 0, 0, 0), as browsers do (owner ruling A32, spec Decision 7 (a))"
+    },
+    {
+      "id": "dispose-2-3-t0",
+      "reason": "libnsgif 1.0.0 clears a disposed frame without the transparency flag to the opaque background colour (src/gif.c nsgif__restore_bg); the decoder clears the region to (0, 0, 0, 0), as browsers do (owner ruling A32, spec Decision 7 (a))"
+    },
+    {
+      "id": "dispose-2-4-t0",
+      "reason": "libnsgif 1.0.0 clears a disposed frame without the transparency flag to the opaque background colour (src/gif.c nsgif__restore_bg); the decoder clears the region to (0, 0, 0, 0), as browsers do (owner ruling A32, spec Decision 7 (a))"
+    },
+    {
+      "id": "dispose-2-5-t0",
+      "reason": "libnsgif 1.0.0 clears a disposed frame without the transparency flag to the opaque background colour (src/gif.c nsgif__restore_bg); the decoder clears the region to (0, 0, 0, 0), as browsers do (owner ruling A32, spec Decision 7 (a))"
+    },
+    {
+      "id": "dispose-2-6-t0",
+      "reason": "libnsgif 1.0.0 clears a disposed frame without the transparency flag to the opaque background colour (src/gif.c nsgif__restore_bg); the decoder clears the region to (0, 0, 0, 0), as browsers do (owner ruling A32, spec Decision 7 (a))"
+    },
+    {
+      "id": "dispose-2-7-t0",
+      "reason": "libnsgif 1.0.0 clears a disposed frame without the transparency flag to the opaque background colour (src/gif.c nsgif__restore_bg); the decoder clears the region to (0, 0, 0, 0), as browsers do (owner ruling A32, spec Decision 7 (a))"
+    },
+    {
+      "id": "dispose-3-2-t0",
+      "reason": "libnsgif 1.0.0 clears a disposed frame without the transparency flag to the opaque background colour (src/gif.c nsgif__restore_bg); the decoder clears the region to (0, 0, 0, 0), as browsers do (owner ruling A32, spec Decision 7 (a))"
+    },
+    {
+      "id": "dispose-4-2-t0",
+      "reason": "libnsgif 1.0.0 clears a disposed frame without the transparency flag to the opaque background colour (src/gif.c nsgif__restore_bg); the decoder clears the region to (0, 0, 0, 0), as browsers do (owner ruling A32, spec Decision 7 (a))"
+    },
+    {
+      "id": "dispose-5-2-t0",
+      "reason": "libnsgif 1.0.0 clears a disposed frame without the transparency flag to the opaque background colour (src/gif.c nsgif__restore_bg); the decoder clears the region to (0, 0, 0, 0), as browsers do (owner ruling A32, spec Decision 7 (a))"
+    },
+    {
+      "id": "dispose-6-2-t0",
+      "reason": "libnsgif 1.0.0 clears a disposed frame without the transparency flag to the opaque background colour (src/gif.c nsgif__restore_bg); the decoder clears the region to (0, 0, 0, 0), as browsers do (owner ruling A32, spec Decision 7 (a))"
+    },
+    {
+      "id": "dispose-7-2-t0",
+      "reason": "libnsgif 1.0.0 clears a disposed frame without the transparency flag to the opaque background colour (src/gif.c nsgif__restore_bg); the decoder clears the region to (0, 0, 0, 0), as browsers do (owner ruling A32, spec Decision 7 (a))"
+    }
+  ],
   "sources": [
     {
       "name": "libnsgif",

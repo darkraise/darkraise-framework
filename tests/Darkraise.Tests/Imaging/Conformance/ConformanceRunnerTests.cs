@@ -374,6 +374,17 @@ public sealed class ConformanceRunnerTests : IDisposable
     }
 
     [Fact]
+    public void Pending_frames_row_skips_on_a_typed_refusal()
+    {
+        var pending = Frames() with { Pending = Pending };
+
+        var refused = Assert.IsType<ConformanceVerdict.Skip>(Run(pending, Malformed()));
+        Assert.StartsWith($"pending {Pending}: refused where the reference decoded: MalformedFileException", refused.Reason);
+        Assert.IsType<ConformanceVerdict.Fail>(Run(Frames(), Malformed()));
+        Assert.IsType<ConformanceVerdict.Fail>(Run(pending, Crashing()));
+    }
+
+    [Fact]
     public void Manifest_loads_cases_with_the_tolerance_id()
     {
         var path = Path.Combine(_dir, "manifest.json");
