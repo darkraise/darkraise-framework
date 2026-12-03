@@ -75,9 +75,9 @@ public sealed class DetectionTests
         ulong marked = context.StateManager.Find(stamp)!.ToWrite[0];
 
         if (property == "Id")
-            stamp.Id = 2;
+            stamp.Id = 4242;
         else
-            stamp.Version = 5;
+            stamp.Version = 5151;
 
         InvalidOperationException fromEntry = Assert.Throws<InvalidOperationException>(() => context.Entry(stamp).State);
         InvalidOperationException fromAll = Assert.Throws<InvalidOperationException>(() => context.StateManager.DetectChanges());
@@ -87,7 +87,7 @@ public sealed class DetectionTests
             Assert.Contains("Stamp", error.Message, StringComparison.Ordinal);
             Assert.Contains($".{property}", error.Message, StringComparison.Ordinal);
             Assert.Contains(property == "Id" ? "delete and add" : "nothing to set", error.Message, StringComparison.Ordinal);
-            Assert.DoesNotContain("5", error.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain(property == "Id" ? "4242" : "5151", error.Message, StringComparison.Ordinal);
         }
 
         InternalEntry entry = context.StateManager.Find(stamp)!;

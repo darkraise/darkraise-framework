@@ -352,6 +352,7 @@ public sealed class SaveTests
         Assert.Equal(0, second.Id);
         Assert.Equal(EntityState.Added, context.Entry(first).State);
         Assert.Equal(["COMMIT"], source.Sent[1]);
+        Assert.Equal(2, source.RoundTrips);
         Assert.Equal(0, source.InUse);
     }
 
