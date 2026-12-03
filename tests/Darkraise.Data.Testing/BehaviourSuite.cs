@@ -33,6 +33,9 @@ public static class BehaviourSuite
         Test(Pooling.Concurrent_stress, "postgres"),
         Test(Pooling.Reset_and_advisory_lock, "postgres"),
         Test(Readme.Sample, "postgres"),
+        // Qualified: Darkraise.Data.Testing.Model, the namespace, would hide the class.
+        Test(Behaviour.Postgres.Model.Entities_round_trip_through_the_binders, "postgres"),
+        Test(Behaviour.Postgres.Model.Narrowing_enums_out_of_range_throw, "postgres"),
 #endif
     ];
 

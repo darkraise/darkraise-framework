@@ -589,9 +589,23 @@ internal sealed class PostgresRowReader : RowReader
     }
 
     // The connection's next message. A drain reads a message buffered whole with no token, and every later message
-    // under its own token.
-    private ValueTask<BackendMessage> ReceiveAsync(CancellationToken cancellationToken) =>
-        _connection.ReadMessageAsync(_draining ? (BufferedReply() ? CancellationToken.None : DrainToken()) : cancellationToken);
+    // under its own token; once a bound has cancelled that token, every read arms it, waiting or not, so the cancel is
+    // sent even to a server that streams faster than the drain reads.
+    private ValueTask<BackendMessage> ReceiveAsync(CancellationToken cancellationToken)
+    {
+        if (!_draining)
+        {
+            return _connection.ReadMessageAsync(cancellationToken);
+        }
+
+        if (BufferedReply())
+        {
+            return _connection.ReadMessageAsync(CancellationToken.None);
+        }
+
+        CancellationToken drain = DrainToken();
+        return drain.IsCancellationRequested ? _connection.ReadArmedAsync(drain) : _connection.ReadMessageAsync(drain);
+    }
 
     // Whether the next read is served from the buffer. The connection consumes ParameterStatus, NoticeResponse and
     // NotificationResponse itself and reads on, so a buffered one does not mean the read will not wait.
@@ -621,8 +635,8 @@ internal sealed class PostgresRowReader : RowReader
         return _drain.Token;
     }
 
-    // Counts what a drain reads; past MaxDrainBytes its token is cancelled, so the next wait for the server sends the
-    // cancel. Nothing is armed between waits, so cancelling here sends nothing by itself.
+    // Counts what a drain reads; past MaxDrainBytes its token is cancelled, so the drain's next read sends the cancel.
+    // Nothing is armed between reads, so cancelling here sends nothing by itself.
     private void Drained(BackendMessage message)
     {
         if (_draining && (_drained += 5 + message.Body.Length) > _connection.Options.Limits.MaxDrainBytes)

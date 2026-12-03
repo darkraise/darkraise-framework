@@ -153,6 +153,30 @@ public sealed class SuiteHostTests : IDisposable
     }
 
     [Fact]
+    public async Task Local_rows_run_with_no_server()
+    {
+        BehaviourTest local = new(
+            "a",
+            (server, _) =>
+            {
+                ran.Add($"a({server.Id})");
+                return Task.CompletedTask;
+            },
+            []
+        );
+
+        Assert.Equal(
+            0,
+            await SuiteHost.RunAsync([], new DatabaseAnnouncement(false, [], []), [], [local], Limit, output, error, () => now)
+        );
+        string[] lines = Lines(output);
+        Assert.Equal("darkraise-data-tests: tests 1, servers 0", lines[0]);
+        Assert.Contains("pass a(local) 0.00 s", lines);
+        Assert.Equal("result: 1 passed, 0 failed, 2 skipped", lines[^1]);
+        Assert.Equal(["a(local)"], ran);
+    }
+
+    [Fact]
     public async Task The_minimum_counts_the_results_that_ran()
     {
         DatabaseAnnouncement three = new(true, [P, M, S], []);
@@ -224,6 +248,7 @@ public sealed class SuiteHostTests : IDisposable
                 ["--results", path],
                 new DatabaseAnnouncement(true, [P], []),
                 tests,
+                [],
                 Limit,
                 output,
                 error,
@@ -333,7 +358,7 @@ public sealed class SuiteHostTests : IDisposable
         DatabaseAnnouncement announcement,
         IReadOnlyList<BehaviourTest> tests,
         params string[] arguments
-    ) => SuiteHost.RunAsync(arguments, announcement, tests, Limit, output, error, () => now);
+    ) => SuiteHost.RunAsync(arguments, announcement, tests, [], Limit, output, error, () => now);
 
     private BehaviourTest Recording(string name, params string[] providers) => Recording(name, advance: true, providers);
 

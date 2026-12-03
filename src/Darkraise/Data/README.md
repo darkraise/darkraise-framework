@@ -1,6 +1,6 @@
 # Darkraise.Data
 
-The data module: an object-relational mapper with its own database drivers, in the core library, with no package reference and no native import. Today it holds the driver contract (`Darkraise.Data.Drivers`) and the PostgreSQL driver (`Darkraise.Data.Drivers.Postgres`); every public type carries `[Experimental("DRDATA001")]`, so a consumer adds `DRDATA001` to its `NoWarn`.
+The data module: an object-relational mapper with its own database drivers, in the core library, with no package reference and no native import. Today it holds the driver contract (`Darkraise.Data.Drivers`), the PostgreSQL driver (`Darkraise.Data.Drivers.Postgres`), and the entity model: the context, sets and options (`Darkraise.Data`), the runtime model and its builders (`Darkraise.Data.Metadata`, `.Metadata.Builders`), store-type mapping (`Darkraise.Data.Sql`) and the PostgreSQL provider (`Darkraise.Data.Providers`, `.Providers.Postgres`); every public type carries `[Experimental("DRDATA001")]`, so a consumer adds `DRDATA001` to its `NoWarn`.
 
 ## Layers
 
@@ -65,7 +65,7 @@ Nothing in the module turns a runtime `Type` into generic code: no `MakeGenericT
 The three allow lists are edited in one place, `GuardRules.Production` in `tests/Darkraise.Tests/Data/Guards/GuardRules.cs`, and each entry carries its reason:
 
 - `CompileAllowed` (G2), keyed by a type's full name. It holds `Darkraise.Data.Query.ParameterEvaluator`.
-- `InvokeAllowed` (G3), keyed by a type's full name. It is empty.
+- `InvokeAllowed` (G3), keyed by a type's full name. It holds `Darkraise.Data.SetDiscovery`, which reads each public `DbSet<…>` property of a context once per model built.
 - `SuppressAllowed` (G4), keyed by `<type's full name>.<member name>`, or by the type's full name for an attribute on the type. It is empty. An entry excuses every overload of that member name, a type's entry also covers the attribute on its nested types, and an assembly- or module-level suppression that names nothing or something under `Darkraise.Data` is keyed by its `Target` string.
 
 ## PostgreSQL driver
@@ -145,6 +145,115 @@ Worst-case read-buffer memory of one source is `Maximum Pool Size` × `MaxRowByt
 **Connection strings.** Keywords and their aliases are Npgsql 10.0's, matched case-insensitively with spaces ignored; the driver has no keyword of its own. A keyword Npgsql has that the driver does not support (`Multiplexing`, `Load Balance Hosts`, a host list, `Kerberos Service Name`, …) or one nobody has throws `ArgumentException` naming it; so does a `Host` starting with `/` or `@` (no Unix-domain sockets). A URI's query takes `sslmode`, `sslrootcert`, `application_name` and `connect_timeout`. No message quotes the string, the URI or a value, and `ToString` prints `Password=***`. The driver reads no environment variable and no password file.
 
 **Password normalisation.** SCRAM asks for SASLprep. An ASCII password is sent as it is; a non-ASCII one is normalised to NFKC when the runtime can, and sent unchanged when it cannot (a NativeAOT app with `InvariantGlobalization`), with the Warning `The SCRAM password is not ASCII and this runtime cannot normalise it; it is sent unnormalised, which fails unless it is already in SASLprep form.` An unnormalised password authenticates only when it already equals its SASLprep form. The driver applies NFKC only, not the rest of SASLprep, so a password SASLprep would change in another way (a soft hyphen it removes, a non-ASCII space it maps to U+0020) does not authenticate yet.
+
+## Model
+
+A context declares its entity types and configures them as an EF Core 10 context does; `UsePostgres` selects the provider. The model is built once per context type and provider, by the first operation that needs it, from conventions, data annotations and `OnModelCreating`, and is never rebuilt for a new context:
+
+```csharp
+public enum OrderStatus
+{
+    Placed,
+    Shipped,
+}
+
+public enum Rating
+{
+    Poor = 1,
+    Good = 2,
+}
+
+public sealed class Customer
+{
+    public int Id { get; set; }
+
+    public string Name { get; set; } = "";
+}
+
+public sealed class Order
+{
+    public int CustomerId { get; set; }
+
+    public int Number { get; set; }
+
+    public OrderStatus Status { get; set; }
+
+    public Rating? Review { get; set; }
+
+    public string? Note { get; set; }
+
+    public DateTime CreatedAt { get; set; }
+
+    public DateTime Placed { get; set; }
+}
+
+public sealed class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
+{
+    public DbSet<Customer> Customers => Set<Customer>(); // a set property: read once when the model is built
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Order>(order =>
+        {
+            order.ToTable("orders", "sales");
+            order.HasKey(nameof(Order.CustomerId), nameof(Order.Number));
+            order.Property(o => o.Status).HasConversion<string>().HasMaxLength(16);
+            order.Property(o => o.Review).IsRequired(false); // a nullable enum is named with Property(...)
+            order.Property(o => o.Note).HasColumnName("note").HasColumnType("varchar(200)");
+            order.Property(o => o.CreatedAt).HasDefaultValueSql("now()");
+            order.HasIndex(o => o.Placed).IsUnique();
+        });
+    }
+}
+
+public static async Task OpenAsync(string connectionString)
+{
+    var options = new DbContextOptionsBuilder<AppDb>().UsePostgres(connectionString).Options;
+    await using var db = new AppDb(options);
+}
+```
+
+`ReadmeModel.Model_sample` in `tests/Darkraise.Data.Testing` holds this code, and `ModelDocumentationTests` keeps the block above equal to it.
+
+**Entity types.** The type of each public `DbSet<…>` property of the options' `TContext` (read once per model built, the module's one `PropertyInfo.GetValue`) and each type `OnModelCreating` names with `Entity<T>()`. An entity type is a non-abstract class with a public parameterless constructor; a set comes only from `Set<T>()`, and a set property must return it (`=> Set<T>()`, or assigned in the constructor).
+
+**Properties.** Every public instance property, declared or inherited, that is not an indexer and carries no `[NotMapped]`, with a public getter and a setter of any accessibility (`init` and a base class's `private set` included). A get-only property whose getter has a body is not mapped; a get-only auto-property fails the build. Supported types are `bool`, `short`, `int`, `long`, `float`, `double`, `decimal`, `string`, `byte[]`, `Guid`, `DateOnly`, `TimeOnly`, `DateTime`, `DateTimeOffset`, `TimeSpan`, their nullable forms, and enums.
+
+**Enums.** An enum is stored as its underlying integer, widened to the next kind that holds it: `byte`, `sbyte` and `short` as `smallint`; `ushort` and `int` as `integer`; `uint` and `long` as `bigint`. An enum over `ulong` fails the build. A read that narrows and finds a value outside the underlying type throws `InvalidOperationException` naming the entity and the property, never the value. `HasConversion<string>()` stores the member name instead: a read accepts only an exact member name (ordinal), a write of a value with no member name throws, and members sharing a value write the ordinally smallest name; a `[Flags]` enum cannot be stored as a string. A nullable enum must be named with `Property(e => e.X)`, whose type argument gives the binder its type.
+
+**Conventions.** Fluent configuration beats an annotation, which beats a convention, per facet:
+
+| Facet | Convention | Annotation | Fluent |
+|---|---|---|---|
+| Table | the set property's name; the type's name for a type named only by `Entity<T>()` or by two set properties; no schema | `[Table(Name, Schema =)]` | `ToTable` |
+| Column | the property's name | `[Column(Name, TypeName =)]` | `HasColumnName`, `HasColumnType` |
+| Key | `Id` or `<TypeName>Id`, ignoring case; `Id` wins | `[Key]` on one property | `HasKey`, composite in the order given; name `PK_<table>` |
+| Nullability | value types by `Nullable<T>`; reference types by their nullable annotation, an oblivious one being nullable; a key column is never null | `[Required]` | `IsRequired(bool)` |
+| Length | none | `[MaxLength(n)]` | `HasMaxLength` |
+| Generation | a single-column key of `short`, `int`, `long` or `Guid` is generated on add | `[DatabaseGenerated]` | `ValueGeneratedNever`, `ValueGeneratedOnAdd`, `ValueGeneratedOnAddOrUpdate` |
+| Default | none | none | `HasDefaultValueSql` |
+| Index | none | none | `HasIndex`, `IsUnique`, `HasDatabaseName`; name `IX_<table>_<column>_…` |
+
+`[StringLength]`, `[ForeignKey]` and `[InverseProperty]` are not read. A store type configured with `HasColumnType` or `[Column(TypeName =)]` is kept verbatim; otherwise PostgreSQL's is:
+
+| Kind | Store type | Kind | Store type |
+|---|---|---|---|
+| `bool` | `boolean` | `byte[]` | `bytea` |
+| `short` | `smallint` | `Guid` | `uuid` |
+| `int` | `integer` | `DateOnly` | `date` |
+| `long` | `bigint` | `TimeOnly` | `time without time zone` |
+| `float` | `real` | `DateTime` | `timestamp with time zone` |
+| `double` | `double precision` | `DateTimeOffset` | `timestamp with time zone` |
+| `decimal` | `numeric` | `TimeSpan` | `interval` |
+| `string` | `text`; `character varying(n)` with a length | enum as string | as `string` |
+
+**Startup failures.** A build collects every failure and throws one `InvalidOperationException`, one line per failure naming the context, the entity type and the property at fault, with the fix. A failed build is not kept: the next use builds again. The failures are an entity type that is abstract or has no public parameterless constructor; a get-only auto-property (the fix shows `private set;` and `[NotMapped]`); a property of an unsupported type, an enum over `ulong` included (the fix shows `[NotMapped]`); a nullable enum not named with `Property(...)`; no key, `[Key]` on several properties without `HasKey`, a `HasKey` naming one property twice, or a key over a `Nullable<T>` property; `Property`, `HasKey` or `HasIndex` naming a property that is not mapped; `IsRequired(false)` on a property that cannot hold null or on a key property; a length on a property not stored as `string` or `byte[]`; `[ConcurrencyCheck]` or `[Timestamp]` on a mapped property; an entity type whose base class is also an entity type of the model; `HasConversion` to anything but `string`, or to `string` on a property that is not an enum or is a `[Flags]` enum; nullability information unavailable; two properties on one column or two entity types on one table; and a set property whose getter returns null. Three failures belong to the context and are thrown alone: options with no provider (call `UsePostgres`), options whose `TContext` is neither the context's type nor a base of it, and a context type whose model was already built from another `TContext`. An exception the application throws during the build (`OnModelCreating`, a set getter, a builder's `ArgumentException` for a lambda that is not a member access or names a property as another type) propagates as itself. After the build, a set whose entity type is not in the model throws `InvalidOperationException` naming the type, the options' `TContext` and both ways to add it (a `DbSet<T>` property on that `TContext`, or `modelBuilder.Entity<T>()` in its `OnModelCreating`), and any use of a disposed context throws `ObjectDisposedException`.
+
+**Sources.** `UsePostgres(connectionString)` shares one pooled `PostgresSource` per exact connection string, kept for the life of the process. Use it for a fixed set of strings; a host whose strings vary (a database per tenant, a string built from request data) passes its own source to `UsePostgres(source)` and disposes it.
+
+**Concurrency.** Concurrent first uses of one context type wait for one build, and `OnModelCreating` runs once. An operation that needs a model from inside `OnModelCreating` or a set getter of that model's build, in the same asynchronous flow, throws instead of waiting on itself. Two builds on different threads whose `OnModelCreating` each need the other's model deadlock: that is unsupported.
+
+**NativeAOT.** The anonymous-type form of `HasKey` and `HasIndex` (`HasKey(o => new { o.A, o.B })`) raises IL2026 at the application's call site, where the module cannot suppress it; the names form (`HasKey(nameof(Order.CustomerId), nameof(Order.Number))`) and a single-member lambda raise none. The get-only check tells an auto-property from a computed one by the `[CompilerGenerated]` attribute on its getter, which the trimmer keeps. Reference-type nullability is read through `NullabilityInfoContext`, which needs the default `NullabilityInfoContextSupport`; an application that turns that switch off gets a startup failure naming it, with `[Required]` or `IsRequired` as the fix, never a model that differs from the JIT's.
 
 ## Ports and review
 
