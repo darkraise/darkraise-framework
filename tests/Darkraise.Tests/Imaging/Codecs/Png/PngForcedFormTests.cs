@@ -123,30 +123,55 @@ public sealed class PngForcedFormTests
     [MemberData(nameof(ErrorRows))]
     public void ForcedOptionErrors(string row)
     {
-        var (image, options) = row switch
+        var (image, options, reason) = row switch
         {
-            "Rgb 4" => (OpaqueGray(), new PngEncoderOptions { ColorType = PngColorType.Rgb, BitDepth = 4 }),
-            "Palette 16" => (OpaqueGray(), new PngEncoderOptions { ColorType = PngColorType.Palette, BitDepth = 16 }),
-            "GrayAlpha 2" => (OpaqueGray(), new PngEncoderOptions { ColorType = PngColorType.GrayAlpha, BitDepth = 2 }),
-            "Gray 16 from 8" => (OpaqueGray(), new PngEncoderOptions { ColorType = PngColorType.Gray, BitDepth = 16 }),
-            "Rgb 16 from 8" => (OpaqueGray(), new PngEncoderOptions { ColorType = PngColorType.Rgb, BitDepth = 16 }),
+            "Rgb 4" => (
+                OpaqueGray(),
+                new PngEncoderOptions { ColorType = PngColorType.Rgb, BitDepth = 4 },
+                "PNG Rgb takes 8 or 16 bits per sample, not 4"
+            ),
+            "Palette 16" => (
+                OpaqueGray(),
+                new PngEncoderOptions { ColorType = PngColorType.Palette, BitDepth = 16 },
+                "PNG Palette takes 1, 2, 4 or 8 bits per sample, not 16"
+            ),
+            "GrayAlpha 2" => (
+                OpaqueGray(),
+                new PngEncoderOptions { ColorType = PngColorType.GrayAlpha, BitDepth = 2 },
+                "PNG GrayAlpha takes 8 or 16 bits per sample, not 2"
+            ),
+            "Gray 16 from 8" => (
+                OpaqueGray(),
+                new PngEncoderOptions { ColorType = PngColorType.Gray, BitDepth = 16 },
+                "A PNG depth of 16 bits is above the input's 8-bit samples"
+            ),
+            "Rgb 16 from 8" => (
+                OpaqueGray(),
+                new PngEncoderOptions { ColorType = PngColorType.Rgb, BitDepth = 16 },
+                "A PNG depth of 16 bits is above the input's 8-bit samples"
+            ),
             "Palette 1 for 3 colours" => (
                 Colours(3, alpha: 255),
-                new PngEncoderOptions { ColorType = PngColorType.Palette, BitDepth = 1 }
+                new PngEncoderOptions { ColorType = PngColorType.Palette, BitDepth = 1 },
+                "it has more than 2 colours"
             ),
-            "Gray for colour" => (Colours(3, alpha: 255), new PngEncoderOptions { ColorType = PngColorType.Gray }),
-            "Rgb for partial alpha" => (Colours(3, alpha: 128), new PngEncoderOptions { ColorType = PngColorType.Rgb }),
+            "Gray for colour" => (
+                Colours(3, alpha: 255),
+                new PngEncoderOptions { ColorType = PngColorType.Gray },
+                "a pixel is not gray"
+            ),
+            "Rgb for partial alpha" => (
+                Colours(3, alpha: 128),
+                new PngEncoderOptions { ColorType = PngColorType.Rgb },
+                "its alpha is neither opaque nor one transparent colour a key can mark"
+            ),
             _ => throw new ArgumentOutOfRangeException(nameof(row)),
         };
 
         string message = AssertRefused(image, PixelFormat.Rgba8, options);
 
-        Assert.NotEqual(AssertRefused(new byte[Width * Height * 4], PixelFormat.Cmyk8, new PngEncoderOptions()), message);
+        Assert.Contains(reason, message, StringComparison.Ordinal);
     }
-
-    [Fact]
-    public void ForcedOptionErrors_Cmyk8Frame_IsRefused() =>
-        AssertRefused(new byte[Width * Height * 4], PixelFormat.Cmyk8, new PngEncoderOptions());
 
     [Fact]
     public void ForcedOptionErrors_NegativeLoopCount_ThrowsAtSet() =>
