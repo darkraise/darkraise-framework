@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO.Compression;
 using System.Runtime.ExceptionServices;
+using Darkraise.Documents.Epub.Checking.Rules;
 
 namespace Darkraise.Documents.Epub.Checking;
 
@@ -14,7 +15,8 @@ public sealed class EpubPackageChecker
     /// <summary>Bumped whenever a rule is added or changes its verdict, so stored results can be re-checked.</summary>
     public const int Version = 1;
 
-    private static readonly IEpubCheckRule[] BuiltInRules = [];
+    // Bounds first: it flags the entries no later rule may inflate.
+    private static readonly IEpubCheckRule[] BuiltInRules = [new BoundsRule(), new MimetypeRule(), new BackslashRule()];
 
     private readonly IReadOnlyList<IEpubCheckRule> _rules;
 
@@ -77,7 +79,7 @@ public sealed class EpubPackageChecker
 
         using (archive)
         {
-            var context = new EpubCheckContext(archive, entries, options);
+            var context = new EpubCheckContext(archive, entries, ZipCentralDirectory.ReadMethods(stream, entries.Count), options);
             foreach (var rule in _rules)
             {
                 ct.ThrowIfCancellationRequested();
@@ -179,15 +181,24 @@ internal sealed class EpubCheckContext
     private readonly HashSet<string> _flagged = new(StringComparer.Ordinal);
     private readonly List<EpubCheckFinding> _findings = [];
 
-    internal EpubCheckContext(ZipArchive archive, IReadOnlyList<EpubEntryInfo> entries, EpubCheckOptions options)
+    internal EpubCheckContext(
+        ZipArchive archive,
+        IReadOnlyList<EpubEntryInfo> entries,
+        IReadOnlyList<ushort>? compressionMethods,
+        EpubCheckOptions options
+    )
     {
         _archive = archive;
         Entries = entries;
+        CompressionMethods = compressionMethods;
         Options = options;
     }
 
     /// <summary>The entries in central-directory order.</summary>
     public IReadOnlyList<EpubEntryInfo> Entries { get; }
+
+    /// <summary>Each entry's ZIP compression method, aligned with <see cref="Entries"/>; null when unreadable.</summary>
+    public IReadOnlyList<ushort>? CompressionMethods { get; }
 
     public EpubCheckOptions Options { get; }
 
