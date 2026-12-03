@@ -1,4 +1,7 @@
 using Darkraise.Data.Testing.Model;
+#if DATA_DRIVER_POSTGRES
+using Darkraise.Data.Testing.Query;
+#endif
 
 namespace Darkraise.Data.Testing;
 
@@ -19,6 +22,8 @@ public static class LocalChecks
         BehaviourSuite.Test(ModelChecks.Startup_failures_under_aot),
         BehaviourSuite.Test(ModelChecks.Anonymous_key),
         BehaviourSuite.Test(ReadmeModel.Model_sample),
+        BehaviourSuite.Test(QueryProbes.Contains_trees_evaluate),
+        BehaviourSuite.Test(QueryProbes.Enum_reads_and_entity_materializer_by_visitor),
 #endif
         BehaviourSuite.Test(ModelChecks.Scalar_values),
     ];
