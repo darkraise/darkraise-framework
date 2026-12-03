@@ -423,6 +423,30 @@ public sealed class FailedSaveTests
     }
 
     [Fact]
+    public async Task Disposed_reader_is_not_a_value_that_does_not_fit()
+    {
+        var disposed = new ObjectDisposedException(nameof(RowReader));
+        var source = new ScriptedSource(
+            ScriptStep.Rows(
+                new StatementResult(
+                    1,
+                    [
+                        [disposed],
+                    ]
+                )
+            )
+        );
+        await using var context = new SavingContext(Scripted.Options<SavingContext>(source));
+        var stamp = new Stamp { Id = 1 };
+        context.Stamp.Add(stamp);
+
+        ObjectDisposedException error = await Assert.ThrowsAsync<ObjectDisposedException>(() => context.SaveChangesAsync());
+
+        Assert.Same(disposed, error);
+        Assert.Equal(EntityState.Added, context.Entry(stamp).State);
+    }
+
+    [Fact]
     public async Task Lone_command_zero_rows_wrote_nothing()
     {
         var source = new ScriptedSource(ScriptStep.Rows(new StatementResult(0)));
