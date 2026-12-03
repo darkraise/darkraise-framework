@@ -9,6 +9,8 @@ internal static class PngEncodeRow
 {
     public const string Id = "png.encode";
 
+    public const string AutoId = "png.encode.auto";
+
     // Forced, so the row keeps measuring the RGBA encode now that default options choose the smallest form.
     internal static readonly PngEncoderOptions Options = new() { ColorType = PngColorType.Rgba, BitDepth = 8 };
 
@@ -21,6 +23,20 @@ internal static class PngEncodeRow
             warmup,
             passes,
             (buffer, stream) => registry.Encode("png", [new EncodeFrame(buffer)], stream, Options)
+        );
+    }
+
+    // Default options: the encoder chooses the smallest lossless form, against libpng's RGBA encode of the same input.
+    public static RowResult RunAuto(CodecRegistry registry, IReadOnlyList<byte[]> inputs, int warmup, int passes)
+    {
+        ArgumentNullException.ThrowIfNull(registry);
+        var options = new PngEncoderOptions();
+        return Run(
+            registry,
+            inputs,
+            warmup,
+            passes,
+            (buffer, stream) => registry.Encode("png", [new EncodeFrame(buffer)], stream, options)
         );
     }
 
