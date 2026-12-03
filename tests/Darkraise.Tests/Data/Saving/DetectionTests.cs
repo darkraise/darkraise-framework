@@ -1,5 +1,7 @@
+using Darkraise.Data;
 using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Metadata;
+using Darkraise.Tests.Data.Saving.Fakes;
 
 namespace Darkraise.Tests.Data.Saving;
 
@@ -238,5 +240,172 @@ public sealed class DetectionTests
             Assert.Same(fromContext.Entity, context.Entry(fromContext.Entity).Entity);
             Assert.Equal(fromContext.State, context.Entry(fromContext.Entity).State);
         }
+    }
+
+    [Fact]
+    public async Task Change_past_the_64th_property_is_saved()
+    {
+        var source = new ScriptedSource(ScriptStep.Rows(new StatementResult(1)));
+        await using var context = new WideContext(Scripted.Options<WideContext>(source));
+        var wide = new Wide { Id = 1 };
+        context.Wide.Attach(wide);
+
+        wide.P01 = 7;
+        wide.P64 = 9;
+
+        Assert.Equal(EntityState.Modified, context.Entry(wide).State);
+        Assert.Equal(1, await context.SaveChangesAsync());
+        Assert.Equal(["UPDATE \"Wide\" SET \"P01\" = $1, \"P64\" = $2 WHERE \"Id\" = $3"], source.Sent[0]);
+        Assert.Equal(EntityState.Unchanged, context.Entry(wide).State);
+    }
+
+    public sealed class Wide
+    {
+        public int Id { get; set; }
+
+        public int P00 { get; set; }
+
+        public int P01 { get; set; }
+
+        public int P02 { get; set; }
+
+        public int P03 { get; set; }
+
+        public int P04 { get; set; }
+
+        public int P05 { get; set; }
+
+        public int P06 { get; set; }
+
+        public int P07 { get; set; }
+
+        public int P08 { get; set; }
+
+        public int P09 { get; set; }
+
+        public int P10 { get; set; }
+
+        public int P11 { get; set; }
+
+        public int P12 { get; set; }
+
+        public int P13 { get; set; }
+
+        public int P14 { get; set; }
+
+        public int P15 { get; set; }
+
+        public int P16 { get; set; }
+
+        public int P17 { get; set; }
+
+        public int P18 { get; set; }
+
+        public int P19 { get; set; }
+
+        public int P20 { get; set; }
+
+        public int P21 { get; set; }
+
+        public int P22 { get; set; }
+
+        public int P23 { get; set; }
+
+        public int P24 { get; set; }
+
+        public int P25 { get; set; }
+
+        public int P26 { get; set; }
+
+        public int P27 { get; set; }
+
+        public int P28 { get; set; }
+
+        public int P29 { get; set; }
+
+        public int P30 { get; set; }
+
+        public int P31 { get; set; }
+
+        public int P32 { get; set; }
+
+        public int P33 { get; set; }
+
+        public int P34 { get; set; }
+
+        public int P35 { get; set; }
+
+        public int P36 { get; set; }
+
+        public int P37 { get; set; }
+
+        public int P38 { get; set; }
+
+        public int P39 { get; set; }
+
+        public int P40 { get; set; }
+
+        public int P41 { get; set; }
+
+        public int P42 { get; set; }
+
+        public int P43 { get; set; }
+
+        public int P44 { get; set; }
+
+        public int P45 { get; set; }
+
+        public int P46 { get; set; }
+
+        public int P47 { get; set; }
+
+        public int P48 { get; set; }
+
+        public int P49 { get; set; }
+
+        public int P50 { get; set; }
+
+        public int P51 { get; set; }
+
+        public int P52 { get; set; }
+
+        public int P53 { get; set; }
+
+        public int P54 { get; set; }
+
+        public int P55 { get; set; }
+
+        public int P56 { get; set; }
+
+        public int P57 { get; set; }
+
+        public int P58 { get; set; }
+
+        public int P59 { get; set; }
+
+        public int P60 { get; set; }
+
+        public int P61 { get; set; }
+
+        public int P62 { get; set; }
+
+        public int P63 { get; set; }
+
+        public int P64 { get; set; }
+
+        public int P65 { get; set; }
+
+        public int P66 { get; set; }
+
+        public int P67 { get; set; }
+
+        public int P68 { get; set; }
+
+        public int P69 { get; set; }
+    }
+
+    private sealed class WideContext(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<Wide> Wide => Set<Wide>();
     }
 }
