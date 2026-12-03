@@ -174,6 +174,25 @@ public sealed class SavepointTests
     }
 
     [Fact]
+    public async Task First_save_maps_a_statement_index_past_its_savepoint()
+    {
+        DatabaseServerException unique = Errors.Server("23505", 2);
+        var source = new ScriptedSource(ScriptStep.Fail(unique, completedStatements: 2), ScriptStep.Ok(), ScriptStep.Ok());
+        await using var context = new SavingContext(Scripted.Options<SavingContext>(source));
+        IDbContextTransaction transaction = await context.Database.BeginTransactionAsync();
+        var first = new Stamp { Id = 1 };
+        var second = new Stamp { Id = 2 };
+        context.Stamp.AddRange(first, second);
+
+        DbUpdateException failed = await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+
+        Assert.Equal(["BEGIN", "SAVEPOINT darkraise_save_1"], source.Sent[0].Take(2));
+        Assert.Same(second, Assert.Single(failed.Entries).Entity);
+        Assert.Equal(["ROLLBACK TO SAVEPOINT darkraise_save_1"], source.Sent[1]);
+        await transaction.RollbackAsync();
+    }
+
+    [Fact]
     public async Task Cancel_before_the_first_batch_is_written_rolls_nothing_back()
     {
         using var cancellation = new CancellationTokenSource();
