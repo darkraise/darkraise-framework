@@ -78,6 +78,8 @@ public sealed class EpubPackageChecker
         return Task.FromResult(result with { Metadata = metadata });
     }
 
+    private const int EndOfCentralDirectoryLength = 22;
+
     private EpubCheckResult Check(
         Stream stream,
         EpubCheckOptions options,
@@ -90,6 +92,13 @@ public sealed class EpubPackageChecker
         IReadOnlyList<EpubEntryInfo> entries;
         try
         {
+            // ZipArchive seeks back from the end for the end-of-central-directory record; on a file shorter than that
+            // record the seek fails as an IOException, which would read as a transient failure instead of a bad file.
+            if (stream.Length < EndOfCentralDirectoryLength)
+            {
+                throw new InvalidDataException("The stream is shorter than a ZIP end-of-central-directory record.");
+            }
+
             archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true, Format.Constants.DefaultEncoding);
             entries =
             [
