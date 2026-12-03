@@ -74,6 +74,27 @@ public sealed class FailureMessageTests
         }
     }
 
+    [Theory]
+    [InlineData(new[] { 1, 2, 3 }, new[] { 1, 2, 3 }, -1)]
+    [InlineData(new int[0], new int[0], -1)]
+    [InlineData(new[] { 1, 2, 3 }, new[] { 1, 9, 3 }, 1)]
+    [InlineData(new[] { 1, 2 }, new[] { 1, 2, 3 }, 2)]
+    [InlineData(new[] { 1, 2, 3 }, new[] { 1, 2 }, 2)]
+    [InlineData(new int[0], new[] { 1 }, 0)]
+    public void Equal_over_two_lists_of_values_finds_the_differing_index(int[] expected, int[] actual, int index)
+    {
+        X.Equal(index, DifferingIndex(() => D.Equal(new List<int>(expected), new List<int>(actual))));
+        X.Equal(index, DifferingIndex(() => D.Equal(Longs(expected), Longs(actual))));
+        X.Equal(
+            index < 0 ? -1 : 1,
+            DifferingIndex(() =>
+                D.Equal(new List<List<int>> { new(), new(expected) }, new List<List<int>> { new(), new(actual) })
+            )
+        );
+    }
+
+    private static List<long> Longs(int[] items) => [.. items.Select(item => (long)item)];
+
     private static IEnumerable<string?> Contain(string container, string?[] items) =>
         container switch
         {
