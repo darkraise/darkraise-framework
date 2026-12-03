@@ -25,7 +25,7 @@ public static class ReadmeSaving
     public static void Register(IServiceRegistry registry, string connectionString) =>
         registry.AddDbContext<AppDb>(o => o.UsePostgres(connectionString).EnableRetryOnFailure());
 
-    public static async Task<(int Written, Note Note, Note? Found)> SampleAsync(
+    public static async Task<(int Written, int Updated, EntityState State, Note Note, Note? Found)> SampleAsync(
         DbContextOptions<AppDb> options,
         CancellationToken cancellation
     )
@@ -38,7 +38,7 @@ public static class ReadmeSaving
         Note? found = await db.Notes.FindAsync([note.Id], cancellation); // the same instance, no I/O
         found!.Body = "changed";
         EntityState state = db.Entry(found).State; // Modified
-        await db.SaveChangesAsync(cancellation); // UPDATE "Notes" SET "Body" = $1 WHERE "Id" = $2
+        int updated = await db.SaveChangesAsync(cancellation); // 1: UPDATE "Notes" SET "Body" = $1 WHERE "Id" = $2
 
         await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(
             IsolationLevel.Serializable,
@@ -47,7 +47,7 @@ public static class ReadmeSaving
         db.Notes.Remove(found);
         await db.SaveChangesAsync(cancellation); // joins the transaction
         await transaction.CommitAsync(cancellation);
-        return (written, note, found);
+        return (written, updated, state, note, found);
     }
 
     // README:end
@@ -62,8 +62,14 @@ public static class ReadmeSaving
             )
             .ConfigureAwait(false);
 
-        (int written, Note note, Note? found) = await SampleAsync(scope.Options<AppDb>(), cancellation).ConfigureAwait(false);
+        (int written, int updated, EntityState state, Note note, Note? found) = await SampleAsync(
+                scope.Options<AppDb>(),
+                cancellation
+            )
+            .ConfigureAwait(false);
         Check.Equal(1, written, "the first save's rows");
+        Check.Equal(EntityState.Modified, state, "the changed note's state before its save");
+        Check.Equal(1, updated, "the update's rows");
         Check.True(note.Id > 0, "the key is read back");
         Check.True(ReferenceEquals(note, found), "FindAsync returns the added instance");
         Check.Equal(
