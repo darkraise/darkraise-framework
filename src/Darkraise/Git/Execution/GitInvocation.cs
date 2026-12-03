@@ -2,6 +2,11 @@ using System.Text;
 
 namespace Darkraise.Git.Execution;
 
+/// <param name="WorkingDirectory">
+/// The directory git runs in; a relative path is resolved against the current directory, and an empty one means the
+/// current directory itself, both read once when the run is prepared, before it queues for a scheduler slot.
+/// </param>
+/// <param name="Arguments">git's arguments, without the executable.</param>
 public sealed record GitInvocation(string WorkingDirectory, IReadOnlyList<string> Arguments)
 {
     public bool IsRead { get; init; } = true;
