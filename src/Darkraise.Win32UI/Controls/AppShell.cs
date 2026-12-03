@@ -203,8 +203,15 @@ public class AppShell : ContainerControl
         {
             var catKey = page.Category ?? string.Empty;
             if (!sections.TryGetValue(catKey, out var section))
+            {
                 section = sections[catKey] = Section(page.Category);
+                // A UI Automation client finds the navigation by these ids, so they follow the page keys and
+                // categories rather than the visible labels.
+                section.ListAutomationId = "nav." + (page.Category is null ? "main" : AutomationSlug(page.Category));
+                section.ListAutomationName ??= "Navigation";
+            }
             var item = section.AddItem(page.Icon, page.Label);
+            item.AutomationId = "nav." + page.Key;
             if (page.Badge is { Length: > 0 } badge)
                 item.Trailing = new Badge { Text = badge, Size = Badge.BadgeSize.Sm };
             var k = page.Key;
@@ -212,6 +219,9 @@ public class AppShell : ContainerControl
             _items[k] = item;
         }
     }
+
+    private static string AutomationSlug(string text) =>
+        string.Join('-', text.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries));
 
     private void BuildLayout()
     {
