@@ -20,6 +20,26 @@ public sealed class EpubPackageCheckerTests
         Assert.Equal(EpubPackageVersion.Unknown, result.PackageVersion);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4)]
+    [InlineData(21)]
+    public async Task FileTooShortForZipDirectory_ArchiveUnreadable(int length)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"darkraise-short-{Guid.NewGuid():N}.epub");
+        await File.WriteAllBytesAsync(path, new byte[length]);
+        try
+        {
+            var result = await new EpubPackageChecker().CheckAsync(path, new EpubCheckOptions(), CancellationToken.None);
+
+            Assert.Equal(EpubCheckCodes.ArchiveUnreadable, Assert.Single(result.Findings).Code);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [Fact]
     public async Task ThrowingRule_BecomesCheckerFault()
     {
