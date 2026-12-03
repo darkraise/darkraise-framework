@@ -161,6 +161,7 @@ public sealed class SavepointTests
         {
             Assert.Same(cause, refused.InnerException);
             Assert.Contains(sqlState, refused.Message, StringComparison.Ordinal);
+            Assert.Contains("3B001", refused.Message, StringComparison.Ordinal);
         }
         Assert.Equal(sent, source.RoundTrips);
         Assert.Same(transaction, context.Database.CurrentTransaction);

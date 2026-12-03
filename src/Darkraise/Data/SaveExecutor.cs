@@ -326,8 +326,9 @@ internal static class SaveExecutor
                 .ConfigureAwait(false);
             user.PendingRelease = savepoint;
         }
-        catch (Exception)
+        catch (Exception rollback)
         {
+            user.FailedRollback = rollback;
             user.FailedCause = cause;
         }
     }
