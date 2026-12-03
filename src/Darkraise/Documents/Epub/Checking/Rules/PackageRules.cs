@@ -26,6 +26,9 @@ internal static class PackageNames
 
     public static EpubCheckLocation At(string entryPath) => new(entryPath, null, null);
 
+    public static EpubCheckLocation At(string entryPath, XObject node) =>
+        node is IXmlLineInfo info && info.HasLineInfo() ? new(entryPath, info.LineNumber, info.LinePosition) : At(entryPath);
+
     public static EpubCheckLocation At(string entryPath, XmlException exception) =>
         new(
             entryPath,
