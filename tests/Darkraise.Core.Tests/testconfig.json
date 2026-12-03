@@ -1,0 +1,10 @@
+{
+  "codeCoverage": {
+    "Configuration": {
+      "CodeCoverage": {
+        "EnableStaticManagedInstrumentation": false,
+        "EnableDynamicManagedInstrumentation": true
+      }
+    }
+  }
+}
