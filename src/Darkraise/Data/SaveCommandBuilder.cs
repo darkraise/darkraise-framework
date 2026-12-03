@@ -154,7 +154,7 @@ internal static class SaveCommandBuilder
             foreach (int property in parameters)
             {
                 current = property;
-                CheckDateTime(tracker, entry, properties[property]);
+                CheckDateTime(dialect, tracker, entry, properties[property]);
                 tracker.Write(entry, property, sizer);
             }
         }
@@ -171,7 +171,7 @@ internal static class SaveCommandBuilder
     }
 
     // Spec §3.6: Kind Utc for timestamp with time zone, Unspecified for any other store type, Local for none.
-    private static void CheckDateTime(EntityTracker tracker, InternalEntry entry, RuntimeProperty property)
+    private static void CheckDateTime(SqlDialect dialect, EntityTracker tracker, InternalEntry entry, RuntimeProperty property)
     {
         if (property.Kind != ScalarKind.DateTime)
             return;
@@ -179,23 +179,13 @@ internal static class SaveCommandBuilder
         if (value.IsNull)
             return;
         DateTimeKind kind = value.AsDateTime().Kind;
-        DateTimeKind expected = IsTimestampWithTimeZone(property.StoreType) ? DateTimeKind.Utc : DateTimeKind.Unspecified;
+        DateTimeKind expected = dialect.DateTimeKindOf(property.StoreType);
         if (kind == expected)
             return;
         throw new ArgumentException(
             $"{entry.EntityType.ClrType.Name}.{property.Name}: a DateTime of Kind {kind} cannot be written to a column of type "
                 + $"{property.StoreType}, which takes Kind {expected}."
         );
-    }
-
-    private static bool IsTimestampWithTimeZone(string storeType)
-    {
-        string name = storeType.Trim().ToLowerInvariant();
-        int open = name.IndexOf('(', StringComparison.Ordinal);
-        int close = name.IndexOf(')', StringComparison.Ordinal);
-        if (open >= 0 && close > open)
-            name = name[..open].TrimEnd() + name[(close + 1)..];
-        return name is "timestamptz" or "timestamp with time zone";
     }
 
     private static void Mark(List<int> written, ulong[] columns, int property)

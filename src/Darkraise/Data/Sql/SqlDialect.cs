@@ -23,6 +23,9 @@ internal abstract class SqlDialect
     /// <summary>The column as a select list or returning list names it, cast when its kind cannot read its store type.</summary>
     public abstract string SelectColumn(SqlColumn column);
 
+    /// <summary>The <see cref="DateTimeKind"/> a <see cref="DateTime"/> written to a column of <paramref name="storeType"/> must have.</summary>
+    public abstract DateTimeKind DateTimeKindOf(string storeType);
+
     /// <summary>The text of an insert: <c>DEFAULT VALUES</c> when no column is written.</summary>
     public string Generate(InsertStatement statement)
     {

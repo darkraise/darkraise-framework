@@ -37,6 +37,10 @@ internal sealed class PostgresSqlDialect : SqlDialect
     }
 
     /// <inheritdoc/>
+    public override DateTimeKind DateTimeKindOf(string storeType) =>
+        PostgresTypeNames.Normalize(storeType) == "timestamp with time zone" ? DateTimeKind.Utc : DateTimeKind.Unspecified;
+
+    /// <inheritdoc/>
     public override string SelectColumn(SqlColumn column)
     {
         string name = Quote(column.Name);
