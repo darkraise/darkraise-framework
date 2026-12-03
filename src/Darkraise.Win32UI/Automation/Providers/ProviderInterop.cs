@@ -16,6 +16,9 @@ internal static class UiaProviderIds
     public const int IsKeyboardFocusableProperty = 30009;
     public const int IsEnabledProperty = 30010;
     public const int AutomationIdProperty = 30011;
+    public const int ValueValueProperty = 30045;
+    public const int ExpandCollapseStateProperty = 30070;
+    public const int ToggleStateProperty = 30086;
     public const int IsOffscreenProperty = 30022;
     public const int FrameworkIdProperty = 30024;
 
@@ -26,6 +29,7 @@ internal static class UiaProviderIds
     public const int ExpandCollapsePattern = 10005;
     public const int GridPattern = 10006;
     public const int GridItemPattern = 10007;
+    public const int WindowPattern = 10009;
     public const int SelectionItemPattern = 10010;
     public const int TablePattern = 10012;
     public const int TableItemPattern = 10013;
@@ -151,6 +155,35 @@ internal partial interface ISelectionItemProvider
     bool get_IsSelected();
 
     IRawElementProviderSimple? get_SelectionContainer();
+}
+
+[GeneratedComInterface]
+[Guid("987df77b-db06-4d77-8f8a-86a9c3bb90b9")]
+internal partial interface IWindowProvider
+{
+    /// <summary><c>WindowVisualState</c>: 0 normal, 1 maximized, 2 minimized.</summary>
+    void SetVisualState(int state);
+
+    void Close();
+
+    [return: MarshalAs(UnmanagedType.Bool)]
+    bool WaitForInputIdle(int milliseconds);
+
+    [return: MarshalAs(UnmanagedType.Bool)]
+    bool get_CanMaximize();
+
+    [return: MarshalAs(UnmanagedType.Bool)]
+    bool get_CanMinimize();
+
+    [return: MarshalAs(UnmanagedType.Bool)]
+    bool get_IsModal();
+
+    int get_WindowVisualState();
+
+    int get_WindowInteractionState();
+
+    [return: MarshalAs(UnmanagedType.Bool)]
+    bool get_IsTopmost();
 }
 
 [GeneratedComInterface]

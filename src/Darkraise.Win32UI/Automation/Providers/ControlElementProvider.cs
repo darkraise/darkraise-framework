@@ -29,6 +29,7 @@ internal partial class ControlElementProvider : IRawElementProviderSimple, IRawE
         _window = AutomationTree.WindowOf(control);
         _hwnd = _window?.Handle ?? 0;
         Interlocked.Increment(ref AutomationProviderStats.CreatedCount);
+        AutomationEvents.Watch(control);
     }
 
     protected Control Control { get; }
@@ -335,6 +336,195 @@ internal sealed partial class SidebarItemElementProvider(SidebarItem item) : Con
 }
 
 /// <summary>
+/// Raises UI Automation events. Every raise asks <see cref="ClientsAreListening"/> first, and every one but focus goes
+/// only to a control that already has a provider: a control no client has reached has no element to report on.
+/// </summary>
+internal static unsafe class AutomationEvents
+{
+    const int AutomationFocusChangedEvent = 20005;
+    const int ElementSelectedEvent = 20012;
+    const int ChildrenInvalidated = 2;
+
+    /// <summary>Whether any client listens for events; tests replace it and restore it.</summary>
+    internal static Func<bool> ClientsAreListening = NativeMethods.UiaClientsAreListening;
+
+    /// <summary>The events handed to UI Automation so far.</summary>
+    internal static int RaisedCount;
+
+    /// <summary>
+    /// Subscribes a new provider to the changes its control reports through events, so they are raised for as long as
+    /// the provider, which lives as long as the control, exists.
+    /// </summary>
+    internal static void Watch(Control control)
+    {
+        switch (control)
+        {
+            case CheckBox checkBox:
+                checkBox.CheckedChanged += _ =>
+                    PropertyChanged(
+                        checkBox,
+                        UiaProviderIds.ToggleStateProperty,
+                        () =>
+                            ComVariant.Create(
+                                checkBox.IsIndeterminate ? 2
+                                : checkBox.IsChecked ? 1
+                                : 0
+                            )
+                    );
+                break;
+            case TextBox textBox:
+                textBox.TextChanged += text =>
+                    PropertyChanged(textBox, UiaProviderIds.ValueValueProperty, () => ComVariant.Create(text));
+                break;
+            case SegmentedControl segments:
+                segments.SelectionChanged += _ => ElementSelected(segments);
+                break;
+            case DataGrid grid:
+                grid.SelectionChanged += _ => ElementSelected(grid);
+                break;
+        }
+    }
+
+    /// <summary>Focus moved to <paramref name="control"/>. This creates its provider: a client reads the newly focused
+    /// element at once.</summary>
+    internal static void FocusChanged(Control control)
+    {
+        if (!ClientsAreListening() || AutomationTree.WindowOf(control) is null)
+            return;
+        Raise(control.AutomationProvider, pointer => NativeMethods.UiaRaiseAutomationEvent(pointer, AutomationFocusChangedEvent));
+    }
+
+    /// <summary>The children of <paramref name="parent"/>, controls or painted parts, changed.</summary>
+    internal static void ChildrenChanged(Control parent)
+    {
+        if (!ClientsAreListening())
+            return;
+        IRawElementProviderSimple? provider = parent is Window window
+            ? window.ExistingAutomationRoot
+            : parent.ExistingAutomationProvider;
+        if (provider is null)
+            return;
+        // The root's runtime id comes from its window handle, which UI Automation fills in itself.
+        int[] runtimeId = parent is Window ? [] : [UiaProviderIds.AppendRuntimeId, parent.AutomationKey];
+        Raise(
+            provider,
+            pointer =>
+            {
+                fixed (int* ids = runtimeId)
+                    return NativeMethods.UiaRaiseStructureChangedEvent(pointer, ChildrenInvalidated, ids, runtimeId.Length);
+            }
+        );
+    }
+
+    internal static void PropertyChanged(Control control, int propertyId, bool value) =>
+        PropertyChanged(control, propertyId, () => ComVariant.Create(value));
+
+    internal static void PropertyChanged(Control control, int propertyId, int value) =>
+        PropertyChanged(control, propertyId, () => ComVariant.Create(value));
+
+    internal static void NameChanged(Control control) =>
+        PropertyChanged(control, UiaProviderIds.NameProperty, () => ComVariant.Create(AutomationTree.NameOf(control) ?? ""));
+
+    /// <summary>The new value is built only once a client listens; the old one is left empty, which UI Automation
+    /// allows.</summary>
+    static void PropertyChanged(Control control, int propertyId, Func<ComVariant> newValue)
+    {
+        if (!ClientsAreListening() || control.ExistingAutomationProvider is not { } provider)
+            return;
+        var value = newValue();
+        try
+        {
+            Raise(
+                provider,
+                pointer =>
+                    NativeMethods.UiaRaiseAutomationPropertyChangedEvent(
+                        pointer,
+                        propertyId,
+                        default,
+                        ComVariantPassThrough.ConvertToUnmanaged(value)
+                    )
+            );
+        }
+        finally
+        {
+            value.Dispose();
+        }
+    }
+
+    /// <summary>The selected painted part of <paramref name="owner"/> changed.</summary>
+    internal static void ElementSelected(Control owner)
+    {
+        if (!ClientsAreListening() || owner.ExistingAutomationProvider is null)
+            return;
+        var selected = FragmentElementProvider
+            .FragmentsOf(owner)
+            .FirstOrDefault(part => part.ParentKey == -1 && part.IsSelected?.Invoke() == true);
+        if (selected is not null)
+            Raise(
+                new FragmentElementProvider(owner, selected.RuntimeKey),
+                pointer => NativeMethods.UiaRaiseAutomationEvent(pointer, ElementSelectedEvent)
+            );
+    }
+
+    // The HRESULT is dropped: an event no client takes is not a failure of the change that raised it.
+    static void Raise(IRawElementProviderSimple provider, Func<nint, int> raise)
+    {
+        var pointer = (nint)ComInterfaceMarshaller<IRawElementProviderSimple>.ConvertToUnmanaged(provider);
+        try
+        {
+            Interlocked.Increment(ref RaisedCount);
+            _ = raise(pointer);
+        }
+        finally
+        {
+            Marshal.Release(pointer);
+        }
+    }
+}
+
+/// <summary>
+/// A <see cref="ModalDialog"/>: the Window control type and the Window pattern. It is modal and cannot be resized, and
+/// Close runs the dialog's Escape path, so a dialog Escape cannot close refuses it.
+/// </summary>
+[GeneratedComClass]
+internal sealed partial class ModalDialogElementProvider(ModalDialog dialog) : ControlElementProvider(dialog), IWindowProvider
+{
+    protected internal override int ControlTypeId => UiaProviderIds.WindowControlType;
+
+    protected internal override unsafe nint GetPatternProvider(int patternId) =>
+        patternId == UiaProviderIds.WindowPattern ? (nint)ComInterfaceMarshaller<IWindowProvider>.ConvertToUnmanaged(this) : 0;
+
+    void IWindowProvider.SetVisualState(int state) =>
+        OnUiThread(() => state == 0 ? 0 : throw Marshal.GetExceptionForHR(UiaProviderIds.UIA_E_INVALIDOPERATION)!);
+
+    // Queued like a click: a Closing handler may open another dialog.
+    void IWindowProvider.Close() =>
+        OnUiThread(() =>
+        {
+            if (!dialog.CanCloseAsEscape)
+                throw Marshal.GetExceptionForHR(UiaProviderIds.UIA_E_INVALIDOPERATION)!;
+            UiThreadInvoker.Post(WindowHandle, dialog.CloseAsEscape);
+            return 0;
+        });
+
+    bool IWindowProvider.WaitForInputIdle(int milliseconds) => OnUiThread(() => true);
+
+    bool IWindowProvider.get_CanMaximize() => OnUiThread(() => false);
+
+    bool IWindowProvider.get_CanMinimize() => OnUiThread(() => false);
+
+    bool IWindowProvider.get_IsModal() => OnUiThread(() => true);
+
+    // WindowVisualState Normal.
+    int IWindowProvider.get_WindowVisualState() => OnUiThread(() => 0);
+
+    // WindowInteractionState ReadyForUserInteraction, or Running while it is busy.
+    int IWindowProvider.get_WindowInteractionState() => OnUiThread(() => dialog.IsBusy ? 0 : 2);
+
+    bool IWindowProvider.get_IsTopmost() => OnUiThread(() => true);
+}
+
+/// <summary>
 /// A <see cref="DataGrid"/>: the DataGrid control type with Grid, Table, Selection and Scroll. Its rows and cells are
 /// painted parts, and only the realised rows are listed, so <see cref="IGridProvider.GetItem"/> scrolls a row into view
 /// before it answers. Selection reports the selected rows that are realised.
@@ -491,6 +681,7 @@ internal static class AutomationTree
             RadioButton radio => radio.Text,
             Toggle toggle => toggle.Text,
             SidebarItem item => item.Label,
+            ModalDialog dialog => dialog.Title,
             _ => null,
         };
         if (!string.IsNullOrEmpty(own))

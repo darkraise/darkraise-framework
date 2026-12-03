@@ -129,6 +129,16 @@ internal sealed partial class UiaTestClient : IDisposable
         return recording;
     }
 
+    /// <summary>Records every focus change on the desktop until the recording is disposed.</summary>
+    public UiaEventRecording RecordFocusChanges()
+    {
+        var recording = new UiaEventRecording();
+        var sink = new FocusChangedSink(this, recording);
+        Run(() => _automation.AddFocusChangedEventHandler(0, sink));
+        recording.Unregister = () => Run(() => _automation.RemoveFocusChangedEventHandler(sink));
+        return recording;
+    }
+
     /// <summary>Runs <paramref name="call"/> on the client thread and returns its result or rethrows its exception.</summary>
     internal T Run<T>(Func<T> call)
     {
@@ -404,6 +414,10 @@ internal sealed partial class UiaElement
     public double VerticalScrollPercent =>
         WithPattern<IUIAutomationScrollPattern, double>(UiaIds.ScrollPattern, p => p.get_CurrentVerticalScrollPercent());
 
+    public bool IsModal => WithPattern<IUIAutomationWindowPattern, bool>(UiaIds.WindowPattern, p => p.get_CurrentIsModal() != 0);
+
+    public void CloseWindow() => WithPattern<IUIAutomationWindowPattern, int>(UiaIds.WindowPattern, p => Done(p.Close));
+
     public bool IsVerticallyScrollable =>
         WithPattern<IUIAutomationScrollPattern, bool>(UiaIds.ScrollPattern, p => p.get_CurrentVerticallyScrollable() != 0);
 
@@ -471,6 +485,7 @@ internal enum UiaEventKind
     Automation,
     PropertyChanged,
     StructureChanged,
+    FocusChanged,
 }
 
 /// <summary>
@@ -535,6 +550,14 @@ internal sealed partial class PropertyChangedSink(UiaTestClient client, UiaEvent
 }
 
 [GeneratedComClass]
+internal sealed partial class FocusChangedSink(UiaTestClient client, UiaEventRecording recording)
+    : IUIAutomationFocusChangedEventHandler
+{
+    public void HandleFocusChangedEvent(IUIAutomationElement sender) =>
+        recording.Add(new UiaRecordedEvent(UiaEventKind.FocusChanged, 0, new UiaElement(client, sender), null));
+}
+
+[GeneratedComClass]
 internal sealed partial class StructureChangedSink(UiaTestClient client, UiaEventRecording recording)
     : IUIAutomationStructureChangedEventHandler
 {
@@ -581,6 +604,7 @@ internal static class UiaIds
     public const int ScrollPattern = 10004;
     public const int ExpandCollapsePattern = 10005;
     public const int GridPattern = 10006;
+    public const int WindowPattern = 10009;
     public const int GridItemPattern = 10007;
     public const int SelectionItemPattern = 10010;
     public const int TablePattern = 10012;
@@ -598,6 +622,7 @@ internal static class UiaIds
 
     public const int ControlTypeProperty = 30003;
     public const int NameProperty = 30005;
+    public const int IsEnabledProperty = 30010;
     public const int AutomationIdProperty = 30011;
     public const int ValueValueProperty = 30045;
     public const int ExpandCollapseStateProperty = 30070;
@@ -665,8 +690,8 @@ internal partial interface IUIAutomation
         IUIAutomationStructureChangedEventHandler handler
     );
     void RemoveStructureChangedEventHandler(IUIAutomationElement element, IUIAutomationStructureChangedEventHandler handler);
-    void AddFocusChangedEventHandler();
-    void RemoveFocusChangedEventHandler();
+    void AddFocusChangedEventHandler(nint cacheRequest, IUIAutomationFocusChangedEventHandler handler);
+    void RemoveFocusChangedEventHandler(IUIAutomationFocusChangedEventHandler handler);
     void RemoveAllEventHandlers();
 }
 
@@ -865,6 +890,25 @@ internal partial interface IUIAutomationPropertyChangedEventHandler
         int propertyId,
         [MarshalUsing(typeof(UiaVariantMarshaller))] ComVariant newValue
     );
+}
+
+[GeneratedComInterface]
+[Guid("c270f6b5-5c69-4290-9745-7a7f97169468")]
+internal partial interface IUIAutomationFocusChangedEventHandler
+{
+    void HandleFocusChangedEvent(IUIAutomationElement sender);
+}
+
+[GeneratedComInterface]
+[Guid("0faef453-9208-43ef-bbb2-3b485177864f")]
+internal partial interface IUIAutomationWindowPattern
+{
+    void Close();
+    void WaitForInputIdle();
+    void SetWindowVisualState();
+    int get_CurrentCanMaximize();
+    int get_CurrentCanMinimize();
+    int get_CurrentIsModal();
 }
 
 [GeneratedComInterface]
