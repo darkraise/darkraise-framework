@@ -30,7 +30,6 @@
     <ProjectReference Include="../../src/Darkraise.Testing/Darkraise.Testing.csproj" />
     <ProjectReference Include="../../src/Darkraise.Testing.Generators/Darkraise.Testing.Generators.csproj" />
     <ProjectReference Include="../../src/Darkraise.Testing.Platform/Darkraise.Testing.Platform.csproj" />
-    <ProjectReference Include="../Darkraise.Tests.AskpassHost/Darkraise.Tests.AskpassHost.csproj" />
     <ProjectReference Include="../Darkraise.Testing.Fixture/Darkraise.Testing.Fixture.csproj" />
     <!-- Built, never referenced: the adapter's tests start darkraise-testing-platform-fixture as a process. -->
     <ProjectReference Include="../Darkraise.Testing.Platform.Fixture/Darkraise.Testing.Platform.Fixture.csproj" ReferenceOutputAssembly="false" />
@@ -42,10 +41,16 @@
     <ProjectReference Include="../Darkraise.Data.Testing/Darkraise.Data.Testing.csproj" />
     <ProjectReference Include="../Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj" />
   </ItemGroup>
+  <!-- Files of the framework host that tests here still use. -->
+  <ItemGroup>
+    <Compile Include="../Darkraise.Core.Tests/ManualClock.cs" Link="ManualClock.cs" />
+    <Compile Include="../Darkraise.Core.Tests/Games/SpaceRanger/Quests/QuestFixtures.cs" Link="Games/SpaceRanger/Quests/QuestFixtures.cs" />
+  </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="Games/SpaceRanger/Quests/Fixtures/*.qmm" LogicalName="Darkraise.Tests.Quests.%(Filename)%(Extension)" />
-    <EmbeddedResource Include="Games/SpaceRanger/Quests/Fixtures/*.qm" LogicalName="Darkraise.Tests.Quests.%(Filename)%(Extension)" />
+    <!-- QuestModelCopyTests, which stays here, reads the quest fixtures of the framework host. -->
+    <EmbeddedResource Include="../Darkraise.Core.Tests/Games/SpaceRanger/Quests/Fixtures/*.qmm" LogicalName="Darkraise.Tests.Quests.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../Darkraise.Core.Tests/Games/SpaceRanger/Quests/Fixtures/*.qm" LogicalName="Darkraise.Tests.Quests.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Games/DontStarve/Anim/Fixtures/*.json" LogicalName="Darkraise.Tests.DstAnim.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>
