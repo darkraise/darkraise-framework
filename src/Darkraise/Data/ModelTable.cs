@@ -3,6 +3,7 @@ using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using Darkraise.Data.Metadata;
 using Darkraise.Data.Providers;
+using Darkraise.Logging;
 
 namespace Darkraise.Data;
 
@@ -105,6 +106,9 @@ internal static class ModelTable
 
         BuiltModel built = new(model, new StatementCache());
         entry.Complete(built);
+        // After Complete: a logger that throws must not leave the entry's waiters waiting.
+        if (context.Options.Logger is { } logger && logger.IsEnabled(LogLevel.Debug))
+            logger.Debug($"Model built for {context.GetType().Name}:{Environment.NewLine}{model.ToDebugString()}");
         return built;
     }
 

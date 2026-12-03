@@ -161,6 +161,7 @@ internal static class SaveCommandBuilder
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
         {
             throw SaveExecutor.EntryFailure(
+                manager,
                 $"The value of {type.ClrType.Name}.{properties[current].Name} cannot be written",
                 entry,
                 exception

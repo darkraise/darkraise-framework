@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using Darkraise.Data.Drivers;
 
@@ -109,6 +110,57 @@ internal readonly struct ScalarValue : IEquatable<ScalarValue>
 
     /// <exception cref="InvalidOperationException">The value is null or of another kind.</exception>
     public TimeSpan AsTimeSpan() => Get<TimeSpan>(ScalarKind.TimeSpan);
+
+    /// <summary>Reads the column at <paramref name="ordinal"/> of the reader's current row as a value of <paramref name="kind"/>.</summary>
+    public static ScalarValue Read(RowReader reader, int ordinal, ScalarKind kind)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+        if (reader.IsNull(ordinal))
+            return Null(kind);
+        return kind switch
+        {
+            ScalarKind.Boolean => From(reader.GetBoolean(ordinal)),
+            ScalarKind.Int16 => From(reader.GetInt16(ordinal)),
+            ScalarKind.Int32 => From(reader.GetInt32(ordinal)),
+            ScalarKind.Int64 => From(reader.GetInt64(ordinal)),
+            ScalarKind.Single => From(reader.GetSingle(ordinal)),
+            ScalarKind.Double => From(reader.GetDouble(ordinal)),
+            ScalarKind.Decimal => From(reader.GetDecimal(ordinal)),
+            ScalarKind.String => From(reader.GetString(ordinal)),
+            ScalarKind.Bytes => From(reader.GetBytes(ordinal)),
+            ScalarKind.Guid => From(reader.GetGuid(ordinal)),
+            ScalarKind.DateOnly => From(reader.GetDateOnly(ordinal)),
+            ScalarKind.TimeOnly => From(reader.GetTimeOnly(ordinal)),
+            ScalarKind.DateTime => From(reader.GetDateTime(ordinal)),
+            ScalarKind.DateTimeOffset => From(reader.GetDateTimeOffset(ordinal)),
+            _ => From(reader.GetTimeSpan(ordinal)),
+        };
+    }
+
+    /// <summary>The value as invariant text for a message that may quote it: <c>NULL</c>, a number, a quoted string.</summary>
+    public string ToInvariantText()
+    {
+        if (!hasValue)
+            return "NULL";
+        return Kind switch
+        {
+            ScalarKind.Boolean => AsBoolean() ? "true" : "false",
+            ScalarKind.Int16 => AsInt16().ToString(CultureInfo.InvariantCulture),
+            ScalarKind.Int32 => AsInt32().ToString(CultureInfo.InvariantCulture),
+            ScalarKind.Int64 => AsInt64().ToString(CultureInfo.InvariantCulture),
+            ScalarKind.Single => AsSingle().ToString(CultureInfo.InvariantCulture),
+            ScalarKind.Double => AsDouble().ToString(CultureInfo.InvariantCulture),
+            ScalarKind.Decimal => AsDecimal().ToString(CultureInfo.InvariantCulture),
+            ScalarKind.String => $"'{AsString()}'",
+            ScalarKind.Bytes => $"<{AsBytes().Length} bytes>",
+            ScalarKind.Guid => AsGuid().ToString(),
+            ScalarKind.DateOnly => AsDateOnly().ToString("O", CultureInfo.InvariantCulture),
+            ScalarKind.TimeOnly => AsTimeOnly().ToString("O", CultureInfo.InvariantCulture),
+            ScalarKind.DateTime => AsDateTime().ToString("O", CultureInfo.InvariantCulture),
+            ScalarKind.DateTimeOffset => AsDateTimeOffset().ToString("O", CultureInfo.InvariantCulture),
+            _ => AsTimeSpan().ToString("c", CultureInfo.InvariantCulture),
+        };
+    }
 
     /// <summary>Appends the value as a parameter of its kind, or a NULL of its kind.</summary>
     public void WriteTo(ParameterWriter writer)

@@ -132,7 +132,9 @@ public sealed class DbSet<
                 await using (reader.ConfigureAwait(false))
                 {
                     if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-                        entity = EntityMaterializer<TEntity>.For(type, reader).Materialize(reader);
+                        entity = EntityMaterializer<TEntity>
+                            .For(type, reader)
+                            .Materialize(reader, context.Options.SensitiveDataLogging);
                 }
             }
             finally
@@ -142,6 +144,7 @@ public sealed class DbSet<
         }
         catch (DatabaseException error)
         {
+            context.Connection.Log?.FailedOnce(error);
             // A select by key applies nothing, so a broken connection left nothing behind (spec §3.7).
             (bool transient, bool unknown) = SaveOutcome.Classify(SavePhase.Find, error);
             if (transient == error.IsTransient && unknown == error.OutcomeUnknown)
