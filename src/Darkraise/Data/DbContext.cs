@@ -16,6 +16,7 @@ public class DbContext : IDisposable, IAsyncDisposable
     private readonly Dictionary<Type, object> sets = [];
     private BuiltModel? built;
     private bool disposed;
+    private DatabaseFacade? database;
     private ContextConnection? connection;
 
     /// <summary>Creates a context from its options. Nothing is read or built here.</summary>
@@ -32,6 +33,11 @@ public class DbContext : IDisposable, IAsyncDisposable
     internal StateManager StateManager { get; } = new();
 
     internal ContextConnection Connection => connection ??= new ContextConnection(Options);
+
+    /// <summary>The context's database side: its user transactions.</summary>
+    public DatabaseFacade Database => database ??= new DatabaseFacade(this);
+
+    internal void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(disposed, this);
 
     /// <summary>
     /// The entry of <paramref name="entity"/>: its state, which can be read and set. An untracked entity's entry is

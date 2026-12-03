@@ -45,6 +45,7 @@ public sealed class ScriptedConnection : DatabaseConnection
             IsolationLevel.ReadCommitted => "BEGIN ISOLATION LEVEL READ COMMITTED",
             IsolationLevel.RepeatableRead => "BEGIN ISOLATION LEVEL REPEATABLE READ",
             IsolationLevel.Serializable => "BEGIN ISOLATION LEVEL SERIALIZABLE",
+            IsolationLevel.Chaos => throw new NotSupportedException("PostgreSQL has no Chaos isolation level."),
             _ => throw new ArgumentOutOfRangeException(nameof(isolationLevel)),
         };
         transaction = new ScriptedTransaction(this);

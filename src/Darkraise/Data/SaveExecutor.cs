@@ -30,16 +30,24 @@ internal static class SaveExecutor
         {
             try
             {
+                ContextTransaction? user = context.Connection.Transaction;
                 DatabaseConnection connection = await context.Connection.RentAsync(cancellationToken).ConfigureAwait(false);
-                progress.Phase = commands.Count == 1 ? SavePhase.LoneStatementWritten : SavePhase.BeforeCommit;
+                progress.Phase =
+                    user is not null ? SavePhase.UserTransaction
+                    : commands.Count == 1 ? SavePhase.LoneStatementWritten
+                    : SavePhase.BeforeCommit;
                 try
                 {
+                    // Inside a user transaction the save never begins, commits or rolls back; one statement is a batch.
                     written =
-                        commands.Count == 1
+                        user is not null
+                            ? await RunBatchesAsync(manager, connection, commands, readBack, progress, cancellationToken)
+                                .ConfigureAwait(false)
+                        : commands.Count == 1
                             ? await RunAloneAsync(manager, connection, commands[0], readBack, cancellationToken)
                                 .ConfigureAwait(false)
-                            : await RunInTransactionAsync(manager, connection, commands, readBack, progress, cancellationToken)
-                                .ConfigureAwait(false);
+                        : await RunInTransactionAsync(manager, connection, commands, readBack, progress, cancellationToken)
+                            .ConfigureAwait(false);
                 }
                 finally
                 {
@@ -201,18 +209,8 @@ internal static class SaveExecutor
         {
             try
             {
-                long written = 0;
-                int start = 0;
-                while (start < commands.Count)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    int end = BatchEnd(commands, start);
-                    progress.Batch(start, end);
-                    written += await RunBatchAsync(manager, connection, commands, start, end, readBack, cancellationToken)
-                        .ConfigureAwait(false);
-                    progress.Outside();
-                    start = end;
-                }
+                long written = await RunBatchesAsync(manager, connection, commands, readBack, progress, cancellationToken)
+                    .ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
                 progress.Phase = SavePhase.CommitAnswered;
                 await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -224,6 +222,30 @@ internal static class SaveExecutor
                 throw;
             }
         }
+    }
+
+    private static async Task<long> RunBatchesAsync(
+        StateManager manager,
+        DatabaseConnection connection,
+        List<SaveCommand> commands,
+        ScalarValue[]?[] readBack,
+        Progress progress,
+        CancellationToken cancellationToken
+    )
+    {
+        long written = 0;
+        int start = 0;
+        while (start < commands.Count)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            int end = BatchEnd(commands, start);
+            progress.Batch(start, end);
+            written += await RunBatchAsync(manager, connection, commands, start, end, readBack, cancellationToken)
+                .ConfigureAwait(false);
+            progress.Outside();
+            start = end;
+        }
+        return written;
     }
 
     // A batch closes at 1,000 statements or at the 8 MiB estimate; a single statement over the estimate goes alone.
