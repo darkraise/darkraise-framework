@@ -40,6 +40,7 @@ internal static partial class NativeMethods
     internal static partial int UiaDisconnectProvider(nint provider);
 
     internal const ushort VT_I4 = 3;
+    internal const ushort VT_UNKNOWN = 13;
 
     [LibraryImport("oleaut32.dll")]
     internal static partial nint SafeArrayCreateVector(ushort vt, int lowerBound, uint elements);

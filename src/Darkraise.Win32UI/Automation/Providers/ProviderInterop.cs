@@ -20,12 +20,16 @@ internal static class UiaProviderIds
     public const int FrameworkIdProperty = 30024;
 
     public const int InvokePattern = 10000;
+    public const int SelectionPattern = 10001;
     public const int ValuePattern = 10002;
+    public const int SelectionItemPattern = 10010;
     public const int TogglePattern = 10015;
 
     public const int ButtonControlType = 50000;
     public const int CheckBoxControlType = 50002;
     public const int EditControlType = 50004;
+    public const int ListItemControlType = 50007;
+    public const int ListControlType = 50008;
     public const int CustomControlType = 50025;
     public const int GroupControlType = 50026;
     public const int WindowControlType = 50032;
@@ -40,6 +44,7 @@ internal static class UiaProviderIds
     public const int AppendRuntimeId = 3;
 
     public const int UIA_E_ELEMENTNOTENABLED = unchecked((int)0x80040200);
+    public const int UIA_E_INVALIDOPERATION = unchecked((int)0x80131509);
 
     public const string FrameworkId = "Darkraise";
 }
@@ -79,6 +84,36 @@ internal partial interface IToggleProvider
 
     /// <summary><c>ToggleState</c>: 0 off, 1 on, 2 indeterminate.</summary>
     int get_ToggleState();
+}
+
+[GeneratedComInterface]
+[Guid("fb8b03af-3bdf-48d4-bd36-1a65793be168")]
+internal partial interface ISelectionProvider
+{
+    /// <summary>A <c>SAFEARRAY</c> of <c>IRawElementProviderSimple</c> the caller owns.</summary>
+    nint GetSelection();
+
+    [return: MarshalAs(UnmanagedType.Bool)]
+    bool get_CanSelectMultiple();
+
+    [return: MarshalAs(UnmanagedType.Bool)]
+    bool get_IsSelectionRequired();
+}
+
+[GeneratedComInterface]
+[Guid("2acad808-b2d4-452d-a407-91ff1ad167b2")]
+internal partial interface ISelectionItemProvider
+{
+    void Select();
+
+    void AddToSelection();
+
+    void RemoveFromSelection();
+
+    [return: MarshalAs(UnmanagedType.Bool)]
+    bool get_IsSelected();
+
+    IRawElementProviderSimple? get_SelectionContainer();
 }
 
 [GeneratedComInterface(StringMarshalling = StringMarshalling.Utf16)]

@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Layout;
 
 namespace Darkraise.Win32UI.Automation.Providers;
 
@@ -107,11 +108,6 @@ internal partial class ControlElementProvider : IRawElementProviderSimple, IRawE
     }
 }
 
-/// <summary>
-/// The automation view of a window's retained control tree, read on the window's UI thread. Hidden controls and
-/// their subtrees are left out. Overlays (modal dialogs, toasts, drawers, and the menus and popovers that own a
-/// popup HWND) are children of the window's root wherever they sit in the tree.
-/// </summary>
 /// <summary>A <see cref="Button"/>: the Button control type and the Invoke pattern.</summary>
 [GeneratedComClass]
 internal sealed partial class ButtonElementProvider(Button button) : ControlElementProvider(button), IInvokeProvider
@@ -183,6 +179,12 @@ internal sealed partial class TextBoxElementProvider(TextBox textBox) : ControlE
     bool IValueProvider.get_IsReadOnly() => OnUiThread(() => textBox.IsReadOnly || !AutomationTree.IsEnabled(textBox));
 }
 
+/// <summary>
+/// The automation view of a window's retained control tree, read on the window's UI thread. Hidden controls and
+/// their subtrees are left out. Overlays (modal dialogs, toasts, drawers, and the menus and popovers that own a
+/// popup HWND) are children of the window's root wherever they sit in the tree. A control's painted parts
+/// (<see cref="IAutomationFragmentSource"/>) follow its child controls.
+/// </summary>
 internal static class AutomationTree
 {
     /// <summary>The window whose tree <paramref name="control"/> belongs to, or null when it is detached.</summary>
@@ -242,18 +244,37 @@ internal static class AutomationTree
         return null;
     }
 
-    internal static IRawElementProviderFragment? Navigate(Control control, Window window, int direction)
-    {
-        var target = direction switch
+    internal static IRawElementProviderFragment? Navigate(Control control, Window window, int direction) =>
+        direction switch
         {
-            UiaProviderIds.NavigateParent => ParentOf(control, window),
-            UiaProviderIds.NavigateNextSibling => Sibling(control, window, 1),
-            UiaProviderIds.NavigatePreviousSibling => Sibling(control, window, -1),
-            UiaProviderIds.NavigateFirstChild => ChildrenOf(control, window) is [var first, ..] ? first : null,
-            UiaProviderIds.NavigateLastChild => ChildrenOf(control, window) is [.., var last] ? last : null,
+            UiaProviderIds.NavigateParent => ProviderOf(ParentOf(control, window), window),
+            UiaProviderIds.NavigateNextSibling => NextSibling(control, window),
+            UiaProviderIds.NavigatePreviousSibling => ProviderOf(Sibling(control, window, -1), window),
+            UiaProviderIds.NavigateFirstChild => ChildrenOf(control, window) is [var first, ..]
+                ? ProviderOf(first, window)
+                : FragmentElementProvider.ProviderFor(control, TopFragments(control).FirstOrDefault()),
+            UiaProviderIds.NavigateLastChild => TopFragments(control).LastOrDefault() is { } part
+                ? FragmentElementProvider.ProviderFor(control, part)
+            : ChildrenOf(control, window) is [.., var last] ? ProviderOf(last, window)
+            : null,
             _ => null,
         };
-        return ProviderOf(target, window);
+
+    static IEnumerable<AutomationFragment> TopFragments(Control control) =>
+        FragmentElementProvider.FragmentsOf(control).Where(fragment => fragment.ParentKey == -1);
+
+    /// <summary>The next listed control, or after the last one its parent's first painted part.</summary>
+    static IRawElementProviderFragment? NextSibling(Control control, Window window)
+    {
+        if (ParentOf(control, window) is not { } parent)
+            return null;
+        var siblings = ChildrenOf(parent, window);
+        var index = siblings.IndexOf(control);
+        if (index < 0)
+            return null;
+        return index + 1 < siblings.Count
+            ? ProviderOf(siblings[index + 1], window)
+            : FragmentElementProvider.ProviderFor(parent, TopFragments(parent).FirstOrDefault());
     }
 
     internal static IRawElementProviderFragment? ProviderOf(Control? control, Window window) =>
@@ -326,7 +347,11 @@ internal static class AutomationTree
     }
 
     /// <summary>The control's rectangle in physical screen pixels.</summary>
-    internal static UiaRectangle ScreenBounds(Control control, Window window)
+    internal static UiaRectangle ScreenBounds(Control control, Window window) =>
+        ScreenBounds(control, window, new Rectangle(0, 0, control.Width, control.Height));
+
+    /// <summary>A rectangle in <paramref name="control"/>'s local coordinates, in physical screen pixels.</summary>
+    internal static UiaRectangle ScreenBounds(Control control, Window window, Rectangle local)
     {
         var (host, x, y, scaleX, scaleY) = CoordinateMapper.ToHwndClient(control);
         if (host == 0)
@@ -335,10 +360,10 @@ internal static class AutomationTree
         var origin = new POINT();
         NativeMethods.ClientToScreen(host, ref origin);
         return new UiaRectangle(
-            origin.X + x * scale,
-            origin.Y + y * scale,
-            control.Width * scaleX * scale,
-            control.Height * scaleY * scale
+            origin.X + (x + local.X * scaleX) * scale,
+            origin.Y + (y + local.Y * scaleY) * scale,
+            local.Width * scaleX * scale,
+            local.Height * scaleY * scale
         );
     }
 
@@ -389,15 +414,36 @@ internal static class AutomationTree
 
     /// <summary>A <c>SAFEARRAY</c> of ints the caller owns: <see cref="UiaProviderIds.AppendRuntimeId"/>, then the
     /// control's key.</summary>
-    internal static unsafe nint RuntimeId(Control control)
+    internal static nint RuntimeId(Control control) => RuntimeId([UiaProviderIds.AppendRuntimeId, control.AutomationKey]);
+
+    /// <summary>The runtime id of the painted part <paramref name="key"/> of <paramref name="owner"/>.</summary>
+    internal static nint RuntimeId(Control owner, int key) =>
+        RuntimeId([UiaProviderIds.AppendRuntimeId, owner.AutomationKey, key]);
+
+    static unsafe nint RuntimeId(ReadOnlySpan<int> ids)
     {
-        var array = NativeMethods.SafeArrayCreateVector(NativeMethods.VT_I4, 0, 2);
+        var array = NativeMethods.SafeArrayCreateVector(NativeMethods.VT_I4, 0, (uint)ids.Length);
         if (array == 0)
             throw Marshal.GetExceptionForHR(unchecked((int)0x8007000E))!;
         int* data;
         Marshal.ThrowExceptionForHR(NativeMethods.SafeArrayAccessData(array, (void**)&data));
-        data[0] = UiaProviderIds.AppendRuntimeId;
-        data[1] = control.AutomationKey;
+        ids.CopyTo(new Span<int>(data, ids.Length));
+        _ = NativeMethods.SafeArrayUnaccessData(array);
+        return array;
+    }
+
+    /// <summary>A <c>SAFEARRAY</c> of <c>IRawElementProviderSimple</c> the caller owns, one per part.</summary>
+    internal static unsafe nint ProviderArray(Control owner, IEnumerable<AutomationFragment> fragments)
+    {
+        var providers = fragments.Select(fragment => FragmentElementProvider.ProviderFor(owner, fragment)!).ToList();
+        var array = NativeMethods.SafeArrayCreateVector(NativeMethods.VT_UNKNOWN, 0, (uint)providers.Count);
+        if (array == 0)
+            throw Marshal.GetExceptionForHR(unchecked((int)0x8007000E))!;
+        nint* data;
+        Marshal.ThrowExceptionForHR(NativeMethods.SafeArrayAccessData(array, (void**)&data));
+        // Each element takes the reference ConvertToUnmanaged returns; destroying the array releases it.
+        for (var i = 0; i < providers.Count; i++)
+            data[i] = (nint)ComInterfaceMarshaller<IRawElementProviderSimple>.ConvertToUnmanaged(providers[i]);
         _ = NativeMethods.SafeArrayUnaccessData(array);
         return array;
     }
