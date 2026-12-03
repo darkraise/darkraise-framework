@@ -122,6 +122,57 @@ var options = new JpegEncoderOptions { Quality = 85, Progressive = true };
 registry.Encode("jpeg", [new EncodeFrame(preview)], stream, options);
 ```
 
+## PNG
+
+`PngCodec` (`Darkraise.Imaging.Codecs.Png`) decodes every PNG and APNG and encodes every PNG bit depth, colour type
+and interlace, and APNG. Its decoded frames equal libpng 1.6.48 with the APNG patch on the `png-apng` corpus, and its
+encodes are pinned by SHA-256 on the `png-encode` corpus, each checked against that libpng.
+
+- **Frames:** `ImageInfo.FrameCount` is the APNG's frame count (1 for a still PNG) and `ImageInfo.Animation` its
+  `AnimationInfo` (`LoopCount`, 0 for forever, and `FrameDelays`; `null` for a still PNG). `Decode` with
+  `DecodeRequest.Frame` set returns one composited frame; `DecodeFrames` (on `IImageCodec` and `CodecRegistry`) hands
+  every frame, composited on the full canvas, to an `IFrameSink`, whose `BeginFrame(index, delay)` returns the
+  `IPixelSink` for that frame or `null` to skip it. A frame index at or past `FrameCount` throws
+  `ArgumentOutOfRangeException`. A codec without `MultiFrameDecode` delivers its one image as frame 0.
+- **Broken animations:** an APNG whose animation chunks are damaged (misplaced, wrong length or CRC, a field out of
+  range, a broken sequence, too few or too many frames, missing frame data) opens as its still image with one
+  `png.animation-ignored` warning naming the defect and its byte offset or sequence number; the engine's import
+  reports it as `ImportWarningKind.RecoveredCorruptData`. An `acTL` frame count over `DecodeLimits.MaxFrames` is
+  refused with `ImageLimitExceededException`, never a fallback.
+- **Limits:** `DecodeLimits.MaxMetadataBytes` caps the chunks the codec keeps, the first `iCCP`, `eXIf` and XMP
+  `iTXt` together. Each is charged its stored length before its body is allocated, and an `iCCP` or compressed XMP is
+  charged again for what its inflated size adds, so a chunk costs the larger of the two; every other ancillary chunk
+  is skipped unread. `MaxDecompressedBytes` covers the image data one call inflates and the canvas (doubled for a
+  frame that disposes to the previous canvas). The decode checks its cancellation token as it inflates and
+  composites. EXIF orientation reaches `ImageInfo`, with the ICC profile and XMP.
+- **Encode:** `Gray8`, `Gray16`, `GrayAlpha8`, `GrayAlpha16`, `Rgb8`, `Rgb16`, `Rgba8`, `Rgba16`, `Bgra8` and
+  `Bgra16`. With default options the encoder writes the smallest lossless form that holds every pixel of every frame:
+  gray, palette, RGB, gray-alpha or RGBA at the fewest bits, with a `tRNS` colour key or palette alpha where that is
+  exact. `PngEncoderOptions.ColorType` and `BitDepth` force a form (a form that would lose a pixel, or a depth above
+  the input's, is refused with `ArgumentException` before any byte is written), `Interlace` writes Adam7 and
+  `LoopCount` the APNG's plays. Two or more frames write an APNG with each `EncodeFrame.Delay`; every frame has the
+  first frame's size and format.
+- **Buffering:** a sequence that reports a count of one (an array or list of one frame) encodes in place with no copy.
+  Every other encode copies each frame into pooled memory as it is pulled and checks every frame and option before
+  the first byte is written, so a multi-frame encode costs the sum of its frames' sizes, uncapped.
+- **Metadata:** an ICC profile (`iCCP`), EXIF (`eXIf`, with frame 0's orientation stamped in) and XMP (an
+  uncompressed `iTXt`) are written after `IHDR` and before the image data.
+
+`FrameBuffers` below is an `IFrameSink` that hands out one `BufferSink` per frame and whose indexer takes that
+frame's buffer.
+
+```csharp
+CodecRegistry registry = CodecRegistry.CreateDefault();
+using var frames = new FrameBuffers();
+ImageInfo info = registry.DecodeFrames(ByteSource.FromMemory(apng), new DecodeRequest(), frames);
+IReadOnlyList<TimeSpan> delays = info.Animation?.FrameDelays ?? [TimeSpan.Zero];
+
+using var stream = new MemoryStream();
+var options = new PngEncoderOptions { LoopCount = info.Animation?.LoopCount ?? 0 };
+EncodeFrame[] firstTwo = [new(frames[0], delays[0]), new(frames[1], delays[1])];
+registry.Encode("png", firstTwo, stream, options);
+```
+
 ## Performance floor
 
 Every SIMD kernel of the engine and of the codec primitives (bit coding, DCTs, colour and pixel conversion,
