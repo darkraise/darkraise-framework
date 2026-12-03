@@ -255,22 +255,19 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
         return Encoding.UTF8.GetString(preview.Length - lead < length ? preview[..lead] : preview);
     }
 
-    private ValueTask<GitSlot?> AcquireSlotAsync(GitInvocation invocation, PreparedRun run, CancellationToken cancellationToken)
+    private async Task<GitSlot?> AcquireSlotAsync(GitInvocation invocation, PreparedRun run, CancellationToken cancellationToken)
     {
         if (Options.Scheduler is not { } scheduler)
-            return ValueTask.FromResult<GitSlot?>(null);
-        var (operationId, workingDirectory) = (run.OperationId, run.StartInfo.WorkingDirectory);
+            return null;
         var (priority, lane) = GitProcessScheduler.Resolve(invocation.IsRead, Options.NonInteractive, _lanePriority);
         var request = new GitSlotRequest(
-            operationId,
-            _laneKey ?? (workingDirectory.Length == 0 ? Environment.CurrentDirectory : workingDirectory),
+            run.OperationId,
+            _laneKey ?? run.StartInfo.WorkingDirectory,
             invocation.Arguments.ToArray(),
             priority,
             lane
         );
-        return AwaitSlotAsync(scheduler.AcquireAsync(request, cancellationToken));
-
-        static async ValueTask<GitSlot?> AwaitSlotAsync(Task<GitSlot> slot) => await slot.ConfigureAwait(false);
+        return await scheduler.AcquireAsync(request, cancellationToken).ConfigureAwait(false);
     }
 
     private readonly record struct PreparedRun(ProcessStartInfo StartInfo, IReadOnlyList<string> Arguments, string OperationId);
@@ -303,9 +300,9 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
         var startInfo = new ProcessStartInfo(Git.Path)
         {
             // Resolved now, so a current directory that changes while the run is queued moves neither its key nor git.
-            WorkingDirectory = string.IsNullOrEmpty(invocation.WorkingDirectory)
-                ? invocation.WorkingDirectory
-                : Path.GetFullPath(invocation.WorkingDirectory),
+            WorkingDirectory = Path.GetFullPath(
+                string.IsNullOrEmpty(invocation.WorkingDirectory) ? Environment.CurrentDirectory : invocation.WorkingDirectory
+            ),
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardInput = true,
@@ -332,7 +329,7 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
         var observer = Options.Observer;
         GitRunNotifier.Started(
             observer,
-            new GitRunStarted(run.OperationId, invocation.WorkingDirectory, run.Arguments, DateTimeOffset.Now)
+            new GitRunStarted(run.OperationId, run.StartInfo.WorkingDirectory, run.Arguments, DateTimeOffset.Now)
         );
         try
         {
