@@ -26,11 +26,11 @@ internal static class SaveExecutor
         var readBack = new ScalarValue[]?[commands.Count];
         var progress = new Progress();
         long written = 0;
+        ContextTransaction? user = context.Connection.Transaction;
         if (commands.Count > 0)
         {
             try
             {
-                ContextTransaction? user = context.Connection.Transaction;
                 DatabaseConnection connection = await context.Connection.RentAsync(cancellationToken).ConfigureAwait(false);
                 progress.Phase =
                     user is not null ? SavePhase.UserTransaction
@@ -41,7 +41,15 @@ internal static class SaveExecutor
                     // Inside a user transaction the save never begins, commits or rolls back; one statement is a batch.
                     written =
                         user is not null
-                            ? await RunBatchesAsync(manager, connection, commands, readBack, progress, cancellationToken)
+                            ? await RunInSavepointAsync(
+                                    manager,
+                                    connection,
+                                    user,
+                                    commands,
+                                    readBack,
+                                    progress,
+                                    cancellationToken
+                                )
                                 .ConfigureAwait(false)
                         : commands.Count == 1
                             ? await RunAloneAsync(manager, connection, commands[0], readBack, cancellationToken)
@@ -83,7 +91,7 @@ internal static class SaveExecutor
                 manager.AcceptSaved(entry);
         }
         if (failed is not null)
-            throw ApplyFailure(failed);
+            throw ApplyFailure(failed, inUserTransaction: user is not null);
         return checked((int)written);
     }
 
@@ -109,13 +117,18 @@ internal static class SaveExecutor
     }
 
     // The setters' messages are the entity's own and may carry the value, so none is quoted.
-    private static DbUpdateException ApplyFailure(List<(InternalEntry Entry, Exception Error)> failed)
+    // Inside a user transaction the savepoint stays: the statements are applied in the transaction, which the caller ends.
+    private static DbUpdateException ApplyFailure(List<(InternalEntry Entry, Exception Error)> failed, bool inUserTransaction)
     {
         string types = string.Join(", ", failed.Select(f => f.Entry.EntityType.ClrType.Name).Distinct());
         return new DbUpdateException(
-            $"The statements ran and the save committed, but setting the values read back threw for {failed.Count} "
-                + $"entries ({types}), so they were detached: their entities hold values the context cannot vouch for. Every "
-                + "other entry was saved.",
+            (
+                inUserTransaction
+                    ? "The statements ran and were applied in the open transaction, which the caller commits or rolls back"
+                    : "The statements ran and the save committed"
+            )
+                + $", but setting the values read back threw for {failed.Count} entries ({types}), so they were detached: "
+                + "their entities hold values the context cannot vouch for. Every other entry was saved.",
             [.. failed.Select(f => f.Entry.ToEntityEntry())],
             false,
             false,
@@ -224,13 +237,70 @@ internal static class SaveExecutor
         }
     }
 
+    // Inside a user transaction a save runs under a savepoint of its own (spec §3.6). Any failure rolls back to it, naming
+    // only this save's savepoint, so the transaction holds nothing of the failed save and stays usable; when that rollback
+    // fails too, the transaction is marked failed. Its RELEASE is left pending for the next command either way.
+    private static async Task<long> RunInSavepointAsync(
+        StateManager manager,
+        DatabaseConnection connection,
+        ContextTransaction user,
+        List<SaveCommand> commands,
+        ScalarValue[]?[] readBack,
+        Progress progress,
+        CancellationToken cancellationToken
+    )
+    {
+        string savepoint = user.NextSavepoint();
+        progress.Prefix = user.PendingRelease is null ? 1 : 2;
+        try
+        {
+            long written = await RunBatchesAsync(manager, connection, commands, readBack, progress, cancellationToken, savepoint)
+                .ConfigureAwait(false);
+            user.PendingRelease = savepoint;
+            return written;
+        }
+        catch (Exception cause)
+        {
+            if (progress.SavepointSent)
+                await RollBackToSavepointAsync(connection, user, savepoint, cause).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    [SuppressMessage(
+        "Design",
+        "CA1031:Do not catch general exception types",
+        Justification = "Clean-up after a failure; a failed rollback marks the transaction failed instead."
+    )]
+    private static async Task RollBackToSavepointAsync(
+        DatabaseConnection connection,
+        ContextTransaction user,
+        string savepoint,
+        Exception cause
+    )
+    {
+        try
+        {
+            await connection
+                .CreateCommand($"ROLLBACK TO SAVEPOINT {savepoint}")
+                .ExecuteAsync(CancellationToken.None)
+                .ConfigureAwait(false);
+            user.PendingRelease = savepoint;
+        }
+        catch (Exception)
+        {
+            user.FailedCause = cause;
+        }
+    }
+
     private static async Task<long> RunBatchesAsync(
         StateManager manager,
         DatabaseConnection connection,
         List<SaveCommand> commands,
         ScalarValue[]?[] readBack,
         Progress progress,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        string? savepoint = null
     )
     {
         long written = 0;
@@ -240,7 +310,17 @@ internal static class SaveExecutor
             cancellationToken.ThrowIfCancellationRequested();
             int end = BatchEnd(commands, start);
             progress.Batch(start, end);
-            written += await RunBatchAsync(manager, connection, commands, start, end, readBack, cancellationToken)
+            written += await RunBatchAsync(
+                    manager,
+                    connection,
+                    commands,
+                    start,
+                    end,
+                    readBack,
+                    start == 0 ? savepoint : null,
+                    progress,
+                    cancellationToken
+                )
                 .ConfigureAwait(false);
             progress.Outside();
             start = end;
@@ -268,15 +348,27 @@ internal static class SaveExecutor
         int start,
         int end,
         ScalarValue[]?[] readBack,
+        string? savepoint,
+        Progress progress,
         CancellationToken cancellationToken
     )
     {
         DatabaseBatch batch = connection.CreateBatch();
+        if (savepoint is not null)
+            batch.Add($"SAVEPOINT {savepoint}");
         for (int i = start; i < end; i++)
             commands[i].WriteParameters(batch.Add(commands[i].Sql));
+        if (savepoint is not null)
+            progress.SavepointSent = true;
         RowReader reader = await batch.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         await using (reader.ConfigureAwait(false))
         {
+            if (savepoint is not null)
+            {
+                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) { }
+                if (!await reader.NextResultAsync(cancellationToken).ConfigureAwait(false))
+                    throw new DatabaseProtocolException("The batch answered its SAVEPOINT and none of its statements.");
+            }
             long written = 0;
             for (int i = start; i < end; i++)
             {
@@ -375,19 +467,17 @@ internal static class SaveExecutor
         );
     }
 
-    // Spec §3.7: a statement's index maps to its entry; a lone command to its one entry; anything else to every entry.
+    // Spec §3.7: a statement's index, less the first batch's prefix (a pending RELEASE, the SAVEPOINT), maps to its entry;
+    // a lone command to its one entry; an index on the prefix, and anything else, to every entry.
     private static List<InternalEntry> EntriesOf(DatabaseException error, List<SaveCommand> commands, Progress progress)
     {
         if (commands.Count == 1)
             return [commands[0].Entry];
-        if (
-            progress.InBatch
-            && error is DatabaseServerException { StatementIndex: int index }
-            && index >= 0
-            && index < progress.End - progress.Start
-        )
+        if (progress.InBatch && error is DatabaseServerException { StatementIndex: int index })
         {
-            return [commands[progress.Start + index].Entry];
+            int statement = index - (progress.Start == 0 ? progress.Prefix : 0);
+            if (statement >= 0 && statement < progress.End - progress.Start)
+                return [commands[progress.Start + statement].Entry];
         }
         return [.. commands.Select(command => command.Entry)];
     }
@@ -474,6 +564,11 @@ internal static class SaveExecutor
         public int Start { get; private set; }
 
         public int End { get; private set; }
+
+        // Statements the first batch sends ahead of the save's own: a pending RELEASE and the save's SAVEPOINT.
+        public int Prefix { get; set; }
+
+        public bool SavepointSent { get; set; }
 
         public void Batch(int start, int end)
         {

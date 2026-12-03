@@ -20,9 +20,28 @@ internal sealed class ContextTransaction(ContextConnection owner, DatabaseConnec
 
     public bool Ended { get; private set; }
 
+    /// <summary>Takes the next save's savepoint name, <c>darkraise_save_&lt;n&gt;</c>, n from 1.</summary>
+    public string NextSavepoint() => $"darkraise_save_{++SavepointCounter}";
+
+    /// <summary>Refuses an operation once a save's savepoint rollback failed (spec §3.6).</summary>
+    /// <exception cref="InvalidOperationException">The transaction is marked failed.</exception>
+    public void ThrowIfFailed()
+    {
+        if (FailedCause is { } cause)
+        {
+            throw new InvalidOperationException(
+                $"The transaction can only be rolled back or disposed: a save in it failed ({cause.GetType().Name}: "
+                    + $"{cause.Message}), and rolling that save back to its savepoint failed too, so what the transaction "
+                    + "holds is unknown.",
+                cause
+            );
+        }
+    }
+
     public async Task CommitAsync(CancellationToken cancellationToken = default)
     {
         ThrowIfEnded();
+        ThrowIfFailed();
         try
         {
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -70,6 +89,7 @@ internal sealed class ContextTransaction(ContextConnection owner, DatabaseConnec
     private async ValueTask EndAsync()
     {
         Ended = true;
+        PendingRelease = null;
         await owner.EndTransactionAsync(this).ConfigureAwait(false);
     }
 }
