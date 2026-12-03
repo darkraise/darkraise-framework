@@ -19,7 +19,7 @@ public sealed class GitProcessScheduler
     // Static initializers run in text order: everything an instance constructor reads is declared before Shared.
     public static readonly TimeSpan DefaultLongWait = TimeSpan.FromSeconds(10);
 
-    // The longest due time TimeProvider.System's timer accepts.
+    // TimeProvider.System's timer rejects a longer due time, so the constructor refuses one up front.
     private static readonly TimeSpan MaxLongWait = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
 
     private static readonly StringComparer KeyComparer = OperatingSystem.IsWindows()
@@ -87,7 +87,9 @@ public sealed class GitProcessScheduler
 
     public static GitProcessScheduler Shared => SharedInstance;
 
-    // Raised once per run that has waited the long-wait time for a slot. It carries command labels, never arguments.
+    /// <summary>
+    /// Raised once per run that has waited the long-wait time for a slot. It carries command labels, never arguments.
+    /// </summary>
     public event Action<GitSchedulerWait>? LongWait;
 
     internal int GlobalLimit { get; }
@@ -98,7 +100,9 @@ public sealed class GitProcessScheduler
 
     private int BackgroundRepositoryLimit => Math.Max(1, RepositoryLimit / 2);
 
-    // Runs started in the calling flow take this priority; null clears an outer scope's.
+    /// <summary>
+    /// Runs started in the calling flow take <paramref name="priority"/>; null clears an outer scope's.
+    /// </summary>
     public static IDisposable Prioritize(GitPriority? priority)
     {
         var previous = Ambient.Value;
@@ -212,7 +216,7 @@ public sealed class GitProcessScheduler
         Exception? timerFailure = null;
         lock (_gate)
         {
-            // Created only for a waiter still queued; admission and cancellation dispose it under the same lock order.
+            // Admission and cancellation dispose the timer under the same lock order.
             if (waiter.State == WaiterState.Queued)
             {
                 try
@@ -527,7 +531,6 @@ internal sealed class GitSlot : IDisposable
 
     internal GitProcessScheduler Scheduler => _scheduler;
 
-    // Requests from this async flow are admitted at once while this slot is held.
     internal void MarkFlow() => GitProcessScheduler.MarkFlow(this);
 
     public void Dispose()
