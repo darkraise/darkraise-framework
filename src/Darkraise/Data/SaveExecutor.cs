@@ -38,6 +38,7 @@ internal static class SaveExecutor
 
     private static async Task<int> SaveCoreAsync(DbContext context, CancellationToken cancellationToken)
     {
+        context.Connection.Transaction?.ThrowIfFailed();
         StateManager manager = context.StateManager;
         manager.DetectChanges();
         manager.PrepareAddedKeys();

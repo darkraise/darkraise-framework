@@ -150,7 +150,14 @@ public sealed class SavepointTests
             await context.Stamp.FindAsync(42)
         );
         InvalidOperationException commit = await Assert.ThrowsAsync<InvalidOperationException>(() => transaction.CommitAsync());
-        foreach (InvalidOperationException refused in new[] { save, find, commit })
+        context.Entry(pending).State = EntityState.Detached;
+        InvalidOperationException nothingToSave = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            context.SaveChangesAsync()
+        );
+        InvalidOperationException tracked = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await context.Stamp.FindAsync(1)
+        );
+        foreach (InvalidOperationException refused in new[] { save, find, commit, nothingToSave, tracked })
         {
             Assert.Same(cause, refused.InnerException);
             Assert.Contains(sqlState, refused.Message, StringComparison.Ordinal);
