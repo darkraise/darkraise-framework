@@ -130,14 +130,14 @@ internal static class QaTooling
         int Line
     );
 
+    // Scratch deletes the folder it hands out, so the default lives in this test binary's own output: a folder shared
+    // by the whole host would let a run in another checkout, or another pool job on the same host, delete this run's
+    // files.
     public static string Scratch(string name)
     {
         string baseDirectory = Environment.GetEnvironmentVariable("QA_SCRATCH") is { Length: > 0 } given
             ? given
-            : Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                ".cache/darkraise-platform-probe/qa"
-            );
+            : Path.Combine(AppContext.BaseDirectory, "qa-scratch");
         string path = Path.Combine(baseDirectory, "run", name);
         if (Directory.Exists(path))
             Directory.Delete(path, recursive: true);
@@ -917,8 +917,8 @@ public sealed class TestingPlatformToolingAcceptance
         Assert.True(jit.Run.Exit == 0, "dotnet test: " + Describe(jit.Run));
         int expected = jit.Counters["total"] - jit.Counters["notExecuted"];
         string dir = QaTooling.Scratch("a10");
-        // Coverage instruments the assemblies in place, so it runs on a copy: a killed run would otherwise leave the
-        // shared output folder instrumented, and every later run would report no class.
+        // Coverage runs on a copy: with static instrumentation on (the host's testconfig.json turns it off), it
+        // rewrites the assemblies in place, and a killed run would leave the shared output folder instrumented.
         string host = Path.Combine(dir, "host");
         string output = Path.GetDirectoryName(QaTooling.CoreDll)!;
         foreach (string file in Directory.GetFiles(output, "*", SearchOption.AllDirectories))

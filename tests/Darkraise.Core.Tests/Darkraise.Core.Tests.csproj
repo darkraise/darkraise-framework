@@ -37,7 +37,9 @@
   </ItemGroup>
   <!-- Coverage works under the JIT only, so nothing NativeAOT-published references it. PublishAot would otherwise write
        IsDynamicCodeSupported=false into the JIT runtimeconfig, and the coverage provider then runs in process and
-       instruments nothing. -->
+       instruments nothing. testconfig.json turns static instrumentation off: it rewrites the assemblies in place while
+       the process that started the run has them mapped, and on Linux that process then reads the rewritten bytes
+       through its old mapping and dies on a type load (COMException 0x80131130). -->
   <PropertyGroup Condition="'$(RuntimeIdentifier)' == '' and '$(_IsPublishing)' != 'true'">
     <DynamicCodeSupport>true</DynamicCodeSupport>
   </PropertyGroup>
