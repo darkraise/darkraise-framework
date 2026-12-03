@@ -28,6 +28,19 @@ public static class XhtmlSerializer
 
     private static readonly HashSet<int> EntityNamedCharacters = BuildEntityNamedCharacters();
 
+    // The tree builder does not bound nesting, and a stack overflow cannot be caught.
+    private const int MaxDepth = 1024;
+
+    // Only these identifier pairs are copied; any other DOCTYPE becomes <!DOCTYPE html>, so source text never
+    // reaches the output's document type declaration.
+    private static readonly Dictionary<string, string> KnownDoctypes = new(StringComparer.Ordinal)
+    {
+        ["-//W3C//DTD XHTML 1.1//EN"] = "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd",
+        ["-//W3C//DTD XHTML 1.0 Strict//EN"] = "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd",
+        ["-//W3C//DTD XHTML 1.0 Transitional//EN"] = "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd",
+        ["-//W3C//DTD XHTML 1.0 Frameset//EN"] = "http://www.w3.org/TR/xhtml1/DTD/xhtml1-frameset.dtd",
+    };
+
     public static string Serialize(HtmlDocument document) => Serialize(document, out _);
 
     /// <summary>Serialises <paramref name="document"/>, reporting how many characters XML 1.0 could not hold.</summary>
@@ -65,6 +78,9 @@ public static class XhtmlSerializer
         public bool RootWritten { get; set; }
 
         public int Depth { get; set; }
+
+        /// <summary>Every element walked, written or unwrapped, so the bound also covers unwrapped nesting.</summary>
+        public int Nesting { get; set; }
     }
 
     private sealed class Utf8StringWriter : StringWriter
@@ -93,11 +109,13 @@ public static class XhtmlSerializer
                 WriteComment(writer, comment.NodeValue ?? string.Empty);
                 break;
             case HtmlDocumentType doctype when !state.RootWritten:
-                writer.WriteDocType(
-                    "html",
-                    string.IsNullOrEmpty(doctype.PublicId) ? null : doctype.PublicId,
-                    string.IsNullOrEmpty(doctype.SystemId) ? null : doctype.SystemId,
-                    null);
+                var known = KnownDoctypes.TryGetValue(doctype.PublicId ?? string.Empty, out var systemId)
+                    && string.Equals(systemId, doctype.SystemId, StringComparison.Ordinal);
+                // XmlWriter writes a bare DOCTYPE as "<!DOCTYPE html >"; the raw form is the one EPUB uses.
+                if (known)
+                    writer.WriteDocType("html", doctype.PublicId, systemId, null);
+                else
+                    writer.WriteRaw("<!DOCTYPE html>");
                 break;
         }
     }
@@ -118,6 +136,27 @@ public static class XhtmlSerializer
             }
             : ResolvePrefix(element, prefix);
 
+        if (++state.Nesting > MaxDepth)
+            throw new InvalidOperationException($"XHTML serialization exceeded the maximum nesting depth of {MaxDepth}.");
+        try
+        {
+            WriteElementBody(writer, element, prefix, localName, namespaceUri, inheritedNamespace, state);
+        }
+        finally
+        {
+            state.Nesting--;
+        }
+    }
+
+    private static void WriteElementBody(
+        XmlWriter writer,
+        HtmlElement element,
+        string? prefix,
+        string localName,
+        string? namespaceUri,
+        string inheritedNamespace,
+        WriteState state)
+    {
         // A name XML cannot hold is left out and its content kept.
         if (!IsNcName(localName) || namespaceUri is null)
         {
