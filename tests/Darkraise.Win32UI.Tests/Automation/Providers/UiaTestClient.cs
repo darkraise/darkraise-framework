@@ -378,6 +378,35 @@ internal sealed partial class UiaElement
             p => Unpack(p.GetCurrentRowHeaderItems())
         );
 
+    public int GridRowCount => WithPattern<IUIAutomationGridPattern, int>(UiaIds.GridPattern, p => p.get_CurrentRowCount());
+
+    public int GridColumnCount => WithPattern<IUIAutomationGridPattern, int>(UiaIds.GridPattern, p => p.get_CurrentColumnCount());
+
+    public UiaElement GetItem(int row, int column) =>
+        WithPattern<IUIAutomationGridPattern, UiaElement>(
+            UiaIds.GridPattern,
+            p => new UiaElement(_client, p.GetItem(row, column))
+        );
+
+    public IReadOnlyList<UiaElement> ColumnHeaders =>
+        WithPattern<IUIAutomationTablePattern, IReadOnlyList<UiaElement>>(
+            UiaIds.TablePattern,
+            p => Unpack(p.GetCurrentColumnHeaders())
+        );
+
+    /// <summary>Percentages of the scroll range; -1 leaves that axis alone.</summary>
+    public void SetScrollPercent(double horizontal, double vertical) =>
+        WithPattern<IUIAutomationScrollPattern, int>(
+            UiaIds.ScrollPattern,
+            p => Done(() => p.SetScrollPercent(horizontal, vertical))
+        );
+
+    public double VerticalScrollPercent =>
+        WithPattern<IUIAutomationScrollPattern, double>(UiaIds.ScrollPattern, p => p.get_CurrentVerticalScrollPercent());
+
+    public bool IsVerticallyScrollable =>
+        WithPattern<IUIAutomationScrollPattern, bool>(UiaIds.ScrollPattern, p => p.get_CurrentVerticallyScrollable() != 0);
+
     TResult WithPattern<TPattern, TResult>(int patternId, Func<TPattern, TResult> use)
         where TPattern : class =>
         _client.Run(() =>
@@ -549,9 +578,12 @@ internal static class UiaIds
     public const int InvokePattern = 10000;
     public const int SelectionPattern = 10001;
     public const int ValuePattern = 10002;
+    public const int ScrollPattern = 10004;
     public const int ExpandCollapsePattern = 10005;
+    public const int GridPattern = 10006;
     public const int GridItemPattern = 10007;
     public const int SelectionItemPattern = 10010;
+    public const int TablePattern = 10012;
     public const int TableItemPattern = 10013;
     public const int TogglePattern = 10015;
     public const int ScrollItemPattern = 10017;
@@ -759,6 +791,38 @@ internal partial interface IUIAutomationExpandCollapsePattern
     void Expand();
     void Collapse();
     int get_CurrentExpandCollapseState();
+}
+
+[GeneratedComInterface]
+[Guid("88f4d42a-e881-459d-a77c-73bbbb7e02dc")]
+internal partial interface IUIAutomationScrollPattern
+{
+    void Scroll(int horizontalAmount, int verticalAmount);
+    void SetScrollPercent(double horizontalPercent, double verticalPercent);
+    double get_CurrentHorizontalScrollPercent();
+    double get_CurrentVerticalScrollPercent();
+    double get_CurrentHorizontalViewSize();
+    double get_CurrentVerticalViewSize();
+    int get_CurrentHorizontallyScrollable();
+    int get_CurrentVerticallyScrollable();
+}
+
+[GeneratedComInterface]
+[Guid("414c3cdc-856b-4f5b-8538-3131c6302550")]
+internal partial interface IUIAutomationGridPattern
+{
+    IUIAutomationElement GetItem(int row, int column);
+    int get_CurrentRowCount();
+    int get_CurrentColumnCount();
+}
+
+[GeneratedComInterface]
+[Guid("620e691c-ea96-4710-a850-754b24ce2417")]
+internal partial interface IUIAutomationTablePattern
+{
+    IUIAutomationElementArray? GetCurrentRowHeaders();
+    IUIAutomationElementArray? GetCurrentColumnHeaders();
+    int get_CurrentRowOrColumnMajor();
 }
 
 [GeneratedComInterface]

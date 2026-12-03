@@ -22,9 +22,15 @@ internal static class UiaProviderIds
     public const int InvokePattern = 10000;
     public const int SelectionPattern = 10001;
     public const int ValuePattern = 10002;
+    public const int ScrollPattern = 10004;
     public const int ExpandCollapsePattern = 10005;
+    public const int GridPattern = 10006;
+    public const int GridItemPattern = 10007;
     public const int SelectionItemPattern = 10010;
+    public const int TablePattern = 10012;
+    public const int TableItemPattern = 10013;
     public const int TogglePattern = 10015;
+    public const int ScrollItemPattern = 10017;
 
     public const int ButtonControlType = 50000;
     public const int CheckBoxControlType = 50002;
@@ -34,9 +40,24 @@ internal static class UiaProviderIds
     public const int ListControlType = 50008;
     public const int MenuControlType = 50009;
     public const int MenuItemControlType = 50011;
+    public const int TextControlType = 50020;
     public const int CustomControlType = 50025;
     public const int GroupControlType = 50026;
+    public const int DataGridControlType = 50028;
+    public const int DataItemControlType = 50029;
     public const int WindowControlType = 50032;
+    public const int HeaderControlType = 50034;
+    public const int HeaderItemControlType = 50035;
+
+    /// <summary><c>UIA_ScrollPatternNoScroll</c>: the scroll percent of an axis that does not scroll.</summary>
+    public const double ScrollPatternNoScroll = -1;
+
+    /// <summary><c>ScrollAmount</c> values.</summary>
+    public const int ScrollLargeDecrement = 0;
+    public const int ScrollSmallDecrement = 1;
+    public const int ScrollNoAmount = 2;
+    public const int ScrollLargeIncrement = 3;
+    public const int ScrollSmallIncrement = 4;
 
     public const int NavigateParent = 0;
     public const int NavigateNextSibling = 1;
@@ -130,6 +151,88 @@ internal partial interface ISelectionItemProvider
     bool get_IsSelected();
 
     IRawElementProviderSimple? get_SelectionContainer();
+}
+
+[GeneratedComInterface]
+[Guid("b17d6187-0907-464b-a168-0ef17a1572b1")]
+internal partial interface IGridProvider
+{
+    IRawElementProviderSimple? GetItem(int row, int column);
+
+    int get_RowCount();
+
+    int get_ColumnCount();
+}
+
+[GeneratedComInterface]
+[Guid("d02541f1-fb81-4d64-ae32-f520f8a6dbd1")]
+internal partial interface IGridItemProvider
+{
+    int get_Row();
+
+    int get_Column();
+
+    int get_RowSpan();
+
+    int get_ColumnSpan();
+
+    IRawElementProviderSimple? get_ContainingGrid();
+}
+
+[GeneratedComInterface]
+[Guid("9c860395-97b3-490a-b52a-858cc22af166")]
+internal partial interface ITableProvider
+{
+    /// <summary>A <c>SAFEARRAY</c> of <c>IRawElementProviderSimple</c> the caller owns.</summary>
+    nint GetRowHeaders();
+
+    /// <summary>A <c>SAFEARRAY</c> of <c>IRawElementProviderSimple</c> the caller owns.</summary>
+    nint GetColumnHeaders();
+
+    /// <summary><c>RowOrColumnMajor</c>: 0 row major, 1 column major, 2 indeterminate.</summary>
+    int get_RowOrColumnMajor();
+}
+
+[GeneratedComInterface]
+[Guid("b9734fa6-771f-4d78-9c90-2517999349cd")]
+internal partial interface ITableItemProvider
+{
+    /// <summary>A <c>SAFEARRAY</c> of <c>IRawElementProviderSimple</c> the caller owns.</summary>
+    nint GetRowHeaderItems();
+
+    /// <summary>A <c>SAFEARRAY</c> of <c>IRawElementProviderSimple</c> the caller owns.</summary>
+    nint GetColumnHeaderItems();
+}
+
+[GeneratedComInterface]
+[Guid("2360c714-4bf1-4b26-ba65-9b21316127eb")]
+internal partial interface IScrollItemProvider
+{
+    void ScrollIntoView();
+}
+
+[GeneratedComInterface]
+[Guid("b38b8077-1fc3-42a5-8cae-d40c2215055a")]
+internal partial interface IScrollProvider
+{
+    /// <summary>Each amount is a <c>ScrollAmount</c>.</summary>
+    void Scroll(int horizontalAmount, int verticalAmount);
+
+    void SetScrollPercent(double horizontalPercent, double verticalPercent);
+
+    double get_HorizontalScrollPercent();
+
+    double get_VerticalScrollPercent();
+
+    double get_HorizontalViewSize();
+
+    double get_VerticalViewSize();
+
+    [return: MarshalAs(UnmanagedType.Bool)]
+    bool get_HorizontallyScrollable();
+
+    [return: MarshalAs(UnmanagedType.Bool)]
+    bool get_VerticallyScrollable();
 }
 
 [GeneratedComInterface(StringMarshalling = StringMarshalling.Utf16)]

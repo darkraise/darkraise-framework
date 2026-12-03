@@ -14,6 +14,8 @@ public enum AutomationPatterns
     SelectionItem = 2,
     Toggle = 4,
     ScrollItem = 8,
+    GridItem = 16,
+    TableItem = 32,
 }
 
 /// <summary>
@@ -21,7 +23,8 @@ public enum AutomationPatterns
 /// identifies the part while it exists and is never -1; a part that is replaced gets a new key, so a client holding
 /// the old element is told it is gone. <c>ControlTypeId</c> is the <c>UIA_*ControlTypeId</c> it reports,
 /// <c>Bounds</c> its rectangle in the owner control's local coordinates, and <c>ParentKey</c> the key of the part it
-/// is a child of, or -1 for the owner control.
+/// is a child of, or -1 for the owner control. A GridItem part is a cell at <c>GridRow</c>, <c>GridColumn</c> of the owner
+/// control, and its TableItem column headers are the owner's HeaderItem parts with the same <c>GridColumn</c>.
 /// </summary>
 public sealed record AutomationFragment(
     int RuntimeKey,
@@ -56,7 +59,11 @@ internal sealed partial class FragmentElementProvider
     : IRawElementProviderSimple,
         IRawElementProviderFragment,
         IInvokeProvider,
-        ISelectionItemProvider
+        ISelectionItemProvider,
+        IToggleProvider,
+        IScrollItemProvider,
+        IGridItemProvider,
+        ITableItemProvider
 {
     readonly Control _owner;
     readonly Window? _window;
@@ -83,6 +90,14 @@ internal sealed partial class FragmentElementProvider
                     ComInterfaceMarshaller<IInvokeProvider>.ConvertToUnmanaged(this),
                 UiaProviderIds.SelectionItemPattern when fragment.Patterns.HasFlag(AutomationPatterns.SelectionItem) => (nint)
                     ComInterfaceMarshaller<ISelectionItemProvider>.ConvertToUnmanaged(this),
+                UiaProviderIds.TogglePattern when fragment.Patterns.HasFlag(AutomationPatterns.Toggle) => (nint)
+                    ComInterfaceMarshaller<IToggleProvider>.ConvertToUnmanaged(this),
+                UiaProviderIds.ScrollItemPattern when fragment.Patterns.HasFlag(AutomationPatterns.ScrollItem) => (nint)
+                    ComInterfaceMarshaller<IScrollItemProvider>.ConvertToUnmanaged(this),
+                UiaProviderIds.GridItemPattern when fragment.Patterns.HasFlag(AutomationPatterns.GridItem) => (nint)
+                    ComInterfaceMarshaller<IGridItemProvider>.ConvertToUnmanaged(this),
+                UiaProviderIds.TableItemPattern when fragment.Patterns.HasFlag(AutomationPatterns.TableItem) => (nint)
+                    ComInterfaceMarshaller<ITableItemProvider>.ConvertToUnmanaged(this),
                 _ => 0,
             }
         );
@@ -199,6 +214,46 @@ internal sealed partial class FragmentElementProvider
 
     IRawElementProviderSimple? ISelectionItemProvider.get_SelectionContainer() =>
         OnUiThread(_ => (IRawElementProviderSimple?)_owner.AutomationProvider);
+
+    void IToggleProvider.Toggle() =>
+        OnUiThread(fragment =>
+        {
+            RequireEnabled(fragment.Toggle)();
+            return 0;
+        });
+
+    int IToggleProvider.get_ToggleState() => OnUiThread(fragment => fragment.IsToggled?.Invoke() == true ? 1 : 0);
+
+    void IScrollItemProvider.ScrollIntoView() =>
+        OnUiThread(fragment =>
+        {
+            (fragment.ScrollIntoView ?? throw Marshal.GetExceptionForHR(UiaProviderIds.UIA_E_INVALIDOPERATION)!)();
+            return 0;
+        });
+
+    int IGridItemProvider.get_Row() => OnUiThread(fragment => fragment.GridRow);
+
+    int IGridItemProvider.get_Column() => OnUiThread(fragment => fragment.GridColumn);
+
+    int IGridItemProvider.get_RowSpan() => OnUiThread(_ => 1);
+
+    int IGridItemProvider.get_ColumnSpan() => OnUiThread(_ => 1);
+
+    IRawElementProviderSimple? IGridItemProvider.get_ContainingGrid() =>
+        OnUiThread(_ => (IRawElementProviderSimple?)_owner.AutomationProvider);
+
+    nint ITableItemProvider.GetRowHeaderItems() => OnUiThread(_ => AutomationTree.ProviderArray([]));
+
+    nint ITableItemProvider.GetColumnHeaderItems() =>
+        OnUiThread(fragment =>
+            AutomationTree.ProviderArray([
+                .. FragmentsOf(_owner)
+                    .Where(header =>
+                        header.ControlTypeId == UiaProviderIds.HeaderItemControlType && header.GridColumn == fragment.GridColumn
+                    )
+                    .Select(header => ProviderFor(_owner, header)!),
+            ])
+        );
 
     T RequireEnabled<T>(T? action)
         where T : Delegate
