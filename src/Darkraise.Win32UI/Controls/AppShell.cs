@@ -207,7 +207,7 @@ public class AppShell : ContainerControl
                 section = sections[catKey] = Section(page.Category);
                 // A UI Automation client finds the navigation by these ids, so they follow the page keys and
                 // categories rather than the visible labels.
-                section.ListAutomationId = "nav." + (page.Category is null ? "main" : AutomationSlug(page.Category));
+                section.ListAutomationId = "nav.section." + (page.Category is null ? "main" : AutomationSlug(page.Category));
                 section.ListAutomationName ??= "Navigation";
             }
             var item = section.AddItem(page.Icon, page.Label);

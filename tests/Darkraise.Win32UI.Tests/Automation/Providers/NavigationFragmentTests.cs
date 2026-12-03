@@ -78,20 +78,20 @@ public sealed class NavigationFragmentTests : IDisposable
                     new Conductor(),
                     [
                         ShellPage.ForControl("home", "Home", IconKind.House, () => new Panel()),
-                        ShellPage.ForControl("library", "Library", IconKind.Info, () => new Panel(), "Shelves"),
+                        ShellPage.ForControl("library", "Library", IconKind.Info, () => new Panel(), "Library"),
                     ]
                 );
                 window.Add(shell);
             }
         );
         var root = _client.ElementFromHandle(_window.Handle);
-        var list = _client.FindByAutomationId(root, "nav.shelves")!;
+        var list = _client.FindByAutomationId(root, "nav.section.library")!;
 
         var items = _client.Children(list);
 
-        Assert.Equal("Shelves", list.CurrentName);
-        Assert.Equal("Navigation", _client.FindByAutomationId(root, "nav.main")!.CurrentName);
-        Assert.Equal("nav.home", _client.Children(_client.FindByAutomationId(root, "nav.main")!)[0].CurrentAutomationId);
+        Assert.Equal("Library", list.CurrentName);
+        Assert.Equal("Navigation", _client.FindByAutomationId(root, "nav.section.main")!.CurrentName);
+        Assert.Equal("nav.home", _client.Children(_client.FindByAutomationId(root, "nav.section.main")!)[0].CurrentAutomationId);
         Assert.Equal(["Library"], items.Select(item => item.CurrentName));
         Assert.Equal(["nav.library"], items.Select(item => item.CurrentAutomationId));
         Assert.All(items, item => Assert.Equal(ListItemControlType, item.CurrentControlType));
