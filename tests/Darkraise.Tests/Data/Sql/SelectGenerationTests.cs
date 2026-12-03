@@ -1,0 +1,236 @@
+using Darkraise.Data.Drivers;
+using Darkraise.Data.Providers.Postgres;
+using Darkraise.Data.Sql;
+
+namespace Darkraise.Tests.Data.Sql;
+
+public sealed class SelectGenerationTests
+{
+    private const string From = " FROM \"Patrons\" AS \"t0\"";
+
+    private static readonly SqlTableSource Patrons = new(new SqlTable(null, "Patrons"), "t0");
+    private static readonly SqlColumnRef Id = Column("Id", ScalarKind.Int32, "integer", false);
+    private static readonly SqlColumnRef Name = Column("Name", ScalarKind.String, "text", false);
+    private static readonly SqlColumnRef Nickname = Column("Nickname", ScalarKind.String, "text", true);
+    private static readonly SqlColumnRef Age = Column("Age", ScalarKind.Int32, "integer", false);
+    private static readonly SqlColumnRef IsActive = Column("IsActive", ScalarKind.Boolean, "boolean", false);
+    private static readonly SqlParameter First = Parameter(1, ScalarKind.Int32, "integer");
+    private static readonly SqlParameter Second = Parameter(2, ScalarKind.Int32, "integer");
+    private static readonly SqlParameter Text = Parameter(1, ScalarKind.String, "text");
+
+    private static readonly Dictionary<string, (SelectExpression Select, string Sql)> Cases = new()
+    {
+        ["columns"] = (Select([Id, Name]), "SELECT \"t0\".\"Id\", \"t0\".\"Name\"" + From),
+        ["schema and quote"] = (
+            Select([Id]) with
+            {
+                Source = new SqlTableSource(new SqlTable("app", "Odd\"Name"), "t0"),
+            },
+            "SELECT \"t0\".\"Id\" FROM \"app\".\"Odd\"\"Name\" AS \"t0\""
+        ),
+        ["where"] = (
+            Select([Id]) with
+            {
+                Predicate = Compare(SqlOperator.Greater, Age, First),
+            },
+            Ids + " WHERE \"t0\".\"Age\" > $1"
+        ),
+        ["order"] = (
+            Select([Id]) with
+            {
+                Orderings = [new(Name with { MayBeNull = true }, false), new(Id, true)],
+            },
+            Ids + " ORDER BY \"t0\".\"Name\" NULLS FIRST, \"t0\".\"Id\" DESC"
+        ),
+        ["order descending nullable"] = (
+            Select([Id]) with
+            {
+                Orderings = [new(Nickname, true), new(Name, false)],
+            },
+            Ids + " ORDER BY \"t0\".\"Nickname\" DESC NULLS LAST, \"t0\".\"Name\""
+        ),
+        ["limit and offset"] = (Select([Id]) with { Limit = First, Offset = Second }, Ids + " LIMIT $1 OFFSET $2"),
+        ["offset alone"] = (Select([Id]) with { Offset = First }, Ids + " OFFSET $1"),
+        ["limit one"] = (Select([Id]) with { Limit = new SqlLiteral(SqlLiteralKind.One) }, Ids + " LIMIT 1"),
+        ["limit two"] = (Select([Id]) with { Limit = new SqlLiteral(SqlLiteralKind.Two) }, Ids + " LIMIT 2"),
+        ["distinct"] = (Select([Name]) with { Distinct = true }, "SELECT DISTINCT \"t0\".\"Name\"" + From),
+        ["derived"] = (
+            new SelectExpression(
+                new SqlDerivedSource(
+                    new SelectExpression(Patrons, null, [], First, null, false, [new(Id, "c0"), new(Name, "c1")]),
+                    "t1"
+                ),
+                null,
+                [],
+                null,
+                null,
+                false,
+                [new(Id with { Table = "t1", Name = "c0" }, null), new(Name with { Table = "t1", Name = "c1" }, null)]
+            ),
+            "SELECT \"t1\".\"c0\", \"t1\".\"c1\" FROM (SELECT \"t0\".\"Id\" AS \"c0\", \"t0\".\"Name\" AS \"c1\""
+                + From
+                + " LIMIT $1) AS \"t1\""
+        ),
+        ["exists"] = (
+            Scalar(new SqlExists(Select([new SqlLiteral(SqlLiteralKind.One)]))),
+            "SELECT EXISTS (SELECT 1" + From + ")"
+        ),
+        ["not exists"] = (
+            Scalar(Not(new SqlExists(Select([new SqlLiteral(SqlLiteralKind.One)]) with { Predicate = Not(IsActive) }))),
+            "SELECT NOT EXISTS (SELECT 1" + From + " WHERE NOT (\"t0\".\"IsActive\"))"
+        ),
+        ["count"] = (
+            Select([new SqlAggregate(SqlAggregateKind.Count, null, ScalarKind.Int64, "bigint", false)]),
+            "SELECT COUNT(*)" + From
+        ),
+        ["case"] = (
+            Select([
+                new SqlCase([new(IsActive, Name)], new SqlLiteral(SqlLiteralKind.EmptyString), ScalarKind.String, "text", false),
+            ]),
+            "SELECT CASE WHEN \"t0\".\"IsActive\" THEN \"t0\".\"Name\" ELSE '' END" + From
+        ),
+        ["coalesce"] = (
+            Select([new SqlCoalesce([Nickname, Name], ScalarKind.String, "text", false)]),
+            "SELECT COALESCE(\"t0\".\"Nickname\", \"t0\".\"Name\")" + From
+        ),
+        ["is null"] = (
+            Select([Id]) with
+            {
+                Predicate = Unary(SqlUnaryOperator.IsNull, Nickname),
+            },
+            Ids + " WHERE \"t0\".\"Nickname\" IS NULL"
+        ),
+        ["is not null"] = (
+            Select([Id]) with
+            {
+                Predicate = Unary(SqlUnaryOperator.IsNotNull, Nickname),
+            },
+            Ids + " WHERE \"t0\".\"Nickname\" IS NOT NULL"
+        ),
+        ["negate"] = (
+            Select([new SqlUnary(SqlUnaryOperator.Negate, Age, ScalarKind.Int32, "integer", false)]),
+            "SELECT -\"t0\".\"Age\"" + From
+        ),
+        ["concat"] = (
+            Select([new SqlBinary(SqlOperator.Concat, Name, Text, ScalarKind.String, "text", false)]),
+            "SELECT \"t0\".\"Name\" || $1" + From
+        ),
+        ["literals"] = (
+            Select([
+                new SqlLiteral(SqlLiteralKind.True),
+                new SqlLiteral(SqlLiteralKind.False),
+                new SqlLiteral(SqlLiteralKind.EmptyString),
+                new SqlLiteral(SqlLiteralKind.Zero),
+            ]),
+            "SELECT TRUE, FALSE, '', 0" + From
+        ),
+        ["contains"] = (Where(Function(SqlStringOperation.Contains, Name, Text)), Ids + " WHERE strpos(\"t0\".\"Name\", $1) > 0"),
+        ["starts with"] = (
+            Where(Function(SqlStringOperation.StartsWith, Name, Text)),
+            Ids + " WHERE starts_with(\"t0\".\"Name\", $1)"
+        ),
+        ["ends with"] = (
+            Where(Function(SqlStringOperation.EndsWith, Name, Text)),
+            Ids + " WHERE right(\"t0\".\"Name\", length($1)) = $1"
+        ),
+        ["length"] = (Select([Function(SqlStringOperation.Length, Name)]), "SELECT length(\"t0\".\"Name\")" + From),
+        ["lower"] = (Select([Function(SqlStringOperation.Lower, Name)]), "SELECT lower(\"t0\".\"Name\")" + From),
+        ["upper"] = (Select([Function(SqlStringOperation.Upper, Name)]), "SELECT upper(\"t0\".\"Name\")" + From),
+        ["trim"] = (Select([Function(SqlStringOperation.Trim, Name, Text)]), "SELECT btrim(\"t0\".\"Name\", $1)" + From),
+        ["like"] = (Where(new SqlLike(Name, Text)), Ids + " WHERE \"t0\".\"Name\" LIKE $1"),
+        ["any"] = (Where(new SqlAny(Id, Parameter(1, ScalarKind.Int32, "integer"))), Ids + " WHERE \"t0\".\"Id\" = ANY($1)"),
+        ["and over comparisons"] = (
+            Where(And(Compare(SqlOperator.Greater, Age, First), IsActive)),
+            Ids + " WHERE \"t0\".\"Age\" > $1 AND \"t0\".\"IsActive\""
+        ),
+        ["or inside and"] = (
+            Where(
+                And(
+                    new SqlBinary(
+                        SqlOperator.Or,
+                        Compare(SqlOperator.Less, Age, First),
+                        IsActive,
+                        ScalarKind.Boolean,
+                        "boolean",
+                        false
+                    ),
+                    Compare(SqlOperator.Equal, Id, Second)
+                )
+            ),
+            Ids + " WHERE (\"t0\".\"Age\" < $1 OR \"t0\".\"IsActive\") AND \"t0\".\"Id\" = $2"
+        ),
+        ["not inside and"] = (
+            Where(And(Not(IsActive), Compare(SqlOperator.GreaterOrEqual, Age, First))),
+            Ids + " WHERE NOT (\"t0\".\"IsActive\") AND \"t0\".\"Age\" >= $1"
+        ),
+        ["arithmetic"] = (
+            Select([
+                Arithmetic(SqlOperator.Multiply, Arithmetic(SqlOperator.Add, Age, First), Second),
+                Arithmetic(SqlOperator.Subtract, Age, Arithmetic(SqlOperator.Subtract, First, Second)),
+                Arithmetic(SqlOperator.Subtract, Arithmetic(SqlOperator.Subtract, Age, First), Second),
+            ]),
+            "SELECT (\"t0\".\"Age\" + $1) * $2, \"t0\".\"Age\" - ($1 - $2), \"t0\".\"Age\" - $1 - $2" + From
+        ),
+    };
+
+    private static string Ids => "SELECT \"t0\".\"Id\"" + From;
+
+    public static TheoryData<string> CaseNames => [.. Cases.Keys];
+
+    [Theory]
+    [MemberData(nameof(CaseNames))]
+    public void Generates_select_forms(string name)
+    {
+        (SelectExpression select, string sql) = Cases[name];
+
+        Assert.Equal(sql, PostgresSqlDialect.Instance.Generate(select).Sql);
+    }
+
+    [Fact]
+    public void Placeholders_are_numbered_by_first_appearance()
+    {
+        SqlParameter a = new(new ParameterKey(3, 0), ScalarKind.String, "text", false);
+        SqlParameter b = new(new ParameterKey(1, 0), ScalarKind.String, "text", false);
+        SqlParameter aAgain = new(new ParameterKey(3, 0), ScalarKind.String, "text", true);
+        SqlParameter variant = new(new ParameterKey(3, 1), ScalarKind.String, "text", false);
+        SqlParameter module = new(new ParameterKey(ParameterKey.ModuleSlot, 0), ScalarKind.String, "text", false);
+        SqlParameter otherType = new(new ParameterKey(3, 0), ScalarKind.String, "citext", false);
+
+        GeneratedQuery query = PostgresSqlDialect.Instance.Generate(Select([a, b, aAgain, variant, module, otherType]));
+
+        Assert.Equal("SELECT $1, $2, $1, $3, $4, $5" + From, query.Sql);
+        Assert.Equal([a, b, variant, module, otherType], query.Placeholders);
+    }
+
+    private static SqlColumnRef Column(string name, ScalarKind kind, string storeType, bool nullable) =>
+        new("t0", name, kind, storeType, nullable);
+
+    private static SqlParameter Parameter(int slot, ScalarKind kind, string storeType) =>
+        new(new ParameterKey(slot, 0), kind, storeType, false);
+
+    private static SelectExpression Select(SqlExpression[] projection) =>
+        new(Patrons, null, [], null, null, false, [.. projection.Select(expression => new SqlProjection(expression, null))]);
+
+    private static SelectExpression Where(SqlExpression predicate) => Select([Id]) with { Predicate = predicate };
+
+    private static SelectExpression Scalar(SqlExpression expression) =>
+        new(null, null, [], null, null, false, [new SqlProjection(expression, null)]);
+
+    private static SqlBinary Compare(SqlOperator op, SqlExpression left, SqlExpression right) =>
+        new(op, left, right, ScalarKind.Boolean, "boolean", false);
+
+    private static SqlBinary And(SqlExpression left, SqlExpression right) =>
+        new(SqlOperator.And, left, right, ScalarKind.Boolean, "boolean", false);
+
+    private static SqlBinary Arithmetic(SqlOperator op, SqlExpression left, SqlExpression right) =>
+        new(op, left, right, ScalarKind.Int32, "integer", false);
+
+    private static SqlUnary Not(SqlExpression operand) =>
+        new(SqlUnaryOperator.Not, operand, ScalarKind.Boolean, "boolean", false);
+
+    private static SqlUnary Unary(SqlUnaryOperator op, SqlExpression operand) =>
+        new(op, operand, ScalarKind.Boolean, "boolean", false);
+
+    private static SqlStringFunction Function(SqlStringOperation operation, params SqlExpression[] arguments) =>
+        new(operation, arguments, operation is SqlStringOperation.Length ? ScalarKind.Int32 : ScalarKind.String, "text", false);
+}
