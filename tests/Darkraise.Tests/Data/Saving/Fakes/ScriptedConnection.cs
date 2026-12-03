@@ -173,6 +173,8 @@ public sealed class ScriptedConnection : DatabaseConnection
             case ScriptStep.CancelThenStep cancel:
                 await cancel.Source.CancelAsync();
                 return await AnswerAsync(cancel.Then, statements, deferFailure, cancellationToken);
+            case ScriptStep.ThrowStep thrown:
+                throw thrown.Error;
             case ScriptStep.BareCancelStep bare:
                 ScriptedReader reader = await AnswerAsync(bare.Answer, statements, deferFailure: true, cancellationToken);
                 reader.ThrowOnCancelledRead = true;
