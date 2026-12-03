@@ -18,7 +18,7 @@ internal static class AutomationProviderStats
 /// <see cref="GetPatternProvider"/>; both run on the window's UI thread.
 /// </summary>
 [GeneratedComClass]
-internal partial class ControlElementProvider : IRawElementProviderSimple, IRawElementProviderFragment
+internal partial class ControlElementProvider : IRawElementProviderSimple, IRawElementProviderFragment, IExpandCollapseProvider
 {
     readonly Window? _window;
     readonly nint _hwnd;
@@ -44,10 +44,43 @@ internal partial class ControlElementProvider : IRawElementProviderSimple, IRawE
     /// control does not support.</summary>
     protected internal virtual nint GetPatternProvider(int patternId) => 0;
 
+    /// <summary>Whether the control opens a popup: by default, a <see cref="DropdownMenu"/> it triggers.</summary>
+    protected internal virtual bool CanExpand => Control.AutomationExpandTarget is not null;
+
+    protected internal virtual bool IsExpanded => Control.AutomationExpandTarget?.IsOpen == true;
+
+    protected internal virtual void SetExpanded(bool expanded)
+    {
+        if (Control.AutomationExpandTarget is { } popup)
+            popup.IsOpen = expanded;
+    }
+
     int IRawElementProviderSimple.get_ProviderOptions() =>
         OnUiThread(() => UiaProviderIds.ProviderOptionsServerSideProvider | UiaProviderIds.ProviderOptionsUseComThreading);
 
-    nint IRawElementProviderSimple.GetPatternProvider(int patternId) => OnUiThread(() => GetPatternProvider(patternId));
+    unsafe nint IRawElementProviderSimple.GetPatternProvider(int patternId) =>
+        OnUiThread(() =>
+            GetPatternProvider(patternId) is var own and not 0 ? own
+            : patternId == UiaProviderIds.ExpandCollapsePattern && CanExpand
+                ? (nint)ComInterfaceMarshaller<IExpandCollapseProvider>.ConvertToUnmanaged(this)
+            : 0
+        );
+
+    void IExpandCollapseProvider.Expand() => Expand(true);
+
+    void IExpandCollapseProvider.Collapse() => Expand(false);
+
+    int IExpandCollapseProvider.get_ExpandCollapseState() => OnUiThread(() => IsExpanded ? 1 : 0);
+
+    void Expand(bool expanded) =>
+        OnUiThread(() =>
+        {
+            if (!CanExpand || !AutomationTree.IsEnabled(Control))
+                throw Marshal.GetExceptionForHR(UiaProviderIds.UIA_E_ELEMENTNOTENABLED)!;
+            if (IsExpanded != expanded)
+                SetExpanded(expanded);
+            return 0;
+        });
 
     ComVariant IRawElementProviderSimple.GetPropertyValue(int propertyId) =>
         OnUiThread(() =>
@@ -177,6 +210,48 @@ internal sealed partial class TextBoxElementProvider(TextBox textBox) : ControlE
     string IValueProvider.get_Value() => OnUiThread(() => textBox.Text);
 
     bool IValueProvider.get_IsReadOnly() => OnUiThread(() => textBox.IsReadOnly || !AutomationTree.IsEnabled(textBox));
+}
+
+/// <summary>A control whose only automation trait is its control type.</summary>
+[GeneratedComClass]
+internal sealed partial class TypedElementProvider(Control control, int controlTypeId) : ControlElementProvider(control)
+{
+    protected internal override int ControlTypeId => controlTypeId;
+}
+
+/// <summary>A <see cref="ComboBox"/>: expands its dropdown, whose rows are the selectable items.</summary>
+[GeneratedComClass]
+internal sealed partial class ComboBoxElementProvider(ComboBox combo) : ControlElementProvider(combo), ISelectionProvider
+{
+    protected internal override int ControlTypeId => UiaProviderIds.ComboBoxControlType;
+
+    protected internal override unsafe nint GetPatternProvider(int patternId) =>
+        patternId == UiaProviderIds.SelectionPattern
+            ? (nint)ComInterfaceMarshaller<ISelectionProvider>.ConvertToUnmanaged(this)
+            : 0;
+
+    protected internal override bool CanExpand => !combo.IsReadOnly && !combo.IsBusy;
+
+    protected internal override bool IsExpanded => combo.IsOpen;
+
+    protected internal override void SetExpanded(bool expanded) => combo.SetOpenFromAutomation(expanded);
+
+    // The rows exist only while the dropdown is open, so a closed combo box reports no selected row.
+    nint ISelectionProvider.GetSelection() =>
+        OnUiThread(() =>
+            AutomationTree.ProviderArray([
+                .. combo.IsOpen && combo.DropdownList is { } list
+                    ? FragmentElementProvider
+                        .FragmentsOf(list)
+                        .Where(f => f.IsSelected?.Invoke() == true)
+                        .Select(f => FragmentElementProvider.ProviderFor(list, f)!)
+                    : [],
+            ])
+        );
+
+    bool ISelectionProvider.get_CanSelectMultiple() => OnUiThread(() => false);
+
+    bool ISelectionProvider.get_IsSelectionRequired() => OnUiThread(() => false);
 }
 
 /// <summary>The panel of a <see cref="SidebarSection"/>'s items: a List whose items select one page at a time.</summary>

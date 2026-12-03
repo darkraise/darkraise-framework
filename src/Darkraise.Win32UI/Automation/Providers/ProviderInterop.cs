@@ -22,14 +22,18 @@ internal static class UiaProviderIds
     public const int InvokePattern = 10000;
     public const int SelectionPattern = 10001;
     public const int ValuePattern = 10002;
+    public const int ExpandCollapsePattern = 10005;
     public const int SelectionItemPattern = 10010;
     public const int TogglePattern = 10015;
 
     public const int ButtonControlType = 50000;
     public const int CheckBoxControlType = 50002;
+    public const int ComboBoxControlType = 50003;
     public const int EditControlType = 50004;
     public const int ListItemControlType = 50007;
     public const int ListControlType = 50008;
+    public const int MenuControlType = 50009;
+    public const int MenuItemControlType = 50011;
     public const int CustomControlType = 50025;
     public const int GroupControlType = 50026;
     public const int WindowControlType = 50032;
@@ -84,6 +88,18 @@ internal partial interface IToggleProvider
 
     /// <summary><c>ToggleState</c>: 0 off, 1 on, 2 indeterminate.</summary>
     int get_ToggleState();
+}
+
+[GeneratedComInterface]
+[Guid("d847d3a5-cab0-4a98-8c32-ecb45c59ad24")]
+internal partial interface IExpandCollapseProvider
+{
+    void Expand();
+
+    void Collapse();
+
+    /// <summary><c>ExpandCollapseState</c>: 0 collapsed, 1 expanded.</summary>
+    int get_ExpandCollapseState();
 }
 
 [GeneratedComInterface]
