@@ -21,7 +21,9 @@ internal sealed class GitTestEnvironment : IDisposable
 
     public GitTestEnvironment()
     {
-        Root = Path.Combine(Path.GetTempPath(), "darkraise-git-tests", Guid.NewGuid().ToString("N"));
+        // git reports paths with every symbolic link resolved (macOS's /var is a link to /private/var), so a root
+        // under a link would never match the paths git returns.
+        Root = Path.Combine(ResolveLinks(Path.GetTempPath()), "darkraise-git-tests", Guid.NewGuid().ToString("N"));
         Home = Path.Combine(Root, "home");
         Directory.CreateDirectory(Home);
         File.WriteAllText(Path.Combine(Home, ".gitconfig"), string.Empty);
@@ -29,6 +31,19 @@ internal sealed class GitTestEnvironment : IDisposable
     }
 
     public string Root { get; }
+
+    private static string ResolveLinks(string path)
+    {
+        var full = Path.GetFullPath(path);
+        var resolved = Path.GetPathRoot(full)!;
+        foreach (var segment in full[resolved.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        {
+            resolved = Path.Combine(resolved, segment);
+            if (new DirectoryInfo(resolved).ResolveLinkTarget(returnFinalTarget: true) is { } target)
+                resolved = ResolveLinks(target.FullName);
+        }
+        return resolved;
+    }
 
     public string Home { get; }
 
