@@ -24,6 +24,18 @@ internal sealed class ManualClock : TimeProvider
 
     public TimeSpan Elapsed => TimeSpan.FromTicks(GetTimestamp());
 
+    // On a real clock a callback already queued when its timer is disposed still runs; this lets a test fire one.
+    public bool FiresDisposedTimers { get; init; }
+
+    public int Armed
+    {
+        get
+        {
+            lock (_gate)
+                return _timers.Count;
+        }
+    }
+
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
     {
         var timer = new ManualTimer(this, callback, state);
@@ -121,6 +133,8 @@ internal sealed class ManualClock : TimeProvider
 
         public void Dispose()
         {
+            if (clock.FiresDisposedTimers)
+                return;
             lock (clock._gate)
             {
                 _disposed = true;

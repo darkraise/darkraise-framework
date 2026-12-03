@@ -68,7 +68,7 @@ public static class JobsRegistration
                     var storage = r.GetRequiredService<IJobStorage>();
                     var opts = r.GetRequiredService<JobsOptions>();
                     var signal = r.GetService<IJobCancellationSignal>();
-                    return new JobClient(storage, opts, signal);
+                    return new JobClient(storage, opts, signal, r.GetRequiredService<JobRegistry>());
                 },
                 ServiceLifetime.Singleton
             );
@@ -100,7 +100,7 @@ public static class JobsRegistration
                     var opts = r.GetRequiredService<JobsOptions>();
                     var logger = r.GetService<ISimpleLoggerFactory>()?.CreateLogger("Jobs.Server");
                     var signal = r.GetService<IJobCancellationSignal>();
-                    return new JobServer(storage, scopeFactory, opts, logger, signal);
+                    return new JobServer(storage, scopeFactory, opts, logger, signal, r.GetRequiredService<JobRegistry>());
                 },
                 ServiceLifetime.Singleton
             );

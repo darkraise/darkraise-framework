@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
@@ -35,7 +36,12 @@ public sealed class ExportService
     private readonly ITextBackend? _text;
     private readonly string? _webPUnavailableNote;
 
-    internal ExportService(global::Darkraise.Imaging.Codecs.CodecRegistry codecs, ColorEngine color, ITextBackend? text, string? webPUnavailableNote = null)
+    internal ExportService(
+        global::Darkraise.Imaging.Codecs.CodecRegistry codecs,
+        ColorEngine color,
+        ITextBackend? text,
+        string? webPUnavailableNote = null
+    )
     {
         ArgumentNullException.ThrowIfNull(codecs);
         ArgumentNullException.ThrowIfNull(color);
@@ -208,6 +214,7 @@ public sealed class ExportService
                 Iptc: metadata.IptcBlock.IsEmpty ? null : metadata.IptcBlock.ToArray()
             );
             WarnIfMetadataCannotBeCarried(codec, carried, warnings);
+            carried = DropOversizeMetadata(codec, carried, warnings);
             if (carried is not { Exif: null, Xmp: null, Iptc: null })
                 options = options with { Metadata = carried };
         }
@@ -216,7 +223,13 @@ public sealed class ExportService
         if (s.Options is PngOptions { Alpha: false })
             converted = ForceOpaque(converted, pixelCount, dstWide);
         var pixelFormat = dstWide ? PixelFormat.Bgra16 : PixelFormat.Bgra8;
-        using var buffer = PixelBuffer.Wrap(converted, size.Width, size.Height, pixelFormat, pixelFormat.MinStride(0, size.Width));
+        using var buffer = PixelBuffer.Wrap(
+            converted,
+            size.Width,
+            size.Height,
+            pixelFormat,
+            pixelFormat.MinStride(0, size.Width)
+        );
         buffer.Orientation = 1;
         using var output = new MemoryStream();
         _codecs.Encode(formatId, [new EncodeFrame(buffer)], output, options, ct);
@@ -258,6 +271,51 @@ public sealed class ExportService
                     + "not written to the exported file."
             )
         );
+    }
+
+    // A block larger than the format's encoder writes would make the encode fail, so it is left out of the
+    // export instead. EXIF is measured as the encoder will write it, after the orientation-1 stamp; the frame
+    // handed to the encoder is always upright.
+    private static ImageMetadata DropOversizeMetadata(IImageCodec codec, ImageMetadata carried, List<OperationWarning>? warnings)
+    {
+        string formatId = codec.Format.Id;
+        byte[]? exif = carried.Exif;
+        if (
+            exif is not null
+            && MetadataBlockLimits.For(formatId, MetadataBlock.Exif) is not null
+            && TooLarge(formatId, MetadataBlock.Exif, JpegExifOrientation.Stamp(exif, 1)!.Length, "EXIF", codec, warnings)
+        )
+            exif = null;
+        byte[]? xmp = carried.Xmp;
+        if (xmp is not null && TooLarge(formatId, MetadataBlock.Xmp, xmp.Length, "XMP", codec, warnings))
+            xmp = null;
+        byte[]? iptc = carried.Iptc;
+        if (iptc is not null && TooLarge(formatId, MetadataBlock.Iptc, iptc.Length, "IPTC", codec, warnings))
+            iptc = null;
+        return carried with { Exif = exif, Xmp = xmp, Iptc = iptc };
+    }
+
+    private static bool TooLarge(
+        string formatId,
+        MetadataBlock block,
+        long size,
+        string name,
+        IImageCodec codec,
+        List<OperationWarning>? warnings
+    )
+    {
+        if (MetadataBlockLimits.For(formatId, block) is not { } limit || size <= limit)
+            return false;
+        warnings?.Add(
+            new OperationWarning(
+                "export.metadata-not-carried",
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{codec.Format.DisplayName} carries {name} of at most {limit} bytes and this document's is {size} bytes, so that metadata was not written to the exported file."
+                )
+            )
+        );
+        return true;
     }
 
     // The flattened composite always reads out at the document's own bit depth (revision.Format); PNG and

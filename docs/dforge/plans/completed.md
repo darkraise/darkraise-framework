@@ -50,3 +50,14 @@
 - 2026-11-29 `docs/dforge/plans/2026-11-29-gates-declared.md` — merged into `master` at 7bb38dcf8
 - 2026-11-29 `docs/dforge/plans/2026-11-29-data-aot-test-app.md` — merged into `master` at 3cee9a41c
 - 2026-11-27 `docs/dforge/plans/2026-11-27-many-cards-render-cost.md` — merged into `darkunel/main` at 7ed7cba4, into `master` at d5dcdc09
+- 2026-11-29 `docs/dforge/plans/2026-11-29-data-gates.md` — merged into `master` at 11e9f87ef
+- 2026-11-29 `docs/dforge/plans/2026-11-29-aot-matrix.md` — merged into `master` at 9edbe50a2
+- 2026-11-30 `docs/dforge/plans/2026-11-29-data-benchmark-rows.md` — merged into `master` at 244890748
+- 2026-11-30 `docs/dforge/plans/2026-11-29-register-sweep-2.md` — merged into `master` at b9ec1344a
+- 2026-11-30 `docs/dforge/plans/2026-11-30-register-sweep-3.md` — merged into `master` at b9ec1344a
+- 2026-11-30 `docs/dforge/plans/2026-11-30-testing-framework.md` — merged into `master` at 9cea060c4
+- 2026-12-01 `docs/dforge/plans/2026-11-30-data-postgres-driver.md` — merged into `master` at 20bf6ebdf
+- 2026-12-01 `docs/dforge/plans/2026-12-01-testing-platform-tooling.md` — merged into `master` at 55e73cda1
+- 2026-12-01 `docs/dforge/plans/2026-12-01-data-postgres-sweep.md` — merged into `master` at 55e402974
+- 2026-12-02 `docs/dforge/plans/2026-12-01-core-aot.md` — merged into `master` at df982598c
+- 2026-12-02 `docs/dforge/plans/2026-12-02-data-entity-model.md` — merged into `master` at 66722e91c

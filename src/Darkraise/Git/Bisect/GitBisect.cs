@@ -12,9 +12,9 @@ public enum BisectMark
 }
 
 // Each step checks out the next commit to test; OperationStateReader reports Bisect until ResetAsync. git prints
-// "<sha> is the first bad commit" on stdout once the answer is known. bisect has no --end-of-options, so a
-// revision starting with '-' (which git would read as an option) is refused before git runs; the "--" after
-// StartAsync's revisions only ends the revision list.
+// "<sha> is the first bad commit" on stdout once the answer is known (after 2.52: "is the first 'bad' commit").
+// bisect has no --end-of-options, so a revision starting with '-' (which git would read as an option) is refused
+// before git runs; the "--" after StartAsync's revisions only ends the revision list.
 public static class GitBisect
 {
     public static Task<GitOperationResult> StartAsync(

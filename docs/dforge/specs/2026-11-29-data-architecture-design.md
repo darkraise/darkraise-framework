@@ -161,7 +161,7 @@ public abstract class DatabaseConnection : IAsyncDisposable      // DisposeAsync
 public abstract class DatabaseCommand
 {
     public abstract ParameterWriter Parameters { get; }
-    public TimeSpan Timeout { get; set; }
+    public TimeSpan? Timeout { get; set; }                       // null: the source default; TimeSpan.Zero: none
     public abstract ValueTask<long> ExecuteAsync(CancellationToken cancellationToken = default);   // rows affected
     public abstract ValueTask<RowReader> ExecuteReaderAsync(CancellationToken cancellationToken = default);
 }
@@ -174,12 +174,15 @@ public abstract class RowReader : IAsyncDisposable
     public abstract ValueTask<bool> ReadAsync(CancellationToken cancellationToken = default);
     public abstract ValueTask<bool> NextResultAsync(CancellationToken cancellationToken = default);
     public abstract int FieldCount { get; }
+    public abstract string GetFieldName(int ordinal);
+    public abstract int GetOrdinal(string name);
+    public abstract long RecordsAffected { get; }                // the current statement's count, once its result is read
     public abstract bool IsNull(int ordinal);
     public abstract int GetInt32(int ordinal);                   // … one typed getter per ScalarKind
 }
 
 public abstract class DatabaseBatch        // Add(string sql) returns that statement's ParameterWriter;
-{ }                                        // ExecuteAsync and ExecuteReaderAsync send every statement in one round trip
+{ }                                        // ExecuteAsync (the sum of the counts) and ExecuteReaderAsync: one round trip
 
 public abstract class DatabaseTransaction : IAsyncDisposable     // CommitAsync, RollbackAsync
 { }
@@ -203,6 +206,16 @@ public abstract class DatabaseTransaction : IAsyncDisposable     // CommitAsync,
 - The contract is the first driver's to complete and the next three's to amend: each driver epic may change it
   through its own spec while the module is experimental. It freezes at R43.
 - A `System.Data.Common` facade over this contract stays a candidate row.
+- Note, 2026-11-30 (PostgreSQL driver spec §3.1, the first driver's amendments, applied above): `RowReader` gained
+  `GetFieldName(int)`, `GetOrdinal(string)` and `RecordsAffected`; `DatabaseBatch.ExecuteAsync` returns the sum of
+  its statements' counts; `DatabaseCommand.Timeout` is `TimeSpan?` (null uses the source's `Command Timeout`,
+  `TimeSpan.Zero` means none). `DatabaseException` (§3.8) gained `IsTransient` (true only when the server did not
+  apply the work and the cause can clear by itself: a socket-level connect failure, a pool timeout, a write that
+  failed before the command was sent, 40001, 40P01, and at connect 53300, 57P01, 57P03; inside an explicit
+  transaction it means the transaction is lost) and `OutcomeUnknown` (true when the connection broke, or a `FATAL`
+  or `PANIC` error was read, after the command was written). `DatabaseServerException` exposes `SqlState`,
+  `Severity`, `MessageText`, `Detail`, `Hint`, `Position`, `SchemaName`, `TableName`, `ColumnName`,
+  `ConstraintName` and, for a batch, `StatementIndex`.
 
 ### 3.3 Type mapping
 
@@ -424,6 +437,7 @@ The scanner is test code and may use reflection freely. It extends
   billing, so the win-x64 half cannot run until the owner restores them.
   Note, 2026-11-29 (data AOT test app spec): the Linux run is three steps of the portable Linux job, not a job of its own (that spec's decision 7).
 - **Epic 8** declares the data gates in `docs/dforge/gates.md`.
+  Note, 2026-11-29 (data gates spec): done; gates 7 and 8 cover both modules and gate 9, "Data review", is new.
 - **Epic 9** adds rows to `tests/Darkraise.Benchmarks`, and extends the harness to carry them: today a row runs a
   codec over an image corpus against a native C tool, and both sides prove equal work with a pixel checksum
   (`tests/Darkraise.Benchmarks/README.md`). A data row needs a database server in the bench job, an EF Core
@@ -472,6 +486,12 @@ A file that adapts code from an origin starts with `// Ported from <project> <ve
 `THIRD-PARTY-NOTICES.md` gains that origin's notice in the same change (R6). The exact versions are named by the
 epic that ports; epic 8 turns the header rule into a gate.
 
+Note, 2026-11-29 (data gates spec): the header is the three lines `// Origin: <URL>`,
+`// Version: <project> <version>, adapted for Darkraise.Data.` and `// Licence: <licence> (THIRD-PARTY-NOTICES.md).`,
+in place of the one-line `// Ported from` form, which the origin-header scan convicts under `src/Darkraise/Data/`; an origin not on
+GitHub (SQLite, the MS-TDS specification) needs one stable URL per origin in `THIRD-PARTY-NOTICES.md`, as RFC 6386
+has, because the scan then requires the Origin line's whole first token there.
+
 ### 3.14 Lifetimes and ownership
 
 Ported code often builds an options object for every context (`new DbContextOptionsBuilder<T>().UseNpgsql(cs)` per
@@ -517,10 +537,10 @@ What this spec and its critic fix as an obligation of a later epic's spec, in on
 | 7 | the proof that a one-provider publish holds no type of an unselected driver or provider namespace (§3.10) |
 | 8 | the origin-header gate (§3.13) |
 | 9 | the benchmark harness extension of §3.11; whether R8 gains a projection row (§3.6), which is the owner's to add |
-| 10 | the idle-connection rule and its five stress cases (§3.9); what the driver and pool log, and the pool-timeout message (§3.9); the fuzz buffer hook (§3.11); pool counters; how a parameter is typed on the wire when its column's store type is not the kind's default, since `ParameterWriter` has no store-type argument today |
+| 10 | the idle-connection rule and its five stress cases (§3.9); what the driver and pool log, and the pool-timeout message (§3.9); the fuzz buffer hook (§3.11); pool counters; how a parameter is typed on the wire when its column's store type is not the kind's default, since `ParameterWriter` has no store-type argument today; the default TLS mode of each driver, since data R5 asks validation on by default whenever TLS is used and R13 lists the modes without a default (Note, 2026-11-29, data gates spec) |
 | 11 | the startup failures of decisions 7 and 11; G3's entry for set discovery (§3.5); the failure for a set whose type is not in the closed model, and discovery reading only `TContext`'s properties (§3.5, §3.14); what one runtime type given options of different `TContext` does; that an operation on the building context from inside `OnModelCreating` or a set getter throws instead of waiting on its own build; the first task runs the named nullable enum binder under NativeAOT |
-| 12 | which entries a `DbUpdateException` carries, and how a failed statement of a batch maps to its entry; the tracker's state and store-generated values after a failed save; how a connection lost during `COMMIT`, whose outcome is unknown, is told apart from one lost before it, so that a caller does not retry it blindly; what a second command does while a streaming reader is open on the context; `OnConfiguring`, given that a context with no `DbContextOptions<TContext>` has no set discovery |
-| 13 | the two-level shape key, parameter delegates cached per shape, and the SQL cache beside the model (§3.6, §3.14); SQL cache counters |
+| 12 | which entries a `DbUpdateException` carries, and how a failed statement of a batch maps to its entry; the tracker's state and store-generated values after a failed save; how a connection lost during `COMMIT`, whose outcome is unknown, is told apart from one lost before it, so that a caller does not retry it blindly; what a second command does while a streaming reader is open on the context; `OnConfiguring`, given that a context with no `DbContextOptions<TContext>` has no set discovery. Note, 2026-11-30 (PostgreSQL driver spec §3.1): the driver reports both with `DatabaseException.IsTransient` (the server did not apply the work and the cause can clear: the one flag a retry may read; inside an explicit transaction it means the whole transaction must be replayed) and `DatabaseException.OutcomeUnknown` (the connection broke, or a `FATAL`/`PANIC` arrived, after the command was written: a lost `COMMIT` among them, never retried blindly) |
+| 13 | the two-level shape key, parameter delegates cached per shape, and the SQL cache beside the model (§3.6, §3.14); SQL cache counters. Note, 2026-11-30 (PostgreSQL driver spec §3.5): the PostgreSQL dialect emits `$n::<store type>` whenever a parameter's column has a store type other than its kind's written type, with unsized type names (`varchar`, never `varchar(50)`), and orders comparisons before `IS NULL` where it generates both; it never casts a `DateTime` parameter, and the ORM rejects before any I/O a `Kind` that does not match the column (`Utc` for `timestamptz`, `Unspecified` for `timestamp`); a selected column whose store type the kind's codec does not read (an enum, `citext`, `numeric` for an integer or floating-point property, `date` for `DateTime`) is cast to the kind's written type |
 | 15 | the porting guide: getter sets, named nullable enums, IL2026 on two projection forms, IL2091 on generic callers, the cost of constructor projections |
 | 21, 23 | how a collection parameter is sent where the server has no array parameter, and its element count in the shape key (§3.6) |
 

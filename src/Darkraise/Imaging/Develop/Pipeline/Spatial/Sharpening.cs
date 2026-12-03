@@ -1,5 +1,6 @@
 using System.Runtime.Intrinsics;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Imaging.Develop;
 
@@ -29,7 +30,7 @@ internal static class Sharpening
         RunsAt(s, level) ? (int)MathF.Ceiling(3f * SigmaAt(s, level)) + 1 : 0;
 
     internal static void Apply(FloatPlane r, FloatPlane g, FloatPlane b, SpatialSettings s, int level, PlanePool pool) =>
-        Apply(r, g, b, s, level, pool, Vector256.IsHardwareAccelerated);
+        Apply(r, g, b, s, level, pool, SimdSupport.Detected);
 
     internal static void Apply(
         FloatPlane r,
@@ -38,7 +39,7 @@ internal static class Sharpening
         SpatialSettings s,
         int level,
         PlanePool pool,
-        bool vectorize
+        SimdWidth width
     )
     {
         if (!RunsAt(s, level))
@@ -60,7 +61,7 @@ internal static class Sharpening
             hi = hiPlane.Data;
 
         int i = 0;
-        if (vectorize)
+        if (width == SimdWidth.V256)
         {
             var wr = Vector256.Create(WorkingLuma.R);
             var wg = Vector256.Create(WorkingLuma.G);
@@ -70,6 +71,22 @@ internal static class Sharpening
                 var er = ColorRows.Encode(ColorRows.Load(rd, i));
                 var eg = ColorRows.Encode(ColorRows.Load(gd, i));
                 var eb = ColorRows.Encode(ColorRows.Load(bd, i));
+                ColorRows.Store(er, rd, i);
+                ColorRows.Store(eg, gd, i);
+                ColorRows.Store(eb, bd, i);
+                ColorRows.Store(wr * er + wg * eg + wb * eb, luma, i);
+            }
+        }
+        else if (width == SimdWidth.V128)
+        {
+            var wr = Vector128.Create(WorkingLuma.R);
+            var wg = Vector128.Create(WorkingLuma.G);
+            var wb = Vector128.Create(WorkingLuma.B);
+            for (; i + ColorRows.Lanes128 <= n; i += ColorRows.Lanes128)
+            {
+                var er = ColorRows.Encode(ColorRows.Load128(rd, i));
+                var eg = ColorRows.Encode(ColorRows.Load128(gd, i));
+                var eb = ColorRows.Encode(ColorRows.Load128(bd, i));
                 ColorRows.Store(er, rd, i);
                 ColorRows.Store(eg, gd, i);
                 ColorRows.Store(eb, bd, i);
@@ -87,8 +104,8 @@ internal static class Sharpening
             luma[i] = WorkingLuma.Of(er, eg, eb);
         }
 
-        SpatialKernels.Gaussian(luma, blur, scratch.Data, w, h, SpatialKernels.GaussianWeights(SigmaAt(s, level)), vectorize);
-        SpatialKernels.Range3x3(luma, w, h, lo, hi, vectorize);
+        SpatialKernels.Gaussian(luma, blur, scratch.Data, w, h, SpatialKernels.GaussianWeights(SigmaAt(s, level)), width);
+        SpatialKernels.Range3x3(luma, w, h, lo, hi, width);
 
         float amount = s.SharpenAmount / 100f;
         float detail = s.SharpenDetail / 100f;
@@ -103,7 +120,7 @@ internal static class Sharpening
                 up = (y == 0 ? 0 : y - 1) * w,
                 down = (y == my ? my : y + 1) * w;
             int x = 0;
-            if (vectorize && w >= ColorRows.Lanes + 2)
+            if (width == SimdWidth.V256 && w >= ColorRows.Lanes + 2)
             {
                 ApplyPixels(luma, blur, lo, hi, rd, gd, bd, w, y, my, 0, 1, amount, detail, masking, threshold, perPixel);
                 var vAmount = Vector256.Create(amount);
@@ -131,6 +148,36 @@ internal static class Sharpening
                     ColorRows.Store(ColorRows.Decode(ColorRows.Load(rd, k) + delta), rd, k);
                     ColorRows.Store(ColorRows.Decode(ColorRows.Load(gd, k) + delta), gd, k);
                     ColorRows.Store(ColorRows.Decode(ColorRows.Load(bd, k) + delta), bd, k);
+                }
+            }
+            else if (width == SimdWidth.V128 && w >= ColorRows.Lanes128 + 2)
+            {
+                ApplyPixels(luma, blur, lo, hi, rd, gd, bd, w, y, my, 0, 1, amount, detail, masking, threshold, perPixel);
+                var vAmount = Vector128.Create(amount);
+                var vDetail = Vector128.Create(detail);
+                var vThreshold = Vector128.Create(threshold);
+                var vPerPixel = Vector128.Create(perPixel);
+                var half = Vector128.Create(0.5f);
+                var one = Vector128.Create(1f);
+                for (x = 1; x + ColorRows.Lanes128 + 1 <= w; x += ColorRows.Lanes128)
+                {
+                    int k = row + x;
+                    var v = ColorRows.Load128(luma, k);
+                    var sharpened = v + vAmount * (v - ColorRows.Load128(blur, k));
+                    var limited = ColorRows.Clamp(sharpened, ColorRows.Load128(lo, k), ColorRows.Load128(hi, k));
+                    var shaped = limited + (sharpened - limited) * vDetail;
+                    var mask = one;
+                    if (masking > 0f)
+                    {
+                        var gx = (ColorRows.Load128(blur, k + 1) - ColorRows.Load128(blur, k - 1)) * half;
+                        var gy = (ColorRows.Load128(blur, down + x) - ColorRows.Load128(blur, up + x)) * half;
+                        var gradient = Vector128.Sqrt(gx * gx + gy * gy) * vPerPixel;
+                        mask = one - SmoothStep(vThreshold - gradient);
+                    }
+                    var delta = mask * (shaped - v);
+                    ColorRows.Store(ColorRows.Decode(ColorRows.Load128(rd, k) + delta), rd, k);
+                    ColorRows.Store(ColorRows.Decode(ColorRows.Load128(gd, k) + delta), gd, k);
+                    ColorRows.Store(ColorRows.Decode(ColorRows.Load128(bd, k) + delta), bd, k);
                 }
             }
             ApplyPixels(luma, blur, lo, hi, rd, gd, bd, w, y, my, x, w, amount, detail, masking, threshold, perPixel);
@@ -267,5 +314,15 @@ internal static class Sharpening
             Vector256.Create(1f)
         );
         return t * t * (Vector256.Create(3f) - Vector256.Create(2f) * t);
+    }
+
+    private static Vector128<float> SmoothStep(Vector128<float> x)
+    {
+        var t = ColorRows.Clamp(
+            (x - Vector128<float>.Zero) / Vector128.Create(0.05f - 0f),
+            Vector128<float>.Zero,
+            Vector128.Create(1f)
+        );
+        return t * t * (Vector128.Create(3f) - Vector128.Create(2f) * t);
     }
 }

@@ -10,7 +10,9 @@ internal static class BehaviourRegistration
 
     internal static IEnumerable<MethodInfo> BehaviourMethods(Assembly assembly) =>
         from type in assembly.GetTypes()
-        where type.Namespace == BehaviourNamespace
+        where
+            type.Namespace is { } name
+            && (name == BehaviourNamespace || name.StartsWith(BehaviourNamespace + ".", StringComparison.Ordinal))
         from method in type.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)
         where
             method.ReturnType == typeof(Task)

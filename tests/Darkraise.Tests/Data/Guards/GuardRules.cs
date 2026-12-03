@@ -20,7 +20,11 @@ internal sealed record GuardRules(
             {
                 ["Darkraise.Data.Query.ParameterEvaluator"] = "evaluates query parameter values (spec §3.6)",
             },
-            new Dictionary<string, string>(),
+            new Dictionary<string, string>
+            {
+                ["Darkraise.Data.SetDiscovery"] =
+                    "reads each DbSet property once per model built (spec §3.5, entity model spec §3.7)",
+            },
             new Dictionary<string, string>()
         );
 }

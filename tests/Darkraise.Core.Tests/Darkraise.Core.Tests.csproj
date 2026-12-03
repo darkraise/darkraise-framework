@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>darkraise-core-tests</AssemblyName>
+    <RootNamespace>Darkraise.Tests</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>false</IsPackable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <IsAotCompatible>true</IsAotCompatible>
+    <PublishAot>true</PublishAot>
+    <!-- CA1707: Method_Scenario_Result names; CA1861: literal arrays in assertions. -->
+    <NoWarn>$(NoWarn);CA1707;CA1861</NoWarn>
+    <IsTestingPlatformApplication>true</IsTestingPlatformApplication>
+    <!-- The test registry's generator writes Main; the platform's own entry point would leave it none. -->
+    <GenerateTestingPlatformEntryPoint>false</GenerateTestingPlatformEntryPoint>
+    <GenerateSelfRegisteredExtensions>true</GenerateSelfRegisteredExtensions>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="Darkraise.Testing" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Darkraise/Darkraise.csproj" />
+    <ProjectReference Include="../../src/Darkraise.Testing/Darkraise.Testing.csproj" />
+    <ProjectReference Include="../../src/Darkraise.Testing.Platform/Darkraise.Testing.Platform.csproj" />
+    <ProjectReference Include="../../src/Darkraise.Testing.Generators/Darkraise.Testing.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <!-- No PrivateAssets: with it neither assembly reaches the NativeAOT compile and the native binary dies at start. -->
+    <PackageReference Include="Microsoft.Testing.Platform.MSBuild" Version="$(TestingPlatformVersion)" />
+    <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" Version="$(TestingPlatformVersion)" />
+  </ItemGroup>
+  <!-- Coverage works under the JIT only, so nothing NativeAOT-published references it. PublishAot would otherwise write
+       IsDynamicCodeSupported=false into the JIT runtimeconfig, and the coverage provider then runs in process and
+       instruments nothing. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == '' and '$(_IsPublishing)' != 'true'">
+    <DynamicCodeSupport>true</DynamicCodeSupport>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == '' and '$(_IsPublishing)' != 'true'">
+    <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" Version="$(TestingCodeCoverageVersion)" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

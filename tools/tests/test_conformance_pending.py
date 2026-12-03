@@ -127,6 +127,53 @@ class ConformancePendingTests(unittest.TestCase):
                 self.assertEqual(1, code, err)
                 self.assertEqual(["png/a: reg#2"], out)
 
+    def test_hyphenated_directory_maps_to_prefix(self):
+        for name, full_cases, code_expected, out_expected in (
+            ("no pending", [{"id": "e"}], 0, ["conformance pending: none (jpeg, jpeg-full)"]),
+            ("pending", [{"id": "e", "pending": "reg#1"}], 1, ["jpeg-full/e: reg#1"]),
+        ):
+            with self.subTest(name):
+                f = self.fixture()
+                f.manifest("jpeg", [{"id": "d"}])
+                f.manifest("jpeg-full", full_cases)
+                f.write(os.path.join(CODECS, "Jpeg", "x.cs"), "// jpeg\n")
+                f.commit()
+                code, out, err = f.run()
+                self.assertEqual(code_expected, code, err)
+                self.assertEqual(out_expected, out)
+
+    def test_own_folder_wins(self):
+        f = self.fixture()
+        f.manifest("jpeg", [{"id": "d"}])
+        f.manifest("jpeg-xl", [{"id": "x", "pending": "reg#9"}])
+        f.write(os.path.join(CODECS, "JpegXl", "x.cs"), "// jpeg xl\n")
+        f.commit()
+        f.write(os.path.join(CODECS, "Jpeg", "x.cs"), "// jpeg\n")
+        f.commit()
+        code, out, err = f.run("--base", f.git("rev-parse", "HEAD~1").strip())
+        self.assertEqual(0, code, err)
+        self.assertEqual(["conformance pending: none (jpeg)"], out)
+
+    def test_unmapped_hyphenated_exits_2(self):
+        f = self.fixture()
+        f.manifest("foo-bar", [{"id": "z"}])
+        code, out, err = f.run("--all")
+        self.assertEqual(2, code, out)
+        self.assertTrue(err.startswith("conformance_pending: "), err)
+        self.assertIn("foo-bar", err)
+
+    def test_encode_directory_ignored(self):
+        f = self.fixture()
+        f.manifest("jpeg", [{"id": "d"}])
+        f.write(os.path.join(CODECS, "Jpeg", "x.cs"), "// jpeg\n")
+        f.write(os.path.join(CONFORMANCE, "jpeg-encode", "encode.json"), "{not a decode manifest")
+        f.commit()
+        f.write(os.path.join(CONFORMANCE, "jpeg-encode", "encode.json"), "{still not one")
+        f.commit()
+        code, out, err = f.run("--base", f.git("rev-parse", "HEAD~1").strip())
+        self.assertEqual(0, code, err)
+        self.assertEqual(["conformance pending: none (no format touched)"], out)
+
     def test_bad_input_exits_2(self):
         def not_json(f):
             f.write(os.path.join(CONFORMANCE, "gif", "manifest.json"), "{not json")

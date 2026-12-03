@@ -28,6 +28,7 @@ typedef struct {
 typedef struct {
     png_uint_32 width;
     png_uint_32 height;
+    int channels;
     unsigned char *pixels;
 } image_t;
 
@@ -75,9 +76,20 @@ static void on_error(png_structp png, png_const_charp message) {
     png_longjmp(png, 1);
 }
 
+/* Set during the timed passes, where a stderr write would be timed: their warnings are counted and the last one is
+   printed after the loop. */
+static int quiet_warnings = 0;
+static long quiet_count = 0;
+static char quiet_last[MESSAGE_SIZE];
+
 static void on_warning(png_structp png, png_const_charp message) {
     (void)png;
-    (void)message;
+    if (quiet_warnings) {
+        quiet_count++;
+        snprintf(quiet_last, MESSAGE_SIZE, "%s", message);
+        return;
+    }
+    fprintf(stderr, "libpng warning: %s\n", message);
 }
 
 static void on_read(png_structp png, png_bytep out, size_t count) {
@@ -106,12 +118,19 @@ static void on_flush(png_structp png) {
 }
 
 /* Runs after setjmp, so the caller keeps no local that changes between setjmp and a longjmp. */
-static void decode_body(png_structp png, png_infop info, reader_t *reader, int rgba, image_t *image, const char *file) {
+static void decode_body(png_structp png, png_infop info, reader_t *reader, int rgba, int refuse, image_t *image,
+                        const char *file) {
     png_set_read_fn(png, reader, on_read);
     png_read_info(png, info);
     int depth = png_get_bit_depth(png, info);
     int type = png_get_color_type(png, info);
     if (depth > 8) fail(file, "only 8-bit samples are supported");
+    /* The timed decode applies no transforms while the managed decode expands, so the two would time unequal work. */
+    if (refuse) {
+        if (type == PNG_COLOR_TYPE_PALETTE) fail(file, "a palette input needs an expansion the timed decode skips");
+        if (depth < 8) fail(file, "a bit depth below 8 needs an expansion the timed decode skips");
+        if (png_get_valid(png, info, PNG_INFO_tRNS) != 0) fail(file, "a tRNS chunk needs an expansion the timed decode skips");
+    }
     if (rgba) {
         int has_trns = png_get_valid(png, info, PNG_INFO_tRNS) != 0;
         png_set_expand(png);
@@ -123,7 +142,9 @@ static void decode_body(png_structp png, png_infop info, reader_t *reader, int r
     png_uint_32 width = png_get_image_width(png, info);
     png_uint_32 height = png_get_image_height(png, info);
     size_t row_bytes = png_get_rowbytes(png, info);
-    if (rgba && row_bytes != (size_t)width * 4) fail(file, "the checksum decode did not produce RGBA 8-bit");
+    int channels = png_get_channels(png, info);
+    if (rgba && (channels != 4 || row_bytes != (size_t)width * 4)) fail(file, "the RGBA decode did not produce RGBA 8-bit");
+    if (row_bytes != (size_t)width * (size_t)channels) fail(file, "the decode did not produce 8-bit samples");
     unsigned char *pixels = allocate(file, row_bytes * height);
     png_bytep *rows = allocate(file, sizeof(png_bytep) * height);
     for (png_uint_32 y = 0; y < height; y++) rows[y] = pixels + (size_t)y * row_bytes;
@@ -132,19 +153,25 @@ static void decode_body(png_structp png, png_infop info, reader_t *reader, int r
     free(rows);
     image->width = width;
     image->height = height;
+    image->channels = channels;
     image->pixels = pixels;
 }
 
-/* rgba 0: libpng's own output, no transforms (the timed decode); rgba 1: RGBA 8-bit for the checksum. */
-static void decode(const char *file, const unsigned char *data, size_t size, int rgba, image_t *image) {
-    char message[MESSAGE_SIZE] = "libpng error";
+/* rgba 0: libpng's own output, no transforms (the timed decode); rgba 1: RGBA 8-bit (the encode row's input and the
+   decode of its output).
+   refuse 1: fail on an input whose timed decode would skip an expansion the managed decode does. */
+static void decode(const char *file, const unsigned char *data, size_t size, int rgba, int refuse, image_t *image) {
+    /* Static, not a local: on_error writes it after setjmp, and a changed non-volatile local is indeterminate after
+       the longjmp. */
+    static char message[MESSAGE_SIZE];
+    snprintf(message, sizeof message, "libpng error");
     reader_t reader = {data, size, 0};
     png_structp png = png_create_read_struct(PNG_LIBPNG_VER_STRING, message, on_error, on_warning);
     if (png == NULL) fail(file, "cannot create the libpng read struct");
     png_infop info = png_create_info_struct(png);
     if (info == NULL) fail(file, "cannot create the libpng info struct");
     if (setjmp(png_jmpbuf(png))) fail(file, message);
-    decode_body(png, info, &reader, rgba, image, file);
+    decode_body(png, info, &reader, rgba, refuse, image, file);
     png_destroy_read_struct(&png, &info, NULL);
 }
 
@@ -160,12 +187,25 @@ static void encode_body(png_structp png, png_infop info, const image_t *image, b
                  PNG_COMPRESSION_TYPE_DEFAULT, PNG_FILTER_TYPE_DEFAULT);
     png_write_info(png, info);
     size_t row_bytes = (size_t)image->width * 4;
-    for (png_uint_32 y = 0; y < image->height; y++) png_write_row(png, image->pixels + (size_t)y * row_bytes);
+    png_uint_32 y = 0;
+#ifdef PNG_BENCH_CORRUPT_ENCODE
+    /* Test-only: an encode whose output differs from its input must change the checksum. */
+    if (image->height > 0 && row_bytes > 0) {
+        unsigned char *altered = allocate("png_bench", row_bytes);
+        memcpy(altered, image->pixels, row_bytes);
+        altered[0] ^= 0xFF;
+        png_write_row(png, altered);
+        free(altered);
+        y = 1;
+    }
+#endif
+    for (; y < image->height; y++) png_write_row(png, image->pixels + (size_t)y * row_bytes);
     png_write_end(png, NULL);
 }
 
 static void encode(const char *file, const image_t *image, buffer_t *out) {
-    char message[MESSAGE_SIZE] = "libpng error";
+    static char message[MESSAGE_SIZE];
+    snprintf(message, sizeof message, "libpng error");
     out->size = 0;
     png_structp png = png_create_write_struct(PNG_LIBPNG_VER_STRING, message, on_error, on_warning);
     if (png == NULL) fail(file, "cannot create the libpng write struct");
@@ -181,7 +221,9 @@ static uint64_t fnv_mix(uint64_t hash, const unsigned char *bytes, size_t count)
     return hash;
 }
 
-/* The same FNV-1a 64 as the managed Checksum: width and height as 4-byte big-endian, then the RGBA 8-bit rows. */
+/* The same FNV-1a 64 as the managed Checksum: width and height as 4-byte big-endian, then the rows as RGBA 8-bit.
+   Grey and grey-alpha pixels expand as png_set_gray_to_rgb does and a missing alpha is 0xFF, as png_set_add_alpha
+   gives; the decode refuses the palette, sub-8-bit and tRNS inputs that would need more. */
 static uint64_t checksum_add(uint64_t hash, const image_t *image) {
     unsigned char size[8];
     for (int i = 0; i < 4; i++) {
@@ -189,7 +231,19 @@ static uint64_t checksum_add(uint64_t hash, const image_t *image) {
         size[4 + i] = (unsigned char)(image->height >> (24 - 8 * i));
     }
     hash = fnv_mix(hash, size, sizeof size);
-    return fnv_mix(hash, image->pixels, (size_t)image->width * 4 * image->height);
+    size_t count = (size_t)image->width * image->height;
+    for (size_t i = 0; i < count; i++) {
+        const unsigned char *p = image->pixels + i * (size_t)image->channels;
+        unsigned char rgba[4];
+        switch (image->channels) {
+        case 1: rgba[0] = rgba[1] = rgba[2] = p[0]; rgba[3] = 0xFF; break;
+        case 2: rgba[0] = rgba[1] = rgba[2] = p[0]; rgba[3] = p[1]; break;
+        case 3: rgba[0] = p[0]; rgba[1] = p[1]; rgba[2] = p[2]; rgba[3] = 0xFF; break;
+        default: memcpy(rgba, p, 4); break;
+        }
+        hash = fnv_mix(hash, rgba, sizeof rgba);
+    }
+    return hash;
 }
 
 static double now_ms(void) {
@@ -228,17 +282,27 @@ int main(int argc, char **argv) {
         const char *name = argv[index];
         if (index + 1 >= argc) usage("an option is missing its value");
         const char *value = argv[index + 1];
+        int repeated;
         if (strcmp(name, "--warmup") == 0) {
+            repeated = warmup != -1;
             warmup = parse_count(name, value);
             if (warmup < 0) usage("--warmup must be at least 0");
         } else if (strcmp(name, "--passes") == 0) {
+            repeated = passes != -1;
             passes = parse_count(name, value);
             if (passes < 1) usage("--passes must be at least 1");
+            if ((unsigned long)passes > SIZE_MAX / sizeof(double)) usage("--passes is too large to hold its times");
         } else if (strcmp(name, "--options") == 0) {
+            repeated = options != NULL;
             options = value;
         } else {
             char reason[MESSAGE_SIZE];
             snprintf(reason, sizeof reason, "unknown option %s", name);
+            usage(reason);
+        }
+        if (repeated) {
+            char reason[MESSAGE_SIZE];
+            snprintf(reason, sizeof reason, "repeated option %s", name);
             usage(reason);
         }
         index += 2;
@@ -254,45 +318,55 @@ int main(int argc, char **argv) {
 
     image_t *images = NULL;
     buffer_t *outputs = NULL;
+    image_t *decoded = NULL;
     uint64_t hash = UINT64_C(0xcbf29ce484222325);
     if (encoding) {
         images = allocate("png_bench", sizeof(image_t) * (size_t)count);
         outputs = allocate("png_bench", sizeof(buffer_t) * (size_t)count);
         for (int i = 0; i < count; i++) {
-            decode(files[i], inputs[i].data, inputs[i].size, 1, &images[i]);
+            decode(files[i], inputs[i].data, inputs[i].size, 1, 0, &images[i]);
             outputs[i] = (buffer_t){NULL, 0, 0};
         }
     } else {
+        decoded = allocate("png_bench", sizeof(image_t) * (size_t)count);
         for (int i = 0; i < count; i++) {
-            image_t image;
-            decode(files[i], inputs[i].data, inputs[i].size, 1, &image);
-            hash = checksum_add(hash, &image);
-            free(image.pixels);
+            decode(files[i], inputs[i].data, inputs[i].size, 0, 1, &decoded[i]);
+            free(decoded[i].pixels);
+            decoded[i].pixels = NULL;
         }
     }
 
     double *times = allocate("png_bench", sizeof(double) * (size_t)passes);
+    quiet_warnings = 1;
     for (long pass = -warmup; pass < passes; pass++) {
         double start = now_ms();
         for (int i = 0; i < count; i++) {
             if (encoding) {
                 encode(files[i], &images[i], &outputs[i]);
             } else {
+                /* The previous pass's image is freed here, so after the last pass each slot holds that pass's own
+                   output, which the checksum covers. */
                 image_t image;
-                decode(files[i], inputs[i].data, inputs[i].size, 0, &image);
-                free(image.pixels);
+                decode(files[i], inputs[i].data, inputs[i].size, 0, 0, &image);
+                free(decoded[i].pixels);
+                decoded[i] = image;
             }
         }
         double elapsed = now_ms() - start;
         if (pass >= 0) times[pass] = elapsed;
     }
+    quiet_warnings = 0;
+    if (quiet_count > 0) fprintf(stderr, "libpng warning: %s (%ld during the timed passes)\n", quiet_last, quiet_count);
 
-    if (encoding) {
-        for (int i = 0; i < count; i++) {
+    for (int i = 0; i < count; i++) {
+        if (encoding) {
             image_t image;
-            decode(files[i], outputs[i].data, outputs[i].size, 1, &image);
+            decode(files[i], outputs[i].data, outputs[i].size, 1, 0, &image);
             hash = checksum_add(hash, &image);
             free(image.pixels);
+        } else {
+            hash = checksum_add(hash, &decoded[i]);
+            free(decoded[i].pixels);
         }
     }
 

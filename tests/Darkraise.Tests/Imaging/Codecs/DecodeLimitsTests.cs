@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Pixels;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Codecs;
@@ -17,6 +18,31 @@ public sealed class DecodeLimitsTests
         Assert.Equal(2_147_483_648L, limits.MaxDecompressedBytes);
         Assert.Equal(64, limits.MaxNestingDepth);
         Assert.Equal(2_147_483_648L, limits.MaxInputBytes);
+    }
+
+    [Fact]
+    public void New_limits_have_their_defaults()
+    {
+        Assert.Equal(16_777_216L, DecodeLimits.Default.MaxMetadataBytes);
+        Assert.Equal(1_000, DecodeLimits.Default.MaxScans);
+    }
+
+    [Fact]
+    public void ImageInfo_warnings_default_empty()
+    {
+        var info = new ImageInfo
+        {
+            FormatId = "x",
+            Width = 1,
+            Height = 1,
+            PixelFormat = PixelFormat.Rgba8,
+            BitsPerSample = 8,
+        };
+
+        Assert.NotNull(info.Warnings);
+        Assert.Empty(info.Warnings);
+        Assert.Equal(new DecodeWarning("jpeg.truncated", "m"), new DecodeWarning("jpeg.truncated", "m"));
+        Assert.NotEqual(new DecodeWarning("jpeg.truncated", "m"), new DecodeWarning("jpeg.corrupt-data", "m"));
     }
 
     [Theory]

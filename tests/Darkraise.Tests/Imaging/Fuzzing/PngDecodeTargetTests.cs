@@ -17,9 +17,14 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
     private static readonly string[] Ids =
     [
         "png-decode",
+        "jpeg-decode",
         "tiff-ifd",
         "riff",
         "isobmff",
+        "data-postgres-messages",
+        "data-postgres-values",
+        "data-postgres-scram",
+        "data-postgres-connstring",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",

@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using System.Text;
@@ -12,33 +11,69 @@ internal static class BenchCommand
 {
     private const string Usage = "usage: darkraise-bench list | run <row> --warmup <w> --passes <p> --options <json> <file>...";
 
-    private static readonly string[] RowIds = [PngDecodeRow.Id, PngEncodeRow.Id];
+    internal static readonly BenchRow[] DefaultRows =
+    [
+        new(
+            PngDecodeRow.Id,
+            (inputs, _, warmup, passes) => PngDecodeRow.Run(CodecRegistry.CreateDefault(), inputs, warmup, passes),
+            TakesOptions: false
+        ),
+        new(
+            PngEncodeRow.Id,
+            (inputs, _, warmup, passes) => PngEncodeRow.Run(CodecRegistry.CreateDefault(), inputs, warmup, passes),
+            TakesOptions: false
+        ),
+        new(JpegDecodeRow.Id, (inputs, _, warmup, passes) => JpegDecodeRow.Run(inputs, warmup, passes), TakesOptions: false),
+        new(
+            JpegDecodeRow.ProgressiveId,
+            (inputs, _, warmup, passes) => JpegDecodeRow.RunProgressive(inputs, warmup, passes),
+            TakesOptions: false
+        ),
+        new(
+            JpegDecodeRow.Scaled8Id,
+            (inputs, _, warmup, passes) => JpegDecodeRow.RunScaled8(inputs, warmup, passes),
+            TakesOptions: false
+        ),
+        new(JpegEncodeRow.Id, (inputs, _, warmup, passes) => JpegEncodeRow.Run(inputs, warmup, passes), TakesOptions: false),
+        new(
+            JpegEncodeRow.ProgressiveId,
+            (inputs, _, warmup, passes) => JpegEncodeRow.RunProgressive(inputs, warmup, passes),
+            TakesOptions: false
+        ),
+        new(PostgresDriverRows.ByKeyId, PostgresDriverRows.ByKeyAsync, TakesOptions: true),
+        new(PostgresDriverRows.ListId, PostgresDriverRows.ListAsync, TakesOptions: true),
+        new(PostgresDriverRows.InsertId, PostgresDriverRows.InsertAsync, TakesOptions: true),
+    ];
 
-    public static int Run(string[] args, TextWriter stdout, TextWriter stderr)
+    public static int Run(string[] args, TextWriter stdout, TextWriter stderr) => Run(args, stdout, stderr, DefaultRows);
+
+    internal static int Run(string[] args, TextWriter stdout, TextWriter stderr, IReadOnlyList<BenchRow> rows)
     {
+        ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(stdout);
         ArgumentNullException.ThrowIfNull(stderr);
         switch (args)
         {
             case ["list"]:
-                foreach (string id in RowIds)
+                foreach (BenchRow entry in rows)
                 {
-                    stdout.WriteLine(id);
+                    stdout.WriteLine(entry.Id);
                 }
 
                 return 0;
             case ["run", string row, .. var rest]:
-                return RunRow(row, rest, stdout, stderr);
+                return RunRow(rows, row, rest, stdout, stderr);
             default:
                 stderr.WriteLine(Usage);
                 return 2;
         }
     }
 
-    private static int RunRow(string row, string[] rest, TextWriter stdout, TextWriter stderr)
+    private static int RunRow(IReadOnlyList<BenchRow> rows, string row, string[] rest, TextWriter stdout, TextWriter stderr)
     {
-        if (Array.IndexOf(RowIds, row) < 0)
+        BenchRow? entry = rows.FirstOrDefault(r => r.Id == row);
+        if (entry is null)
         {
             stderr.WriteLine("unknown row " + row);
             return 2;
@@ -47,6 +82,7 @@ internal static class BenchCommand
         int? warmup = null;
         int? passes = null;
         string? options = null;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         int index = 0;
         while (index < rest.Length && rest[index].StartsWith("--", StringComparison.Ordinal))
         {
@@ -54,6 +90,12 @@ internal static class BenchCommand
             if (name is not ("--warmup" or "--passes" or "--options"))
             {
                 stderr.WriteLine("unknown option " + name);
+                return 2;
+            }
+
+            if (!seen.Add(name))
+            {
+                stderr.WriteLine("repeated option " + name);
                 return 2;
             }
 
@@ -73,7 +115,7 @@ internal static class BenchCommand
 
             if (!int.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int number))
             {
-                stderr.WriteLine(Usage);
+                stderr.WriteLine(name + " is not an integer: " + value);
                 return 2;
             }
 
@@ -93,9 +135,10 @@ internal static class BenchCommand
             return 2;
         }
 
-        if (!IsEmptyObject(options))
+        // The native tools accept only the literal {}, so the managed side refuses every other spelling too.
+        if (!entry.TakesOptions && options != "{}")
         {
-            stderr.WriteLine("row " + row + " takes no options");
+            stderr.WriteLine("row " + row + " takes no options: " + options);
             return 2;
         }
 
@@ -127,33 +170,21 @@ internal static class BenchCommand
                 inputs.Add(File.ReadAllBytes(file));
             }
 
-            var registry = CodecRegistry.CreateDefault();
-            result =
-                row == PngDecodeRow.Id
-                    ? PngDecodeRow.Run(registry, inputs, warmup.Value, passes.Value)
-                    : PngEncodeRow.Run(registry, inputs, warmup.Value, passes.Value);
+            result = entry.RunAsync(inputs, options, warmup.Value, passes.Value, stdout).GetAwaiter().GetResult();
+        }
+        catch (BenchUsageException e)
+        {
+            stderr.WriteLine(e.Message);
+            return 2;
         }
         catch (Exception e)
         {
-            stderr.WriteLine(e.Message);
+            stderr.WriteLine(e.GetType().Name + ": " + e.Message);
             return 1;
         }
 
         stdout.WriteLine(ToJson(row, result));
         return 0;
-    }
-
-    private static bool IsEmptyObject(string json)
-    {
-        try
-        {
-            using JsonDocument document = JsonDocument.Parse(json);
-            return document.RootElement.ValueKind == JsonValueKind.Object && !document.RootElement.EnumerateObject().Any();
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
     }
 
     private static string ToJson(string row, RowResult result)
@@ -187,8 +218,13 @@ internal static class BenchCommand
                 json.WriteEndArray();
             }
 
+            if (result.AllocBytesPerOp is double alloc)
+            {
+                json.WriteNumber("allocBytesPerOp", alloc);
+            }
+
             json.WriteString("runtime", RuntimeInformation.FrameworkDescription);
-            json.WriteBoolean("aot", !RuntimeFeature.IsDynamicCodeSupported);
+            json.WriteBoolean("aot", System.Runtime.JitInfo.GetCompiledMethodCount() == 0);
             json.WriteStartObject("simd");
             json.WriteBoolean("vector128", Vector128.IsHardwareAccelerated);
             json.WriteBoolean("vector256", Vector256.IsHardwareAccelerated);
@@ -198,4 +234,25 @@ internal static class BenchCommand
 
         return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
     }
+}
+
+internal delegate RowResult RowRunner(IReadOnlyList<byte[]> inputs, string options, int warmup, int passes);
+
+// A data row's runner awaits TimeAsync, and a cold-start runner writes its first-row line to the output it is given.
+internal delegate Task<RowResult> AsyncRowRunner(
+    IReadOnlyList<byte[]> inputs,
+    string options,
+    int warmup,
+    int passes,
+    TextWriter stdout
+);
+
+// A runner's refusal of its arguments or input file: the process exits 2, as for a bad command line.
+internal sealed class BenchUsageException(string message) : Exception(message);
+
+internal sealed record BenchRow(string Id, AsyncRowRunner RunAsync, bool TakesOptions)
+{
+    public BenchRow(string Id, RowRunner Run, bool TakesOptions)
+        : this(Id, (inputs, options, warmup, passes, _) => Task.FromResult(Run(inputs, options, warmup, passes)), TakesOptions)
+    { }
 }

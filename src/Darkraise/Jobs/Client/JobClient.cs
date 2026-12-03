@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using Darkraise.Jobs.Cron;
 using Darkraise.Jobs.Storage;
+using Darkraise.Serialization;
 
 namespace Darkraise.Jobs.Client;
 
@@ -13,6 +14,7 @@ public sealed class JobClient : IJobClient
     private readonly IJobStorage _storage;
     private readonly JobsOptions _options;
     private readonly IJobCancellationSignal? _cancellationSignal;
+    private readonly JobRegistry? _registry;
 
     /// <summary>
     /// Creates a new job client.
@@ -27,6 +29,12 @@ public sealed class JobClient : IJobClient
         _cancellationSignal = cancellationSignal;
     }
 
+    internal JobClient(IJobStorage storage, JobsOptions options, IJobCancellationSignal? cancellationSignal, JobRegistry registry)
+        : this(storage, options, cancellationSignal)
+    {
+        _registry = registry;
+    }
+
     /// <inheritdoc />
     public Task<string> EnqueueAsync<TJob>()
         where TJob : IJob
@@ -35,15 +43,12 @@ public sealed class JobClient : IJobClient
     }
 
     /// <inheritdoc />
-    [RequiresUnreferencedCode(
-        "Serializing job arguments uses reflection-based JSON; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
-    )]
-    [RequiresDynamicCode("Serializing job arguments uses reflection-based JSON which requires runtime code generation.")]
     public Task<string> EnqueueAsync<TJob, TArgs>(TArgs args)
         where TJob : IJob<TArgs>
     {
-        var serializedArgs = JsonSerializer.Serialize(args, Constants.DefaultSerializerOptions);
-        var argsTypeName = JobTypeResolver.GetArgsTypeName<TJob>();
+        EnsureRegistered<TJob, TArgs>();
+        var serializedArgs = SerializeArgs(args);
+        var argsTypeName = JobTypeResolver.GetTypeName(typeof(TArgs));
         return CreateJobAsync<TJob>(argsTypeName, serializedArgs, JobState.Enqueued, null, null);
     }
 
@@ -62,10 +67,6 @@ public sealed class JobClient : IJobClient
     }
 
     /// <inheritdoc />
-    [RequiresUnreferencedCode(
-        "Serializing job arguments uses reflection-based JSON; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
-    )]
-    [RequiresDynamicCode("Serializing job arguments uses reflection-based JSON which requires runtime code generation.")]
     public Task<string> ScheduleAsync<TJob, TArgs>(TArgs args, TimeSpan delay)
         where TJob : IJob<TArgs>
     {
@@ -73,15 +74,12 @@ public sealed class JobClient : IJobClient
     }
 
     /// <inheritdoc />
-    [RequiresUnreferencedCode(
-        "Serializing job arguments uses reflection-based JSON; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
-    )]
-    [RequiresDynamicCode("Serializing job arguments uses reflection-based JSON which requires runtime code generation.")]
     public Task<string> ScheduleAsync<TJob, TArgs>(TArgs args, DateTime scheduledAt)
         where TJob : IJob<TArgs>
     {
-        var serializedArgs = JsonSerializer.Serialize(args, Constants.DefaultSerializerOptions);
-        var argsTypeName = JobTypeResolver.GetArgsTypeName<TJob>();
+        EnsureRegistered<TJob, TArgs>();
+        var serializedArgs = SerializeArgs(args);
+        var argsTypeName = JobTypeResolver.GetTypeName(typeof(TArgs));
         return CreateJobAsync<TJob>(argsTypeName, serializedArgs, JobState.Scheduled, scheduledAt, null);
     }
 
@@ -92,6 +90,7 @@ public sealed class JobClient : IJobClient
     )
         where TJob : IJob
     {
+        EnsureRegistered<TJob>();
         var cron = CronExpression.Parse(cronExpression);
         var now = DateTime.UtcNow;
 
@@ -109,13 +108,11 @@ public sealed class JobClient : IJobClient
     }
 
     /// <inheritdoc />
-    [RequiresUnreferencedCode(
-        "Serializing job arguments uses reflection-based JSON; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
-    )]
-    [RequiresDynamicCode("Serializing job arguments uses reflection-based JSON which requires runtime code generation.")]
     public async Task AddRecurringAsync<TJob, TArgs>(string recurringJobId, string cronExpression, TArgs args)
         where TJob : IJob<TArgs>
     {
+        EnsureRegistered<TJob, TArgs>();
+        var serializedArgs = SerializeArgs(args);
         var cron = CronExpression.Parse(cronExpression);
         var now = DateTime.UtcNow;
 
@@ -123,8 +120,8 @@ public sealed class JobClient : IJobClient
         {
             Id = recurringJobId,
             JobTypeName = JobTypeResolver.GetTypeName<TJob>(),
-            ArgsTypeName = JobTypeResolver.GetArgsTypeName<TJob>(),
-            SerializedArgs = JsonSerializer.Serialize(args, Constants.DefaultSerializerOptions),
+            ArgsTypeName = JobTypeResolver.GetTypeName(typeof(TArgs)),
+            SerializedArgs = serializedArgs,
             CronExpression = cronExpression,
             CreatedAt = now,
             NextExecutionAt = cron.GetNextOccurrence(now),
@@ -141,15 +138,12 @@ public sealed class JobClient : IJobClient
     }
 
     /// <inheritdoc />
-    [RequiresUnreferencedCode(
-        "Serializing job arguments uses reflection-based JSON; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
-    )]
-    [RequiresDynamicCode("Serializing job arguments uses reflection-based JSON which requires runtime code generation.")]
     public Task<string> ContinueWithAsync<TJob, TArgs>(string parentJobId, TArgs args)
         where TJob : IJob<TArgs>
     {
-        var serializedArgs = JsonSerializer.Serialize(args, Constants.DefaultSerializerOptions);
-        var argsTypeName = JobTypeResolver.GetArgsTypeName<TJob>();
+        EnsureRegistered<TJob, TArgs>();
+        var serializedArgs = SerializeArgs(args);
+        var argsTypeName = JobTypeResolver.GetTypeName(typeof(TArgs));
         return CreateJobAsync<TJob>(argsTypeName, serializedArgs, JobState.AwaitingParent, null, parentJobId);
     }
 
@@ -282,22 +276,15 @@ public sealed class JobClient : IJobClient
     }
 
     /// <inheritdoc />
-    [RequiresUnreferencedCode(
-        "Resolves the recurring job type from its stored name via reflection; the job type must be preserved for trimming."
-    )]
     public async Task<string> TriggerRecurringAsync(string recurringJobId)
     {
         var recurring =
             await _storage.GetRecurringJobAsync(recurringJobId)
             ?? throw new InvalidOperationException($"Recurring job '{recurringJobId}' not found.");
 
-        var jobType =
-            JobTypeResolver.ResolveType(recurring.JobTypeName)
-            ?? throw new InvalidOperationException($"Cannot resolve job type: {recurring.JobTypeName}");
-
+        var (maxRetries, timeoutSeconds, retryBaseDelaySeconds) = ReadRecurringAttributes(recurring.JobTypeName);
         var id = JobIdGenerator.NewId();
         var now = DateTime.UtcNow;
-        var (maxRetries, timeoutSeconds, retryBaseDelaySeconds) = JobAttributeReader.Read(jobType, _options);
 
         var job = new JobRecord
         {
@@ -341,6 +328,7 @@ public sealed class JobClient : IJobClient
     )
         where TJob : IJob
     {
+        EnsureRegistered<TJob>();
         var id = JobIdGenerator.NewId();
         var now = DateTime.UtcNow;
         var (maxRetries, timeoutSeconds, retryBaseDelaySeconds) = JobAttributeReader.Read(typeof(TJob), _options);
@@ -380,4 +368,45 @@ public sealed class JobClient : IJobClient
 
         return id;
     }
+
+    private void EnsureRegistered<TJob>()
+        where TJob : IJob
+    {
+        if (_registry is not null && !_registry.Contains(typeof(TJob)))
+        {
+            throw new InvalidOperationException($"Job type {typeof(TJob).FullName} is not registered; register it with AddJob");
+        }
+    }
+
+    private void EnsureRegistered<TJob, TArgs>()
+        where TJob : IJob<TArgs>
+    {
+        if (_registry is null)
+            return;
+
+        if (!_registry.TryGet(typeof(TJob), out var entry))
+            throw new InvalidOperationException($"Job type {typeof(TJob).FullName} is not registered; register it with AddJob");
+
+        if (entry.ArgsType != typeof(TArgs))
+        {
+            throw new InvalidOperationException(
+                $"Job type {typeof(TJob).FullName} is registered with arguments {entry.ArgsType?.FullName ?? "none"}; "
+                    + $"cannot enqueue it with {typeof(TArgs).FullName}"
+            );
+        }
+    }
+
+    private (int MaxRetries, int? TimeoutSeconds, int? RetryBaseDelaySeconds) ReadRecurringAttributes(string storedJobName)
+    {
+        if (_registry is null || !_registry.TryGet(storedJobName, out var entry))
+            throw new InvalidOperationException(JobRegistry.UnregisteredMessage(storedJobName));
+
+        return JobAttributeReader.Read(entry.JobType, _options);
+    }
+
+    private string SerializeArgs<TArgs>(TArgs args) =>
+        JsonSerializer.Serialize(
+            args,
+            JsonResolution.For<TArgs>(JsonResolution.Create(Constants.DefaultSerializerOptions, _options.TypeInfoResolver))
+        );
 }

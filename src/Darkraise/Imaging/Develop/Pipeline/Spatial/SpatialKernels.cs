@@ -1,5 +1,6 @@
 using System.Runtime.Intrinsics;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Imaging.Develop;
 
@@ -35,12 +36,12 @@ internal static class SpatialKernels
     /// <summary>The B3-spline <c>[1, 4, 6, 4, 1] / 16</c>, separable, with holes of <paramref name="hole"/>
     /// pixels (the à-trous transform's scale).</summary>
     internal static void B3Smooth(float[] src, float[] dst, float[] scratch, int w, int h, int hole) =>
-        B3Smooth(src, dst, scratch, w, h, hole, Vector256.IsHardwareAccelerated);
+        B3Smooth(src, dst, scratch, w, h, hole, SimdSupport.Detected);
 
-    // The vector path evaluates each output with the same operations in the same order as the scalar
-    // one, and the JIT never fuses a multiply into an add, so the two agree bit for bit (the tests
-    // compare them); `vectorize` exists only so they can.
-    internal static void B3Smooth(float[] src, float[] dst, float[] scratch, int w, int h, int hole, bool vectorize)
+    // The vector paths evaluate each output with the same operations in the same order as the scalar
+    // one, and the JIT never fuses a multiply into an add, so the three agree bit for bit (the checks
+    // compare them); `width` exists only so they can.
+    internal static void B3Smooth(float[] src, float[] dst, float[] scratch, int w, int h, int hole, SimdWidth width)
     {
         int mx = w - 1,
             my = h - 1;
@@ -49,11 +50,14 @@ internal static class SpatialKernels
         {
             int row = y * w;
             int x = 0;
-            if (vectorize)
+            if (width != SimdWidth.Scalar)
             {
                 int head = Math.Min(2 * hole, w);
                 for (; x < head; x++)
                     scratch[row + x] = B3Tap(src, row, x, hole, mx);
+            }
+            if (width == SimdWidth.V256)
+            {
                 for (; x + Lanes <= innerEnd; x += Lanes)
                 {
                     var s =
@@ -61,6 +65,17 @@ internal static class SpatialKernels
                         + Vector256.Create(4f) * (Load(src, row + x - hole) + Load(src, row + x + hole))
                         + (Load(src, row + x - 2 * hole) + Load(src, row + x + 2 * hole));
                     Store(s * Vector256.Create(1f / 16f), scratch, row + x);
+                }
+            }
+            else if (width == SimdWidth.V128)
+            {
+                for (; x + Lanes128 <= innerEnd; x += Lanes128)
+                {
+                    var s =
+                        Vector128.Create(6f) * Load128(src, row + x)
+                        + Vector128.Create(4f) * (Load128(src, row + x - hole) + Load128(src, row + x + hole))
+                        + (Load128(src, row + x - 2 * hole) + Load128(src, row + x + 2 * hole));
+                    Store(s * Vector128.Create(1f / 16f), scratch, row + x);
                 }
             }
             for (; x < w; x++)
@@ -74,7 +89,7 @@ internal static class SpatialKernels
                 dn2 = Clamp(y + 2 * hole, my) * w,
                 row = y * w;
             int x = 0;
-            if (vectorize)
+            if (width == SimdWidth.V256)
             {
                 for (; x + Lanes <= w; x += Lanes)
                 {
@@ -83,6 +98,17 @@ internal static class SpatialKernels
                         + Vector256.Create(4f) * (Load(scratch, up1 + x) + Load(scratch, dn1 + x))
                         + (Load(scratch, up2 + x) + Load(scratch, dn2 + x));
                     Store(s * Vector256.Create(1f / 16f), dst, row + x);
+                }
+            }
+            else if (width == SimdWidth.V128)
+            {
+                for (; x + Lanes128 <= w; x += Lanes128)
+                {
+                    var s =
+                        Vector128.Create(6f) * Load128(scratch, row + x)
+                        + Vector128.Create(4f) * (Load128(scratch, up1 + x) + Load128(scratch, dn1 + x))
+                        + (Load128(scratch, up2 + x) + Load128(scratch, dn2 + x));
+                    Store(s * Vector128.Create(1f / 16f), dst, row + x);
                 }
             }
             for (; x < w; x++)
@@ -95,10 +121,16 @@ internal static class SpatialKernels
     }
 
     private const int Lanes = 8;
+    private const int Lanes128 = 4;
 
     private static Vector256<float> Load(float[] a, int index) => Vector256.Create(new ReadOnlySpan<float>(a, index, Lanes));
 
     private static void Store(Vector256<float> v, float[] a, int index) => v.CopyTo(new Span<float>(a, index, Lanes));
+
+    private static Vector128<float> Load128(float[] a, int index) =>
+        Vector128.Create(new ReadOnlySpan<float>(a, index, Lanes128));
+
+    private static void Store(Vector128<float> v, float[] a, int index) => v.CopyTo(new Span<float>(a, index, Lanes128));
 
     private static float B3Tap(float[] src, int row, int x, int hole, int mx)
     {
@@ -126,9 +158,9 @@ internal static class SpatialKernels
     }
 
     internal static void Gaussian(float[] src, float[] dst, float[] scratch, int w, int h, float[] weights) =>
-        Gaussian(src, dst, scratch, w, h, weights, Vector256.IsHardwareAccelerated);
+        Gaussian(src, dst, scratch, w, h, weights, SimdSupport.Detected);
 
-    internal static void Gaussian(float[] src, float[] dst, float[] scratch, int w, int h, float[] weights, bool vectorize)
+    internal static void Gaussian(float[] src, float[] dst, float[] scratch, int w, int h, float[] weights, SimdWidth width)
     {
         int r = weights.Length / 2,
             mx = w - 1,
@@ -137,16 +169,29 @@ internal static class SpatialKernels
         {
             int row = y * w;
             int x = 0;
-            if (vectorize)
+            if (width != SimdWidth.Scalar)
             {
                 int head = Math.Min(r, w);
                 for (; x < head; x++)
                     scratch[row + x] = GaussianTap(src, row, x, weights, r, mx);
+            }
+            if (width == SimdWidth.V256)
+            {
                 for (; x + Lanes <= w - r; x += Lanes)
                 {
                     var s = Vector256<float>.Zero;
                     for (int k = -r; k <= r; k++)
                         s += Vector256.Create(weights[k + r]) * Load(src, row + x + k);
+                    Store(s, scratch, row + x);
+                }
+            }
+            else if (width == SimdWidth.V128)
+            {
+                for (; x + Lanes128 <= w - r; x += Lanes128)
+                {
+                    var s = Vector128<float>.Zero;
+                    for (int k = -r; k <= r; k++)
+                        s += Vector128.Create(weights[k + r]) * Load128(src, row + x + k);
                     Store(s, scratch, row + x);
                 }
             }
@@ -157,13 +202,23 @@ internal static class SpatialKernels
         {
             int row = y * w;
             int x = 0;
-            if (vectorize)
+            if (width == SimdWidth.V256)
             {
                 for (; x + Lanes <= w; x += Lanes)
                 {
                     var s = Vector256<float>.Zero;
                     for (int k = -r; k <= r; k++)
                         s += Vector256.Create(weights[k + r]) * Load(scratch, Clamp(y + k, my) * w + x);
+                    Store(s, dst, row + x);
+                }
+            }
+            else if (width == SimdWidth.V128)
+            {
+                for (; x + Lanes128 <= w; x += Lanes128)
+                {
+                    var s = Vector128<float>.Zero;
+                    for (int k = -r; k <= r; k++)
+                        s += Vector128.Create(weights[k + r]) * Load128(scratch, Clamp(y + k, my) * w + x);
                     Store(s, dst, row + x);
                 }
             }
@@ -186,23 +241,23 @@ internal static class SpatialKernels
     }
 
     internal static void Range3x3(float[] src, int w, int h, float[] lo, float[] hi) =>
-        Range3x3(src, w, h, lo, hi, Vector256.IsHardwareAccelerated);
+        Range3x3(src, w, h, lo, hi, SimdSupport.Detected);
 
     // The chunks read the nine taps in the scalar order and compare with the scalar `<` and `>`, so ties
     // between -0 and +0 keep whichever the scalar loop saw first. Columns whose taps would clamp stay scalar.
-    internal static void Range3x3(float[] src, int w, int h, float[] lo, float[] hi, bool vectorize)
+    internal static void Range3x3(float[] src, int w, int h, float[] lo, float[] hi, SimdWidth width)
     {
         int mx = w - 1,
             my = h - 1;
         for (int y = 0; y < h; y++)
         {
             int x = 0;
-            if (vectorize && w >= Lanes + 2)
+            int up = Clamp(y - 1, my) * w,
+                mid = y * w,
+                down = Clamp(y + 1, my) * w;
+            if (width == SimdWidth.V256 && w >= Lanes + 2)
             {
                 Range3x3At(src, w, mx, my, 0, y, lo, hi);
-                int up = Clamp(y - 1, my) * w,
-                    mid = y * w,
-                    down = Clamp(y + 1, my) * w;
                 for (x = 1; x + Lanes + 1 <= w; x += Lanes)
                 {
                     var min = Vector256.Create(float.MaxValue);
@@ -218,6 +273,30 @@ internal static class SpatialKernels
                             var v = Load(src, row + x + dx);
                             min = Vector256.ConditionalSelect(Vector256.LessThan(v, min), v, min);
                             max = Vector256.ConditionalSelect(Vector256.GreaterThan(v, max), v, max);
+                        }
+                    }
+                    Store(min, lo, mid + x);
+                    Store(max, hi, mid + x);
+                }
+            }
+            else if (width == SimdWidth.V128 && w >= Lanes128 + 2)
+            {
+                Range3x3At(src, w, mx, my, 0, y, lo, hi);
+                for (x = 1; x + Lanes128 + 1 <= w; x += Lanes128)
+                {
+                    var min = Vector128.Create(float.MaxValue);
+                    var max = Vector128.Create(float.MinValue);
+                    for (int dy = -1; dy <= 1; dy++)
+                    {
+                        int row =
+                            dy < 0 ? up
+                            : dy == 0 ? mid
+                            : down;
+                        for (int dx = -1; dx <= 1; dx++)
+                        {
+                            var v = Load128(src, row + x + dx);
+                            min = Vector128.ConditionalSelect(Vector128.LessThan(v, min), v, min);
+                            max = Vector128.ConditionalSelect(Vector128.GreaterThan(v, max), v, max);
                         }
                     }
                     Store(min, lo, mid + x);

@@ -1,0 +1,110 @@
+using Darkraise.AotTests;
+using Darkraise.AotTests.Modules;
+using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Bmp;
+using Darkraise.Imaging.Codecs.Jpeg;
+using Darkraise.Imaging.Codecs.Png;
+using Xunit;
+
+namespace Darkraise.Tests.Aot;
+
+public sealed class ModuleGuardTests
+{
+    private const string CodecOptionsOnly = "options only; the codec's epic removes the entry";
+
+    private static readonly Dictionary<string, string> Allowlist = new()
+    {
+        ["Imaging/Codecs/Tiff"] = CodecOptionsOnly,
+        ["Imaging/Codecs/WebP"] = CodecOptionsOnly,
+        ["Data"] = "the data module's own app",
+    };
+
+    [Fact]
+    public void Every_module_folder_has_a_check()
+    {
+        IReadOnlyList<string> folders = ModuleGuard.Folders(Path.Combine(RepositoryRoot(), "src", "Darkraise"));
+        string[] modules = [.. CheckRegistry.All.Select(c => c.Module).Distinct()];
+
+        Assert.Empty(ModuleGuard.Problems(folders, modules, Allowlist));
+        string[] expected =
+        [
+            "IO",
+            "IO/Bits",
+            "IO/Compression",
+            "IO/Containers",
+            "Imaging/Codecs",
+            "Imaging/Codecs/Dct",
+            "Imaging/Codecs/Png",
+            "Imaging/Pixels",
+            "Imaging",
+        ];
+        Assert.All(expected, folder => Assert.Contains(folder, folders));
+    }
+
+    [Fact]
+    public void Fixed_folders_need_a_check()
+    {
+        string[] fixedFolders =
+        [
+            "Business/Cqrs",
+            "Business/Actions",
+            "Jobs",
+            "Net/Http",
+            "Configurations",
+            "Extensions",
+            "Settings",
+        ];
+        IReadOnlyList<string> folders = ModuleGuard.Folders(Path.Combine(RepositoryRoot(), "src", "Darkraise"));
+
+        Assert.All(fixedFolders, folder => Assert.Contains(folder, folders));
+        Assert.DoesNotContain("Jobs/Server", folders);
+        string[] withoutJobs = [.. fixedFolders.Where(folder => folder != "Jobs")];
+        Assert.Equal(["Jobs: no check covers this folder"], ModuleGuard.Problems(fixedFolders, withoutJobs, NoAllowlist()));
+    }
+
+    [Fact]
+    public void An_uncovered_folder_is_named()
+    {
+        Assert.Equal(["IO/Bits: no check covers this folder"], ModuleGuard.Problems(["IO", "IO/Bits"], ["IO"], NoAllowlist()));
+        Assert.Equal(
+            ["Imaging: no check covers this folder"],
+            ModuleGuard.Problems(["Imaging"], ["Imaging/Codecs/Png"], NoAllowlist())
+        );
+        Assert.Empty(ModuleGuard.Problems(["IO/Bits"], ["IO/Bits/Lsb"], NoAllowlist()));
+        Assert.Equal(
+            ["Imaging/Codecs/Jpeg: covered by a check, remove its allowlist entry"],
+            ModuleGuard.Problems(
+                ["Imaging/Codecs/Jpeg"],
+                ["Imaging/Codecs/Jpeg"],
+                new Dictionary<string, string> { ["Imaging/Codecs/Jpeg"] = "r" }
+            )
+        );
+    }
+
+    [Fact]
+    public void Every_codec_in_core_is_checked()
+    {
+        Type[] codecs =
+        [
+            .. typeof(IImageCodec)
+                .Assembly.GetTypes()
+                .Where(t => !t.IsAbstract && !t.IsInterface && typeof(IImageCodec).IsAssignableFrom(t)),
+        ];
+
+        Assert.Empty(ModuleGuard.UnlistedCodecs(codecs, CodecChecks.Codecs));
+        Assert.Equal(
+            ["Darkraise.Imaging.Codecs.Gif.GifCodec: no codec check lists this codec"],
+            ModuleGuard.UnlistedCodecs(codecs, [typeof(PngCodec), typeof(BmpCodec), typeof(JpegCodec)])
+        );
+    }
+
+    private static Dictionary<string, string> NoAllowlist() => [];
+
+    private static string RepositoryRoot()
+    {
+        string? dir = AppContext.BaseDirectory;
+        while (dir is not null && !File.Exists(Path.Combine(dir, "Darkraise Framework.slnx")))
+            dir = Path.GetDirectoryName(dir);
+        return dir ?? throw new InvalidOperationException("The repository root was not found.");
+    }
+}
