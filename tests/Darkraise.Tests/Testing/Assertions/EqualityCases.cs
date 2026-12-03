@@ -13,7 +13,14 @@ internal static partial class DifferentialCases
     private static readonly DateTimeOffset NoonUtc = new(2026, 11, 30, 12, 0, 0, TimeSpan.Zero);
 
     public static IReadOnlyList<DifferentialCase> Equality =>
-        field ??= [.. GenericEqual(), .. GenericNotEqual(), .. StringEqual(), .. NumericEqual(), .. DateEqual()];
+        field ??= [
+            .. GenericEqual(),
+            .. ValueTypeEqual(),
+            .. GenericNotEqual(),
+            .. StringEqual(),
+            .. NumericEqual(),
+            .. DateEqual(),
+        ];
 
     private static IEnumerable<DifferentialCase> GenericEqual()
     {
@@ -71,6 +78,93 @@ internal static partial class DifferentialCases
         );
     }
 
+    private static IEnumerable<DifferentialCase> ValueTypeEqual()
+    {
+        const string o = "Assert.Equal<T>(T, T)";
+        yield return Case(
+            o,
+            "equal enums",
+            true,
+            () => X.Equal(DayOfWeek.Friday, DayOfWeek.Friday),
+            () => D.Equal(DayOfWeek.Friday, DayOfWeek.Friday)
+        );
+        yield return Case(
+            o,
+            "different enums",
+            false,
+            () => X.Equal(DayOfWeek.Friday, DayOfWeek.Monday),
+            () => D.Equal(DayOfWeek.Friday, DayOfWeek.Monday)
+        );
+        yield return Case(o, "equal byte enums", true, () => X.Equal(Small.Two, Small.Two), () => D.Equal(Small.Two, Small.Two));
+        yield return Case(
+            o,
+            "different byte enums",
+            false,
+            () => X.Equal(Small.One, Small.Two),
+            () => D.Equal(Small.One, Small.Two)
+        );
+        yield return Case(o, "equal nullable ints", true, () => X.Equal<int?>(1, 1), () => D.Equal<int?>(1, 1));
+        yield return Case(o, "different nullable ints", false, () => X.Equal<int?>(1, 2), () => D.Equal<int?>(1, 2));
+        yield return Case(o, "a nullable int and null", false, () => X.Equal<int?>(1, null), () => D.Equal<int?>(1, null));
+        yield return Case(o, "null and a nullable int", false, () => X.Equal<int?>(null, 1), () => D.Equal<int?>(null, 1));
+        yield return Case(
+            o,
+            "equal nullable enums",
+            true,
+            () => X.Equal<DayOfWeek?>(DayOfWeek.Friday, DayOfWeek.Friday),
+            () => D.Equal<DayOfWeek?>(DayOfWeek.Friday, DayOfWeek.Friday)
+        );
+        yield return Case(
+            o,
+            "different nullable enums",
+            false,
+            () => X.Equal<DayOfWeek?>(DayOfWeek.Friday, DayOfWeek.Monday),
+            () => D.Equal<DayOfWeek?>(DayOfWeek.Friday, DayOfWeek.Monday)
+        );
+        yield return Case(
+            o,
+            "equal structs without an interface",
+            true,
+            () => X.Equal(new Plain(1), new Plain(1)),
+            () => D.Equal(new Plain(1), new Plain(1))
+        );
+        yield return Case(
+            o,
+            "different structs without an interface",
+            false,
+            () => X.Equal(new Plain(1), new Plain(2)),
+            () => D.Equal(new Plain(1), new Plain(2))
+        );
+        yield return Case(
+            o,
+            "an equatable struct answers with Equals(T)",
+            true,
+            () => X.Equal(new AlwaysEquatable(1), new AlwaysEquatable(2)),
+            () => D.Equal(new AlwaysEquatable(1), new AlwaysEquatable(2))
+        );
+        yield return Case(
+            o,
+            "a comparable struct answers with CompareTo(T)",
+            true,
+            () => X.Equal(new AlwaysComparable(1), new AlwaysComparable(2)),
+            () => D.Equal(new AlwaysComparable(1), new AlwaysComparable(2))
+        );
+        yield return Case(
+            o,
+            "an untyped comparable struct answers with CompareTo(object)",
+            true,
+            () => X.Equal(new AlwaysUntypedComparable(1), new AlwaysUntypedComparable(2)),
+            () => D.Equal(new AlwaysUntypedComparable(1), new AlwaysUntypedComparable(2))
+        );
+        yield return Case(
+            o,
+            "a nullable comparable struct",
+            false,
+            () => X.Equal<AlwaysComparable?>(new AlwaysComparable(1), new AlwaysComparable(2)),
+            () => D.Equal<AlwaysComparable?>(new AlwaysComparable(1), new AlwaysComparable(2))
+        );
+    }
+
     private static IEnumerable<DifferentialCase> GenericNotEqual()
     {
         const string o = "Assert.NotEqual<T>(T, T)";
@@ -106,6 +200,20 @@ internal static partial class DifferentialCases
             () => D.NotEqual(Composed, Decomposed)
         );
         yield return Case(o, "differing in case", true, () => X.NotEqual("a", "A"), () => D.NotEqual("a", "A"));
+        yield return Case(
+            o,
+            "different enums",
+            true,
+            () => X.NotEqual(DayOfWeek.Friday, DayOfWeek.Monday),
+            () => D.NotEqual(DayOfWeek.Friday, DayOfWeek.Monday)
+        );
+        yield return Case(
+            o,
+            "equal enums",
+            false,
+            () => X.NotEqual(DayOfWeek.Friday, DayOfWeek.Friday),
+            () => D.NotEqual(DayOfWeek.Friday, DayOfWeek.Friday)
+        );
     }
 
     private static IEnumerable<DifferentialCase> StringEqual()
@@ -296,4 +404,41 @@ internal static partial class DifferentialCases
     }
 
     private sealed record Point(int X, int Y);
+
+    private enum Small : byte
+    {
+        One = 1,
+        Two = 2,
+    }
+
+    private readonly struct Plain(int value)
+    {
+        public int Value { get; } = value;
+    }
+
+    // In each of the three structs below the interface finds any two values equal and Equals(object) does not.
+    private readonly struct AlwaysEquatable(int value) : IEquatable<AlwaysEquatable>
+    {
+        public int Value { get; } = value;
+
+        public bool Equals(AlwaysEquatable other) => true;
+
+        public override bool Equals(object? obj) => false;
+
+        public override int GetHashCode() => 0;
+    }
+
+    private readonly struct AlwaysComparable(int value) : IComparable<AlwaysComparable>
+    {
+        public int Value { get; } = value;
+
+        public int CompareTo(AlwaysComparable other) => 0;
+    }
+
+    private readonly struct AlwaysUntypedComparable(int value) : IComparable
+    {
+        public int Value { get; } = value;
+
+        public int CompareTo(object? obj) => 0;
+    }
 }
