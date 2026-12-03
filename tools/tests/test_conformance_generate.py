@@ -317,6 +317,20 @@ class MaterializeTests(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.target, "cases")))
         self.assertFalse(os.path.exists(os.path.join(self.target, "references")))
 
+    def test_frame_references_stop(self):
+        with open(self.manifest_path, encoding="utf-8") as f:
+            manifest = json.load(f)
+        manifest["cases"][0]["frames"] = ["references/a-0.pam"]
+        with open(self.manifest_path, "w", encoding="utf-8") as f:
+            json.dump(manifest, f)
+        self.entry = os.path.join(self.corpus_cache, "fx", generate.file_sha256(self.manifest_path))
+        self.fill_cache()
+
+        code, out, err = self.materialize(self.tool)
+
+        self.assertEqual(code, 1, out + err)
+        self.assertIn(f"::error::case {manifest['cases'][0]['id']} has frame references", err)
+
     def test_generates_when_absent(self):
         code, out, err = self.materialize(self.tool)
 
@@ -1094,6 +1108,20 @@ class ApngGenerateTests(unittest.TestCase):
             self.assertEqual(cases[f"fallback-{defect}"], {"id": f"fallback-{defect}", "expect": "fallback",
                                                            "defect": defect})
         self.assertEqual(sorted(name[:-4] for name in os.listdir(out) if name.endswith(".png")), sorted(cases))
+
+    def test_count_defects_follow_the_spec(self):
+        out, _ = self.run_generator("counts")
+        for defect, compare in (("count-over", self.assertGreater), ("count-under", self.assertLess)):
+            data = Path(out, f"fallback-{defect}.png").read_bytes()
+            at, fctls, declared = 8, 0, None
+            while at + 12 <= len(data):
+                length = int.from_bytes(data[at:at + 4], "big")
+                kind = data[at + 4:at + 8]
+                if kind == b"acTL":
+                    declared = int.from_bytes(data[at + 8:at + 12], "big")
+                fctls += kind == b"fcTL"
+                at += 12 + length
+            compare(fctls, declared, defect)
 
     def test_deterministic(self):
         first, _ = self.run_generator("first")
