@@ -40,6 +40,31 @@ public sealed partial class BehaviourIsolationTests
         Assert.Equal(["T.cs: CREATE TYPE"], Problems("T.cs", Method("CREATE TYPE {schema}.t AS (a int)", "drt_")));
 
         Assert.Empty(Problems("T.cs", Method("CREATE TEMP TABLE drt_items (id int)")));
+        Assert.Empty(
+            Problems(
+                "T.cs",
+                """
+                public static async Task Make(DatabaseServer server, CancellationToken cancellation)
+                {
+                    await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation);
+                    await scope.ExecuteAsync($"CREATE TABLE {scope.Schema}.items (id int)", cancellation);
+                }
+                """
+            )
+        );
+        Assert.Equal(
+            ["T.cs: Make creates the table {scope.Schema}.items without dropping its drt_ schema in a finally"],
+            Problems(
+                "T.cs",
+                """
+                public static async Task Make(DatabaseServer server, CancellationToken cancellation)
+                {
+                    SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation);
+                    await scope.ExecuteAsync($"CREATE TABLE {scope.Schema}.items (id int)", cancellation);
+                }
+                """
+            )
+        );
         Assert.Empty(Problems("T.cs", Method("CREATE TEMPORARY TABLE drt_items (id int)")));
         Assert.Empty(Problems("T.cs", Method("CREATE TEMP VIEW v AS SELECT 1")));
         Assert.Empty(
@@ -117,9 +142,12 @@ public sealed partial class BehaviourIsolationTests
         return problems;
     }
 
-    // The method names its schema "drt_" + ..., creates it, and drops it with CASCADE in a finally block.
+    // The method names its schema "drt_" + ..., creates it, and drops it with CASCADE in a finally block; or it takes its
+    // schema from a SchemaScope it disposes with await using, which names, creates and drops the schema that way.
     private static bool DropsItsSchema(string body)
     {
+        if (ScopedSchema().IsMatch(body))
+            return true;
         int @finally = body.LastIndexOf("finally", StringComparison.Ordinal);
         return body.Contains("\"drt_\"", StringComparison.Ordinal)
             && CreateSchema().IsMatch(body)
@@ -151,6 +179,9 @@ public sealed partial class BehaviourIsolationTests
         RegexOptions.IgnoreCase
     )]
     private static partial Regex CreateObject();
+
+    [GeneratedRegex(@"\bawait\s+using\s+SchemaScope\s+\w+\s*=\s*await\s+SchemaScope\.CreateAsync\(")]
+    private static partial Regex ScopedSchema();
 
     [GeneratedRegex(@"\bCREATE\s+SCHEMA\b", RegexOptions.IgnoreCase)]
     private static partial Regex CreateSchema();

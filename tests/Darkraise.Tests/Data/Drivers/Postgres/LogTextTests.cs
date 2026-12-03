@@ -1,5 +1,5 @@
 using System.Text;
-using Darkraise.Data.Drivers.Postgres;
+using Darkraise.Data.Drivers;
 
 namespace Darkraise.Tests.Data.Drivers.Postgres;
 

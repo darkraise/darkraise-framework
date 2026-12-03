@@ -1,5 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Text;
 using Darkraise.Data.Drivers;
 
 namespace Darkraise.Data.Metadata;
@@ -109,6 +111,129 @@ internal readonly struct ScalarValue : IEquatable<ScalarValue>
 
     /// <exception cref="InvalidOperationException">The value is null or of another kind.</exception>
     public TimeSpan AsTimeSpan() => Get<TimeSpan>(ScalarKind.TimeSpan);
+
+    /// <summary>Reads the column at <paramref name="ordinal"/> of the reader's current row as a value of <paramref name="kind"/>.</summary>
+    public static ScalarValue Read(RowReader reader, int ordinal, ScalarKind kind)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+        if (reader.IsNull(ordinal))
+            return Null(kind);
+        return kind switch
+        {
+            ScalarKind.Boolean => From(reader.GetBoolean(ordinal)),
+            ScalarKind.Int16 => From(reader.GetInt16(ordinal)),
+            ScalarKind.Int32 => From(reader.GetInt32(ordinal)),
+            ScalarKind.Int64 => From(reader.GetInt64(ordinal)),
+            ScalarKind.Single => From(reader.GetSingle(ordinal)),
+            ScalarKind.Double => From(reader.GetDouble(ordinal)),
+            ScalarKind.Decimal => From(reader.GetDecimal(ordinal)),
+            ScalarKind.String => From(reader.GetString(ordinal)),
+            ScalarKind.Bytes => From(reader.GetBytes(ordinal)),
+            ScalarKind.Guid => From(reader.GetGuid(ordinal)),
+            ScalarKind.DateOnly => From(reader.GetDateOnly(ordinal)),
+            ScalarKind.TimeOnly => From(reader.GetTimeOnly(ordinal)),
+            ScalarKind.DateTime => From(reader.GetDateTime(ordinal)),
+            ScalarKind.DateTimeOffset => From(reader.GetDateTimeOffset(ordinal)),
+            _ => From(reader.GetTimeSpan(ordinal)),
+        };
+    }
+
+    private const int MaxQuotedChars = 256;
+
+    /// <summary>
+    /// The value as invariant text for a message that may quote it: <c>NULL</c>, a number, or a quoted string escaped and
+    /// capped as the command log quotes it.
+    /// </summary>
+    public string ToInvariantText()
+    {
+        if (!hasValue)
+            return "NULL";
+        return Kind switch
+        {
+            ScalarKind.Boolean => AsBoolean() ? "true" : "false",
+            ScalarKind.Int16 => AsInt16().ToString(CultureInfo.InvariantCulture),
+            ScalarKind.Int32 => AsInt32().ToString(CultureInfo.InvariantCulture),
+            ScalarKind.Int64 => AsInt64().ToString(CultureInfo.InvariantCulture),
+            ScalarKind.Single => AsSingle().ToString(CultureInfo.InvariantCulture),
+            ScalarKind.Double => AsDouble().ToString(CultureInfo.InvariantCulture),
+            ScalarKind.Decimal => AsDecimal().ToString(CultureInfo.InvariantCulture),
+            ScalarKind.String => Quoted(AsString()),
+            ScalarKind.Bytes => $"<{AsBytes().Length} bytes>",
+            ScalarKind.Guid => AsGuid().ToString(),
+            ScalarKind.DateOnly => AsDateOnly().ToString("O", CultureInfo.InvariantCulture),
+            ScalarKind.TimeOnly => AsTimeOnly().ToString("O", CultureInfo.InvariantCulture),
+            ScalarKind.DateTime => AsDateTime().ToString("O", CultureInfo.InvariantCulture),
+            ScalarKind.DateTimeOffset => AsDateTimeOffset().ToString("O", CultureInfo.InvariantCulture),
+            _ => AsTimeSpan().ToString("c", CultureInfo.InvariantCulture),
+        };
+    }
+
+    private static string Quoted(string value)
+    {
+        var text = new StringBuilder();
+        LogText.AppendQuoted(text, value, MaxQuotedChars);
+        return text.ToString();
+    }
+
+    /// <summary>Appends the value as a parameter of its kind, or a NULL of its kind.</summary>
+    public void WriteTo(ParameterWriter writer)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        if (!hasValue)
+        {
+            writer.AddNull(Kind);
+            return;
+        }
+
+        switch (Kind)
+        {
+            case ScalarKind.Boolean:
+                writer.Add(AsBoolean());
+                break;
+            case ScalarKind.Int16:
+                writer.Add(AsInt16());
+                break;
+            case ScalarKind.Int32:
+                writer.Add(AsInt32());
+                break;
+            case ScalarKind.Int64:
+                writer.Add(AsInt64());
+                break;
+            case ScalarKind.Single:
+                writer.Add(AsSingle());
+                break;
+            case ScalarKind.Double:
+                writer.Add(AsDouble());
+                break;
+            case ScalarKind.Decimal:
+                writer.Add(AsDecimal());
+                break;
+            case ScalarKind.String:
+                writer.Add(AsString());
+                break;
+            case ScalarKind.Bytes:
+                writer.Add(AsBytes());
+                break;
+            case ScalarKind.Guid:
+                writer.Add(AsGuid());
+                break;
+            case ScalarKind.DateOnly:
+                writer.Add(AsDateOnly());
+                break;
+            case ScalarKind.TimeOnly:
+                writer.Add(AsTimeOnly());
+                break;
+            case ScalarKind.DateTime:
+                writer.Add(AsDateTime());
+                break;
+            case ScalarKind.DateTimeOffset:
+                writer.Add(AsDateTimeOffset());
+                break;
+            case ScalarKind.TimeSpan:
+                writer.Add(AsTimeSpan());
+                break;
+        }
+    }
 
     public bool Equals(ScalarValue other)
     {

@@ -37,6 +37,9 @@ internal readonly struct CompositeKey : IEquatable<CompositeKey>
 
     public override bool Equals(object? obj) => obj is CompositeKey other && Equals(other);
 
+    /// <summary>The key's values as invariant text, in key order.</summary>
+    public string ToInvariantText() => string.Join(", ", Values.Select(value => value.ToInvariantText()));
+
     public override int GetHashCode()
     {
         HashCode hash = default;
