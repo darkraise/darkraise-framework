@@ -136,20 +136,34 @@ internal static class SaveExecutor
         await using (reader.ConfigureAwait(false))
         {
             DbUpdateException? failure = null;
-            if (command.ReturningCount > 0 && await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            var reads = new LoneReads(reader, cancellationToken);
+            long count;
+            try
             {
-                try
+                if (command.ReturningCount > 0 && await reads.ReadAsync().ConfigureAwait(false))
                 {
-                    readBack[0] = ReadBack(manager, reader, command);
+                    try
+                    {
+                        readBack[0] = ReadBack(manager, reader, command);
+                    }
+                    catch (DbUpdateException error)
+                    {
+                        failure = error;
+                    }
                 }
-                catch (DbUpdateException error)
-                {
-                    failure = error;
-                }
+                while (await reads.ReadAsync().ConfigureAwait(false)) { }
+                count = reader.RecordsAffected;
+                while (await reads.NextResultAsync().ConfigureAwait(false)) { }
             }
-            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) { }
-            long count = reader.RecordsAffected;
-            while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false)) { }
+            catch (DatabaseException error) when (reads.Held)
+            {
+                throw new OperationCanceledException(
+                    "The save was cancelled, and the answer read after the cancel was a failure; the inner exception says "
+                        + "whether the statement may have run.",
+                    error,
+                    cancellationToken
+                );
+            }
 
             if (count <= 0)
                 throw ConcurrencyFailure(command, count);
@@ -383,6 +397,49 @@ internal static class SaveExecutor
             await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception) { }
+    }
+
+    // Once a lone statement is written, its answer decides the outcome (spec §3.7). A bare cancel at a read (no inner
+    // DatabaseException: the driver read nothing) is held, and the answer is read on without the token, which the
+    // driver's command timeout and cancellation timeout still bound.
+    private sealed class LoneReads(RowReader reader, CancellationToken cancellationToken)
+    {
+        private CancellationToken token = cancellationToken;
+
+        public bool Held { get; private set; }
+
+        public async ValueTask<bool> ReadAsync()
+        {
+            while (true)
+            {
+                try
+                {
+                    return await reader.ReadAsync(token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException error) when (Hold(error)) { }
+            }
+        }
+
+        public async ValueTask<bool> NextResultAsync()
+        {
+            while (true)
+            {
+                try
+                {
+                    return await reader.NextResultAsync(token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException error) when (Hold(error)) { }
+            }
+        }
+
+        private bool Hold(OperationCanceledException error)
+        {
+            if (Held || error.InnerException is DatabaseException)
+                return false;
+            Held = true;
+            token = CancellationToken.None;
+            return true;
+        }
     }
 
     // Where a transaction's save stands, so a failure maps to the statements of the batch in flight.

@@ -38,6 +38,11 @@ public abstract record ScriptStep
     /// </summary>
     public static ScriptStep BareCancelBuffered(ScriptStep answer) => new BareCancelStep(answer);
 
+    /// <summary>Throws <paramref name="error"/> in place of an answer, as the driver throws a cancel the server answered.</summary>
+    public static ScriptStep Throw(Exception error) => new ThrowStep(error);
+
+    internal sealed record ThrowStep(Exception Error) : ScriptStep;
+
     internal sealed record RowsStep(StatementResult[] Results, bool BrokenAfter) : ScriptStep;
 
     internal sealed record FailStep(DatabaseException Error, int CompletedStatements) : ScriptStep;
