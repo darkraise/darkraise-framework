@@ -285,9 +285,8 @@ public class WholeWindowInvalidationTests
     {
         var source = Path.Combine(RepoRoot(), "src", "Darkraise.Win32UI");
         var callSite = new System.Text.RegularExpressions.Regex(@"(?<!void )\bSetPositionOnly\(");
-        var topLevelType = new System.Text.RegularExpressions.Regex(
-            @"^(?:(?:public|internal|private|protected|file|sealed|static|abstract|partial)\s+)*(?:class|struct|record)\s+(\w+)",
-            System.Text.RegularExpressions.RegexOptions.Multiline
+        var typeDeclaration = new System.Text.RegularExpressions.Regex(
+            @"^(\s*)(?:(?:public|internal|private|protected|file|sealed|static|abstract|partial)\s+)*(?:class|struct|record)\s+(\w+)"
         );
 
         var found = new Dictionary<string, string>();
@@ -295,11 +294,25 @@ public class WholeWindowInvalidationTests
         {
             if (file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
                 continue;
-            string text = File.ReadAllText(file);
-            if (!callSite.IsMatch(text))
-                continue;
-            foreach (System.Text.RegularExpressions.Match m in topLevelType.Matches(text))
-                found[m.Groups[1].Value] = Path.GetFileName(file);
+            string[] lines = File.ReadAllLines(file);
+            // CSharpier closes a type body on its own line at the declaration's indent, so that line ends its span.
+            var types = new List<(string Name, int Start, int End)>();
+            for (int i = 0; i < lines.Length; i++)
+            {
+                var declaration = typeDeclaration.Match(lines[i]);
+                if (!declaration.Success)
+                    continue;
+                string close = declaration.Groups[1].Value + "}";
+                int end = lines[i].TrimEnd().EndsWith(';') ? i : Array.FindIndex(lines, i + 1, line => line == close);
+                types.Add((declaration.Groups[2].Value, i, end < 0 ? lines.Length - 1 : end));
+            }
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (!callSite.IsMatch(lines[i]))
+                    continue;
+                var owner = types.Where(type => type.Start <= i && i <= type.End).MaxBy(type => type.Start);
+                found[owner.Name ?? $"<no type at line {i + 1}>"] = Path.GetFileName(file);
+            }
         }
 
         var unlisted = found.Where(kv => !SilentMovers.ContainsKey(kv.Key)).Select(kv => $"{kv.Key} ({kv.Value})").ToList();
