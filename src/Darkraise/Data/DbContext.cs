@@ -20,6 +20,7 @@ public class DbContext : IDisposable, IAsyncDisposable
     private int released;
     private DatabaseFacade? database;
     private ContextConnection? connection;
+    private IExecutionStrategy? executionStrategy;
 
     /// <summary>Creates a context from its options. Nothing is read or built here.</summary>
     /// <param name="options">The options, built by <see cref="DbContextOptionsBuilder{TContext}"/>.</param>
@@ -43,26 +44,46 @@ public class DbContext : IDisposable, IAsyncDisposable
     /// <summary>The disposal <see cref="Dispose()"/> started without waiting, or null; tests await it.</summary>
     internal Task? BackgroundDisposal { get; private set; }
 
-    private bool disposed => Volatile.Read(ref disposedFlag) != 0;
+    internal bool IsDisposed => Volatile.Read(ref disposedFlag) != 0;
 
     // An operation or an open stream is in progress: disposal leaves the transaction to it (spec §3.4).
     private bool Busy => StateManager.Detector.IsHeld || Hold.IsHeld;
 
-    /// <summary>The context's database side: its user transactions.</summary>
+    /// <summary>The strategy of <see cref="DatabaseFacade.CreateExecutionStrategy"/>, built from the options on first use.</summary>
+    internal IExecutionStrategy ExecutionStrategy =>
+        executionStrategy ??= Options.Retry is { } retry
+            ? new RetryingExecutionStrategy(
+                this,
+                retry,
+                Options.RetryRandom ?? Random.Shared.NextDouble,
+                Options.RetryDelay ?? Task.Delay
+            )
+            : NonRetryingExecutionStrategy.Instance;
+
+    /// <summary>
+    /// The strategy that retries a save or a find on its own: the retrying one outside a user transaction and outside a
+    /// delegate of the strategy, where the transaction or the delegate is what runs again; otherwise null.
+    /// </summary>
+    internal RetryingExecutionStrategy? OperationRetries =>
+        ExecutionStrategy is RetryingExecutionStrategy retrying && Connection.Transaction is null && !ExecutionAttempt.IsInside
+            ? retrying
+            : null;
+
+    /// <summary>The context's database side: its user transactions and its execution strategy.</summary>
     public DatabaseFacade Database => database ??= new DatabaseFacade(this);
 
-    internal void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(disposed, this);
+    internal void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(IsDisposed, this);
 
     /// <summary>
     /// Called by every asynchronous operation after it leaves the detector, and by a stream after it releases the hold:
     /// when the context was disposed meanwhile, the last holder disposes the transaction and returns its connection.
     /// </summary>
-    internal ValueTask LeaveAsync() => disposed && !Busy ? new ValueTask(ReleaseAsync()) : default;
+    internal ValueTask LeaveAsync() => IsDisposed && !Busy ? new ValueTask(ReleaseAsync()) : default;
 
     // A synchronous member does no I/O, so it starts the release without waiting, as Dispose() does.
     private void ReleaseIfLeftToUs()
     {
-        if (disposed && !Busy)
+        if (IsDisposed && !Busy)
             BackgroundDisposal ??= ReleaseAsync();
     }
 
@@ -216,7 +237,7 @@ public class DbContext : IDisposable, IAsyncDisposable
     /// <exception cref="DatabaseException">The database refused the save; nothing of it was written.</exception>
     public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(disposed, this);
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
         return SaveAsync(cancellationToken);
     }
 
@@ -225,7 +246,11 @@ public class DbContext : IDisposable, IAsyncDisposable
         ConcurrencyDetector.Scope scope = StateManager.EnterAsyncOperation(nameof(SaveChangesAsync));
         try
         {
-            return await SaveExecutor.SaveAsync(this, cancellationToken).ConfigureAwait(false);
+            return OperationRetries is { } retrying
+                ? await retrying
+                    .RetryOperationAsync(token => SaveExecutor.SaveAsync(this, token), cancellationToken)
+                    .ConfigureAwait(false)
+                : await SaveExecutor.SaveAsync(this, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -246,7 +271,7 @@ public class DbContext : IDisposable, IAsyncDisposable
     >()
         where TEntity : class
     {
-        ObjectDisposedException.ThrowIf(disposed, this);
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
         if (sets.TryGetValue(typeof(TEntity), out object? set))
             return (DbSet<TEntity>)set;
         DbSet<TEntity> created = new(this);
@@ -321,13 +346,13 @@ public class DbContext : IDisposable, IAsyncDisposable
 
     internal RuntimeModel GetModel()
     {
-        ObjectDisposedException.ThrowIf(disposed, this);
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
         return (built ??= ModelTable.GetOrBuild(this, Options)).Model;
     }
 
     internal StatementCache GetStatements()
     {
-        ObjectDisposedException.ThrowIf(disposed, this);
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
         return (built ??= ModelTable.GetOrBuild(this, Options)).Statements;
     }
 
