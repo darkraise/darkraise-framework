@@ -374,6 +374,36 @@ public class ImageViewTests
     }
 
     [Fact]
+    public void An_offscreen_render_of_a_shown_view_leaves_its_pixel_update_for_the_screen()
+    {
+        var window = WindowTreeFixture.Create();
+        window.MarkShownForTest();
+        using var view = new ImageView();
+        window.Add(view);
+        (view.X, view.Y, view.Width, view.Height) = (0, 0, 400, 300);
+        view.SetImage(new byte[100 * 75 * 4], 100, 75);
+        view.UpdatePixels(0, 0, 10, 10);
+
+        using (var renderer = new OffscreenRenderer(100, 75))
+            renderer.Render(view);
+
+        Assert.True(view.HasPendingPixelsForTest);
+    }
+
+    [Fact]
+    public void A_detached_view_rendered_offscreen_takes_its_pixel_update()
+    {
+        using var view = new ImageView { Width = 400, Height = 300 };
+        view.SetImage(new byte[100 * 75 * 4], 100, 75);
+        view.UpdatePixels(0, 0, 10, 10);
+
+        using (var renderer = new OffscreenRenderer(400, 300))
+            renderer.Render(view);
+
+        Assert.False(view.HasPendingPixelsForTest);
+    }
+
+    [Fact]
     public void A_detached_view_rendered_offscreen_fills_its_hit_test_cache()
     {
         using var view = new ImageView { Width = 400, Height = 300 };
