@@ -68,7 +68,7 @@ DERIVED_KINDS = (
 )
 HUFFMAN_SEQUENTIAL, HUFFMAN_PROGRESSIVE, ARITHMETIC_SEQUENTIAL, ARITHMETIC_PROGRESSIVE = (0xC0, 0xC1), (0xC2,), (0xC9,), (0xCA,)
 STRICT_CASE_FIELDS = ("id", "input", "sha256", "outcome", "reference", "referenceSha256", "decode", "frames", "loopCount",
-                      "delayTicks")
+                      "delayTicks", "warnings")
 REFERENCE_FIELDS = ("library", "version", "compiler", "os", "canonical", "dotnet")
 ENCODE_SIZES = ((1, 1), (7, 3), (17, 9), (33, 65))
 ENCODE_PHOTO_MAX = 256
@@ -289,6 +289,10 @@ def materialize(name, spec, target, root, reference_tool, generator_tool=None):
         cases = json.load(f).get("cases", [])
     files = {}
     for case in cases:
+        if case.get("frames"):
+            raise GenerateError(
+                f"::error::case {case.get('id')} has frame references, which carry no hash to materialize them by; "
+                "store a multi-frame corpus in LFS")
         for rel, digest in ((case.get("input"), case.get("sha256")), (case.get("reference"), case.get("referenceSha256"))):
             if rel and digest and rel not in files:
                 files[rel] = digest
@@ -842,7 +846,7 @@ def png_icc_block():
 
 
 def png_chunks(data):
-    """(type, body) for each chunk of a PNG file, in order."""
+    """(type, body, whole chunk) for each chunk of a PNG file, in order."""
     if data[:8] != b"\x89PNG\r\n\x1a\n":
         raise GenerateError("not a PNG file")
     at, chunks = 8, []
@@ -910,6 +914,8 @@ def check_encode(tool, case, tree, blocks):
         raise GenerateError(f"::error::the libpng check timed out on {case['id']} after {CASE_TIMEOUT_SECONDS} s")
     if result.returncode != 0:
         raise GenerateError(f"::error::{case['id']}: the libpng check exited {result.returncode}: {result.stderr.strip()}")
+    if not result.stdout.strip():
+        raise GenerateError(f"::error::{case['id']}: the libpng check printed no report")
     report = json.loads(result.stdout.strip().splitlines()[-1])
     delays = case.get("delaysMs")
     want = {"frames": len(delays) if delays else 1}
@@ -1445,6 +1451,8 @@ def apng_case(tool, case_id, input_path, tree):
     if result.returncode != 0:
         raise GenerateError(
             f"::error::reference tool failed on {case_id}: exit {result.returncode}: {result.stderr.strip()}")
+    if not result.stdout.strip():
+        raise GenerateError(f"::error::reference tool printed no report for {case_id}")
     report = json.loads(result.stdout.strip().splitlines()[-1])
     frames = [f"references/{case_id}-{i}.pam" for i in range(report["frames"])]
     for rel in frames:

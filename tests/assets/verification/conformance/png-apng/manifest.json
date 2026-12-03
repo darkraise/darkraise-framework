@@ -64,7 +64,7 @@
     {
       "id": "fallback-count-over",
       "input": "cases/fallback-count-over.png",
-      "sha256": "3dd71751db577a38d6733ad6c5e4dc06549aa1387478a6cb1a6977a40562ccc9",
+      "sha256": "62cf87de4a57f3743f82b05a607e41c1585d90d495edf8453ef1163aaef1bda3",
       "outcome": "decode",
       "reference": "references/fallback-count-over-0.pam",
       "referenceSha256": "2330bb0bcc7a8b65c3cbcb8cb92def465fd5513b51cf385a2aea4aac72775920",
@@ -75,7 +75,7 @@
     {
       "id": "fallback-count-under",
       "input": "cases/fallback-count-under.png",
-      "sha256": "fd1a4d25e018089302d0dff02a82ebda829067e99c8767e61bc1a1338dd84856",
+      "sha256": "e6c0e9b077646600447aa07fc63031aaadaf4a75d5664dc6ca5d580caf4d52e5",
       "outcome": "decode",
       "reference": "references/fallback-count-under-0.pam",
       "referenceSha256": "3cf50b7c9949d87e996230bb81da7c2a66a78b6eab1e41f6aab86b978eff0a42",

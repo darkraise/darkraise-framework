@@ -113,7 +113,8 @@ def serialize(image, defect=None):
     """The file's bytes. Sequence numbers follow file order, so a defect other than 'sequence' changes nothing else."""
     parts = [(b"IHDR", struct.pack(">IIBBBBB", image.width, image.height, image.depth, image.colour, 0, 0,
                                    1 if image.interlace else 0))]
-    frames = len(image.frames) + {"count-over": 1, "count-under": -1}.get(defect, 0)
+    # count-over: more fcTL chunks than acTL declares; count-under: fewer.
+    frames = len(image.frames) + {"count-over": -1, "count-under": 1}.get(defect, 0)
     plays = 0x80000000 if defect == "range-field" else image.plays
     parts.append((b"acTL", struct.pack(">II", frames, plays)))
     if image.palette is not None:
@@ -141,7 +142,8 @@ def serialize(image, defect=None):
         first = stream.index(("fcTL", image.frames[0]))
         idat = next(i for i, part in enumerate(stream) if part[0] == "IDAT")
         stream.insert(0, stream.pop(idat))
-        assert first + 1 == idat
+        if first + 1 != idat:
+            raise ValueError(f"the default image's IDAT must follow frame 0's fcTL (fcTL at {first}, IDAT at {idat})")
     seq = 0
     for kind, value in stream:
         if kind == "IDAT":
