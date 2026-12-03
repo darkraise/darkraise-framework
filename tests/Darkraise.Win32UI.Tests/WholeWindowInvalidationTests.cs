@@ -216,4 +216,141 @@ public class WholeWindowInvalidationTests
 
         Assert.True(code.PaintsBeyondOverscan, "the picker the last on-screen paint drew is still to be erased whole");
     }
+
+    private static Rectangle BoxInWindow(Control control)
+    {
+        var (x, y) = (0, 0);
+        for (Control? c = control; c is not null and not Window; c = c.Parent)
+            (x, y) = (x + c.X, y + c.Y);
+        return new Rectangle(x, y, control.Width, control.Height);
+    }
+
+    private static bool Covers(Rectangle? dirty, Rectangle box) =>
+        dirty is { } d
+        && box.X >= d.X
+        && box.Y >= d.Y
+        && box.X + box.Width <= d.X + d.Width
+        && box.Y + box.Height <= d.Y + d.Height;
+
+    [Fact]
+    public void A_wheel_scroll_then_a_grandchild_invalidation_dirties_the_whole_viewport()
+    {
+        using var clock = new SmoothScrollerClock();
+        var window = WindowTreeFixture.Create(withScheduler: true);
+        var viewer = new ScrollViewer();
+        window.Add(viewer);
+        var panel = new Panel { Width = 200, Height = 1000 };
+        viewer.Add(panel);
+        var grandchild = new Label { Text = "row" };
+        panel.Add(grandchild);
+        (viewer.X, viewer.Y, viewer.Width, viewer.Height) = (100, 100, 200, 100);
+        viewer.PerformLayout();
+        (grandchild.X, grandchild.Y, grandchild.Width, grandchild.Height) = (20, 140, 40, 10);
+        window.RenderRegionForTest(new RecordingDrawingContext(), 800, 600, null);
+        window.TakePendingInvalidation();
+
+        viewer.SimulateWheel(-1);
+        clock.Advance(16);
+        window.FrameScheduler!.Step(16f);
+        grandchild.Invalidate();
+
+        Assert.True(viewer.ScrollY > 0, $"the wheel moved nothing (offset {viewer.ScrollY})");
+        var viewport = BoxInWindow(viewer);
+        Assert.False(window.PendingWholeWindowForTest);
+        Assert.True(
+            Covers(window.PendingDirtyForTest, viewport),
+            $"pending {window.PendingDirtyForTest} does not cover the viewport {viewport}"
+        );
+    }
+
+    private static readonly Dictionary<string, Func<Control>> SilentMovers = new()
+    {
+        ["ScrollViewer"] = () => new ScrollViewer(),
+        ["Carousel"] = () => new Carousel(),
+        ["CascadeOverlay"] = () => new CascadeOverlay(new CascadeSelect()),
+    };
+
+    private static string RepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && dir.GetFiles("Darkraise Framework.slnx").Length == 0)
+            dir = dir.Parent;
+
+        Assert.NotNull(dir);
+        return dir!.FullName;
+    }
+
+    [Fact]
+    public void Every_silent_mover_is_on_the_guard_list()
+    {
+        var source = Path.Combine(RepoRoot(), "src", "Darkraise.Win32UI");
+        var callSite = new System.Text.RegularExpressions.Regex(@"(?<!void )\bSetPositionOnly\(");
+        var topLevelType = new System.Text.RegularExpressions.Regex(
+            @"^(?:(?:public|internal|private|protected|file|sealed|static|abstract|partial)\s+)*(?:class|struct|record)\s+(\w+)",
+            System.Text.RegularExpressions.RegexOptions.Multiline
+        );
+
+        var found = new Dictionary<string, string>();
+        foreach (var file in Directory.EnumerateFiles(source, "*.cs", SearchOption.AllDirectories))
+        {
+            if (file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
+                continue;
+            string text = File.ReadAllText(file);
+            if (!callSite.IsMatch(text))
+                continue;
+            foreach (System.Text.RegularExpressions.Match m in topLevelType.Matches(text))
+                found[m.Groups[1].Value] = Path.GetFileName(file);
+        }
+
+        var unlisted = found.Where(kv => !SilentMovers.ContainsKey(kv.Key)).Select(kv => $"{kv.Key} ({kv.Value})").ToList();
+        Assert.True(unlisted.Count == 0, $"new silent movers, not on the guard list: {string.Join(", ", unlisted)}");
+        Assert.Equal(SilentMovers.Keys.Order(), found.Keys.Order());
+        foreach (var (name, create) in SilentMovers)
+            Assert.True(create().CurrentBoxStyle.ClipChildren, $"{name} does not clip the children it moves");
+    }
+
+    [Theory]
+    [InlineData("Carousel")]
+    [InlineData("CascadeOverlay")]
+    public void A_silent_mover_tick_dirties_its_whole_box(string mover)
+    {
+        var window = WindowTreeFixture.Create(withScheduler: true);
+        Control control;
+        Action start;
+        if (mover == "Carousel")
+        {
+            var carousel = new Carousel();
+            window.Add(carousel);
+            carousel.Add(new Panel());
+            carousel.Add(new Panel());
+            (carousel.X, carousel.Y, carousel.Width, carousel.Height) = (100, 100, 300, 200);
+            control = carousel;
+            start = carousel.Next;
+        }
+        else
+        {
+            var select = new CascadeSelect();
+            var branch = new CascadeNode("United States");
+            branch.Children.Add(new CascadeNode("New York"));
+            select.Roots.Add(branch);
+            var overlay = new CascadeOverlay(select);
+            window.Add(overlay);
+            (overlay.X, overlay.Y, overlay.Width, overlay.Height) = (100, 100, 220, 240);
+            overlay.SyncToSelection();
+            control = overlay;
+            start = () => overlay.SimulateRowActivatedForTest(0, chevronZone: true);
+        }
+        window.RenderRegionForTest(new RecordingDrawingContext(), 800, 600, null);
+
+        start();
+        window.TakePendingInvalidation();
+        window.FrameScheduler!.Step(16f);
+
+        var box = BoxInWindow(control);
+        Assert.False(window.PendingWholeWindowForTest, $"{mover}: a tick repainted the whole window");
+        Assert.True(
+            Covers(window.PendingDirtyForTest, box),
+            $"{mover}: pending {window.PendingDirtyForTest} does not cover {box}"
+        );
+    }
 }
