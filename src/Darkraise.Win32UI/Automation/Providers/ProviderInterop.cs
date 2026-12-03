@@ -1,0 +1,67 @@
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
+using Darkraise.Win32UI.Core;
+
+namespace Darkraise.Win32UI.Automation.Providers;
+
+/// <summary>UI Automation provider ids and values (UIAutomationCore.h, UIAutomationClient.h).</summary>
+internal static class UiaProviderIds
+{
+    public const int ProviderOptionsServerSideProvider = 0x2;
+    public const int ProviderOptionsUseComThreading = 0x20;
+
+    public const int ControlTypeProperty = 30003;
+    public const int NameProperty = 30005;
+    public const int FrameworkIdProperty = 30024;
+
+    public const int WindowControlType = 50032;
+
+    public const string FrameworkId = "Darkraise";
+}
+
+/// <summary>A bounding rectangle in physical screen pixels, as UI Automation's <c>UiaRect</c> lays it out.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal readonly record struct UiaRectangle(double Left, double Top, double Width, double Height);
+
+[GeneratedComInterface]
+[Guid("d6dd68d1-86fd-4332-8666-9abedea2d24c")]
+internal partial interface IRawElementProviderSimple
+{
+    int get_ProviderOptions();
+
+    /// <summary>The pattern provider's <c>IUnknown</c> with a reference the caller owns, or 0.</summary>
+    nint GetPatternProvider(int patternId);
+
+    [return: MarshalUsing(typeof(ComVariantPassThrough))]
+    ComVariant GetPropertyValue(int propertyId);
+
+    /// <summary>The host provider with a reference the caller owns, or 0.</summary>
+    nint get_HostRawElementProvider();
+}
+
+[GeneratedComInterface]
+[Guid("f7063da8-8359-439c-9297-bbc5299a7d87")]
+internal partial interface IRawElementProviderFragment
+{
+    IRawElementProviderFragment? Navigate(int direction);
+
+    /// <summary>A <c>SAFEARRAY</c> of ints the caller owns, or 0 for an element hosted by a window.</summary>
+    nint GetRuntimeId();
+
+    UiaRectangle get_BoundingRectangle();
+
+    nint GetEmbeddedFragmentRoots();
+
+    void SetFocus();
+
+    IRawElementProviderFragmentRoot? get_FragmentRoot();
+}
+
+[GeneratedComInterface]
+[Guid("620ce2a5-ab8f-40a9-86cb-de3c75599b58")]
+internal partial interface IRawElementProviderFragmentRoot
+{
+    IRawElementProviderFragment? ElementProviderFromPoint(double x, double y);
+
+    IRawElementProviderFragment? GetFocus();
+}

@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Controls;
 
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
+using Darkraise.Win32UI.Automation.Providers;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Graphics.Direct2D;
@@ -94,6 +95,13 @@ public partial class Window : ContainerControl
 
     private WindowChrome _chrome = new();
     private WindowTitleBar? _titleBar;
+
+    private const uint WM_GETOBJECT = 0x003D;
+
+    // Created on the first UI Automation request, so a window no client ever reads never loads UIAutomationCore.
+    private WindowElementProvider? _automationRoot;
+
+    internal WindowElementProvider? AutomationRootForTest => _automationRoot;
     private string _title = "";
     private bool _isActive = true;
 
@@ -1418,6 +1426,20 @@ public partial class Window : ContainerControl
 
     internal override IntPtr HandleMessage(uint msg, nint wParam, IntPtr lParam)
     {
+        // The object id is a DWORD, so a sender may extend it to LPARAM either way; MSAA and every other id fall
+        // through to DefWindowProc.
+        if (msg == WM_GETOBJECT && (int)(long)lParam == NativeMethods.UiaRootObjectId && Handle != IntPtr.Zero)
+        {
+            _automationRoot ??= new WindowElementProvider(this);
+            return _automationRoot.Answer(wParam, lParam);
+        }
+
+        if (_automationRoot is not null && msg == UiThreadInvoker.Message)
+        {
+            UiThreadInvoker.Dispatch(wParam);
+            return IntPtr.Zero;
+        }
+
         if (TryHandleNativeText(msg, wParam, lParam, out var nativeTextResult))
             return nativeTextResult;
 
@@ -1729,6 +1751,8 @@ public partial class Window : ContainerControl
             // Covers destruction that bypasses WM_CLOSE (e.g. an owner destroying owned windows),
             // so the teardown here must be idempotent with the WM_CLOSE path above. Not a veto point:
             // by WM_DESTROY the window is already going and nothing can call it back.
+            _automationRoot?.Disconnect();
+            _automationRoot = null;
             UnsubscribeFromAmbientChanges();
             TeardownWindowResources();
             // A drag still running would otherwise outlive its window and refuse every later drag on this thread.

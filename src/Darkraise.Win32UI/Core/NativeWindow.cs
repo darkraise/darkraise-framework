@@ -36,6 +36,13 @@ internal class NativeWindow : IDisposable
     /// </summary>
     internal static bool DisallowHandleCreation;
 
+    /// <summary>
+    /// Exempts the calling thread from <see cref="DisallowHandleCreation"/>: set only by a test that pumps its own
+    /// UI thread, which is what the guard otherwise has no way to tell apart from an xUnit worker.
+    /// </summary>
+    [ThreadStatic]
+    internal static bool AllowHandleCreationOnThisThread;
+
     public void CreateHandle(
         string className,
         string? text,
@@ -52,7 +59,7 @@ internal class NativeWindow : IDisposable
         if (IsCreated)
             return;
 
-        if (DisallowHandleCreation)
+        if (DisallowHandleCreation && !AllowHandleCreationOnThisThread)
             throw new InvalidOperationException(
                 $"A test tried to create a real HWND ('{className}'). Real windows on xUnit worker threads have "
                     + "no message pump — they linger as unresponsive ghost windows and destabilize the parallel "
