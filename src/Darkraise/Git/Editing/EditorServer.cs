@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Darkraise.Git.Credentials;
 using Darkraise.Git.Execution;
 
@@ -65,7 +64,7 @@ public sealed class EditorServer : IAsyncDisposable
             // Timeout, shutdown, a helper that went away or a failing editor all mean git is told to abort. Only the
             // last is a host bug, and the helper's exit code carries no reason, so that one is traced.
             if (!(exception is OperationCanceledException && timeout.IsCancellationRequested))
-                Trace.TraceWarning(
+                GitTrace.Warning(
                     $"EditorServer: the host's IGitEditor failed on {request.FilePath} (operation {request.OperationId}): {exception}"
                 );
             accepted = false;

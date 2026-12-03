@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 
 namespace Darkraise.Git.Execution;
@@ -265,7 +264,7 @@ public sealed class GitProcessScheduler
             slot = new GitSlot(this, request, key, priority, _time.GetUtcNow(), admittedInFlow: true);
             Count(slot, 1);
         }
-        TraceWarning(
+        GitTrace.Warning(
             $"git scheduler: {Describe(request.OperationId, CommandLabel(request.Arguments), key)} asked for a slot inside an admitted run and was admitted at once"
         );
         return slot;
@@ -328,19 +327,9 @@ public sealed class GitProcessScheduler
             wait.Holders.Count == 0
                 ? "none"
                 : string.Join("; ", wait.Holders.Select(run => Describe(run.OperationId, run.Command, run.Repository)));
-        TraceWarning(
+        GitTrace.Warning(
             $"git scheduler: {Describe(wait.Waiter.OperationId, wait.Waiter.Command, wait.Waiter.Repository)} has waited {seconds} s for a slot; holders: {holders}"
         );
-    }
-
-    // A host's trace listener that throws must not strand a counted slot or crash the timer thread.
-    private static void TraceWarning(string message)
-    {
-        try
-        {
-            Trace.TraceWarning(message);
-        }
-        catch (Exception) { }
     }
 
     private static string Describe(string operationId, string command, string repository) =>
