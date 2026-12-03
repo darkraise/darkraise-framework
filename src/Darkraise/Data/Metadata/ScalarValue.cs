@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Text;
 using Darkraise.Data.Drivers;
 
 namespace Darkraise.Data.Metadata;
@@ -137,7 +138,12 @@ internal readonly struct ScalarValue : IEquatable<ScalarValue>
         };
     }
 
-    /// <summary>The value as invariant text for a message that may quote it: <c>NULL</c>, a number, a quoted string.</summary>
+    private const int MaxQuotedChars = 256;
+
+    /// <summary>
+    /// The value as invariant text for a message that may quote it: <c>NULL</c>, a number, or a quoted string escaped and
+    /// capped as the command log quotes it.
+    /// </summary>
     public string ToInvariantText()
     {
         if (!hasValue)
@@ -151,7 +157,7 @@ internal readonly struct ScalarValue : IEquatable<ScalarValue>
             ScalarKind.Single => AsSingle().ToString(CultureInfo.InvariantCulture),
             ScalarKind.Double => AsDouble().ToString(CultureInfo.InvariantCulture),
             ScalarKind.Decimal => AsDecimal().ToString(CultureInfo.InvariantCulture),
-            ScalarKind.String => $"'{AsString()}'",
+            ScalarKind.String => Quoted(AsString()),
             ScalarKind.Bytes => $"<{AsBytes().Length} bytes>",
             ScalarKind.Guid => AsGuid().ToString(),
             ScalarKind.DateOnly => AsDateOnly().ToString("O", CultureInfo.InvariantCulture),
@@ -160,6 +166,13 @@ internal readonly struct ScalarValue : IEquatable<ScalarValue>
             ScalarKind.DateTimeOffset => AsDateTimeOffset().ToString("O", CultureInfo.InvariantCulture),
             _ => AsTimeSpan().ToString("c", CultureInfo.InvariantCulture),
         };
+    }
+
+    private static string Quoted(string value)
+    {
+        var text = new StringBuilder();
+        LogText.AppendQuoted(text, value, MaxQuotedChars);
+        return text.ToString();
     }
 
     /// <summary>Appends the value as a parameter of its kind, or a NULL of its kind.</summary>
