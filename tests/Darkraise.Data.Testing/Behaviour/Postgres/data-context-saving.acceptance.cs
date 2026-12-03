@@ -199,17 +199,7 @@ public static class ContextSavingServerAcceptance
     private static Task Sql(SchemaScope scope, string sql, CancellationToken cancellation) =>
         scope.ExecuteAsync(sql, cancellation);
 
-    private static async Task<SchemaScope> NotesScopeAsync(DatabaseServer server, CancellationToken cancellation)
-    {
-        SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
-        await Sql(
-                scope,
-                "CREATE TABLE \"Notes\" (\"Id\" serial PRIMARY KEY, \"Body\" text NOT NULL, \"Rank\" int NOT NULL)",
-                cancellation
-            )
-            .ConfigureAwait(false);
-        return scope;
-    }
+    private const string NotesTable = "\"Notes\" (\"Id\" serial PRIMARY KEY, \"Body\" text NOT NULL, \"Rank\" int NOT NULL)";
 
     // ---------------------------------------------------------------- A1
 
@@ -218,7 +208,8 @@ public static class ContextSavingServerAcceptance
         CancellationToken cancellation
     )
     {
-        await using SchemaScope scope = await NotesScopeAsync(server, cancellation).ConfigureAwait(false);
+        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await Sql(scope, $"CREATE TABLE {scope.Schema}.{NotesTable}", cancellation).ConfigureAwait(false);
         var log = new QsLog();
         await using var db = new QsDb(Options(scope, log));
         QsNote[] notes = [new() { Body = "a", Rank = 1 }, new() { Body = "b", Rank = 2 }, new() { Body = "c", Rank = 3 }];
@@ -260,14 +251,14 @@ public static class ContextSavingServerAcceptance
         string schema = scope.Schema;
         await Sql(
                 scope,
-                "CREATE TABLE \"Defaulted\" (\"Id\" serial PRIMARY KEY, \"Title\" text NOT NULL, "
+                $"CREATE TABLE {scope.Schema}.\"Defaulted\" (\"Id\" serial PRIMARY KEY, \"Title\" text NOT NULL, "
                     + "\"Created\" timestamptz NOT NULL DEFAULT now(), \"Level\" int NOT NULL DEFAULT 5)",
                 cancellation
             )
             .ConfigureAwait(false);
         await Sql(
                 scope,
-                "CREATE TABLE \"Stamps\" (\"Id\" int PRIMARY KEY, \"Label\" text NOT NULL, \"Version\" bigint NOT NULL DEFAULT 0)",
+                $"CREATE TABLE {scope.Schema}.\"Stamps\" (\"Id\" int PRIMARY KEY, \"Label\" text NOT NULL, \"Version\" bigint NOT NULL DEFAULT 0)",
                 cancellation
             )
             .ConfigureAwait(false);
@@ -359,7 +350,8 @@ public static class ContextSavingServerAcceptance
         CancellationToken cancellation
     )
     {
-        await using SchemaScope scope = await NotesScopeAsync(server, cancellation).ConfigureAwait(false);
+        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await Sql(scope, $"CREATE TABLE {scope.Schema}.{NotesTable}", cancellation).ConfigureAwait(false);
         await Sql(scope, "INSERT INTO \"Notes\" (\"Id\", \"Body\", \"Rank\") VALUES (7, 'old', 4)", cancellation)
             .ConfigureAwait(false);
         var log = new QsLog();
@@ -402,7 +394,11 @@ public static class ContextSavingServerAcceptance
     )
     {
         await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
-        await Sql(scope, "CREATE TABLE \"Coded\" (\"Id\" int PRIMARY KEY, \"Code\" text NOT NULL UNIQUE)", cancellation)
+        await Sql(
+                scope,
+                $"CREATE TABLE {scope.Schema}.\"Coded\" (\"Id\" int PRIMARY KEY, \"Code\" text NOT NULL UNIQUE)",
+                cancellation
+            )
             .ConfigureAwait(false);
         await Sql(scope, "INSERT INTO \"Coded\" VALUES (1, 'same')", cancellation).ConfigureAwait(false);
         await using var db = new QsDb(Options(scope));
@@ -429,7 +425,11 @@ public static class ContextSavingServerAcceptance
     )
     {
         await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
-        await Sql(scope, "CREATE TABLE \"Coded\" (\"Id\" int PRIMARY KEY, \"Code\" text NOT NULL UNIQUE)", cancellation)
+        await Sql(
+                scope,
+                $"CREATE TABLE {scope.Schema}.\"Coded\" (\"Id\" int PRIMARY KEY, \"Code\" text NOT NULL UNIQUE)",
+                cancellation
+            )
             .ConfigureAwait(false);
         await Sql(scope, "INSERT INTO \"Coded\" VALUES (1, 'a'), (3, 'c')", cancellation).ConfigureAwait(false);
         await using var db = new QsDb(Options(scope));
@@ -484,7 +484,7 @@ public static class ContextSavingServerAcceptance
         await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
         await Sql(
                 scope,
-                "CREATE TABLE \"Isos\" (\"Id\" serial PRIMARY KEY, \"Iso\" text NOT NULL DEFAULT current_setting('transaction_isolation'))",
+                $"CREATE TABLE {scope.Schema}.\"Isos\" (\"Id\" serial PRIMARY KEY, \"Iso\" text NOT NULL DEFAULT current_setting('transaction_isolation'))",
                 cancellation
             )
             .ConfigureAwait(false);
@@ -576,7 +576,8 @@ public static class ContextSavingServerAcceptance
         CancellationToken cancellation
     )
     {
-        await using SchemaScope scope = await NotesScopeAsync(server, cancellation).ConfigureAwait(false);
+        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await Sql(scope, $"CREATE TABLE {scope.Schema}.{NotesTable}", cancellation).ConfigureAwait(false);
         var first = new QsDb(Options(scope));
         await first.Database.BeginTransactionAsync(cancellation).ConfigureAwait(false);
         first.Notes.Add(new QsNote { Body = "a" });
@@ -624,7 +625,11 @@ public static class ContextSavingServerAcceptance
     )
     {
         await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
-        await Sql(scope, "CREATE TABLE \"Enumed\" (\"Id\" int PRIMARY KEY, \"Level\" smallint NOT NULL)", cancellation)
+        await Sql(
+                scope,
+                $"CREATE TABLE {scope.Schema}.\"Enumed\" (\"Id\" int PRIMARY KEY, \"Level\" smallint NOT NULL)",
+                cancellation
+            )
             .ConfigureAwait(false);
         await Sql(scope, "INSERT INTO \"Enumed\" VALUES (1, 31337)", cancellation).ConfigureAwait(false);
 
@@ -657,18 +662,22 @@ public static class ContextSavingServerAcceptance
         await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
         await Sql(
                 scope,
-                "CREATE TABLE \"Texts\" (\"Id\" int PRIMARY KEY, \"Doc\" jsonb NOT NULL, \"Ci\" citext NOT NULL, "
+                $"CREATE TABLE {scope.Schema}.\"Texts\" (\"Id\" int PRIMARY KEY, \"Doc\" jsonb NOT NULL, \"Ci\" citext NOT NULL, "
                     + "\"Amount\" numeric(10,2) NOT NULL, \"Qty\" numeric NOT NULL, \"Name\" varchar(50) NOT NULL)",
                 cancellation
             )
             .ConfigureAwait(false);
         await Sql(
                 scope,
-                "CREATE TABLE \"Defaults\" (\"Id\" serial PRIMARY KEY, \"Created\" timestamptz NOT NULL DEFAULT now())",
+                $"CREATE TABLE {scope.Schema}.\"Defaults\" (\"Id\" serial PRIMARY KEY, \"Created\" timestamptz NOT NULL DEFAULT now())",
                 cancellation
             )
             .ConfigureAwait(false);
-        await Sql(scope, "CREATE TABLE \"OnlyKeys\" (\"A\" int, \"B\" int, PRIMARY KEY (\"A\", \"B\"))", cancellation)
+        await Sql(
+                scope,
+                $"CREATE TABLE {scope.Schema}.\"OnlyKeys\" (\"A\" int, \"B\" int, PRIMARY KEY (\"A\", \"B\"))",
+                cancellation
+            )
             .ConfigureAwait(false);
         await using (var writer = new QsDb(Options(scope)))
         {
@@ -769,7 +778,11 @@ public static class ContextSavingServerAcceptance
     public static async Task a29_the_readme_sample_runs_against_the_server(DatabaseServer server, CancellationToken cancellation)
     {
         await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
-        await Sql(scope, "CREATE TABLE \"Notes\" (\"Id\" serial PRIMARY KEY, \"Body\" text NOT NULL)", cancellation)
+        await Sql(
+                scope,
+                $"CREATE TABLE {scope.Schema}.\"Notes\" (\"Id\" serial PRIMARY KEY, \"Body\" text NOT NULL)",
+                cancellation
+            )
             .ConfigureAwait(false);
 
         (int written, int updated, EntityState state, ReadmeSaving.Note note, ReadmeSaving.Note? found) = await ReadmeSaving
@@ -792,7 +805,8 @@ public static class ContextSavingServerAcceptance
         CancellationToken cancellation
     )
     {
-        await using SchemaScope scope = await NotesScopeAsync(server, cancellation).ConfigureAwait(false);
+        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await Sql(scope, $"CREATE TABLE {scope.Schema}.{NotesTable}", cancellation).ConfigureAwait(false);
         await Sql(scope, "INSERT INTO \"Notes\" VALUES (1, 'old', 1)", cancellation).ConfigureAwait(false);
         await using var db = new QsDb(Options(scope));
         QsNote? note = await db.Notes.FindAsync([1], cancellation).ConfigureAwait(false);
@@ -842,7 +856,11 @@ public static class ContextSavingServerAcceptance
     )
     {
         await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
-        await Sql(scope, "CREATE TABLE \"Coded\" (\"Id\" int PRIMARY KEY, \"Code\" text NOT NULL UNIQUE)", cancellation)
+        await Sql(
+                scope,
+                $"CREATE TABLE {scope.Schema}.\"Coded\" (\"Id\" int PRIMARY KEY, \"Code\" text NOT NULL UNIQUE)",
+                cancellation
+            )
             .ConfigureAwait(false);
         await Sql(scope, "INSERT INTO \"Coded\" VALUES (50, 'fifty')", cancellation).ConfigureAwait(false);
         await using var db = new QsDb(Options(scope));
@@ -919,7 +937,7 @@ public static class ContextSavingServerAcceptance
         string schema = scope.Schema;
         await Sql(
                 scope,
-                "CREATE TABLE \"Coded\" (\"Id\" int PRIMARY KEY, \"Code\" text NOT NULL, "
+                $"CREATE TABLE {scope.Schema}.\"Coded\" (\"Id\" int PRIMARY KEY, \"Code\" text NOT NULL, "
                     + "CONSTRAINT drt_qs_code UNIQUE (\"Code\") DEFERRABLE INITIALLY DEFERRED)",
                 cancellation
             )
