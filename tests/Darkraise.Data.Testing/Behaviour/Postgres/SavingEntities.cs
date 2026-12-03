@@ -102,7 +102,8 @@ public sealed class SavingContext(DbContextOptions<SavingContext> options) : DbC
             cast.Property(c => c.Label).HasColumnType("varchar(20)");
         });
         modelBuilder.Entity<DefaultsOnly>(defaults => defaults.Property(d => d.Created).HasDefaultValueSql("now()"));
-        modelBuilder.Entity<Link>(link => link.HasKey(l => new { l.A, l.B }));
+        // The names form: the anonymous-type form raises IL2026 in the NativeAOT host.
+        modelBuilder.Entity<Link>(link => link.HasKey(nameof(Postgres.Link.A), nameof(Postgres.Link.B)));
     }
 }
 #endif
