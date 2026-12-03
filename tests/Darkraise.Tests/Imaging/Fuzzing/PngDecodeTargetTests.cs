@@ -1,7 +1,12 @@
+using System.Diagnostics;
 using System.IO.Compression;
+using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Testing.Fuzzing;
+using Darkraise.Imaging.Tests.Codecs.Png;
+using Darkraise.IO;
 using Xunit;
 using RectI = Darkraise.Imaging.Primitives.RectI;
 
@@ -163,7 +168,7 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         Assert.Null(FuzzTargets.Find("png"));
 
         FuzzTarget png = PngDecode;
-        Assert.Equal(new FuzzBudgets(33_554_432, 134_217_728, 335_544_320, 805_306_368), png.Budgets);
+        Assert.Equal(new FuzzBudgets(33_554_432, 134_217_728, 805_306_368, 805_306_368), png.Budgets);
         Assert.Equal("png-decode.dict", png.Dictionary);
         Assert.False(png.SelfTest);
         Assert.Equal(Prefixes, png.InstrumentPrefixes);
@@ -205,6 +210,270 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         {
             SelfTestTargets.ReleaseForTests();
         }
+    }
+
+    // The campaign's seed selectors (tools/fuzz/run.py SELECTORS) decode every frame; 9 and 21 decode frame 0 and 1.
+    private static readonly byte[] SeedSelectors = [3, 4, 5, 9, 21];
+
+    private static string SeedPath(string name) => VerificationAssets.Path(Path.Combine("fuzz", "png-decode", "seeds", name));
+
+    private static PngFrameChoice? Choose(byte[] input)
+    {
+        PngFrameChoice? choice = null;
+        try
+        {
+            PngDecodeTarget.Run(input, new FuzzContext(CancellationToken.None), static () => new PngCodec(), c => choice = c);
+        }
+        catch (FileFormatException) { }
+        return choice;
+    }
+
+    private static void AssertChoice(byte selector, PngFrameChoice choice)
+    {
+        Assert.Equal(selector % 3, choice.Mode);
+        Assert.Equal((selector / 3) % 2 == 1, choice.Repair);
+        int? frame = (selector / 6) % 2 == 0 ? null : (selector / 12) % choice.FrameCount;
+        Assert.Equal(frame, choice.Frame);
+    }
+
+    [Fact]
+    public void Selector_KeepsOldMeaning_AndChoosesFrames()
+    {
+        int chosen = 0;
+        foreach (string path in Directory.EnumerateFiles(VerificationAssets.Path(Path.Combine("fuzz", "png-decode", "corpus"))))
+        {
+            byte[] input = File.ReadAllBytes(path);
+            if (input.Length == 0 || Choose(input) is not PngFrameChoice choice)
+                continue;
+            AssertChoice(input[0], choice);
+            chosen++;
+        }
+        Assert.True(chosen > 100, $"{chosen} stored inputs reached the choice");
+
+        byte[] apng = File.ReadAllBytes(SeedPath("rgba-8-none-over.png"));
+        var frames = new HashSet<int?>();
+        for (int selector = 0; selector < 256; selector++)
+        {
+            PngFrameChoice choice =
+                Choose(Input((byte)selector, apng)) ?? throw new InvalidOperationException($"selector {selector}");
+            Assert.True(choice.FrameCount > 1);
+            AssertChoice((byte)selector, choice);
+            frames.Add(choice.Frame);
+        }
+        Assert.Equal(frames.Count - 1, frames.Max(f => f ?? -1) + 1);
+        Assert.Contains(null, frames);
+        Assert.Equal(
+            Enumerable.Range(0, Choose(Input(0, apng))!.Value.FrameCount).Cast<int?>(),
+            frames.Where(f => f is not null).Order()
+        );
+    }
+
+    [Theory]
+    [InlineData("frame count", 3)]
+    [InlineData("frame count", 9)]
+    [InlineData("animation", 3)]
+    [InlineData("animation", 9)]
+    [InlineData("format", 3)]
+    [InlineData("format", 9)]
+    [InlineData("frame order", 3)]
+    [InlineData("later frame", 3)]
+    public void Disagreement_IsAViolation(string row, byte selector)
+    {
+        FuzzTarget target = PngDecodeTarget.TargetFor(() => new DisagreeingCodec(row));
+        using var oracle = new FuzzOracle();
+
+        FuzzVerdict verdict = oracle.Evaluate(target, Input(selector, Rgba8(4, 4)), FuzzOracle.ReplayDeadline);
+
+        Assert.Equal(FuzzKind.Crash, verdict.Kind);
+        Assert.Equal(typeof(InvalidOperationException).FullName, verdict.ExceptionType);
+        string expected = row switch
+        {
+            "frame count" => "Decode reported 2 frames where Identify reported 1.",
+            "animation" => "Decode reported an animation different from Identify's.",
+            "format" => "Decode reported format Gray8 where Identify reported Rgba8.",
+            "frame order" => "BeginFrame(1) where frame 0 was due.",
+            _ => "Frame 1: WriteRows came before Begin.",
+        };
+        Assert.EndsWith(expected, verdict.Message);
+
+        Assert.Equal(FuzzKind.Pass, oracle.Evaluate(PngDecode, Input(selector, Rgba8(4, 4)), FuzzOracle.ReplayDeadline).Kind);
+    }
+
+    public static IEnumerable<TheoryDataRow<string, byte>> Seeds()
+    {
+        foreach (
+            string path in Directory.EnumerateFiles(VerificationAssets.Path(Path.Combine("fuzz", "png-decode", "seeds"))).Order()
+        )
+        {
+            string name = Path.GetFileName(path);
+            foreach (byte selector in SeedSelectors)
+                yield return new TheoryDataRow<string, byte>(name, selector);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Seeds))]
+    public void Seeds_FailOnlyTyped(string name, byte selector)
+    {
+        var (verdict, sink) = Evaluate(Input(selector, File.ReadAllBytes(SeedPath(name))), FuzzOracle.TheoryDeadline);
+
+        Assert.True(
+            verdict.Kind == FuzzKind.Pass,
+            $"{verdict.Kind}: {verdict.Message}\n{verdict.ExceptionType}\n{verdict.StackTrace}"
+        );
+        Assert.Null(verdict.ExceptionType);
+        Assert.NotNull(sink);
+        Assert.True(sink.BeginSeen);
+    }
+
+    // The two slowest inputs under the target's limits: the fuzz-worst seed delivers its canvas once per frame, and the
+    // Adam7 PREVIOUS frames also unpack, save and restore the whole canvas per frame.
+    [Theory]
+    [Trait("Category", "Timing")]
+    [InlineData("fuzz-worst", (byte)3)]
+    [InlineData("fuzz-worst", (byte)4)]
+    [InlineData("previous adam7 frames", (byte)3)]
+    [InlineData("previous adam7 frames", (byte)4)]
+    public void WorstSeed_RunsUnderTwoSeconds(string input, byte selector)
+    {
+        byte[] file = input == "fuzz-worst" ? File.ReadAllBytes(SeedPath("fuzz-worst.png")) : PreviousAdam7Frames();
+        Assert.True(file.Length <= InputCeiling, $"{file.Length} bytes");
+        if (input == "fuzz-worst")
+        {
+            using IByteSource source = ByteSource.FromMemory(file);
+            ImageInfo info = new PngCodec().Identify(source, PngDecodeTarget.Limits(), CancellationToken.None);
+            Assert.Equal((2048, 2048, PixelFormat.Rgba16, 16), (info.Width, info.Height, info.PixelFormat, info.FrameCount));
+        }
+        Evaluate(Input(selector, file), FuzzOracle.TheoryDeadline);
+
+        var watch = Stopwatch.StartNew();
+        var (verdict, _) = Evaluate(Input(selector, file), FuzzOracle.TheoryDeadline);
+        watch.Stop();
+        output.WriteLine(
+            $"{input}, selector {selector}: {watch.Elapsed.TotalMilliseconds:F0} ms; MaxRequest {verdict.MaxRequestBytes}; "
+                + $"IdentifyBudget {verdict.IdentifyBytes}; BufferBudget {verdict.BufferBytes}; HeapCeiling {verdict.HeapBytes}"
+        );
+
+        Assert.True(verdict.Kind == FuzzKind.Pass, $"{verdict.Kind}: {verdict.Message}");
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"{watch.Elapsed.TotalMilliseconds:F0} ms");
+    }
+
+    // The frame loop's peaks under the target's limits (MaxPixels 4,194,304, MaxFrames 16, 64 MiB inflated): a band of
+    // canvas rows is requested per delivered frame, so 16 one-pixel frames on a 16,384 x 256 RGBA 16-bit canvas request
+    // the most; 16 full-canvas PREVIOUS frames of Adam7 1-bit gray request a saved copy and a pass buffer per frame.
+    [Theory]
+    [InlineData("wide one-pixel frames", (byte)3)]
+    [InlineData("wide one-pixel frames", (byte)4)]
+    [InlineData("previous adam7 frames", (byte)3)]
+    [InlineData("previous adam7 frames", (byte)4)]
+    public void Frame_peak_inputs_pass_within_budget(string row, byte selector)
+    {
+        byte[] file = row == "wide one-pixel frames" ? WideOnePixelFrames() : PreviousAdam7Frames();
+        Assert.True(file.Length <= InputCeiling, $"{file.Length} bytes of file");
+
+        var (verdict, sink) = Evaluate(Input(selector, file), FuzzOracle.TheoryDeadline);
+        output.WriteLine(
+            $"{row}, selector {selector}: {verdict.Elapsed.TotalMilliseconds:F0} ms; MaxRequest {verdict.MaxRequestBytes}; "
+                + $"IdentifyBudget {verdict.IdentifyBytes}; BufferBudget {verdict.BufferBytes}; HeapCeiling {verdict.HeapBytes}"
+        );
+
+        Assert.True(verdict.Kind == FuzzKind.Pass, $"{verdict.Kind}: {verdict.Message}");
+        Assert.Null(verdict.ExceptionType);
+        Assert.NotNull(sink);
+        Assert.True(sink.BeginSeen);
+        FuzzBudgets budgets = PngDecode.Budgets;
+        Assert.True(verdict.MaxRequestBytes <= budgets.MaxRequest, $"max request {verdict.MaxRequestBytes}");
+        Assert.True(verdict.IdentifyBytes <= budgets.IdentifyBudget, $"identify {verdict.IdentifyBytes}");
+        Assert.True(verdict.BufferBytes <= budgets.BufferBudget, $"buffer {verdict.BufferBytes}");
+        Assert.True(verdict.HeapBytes <= budgets.HeapCeiling, $"heap {verdict.HeapBytes}");
+    }
+
+    private static byte[] WideOnePixelFrames()
+    {
+        const int width = 16_384;
+        const int height = 256;
+        var png = new PngStreamBuilder().Ihdr(width, height, 16, PngColorType.Rgba).Actl(16);
+        png.Idat(PngStreamBuilder.Rows(new byte[height * width * 8], width * 8));
+        byte[] pixel = PngStreamBuilder.Rows([0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC, 0xDE, 0xF0], 8);
+        for (uint k = 0; k < 16; k++)
+            png.Fctl(1, 1, (k * 97) % width, (k * 389) % height, delayDen: 1, blend: 1).Fdat(pixel);
+        return png.Iend().Build();
+    }
+
+    internal static byte[] PreviousAdam7Frames()
+    {
+        const int size = 2048;
+        var raw = new MemoryStream();
+        foreach (var (x0, y0, dx, dy) in Adam7)
+        {
+            int passWidth = (size - x0 + dx - 1) / dx;
+            int passHeight = (size - y0 + dy - 1) / dy;
+            raw.Write(new byte[passHeight * (1 + ((passWidth + 7) / 8))]);
+        }
+        byte[] frame = Zlib(raw.ToArray());
+        var png = new PngStreamBuilder().Ihdr(size, size, 1, PngColorType.Gray, interlaced: true).Actl(16);
+        png.Fctl(size, size, dispose: 2).Idat(frame);
+        for (int k = 1; k < 16; k++)
+            png.Fctl(size, size, dispose: 2).Fdat(frame);
+        return png.Iend().Build();
+    }
+
+    // Identify is PngCodec's; the decode misreports one fact, or misdrives the frame sink.
+    private sealed class DisagreeingCodec(string row) : IImageCodec
+    {
+        private readonly PngCodec _png = new();
+
+        public ImageFormatInfo Format => _png.Format;
+        public CodecCapabilities Capabilities => _png.Capabilities;
+        public IReadOnlyList<PixelFormat> EncodeFormats => _png.EncodeFormats;
+        public MetadataSupport MetadataSupport => _png.MetadataSupport;
+        public int SniffLength => _png.SniffLength;
+
+        public bool Sniff(ReadOnlySpan<byte> header) => _png.Sniff(header);
+
+        public ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken) =>
+            _png.Identify(source, limits, cancellationToken);
+
+        public ImageInfo Decode(
+            IByteSource source,
+            DecodeRequest request,
+            IPixelSink sink,
+            CancellationToken cancellationToken
+        ) => Misreport(_png.Decode(source, request, sink, cancellationToken));
+
+        public ImageInfo DecodeFrames(
+            IByteSource source,
+            DecodeRequest request,
+            IFrameSink sink,
+            CancellationToken cancellationToken
+        )
+        {
+            if (row == "frame order")
+                sink.BeginFrame(1, TimeSpan.Zero);
+            ImageInfo info = _png.DecodeFrames(source, request, sink, cancellationToken);
+            if (row == "later frame")
+                sink.BeginFrame(1, TimeSpan.Zero)?.WriteRows(0, 0, 1, new byte[16], 16);
+            return Misreport(info);
+        }
+
+        public void Encode(
+            IEnumerable<EncodeFrame> frames,
+            Stream output,
+            EncoderOptions options,
+            CancellationToken cancellationToken
+        ) => throw new NotSupportedException();
+
+        private ImageInfo Misreport(ImageInfo info) =>
+            row switch
+            {
+                "frame count" => info with { FrameCount = 2 },
+                "animation" => info with
+                {
+                    Animation = new AnimationInfo { LoopCount = 0, FrameDelays = [TimeSpan.Zero] },
+                },
+                "format" => info with { PixelFormat = PixelFormat.Gray8 },
+                _ => info,
+            };
     }
 
     private static int FrameOffset(byte[] file, string type)

@@ -127,7 +127,7 @@ public sealed class FuzzHarnessAcceptanceTests
             Assert.Equal(4, budget.Length);
             if (id == "png-decode")
             {
-                Assert.Equal(new[] { 33_554_432L, 134_217_728L, 335_544_320L, 805_306_368L }, budget.Order().ToArray());
+                Assert.Equal(new[] { 33_554_432L, 134_217_728L, 805_306_368L, 805_306_368L }, budget.Order().ToArray());
                 Assert.Equal("png-decode.dict", item.GetProperty("dictionary").GetString());
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 Assert.Contains("src/Darkraise/Imaging/Codecs/Png", sources);

@@ -3,13 +3,14 @@ using Darkraise.Imaging.Tests.Codecs;
 using Darkraise.Imaging.Tests.Codecs.Png;
 using Darkraise.Imaging.Tests.Conformance;
 using Darkraise.Imaging.Tests.Formats;
+using Darkraise.Imaging.Tests.Fuzzing;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests;
 
 // Acceptance tests for the PNG and APNG spec (docs/dforge/specs/2026-12-02-png-apng-design.md), one fact per statement
 // (A<n> -> A<n>_...), each calling the tests that prove it; a fact whose task has not landed is skipped with its number.
-public sealed class PngApngAcceptanceTests
+public sealed class PngApngAcceptanceTests(ITestOutputHelper output)
 {
     [Fact]
     public void A1_PngCorpusStillDecodes()
@@ -83,8 +84,18 @@ public sealed class PngApngAcceptanceTests
         new ApngDecodeTests().CancelInFrameTwoRowsOrCompositing();
     }
 
-    [Fact(Skip = "Task 19")]
-    public void A10_RefusalsAndFuzzSeedsTyped() { }
+    [Fact]
+    public void A10_RefusalsAndFuzzSeedsTyped()
+    {
+        using (var runner = new ConformanceRunnerTests())
+            runner.Refuse_row_passes_only_on_a_typed_refusal();
+        var target = new PngDecodeTargetTests(output);
+        foreach (var row in PngDecodeTargetTests.Seeds())
+        {
+            var (name, selector) = row.Data;
+            target.Seeds_FailOnlyTyped(name, selector);
+        }
+    }
 
     [Fact]
     public void A11_AutomaticFormChoice()
@@ -169,8 +180,18 @@ public sealed class PngApngAcceptanceTests
         tests.MultiFrameCodecWithoutOverride_Throws();
     }
 
-    [Fact(Skip = "Task 19")]
-    public void A20_FuzzTarget() { }
+    // The local half: the 2-second worst-seed bound is the Release Timing test WorstSeed_RunsUnderTwoSeconds, and the
+    // campaigns and fuzz_floor.py are Task 23's dispatch evidence.
+    [Fact]
+    public void A20_FuzzTarget()
+    {
+        var target = new PngDecodeTargetTests(output);
+        target.Selector_KeepsOldMeaning_AndChoosesFrames();
+        foreach (string row in new[] { "frame count", "animation", "format", "frame order", "later frame" })
+            target.Disagreement_IsAViolation(row, 3);
+        target.Disagreement_IsAViolation("frame count", 9);
+        target.Seeds_FailOnlyTyped("fuzz-worst.png", 3);
+    }
 
     [Fact]
     public async Task A21_ExifOrientation()
