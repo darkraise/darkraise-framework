@@ -1194,6 +1194,7 @@ public sealed class DataContextSavingAcceptance
         ScriptStep[] failures =
         [
             ScriptStep.Fail(Errors.Broken()),
+            ScriptStep.Fail(new DatabaseConnectionException("unknown and transient", isTransient: true, outcomeUnknown: true)),
             ScriptStep.Fail(Errors.Server("23505", null)),
             ScriptStep.Throw(new OperationCanceledException()),
         ];
