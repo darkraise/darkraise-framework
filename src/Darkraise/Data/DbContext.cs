@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Metadata;
+using Darkraise.Logging;
 
 namespace Darkraise.Data;
 
@@ -15,7 +16,8 @@ public class DbContext : IDisposable, IAsyncDisposable
 {
     private readonly Dictionary<Type, object> sets = [];
     private BuiltModel? built;
-    private bool disposed;
+    private int disposedFlag;
+    private int released;
     private DatabaseFacade? database;
     private ContextConnection? connection;
 
@@ -32,12 +34,29 @@ public class DbContext : IDisposable, IAsyncDisposable
 
     internal StateManager StateManager { get; } = new();
 
-    internal ContextConnection Connection => connection ??= new ContextConnection(Options);
+    internal ContextConnection Connection => connection ??= new ContextConnection(this);
+
+    /// <summary>The connection hold an open stream takes (epic 13); this epic's tests take it with a stand-in.</summary>
+    internal ConnectionHold Hold { get; } = new();
+
+    /// <summary>The disposal <see cref="Dispose()"/> started without waiting, or null; tests await it.</summary>
+    internal Task? BackgroundDisposal { get; private set; }
+
+    private bool disposed => Volatile.Read(ref disposedFlag) != 0;
+
+    // An operation or an open stream is in progress: disposal leaves the transaction to it (spec §3.4).
+    private bool Busy => StateManager.Detector.IsHeld || Hold.IsHeld;
 
     /// <summary>The context's database side: its user transactions.</summary>
     public DatabaseFacade Database => database ??= new DatabaseFacade(this);
 
     internal void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(disposed, this);
+
+    /// <summary>
+    /// Called by every asynchronous operation after it leaves the detector, and by a stream after it releases the hold:
+    /// when the context was disposed meanwhile, the last holder disposes the transaction and returns its connection.
+    /// </summary>
+    internal ValueTask LeaveAsync() => disposed && !Busy ? new ValueTask(ReleaseAsync()) : default;
 
     /// <summary>
     /// The entry of <paramref name="entity"/>: its state, which can be read and set. An untracked entity's entry is
@@ -56,7 +75,9 @@ public class DbContext : IDisposable, IAsyncDisposable
         where TEntity : class
     {
         ArgumentNullException.ThrowIfNull(entity);
-        return StateManager.Entry(Set<TEntity>().GetEntityType(), entity);
+        RuntimeEntityType<TEntity> type = Set<TEntity>().GetEntityType();
+        using ConcurrencyDetector.Scope scope = StateManager.Enter(nameof(Entry));
+        return StateManager.Entry(type, entity);
     }
 
     /// <summary>Tracks <paramref name="entity"/> as Added, as <see cref="DbSet{TEntity}.Add"/>.</summary>
@@ -188,7 +209,21 @@ public class DbContext : IDisposable, IAsyncDisposable
     public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
-        return SaveExecutor.SaveAsync(this, cancellationToken);
+        return SaveAsync(cancellationToken);
+    }
+
+    private async Task<int> SaveAsync(CancellationToken cancellationToken)
+    {
+        ConcurrencyDetector.Scope scope = StateManager.Enter(nameof(SaveChangesAsync));
+        try
+        {
+            return await SaveExecutor.SaveAsync(this, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            scope.Dispose();
+            await LeaveAsync().ConfigureAwait(false);
+        }
     }
 
     /// <summary>Returns the context's set of <typeparamref name="TEntity"/>, creating it on the first call.</summary>
@@ -211,20 +246,62 @@ public class DbContext : IDisposable, IAsyncDisposable
         return created;
     }
 
-    /// <summary>Marks the context disposed.</summary>
+    /// <summary>
+    /// Marks the context disposed and starts disposing an open transaction (a rollback) and returning its connection,
+    /// without waiting: it does no I/O itself, and a failure there is logged at Warning through the context's logger.
+    /// While an operation or an open stream is in progress, that holder disposes them when it ends. Calling it again
+    /// does nothing.
+    /// </summary>
     public void Dispose()
     {
-        disposed = true;
+        if (MarkDisposed() && !Busy)
+            BackgroundDisposal = ReleaseAsync();
         GC.SuppressFinalize(this);
     }
 
-    /// <summary>Marks the context disposed.</summary>
-    /// <returns>A completed task.</returns>
-    public ValueTask DisposeAsync()
+    /// <summary>
+    /// Marks the context disposed, disposes an open transaction (a rollback) and returns its connection; a failure there
+    /// is logged at Warning through the context's logger, not thrown. While an operation or an open stream is in
+    /// progress, that holder disposes them when it ends. Calling it again does nothing.
+    /// </summary>
+    /// <returns>A task that completes when the transaction is disposed.</returns>
+    public async ValueTask DisposeAsync()
     {
-        disposed = true;
+        if (MarkDisposed() && !Busy)
+            await ReleaseAsync().ConfigureAwait(false);
         GC.SuppressFinalize(this);
-        return ValueTask.CompletedTask;
+    }
+
+    // Disposal enters neither guard (spec §3.4); the release runs once, whether the disposer or the last holder starts it.
+    private bool MarkDisposed()
+    {
+        if (Interlocked.Exchange(ref disposedFlag, 1) != 0)
+            return false;
+        StateManager.MarkDisposed(this);
+        return true;
+    }
+
+    [SuppressMessage(
+        "Design",
+        "CA1031:Do not catch general exception types",
+        Justification = "Disposal never throws; the transaction's own disposal returned its connection either way."
+    )]
+    private async Task ReleaseAsync()
+    {
+        if (Interlocked.Exchange(ref released, 1) != 0 || connection?.Transaction is not { } transaction)
+            return;
+        try
+        {
+            await transaction.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (Exception error)
+        {
+            Options.Logger?.Warning(
+                $"Disposing {GetType().Name} rolled back its open transaction, and the rollback failed ({error.GetType().Name}); "
+                    + "the connection was returned, and PostgreSQL rolls back a transaction whose connection ends.",
+                error
+            );
+        }
     }
 
     /// <summary>
@@ -253,6 +330,9 @@ public class DbContext : IDisposable, IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(entities);
         RuntimeModel model = GetModel();
+        using ConcurrencyDetector.Scope scope = StateManager.Enter(
+            operation == TrackOperation.Add ? nameof(AddRange) : nameof(RemoveRange)
+        );
         List<(RuntimeEntityType Type, object Entity)> items = [];
         foreach (object entity in entities)
         {

@@ -20,8 +20,32 @@ internal enum TrackOperation
 internal sealed class StateManager
 {
     private readonly Dictionary<object, InternalEntry> byEntity = new(ReferenceEqualityComparer.Instance);
+    private object? disposedContext;
     private readonly Dictionary<RuntimeEntityType, IdentityMap> maps = [];
     private readonly Dictionary<RuntimeEntityType, EntityTracker> trackers = [];
+
+    /// <summary>The context's concurrency detector, which its sets and entries enter too.</summary>
+    public ConcurrencyDetector Detector { get; } = new();
+
+    /// <summary>Marks <paramref name="context"/> disposed, for its sets and entries.</summary>
+    public void MarkDisposed(object context) => Volatile.Write(ref disposedContext, context);
+
+    /// <exception cref="ObjectDisposedException">The context is disposed.</exception>
+    public void ThrowIfDisposed()
+    {
+        object? context = Volatile.Read(ref disposedContext);
+        ObjectDisposedException.ThrowIf(context is not null, context ?? this);
+    }
+
+    /// <summary>Checks the context is not disposed, then enters <paramref name="operation"/>.</summary>
+    /// <exception cref="ObjectDisposedException">The context is disposed.</exception>
+    /// <exception cref="InvalidOperationException">Another operation is in progress.</exception>
+    public ConcurrencyDetector.Scope Enter(string operation)
+    {
+        ThrowIfDisposed();
+        return Detector.Enter(operation);
+    }
+
     private long order;
 
     public EntityEntry<TEntity> Track<

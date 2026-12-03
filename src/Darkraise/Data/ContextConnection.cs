@@ -1,5 +1,6 @@
 using System.Data;
 using System.Diagnostics.CodeAnalysis;
+using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Drivers;
 
 namespace Darkraise.Data;
@@ -10,18 +11,25 @@ namespace Darkraise.Data;
 /// is open, every operation runs on the transaction's connection instead, which the transaction returns when it ends.
 /// </summary>
 [Experimental("DRDATA001")]
-internal sealed class ContextConnection(DbContextOptions options)
+internal sealed class ContextConnection(DbContext context)
 {
     private DatabaseConnection? rented;
+
+    /// <summary>The context this connection serves.</summary>
+    public DbContext Context => context;
 
     /// <summary>The open user transaction, or null.</summary>
     public ContextTransaction? Transaction { get; private set; }
 
+    /// <param name="operation">The operation that needs the connection, named when an open stream holds it.</param>
+    /// <param name="cancellationToken">Cancels renting.</param>
     /// <exception cref="InvalidOperationException">
-    /// The options name no provider, a connection is already rented, or the open transaction is marked failed.
+    /// An open stream holds the connection, the options name no provider, a connection is already rented, or the open
+    /// transaction is marked failed.
     /// </exception>
-    public async ValueTask<DatabaseConnection> RentAsync(CancellationToken cancellationToken)
+    public async ValueTask<DatabaseConnection> RentAsync(string operation, CancellationToken cancellationToken)
     {
+        context.Hold.ThrowIfHeld(operation);
         if (Transaction is { } open)
         {
             open.ThrowIfFailed();
@@ -30,7 +38,7 @@ internal sealed class ContextConnection(DbContextOptions options)
         if (rented is not null)
             throw new InvalidOperationException("The context's connection is already rented by another operation.");
         DatabaseSource source =
-            options.Provider?.Source
+            context.Options.Provider?.Source
             ?? throw new InvalidOperationException("The context's options name no database provider; call UsePostgres.");
         rented = await source.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         return rented;
@@ -49,7 +57,7 @@ internal sealed class ContextConnection(DbContextOptions options)
                 "A transaction is already open on this context; commit, roll back or dispose it before beginning another."
             );
         }
-        DatabaseConnection connection = await RentAsync(cancellationToken).ConfigureAwait(false);
+        DatabaseConnection connection = await RentAsync(nameof(BeginTransactionAsync), cancellationToken).ConfigureAwait(false);
         DatabaseTransaction transaction;
         try
         {

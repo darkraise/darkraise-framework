@@ -31,7 +31,9 @@ internal static class SaveExecutor
         {
             try
             {
-                DatabaseConnection connection = await context.Connection.RentAsync(cancellationToken).ConfigureAwait(false);
+                DatabaseConnection connection = await context
+                    .Connection.RentAsync(nameof(DbContext.SaveChangesAsync), cancellationToken)
+                    .ConfigureAwait(false);
                 progress.Phase =
                     user is not null ? SavePhase.UserTransaction
                     : commands.Count == 1 ? SavePhase.LoneStatementWritten

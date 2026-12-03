@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Drivers;
 
 namespace Darkraise.Data;
@@ -40,28 +41,48 @@ internal sealed class ContextTransaction(ContextConnection owner, DatabaseConnec
 
     public async Task CommitAsync(CancellationToken cancellationToken = default)
     {
-        ThrowIfEnded();
-        ThrowIfFailed();
+        ConcurrencyDetector.Scope scope = owner.Context.StateManager.Enter(nameof(CommitAsync));
         try
         {
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            ThrowIfEnded();
+            ThrowIfFailed();
+            owner.Context.Hold.ThrowIfHeld(nameof(CommitAsync));
+            try
+            {
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                await EndAsync().ConfigureAwait(false);
+            }
         }
         finally
         {
-            await EndAsync().ConfigureAwait(false);
+            scope.Dispose();
+            await owner.Context.LeaveAsync().ConfigureAwait(false);
         }
     }
 
     public async Task RollbackAsync(CancellationToken cancellationToken = default)
     {
-        ThrowIfEnded();
+        ConcurrencyDetector.Scope scope = owner.Context.StateManager.Enter(nameof(RollbackAsync));
         try
         {
-            await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            ThrowIfEnded();
+            owner.Context.Hold.ThrowIfHeld(nameof(RollbackAsync));
+            try
+            {
+                await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                await EndAsync().ConfigureAwait(false);
+            }
         }
         finally
         {
-            await EndAsync().ConfigureAwait(false);
+            scope.Dispose();
+            await owner.Context.LeaveAsync().ConfigureAwait(false);
         }
     }
 

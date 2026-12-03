@@ -17,16 +17,27 @@ public abstract class EntityEntry
     /// <see cref="EntityState.Detached"/>.
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    /// The key is generated on add and not assigned and the state is not Added or Detached, or another instance with the
-    /// same key is tracked.
+    /// The key is generated on add and not assigned and the state is not Added or Detached, another instance with the
+    /// same key is tracked, or another operation is in progress on the context.
     /// </exception>
+    /// <exception cref="ObjectDisposedException">The context is disposed.</exception>
     public EntityState State
     {
-        get => GetState();
-        set => SetState(value);
+        get
+        {
+            using ConcurrencyDetector.Scope scope = Manager.Enter("EntityEntry.State");
+            return GetState();
+        }
+        set
+        {
+            using ConcurrencyDetector.Scope scope = Manager.Enter("EntityEntry.State");
+            SetState(value);
+        }
     }
 
     private protected abstract object EntityObject { get; }
+
+    private protected abstract StateManager Manager { get; }
 
     private protected abstract EntityState GetState();
 

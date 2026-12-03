@@ -88,6 +88,20 @@ public sealed class DbSet<
     public async ValueTask<TEntity?> FindAsync(object?[] keyValues, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(keyValues);
+        ConcurrencyDetector.Scope scope = context.StateManager.Enter(nameof(FindAsync));
+        try
+        {
+            return await FindCoreAsync(keyValues, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            scope.Dispose();
+            await context.LeaveAsync().ConfigureAwait(false);
+        }
+    }
+
+    private async ValueTask<TEntity?> FindCoreAsync(object?[] keyValues, CancellationToken cancellationToken)
+    {
         RuntimeEntityType<TEntity> type = GetEntityType();
         ScalarValue[] key = ConvertKey(type, keyValues);
         StateManager manager = context.StateManager;
@@ -102,7 +116,9 @@ public sealed class DbSet<
         TEntity? entity = null;
         try
         {
-            DatabaseConnection connection = await context.Connection.RentAsync(cancellationToken).ConfigureAwait(false);
+            DatabaseConnection connection = await context
+                .Connection.RentAsync(nameof(FindAsync), cancellationToken)
+                .ConfigureAwait(false);
             try
             {
                 DatabaseCommand command = connection.CreateCommand(sql);
@@ -140,16 +156,30 @@ public sealed class DbSet<
     private EntityEntry<TEntity> Track(TEntity entity, TrackOperation operation)
     {
         ArgumentNullException.ThrowIfNull(entity);
-        return context.StateManager.Track(GetEntityType(), entity, operation);
+        RuntimeEntityType<TEntity> type = GetEntityType();
+        using ConcurrencyDetector.Scope scope = context.StateManager.Enter(Name(operation, range: false));
+        return context.StateManager.Track(type, entity, operation);
     }
 
     private void TrackRange(IEnumerable<TEntity> entities, TrackOperation operation)
     {
         ArgumentNullException.ThrowIfNull(entities);
         RuntimeEntityType<TEntity> type = GetEntityType();
+        using ConcurrencyDetector.Scope scope = context.StateManager.Enter(Name(operation, range: true));
         foreach (TEntity entity in entities)
             context.StateManager.Track(type, entity, operation);
     }
+
+    private static string Name(TrackOperation operation, bool range) =>
+        (operation, range) switch
+        {
+            (TrackOperation.Add, false) => nameof(Add),
+            (TrackOperation.Add, true) => nameof(AddRange),
+            (TrackOperation.Attach, _) => nameof(Attach),
+            (TrackOperation.Update, _) => nameof(Update),
+            (_, false) => nameof(Remove),
+            _ => nameof(RemoveRange),
+        };
 
     // No message carries a key value.
     private static ScalarValue[] ConvertKey(RuntimeEntityType<TEntity> type, object?[] keyValues)

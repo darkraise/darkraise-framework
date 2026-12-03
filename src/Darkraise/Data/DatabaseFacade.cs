@@ -1,5 +1,6 @@
 using System.Data;
 using System.Diagnostics.CodeAnalysis;
+using Darkraise.Data.ChangeTracking;
 
 namespace Darkraise.Data;
 
@@ -36,6 +37,15 @@ public sealed class DatabaseFacade
     )
     {
         context.ThrowIfDisposed();
-        return await context.Connection.BeginTransactionAsync(isolationLevel, cancellationToken).ConfigureAwait(false);
+        ConcurrencyDetector.Scope scope = context.StateManager.Enter(nameof(BeginTransactionAsync));
+        try
+        {
+            return await context.Connection.BeginTransactionAsync(isolationLevel, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            scope.Dispose();
+            await context.LeaveAsync().ConfigureAwait(false);
+        }
     }
 }
