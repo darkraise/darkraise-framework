@@ -1,0 +1,29 @@
+{
+  "set": "commit",
+  "byteCap": 2097152,
+  "excluded": [],
+  "sources": [
+    {
+      "name": "libnsgif",
+      "kind": "library",
+      "url": "https://download.netsurf-browser.org/libs/releases/libnsgif-1.0.0-src.tar.gz",
+      "mirror": "https://github.com/netsurf-browser/libnsgif/releases/tag/release/1.0.0",
+      "sha256": "6014c842f61454d2f5a0f8243d7a8d7bde9b7da3ccfdca2d346c7c0b2c4c061b",
+      "size": 282568,
+      "version": "1.0.0",
+      "origin": "libnsgif 1.0.0 release source archive, NetSurf project (git tag release/1.0.0, commit e97bc7b86f19ace910a2c71025ad2d94a28a1d2e); src/*.c built with a direct cc, without the NetSurf buildsystem",
+      "licence": "MIT"
+    },
+    {
+      "name": "giflib",
+      "kind": "library",
+      "url": "https://downloads.sourceforge.net/project/giflib/giflib-5.x/giflib-5.2.2.tar.gz",
+      "mirror": "https://master.dl.sourceforge.net/project/giflib/giflib-5.x/giflib-5.2.2.tar.gz?viasf=1",
+      "sha256": "be7ffbd057cadebe2aa144542fd90c6838c6a083b5e8a9048b8ee3b66b29d5fb",
+      "size": 447175,
+      "version": "5.2.2",
+      "origin": "giflib 5.2.2 release source archive, SourceForge project giflib, files/giflib-5.x; only the library sources are built, with a direct cc",
+      "licence": "MIT"
+    }
+  ]
+}

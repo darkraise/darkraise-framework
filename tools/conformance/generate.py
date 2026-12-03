@@ -49,10 +49,15 @@ FORMATS = {
     },
     "png-apng": {"source": "apng_reference.c", "build": "libpng-apng", "tolerance": "conformance/png", "kind": "decode"},
     "png-encode": {"source": "apng_reference.c", "build": "libpng-apng", "tolerance": "conformance/png", "kind": "encode"},
+    "gif": {"source": "gif_reference.c", "build": "libnsgif-giflib", "tolerance": "conformance/gif", "kind": "decode"},
+    "gif-encode": {"source": "gif_reference.c", "build": "libnsgif-giflib", "tolerance": "conformance/gif", "kind": "encode"},
 }
 CASE_TIMEOUT_SECONDS = 60
 LIBJPEG_TURBO_BUILD_TIMEOUT_SECONDS = 900
 LIBPNG_APNG_BUILD_TIMEOUT_SECONDS = 900
+LIBNSGIF_GIFLIB_BUILD_TIMEOUT_SECONDS = 900
+GIFLIB_SOURCES = ("dgif_lib.c", "egif_lib.c", "gifalloc.c", "gif_err.c", "gif_hash.c", "openbsd-reallocarray.c")
+BUILD_ONLY_RECIPES = ("libpng-apng", "libnsgif-giflib")
 ANIMATION_IGNORED = "png.animation-ignored"
 BOUND_EXCEEDED_EXIT = 3
 GENERATOR_TIMEOUT_SECONDS = 1800
@@ -152,17 +157,27 @@ def main(argv):
     if args.tools:
         if spec.get("build") == "libpng-apng":
             print("cc=gcc c++ python3 curl git-lfs patch")
+        elif spec.get("build") == "libnsgif-giflib":
+            print("cc=gcc python3 curl git-lfs")
         elif spec.get("build") == "libjpeg-turbo":
             print("cc=gcc cmake python3 curl git-lfs")
         else:
             print(f"cc=gcc pkg-config=pkg-config pkg:{spec['pkg_config']}={spec['apt']} python3 curl git-lfs")
         return 0
+    if args.build_only and spec.get("build") not in BUILD_ONLY_RECIPES:
+        print(f"generate.py: --build-only builds the libpng-apng or libnsgif-giflib recipe; {args.format} does not use it",
+              file=sys.stderr)
+        return 2
     try:
         if args.build_only:
-            if spec.get("build") != "libpng-apng":
-                raise GenerateError(f"--build-only builds the libpng-apng recipe; {args.format} does not use it")
             with open(os.path.join(args.root, args.format, "source.json"), encoding="utf-8") as f:
-                reference, apngdis = build_libpng_apng(json.load(f))
+                source = json.load(f)
+            if spec["build"] == "libnsgif-giflib":
+                reference, check = build_libnsgif_giflib(source)
+                print(f"gif_reference={reference}")
+                print(f"gif_check={check}")
+                return 0
+            reference, apngdis = build_libpng_apng(source)
             print(f"apng_reference={reference}")
             print(f"apngdis={apngdis}")
             return 0
@@ -1305,6 +1320,8 @@ def compile_tool(spec, source, work):
     tool = os.path.join(work, os.path.splitext(spec["source"])[0])
     if spec.get("build") == "libpng-apng":
         return build_libpng_apng(source)[0]
+    if spec.get("build") == "libnsgif-giflib":
+        return build_libnsgif_giflib(source)[0]
     if spec.get("build") == "libjpeg-turbo":
         include, library = build_libjpeg_turbo(source, work)
         run(["cc", "-O2", "-o", tool, os.path.join(HERE, spec["source"]), *include, library, "-lm"])
@@ -1420,6 +1437,58 @@ def build_libpng_apng(source):
         run(["cc", "-O2", "-o", os.path.join(staged, "apng_reference"), reference_source, f"-I{tree}", library, "-lz",
              "-lm"], timeout=timeout)
         run(["c++", "-O2", "-o", os.path.join(staged, "apngdis"), cpp, f"-I{tree}", library, "-lz"], timeout=timeout)
+        if os.path.isdir(target):
+            shutil.rmtree(target)
+        os.replace(staged, target)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return tools
+
+
+def libnsgif_giflib_sources(source):
+    """Fetches and hash-checks the two pinned library archives of the libnsgif-giflib recipe: {name: local path}."""
+    libraries = {entry["name"]: entry for entry in source.get("sources", []) if entry["kind"] == "library"}
+    if sorted(libraries) != ["giflib", "libnsgif"]:
+        raise GenerateError("source.json must list exactly two library sources, libnsgif and giflib")
+    paths = fetch_sources({"sources": [libraries["libnsgif"], libraries["giflib"]]})
+    return {name: paths[name] for name in ("libnsgif", "giflib")}
+
+
+def build_libnsgif_giflib(source):
+    """Builds gif_reference against the pinned libnsgif and gif_check against the pinned giflib with a direct cc of
+    their sources, into a cache directory keyed by the pins and the tools' sources; returns the two executables."""
+    reference_source = os.path.join(HERE, "gif_reference.c")
+    check_source = os.path.join(HERE, "gif_check.c")
+    libraries = {entry["name"]: entry for entry in source.get("sources", []) if entry["kind"] == "library"}
+    key = hashlib.sha256()
+    for name in ("libnsgif", "giflib"):
+        if name not in libraries:
+            raise GenerateError("source.json must list exactly two library sources, libnsgif and giflib")
+        key.update(libraries[name]["sha256"].encode() + b"\n")
+    for path in (reference_source, check_source):
+        key.update(file_sha256(path).encode() + b"\n")
+    cache = os.environ.get("DARKRAISE_CONFORMANCE_CACHE") or os.path.expanduser("~/.cache/darkraise-conformance")
+    target = os.path.join(cache, "build", f"libnsgif-giflib-{key.hexdigest()[:16]}")
+    tools = os.path.join(target, "gif_reference"), os.path.join(target, "gif_check")
+    if all(os.path.isfile(tool) for tool in tools):
+        return tools
+
+    paths = libnsgif_giflib_sources(source)
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    work = tempfile.mkdtemp(dir=os.path.dirname(target), prefix=".build-")
+    try:
+        timeout = LIBNSGIF_GIFLIB_BUILD_TIMEOUT_SECONDS
+        nsgif = unpack_library(paths["libnsgif"], os.path.join(work, "libnsgif"))
+        giflib = unpack_library(paths["giflib"], os.path.join(work, "giflib"))
+        nsgif_sources = sorted(os.path.join(nsgif, "src", name) for name in os.listdir(os.path.join(nsgif, "src"))
+                               if name.endswith(".c"))
+        staged = os.path.join(work, "tools")
+        os.makedirs(staged)
+        run(["cc", "-O2", "-std=c99", f"-I{os.path.join(nsgif, 'include')}", f"-I{os.path.join(nsgif, 'src')}", "-o",
+             os.path.join(staged, "gif_reference"), reference_source, *nsgif_sources], timeout=timeout)
+        # giflib needs POSIX fdopen, which a strict -std=c99 hides.
+        run(["cc", "-O2", f"-I{giflib}", "-o", os.path.join(staged, "gif_check"), check_source,
+             *(os.path.join(giflib, name) for name in GIFLIB_SOURCES)], timeout=timeout)
         if os.path.isdir(target):
             shutil.rmtree(target)
         os.replace(staged, target)
