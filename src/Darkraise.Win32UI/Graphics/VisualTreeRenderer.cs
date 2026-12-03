@@ -294,7 +294,7 @@ internal static class VisualTreeRenderer
     )
     {
         var style = node.CurrentBoxStyle;
-        if (paintSelf)
+        if (paintSelf && !OffscreenRenderScope.IsGating)
         {
             node.LastPaintedOverscan = PartialRepaint.OverscanOf(style);
             node.RecordPaintedBox(new Rectangle(node.X, node.Y, (int)w, (int)h));

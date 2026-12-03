@@ -2667,6 +2667,12 @@ public partial class Window : ContainerControl
     /// subscribed state a vetoed close has to leave intact.</summary>
     internal void SubscribeToAmbientChangesForTest() => SubscribeToAmbientChanges();
 
+    /// <summary>Test seam — counts this window as on screen for <see cref="Graphics.OffscreenRenderScope.IsShownTree"/>
+    /// without a real HWND.</summary>
+    internal void MarkShownForTest() => IsMarkedShownForTest = true;
+
+    internal bool IsMarkedShownForTest { get; private set; }
+
     /// <summary>The DWM corner-preference value last resolved from <see cref="ThemeTokens.RadiusAxis"/> and pushed at <c>Handle</c>.</summary>
     internal int PushedCornerPreferenceForTest => _pushedCornerPreference;
 
@@ -2702,10 +2708,13 @@ public partial class Window : ContainerControl
             var rt = _d2dManager.RenderTarget;
             rt.BeginDraw();
             _d2dContext.BeginFrame();
-            if (kind == PaintKind.Whole)
-                RenderFrame(_d2dContext, w, h, null, null, WholePaintCauseOf(pendingWhole, _d2dManager.ContentValid));
-            else
-                RenderFrame(_d2dContext, w, h, PaintClipDip(ps.rcPaint, _dpiScale), CullSeedOf(ps.rcPaint, _dpiScale), null);
+            using (Graphics.OffscreenRenderScope.Suspend())
+            {
+                if (kind == PaintKind.Whole)
+                    RenderFrame(_d2dContext, w, h, null, null, WholePaintCauseOf(pendingWhole, _d2dManager.ContentValid));
+                else
+                    RenderFrame(_d2dContext, w, h, PaintClipDip(ps.rcPaint, _dpiScale), CullSeedOf(ps.rcPaint, _dpiScale), null);
+            }
 
             int hr = rt.EndDraw(out _, out _);
             if (D2DErrors.RenderFailed(hr))
@@ -2935,7 +2944,8 @@ public partial class Window : ContainerControl
             ctx.BeginFrame();
             if (Tokens.BackgroundStyle == BackgroundStyle.Gradient)
                 PaintGradientBackdrop(ctx, w, h);
-            VisualTreeRenderer.Render(this, ctx, w, h);
+            using (Graphics.OffscreenRenderScope.Open(this))
+                VisualTreeRenderer.Render(this, ctx, w, h);
             int endHr = dcRt.EndDraw(out _, out _);
             if (D2DErrors.RenderFailed(endHr))
                 return null;

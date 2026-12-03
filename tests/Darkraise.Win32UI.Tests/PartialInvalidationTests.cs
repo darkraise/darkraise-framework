@@ -3,6 +3,7 @@ namespace Darkraise.Win32UI.Tests;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 /// <summary>A box-model control whose fill and shadow are plain properties, each invalidating its box style.</summary>
 internal sealed class StyleProbe : Control
@@ -40,9 +41,12 @@ internal sealed class StyleProbe : Control
         new() { Background = _fill, Shadows = _shadow is { } shadow ? new[] { shadow } : ReadOnlyMemory<BoxShadow>.Empty };
 }
 
+[Collection("ThemeManager")]
 public class PartialInvalidationTests
 {
     private static readonly BoxShadow DropShadow = new(0, 12, 24, 8, Color.Black);
+
+    public PartialInvalidationTests() => ThemeManager.Initialize();
 
     internal static (Window Window, StyleProbe Probe) ProbeInPanel(BoxShadow? shadow = null)
     {
@@ -67,6 +71,98 @@ public class PartialInvalidationTests
         Assert.Equal(new Rectangle(78, 28, 144, 84), window.PendingDirtyForTest);
         Assert.False(window.PendingWholeWindowForTest);
         Assert.Equal(new Control.InvalidationForHostTest(78, 28, 144, 84, false), probe.LastInvalidationForHostTest);
+    }
+
+    [Fact]
+    public void An_offscreen_render_of_a_shown_tree_keeps_the_paint_record()
+    {
+        var (window, probe) = ProbeInPanel();
+        window.MarkShownForTest();
+        VisualTreeRenderer.Render(window, new RecordingDrawingContext(), 800, 600);
+        var box = probe.LastPaintedBox;
+        var overscan = probe.LastPaintedOverscan;
+        Assert.NotNull(box);
+        probe.SetPositionOnly(140, 90);
+        probe.Shadow = DropShadow;
+
+        using (var renderer = new OffscreenRenderer(800, 600))
+            renderer.Render(window);
+        Assert.NotNull(ControlRasterizer.Render(probe.Parent!, 400));
+
+        Assert.Equal(box, probe.LastPaintedBox);
+        Assert.Equal(overscan, probe.LastPaintedOverscan);
+
+        var popover = new Popover();
+        var content = new Panel();
+        var inner = new StyleProbe();
+        content.Add(inner);
+        popover.Content = content;
+        popover.OpenForRenderTest(200, 120);
+        popover.MarkShownForTest();
+        (inner.X, inner.Y, inner.Width, inner.Height) = (10, 10, 60, 20);
+        VisualTreeRenderer.Render(content, new RecordingDrawingContext(), content.Width, content.Height);
+        var innerBox = inner.LastPaintedBox;
+        var innerOverscan = inner.LastPaintedOverscan;
+        Assert.NotNull(innerBox);
+        inner.SetPositionOnly(30, 40);
+        inner.Shadow = DropShadow;
+
+        Assert.NotNull(popover.RenderToBitmap(out _, out _));
+
+        Assert.Equal(innerBox, inner.LastPaintedBox);
+        Assert.Equal(innerOverscan, inner.LastPaintedOverscan);
+    }
+
+    [Fact]
+    public void A_detached_tree_still_records_through_offscreen_and_host_test_renders()
+    {
+        var panel = new Panel
+        {
+            Width = 200,
+            Height = 100,
+            IsVisualNode = true,
+        };
+        var probe = new StyleProbe();
+        panel.Add(probe);
+        (probe.X, probe.Y, probe.Width, probe.Height) = (20, 10, 80, 20);
+
+        using (var renderer = new OffscreenRenderer(200, 100))
+            renderer.Render(panel);
+        Assert.Equal(new Rectangle(20, 10, 80, 20), probe.LastPaintedBox);
+
+        probe.SetPositionOnly(40, 30);
+        panel.RenderForHostTest(new RecordingDrawingContext(), 200, 100);
+        Assert.Equal(new Rectangle(40, 30, 80, 20), probe.LastPaintedBox);
+    }
+
+    [Fact]
+    public void The_shown_predicate()
+    {
+        var window = WindowTreeFixture.Create();
+        var child = new Panel();
+        window.Add(child);
+
+        Assert.False(OffscreenRenderScope.IsShownTree(window));
+        window.MarkShownForTest();
+        Assert.True(OffscreenRenderScope.IsShownTree(window));
+        Assert.True(OffscreenRenderScope.IsShownTree(child));
+        Assert.False(OffscreenRenderScope.IsShownTree(new Panel()));
+
+        using (OffscreenRenderScope.Open(new Panel()))
+            Assert.False(OffscreenRenderScope.IsGating);
+        using (OffscreenRenderScope.Open(child))
+        {
+            Assert.True(OffscreenRenderScope.IsGating);
+            using (OffscreenRenderScope.Suspend())
+            {
+                Assert.False(OffscreenRenderScope.IsGating);
+                using (OffscreenRenderScope.Open(window))
+                    Assert.True(OffscreenRenderScope.IsGating);
+                Assert.False(OffscreenRenderScope.IsGating);
+            }
+            Assert.True(OffscreenRenderScope.IsGating);
+        }
+        Assert.False(OffscreenRenderScope.IsGating);
     }
 
     [Fact]
