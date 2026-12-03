@@ -293,6 +293,7 @@ internal static class VisualTreeRenderer
         bool paintSelf = true
     )
     {
+        node.SyncBoxStyleToState();
         var style = node.CurrentBoxStyle;
         if (paintSelf && !OffscreenRenderScope.IsGating)
         {

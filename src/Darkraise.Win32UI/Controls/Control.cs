@@ -2027,8 +2027,15 @@ public abstract partial class Control : IDisposable
             LastInvalidationForHostTest = new InvalidationForHostTest(0, 0, 0, 0, WholeWindow: true);
     }
 
+    /// <summary>
+    /// Rebuilds the cached box style when state <see cref="ComputeBoxStyle"/> read has changed without a
+    /// notification (a plain list's contents). Runs before an invalidation and before each paint reads the style.
+    /// </summary>
+    internal virtual void SyncBoxStyleToState() { }
+
     private void InvalidateVisualNode()
     {
+        SyncBoxStyleToState();
         bool wholeWindow = false;
         Control? host = this;
         while (host is { IsVisualNode: true })
