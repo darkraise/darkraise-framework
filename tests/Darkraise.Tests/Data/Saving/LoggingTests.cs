@@ -199,6 +199,22 @@ public sealed class LoggingTests
     }
 
     [Fact]
+    public async Task Rent_failure_not_blamed_on_an_earlier_command()
+    {
+        var source = new ScriptedSource(ScriptStep.Rows(Stamped()));
+        await using var context = new SavingContext(Options<SavingContext>(source));
+        context.Stamp.Add(new Stamp { Id = 1 });
+        await context.SaveChangesAsync();
+        log.Entries.Clear();
+
+        source.RentFailure = Errors.Transient();
+        context.Stamp.Add(new Stamp { Id = 2 });
+        await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+
+        Assert.DoesNotContain(Lines(LogLevel.Error), line => line.Contains("INSERT", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Quoted_values_escaped_and_capped_when_sensitive()
     {
         const string Forged = "x\r\n2026-12-03 [ERR] forged";

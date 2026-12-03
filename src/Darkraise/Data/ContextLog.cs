@@ -29,6 +29,13 @@ internal sealed class ContextLog(ISimpleLogger logger, bool sensitive)
 
     public DatabaseConnection Wrap(DatabaseConnection connection) => new LoggingConnection(this, connection);
 
+    /// <summary>Starts an operation: a failure before its first round trip is not logged against an earlier one.</summary>
+    public void BeginOperation()
+    {
+        lastText = null;
+        lastLogged = null;
+    }
+
     public void Executed(long start, string text)
     {
         lastText = text;
