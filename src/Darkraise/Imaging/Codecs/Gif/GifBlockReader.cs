@@ -72,6 +72,10 @@ internal static class GifBlockReader
 
     private static ReadOnlySpan<byte> Netscape => "NETSCAPE2.0"u8;
     private static ReadOnlySpan<byte> AnimExts => "ANIMEXTS1.0"u8;
+    private static ReadOnlySpan<byte> XmpIdentifier => "XMP DataXMP"u8;
+    private static ReadOnlySpan<byte> IccIdentifier => "ICCRGBG1012"u8;
+    private const int MagicTrailerBytes = 257;
+    private const int MetadataCheckBytes = 64 * 1024;
 
     public static GifFile Read(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken)
     {
@@ -111,6 +115,7 @@ internal static class GifBlockReader
         var frames = new List<GifFrameRecord>();
         var warnings = new List<DecodeWarning>();
         int loopCount = 1;
+        var metadata = new Metadata(input, limits.MaxMetadataBytes, cancellationToken);
         var pending = GraphicControl.None;
         Span<byte> descriptor = stackalloc byte[DescriptorBytes - 1];
         long blocks = 0;
@@ -124,7 +129,7 @@ internal static class GifBlockReader
 
             if (introducer == ExtensionIntroducer)
             {
-                var extension = ReadExtension(input, ref pos, ref pending, ref loopCount);
+                var extension = ReadExtension(input, ref pos, ref pending, ref loopCount, metadata);
                 if (extension is not null)
                 {
                     warnings.Add(Truncated(input, extension));
@@ -225,6 +230,8 @@ internal static class GifBlockReader
             BackgroundIndex = backgroundIndex,
             Frames = frames,
             LoopCount = loopCount,
+            Xmp = metadata.Xmp,
+            IccProfile = metadata.IccProfile,
             Warnings = warnings,
         };
     }
@@ -243,7 +250,13 @@ internal static class GifBlockReader
 
     // Reads the extension at pos (its introducer) and moves pos past its block terminator. Returns null when the
     // extension is complete, otherwise what the input ends inside.
-    private static string? ReadExtension(Input input, ref long pos, ref GraphicControl pending, ref int loopCount)
+    private static string? ReadExtension(
+        Input input,
+        ref long pos,
+        ref GraphicControl pending,
+        ref int loopCount,
+        Metadata metadata
+    )
     {
         if (!input.TryReadByte(pos + 1, out byte label))
             return "an extension";
@@ -264,6 +277,8 @@ internal static class GifBlockReader
                 // Decision 7 (m): a loop block's count takes effect once its 17 bytes (label to count) are read,
                 // even when the input ends before its terminator.
                 Span<byte> loop = stackalloc byte[16];
+                loop.Clear();
+                input.TryRead(subBlocks, loop[..12]);
                 if (
                     input.TryRead(subBlocks, loop)
                     && loop[0] == 11
@@ -275,7 +290,12 @@ internal static class GifBlockReader
                     int count = BinaryPrimitives.ReadUInt16LittleEndian(loop[14..]);
                     loopCount = count == 0 ? 0 : count + 1;
                 }
-                if (!SkipSubBlocks(input, ref subBlocks))
+                bool complete =
+                    loop[0] != 11 ? SkipSubBlocks(input, ref subBlocks)
+                    : loop.Slice(1, 11).SequenceEqual(XmpIdentifier) ? metadata.ReadXmp(ref subBlocks)
+                    : loop.Slice(1, 11).SequenceEqual(IccIdentifier) ? metadata.ReadIcc(ref subBlocks)
+                    : SkipSubBlocks(input, ref subBlocks);
+                if (!complete)
                     return "an application extension";
                 break;
             }
@@ -327,6 +347,104 @@ internal static class GifBlockReader
                 (packed & 1) != 0 ? transparentIndex : TransparentIndex,
                 delayCs
             );
+        }
+    }
+
+    // The first XMP DataXMP and the first ICCRGBG1012 block, assembled sub-block by sub-block. Both are charged together
+    // against MaxMetadataBytes before their buffer grows; a later duplicate is walked by its length bytes only, and a
+    // block the input cuts keeps nothing.
+    private sealed class Metadata(Input input, long maxBytes, CancellationToken cancellationToken)
+    {
+        private long _charged;
+        private bool _xmpSeen;
+        private bool _iccSeen;
+
+        public byte[]? Xmp { get; private set; }
+        public byte[]? IccProfile { get; private set; }
+
+        // XMP (spec §3 Metadata): the raw bytes from after the identifier to the terminator, length bytes included,
+        // with the magic trailer removed when it is there.
+        public bool ReadXmp(ref long pos)
+        {
+            if (_xmpSeen)
+                return SkipSubBlocks(input, ref pos);
+            _xmpSeen = true;
+            pos += 12;
+            if (!Assemble(ref pos, keepLengths: true, out byte[] raw, out int length))
+                return false;
+            if (length >= MagicTrailerBytes && IsMagicTrailer(raw.AsSpan(length - MagicTrailerBytes, MagicTrailerBytes)))
+                length -= MagicTrailerBytes;
+            Xmp = raw.AsSpan(0, length).ToArray();
+            return true;
+        }
+
+        // ICC: the concatenation of the sub-blocks' payloads.
+        public bool ReadIcc(ref long pos)
+        {
+            if (_iccSeen)
+                return SkipSubBlocks(input, ref pos);
+            _iccSeen = true;
+            pos += 12;
+            if (!Assemble(ref pos, keepLengths: false, out byte[] bytes, out int length))
+                return false;
+            IccProfile = bytes.AsSpan(0, length).ToArray();
+            return true;
+        }
+
+        private static bool IsMagicTrailer(ReadOnlySpan<byte> trailer)
+        {
+            if (trailer[0] != 1)
+                return false;
+            for (int i = 1; i < MagicTrailerBytes; i++)
+            {
+                if (trailer[i] != 256 - i)
+                    return false;
+            }
+            return true;
+        }
+
+        private bool Assemble(ref long pos, bool keepLengths, out byte[] buffer, out int length)
+        {
+            buffer = [];
+            length = 0;
+            long nextCheck = MetadataCheckBytes;
+            Span<byte> piece = stackalloc byte[256];
+            while (true)
+            {
+                if (!input.TryReadByte(pos, out byte size))
+                    return false;
+                if (size == 0)
+                {
+                    pos++;
+                    return true;
+                }
+                int take = size + (keepLengths ? 1 : 0);
+                if (!input.TryRead(keepLengths ? pos : pos + 1, piece[..take]))
+                    return false;
+                if (take > maxBytes - _charged)
+                    throw new ImageLimitExceededException($"The GIF's XMP and ICC metadata pass {maxBytes} bytes, the limit.");
+                _charged += take;
+                if (length + take > buffer.Length)
+                {
+                    // Never larger than this block could hold under the limit.
+                    long grown = Math.Min(
+                        Math.Max(length + take, Math.Max(256L, buffer.Length * 2L)),
+                        length + take + (maxBytes - _charged)
+                    );
+                    byte[] larger = AllocationHook.Allocate<byte>(grown);
+                    buffer.AsSpan(0, length).CopyTo(larger);
+                    buffer = larger;
+                }
+                piece[..take].CopyTo(buffer.AsSpan(length));
+                length += take;
+                pos += 1 + size;
+                input.Covered(pos);
+                if (length >= nextCheck)
+                {
+                    GifCheckpoints.Check(GifCheckpoint.Metadata, length, cancellationToken);
+                    nextCheck += MetadataCheckBytes;
+                }
+            }
         }
     }
 
