@@ -148,6 +148,46 @@ public sealed class LoggingTests
     }
 
     [Fact]
+    public async Task Quoted_values_escaped_and_capped_when_sensitive()
+    {
+        const string Forged = "x\r\n2026-12-03 [ERR] forged";
+        const string Escaped = @"x\r\n2026-12-03 [ERR] forged";
+        string wide = new('k', 1000);
+        var source = new ScriptedSource(
+            ScriptStep.Rows(
+                new StatementResult(
+                    1,
+                    [
+                        [1, new DateTime(2026, 12, 3), Forged, new DateTime(2026, 12, 3)],
+                    ]
+                )
+            )
+        );
+        await using var context = new SavingContext(Options<SavingContext>(source, sensitive: true));
+        context.Coded.Attach(new Coded { Code = Forged });
+        context.Coded.Attach(new Coded { Code = wide });
+
+        InvalidOperationException conflict = Assert.Throws<InvalidOperationException>(() =>
+            context.Coded.Attach(new Coded { Code = Forged })
+        );
+        InvalidOperationException capped = Assert.Throws<InvalidOperationException>(() =>
+            context.Coded.Attach(new Coded { Code = wide })
+        );
+        InvalidOperationException column = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await context.Mooded.FindAsync(1)
+        );
+
+        foreach (InvalidOperationException error in new[] { conflict, column })
+        {
+            Assert.DoesNotContain("\n", error.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("\r", error.Message, StringComparison.Ordinal);
+            Assert.Contains(Escaped, error.Message, StringComparison.Ordinal);
+        }
+        Assert.Contains("'…(+744 chars)", capped.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(wide, capped.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task No_values_when_sensitive_logging_is_off()
     {
         List<string> texts = await ExerciseAsync(sensitive: false);
