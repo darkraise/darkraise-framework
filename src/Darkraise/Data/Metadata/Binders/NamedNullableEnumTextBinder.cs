@@ -37,7 +37,7 @@ internal sealed class NamedNullableEnumTextBinder<TEntity, TProperty, TUnderlyin
         else if (names.TryGetName(EnumWidth<TUnderlying>.Widen(value.GetValueOrDefault()), out string? name))
             writer.Add(name);
         else
-            throw NoName(enumType);
+            throw NoName(enumType, value.GetValueOrDefault());
     }
 
     public override ScalarValue Snapshot(TEntity entity)
@@ -47,7 +47,7 @@ internal sealed class NamedNullableEnumTextBinder<TEntity, TProperty, TUnderlyin
             return ScalarValue.Null(Kind);
         return names.TryGetName(EnumWidth<TUnderlying>.Widen(value.GetValueOrDefault()), out string? name)
             ? ScalarValue.From(name)
-            : throw NoName(enumType);
+            : throw NoName(enumType, value.GetValueOrDefault());
     }
 
     // A value with no name matches nothing: a snapshot never holds one.

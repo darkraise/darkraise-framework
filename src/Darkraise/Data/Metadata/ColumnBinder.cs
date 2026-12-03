@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using Darkraise.Data.Drivers;
 
 namespace Darkraise.Data.Metadata;
@@ -56,6 +57,12 @@ internal abstract class ColumnBinder<TEntity>(string entityName, string property
     private protected InvalidOperationException UnknownName(Type enumType) =>
         new($"{EntityName}.{PropertyName}: the column holds a text that names no member of {enumType.Name}.");
 
-    private protected InvalidOperationException NoName(Type enumType) =>
-        new($"{EntityName}.{PropertyName}: the value has no member name in {enumType.Name}, so it cannot be written as text.");
+    private protected InvalidOperationException NoName<TValue>(Type enumType, TValue value)
+        where TValue : IFormattable =>
+        RefusedValues.Attach(
+            new InvalidOperationException(
+                $"{EntityName}.{PropertyName}: the value has no member name in {enumType.Name}, so it cannot be written as text."
+            ),
+            value.ToString(null, CultureInfo.InvariantCulture)
+        );
 }
