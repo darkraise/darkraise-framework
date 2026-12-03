@@ -123,10 +123,11 @@ internal sealed class RetryingExecutionStrategy(
         }
     }
 
+    // Capped in seconds before a TimeSpan is built: 2^(n-1) s passes TimeSpan.MaxValue from retry 41 on.
     private TimeSpan Delay(int retry)
     {
-        TimeSpan wait = TimeSpan.FromSeconds(Math.Pow(2, retry - 1) * (1.0 + 0.1 * random()));
-        return wait < settings.MaxRetryDelay ? wait : settings.MaxRetryDelay;
+        double seconds = Math.Pow(2, retry - 1) * (1.0 + 0.1 * random());
+        return seconds < settings.MaxRetryDelay.TotalSeconds ? TimeSpan.FromSeconds(seconds) : settings.MaxRetryDelay;
     }
 
     [SuppressMessage(
