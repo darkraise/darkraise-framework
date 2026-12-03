@@ -17,13 +17,18 @@ internal static class SequenceEquality
             return y is null ? Same : Unpositioned;
         if (y is null)
             return Unpositioned;
-        if (ReferenceEquals(x, y))
+        if (!typeof(T).IsValueType && ReferenceEquals(x, y))
             return Same;
         if (x is string xText && y is string yText)
             return Result(string.Equals(xText, yText, StringComparison.Ordinal));
         // A sequence is compared by its contents before its own equality: ImmutableArray<T> is IEquatable by reference.
         if (x is IEnumerable xSequence && y is IEnumerable ySequence && x is not string && y is not string)
             return Compare(xSequence, ySequence);
+        // A value type's default comparer gives the answer of the two rules below without boxing: for an IEquatable<T>
+        // it calls Equals(T), and for an enum it compares the values, as the CompareTo(object) an enum reaches in
+        // Others does. A Nullable<T> is neither, so it stays on Others.
+        if (typeof(T).IsValueType && (typeof(T).IsEnum || x is IEquatable<T>))
+            return Result(EqualityComparer<T>.Default.Equals(x, y));
         if (x is IEquatable<T> equatable)
             return Result(equatable.Equals(y));
         return Result(Others(x, y));

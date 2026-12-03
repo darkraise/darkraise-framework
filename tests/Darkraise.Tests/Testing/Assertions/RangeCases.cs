@@ -34,6 +34,41 @@ internal static partial class DifferentialCases
             () => X.InRange<IComparable>(100, 0L, 2L),
             () => D.InRange<IComparable>(100, 0L, 2L)
         );
+        yield return Case(
+            inRange,
+            "enum inside",
+            true,
+            () => X.InRange(DayOfWeek.Wednesday, DayOfWeek.Monday, DayOfWeek.Friday),
+            () => D.InRange(DayOfWeek.Wednesday, DayOfWeek.Monday, DayOfWeek.Friday)
+        );
+        yield return Case(
+            inRange,
+            "enum above",
+            false,
+            () => X.InRange(DayOfWeek.Saturday, DayOfWeek.Monday, DayOfWeek.Friday),
+            () => D.InRange(DayOfWeek.Saturday, DayOfWeek.Monday, DayOfWeek.Friday)
+        );
+        yield return Case(
+            inRange,
+            "untyped comparable struct inside",
+            true,
+            () => X.InRange(new Untyped(5), new Untyped(1), new Untyped(10)),
+            () => D.InRange(new Untyped(5), new Untyped(1), new Untyped(10))
+        );
+        yield return Case(
+            inRange,
+            "untyped comparable struct below",
+            false,
+            () => X.InRange(new Untyped(0), new Untyped(1), new Untyped(10)),
+            () => D.InRange(new Untyped(0), new Untyped(1), new Untyped(10))
+        );
+        yield return Case(
+            inRange,
+            "a struct comparable both ways answers with CompareTo(T)",
+            true,
+            () => X.InRange(new TypedFirst(0), new TypedFirst(1), new TypedFirst(10)),
+            () => D.InRange(new TypedFirst(0), new TypedFirst(1), new TypedFirst(10))
+        );
     }
 
     private static IEnumerable<DifferentialCase> OutsideRange()
@@ -52,5 +87,36 @@ internal static partial class DifferentialCases
             () => X.NotInRange<string>("b", null!, "c"),
             () => D.NotInRange<string>("b", null!, "c")
         );
+        yield return Case(
+            notInRange,
+            "enum above",
+            true,
+            () => X.NotInRange(DayOfWeek.Saturday, DayOfWeek.Monday, DayOfWeek.Friday),
+            () => D.NotInRange(DayOfWeek.Saturday, DayOfWeek.Monday, DayOfWeek.Friday)
+        );
+        yield return Case(
+            notInRange,
+            "enum inside",
+            false,
+            () => X.NotInRange(DayOfWeek.Wednesday, DayOfWeek.Monday, DayOfWeek.Friday),
+            () => D.NotInRange(DayOfWeek.Wednesday, DayOfWeek.Monday, DayOfWeek.Friday)
+        );
+    }
+
+    private readonly struct Untyped(int value) : IComparable
+    {
+        public int Value { get; } = value;
+
+        public int CompareTo(object? obj) => obj is Untyped other ? Value.CompareTo(other.Value) : 1;
+    }
+
+    // CompareTo(T) finds any two values equal; CompareTo(object) orders them by value.
+    private readonly struct TypedFirst(int value) : IComparable<TypedFirst>, IComparable
+    {
+        public int Value { get; } = value;
+
+        public int CompareTo(TypedFirst other) => 0;
+
+        public int CompareTo(object? obj) => obj is TypedFirst other ? Value.CompareTo(other.Value) : 1;
     }
 }
