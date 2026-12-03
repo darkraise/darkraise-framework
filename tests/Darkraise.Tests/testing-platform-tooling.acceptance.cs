@@ -917,8 +917,8 @@ public sealed class TestingPlatformToolingAcceptance
         Assert.True(jit.Run.Exit == 0, "dotnet test: " + Describe(jit.Run));
         int expected = jit.Counters["total"] - jit.Counters["notExecuted"];
         string dir = QaTooling.Scratch("a10");
-        // Coverage instruments the assemblies in place, so it runs on a copy: a killed run would otherwise leave the
-        // shared output folder instrumented, and every later run would report no class.
+        // Coverage runs on a copy: with static instrumentation on (the host's testconfig.json turns it off), it
+        // rewrites the assemblies in place, and a killed run would leave the shared output folder instrumented.
         string host = Path.Combine(dir, "host");
         string output = Path.GetDirectoryName(QaTooling.CoreDll)!;
         foreach (string file in Directory.GetFiles(output, "*", SearchOption.AllDirectories))
