@@ -29,6 +29,7 @@ import zipfile
 import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+REPO_ROOT = os.path.dirname(os.path.dirname(HERE))
 DEFAULT_ROOT = os.path.join(os.path.dirname(os.path.dirname(HERE)), "tests", "assets", "verification", "conformance")
 FORMATS = {
     "png": {
@@ -87,7 +88,29 @@ PNG_ENCODE_PHOTO = (64, 48)
 PNG_ENCODE_DELAYS_MS = (40, 1500, 70_000)
 PNG_ENCODE_LOOP_COUNT = 3
 PNG_ENCODE_ORIENTATION = 6
-PNG_ENCODE_HOST = os.path.join(HERE, "png-encode-host", "PngEncodeHost.csproj")
+PNG_ENCODE_HOST = os.path.join(HERE, "png-encode-host")
+# Written into the work directory at build time: the repository keeps the host's source only, adding no project file.
+PNG_ENCODE_HOST_PROJECT = """<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>png-encode-host</AssemblyName>
+    <RootNamespace>PngEncodeHost</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <IsPackable>false</IsPackable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <NoWarn>$(NoWarn);DRDATA001</NoWarn>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="{source}" />
+    <ProjectReference Include="{testing}" />
+  </ItemGroup>
+</Project>
+"""
 PNG_ENCODE_HOST_BUILD_TIMEOUT_SECONDS = 900
 
 
@@ -624,11 +647,19 @@ def write_json(path, document):
 
 
 def png_encode_host(work):
-    """Builds tools/conformance/png-encode-host and returns the command that runs it."""
+    """Builds tools/conformance/png-encode-host from a project file written into the work directory and returns the
+    command that runs it."""
     out = os.path.join(work, "png-encode-host")
+    project_dir = os.path.join(work, "png-encode-host-project")
+    os.makedirs(project_dir, exist_ok=True)
+    project = os.path.join(project_dir, "PngEncodeHost.csproj")
+    testing = os.path.join(REPO_ROOT, "tests", "Darkraise.Imaging.Testing", "Darkraise.Imaging.Testing.csproj")
+    with open(project, "w", encoding="utf-8", newline="\n") as f:
+        f.write(PNG_ENCODE_HOST_PROJECT.format(source=os.path.join(PNG_ENCODE_HOST, "Program.cs"), testing=testing))
     try:
-        run(["dotnet", "build", PNG_ENCODE_HOST, "-c", "Release", "-o", out, "-m:2", "-nologo", "-v:q"],
-            timeout=PNG_ENCODE_HOST_BUILD_TIMEOUT_SECONDS)
+        # From the repository root, so its global.json selects the SDK.
+        run(["dotnet", "build", project, "-c", "Release", "-o", out, "-m:2", "-nologo", "-v:q"],
+            timeout=PNG_ENCODE_HOST_BUILD_TIMEOUT_SECONDS, cwd=REPO_ROOT)
     finally:
         subprocess.run(["dotnet", "build-server", "shutdown"], capture_output=True, timeout=120)
     return ["dotnet", os.path.join(out, "png-encode-host.dll")]
