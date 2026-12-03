@@ -304,6 +304,34 @@ public sealed class EpubPackageEditorTests : IDisposable
         );
     }
 
+    [Fact]
+    public void ApplyToOpf_edits_a_parsed_package_document_in_place()
+    {
+        var opf = XDocument.Parse(Epub3Opf(string.Empty), LoadOptions.PreserveWhitespace);
+
+        EpubPackageEditor.ApplyToOpf(opf, Patch(title: "After", subjects: ["New"]), Modified);
+
+        var metadata = opf.Root!.Element(Opf + "metadata")!;
+        Assert.Equal("After", Assert.Single(metadata.Elements(Dc + "title")).Value);
+        Assert.Equal("New", Assert.Single(metadata.Elements(Dc + "subject")).Value);
+        Assert.Equal("en", Assert.Single(metadata.Elements(Dc + "language")).Value);
+        Assert.Equal(
+            "2026-12-03T10:15:30Z",
+            Assert.Single(metadata.Elements(Opf + "meta"), meta => (string?)meta.Attribute("property") == "dcterms:modified").Value
+        );
+    }
+
+    [Fact]
+    public void ApplyToOpf_refuses_to_remove_the_last_title()
+    {
+        var opf = XDocument.Parse(Epub3Opf(string.Empty));
+
+        var refused = Assert.Throws<EpubException>(() => EpubPackageEditor.ApplyToOpf(opf, Patch(title: " "), Modified));
+
+        Assert.Contains("dc:title", refused.Message);
+        Assert.Equal("Before", opf.Root!.Element(Opf + "metadata")!.Element(Dc + "title")!.Value);
+    }
+
     public void Dispose()
     {
         Directory.Delete(_temporaryDirectory, recursive: true);

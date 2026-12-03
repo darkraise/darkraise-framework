@@ -213,7 +213,8 @@ public sealed class EpubPackageEditor
         var opfEntry =
             source.TryGetEntryImproved(opfPath)
             ?? throw new InvalidDataException($"The OPF root file '{opfPath}' is missing from the archive.");
-        var updatedOpf = UpdateMetadata(ReadXml(opfEntry, cancellationToken), patch, modifiedUtc);
+        var updatedOpf = ReadXml(opfEntry, cancellationToken);
+        ApplyToOpf(updatedOpf, patch, modifiedUtc);
 
         var outputBudget = new ArchiveOutputBudget(_options);
         foreach (var entry in source.Entries)
@@ -258,6 +259,20 @@ public sealed class EpubPackageEditor
         };
         using var reader = XmlReader.Create(bytes, settings);
         return XDocument.Load(reader, LoadOptions.PreserveWhitespace);
+    }
+
+    /// <summary>
+    /// Applies the patch to a parsed package document in place: the edit <see cref="EditAsync"/> makes, for a caller
+    /// that writes the archive itself.
+    /// </summary>
+    /// <exception cref="EpubException">The patch would remove the last <c>dc:title</c> or <c>dc:language</c>.</exception>
+    /// <exception cref="InvalidDataException">The package document has no metadata element.</exception>
+    public static void ApplyToOpf(XDocument opf, EpubPackageMetadataPatch patch, DateTimeOffset modifiedUtc)
+    {
+        ArgumentNullException.ThrowIfNull(opf);
+        ArgumentNullException.ThrowIfNull(patch);
+        ValidatePatch(patch);
+        UpdateMetadata(opf, patch, modifiedUtc);
     }
 
     private static XDocument UpdateMetadata(XDocument document, EpubPackageMetadataPatch patch, DateTimeOffset modifiedUtc)
