@@ -55,19 +55,43 @@ public sealed class WindowsGitThreadPoolTests : IDisposable
         }
         finally
         {
-            cancellation.Cancel();
-            foreach (var process in processes)
+            await StopAllAsync(cancellation, processes, reads);
+        }
+    }
+
+    // Disposes every process even when one fails, then reports every failure at once.
+    private static async Task StopAllAsync(
+        CancellationTokenSource cancellation,
+        List<GitProcess> processes,
+        List<Task<int>> reads
+    )
+    {
+        cancellation.Cancel();
+        var failures = new List<Exception>();
+        foreach (var process in processes)
+        {
+            try
             {
-                try
-                {
-                    await process.Completion.WaitAsync(TimeSpan.FromSeconds(30));
-                }
-                catch (OperationCanceledException) { }
+                await process.Completion.WaitAsync(TimeSpan.FromSeconds(30));
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception exception)
+            {
+                failures.Add(exception);
+            }
+            try
+            {
                 await process.DisposeAsync();
             }
-            foreach (var read in reads)
-                _ = read.Exception;
+            catch (Exception exception)
+            {
+                failures.Add(exception);
+            }
         }
+        foreach (var read in reads)
+            _ = read.Exception;
+        if (failures.Count > 0)
+            throw new AggregateException(failures);
     }
 
     // Measured from a dedicated thread, so the measurement itself never waits for a pool thread to start.

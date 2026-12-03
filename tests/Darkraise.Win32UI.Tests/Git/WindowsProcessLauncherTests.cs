@@ -96,6 +96,17 @@ public sealed class WindowsProcessLauncherTests : IDisposable
     }
 
     [Fact]
+    public void Default_pipe_names_differ_and_end_in_a_guid()
+    {
+        var first = WindowsProcessLauncher.DefaultPipeName();
+        var second = WindowsProcessLauncher.DefaultPipeName();
+
+        Assert.NotEqual(first, second);
+        Assert.Matches("-[0-9a-f]{32}$", first);
+        Assert.Matches("-[0-9a-f]{32}$", second);
+    }
+
+    [Fact]
     public void The_process_start_lock_is_found()
     {
         Assert.NotNull(WindowsProcessLauncher.ProcessStartLock.Value);

@@ -31,8 +31,6 @@ public sealed class GitProcessSchedulerTests
 
     private static int Admitted(IEnumerable<Task<GitSlot>> tasks) => tasks.Count(task => task.IsCompletedSuccessfully);
 
-    // Frees one admitted slot at a time; each free admits exactly one more while any request waits. Returns the most
-    // slots held at once.
     private static async Task<int> DrainAsync(List<Task<GitSlot>> tasks)
     {
         var released = new HashSet<Task<GitSlot>>();
@@ -784,6 +782,8 @@ public sealed class GitProcessSchedulerTests
     [InlineData(new[] { "https://u:p@h" }, "?")]
     [InlineData(new string[0], "?")]
     [InlineData(new[] { "-c" }, "?")]
+    [InlineData(new[] { "--no-optional-locks", "status" }, "status")]
+    [InlineData(new[] { "--no-pager", "--literal-pathspecs", "log" }, "log")]
     public void CommandLabel_skips_global_options_and_hides_everything_else(string[] arguments, string label) =>
         Assert.Equal(label, GitProcessScheduler.CommandLabel(arguments));
 }
