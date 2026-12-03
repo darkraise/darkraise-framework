@@ -49,9 +49,7 @@ internal sealed class PostgresSqlDialect : SqlDialect
             return name;
         }
 
-        string target =
-            column.Kind == ScalarKind.DateTime ? "timestamp without time zone" : PostgresTypeNames.Written(column.Kind);
-        return name + "::" + target + " AS " + name;
+        return name + "::" + ReadType(column.Kind) + " AS " + name;
     }
 
     /// <inheritdoc/>
@@ -60,6 +58,15 @@ internal sealed class PostgresSqlDialect : SqlDialect
 
     /// <inheritdoc/>
     public override string WrittenType(ScalarKind kind) => PostgresTypeNames.Written(kind);
+
+    /// <inheritdoc/>
+    protected override bool IsWrittenType(ScalarKind kind, string storeType) =>
+        PostgresTypeNames.Normalize(storeType) == PostgresTypeNames.Written(kind);
+
+    /// <inheritdoc/>
+    // A date or timestamp read through timestamp with time zone would be shifted by the session's time zone.
+    protected override string ReadType(ScalarKind kind) =>
+        kind == ScalarKind.DateTime ? "timestamp without time zone" : PostgresTypeNames.Written(kind);
 
     /// <inheritdoc/>
     protected override string StringFunction(SqlStringOperation operation, IReadOnlyList<string> arguments) =>

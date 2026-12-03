@@ -34,6 +34,12 @@ internal abstract class SqlDialect
     /// <summary>The type the driver writes a parameter of <paramref name="kind"/> as.</summary>
     public abstract string WrittenType(ScalarKind kind);
 
+    /// <summary>Whether <paramref name="storeType"/> is the type the driver writes a parameter of <paramref name="kind"/> as.</summary>
+    protected abstract bool IsWrittenType(ScalarKind kind, string storeType);
+
+    /// <summary>The type a select-list value of <paramref name="kind"/> is cast to when the driver cannot read its store type.</summary>
+    protected abstract string ReadType(ScalarKind kind);
+
     /// <summary>A string method's text over its arguments' text.</summary>
     protected abstract string StringFunction(SqlStringOperation operation, IReadOnlyList<string> arguments);
 
@@ -58,7 +64,7 @@ internal abstract class SqlDialect
     {
         ArgumentNullException.ThrowIfNull(select);
         var writer = new SelectWriter(this);
-        string sql = writer.Select(select);
+        string sql = writer.Select(select, outermost: true);
         return new GeneratedQuery(sql, writer.Placeholders);
     }
 
@@ -168,7 +174,8 @@ internal abstract class SqlDialect
 
         public List<SqlParameter> Placeholders { get; } = [];
 
-        public string Select(SelectExpression select)
+        // Only the outermost select list is cast for reading: a derived table's columns are read by the select over it.
+        public string Select(SelectExpression select, bool outermost)
         {
             var text = new StringBuilder("SELECT ");
             if (select.Distinct)
@@ -176,9 +183,13 @@ internal abstract class SqlDialect
             for (int i = 0; i < select.Projection.Count; i++)
             {
                 SqlProjection item = select.Projection[i];
-                text.Append(i == 0 ? "" : ", ").Append(Operand(item.Expression, Precedence.None));
-                if (item.Alias is not null)
-                    text.Append(" AS ").Append(dialect.Quote(item.Alias));
+                SqlExpression expression = outermost ? ReadCast(item.Expression) : item.Expression;
+                string? alias = item.Alias;
+                if (alias is null && item.Expression is SqlColumnRef column && !ReferenceEquals(expression, column))
+                    alias = column.Name;
+                text.Append(i == 0 ? "" : ", ").Append(Operand(expression, Precedence.None));
+                if (alias is not null)
+                    text.Append(" AS ").Append(dialect.Quote(alias));
             }
 
             if (select.Source is not null)
@@ -204,7 +215,10 @@ internal abstract class SqlDialect
             source switch
             {
                 SqlTableSource table => dialect.Table(table.Table) + " AS " + dialect.Quote(table.Alias),
-                SqlDerivedSource derived => "(" + Select(derived.Select) + ") AS " + dialect.Quote(derived.Alias),
+                SqlDerivedSource derived => "("
+                    + Select(derived.Select, outermost: false)
+                    + ") AS "
+                    + dialect.Quote(derived.Alias),
                 _ => throw new UnreachableException(),
             };
 
@@ -223,7 +237,11 @@ internal abstract class SqlDialect
                 case SqlColumnRef column:
                     return dialect.Quote(column.Table) + "." + dialect.Quote(column.Name);
                 case SqlParameter parameter:
-                    return dialect.Placeholder(Number(parameter));
+                {
+                    string cast = ParameterCast(parameter);
+                    precedence = cast.Length == 0 ? Precedence.Primary : Precedence.Cast;
+                    return dialect.Placeholder(Number(parameter)) + cast;
+                }
                 case SqlLiteral literal:
                     return Literal(literal.Literal);
                 case SqlBinary binary:
@@ -248,7 +266,10 @@ internal abstract class SqlDialect
                 {
                     precedence = Precedence.Comparison;
                     string item = Operand(any.Item, Precedence.Comparison + 1);
-                    return dialect.Any(item, Operand(any.Array, Precedence.None));
+                    string array = any.Array is SqlParameter elements
+                        ? dialect.Placeholder(Number(elements)) + ArrayCast(elements)
+                        : Operand(any.Array, Precedence.None);
+                    return dialect.Any(item, array);
                 }
                 case SqlCase sqlCase:
                 {
@@ -264,12 +285,12 @@ internal abstract class SqlDialect
                 case SqlCoalesce coalesce:
                     return "COALESCE(" + List(coalesce.Arguments) + ")";
                 case SqlExists exists:
-                    return "EXISTS (" + Select(exists.Select) + ")";
+                    return "EXISTS (" + Select(exists.Select, outermost: false) + ")";
                 case SqlCast cast:
                     precedence = Precedence.Cast;
-                    return dialect.Cast(Operand(cast.Operand, Precedence.Primary), cast.TargetType);
+                    return dialect.Cast(Operand(cast.Operand, Precedence.Cast), cast.TargetType);
                 case SqlAggregate aggregate:
-                    return Aggregate(aggregate);
+                    return Aggregate(aggregate, out precedence);
                 default:
                     throw new UnreachableException();
             }
@@ -290,8 +311,10 @@ internal abstract class SqlDialect
             // AND and OR associate; arithmetic and || associate to the left; comparisons do not associate.
             Precedence left = precedence == Precedence.Comparison ? precedence + 1 : precedence;
             Precedence right = precedence is Precedence.And or Precedence.Or ? precedence : precedence + 1;
-            string leftText = Operand(binary.Left, left);
-            return leftText + " " + Symbol(binary.Operator) + " " + Operand(binary.Right, right);
+            bool arithmetic = precedence is Precedence.Additive or Precedence.Multiplicative;
+            string leftText = Operand(arithmetic ? ArithmeticOperand(binary.Left) : binary.Left, left);
+            string rightText = Operand(arithmetic ? ArithmeticOperand(binary.Right) : binary.Right, right);
+            return leftText + " " + Symbol(binary.Operator) + " " + rightText;
         }
 
         private string Unary(SqlUnary unary, out Precedence precedence)
@@ -301,11 +324,11 @@ internal abstract class SqlDialect
                 case SqlUnaryOperator.Not:
                     precedence = Precedence.Not;
                     return unary.Operand is SqlExists exists
-                        ? "NOT EXISTS (" + Select(exists.Select) + ")"
+                        ? "NOT EXISTS (" + Select(exists.Select, outermost: false) + ")"
                         : "NOT (" + Operand(unary.Operand, Precedence.None) + ")";
                 case SqlUnaryOperator.Negate:
                     precedence = Precedence.Unary;
-                    return "-" + Operand(unary.Operand, Precedence.Unary + 1);
+                    return "-" + Operand(ArithmeticOperand(unary.Operand), Precedence.Unary + 1);
                 case SqlUnaryOperator.IsNull:
                     precedence = Precedence.Is;
                     return Operand(unary.Operand, Precedence.Is + 1) + " IS NULL";
@@ -315,18 +338,90 @@ internal abstract class SqlDialect
             }
         }
 
-        private string Aggregate(SqlAggregate aggregate)
+        // SUM is COALESCE(SUM(x), 0) so an empty set sums to 0, and SUM and AVG are cast to the result kind's written
+        // type, since the server widens them (SUM of integer is bigint, AVG of integer numeric). AVG of an integer kind
+        // averages in double precision, as C# does. MIN and MAX keep their operand's type: the select-list rule casts them.
+        private string Aggregate(SqlAggregate aggregate, out Precedence precedence)
         {
-            string name = aggregate.Aggregate switch
+            precedence = Precedence.Primary;
+            if (aggregate.Operand is not { } operand)
+                return "COUNT(*)";
+            string written = dialect.WrittenType(aggregate.Kind);
+            switch (aggregate.Aggregate)
             {
-                SqlAggregateKind.Count => "COUNT",
-                SqlAggregateKind.Sum => "SUM",
-                SqlAggregateKind.Average => "AVG",
-                SqlAggregateKind.Min => "MIN",
-                _ => "MAX",
-            };
-            return aggregate.Operand is null ? name + "(*)" : name + "(" + Operand(aggregate.Operand, Precedence.None) + ")";
+                case SqlAggregateKind.Sum:
+                    precedence = Precedence.Cast;
+                    return dialect.Cast("COALESCE(SUM(" + Operand(operand, Precedence.None) + "), 0)", written);
+                case SqlAggregateKind.Average:
+                {
+                    string inner;
+                    if (operand.Kind is ScalarKind.Int16 or ScalarKind.Int32 or ScalarKind.Int64)
+                    {
+                        string average = dialect.WrittenType(ScalarKind.Double);
+                        inner = "AVG(" + Operand(new SqlCast(operand, average, ScalarKind.Double), Precedence.None) + ")";
+                        if (written == average)
+                            return inner;
+                    }
+                    else
+                    {
+                        inner = "AVG(" + Operand(operand, Precedence.None) + ")";
+                    }
+
+                    precedence = Precedence.Cast;
+                    return dialect.Cast(inner, written);
+                }
+                default:
+                    string name = aggregate.Aggregate switch
+                    {
+                        SqlAggregateKind.Count => "COUNT",
+                        SqlAggregateKind.Min => "MIN",
+                        _ => "MAX",
+                    };
+                    return name + "(" + Operand(operand, Precedence.None) + ")";
+            }
         }
+
+        // A DateTime parameter is never cast: its written type follows its Kind.
+        private string ParameterCast(SqlParameter parameter) =>
+            dialect.ParameterCast(new SqlColumn(string.Empty, parameter.StoreType, parameter.Kind));
+
+        private string ArrayCast(SqlParameter elements)
+        {
+            string cast = ParameterCast(elements);
+            return cast.Length == 0 ? cast : cast + "[]";
+        }
+
+        // A column computed in its store type can differ from C#: a numeric-mapped int divided gives 2.5 where C# gives 2.
+        private SqlExpression ArithmeticOperand(SqlExpression operand) =>
+            operand is SqlColumnRef column && !dialect.IsWrittenType(column.Kind, column.StoreType)
+                ? new SqlCast(column, dialect.WrittenType(column.Kind), column.Kind)
+                : operand;
+
+        // A select-list value the driver cannot read in its derived store type is cast; COALESCE and CASE cast each branch.
+        private SqlExpression ReadCast(SqlExpression expression) =>
+            expression switch
+            {
+                SqlCoalesce coalesce => coalesce with { Arguments = [.. coalesce.Arguments.Select(ReadCast)] },
+                SqlCase sqlCase => sqlCase with
+                {
+                    Branches = [.. sqlCase.Branches.Select(branch => branch with { Then = ReadCast(branch.Then) })],
+                    Else = ReadCast(sqlCase.Else),
+                },
+                _ when dialect.Reads(expression.Kind, DerivedType(expression)) => expression,
+                _ => new SqlCast(expression, dialect.ReadType(expression.Kind), expression.Kind),
+            };
+
+        // The store type the server gives an expression: a column's, parameter's or cast's own; MIN and MAX their
+        // operand's; arithmetic, functions and the other aggregates the kind's written type, after the operand casts.
+        private string DerivedType(SqlExpression expression) =>
+            expression switch
+            {
+                SqlColumnRef or SqlParameter or SqlLiteral or SqlCast => expression.StoreType,
+                SqlAggregate { Aggregate: SqlAggregateKind.Min or SqlAggregateKind.Max, Operand: { } operand } => DerivedType(
+                    operand
+                ),
+                _ => dialect.WrittenType(expression.Kind),
+            };
 
         private string List(IReadOnlyList<SqlExpression> expressions)
         {
