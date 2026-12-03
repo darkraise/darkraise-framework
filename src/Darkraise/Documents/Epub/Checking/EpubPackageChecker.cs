@@ -25,6 +25,9 @@ public sealed class EpubPackageChecker
         new BackslashRule(),
         new PackageRule(),
         new MetadataRule(),
+        new ManifestRule(),
+        new SpineRule(),
+        new CoverRule(),
     ];
 
     private static readonly EpubPackageProbeOptions WrapperLimits = new();
@@ -335,6 +338,26 @@ internal sealed class EpubCheckContext
 
         content.Position = 0;
         return content;
+    }
+
+    /// <summary>Up to <paramref name="count"/> leading bytes of an entry, or null as for <see cref="OpenEntry"/>.</summary>
+    public byte[]? ReadPrefix(string name, int count)
+    {
+        if (_flagged.Contains(name) || _archive.GetEntry(name) is not { } entry)
+        {
+            return null;
+        }
+
+        using var source = entry.Open();
+        var buffer = new byte[count];
+        var total = 0;
+        int read;
+        while (total < count && (read = source.Read(buffer, total, count - total)) > 0)
+        {
+            total += read;
+        }
+
+        return total == count ? buffer : buffer[..total];
     }
 
     public void Report(
