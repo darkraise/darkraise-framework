@@ -8,9 +8,13 @@ internal sealed class ManualClock : TimeProvider
 {
     private static readonly DateTimeOffset Epoch = new(2026, 10, 16, 0, 0, 0, TimeSpan.Zero);
 
+    // A context no caller's async locals reach, for a timer created while flow was suppressed.
+    private static readonly ExecutionContext CleanContext = CaptureCleanContext();
+
     private readonly object _gate = new();
     private readonly List<ManualTimer> _timers = [];
     private long _now;
+    private Exception? _nextTimerFailure;
 
     public override long TimestampFrequency => TimeSpan.TicksPerSecond;
 
@@ -27,6 +31,17 @@ internal sealed class ManualClock : TimeProvider
     // On a real clock a callback already queued when its timer is disposed still runs; this lets a test fire one.
     public bool FiresDisposedTimers { get; init; }
 
+    // As TimeProvider.System does, each timer runs its callback under the execution context captured when it was
+    // created, and under a clean one when flow was suppressed then; otherwise callbacks run in Advance's context.
+    public bool CapturesExecutionContext { get; init; }
+
+    public void FailNextTimer(Exception exception)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        lock (_gate)
+            _nextTimerFailure = exception;
+    }
+
     public int Armed
     {
         get
@@ -38,7 +53,16 @@ internal sealed class ManualClock : TimeProvider
 
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
     {
-        var timer = new ManualTimer(this, callback, state);
+        lock (_gate)
+        {
+            if (_nextTimerFailure is { } failure)
+            {
+                _nextTimerFailure = null;
+                throw failure;
+            }
+        }
+        var context = CapturesExecutionContext ? ExecutionContext.Capture() ?? CleanContext : null;
+        var timer = new ManualTimer(this, callback, state, context);
         timer.Change(dueTime, period);
         return timer;
     }
@@ -88,7 +112,13 @@ internal sealed class ManualClock : TimeProvider
         Advance(duration);
     }
 
-    private sealed class ManualTimer(ManualClock clock, TimerCallback callback, object? state) : ITimer
+    private static ExecutionContext CaptureCleanContext()
+    {
+        using (ExecutionContext.SuppressFlow())
+            return Task.Run(() => ExecutionContext.Capture()!).GetAwaiter().GetResult();
+    }
+
+    private sealed class ManualTimer(ManualClock clock, TimerCallback callback, object? state, ExecutionContext? context) : ITimer
     {
         private bool _disposed;
         private TimeSpan _period = Timeout.InfiniteTimeSpan;
@@ -128,7 +158,10 @@ internal sealed class ManualClock : TimeProvider
                 if (_disposed)
                     return;
             }
-            callback(state);
+            if (context is null)
+                callback(state);
+            else
+                ExecutionContext.Run(context, _ => callback(state), null);
         }
 
         public void Dispose()
