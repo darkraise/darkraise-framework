@@ -1231,9 +1231,9 @@ public class WindowDialog : Window, IFrameTickable
     // attention hook can be wired onto it; null when shown by bare HWND.
     private Window? _ownerWindow;
 
-    // The windows this dialog disabled, each with the BlockedInteractionHandler it replaced, so restore
-    // re-enables exactly these and puts each handler back. Empty on the bare-HWND owner path.
-    private readonly List<(Window Window, Action? Previous)> _disabledWindows = [];
+    // The windows this dialog disabled, each with the BlockedInteractionHandler and BlockingDialog it replaced, so restore
+    // re-enables exactly these and puts both back. Empty on the bare-HWND owner path.
+    private readonly List<(Window Window, Action? Previous, WindowDialog? PreviousBlocker)> _disabledWindows = [];
 
     /// <summary>
     /// Whether showing over an owner disables (and so dims) the owner until this dialog closes (default
@@ -1358,8 +1358,9 @@ public class WindowDialog : Window, IFrameTickable
                 NativeMethods.EnableWindow(target.Handle, false);
                 // Arm the blocked-window cue: while disabled, a click on the window surfaces as a
                 // WM_NCACTIVATE it forwards here, flashing this dialog for attention.
-                _disabledWindows.Add((target, target.BlockedInteractionHandler));
+                _disabledWindows.Add((target, target.BlockedInteractionHandler, target.BlockingDialog));
                 target.BlockedInteractionHandler = FlashAttention;
+                target.BlockingDialog = this;
             }
             _ownerDisabled = _disabledWindows.Count > 0;
         }
@@ -1374,10 +1375,13 @@ public class WindowDialog : Window, IFrameTickable
         _ownerDisabled = false;
         // Disarm the blocked-window cue BEFORE re-enabling + reactivating, so the WM_NCACTIVATE the
         // owner receives when SetForegroundWindow reactivates it does not fire a stale flash.
-        foreach (var (window, previous) in _disabledWindows)
+        foreach (var (window, previous, previousBlocker) in _disabledWindows)
+        {
             window.BlockedInteractionHandler = previous;
+            window.BlockingDialog = previousBlocker;
+        }
         bool handleOnly = _disabledWindows.Count == 0;
-        foreach (var (window, _) in _disabledWindows)
+        foreach (var (window, _, _) in _disabledWindows)
             if (window.Handle != IntPtr.Zero && NativeMethods.IsWindow(window.Handle))
                 NativeMethods.EnableWindow(window.Handle, true);
         _disabledWindows.Clear();

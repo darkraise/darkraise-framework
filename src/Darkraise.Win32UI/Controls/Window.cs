@@ -357,6 +357,16 @@ public partial class Window : ContainerControl
     internal Action? BlockedInteractionHandler { get; set; }
 
     /// <summary>
+    /// The modal dialog that disabled this window, set and cleared with <see cref="BlockedInteractionHandler"/>;
+    /// <see cref="ModalForwarding"/> follows these links to the dialog that receives this window's activation.
+    /// </summary>
+    internal WindowDialog? BlockingDialog { get; set; }
+
+    // Posted, not handled inline: activating the dialog inside WM_ACTIVATE or WM_SIZE would let the default
+    // processing that follows pull activation back to this window.
+    private const uint WM_FORWARD_ACTIVATION = NativeConstants.WM_APP + 0x200;
+
+    /// <summary>
     /// The window chrome configuration — border, shadow, caption colors,
     /// system-button styles, corner radius, resize-grip thickness.
     /// Replace it with a different instance and call <see cref="RefreshChrome"/>
@@ -1530,7 +1540,19 @@ public partial class Window : ContainerControl
             return HandleGetMinMaxInfo(lParam);
 
         if (msg == NativeConstants.WM_ACTIVATE)
-            UpdateActiveState(unchecked((short)(long)wParam) != NativeConstants.WA_INACTIVE);
+        {
+            bool activated = unchecked((short)(long)wParam) != NativeConstants.WA_INACTIVE;
+            UpdateActiveState(activated);
+            if (activated)
+                RequestActivationForward(minimized: (wParam.ToInt64() >> 16 & 0xFFFF) != 0);
+        }
+
+        if (msg == WM_FORWARD_ACTIVATION)
+        {
+            if (ModalForwarding.Target(this, IsMinimized, IsEnabledWindow, NativeMethods.IsWindow) is { } target)
+                NativeMethods.SetForegroundWindow(target.Handle);
+            return IntPtr.Zero;
+        }
 
         if (msg == NativeConstants.WM_ACTIVATEAPP)
         {
@@ -1850,11 +1872,14 @@ public partial class Window : ContainerControl
         {
             int w = LowWord(lParam);
             int h = HighWord(lParam);
+            bool wasMinimized = State == WindowState.Minimized;
             _d2dManager?.ResizeAndRebind(ref _d2dContext, (uint)w, (uint)h);
             _titleBar?.SetMaximizedState(IsMaximized);
             FillChildren();
             InvalidateVisual();
             RaiseSizeNotifications(wParam, w, h);
+            if (wasMinimized && State != WindowState.Minimized)
+                RequestActivationForward(minimized: false);
             return IntPtr.Zero;
         }
 
@@ -2498,6 +2523,18 @@ public partial class Window : ContainerControl
         _lastResizedHeight = height;
         Resized?.Invoke(width, height);
     }
+
+    private void RequestActivationForward(bool minimized)
+    {
+        if (
+            BlockingDialog is not null
+            && ModalForwarding.Target(this, minimized, IsEnabledWindow, NativeMethods.IsWindow) is not null
+        )
+            NativeMethods.PostMessage(Handle, WM_FORWARD_ACTIVATION, IntPtr.Zero, IntPtr.Zero);
+    }
+
+    private static bool IsEnabledWindow(Window window) =>
+        window.Handle != IntPtr.Zero && NativeMethods.IsWindowEnabled(window.Handle);
 
     internal bool IsDisabledDimmed => _disabledDimmed;
 
