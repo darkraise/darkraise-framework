@@ -52,6 +52,7 @@ public static class BehaviourSuite
         Test(SavingFailures.Cancel_a_lock_blocked_update, "postgres"),
         Test(ContextTransactions.Isolation_level_and_outcomes, "postgres"),
         Test(ContextTransactions.Failed_save_in_transaction_rolls_back_to_savepoint, "postgres"),
+        Test(ReadmeSaving.Saving_sample, "postgres"),
 #endif
     ];
 
