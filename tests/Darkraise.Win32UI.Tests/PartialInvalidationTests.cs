@@ -37,8 +37,17 @@ internal sealed class StyleProbe : Control
         }
     }
 
-    protected override BoxStyle ComputeBoxStyle() =>
-        new() { Background = _fill, Shadows = _shadow is { } shadow ? new[] { shadow } : ReadOnlyMemory<BoxShadow>.Empty };
+    public bool FailNextBuild { get; set; }
+
+    protected override BoxStyle ComputeBoxStyle()
+    {
+        if (FailNextBuild)
+        {
+            FailNextBuild = false;
+            throw new InvalidOperationException("The style build failed for a test.");
+        }
+        return new() { Background = _fill, Shadows = _shadow is { } shadow ? new[] { shadow } : ReadOnlyMemory<BoxShadow>.Empty };
+    }
 }
 
 [Collection("ThemeManager")]
@@ -173,6 +182,17 @@ public class PartialInvalidationTests
         probe.Fill = new Color(255, 0, 0);
 
         Assert.Equal(new Rectangle(78, 28, 144, 84), window.PendingDirtyForTest);
+        Assert.Equal(new Color(255, 0, 0), probe.CurrentBoxStyle.Background);
+    }
+
+    [Fact]
+    public void A_first_style_change_whose_build_throws_builds_again_on_the_next_read()
+    {
+        var (_, probe) = ProbeInPanel();
+        probe.FailNextBuild = true;
+
+        Assert.Throws<InvalidOperationException>(() => probe.Fill = new Color(255, 0, 0));
+
         Assert.Equal(new Color(255, 0, 0), probe.CurrentBoxStyle.Background);
     }
 

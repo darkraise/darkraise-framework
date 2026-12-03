@@ -1034,8 +1034,8 @@ public abstract partial class Control : IDisposable
         // state and match the target, skipping the repaint: the first change swaps and invalidates instead.
         var built = _boxStyleInitialized;
         var previous = built ? CurrentBoxStyle : default;
-        _boxStyleInitialized = true;
         var target = BuildBoxStyle();
+        _boxStyleInitialized = true;
         if (built && _currentBoxStyle == target)
             return;
 
