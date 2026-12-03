@@ -4,6 +4,7 @@ using Darkraise.Imaging.Tests.Codecs.Png;
 using Darkraise.Imaging.Tests.Conformance;
 using Darkraise.Imaging.Tests.Formats;
 using Darkraise.Imaging.Tests.Fuzzing;
+using Darkraise.Tests.Benchmarks;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests;
@@ -208,8 +209,15 @@ public sealed class PngApngAcceptanceTests(ITestOutputHelper output)
     [Fact]
     public Task A23_BrokenAnimationOpens() => new PngOpenTests().Open_BrokenApng_OpensStillWithWarning();
 
-    [Fact(Skip = "Task 20")]
-    public void A24_BenchRows() { }
+    // The local half; the rows run against libpng in Task 23's bench=true dispatch.
+    [Fact]
+    public async Task A24_BenchRows()
+    {
+        var rows = new BenchRowsTests();
+        await rows.Png_encode_auto_row_is_declared_and_runs();
+        rows.Decode_row_times_every_pass_and_checksums_the_rgba8_decode();
+        rows.Encode_row_checksum_equals_the_decode_checksum();
+    }
 
     [Fact(Skip = "Task 21")]
     public void A25_NativeAotChecks() { }
