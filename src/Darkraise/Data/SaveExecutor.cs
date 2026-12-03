@@ -157,7 +157,7 @@ internal static class SaveExecutor
                     ? "The statements ran and were applied in the open transaction, which the caller commits or rolls back"
                     : "The statements ran and the save committed"
             )
-                + $", but setting the values read back threw for {failed.Count} entries ({types}), so they were detached: "
+                + $", but setting the values read back threw for {Count(failed.Count)} ({types}), so they were detached: "
                 + "their entities hold values the context cannot vouch for. Every other entry was saved."
                 + manager.KeysOf(failed.Select(f => f.Entry)),
             [.. failed.Select(f => f.Entry.ToEntityEntry())],
@@ -563,8 +563,8 @@ internal static class SaveExecutor
         return new DbUpdateException(
             (
                 outcome.OutcomeUnknown
-                    ? $"The save of {entries.Count} entries ({types}) failed, and whether it was written is unknown: {cause.Message}"
-                    : $"The save of {entries.Count} entries ({types}) failed and wrote nothing: {cause.Message}"
+                    ? $"The save of {Count(entries.Count)} ({types}) failed, and whether it was written is unknown: {cause.Message}"
+                    : $"The save of {Count(entries.Count)} ({types}) failed and wrote nothing: {cause.Message}"
             ) + manager.KeysOf(entries),
             [.. entries.Select(entry => entry.ToEntityEntry())],
             outcome.IsTransient,
@@ -572,6 +572,8 @@ internal static class SaveExecutor
             cause
         );
     }
+
+    private static string Count(int entries) => entries == 1 ? "1 entry" : $"{entries} entries";
 
     // The original failure is the one thrown; a failing ROLLBACK cannot add anything the caller can act on.
     [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Clean-up after a failure.")]

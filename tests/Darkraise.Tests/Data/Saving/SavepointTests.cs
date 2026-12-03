@@ -136,6 +136,7 @@ public sealed class SavepointTests
         DbUpdateException failed = await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
 
         Assert.Same(cause, failed.InnerException);
+        Assert.StartsWith("The save of 1 entry (Stamp)", failed.Message, StringComparison.Ordinal);
         Assert.Same(pending, Assert.Single(failed.Entries).Entity);
         Assert.Equal(["RELEASE SAVEPOINT darkraise_save_1", "SAVEPOINT darkraise_save_2"], source.Sent[1].Take(2));
         Assert.Equal(["ROLLBACK TO SAVEPOINT darkraise_save_2"], source.Sent[2]);
@@ -187,6 +188,7 @@ public sealed class SavepointTests
         DbUpdateException error = await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
 
         Assert.Contains("were applied in the open transaction", error.Message, StringComparison.Ordinal);
+        Assert.Contains("threw for 1 entry (Touchy)", error.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("the save committed", error.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("boom", error.Message, StringComparison.Ordinal);
         Assert.False(error.IsTransient);
