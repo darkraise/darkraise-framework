@@ -12,9 +12,27 @@ internal static class UiaProviderIds
 
     public const int ControlTypeProperty = 30003;
     public const int NameProperty = 30005;
+    public const int HasKeyboardFocusProperty = 30008;
+    public const int IsKeyboardFocusableProperty = 30009;
+    public const int IsEnabledProperty = 30010;
+    public const int AutomationIdProperty = 30011;
+    public const int IsOffscreenProperty = 30022;
     public const int FrameworkIdProperty = 30024;
 
+    public const int CustomControlType = 50025;
+    public const int GroupControlType = 50026;
     public const int WindowControlType = 50032;
+
+    public const int NavigateParent = 0;
+    public const int NavigateNextSibling = 1;
+    public const int NavigatePreviousSibling = 2;
+    public const int NavigateFirstChild = 3;
+    public const int NavigateLastChild = 4;
+
+    /// <summary>The first element of a fragment's runtime id: UI Automation prefixes the host window's part.</summary>
+    public const int AppendRuntimeId = 3;
+
+    public const int UIA_E_ELEMENTNOTENABLED = unchecked((int)0x80040200);
 
     public const string FrameworkId = "Darkraise";
 }

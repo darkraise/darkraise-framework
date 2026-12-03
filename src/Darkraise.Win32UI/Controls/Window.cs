@@ -102,6 +102,8 @@ public partial class Window : ContainerControl
     private WindowElementProvider? _automationRoot;
 
     internal WindowElementProvider? AutomationRootForTest => _automationRoot;
+
+    internal WindowElementProvider AutomationRoot => _automationRoot ??= new WindowElementProvider(this);
     private string _title = "";
     private bool _isActive = true;
 
@@ -1430,8 +1432,7 @@ public partial class Window : ContainerControl
         // through to DefWindowProc.
         if (msg == WM_GETOBJECT && (int)(long)lParam == NativeMethods.UiaRootObjectId && Handle != IntPtr.Zero)
         {
-            _automationRoot ??= new WindowElementProvider(this);
-            return _automationRoot.Answer(wParam, lParam);
+            return AutomationRoot.Answer(wParam, lParam);
         }
 
         if (_automationRoot is not null && msg == UiThreadInvoker.Message)

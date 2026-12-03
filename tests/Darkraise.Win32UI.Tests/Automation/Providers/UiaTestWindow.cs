@@ -15,10 +15,12 @@ internal sealed class UiaTestWindow : IDisposable
 {
     const uint WM_CLOSE = 0x0010;
     const uint WM_QUIT = 0x0012;
+    const uint WM_APP_RUN = 0x8000 + 0x19;
 
     readonly Thread _thread;
     readonly ManualResetEventSlim _ready = new();
     readonly Action<Window>? _configure;
+    readonly System.Collections.Concurrent.ConcurrentQueue<Action> _work = new();
     ExceptionDispatchInfo? _failure;
     uint _threadId;
 
@@ -50,6 +52,38 @@ internal sealed class UiaTestWindow : IDisposable
         if (!SpinWait.SpinUntil(() => !NativeMethods.IsWindow(Handle), TimeSpan.FromSeconds(10)))
             throw new TimeoutException("The test window was not destroyed within 10 seconds.");
     }
+
+    /// <summary>Runs <paramref name="call"/> on the window's UI thread and returns its result.</summary>
+    public T Run<T>(Func<T> call)
+    {
+        T result = default!;
+        ExceptionDispatchInfo? failure = null;
+        using var done = new ManualResetEventSlim();
+        _work.Enqueue(() =>
+        {
+            try
+            {
+                result = call();
+            }
+            catch (Exception exception)
+            {
+                failure = ExceptionDispatchInfo.Capture(exception);
+            }
+            done.Set();
+        });
+        PostThreadMessageW(_threadId, WM_APP_RUN, 0, 0);
+        if (!done.Wait(TimeSpan.FromSeconds(10)))
+            throw new TimeoutException("The test window's thread did not run the call within 10 seconds.");
+        failure?.Throw();
+        return result;
+    }
+
+    public void Run(Action call) =>
+        Run(() =>
+        {
+            call();
+            return 0;
+        });
 
     public void Dispose()
     {
@@ -90,6 +124,12 @@ internal sealed class UiaTestWindow : IDisposable
 
         while (GetMessageW(out var msg, 0, 0, 0) > 0)
         {
+            if (msg.hwnd == 0 && msg.message == WM_APP_RUN)
+            {
+                while (_work.TryDequeue(out var work))
+                    work();
+                continue;
+            }
             TranslateMessage(ref msg);
             DispatchMessageW(ref msg);
         }

@@ -764,6 +764,9 @@ internal sealed partial class InputRouter
     /// <summary>Remove <paramref name="overlay"/> from the Esc-dismissal stack. A no-op if it isn't on it.</summary>
     internal void PopOverlay(IDismissibleOverlay overlay) => _openOverlays.Remove(overlay);
 
+    /// <summary>The open overlays, most recently opened last.</summary>
+    internal IReadOnlyList<IDismissibleOverlay> OpenOverlays => _openOverlays;
+
     /// <summary>
     /// Close every open overlay at once, newest first, and empty the Esc stack: the window is being destroyed, so
     /// nothing may wait for a leave animation. The stack is emptied before the walk, so an overlay that pops itself

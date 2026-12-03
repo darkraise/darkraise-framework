@@ -1,0 +1,329 @@
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
+
+namespace Darkraise.Win32UI.Automation.Providers;
+
+/// <summary>Counts provider objects, so a test can prove that a window no client reads creates none.</summary>
+internal static class AutomationProviderStats
+{
+    internal static int CreatedCount;
+}
+
+/// <summary>
+/// The UI Automation fragment of one <see cref="Control"/>. A control with patterns supplies a subclass through
+/// <see cref="Control.CreateAutomationProvider"/> that overrides <see cref="ControlTypeId"/> and
+/// <see cref="GetPatternProvider"/>; both run on the window's UI thread.
+/// </summary>
+[GeneratedComClass]
+internal partial class ControlElementProvider : IRawElementProviderSimple, IRawElementProviderFragment
+{
+    readonly Window? _window;
+    readonly nint _hwnd;
+
+    internal ControlElementProvider(Control control)
+    {
+        Control = control;
+        _window = AutomationTree.WindowOf(control);
+        _hwnd = _window?.Handle ?? 0;
+        Interlocked.Increment(ref AutomationProviderStats.CreatedCount);
+    }
+
+    protected Control Control { get; }
+
+    /// <summary>The <c>UIA_*ControlTypeId</c> this control reports.</summary>
+    protected internal virtual int ControlTypeId =>
+        Control is ContainerControl ? UiaProviderIds.GroupControlType : UiaProviderIds.CustomControlType;
+
+    /// <summary>The pattern provider's <c>IUnknown</c> with a reference the caller owns, or 0 for a pattern this
+    /// control does not support.</summary>
+    protected internal virtual nint GetPatternProvider(int patternId) => 0;
+
+    int IRawElementProviderSimple.get_ProviderOptions() =>
+        OnUiThread(() => UiaProviderIds.ProviderOptionsServerSideProvider | UiaProviderIds.ProviderOptionsUseComThreading);
+
+    nint IRawElementProviderSimple.GetPatternProvider(int patternId) => OnUiThread(() => GetPatternProvider(patternId));
+
+    ComVariant IRawElementProviderSimple.GetPropertyValue(int propertyId) =>
+        OnUiThread(() =>
+            propertyId switch
+            {
+                UiaProviderIds.NameProperty => AutomationTree.NameOf(Control) is { } name ? ComVariant.Create(name) : default,
+                UiaProviderIds.AutomationIdProperty => Control.AutomationId is { } id ? ComVariant.Create(id) : default,
+                UiaProviderIds.ControlTypeProperty => ComVariant.Create(ControlTypeId),
+                UiaProviderIds.FrameworkIdProperty => ComVariant.Create(UiaProviderIds.FrameworkId),
+                UiaProviderIds.IsEnabledProperty => ComVariant.Create(AutomationTree.IsEnabled(Control)),
+                UiaProviderIds.IsKeyboardFocusableProperty => ComVariant.Create(
+                    Control.Focusable && AutomationTree.IsEnabled(Control) && AutomationTree.IsShown(Control)
+                ),
+                UiaProviderIds.HasKeyboardFocusProperty => ComVariant.Create(Control.IsFocused),
+                UiaProviderIds.IsOffscreenProperty => ComVariant.Create(AutomationTree.IsOffscreen(Control, _window!)),
+                _ => default,
+            }
+        );
+
+    nint IRawElementProviderSimple.get_HostRawElementProvider() => OnUiThread(() => (nint)0);
+
+    IRawElementProviderFragment? IRawElementProviderFragment.Navigate(int direction) =>
+        OnUiThread(() => AutomationTree.Navigate(Control, _window!, direction));
+
+    nint IRawElementProviderFragment.GetRuntimeId() => OnUiThread(() => AutomationTree.RuntimeId(Control));
+
+    UiaRectangle IRawElementProviderFragment.get_BoundingRectangle() =>
+        OnUiThread(() => AutomationTree.ScreenBounds(Control, _window!));
+
+    nint IRawElementProviderFragment.GetEmbeddedFragmentRoots() => OnUiThread(() => (nint)0);
+
+    void IRawElementProviderFragment.SetFocus() =>
+        OnUiThread(() =>
+        {
+            if (!Control.Focusable || !AutomationTree.IsEnabled(Control))
+                throw Marshal.GetExceptionForHR(UiaProviderIds.UIA_E_ELEMENTNOTENABLED)!;
+            _window!.SetFocus(Control, focusVisible: true);
+            return 0;
+        });
+
+    IRawElementProviderFragmentRoot? IRawElementProviderFragment.get_FragmentRoot() =>
+        OnUiThread(() => (IRawElementProviderFragmentRoot?)_window!.AutomationRoot);
+
+    T OnUiThread<T>(Func<T> call)
+    {
+        if (_window is null)
+            throw UiThreadInvoker.ElementNotAvailable();
+        return UiThreadInvoker.Invoke(
+            _hwnd,
+            () =>
+            {
+                if (_window.Handle != _hwnd || !AutomationTree.IsAttached(Control, _window))
+                    throw UiThreadInvoker.ElementNotAvailable();
+                return call();
+            }
+        );
+    }
+}
+
+/// <summary>
+/// The automation view of a window's retained control tree, read on the window's UI thread. Hidden controls and
+/// their subtrees are left out. Overlays (modal dialogs, toasts, drawers, and the menus and popovers that own a
+/// popup HWND) are children of the window's root wherever they sit in the tree.
+/// </summary>
+internal static class AutomationTree
+{
+    /// <summary>The window whose tree <paramref name="control"/> belongs to, or null when it is detached.</summary>
+    internal static Window? WindowOf(Control control)
+    {
+        if (control.IsDisposed)
+            return null;
+        var node = control;
+        while (node.Parent is { } parent)
+            node = parent;
+        if (node is Window window)
+            return window;
+        return node.OwnerWindow is { } owner && IsOpenPopup(owner, node) ? owner : null;
+    }
+
+    internal static bool IsAttached(Control control, Window window) => ReferenceEquals(WindowOf(control), window);
+
+    static bool IsOpenPopup(Window window, Control control) =>
+        window.InputRouter?.OpenOverlays.Any(overlay => ReferenceEquals(overlay, control)) == true;
+
+    /// <summary>Whether the control and every ancestor up to its window are visible.</summary>
+    internal static bool IsShown(Control control)
+    {
+        for (Control? node = control; node is not null; node = node.Parent)
+            if (!node.Visible || node.IsDisposed)
+                return false;
+        return true;
+    }
+
+    internal static bool IsEnabled(Control control)
+    {
+        for (Control? node = control; node is not null; node = node.Parent)
+            if (!node.Enabled)
+                return false;
+        return true;
+    }
+
+    /// <summary>The caption UI Automation reports: the explicit name, the control's own text, or its field's label.</summary>
+    internal static string? NameOf(Control control)
+    {
+        if (control.AutomationName is { } explicitName)
+            return explicitName;
+        var own = control switch
+        {
+            Button button => button.Text,
+            Label label => label.Text,
+            CheckBox checkBox => checkBox.Text,
+            RadioButton radio => radio.Text,
+            Toggle toggle => toggle.Text,
+            _ => null,
+        };
+        if (!string.IsNullOrEmpty(own))
+            return own;
+        for (var node = control.Parent; node is not null and not Window; node = node.Parent)
+            if (node is Field { Label.Length: > 0 } field)
+                return field.Label;
+        return null;
+    }
+
+    internal static IRawElementProviderFragment? Navigate(Control control, Window window, int direction)
+    {
+        var target = direction switch
+        {
+            UiaProviderIds.NavigateParent => ParentOf(control, window),
+            UiaProviderIds.NavigateNextSibling => Sibling(control, window, 1),
+            UiaProviderIds.NavigatePreviousSibling => Sibling(control, window, -1),
+            UiaProviderIds.NavigateFirstChild => ChildrenOf(control, window) is [var first, ..] ? first : null,
+            UiaProviderIds.NavigateLastChild => ChildrenOf(control, window) is [.., var last] ? last : null,
+            _ => null,
+        };
+        return ProviderOf(target, window);
+    }
+
+    internal static IRawElementProviderFragment? ProviderOf(Control? control, Window window) =>
+        control switch
+        {
+            null => null,
+            Window => window.AutomationRoot,
+            _ => control.AutomationProvider,
+        };
+
+    /// <summary>The controls UI Automation lists under <paramref name="control"/>, in order.</summary>
+    internal static List<Control> ChildrenOf(Control control, Window window)
+    {
+        var children = new List<Control>();
+        if (control is Window)
+        {
+            foreach (var child in window.Children)
+                if (IsListed(child))
+                    children.Add(child);
+            foreach (var child in window.Children)
+                if (IsListed(child) && child is ContainerControl container)
+                    CollectNestedOverlays(container, children);
+            if (window.InputRouter is { } router)
+                foreach (var overlay in router.OpenOverlays)
+                    if (overlay is Control { Parent: null } popup && IsListed(popup) && !children.Contains(popup))
+                        children.Add(popup);
+        }
+        else if (control is ContainerControl container)
+        {
+            foreach (var child in container.Children)
+                if (IsListed(child) && !child.IsTopmostOverlay)
+                    children.Add(child);
+        }
+        return children;
+    }
+
+    static bool IsListed(Control control) => control.Visible && !control.IsDisposed;
+
+    static void CollectNestedOverlays(ContainerControl container, List<Control> into)
+    {
+        foreach (var child in container.Children)
+        {
+            if (!IsListed(child))
+                continue;
+            if (child.IsTopmostOverlay)
+                into.Add(child);
+            if (child is ContainerControl nested)
+                CollectNestedOverlays(nested, into);
+        }
+    }
+
+    static Control? ParentOf(Control control, Window window) =>
+        control switch
+        {
+            Window => null,
+            { Parent: null } or { IsTopmostOverlay: true } => window,
+            _ => control.Parent,
+        };
+
+    static Control? Sibling(Control control, Window window, int step)
+    {
+        if (ParentOf(control, window) is not { } parent)
+            return null;
+        var siblings = ChildrenOf(parent, window);
+        var index = siblings.IndexOf(control);
+        if (index < 0)
+            return null;
+        index += step;
+        return index >= 0 && index < siblings.Count ? siblings[index] : null;
+    }
+
+    /// <summary>The control's rectangle in physical screen pixels.</summary>
+    internal static UiaRectangle ScreenBounds(Control control, Window window)
+    {
+        var (host, x, y, scaleX, scaleY) = CoordinateMapper.ToHwndClient(control);
+        if (host == 0)
+            return default;
+        var scale = host == window.Handle ? window.DpiScale : DpiUtil.ScaleFor(host);
+        var origin = new POINT();
+        NativeMethods.ClientToScreen(host, ref origin);
+        return new UiaRectangle(
+            origin.X + x * scale,
+            origin.Y + y * scale,
+            control.Width * scaleX * scale,
+            control.Height * scaleY * scale
+        );
+    }
+
+    /// <summary>Hidden, or wholly outside its host window's client area.</summary>
+    internal static bool IsOffscreen(Control control, Window window)
+    {
+        if (!IsShown(control))
+            return true;
+        var (host, _, _, _, _) = CoordinateMapper.ToHwndClient(control);
+        if (host == 0 || !NativeMethods.GetClientRect(host, out var client))
+            return true;
+        var bounds = ScreenBounds(control, window);
+        var origin = new POINT();
+        NativeMethods.ClientToScreen(host, ref origin);
+        double left = bounds.Left - origin.X,
+            top = bounds.Top - origin.Y;
+        return bounds.Width <= 0
+            || bounds.Height <= 0
+            || left >= client.Right
+            || top >= client.Bottom
+            || left + bounds.Width <= client.Left
+            || top + bounds.Height <= client.Top;
+    }
+
+    /// <summary>The deepest listed control under a screen point, or null when none is.</summary>
+    internal static Control? ControlAt(Window window, double x, double y)
+    {
+        Control? found = null;
+        var children = ChildrenOf(window, window);
+        while (true)
+        {
+            Control? hit = null;
+            for (var i = children.Count - 1; i >= 0; i--)
+            {
+                var bounds = ScreenBounds(children[i], window);
+                if (x >= bounds.Left && x < bounds.Left + bounds.Width && y >= bounds.Top && y < bounds.Top + bounds.Height)
+                {
+                    hit = children[i];
+                    break;
+                }
+            }
+            if (hit is null)
+                return found;
+            found = hit;
+            children = ChildrenOf(hit, window);
+        }
+    }
+
+    /// <summary>A <c>SAFEARRAY</c> of ints the caller owns: <see cref="UiaProviderIds.AppendRuntimeId"/>, then the
+    /// control's key.</summary>
+    internal static unsafe nint RuntimeId(Control control)
+    {
+        var array = NativeMethods.SafeArrayCreateVector(NativeMethods.VT_I4, 0, 2);
+        if (array == 0)
+            throw Marshal.GetExceptionForHR(unchecked((int)0x8007000E))!;
+        int* data;
+        Marshal.ThrowExceptionForHR(NativeMethods.SafeArrayAccessData(array, (void**)&data));
+        data[0] = UiaProviderIds.AppendRuntimeId;
+        data[1] = control.AutomationKey;
+        _ = NativeMethods.SafeArrayUnaccessData(array);
+        return array;
+    }
+}

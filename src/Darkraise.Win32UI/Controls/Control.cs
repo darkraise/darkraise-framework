@@ -32,6 +32,29 @@ public abstract partial class Control : IDisposable
     public IntPtr Handle => _nativeWindow.Handle;
     public string Name { get; set; } = "";
 
+    // ── Automation ──
+
+    private static int s_lastAutomationKey;
+    private int _automationKey;
+    private Automation.Providers.ControlElementProvider? _automationProvider;
+
+    /// <summary>The name UI Automation reports; when null it falls back to the control's own text, then the label
+    /// of the <see cref="Field"/> it sits in.</summary>
+    public string? AutomationName { get; set; }
+
+    /// <summary>The stable id UI Automation reports, for test tools to find this control by.</summary>
+    public string? AutomationId { get; set; }
+
+    /// <summary>This control's per-instance part of its UI Automation runtime id.</summary>
+    internal int AutomationKey =>
+        _automationKey != 0 ? _automationKey : _automationKey = Interlocked.Increment(ref s_lastAutomationKey);
+
+    // Created only when a client navigates to the control, so a window no client reads holds no providers.
+    internal Automation.Providers.ControlElementProvider AutomationProvider => _automationProvider ??= CreateAutomationProvider();
+
+    /// <summary>Creates the provider UI Automation reads this control through; a control with patterns overrides it.</summary>
+    internal virtual Automation.Providers.ControlElementProvider CreateAutomationProvider() => new(this);
+
     private Control? _parent;
 
     /// <summary>

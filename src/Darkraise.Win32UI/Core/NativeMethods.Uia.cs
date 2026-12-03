@@ -38,4 +38,15 @@ internal static partial class NativeMethods
 
     [LibraryImport("UIAutomationCore.dll")]
     internal static partial int UiaDisconnectProvider(nint provider);
+
+    internal const ushort VT_I4 = 3;
+
+    [LibraryImport("oleaut32.dll")]
+    internal static partial nint SafeArrayCreateVector(ushort vt, int lowerBound, uint elements);
+
+    [LibraryImport("oleaut32.dll")]
+    internal static unsafe partial int SafeArrayAccessData(nint array, void** data);
+
+    [LibraryImport("oleaut32.dll")]
+    internal static partial int SafeArrayUnaccessData(nint array);
 }
