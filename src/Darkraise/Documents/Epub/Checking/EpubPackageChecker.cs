@@ -1,0 +1,239 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.IO.Compression;
+using System.Runtime.ExceptionServices;
+
+namespace Darkraise.Documents.Epub.Checking;
+
+/// <summary>
+/// Checks an EPUB package against the structural rules a reader relies on, reading the archive directly rather than
+/// through <see cref="EpubReader"/>, which repairs or rejects what this reports.
+/// </summary>
+public sealed class EpubPackageChecker
+{
+    /// <summary>Bumped whenever a rule is added or changes its verdict, so stored results can be re-checked.</summary>
+    public const int Version = 1;
+
+    private static readonly IEpubCheckRule[] BuiltInRules = [];
+
+    private readonly IReadOnlyList<IEpubCheckRule> _rules;
+
+    public EpubPackageChecker()
+        : this([]) { }
+
+    internal EpubPackageChecker(IEnumerable<IEpubCheckRule> extraRules)
+    {
+        _rules = [.. BuiltInRules, .. extraRules];
+    }
+
+    /// <summary>
+    /// Checks the package at <paramref name="path"/>. I/O and access failures propagate because they say nothing
+    /// about the package; any other failure inside a rule becomes a <see cref="EpubCheckCodes.CheckerFault"/> finding.
+    /// </summary>
+    /// <remarks>The archive is read synchronously and the returned task is already complete; run it on a worker.</remarks>
+    public Task<EpubCheckResult> CheckAsync(string path, EpubCheckOptions options, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        ct.ThrowIfCancellationRequested();
+
+        // The library may be scanned while a reader or the user holds the file open, or renames it.
+        using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return CheckAsync(stream, options, ct);
+    }
+
+    /// <summary>Checks a package held in a seekable stream, which is left open.</summary>
+    /// <remarks>The archive is read synchronously and the returned task is already complete; run it on a worker.</remarks>
+    public Task<EpubCheckResult> CheckAsync(Stream stream, EpubCheckOptions options, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        ArgumentNullException.ThrowIfNull(options);
+        ct.ThrowIfCancellationRequested();
+
+        ZipArchive? archive = null;
+        IReadOnlyList<EpubEntryInfo> entries;
+        try
+        {
+            archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true, Format.Constants.DefaultEncoding);
+            entries =
+            [
+                .. archive.Entries.Select(entry => new EpubEntryInfo(entry.FullName, entry.CompressedLength, entry.Length)),
+            ];
+        }
+        catch (Exception exception) when (exception is InvalidDataException or EndOfStreamException)
+        {
+            archive?.Dispose();
+            ThrowIfWrappedIo(exception);
+            var unreadable = new EpubCheckFinding(
+                EpubCheckCodes.ArchiveUnreadable,
+                EpubCheckSeverity.Error,
+                EpubCheckLocation.None,
+                "The file cannot be opened as a ZIP archive.",
+                EpubCheckContext.NoData
+            );
+            return Task.FromResult(
+                new EpubCheckResult(Version, EpubPackageVersion.Unknown, false, false, null, [unreadable], [])
+            );
+        }
+
+        using (archive)
+        {
+            var context = new EpubCheckContext(archive, entries, options);
+            foreach (var rule in _rules)
+            {
+                ct.ThrowIfCancellationRequested();
+                Run(rule, context, ct);
+            }
+
+            return Task.FromResult(
+                new EpubCheckResult(
+                    Version,
+                    EpubPackageVersion.Unknown,
+                    false,
+                    false,
+                    null,
+                    Cap(context.Findings, options.MaxFindingsPerCode),
+                    entries
+                )
+            );
+        }
+    }
+
+    private static void Run(IEpubCheckRule rule, EpubCheckContext context, CancellationToken ct)
+    {
+        try
+        {
+            rule.Run(context, ct);
+        }
+        catch (Exception exception)
+            when (exception is not (OperationCanceledException or IOException or UnauthorizedAccessException))
+        {
+            ThrowIfWrappedIo(exception);
+            context.Report(
+                EpubCheckCodes.CheckerFault,
+                EpubCheckSeverity.Error,
+                EpubCheckLocation.None,
+                $"The {rule.Name} check failed: {exception.Message}",
+                new Dictionary<string, string> { ["rule"] = rule.Name, ["exception"] = exception.GetType().Name }
+            );
+        }
+    }
+
+    /// <summary>
+    /// ZipArchive reports a failed read of the underlying stream as <see cref="InvalidDataException"/>; that is the
+    /// disk failing, not the package, so the original I/O failure propagates.
+    /// </summary>
+    private static void ThrowIfWrappedIo(Exception exception)
+    {
+        if (exception is InvalidDataException { InnerException: IOException io and not EndOfStreamException })
+        {
+            ExceptionDispatchInfo.Throw(io);
+        }
+    }
+
+    private static List<EpubCheckFinding> Cap(IReadOnlyList<EpubCheckFinding> findings, int maxPerCode)
+    {
+        var totals = findings.GroupBy(finding => finding.Code).ToDictionary(group => group.Key, group => group.Count());
+        var kept = new Dictionary<string, int>();
+        var capped = new List<EpubCheckFinding>();
+        foreach (var finding in findings)
+        {
+            var count = kept.GetValueOrDefault(finding.Code) + 1;
+            kept[finding.Code] = count;
+            if (count > maxPerCode)
+            {
+                continue;
+            }
+
+            var total = totals[finding.Code];
+            capped.Add(
+                count == 1 && total > maxPerCode
+                    ? finding with
+                    {
+                        Data = new Dictionary<string, string>(finding.Data)
+                        {
+                            ["total"] = total.ToString(CultureInfo.InvariantCulture),
+                        },
+                    }
+                    : finding
+            );
+        }
+
+        return capped;
+    }
+}
+
+/// <summary>One check rule; the checker runs every rule against one context, in registration order.</summary>
+internal interface IEpubCheckRule
+{
+    string Name { get; }
+
+    void Run(EpubCheckContext context, CancellationToken ct);
+}
+
+/// <summary>What a rule sees of the package, and where it reports.</summary>
+internal sealed class EpubCheckContext
+{
+    internal static readonly IReadOnlyDictionary<string, string> NoData = ReadOnlyDictionary<string, string>.Empty;
+
+    private readonly ZipArchive _archive;
+    private readonly HashSet<string> _flagged = new(StringComparer.Ordinal);
+    private readonly List<EpubCheckFinding> _findings = [];
+
+    internal EpubCheckContext(ZipArchive archive, IReadOnlyList<EpubEntryInfo> entries, EpubCheckOptions options)
+    {
+        _archive = archive;
+        Entries = entries;
+        Options = options;
+    }
+
+    /// <summary>The entries in central-directory order.</summary>
+    public IReadOnlyList<EpubEntryInfo> Entries { get; }
+
+    public EpubCheckOptions Options { get; }
+
+    internal IReadOnlyList<EpubCheckFinding> Findings => _findings;
+
+    /// <summary>
+    /// Marks an entry a bound rule found unsafe to inflate, so <see cref="OpenEntry"/> refuses it to every later rule.
+    /// </summary>
+    public void Flag(string entryName) => _flagged.Add(entryName);
+
+    /// <summary>
+    /// The inflated content of an entry, or null when the archive has no such entry or a bound rule flagged it.
+    /// Inflation stops at <see cref="EpubCheckOptions.MaxEntryUncompressedBytes"/>, because the declared size an
+    /// earlier bound rule trusted can lie.
+    /// </summary>
+    public Stream? OpenEntry(string name)
+    {
+        if (_flagged.Contains(name) || _archive.GetEntry(name) is not { } entry)
+        {
+            return null;
+        }
+
+        var limit = Options.MaxEntryUncompressedBytes;
+        using var source = entry.Open();
+        var content = new MemoryStream();
+        var buffer = new byte[81920];
+        int read;
+        while ((read = source.Read(buffer)) > 0)
+        {
+            if (content.Length + read > limit)
+            {
+                throw new InvalidDataException($"Entry {name} inflates past {limit} bytes.");
+            }
+
+            content.Write(buffer, 0, read);
+        }
+
+        content.Position = 0;
+        return content;
+    }
+
+    public void Report(
+        string code,
+        EpubCheckSeverity severity,
+        EpubCheckLocation location,
+        string message,
+        IReadOnlyDictionary<string, string>? data = null
+    ) => _findings.Add(new EpubCheckFinding(code, severity, location, message, data ?? NoData));
+}
