@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Controls;
 
+using Darkraise.Win32UI.Automation.Providers;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -58,6 +59,8 @@ public class SidebarItem : Panel
         Add(_icon);
         Add(_label);
     }
+
+    internal override ControlElementProvider CreateAutomationProvider() => new SidebarItemElementProvider(this);
 
     /// <summary>Icon glyph displayed on the left of the row.</summary>
     public IconKind IconKind

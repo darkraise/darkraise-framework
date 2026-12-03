@@ -248,10 +248,12 @@ internal sealed partial class SegmentedControlElementProvider(SegmentedControl s
 
     nint ISelectionProvider.GetSelection() =>
         OnUiThread(() =>
-            AutomationTree.ProviderArray(
-                segments,
-                FragmentElementProvider.FragmentsOf(segments).Where(f => f.IsSelected?.Invoke() == true)
-            )
+            AutomationTree.ProviderArray([
+                .. FragmentElementProvider
+                    .FragmentsOf(segments)
+                    .Where(f => f.IsSelected?.Invoke() == true)
+                    .Select(f => FragmentElementProvider.ProviderFor(segments, f)!),
+            ])
         );
 
     bool ISelectionProvider.get_CanSelectMultiple() => OnUiThread(() => false);
