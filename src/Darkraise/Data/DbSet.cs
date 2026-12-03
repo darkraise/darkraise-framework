@@ -91,7 +91,11 @@ public sealed class DbSet<
         ConcurrencyDetector.Scope scope = context.StateManager.EnterAsyncOperation(nameof(FindAsync));
         try
         {
-            return await FindCoreAsync(keyValues, cancellationToken).ConfigureAwait(false);
+            return context.OperationRetries is { } retrying
+                ? await retrying
+                    .RetryOperationAsync(token => FindCoreAsync(keyValues, token).AsTask(), cancellationToken)
+                    .ConfigureAwait(false)
+                : await FindCoreAsync(keyValues, cancellationToken).ConfigureAwait(false);
         }
         finally
         {

@@ -9,6 +9,8 @@ namespace Darkraise.Data;
 internal sealed class ContextTransaction(ContextConnection owner, DatabaseConnection connection, DatabaseTransaction transaction)
     : IDbContextTransaction
 {
+    public ContextConnection Owner => owner;
+
     public DatabaseConnection Connection => connection;
 
     public DatabaseTransaction Transaction => transaction;
@@ -20,6 +22,15 @@ internal sealed class ContextTransaction(ContextConnection owner, DatabaseConnec
     public Exception? FailedCause { get; set; }
 
     public bool Ended { get; private set; }
+
+    public bool Committed { get; private set; }
+
+    /// <summary>Records in the current attempt of the retrying strategy that a save of this transaction was accepted.</summary>
+    public void RecordAcceptedSave()
+    {
+        if (ExecutionAttempt.Current.Value is { Ended: false } attempt)
+            attempt.Accepted(this);
+    }
 
     /// <summary>Takes the next save's savepoint name, <c>darkraise_save_&lt;n&gt;</c>, n from 1.</summary>
     public string NextSavepoint() => $"darkraise_save_{++SavepointCounter}";
@@ -50,6 +61,7 @@ internal sealed class ContextTransaction(ContextConnection owner, DatabaseConnec
             try
             {
                 await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                Committed = true;
             }
             finally
             {

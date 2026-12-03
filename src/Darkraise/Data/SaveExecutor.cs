@@ -259,6 +259,7 @@ internal static class SaveExecutor
             long written = await RunBatchesAsync(manager, connection, commands, readBack, progress, cancellationToken, savepoint)
                 .ConfigureAwait(false);
             user.PendingRelease = savepoint;
+            user.RecordAcceptedSave();
             return written;
         }
         catch (Exception cause)
