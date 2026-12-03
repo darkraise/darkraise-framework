@@ -23,4 +23,6 @@ public class DbUpdateException : DatabaseException
 
     /// <summary>The entries of the statement that failed, or every entry of the save when no statement is to blame.</summary>
     public IReadOnlyList<EntityEntry> Entries { get; }
+
+    internal SaveFailureOutcome Outcome { get; init; }
 }
