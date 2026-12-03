@@ -575,6 +575,7 @@ public class ComboBox : Control, IFrameTickable
             RotateChevron(180f);
             InvalidateBoxStyle();
             Invalidate();
+            AutomationEvents.PropertyChanged(this, UiaProviderIds.ExpandCollapseStateProperty, 1);
         };
         _popover.Closed += () =>
         {
@@ -582,6 +583,7 @@ public class ComboBox : Control, IFrameTickable
             RotateChevron(0f);
             InvalidateBoxStyle();
             Invalidate();
+            AutomationEvents.PropertyChanged(this, UiaProviderIds.ExpandCollapseStateProperty, 0);
         };
     }
 

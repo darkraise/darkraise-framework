@@ -26,6 +26,19 @@ public class DropdownMenu : Popover
         ContentPadding = NoContentPadding;
         _view = new MenuItemsView(_items) { Dismiss = () => IsOpen = false };
         Content = _view;
+        Opened += () => RaiseTriggerState(1);
+        Closed += () => RaiseTriggerState(0);
+    }
+
+    // The menu's open state is the ExpandCollapseState of the trigger UI Automation expands it through.
+    private void RaiseTriggerState(int state)
+    {
+        if (Target is { } trigger && ReferenceEquals(trigger.AutomationExpandTarget, this))
+            Automation.Providers.AutomationEvents.PropertyChanged(
+                trigger,
+                Automation.Providers.UiaProviderIds.ExpandCollapseStateProperty,
+                state
+            );
     }
 
     protected override void AttachTrigger(Control target)

@@ -104,6 +104,9 @@ public partial class Window : ContainerControl
     internal WindowElementProvider? AutomationRootForTest => _automationRoot;
 
     internal WindowElementProvider AutomationRoot => _automationRoot ??= new WindowElementProvider(this);
+
+    /// <summary>The root provider, or null when no client has asked this window for one.</summary>
+    internal WindowElementProvider? ExistingAutomationRoot => _automationRoot;
     private string _title = "";
     private bool _isActive = true;
 

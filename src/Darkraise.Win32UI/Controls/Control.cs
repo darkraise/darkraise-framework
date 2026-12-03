@@ -37,10 +37,21 @@ public abstract partial class Control : IDisposable
     private static int s_lastAutomationKey;
     private int _automationKey;
     private Automation.Providers.ControlElementProvider? _automationProvider;
+    private string? _automationName;
 
     /// <summary>The name UI Automation reports; when null it falls back to the control's own text, then the label
     /// of the <see cref="Field"/> it sits in.</summary>
-    public string? AutomationName { get; set; }
+    public string? AutomationName
+    {
+        get => _automationName;
+        set
+        {
+            if (_automationName == value)
+                return;
+            _automationName = value;
+            Automation.Providers.AutomationEvents.NameChanged(this);
+        }
+    }
 
     /// <summary>The stable id UI Automation reports, for test tools to find this control by.</summary>
     public string? AutomationId { get; set; }
@@ -51,6 +62,9 @@ public abstract partial class Control : IDisposable
 
     // Created only when a client navigates to the control, so a window no client reads holds no providers.
     internal Automation.Providers.ControlElementProvider AutomationProvider => _automationProvider ??= CreateAutomationProvider();
+
+    /// <summary>The provider, or null when no client has reached this control.</summary>
+    internal Automation.Providers.ControlElementProvider? ExistingAutomationProvider => _automationProvider;
 
     /// <summary>Creates the provider UI Automation reads this control through; a control with patterns overrides it.</summary>
     internal virtual Automation.Providers.ControlElementProvider CreateAutomationProvider() => new(this);
@@ -448,6 +462,11 @@ public abstract partial class Control : IDisposable
             if (!value)
                 OnDisabled();
             OnEnabledChanged();
+            Automation.Providers.AutomationEvents.PropertyChanged(
+                this,
+                Automation.Providers.UiaProviderIds.IsEnabledProperty,
+                value
+            );
         }
     }
 

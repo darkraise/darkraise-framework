@@ -1227,6 +1227,7 @@ internal sealed partial class InputRouter
             control.IsFocused = true;
             control.IsFocusVisible = focusVisible;
             control.OnGotFocus();
+            Automation.Providers.AutomationEvents.FocusChanged(control);
             // Keyboard focus may land on a control scrolled out of view; a click can only land on one in view.
             if (focusVisible)
                 for (var ancestor = control.Parent; ancestor is not null; ancestor = ancestor.Parent)

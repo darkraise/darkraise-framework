@@ -252,6 +252,18 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
     /// </summary>
     protected virtual bool CanEscapeClose() => Dismissible && !IsBusy;
 
+    internal bool CanCloseAsEscape => IsOpen && CanEscapeClose();
+
+    /// <summary>What Escape does: asks to close with <see cref="DialogResult.Cancel"/> when Escape may close it.</summary>
+    internal void CloseAsEscape()
+    {
+        if (CanCloseAsEscape)
+            RequestClose(DialogResult.Cancel);
+    }
+
+    internal override Automation.Providers.ControlElementProvider CreateAutomationProvider() =>
+        new Automation.Providers.ModalDialogElementProvider(this);
+
     private bool _isBusy;
 
     /// <summary>

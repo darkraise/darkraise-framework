@@ -358,6 +358,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable, IAutomatio
             DrawRows(ctx, colWidths, w - reserve, h, contentArea.X, contentArea.Y);
 
         ctx.RestoreState(clipState);
+        NotifyRealisedRows();
     }
 
     // data.md Busy row: per-column Surface2 bars in every viewport row, pulsing on the Skeleton
@@ -2062,6 +2063,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable, IAutomatio
                 _scroller.SnapTo(Math.Clamp(value, 0, MaxScroll));
             }
             Invalidate();
+            NotifyRealisedRows();
         }
     }
 
@@ -2137,6 +2139,23 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable, IAutomatio
     {
         ScrollIntoView(displayRow);
         Invalidate();
+        NotifyRealisedRows();
+    }
+
+    private (int First, int Last) _automationRealised = (-1, -1);
+
+    /// <summary>Raises a structure change when the realised rows differ from the last ones reported. Paint calls it,
+    /// so every way of scrolling is covered; the setters that scroll call it too, for a grid that is not painting.</summary>
+    private void NotifyRealisedRows()
+    {
+        var realised =
+            _itemsSource is { Count: > 0 } items && !_isBusy && DataAreaHeight > 0
+                ? RowWindow.Compute(_scroller.Offset, DataAreaHeight, RowHeight, items.Count)
+                : (-1, -1);
+        if (realised == _automationRealised)
+            return;
+        _automationRealised = realised;
+        AutomationEvents.ChildrenChanged(this);
     }
 
     /// <summary>
