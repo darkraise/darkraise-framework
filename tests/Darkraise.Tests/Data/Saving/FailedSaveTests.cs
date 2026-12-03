@@ -380,4 +380,106 @@ public sealed class FailedSaveTests
         Assert.Equal(["ROLLBACK"], keys.Sent[^1]);
         Assert.Equal(0, clash.Id);
     }
+
+    [Theory]
+    [InlineData("two-rows")]
+    [InlineData("null-read-back")]
+    public async Task Lone_command_check_failure_after_its_commit(string failure)
+    {
+        StatementResult result =
+            failure == "two-rows"
+                ? new StatementResult(
+                    2,
+                    [
+                        [3L],
+                        [3L],
+                    ]
+                )
+                : new StatementResult(
+                    1,
+                    [
+                        [null],
+                    ]
+                );
+        var source = new ScriptedSource(ScriptStep.Rows(result));
+        await using var context = new SavingContext(Scripted.Options<SavingContext>(source));
+        var stamp = new Stamp { Id = 1 };
+        context.Stamp.Add(stamp);
+
+        DbUpdateException error = await Assert.ThrowsAnyAsync<DbUpdateException>(() => context.SaveChangesAsync());
+
+        Assert.Equal(failure == "two-rows", error is DbUpdateConcurrencyException);
+        if (failure == "null-read-back")
+            Assert.IsType<InvalidOperationException>(error.InnerException);
+        Assert.Contains("the save committed", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Nothing of the save was written", error.Message, StringComparison.Ordinal);
+        Assert.False(error.IsTransient);
+        Assert.False(error.OutcomeUnknown);
+        Assert.Same(stamp, Assert.Single(error.Entries).Entity);
+        Assert.Equal(EntityState.Detached, context.Entry(stamp).State);
+        Assert.Equal(0L, stamp.Version);
+        Assert.Equal(0, await context.SaveChangesAsync());
+        Assert.Equal(1, source.RoundTrips);
+    }
+
+    [Fact]
+    public async Task Lone_command_zero_rows_wrote_nothing()
+    {
+        var source = new ScriptedSource(ScriptStep.Rows(new StatementResult(0)));
+        await using var context = new SavingContext(Scripted.Options<SavingContext>(source));
+        var stamp = new Stamp { Id = 1 };
+        context.Stamp.Attach(stamp);
+        stamp.Label = "x";
+
+        DbUpdateConcurrencyException error = await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() =>
+            context.SaveChangesAsync()
+        );
+
+        Assert.Contains("Nothing of the save was written", error.Message, StringComparison.Ordinal);
+        Assert.Same(stamp, Assert.Single(error.Entries).Entity);
+        Assert.Equal(EntityState.Modified, context.Entry(stamp).State);
+    }
+
+    [Theory]
+    [InlineData("lone")]
+    [InlineData("commit")]
+    public async Task Failure_message_follows_an_unknown_outcome(string where)
+    {
+        var source =
+            where == "lone"
+                ? new ScriptedSource(ScriptStep.Fail(Errors.Broken()))
+                : new ScriptedSource(
+                    ScriptStep.Rows(
+                        new StatementResult(
+                            1,
+                            [
+                                [1L],
+                            ]
+                        ),
+                        new StatementResult(
+                            1,
+                            [
+                                [1L],
+                            ]
+                        )
+                    ),
+                    ScriptStep.Fail(Errors.Broken())
+                );
+        await using var context = new SavingContext(Scripted.Options<SavingContext>(source));
+        context.Stamp.Add(new Stamp { Id = 1 });
+        if (where == "commit")
+            context.Stamp.Add(new Stamp { Id = 2 });
+
+        DbUpdateException error = await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+
+        Assert.True(error.OutcomeUnknown);
+        Assert.DoesNotContain("wrote nothing", error.Message, StringComparison.Ordinal);
+        Assert.Contains("unknown", error.Message, StringComparison.Ordinal);
+
+        var known = new ScriptedSource(ScriptStep.Fail(Errors.Server("23505", null)));
+        await using var other = new SavingContext(Scripted.Options<SavingContext>(known));
+        other.Stamp.Add(new Stamp { Id = 1 });
+        DbUpdateException failed = await Assert.ThrowsAsync<DbUpdateException>(() => other.SaveChangesAsync());
+        Assert.Contains("wrote nothing", failed.Message, StringComparison.Ordinal);
+    }
 }
