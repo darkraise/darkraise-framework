@@ -6,7 +6,8 @@ namespace Darkraise.Tests.Data.Saving.Fakes;
 
 /// <summary>
 /// Reads a step's results, one per statement. Column names come from the statement's SQL (its select list or its
-/// RETURNING list), as a server names them; each getter returns the row's value only when it is of the getter's type.
+/// RETURNING list), as a server names them; each getter returns the row's value only when it is of the getter's type,
+/// and throws a value that is an exception.
 /// </summary>
 public sealed class ScriptedReader : RowReader
 {
@@ -213,6 +214,7 @@ public sealed class ScriptedReader : RowReader
         {
             null => throw new InvalidCastException($"Column {ordinal} is NULL."),
             T value => value,
+            Exception thrown => throw thrown,
             object other => throw new InvalidCastException(
                 $"Column {ordinal} holds a {other.GetType().Name}, not a {typeof(T).Name}."
             ),

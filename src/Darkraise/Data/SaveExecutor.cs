@@ -463,7 +463,8 @@ internal static class SaveExecutor
                     );
                 }
             }
-            catch (Exception exception) when (exception is InvalidOperationException or InvalidCastException)
+            catch (Exception exception)
+                when (exception is (InvalidOperationException and not ObjectDisposedException) or InvalidCastException)
             {
                 throw EntryFailure(
                     manager,
