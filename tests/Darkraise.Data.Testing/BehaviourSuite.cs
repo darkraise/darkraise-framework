@@ -53,6 +53,41 @@ public static class BehaviourSuite
         Test(ContextTransactions.Isolation_level_and_outcomes, "postgres"),
         Test(ContextTransactions.Failed_save_in_transaction_rolls_back_to_savepoint, "postgres"),
         Test(ReadmeSaving.Saving_sample, "postgres"),
+        Test(ContextSavingServerAcceptance.a1_insert_writes_one_row_per_entity_and_reads_back_the_generated_key, "postgres"),
+        Test(
+            ContextSavingServerAcceptance.a3_defaults_are_omitted_at_the_clr_default_and_generated_columns_are_never_written,
+            "postgres"
+        ),
+        Test(
+            ContextSavingServerAcceptance.a4_an_update_sets_exactly_the_changed_column_and_an_unchanged_entity_sends_nothing,
+            "postgres"
+        ),
+        Test(
+            ContextSavingServerAcceptance.a9_one_save_can_delete_a_row_and_insert_another_with_the_same_unique_value,
+            "postgres"
+        ),
+        Test(ContextSavingServerAcceptance.a10_and_a11_a_failed_save_commits_none_of_its_statements, "postgres"),
+        Test(ContextSavingServerAcceptance.a16_transactions_run_at_their_level_and_commit_or_roll_back_their_saves, "postgres"),
+        Test(
+            ContextSavingServerAcceptance.a18_disposing_a_context_in_a_transaction_returns_a_connection_with_none_open,
+            "postgres"
+        ),
+        Test(
+            ContextSavingServerAcceptance.a21_an_out_of_range_enum_in_a_row_carries_its_value_only_with_sensitive_logging,
+            "postgres"
+        ),
+        Test(
+            ContextSavingServerAcceptance.a23_jsonb_citext_numeric_and_varchar_columns_round_trip_and_default_only_inserts_work,
+            "postgres"
+        ),
+        Test(ContextSavingServerAcceptance.a26_the_saving_tests_run_twice_in_a_row_and_leave_no_schema_behind, "postgres"),
+        Test(ContextSavingServerAcceptance.a29_the_readme_sample_runs_against_the_server, "postgres"),
+        Test(
+            ContextSavingServerAcceptance.a31_a_save_blocked_on_a_row_lock_ends_within_five_seconds_of_its_cancellation,
+            "postgres"
+        ),
+        Test(ContextSavingServerAcceptance.a32_a_failed_save_in_a_user_transaction_is_undone_to_its_savepoint, "postgres"),
+        Test(ContextSavingServerAcceptance.a35_a_deferred_violation_and_a_skipped_insert_fail_a_one_statement_save, "postgres"),
 #endif
     ];
 
