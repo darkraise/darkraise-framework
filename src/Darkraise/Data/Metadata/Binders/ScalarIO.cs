@@ -127,5 +127,41 @@ internal static class ScalarIO<T>
         return ToValue(value);
     }
 
+    /// <summary>The value of a non-null <paramref name="value"/> of the kind <typeparamref name="T"/> is written as.</summary>
+    public static T FromValue(in ScalarValue value)
+    {
+        if (typeof(T) == typeof(bool))
+            return As(value.AsBoolean());
+        if (typeof(T) == typeof(short))
+            return As(value.AsInt16());
+        if (typeof(T) == typeof(int))
+            return As(value.AsInt32());
+        if (typeof(T) == typeof(long))
+            return As(value.AsInt64());
+        if (typeof(T) == typeof(float))
+            return As(value.AsSingle());
+        if (typeof(T) == typeof(double))
+            return As(value.AsDouble());
+        if (typeof(T) == typeof(decimal))
+            return As(value.AsDecimal());
+        if (typeof(T) == typeof(Guid))
+            return As(value.AsGuid());
+        if (typeof(T) == typeof(DateOnly))
+            return As(value.AsDateOnly());
+        if (typeof(T) == typeof(TimeOnly))
+            return As(value.AsTimeOnly());
+        if (typeof(T) == typeof(DateTime))
+            return As(value.AsDateTime());
+        if (typeof(T) == typeof(DateTimeOffset))
+            return As(value.AsDateTimeOffset());
+        if (typeof(T) == typeof(TimeSpan))
+            return As(value.AsTimeSpan());
+        if (typeof(T) == typeof(string))
+            return As(value.AsString());
+        if (typeof(T) == typeof(byte[]))
+            return As(value.AsBytes());
+        throw new UnreachableException();
+    }
+
     private static T As<TValue>(TValue value) => Unsafe.As<TValue, T>(ref value);
 }

@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using Darkraise.Data.Providers;
+using Darkraise.Logging;
 
 namespace Darkraise.Data;
 
@@ -10,6 +11,13 @@ public sealed class DbContextOptions<[DynamicallyAccessedMembers(DynamicallyAcce
     : DbContextOptions
     where TContext : DbContext
 {
-    internal DbContextOptions(DatabaseProvider? provider)
-        : base(typeof(TContext), provider) { }
+    internal DbContextOptions(
+        DatabaseProvider? provider,
+        ISimpleLogger? logger = null,
+        bool sensitiveDataLogging = false,
+        RetrySettings? retry = null,
+        Func<double>? retryRandom = null,
+        Func<TimeSpan, CancellationToken, Task>? retryDelay = null
+    )
+        : base(typeof(TContext), provider, logger, sensitiveDataLogging, retry, retryRandom, retryDelay) { }
 }

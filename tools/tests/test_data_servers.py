@@ -236,6 +236,7 @@ class ComposeRulesTests(unittest.TestCase):
         self.assertLess(script.index("SET password_encryption = 'md5';"), md5)
         self.assertGreater(script.index("RESET password_encryption;"), md5)
         self.assertIn("GRANT ALL PRIVILEGES ON DATABASE darkraise_test TO", script)
+        self.assertIn("CREATE EXTENSION IF NOT EXISTS citext SCHEMA public;", script)
 
     def test_each_broken_rule_is_reported(self):
         servers = load_script()
