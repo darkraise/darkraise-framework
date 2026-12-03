@@ -131,7 +131,13 @@ internal sealed class ContextLog(ISimpleLogger logger, bool sensitive)
         {
             // A pending BEGIN travelled with the failed round trip, so the ROLLBACK that follows is sent and logged.
             connection.BeginPending = false;
+            connection.MayBeBroken |= error is not DatabaseServerException { Severity: "ERROR" };
             Failed(start, text(), error);
+            throw;
+        }
+        catch
+        {
+            connection.MayBeBroken = true;
             throw;
         }
         if (connection.BeginPending)
@@ -146,6 +152,9 @@ internal sealed class ContextLog(ISimpleLogger logger, bool sensitive)
     private sealed class LoggingConnection(ContextLog log, DatabaseConnection inner) : DatabaseConnection
     {
         public bool BeginPending { get; set; }
+
+        // A failure that may have ended the session: the driver's disposal of a transaction then sends nothing.
+        public bool MayBeBroken { get; set; }
 
         public override DatabaseCommand CreateCommand(string sql)
         {
@@ -213,8 +222,11 @@ internal sealed class ContextLog(ISimpleLogger logger, bool sensitive)
     private sealed class LoggingTransaction(ContextLog log, LoggingConnection connection, DatabaseTransaction inner)
         : DatabaseTransaction
     {
+        private bool ended;
+
         public override async ValueTask CommitAsync(CancellationToken cancellationToken = default)
         {
+            ended = true;
             bool sent = !connection.BeginPending;
             connection.BeginPending = false;
             if (!sent)
@@ -236,6 +248,7 @@ internal sealed class ContextLog(ISimpleLogger logger, bool sensitive)
 
         public override async ValueTask RollbackAsync(CancellationToken cancellationToken = default)
         {
+            ended = true;
             bool sent = !connection.BeginPending;
             connection.BeginPending = false;
             if (!sent)
@@ -255,10 +268,28 @@ internal sealed class ContextLog(ISimpleLogger logger, bool sensitive)
                 .ConfigureAwait(false);
         }
 
-        public override ValueTask DisposeAsync()
+        // Disposal rolls back a transaction neither committed nor rolled back, once its BEGIN was sent on a connection
+        // that is not known to be broken.
+        public override async ValueTask DisposeAsync()
         {
+            bool sent = !connection.BeginPending;
             connection.BeginPending = false;
-            return inner.DisposeAsync();
+            if (ended || !sent || connection.MayBeBroken)
+            {
+                await inner.DisposeAsync().ConfigureAwait(false);
+                return;
+            }
+            ended = true;
+            await log.RunAsync(
+                    connection,
+                    () => "ROLLBACK",
+                    async () =>
+                    {
+                        await inner.DisposeAsync().ConfigureAwait(false);
+                        return true;
+                    }
+                )
+                .ConfigureAwait(false);
         }
     }
 

@@ -148,6 +148,38 @@ public sealed class LoggingTests
     }
 
     [Fact]
+    public async Task Disposal_rollback_logged()
+    {
+        var source = new ScriptedSource(
+            ScriptStep.Rows(new StatementResult(0), Stamped()),
+            ScriptStep.Ok(),
+            ScriptStep.Rows(new StatementResult(0), Stamped()),
+            ScriptStep.Ok()
+        );
+        var context = new SavingContext(Options<SavingContext>(source));
+        await using (await context.Database.BeginTransactionAsync())
+        {
+            context.Stamp.Add(new Stamp { Id = 1 });
+            await context.SaveChangesAsync();
+        }
+
+        Assert.Equal(["ROLLBACK"], source.Sent[^1]);
+        Assert.EndsWith(": ROLLBACK", Lines(LogLevel.Information).Last(), StringComparison.Ordinal);
+
+        log.Entries.Clear();
+        await using (await context.Database.BeginTransactionAsync()) { }
+        Assert.Empty(Lines(LogLevel.Information));
+
+        await context.Database.BeginTransactionAsync();
+        context.Stamp.Add(new Stamp { Id = 2 });
+        await context.SaveChangesAsync();
+        log.Entries.Clear();
+        await context.DisposeAsync();
+        Assert.Equal(["ROLLBACK"], source.Sent[^1]);
+        Assert.EndsWith(": ROLLBACK", Assert.Single(Lines(LogLevel.Information)), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Logged_outcome_does_not_read_the_message()
     {
         var trigger = new DatabaseServerException(
