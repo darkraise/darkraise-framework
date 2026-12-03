@@ -133,11 +133,12 @@ internal sealed class StateManager
 
     public InternalEntry? Find(object entity) => byEntity.GetValueOrDefault(entity);
 
-    public bool TryGetTracked<TEntity>(
-        RuntimeEntityType<TEntity> type,
-        in ScalarValue key,
-        [NotNullWhen(true)] out TEntity? entity
-    )
+    public bool TryGetTracked<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+        )]
+            TEntity
+    >(RuntimeEntityType<TEntity> type, in ScalarValue key, [NotNullWhen(true)] out TEntity? entity)
         where TEntity : class
     {
         entity =
@@ -147,11 +148,12 @@ internal sealed class StateManager
         return entity is not null;
     }
 
-    public bool TryGetTracked<TEntity>(
-        RuntimeEntityType<TEntity> type,
-        in CompositeKey key,
-        [NotNullWhen(true)] out TEntity? entity
-    )
+    public bool TryGetTracked<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+        )]
+            TEntity
+    >(RuntimeEntityType<TEntity> type, in CompositeKey key, [NotNullWhen(true)] out TEntity? entity)
         where TEntity : class
     {
         entity =
@@ -531,7 +533,12 @@ internal sealed class StateManager
     }
 
     // A single key generated on add that still holds its CLR default: 0 for an integer key, Guid.Empty for a Guid.
-    internal static bool IsUnassigned<TEntity>(RuntimeEntityType<TEntity> type, TEntity entity)
+    internal static bool IsUnassigned<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+        )]
+            TEntity
+    >(RuntimeEntityType<TEntity> type, TEntity entity)
         where TEntity : class
     {
         if (type.HasCompositeKey || type.Key.Properties[0].Generated != ValueGeneration.OnAdd)
@@ -547,7 +554,12 @@ internal sealed class StateManager
         };
     }
 
-    private static bool AssignGuidKey<TEntity>(RuntimeEntityType<TEntity> type, TEntity entity)
+    private static bool AssignGuidKey<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+        )]
+            TEntity
+    >(RuntimeEntityType<TEntity> type, TEntity entity)
         where TEntity : class
     {
         if (type.HasCompositeKey)
