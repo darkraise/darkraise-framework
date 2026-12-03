@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Metadata;
+using Darkraise.Data.Query;
 using Darkraise.Logging;
 
 namespace Darkraise.Data;
@@ -374,6 +375,12 @@ public class DbContext : IDisposable, IAsyncDisposable
     {
         ObjectDisposedException.ThrowIf(IsDisposed, this);
         return (built ??= ModelTable.GetOrBuild(this, Options)).Statements;
+    }
+
+    internal QueryCache GetQueries()
+    {
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
+        return (built ??= ModelTable.GetOrBuild(this, Options)).Queries;
     }
 
     internal void CreateModel(ModelBuilder modelBuilder) => OnModelCreating(modelBuilder);
