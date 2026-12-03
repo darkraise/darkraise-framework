@@ -1340,6 +1340,66 @@ class GifRecipeTests(unittest.TestCase):
             generate.libnsgif_giflib_sources({"sources": entries[:1]})
 
 
+CONFORMANCE_TOOLS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "conformance")
+GIF_PROBES = (
+    "d7-a-notrans-global", "d7-a-notrans-noglobal", "d7-a-trans", "d7-b-previous-first", "d7-b-disposal-4",
+    "d7-b-disposal-5", "d7-b-disposal-6", "d7-b-disposal-7", "d7-c-zero-width", "d7-c-zero-height", "d7-c-tiny-screen",
+    "d7-d1-first-outside", "d7-d1-87a-not-screen", "d7-d2-later-outside", "d7-d3-zero-side", "d7-e-no-table",
+    "d7-f-index-past", "d7-f-transparent-past", "d7-g-code-size-0", "d7-g-code-size-9", "d7-g-code-size-10",
+    "d7-g-code-size-11", "d7-g-code-size-12", "d7-g-code-size-255", "d7-h-early-end", "d7-h-invalid-code",
+    "d7-h-data-past-end", "d7-i-version-88a", "d7-i-version-90a", "d7-j-unknown-block", "d7-k-netscape-0",
+    "d7-k-netscape-1", "d7-k-netscape-3", "d7-k-animexts-3", "d7-l-gce-no-image", "d7-l-plain-text",
+    "d7-m-in-extension", "d7-m-in-local-table", "d7-m-before-code-size", "d7-m-in-data", "d7-m-partial-sub-block",
+)
+
+
+class GifProbeTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+
+    def probes(self, name):
+        out = os.path.join(self.dir, name)
+        result = subprocess.run([sys.executable, os.path.join(CONFORMANCE_TOOLS, "gif_generate.py"), "--out", out,
+                                 "--probes"], capture_output=True, text=True, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return out
+
+    def test_probe_ids(self):
+        out = self.probes("probes")
+        with open(os.path.join(out, "cases.json"), encoding="utf-8") as f:
+            cases = json.load(f)
+        self.assertEqual(sorted(c["id"] for c in cases), sorted(GIF_PROBES))
+        self.assertEqual(len(GIF_PROBES), 41)
+        for probe in GIF_PROBES:
+            self.assertTrue(os.path.isfile(os.path.join(out, f"{probe}.gif")), probe)
+        self.assertEqual(sorted(os.listdir(out)), sorted([f"{p}.gif" for p in GIF_PROBES] + ["cases.json"]))
+
+    def test_deterministic(self):
+        first, second = self.probes("first"), self.probes("second")
+        self.assertEqual(sorted(os.listdir(first)), sorted(os.listdir(second)))
+        for name in os.listdir(first):
+            with open(os.path.join(first, name), "rb") as a, open(os.path.join(second, name), "rb") as b:
+                self.assertEqual(a.read(), b.read(), name)
+
+
+class GifRecordTests(unittest.TestCase):
+    def test_decision7_record_complete(self):
+        with open(os.path.join(CONFORMANCE_TOOLS, "gif_decision7.json"), encoding="utf-8") as f:
+            record = json.load(f)
+        self.assertEqual(set(record), {"a", "b", "c", "d1", "d2", "d3", "e", "f", "g", "h", "i", "j", "k", "l", "m"})
+        for row, entry in record.items():
+            self.assertTrue(entry.get("expected"), row)
+            self.assertTrue(entry.get("libnsgif"), row)
+            self.assertRegex(entry.get("source", ""), r"^src/[a-z_]+\.c:[a-z_0-9]+$", row)
+            self.assertIn(entry.get("verdict"), ("as expected", "excluded", "owner"), row)
+        loop_max = record["k"]["loopMax"]
+        self.assertEqual(set(loop_max), {"none", "0", "1", "3"})
+        for value in loop_max.values():
+            self.assertIs(type(value), int)
+        self.assertIs(type(record["k"]["delayIsStored"]), bool)
+
+
 @unittest.skipUnless(os.environ.get("GIF_TOOLS_DIR"), "GIF_TOOLS_DIR names no directory of built GIF tools")
 class GifToolTests(unittest.TestCase):
     def setUp(self):
