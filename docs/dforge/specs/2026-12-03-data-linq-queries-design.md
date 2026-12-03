@@ -64,6 +64,12 @@ Proposed by the author, each recorded where the design states it:
 15. **The query provider, the queryable and the executor live in `Darkraise.Data`**, translation and shaping in
     `Darkraise.Data.Query` (§3.2): execution needs the context's connection, retries and log, which are in
     `Darkraise.Data`, and `Query` may not reference it (architecture §3.1).
+16. **Where NULLs sort** (Fable U1, asked at the spec review). Asked: C# order, `NULLS FIRST` ascending and
+    `NULLS LAST` descending on an ordering that may be NULL; or the database's order, stated as a difference.
+    Answer: **"C# order (Recommended)"** (§3.5).
+
+At the spec review the owner also confirmed decision 14 (**"Two suppressions (Recommended)"**, amending architecture
+decision 3's single anonymous case) and decision 10 (**"All five (Recommended)"**).
 
 Early CI: none
 
@@ -237,8 +243,11 @@ included, reads by those ordinals, never by name. When the inner select has
 a limit or an offset, its orderings stay inside it and are repeated on the outer select, so the result keeps LINQ's
 order, unless the wrapping operator replaces or drops them (`OrderBy`, `Distinct`, the aggregate terminals, `Any`,
 `All`). An ordering expression that is not a column of the inner projection (`OrderBy(c => c.Name).Select(c =>
-c.Id).Take(a).Skip(b)`) is added to the inner select list as an extra module-aliased column; the outer `ORDER BY`
-names that alias, and the outer select list does not select it, so no shaper reads it. Overloads of the listed
+c.Id).Take(a).Skip(b)`) and that is repeated on the outer select is added to the inner select list as an extra
+module-aliased column; the outer `ORDER BY`
+names that alias, and the outer select list does not select it, so no shaper reads it. An ordering whose expression
+may be NULL (§3.6) is written `NULLS FIRST` ascending and `NULLS LAST` descending, so NULLs sort as LINQ to Objects
+sorts them (decision 16); an ordering that cannot be NULL gets neither. Overloads of the listed
 operators that take an index, a comparer or a `Range` are refused. Any other `Queryable` method (`GroupBy`, `Join`, `SelectMany`, `Union`, `Last`, `ElementAt`, `Reverse`,
 `OfType`, `Cast`, `DefaultIfEmpty`, …) throws `NotSupportedException` naming it (§3.8).
 
@@ -335,7 +344,8 @@ current culture; `StartsWith` and `EndsWith` compare ordinally where C# compares
 argument to `Contains`, `StartsWith` or `EndsWith` is false where C# throws (so under `!` it matches every row); a
 member or method on a NULL receiver is NULL where C# throws; `OrderBy` of strings and `Min`/`Max` of strings follow
 the database's collation; ordering of a text enum follows the text (decision 11); `Distinct` drops earlier
-orderings, where LINQ to Objects keeps first-occurrence order; `NaN == NaN` is true in PostgreSQL; a subexpression
+orderings, where LINQ to Objects keeps first-occurrence order; an ordinary index does not serve an ordering on a
+nullable column, because of decision 16's `NULLS FIRST` (an index declared `NULLS FIRST` does); `NaN == NaN` is true in PostgreSQL; a subexpression
 with no lambda parameter is evaluated once per execution, not per row (`Guid.NewGuid()` in a projection); decimal
 division and decimal `Average` carry PostgreSQL's numeric scale (16 or more significant digits), not C#'s 28;
 `float` and `double` sums depend on row order; a string function on a column whose store type has none (`length` of
@@ -484,7 +494,8 @@ wrapped as §3.9 says; cancellation is `OperationCanceledException`, never wrapp
   with one value transform and one store type (§3.6). Since two occurrences in the tree are always two slots, a
   placeholder is used twice only where the translator itself writes one slot twice with the same transform and store
   type (the repeated operand of an `IS NULL` expansion, `right(x, length(y)) = y`); so in
-  `c.Name == s || c.Name.StartsWith(s)` the two occurrences of `s` are `$1` and `$2`;
+  `c.Name == s || c.Name.StartsWith(s)` the two occurrences of `s` are `$1` and `$2`. The module's own parameters
+  (`Trim`'s whitespace set) are placeholders with no slot;
 - paging `LIMIT $n OFFSET $m` (`OFFSET` alone after `Skip` without `Take`);
 - `Contains(string)` as `strpos(x, y) > 0`; `StartsWith`/`EndsWith` with a parameter argument as `x LIKE $n`, the
   parameter's `%`, `_` and `\` escaped with `\` (PostgreSQL's default `LIKE` escape) and `%` appended or prepended on
@@ -552,7 +563,8 @@ wrapped as §3.9 says; cancellation is `OperationCanceledException`, never wrapp
 - Guards: G2 still names only `ParameterEvaluator`. G3's list gains the shapers that call `ConstructorInvoker.Invoke`
   and `MethodInvoker.Invoke`, each with its reason, and G3's member list gains `ConstructorInvoker.Invoke` (the
   README's G3 row says so too); its fixture moves from architecture A3's near-neighbour
-  list (not reported) to G3's reported fixtures, and the architecture spec gets a note saying so. G4's list
+  list (not reported) to G3's reported fixtures, and the architecture spec gets a note saying so, and a second note
+  that decision 14 adds the initializer projection's suppressed case to its decision 3. G4's list
   stays empty. G5 checks the new types against the unchanged layer table.
 - R26's `RETURNING` and type-name parts are covered by epic 12's statement goldens, so requirement register row 3
   closes on this epic's query casts.
@@ -569,7 +581,7 @@ merged into local `master` once that run is green (Finish).
 
 ## Acceptance
 
-A1. [test, high] For every operator of §3.5, every form of §3.6 and every terminal operator of §3.8, a golden test asserts the exact PostgreSQL text and parameter order, including each null-pattern variant and each wrapping case (the extra ordering column of `OrderBy(c => c.Name).Select(c => c.Id).Take(a).Skip(b)` and `…Take(n).Where(…)` included), the uncast cross-type comparison of a widened `short` column, a schema-qualified table and an identifier with an embedded quote.
+A1. [test, high] For every operator of §3.5, every form of §3.6 and every terminal operator of §3.8, a golden test asserts the exact PostgreSQL text and parameter order, including each null-pattern variant, `NULLS FIRST`/`NULLS LAST` on nullable orderings only, and each wrapping case (the extra ordering column of `OrderBy(c => c.Name).Select(c => c.Id).Take(a).Skip(b)` and `…Take(n).Where(…)` included), the uncast cross-type comparison of a widened `short` column, a schema-qualified table and an identifier with an embedded quote.
 A2. [test, high] For every operator group, a behaviour-suite test on PostgreSQL returns exactly the rows (and order, where the query orders) that the same operators give over the seeded rows in LINQ to Objects, the oracle guarding NULL receivers as §3.11 says; the suite passes in both the xUnit host and the NativeAOT data test app.
 A3. [test, high] Comparisons between two nullable columns (`==`, `!=`), comparisons with a null parameter, `!` over a comparison with a nullable column, `AllAsync` over rows with NULLs, `?:` with a nullable test `!list.Contains(x)` with a null element and a NULL `x`, and `!list.Contains(x)` with no null element over a NULL `x` (the row is returned) all return the rows LINQ to Objects returns.
 A4. [test, neg, high] A query whose predicate or projection calls a method the module does not translate, uses `GroupBy`, `Join` or `Last`, reaches a second set, or calls `string.Contains(string, StringComparison)` throws `NotSupportedException` naming the subexpression, and the test source records that no connection was opened; a refused query built with `Expression.Constant` of a sentinel has no sentinel in its message.
@@ -581,7 +593,7 @@ A9. [test, high] A tracking query returns its entities tracked as `Unchanged`; a
 A10. [test, high] `Select(c => c.Discount.Value)`, `Select(c => c.Nickname.Length)` and a constructor DTO with an `int` argument over a NULL row throw `InvalidOperationException` naming the member and its source expression. Projections to an entity, a scalar of each R19 type and its nullable form (enums stored as integer and as text, and a named nullable enum, included), an anonymous type, a record, a constructor DTO, an initializer DTO (one with a nullable enum property included), a nested anonymous type and an entity inside an anonymous type return the values LINQ to Objects returns, and the entity inside a projection is tracked.
 A11. [test, high] Shaping 1,000 rows from the test reader allocates, beyond what a hand-written loop filling the same list from the same reader allocates, under 1 KiB for an untracked entity query and for an `int` scalar projection.
 A12. [test, high] `First`/`Single` on an empty result and both `Single` forms on two rows throw `InvalidOperationException` with LINQ's messages; the `OrDefault` forms return `default`; `SumAsync` of an empty set is 0; `MinAsync`, `MaxAsync` and `AverageAsync` of an empty set throw for a non-nullable result and return null for a nullable one; `AverageAsync` of `int` equals LINQ's `double`; `MaxAsync` over a `timestamp` column returns the stored value unshifted with `Kind` `Unspecified`; `MinAsync` with an enum selector throws `NotSupportedException`.
-A13. [test, high] `Distinct().CountAsync()`, `OrderBy(c => c.Id).Take(n).Where(…)`, `OrderBy(…).Skip(n).CountAsync()`, `Select(…).Distinct().OrderBy(…)`, `OrderBy(c => c.Id).Take(a).Skip(b)`, `OrderBy(c => c.Id).Skip(a).Skip(b)` `OrderBy(c => c.Id).Take(n).FirstAsync()`, `OrderBy(c => c.Name).Select(c => c.Id).Take(a).Skip(b)` (order checked) and `OrderBy(c => c.Name).Select(c => c.Id).Take(n).Where(…)` return what LINQ to Objects returns, and their golden texts hold a derived table; `OrderBy(c => c.Name).CountAsync()` returns the count with no `ORDER BY` in its text.
+A13. [test, high] `Distinct().CountAsync()`, `OrderBy(c => c.Id).Take(n).Where(…)`, `OrderBy(…).Skip(n).CountAsync()`, `Select(…).Distinct().OrderBy(…)`, `OrderBy(c => c.Id).Take(a).Skip(b)`, `OrderBy(c => c.Id).Skip(a).Skip(b)` `OrderBy(c => c.Id).Take(n).FirstAsync()`, `OrderBy(c => c.Id).Select(c => c.Name).Take(a).Skip(b)` (order checked) and `OrderBy(c => c.Id).Select(c => c.Name).Take(n).Where(…)` return what LINQ to Objects returns, and their golden texts hold a derived table; `OrderBy(c => c.Name).CountAsync()` returns the count with no `ORDER BY` in its text.
 A14. [test, high] A stream hands out its first row before the test reader is asked for the second; between rows `Add`, `Remove` and `Entry` work, while `SaveChangesAsync` with changes, a `FindAsync` that needs the server and another query throw `InvalidOperationException` naming the stream; after the stream ends or is disposed early, they work and the connection is back in the source.
 A15. [test, neg, high] A query started while a `ToListAsync` of the same context is in progress throws `InvalidOperationException` naming the operation in progress, and the first query completes with its rows.
 A16. [test, high] A context disposed while a stream is open logs a Warning naming the stream, and has its transaction ended and its connection returned when the stream is disposed early, and likewise when its next `MoveNextAsync` is called, which throws `ObjectDisposedException` (context saving register row 18); a user transaction disposed under an open stream logs the same Warning and rolls back and returns the connection when the stream is disposed.
@@ -596,8 +608,8 @@ A24. [test, high] `Contains` over an `int[]` (C# 14's span-bound form), a `List<
 A25. [test, high] Enum comparisons with captured and constant values return the right rows for enums stored as integer and as text, `(c.TextStatus ?? Status.None) == value` included; an ordering comparison on a text enum throws `NotSupportedException`; a text-enum comparison with a value that has no member name throws `InvalidOperationException` before any I/O; comparing an integer-stored enum with a text-stored one throws `NotSupportedException` before any I/O.
 A26. [test, high] A query's SQL is logged through the context's `ISimpleLogger` at `Information`, its parameter values only when sensitive data logging is on; a `DatabaseException` raised while rows are read is logged once at `Error`; `Take(5)` with no `OrderBy` logs one Warning per cached text, and `FirstOrDefaultAsync(predicate)` and `SingleAsync` log none.
 A27. [test, high] A `MeterListener` sees `darkraise.data.query.cache_hits`, `cache_misses` and `cache_evictions` on the meter `Darkraise.Data`, tagged with the context type, matching the cache's own counts.
-A28. [test, medium] The behaviour suite holds at most one `IL2026`-suppressed method per projection form, one anonymous-type method (holding A10's anonymous-family cases) and one initializer method (holding its initializer cases); the data test app publishes with NativeAOT with no warning; and CI's `Data runs agree` step passes. Q: should the behaviour suite carry the initializer projection's server test with a second method-level suppression (decision 14), or keep data AOT test app register row 9's single anonymous case and test the initializer form only without a server?
-A29. [test, medium] `x + y` on strings (null as empty), `??`, `?:`, `string.IsNullOrEmpty` and `Equals` translate and return what LINQ to Objects returns. Q: should these five forms beyond R24's list be added now (decision 10), or left to the porting guide as unsupported?
+A28. [test, high] The behaviour suite holds at most one `IL2026`-suppressed method per projection form, one anonymous-type method (holding A10's anonymous-family cases) and one initializer method (holding its initializer cases); the data test app publishes with NativeAOT with no warning; and CI's `Data runs agree` step passes.
+A29. [test, high] `x + y` on strings (null as empty), `??`, `?:`, `string.IsNullOrEmpty` and `Equals` translate and return what LINQ to Objects returns.
 A30. [test, neg, high] `Take(-1)` returns no rows and `Skip(-1)` skips none, as in LINQ to Objects, without a server error.
 A31. [test, high] A `decimal` comparison (`c.Balance >= x`) returns the right rows in the NativeAOT data test app.
 A32. [test, high] `rows.json` holds no `"managed": "pending"` on the seven `data.postgres.orm.*` rows, `darkraise-bench list` prints them, and the `orm.bykey` runner reads the cache's counters and fails a row whose timed pass records a cache miss.
@@ -708,3 +720,10 @@ spec review). Each ruling is applied in the section it names.
 - R28 — `QueryRootExpression` overrides `VisitChildren` and `ToString` (§3.3).
 - R29 — surface wording: which methods take a token, `GetAsyncEnumerator` re-executes, a non-nullable target is a value type (§3.1, §3.7).
 - R30 — bookkeeping: register row 3's `RETURNING` part covered by epic 12; schema and quote goldens; CI minimum counts; README G3 row; literal `0` for `strpos`; A11's baseline (§3.10, §3.11, §3.12, A1, A11).
+
+Round 2, 2026-12-03: R2, R3 and R16 hold. Three corrections applied: A13's server cases order by the unique key
+`c.Id` so collation cannot change them (R3a); the extra inner column is added only for an ordering repeated outside
+(R3b, §3.5); `Trim`'s whitespace parameter is a placeholder with no slot (R2a, §3.10). U1 to U3 go to the owner.
+
+Owner answers at the spec review, 2026-12-03: U1 C# NULL order (decision 16), U2 two suppressions (decision 14),
+U3 all five forms (decision 10).
