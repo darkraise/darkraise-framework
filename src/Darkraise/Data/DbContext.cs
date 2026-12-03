@@ -20,6 +20,7 @@ public class DbContext : IDisposable, IAsyncDisposable
     private int released;
     private DatabaseFacade? database;
     private ContextConnection? connection;
+    private ContextQueryProvider? queryProvider;
     private IExecutionStrategy? executionStrategy;
 
     /// <summary>Creates a context from its options. Nothing is read or built here.</summary>
@@ -38,6 +39,9 @@ public class DbContext : IDisposable, IAsyncDisposable
     internal StateManager StateManager { get; } = new();
 
     internal ContextConnection Connection => connection ??= new ContextConnection(this);
+
+    /// <summary>The provider of every query over this context's sets.</summary>
+    internal ContextQueryProvider QueryProvider => queryProvider ??= new ContextQueryProvider(this);
 
     /// <summary>The connection hold an open stream takes; an operation that needs I/O is refused while it is held.</summary>
     internal ConnectionHold Hold { get; } = new();
