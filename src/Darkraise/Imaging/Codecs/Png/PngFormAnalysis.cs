@@ -4,7 +4,7 @@ using Darkraise.Imaging.Pixels;
 namespace Darkraise.Imaging.Codecs.Png;
 
 /// <summary>
-/// What a pass over an encode's frames learns about the PNG forms that hold every pixel exactly (spec §5): the candidate
+/// What a pass over an encode's frames learns about the PNG forms that hold every pixel exactly: the candidate
 /// forms the options allow, and the one an encode takes, the fewest bits per pixel with ties in
 /// <see cref="PngForm.TieOrder"/>.
 /// </summary>

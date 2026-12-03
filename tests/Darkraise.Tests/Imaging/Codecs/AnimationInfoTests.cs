@@ -74,4 +74,16 @@ public sealed class AnimationInfoTests
 
         Assert.Null(info.Animation);
     }
+
+    [Fact]
+    public void NegativeLoopCount_Throws_AndDelaysAreCopied()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new AnimationInfo { LoopCount = -1, FrameDelays = [] });
+        var delays = new List<TimeSpan> { TimeSpan.FromSeconds(1) };
+
+        var info = new AnimationInfo { LoopCount = 0, FrameDelays = delays };
+        delays[0] = TimeSpan.Zero;
+
+        Assert.Equal([TimeSpan.FromSeconds(1)], info.FrameDelays);
+    }
 }

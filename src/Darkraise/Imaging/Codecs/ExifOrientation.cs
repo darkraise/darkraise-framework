@@ -16,34 +16,41 @@ internal static class ExifOrientation
     // IFD0 tag 0x0112, a SHORT. Any read outside the block or a value outside 1-8 gives 1.
     public static int Read(ReadOnlySpan<byte> exif)
     {
-        if (exif.Length < 8)
+        int entry = FindEntry(exif, out bool little);
+        if (entry < 0)
             return 1;
-        bool little;
+        if (U16(exif, entry + 2, little) != ShortType || U32(exif, entry + 4, little) < 1)
+            return 1;
+        uint value = U16(exif, entry + 8, little);
+        return value is >= 1 and <= 8 ? (int)value : 1;
+    }
+
+    // The offset of IFD0's orientation entry, or -1. Stamp rewrites exactly the entry Read reads, so no block keeps a
+    // stale orientation that Read would report.
+    private static int FindEntry(ReadOnlySpan<byte> exif, out bool little)
+    {
+        little = false;
+        if (exif.Length < 8)
+            return -1;
         if (exif[0] == 0x49 && exif[1] == 0x49)
             little = true;
-        else if (exif[0] == 0x4D && exif[1] == 0x4D)
-            little = false;
-        else
-            return 1;
+        else if (!(exif[0] == 0x4D && exif[1] == 0x4D))
+            return -1;
         if (U16(exif, 2, little) != 42)
-            return 1;
+            return -1;
         long ifd = U32(exif, 4, little);
         if (ifd > exif.Length - 2)
-            return 1;
+            return -1;
         long entries = U16(exif, (int)ifd, little);
         for (long i = 0; i < entries; i++)
         {
             long entry = ifd + 2 + (i * EntrySize);
             if (entry > exif.Length - EntrySize)
-                return 1;
-            if (U16(exif, (int)entry, little) != OrientationTag)
-                continue;
-            if (U16(exif, (int)entry + 2, little) != ShortType || U32(exif, (int)entry + 4, little) < 1)
-                return 1;
-            uint value = U16(exif, (int)entry + 8, little);
-            return value is >= 1 and <= 8 ? (int)value : 1;
+                return -1;
+            if (U16(exif, (int)entry, little) == OrientationTag)
+                return (int)entry;
         }
-        return 1;
+        return -1;
     }
 
     private static uint U16(ReadOnlySpan<byte> data, int at, bool little) =>
@@ -58,22 +65,24 @@ internal static class ExifOrientation
         ArgumentOutOfRangeException.ThrowIfGreaterThan(orientation, 8);
         if (exif is null || exif.Length == 0)
             return orientation == 1 ? exif : Minimal(orientation);
-        if (!TryReadIfd0(exif, out bool little, out int ifd, out int count))
+        int existing = FindEntry(exif, out bool little);
+        if (existing >= 0)
+        {
+            byte[] stamped = (byte[])exif.Clone();
+            WriteEntry(stamped.AsSpan(existing, EntrySize), orientation, little);
+            return stamped;
+        }
+        if (!TryReadIfd0(exif, out little, out int ifd, out int count))
             return exif;
 
         int insertAt = count;
         for (int i = 0; i < count; i++)
         {
-            int entry = ifd + 2 + (i * EntrySize);
-            int tag = Read16(exif, entry, little);
-            if (tag == OrientationTag)
+            if (Read16(exif, ifd + 2 + (i * EntrySize), little) > OrientationTag)
             {
-                byte[] stamped = (byte[])exif.Clone();
-                WriteEntry(stamped.AsSpan(entry, EntrySize), orientation, little);
-                return stamped;
-            }
-            if (tag > OrientationTag && insertAt == count)
                 insertAt = i;
+                break;
+            }
         }
         if (orientation == 1 || count == ushort.MaxValue)
             return exif;

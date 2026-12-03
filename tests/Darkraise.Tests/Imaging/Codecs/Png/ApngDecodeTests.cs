@@ -123,8 +123,21 @@ public sealed class ApngDecodeTests
 
         Codec.DecodeFrames(ByteSource.FromMemory(file), new DecodeRequest { Frame = 2 }, stopping, Ct);
 
-        Assert.Equal(["begin 2", "header 2", "rows 2 0 256", "rows 2 256 44", "begin 3"], log);
+        Assert.Equal(
+            [
+                "begin 2",
+                "header 2",
+                $"rows 2 0 {PngCodec.BandRows}",
+                $"rows 2 {PngCodec.BandRows} {300 - PngCodec.BandRows}",
+                "begin 3",
+            ],
+            log
+        );
+    }
 
+    [Fact]
+    public void DecodeFrames_Region_CropsEveryFrame()
+    {
         var region = new RectI(1, 1, 2, 2);
         var full = new Frames();
         var cropped = new Frames();
@@ -310,6 +323,49 @@ public sealed class ApngDecodeTests
                 Ct
             )
         );
+    }
+
+    [Theory]
+    [InlineData("still")]
+    [InlineData("fallback")]
+    public void DecodeFrames_StillOrFallback_CropsToRegion(string kind)
+    {
+        byte[] pixels = [.. Enumerable.Range(0, 4 * 4 * 4).Select(i => (byte)i)];
+        var builder = new PngStreamBuilder().Ihdr(4, 4, 8, PngColorType.Rgba);
+        if (kind == "fallback")
+            builder.Actl(2, 0, crc: 0xDEADBEEF);
+        byte[] file = builder.Idat(PngStreamBuilder.Rows(pixels, 16)).Iend().Build();
+        var region = new RectI(1, 1, 2, 2);
+        var full = new Frames();
+        var cropped = new Frames();
+
+        Codec.DecodeFrames(ByteSource.FromMemory(file), new DecodeRequest(), full, Ct);
+        ImageInfo info = Codec.DecodeFrames(ByteSource.FromMemory(file), new DecodeRequest { Region = region }, cropped, Ct);
+
+        Assert.Equal(kind == "fallback" ? 1 : 0, info.Warnings.Count);
+        var frame = Assert.Single(cropped.Delivered);
+        Assert.Equal(region, frame.Header!.Extent);
+        Assert.Equal(new SizeI(4, 4), frame.Header.Size);
+        for (int y = 0; y < 2; y++)
+        for (int x = 0; x < 2; x++)
+            Assert.Equal(full.Delivered[0].Pixel8At(x + 1, y + 1), frame.Pixel8At(x, y));
+    }
+
+    [Fact]
+    public void DecodeFrames_RegionOffTheCanvas_IsArgumentOutOfRange()
+    {
+        byte[] animated = ThreeFrames(8, dispose: 0, blend: 0);
+        byte[] still = new PngStreamBuilder().Ihdr(8, 8, 8, PngColorType.Rgba).Idat(Solid(8, 8, 8, [1, 2, 3, 4])).Iend().Build();
+        var outside = new DecodeRequest { Region = new RectI(8, 8, 2, 2) };
+
+        foreach (byte[] file in new[] { animated, still })
+        {
+            var frames = new Frames();
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                Codec.DecodeFrames(ByteSource.FromMemory(file), outside, frames, Ct)
+            );
+            Assert.Empty(frames.Delivered);
+        }
     }
 
     [Fact]

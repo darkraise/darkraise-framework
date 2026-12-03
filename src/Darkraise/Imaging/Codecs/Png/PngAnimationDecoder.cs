@@ -6,7 +6,7 @@ using Darkraise.IO;
 
 namespace Darkraise.Imaging.Codecs.Png;
 
-// Composites an APNG's frames onto one canvas and delivers them. The canvas holds the canvas format (Decision 8) with
+// Composites an APNG's frames onto one canvas and delivers them. The canvas holds PngCodec.CanvasFormat's format with
 // 16-bit samples big-endian, the order ApngCompositor works in; rows reach the sink in host order, as every other PNG
 // decode delivers them.
 internal static class PngAnimationDecoder
@@ -92,7 +92,7 @@ internal static class PngAnimationDecoder
         return PngCodec.Describe(png);
     }
 
-    // §3 Memory, for a canvas the caller has checked fits one buffer: the canvas, doubled when a frame keeps a PREVIOUS copy, plus the largest frame's Adam7 even-row buffer.
+    // The animation's peak memory, for a canvas the caller has checked fits one buffer: the canvas, doubled when a frame keeps a PREVIOUS copy, plus the largest frame's Adam7 even-row buffer.
     private static void CheckCanvas(
         PngHeader header,
         ApngAnimation animation,
@@ -161,7 +161,7 @@ internal static class PngAnimationDecoder
         }
     }
 
-    // The canvas format and, for an RGBA canvas, its BGRA twin, as the still path offers (spec §3 Output).
+    // The canvas format and, for an RGBA canvas, its BGRA twin, as the still path offers.
     private static void Deliver(PngFile png, Canvas canvas, RectI extent, IPixelSink output, CancellationToken ct)
     {
         PixelFormat format = canvas.Format;

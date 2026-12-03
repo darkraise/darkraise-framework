@@ -11,10 +11,28 @@ public sealed record AnimationInfo
     public AnimationInfo() { }
 
     /// <summary>The number of times the animation plays; 0 plays forever.</summary>
-    public required int LoopCount { get; init; }
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public required int LoopCount
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            field = value;
+        }
+    }
 
-    /// <summary>The frame delays: frame i's delay at index i.</summary>
-    public required IReadOnlyList<TimeSpan> FrameDelays { get; init; }
+    /// <summary>The frame delays: frame i's delay at index i, copied when set.</summary>
+    /// <exception cref="ArgumentNullException">The value is null.</exception>
+    public required IReadOnlyList<TimeSpan> FrameDelays
+    {
+        get;
+        init
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            field = [.. value];
+        }
+    }
 
     /// <summary>Whether <paramref name="other"/> has the same loop count and the same delays in the same order.</summary>
     /// <param name="other">The value to compare with.</param>

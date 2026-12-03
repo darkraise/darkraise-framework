@@ -73,7 +73,18 @@ public sealed class ApngEncodeTests
     }
 
     public static TheoryData<string> FrameErrorRows() =>
-        ["size", "format", "unencodable", "form", "delay-negative", "delay-long", "empty", "forced-one"];
+        [
+            "size",
+            "format",
+            "unencodable",
+            "form",
+            "delay-negative",
+            "delay-long",
+            "empty",
+            "forced-one",
+            "one-delay-negative",
+            "one-delay-long",
+        ];
 
     [Theory]
     [MemberData(nameof(FrameErrorRows))]
@@ -96,6 +107,8 @@ public sealed class ApngEncodeTests
             "delay-negative" => ([new(a, tenth), new(a, tenth), new(a, TimeSpan.FromMilliseconds(-1))], options),
             "delay-long" => ([new(a, tenth), new(a, tenth), new(a, TimeSpan.FromSeconds(65_536))], options),
             "empty" => ([], options),
+            "one-delay-negative" => ([new(a, TimeSpan.FromMilliseconds(-1))], options),
+            "one-delay-long" => ([new(a, TimeSpan.FromSeconds(65_536))], options),
             _ => ([new(a)], forcedGray),
         };
 
@@ -212,8 +225,12 @@ public sealed class ApngEncodeTests
         Assert.DoesNotContain(requests, r => r >= 64 * 64 * 4 && r != IdatGather);
     }
 
-    [Fact]
-    public void Encode_ChecksTokenInAnalysisAndCopies()
+    // "copies": cancelled while the frames are pulled; "analysis": a counted frame is never copied, so only the form
+    // analysis sees the token.
+    [Theory]
+    [InlineData("copies")]
+    [InlineData("analysis")]
+    public void Encode_ChecksTokenWhileCopyingAndAnalysing(string phase)
     {
         using PixelBuffer a = Frame(4, 600, PixelFormat.Rgba8, seed: 12);
         using PixelBuffer b = Frame(4, 600, PixelFormat.Rgba8, seed: 13);
@@ -229,8 +246,27 @@ public sealed class ApngEncodeTests
             yield return new EncodeFrame(c);
         }
 
-        Assert.Throws<OperationCanceledException>(() => Codec.Encode(Frames(), output, new PngEncoderOptions(), cancel.Token));
+        if (phase == "analysis")
+            cancel.Cancel();
+        IEnumerable<EncodeFrame> frames = phase == "copies" ? Frames() : [new EncodeFrame(a)];
+        Assert.Throws<OperationCanceledException>(() => Codec.Encode(frames, output, new PngEncoderOptions(), cancel.Token));
         Assert.Equal(0, output.Length);
+    }
+
+    [Theory]
+    [InlineData(19_999L, 1, 1000)]
+    [InlineData(65_535L * TimeSpan.TicksPerMillisecond, 65_535, 1000)]
+    [InlineData(65_536L * TimeSpan.TicksPerMillisecond, 65, 1)]
+    [InlineData(65_535L * TimeSpan.TicksPerSecond, 65_535, 1)]
+    public void Delay_IsWrittenInMillisecondsThenSeconds(long ticks, int num, int den)
+    {
+        using PixelBuffer a = Frame(2, 2, PixelFormat.Rgba8, seed: 15);
+        TimeSpan delay = TimeSpan.FromTicks(ticks);
+
+        byte[] file = Encode([new(a, delay), new(a, delay)], new PngEncoderOptions());
+
+        var fctl = Chunks(file).Where(c => c.Type == "fcTL").Select(c => Fctl(c.Body)).ToArray();
+        Assert.All(fctl, f => Assert.Equal((num, den), (f.DelayNum, f.DelayDen)));
     }
 
     private static byte[] Encode(IEnumerable<EncodeFrame> frames, PngEncoderOptions options)
