@@ -174,6 +174,28 @@ public sealed class SavepointTests
     }
 
     [Fact]
+    public async Task Cancel_before_the_first_batch_is_written_rolls_nothing_back()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var source = new ScriptedSource(ScriptStep.Rows(Done(), Stamped()), ScriptStep.Ok());
+        await using var context = new SavingContext(Scripted.Options<SavingContext>(source));
+        IDbContextTransaction transaction = await context.Database.BeginTransactionAsync();
+        var stamp = new Stamp { Id = 1 };
+        context.Stamp.Add(stamp);
+        source.CancelOnBatch = cancellation;
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => context.SaveChangesAsync(cancellation.Token));
+
+        Assert.Equal(0, source.RoundTrips);
+        source.CancelOnBatch = null;
+        Assert.Equal(1, await context.SaveChangesAsync());
+        await transaction.CommitAsync();
+        Assert.Equal(["BEGIN", "SAVEPOINT darkraise_save_2"], source.Sent[0].Take(2));
+        Assert.Equal(["COMMIT"], source.Sent[^1]);
+        Assert.DoesNotContain(source.Sent.SelectMany(trip => trip), IsRollbackTo);
+    }
+
+    [Fact]
     public async Task Setter_failure_in_user_transaction()
     {
         var source = new ScriptedSource(
