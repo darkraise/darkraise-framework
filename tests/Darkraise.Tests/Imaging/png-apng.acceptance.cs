@@ -23,7 +23,11 @@ public sealed class PngApngAcceptanceTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void A2_AnimatedCorpusDecodes() => RunCorpus("png-apng", id => !id.StartsWith("fallback-", StringComparison.Ordinal));
+    public void A2_AnimatedCorpusDecodes()
+    {
+        RunCorpus("png-apng", id => !id.StartsWith("fallback-", StringComparison.Ordinal));
+        new ApngManifestGuardTests().Manifest_CoversTheMatrix();
+    }
 
     [Fact]
     public void A3_FallbackCorpusDecodes()
@@ -139,7 +143,7 @@ public sealed class PngApngAcceptanceTests(ITestOutputHelper output)
         var forced = new PngForcedFormTests();
         foreach (var row in PngForcedFormTests.ErrorRows)
             forced.ForcedOptionErrors(row.Data);
-        forced.ForcedOptionErrors_Cmyk8Frame_IsRefused();
+        new PngEncoderTests().Encode_Gray8IsAccepted_AndCmyk8IsRefused();
         var tests = new ApngEncodeTests();
         foreach (var row in ApngEncodeTests.FrameErrorRows())
             tests.FrameErrors_WriteNothing(row.Data);

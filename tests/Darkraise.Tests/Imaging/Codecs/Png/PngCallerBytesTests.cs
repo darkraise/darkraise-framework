@@ -94,7 +94,6 @@ public sealed class PngCallerBytesTests
             {
                 await Callers_WriteMastersBytes(caller, sha256);
             }
-            catch (Xunit.Sdk.XunitException) { }
             finally
             {
                 AllocationHook.Requested = null;

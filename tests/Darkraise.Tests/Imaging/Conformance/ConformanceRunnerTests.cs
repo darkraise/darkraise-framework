@@ -198,6 +198,35 @@ public sealed class ConformanceRunnerTests : IDisposable
         Assert.StartsWith("frame 1: sample differs at (1, 0) channel 2", fail.Message);
     }
 
+    [Theory]
+    [InlineData("frame count", "decoded 2 frames where the reference has 1")]
+    [InlineData("loop count", "loop count 0 differs from the reference's 3")]
+    [InlineData("delays", "delays [100000, 200000] differ from the reference's [100000, 300000]")]
+    [InlineData("warnings", "warnings [] differ from the expected [png.animation-ignored]")]
+    public void Frames_row_fails_on_each_field(string field, string message)
+    {
+        var row = Frames();
+        row = field switch
+        {
+            "frame count" => row with { Frames = [row.Frames![0]] },
+            "loop count" => row with { LoopCount = 3 },
+            "delays" => row with { DelayTicks = [100000, 300000] },
+            _ => row with { Warnings = ["png.animation-ignored"] },
+        };
+
+        Assert.Equal(new ConformanceVerdict.Fail(message), Run(row));
+    }
+
+    [Fact]
+    public void Frames_row_fails_when_DecodeFrames_disagrees_with_Identify()
+    {
+        var registry = new CodecRegistryBuilder().Add(new FrameCountLyingCodec()).Build();
+
+        var fail = Assert.IsType<ConformanceVerdict.Fail>(Run(Frames(), registry));
+
+        Assert.StartsWith("DecodeFrames reports 3 frames", fail.Message);
+    }
+
     [Fact]
     public void Frames_pointer_is_checked_too()
     {
@@ -471,6 +500,48 @@ public sealed class ConformanceRunnerTests : IDisposable
             for (int y = 0; y < size.Height; y++)
                 sink.WriteRows(0, y, 1, row, row.Length);
             return Identify(source, request.Limits, cancellationToken);
+        }
+
+        public void Encode(
+            IEnumerable<EncodeFrame> frames,
+            Stream output,
+            EncoderOptions options,
+            CancellationToken cancellationToken
+        ) => throw new NotSupportedException();
+    }
+
+    // PNG, except that DecodeFrames reports one frame more than Identify does.
+    private sealed class FrameCountLyingCodec : IImageCodec
+    {
+        private readonly PngCodec _inner = new();
+
+        public ImageFormatInfo Format => _inner.Format;
+        public CodecCapabilities Capabilities => _inner.Capabilities;
+        public IReadOnlyList<PixelFormat> EncodeFormats => _inner.EncodeFormats;
+        public MetadataSupport MetadataSupport => _inner.MetadataSupport;
+        public int SniffLength => _inner.SniffLength;
+
+        public bool Sniff(ReadOnlySpan<byte> header) => _inner.Sniff(header);
+
+        public ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken) =>
+            _inner.Identify(source, limits, cancellationToken);
+
+        public ImageInfo Decode(
+            IByteSource source,
+            DecodeRequest request,
+            IPixelSink sink,
+            CancellationToken cancellationToken
+        ) => _inner.Decode(source, request, sink, cancellationToken);
+
+        public ImageInfo DecodeFrames(
+            IByteSource source,
+            DecodeRequest request,
+            IFrameSink sink,
+            CancellationToken cancellationToken
+        )
+        {
+            ImageInfo info = _inner.DecodeFrames(source, request, sink, cancellationToken);
+            return info with { FrameCount = info.FrameCount + 1 };
         }
 
         public void Encode(
