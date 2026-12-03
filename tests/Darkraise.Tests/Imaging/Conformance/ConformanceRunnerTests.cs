@@ -1,8 +1,10 @@
 using System.Security.Cryptography;
 using System.Text;
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Testing;
+using Darkraise.Imaging.Tests.Codecs.Png;
 using Darkraise.IO;
 using Xunit;
 
@@ -156,6 +158,134 @@ public sealed class ConformanceRunnerTests : IDisposable
         );
     }
 
+    // A two-frame APNG of the Rgba8 image, delays 10 ms and 20 ms, and its two references.
+    private ConformanceCase Frames(int[]? second = null)
+    {
+        byte[] rows = PngStreamBuilder.Rows([.. Rgba8.Select(v => (byte)v)], 8);
+        byte[] secondRows = PngStreamBuilder.Rows([.. (second ?? Rgba8).Select(v => (byte)v)], 8);
+        File.WriteAllBytes(
+            Path.Combine(_dir, "cases", "anim.png"),
+            new PngStreamBuilder()
+                .Ihdr(2, 2, 8, PngColorType.Rgba)
+                .Actl(2)
+                .Fctl(2, 2, delayNum: 1, delayDen: 100)
+                .Idat(rows)
+                .Fctl(2, 2, delayNum: 2, delayDen: 100)
+                .Fdat(secondRows)
+                .Iend()
+                .Build()
+        );
+        WritePam("ok-0.pam", 2, 2, Wide(Rgba8));
+        WritePam("ok-1.pam", 2, 2, Wide(second ?? Rgba8));
+        return Decode(input: "cases/anim.png") with
+        {
+            Reference = null,
+            Frames = ["references/ok-0.pam", "references/ok-1.pam"],
+            LoopCount = 0,
+            DelayTicks = [100000, 200000],
+        };
+    }
+
+    [Fact]
+    public void Frames_row_compares_every_frame()
+    {
+        var row = Frames();
+        Assert.Equal(new ConformanceVerdict.Pass(), Run(row));
+
+        var off = Wide(Rgba8);
+        off[6] = OffExpected;
+        WritePam("ok-1.pam", 2, 2, off);
+        var fail = Assert.IsType<ConformanceVerdict.Fail>(Run(row));
+        Assert.StartsWith("frame 1: sample differs at (1, 0) channel 2", fail.Message);
+    }
+
+    [Theory]
+    [InlineData("frame count", "decoded 2 frames where the reference has 1")]
+    [InlineData("loop count", "loop count 0 differs from the reference's 3")]
+    [InlineData("delays", "delays [100000, 200000] differ from the reference's [100000, 300000]")]
+    [InlineData("warnings", "warnings [] differ from the expected [png.animation-ignored]")]
+    public void Frames_row_fails_on_each_field(string field, string message)
+    {
+        var row = Frames();
+        row = field switch
+        {
+            "frame count" => row with { Frames = [row.Frames![0]] },
+            "loop count" => row with { LoopCount = 3 },
+            "delays" => row with { DelayTicks = [100000, 300000] },
+            _ => row with { Warnings = ["png.animation-ignored"] },
+        };
+
+        Assert.Equal(new ConformanceVerdict.Fail(message), Run(row));
+    }
+
+    [Fact]
+    public void Frames_row_fails_when_DecodeFrames_disagrees_with_Identify()
+    {
+        var registry = new CodecRegistryBuilder().Add(new FrameCountLyingCodec()).Build();
+
+        var fail = Assert.IsType<ConformanceVerdict.Fail>(Run(Frames(), registry));
+
+        Assert.StartsWith("DecodeFrames reports 3 frames", fail.Message);
+    }
+
+    [Fact]
+    public void Still_row_fails_when_Decode_disagrees_with_Identify()
+    {
+        var registry = new CodecRegistryBuilder().Add(new FrameCountLyingCodec(Lie.Decode)).Build();
+
+        var fail = Assert.IsType<ConformanceVerdict.Fail>(Run(Decode(), registry));
+
+        Assert.StartsWith("Decode reports ", fail.Message);
+    }
+
+    [Fact]
+    public void Still_row_fails_when_DecodeFrames_disagrees_with_Identify()
+    {
+        var registry = new CodecRegistryBuilder().Add(new FrameCountLyingCodec(Lie.DecodeFrames)).Build();
+
+        var fail = Assert.IsType<ConformanceVerdict.Fail>(Run(Decode(), registry));
+
+        Assert.StartsWith("DecodeFrames reports ", fail.Message);
+    }
+
+    [Fact]
+    public void Frames_row_fails_when_Decode_of_a_frame_disagrees_with_Identify()
+    {
+        var registry = new CodecRegistryBuilder().Add(new FrameCountLyingCodec(Lie.Decode)).Build();
+
+        var fail = Assert.IsType<ConformanceVerdict.Fail>(Run(Frames(), registry));
+
+        Assert.StartsWith("Decode of frame 0 reports ", fail.Message);
+    }
+
+    [Fact]
+    public void Frames_row_fails_when_Decode_ignores_the_frame_index()
+    {
+        // Pixel (0, 0) is opaque and the default blend is SOURCE, so frame 1 is delivered as written.
+        int[] second = [.. Rgba8];
+        second[0] = 11;
+        var row = Frames(second);
+        Assert.Equal(new ConformanceVerdict.Pass(), Run(row));
+        var registry = new CodecRegistryBuilder().Add(new FrameCountLyingCodec(Lie.DecodeIgnoresFrame)).Build();
+
+        var fail = Assert.IsType<ConformanceVerdict.Fail>(Run(row, registry));
+
+        Assert.StartsWith("Decode of frame 1 differs from DecodeFrames' frame 1", fail.Message);
+    }
+
+    [Fact]
+    public void Frames_pointer_is_checked_too()
+    {
+        var row = Frames();
+        File.WriteAllText(Path.Combine(_dir, "references", "ok-1.pam"), Pointer);
+
+        Assert.Equal(
+            new ConformanceVerdict.Fail("LFS object missing: references/ok-1.pam"),
+            Run(row, gates: ConformanceGates.Parse("commit"))
+        );
+        Assert.Equal(new ConformanceVerdict.Skip("LFS object not fetched: references/ok-1.pam"), Run(row));
+    }
+
     [Fact]
     public void Colour_under_zero_alpha_is_compared()
     {
@@ -286,6 +416,40 @@ public sealed class ConformanceRunnerTests : IDisposable
     }
 
     [Fact]
+    public void Manifest_loads_frames_fields()
+    {
+        var path = Path.Combine(_dir, "manifest.json");
+        File.WriteAllText(
+            path,
+            """
+            {
+              "schemaVersion": 1,
+              "format": "png-apng",
+              "toleranceId": "conformance/png",
+              "reference": { "library": "libpng-apng", "version": "1.6.48", "compiler": "gcc 14", "os": "debian", "canonical": "rgba16" },
+              "cases": [
+                { "id": "a", "input": "cases/a.png", "sha256": "aa", "outcome": "decode", "frames": ["references/a-0.pam", "references/a-1.pam"], "loopCount": 3, "delayTicks": [100000, 200000] },
+                { "id": "b", "input": "cases/b.png", "sha256": "bb", "outcome": "decode", "reference": "references/b-0.pam", "warnings": ["png.animation-ignored"] }
+              ]
+            }
+            """
+        );
+
+        var cases = ConformanceManifest.Load(path).Cases;
+
+        Assert.Null(cases[0].Reference);
+        Assert.Equal(["references/a-0.pam", "references/a-1.pam"], cases[0].Frames!);
+        Assert.Equal(3, cases[0].LoopCount);
+        Assert.Equal([100000L, 200000L], cases[0].DelayTicks!);
+        Assert.Null(cases[0].Warnings);
+        Assert.Equal("references/b-0.pam", cases[1].Reference);
+        Assert.Null(cases[1].Frames);
+        Assert.Null(cases[1].LoopCount);
+        Assert.Null(cases[1].DelayTicks);
+        Assert.Equal(["png.animation-ignored"], cases[1].Warnings!);
+    }
+
+    [Fact]
     public void Absent_file_skips_when_gates_unset()
     {
         Assert.Equal(
@@ -382,6 +546,56 @@ public sealed class ConformanceRunnerTests : IDisposable
             for (int y = 0; y < size.Height; y++)
                 sink.WriteRows(0, y, 1, row, row.Length);
             return Identify(source, request.Limits, cancellationToken);
+        }
+
+        public void Encode(
+            IEnumerable<EncodeFrame> frames,
+            Stream output,
+            EncoderOptions options,
+            CancellationToken cancellationToken
+        ) => throw new NotSupportedException();
+    }
+
+    // PNG, except that DecodeFrames reports one frame more than Identify does.
+    private enum Lie
+    {
+        DecodeFrames,
+        Decode,
+        DecodeIgnoresFrame,
+    }
+
+    private sealed class FrameCountLyingCodec(Lie lie = Lie.DecodeFrames) : IImageCodec
+    {
+        private readonly PngCodec _inner = new();
+
+        public ImageFormatInfo Format => _inner.Format;
+        public CodecCapabilities Capabilities => _inner.Capabilities;
+        public IReadOnlyList<PixelFormat> EncodeFormats => _inner.EncodeFormats;
+        public MetadataSupport MetadataSupport => _inner.MetadataSupport;
+        public int SniffLength => _inner.SniffLength;
+
+        public bool Sniff(ReadOnlySpan<byte> header) => _inner.Sniff(header);
+
+        public ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken) =>
+            _inner.Identify(source, limits, cancellationToken);
+
+        public ImageInfo Decode(IByteSource source, DecodeRequest request, IPixelSink sink, CancellationToken cancellationToken)
+        {
+            if (lie == Lie.DecodeIgnoresFrame)
+                return _inner.Decode(source, request with { Frame = 0 }, sink, cancellationToken);
+            ImageInfo info = _inner.Decode(source, request, sink, cancellationToken);
+            return lie == Lie.Decode ? info with { FrameCount = (info.FrameCount ?? 1) + 1 } : info;
+        }
+
+        public ImageInfo DecodeFrames(
+            IByteSource source,
+            DecodeRequest request,
+            IFrameSink sink,
+            CancellationToken cancellationToken
+        )
+        {
+            ImageInfo info = _inner.DecodeFrames(source, request, sink, cancellationToken);
+            return lie == Lie.DecodeFrames ? info with { FrameCount = (info.FrameCount ?? 1) + 1 } : info;
         }
 
         public void Encode(

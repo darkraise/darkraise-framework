@@ -384,7 +384,7 @@ public sealed class CodecArchitectureAcceptanceTests
             Assert.Equal(PixelFormat.Gray8, info.PixelFormat);
             Assert.Equal(1, info.BitsPerSample);
             Assert.Equal(1, info.FrameCount);
-            Assert.Equal(1, info.Orientation);
+            Assert.Equal(6, info.Orientation);
             Assert.Equal(icc, info.IccProfile);
             Assert.Equal(exif, info.Exif);
             Assert.Equal(xmp, info.Xmp);

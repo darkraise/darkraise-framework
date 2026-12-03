@@ -144,15 +144,15 @@ public sealed class JpegEncodeMetadataTests
         byte[] little = LittleEndianWithOrientation;
         byte[] littleExpected = LittleEndianWithOrientation;
         new byte[] { 0x12, 0x01, 0x03, 0x00, 0x01, 0x00, 0x00, 0x00, 0x06, 0x00, 0x00, 0x00 }.CopyTo(littleExpected, 22);
-        Assert.Equal(littleExpected, JpegExifOrientation.Stamp(little, 6));
+        Assert.Equal(littleExpected, ExifOrientation.Stamp(little, 6));
 
         byte[] big = BigEndianWithOrientation;
         byte[] bigExpected = BigEndianWithOrientation;
         new byte[] { 0x01, 0x12, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01, 0x00, 0x06, 0x00, 0x00 }.CopyTo(bigExpected, 22);
-        Assert.Equal(bigExpected, JpegExifOrientation.Stamp(big, 6));
+        Assert.Equal(bigExpected, ExifOrientation.Stamp(big, 6));
 
         // 2. Tag absent, orientation 1: unchanged.
-        Assert.Equal(LittleEndianWithoutOrientation, JpegExifOrientation.Stamp(LittleEndianWithoutOrientation, 1));
+        Assert.Equal(LittleEndianWithoutOrientation, ExifOrientation.Stamp(LittleEndianWithoutOrientation, 1));
 
         // 3. Tag absent, orientation 6: IFD0 copied to offset 40 with the entry in tag order, header repointed.
         byte[] appended =
@@ -240,7 +240,7 @@ public sealed class JpegEncodeMetadataTests
             0x00,
             0x00,
         ];
-        Assert.Equal(appended, JpegExifOrientation.Stamp(LittleEndianWithoutOrientation, 6));
+        Assert.Equal(appended, ExifOrientation.Stamp(LittleEndianWithoutOrientation, 6));
 
         // 4. No EXIF: exactly the 26-byte block for orientation 6, and nothing for orientation 1.
         byte[] minimal =
@@ -272,14 +272,14 @@ public sealed class JpegEncodeMetadataTests
             0x00,
             0x00,
         ];
-        Assert.Equal(minimal, JpegExifOrientation.Stamp(null, 6));
-        Assert.Null(JpegExifOrientation.Stamp(null, 1));
+        Assert.Equal(minimal, ExifOrientation.Stamp(null, 6));
+        Assert.Null(ExifOrientation.Stamp(null, 1));
 
         // A block that does not parse as TIFF, or whose IFD0 runs past its end, is written unchanged.
         byte[] notTiff = [0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09];
-        Assert.Equal(notTiff, JpegExifOrientation.Stamp(notTiff, 6));
+        Assert.Equal(notTiff, ExifOrientation.Stamp(notTiff, 6));
         byte[] truncated = LittleEndianWithOrientation[..30];
-        Assert.Equal(truncated, JpegExifOrientation.Stamp(truncated, 6));
+        Assert.Equal(truncated, ExifOrientation.Stamp(truncated, 6));
     }
 
     [Fact]

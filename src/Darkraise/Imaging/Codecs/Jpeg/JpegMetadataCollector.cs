@@ -151,7 +151,7 @@ internal sealed class JpegMetadataCollector(DecodeLimits limits)
             Xmp = _xmp,
             IccProfile = AssembleIcc(),
             Iptc = FindIptc(),
-            Orientation = _exif is null ? 1 : ReadOrientation(_exif),
+            Orientation = _exif is null ? 1 : ExifOrientation.Read(_exif),
         };
 
     // jpeg_read_icc_profile: one count for every chunk, sequence numbers 1..count each present once, some data.
@@ -220,47 +220,6 @@ internal sealed class JpegMetadataCollector(DecodeLimits limits)
             at = dataAt + (int)size + (int)(size & 1);
         }
         return null;
-    }
-
-    // IFD0 tag 0x0112, a SHORT. Any read outside the block or a value outside 1-8 gives 1.
-    private static int ReadOrientation(byte[] tiff)
-    {
-        if (tiff.Length < 8)
-            return 1;
-        bool little;
-        if (tiff[0] == 0x49 && tiff[1] == 0x49)
-            little = true;
-        else if (tiff[0] == 0x4D && tiff[1] == 0x4D)
-            little = false;
-        else
-            return 1;
-        uint U16(int at) =>
-            little
-                ? BinaryPrimitives.ReadUInt16LittleEndian(tiff.AsSpan(at))
-                : BinaryPrimitives.ReadUInt16BigEndian(tiff.AsSpan(at));
-        uint U32(int at) =>
-            little
-                ? BinaryPrimitives.ReadUInt32LittleEndian(tiff.AsSpan(at))
-                : BinaryPrimitives.ReadUInt32BigEndian(tiff.AsSpan(at));
-        if (U16(2) != 42)
-            return 1;
-        long ifd = U32(4);
-        if (ifd > tiff.Length - 2)
-            return 1;
-        long entries = U16((int)ifd);
-        for (long i = 0; i < entries; i++)
-        {
-            long entry = ifd + 2 + (i * 12);
-            if (entry > tiff.Length - 12)
-                return 1;
-            if (U16((int)entry) != 0x0112)
-                continue;
-            if (U16((int)entry + 2) != 3 || U32((int)entry + 4) < 1)
-                return 1;
-            uint value = U16((int)entry + 8);
-            return value is >= 1 and <= 8 ? (int)value : 1;
-        }
-        return 1;
     }
 
     private static byte[] Copy(ReadOnlySpan<byte> data)

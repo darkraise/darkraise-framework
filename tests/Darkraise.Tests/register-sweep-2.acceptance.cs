@@ -213,7 +213,7 @@ public sealed class RegisterSweep2AcceptanceTests : IDisposable
             using IByteSource source = ByteSource.FromMemory(inputs[i]);
             using PixelBuffer decoded = registry.DecodeToBuffer(source, target: PixelFormat.Rgba8);
             using var stream = new MemoryStream();
-            registry.Encode("png", [new EncodeFrame(decoded)], stream, new PngEncoderOptions());
+            registry.Encode("png", [new EncodeFrame(decoded)], stream, PngEncodeRow.Options);
             independent[i] = stream.Length;
         }
 
@@ -249,6 +249,7 @@ public sealed class RegisterSweep2AcceptanceTests : IDisposable
             [
                 "png.decode",
                 "png.encode",
+                "png.encode.auto",
                 "jpeg.decode",
                 "jpeg.decode.progressive",
                 "jpeg.decode.scaled8",

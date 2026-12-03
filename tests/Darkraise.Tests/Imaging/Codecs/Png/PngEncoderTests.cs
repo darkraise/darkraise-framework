@@ -4,8 +4,8 @@ using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.IO;
-using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
 using Xunit;
+using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
 
 namespace Darkraise.Imaging.Tests.Codecs.Png;
 
@@ -73,18 +73,19 @@ public sealed class PngEncoderTests
         Assert.Equal(pixels, sink.Pixels);
     }
 
+    // All-zero pixels are one transparent colour, so the smallest form is gray 1 whose tRNS key marks black.
     [Theory]
-    [InlineData(false, 8)]
-    [InlineData(true, 16)]
-    public void Encode_WritesAnRgbaImageWithNoAncillaryChunks(bool wide, int depth)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Encode_WritesAnRgbaImageWithNoAncillaryChunks(bool wide)
     {
         var format = wide ? PixelFormat.Bgra16 : PixelFormat.Bgra8;
         byte[] file = Encode(new byte[5 * 3 * format.BytesPerPixel(0)], new SizeI(5, 3), format);
 
         var png = PngChunkReader.Read(ByteSource.FromMemory(file));
 
-        Assert.Equal(new PngHeader(5, 3, depth, PngColorType.Rgba, Interlaced: false), png.Header);
-        Assert.Equal(new[] { "IHDR", "IDAT", "IEND" }, PngFixture.ChunkTypes(file));
+        Assert.Equal(new PngHeader(5, 3, 1, PngColorType.Gray, Interlaced: false), png.Header);
+        Assert.Equal(new[] { "IHDR", "tRNS", "IDAT", "IEND" }, PngFixture.ChunkTypes(file));
     }
 
     [Fact]
@@ -92,10 +93,7 @@ public sealed class PngEncoderTests
     {
         byte[] pixels = SyntheticImage.BgraWithAlpha(64, 48);
 
-        Assert.Equal(
-            Encode(pixels, new SizeI(64, 48), PixelFormat.Bgra8),
-            Encode(pixels, new SizeI(64, 48), PixelFormat.Bgra8)
-        );
+        Assert.Equal(Encode(pixels, new SizeI(64, 48), PixelFormat.Bgra8), Encode(pixels, new SizeI(64, 48), PixelFormat.Bgra8));
     }
 
     [Fact]
@@ -106,7 +104,7 @@ public sealed class PngEncoderTests
 
         byte[] file = Encode(pixels, size, PixelFormat.Bgra8);
 
-        var segments = PngChunkReader.Read(ByteSource.FromMemory(file)).ImageData;
+        var segments = PngChunkReader.Read(ByteSource.FromMemory(file)).ReadImageSegments();
         Assert.True(segments.Count >= 2);
         Assert.All(segments.Take(segments.Count - 1), segment => Assert.Equal(1024 * 1024, segment.Length));
         Assert.InRange(segments[^1].Length, 1, 1024 * 1024);
@@ -123,11 +121,25 @@ public sealed class PngEncoderTests
     }
 
     [Fact]
-    public void Encode_AnAlphaOnlyFormat_IsRefused() =>
+    public void Encode_Gray8IsAccepted_AndCmyk8IsRefused()
+    {
+        byte[] gray = [0, 85, 170, 255];
+
+        var sink = new MemoryPixelSink();
+        Codec.Decode(
+            ByteSource.FromMemory(Encode(gray, new SizeI(2, 2), PixelFormat.Gray8)),
+            new DecodeRequest(),
+            sink,
+            CancellationToken.None
+        );
+
+        Assert.Equal(PixelFormat.Gray8, sink.Header!.Format);
+        Assert.Equal(gray, sink.Pixels);
         Assert.Equal(
             "frames",
-            Assert.Throws<ArgumentException>(() => Encode(new byte[4], new SizeI(2, 2), PixelFormat.Gray8)).ParamName
+            Assert.Throws<ArgumentException>(() => Encode(new byte[16], new SizeI(2, 2), PixelFormat.Cmyk8)).ParamName
         );
+    }
 
     [Theory]
     [InlineData(0, 4, "width")]
@@ -136,7 +148,8 @@ public sealed class PngEncoderTests
     public void Encode_AnEmptySize_IsRefused(int width, int height, string parameter) =>
         Assert.Equal(
             parameter,
-            Assert.Throws<ArgumentOutOfRangeException>(() => Encode(new byte[64], new SizeI(width, height), PixelFormat.Bgra8))
+            Assert
+                .Throws<ArgumentOutOfRangeException>(() => Encode(new byte[64], new SizeI(width, height), PixelFormat.Bgra8))
                 .ParamName
         );
 
@@ -144,7 +157,8 @@ public sealed class PngEncoderTests
     public void Encode_ABufferShorterThanTheImage_IsRefused() =>
         Assert.Equal(
             "memory",
-            Assert.Throws<ArgumentException>(() => Encode(new byte[(4 * 4 * 4) - 1], new SizeI(4, 4), PixelFormat.Bgra8))
+            Assert
+                .Throws<ArgumentException>(() => Encode(new byte[(4 * 4 * 4) - 1], new SizeI(4, 4), PixelFormat.Bgra8))
                 .ParamName
         );
 }

@@ -81,11 +81,24 @@ public sealed class CheckRegistryTests
         "progressive encode matches its checksum",
     ];
 
+    private static readonly string[] PngChecks =
+    [
+        "APNG frames decode composited",
+        "automatic encode writes a palette",
+        "PNG encode hashes match the corpus",
+    ];
+
+    // The PNG checks are listed by name too, so a missing one fails under its own name.
     public static TheoryData<string, string> Checks()
     {
         TheoryData<string, string> data = [];
         foreach (Check check in CheckRegistry.All)
             data.Add(check.Module, check.Name);
+        foreach (string name in PngChecks)
+        {
+            if (!CheckRegistry.All.Any(c => c.Module == "Imaging/Codecs/Png" && c.Name == name))
+                data.Add("Imaging/Codecs/Png", name);
+        }
         return data;
     }
 
