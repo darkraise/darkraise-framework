@@ -108,6 +108,33 @@ public sealed class ZipEntryCopierTests
         Assert.Equal(0, destination.Length);
     }
 
+    [Theory]
+    [InlineData("central directory offset")]
+    [InlineData("entry size")]
+    public async Task Zip64ValueNearLongMax_RefusedBeforeWriting(string field)
+    {
+        var source = BuildZip64(("a.txt", Text("alpha")), ("big.txt", Text("zip64 content")));
+        var huge = long.MaxValue - 5;
+        if (field == "central directory offset")
+        {
+            BinaryPrimitives.WriteInt64LittleEndian(source.AsSpan(LastSignature(source, 0x06064b50) + 48), huge);
+        }
+        else
+        {
+            // The central record's ZIP64 field holds uncompressed, compressed, offset; the name is its last copy.
+            var name = LastIndexOf(source, Text("big.txt"));
+            BinaryPrimitives.WriteInt64LittleEndian(source.AsSpan(name + "big.txt".Length + 4 + 8), huge);
+        }
+
+        using var destination = new MemoryStream();
+        await Assert.ThrowsAsync<InvalidDataException>(() => ZipEntryCopier.CopyAsync(
+            new MemoryStream(source),
+            destination,
+            [ZipEntryPlan.Copy("a.txt", "a.txt"), ZipEntryPlan.Copy("big.txt", "big.txt")],
+            TestContext.Current.CancellationToken));
+        Assert.Equal(0, destination.Length);
+    }
+
     [Fact]
     public async Task SameInput_SameBytes()
     {
@@ -360,6 +387,17 @@ public sealed class ZipEntryCopierTests
         }
 
         throw new InvalidDataException("No end record.");
+    }
+
+    private static int LastIndexOf(byte[] buffer, byte[] find)
+    {
+        for (var position = buffer.Length - find.Length; position >= 0; position--)
+        {
+            if (buffer.AsSpan(position, find.Length).SequenceEqual(find))
+                return position;
+        }
+
+        return -1;
     }
 
     private static void Replace(byte[] buffer, byte[] find, byte[] with)

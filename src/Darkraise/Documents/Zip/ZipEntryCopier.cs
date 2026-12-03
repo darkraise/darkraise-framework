@@ -235,7 +235,8 @@ public static class ZipEntryCopier
 
         if (diskNumber != 0 || centralDisk != 0 || entriesOnDisk != entryCount)
             throw new ZipCopyRefusedException(ZipCopyRefusal.MultiDisk);
-        if (centralSize > int.MaxValue || centralOffset + centralSize > length)
+        // ZIP64 values reach long.MaxValue, so every bound subtracts rather than adds.
+        if (centralSize > int.MaxValue || centralOffset > length || centralSize > length - centralOffset)
             throw new InvalidDataException("The central directory lies outside the archive.");
 
         var directory = await ReadAtAsync(source, centralOffset, (int)centralSize, cancellationToken);
@@ -307,7 +308,7 @@ public static class ZipEntryCopier
 
         if (diskStart != 0)
             throw new ZipCopyRefusedException(ZipCopyRefusal.MultiDisk);
-        if (offset < 0 || compressed < 0 || offset + compressed > archiveLength)
+        if (offset < 0 || compressed < 0 || offset > archiveLength || compressed > archiveLength - offset)
             throw new InvalidDataException("A central directory record points outside the archive.");
 
         var entry = new CentralEntry(
@@ -403,7 +404,7 @@ public static class ZipEntryCopier
             descriptorLength = (signed ? 4 : 0) + 4 + (2 * sizeWidth);
         }
 
-        if (dataStart + entry.CompressedSize + descriptorLength > source.Length)
+        if (dataStart > source.Length || entry.CompressedSize > source.Length - dataStart - descriptorLength)
             throw new InvalidDataException($"The data of '{entry.Name}' runs past the archive.");
 
         if (string.Equals(item.TargetName, entry.Name, StringComparison.Ordinal))
@@ -457,7 +458,7 @@ public static class ZipEntryCopier
 
     private static async Task<byte[]> ReadAtAsync(Stream source, long offset, int count, CancellationToken cancellationToken)
     {
-        if (offset < 0 || offset + count > source.Length)
+        if (offset < 0 || count < 0 || offset > source.Length || count > source.Length - offset)
             throw new InvalidDataException("A record lies outside the archive.");
         var bytes = new byte[count];
         source.Position = offset;
