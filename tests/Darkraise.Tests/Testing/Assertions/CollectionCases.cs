@@ -510,6 +510,27 @@ internal static partial class DifferentialCases
                     System.Collections.Immutable.ImmutableArray.Create(1, 2)
                 )
         );
+        yield return Case(
+            o,
+            "a string array seen as objects and a list of objects",
+            true,
+            () => X.Equal<object>(new string[] { "a", "b" }, new List<object> { "a", "b" }),
+            () => D.Equal<object>(new string[] { "a", "b" }, new List<object> { "a", "b" })
+        );
+        yield return Case(
+            o,
+            "a string array seen as objects and a differing list of objects",
+            false,
+            () => X.Equal<object>(new string[] { "a", "b" }, new List<object> { "a", "c" }),
+            () => D.Equal<object>(new string[] { "a", "b" }, new List<object> { "a", "c" })
+        );
+        yield return Case(
+            o,
+            "a list subclass is read through its own enumerator",
+            true,
+            () => X.Equal<string>(new Backwards { "a", "b" }, new[] { "b", "a" }),
+            () => D.Equal<string>(new Backwards { "a", "b" }, new[] { "b", "a" })
+        );
     }
 
     private static IEnumerable<DifferentialCase> SpanAndArrayEqual()
@@ -649,5 +670,17 @@ internal static partial class DifferentialCases
             () => X.NotEqual(null, Array.Empty<int>()),
             () => D.NotEqual(null, Array.Empty<int>())
         );
+    }
+
+    private sealed class Backwards : List<string>, IEnumerable<string>
+    {
+        IEnumerator<string> IEnumerable<string>.GetEnumerator()
+        {
+            for (int index = Count - 1; index >= 0; index--)
+                yield return this[index];
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() =>
+            ((IEnumerable<string>)this).GetEnumerator();
     }
 }
