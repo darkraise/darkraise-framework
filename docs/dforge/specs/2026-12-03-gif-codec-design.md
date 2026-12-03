@@ -37,6 +37,18 @@ Every clarifying question and approach choice, with the owner's answer (2026-12-
    mapped to Floyd–Steinberg or none; the dialog work is row 4 of `docs/dforge/registers/2026-12-03-gif-codec.md`,
    deferred to a later UI epic. The epic has no UI part.
 
+At the spec review (2026-12-03): **A32** "Follow browsers (Recommended)"; early CI "No early run (Recommended)";
+worktree "Work in place on a new branch"; approval "Approve and run unattended".
+
+Early CI: none
+
+Finish: keep
+
+Worktree: in-place
+
+The Finish line follows `CLAUDE.md`'s standing rule (end of a plan: commit locally, keep the branch, no merge or push
+unless told).
+
 Rulings made while writing, not asked (the critic and Fable check them):
 
 7. **libnsgif decides where GIF89a and browsers diverge.** The decoder follows libnsgif on every row of this closed
@@ -44,8 +56,8 @@ Rulings made while writing, not asked (the critic and Fable check them):
    reading libnsgif's source for every place it departs from the stream's declared values as well as probing the rows.
    Each row has an expected answer (unverified until the first task runs); a row where libnsgif differs stops the first
    task for the owner (§10):
-   (a) dispose-to-background (2): clears the region to transparent (A32 asks the owner which rule binds where libnsgif
-   and browsers differ); (b) restore-to-previous (3) on the first frame, and disposal values 4-7: treated as none;
+   (a) dispose-to-background (2): always clears the region to transparent, as browsers do (owner, A32: any case
+   where libnsgif uses the background colour is `excluded` with a hand-computed test); (b) restore-to-previous (3) on the first frame, and disposal values 4-7: treated as none;
    (c) a logical screen with a zero side, or of a size libnsgif special-cases: the canvas the first frame's extent
    settles; (d1) a first frame partly or wholly outside the logical screen, and every frame of an `87a` file whose first
    frame is not the screen: the canvas grows to cover the first frame; (d2) a later frame outside the canvas: clipped;
@@ -467,7 +479,7 @@ A28. [test, high] Every new public type and member is XML-documented with CS1591
 A29. [test, high] On Linux, `DocumentManager` opens a three-frame GIF as its composited frame 0 with one `FirstFrameOnly` warning, and a GIF with corrupt LZW data in frame 0 with a `RecoveredCorruptData` warning whose text contains `gif.corrupt-frame-data`, instead of failing.
 A30. [test, high] On a `windows=true` dispatch, `CodecRegistry.CreateDefault().ToBuilder().AddWindowsCodecs()` decodes GIF through `GifCodec` and holds no `WicGifCodec`; `GifWicParityTests` keeps its WIC check and finds `GifCodec`'s frame 0 equal to WIC's on the encoder's files; the Win32UI suite passes with only the tests Decision 12 and §7's list name changed.
 A31. [test, neg, high] An editor export to GIF with `GifOptions(Dither: false)` of a single frame of at most 255 colours, from a document holding no XMP, writes the same bytes before and after the epic (recorded from `master`), and every single-frame golden of `GifEncodeGoldenTests` is unchanged.
-A32. [test, medium] Dispose-to-background always clears the frame's region to transparent (0, 0, 0, 0), as Chromium and Firefox do; any case where libnsgif clears to the background colour instead (believed: a disposed frame with no transparency flag) is listed in `source.json` `excluded` with a hand-computed test. Q: follow browsers (recommended), or follow libnsgif's conditional rule so A1 holds at zero tolerance on every case?
+A32. [test, confirmed] Dispose-to-background always clears the frame's region to transparent (0, 0, 0, 0), as Chromium and Firefox do; any case where libnsgif clears to the background colour instead (believed: a disposed frame with no transparency flag) is listed in `source.json` `excluded` with a hand-computed test.
 A33. [test, high] A NETSCAPE2.0 count `n` of 1 or more reads back as `LoopCount` `n + 1`, a count of 0 as 0 and no loop extension as 1 (Decision 8).
 A34. [test, high] An animation encoded in `Local` and in `Global` mode from one buffer that the caller rewrites between frames decodes back to the frames as they were when each was pulled.
 A35. [test, neg, high] `GifCodec.Encode` with XMP holding a 0x00 byte throws `ArgumentException` and writes nothing; a GIF export with `MetadataPolicy.Preserve` of a document whose XMP holds a 0x00 byte succeeds without it, with an `export.metadata-not-carried` warning.
