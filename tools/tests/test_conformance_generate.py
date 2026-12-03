@@ -4,6 +4,7 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -1266,6 +1267,113 @@ class PngEncodeRecipeTests(unittest.TestCase):
                          ["Rgb8", "Rgb16", "Rgba8", "Rgba16", "Bgra8", "Bgra16"])
         self.assertEqual([f for f in generate.PNG_ENCODE_FORMATS if generate.png_holds([[(1, 1, 1, 65535)]], 16, f)],
                          ["Gray16", "GrayAlpha16", "Rgb16", "Rgba16", "Bgra16"])
+
+
+
+def gif_lzw_literal(indices, minimum_code_size):
+    """LZW data that sends a clear code before every index, so the code width never grows: (code size byte, data)."""
+    clear, end = 1 << minimum_code_size, (1 << minimum_code_size) + 1
+    width = minimum_code_size + 1
+    codes = [c for index in indices for c in (clear, index)] + [end]
+    bits = sum(code << (width * i) for i, code in enumerate(codes))
+    data = bits.to_bytes((width * len(codes) + 7) // 8, "little")
+    return bytes([minimum_code_size]) + bytes([len(data)]) + data + b"\x00"
+
+
+def gif_two_frames():
+    """2x2: global table black, red, green, blue; frame 0 indices 1, 2, 3, 0 with disposal 1; frame 1 one pixel at
+    (1, 1) of index 2."""
+    header = b"GIF89a" + (2).to_bytes(2, "little") + (2).to_bytes(2, "little") + bytes([0xF1, 0, 0])
+    table = bytes([0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255])
+    gce = bytes([0x21, 0xF9, 4, 1 << 2, 0, 0, 0, 0])
+    frame0 = b"\x2c" + bytes(4) + (2).to_bytes(2, "little") + (2).to_bytes(2, "little") + b"\x00"
+    frame1 = b"\x2c" + (1).to_bytes(2, "little") * 2 + (1).to_bytes(2, "little") * 2 + b"\x00"
+    return (header + table + gce + frame0 + gif_lzw_literal([1, 2, 3, 0], 2) + gce + frame1
+            + gif_lzw_literal([2], 2) + b"\x3b")
+
+
+class GifRecipeTests(unittest.TestCase):
+    def setUp(self):
+        self.assertIsNotNone(generate, "tools/conformance/generate.py does not import")
+        self.dir = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        patcher = mock.patch.dict(os.environ, {"DARKRAISE_CONFORMANCE_CACHE": os.path.join(self.dir, "cache")})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def run_main(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = generate.main(list(argv))
+        return code, out.getvalue(), err.getvalue()
+
+    def test_tools_line(self):
+        for name in ("gif", "gif-encode"):
+            code, out, err = self.run_main(name, "--tools")
+            self.assertEqual(code, 0, out + err)
+            self.assertEqual(out, "cc=gcc python3 curl git-lfs\n")
+
+    def test_build_only_names_both_recipes(self):
+        code, out, err = self.run_main("jpeg", "--build-only")
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("--build-only builds the libpng-apng or libnsgif-giflib recipe; jpeg does not use it", err)
+
+    def test_sources_pinned(self):
+        entries = []
+        for name in ("libnsgif", "giflib"):
+            data = f"{name}-bytes".encode()
+            path = os.path.join(self.dir, f"{name}.tar.gz")
+            with open(path, "wb") as f:
+                f.write(data)
+            entries.append({"name": name, "kind": "library", "url": "file://" + path, "sha256": sha256(data),
+                            "size": len(data), "version": "1", "origin": "test", "licence": "MIT"})
+        paths = generate.libnsgif_giflib_sources({"set": "commit", "sources": entries})
+        self.assertEqual(sorted(paths), ["giflib", "libnsgif"])
+        for name, path in paths.items():
+            with open(path, "rb") as f:
+                self.assertEqual(f.read(), f"{name}-bytes".encode())
+        entries[1]["sha256"] = "0" * 64
+        with self.assertRaises(generate.GenerateError) as raised:
+            generate.libnsgif_giflib_sources({"sources": entries})
+        self.assertIn("giflib", str(raised.exception))
+        with self.assertRaises(generate.GenerateError):
+            generate.libnsgif_giflib_sources({"sources": entries[:1]})
+
+
+@unittest.skipUnless(os.environ.get("GIF_TOOLS_DIR"), "GIF_TOOLS_DIR names no directory of built GIF tools")
+class GifToolTests(unittest.TestCase):
+    def setUp(self):
+        self.tools = os.environ["GIF_TOOLS_DIR"]
+        self.dir = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.input = os.path.join(self.dir, "two.gif")
+        with open(self.input, "wb") as f:
+            f.write(gif_two_frames())
+
+    def tool(self, name, *argv):
+        return subprocess.run([os.path.join(self.tools, name), *argv], capture_output=True, text=True, timeout=60)
+
+    @staticmethod
+    def pixel(path, x, y, width=2):
+        data = generate.pam_pixels(path)
+        at = (y * width + x) * 8
+        return tuple(int.from_bytes(data[at + 2 * c : at + 2 * c + 2], "big") for c in range(4))
+
+    def test_reference_and_check_on_two_frames(self):
+        result = self.tool("gif_reference", self.input, os.path.join(self.dir, "ref"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["frames"], 2)
+        frame1 = os.path.join(self.dir, "ref-1.pam")
+        self.assertEqual(self.pixel(frame1, 1, 1), (0, 65535, 0, 65535))
+        self.assertEqual(self.pixel(frame1, 0, 0), (65535, 0, 0, 65535))
+
+        result = self.tool("gif_check", self.input, os.path.join(self.dir, "check"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["regions"], [[0, 0, 2, 2], [1, 1, 1, 1]])
+
+    def test_versions(self):
+        self.assertTrue(self.tool("gif_reference", "--version").stdout.startswith("libnsgif "))
+        self.assertEqual(self.tool("gif_check", "--version").stdout, "giflib 5.2.2\n")
 
 
 if __name__ == "__main__":
