@@ -54,10 +54,10 @@ public sealed class FailedSaveTests
         };
         var source = new ScriptedSource(answer, ScriptStep.Ok());
         await using var context = new SavingContext(Scripted.Options<SavingContext>(source));
-        var updated = new Stamp { Id = 1 };
+        var updated = new Stamp { Id = 7301 };
         context.Stamp.Attach(updated);
         updated.Label = "x";
-        var target = new Stamp { Id = 2 };
+        var target = new Stamp { Id = 7302 };
         if (failing == "delete")
         {
             context.Stamp.Attach(target);
@@ -76,7 +76,7 @@ public sealed class FailedSaveTests
         Assert.Equal(["ROLLBACK"], source.Sent[^1]);
         Assert.DoesNotContain(source.Sent, trip => trip.Contains("COMMIT"));
         Assert.Contains("Stamp", error.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("2", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("730", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -145,6 +145,8 @@ public sealed class LoggingTests
         string line = Assert.Single(Lines(LogLevel.Debug));
         Assert.StartsWith("Model built for DebugModelContext:", line, StringComparison.Ordinal);
         Assert.Contains(context.GetModel().ToDebugString(), line, StringComparison.Ordinal);
+        Assert.Contains("table Graded", line, StringComparison.Ordinal);
+        Assert.Contains("Property Level column Level", line, StringComparison.Ordinal);
     }
 
     [Fact]
