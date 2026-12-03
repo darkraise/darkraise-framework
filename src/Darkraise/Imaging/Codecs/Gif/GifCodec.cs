@@ -36,8 +36,36 @@ public sealed class GifCodec : IImageCodec
     public bool Sniff(ReadOnlySpan<byte> header) => header.StartsWith("GIF8"u8);
 
     /// <inheritdoc />
-    public ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken) =>
-        throw new NotSupportedException("The GIF codec does not decode.");
+    public ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(limits);
+        return Describe(GifBlockReader.Read(source, limits, cancellationToken));
+    }
+
+    // Every frame is delivered as Rgba8 at the canvas size; one frame is a still with no animation (Decision 8 and 9:
+    // loop count in plays, delays as stored centiseconds).
+    internal static ImageInfo Describe(GifFile gif) =>
+        new()
+        {
+            FormatId = Info.Id,
+            Width = gif.CanvasWidth,
+            Height = gif.CanvasHeight,
+            PixelFormat = PixelFormat.Rgba8,
+            BitsPerSample = 8,
+            FrameCount = gif.Frames.Count,
+            Animation =
+                gif.Frames.Count > 1
+                    ? new AnimationInfo
+                    {
+                        LoopCount = gif.LoopCount,
+                        FrameDelays = [.. gif.Frames.Select(f => TimeSpan.FromTicks(f.DelayCs * 100_000L))],
+                    }
+                    : null,
+            Warnings = gif.Warnings,
+            IccProfile = gif.IccProfile,
+            Xmp = gif.Xmp,
+        };
 
     /// <inheritdoc />
     public ImageInfo Decode(IByteSource source, DecodeRequest request, IPixelSink sink, CancellationToken cancellationToken) =>
