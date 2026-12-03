@@ -2753,4 +2753,76 @@ public sealed class DataContextSavingAcceptance
         Assert.Contains("8675311", error.Message, StringComparison.Ordinal);
         Assert.NotEmpty(log.Lines(LogLevel.Warning));
     }
+
+    // ------------------------------------------------------------------ A24
+
+    [Fact]
+    public async Task a24_publishing_the_data_test_app_with_native_aot_reports_zero_trim_and_aot_warnings()
+    {
+        Assert.SkipUnless(
+            OperatingSystem.IsLinux()
+                && System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture
+                    == System.Runtime.InteropServices.Architecture.X64,
+            "the check publishes for linux-x64"
+        );
+        string? found = AppContext.BaseDirectory;
+        while (found is not null && !File.Exists(Path.Combine(found, "src", "Darkraise", "Darkraise.csproj")))
+            found = Path.GetDirectoryName(found);
+        string root = found ?? throw new InvalidOperationException("The repository root was not found.");
+        string output = Path.Combine(Path.GetTempPath(), "drt-qa-aot-" + Guid.NewGuid().ToString("N"));
+        var start = new System.Diagnostics.ProcessStartInfo("dotnet")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            WorkingDirectory = root,
+        };
+        foreach (
+            string argument in new[]
+            {
+                "publish",
+                Path.Combine("tests", "Darkraise.Data.AotTests", "Darkraise.Data.AotTests.csproj"),
+                "-c",
+                "Release",
+                "-r",
+                "linux-x64",
+                "-o",
+                output,
+                "-m:2",
+                "--nologo",
+                "-v",
+                "minimal",
+                "-clp:Summary",
+                "--disable-build-servers",
+            }
+        )
+            start.ArgumentList.Add(argument);
+        try
+        {
+            using System.Diagnostics.Process process = System.Diagnostics.Process.Start(start)!;
+            Task<string> standard = process.StandardOutput.ReadToEndAsync();
+            Task<string> errors = process.StandardError.ReadToEndAsync();
+            using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(25));
+            try
+            {
+                await process.WaitForExitAsync(limit.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                process.Kill(entireProcessTree: true);
+                throw;
+            }
+            string text = await standard + await errors;
+
+            Assert.True(process.ExitCode == 0, "the publish failed:\n" + text);
+            Assert.DoesNotMatch(@"warning (IL|AOT)\d+", text);
+            Assert.Contains("0 Warning(s)", text, StringComparison.Ordinal);
+            Assert.True(File.Exists(Path.Combine(output, "darkraise-data-tests")), "the native binary is published");
+        }
+        finally
+        {
+            if (Directory.Exists(output))
+                Directory.Delete(output, recursive: true);
+        }
+    }
 }
