@@ -7,7 +7,8 @@ namespace Darkraise.Win32UI.Automation.Providers;
 
 /// <summary>
 /// The UI Automation fragment root of one <see cref="Window"/>. Its window answers <c>WM_GETOBJECT</c> with it; the
-/// window's HWND host provider supplies the position, the parent and the siblings, so this root reports none of them.
+/// window's HWND host provider supplies the position, the parent and the siblings, so this root reports only its
+/// children, which <see cref="AutomationTree"/> lists.
 /// </summary>
 [GeneratedComClass]
 internal sealed partial class WindowElementProvider
@@ -48,7 +49,12 @@ internal sealed partial class WindowElementProvider
             return host;
         });
 
-    public IRawElementProviderFragment? Navigate(int direction) => OnUiThread(() => (IRawElementProviderFragment?)null);
+    public IRawElementProviderFragment? Navigate(int direction) =>
+        OnUiThread(() =>
+            direction is UiaProviderIds.NavigateFirstChild or UiaProviderIds.NavigateLastChild
+                ? AutomationTree.Navigate(_window, _window, direction)
+                : null
+        );
 
     public nint GetRuntimeId() => OnUiThread(() => (nint)0);
 
@@ -61,9 +67,17 @@ internal sealed partial class WindowElementProvider
     public IRawElementProviderFragmentRoot? get_FragmentRoot() => OnUiThread(() => (IRawElementProviderFragmentRoot?)this);
 
     public IRawElementProviderFragment? ElementProviderFromPoint(double x, double y) =>
-        OnUiThread(() => (IRawElementProviderFragment?)this);
+        OnUiThread(() => AutomationTree.ProviderOf(AutomationTree.ControlAt(_window, x, y), _window) ?? this);
 
-    public IRawElementProviderFragment? GetFocus() => OnUiThread(() => (IRawElementProviderFragment?)null);
+    public IRawElementProviderFragment? GetFocus() =>
+        OnUiThread(() =>
+            _window.FocusedControl is { } focused
+            && focused is not Window
+            && AutomationTree.IsAttached(focused, _window)
+            && AutomationTree.IsShown(focused)
+                ? focused.AutomationProvider
+                : null
+        );
 
     /// <summary>Answers a <c>WM_GETOBJECT</c> that asked for the UI Automation root; called on the window's thread.</summary>
     internal unsafe nint Answer(nint wParam, nint lParam)
