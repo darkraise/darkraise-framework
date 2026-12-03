@@ -165,6 +165,40 @@ public sealed class AutomationEventTests : IDisposable
     }
 
     [Fact]
+    public void PasswordBox_NeverReportsItsText()
+    {
+        TextBox secret = null!;
+        _window = new UiaTestWindow(
+            "Password probe",
+            window =>
+            {
+                secret = new TextBox
+                {
+                    AutomationId = "secret",
+                    IsPassword = true,
+                    Width = 200,
+                    Height = 28,
+                };
+                window.Add(secret);
+            }
+        );
+        var root = _client.ElementFromHandle(_window.Handle);
+        var element = _client.FindByAutomationId(root, "secret")!;
+        using var recording = _client.RecordEvents(root, [], [UiaIds.ValueValueProperty]);
+
+        _window.Run(() => secret.Text = "hunter2");
+        element.SetValue("swordfish");
+
+        Assert.Equal("swordfish", _window.Run(() => secret.Text));
+        Assert.True(element.CurrentIsPassword);
+        Assert.Equal("", element.Value);
+        Thread.Sleep(300);
+        // The native EDIT the box wraps has its own system proxy, which reports changes without the text.
+        Assert.DoesNotContain(recording.Events, e => Read(() => e.Sender.CurrentFrameworkId) == "Darkraise");
+        Assert.DoesNotContain(recording.Events, e => e.NewValue is "hunter2" or "swordfish");
+    }
+
+    [Fact]
     public void NoListener_NoEvents()
     {
         var asked = 0;

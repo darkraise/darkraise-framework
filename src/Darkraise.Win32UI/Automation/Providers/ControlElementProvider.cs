@@ -97,6 +97,7 @@ internal partial class ControlElementProvider : IRawElementProviderSimple, IRawE
                 ),
                 UiaProviderIds.HasKeyboardFocusProperty => ComVariant.Create(Control.IsFocused),
                 UiaProviderIds.IsOffscreenProperty => ComVariant.Create(AutomationTree.IsOffscreen(Control, _window!)),
+                UiaProviderIds.IsPasswordProperty => ComVariant.Create(Control is TextBox { IsPassword: true }),
                 _ => default,
             }
         );
@@ -208,7 +209,8 @@ internal sealed partial class TextBoxElementProvider(TextBox textBox) : ControlE
             return 0;
         });
 
-    string IValueProvider.get_Value() => OnUiThread(() => textBox.Text);
+    // A password box can be typed into but never read back, as a native password edit behaves.
+    string IValueProvider.get_Value() => OnUiThread(() => textBox.IsPassword ? "" : textBox.Text);
 
     bool IValueProvider.get_IsReadOnly() => OnUiThread(() => textBox.IsReadOnly || !AutomationTree.IsEnabled(textBox));
 }
@@ -373,8 +375,12 @@ internal static unsafe class AutomationEvents
                     );
                 break;
             case TextBox textBox:
+                // A password's text is never broadcast.
                 textBox.TextChanged += text =>
-                    PropertyChanged(textBox, UiaProviderIds.ValueValueProperty, () => ComVariant.Create(text));
+                {
+                    if (!textBox.IsPassword)
+                        PropertyChanged(textBox, UiaProviderIds.ValueValueProperty, () => ComVariant.Create(text));
+                };
                 break;
             case SegmentedControl segments:
                 segments.SelectionChanged += _ => ElementSelected(segments);
