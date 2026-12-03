@@ -53,8 +53,6 @@ public class PartialInvalidationTests
         panel.Add(probe);
         (panel.X, panel.Y, panel.Width, panel.Height) = (10, 10, 400, 300);
         (probe.X, probe.Y, probe.Width, probe.Height) = (100, 50, 80, 20);
-        // Builds the style a painted probe would hold, so the first property change compares against it.
-        _ = probe.CurrentBoxStyle;
         window.TakePendingInvalidation();
         return (window, probe);
     }
@@ -69,6 +67,17 @@ public class PartialInvalidationTests
         Assert.Equal(new Rectangle(78, 28, 144, 84), window.PendingDirtyForTest);
         Assert.False(window.PendingWholeWindowForTest);
         Assert.Equal(new Control.InvalidationForHostTest(78, 28, 144, 84, false), probe.LastInvalidationForHostTest);
+    }
+
+    [Fact]
+    public void The_first_style_change_before_any_build_invalidates_and_applies()
+    {
+        var (window, probe) = ProbeInPanel();
+
+        probe.Fill = new Color(255, 0, 0);
+
+        Assert.Equal(new Rectangle(78, 28, 144, 84), window.PendingDirtyForTest);
+        Assert.Equal(new Color(255, 0, 0), probe.CurrentBoxStyle.Background);
     }
 
     [Theory]

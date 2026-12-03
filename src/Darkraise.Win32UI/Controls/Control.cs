@@ -1030,18 +1030,17 @@ public abstract partial class Control : IDisposable
         if (!UsesBoxModel)
             return;
 
-        // Read the resting style BEFORE marking the cache initialized. Flipping the flag first makes
-        // the getter skip its lazy build, so a first-ever animated call would transition out of a
-        // never-populated BoxStyle.Default — the control's chrome fading up from transparent instead
-        // of from the style it is actually wearing.
-        var previous = CurrentBoxStyle;
+        // A style never built has nothing on screen to animate from, and its lazy build would already see the new
+        // state and match the target, skipping the repaint: the first change swaps and invalidates instead.
+        var built = _boxStyleInitialized;
+        var previous = built ? CurrentBoxStyle : default;
         _boxStyleInitialized = true;
         var target = BuildBoxStyle();
-        if (_currentBoxStyle == target)
+        if (built && _currentBoxStyle == target)
             return;
 
         var window = OwnerWindow ?? FindOwnerWindow();
-        var scheduler = animate ? window?.FrameScheduler : null;
+        var scheduler = animate && built ? window?.FrameScheduler : null;
 
         if (scheduler is not null)
         {
