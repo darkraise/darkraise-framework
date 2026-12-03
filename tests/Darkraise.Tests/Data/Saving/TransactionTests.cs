@@ -15,14 +15,17 @@ public sealed class TransactionTests
             ]
         );
 
+    // A save inside a user transaction sends its SAVEPOINT, and the last save's pending RELEASE, ahead of its statements.
+    private static StatementResult Done() => new(0);
+
     private static bool Ends(string statement) => statement is "COMMIT" or "ROLLBACK";
 
     [Fact]
     public async Task Saves_join_the_user_transaction()
     {
         var source = new ScriptedSource(
-            ScriptStep.Rows(Stamped(), Stamped()),
-            ScriptStep.Rows(Stamped(), Stamped()),
+            ScriptStep.Rows(Done(), Stamped(), Stamped()),
+            ScriptStep.Rows(Done(), Done(), Stamped(), Stamped()),
             ScriptStep.Ok()
         );
         await using var context = new SavingContext(Scripted.Options<SavingContext>(source));
@@ -52,7 +55,7 @@ public sealed class TransactionTests
     [InlineData(true)]
     public async Task Rollback_and_dispose(bool dispose)
     {
-        var source = new ScriptedSource(ScriptStep.Rows(Stamped()), ScriptStep.Ok());
+        var source = new ScriptedSource(ScriptStep.Rows(Done(), Stamped()), ScriptStep.Ok());
         await using var context = new SavingContext(Scripted.Options<SavingContext>(source));
         IDbContextTransaction transaction = await context.Database.BeginTransactionAsync();
         context.Stamp.Add(new Stamp { Id = 1 });
@@ -96,7 +99,7 @@ public sealed class TransactionTests
     public async Task Failed_commit_ends_the_transaction()
     {
         DatabaseConnectionException broken = Errors.Broken();
-        var source = new ScriptedSource(ScriptStep.Rows(Stamped()), ScriptStep.Fail(broken));
+        var source = new ScriptedSource(ScriptStep.Rows(Done(), Stamped()), ScriptStep.Fail(broken));
         await using var context = new SavingContext(Scripted.Options<SavingContext>(source));
         IDbContextTransaction transaction = await context.Database.BeginTransactionAsync();
         context.Stamp.Add(new Stamp { Id = 1 });

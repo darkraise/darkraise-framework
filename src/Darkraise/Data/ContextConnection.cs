@@ -17,11 +17,16 @@ internal sealed class ContextConnection(DbContextOptions options)
     /// <summary>The open user transaction, or null.</summary>
     public ContextTransaction? Transaction { get; private set; }
 
-    /// <exception cref="InvalidOperationException">The options name no provider, or a connection is already rented.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The options name no provider, a connection is already rented, or the open transaction is marked failed.
+    /// </exception>
     public async ValueTask<DatabaseConnection> RentAsync(CancellationToken cancellationToken)
     {
         if (Transaction is { } open)
-            return open.Connection;
+        {
+            open.ThrowIfFailed();
+            return new TransactionConnection(open);
+        }
         if (rented is not null)
             throw new InvalidOperationException("The context's connection is already rented by another operation.");
         DatabaseSource source =
@@ -76,5 +81,89 @@ internal sealed class ContextConnection(DbContextOptions options)
         rented = null;
         if (connection is not null)
             await connection.DisposeAsync().ConfigureAwait(false);
+    }
+
+    // An operation inside a user transaction runs on the transaction's connection through this view: the RELEASE SAVEPOINT
+    // the last save left pending travels at the head of the next command or batch, so it costs no round trip, and its
+    // result is read before the reader is handed back, so the caller sees only its own statements (spec §3.6).
+    private sealed class TransactionConnection(ContextTransaction transaction) : DatabaseConnection
+    {
+        public override DatabaseCommand CreateCommand(string sql)
+        {
+            if (transaction.PendingRelease is null)
+                return transaction.Connection.CreateCommand(sql);
+            var batch = new ReleasingBatch(transaction);
+            return new ReleasingCommand(batch, batch.Add(sql));
+        }
+
+        public override DatabaseBatch CreateBatch() =>
+            transaction.PendingRelease is null ? transaction.Connection.CreateBatch() : new ReleasingBatch(transaction);
+
+        public override ValueTask<DatabaseTransaction> BeginTransactionAsync(
+            IsolationLevel isolationLevel,
+            CancellationToken cancellationToken = default
+        ) => throw new InvalidOperationException("A transaction is already open on this context.");
+
+        // The transaction returns its connection when it ends.
+        public override ValueTask DisposeAsync() => default;
+    }
+
+    private sealed class ReleasingCommand(ReleasingBatch batch, ParameterWriter parameters) : DatabaseCommand
+    {
+        public override ParameterWriter Parameters => parameters;
+
+        public override ValueTask<long> ExecuteAsync(CancellationToken cancellationToken = default) =>
+            batch.ExecuteAsync(cancellationToken);
+
+        public override ValueTask<RowReader> ExecuteReaderAsync(CancellationToken cancellationToken = default) =>
+            batch.ExecuteReaderAsync(cancellationToken);
+    }
+
+    private sealed class ReleasingBatch : DatabaseBatch
+    {
+        private readonly ContextTransaction transaction;
+        private readonly DatabaseBatch inner;
+
+        public ReleasingBatch(ContextTransaction transaction)
+        {
+            this.transaction = transaction;
+            inner = transaction.Connection.CreateBatch();
+            inner.Add($"RELEASE SAVEPOINT {transaction.PendingRelease}");
+        }
+
+        public override ParameterWriter Add(string sql) => inner.Add(sql);
+
+        public override async ValueTask<long> ExecuteAsync(CancellationToken cancellationToken = default)
+        {
+            RowReader reader = await ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            await using (reader.ConfigureAwait(false))
+            {
+                long total = 0;
+                do
+                {
+                    while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) { }
+                    total += Math.Max(0, reader.RecordsAffected);
+                } while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false));
+                return total;
+            }
+        }
+
+        public override async ValueTask<RowReader> ExecuteReaderAsync(CancellationToken cancellationToken = default)
+        {
+            transaction.PendingRelease = null;
+            RowReader reader = await inner.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) { }
+                if (!await reader.NextResultAsync(cancellationToken).ConfigureAwait(false))
+                    throw new DatabaseProtocolException("The batch answered its RELEASE SAVEPOINT and nothing else.");
+                return reader;
+            }
+            catch
+            {
+                await reader.DisposeAsync().ConfigureAwait(false);
+                throw;
+            }
+        }
     }
 }
