@@ -31,7 +31,7 @@ internal sealed class StateManager
     public bool SensitiveDataLogging { get; set; }
 
     /// <summary>Marks <paramref name="context"/> disposed, for its sets and entries.</summary>
-    public void MarkDisposed(object context) => Volatile.Write(ref disposedContext, context);
+    public void MarkDisposed(object context) => Interlocked.Exchange(ref disposedContext, context);
 
     /// <exception cref="ObjectDisposedException">The context is disposed.</exception>
     public void ThrowIfDisposed()
@@ -52,7 +52,9 @@ internal sealed class StateManager
     public ConcurrencyDetector.Scope Enter(string operation)
     {
         ThrowIfDisposed();
-        return Detector.Enter(operation, AfterSynchronousLeave);
+        ConcurrencyDetector.Scope scope = Detector.Enter(operation, AfterSynchronousLeave);
+        LeaveIfDisposed(scope, release: false);
+        return scope;
     }
 
     /// <summary>
@@ -64,7 +66,21 @@ internal sealed class StateManager
     public ConcurrencyDetector.Scope EnterAsyncOperation(string operation)
     {
         ThrowIfDisposed();
-        return Detector.Enter(operation);
+        ConcurrencyDetector.Scope scope = Detector.Enter(operation);
+        LeaveIfDisposed(scope, release: true);
+        return scope;
+    }
+
+    // A disposal between the first check and the entry saw the detector free and started the release, or saw it held
+    // and left the release to this holder: the operation is refused either way, and leaving starts that release.
+    private void LeaveIfDisposed(ConcurrencyDetector.Scope scope, bool release)
+    {
+        if (Volatile.Read(ref disposedContext) is null)
+            return;
+        scope.Dispose();
+        if (release)
+            AfterSynchronousLeave?.Invoke();
+        ThrowIfDisposed();
     }
 
     private long order;
