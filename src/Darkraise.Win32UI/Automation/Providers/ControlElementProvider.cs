@@ -335,6 +335,107 @@ internal sealed partial class SidebarItemElementProvider(SidebarItem item) : Con
 }
 
 /// <summary>
+/// A <see cref="DataGrid"/>: the DataGrid control type with Grid, Table, Selection and Scroll. Its rows and cells are
+/// painted parts, and only the realised rows are listed, so <see cref="IGridProvider.GetItem"/> scrolls a row into view
+/// before it answers. Selection reports the selected rows that are realised.
+/// </summary>
+[GeneratedComClass]
+internal sealed partial class DataGridElementProvider(DataGrid grid)
+    : ControlElementProvider(grid),
+        IGridProvider,
+        ITableProvider,
+        ISelectionProvider,
+        IScrollProvider
+{
+    protected internal override int ControlTypeId => UiaProviderIds.DataGridControlType;
+
+    protected internal override unsafe nint GetPatternProvider(int patternId) =>
+        patternId switch
+        {
+            UiaProviderIds.GridPattern => (nint)ComInterfaceMarshaller<IGridProvider>.ConvertToUnmanaged(this),
+            UiaProviderIds.TablePattern => (nint)ComInterfaceMarshaller<ITableProvider>.ConvertToUnmanaged(this),
+            UiaProviderIds.SelectionPattern => (nint)ComInterfaceMarshaller<ISelectionProvider>.ConvertToUnmanaged(this),
+            UiaProviderIds.ScrollPattern => (nint)ComInterfaceMarshaller<IScrollProvider>.ConvertToUnmanaged(this),
+            _ => 0,
+        };
+
+    IRawElementProviderSimple? IGridProvider.GetItem(int row, int column) =>
+        OnUiThread(() =>
+        {
+            if (row < 0 || row >= grid.AutomationRowCount || column < 0 || column >= grid.Columns.Count)
+                throw new ArgumentException($"No cell at row {row}, column {column}.");
+            grid.ScrollIntoViewFromAutomation(row);
+            return (IRawElementProviderSimple?)
+                FragmentElementProvider.ProviderFor(
+                    grid,
+                    Parts().FirstOrDefault(part => part.GridRow == row && part.GridColumn == column)
+                );
+        });
+
+    int IGridProvider.get_RowCount() => OnUiThread(() => grid.AutomationRowCount);
+
+    int IGridProvider.get_ColumnCount() => OnUiThread(() => grid.Columns.Count);
+
+    nint ITableProvider.GetRowHeaders() => OnUiThread(() => AutomationTree.ProviderArray([]));
+
+    nint ITableProvider.GetColumnHeaders() =>
+        OnUiThread(() => ProvidersOf(part => part.ControlTypeId == UiaProviderIds.HeaderItemControlType));
+
+    // Row major: a row is one item, read across its cells.
+    int ITableProvider.get_RowOrColumnMajor() => OnUiThread(() => 0);
+
+    nint ISelectionProvider.GetSelection() =>
+        OnUiThread(() =>
+            ProvidersOf(part => part.ControlTypeId == UiaProviderIds.DataItemControlType && part.IsSelected?.Invoke() == true)
+        );
+
+    bool ISelectionProvider.get_CanSelectMultiple() => OnUiThread(() => grid.SelectionMode == DataGridSelectionMode.Multiple);
+
+    bool ISelectionProvider.get_IsSelectionRequired() => OnUiThread(() => false);
+
+    void IScrollProvider.Scroll(int horizontalAmount, int verticalAmount) =>
+        OnUiThread(() =>
+        {
+            if (horizontalAmount != UiaProviderIds.ScrollNoAmount)
+                throw Marshal.GetExceptionForHR(UiaProviderIds.UIA_E_INVALIDOPERATION)!;
+            grid.ScrollFromAutomation(verticalAmount);
+            return 0;
+        });
+
+    void IScrollProvider.SetScrollPercent(double horizontalPercent, double verticalPercent) =>
+        OnUiThread(() =>
+        {
+            if (horizontalPercent != UiaProviderIds.ScrollPatternNoScroll)
+                throw Marshal.GetExceptionForHR(UiaProviderIds.UIA_E_INVALIDOPERATION)!;
+            if (verticalPercent == UiaProviderIds.ScrollPatternNoScroll)
+                return 0;
+            if (verticalPercent is < 0 or > 100)
+                throw new ArgumentException($"Scroll percent {verticalPercent} is outside 0 to 100.");
+            grid.SetScrollPercentFromAutomation(verticalPercent);
+            return 0;
+        });
+
+    double IScrollProvider.get_HorizontalScrollPercent() => OnUiThread(() => UiaProviderIds.ScrollPatternNoScroll);
+
+    double IScrollProvider.get_VerticalScrollPercent() => OnUiThread(() => grid.AutomationScrollPercent);
+
+    double IScrollProvider.get_HorizontalViewSize() => OnUiThread(() => 100.0);
+
+    double IScrollProvider.get_VerticalViewSize() => OnUiThread(() => grid.AutomationViewPercent);
+
+    bool IScrollProvider.get_HorizontallyScrollable() => OnUiThread(() => false);
+
+    bool IScrollProvider.get_VerticallyScrollable() => OnUiThread(() => grid.AutomationCanScroll);
+
+    IReadOnlyList<AutomationFragment> Parts() => FragmentElementProvider.FragmentsOf(grid);
+
+    nint ProvidersOf(Func<AutomationFragment, bool> match) =>
+        AutomationTree.ProviderArray([
+            .. Parts().Where(match).Select(part => (IRawElementProviderSimple)FragmentElementProvider.ProviderFor(grid, part)!),
+        ]);
+}
+
+/// <summary>
 /// The automation view of a window's retained control tree, read on the window's UI thread. Hidden controls and
 /// their subtrees are left out. Overlays (modal dialogs, toasts, drawers, and the menus and popovers that own a
 /// popup HWND) are children of the window's root wherever they sit in the tree. A control's painted parts

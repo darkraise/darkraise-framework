@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Controls;
 
 using System.Collections;
+using Darkraise.Win32UI.Automation.Providers;
 using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
@@ -8,7 +9,7 @@ using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Text;
 using Darkraise.Win32UI.Theming;
 
-public partial class DataGrid : Control, IScrollable, IFrameTickable
+public partial class DataGrid : Control, IScrollable, IFrameTickable, IAutomationFragmentSource
 {
     public DataGrid()
     {
@@ -2095,6 +2096,177 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             _scroller.SnapTo(Math.Clamp(itemTop, 0, maxScroll));
         else if (itemBottom > _scroller.Offset + dataAreaH)
             _scroller.SnapTo(Math.Clamp(itemBottom - dataAreaH, 0, maxScroll));
+    }
+
+    // ── UI Automation ──
+
+    private object? _automationSource;
+    private DataGridColumn[] _automationColumns = [];
+    private int _automationGeneration;
+
+    internal override ControlElementProvider CreateAutomationProvider() => new DataGridElementProvider(this);
+
+    internal int AutomationRowCount => RowCount;
+
+    internal bool AutomationCanScroll => MaxScroll > 0;
+
+    internal double AutomationScrollPercent =>
+        MaxScroll > 0 ? _scroller.Offset * 100.0 / MaxScroll : UiaProviderIds.ScrollPatternNoScroll;
+
+    internal double AutomationViewPercent => ContentHeight > 0 ? Math.Min(100.0, DataAreaHeight * 100.0 / ContentHeight) : 100;
+
+    /// <summary>Moves by a <c>ScrollAmount</c>: a row for a small step, the visible rows for a large one.</summary>
+    internal void ScrollFromAutomation(int amount)
+    {
+        int step = amount switch
+        {
+            UiaProviderIds.ScrollLargeDecrement => -DataAreaHeight,
+            UiaProviderIds.ScrollSmallDecrement => -RowHeight,
+            UiaProviderIds.ScrollLargeIncrement => DataAreaHeight,
+            UiaProviderIds.ScrollSmallIncrement => RowHeight,
+            _ => 0,
+        };
+        if (step != 0)
+            VerticalOffset = _scroller.Offset + step;
+    }
+
+    internal void SetScrollPercentFromAutomation(double percent) => VerticalOffset = (int)Math.Round(MaxScroll * percent / 100);
+
+    /// <summary>Scrolls display row <paramref name="displayRow"/> into view at once, so its parts are listed.</summary>
+    internal void ScrollIntoViewFromAutomation(int displayRow)
+    {
+        ScrollIntoView(displayRow);
+        Invalidate();
+    }
+
+    /// <summary>
+    /// The header, one HeaderItem per column, then one DataItem per realised row (the rows a paint would draw), each
+    /// with one cell per column. Rows are keyed by source index, so a row keeps its element across a sort; a new
+    /// <see cref="ItemsSource"/> or column set takes a new generation in every key. Keys hold 20 bits of row and 6 of
+    /// column, so in a grid past a million rows or 64 columns two parts can share a key.
+    /// </summary>
+    IReadOnlyList<AutomationFragment> IAutomationFragmentSource.GetAutomationFragments()
+    {
+        if (!ReferenceEquals(_automationSource, _itemsSource) || !Columns.SequenceEqual(_automationColumns))
+        {
+            _automationGeneration++;
+            _automationSource = _itemsSource;
+            _automationColumns = [.. Columns];
+        }
+        int generation = _automationGeneration & 0x1FF;
+        int HeaderKey(int column) => (generation << 20) | (column & 0xFFFFF);
+        int RowKey(int source) => (1 << 29) | (generation << 20) | (source & 0xFFFFF);
+        int CellKey(int source, int column) =>
+            (2 << 29) | ((generation & 0x7) << 26) | ((column & 0x3F) << 20) | (source & 0xFFFFF);
+
+        var box = LocalContentBox();
+        int reserve = ContentHeight > DataAreaHeight ? ScrollbarPainter.StripWidth : 0;
+        var widths = CalculateColumnWidths(box.Width - reserve);
+        int columns = Math.Min(Columns.Count, widths.Length);
+        var lefts = new int[columns];
+        for (int c = 0, x = box.X; c < columns; x += widths[c], c++)
+            lefts[c] = x;
+
+        var fragments = new List<AutomationFragment>();
+        int headerKey = HeaderKey(0xFFFFF);
+        fragments.Add(
+            new AutomationFragment(
+                headerKey,
+                UiaProviderIds.HeaderControlType,
+                "",
+                new Layout.Rectangle(box.X, box.Y, box.Width, HeaderHeight),
+                AutomationPatterns.None,
+                Invoke: null,
+                IsSelected: null,
+                Select: null
+            )
+        );
+        for (int c = 0; c < columns; c++)
+            fragments.Add(
+                new AutomationFragment(
+                    HeaderKey(c),
+                    UiaProviderIds.HeaderItemControlType,
+                    Columns[c].IsSelectionColumn ? "Select" : Columns[c].Header,
+                    new Layout.Rectangle(lefts[c], box.Y, widths[c], HeaderHeight),
+                    AutomationPatterns.None,
+                    Invoke: null,
+                    IsSelected: null,
+                    Select: null,
+                    GridColumn: c,
+                    ParentKey: headerKey
+                )
+            );
+
+        int dataTop = box.Y + HeaderHeight;
+        int dataHeight = DataAreaHeight;
+        if (_itemsSource is null || _itemsSource.Count == 0 || _isBusy || dataHeight <= 0)
+            return fragments;
+
+        bool rowSelection = SelectionUnit == DataGridSelectionUnit.Row;
+        var (first, last) = RowWindow.Compute(_scroller.Offset, dataHeight, RowHeight, _itemsSource.Count);
+        for (int i = first; i <= last && i < _itemsSource.Count; i++)
+        {
+            int displayRow = i;
+            int source = SourceIndex(i);
+            var item = _itemsSource[source];
+            int rowY = dataTop + i * RowHeight - _scroller.Offset;
+            int top = Math.Max(rowY, dataTop);
+            int height = Math.Min(rowY + RowHeight, dataTop + dataHeight) - top;
+            if (height <= 0)
+                continue;
+            int rowKey = RowKey(source);
+            fragments.Add(
+                new AutomationFragment(
+                    rowKey,
+                    UiaProviderIds.DataItemControlType,
+                    RowName(item),
+                    new Layout.Rectangle(box.X, top, box.Width - reserve, height),
+                    AutomationPatterns.ScrollItem | (rowSelection ? AutomationPatterns.SelectionItem : AutomationPatterns.None),
+                    Invoke: null,
+                    IsSelected: rowSelection ? () => IsRowSelected(source) : null,
+                    Select: rowSelection ? () => SelectRows(source) : null,
+                    ScrollIntoView: () => ScrollIntoViewFromAutomation(displayRow)
+                )
+            );
+            for (int c = 0; c < columns; c++)
+            {
+                var column = Columns[c];
+                bool check = column.IsSelectionColumn;
+                fragments.Add(
+                    new AutomationFragment(
+                        CellKey(source, c),
+                        check ? UiaProviderIds.CheckBoxControlType : UiaProviderIds.TextControlType,
+                        check ? "Select"
+                            : item is null ? ""
+                            : column.ValueGetter?.Invoke(item) ?? "",
+                        new Layout.Rectangle(lefts[c], top, widths[c], height),
+                        AutomationPatterns.GridItem
+                            | AutomationPatterns.TableItem
+                            | (check ? AutomationPatterns.Toggle : AutomationPatterns.None),
+                        Invoke: null,
+                        IsSelected: null,
+                        Select: null,
+                        IsToggled: check ? () => IsChecked(source) : null,
+                        Toggle: check ? () => ToggleRowCheck(source) : null,
+                        GridRow: displayRow,
+                        GridColumn: c,
+                        ParentKey: rowKey
+                    )
+                );
+            }
+        }
+        return fragments;
+    }
+
+    // A row reads as its first text column, the way the grid's own first column names it to a sighted user.
+    private string RowName(object? item)
+    {
+        if (item is null)
+            return "";
+        foreach (var column in Columns)
+            if (!column.IsSelectionColumn && column.ValueGetter is { } get)
+                return get(item);
+        return item.ToString() ?? "";
     }
 
     protected internal override void OnMouseEnter()
