@@ -133,6 +133,56 @@ internal sealed partial class ButtonElementProvider(Button button) : ControlElem
         });
 }
 
+/// <summary>A <see cref="CheckBox"/>: the CheckBox control type and the Toggle pattern.</summary>
+[GeneratedComClass]
+internal sealed partial class CheckBoxElementProvider(CheckBox checkBox) : ControlElementProvider(checkBox), IToggleProvider
+{
+    protected internal override int ControlTypeId => UiaProviderIds.CheckBoxControlType;
+
+    protected internal override unsafe nint GetPatternProvider(int patternId) =>
+        patternId == UiaProviderIds.TogglePattern ? (nint)ComInterfaceMarshaller<IToggleProvider>.ConvertToUnmanaged(this) : 0;
+
+    // Through the click path, so read-only, busy and three-state cycling behave as they do for the pointer.
+    void IToggleProvider.Toggle() =>
+        OnUiThread(() =>
+        {
+            if (!AutomationTree.IsEnabled(checkBox) || checkBox.IsReadOnly || checkBox.IsBusy)
+                throw Marshal.GetExceptionForHR(UiaProviderIds.UIA_E_ELEMENTNOTENABLED)!;
+            checkBox.OnClick();
+            return 0;
+        });
+
+    int IToggleProvider.get_ToggleState() =>
+        OnUiThread(() =>
+            checkBox.IsIndeterminate ? 2
+            : checkBox.IsChecked ? 1
+            : 0
+        );
+}
+
+/// <summary>A <see cref="TextBox"/>: the Edit control type and the Value pattern.</summary>
+[GeneratedComClass]
+internal sealed partial class TextBoxElementProvider(TextBox textBox) : ControlElementProvider(textBox), IValueProvider
+{
+    protected internal override int ControlTypeId => UiaProviderIds.EditControlType;
+
+    protected internal override unsafe nint GetPatternProvider(int patternId) =>
+        patternId == UiaProviderIds.ValuePattern ? (nint)ComInterfaceMarshaller<IValueProvider>.ConvertToUnmanaged(this) : 0;
+
+    void IValueProvider.SetValue(string value) =>
+        OnUiThread(() =>
+        {
+            if (!AutomationTree.IsEnabled(textBox) || textBox.IsReadOnly)
+                throw Marshal.GetExceptionForHR(UiaProviderIds.UIA_E_ELEMENTNOTENABLED)!;
+            textBox.ReplaceTextAsInput(value);
+            return 0;
+        });
+
+    string IValueProvider.get_Value() => OnUiThread(() => textBox.Text);
+
+    bool IValueProvider.get_IsReadOnly() => OnUiThread(() => textBox.IsReadOnly || !AutomationTree.IsEnabled(textBox));
+}
+
 internal static class AutomationTree
 {
     /// <summary>The window whose tree <paramref name="control"/> belongs to, or null when it is detached.</summary>

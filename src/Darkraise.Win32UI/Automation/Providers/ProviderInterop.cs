@@ -20,8 +20,12 @@ internal static class UiaProviderIds
     public const int FrameworkIdProperty = 30024;
 
     public const int InvokePattern = 10000;
+    public const int ValuePattern = 10002;
+    public const int TogglePattern = 10015;
 
     public const int ButtonControlType = 50000;
+    public const int CheckBoxControlType = 50002;
+    public const int EditControlType = 50004;
     public const int CustomControlType = 50025;
     public const int GroupControlType = 50026;
     public const int WindowControlType = 50032;
@@ -65,6 +69,29 @@ internal partial interface IRawElementProviderSimple
 internal partial interface IInvokeProvider
 {
     void Invoke();
+}
+
+[GeneratedComInterface]
+[Guid("56d00bd0-c4f4-433c-a836-1a52a57e0892")]
+internal partial interface IToggleProvider
+{
+    void Toggle();
+
+    /// <summary><c>ToggleState</c>: 0 off, 1 on, 2 indeterminate.</summary>
+    int get_ToggleState();
+}
+
+[GeneratedComInterface(StringMarshalling = StringMarshalling.Utf16)]
+[Guid("c7935180-6fb3-4201-b174-7df73adbf64a")]
+internal partial interface IValueProvider
+{
+    void SetValue(string value);
+
+    [return: MarshalUsing(typeof(BStrStringMarshaller))]
+    string get_Value();
+
+    [return: MarshalAs(UnmanagedType.Bool)]
+    bool get_IsReadOnly();
 }
 
 [GeneratedComInterface]

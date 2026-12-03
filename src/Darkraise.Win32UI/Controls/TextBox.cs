@@ -459,6 +459,21 @@ public partial class TextBox : Control, IFrameTickable
         }
     }
 
+    /// <summary>Replaces the text as typing would: <see cref="TextChanged"/> fires whether or not the native EDIT is
+    /// live (a live EDIT raises it through EN_CHANGE).</summary>
+    internal void ReplaceTextAsInput(string value)
+    {
+        if (_text == value)
+            return;
+        var editIsLive = _editHandle != IntPtr.Zero;
+        Text = value;
+        if (!editIsLive)
+            TextChanged?.Invoke(_text);
+    }
+
+    internal override Automation.Providers.ControlElementProvider CreateAutomationProvider() =>
+        new Automation.Providers.TextBoxElementProvider(this);
+
     private static string ToCrlf(string s) => s.Contains('\n') ? s.Replace("\r\n", "\n").Replace("\n", "\r\n") : s;
 
     public string Placeholder { get; set; } = "";

@@ -96,6 +96,9 @@ public class CheckBox : Control, IFrameTickable
     private bool _isChecked;
     private bool _isIndeterminate;
 
+    internal override Automation.Providers.ControlElementProvider CreateAutomationProvider() =>
+        new Automation.Providers.CheckBoxElementProvider(this);
+
     public string Text
     {
         get => _text;
