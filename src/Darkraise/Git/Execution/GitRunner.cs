@@ -630,7 +630,7 @@ public sealed class GitProcess : IAsyncDisposable
         }
         catch (Exception exception)
         {
-            Trace.TraceWarning($"git runner: killing the tree of git {_process.Id} failed: {exception.Message}");
+            GitTrace.Warning($"git runner: killing the tree of git {_process.Id} failed: {exception.Message}");
         }
         try
         {
@@ -642,9 +642,7 @@ public sealed class GitProcess : IAsyncDisposable
         }
         catch (Exception exception)
         {
-            Trace.TraceWarning(
-                $"git runner: the containment scope of git {_process.Id} failed to terminate: {exception.Message}"
-            );
+            GitTrace.Warning($"git runner: the containment scope of git {_process.Id} failed to terminate: {exception.Message}");
         }
     }
 
@@ -683,8 +681,15 @@ public sealed class GitProcess : IAsyncDisposable
         TreeKillThreadIdForTest = Environment.CurrentManagedThreadId;
         TreeKillOnThreadPoolForTest = Thread.CurrentThread.IsThreadPoolThread;
         Interlocked.Increment(ref _treeKills);
+        if (_failTreeKillForTest)
+            throw new InvalidOperationException("The tree kill failed for a test.");
         KillTree(_process);
     }
+
+    private volatile bool _failTreeKillForTest;
+
+    // Makes the tree kill throw without killing anything, so a test can drive the failure path.
+    internal void FailTreeKillForTest() => _failTreeKillForTest = true;
 
     // Only a running git has timed out. After git exits the timer stays armed until disposal, because a descendant that
     // inherited stdout or stderr can hold the drains open; expiry then kills it and git keeps its own result. A git

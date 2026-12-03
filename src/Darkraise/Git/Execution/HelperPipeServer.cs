@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.IO.Pipes;
 using Darkraise.Git.Credentials;
 
@@ -217,7 +216,7 @@ internal sealed class HelperPipeServer : IAsyncDisposable
             catch (Exception exception)
             {
                 // Anything else is a fault in the owner's handler, which would otherwise end the connection unseen.
-                Trace.TraceWarning($"{_owner.GetType().Name} ({PipeName}): serving a helper failed: {exception}");
+                GitTrace.Warning($"{_owner.GetType().Name} ({PipeName}): serving a helper failed: {exception}");
             }
         }
     }
