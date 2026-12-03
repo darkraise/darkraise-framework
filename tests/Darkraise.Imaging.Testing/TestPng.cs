@@ -18,9 +18,20 @@ public static class TestPng
             : format == TileFormat.Bgra16 ? PixelFormat.Bgra16
             : throw new ArgumentException($"PNG encodes Bgra8 or Bgra16, not {format}.", nameof(format));
         int stride = size.Width * format.BytesPerPixel;
-        using var buffer = Pixels.PixelBuffer.Wrap(pixels[..(stride * size.Height)].ToArray(), size.Width, size.Height, pixelFormat, stride);
+        using var buffer = Pixels.PixelBuffer.Wrap(
+            pixels[..(stride * size.Height)].ToArray(),
+            size.Width,
+            size.Height,
+            pixelFormat,
+            stride
+        );
         using var output = new MemoryStream();
-        Codec.Encode([new EncodeFrame(buffer)], output, new PngEncoderOptions(), CancellationToken.None);
+        Codec.Encode(
+            [new EncodeFrame(buffer)],
+            output,
+            new PngEncoderOptions { ColorType = PngColorType.Rgba, BitDepth = pixelFormat == PixelFormat.Bgra16 ? 16 : 8 },
+            CancellationToken.None
+        );
         return output.ToArray();
     }
 

@@ -23,6 +23,11 @@ internal static class BenchCommand
             (inputs, _, warmup, passes) => PngEncodeRow.Run(CodecRegistry.CreateDefault(), inputs, warmup, passes),
             TakesOptions: false
         ),
+        new(
+            PngEncodeRow.AutoId,
+            (inputs, _, warmup, passes) => PngEncodeRow.RunAuto(CodecRegistry.CreateDefault(), inputs, warmup, passes),
+            TakesOptions: false
+        ),
         new(JpegDecodeRow.Id, (inputs, _, warmup, passes) => JpegDecodeRow.Run(inputs, warmup, passes), TakesOptions: false),
         new(
             JpegDecodeRow.ProgressiveId,

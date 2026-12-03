@@ -264,7 +264,14 @@ public static partial class Assert
             return set.Contains(expected) ? 0 : -1;
         if (collection is IReadOnlySet<T> readOnlySet)
             return readOnlySet.Contains(expected) ? 0 : -1;
-        return IndexOf(collection, item => AreEqual(item, expected));
+        int index = 0;
+        foreach (T item in collection)
+        {
+            if (AreEqual(item, expected))
+                return index;
+            index++;
+        }
+        return -1;
     }
 
     private static int IndexOf<T>(IEnumerable<T> collection, Predicate<T> filter)

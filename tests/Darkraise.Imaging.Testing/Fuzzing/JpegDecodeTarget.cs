@@ -53,6 +53,7 @@ public static class JpegDecodeTarget
                 "src/Darkraise/Imaging/Codecs/DecodeWarning.cs",
                 "src/Darkraise/Imaging/Codecs/EncodeFrame.cs",
                 "src/Darkraise/Imaging/Codecs/EncoderOptions.cs",
+                "src/Darkraise/Imaging/Codecs/ExifOrientation.cs",
                 "src/Darkraise/Imaging/Codecs/IFormatChoosingSink.cs",
                 "src/Darkraise/Imaging/Codecs/IImageCodec.cs",
                 "src/Darkraise/Imaging/Codecs/IPixelSink.cs",

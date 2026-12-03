@@ -1,4 +1,8 @@
 using System.Buffers.Binary;
+using System.IO.Compression;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Bmp;
 using Darkraise.Imaging.Codecs.Gif;
@@ -23,6 +27,12 @@ internal static class CodecChecks
 
     private static readonly (string Name, PixelFormat Format)[] PngFormats =
     [
+        ("Gray8", PixelFormat.Gray8),
+        ("Gray16", PixelFormat.Gray16),
+        ("GrayAlpha8", PixelFormat.GrayAlpha8),
+        ("GrayAlpha16", PixelFormat.GrayAlpha16),
+        ("Rgb8", PixelFormat.Rgb8),
+        ("Rgb16", PixelFormat.Rgb16),
         ("Rgba8", PixelFormat.Rgba8),
         ("Rgba16", PixelFormat.Rgba16),
         ("Bgra8", PixelFormat.Bgra8),
@@ -46,6 +56,9 @@ internal static class CodecChecks
             );
         }
 
+        checks.Add(new("Imaging/Codecs/Png", "APNG frames decode composited", ApngFrames));
+        checks.Add(new("Imaging/Codecs/Png", "automatic encode writes a palette", AutomaticPalette));
+        checks.Add(new("Imaging/Codecs/Png", "PNG encode hashes match the corpus", EncodeHashes));
         checks.Add(new("Imaging/Codecs/Bmp", "24-bit file decodes", c => Bmp(c, bitsPerPixel: 24)));
         checks.Add(new("Imaging/Codecs/Bmp", "32-bit BI_BITFIELDS file decodes", c => Bmp(c, bitsPerPixel: 32)));
         checks.Add(new("Imaging/Codecs/Gif", "opaque palette image encodes", Gif));
@@ -304,6 +317,280 @@ internal static class CodecChecks
         context.Require(registry.Find("png", CodecCapabilities.Decode) is PngCodec, "png does not resolve to PngCodec");
         context.Require(registry.Find("bmp", CodecCapabilities.Decode) is BmpCodec, "bmp does not resolve to BmpCodec");
         context.Require(registry.Find("gif", CodecCapabilities.Encode) is GifCodec, "gif does not resolve to GifCodec");
+    }
+
+    // A 4x4 RGBA 8 APNG of ApngDecodeTests.DisposeBlend_HandComputed (dispose NONE, blend OVER): frame 0 fills the canvas
+    // with D, frame 1 blends S over (1,1) 2x2, frame 2 puts K at (0,0); delays 10/100, 1/0 (den 0 is 100) and 3/4.
+    private const string ThreeFrameApng =
+        "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAACGFjVEwAAAADAAAAAM7tusAAAAAaZmNUTAAAAAAAAAAEAAAABAAAAAAAAAAAAAoAZAAAYuvU2gAAABJJREFUeNpj4BKRO4GMGUgXAAAWwhBBWP8TNwAAABpmY1RMAAAAAQAAAAIAAAACAAAAAQAAAAEAAQAAAAFuTlfgAAAAFWZkQVQAAAACeNpjOJFi1ADCDDAGAEVeB3kU0Zv2AAAAGmZjVEwAAAADAAAAAQAAAAEAAAAAAAAAAAADAAQAAFzEd4cAAAARZmRBVAAAAAR42mNgYGD4DwABBAEAa3U0lAAAAABJRU5ErkJggg==";
+
+    private static void ApngFrames(CheckContext context)
+    {
+        byte[] d = [10, 20, 30, 200];
+        byte[] b = [116, 64, 41, 227];
+        byte[] k = [0, 0, 0, 255];
+        using IByteSource source = ByteSource.FromMemory(Convert.FromBase64String(ThreeFrameApng));
+        using FrameCollector frames = new();
+
+        ImageInfo info = CodecRegistry.CreateDefault().DecodeFrames(source, new DecodeRequest(), frames);
+
+        TimeSpan[] delays = [TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(750)];
+        context.Require(info.FrameCount == 3 && frames.Sinks.Count == 3, $"{frames.Sinks.Count} frames of {info.FrameCount}");
+        context.Require(info.Animation is { LoopCount: 0 } a && a.FrameDelays.SequenceEqual(delays), "the animation differs");
+        context.Require(frames.Delays.SequenceEqual(delays), "the frame delays differ");
+        for (int i = 0; i < 3; i++)
+        {
+            using PixelBuffer frame = frames.Sinks[i].TakeBuffer();
+            context.Require(frame.Format == PixelFormat.Rgba8 && frame.Width == 4 && frame.Height == 4, $"frame {i} header");
+            for (int y = 0; y < 4; y++)
+            for (int x = 0; x < 4; x++)
+            {
+                bool inside = x is 1 or 2 && y is 1 or 2;
+                byte[] want =
+                    i == 2 && x == 0 && y == 0 ? k
+                    : i > 0 && inside ? b
+                    : d;
+                ReadOnlySpan<byte> pixel = frame.GetRow(0, y).Slice(x * 4, 4);
+                context.Require(pixel.SequenceEqual(want), $"frame {i} pixel ({x},{y}) is {string.Join(",", pixel.ToArray())}");
+            }
+        }
+    }
+
+    private sealed class FrameCollector : IFrameSink, IDisposable
+    {
+        public List<BufferSink> Sinks { get; } = [];
+
+        public List<TimeSpan> Delays { get; } = [];
+
+        public IPixelSink? BeginFrame(int index, TimeSpan delay)
+        {
+            BufferSink sink = new();
+            Sinks.Add(sink);
+            Delays.Add(delay);
+            return sink;
+        }
+
+        public void Dispose()
+        {
+            foreach (BufferSink sink in Sinks)
+                sink.Dispose();
+        }
+    }
+
+    private static readonly (int R, int G, int B)[] Three = [(255, 0, 0), (0, 128, 255), (20, 200, 60)];
+
+    private static void AutomaticPalette(CheckContext context)
+    {
+        CodecRegistry registry = CodecRegistry.CreateDefault();
+        using PixelBuffer image = PixelBuffer.Allocate(9, 5, PixelFormat.Rgb8);
+        for (int y = 0; y < 5; y++)
+        for (int x = 0; x < 9; x++)
+        {
+            (int r, int g, int b) = Three[(x + y) % 3];
+            Span<byte> pixel = image.GetRow(0, y).Slice(x * 3, 3);
+            pixel[0] = (byte)r;
+            pixel[1] = (byte)g;
+            pixel[2] = (byte)b;
+        }
+        using MemoryStream png = new();
+
+        registry.Encode("png", [new EncodeFrame(image)], png, new PngEncoderOptions());
+
+        byte[] file = png.ToArray();
+        context.Require(file[24] == 2 && file[25] == 3, $"IHDR writes depth {file[24]}, colour type {file[25]}");
+        using IByteSource source = ByteSource.FromMemory(file);
+        using PixelBuffer decoded = registry.DecodeToBuffer(source, target: PixelFormat.Rgb8);
+        RequireSameRows(context, "the palette round trip", image, decoded, new RectI(0, 0, 9, 5));
+    }
+
+    // Six png-encode cases: each source is built by generate.py's png_encode_sources rule, put in the case's format as
+    // PngEncodeCorpus.ReadFrame does (an 8-bit sample widens by 257), encoded with the case's options and hashed as
+    // PngEncodeCorpus.Hash does; the literals are encode.json's sha256 values.
+    private sealed record EncodeCase(
+        string Id,
+        int Width,
+        int Height,
+        PixelFormat Format,
+        bool WideSource,
+        int Frames,
+        bool Interlace,
+        Func<int, int, int, (int R, int G, int B, int A)> Pixel,
+        string Sha256,
+        string HashMode = "file"
+    );
+
+    private static readonly EncodeCase[] EncodeCases =
+    [
+        new(
+            "small-rgba8-auto",
+            7,
+            3,
+            PixelFormat.Rgba8,
+            false,
+            1,
+            false,
+            (x, y, _) => ((x + (7 * y)) * 37 % 256, (((x + (7 * y)) * 91) + 13) % 256, (((x + (7 * y)) * 53) + 7) % 256, 255),
+            "a9ca095d50402adb1760ae8be5a2cb191d49e855c55ffddcaa2b0c6519e51d6a"
+        ),
+        new(
+            "gray16-gray16-auto",
+            16,
+            8,
+            PixelFormat.Gray16,
+            false,
+            1,
+            false,
+            (x, y, _) => ((x + (3 * y)) % 16 * 17, (x + (3 * y)) % 16 * 17, (x + (3 * y)) % 16 * 17, 255),
+            "b1b72b6c08f8e2dc16a080111d37bf1f2172c0efcaedcc1ca3be0fec2a63141b"
+        ),
+        new(
+            "three-rgb8-auto",
+            9,
+            5,
+            PixelFormat.Rgb8,
+            false,
+            1,
+            false,
+            (x, y, _) => (Three[(x + y) % 3].R, Three[(x + y) % 3].G, Three[(x + y) % 3].B, 255),
+            "b238bd2df57e2c16f3ff4361820a6e77575406df4f7cacd906e336855cfc971c"
+        ),
+        new(
+            "key8-rgba8-auto",
+            32,
+            16,
+            PixelFormat.Rgba8,
+            false,
+            1,
+            false,
+            (x, y, _) => (x + y) % 9 == 0 ? (1, 2, 3, 0) : (x * 7, y * 13, x * y * 3 % 256, 255),
+            "722ce871b480256749f4c284acd9dc1775fea2bbc3f58c11a9735db271238467"
+        ),
+        new(
+            "rgb16-rgb16-auto-i",
+            32,
+            16,
+            PixelFormat.Rgb16,
+            true,
+            1,
+            true,
+            (x, y, _) => ((x * 2053) + 1, (y * 4099) + 7, ((x * y * 31) + 5) % 65536, 65535),
+            "b35a48aeef2abaf5b3e2fe4f80c84031351741a8ddc5577f8a2c15c7ffa8fa76"
+        ),
+        new(
+            "anim-rgba8-auto",
+            16,
+            12,
+            PixelFormat.Rgba8,
+            false,
+            3,
+            false,
+            AnimPixel,
+            "a88ea630c21dcd56bf0660e86fc28816c81140e8139bced8e4689dbe1c57213b"
+        ),
+    ];
+
+    private static (int R, int G, int B, int A) AnimPixel(int x, int y, int frame) =>
+        frame == 2 && x >= 10 && y >= 8 ? (0, 0, 0, 0)
+        : frame >= 1 && x is >= 4 and < 10 && y is >= 3 and < 8 ? (250, 10, 10, 128)
+        : (x * 16, y * 20, 100, 255);
+
+    private static void EncodeHashes(CheckContext context)
+    {
+        CodecRegistry registry = CodecRegistry.CreateDefault();
+        int[] delaysMs = [40, 1500, 70000];
+        foreach (EncodeCase row in EncodeCases)
+        {
+            List<EncodeFrame> frames = [];
+            try
+            {
+                for (int i = 0; i < row.Frames; i++)
+                {
+                    TimeSpan delay = row.Frames > 1 ? TimeSpan.FromMilliseconds(delaysMs[i]) : TimeSpan.Zero;
+                    frames.Add(new EncodeFrame(CaseFrame(row, i), delay));
+                }
+                var options = new PngEncoderOptions { Interlace = row.Interlace, LoopCount = row.Frames > 1 ? 3 : 0 };
+                using MemoryStream png = new();
+                registry.Encode("png", frames, png, options);
+                string hash = CaseHash(png.ToArray(), row.HashMode);
+                context.Require(hash == row.Sha256, $"{row.Id} hashes {hash}, not {row.Sha256}");
+            }
+            finally
+            {
+                foreach (EncodeFrame frame in frames)
+                    frame.Buffer.Dispose();
+            }
+        }
+    }
+
+    private static PixelBuffer CaseFrame(EncodeCase row, int frame)
+    {
+        bool wide = row.Format.SampleType == SampleType.UInt16;
+        int channels = row.Format.BytesPerPixel(0) / (wide ? 2 : 1);
+        PixelBuffer buffer = PixelBuffer.Allocate(row.Width, row.Height, row.Format);
+        for (int y = 0; y < row.Height; y++)
+        {
+            Span<byte> bytes = buffer.GetRow(0, y);
+            Span<ushort> samples = wide ? MemoryMarshal.Cast<byte, ushort>(bytes) : default;
+            for (int x = 0; x < row.Width; x++)
+            {
+                (int r, int g, int b, int a) = row.Pixel(x, y, frame);
+                ReadOnlySpan<int> pixel = channels switch
+                {
+                    1 => [r],
+                    3 => [r, g, b],
+                    _ => [r, g, b, a],
+                };
+                for (int c = 0; c < channels; c++)
+                {
+                    if (wide)
+                        samples[(x * channels) + c] = (ushort)(row.WideSource ? pixel[c] : pixel[c] * 257);
+                    else
+                        bytes[(x * channels) + c] = (byte)pixel[c];
+                }
+            }
+        }
+        return buffer;
+    }
+
+    private static string CaseHash(byte[] png, string mode)
+    {
+        if (mode == "file")
+            return Convert.ToHexStringLower(SHA256.HashData(png));
+        using MemoryStream canonical = new();
+        canonical.Write(png.AsSpan(0, 8));
+        using MemoryStream run = new();
+        string? runType = null;
+        int at = 8;
+        while (at + 12 <= png.Length)
+        {
+            int length = BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(at));
+            string type = Encoding.ASCII.GetString(png, at + 4, 4);
+            if (type != runType && runType is not null)
+                FlushRun(canonical, run, ref runType);
+            if (type is "IDAT" or "fdAT")
+            {
+                runType = type;
+                run.Write(png.AsSpan(at + 8 + (type == "fdAT" ? 4 : 0), length - (type == "fdAT" ? 4 : 0)));
+            }
+            else
+            {
+                canonical.Write(png.AsSpan(at, length + 12));
+            }
+            at += length + 12;
+        }
+        if (runType is not null)
+            FlushRun(canonical, run, ref runType);
+        return Convert.ToHexStringLower(SHA256.HashData(canonical.ToArray()));
+    }
+
+    private static void FlushRun(MemoryStream canonical, MemoryStream run, ref string? runType)
+    {
+        canonical.Write(Encoding.ASCII.GetBytes(runType!));
+        run.Position = 0;
+        using (ZLibStream zlib = new(run, CompressionMode.Decompress, leaveOpen: true))
+            zlib.CopyTo(canonical);
+        run.SetLength(0);
+        runType = null;
     }
 
     private static PixelBuffer SeededBuffer(CheckContext context, PixelFormat format, int seed)
