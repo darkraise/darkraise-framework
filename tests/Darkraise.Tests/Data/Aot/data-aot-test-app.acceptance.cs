@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Text.RegularExpressions;
@@ -41,6 +42,7 @@ public sealed partial class DataAotTestAppAcceptanceTests
             arguments,
             announcement,
             tests,
+            [],
             limit ?? ShortLimit,
             output,
             error,
@@ -408,18 +410,23 @@ public sealed partial class DataAotTestAppAcceptanceTests
                 new("Takes_two_seconds", (_, token) => Task.Delay(TimeSpan.FromMilliseconds(2100), token), []),
             ];
 
+            Stopwatch clock = Stopwatch.StartNew();
             HostRun run = await RunHostAsync(
                 ["--results", results],
                 new DatabaseAnnouncement(true, [Postgres], []),
                 tests,
                 TimeSpan.FromSeconds(30)
             );
+            double elapsed = clock.Elapsed.TotalSeconds;
 
             Assert.Equal(1, run.Exit);
             Assert.True(File.Exists(results));
             (int exit, string text) = RunPython(["tools/ci-summary.py", "--suite", "aot=" + Path.GetDirectoryName(results)]);
             Assert.Equal(0, exit);
-            Assert.Contains("| aot | 4 | 3 | 1 | 0 | 2 s |", text, StringComparison.Ordinal);
+            // The run's duration is wall-clock time: at least the 2.1 s task, at most what this test measured around it.
+            Match row = SummaryRow().Match(text);
+            Assert.True(row.Success, text);
+            Assert.InRange(int.Parse(row.Groups[1].Value, CultureInfo.InvariantCulture), 2, (int)Math.Ceiling(elapsed));
             Assert.Contains("`Fails(postgres-18)`: expected 1", text, StringComparison.Ordinal);
             Assert.DoesNotContain("but was 2", text, StringComparison.Ordinal);
         }
@@ -715,6 +722,9 @@ public sealed partial class DataAotTestAppAcceptanceTests
             path => path is not null && path.Replace('\\', '/') == "tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj"
         );
     }
+
+    [GeneratedRegex(@"\| aot \| 4 \| 3 \| 1 \| 0 \| (\d+) s \|")]
+    private static partial Regex SummaryRow();
 
     [GeneratedRegex(@"\bIL[23]\d{3}\b")]
     private static partial Regex TrimOrAotCode();

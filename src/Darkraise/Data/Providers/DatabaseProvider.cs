@@ -1,0 +1,21 @@
+using System.Diagnostics.CodeAnalysis;
+using Darkraise.Data.Drivers;
+using Darkraise.Data.Sql;
+
+namespace Darkraise.Data.Providers;
+
+/// <summary>A database provider as a context's options hold it: the source, its store types and its model key.</summary>
+[Experimental("DRDATA001")]
+internal abstract class DatabaseProvider
+{
+    /// <summary>The source the context opens its connections from.</summary>
+    public abstract DatabaseSource Source { get; }
+
+    /// <summary>The provider's default store type of each scalar kind.</summary>
+    public abstract StoreTypeMapping Mapping { get; }
+
+    /// <summary>
+    /// The model table's second key: two providers with equal keys map every entity type alike, so they share a model.
+    /// </summary>
+    public abstract object ModelKey { get; }
+}

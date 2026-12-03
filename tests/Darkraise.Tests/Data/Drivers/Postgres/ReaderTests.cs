@@ -280,6 +280,44 @@ public sealed class ReaderTests
         Assert.True(connection.IsBroken);
     }
 
+    [Theory]
+    [InlineData("bytes")]
+    [InlineData("time")]
+    public async Task A_drain_past_its_bound_cancels_a_result_that_never_waits(string bound)
+    {
+        const int Cap = 64 * 1024;
+        const int Slack = 64 * 1024;
+        // Past the cap the stream holds back, so the byte case drains no more than this unless the cancel came late.
+        var stream = new EndlessResultStream(
+            Backend.Join(Prologue(("id", Int4, 4)), Row(Backend.Int32(1))),
+            Row(Backend.Int32(2)),
+            blockAfter: bound == "bytes" ? Cap + Slack : long.MaxValue
+        );
+        PostgresSourceOptions options = Options(null);
+        options.Limits = new DatabaseLimits { MaxDrainBytes = bound == "bytes" ? Cap : int.MaxValue };
+        options.CancellationTimeout = bound == "bytes" ? TimeSpan.FromSeconds(30) : TimeSpan.FromMilliseconds(300);
+        int cancels = 0;
+        options.BeforeCancelSend = _ =>
+        {
+            Interlocked.Increment(ref cancels);
+            stream.Answer();
+            return Task.CompletedTask;
+        };
+        await using PostgresConnection connection = PostgresConnection.ForStream(stream, options);
+        RowReader reader = await connection.CreateCommand("SELECT id FROM t").ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+
+        await reader.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+
+        // A failed read arms the cancel too, so a stream that gave up would hide a drain that never sent it.
+        Assert.False(stream.GaveUp, "the drain sent no cancel before the stream gave up");
+        Assert.Equal(1, cancels);
+        if (bound == "bytes")
+        {
+            Assert.InRange(stream.Produced, Cap, Cap + Slack + EndlessResultStream.MaxRead);
+        }
+    }
+
     private static PostgresConnection Connect(byte[] answer, Action? onWrite, out ScriptedStream stream)
     {
         stream = new ScriptedStream(answer);
@@ -319,5 +357,145 @@ public sealed class ReaderTests
         byte[] bytes = new byte[8];
         System.Buffers.Binary.BinaryPrimitives.WriteInt64BigEndian(bytes, value);
         return bytes;
+    }
+
+    // A result a server streams faster than the client reads: a prologue, then the same row without end, every read
+    // completing synchronously, so the driver never waits. Answer ends the current row with 57014 and ReadyForQuery.
+    // Past blockAfter row bytes it holds back until the answer, and with no answer within 5 s it fails the read.
+    private sealed class EndlessResultStream(byte[] prologue, byte[] row, long blockAfter) : Stream
+    {
+        public const int MaxRead = 4096;
+
+        private static readonly byte[] Cancelled = Backend.Join(
+            Backend.Message('E', Backend.Fields(('S', "ERROR"), ('V', "ERROR"), ('C', "57014"), ('M', "canceling statement"))),
+            Backend.Message('Z', [(byte)'I'])
+        );
+
+        private readonly ManualResetEventSlim _answer = new();
+        private readonly Stopwatch _clock = Stopwatch.StartNew();
+        private byte[] _current = prologue;
+        private int _at;
+        private bool _answered;
+
+        // Row bytes served after the prologue.
+        public long Produced { get; private set; }
+
+        public bool GaveUp { get; private set; }
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => true;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public void Answer() => _answer.Set();
+
+        public override int Read(Span<byte> buffer)
+        {
+            int written = 0;
+            int most = Math.Min(buffer.Length, MaxRead);
+            while (written < most)
+            {
+                if (_at == _current.Length)
+                {
+                    if (_answered)
+                    {
+                        break;
+                    }
+
+                    if (_answer.IsSet)
+                    {
+                        _current = Cancelled;
+                        _answered = true;
+                    }
+                    else if (_clock.Elapsed > TimeSpan.FromSeconds(5))
+                    {
+                        throw GiveUp();
+                    }
+                    else if (Produced >= blockAfter)
+                    {
+                        if (written > 0)
+                        {
+                            break;
+                        }
+
+                        if (!_answer.Wait(TimeSpan.FromSeconds(5)))
+                        {
+                            throw GiveUp();
+                        }
+
+                        continue;
+                    }
+                    else
+                    {
+                        _current = row;
+                    }
+
+                    _at = 0;
+                }
+
+                int count = Math.Min(most - written, _current.Length - _at);
+                _current.AsSpan(_at, count).CopyTo(buffer[written..]);
+                if (ReferenceEquals(_current, row))
+                {
+                    Produced += count;
+                }
+
+                _at += count;
+                written += count;
+            }
+
+            return written;
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            new(Read(buffer.Span));
+
+        private IOException GiveUp()
+        {
+            GaveUp = true;
+            return new IOException("the drain sent no cancel");
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            Task.FromResult(Read(buffer.AsSpan(offset, count)));
+
+        public override void Write(ReadOnlySpan<byte> buffer) { }
+
+        public override void Write(byte[] buffer, int offset, int count) { }
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) =>
+            ValueTask.CompletedTask;
+
+        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            Task.CompletedTask;
+
+        public override void Flush() { }
+
+        public override Task FlushAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _answer.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
     }
 }

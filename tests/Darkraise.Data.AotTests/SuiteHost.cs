@@ -12,6 +12,7 @@ internal static class SuiteHost
         IReadOnlyList<string> arguments,
         DatabaseAnnouncement announcement,
         IReadOnlyList<BehaviourTest> tests,
+        IReadOnlyList<BehaviourTest> local,
         TimeSpan limit,
         TextWriter output,
         TextWriter error,
@@ -21,6 +22,7 @@ internal static class SuiteHost
     {
         ArgumentNullException.ThrowIfNull(announcement);
         ArgumentNullException.ThrowIfNull(tests);
+        ArgumentNullException.ThrowIfNull(local);
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(error);
         ArgumentNullException.ThrowIfNull(clock);
@@ -57,7 +59,9 @@ internal static class SuiteHost
 
         if (!TryWrite(start))
             return 1;
-        output.Write(Invariant($"darkraise-data-tests: tests {tests.Count}, servers {announcement.Servers.Count}\n"));
+        output.Write(
+            Invariant($"darkraise-data-tests: tests {tests.Count + local.Count}, servers {announcement.Servers.Count}\n")
+        );
 
         DateTimeOffset before = clock();
         (SuiteOutcome outcome, string? message) = AnnouncementOutcome(announcement);
@@ -65,11 +69,12 @@ internal static class SuiteHost
         results.Add(Report(output, new SuiteResult(AnnouncementName, outcome, after - before, message)));
         TryWrite(after);
 
-        foreach (BehaviourRow row in BehaviourRows.For(announcement, tests))
+        foreach (BehaviourRow row in BehaviourRows.For(announcement, tests, local))
         {
             string name = row.Test == "-" ? SuiteName : $"{row.Test}({row.Server})";
             before = clock();
-            (outcome, message) = await RowOutcomeAsync(row, announcement, tests, limit, cancellation).ConfigureAwait(false);
+            (outcome, message) = await RowOutcomeAsync(row, announcement, tests, local, limit, cancellation)
+                .ConfigureAwait(false);
             after = clock();
             results.Add(Report(output, new SuiteResult(name, outcome, after - before, message)));
             TryWrite(after);
@@ -98,6 +103,7 @@ internal static class SuiteHost
         BehaviourRow row,
         DatabaseAnnouncement announcement,
         IReadOnlyList<BehaviourTest> tests,
+        IReadOnlyList<BehaviourTest> local,
         TimeSpan limit,
         CancellationToken cancellation
     )
@@ -106,8 +112,7 @@ internal static class SuiteHost
             return (SuiteOutcome.Skipped, row.Skip);
         if (row.Fail is not null)
             return (SuiteOutcome.Failed, row.Fail);
-        BehaviourTest test = tests.First(test => test.Name == row.Test);
-        DatabaseServer server = announcement.Servers.First(server => server.Id == row.Server);
+        (BehaviourTest test, DatabaseServer server) = BehaviourRows.Resolve(row, announcement, tests, local);
         try
         {
             await BehaviourRunner.RunAsync(test, server, limit, cancellation).ConfigureAwait(false);
