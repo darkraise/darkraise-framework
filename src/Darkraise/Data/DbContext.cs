@@ -39,7 +39,7 @@ public class DbContext : IDisposable, IAsyncDisposable
 
     internal ContextConnection Connection => connection ??= new ContextConnection(this);
 
-    /// <summary>The connection hold an open stream takes (epic 13); this epic's tests take it with a stand-in.</summary>
+    /// <summary>The connection hold an open stream takes; an operation that needs I/O is refused while it is held.</summary>
     internal ConnectionHold Hold { get; } = new();
 
     /// <summary>The disposal <see cref="Dispose()"/> started without waiting, or null; tests await it.</summary>
@@ -234,8 +234,23 @@ public class DbContext : IDisposable, IAsyncDisposable
     /// <param name="cancellationToken">Cancels the save.</param>
     /// <returns>The number of rows written.</returns>
     /// <exception cref="ObjectDisposedException">The context is disposed.</exception>
-    /// <exception cref="InvalidOperationException">A key or generated property changed, or two tracked instances share a key.</exception>
-    /// <exception cref="DatabaseException">The database refused the save; nothing of it was written.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// A key or generated property changed, two tracked instances share a key, another operation is in progress, or the
+    /// open transaction is marked failed.
+    /// </exception>
+    /// <exception cref="DbUpdateConcurrencyException">
+    /// A statement affected a row count other than one. Nothing was written, unless the message says the save committed:
+    /// a one-statement save that affected more than one row, whose entry is detached.
+    /// </exception>
+    /// <exception cref="DbUpdateException">
+    /// The save failed. Nothing was written and every entry keeps its state, unless
+    /// <see cref="DatabaseException.OutcomeUnknown"/> is true, or the message says the save committed (inside a user
+    /// transaction: that its statements were applied in the open transaction) and the entry at fault was detached.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// The token was cancelled; never wrapped. Nothing of the save is on the server unless its inner
+    /// <see cref="DatabaseException"/> has <see cref="DatabaseException.OutcomeUnknown"/> true.
+    /// </exception>
     public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(IsDisposed, this);
@@ -282,9 +297,9 @@ public class DbContext : IDisposable, IAsyncDisposable
 
     /// <summary>
     /// Marks the context disposed and starts disposing an open transaction (a rollback) and returning its connection,
-    /// without waiting: it does no I/O itself, and a failure there is logged at Warning through the context's logger.
-    /// While an operation or an open stream is in progress, that holder disposes them when it ends. Calling it again
-    /// does nothing.
+    /// without waiting: it does no I/O itself, and a failure there is logged at Warning through the context's logger, or
+    /// not reported without one. While an operation or an open stream is in progress, that holder disposes them when it
+    /// ends. Calling it again does nothing.
     /// </summary>
     public void Dispose()
     {
@@ -295,8 +310,8 @@ public class DbContext : IDisposable, IAsyncDisposable
 
     /// <summary>
     /// Marks the context disposed, disposes an open transaction (a rollback) and returns its connection; a failure there
-    /// is logged at Warning through the context's logger, not thrown. While an operation or an open stream is in
-    /// progress, that holder disposes them when it ends. Calling it again does nothing.
+    /// is logged at Warning through the context's logger, or not reported without one, and never thrown. While an
+    /// operation or an open stream is in progress, that holder disposes them when it ends. Calling it again does nothing.
     /// </summary>
     /// <returns>A task that completes when the transaction is disposed.</returns>
     public async ValueTask DisposeAsync()
