@@ -46,7 +46,7 @@ internal sealed class RunWriter(TextWriter output, TextWriter error, bool verbos
     public void CloseJournal()
     {
         lock (gate)
-            JournalWrite(current => current.Dispose(), close: true);
+            JournalWrite(static (current, _) => current.Dispose(), 0, close: true);
     }
 
     public void Banner(string banner) => WriteOutput(banner + "\n");
@@ -57,36 +57,41 @@ internal sealed class RunWriter(TextWriter output, TextWriter error, bool verbos
         {
             error.Write("start " + testCase.Id + "\n");
             error.Flush();
-            JournalWrite(current => current.Start(testCase));
+            JournalWrite(static (current, started) => current.Start(started), testCase);
         }
     }
 
     public void End(TestResult result)
     {
+        string? text = EndLines(result);
+        lock (gate)
+        {
+            if (text is not null)
+            {
+                output.Write(text);
+                output.Flush();
+            }
+            JournalWrite(static (current, ended) => current.End(ended), result);
+        }
+    }
+
+    private string? EndLines(TestResult result)
+    {
         string name = result.Case.DisplayName ?? result.Case.Id;
-        StringBuilder text = new();
         switch (result.Outcome)
         {
             case TestOutcome.Passed when verbose:
-                text.Append("pass ").Append(name).Append(' ').Append(Seconds(result.Duration)).Append(" s\n");
-                break;
+                return "pass " + name + " " + Seconds(result.Duration) + " s\n";
             case TestOutcome.Failed:
+                StringBuilder text = new();
                 text.Append("FAIL ").Append(name).Append(' ').Append(Seconds(result.Duration)).Append(" s\n");
                 foreach (string line in (result.Message ?? "").Split('\n'))
                     text.Append("  ").Append(line.EndsWith('\r') ? line[..^1] : line).Append('\n');
-                break;
+                return text.ToString();
             case TestOutcome.Skipped:
-                text.Append("skip ").Append(name).Append(": ").Append(result.Message).Append('\n');
-                break;
-        }
-        lock (gate)
-        {
-            if (text.Length > 0)
-            {
-                output.Write(text.ToString());
-                output.Flush();
-            }
-            JournalWrite(current => current.End(result));
+                return "skip " + name + ": " + result.Message + "\n";
+            default:
+                return null;
         }
     }
 
@@ -119,13 +124,13 @@ internal sealed class RunWriter(TextWriter output, TextWriter error, bool verbos
     private static string Seconds(TimeSpan duration) => duration.TotalSeconds.ToString("0.00", CultureInfo.InvariantCulture);
 
     // Called under the lock. A journal that fails after its header is reported once and dropped; the run goes on.
-    private void JournalWrite(Action<Journal> write, bool close = false)
+    private void JournalWrite<TState>(Action<Journal, TState> write, TState state, bool close = false)
     {
         if (journal is not { } current)
             return;
         try
         {
-            write(current);
+            write(current, state);
             if (close)
                 journal = null;
         }
