@@ -22,13 +22,16 @@ public sealed class GitRunnerSchedulingTests : IDisposable
         var scheduler = new GitProcessScheduler(1, 1);
         var observer = new RecordingObserver();
         var runner = Runner(scheduler, observer);
-        var holder = await HoldAsync(runner, repository);
+        using var stop = new CancellationTokenSource();
+        var holder = await HoldAsync(runner, repository, cancellationToken: stop.Token);
+        var runs = new List<Task> { holder.Run };
         try
         {
             await WaitHoldingAsync(scheduler, holder.OperationId);
             var id = NewId("a11");
-            using var cancel = new CancellationTokenSource();
+            using var cancel = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
             var queued = runner.RunAsync(new GitInvocation(repository, ["--version"]) { OperationId = id }, cancel.Token);
+            runs.Add(queued);
             await WaitWaitingAsync(scheduler, id);
 
             cancel.Cancel();
@@ -39,7 +42,7 @@ public sealed class GitRunnerSchedulingTests : IDisposable
         }
         finally
         {
-            await ReleaseAsync(holder);
+            await StopAsync(stop, runs);
         }
     }
 
@@ -50,15 +53,19 @@ public sealed class GitRunnerSchedulingTests : IDisposable
         var scheduler = new GitProcessScheduler(1, 1);
         var observer = new RecordingObserver();
         var runner = Runner(scheduler, observer);
-        var holder = await HoldAsync(runner, repository);
+        using var stop = new CancellationTokenSource();
+        var holder = await HoldAsync(runner, repository, cancellationToken: stop.Token);
+        var runs = new List<Task> { holder.Run };
         try
         {
             await WaitHoldingAsync(scheduler, holder.OperationId);
             var id = NewId("invalid");
 
             var run = runner.RunAsync(
-                new GitInvocation(repository, ["--version"]) { OperationId = id, ExpectedOutputBytes = -1 }
+                new GitInvocation(repository, ["--version"]) { OperationId = id, ExpectedOutputBytes = -1 },
+                stop.Token
             );
+            runs.Add(run);
 
             var error = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => run.WaitAsync(TimeSpan.FromSeconds(1)));
             Assert.Equal("invocation", error.ParamName);
@@ -68,7 +75,7 @@ public sealed class GitRunnerSchedulingTests : IDisposable
         }
         finally
         {
-            await ReleaseAsync(holder);
+            await StopAsync(stop, runs);
         }
     }
 
@@ -78,14 +85,21 @@ public sealed class GitRunnerSchedulingTests : IDisposable
         var repository = await _environment.InitRepositoryAsync("repo");
         var scheduler = new GitProcessScheduler(1, 1);
         var runner = Runner(scheduler);
-        var holder = await HoldAsync(runner, repository);
+        using var stop = new CancellationTokenSource();
+        var holder = await HoldAsync(runner, repository, cancellationToken: stop.Token);
+        var runs = new List<Task> { holder.Run };
         try
         {
             await WaitHoldingAsync(scheduler, holder.OperationId);
+            var id = NewId("a13");
             var queued = runner.RunAsync(
-                new GitInvocation(repository, ["--version"]) { OperationId = NewId("a13"), Timeout = TimeSpan.FromSeconds(1) }
+                new GitInvocation(repository, ["--version"]) { OperationId = id, Timeout = TimeSpan.FromSeconds(1) },
+                stop.Token
             );
+            runs.Add(queued);
+            await WaitWaitingAsync(scheduler, id);
             await Task.Delay(TimeSpan.FromSeconds(2));
+            Assert.False(queued.IsCompleted);
 
             holder.Release();
 
@@ -94,7 +108,7 @@ public sealed class GitRunnerSchedulingTests : IDisposable
         }
         finally
         {
-            await ReleaseAsync(holder);
+            await StopAsync(stop, runs);
         }
     }
 
@@ -106,23 +120,27 @@ public sealed class GitRunnerSchedulingTests : IDisposable
         var observer = new RecordingObserver();
         var runner = Runner(scheduler, observer);
         var orphanId = NewId("a24");
+        using var stop = new CancellationTokenSource();
         var orphan = runner.RunAsync(
-            new GitInvocation(repository, ["-c", "alias.orphan=!sleep 10 & echo started", "orphan"]) { OperationId = orphanId }
+            new GitInvocation(repository, ["-c", "alias.orphan=!sleep 10 & echo started", "orphan"]) { OperationId = orphanId },
+            stop.Token
         );
+        var runs = new List<Task> { orphan };
         try
         {
             await WaitUntilAsync(() => observer.StartedOn.ContainsKey(orphanId), "the orphan run to start");
 
-            var next = await runner.RunAsync(new GitInvocation(repository, ["--version"])).WaitAsync(TimeSpan.FromSeconds(5));
+            var next = runner.RunAsync(new GitInvocation(repository, ["--version"]), stop.Token);
+            runs.Add(next);
 
-            Assert.True(next.Success);
+            Assert.True((await next.WaitAsync(TimeSpan.FromSeconds(5))).Success);
             Assert.False(orphan.IsCompleted);
             var result = await orphan.WaitAsync(TimeSpan.FromSeconds(20));
             Assert.True(result.Success);
         }
         finally
         {
-            await IgnoreOutcomeAsync(orphan, TimeSpan.FromSeconds(20));
+            await StopAsync(stop, runs);
         }
     }
 
@@ -133,66 +151,68 @@ public sealed class GitRunnerSchedulingTests : IDisposable
     {
         var repository = await _environment.InitRepositoryAsync("repo");
         var scheduler = new GitProcessScheduler(1, 1);
-        using var cancel = new CancellationTokenSource();
+        using var stop = new CancellationTokenSource();
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
         var failing =
             row == "launch throws"
                 ? Runner(scheduler, containment: new ThrowingContainment())
                 : Runner(scheduler, new CancellingObserver(cancel));
 
         var run = failing.RunAsync(new GitInvocation(repository, ["--version"]), cancel.Token);
-
-        if (row == "launch throws")
-            Assert.Equal(ThrowingContainment.Message, (await Assert.ThrowsAsync<InvalidOperationException>(() => run)).Message);
-        else
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
-        var next = await Runner(scheduler)
-            .RunAsync(new GitInvocation(repository, ["--version"]))
-            .WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.True(next.Success);
-        Assert.Empty(scheduler.Snapshot().Holders);
+        var runs = new List<Task> { run };
+        try
+        {
+            if (row == "launch throws")
+                Assert.Equal(
+                    ThrowingContainment.Message,
+                    (await Assert.ThrowsAsync<InvalidOperationException>(() => run)).Message
+                );
+            else
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+            var next = Runner(scheduler).RunAsync(new GitInvocation(repository, ["--version"]), stop.Token);
+            runs.Add(next);
+            Assert.True((await next.WaitAsync(TimeSpan.FromSeconds(5))).Success);
+            Assert.Empty(scheduler.Snapshot().Holders);
+        }
+        finally
+        {
+            await StopAsync(stop, runs);
+        }
     }
 
-    [Fact]
-    public async Task A29_working_directory_spellings_share_one_key()
+    [Theory]
+    [InlineData("trailing separator")]
+    [InlineData("upper case")]
+    public async Task A29_working_directory_spellings_share_one_key(string spelling)
     {
+        Assert.SkipWhen(spelling == "upper case" && !OperatingSystem.IsWindows(), "only Windows keys ignore case");
         var repository = await _environment.InitRepositoryAsync("r");
         var other = await _environment.InitRepositoryAsync("q");
         var scheduler = new GitProcessScheduler(2, 1);
         var runner = Runner(scheduler);
-        var holder = await HoldAsync(runner, repository);
-        var waiting = new List<Task<GitRunResult>>();
+        using var stop = new CancellationTokenSource();
+        var holder = await HoldAsync(runner, repository, cancellationToken: stop.Token);
+        var runs = new List<Task> { holder.Run };
         try
         {
             await WaitHoldingAsync(scheduler, holder.OperationId);
-            var trailingId = NewId("a29-trailing");
-            waiting.Add(
-                runner.RunAsync(
-                    new GitInvocation(repository + Path.DirectorySeparatorChar, ["--version"]) { OperationId = trailingId }
-                )
-            );
-            await WaitWaitingAsync(scheduler, trailingId);
-            if (OperatingSystem.IsWindows())
-            {
-                var upperId = NewId("a29-upper");
-                waiting.Add(
-                    runner.RunAsync(new GitInvocation(repository.ToUpperInvariant(), ["--version"]) { OperationId = upperId })
-                );
-                await WaitWaitingAsync(scheduler, upperId);
-            }
+            var id = NewId("a29-spelling");
+            var spelled = spelling == "upper case" ? repository.ToUpperInvariant() : repository + Path.DirectorySeparatorChar;
+            var waiting = runner.RunAsync(new GitInvocation(spelled, ["--version"]) { OperationId = id }, stop.Token);
+            runs.Add(waiting);
+            await WaitWaitingAsync(scheduler, id);
 
-            var control = await runner.RunAsync(new GitInvocation(other, ["--version"])).WaitAsync(TimeSpan.FromSeconds(10));
+            var control = runner.RunAsync(new GitInvocation(other, ["--version"]), stop.Token);
+            runs.Add(control);
 
-            Assert.True(control.Success);
+            Assert.True((await control.WaitAsync(TimeSpan.FromSeconds(10))).Success);
             Assert.False(holder.Run.IsCompleted);
             holder.Release();
-            foreach (var run in waiting)
-                Assert.True((await run.WaitAsync(TimeSpan.FromSeconds(10))).Success);
+            Assert.True((await waiting.WaitAsync(TimeSpan.FromSeconds(10))).Success);
         }
         finally
         {
-            await ReleaseAsync(holder);
-            foreach (var run in waiting)
-                await IgnoreOutcomeAsync(run, TimeSpan.FromSeconds(10));
+            await StopAsync(stop, runs);
         }
     }
 
@@ -202,7 +222,8 @@ public sealed class GitRunnerSchedulingTests : IDisposable
         var repository = await _environment.InitRepositoryAsync("repo");
         var scheduler = new GitProcessScheduler(1, 1);
         var runner = Runner(scheduler);
-        var holder = await HoldAsync(runner, repository);
+        using var stop = new CancellationTokenSource();
+        var holder = await HoldAsync(runner, repository, cancellationToken: stop.Token);
         var queued = new List<Task<GitRunResult>>();
         try
         {
@@ -211,13 +232,20 @@ public sealed class GitRunnerSchedulingTests : IDisposable
             var writeId = NewId("write");
             var backgroundId = NewId("background");
             var nonInteractiveId = NewId("non-interactive");
-            queued.Add(runner.RunAsync(new GitInvocation(repository, ["--version"]) { OperationId = readId }));
-            queued.Add(runner.RunAsync(new GitInvocation(repository, ["--version"]) { OperationId = writeId, IsRead = false }));
+            queued.Add(runner.RunAsync(new GitInvocation(repository, ["--version"]) { OperationId = readId }, stop.Token));
+            queued.Add(
+                runner.RunAsync(
+                    new GitInvocation(repository, ["--version"]) { OperationId = writeId, IsRead = false },
+                    stop.Token
+                )
+            );
             using (GitProcessScheduler.Prioritize(GitPriority.Background))
-                queued.Add(runner.RunAsync(new GitInvocation(repository, ["--version"]) { OperationId = backgroundId }));
+                queued.Add(
+                    runner.RunAsync(new GitInvocation(repository, ["--version"]) { OperationId = backgroundId }, stop.Token)
+                );
             queued.Add(
                 Runner(scheduler, nonInteractive: true)
-                    .RunAsync(new GitInvocation(repository, ["--version"]) { OperationId = nonInteractiveId })
+                    .RunAsync(new GitInvocation(repository, ["--version"]) { OperationId = nonInteractiveId }, stop.Token)
             );
             foreach (var id in new[] { readId, writeId, backgroundId, nonInteractiveId })
                 await WaitWaitingAsync(scheduler, id);
@@ -228,7 +256,7 @@ public sealed class GitRunnerSchedulingTests : IDisposable
             Assert.Equal(GitPriority.Interactive, priorities[writeId]);
             Assert.Equal(GitPriority.Background, priorities[backgroundId]);
             Assert.Equal(GitPriority.Background, priorities[nonInteractiveId]);
-            var started = runner.Start(new GitInvocation(repository, ["--version"]));
+            var started = runner.Start(new GitInvocation(repository, ["--version"]), stop.Token);
             await using (started)
                 Assert.True((await started.Completion.WaitAsync(TimeSpan.FromSeconds(10))).Success);
             Assert.False(holder.Run.IsCompleted);
@@ -238,9 +266,7 @@ public sealed class GitRunnerSchedulingTests : IDisposable
         }
         finally
         {
-            await ReleaseAsync(holder);
-            foreach (var run in queued)
-                await IgnoreOutcomeAsync(run, TimeSpan.FromSeconds(10));
+            await StopAsync(stop, [holder.Run, .. queued]);
         }
     }
 
@@ -252,20 +278,26 @@ public sealed class GitRunnerSchedulingTests : IDisposable
         var observer = new RecordingObserver();
         var runner = Runner(scheduler, observer);
         using var pump = new PumpThread();
-        var firstId = NewId("first");
-
-        var first = await pump.Run(() => runner.RunAsync(new GitInvocation(repository, ["--version"]) { OperationId = firstId }))
-            .WaitAsync(TimeSpan.FromSeconds(10));
-
-        Assert.True(first.Success);
-        Assert.Equal(pump.ThreadId, observer.StartedOn[firstId]);
-        var holder = await HoldAsync(runner, repository);
-        Task<GitRunResult>? second = null;
+        using var stop = new CancellationTokenSource();
+        var runs = new List<Task>();
         try
         {
+            var firstId = NewId("first");
+            var first = pump.Run(() =>
+                runner.RunAsync(new GitInvocation(repository, ["--version"]) { OperationId = firstId }, stop.Token)
+            );
+            runs.Add(first);
+
+            Assert.True((await first.WaitAsync(TimeSpan.FromSeconds(10))).Success);
+            Assert.Equal(pump.ThreadId, observer.StartedOn[firstId]);
+            var holder = await HoldAsync(runner, repository, cancellationToken: stop.Token);
+            runs.Add(holder.Run);
             await WaitHoldingAsync(scheduler, holder.OperationId);
             var secondId = NewId("second");
-            second = pump.Run(() => runner.RunAsync(new GitInvocation(repository, ["--version"]) { OperationId = secondId }));
+            var second = pump.Run(() =>
+                runner.RunAsync(new GitInvocation(repository, ["--version"]) { OperationId = secondId }, stop.Token)
+            );
+            runs.Add(second);
             await WaitWaitingAsync(scheduler, secondId);
 
             holder.Release();
@@ -275,9 +307,7 @@ public sealed class GitRunnerSchedulingTests : IDisposable
         }
         finally
         {
-            await ReleaseAsync(holder);
-            if (second is not null)
-                await IgnoreOutcomeAsync(second, TimeSpan.FromSeconds(10));
+            await StopAsync(stop, runs);
         }
     }
 
@@ -293,11 +323,12 @@ public sealed class GitRunnerSchedulingTests : IDisposable
         var input = new GateStream();
         var nested = new TaskCompletionSource<GitRunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         var output = new StringBuilder();
+        using var stop = new CancellationTokenSource();
+        var runs = new List<Task>();
         Trace.Listeners.Add(recorder);
-        Task<GitRunResult>? outer = null;
         try
         {
-            outer = runner.RunStreamingAsync(
+            var outer = runner.RunStreamingAsync(
                 new GitInvocation(repository, ["-c", "alias.hs=!printf start; read x; printf end", "hs"])
                 {
                     OperationId = prefix + "-outer",
@@ -312,7 +343,7 @@ public sealed class GitRunnerSchedulingTests : IDisposable
                     {
                         nested.TrySetResult(
                             runner
-                                .RunAsync(new GitInvocation(repository, ["--version"]) { OperationId = nestedId })
+                                .RunAsync(new GitInvocation(repository, ["--version"]) { OperationId = nestedId }, stop.Token)
                                 .WaitAsync(TimeSpan.FromSeconds(10))
                                 .GetAwaiter()
                                 .GetResult()
@@ -323,8 +354,10 @@ public sealed class GitRunnerSchedulingTests : IDisposable
                         nested.TrySetException(exception);
                     }
                     return true;
-                }
+                },
+                stop.Token
             );
+            runs.Add(outer);
 
             var result = await nested.Task.WaitAsync(TimeSpan.FromSeconds(20));
             input.Release();
@@ -341,9 +374,7 @@ public sealed class GitRunnerSchedulingTests : IDisposable
         }
         finally
         {
-            input.Release();
-            if (outer is not null)
-                await IgnoreOutcomeAsync(outer, TimeSpan.FromSeconds(10));
+            await StopAsync(stop, runs);
             Trace.Listeners.Remove(recorder);
         }
     }
@@ -360,11 +391,12 @@ public sealed class GitRunnerSchedulingTests : IDisposable
         var runner = Runner(scheduler);
         var live = 0;
         var allLive = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var stop = new CancellationTokenSource();
 
         async Task<List<string>> ReadAsync()
         {
             var types = new List<string>();
-            await foreach (var commit in GitLog.ReadAsync(runner, layout, new LogQuery(["HEAD"])))
+            await foreach (var commit in GitLog.ReadAsync(runner, layout, new LogQuery(["HEAD"]), stop.Token))
             {
                 if (types.Count == 0)
                 {
@@ -372,16 +404,26 @@ public sealed class GitRunnerSchedulingTests : IDisposable
                         allLive.TrySetResult();
                     await allLive.Task.WaitAsync(TimeSpan.FromSeconds(10));
                 }
-                var type = await runner.RunAsync(new GitInvocation(layout.CommandDirectory, ["cat-file", "-t", commit.Sha]));
+                var type = await runner.RunAsync(
+                    new GitInvocation(layout.CommandDirectory, ["cat-file", "-t", commit.Sha]),
+                    stop.Token
+                );
                 types.Add(type.OutputText.Trim());
             }
             return types;
         }
 
-        var results = await Task.WhenAll(Enumerable.Range(0, readers).Select(_ => Task.Run(ReadAsync)))
-            .WaitAsync(TimeSpan.FromSeconds(30));
+        var reads = Enumerable.Range(0, readers).Select(_ => Task.Run(ReadAsync)).ToArray();
+        try
+        {
+            var results = await Task.WhenAll(reads).WaitAsync(TimeSpan.FromSeconds(30));
 
-        Assert.All(results, types => Assert.Equal(Enumerable.Repeat("commit", 5), types));
+            Assert.All(results, types => Assert.Equal(Enumerable.Repeat("commit", 5), types));
+        }
+        finally
+        {
+            await StopAsync(stop, reads);
+        }
     }
 
     [Fact]
@@ -395,13 +437,15 @@ public sealed class GitRunnerSchedulingTests : IDisposable
         var scheduler = new GitProcessScheduler(8, 1);
         var main = Runner(scheduler).ForRepository(commonDir, () => GitPriority.Visible);
         var linked = Runner(scheduler).ForRepository(commonDir + Path.DirectorySeparatorChar, () => GitPriority.Visible);
-        var holder = await HoldAsync(main, repository);
-        Task<GitRunResult>? queued = null;
+        using var stop = new CancellationTokenSource();
+        var holder = await HoldAsync(main, repository, cancellationToken: stop.Token);
+        var runs = new List<Task> { holder.Run };
         try
         {
             await WaitHoldingAsync(scheduler, holder.OperationId);
             var id = NewId("a29-linked");
-            queued = linked.RunAsync(new GitInvocation(worktree, ["--version"]) { OperationId = id });
+            var queued = linked.RunAsync(new GitInvocation(worktree, ["--version"]) { OperationId = id }, stop.Token);
+            runs.Add(queued);
             await WaitWaitingAsync(scheduler, id);
 
             var snapshot = scheduler.Snapshot();
@@ -415,9 +459,7 @@ public sealed class GitRunnerSchedulingTests : IDisposable
         }
         finally
         {
-            await ReleaseAsync(holder);
-            if (queued is not null)
-                await IgnoreOutcomeAsync(queued, TimeSpan.FromSeconds(10));
+            await StopAsync(stop, runs);
         }
     }
 
@@ -427,21 +469,22 @@ public sealed class GitRunnerSchedulingTests : IDisposable
         var repository = await _environment.InitRepositoryAsync("repo");
         var scheduler = new GitProcessScheduler(8, 4);
         var plain = Runner(scheduler);
-        var holders = new List<Holder>();
-        Task<GitRunResult>? read = null;
+        using var stop = new CancellationTokenSource();
+        var runs = new List<Task>();
         try
         {
             for (var index = 0; index < 4; index++)
             {
                 var other = await _environment.InitRepositoryAsync($"background-{index}");
-                var background = await HoldAsync(plain, other, priority: GitPriority.Background);
-                holders.Add(background);
+                var background = await HoldAsync(plain, other, priority: GitPriority.Background, cancellationToken: stop.Token);
+                runs.Add(background.Run);
                 await WaitHoldingAsync(scheduler, background.OperationId);
             }
             var value = GitPriority.Background;
             var lane = Runner(scheduler).ForRepository(repository, () => value);
             var readId = NewId("a10-read");
-            read = lane.RunAsync(new GitInvocation(repository, ["--version"]) { OperationId = readId });
+            var read = lane.RunAsync(new GitInvocation(repository, ["--version"]) { OperationId = readId }, stop.Token);
+            runs.Add(read);
             await WaitWaitingAsync(scheduler, readId);
             Assert.Equal(
                 GitPriority.Background,
@@ -452,8 +495,8 @@ public sealed class GitRunnerSchedulingTests : IDisposable
             scheduler.Refresh();
 
             Assert.True((await read.WaitAsync(TimeSpan.FromSeconds(10))).Success);
-            var write = await HoldAsync(lane, repository, isRead: false);
-            holders.Add(write);
+            var write = await HoldAsync(lane, repository, isRead: false, cancellationToken: stop.Token);
+            runs.Add(write.Run);
             await WaitHoldingAsync(scheduler, write.OperationId);
             Assert.Equal(
                 GitPriority.Interactive,
@@ -461,8 +504,8 @@ public sealed class GitRunnerSchedulingTests : IDisposable
             );
             await ReleaseAsync(write);
             var nonInteractive = Runner(scheduler, nonInteractive: true).ForRepository(repository, () => value);
-            var quiet = await HoldAsync(nonInteractive, repository, isRead: false);
-            holders.Add(quiet);
+            var quiet = await HoldAsync(nonInteractive, repository, isRead: false, cancellationToken: stop.Token);
+            runs.Add(quiet.Run);
             await WaitHoldingAsync(scheduler, quiet.OperationId);
             Assert.Equal(
                 GitPriority.Visible,
@@ -471,10 +514,7 @@ public sealed class GitRunnerSchedulingTests : IDisposable
         }
         finally
         {
-            foreach (var holder in holders)
-                await ReleaseAsync(holder);
-            if (read is not null)
-                await IgnoreOutcomeAsync(read, TimeSpan.FromSeconds(10));
+            await StopAsync(stop, runs);
         }
     }
 
@@ -517,7 +557,8 @@ public sealed class GitRunnerSchedulingTests : IDisposable
         var repository = await _environment.InitRepositoryAsync("repo");
         var observer = new RecordingObserver();
         var runner = Runner(scheduler: null, observer);
-        var holder = await HoldAsync(runner, repository, operationId: NewId("unscheduled"));
+        using var stop = new CancellationTokenSource();
+        var holder = await HoldAsync(runner, repository, operationId: NewId("unscheduled"), cancellationToken: stop.Token);
         try
         {
             await WaitUntilAsync(() => observer.StartedOn.ContainsKey(holder.OperationId), "the unscheduled run to start");
@@ -531,7 +572,7 @@ public sealed class GitRunnerSchedulingTests : IDisposable
         }
         finally
         {
-            await ReleaseAsync(holder);
+            await StopAsync(stop, [holder.Run]);
         }
     }
 
@@ -561,7 +602,8 @@ public sealed class GitRunnerSchedulingTests : IDisposable
         string workingDirectory,
         bool isRead = true,
         string? operationId = null,
-        GitPriority? priority = null
+        GitPriority? priority = null,
+        CancellationToken cancellationToken = default
     )
     {
         var id = operationId ?? NewId("holder");
@@ -574,19 +616,28 @@ public sealed class GitRunnerSchedulingTests : IDisposable
         };
         Task<GitRunResult> run;
         using (GitProcessScheduler.Prioritize(priority))
-            run = runner.RunAsync(invocation);
+            run = runner.RunAsync(invocation, cancellationToken);
         var holder = new Holder(id, run, input);
         if (runner.Options.Scheduler is { } scheduler)
         {
-            await WaitUntilAsync(
-                () =>
-                {
-                    var snapshot = scheduler.Snapshot();
-                    return snapshot.Holders.Any(entry => entry.OperationId == id)
-                        || snapshot.Waiters.Any(entry => entry.OperationId == id);
-                },
-                $"{id} to reach the scheduler"
-            );
+            try
+            {
+                await WaitUntilAsync(
+                    () =>
+                    {
+                        var snapshot = scheduler.Snapshot();
+                        return snapshot.Holders.Any(entry => entry.OperationId == id)
+                            || snapshot.Waiters.Any(entry => entry.OperationId == id);
+                    },
+                    $"{id} to reach the scheduler"
+                );
+            }
+            catch
+            {
+                // The caller gets no holder to release, so a failed wait must end the run itself.
+                input.Release();
+                throw;
+            }
         }
         return holder;
     }
@@ -618,6 +669,13 @@ public sealed class GitRunnerSchedulingTests : IDisposable
     {
         holder.Release();
         await IgnoreOutcomeAsync(holder.Run, TimeSpan.FromSeconds(20));
+    }
+
+    private static async Task StopAsync(CancellationTokenSource stop, IEnumerable<Task> runs)
+    {
+        await stop.CancelAsync();
+        foreach (var run in runs)
+            await IgnoreOutcomeAsync(run, TimeSpan.FromSeconds(20));
     }
 
     private static async Task IgnoreOutcomeAsync(Task task, TimeSpan limit)

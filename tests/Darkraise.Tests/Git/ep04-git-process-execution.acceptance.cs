@@ -928,6 +928,41 @@ public sealed class Ep04GitProcessExecutionAcceptanceTests : IDisposable
         await RunToCompletionAsync(singleFirst, singleSecond);
     }
 
+    [Fact(DisplayName = "A28: a queued run cancelled after its admission frees its slot for the next queued run")]
+    public async Task a28_a_queued_run_cancelled_after_admission_frees_its_slot()
+    {
+        var scheduler = new GitProcessScheduler(globalLimit: 1, repositoryLimit: 1);
+        var source = NewSource();
+        var runner = Runner(scheduler, new CancelOnStart("QA28-cancelled", source));
+        var directory = Dir("repo");
+        var holder = Hold(runner, directory, "QA28-holder");
+        await WaitForHolderAsync(scheduler, "QA28-holder");
+        var cancelled = Hold(runner, directory, "QA28-cancelled", cancellationToken: source.Token);
+        await WaitForWaiterAsync(scheduler, "QA28-cancelled");
+        var next = Hold(runner, directory, "QA28-next");
+        await WaitForWaiterAsync(scheduler, "QA28-next");
+
+        holder.Release();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelled.Task.WaitAsync(Patience));
+        Assert.False(cancelled.IsEntered, "git was launched for a run cancelled before its launch");
+        await WaitForHolderAsync(scheduler, "QA28-next");
+        Assert.False(IsHolder(scheduler, "QA28-cancelled"));
+        await RunToCompletionAsync(holder, next);
+    }
+
+    // Cancels one run from OnStarted, which the runner calls after the run's admission and before git launches.
+    private sealed class CancelOnStart(string id, CancellationTokenSource source) : IGitRunObserver
+    {
+        public void OnStarted(GitRunStarted run)
+        {
+            if (run.OperationId == id)
+                source.Cancel();
+        }
+
+        public void OnCompleted(GitRunCompleted run) { }
+    }
+
     [Fact(
         DisplayName = "A30: a lane function that throws first fails the run before it queues; a later throw keeps its last value"
     )]
