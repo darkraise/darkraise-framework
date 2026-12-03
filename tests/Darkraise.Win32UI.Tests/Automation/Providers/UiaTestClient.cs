@@ -268,6 +268,8 @@ internal sealed partial class UiaElement
 
     public bool CurrentIsKeyboardFocusable => _client.Run(() => Native.get_CurrentIsKeyboardFocusable() != 0);
 
+    public bool CurrentIsPassword => _client.Run(() => Native.get_CurrentIsPassword() != 0);
+
     public bool CurrentIsOffscreen => _client.Run(() => Native.get_CurrentIsOffscreen() != 0);
 
     public bool CurrentIsControlElement => _client.Run(() => Native.get_CurrentIsControlElement() != 0);
@@ -731,7 +733,7 @@ internal partial interface IUIAutomationElement
     void get_CurrentCulture();
     int get_CurrentIsControlElement();
     int get_CurrentIsContentElement();
-    void get_CurrentIsPassword();
+    int get_CurrentIsPassword();
     nint get_CurrentNativeWindowHandle();
     void get_CurrentItemType();
     int get_CurrentIsOffscreen();

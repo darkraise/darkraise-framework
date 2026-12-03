@@ -15,6 +15,7 @@ internal static class UiaProviderIds
     public const int HasKeyboardFocusProperty = 30008;
     public const int IsKeyboardFocusableProperty = 30009;
     public const int IsEnabledProperty = 30010;
+    public const int IsPasswordProperty = 30019;
     public const int AutomationIdProperty = 30011;
     public const int ValueValueProperty = 30045;
     public const int ExpandCollapseStateProperty = 30070;
