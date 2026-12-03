@@ -100,22 +100,36 @@ public sealed class DbSet<
 
         string sql = context.GetStatements().GetOrAdd(type, StatementForm.SelectByKey, [], () => SelectByKey(type));
         TEntity? entity = null;
-        DatabaseConnection connection = await context.Connection.RentAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            DatabaseCommand command = connection.CreateCommand(sql);
-            foreach (ScalarValue value in key)
-                value.WriteTo(command.Parameters);
-            RowReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            await using (reader.ConfigureAwait(false))
+            DatabaseConnection connection = await context.Connection.RentAsync(cancellationToken).ConfigureAwait(false);
+            try
             {
-                if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-                    entity = EntityMaterializer<TEntity>.For(type, reader).Materialize(reader);
+                DatabaseCommand command = connection.CreateCommand(sql);
+                foreach (ScalarValue value in key)
+                    value.WriteTo(command.Parameters);
+                RowReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                await using (reader.ConfigureAwait(false))
+                {
+                    if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                        entity = EntityMaterializer<TEntity>.For(type, reader).Materialize(reader);
+                }
+            }
+            finally
+            {
+                await context.Connection.ReturnAsync().ConfigureAwait(false);
             }
         }
-        finally
+        catch (DatabaseException error)
         {
-            await context.Connection.ReturnAsync().ConfigureAwait(false);
+            // A select by key applies nothing, so a broken connection left nothing behind (spec §3.7).
+            (bool transient, bool unknown) = SaveOutcome.Classify(SavePhase.Find, error);
+            if (transient == error.IsTransient && unknown == error.OutcomeUnknown)
+                throw;
+            string message = $"FindAsync of {type.ClrType.Name} failed: {error.Message}";
+            throw error is DatabaseTimeoutException
+                ? new DatabaseTimeoutException(message, transient, unknown, error)
+                : new DatabaseConnectionException(message, transient, unknown, error);
         }
 
         if (entity is not null)

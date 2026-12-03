@@ -72,9 +72,14 @@ public sealed class ScriptedSource : DatabaseSource
         }
     }
 
+    /// <summary>When set, every rent throws it, as a pool that cannot open a connection.</summary>
+    public DatabaseException? RentFailure { get; set; }
+
     public override ValueTask<DatabaseConnection> OpenConnectionAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        if (RentFailure is { } failure)
+            throw failure;
         Interlocked.Increment(ref rented);
         return new ValueTask<DatabaseConnection>(new ScriptedConnection(this));
     }

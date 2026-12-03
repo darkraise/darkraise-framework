@@ -31,6 +31,7 @@ internal static class SaveExecutor
             try
             {
                 DatabaseConnection connection = await context.Connection.RentAsync(cancellationToken).ConfigureAwait(false);
+                progress.Phase = commands.Count == 1 ? SavePhase.LoneStatementWritten : SavePhase.BeforeCommit;
                 try
                 {
                     written =
@@ -47,22 +48,71 @@ internal static class SaveExecutor
             }
             catch (DatabaseException error) when (error is not DbUpdateException)
             {
-                throw Failure(error, EntriesOf(error, commands, progress));
+                // A COMMIT that failed without an answer may have committed; one the server answered did not.
+                SavePhase phase =
+                    progress.Phase == SavePhase.CommitAnswered && error.OutcomeUnknown ? SavePhase.CommitWritten : progress.Phase;
+                throw Failure(error, EntriesOf(error, commands, progress), SaveOutcome.Classify(phase, error));
             }
         }
 
-        // Read-back values reach the entities only now, after the commit (decision 8).
+        // Read-back values reach the entities only now, after the commit (decision 8). A setter that throws fails its
+        // entry alone: the phase finishes for every other entry, so none is left to be written twice (spec §3.6).
+        List<(InternalEntry Entry, Exception Error)>? failed = null;
         for (int i = 0; i < commands.Count; i++)
         {
             if (readBack[i] is not { } values)
                 continue;
             SaveCommand command = commands[i];
+            if (!TryApply(command, values, out Exception? error))
+                (failed ??= []).Add((command.Entry, error));
+        }
+        HashSet<InternalEntry>? detached = failed is null ? null : [.. failed.Select(f => f.Entry)];
+        foreach (InternalEntry entry in pending)
+        {
+            if (detached?.Contains(entry) == true)
+                manager.Detach(entry);
+            else
+                manager.AcceptSaved(entry);
+        }
+        if (failed is not null)
+            throw ApplyFailure(failed);
+        return checked((int)written);
+    }
+
+    [SuppressMessage(
+        "Design",
+        "CA1031:Do not catch general exception types",
+        Justification = "An entity's setter may throw anything; the save has committed and must finish its phase."
+    )]
+    private static bool TryApply(SaveCommand command, ScalarValue[] values, [NotNullWhen(false)] out Exception? error)
+    {
+        try
+        {
             for (int j = 0; j < values.Length; j++)
                 command.Tracker.Set(command.Entry, command.Returning[j], values[j]);
+            error = null;
+            return true;
         }
-        foreach (InternalEntry entry in pending)
-            manager.AcceptSaved(entry);
-        return checked((int)written);
+        catch (Exception exception)
+        {
+            error = exception;
+            return false;
+        }
+    }
+
+    // The setters' messages are the entity's own and may carry the value, so none is quoted.
+    private static DbUpdateException ApplyFailure(List<(InternalEntry Entry, Exception Error)> failed)
+    {
+        string types = string.Join(", ", failed.Select(f => f.Entry.EntityType.ClrType.Name).Distinct());
+        return new DbUpdateException(
+            $"The statements ran and the save committed, but setting the values read back threw for {failed.Count} "
+                + $"entries ({types}), so they were detached: their entities hold values the context cannot vouch for. Every "
+                + "other entry was saved.",
+            [.. failed.Select(f => f.Entry.ToEntityEntry())],
+            false,
+            false,
+            failed.Count == 1 ? failed[0].Error : new AggregateException(failed.Select(f => f.Error))
+        );
     }
 
     /// <summary>A failure of one entry found before or while its statement ran; nothing of the save is applied.</summary>
@@ -150,6 +200,7 @@ internal static class SaveExecutor
                     start = end;
                 }
                 cancellationToken.ThrowIfCancellationRequested();
+                progress.Phase = SavePhase.CommitAnswered;
                 await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
                 return written;
             }
@@ -305,16 +356,20 @@ internal static class SaveExecutor
         return [.. commands.Select(command => command.Entry)];
     }
 
-    private static DbUpdateException Failure(DatabaseException cause, List<InternalEntry> entries)
+    private static DbUpdateException Failure(
+        DatabaseException cause,
+        List<InternalEntry> entries,
+        (bool IsTransient, bool OutcomeUnknown) outcome
+    )
     {
         string types = string.Join(", ", entries.Select(entry => entry.EntityType.ClrType.Name).Distinct());
         return new DbUpdateException(
-            cause.OutcomeUnknown
+            outcome.OutcomeUnknown
                 ? $"The save of {entries.Count} entries ({types}) failed, and whether it was written is unknown: {cause.Message}"
                 : $"The save of {entries.Count} entries ({types}) failed and wrote nothing: {cause.Message}",
             [.. entries.Select(entry => entry.ToEntityEntry())],
-            cause.IsTransient,
-            cause.OutcomeUnknown,
+            outcome.IsTransient,
+            outcome.OutcomeUnknown,
             cause
         );
     }
@@ -333,6 +388,8 @@ internal static class SaveExecutor
     // Where a transaction's save stands, so a failure maps to the statements of the batch in flight.
     private sealed class Progress
     {
+        public SavePhase Phase { get; set; } = SavePhase.Renting;
+
         public bool InBatch { get; private set; }
 
         public int Start { get; private set; }
