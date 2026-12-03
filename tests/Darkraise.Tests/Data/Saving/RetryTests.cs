@@ -202,6 +202,57 @@ public sealed class RetryTests
     }
 
     [Fact]
+    public async Task Delay_is_capped_past_the_range_of_a_time_span()
+    {
+        var source = new ScriptedSource([.. Enumerable.Range(0, 45).Select(_ => ScriptStep.Fail(Errors.Transient()))]);
+        source.Enqueue(ScriptStep.Rows(Stamped()));
+        await using var context = new SavingContext(Retrying(source, 45, TimeSpan.FromSeconds(30)));
+        context.Stamp.Add(new Stamp { Id = 1 });
+
+        Assert.Equal(1, await context.SaveChangesAsync());
+
+        Assert.Equal(45, delays.Count);
+        Assert.All(delays.Skip(5), delay => Assert.Equal(TimeSpan.FromSeconds(30), delay));
+    }
+
+    [Fact]
+    public async Task No_retry_with_a_count_of_zero()
+    {
+        var source = new ScriptedSource(ScriptStep.Fail(Errors.Transient()), ScriptStep.Rows(Stamped()));
+        await using var context = new SavingContext(Retrying(source, 0));
+        context.Stamp.Add(new Stamp { Id = 1 });
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+
+        Assert.Equal(1, source.RoundTrips);
+        Assert.Empty(delays);
+    }
+
+    [Fact]
+    public async Task Nested_delegate_runs_once_and_the_outer_one_replays()
+    {
+        var source = new ScriptedSource();
+        await using var context = new SavingContext(Retrying(source));
+        IExecutionStrategy strategy = context.Database.CreateExecutionStrategy();
+        int outer = 0;
+        int inner = 0;
+
+        await strategy.ExecuteAsync(async () =>
+        {
+            outer++;
+            await strategy.ExecuteAsync(() =>
+            {
+                inner++;
+                return inner == 1 ? Task.FromException(Errors.Transient()) : Task.CompletedTask;
+            });
+        });
+
+        Assert.Equal(2, outer);
+        Assert.Equal(2, inner);
+        Assert.Single(delays);
+    }
+
+    [Fact]
     public async Task Transaction_outside_strategy_throws()
     {
         var source = new ScriptedSource();
