@@ -54,19 +54,31 @@ public sealed partial class ScriptedReader : RowReader
     public override ValueTask<bool> ReadAsync(CancellationToken cancellationToken = default)
     {
         CheckCancelled(cancellationToken);
+        int read = connection.Source.CountRead();
+        return connection.Source.BeforeRead is { } before ? ReadAfterAsync(before(read)) : new(Read());
+    }
+
+    private async ValueTask<bool> ReadAfterAsync(Task before)
+    {
+        await before;
+        return Read();
+    }
+
+    private bool Read()
+    {
         if (finished)
-            return new(false);
+            return false;
         if (result == results.Length)
             throw Fail();
         object?[][] rows = results[result].Returning ?? [];
         if (row + 1 < rows.Length)
         {
             row++;
-            return new(true);
+            return true;
         }
         row = rows.Length;
         recordsAffected = results[result].RowsAffected;
-        return new(false);
+        return false;
     }
 
     public override ValueTask<bool> NextResultAsync(CancellationToken cancellationToken = default)

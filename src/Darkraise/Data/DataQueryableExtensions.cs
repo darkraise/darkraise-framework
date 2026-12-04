@@ -49,6 +49,17 @@ public static class DataQueryableExtensions
         return Run<TSource, TSource[]>(source, TerminalOperator.ToArray, nameof(ToArrayAsync), cancellationToken);
     }
 
+    /// <summary>
+    /// The rows of the query, read one at a time. Each enumeration executes the query again; from its first row until it
+    /// is disposed or reaches its end, it holds the context's connection, and any other operation that needs it throws.
+    /// The token of <c>GetAsyncEnumerator</c> (<c>WithCancellation</c>) cancels it.
+    /// </summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <returns>The rows, as an asynchronous sequence.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static IAsyncEnumerable<TSource> AsAsyncEnumerable<TSource>(this IQueryable<TSource> source) =>
+        ProviderOf(source, nameof(AsAsyncEnumerable)).Stream<TSource>(source.Expression);
+
     /// <summary>The first row; throws when there is none.</summary>
     /// <param name="source">A set, or a query composed from one.</param>
     /// <param name="cancellationToken">Cancels the query.</param>

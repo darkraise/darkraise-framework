@@ -65,6 +65,17 @@ internal sealed class ContextQueryProvider : IQueryProvider
         CancellationToken cancellationToken
     ) => executor.ExecuteAsync<TElement, TResult>(source, terminal, cancellationToken);
 
+    /// <summary>The rows of <paramref name="source"/>, read one at a time; each enumeration executes it again (spec §3.9).</summary>
+    /// <typeparam name="T">The query's element type.</typeparam>
+    public IAsyncEnumerable<T> Stream<T>(Expression source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return new QueryStream<T>(Context, source);
+    }
+
+    /// <summary>The executor of this provider's queries, whose preparation and failure handling a stream shares.</summary>
+    internal QueryExecutor Executor => executor;
+
     public object? Execute(Expression expression) => throw ExecutionRefused(expression);
 
     /// <inheritdoc/>

@@ -44,19 +44,7 @@ internal sealed class QueryExecutor(DbContext context)
     )
     {
         cancellationToken.ThrowIfCancellationRequested();
-        QueryText text = context
-            .GetQueries()
-            .GetOrAdd(
-                tree,
-                terminal,
-                (key, pattern) => Translate<TElement, TResult>(key, pattern, terminal),
-                out object?[] slots
-            );
-        foreach (ParameterPlan plan in text.Parameters)
-            plan.Check(slots);
-        if (text.ClaimPagingWarning())
-            context.Options.Logger?.Warning(text.PagingWarning!);
-
+        QueryText text = Prepare<TElement, TResult>(tree, terminal, out object?[] slots);
         return context.OperationRetries is { } retrying
             ? await retrying
                 .RetryOperationAsync(
@@ -65,6 +53,50 @@ internal sealed class QueryExecutor(DbContext context)
                 )
                 .ConfigureAwait(false)
             : await RunAsync<TElement, TResult>(text, slots, terminal, operation, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The text of <paramref name="tree"/>, found or translated, with its slot values: every value is checked and the
+    /// paging Warning logged once per text, before any connection is rented.
+    /// </summary>
+    internal QueryText Prepare<TElement, TResult>(Expression tree, TerminalOperator terminal, out object?[] slots)
+    {
+        QueryText text = context
+            .GetQueries()
+            .GetOrAdd(tree, terminal, (key, pattern) => Translate<TElement, TResult>(key, pattern, terminal), out slots);
+        foreach (ParameterPlan plan in text.Parameters)
+            plan.Check(slots);
+        if (text.ClaimPagingWarning())
+            context.Options.Logger?.Warning(text.PagingWarning!);
+        return text;
+    }
+
+    /// <summary>The shaper of <paramref name="text"/>'s elements and the shaping context of this context.</summary>
+    internal (QueryShaper<TElement> Shaper, ShapingContext Context) ShaperOf<TElement>(QueryText text)
+    {
+        var shaping = (CachedShaper)text.Shaper;
+        return (
+            (QueryShaper<TElement>)shaping.Shaper,
+            new ShapingContext(context.StateManager, shaping.Tracking, context.Options.SensitiveDataLogging)
+        );
+    }
+
+    /// <summary>
+    /// Logs <paramref name="error"/> once and classifies it as a find's (spec §3.9): the exception to throw in its place,
+    /// carrying the changed flags, a message naming <paramref name="operation"/> and the driver's exception as its inner
+    /// exception, or null when the classification changes neither flag and the driver's exception is rethrown.
+    /// </summary>
+    internal DatabaseException? Classify(DatabaseException error, string operation)
+    {
+        context.Connection.Log?.FailedOnce(error);
+        // A query writes nothing, so it is classified as a find is.
+        (bool transient, bool unknown) = SaveOutcome.Classify(SavePhase.Find, error);
+        if (transient == error.IsTransient && unknown == error.OutcomeUnknown)
+            return null;
+        string message = $"{operation} failed: {error.Message}";
+        return error is DatabaseTimeoutException
+            ? new DatabaseTimeoutException(message, transient, unknown, error)
+            : new DatabaseConnectionException(message, transient, unknown, error);
     }
 
     // One attempt: it builds its own result, so a retried attempt never returns rows of a failed one twice.
@@ -77,7 +109,6 @@ internal sealed class QueryExecutor(DbContext context)
     )
     {
         context.Connection.Transaction?.ThrowIfFailed();
-        var shaping = (CachedShaper)text.Shaper;
         try
         {
             DatabaseConnection connection = await context
@@ -91,6 +122,7 @@ internal sealed class QueryExecutor(DbContext context)
                 RowReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
                 await using (reader.ConfigureAwait(false))
                 {
+                    var shaping = (CachedShaper)text.Shaper;
                     ShapingContext shapingContext = new(
                         context.StateManager,
                         shaping.Tracking,
@@ -107,15 +139,9 @@ internal sealed class QueryExecutor(DbContext context)
         }
         catch (DatabaseException error)
         {
-            context.Connection.Log?.FailedOnce(error);
-            // A query writes nothing, so it is classified as a find is (spec §3.9).
-            (bool transient, bool unknown) = SaveOutcome.Classify(SavePhase.Find, error);
-            if (transient == error.IsTransient && unknown == error.OutcomeUnknown)
-                throw;
-            string message = $"{operation} failed: {error.Message}";
-            throw error is DatabaseTimeoutException
-                ? new DatabaseTimeoutException(message, transient, unknown, error)
-                : new DatabaseConnectionException(message, transient, unknown, error);
+            if (Classify(error, operation) is { } wrapped)
+                throw wrapped;
+            throw;
         }
     }
 
@@ -203,7 +229,8 @@ internal sealed class QueryExecutor(DbContext context)
                 or TerminalOperator.First
                 or TerminalOperator.FirstOrDefault
                 or TerminalOperator.Single
-                or TerminalOperator.SingleOrDefault;
+                or TerminalOperator.SingleOrDefault
+                or TerminalOperator.Stream;
 
     // SUM of no rows is NULL in SQL and 0 in LINQ, for the nullable forms too.
     private static TResult Zero<TResult>()
