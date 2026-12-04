@@ -1,4 +1,6 @@
 using Darkraise.Imaging.Tests.Codecs.Gif;
+using Darkraise.Imaging.Tests.Conformance;
+using Darkraise.Imaging.Tests.Formats.Gif;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests;
@@ -7,11 +9,21 @@ namespace Darkraise.Imaging.Tests;
 // (A<n> -> A<n>_...), each calling the tests that prove it; a fact whose task has not landed is skipped with its number.
 public sealed class GifCodecAcceptanceTests
 {
-    [Fact(Skip = "Task 8")]
-    public void A1_CorpusDecodesLikeLibnsgif() { }
+    [Fact]
+    public void A1_CorpusDecodesLikeLibnsgif()
+    {
+        new GifManifestGuardTests().Manifest_covers_every_group();
+        var conformance = new ConformanceTests();
+        foreach (var row in ConformanceTests.Cases())
+        {
+            var (format, id) = row.Data;
+            if (format == "gif")
+                conformance.Case(format, id);
+        }
+    }
 
-    [Fact(Skip = "Task 8")]
-    public void A2_IdentifyAgreesWithDecode() { }
+    [Fact]
+    public void A2_IdentifyAgreesWithDecode() => new GifManifestGuardTests().Identify_agrees_with_decode_on_every_case();
 
     [Fact]
     public void A3_DisposalsHandComputed()
@@ -101,8 +113,17 @@ public sealed class GifCodecAcceptanceTests
         decode.Frame_out_of_range_throws();
     }
 
-    [Fact(Skip = "Task 8")]
-    public void A12_FramePastCountRefused() { }
+    [Fact]
+    public void A12_FramePastCountRefused()
+    {
+        var registry = new GifRegistryDecodeTests();
+        foreach (var row in GifRegistryDecodeTests.PastCount())
+        {
+            var (call, frame) = row.Data;
+            registry.Frame_at_or_past_count_throws(call, frame);
+        }
+        registry.Codec_frame_at_or_past_count_throws();
+    }
 
     [Fact]
     public void A13_DelaysAsStored() => new GifDecodeTests().Delays_read_back_as_stored();
@@ -135,8 +156,8 @@ public sealed class GifCodecAcceptanceTests
     [Fact(Skip = "Task 16")]
     public void A22_EncodeCorpusHashes() { }
 
-    [Fact(Skip = "Task 8")]
-    public void A23_ConcurrentDecodes() { }
+    [Fact]
+    public void A23_ConcurrentDecodes() => new GifRegistryDecodeTests().Parallel_decodes_equal_serial();
 
     [Trait("Category", "Timing")]
     [Fact(Skip = "Task 19")]
@@ -154,8 +175,13 @@ public sealed class GifCodecAcceptanceTests
     [Fact(Skip = "Task 22")]
     public void A28_DocumentedWithSample() { }
 
-    [Fact(Skip = "Task 8")]
-    public void A29_EditorOpensGif() { }
+    [Fact]
+    public async Task A29_EditorOpensGif()
+    {
+        var open = new GifOpenTests();
+        await open.Animation_opens_as_frame_zero();
+        await open.Corrupt_frame_zero_opens_with_a_warning();
+    }
 
     [Fact(Skip = "Task 21")]
     public void A30_WindowsRouting() { }
@@ -163,8 +189,15 @@ public sealed class GifCodecAcceptanceTests
     [Fact(Skip = "Task 9")]
     public void A31_EditorExportUnchanged() { }
 
-    [Fact(Skip = "Task 8")]
-    public void A32_DisposeToTransparent() { }
+    [Fact]
+    public void A32_DisposeToTransparent()
+    {
+        var deviations = new GifDeviationTests();
+        foreach (var row in GifDeviationTests.BackgroundCases)
+            deviations.Background_disposal_without_transparency_clears_to_transparent(row.Data);
+        foreach (var row in GifDeviationTests.DisposeCases)
+            deviations.Disposal_pair_without_transparency(row.Data);
+    }
 
     [Fact]
     public void A33_LoopCountMapping()
