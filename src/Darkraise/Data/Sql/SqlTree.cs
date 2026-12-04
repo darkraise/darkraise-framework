@@ -30,7 +30,7 @@ internal readonly record struct ParameterKey(int Slot, int Variant)
 internal sealed record SqlParameter(ParameterKey Key, ScalarKind Kind, string StoreType, bool MayBeNull)
     : SqlExpression(Kind, StoreType, MayBeNull);
 
-/// <summary>The only literals a query's text holds; every other value is a parameter.</summary>
+/// <summary>The only literals a query's text holds (<c>0</c>, <c>1</c>, <c>2</c>, <c>''</c>, <c>TRUE</c>, <c>FALSE</c>, <c>NULL</c>); every other value is a parameter.</summary>
 [Experimental("DRDATA001")]
 internal enum SqlLiteralKind
 {
@@ -188,7 +188,7 @@ internal enum SqlAggregateKind
     Max,
 }
 
-/// <summary>An aggregate; <c>COUNT(*)</c> has no operand.</summary>
+/// <summary>An aggregate; only <c>COUNT(*)</c> has no operand, and the dialect refuses any other without one.</summary>
 [Experimental("DRDATA001")]
 internal sealed record SqlAggregate(
     SqlAggregateKind Aggregate,

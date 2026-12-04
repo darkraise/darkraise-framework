@@ -55,7 +55,6 @@ internal sealed class ContextQueryProvider : IQueryProvider
         return new ContextQueryable<TElement>(this, expression);
     }
 
-    /// <inheritdoc/>
     /// <summary>Executes <paramref name="source"/> under <paramref name="terminal"/> (spec §3.8).</summary>
     /// <typeparam name="TElement">The query's element type.</typeparam>
     /// <typeparam name="TResult"><c>List&lt;TElement&gt;</c> or <c>TElement[]</c> for the list terminals, the element or the aggregate's type otherwise.</typeparam>
