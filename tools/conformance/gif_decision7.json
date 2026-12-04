@@ -61,7 +61,7 @@
   },
   "i": {
     "expected": "Ruled 2026-12-04 (ruling seat, owner-approved): follow libnsgif: a header is accepted when it starts GIF8; the two version bytes are not checked and change nothing; silent, so the decoder never throws UnsupportedFormatException (spec first answer: refused with UnsupportedFormatException)",
-    "libnsgif": "nsgif_data_scan calls nsgif__parse_header with strict false, which checks only the GIF signature: any three version bytes are accepted and the file decodes as any other (d7-i-version-88a and -90a decode their frame)",
+    "libnsgif": "nsgif_data_scan calls nsgif__parse_header with strict false, which checks only the GIF signature: any three version bytes are accepted and the file decodes as any other (d7-i-version-88a and -90a decode their frame) libnsgif checks only the three bytes GIF, so d7-i-version-90a (GIF90a) decodes there; the decoder requires GIF8 (A6) and the case is listed in gif/source.json excluded.",
     "source": "src/gif.c:nsgif__parse_header",
     "verdict": "as expected"
   },
