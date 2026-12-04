@@ -108,6 +108,10 @@ public static class BehaviourSuite
         Test(LinqQueriesServerAcceptance.a2_every_operator_group_returns_what_linq_to_objects_returns, "postgres"),
         Test(LinqQueriesServerAcceptance.a3_null_semantics_follow_linq_to_objects, "postgres"),
         Test(
+            LinqQueriesServerAcceptance.a6_one_closure_applied_twice_and_two_closures_of_one_lambda_return_linq_rows,
+            "postgres"
+        ),
+        Test(
             LinqQueriesServerAcceptance.a10_projections_return_the_values_linq_to_objects_returns_and_a_null_target_throws,
             "postgres"
         ),
