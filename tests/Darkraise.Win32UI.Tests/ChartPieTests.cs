@@ -124,6 +124,42 @@ public class ChartPieTests
     }
 
     [Fact]
+    public void SliceClick_RaisesSliceActivatedWithOriginalIndex()
+    {
+        var chart = Pie();
+        chart.IsVisualNode = true;
+        chart.ArrangeOverride(new Rectangle(0, 0, 300, 220));
+        var activated = new List<int>();
+        chart.SliceActivated += activated.Add;
+
+        var plot = chart.PlotRectForTests();
+        chart.OnMouseDown(MouseButton.Left, plot.X + plot.Width * 3 / 4, plot.Y + plot.Height / 2);
+        chart.OnMouseDown(MouseButton.Right, plot.X + plot.Width * 3 / 4, plot.Y + plot.Height / 2);
+        chart.OnMouseDown(MouseButton.Left, 1, 1);
+
+        Assert.Equal([0], activated);
+    }
+
+    [Fact]
+    public void Enter_OnKeyboardHoveredSlice_RaisesSliceActivated()
+    {
+        const int VkReturn = 0x0D;
+        const int VkRight = 0x27;
+        var chart = Pie();
+        chart.IsVisualNode = true;
+        chart.ArrangeOverride(new Rectangle(0, 0, 300, 220));
+        var activated = new List<int>();
+        chart.SliceActivated += activated.Add;
+
+        Assert.False(chart.OnKeyDown(VkReturn, ctrl: false));
+        chart.OnKeyDown(VkRight, ctrl: false);
+        chart.OnKeyDown(VkRight, ctrl: false);
+        Assert.True(chart.OnKeyDown(VkReturn, ctrl: false));
+
+        Assert.Equal([1], activated);
+    }
+
+    [Fact]
     public void HoveredSlice_GetsFadingHighlightBorder()
     {
         var chart = Pie();
