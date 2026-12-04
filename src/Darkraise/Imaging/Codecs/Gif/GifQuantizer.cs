@@ -9,13 +9,13 @@ namespace Darkraise.Imaging.Codecs.Gif;
 /// <param name="Indices">One palette index per pixel, row by row.</param>
 /// <param name="PaletteRgb">The palette, three bytes per entry.</param>
 /// <param name="TransparentIndex">The transparent entry, or -1 for none.</param>
-public sealed record GifIndexed(byte[] Indices, byte[] PaletteRgb, int TransparentIndex);
+internal sealed record GifIndexed(byte[] Indices, byte[] PaletteRgb, int TransparentIndex);
 
 /// <summary>
 /// Reduces straight BGRA8 to a GIF palette of at most 255 opaque colours plus one transparent entry. Alpha 128 or
 /// more is opaque; anything below is transparent and its colour is dropped.
 /// </summary>
-public static class GifQuantizer
+internal static class GifQuantizer
 {
     private const int MaxOpaqueColours = 255;
 

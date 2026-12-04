@@ -229,7 +229,7 @@ internal static class CodecChecks
 
         using PixelBuffer source = PixelBuffer.Wrap(bgra, Width, Height, PixelFormat.Bgra8, Width * 4);
         using MemoryStream stream = new();
-        CodecRegistry.CreateDefault().Encode("gif", [new EncodeFrame(source)], stream, new GifEncoderOptions { Dither = false });
+        CodecRegistry.CreateDefault().Encode("gif", [new EncodeFrame(source)], stream, new GifEncoderOptions());
         byte[] gif = stream.ToArray();
 
         context.Require(gif.Length > 13 && gif[0] == 'G' && gif[1] == 'I' && gif[2] == 'F', "the output is not a GIF");

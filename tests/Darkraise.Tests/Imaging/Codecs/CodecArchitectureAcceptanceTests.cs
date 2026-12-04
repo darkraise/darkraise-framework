@@ -1110,7 +1110,7 @@ public sealed class CodecArchitectureAcceptanceTests
                     "gif",
                     frames.Select((f, i) => new EncodeFrame(f, TimeSpan.FromMilliseconds(delaysMs[i]))),
                     output,
-                    new GifEncoderOptions { LoopForever = loop },
+                    new GifEncoderOptions { LoopCount = loop ? 0 : 1 },
                     Ct
                 );
 

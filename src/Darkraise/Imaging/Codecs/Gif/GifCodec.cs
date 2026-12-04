@@ -257,7 +257,7 @@ public sealed class GifCodec : IImageCodec
                 if (size.Width > ushort.MaxValue || size.Height > ushort.MaxValue)
                     throw new ArgumentException("A GIF side must be 1 to 65,535 pixels.", nameof(frames));
                 canvas = size;
-                WriteHeader(output, size, gif.LoopForever);
+                WriteHeader(output, size, gif.LoopCount);
             }
             else if (size != canvas)
             {
@@ -269,25 +269,28 @@ public sealed class GifCodec : IImageCodec
             long centiseconds = frame.Delay.Ticks / (TimeSpan.TicksPerMillisecond * 10);
             if (centiseconds is < 0 or > ushort.MaxValue)
                 throw new ArgumentException($"A GIF frame delay must be 0 to {ushort.MaxValue} centiseconds.", nameof(frames));
-            WriteFrame(output, buffer, size, (int)centiseconds, gif.Dither, cancellationToken);
+            WriteFrame(output, buffer, size, (int)centiseconds, gif.Dither == GifDither.FloydSteinberg, cancellationToken);
         }
         if (canvas is null)
             throw new ArgumentException("There is no frame to encode.", nameof(frames));
         output.WriteByte(0x3B);
     }
 
-    private static void WriteHeader(Stream output, SizeI size, bool loopForever)
+    // Decision 8: LoopCount counts plays, 0 forever; the NETSCAPE2.0 field counts repeats after the first play, 0 forever,
+    // so 1 play writes no block and k >= 2 plays write k - 1.
+    private static void WriteHeader(Stream output, SizeI size, int loopCount)
     {
         output.Write("GIF89a"u8);
         WriteU16(output, size.Width);
         WriteU16(output, size.Height);
         // No global table; the 0x70 marks 8-bit source colour depth.
         output.Write([0x70, 0, 0]);
-        if (loopForever)
+        if (loopCount != 1)
         {
+            int repeats = loopCount == 0 ? 0 : loopCount - 1;
             output.Write([0x21, 0xFF, 11]);
             output.Write(Encoding.ASCII.GetBytes("NETSCAPE2.0"));
-            output.Write([3, 1, 0, 0, 0]);
+            output.Write([3, 1, (byte)repeats, (byte)(repeats >> 8), 0]);
         }
     }
 

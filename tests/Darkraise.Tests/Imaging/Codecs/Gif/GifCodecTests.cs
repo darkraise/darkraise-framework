@@ -3,6 +3,7 @@ using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Testing;
+using Darkraise.IO;
 using Xunit;
 using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
 using SizeI = Darkraise.Imaging.Primitives.SizeI;
@@ -29,7 +30,7 @@ public sealed class GifCodecTests
         Codec.Encode(
             buffers.Select((b, i) => new EncodeFrame(b, delays[i])),
             output,
-            new GifEncoderOptions { LoopForever = loopForever },
+            new GifEncoderOptions { LoopCount = loopForever ? 0 : 1 },
             CancellationToken.None
         );
 
@@ -134,7 +135,11 @@ public sealed class GifCodecTests
                 TimeSpan.FromMilliseconds(f.DelayCs * 10)
             )),
             output,
-            new GifEncoderOptions { LoopForever = loopForever, Dither = dither },
+            new GifEncoderOptions
+            {
+                LoopCount = loopForever ? 0 : 1,
+                Dither = dither ? GifDither.FloydSteinberg : GifDither.None,
+            },
             CancellationToken.None
         );
         return output.ToArray();
@@ -162,18 +167,32 @@ public sealed class GifCodecTests
         Assert.Equal(Expected(second), image.Frames[1].BgraStraight);
     }
 
-    [Fact]
-    public void LoopForever_WritesANetscapeBlockWithCountZero_AndOnceWritesNone()
+    // Decision 8: LoopCount counts plays (0 forever); the NETSCAPE2.0 field counts repeats (0 forever).
+    [Theory]
+    [InlineData(1, null)]
+    [InlineData(0, 0)]
+    [InlineData(3, 2)]
+    [InlineData(65_536, 65_535)]
+    public void LoopCount_writes_the_netscape_count(int loopCount, int? netscapeCount)
     {
         byte[] pixels = Bgra(2, 2, (x, y) => Colour(x + y));
+        using var output = new MemoryStream();
+        Codec.Encode(
+            [
+                new EncodeFrame(PixelBuffer.Wrap(pixels, 2, 2, PixelFormat.Bgra8, 8), TimeSpan.FromMilliseconds(50)),
+                new EncodeFrame(PixelBuffer.Wrap(pixels, 2, 2, PixelFormat.Bgra8, 8), TimeSpan.FromMilliseconds(50)),
+            ],
+            output,
+            new GifEncoderOptions { LoopCount = loopCount },
+            CancellationToken.None
+        );
+        byte[] file = output.ToArray();
 
-        byte[] forever = Write(new SizeI(2, 2), true, false, (pixels, 5));
-        byte[] once = Write(new SizeI(2, 2), false, false, (pixels, 5));
-
-        Assert.Equal(0, GifTestReader.Read(forever).LoopCount);
-        Assert.Contains("NETSCAPE2.0", Encoding.ASCII.GetString(forever), StringComparison.Ordinal);
-        Assert.Null(GifTestReader.Read(once).LoopCount);
-        Assert.DoesNotContain("NETSCAPE", Encoding.ASCII.GetString(once), StringComparison.Ordinal);
+        Assert.Equal(netscapeCount, GifTestReader.Read(file).LoopCount);
+        Assert.Equal(netscapeCount is not null, Encoding.ASCII.GetString(file).Contains("NETSCAPE2.0", StringComparison.Ordinal));
+        using var source = ByteSource.FromMemory(file);
+        ImageInfo info = Codec.Identify(source, DecodeLimits.Default, CancellationToken.None);
+        Assert.Equal(loopCount, info.Animation!.LoopCount);
     }
 
     [Fact]

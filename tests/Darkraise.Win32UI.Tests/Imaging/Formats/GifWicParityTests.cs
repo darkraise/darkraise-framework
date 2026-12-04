@@ -52,7 +52,7 @@ public sealed class GifWicParityTests
                 TimeSpan.FromMilliseconds(40)
             )),
             ms,
-            new GifEncoderOptions { LoopForever = true },
+            new GifEncoderOptions { LoopCount = 0 },
             CancellationToken.None
         );
 
