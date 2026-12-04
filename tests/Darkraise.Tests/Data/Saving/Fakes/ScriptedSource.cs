@@ -85,6 +85,19 @@ public sealed class ScriptedSource : DatabaseSource
     /// <summary>When set, every rent throws it, as a pool that cannot open a connection.</summary>
     public DatabaseException? RentFailure { get; set; }
 
+    /// <summary>When set, the next reader's <c>DisposeAsync</c> throws it once, as a drain that met an error.</summary>
+    public Exception? DisposeFailure { get; set; }
+
+    internal Exception? TakeDisposeFailure()
+    {
+        lock (gate)
+        {
+            Exception? failure = DisposeFailure;
+            DisposeFailure = null;
+            return failure;
+        }
+    }
+
     public override ValueTask<DatabaseConnection> OpenConnectionAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();

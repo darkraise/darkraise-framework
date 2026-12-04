@@ -28,7 +28,8 @@ internal sealed class ContextTransaction(ContextConnection owner, DatabaseConnec
 
     public bool Committed { get; private set; }
 
-    private bool deferred;
+    // 1 while a disposal is deferred; the disposer and the stream's end each take it with an exchange (see DeferDisposal).
+    private int deferred;
 
     /// <summary>Records in the current attempt of the retrying strategy that a save of this transaction was accepted.</summary>
     public void RecordAcceptedSave()
@@ -120,12 +121,11 @@ internal sealed class ContextTransaction(ContextConnection owner, DatabaseConnec
     {
         if (!owner.Context.Hold.IsHeld)
             return false;
-        if (!deferred)
-        {
-            deferred = true;
+        if (Interlocked.Exchange(ref deferred, 1) == 0)
             owner.Context.Options.Logger?.Warning(DbContext.StreamHoldsConnection("the transaction"));
-        }
-        return true;
+        // The stream releases the hold before it takes the deferral, as the context's disposal is ordered: when the hold
+        // is gone now, either the stream's end has taken the deferral, or this disposer takes it back and disposes.
+        return owner.Context.Hold.IsHeld || Interlocked.Exchange(ref deferred, 0) == 0;
     }
 
     /// <summary>
@@ -135,9 +135,8 @@ internal sealed class ContextTransaction(ContextConnection owner, DatabaseConnec
     /// </summary>
     internal async ValueTask CompleteDeferredDisposalAsync()
     {
-        if (!deferred || Ended)
+        if (Ended || Interlocked.Exchange(ref deferred, 0) == 0)
             return;
-        deferred = false;
         try
         {
             await DisposeCoreAsync().ConfigureAwait(false);

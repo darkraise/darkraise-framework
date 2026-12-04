@@ -460,7 +460,11 @@ wrapped as §3.9 says; cancellation is `OperationCanceledException`, never wrapp
   in flight when the context is disposed completes its row. A user transaction disposed while a stream holds its
   connection is handled as the context's disposal is: `ContextTransaction.DisposeAsync` checks the hold, logs the
   same Warning and defers its rollback and the connection's return to the stream's end, instead of sending
-  `ROLLBACK` under an open reader. While the hold is taken, every operation that needs I/O throws
+  `ROLLBACK` under an open reader; a deferral made while the stream's opening attempt holds the connection completes
+  when that attempt fails. A rollback completed at the stream's end that fails is logged at Warning and not thrown, as
+  the context's own disposal logs it. When a stream ends because of a failure and ending it (the reader's disposal, the
+  connection's return, a deferred rollback) fails too, that second failure is logged at Warning and the first is the
+  one thrown. While the hold is taken, every operation that needs I/O throws
   `InvalidOperationException` naming the stream (context saving §3.8); tracking members, a `FindAsync` answered from
   the identity map and a save with nothing to write keep working.
 - **Failure classification.** A query writes nothing, so a `DatabaseException` it meets is classified as

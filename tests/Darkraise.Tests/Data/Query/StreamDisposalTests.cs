@@ -1,4 +1,5 @@
 using Darkraise.Data;
+using Darkraise.Data.Drivers;
 using Darkraise.Data.Testing.Query;
 using Darkraise.Logging;
 using Darkraise.Tests.Data.Saving.Fakes;
@@ -158,6 +159,74 @@ public sealed class StreamDisposalTests
         Assert.DoesNotContain(source.Sent[^1], statement => statement.StartsWith("BEGIN", StringComparison.Ordinal));
         Assert.Equal(0, source.Remaining);
         Assert.Equal(0, source.InUse);
+    }
+
+    [Fact]
+    public async Task Failed_deferred_rollback_is_logged_not_thrown()
+    {
+        DatabaseConnectionException broken = Errors.Broken();
+        var source = new ScriptedSource(Ages(1, 2), ScriptStep.Fail(broken));
+        await using var shop = new QueryShop(Options(source));
+        IDbContextTransaction transaction = await shop.Database.BeginTransactionAsync(TestContext.Current.CancellationToken);
+        IAsyncEnumerator<int> rows = Stream(shop);
+        Assert.True(await rows.MoveNextAsync());
+        await transaction.DisposeAsync();
+
+        await rows.DisposeAsync();
+
+        Assert.Equal(["ROLLBACK"], source.Sent[^1]);
+        (LogLevel level, string message, _) = Assert.Single(
+            log.Entries,
+            entry => entry.Level == LogLevel.Warning && ReferenceEquals(entry.Exception, broken)
+        );
+        Assert.Equal(LogLevel.Warning, level);
+        Assert.Contains("the rollback failed (DatabaseConnectionException)", message, StringComparison.Ordinal);
+        Assert.Null(shop.Connection.Transaction);
+        Assert.Equal(0, source.InUse);
+        Assert.False(shop.Hold.IsHeld);
+    }
+
+    [Fact]
+    public async Task Transaction_disposed_while_the_stream_opens_and_fails()
+    {
+        TaskCompletionSource release = Signal();
+        TaskCompletionSource reached = Signal();
+        DatabaseServerException failure = Errors.Server("42P01", null);
+        var source = new ScriptedSource(ScriptStep.Block(release.Task, ScriptStep.Fail(failure), reached), ScriptStep.Ok());
+        await using var shop = new QueryShop(Options(source));
+        IDbContextTransaction transaction = await shop.Database.BeginTransactionAsync(TestContext.Current.CancellationToken);
+        IAsyncEnumerator<int> rows = Stream(shop);
+        ValueTask<bool> opening = rows.MoveNextAsync();
+        await reached.Task;
+
+        await transaction.DisposeAsync();
+        Assert.Equal(["the transaction" + Held], Warnings());
+        Assert.DoesNotContain(source.Sent, RolledBack);
+        release.SetResult();
+
+        Assert.Same(failure, await Assert.ThrowsAsync<DatabaseServerException>(async () => await opening));
+        Assert.Equal(["ROLLBACK"], source.Sent[^1]);
+        Assert.Null(shop.Connection.Transaction);
+        Assert.Equal(0, source.InUse);
+        Assert.False(shop.Hold.IsHeld);
+        await rows.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task Next_row_after_disposal_keeps_the_disposal_error()
+    {
+        var source = new ScriptedSource(Ages(1, 2));
+        var shop = new QueryShop(Options(source));
+        IAsyncEnumerator<int> rows = Stream(shop);
+        Assert.True(await rows.MoveNextAsync());
+        shop.Dispose();
+        source.DisposeFailure = Errors.Broken();
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(async () => await rows.MoveNextAsync());
+
+        Assert.Equal(0, source.InUse);
+        Assert.False(shop.Hold.IsHeld);
+        Assert.False(shop.StateManager.Detector.IsHeld);
     }
 
     private sealed class CapturingLogger : ISimpleLogger

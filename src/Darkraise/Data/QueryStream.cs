@@ -3,6 +3,7 @@ using System.Linq.Expressions;
 using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Query;
+using Darkraise.Logging;
 
 namespace Darkraise.Data;
 
@@ -45,7 +46,7 @@ internal sealed class QueryStream<T>(DbContext context, Expression tree) : IAsyn
             catch (ObjectDisposedException)
             {
                 // The context was disposed: the stream ends, returning what it holds, and the step throws (R14).
-                await DisposeAsync().ConfigureAwait(false);
+                await AfterFailureAsync(DisposeAsync).ConfigureAwait(false);
                 throw;
             }
             try
@@ -58,7 +59,7 @@ internal sealed class QueryStream<T>(DbContext context, Expression tree) : IAsyn
             }
             catch
             {
-                await EndAsync().ConfigureAwait(false);
+                await AfterFailureAsync(EndAsync).ConfigureAwait(false);
                 throw;
             }
             finally
@@ -121,7 +122,7 @@ internal sealed class QueryStream<T>(DbContext context, Expression tree) : IAsyn
                 catch
                 {
                     // A failed attempt leaves nothing open, so the next one starts as the first did.
-                    await CloseAsync().ConfigureAwait(false);
+                    await AfterFailureAsync(ReleaseAsync).ConfigureAwait(false);
                     throw;
                 }
             }
@@ -161,6 +162,12 @@ internal sealed class QueryStream<T>(DbContext context, Expression tree) : IAsyn
         {
             ended = true;
             Current = default!;
+            await ReleaseAsync().ConfigureAwait(false);
+        }
+
+        // The reader, the connection and the hold, then a transaction disposal deferred while this stream held them.
+        private async ValueTask ReleaseAsync()
+        {
             bool held = holding;
             try
             {
@@ -172,6 +179,28 @@ internal sealed class QueryStream<T>(DbContext context, Expression tree) : IAsyn
                 // took the hold (refused by another's) leaves it to the holder, whose reader may still be open.
                 if (held && context.Connection.Transaction is { } transaction)
                     await transaction.CompleteDeferredDisposalAsync().ConfigureAwait(false);
+            }
+        }
+
+        // The clean-up after a failure: one that fails too is logged, so the caller receives the first failure.
+        [SuppressMessage(
+            "Design",
+            "CA1031:Do not catch general exception types",
+            Justification = "The failure being handled is rethrown by the caller; the clean-up's own is logged."
+        )]
+        private async ValueTask AfterFailureAsync(Func<ValueTask> cleanUp)
+        {
+            try
+            {
+                await cleanUp().ConfigureAwait(false);
+            }
+            catch (Exception error)
+            {
+                context.Options.Logger?.Warning(
+                    $"Ending the stream started by '{Operation}' after its failure failed too ({error.GetType().Name}); the "
+                        + "first failure is the one thrown.",
+                    error
+                );
             }
         }
 
