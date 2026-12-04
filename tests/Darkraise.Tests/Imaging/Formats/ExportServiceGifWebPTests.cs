@@ -286,6 +286,68 @@ public sealed class ExportServiceGifWebPTests
         }
     }
 
+    private static async Task<(ExportResult Result, ImageInfo Info)> ExportPreservedAsync(byte[] exif, byte[] xmp)
+    {
+        var size = new SizeI(8, 8);
+        var revision = DocumentRevision.CreateInitial(
+            new RevisionId(0),
+            size,
+            72,
+            ColorDepth.Bpc8,
+            ColorProfileId.SRgb,
+            GroupLayer.NewRoot(size),
+            new DocumentMetadata { ExifBlock = exif, XmpBlock = xmp }
+        );
+        var service = new ExportService(CodecRegistry.CreateDefault(), new ColorEngine(), TestEngines.Text);
+        string path = TempPath(".gif");
+        try
+        {
+            var settings = new ExportSettings(
+                "gif",
+                new GifOptions(Dither: false),
+                Resize: null,
+                MetadataPolicy.Preserve,
+                ExportColorMode.KeepWorkingProfile
+            );
+            ExportResult result = await service.ExportAsync(revision, path, settings, null, Ct);
+            byte[] file = await File.ReadAllBytesAsync(path, Ct);
+            return (result, new GifCodec().Identify(ByteSource.FromMemory(file), DecodeLimits.Default, Ct));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    private static readonly byte[] SomeExif = [(byte)'M', (byte)'M', 0, 42, 0, 0, 0, 8, 0, 0];
+
+    [Fact]
+    public async Task Gif_preserve_writes_xmp_and_warns_for_exif()
+    {
+        byte[] xmp = "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF/></x:xmpmeta>"u8.ToArray();
+
+        var (result, info) = await ExportPreservedAsync(SomeExif, xmp);
+
+        Assert.Equal(xmp, info.Xmp);
+        var warning = Assert.Single(result.Warnings);
+        Assert.Equal("export.metadata-not-carried", warning.Code);
+        Assert.Contains("EXIF", warning.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("XMP", warning.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Gif_preserve_drops_xmp_with_a_zero_byte()
+    {
+        byte[] xmp = "<x:xmpmeta>\0</x:xmpmeta>"u8.ToArray();
+
+        var (result, info) = await ExportPreservedAsync([], xmp);
+
+        Assert.Null(info.Xmp);
+        var warning = Assert.Single(result.Warnings);
+        Assert.Equal("export.metadata-not-carried", warning.Code);
+        Assert.Contains("XMP", warning.Message, StringComparison.Ordinal);
+    }
+
     // Contracts: GifOptions reaches the encoder as GifEncoderOptions { Dither = FloydSteinberg or None, LoopCount = 1 }.
     [Theory]
     [InlineData(true, GifDither.FloydSteinberg)]

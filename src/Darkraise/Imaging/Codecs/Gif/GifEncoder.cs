@@ -15,6 +15,9 @@ internal static class GifEncoder
 {
     public static void Encode(IEnumerable<EncodeFrame> frames, Stream output, GifEncoderOptions options, CancellationToken ct)
     {
+        // A raw packet's 0x00 would end the extension early and turn the rest of the packet into blocks.
+        if (options.Metadata?.Xmp is { } xmp && xmp.AsSpan().Contains((byte)0))
+            throw new ArgumentException("GIF writes XMP raw, so the packet cannot contain a 0x00 byte.", nameof(options));
         if (options.Palette == GifPaletteMode.Global)
         {
             EncodeGlobal(frames, output, options, ct);
@@ -38,7 +41,7 @@ internal static class GifEncoder
         {
             Span<uint> previous = previousArray.AsSpan(0, pixelCount);
             int delay = Pull(first, width, height, currentArray.AsSpan(0, pixelCount), ct);
-            WriteHeader(output, width, height, options.LoopCount, null);
+            WriteHeader(output, width, height, options, null);
             previous.Clear();
             bool firstHasTransparent = currentArray.AsSpan(0, pixelCount).Contains(0u);
 
@@ -195,7 +198,7 @@ internal static class GifEncoder
             shared.Palette.AsSpan(0, shared.Count * 3).CopyTo(table);
             int minCodeSize = Math.Max(2, bits);
 
-            WriteHeader(output, width, height, options.LoopCount, table);
+            WriteHeader(output, width, height, options, table);
             previous.Clear();
             for (int k = 0; k < copies.Count; k++)
             {
@@ -377,8 +380,9 @@ internal static class GifEncoder
 
     // Decision 8: LoopCount counts plays, 0 forever; the NETSCAPE2.0 field counts repeats after the first play, 0
     // forever, so 1 play writes no block and k >= 2 plays write k - 1.
-    private static void WriteHeader(Stream output, int width, int height, int loopCount, byte[]? globalTable)
+    private static void WriteHeader(Stream output, int width, int height, GifEncoderOptions options, byte[]? globalTable)
     {
+        int loopCount = options.LoopCount;
         output.Write("GIF89a"u8);
         WriteU16(output, width);
         WriteU16(output, height);
@@ -394,6 +398,31 @@ internal static class GifEncoder
             output.Write(Encoding.ASCII.GetBytes("NETSCAPE2.0"));
             output.Write([3, 1, (byte)repeats, (byte)(repeats >> 8), 0]);
         }
+
+        if (options.Metadata?.IccProfile is { Length: > 0 } icc)
+        {
+            WriteApplication(output, "ICCRGBG1012"u8);
+            var writer = new GifSubBlockWriter(output);
+            writer.Write(icc);
+            writer.Complete();
+        }
+        if (options.Metadata?.Xmp is { Length: > 0 } xmp)
+        {
+            // XMP specification part 3: the packet raw, then a magic trailer of 0x01, 0xFF down to 0x00, so a reader
+            // that walks the packet as sub-blocks lands on the block terminator.
+            WriteApplication(output, "XMP DataXMP"u8);
+            output.Write(xmp);
+            output.WriteByte(1);
+            for (int b = 0xFF; b >= 0; b--)
+                output.WriteByte((byte)b);
+            output.WriteByte(0);
+        }
+    }
+
+    private static void WriteApplication(Stream output, ReadOnlySpan<byte> identifier)
+    {
+        output.Write([0x21, 0xFF, 11]);
+        output.Write(identifier);
     }
 
     private readonly record struct Plan(GifRegion Region, bool SkipUnchanged, int Disposal);
