@@ -126,6 +126,8 @@ public sealed class StreamTests
                     shop.Patrons.Select(p => p.Age).ToListAsync(TestContext.Current.CancellationToken)
                 )
             ),
+            // A second stream is refused at its rent: ending it must not return the first stream's connection.
+            ("AsAsyncEnumerable", await SecondStreamRefused()),
         ];
         Assert.All(
             refused,
@@ -138,6 +140,7 @@ public sealed class StreamTests
         );
         Assert.Equal(1, source.RoundTrips);
         Assert.Equal(1, source.InUse);
+        Assert.True(shop.Hold.IsHeld);
 
         if (disposedEarly)
             await rows.DisposeAsync();
@@ -158,6 +161,17 @@ public sealed class StreamTests
         Assert.Equal(0, source.InUse);
         Assert.Equal(0, source.Remaining);
         await rows.DisposeAsync();
+
+        async Task<Exception> SecondStreamRefused()
+        {
+            IAsyncEnumerator<int> second = shop
+                .Patrons.Select(p => p.Age)
+                .AsAsyncEnumerable()
+                .GetAsyncEnumerator(TestContext.Current.CancellationToken);
+            Exception error = await Assert.ThrowsAsync<InvalidOperationException>(async () => await second.MoveNextAsync());
+            await second.DisposeAsync();
+            return error;
+        }
     }
 
     [Fact]
@@ -284,6 +298,43 @@ public sealed class StreamTests
         Assert.Equal(7, source.RoundTrips);
         Assert.Equal(2, delays.Count);
         Assert.Equal(0, source.Remaining);
+        Assert.Equal(0, source.InUse);
+    }
+
+    [Fact]
+    public async Task A_failed_clean_up_keeps_the_first_failure()
+    {
+        DatabaseServerException midRead = Errors.Server("22P02", null);
+        DatabaseServerException drain = Errors.Server("XX000", null);
+        var source = new ScriptedSource(Ages(1, midRead));
+        await using var shop = new QueryShop(Options(source));
+        IAsyncEnumerator<int> rows = shop
+            .Patrons.Select(p => p.Age)
+            .AsAsyncEnumerable()
+            .GetAsyncEnumerator(TestContext.Current.CancellationToken);
+        Assert.True(await rows.MoveNextAsync());
+
+        source.DisposeFailure = drain;
+        Assert.Same(midRead, await Assert.ThrowsAsync<DatabaseServerException>(async () => await rows.MoveNextAsync()));
+
+        (LogLevel level, string message, _) = Assert.Single(log.Entries, entry => ReferenceEquals(entry.Exception, drain));
+        Assert.Equal(LogLevel.Warning, level);
+        Assert.DoesNotContain("scripted failure", message, StringComparison.Ordinal);
+        Assert.Equal(0, source.InUse);
+        Assert.False(shop.Hold.IsHeld);
+        await rows.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task A_failed_clean_up_while_opening_keeps_the_retried_failure()
+    {
+        var source = new ScriptedSource(Ages(Errors.Transient("The first row was lost.")), Ages(4));
+        source.DisposeFailure = Errors.Server("XX000", null);
+        await using var shop = new QueryShop(Options(source, retrying: true));
+
+        Assert.Equal([4], await Read(shop.Patrons.Select(p => p.Age).AsAsyncEnumerable()));
+        Assert.Single(delays);
+        Assert.Equal(2, source.RoundTrips);
         Assert.Equal(0, source.InUse);
     }
 

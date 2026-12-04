@@ -153,7 +153,7 @@ public sealed partial class ScriptedReader : RowReader
     public override ValueTask DisposeAsync()
     {
         Finish();
-        return default;
+        return connection.Source.TakeDisposeFailure() is { } failure ? ValueTask.FromException(failure) : default;
     }
 
     /// <summary>The column names of a select list or a RETURNING list: each item's last quoted identifier.</summary>
