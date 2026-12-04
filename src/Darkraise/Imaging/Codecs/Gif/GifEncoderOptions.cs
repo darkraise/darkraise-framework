@@ -44,7 +44,8 @@ public sealed record GifEncoderOptions : EncoderOptions
     /// <summary>
     /// Whether an animation's frames share one global colour table or each carry their own. <see cref="GifPaletteMode.Local"/>
     /// keeps three canvas-sized copies of 4 bytes per pixel (the previous, current and next frame), because the
-    /// caller may reuse a frame's buffer once the next frame is pulled.
+    /// caller may reuse a frame's buffer once the next frame is pulled. <see cref="GifPaletteMode.Global"/> needs the
+    /// table before the first byte, so it copies every frame (4 bytes per pixel each) before writing anything.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a defined <see cref="GifPaletteMode"/>.</exception>
     public GifPaletteMode Palette
