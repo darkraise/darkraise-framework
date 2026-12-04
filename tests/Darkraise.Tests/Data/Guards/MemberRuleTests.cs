@@ -28,11 +28,12 @@ public sealed class MemberRuleTests
             Body("G3", "MethodInvoke", "System.Reflection.MethodBase.Invoke"),
             Body("G3", "ConstructorInvoke", "System.Reflection.ConstructorInfo.Invoke"),
             Body("G3", "MethodInvokerInvoke", "System.Reflection.MethodInvoker.Invoke"),
+            Body("G3", "ConstructorInvokerInvoke", "System.Reflection.ConstructorInvoker.Invoke"),
             Body("G3", "DelegateDynamicInvoke", "System.Delegate.DynamicInvoke"),
             Body("G3", "TypeInvokeMember", "System.Type.InvokeMember"),
             new GuardViolation("G4", Forbidden, "Suppressed", "attribute", "IL2026"),
         ];
-        Assert.Equal(16, expected.Count);
+        Assert.Equal(17, expected.Count);
         Assert.Equal(expected, found.ToHashSet());
     }
 
@@ -130,6 +131,27 @@ public sealed class MemberRuleTests
 
         Assert.Equal([holder], found.Where(violation => violation.Rule == "G3").Select(violation => violation.Type).Distinct());
         Assert.DoesNotContain(excused, violation => violation.Rule == "G3");
+    }
+
+    [Fact]
+    public void Production_rules_hold()
+    {
+        GuardRules production = GuardRules.Production;
+
+        Assert.Contains("System.Reflection.ConstructorInvoker.Invoke", GuardScanner.InvokeMemberNames);
+        Assert.Contains(
+            Body("G3", "ConstructorInvokerInvoke", "System.Reflection.ConstructorInvoker.Invoke"),
+            GuardScanner.Scan(GuardFixtures.Assembly, GuardFixtures.Rules("Members"))
+        );
+        Assert.Equal(
+            ["Darkraise.Data.Query.InvokerBinding", "Darkraise.Data.Query.NewShaper`1", "Darkraise.Data.SetDiscovery"],
+            production.InvokeAllowed.Keys.Order(StringComparer.Ordinal)
+        );
+        Assert.All(production.InvokeAllowed.Values, reason => Assert.False(string.IsNullOrWhiteSpace(reason)));
+        Assert.Contains("spec §3.7", production.InvokeAllowed["Darkraise.Data.Query.InvokerBinding"], StringComparison.Ordinal);
+        Assert.Contains("spec §3.7", production.InvokeAllowed["Darkraise.Data.Query.NewShaper`1"], StringComparison.Ordinal);
+        Assert.Equal(["Darkraise.Data.Query.ParameterEvaluator"], production.CompileAllowed.Keys);
+        Assert.Empty(GuardScanner.Scan(typeof(Darkraise.Data.DbContext).Assembly, production));
     }
 
     private static GuardViolation Body(string rule, string member, string target) => new(rule, Forbidden, member, "body", target);

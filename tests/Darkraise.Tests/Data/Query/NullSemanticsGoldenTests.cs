@@ -24,6 +24,26 @@ public sealed class NullSemanticsGoldenTests
 
     public static TheoryData<string> DerivationNames => [.. DerivationCases.Keys];
 
+    // The cases that produce SQL text, for the gate check (GateCheckTests); the refusals stay with their own theories.
+    internal static IEnumerable<KeyValuePair<string, GoldenQuery>> GateQueries =>
+        RewriteCases
+            .Select(c => new KeyValuePair<string, GoldenQuery>(
+                "Rewrites/" + c.Key,
+                new GoldenQuery(shop => c.Value.Query(shop).Expression, c.Value.Terminal)
+            ))
+            .Concat(
+                OrderingCases.Select(c => new KeyValuePair<string, GoldenQuery>(
+                    "Orderings/" + c.Key,
+                    new GoldenQuery(shop => c.Value.Query(shop).Expression, c.Value.Terminal)
+                ))
+            )
+            .Concat(
+                DerivationCases.Select(c => new KeyValuePair<string, GoldenQuery>(
+                    "Derivations/" + c.Key,
+                    new GoldenQuery(shop => c.Value.Query(shop).Expression, c.Value.Terminal)
+                ))
+            );
+
     [Theory]
     [MemberData(nameof(RewriteNames))]
     public void Rewrites(string name) => AssertGolden(RewriteCases[name]);

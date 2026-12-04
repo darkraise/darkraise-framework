@@ -66,6 +66,20 @@ public sealed class OperatorGoldenTests
 
     public static TheoryData<string> RefusalNames => [.. RefusalCases.Keys];
 
+    // The cases that produce SQL text, for the gate check (GateCheckTests); the refusals stay with their own theories.
+    internal static IEnumerable<KeyValuePair<string, GoldenQuery>> GateQueries =>
+        OperatorCases
+            .Select(c => new KeyValuePair<string, GoldenQuery>(
+                "Operators/" + c.Key,
+                new GoldenQuery(shop => c.Value.Query(shop).Expression, c.Value.Terminal)
+            ))
+            .Concat(
+                WrappingCases.Select(c => new KeyValuePair<string, GoldenQuery>(
+                    "Wrapping/" + c.Key,
+                    new GoldenQuery(shop => c.Value.Query(shop).Expression, c.Value.Terminal)
+                ))
+            );
+
     [Theory]
     [MemberData(nameof(OperatorNames))]
     public void Operators(string name) => AssertGolden(OperatorCases[name]);
