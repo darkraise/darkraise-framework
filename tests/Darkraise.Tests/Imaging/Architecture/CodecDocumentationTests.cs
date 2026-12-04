@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Pixels;
@@ -42,6 +43,7 @@ public sealed class CodecDocumentationTests
     [InlineData("## Codecs", "codecs")]
     [InlineData("## JPEG", "jpeg")]
     [InlineData("## PNG", "png")]
+    [InlineData("## GIF", "gif")]
     public void ReadmeSample_IsTheRunnableMethod(string heading, string marker)
     {
         string[] readme = File.ReadAllLines(Path.Combine(RepositoryRoot(), "src", "Darkraise", "Imaging", "README.md"));
@@ -130,6 +132,51 @@ public sealed class CodecDocumentationTests
         Assert.Equal(2, written.FrameCount);
         Assert.Equal(new[] { delays[0], delays[1] }, written.Animation!.FrameDelays);
         Assert.Equal(2, written.Animation.LoopCount);
+    }
+
+    [Fact]
+    public void ReadmeGifSample()
+    {
+        byte[] gif = ThreeFrameGif();
+        // README:gif
+        CodecRegistry registry = CodecRegistry.CreateDefault();
+        using var frames = new FrameBuffers();
+        ImageInfo info = registry.DecodeFrames(ByteSource.FromMemory(gif), new DecodeRequest(), frames);
+        IReadOnlyList<TimeSpan> delays = info.Animation?.FrameDelays ?? [TimeSpan.Zero];
+
+        using var stream = new MemoryStream();
+        var options = new GifEncoderOptions
+        {
+            Quantizer = GifQuantizerKind.Wu,
+            Dither = GifDither.Ordered,
+            LoopCount = info.Animation?.LoopCount ?? 1,
+        };
+        EncodeFrame[] firstTwo = [new(frames[0], delays[0]), new(frames[1], delays[1])];
+        registry.Encode("gif", firstTwo, stream, options);
+        // README:end
+
+        Assert.Equal(3, info.FrameCount);
+        ImageInfo written = registry.Identify(ByteSource.FromMemory(stream.ToArray()));
+        Assert.Equal(2, written.FrameCount);
+        Assert.Equal(new[] { delays[0], delays[1] }, written.Animation!.FrameDelays);
+        Assert.Equal(2, written.Animation.LoopCount);
+    }
+
+    private static byte[] ThreeFrameGif()
+    {
+        EncodeFrame[] frames = new EncodeFrame[3];
+        for (int i = 0; i < 3; i++)
+        {
+            var buffer = PixelBuffer.Allocate(6, 4, PixelFormat.Rgba8);
+            buffer.GetRow(0, 0).Fill(255);
+            buffer.GetRow(0, i + 1).Fill((byte)(60 * i + 40));
+            frames[i] = new EncodeFrame(buffer, TimeSpan.FromMilliseconds(100 * (i + 1)));
+        }
+        using var output = new MemoryStream();
+        CodecRegistry.CreateDefault().Encode("gif", frames, output, new GifEncoderOptions { LoopCount = 2 });
+        foreach (EncodeFrame frame in frames)
+            frame.Buffer.Dispose();
+        return output.ToArray();
     }
 
     private static byte[] ThreeFrameApng()

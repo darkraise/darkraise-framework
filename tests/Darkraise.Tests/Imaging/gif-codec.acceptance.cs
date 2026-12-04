@@ -259,11 +259,36 @@ public sealed class GifCodecAcceptanceTests
         registry.Every_check_passes_under_the_jit("Imaging/Codecs/Gif", "opaque palette image encodes");
     }
 
-    [Fact(Skip = "Task 22")]
-    public void A27_NoProjectNoImportNoWarning() { }
+    // Zero warnings is the build itself: Darkraise.csproj keeps TreatWarningsAsErrors at latest-recommended.
+    [Fact]
+    public void A27_NoProjectNoImportNoWarning()
+    {
+        string root = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(root, "tools", "gates", "src-projects.txt")))
+            root = Path.GetDirectoryName(root)!;
+        string[] listed =
+        [
+            .. File.ReadAllLines(Path.Combine(root, "tools", "gates", "src-projects.txt")).Where(l => l.Length > 0),
+        ];
+        string[] projects =
+        [
+            .. Directory
+                .GetFiles(Path.Combine(root, "src"), "*.csproj", SearchOption.AllDirectories)
+                .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
+                .Order(StringComparer.Ordinal),
+        ];
+        Assert.Equal(listed.Order(StringComparer.Ordinal), projects);
+        new Darkraise.Tests.Portability.CorePortabilityTests().CoreAssembly_DeclaresNoPlatformInvokeMethods();
+    }
 
-    [Fact(Skip = "Task 22")]
-    public void A28_DocumentedWithSample() { }
+    [Fact]
+    public void A28_DocumentedWithSample()
+    {
+        var docs = new CodecDocumentationTests();
+        docs.EveryPublicMember_IsDocumented();
+        docs.ReadmeSample_IsTheRunnableMethod("## GIF", "gif");
+        docs.ReadmeGifSample();
+    }
 
     [Fact]
     public async Task A29_EditorOpensGif()
