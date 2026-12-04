@@ -357,6 +357,19 @@
       "provenance": "Kodak Lossless True Color Image Suite (benchmark.png), encoded by the managed JPEG encoder at quality 90 with 4:2:0 chroma, baseline and progressive"
     },
     {
+      "id": "benchmark.gif",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4",
+        "R18"
+      ],
+      "owningDoc": "tests/Darkraise.Benchmarks/README.md",
+      "pathGlob": "benchmark/gif/**",
+      "storage": "lfs",
+      "gate": "milestone",
+      "provenance": "Kodak Lossless True Color Image Suite (benchmark.png) as 24 stills and three 8-frame pans over a centre crop first reduced to 256 colours, plus one generated 60-frame sprite animation, all encoded by the managed GIF encoder (Wu, 256 colours, no dither) through gif-encode-host benchmark; built by tools/benchmarks/gif_corpus.py"
+    },
+    {
       "id": "fuzz.png-decode",
       "kind": "corpus",
       "requirementIds": [
