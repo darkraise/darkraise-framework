@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using Darkraise.Git.Execution;
 
@@ -90,10 +91,11 @@ public sealed class GitRunnerTests : IDisposable
         Assert.Equal("true", result.OutputText.Trim());
     }
 
-    // git's sh prints "ready", then loops on one-second sleeps with stdout and stderr open until it is killed;
-    // Completion cannot finish while sh lives, so a fast Completion proves the kill by parent id reached it.
-    // A sleep in flight outlives the kill by at most a second: on Windows MSYS2 orphans each exec'd program,
-    // which only the Job Object reaches (WindowsJobRunnerTests proves that with a 30-second orphan).
+    // git's sh prints "ready", then loops on one-second sleeps with stdout and stderr open until it is killed. A stopped
+    // run waits only a short grace for standard error, so Completion returns whether or not sh died: a drain that was
+    // not abandoned (ErrorDrainAbandonedForTest) is what proves the kill by parent id reached sh. A sleep in flight
+    // outlives the kill by at most a second, inside the grace: on Windows MSYS2 orphans each exec'd program, which only
+    // the Job Object reaches (WindowsJobRunnerTests proves that with a 30-second orphan).
     private static GitInvocation SlowAlias(string repository) =>
         new(repository, ["-c", "alias.slow=!echo ready; while :; do sleep 1; done", "slow"]);
 
@@ -110,12 +112,87 @@ public sealed class GitRunnerTests : IDisposable
         using var cancellation = new CancellationTokenSource();
         await using var process = _runner.Start(SlowAlias(repository), cancellation.Token);
         await WaitForReadyAsync(process);
-        var stopwatch = Stopwatch.StartNew();
 
         cancellation.Cancel();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => process.Completion.WaitAsync(TimeSpan.FromSeconds(10)));
-        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(10), $"took {stopwatch.Elapsed}");
+        Assert.False(process.ErrorDrainAbandonedForTest);
+    }
+
+    // The inner sh starts a sleep and exits, so the sleep has no parent id that leads to git and no kill by parent id
+    // reaches it, while it holds git's stdout and stderr open. It prints its id so the test can end it.
+    private const string EscapingSleep = "sh -c 'sleep 60 >&2 & echo $!'";
+    private const string EscapedProcessOnWindows = "the shell prints an MSYS2 process id, which cannot end the escaped sleep";
+
+    private static async Task<int> ReadEscapedIdAsync(StreamReader reader) =>
+        int.Parse((await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(10)))!, CultureInfo.InvariantCulture);
+
+    private static void EndEscaped(int id)
+    {
+        if (id == 0)
+            return;
+        try
+        {
+            using var escaped = Process.GetProcessById(id);
+            escaped.Kill();
+        }
+        catch (ArgumentException)
+        {
+            // Already gone.
+        }
+    }
+
+    [Fact]
+    public async Task Cancellation_completes_while_a_process_that_escaped_the_kill_holds_standard_error()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), EscapedProcessOnWindows);
+        var repository = await NewRepositoryAsync();
+        using var cancellation = new CancellationTokenSource();
+        var invocation = new GitInvocation(
+            repository,
+            ["-c", $"alias.escape=!{EscapingSleep}; echo ready; while :; do sleep 1; done", "escape"]
+        );
+        var escaped = 0;
+        var process = _runner.Start(invocation, cancellation.Token);
+        try
+        {
+            var reader = new StreamReader(process.StandardOutput, Encoding.UTF8);
+            escaped = await ReadEscapedIdAsync(reader);
+            Assert.Equal("ready", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(10)));
+
+            cancellation.Cancel();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => process.Completion.WaitAsync(TimeSpan.FromSeconds(10)));
+            Assert.True(process.ErrorDrainAbandonedForTest);
+        }
+        finally
+        {
+            EndEscaped(escaped);
+            await process.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Disposal_returns_while_a_process_git_left_behind_holds_standard_error()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), EscapedProcessOnWindows);
+        var repository = await NewRepositoryAsync();
+        var escaped = 0;
+        var process = _runner.Start(new GitInvocation(repository, ["-c", $"alias.escape=!{EscapingSleep}", "escape"]));
+        try
+        {
+            escaped = await ReadEscapedIdAsync(new StreamReader(process.StandardOutput, Encoding.UTF8));
+
+            await process.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+
+            Assert.True(process.Completion.IsCompleted);
+            Assert.True(process.ErrorDrainAbandonedForTest);
+        }
+        finally
+        {
+            EndEscaped(escaped);
+            await process.DisposeAsync();
+        }
     }
 
     [Fact]
@@ -126,12 +203,11 @@ public sealed class GitRunnerTests : IDisposable
         try
         {
             await WaitForReadyAsync(process);
-            var stopwatch = Stopwatch.StartNew();
 
             await process.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
 
             Assert.True(process.Completion.IsCompleted);
-            Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(10), $"took {stopwatch.Elapsed}");
+            Assert.False(process.ErrorDrainAbandonedForTest);
         }
         finally
         {
