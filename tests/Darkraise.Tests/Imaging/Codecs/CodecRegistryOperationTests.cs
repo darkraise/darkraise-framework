@@ -17,7 +17,6 @@ public sealed class CodecRegistryOperationTests
         new()
         {
             { "tiff", Padded((byte)'I', (byte)'I', 0x2A, 0x00, 0x08, 0x00, 0x00, 0x00) },
-            { "gif", Padded("GIF89a\u0001\u0000\u0001\u0000"u8.ToArray()) },
             { "webp", Padded([.. "RIFF"u8, 0x24, 0, 0, 0, .. "WEBPVP8 "u8]) },
             { "heif", Padded([0, 0, 0, 0x18, .. "ftypheic"u8, 0, 0, 0, 0, .. "mif1heic"u8]) },
             { "avif", Padded([0, 0, 0, 0x1C, .. "ftypavif"u8, 0, 0, 0, 0, .. "avifmif1"u8]) },

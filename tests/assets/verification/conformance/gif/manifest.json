@@ -16,8 +16,7 @@
       "sha256": "8a67a4da858618ec6c0a188ec469630fa6c3512e2a99c40a0e884de7241e951e",
       "outcome": "decode",
       "reference": "references/clear-mid-0.pam",
-      "referenceSha256": "1beb8a84418a5e2a431ed5a662a76cab273e198216f4248a9d5b43e16c405c29",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "1beb8a84418a5e2a431ed5a662a76cab273e198216f4248a9d5b43e16c405c29"
     },
     {
       "id": "codesize-growth-12",
@@ -25,8 +24,7 @@
       "sha256": "84342df64d2016b9ae11c06218ae3e939eb13b13a30334822c3c2663fbe77128",
       "outcome": "decode",
       "reference": "references/codesize-growth-12-0.pam",
-      "referenceSha256": "b0384aec8e15bad20b3e93111a153c45523c490a15f7009cad6447e2fee9f760",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "b0384aec8e15bad20b3e93111a153c45523c490a15f7009cad6447e2fee9f760"
     },
     {
       "id": "d7-a-trans",
@@ -41,8 +39,7 @@
       "delayTicks": [
         1000000,
         1000000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "d7-b-disposal-4",
@@ -59,8 +56,7 @@
         1000000,
         1000000,
         1000000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "d7-b-disposal-5",
@@ -77,8 +73,7 @@
         1000000,
         1000000,
         1000000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "d7-b-disposal-6",
@@ -95,8 +90,7 @@
         1000000,
         1000000,
         1000000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "d7-b-disposal-7",
@@ -113,8 +107,7 @@
         1000000,
         1000000,
         1000000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "d7-b-previous-first",
@@ -129,8 +122,7 @@
       "delayTicks": [
         1000000,
         1000000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "d7-c-tiny-screen",
@@ -145,8 +137,7 @@
       "delayTicks": [
         1000000,
         1000000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "d7-c-zero-height",
@@ -161,8 +152,7 @@
       "delayTicks": [
         1000000,
         1000000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "d7-c-zero-width",
@@ -177,8 +167,7 @@
       "delayTicks": [
         1000000,
         1000000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "d7-d1-87a-not-screen",
@@ -193,8 +182,7 @@
       "delayTicks": [
         0,
         0
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "d7-d1-first-outside",
@@ -209,8 +197,7 @@
       "delayTicks": [
         1000000,
         1000000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "d7-d2-later-outside",
@@ -225,8 +212,7 @@
       "delayTicks": [
         1000000,
         1000000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "d7-d3-zero-side",
@@ -243,8 +229,7 @@
         1000000,
         1000000,
         1000000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "d7-e-no-table",
@@ -259,8 +244,7 @@
       "delayTicks": [
         1000000,
         1000000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "d7-f-index-past",
@@ -277,8 +261,7 @@
         1000000,
         1000000,
         1000000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "d7-f-transparent-past",
@@ -293,8 +276,7 @@
       "delayTicks": [
         1000000,
         1000000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "d7-h-data-past-end",
@@ -309,8 +291,7 @@
       "delayTicks": [
         1000000,
         1000000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "d7-h-early-end",
@@ -328,8 +309,7 @@
       ],
       "warnings": [
         "gif.corrupt-frame-data"
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "d7-h-invalid-code",
@@ -347,8 +327,7 @@
       ],
       "warnings": [
         "gif.corrupt-frame-data"
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "d7-i-version-88a",
@@ -356,8 +335,7 @@
       "sha256": "30b05ee9d965c9c1e7bc1d6331c9d35cfb6c2d58796aa2e7588533f9810e2904",
       "outcome": "decode",
       "reference": "references/d7-i-version-88a-0.pam",
-      "referenceSha256": "6acb2faa9378ff0b4defb85433bb8deb2f734284e7eafb78549297765f2bed46",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "6acb2faa9378ff0b4defb85433bb8deb2f734284e7eafb78549297765f2bed46"
     },
     {
       "id": "d7-j-unknown-block",
@@ -368,8 +346,7 @@
       "referenceSha256": "6acb2faa9378ff0b4defb85433bb8deb2f734284e7eafb78549297765f2bed46",
       "warnings": [
         "gif.unknown-block"
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "d7-k-animexts-3",
@@ -386,8 +363,7 @@
         700000,
         0,
         0
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "d7-k-netscape-0",
@@ -404,8 +380,7 @@
         700000,
         0,
         0
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "d7-k-netscape-1",
@@ -422,8 +397,7 @@
         700000,
         0,
         0
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "d7-k-netscape-3",
@@ -440,8 +414,7 @@
         700000,
         0,
         0
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "d7-l-gce-no-image",
@@ -456,8 +429,7 @@
       "delayTicks": [
         1000000,
         300000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "d7-l-plain-text",
@@ -472,8 +444,7 @@
       "delayTicks": [
         1000000,
         900000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "d7-m-before-code-size",
@@ -484,8 +455,7 @@
       "referenceSha256": "6acb2faa9378ff0b4defb85433bb8deb2f734284e7eafb78549297765f2bed46",
       "warnings": [
         "gif.truncated"
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "d7-m-in-data",
@@ -503,8 +473,7 @@
       ],
       "warnings": [
         "gif.truncated"
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "d7-m-in-extension",
@@ -522,8 +491,7 @@
       ],
       "warnings": [
         "gif.truncated"
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "d7-m-in-local-table",
@@ -541,8 +509,7 @@
       ],
       "warnings": [
         "gif.truncated"
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "d7-m-partial-sub-block",
@@ -560,8 +527,7 @@
       ],
       "warnings": [
         "gif.truncated"
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "delay-0",
@@ -576,8 +542,7 @@
       "delayTicks": [
         0,
         0
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "delay-1",
@@ -592,8 +557,7 @@
       "delayTicks": [
         100000,
         100000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "delay-65535",
@@ -608,8 +572,7 @@
       "delayTicks": [
         6553500000,
         6553500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-0-0-t0",
@@ -628,8 +591,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-0-0-t1",
@@ -648,8 +610,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-0-1-t0",
@@ -668,8 +629,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-0-1-t1",
@@ -688,8 +648,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-0-2-t1",
@@ -708,8 +667,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-0-3-t0",
@@ -728,8 +686,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-0-3-t1",
@@ -748,8 +705,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-0-4-t0",
@@ -768,8 +724,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-0-4-t1",
@@ -788,8 +743,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-0-5-t0",
@@ -808,8 +762,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-0-5-t1",
@@ -828,8 +781,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-0-6-t0",
@@ -848,8 +800,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-0-6-t1",
@@ -868,8 +819,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-0-7-t0",
@@ -888,8 +838,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-0-7-t1",
@@ -908,8 +857,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-1-0-t0",
@@ -928,8 +876,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-1-0-t1",
@@ -948,8 +895,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-1-1-t0",
@@ -968,8 +914,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-1-1-t1",
@@ -988,8 +933,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-1-2-t1",
@@ -1008,8 +952,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-1-3-t0",
@@ -1028,8 +971,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-1-3-t1",
@@ -1048,8 +990,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-1-4-t0",
@@ -1068,8 +1009,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-1-4-t1",
@@ -1088,8 +1028,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-1-5-t0",
@@ -1108,8 +1047,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-1-5-t1",
@@ -1128,8 +1066,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-1-6-t0",
@@ -1148,8 +1085,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-1-6-t1",
@@ -1168,8 +1104,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-1-7-t0",
@@ -1188,8 +1123,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-1-7-t1",
@@ -1208,8 +1142,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-2-0-t1",
@@ -1228,8 +1161,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-2-1-t1",
@@ -1248,8 +1180,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-2-2-t1",
@@ -1268,8 +1199,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-2-3-t1",
@@ -1288,8 +1218,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-2-4-t1",
@@ -1308,8 +1237,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-2-5-t1",
@@ -1328,8 +1256,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-2-6-t1",
@@ -1348,8 +1275,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-2-7-t1",
@@ -1368,8 +1294,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-3-0-t0",
@@ -1388,8 +1313,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-3-0-t1",
@@ -1408,8 +1332,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-3-1-t0",
@@ -1428,8 +1351,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-3-1-t1",
@@ -1448,8 +1370,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-3-2-t1",
@@ -1468,8 +1389,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-3-3-t0",
@@ -1488,8 +1408,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-3-3-t1",
@@ -1508,8 +1427,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-3-4-t0",
@@ -1528,8 +1446,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-3-4-t1",
@@ -1548,8 +1465,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-3-5-t0",
@@ -1568,8 +1484,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-3-5-t1",
@@ -1588,8 +1503,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-3-6-t0",
@@ -1608,8 +1522,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-3-6-t1",
@@ -1628,8 +1541,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-3-7-t0",
@@ -1648,8 +1560,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-3-7-t1",
@@ -1668,8 +1579,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-4-0-t0",
@@ -1688,8 +1598,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-4-0-t1",
@@ -1708,8 +1617,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-4-1-t0",
@@ -1728,8 +1636,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-4-1-t1",
@@ -1748,8 +1655,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-4-2-t1",
@@ -1768,8 +1674,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-4-3-t0",
@@ -1788,8 +1693,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-4-3-t1",
@@ -1808,8 +1712,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-4-4-t0",
@@ -1828,8 +1731,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-4-4-t1",
@@ -1848,8 +1750,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-4-5-t0",
@@ -1868,8 +1769,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-4-5-t1",
@@ -1888,8 +1788,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-4-6-t0",
@@ -1908,8 +1807,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-4-6-t1",
@@ -1928,8 +1826,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-4-7-t0",
@@ -1948,8 +1845,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-4-7-t1",
@@ -1968,8 +1864,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-5-0-t0",
@@ -1988,8 +1883,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-5-0-t1",
@@ -2008,8 +1902,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-5-1-t0",
@@ -2028,8 +1921,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-5-1-t1",
@@ -2048,8 +1940,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-5-2-t1",
@@ -2068,8 +1959,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-5-3-t0",
@@ -2088,8 +1978,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-5-3-t1",
@@ -2108,8 +1997,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-5-4-t0",
@@ -2128,8 +2016,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-5-4-t1",
@@ -2148,8 +2035,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-5-5-t0",
@@ -2168,8 +2054,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-5-5-t1",
@@ -2188,8 +2073,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-5-6-t0",
@@ -2208,8 +2092,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-5-6-t1",
@@ -2228,8 +2111,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-5-7-t0",
@@ -2248,8 +2130,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-5-7-t1",
@@ -2268,8 +2149,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-6-0-t0",
@@ -2288,8 +2168,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-6-0-t1",
@@ -2308,8 +2187,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-6-1-t0",
@@ -2328,8 +2206,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-6-1-t1",
@@ -2348,8 +2225,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-6-2-t1",
@@ -2368,8 +2244,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-6-3-t0",
@@ -2388,8 +2263,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-6-3-t1",
@@ -2408,8 +2282,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-6-4-t0",
@@ -2428,8 +2301,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-6-4-t1",
@@ -2448,8 +2320,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-6-5-t0",
@@ -2468,8 +2339,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-6-5-t1",
@@ -2488,8 +2358,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-6-6-t0",
@@ -2508,8 +2377,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-6-6-t1",
@@ -2528,8 +2396,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-6-7-t0",
@@ -2548,8 +2415,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-6-7-t1",
@@ -2568,8 +2434,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-7-0-t0",
@@ -2588,8 +2453,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-7-0-t1",
@@ -2608,8 +2472,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-7-1-t0",
@@ -2628,8 +2491,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-7-1-t1",
@@ -2648,8 +2510,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-7-2-t1",
@@ -2668,8 +2529,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-7-3-t0",
@@ -2688,8 +2548,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-7-3-t1",
@@ -2708,8 +2567,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-7-4-t0",
@@ -2728,8 +2586,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-7-4-t1",
@@ -2748,8 +2605,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-7-5-t0",
@@ -2768,8 +2624,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-7-5-t1",
@@ -2788,8 +2643,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-7-6-t0",
@@ -2808,8 +2662,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-7-6-t1",
@@ -2828,8 +2681,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-7-7-t0",
@@ -2848,8 +2700,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "dispose-7-7-t1",
@@ -2868,8 +2719,7 @@
         500000,
         500000,
         500000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "icc",
@@ -2877,8 +2727,7 @@
       "sha256": "f0a6711fa1f166fc57bc5f46f679162eea1ae8e06ca9e0706a7aa453f011f7e1",
       "outcome": "decode",
       "reference": "references/icc-0.pam",
-      "referenceSha256": "a3c1b8de72fd5a89a0dbb5bde6edf9ecbe9bcf6ceb2936b594ac0d80b9d7ec2a",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "a3c1b8de72fd5a89a0dbb5bde6edf9ecbe9bcf6ceb2936b594ac0d80b9d7ec2a"
     },
     {
       "id": "interlace-h1",
@@ -2886,8 +2735,7 @@
       "sha256": "dce8ab541f048e0fde64df75cfac9f1f0b5613a158ba27d0c213b26c4151876e",
       "outcome": "decode",
       "reference": "references/interlace-h1-0.pam",
-      "referenceSha256": "8a44495f9d82e1db2697c3b23753b770aada6fae7d02feb848fa77bdac694848",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "8a44495f9d82e1db2697c3b23753b770aada6fae7d02feb848fa77bdac694848"
     },
     {
       "id": "interlace-h2",
@@ -2895,8 +2743,7 @@
       "sha256": "ab1d03588a781075892483ec3f1241aeb73b9899bbf9cdcac945f9dbba93ebf8",
       "outcome": "decode",
       "reference": "references/interlace-h2-0.pam",
-      "referenceSha256": "47128570a76fa85d0f70983156ffb9064a5b9fe4c2f3ecdbff948b2424b31a3b",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "47128570a76fa85d0f70983156ffb9064a5b9fe4c2f3ecdbff948b2424b31a3b"
     },
     {
       "id": "interlace-h3",
@@ -2904,8 +2751,7 @@
       "sha256": "1e4a161f7ecf363d0cd370919d384104892f621d7cd765ccc32a26e96d470702",
       "outcome": "decode",
       "reference": "references/interlace-h3-0.pam",
-      "referenceSha256": "dd11ad41221cb342e1cc3ab650a7796643dd39ad6b0d11f69a8a6b45ea3f1eef",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "dd11ad41221cb342e1cc3ab650a7796643dd39ad6b0d11f69a8a6b45ea3f1eef"
     },
     {
       "id": "interlace-h33",
@@ -2913,8 +2759,7 @@
       "sha256": "27e516d1db96a633d78fe261e9209945ce4d3c5e56ba37c9a2824622254af59e",
       "outcome": "decode",
       "reference": "references/interlace-h33-0.pam",
-      "referenceSha256": "1885a2411efb2238496e235eaa3dbe3066c0193eaf23bc9af7a34eedf0c2e2fb",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "1885a2411efb2238496e235eaa3dbe3066c0193eaf23bc9af7a34eedf0c2e2fb"
     },
     {
       "id": "interlace-h4",
@@ -2922,8 +2767,7 @@
       "sha256": "a65de68e42c0aa78721e6c9d7cadb1650101407203f2e8450c6fdff5b38e36fb",
       "outcome": "decode",
       "reference": "references/interlace-h4-0.pam",
-      "referenceSha256": "809887714324a1c1e1ba5fdc2b3d2c8ada61a543de09fc9f71705a34b1e2481d",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "809887714324a1c1e1ba5fdc2b3d2c8ada61a543de09fc9f71705a34b1e2481d"
     },
     {
       "id": "interlace-h5",
@@ -2931,8 +2775,7 @@
       "sha256": "f3a4a98b296487d6b3297c82582781230ceed8a753093a6d9cf48e188cb67879",
       "outcome": "decode",
       "reference": "references/interlace-h5-0.pam",
-      "referenceSha256": "b8143e40a86d5278f417c4503d1df1a05a297a1396b407578d87d9c750d26d5d",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "b8143e40a86d5278f417c4503d1df1a05a297a1396b407578d87d9c750d26d5d"
     },
     {
       "id": "interlace-h6",
@@ -2940,8 +2783,7 @@
       "sha256": "2d42ac0a1c437bdffe42ae465bcf422eea79353131abe7e7937a6d0a595cb424",
       "outcome": "decode",
       "reference": "references/interlace-h6-0.pam",
-      "referenceSha256": "55cdd8d1a73f07ef7a768278737f09ba40fc9b9753b361f9eb3fce04e10fdf7f",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "55cdd8d1a73f07ef7a768278737f09ba40fc9b9753b361f9eb3fce04e10fdf7f"
     },
     {
       "id": "interlace-h7",
@@ -2949,8 +2791,7 @@
       "sha256": "ddb0ce7db987125bfd1cd085bf5133caf5e323e227f27544ce4ca174114a5bd2",
       "outcome": "decode",
       "reference": "references/interlace-h7-0.pam",
-      "referenceSha256": "6b9797809b12ec149656bfe4d69d8e491778681344bff84bda010087fe373800",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "6b9797809b12ec149656bfe4d69d8e491778681344bff84bda010087fe373800"
     },
     {
       "id": "interlace-h8",
@@ -2958,8 +2799,7 @@
       "sha256": "4c4f3795842e15cd04fefeb50a1b521cfa75e5c87951e761328faff994830af7",
       "outcome": "decode",
       "reference": "references/interlace-h8-0.pam",
-      "referenceSha256": "3750dc1196a0c14bd4d6f0d330988e44a492052f703c92bef91c73b5a7b9263e",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "3750dc1196a0c14bd4d6f0d330988e44a492052f703c92bef91c73b5a7b9263e"
     },
     {
       "id": "interlace-h9",
@@ -2967,8 +2807,7 @@
       "sha256": "b1f775f5cba390b1af0d9ef66c3fcf8501249a84944c34e594badb602edcfa91",
       "outcome": "decode",
       "reference": "references/interlace-h9-0.pam",
-      "referenceSha256": "9f4af35785f70c4f580601b530389501f9090a15d880b30a4fb201801f9122d5",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "9f4af35785f70c4f580601b530389501f9090a15d880b30a4fb201801f9122d5"
     },
     {
       "id": "loop-0",
@@ -2983,8 +2822,7 @@
       "delayTicks": [
         1000000,
         1000000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "loop-3",
@@ -2999,8 +2837,7 @@
       "delayTicks": [
         1000000,
         1000000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "loop-none",
@@ -3015,8 +2852,7 @@
       "delayTicks": [
         1000000,
         1000000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "no-leading-clear",
@@ -3024,8 +2860,7 @@
       "sha256": "833d86e58f61ebaf939fc14a24b96141f57a53d7aba9cbab81b4b35c76cfe10c",
       "outcome": "decode",
       "reference": "references/no-leading-clear-0.pam",
-      "referenceSha256": "5808a928c9befa444a6a0ec14b8b4b07d6b6c77423a947e97e6e8ec1e06f65d9",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "5808a928c9befa444a6a0ec14b8b4b07d6b6c77423a947e97e6e8ec1e06f65d9"
     },
     {
       "id": "outside-partly",
@@ -3040,8 +2875,7 @@
       "delayTicks": [
         1000000,
         1000000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "outside-wholly",
@@ -3056,8 +2890,7 @@
       "delayTicks": [
         1000000,
         1000000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "refuse-no-frame",
@@ -3079,8 +2912,7 @@
       "sha256": "c43e0cdc51d11e6efa1f94544fc34786f375eacb734af91f2f3415d9cca6ec71",
       "outcome": "decode",
       "reference": "references/region-1x1-0.pam",
-      "referenceSha256": "8f4990142c23e83c2d9612adf0d1e1f2bde6766062ad7c662d5103a96d1dab6a",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "8f4990142c23e83c2d9612adf0d1e1f2bde6766062ad7c662d5103a96d1dab6a"
     },
     {
       "id": "region-edge-bl",
@@ -3095,8 +2927,7 @@
       "delayTicks": [
         1000000,
         1000000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "region-edge-br",
@@ -3111,8 +2942,7 @@
       "delayTicks": [
         1000000,
         1000000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "region-edge-tl",
@@ -3127,8 +2957,7 @@
       "delayTicks": [
         1000000,
         1000000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "region-edge-tr",
@@ -3143,8 +2972,7 @@
       "delayTicks": [
         1000000,
         1000000
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "seq-h1",
@@ -3152,8 +2980,7 @@
       "sha256": "5d6475e1758ea0e049b73d1fe43f8ebf3b5ccaa254aa2e3946aef07d62b173ac",
       "outcome": "decode",
       "reference": "references/seq-h1-0.pam",
-      "referenceSha256": "e79636d03133a92ba801c52bcaf17fc4c5fbeba7bff8b458714e1f3c747c4ee9",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "e79636d03133a92ba801c52bcaf17fc4c5fbeba7bff8b458714e1f3c747c4ee9"
     },
     {
       "id": "seq-h2",
@@ -3161,8 +2988,7 @@
       "sha256": "05283d6b697788a26a072d543fed0473c93f12ba8c97df8fe01a26c56020fcb8",
       "outcome": "decode",
       "reference": "references/seq-h2-0.pam",
-      "referenceSha256": "aa5c96b0bdc17a78897209fd79acf9074b4ce6e50c3b9e35d077c3acce1d2178",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "aa5c96b0bdc17a78897209fd79acf9074b4ce6e50c3b9e35d077c3acce1d2178"
     },
     {
       "id": "seq-h3",
@@ -3170,8 +2996,7 @@
       "sha256": "34162d1c6fd897ef7ac8a20b2c0bfb6ecf41d32565d4e80472c1c4d48b8f7142",
       "outcome": "decode",
       "reference": "references/seq-h3-0.pam",
-      "referenceSha256": "d1e2fd4f559bd232b0ef47874b6200b8d6c40eee8f6c827a4ddb2883832cda8a",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "d1e2fd4f559bd232b0ef47874b6200b8d6c40eee8f6c827a4ddb2883832cda8a"
     },
     {
       "id": "seq-h33",
@@ -3179,8 +3004,7 @@
       "sha256": "5b6da3488534b0180a3ea69b899c4e8668edbc9f19697864289418b69b9b55f1",
       "outcome": "decode",
       "reference": "references/seq-h33-0.pam",
-      "referenceSha256": "9749a3b1d76511530511d73d4ae0f1bf77a3f15bca3ea4ef0e0f3deb2fa532de",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "9749a3b1d76511530511d73d4ae0f1bf77a3f15bca3ea4ef0e0f3deb2fa532de"
     },
     {
       "id": "seq-h4",
@@ -3188,8 +3012,7 @@
       "sha256": "a261e72df9949fb6ca504629f8b1ced70135858fbb1defdf594b4faa8a8763e5",
       "outcome": "decode",
       "reference": "references/seq-h4-0.pam",
-      "referenceSha256": "8cf7b43732dd0a63f39a3d6ebb73b57a8e13363be310c139da76b629a7b9617a",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "8cf7b43732dd0a63f39a3d6ebb73b57a8e13363be310c139da76b629a7b9617a"
     },
     {
       "id": "seq-h5",
@@ -3197,8 +3020,7 @@
       "sha256": "d9a6a7e5743c2b8e1a9e4eb18ef4bbf56da320d269f40b660618e9f815416b79",
       "outcome": "decode",
       "reference": "references/seq-h5-0.pam",
-      "referenceSha256": "7ba02fbcc5619922854b821d1492fb7b8445e8310b0241bad5d2a1050385884c",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "7ba02fbcc5619922854b821d1492fb7b8445e8310b0241bad5d2a1050385884c"
     },
     {
       "id": "seq-h6",
@@ -3206,8 +3028,7 @@
       "sha256": "272d040e957653b2cff0ec8db050e6000a78c0d32cd7fa7ff6b49d66aef4c301",
       "outcome": "decode",
       "reference": "references/seq-h6-0.pam",
-      "referenceSha256": "319be85dc18c79468cac8451a3853c9e1d968f00e02381416f8b07fb7570ceed",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "319be85dc18c79468cac8451a3853c9e1d968f00e02381416f8b07fb7570ceed"
     },
     {
       "id": "seq-h7",
@@ -3215,8 +3036,7 @@
       "sha256": "b1a233423a4075ce1d14408423f6083e060f08087da24a82657ab317ce26af20",
       "outcome": "decode",
       "reference": "references/seq-h7-0.pam",
-      "referenceSha256": "c9ea74c531b1827e100559fa6b721ce100683f9a9d7b9b381b61fdcd17839c9a",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "c9ea74c531b1827e100559fa6b721ce100683f9a9d7b9b381b61fdcd17839c9a"
     },
     {
       "id": "seq-h8",
@@ -3224,8 +3044,7 @@
       "sha256": "4c05ae095446dc7d681c562a3ee1e7a8bc42dab545683e78ad81290f629e3830",
       "outcome": "decode",
       "reference": "references/seq-h8-0.pam",
-      "referenceSha256": "11d14ef5c02ca26a3827a924858f04b6621bda91be97f7c5a4cccc6fa2bf1222",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "11d14ef5c02ca26a3827a924858f04b6621bda91be97f7c5a4cccc6fa2bf1222"
     },
     {
       "id": "seq-h9",
@@ -3233,8 +3052,7 @@
       "sha256": "86636bcdcda3a35c5dc56103204db73459de22ac5af558169598449ff2ccc445",
       "outcome": "decode",
       "reference": "references/seq-h9-0.pam",
-      "referenceSha256": "73dfdcf79eaf62b99add0f6cc277ddcad3198f122b6b6ff3ebdcc9a68b3f238a",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "73dfdcf79eaf62b99add0f6cc277ddcad3198f122b6b6ff3ebdcc9a68b3f238a"
     },
     {
       "id": "table-global-128",
@@ -3242,8 +3060,7 @@
       "sha256": "aae10f5e87c92e6504eb6a7a92a7bacde94c0847c0a35f2e661c2515a596eb92",
       "outcome": "decode",
       "reference": "references/table-global-128-0.pam",
-      "referenceSha256": "19f1bfa0cf38aa606eda18ce92b9f633dbae74ec28c18a2a525ad7095ebe3884",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "19f1bfa0cf38aa606eda18ce92b9f633dbae74ec28c18a2a525ad7095ebe3884"
     },
     {
       "id": "table-global-16",
@@ -3251,8 +3068,7 @@
       "sha256": "b98b07f0b3be230ce57bab0b238729508b73c0c19897b005b38c4bc1b74298f1",
       "outcome": "decode",
       "reference": "references/table-global-16-0.pam",
-      "referenceSha256": "b5523422807dde16e4098f4c851ac37b1323ad82db12b5a69c0d57aaae546516",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "b5523422807dde16e4098f4c851ac37b1323ad82db12b5a69c0d57aaae546516"
     },
     {
       "id": "table-global-2",
@@ -3260,8 +3076,7 @@
       "sha256": "8b4d16a885fff667ca1ce36f9dbf4dfb57b70654a0bbcdcd8b575304827399ac",
       "outcome": "decode",
       "reference": "references/table-global-2-0.pam",
-      "referenceSha256": "2eac29ae99a87d21e6521c822c1abdaf8e8212e40ca43f52d2381b3937da6856",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "2eac29ae99a87d21e6521c822c1abdaf8e8212e40ca43f52d2381b3937da6856"
     },
     {
       "id": "table-global-256",
@@ -3269,8 +3084,7 @@
       "sha256": "9789dd04098e8523258c29cf632a4798a135098e4f9a6eeea6a20cfc1bba8f23",
       "outcome": "decode",
       "reference": "references/table-global-256-0.pam",
-      "referenceSha256": "47a56357f315d29f6ca996887a9a7c8ede82e07bff72c27504d9fe3239451c2c",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "47a56357f315d29f6ca996887a9a7c8ede82e07bff72c27504d9fe3239451c2c"
     },
     {
       "id": "table-global-32",
@@ -3278,8 +3092,7 @@
       "sha256": "5cd563b71815fccefb23332eb62a702ac4b6f0e6f9ab0d3ffe9fe7a7fafdb269",
       "outcome": "decode",
       "reference": "references/table-global-32-0.pam",
-      "referenceSha256": "75c2123a5f16dc5f66155d2923d538ef906a1699eaebdde6dffed151d6cb8118",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "75c2123a5f16dc5f66155d2923d538ef906a1699eaebdde6dffed151d6cb8118"
     },
     {
       "id": "table-global-4",
@@ -3287,8 +3100,7 @@
       "sha256": "378fb3bc52415a26aa839de02b0ad32f836e76f761cef1d8db5081c29729e501",
       "outcome": "decode",
       "reference": "references/table-global-4-0.pam",
-      "referenceSha256": "0ec1ef92dfd50bb9c5792994cf80a3199353929e0fceb1f7573576035a7ec974",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "0ec1ef92dfd50bb9c5792994cf80a3199353929e0fceb1f7573576035a7ec974"
     },
     {
       "id": "table-global-64",
@@ -3296,8 +3108,7 @@
       "sha256": "9152be98fd183cbf1cae379f11c02b728a90cce061242559092050249bca620e",
       "outcome": "decode",
       "reference": "references/table-global-64-0.pam",
-      "referenceSha256": "d55256b2e885ed4f52c4259417a446787ba0d16ee9ead6748cf4f25d3bfb2df2",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "d55256b2e885ed4f52c4259417a446787ba0d16ee9ead6748cf4f25d3bfb2df2"
     },
     {
       "id": "table-global-8",
@@ -3305,8 +3116,7 @@
       "sha256": "b63e8f6bd0c7f199e256814fbdcd7284b7f2c1deff46cedeace8a3edd33285c2",
       "outcome": "decode",
       "reference": "references/table-global-8-0.pam",
-      "referenceSha256": "2068902ba14c6f0b04bca6586bbb9c125abba66fbdc0fdefe945ecc657dc1f71",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "2068902ba14c6f0b04bca6586bbb9c125abba66fbdc0fdefe945ecc657dc1f71"
     },
     {
       "id": "table-local-128",
@@ -3314,8 +3124,7 @@
       "sha256": "bbbb0d9746e7acba3141f944b38ba03936bcc643cfb69446237b58a47d5a4ba0",
       "outcome": "decode",
       "reference": "references/table-local-128-0.pam",
-      "referenceSha256": "afa775cd9a85ba8549d7fab03c132bd5bec6911eef412487ccb764578bd244c2",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "afa775cd9a85ba8549d7fab03c132bd5bec6911eef412487ccb764578bd244c2"
     },
     {
       "id": "table-local-16",
@@ -3323,8 +3132,7 @@
       "sha256": "24e248a365b8b346f26a6a32d0bbdaa3ced51963856f5011884d45ca7f4bfbe6",
       "outcome": "decode",
       "reference": "references/table-local-16-0.pam",
-      "referenceSha256": "fcf103d89a86ababbeb85c19d339c0b67184b5fe8be3d546fe9e2a198e099296",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "fcf103d89a86ababbeb85c19d339c0b67184b5fe8be3d546fe9e2a198e099296"
     },
     {
       "id": "table-local-2",
@@ -3332,8 +3140,7 @@
       "sha256": "9816d3c184b7363355c593a36ec3a9b0ae0a089c09b93ace0453e28c3f154d98",
       "outcome": "decode",
       "reference": "references/table-local-2-0.pam",
-      "referenceSha256": "7ab434ca37d9c4630990dd7dcdc466e0fdbf8fc1e75d981d0d9043899e93bd85",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "7ab434ca37d9c4630990dd7dcdc466e0fdbf8fc1e75d981d0d9043899e93bd85"
     },
     {
       "id": "table-local-256",
@@ -3341,8 +3148,7 @@
       "sha256": "ed70cd0319c6168dee3d40a81c222c83a7e07afbbf89c302935c6cdc0e1281b7",
       "outcome": "decode",
       "reference": "references/table-local-256-0.pam",
-      "referenceSha256": "f42e381ad5769057238e36d8bf49f8eb8e168626f7ba3e6a10a5dccfa8875153",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "f42e381ad5769057238e36d8bf49f8eb8e168626f7ba3e6a10a5dccfa8875153"
     },
     {
       "id": "table-local-32",
@@ -3350,8 +3156,7 @@
       "sha256": "cc3f0389796f001b66e9fd408f428069f0ba1f0a431745772260933920b6a5e2",
       "outcome": "decode",
       "reference": "references/table-local-32-0.pam",
-      "referenceSha256": "35c869f777b9872fa4b5be7065538ae2b254b8b86de470888390c8d2fd33b3fc",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "35c869f777b9872fa4b5be7065538ae2b254b8b86de470888390c8d2fd33b3fc"
     },
     {
       "id": "table-local-4",
@@ -3359,8 +3164,7 @@
       "sha256": "27463daad9e41c0458c6737a7ca3b5cd8861dfaeed3e37af668f37e6c7b864f6",
       "outcome": "decode",
       "reference": "references/table-local-4-0.pam",
-      "referenceSha256": "b635133e810af2a7de63016a7c09c3ee4bec64c22c35e7afa3e8499e844f2768",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "b635133e810af2a7de63016a7c09c3ee4bec64c22c35e7afa3e8499e844f2768"
     },
     {
       "id": "table-local-64",
@@ -3368,8 +3172,7 @@
       "sha256": "427f6d1de3ed5c28b35d340328bbc258f32a4db2ba87230a799a2b2b9c5c3358",
       "outcome": "decode",
       "reference": "references/table-local-64-0.pam",
-      "referenceSha256": "fade6e4b36a058ac60985d7489e5ceb94849cd5540c44e5e66deaf41d1ca2050",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "fade6e4b36a058ac60985d7489e5ceb94849cd5540c44e5e66deaf41d1ca2050"
     },
     {
       "id": "table-local-8",
@@ -3377,8 +3180,7 @@
       "sha256": "0950a7ac5473fd3f5c968f10167679bbf509da4eb5b69c2a48407b52f3d77758",
       "outcome": "decode",
       "reference": "references/table-local-8-0.pam",
-      "referenceSha256": "8c4ef798af42b62546cc05c0d1af1efc4023726e9e2ec447b2a8bb545293bf53",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "8c4ef798af42b62546cc05c0d1af1efc4023726e9e2ec447b2a8bb545293bf53"
     },
     {
       "id": "version-87a",
@@ -3386,8 +3188,7 @@
       "sha256": "50483c8c02c755b2c9bcb4b424a05796d4c802395a761f04cc88bed76ff4ce34",
       "outcome": "decode",
       "reference": "references/version-87a-0.pam",
-      "referenceSha256": "4234d408f47f7433f5fdcf547c1752f065511817b99ba0db2de0e99703e9c6fe",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "4234d408f47f7433f5fdcf547c1752f065511817b99ba0db2de0e99703e9c6fe"
     },
     {
       "id": "version-89a",
@@ -3395,8 +3196,7 @@
       "sha256": "cad9b9c45027917903aacaca5575b655cf692bbcb777474f6e88291fb2fecbe2",
       "outcome": "decode",
       "reference": "references/version-89a-0.pam",
-      "referenceSha256": "4234d408f47f7433f5fdcf547c1752f065511817b99ba0db2de0e99703e9c6fe",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "4234d408f47f7433f5fdcf547c1752f065511817b99ba0db2de0e99703e9c6fe"
     },
     {
       "id": "warn-corrupt-frame-data",
@@ -3416,8 +3216,7 @@
       ],
       "warnings": [
         "gif.corrupt-frame-data"
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "warn-truncated",
@@ -3435,8 +3234,7 @@
       ],
       "warnings": [
         "gif.truncated"
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "warn-unknown-block",
@@ -3454,8 +3252,7 @@
       ],
       "warnings": [
         "gif.unknown-block"
-      ],
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      ]
     },
     {
       "id": "xmp-no-trailer",
@@ -3463,8 +3260,7 @@
       "sha256": "3ed47662d2aaf2dae6a7df303c332dfd7493e7c65d106ca5f20bea6ab896c781",
       "outcome": "decode",
       "reference": "references/xmp-no-trailer-0.pam",
-      "referenceSha256": "a3c1b8de72fd5a89a0dbb5bde6edf9ecbe9bcf6ceb2936b594ac0d80b9d7ec2a",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "a3c1b8de72fd5a89a0dbb5bde6edf9ecbe9bcf6ceb2936b594ac0d80b9d7ec2a"
     },
     {
       "id": "xmp-trailer",
@@ -3472,8 +3268,7 @@
       "sha256": "6fef9a6d22900b8087c87f2b0265da4370af13c1a789f6a03ac7ec025e62367c",
       "outcome": "decode",
       "reference": "references/xmp-trailer-0.pam",
-      "referenceSha256": "a3c1b8de72fd5a89a0dbb5bde6edf9ecbe9bcf6ceb2936b594ac0d80b9d7ec2a",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
+      "referenceSha256": "a3c1b8de72fd5a89a0dbb5bde6edf9ecbe9bcf6ceb2936b594ac0d80b9d7ec2a"
     }
   ]
 }
