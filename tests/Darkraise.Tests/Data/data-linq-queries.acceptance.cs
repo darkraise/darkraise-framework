@@ -2568,6 +2568,24 @@ public sealed class DataLinqQueriesRepositoryAcceptance
     }
 
     [Fact]
+    public void a35_the_readme_states_the_rows_the_server_sample_test_checks()
+    {
+        string readme = File.ReadAllText(Path.Combine(Root(), "src/Darkraise/Data/README.md"));
+        int start = readme.IndexOf("## Queries", StringComparison.Ordinal);
+        string section = readme[start..readme.IndexOf("## Ports and review", start, StringComparison.Ordinal)];
+
+        Assert.Contains("[Listing(Neuromancer, 1984), Listing(Hyperion, 1989)]", section, StringComparison.Ordinal);
+        Assert.Contains(
+            "int priced = await db.Books.CountAsync(b => b.Price != null, cancellation); // 2",
+            section,
+            StringComparison.Ordinal
+        );
+        Assert.Contains("streamed: Dune, Neuromancer, Hyperion", section, StringComparison.Ordinal);
+        Assert.Contains("// Detached", section, StringComparison.Ordinal);
+        Assert.Contains(".Books.Where(b => b.Year >= since)", section, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void a28_the_suite_holds_one_suppressed_method_per_projection_form_and_the_aot_app_keeps_its_gates()
     {
         string[] suppressed =
