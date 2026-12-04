@@ -1,3 +1,4 @@
+using Darkraise.Imaging.Tests.Architecture;
 using Darkraise.Imaging.Tests.Codecs.Gif;
 using Darkraise.Imaging.Tests.Conformance;
 using Darkraise.Imaging.Tests.Formats.Gif;
@@ -141,8 +142,8 @@ public sealed class GifCodecAcceptanceTests
     public void A17_QuantizersAndDithers() { }
 
     [Trait("Category", "Corpus")]
-    [Fact(Skip = "Task 10")]
-    public void A18_WuBeatsMedianCut() { }
+    [Fact]
+    public void A18_WuBeatsMedianCut() => new GifQuantizationQualityTests().Wu_error_is_at_most_median_cut();
 
     [Fact(Skip = "Task 13")]
     public void A19_PaletteModes() { }
@@ -256,8 +257,12 @@ public sealed class GifCodecAcceptanceTests
         }
     }
 
-    [Fact(Skip = "Task 10")]
-    public void A38_WuOriginHeader() { }
+    [Fact]
+    public void A38_WuOriginHeader()
+    {
+        new PortedFileHeaderTests().Every_ported_file_carries_its_origin();
+        new PortedFileHeaderTests().Every_origin_header_is_complete_and_noticed();
+    }
 
     [Fact(Skip = "Task 12")]
     public void A39_Rgba8AndBgra8() { }

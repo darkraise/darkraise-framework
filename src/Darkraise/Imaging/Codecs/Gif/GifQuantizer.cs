@@ -11,6 +11,17 @@ namespace Darkraise.Imaging.Codecs.Gif;
 /// <param name="TransparentIndex">The transparent entry, or -1 for none.</param>
 internal sealed record GifIndexed(byte[] Indices, byte[] PaletteRgb, int TransparentIndex);
 
+/// <summary>One opaque colour of a histogram and the number of pixels holding it.</summary>
+/// <param name="Rgb">The colour, <c>0xFF_RR_GG_BB</c>; the top byte is ignored.</param>
+/// <param name="Count">The number of pixels.</param>
+internal readonly record struct GifColorCount(uint Rgb, long Count);
+
+/// <summary>A histogram reduced to a palette.</summary>
+/// <param name="Palette">Red, green and blue per entry, in the quantizer's box order.</param>
+/// <param name="Count">The number of entries.</param>
+/// <param name="Assignment">The entry each input colour maps to, keyed by <see cref="GifColorCount.Rgb"/>.</param>
+internal sealed record GifReduction(byte[] Palette, int Count, IReadOnlyDictionary<uint, byte> Assignment);
+
 /// <summary>
 /// Reduces straight BGRA8 to a GIF palette of at most 255 opaque colours plus one transparent entry. Alpha 128 or
 /// more is opaque; anything below is transparent and its colour is dropped.
@@ -18,6 +29,60 @@ internal sealed record GifIndexed(byte[] Indices, byte[] PaletteRgb, int Transpa
 internal static class GifQuantizer
 {
     private const int MaxOpaqueColours = 255;
+
+    /// <summary>Reduces a histogram of distinct colours to at most <paramref name="entries"/> by median cut.</summary>
+    /// <param name="colours">The distinct colours and their pixel counts.</param>
+    /// <param name="entries">The most palette entries, 1 to 256.</param>
+    /// <returns>The palette and each colour's entry; the colours themselves, in input order, when they fit.</returns>
+    public static GifReduction Reduce(ReadOnlySpan<GifColorCount> colours, int entries)
+    {
+        CheckEntries(entries);
+        if (colours.Length <= entries)
+            return Keep(colours);
+
+        var rgb = new int[colours.Length];
+        var counts = new long[colours.Length];
+        for (int i = 0; i < colours.Length; i++)
+        {
+            rgb[i] = (int)(colours[i].Rgb & 0xFF_FF_FF);
+            counts[i] = colours[i].Count;
+        }
+
+        var (palette, entryOfSlot) = MedianCut(rgb, counts, entries);
+        var bytes = new byte[palette.Length * 3];
+        for (int e = 0; e < palette.Length; e++)
+        {
+            bytes[e * 3] = (byte)(palette[e] >> 16);
+            bytes[(e * 3) + 1] = (byte)(palette[e] >> 8);
+            bytes[(e * 3) + 2] = (byte)palette[e];
+        }
+
+        var assignment = new Dictionary<uint, byte>(colours.Length);
+        for (int i = 0; i < colours.Length; i++)
+            assignment[colours[i].Rgb] = (byte)entryOfSlot[i];
+        return new GifReduction(bytes, palette.Length, assignment);
+    }
+
+    internal static void CheckEntries(int entries)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(entries, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(entries, 256);
+    }
+
+    internal static GifReduction Keep(ReadOnlySpan<GifColorCount> colours)
+    {
+        var bytes = new byte[colours.Length * 3];
+        var assignment = new Dictionary<uint, byte>(colours.Length);
+        for (int i = 0; i < colours.Length; i++)
+        {
+            uint rgb = colours[i].Rgb;
+            bytes[i * 3] = (byte)(rgb >> 16);
+            bytes[(i * 3) + 1] = (byte)(rgb >> 8);
+            bytes[(i * 3) + 2] = (byte)rgb;
+            assignment[rgb] = (byte)i;
+        }
+        return new GifReduction(bytes, colours.Length, assignment);
+    }
 
     /// <summary>Quantises one image to palette indices.</summary>
     /// <param name="bgraStraight">The pixels, straight BGRA8, row by row with no padding.</param>
@@ -35,7 +100,7 @@ internal static class GifQuantizer
 
         var slotOf = new Dictionary<int, int>();
         var colours = new List<int>();
-        var counts = new List<int>();
+        var counts = new List<long>();
         var pixelSlot = new int[pixels];
         bool anyTransparent = false;
         for (int i = 0; i < pixels; i++)
@@ -64,7 +129,7 @@ internal static class GifQuantizer
         int[] palette;
         if (reduced)
         {
-            (palette, entryOfSlot) = MedianCut(colours, counts);
+            (palette, entryOfSlot) = MedianCut([.. colours], [.. counts], MaxOpaqueColours);
         }
         else
         {
@@ -98,11 +163,11 @@ internal static class GifQuantizer
 
     private static int Channel(int rgb, int channel) => (rgb >> (16 - (8 * channel))) & 0xFF;
 
-    private static (int[] Palette, int[] EntryOfSlot) MedianCut(List<int> colours, List<int> counts)
+    private static (int[] Palette, int[] EntryOfSlot) MedianCut(int[] colours, long[] counts, int entries)
     {
-        int[] order = Enumerable.Range(0, colours.Count).ToArray();
+        int[] order = Enumerable.Range(0, colours.Length).ToArray();
         var boxes = new List<Box> { MakeBox(colours, order, 0, order.Length) };
-        while (boxes.Count < MaxOpaqueColours)
+        while (boxes.Count < entries)
         {
             int widest = -1,
                 widestRange = -1;
@@ -151,7 +216,7 @@ internal static class GifQuantizer
         }
 
         var palette = new int[boxes.Count];
-        var entryOfSlot = new int[colours.Count];
+        var entryOfSlot = new int[colours.Length];
         for (int b = 0; b < boxes.Count; b++)
         {
             long r = 0,
@@ -160,8 +225,8 @@ internal static class GifQuantizer
                 n = 0;
             foreach (int slot in order.AsSpan(boxes[b].Start, boxes[b].Length))
             {
-                int c = colours[slot],
-                    k = counts[slot];
+                int c = colours[slot];
+                long k = counts[slot];
                 r += (long)Channel(c, 0) * k;
                 g += (long)Channel(c, 1) * k;
                 bl += (long)Channel(c, 2) * k;
@@ -178,7 +243,7 @@ internal static class GifQuantizer
     // A run of order[] whose colours share one palette entry; Range is its widest channel's spread.
     private readonly record struct Box(int Start, int Length, int Range, int Channel);
 
-    private static Box MakeBox(List<int> colours, int[] order, int start, int length)
+    private static Box MakeBox(int[] colours, int[] order, int start, int length)
     {
         int best = -1,
             bestChannel = 0;
