@@ -13,6 +13,8 @@ import xml.etree.ElementTree as ElementTree
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PNG_BENCH = os.path.join(ROOT, "tools", "benchmarks", "png_bench.c")
+GIF_BENCH = os.path.join(ROOT, "tools", "benchmarks", "gif_bench.c")
+BENCH_PROJECT = os.path.join(ROOT, "tests", "Darkraise.Benchmarks", "Darkraise.Benchmarks.csproj")
 BENCHMARK = os.path.join(ROOT, "tests", "assets", "verification", "benchmark", "png")
 GIF_BENCHMARK = os.path.join(ROOT, "tests", "assets", "verification", "benchmark", "gif")
 GIF_ENCODER = "Wu, 256 colours, no dither"
@@ -277,6 +279,61 @@ class PngBenchBuildTests(unittest.TestCase):
                          encoded["settings"]["deflate"])
         self.assertEqual(self.result(self.normal, "decode", "rgba")["checksum"], encoded["checksum"])
         self.assertNotEqual(encoded["checksum"], self.result(self.corrupt, "encode", "rgba")["checksum"])
+
+
+def gif_bench_tools():
+    if not all(shutil.which(tool) for tool in ("cc", "curl", "dotnet", "sha256sum")):
+        return False
+    probe = subprocess.run(["curl", "-fsSI", "--max-time", "20", "https://download.netsurf-browser.org/libs/releases/"],
+                           capture_output=True, timeout=60)
+    return probe.returncode == 0
+
+
+@unittest.skipUnless(gif_bench_tools(), "needs cc, curl, dotnet, sha256sum and the network")
+class GifBenchBuildTests(unittest.TestCase):
+    FILE = os.path.join(GIF_BENCHMARK, "images", "sprite.gif")
+
+    @classmethod
+    def setUpClass(cls):
+        with open(cls.FILE, "rb") as f:
+            if f.read(len(LFS_VERSION)) == LFS_VERSION.encode():
+                raise unittest.SkipTest("benchmark/gif/images/sprite.gif is not fetched")
+        cls.dir = tempfile.mkdtemp(prefix="gif-bench-")
+        with open(ROWS, encoding="utf-8") as f:
+            build = json.load(f)["natives"]["gif"]["build"]
+        cls.native = os.path.join(cls.dir, "gif_bench")
+        command = build.replace("{out}", shlex.quote(cls.native)).replace("{source}", shlex.quote(GIF_BENCH))
+        result = subprocess.run(["bash", "-c", command], cwd=ROOT, capture_output=True, text=True, timeout=600)
+        if result.returncode != 0:
+            raise AssertionError(f"{command} exited {result.returncode}: {result.stderr}")
+        harness = os.path.join(cls.dir, "harness")
+        try:
+            result = subprocess.run(["dotnet", "build", BENCH_PROJECT, "-c", "Release", "-o", harness, "-m:2", "-nologo",
+                                     "-v:q"], cwd=ROOT, capture_output=True, text=True, timeout=900)
+        finally:
+            subprocess.run(["dotnet", "build-server", "shutdown"], capture_output=True, timeout=120)
+        if result.returncode != 0:
+            raise AssertionError(f"dotnet build exited {result.returncode}: {result.stdout}{result.stderr}")
+        cls.managed = ["dotnet", os.path.join(harness, "darkraise-bench.dll")]
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def run_side(self, argv):
+        result = subprocess.run(argv + ["--warmup", "0", "--passes", "1", "--options", "{}", self.FILE],
+                                capture_output=True, text=True, timeout=600)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout.strip().splitlines()[-1])
+
+    def test_both_sides_agree(self):
+        for operation in ("decode", "encode"):
+            with self.subTest(operation):
+                native = self.run_side([self.native, operation])
+                managed = self.run_side(self.managed + ["run", f"gif.{operation}"])
+                self.assertEqual(native["row"], f"gif.{operation}")
+                self.assertEqual(native["library"], "libnsgif 1.0.0; giflib 5.2.2")
+                self.assertEqual(native["checksum"], managed["checksum"])
 
 
 if __name__ == "__main__":

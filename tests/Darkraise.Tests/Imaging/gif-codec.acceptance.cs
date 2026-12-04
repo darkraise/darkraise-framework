@@ -231,8 +231,8 @@ public sealed class GifCodecAcceptanceTests
     [Fact(Skip = "Task 19")]
     public void A24_FuzzTarget() { }
 
-    [Fact(Skip = "Task 18")]
-    public void A25_BenchRows() { }
+    [Fact]
+    public Task A25_BenchRows() => new Darkraise.Tests.Benchmarks.BenchRowsTests().Gif_rows_are_declared_and_run();
 
     [Fact(Skip = "Task 20")]
     public void A26_NativeAotChecks() { }
