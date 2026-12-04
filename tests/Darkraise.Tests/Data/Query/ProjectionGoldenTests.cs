@@ -64,11 +64,6 @@ public sealed class ProjectionGoldenTests
     private static void AssertGolden(Case golden)
     {
         using QueryShop shop = QueryShop.Offline();
-        (string entitySql, _) = shop.QueryProvider.TranslateForTest(
-            ((IQueryable)shop.Patrons).Expression,
-            TerminalOperator.ToList
-        );
-        string entityList = entitySql["SELECT ".Length..entitySql.IndexOf(From, StringComparison.Ordinal)];
         int columns = shop.GetModel().FindEntityType(typeof(Patron))!.Properties.Count;
         Expression tree = golden.Query(shop).Expression;
 
@@ -83,7 +78,7 @@ public sealed class ProjectionGoldenTests
             sensitive: false
         );
 
-        Assert.Equal(golden.Sql.Replace(Entity, entityList, StringComparison.Ordinal), sql);
+        Assert.Equal(golden.Sql.Replace(Entity, OperatorGoldenTests.Entity, StringComparison.Ordinal), sql);
         Assert.Equal(golden.Values, values);
         if (golden.Plan is not null)
         {

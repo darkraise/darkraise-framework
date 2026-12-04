@@ -48,7 +48,8 @@ public sealed class OperatorGoldenTests
         ["Email"] = "text",
     };
 
-    private static readonly string Entity = string.Join(", ", Columns.Select(c => Read("t0", c, c)));
+    // Pinned from Columns, never read from the translator; the projection goldens reuse it.
+    internal static readonly string Entity = string.Join(", ", Columns.Select(c => Read("t0", c, c)));
 
     private static readonly string Inner = string.Join(", ", Columns.Select((c, i) => $"\"t0\".\"{c}\" AS \"c{i}\""));
 
