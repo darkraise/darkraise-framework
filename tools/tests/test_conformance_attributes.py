@@ -44,8 +44,10 @@ class ConformanceAttributesTests(unittest.TestCase):
 
             binary_paths = []
             if manifest_name == "encode.json":
-                binary_paths += [f"{format_dir}/{source['file']}" for source in manifest["sources"]]
-                binary_paths += [f"{format_dir}/{case['expected']}" for case in cases]
+                sources = manifest["files"] if "files" in manifest else manifest["sources"]
+                binary_paths += [f"{format_dir}/{source['file']}" for source in sources]
+                binary_paths += [f"{format_dir}/{case['expected']}" if "expected" in case
+                                 else f"{format_dir}/references/{case['id']}.gif" for case in cases]
             for case in cases:
                 if "input" in case:
                     binary_paths.append(f"{format_dir}/{case['input']}")
