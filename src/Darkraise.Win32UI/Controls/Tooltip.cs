@@ -84,7 +84,7 @@ public class Tooltip : Popover
     /// a tooltip in an unrelated test.</summary>
     internal static void ResetWarmChainForTest() => Volatile.Write(ref _lastWarmCloseTick, long.MinValue);
 
-    internal static bool WarmChainArmedForTest => IsWithinWarmChainWindow();
+    internal static long LastWarmCloseTickForTest => Volatile.Read(ref _lastWarmCloseTick);
 
     private RECT _cursorAnchor;
     private bool _cursorAnchorValid;

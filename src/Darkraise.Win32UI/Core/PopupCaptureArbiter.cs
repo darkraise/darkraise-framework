@@ -138,7 +138,13 @@ internal sealed class PopupCaptureArbiter
     /// reclaim capture for, and trying is what leaves the popup stranded. The static overload below
     /// stays the pure two-state policy — app activation is state, not policy.
     /// </remarks>
-    internal bool ShouldReclaim(IntPtr lostTo, IntPtr myHandle) => AppActive && ShouldReclaim(lostTo, LivePopups, myHandle);
+    internal bool ShouldReclaim(IntPtr lostTo, IntPtr myHandle)
+    {
+        if (!AppActive)
+            return false;
+        lock (_gate)
+            return ShouldReclaim(lostTo, _live, myHandle);
+    }
 
     /// <summary>
     /// Whether a popup that just lost capture to <paramref name="lostTo"/> should take it back. Pure, so
