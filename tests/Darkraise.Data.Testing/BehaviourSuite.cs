@@ -101,6 +101,9 @@ public static class BehaviourSuite
         Test(QueryingValues.Decimal_comparison, "postgres"),
         Test(QueryingValues.Max_of_timestamp, "postgres"),
         Test(QueryingValues.Extra_forms_match_linq, "postgres"),
+        Test(QueryingProjections.Constructor_projections_match_linq, "postgres"),
+        Test(QueryingProjections.Anonymous_projections_match_linq, "postgres"),
+        Test(QueryingProjections.Initializer_projections_match_linq, "postgres"),
 #endif
     ];
 
