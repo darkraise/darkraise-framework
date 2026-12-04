@@ -74,6 +74,28 @@ public class AppShellViewTests
         Assert.NotNull(((ITitleBarProvider)view).CreateTitleBar());
     }
 
+    private sealed class TwoPageShell : AppShellViewModel
+    {
+        public TwoPageShell()
+        {
+            AddControlPage("home", "Home", IconKind.House, () => new Panel());
+            AddControlPage("other", "Other", IconKind.Settings, () => new Panel());
+        }
+    }
+
+    [Fact]
+    public async Task Bind_LetsTheViewModelNavigate_WithoutAppShellView()
+    {
+        DataTemplateBinder.Register<ShellContentPage, ShellContentPageView>();
+        var vm = new TwoPageShell();
+        var shell = new AppShell();
+        shell.Bind(vm, vm.Pages);
+
+        await vm.NavigateAsync("other");
+
+        Assert.Equal("other", shell.CurrentPageKey);
+    }
+
     [Theory]
     [InlineData("App", "Page", ShellTitleMode.AppAndPage, "App — Page")]
     [InlineData("App", "", ShellTitleMode.AppAndPage, "App")]

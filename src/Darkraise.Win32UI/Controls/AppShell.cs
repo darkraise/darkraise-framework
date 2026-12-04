@@ -123,6 +123,10 @@ public class AppShell : ContainerControl
         BuildSidebar(pages);
         _content.Bind(conductor);
         conductor.PropertyChanged += OnConductorChanged;
+        // A custom view binds the shell itself instead of going through AppShellView; without this its view
+        // model's NavigateAsync would do nothing.
+        if (conductor is Mvvm.AppShellViewModel shellViewModel)
+            shellViewModel.Navigator = NavigateAsync;
         BuildLayout();
     }
 
