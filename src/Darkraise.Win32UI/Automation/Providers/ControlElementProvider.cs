@@ -688,6 +688,7 @@ internal static class AutomationTree
             Toggle toggle => toggle.Text,
             SidebarItem item => item.Label,
             ModalDialog dialog => dialog.Title,
+            NotificationCard card => string.Join(' ', new[] { card.Title, card.Message }.Where(part => part.Length > 0)),
             _ => null,
         };
         if (!string.IsNullOrEmpty(own))
