@@ -103,7 +103,7 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj -c Release -r win-x64 -o "${{ runner.temp }}/data-aot"
 
-      # No database server is reachable from this job, so the app runs its 9 server-less rows and reports two skipped results.
+      # No database server is reachable from this job, so the app runs its 11 server-less rows and reports two skipped results.
       - name: Data test app (no server)
         if: ${{ !cancelled() && steps.data-aot.outcome == 'success' }}
         timeout-minutes: 10
