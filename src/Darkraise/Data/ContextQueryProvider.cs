@@ -31,7 +31,13 @@ internal sealed class ContextQueryProvider : IQueryProvider
     /// <param name="context">The context whose sets the queries read.</param>
     // A query over decimal binds decimal's operator methods, which trimming would otherwise remove (architecture §3.5).
     [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods, typeof(decimal))]
-    public ContextQueryProvider(DbContext context) => Context = context;
+    public ContextQueryProvider(DbContext context)
+    {
+        Context = context;
+        executor = new QueryExecutor(context);
+    }
+
+    private readonly QueryExecutor executor;
 
     /// <summary>The context the queries run on.</summary>
     internal DbContext Context { get; }
@@ -50,6 +56,15 @@ internal sealed class ContextQueryProvider : IQueryProvider
     }
 
     /// <inheritdoc/>
+    /// <summary>Executes <paramref name="source"/> under <paramref name="terminal"/> (spec §3.8).</summary>
+    /// <typeparam name="TElement">The query's element type.</typeparam>
+    /// <typeparam name="TResult"><c>List&lt;TElement&gt;</c> or <c>TElement[]</c> for the list terminals, the element or the aggregate's type otherwise.</typeparam>
+    public Task<TResult> ExecuteAsync<TElement, TResult>(
+        Expression source,
+        TerminalOperator terminal,
+        CancellationToken cancellationToken
+    ) => executor.ExecuteAsync<TElement, TResult>(source, terminal, cancellationToken);
+
     public object? Execute(Expression expression) => throw ExecutionRefused(expression);
 
     /// <inheritdoc/>

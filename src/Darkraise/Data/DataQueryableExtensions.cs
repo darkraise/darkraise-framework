@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
+using Darkraise.Data.Query;
 
 namespace Darkraise.Data;
 
@@ -22,8 +23,936 @@ public static class DataQueryableExtensions
         return provider.CreateQuery<TEntity>(Expression.Call(null, self.Method, source.Expression));
     }
 
+    /// <summary>Every row of the query, in order, as a list.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The rows.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<List<TSource>> ToListAsync<TSource>(
+        this IQueryable<TSource> source,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return Run<TSource, List<TSource>>(source, TerminalOperator.ToList, nameof(ToListAsync), cancellationToken);
+    }
+
+    /// <summary>Every row of the query, in order, as an array.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The rows.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<TSource[]> ToArrayAsync<TSource>(
+        this IQueryable<TSource> source,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return Run<TSource, TSource[]>(source, TerminalOperator.ToArray, nameof(ToArrayAsync), cancellationToken);
+    }
+
+    /// <summary>The first row; throws when there is none.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The row.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<TSource> FirstAsync<TSource>(
+        this IQueryable<TSource> source,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return Run<TSource, TSource>(source, TerminalOperator.First, nameof(FirstAsync), cancellationToken);
+    }
+
+    /// <summary>The first row; throws when there is none. Rows are filtered by <paramref name="predicate"/> first.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="predicate">The condition the rows are filtered by first.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The row.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<TSource> FirstAsync<TSource>(
+        this IQueryable<TSource> source,
+        Expression<Func<TSource, bool>> predicate,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ContextQueryProvider provider = ProviderOf(source, nameof(FirstAsync));
+        ArgumentNullException.ThrowIfNull(predicate);
+        return provider.ExecuteAsync<TSource, TSource>(
+            source.Where(predicate).Expression,
+            TerminalOperator.First,
+            cancellationToken
+        );
+    }
+
+    /// <summary>The first row, or the default when there is none.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The row or the default.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<TSource?> FirstOrDefaultAsync<TSource>(
+        this IQueryable<TSource> source,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return Run<TSource, TSource?>(source, TerminalOperator.FirstOrDefault, nameof(FirstOrDefaultAsync), cancellationToken);
+    }
+
+    /// <summary>The first row, or the default when there is none. Rows are filtered by <paramref name="predicate"/> first.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="predicate">The condition the rows are filtered by first.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The row or the default.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<TSource?> FirstOrDefaultAsync<TSource>(
+        this IQueryable<TSource> source,
+        Expression<Func<TSource, bool>> predicate,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ContextQueryProvider provider = ProviderOf(source, nameof(FirstOrDefaultAsync));
+        ArgumentNullException.ThrowIfNull(predicate);
+        return provider.ExecuteAsync<TSource, TSource?>(
+            source.Where(predicate).Expression,
+            TerminalOperator.FirstOrDefault,
+            cancellationToken
+        );
+    }
+
+    /// <summary>The only row; throws when there is none or more than one.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The row.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<TSource> SingleAsync<TSource>(
+        this IQueryable<TSource> source,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return Run<TSource, TSource>(source, TerminalOperator.Single, nameof(SingleAsync), cancellationToken);
+    }
+
+    /// <summary>The only row; throws when there is none or more than one. Rows are filtered by <paramref name="predicate"/> first.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="predicate">The condition the rows are filtered by first.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The row.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<TSource> SingleAsync<TSource>(
+        this IQueryable<TSource> source,
+        Expression<Func<TSource, bool>> predicate,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ContextQueryProvider provider = ProviderOf(source, nameof(SingleAsync));
+        ArgumentNullException.ThrowIfNull(predicate);
+        return provider.ExecuteAsync<TSource, TSource>(
+            source.Where(predicate).Expression,
+            TerminalOperator.Single,
+            cancellationToken
+        );
+    }
+
+    /// <summary>The only row, or the default when there is none; throws when there is more than one.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The row or the default.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<TSource?> SingleOrDefaultAsync<TSource>(
+        this IQueryable<TSource> source,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return Run<TSource, TSource?>(source, TerminalOperator.SingleOrDefault, nameof(SingleOrDefaultAsync), cancellationToken);
+    }
+
+    /// <summary>The only row, or the default when there is none; throws when there is more than one. Rows are filtered by <paramref name="predicate"/> first.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="predicate">The condition the rows are filtered by first.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The row or the default.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<TSource?> SingleOrDefaultAsync<TSource>(
+        this IQueryable<TSource> source,
+        Expression<Func<TSource, bool>> predicate,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ContextQueryProvider provider = ProviderOf(source, nameof(SingleOrDefaultAsync));
+        ArgumentNullException.ThrowIfNull(predicate);
+        return provider.ExecuteAsync<TSource, TSource?>(
+            source.Where(predicate).Expression,
+            TerminalOperator.SingleOrDefault,
+            cancellationToken
+        );
+    }
+
+    /// <summary>Whether the query has a row.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>Whether a row exists.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<bool> AnyAsync<TSource>(this IQueryable<TSource> source, CancellationToken cancellationToken = default)
+    {
+        return Run<TSource, bool>(source, TerminalOperator.Any, nameof(AnyAsync), cancellationToken);
+    }
+
+    /// <summary>Whether the query has a row. Rows are filtered by <paramref name="predicate"/> first.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="predicate">The condition the rows are filtered by first.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>Whether a row exists.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<bool> AnyAsync<TSource>(
+        this IQueryable<TSource> source,
+        Expression<Func<TSource, bool>> predicate,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ContextQueryProvider provider = ProviderOf(source, nameof(AnyAsync));
+        ArgumentNullException.ThrowIfNull(predicate);
+        return provider.ExecuteAsync<TSource, bool>(source.Where(predicate).Expression, TerminalOperator.Any, cancellationToken);
+    }
+
+    /// <summary>The number of rows; throws <see cref="OverflowException"/> past <see cref="int.MaxValue"/>.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The count.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<int> CountAsync<TSource>(this IQueryable<TSource> source, CancellationToken cancellationToken = default)
+    {
+        return Run<TSource, int>(source, TerminalOperator.Count, nameof(CountAsync), cancellationToken);
+    }
+
+    /// <summary>The number of rows; throws <see cref="OverflowException"/> past <see cref="int.MaxValue"/>. Rows are filtered by <paramref name="predicate"/> first.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="predicate">The condition the rows are filtered by first.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The count.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<int> CountAsync<TSource>(
+        this IQueryable<TSource> source,
+        Expression<Func<TSource, bool>> predicate,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ContextQueryProvider provider = ProviderOf(source, nameof(CountAsync));
+        ArgumentNullException.ThrowIfNull(predicate);
+        return provider.ExecuteAsync<TSource, int>(source.Where(predicate).Expression, TerminalOperator.Count, cancellationToken);
+    }
+
+    /// <summary>The number of rows.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The count.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<long> LongCountAsync<TSource>(
+        this IQueryable<TSource> source,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return Run<TSource, long>(source, TerminalOperator.LongCount, nameof(LongCountAsync), cancellationToken);
+    }
+
+    /// <summary>The number of rows. Rows are filtered by <paramref name="predicate"/> first.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="predicate">The condition the rows are filtered by first.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The count.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<long> LongCountAsync<TSource>(
+        this IQueryable<TSource> source,
+        Expression<Func<TSource, bool>> predicate,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ContextQueryProvider provider = ProviderOf(source, nameof(LongCountAsync));
+        ArgumentNullException.ThrowIfNull(predicate);
+        return provider.ExecuteAsync<TSource, long>(
+            source.Where(predicate).Expression,
+            TerminalOperator.LongCount,
+            cancellationToken
+        );
+    }
+
+    /// <summary>Whether every row satisfies <paramref name="predicate"/>.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="predicate">The condition the rows are filtered by first.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>Whether no row fails it.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<bool> AllAsync<TSource>(
+        this IQueryable<TSource> source,
+        Expression<Func<TSource, bool>> predicate,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ContextQueryProvider provider = ProviderOf(source, nameof(AllAsync));
+        ArgumentNullException.ThrowIfNull(predicate);
+        return provider.ExecuteAsync<TSource, bool>(source.Where(predicate).Expression, TerminalOperator.All, cancellationToken);
+    }
+
+    /// <summary>The sum of the values; 0 when there is none.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<int> SumAsync(this IQueryable<int> source, CancellationToken cancellationToken = default)
+    {
+        return Run<int, int>(source, TerminalOperator.Sum, nameof(SumAsync), cancellationToken);
+    }
+
+    /// <summary>The sum of the values; 0 when there is none.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="selector">The value taken from each row first.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<int> SumAsync<TSource>(
+        this IQueryable<TSource> source,
+        Expression<Func<TSource, int>> selector,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ContextQueryProvider provider = ProviderOf(source, nameof(SumAsync));
+        ArgumentNullException.ThrowIfNull(selector);
+        return provider.ExecuteAsync<int, int>(source.Select(selector).Expression, TerminalOperator.Sum, cancellationToken);
+    }
+
+    /// <summary>The average of the values; throws when there is none, unless the result is nullable.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<double> AverageAsync(this IQueryable<int> source, CancellationToken cancellationToken = default)
+    {
+        return Run<int, double>(source, TerminalOperator.Average, nameof(AverageAsync), cancellationToken);
+    }
+
+    /// <summary>The average of the values; throws when there is none, unless the result is nullable.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="selector">The value taken from each row first.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<double> AverageAsync<TSource>(
+        this IQueryable<TSource> source,
+        Expression<Func<TSource, int>> selector,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ContextQueryProvider provider = ProviderOf(source, nameof(AverageAsync));
+        ArgumentNullException.ThrowIfNull(selector);
+        return provider.ExecuteAsync<int, double>(
+            source.Select(selector).Expression,
+            TerminalOperator.Average,
+            cancellationToken
+        );
+    }
+
+    /// <summary>The sum of the values; 0 when there is none.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<int?> SumAsync(this IQueryable<int?> source, CancellationToken cancellationToken = default)
+    {
+        return Run<int?, int?>(source, TerminalOperator.Sum, nameof(SumAsync), cancellationToken);
+    }
+
+    /// <summary>The sum of the values; 0 when there is none.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="selector">The value taken from each row first.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<int?> SumAsync<TSource>(
+        this IQueryable<TSource> source,
+        Expression<Func<TSource, int?>> selector,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ContextQueryProvider provider = ProviderOf(source, nameof(SumAsync));
+        ArgumentNullException.ThrowIfNull(selector);
+        return provider.ExecuteAsync<int?, int?>(source.Select(selector).Expression, TerminalOperator.Sum, cancellationToken);
+    }
+
+    /// <summary>The average of the values; throws when there is none, unless the result is nullable.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<double?> AverageAsync(this IQueryable<int?> source, CancellationToken cancellationToken = default)
+    {
+        return Run<int?, double?>(source, TerminalOperator.Average, nameof(AverageAsync), cancellationToken);
+    }
+
+    /// <summary>The average of the values; throws when there is none, unless the result is nullable.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="selector">The value taken from each row first.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<double?> AverageAsync<TSource>(
+        this IQueryable<TSource> source,
+        Expression<Func<TSource, int?>> selector,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ContextQueryProvider provider = ProviderOf(source, nameof(AverageAsync));
+        ArgumentNullException.ThrowIfNull(selector);
+        return provider.ExecuteAsync<int?, double?>(
+            source.Select(selector).Expression,
+            TerminalOperator.Average,
+            cancellationToken
+        );
+    }
+
+    /// <summary>The sum of the values; 0 when there is none.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<long> SumAsync(this IQueryable<long> source, CancellationToken cancellationToken = default)
+    {
+        return Run<long, long>(source, TerminalOperator.Sum, nameof(SumAsync), cancellationToken);
+    }
+
+    /// <summary>The sum of the values; 0 when there is none.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="selector">The value taken from each row first.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<long> SumAsync<TSource>(
+        this IQueryable<TSource> source,
+        Expression<Func<TSource, long>> selector,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ContextQueryProvider provider = ProviderOf(source, nameof(SumAsync));
+        ArgumentNullException.ThrowIfNull(selector);
+        return provider.ExecuteAsync<long, long>(source.Select(selector).Expression, TerminalOperator.Sum, cancellationToken);
+    }
+
+    /// <summary>The average of the values; throws when there is none, unless the result is nullable.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<double> AverageAsync(this IQueryable<long> source, CancellationToken cancellationToken = default)
+    {
+        return Run<long, double>(source, TerminalOperator.Average, nameof(AverageAsync), cancellationToken);
+    }
+
+    /// <summary>The average of the values; throws when there is none, unless the result is nullable.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="selector">The value taken from each row first.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<double> AverageAsync<TSource>(
+        this IQueryable<TSource> source,
+        Expression<Func<TSource, long>> selector,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ContextQueryProvider provider = ProviderOf(source, nameof(AverageAsync));
+        ArgumentNullException.ThrowIfNull(selector);
+        return provider.ExecuteAsync<long, double>(
+            source.Select(selector).Expression,
+            TerminalOperator.Average,
+            cancellationToken
+        );
+    }
+
+    /// <summary>The sum of the values; 0 when there is none.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<long?> SumAsync(this IQueryable<long?> source, CancellationToken cancellationToken = default)
+    {
+        return Run<long?, long?>(source, TerminalOperator.Sum, nameof(SumAsync), cancellationToken);
+    }
+
+    /// <summary>The sum of the values; 0 when there is none.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="selector">The value taken from each row first.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<long?> SumAsync<TSource>(
+        this IQueryable<TSource> source,
+        Expression<Func<TSource, long?>> selector,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ContextQueryProvider provider = ProviderOf(source, nameof(SumAsync));
+        ArgumentNullException.ThrowIfNull(selector);
+        return provider.ExecuteAsync<long?, long?>(source.Select(selector).Expression, TerminalOperator.Sum, cancellationToken);
+    }
+
+    /// <summary>The average of the values; throws when there is none, unless the result is nullable.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<double?> AverageAsync(this IQueryable<long?> source, CancellationToken cancellationToken = default)
+    {
+        return Run<long?, double?>(source, TerminalOperator.Average, nameof(AverageAsync), cancellationToken);
+    }
+
+    /// <summary>The average of the values; throws when there is none, unless the result is nullable.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="selector">The value taken from each row first.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<double?> AverageAsync<TSource>(
+        this IQueryable<TSource> source,
+        Expression<Func<TSource, long?>> selector,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ContextQueryProvider provider = ProviderOf(source, nameof(AverageAsync));
+        ArgumentNullException.ThrowIfNull(selector);
+        return provider.ExecuteAsync<long?, double?>(
+            source.Select(selector).Expression,
+            TerminalOperator.Average,
+            cancellationToken
+        );
+    }
+
+    /// <summary>The sum of the values; 0 when there is none.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<float> SumAsync(this IQueryable<float> source, CancellationToken cancellationToken = default)
+    {
+        return Run<float, float>(source, TerminalOperator.Sum, nameof(SumAsync), cancellationToken);
+    }
+
+    /// <summary>The sum of the values; 0 when there is none.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="selector">The value taken from each row first.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<float> SumAsync<TSource>(
+        this IQueryable<TSource> source,
+        Expression<Func<TSource, float>> selector,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ContextQueryProvider provider = ProviderOf(source, nameof(SumAsync));
+        ArgumentNullException.ThrowIfNull(selector);
+        return provider.ExecuteAsync<float, float>(source.Select(selector).Expression, TerminalOperator.Sum, cancellationToken);
+    }
+
+    /// <summary>The average of the values; throws when there is none, unless the result is nullable.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<float> AverageAsync(this IQueryable<float> source, CancellationToken cancellationToken = default)
+    {
+        return Run<float, float>(source, TerminalOperator.Average, nameof(AverageAsync), cancellationToken);
+    }
+
+    /// <summary>The average of the values; throws when there is none, unless the result is nullable.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="selector">The value taken from each row first.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<float> AverageAsync<TSource>(
+        this IQueryable<TSource> source,
+        Expression<Func<TSource, float>> selector,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ContextQueryProvider provider = ProviderOf(source, nameof(AverageAsync));
+        ArgumentNullException.ThrowIfNull(selector);
+        return provider.ExecuteAsync<float, float>(
+            source.Select(selector).Expression,
+            TerminalOperator.Average,
+            cancellationToken
+        );
+    }
+
+    /// <summary>The sum of the values; 0 when there is none.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<float?> SumAsync(this IQueryable<float?> source, CancellationToken cancellationToken = default)
+    {
+        return Run<float?, float?>(source, TerminalOperator.Sum, nameof(SumAsync), cancellationToken);
+    }
+
+    /// <summary>The sum of the values; 0 when there is none.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="selector">The value taken from each row first.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<float?> SumAsync<TSource>(
+        this IQueryable<TSource> source,
+        Expression<Func<TSource, float?>> selector,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ContextQueryProvider provider = ProviderOf(source, nameof(SumAsync));
+        ArgumentNullException.ThrowIfNull(selector);
+        return provider.ExecuteAsync<float?, float?>(source.Select(selector).Expression, TerminalOperator.Sum, cancellationToken);
+    }
+
+    /// <summary>The average of the values; throws when there is none, unless the result is nullable.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<float?> AverageAsync(this IQueryable<float?> source, CancellationToken cancellationToken = default)
+    {
+        return Run<float?, float?>(source, TerminalOperator.Average, nameof(AverageAsync), cancellationToken);
+    }
+
+    /// <summary>The average of the values; throws when there is none, unless the result is nullable.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="selector">The value taken from each row first.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<float?> AverageAsync<TSource>(
+        this IQueryable<TSource> source,
+        Expression<Func<TSource, float?>> selector,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ContextQueryProvider provider = ProviderOf(source, nameof(AverageAsync));
+        ArgumentNullException.ThrowIfNull(selector);
+        return provider.ExecuteAsync<float?, float?>(
+            source.Select(selector).Expression,
+            TerminalOperator.Average,
+            cancellationToken
+        );
+    }
+
+    /// <summary>The sum of the values; 0 when there is none.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<double> SumAsync(this IQueryable<double> source, CancellationToken cancellationToken = default)
+    {
+        return Run<double, double>(source, TerminalOperator.Sum, nameof(SumAsync), cancellationToken);
+    }
+
+    /// <summary>The sum of the values; 0 when there is none.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="selector">The value taken from each row first.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<double> SumAsync<TSource>(
+        this IQueryable<TSource> source,
+        Expression<Func<TSource, double>> selector,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ContextQueryProvider provider = ProviderOf(source, nameof(SumAsync));
+        ArgumentNullException.ThrowIfNull(selector);
+        return provider.ExecuteAsync<double, double>(source.Select(selector).Expression, TerminalOperator.Sum, cancellationToken);
+    }
+
+    /// <summary>The average of the values; throws when there is none, unless the result is nullable.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<double> AverageAsync(this IQueryable<double> source, CancellationToken cancellationToken = default)
+    {
+        return Run<double, double>(source, TerminalOperator.Average, nameof(AverageAsync), cancellationToken);
+    }
+
+    /// <summary>The average of the values; throws when there is none, unless the result is nullable.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="selector">The value taken from each row first.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<double> AverageAsync<TSource>(
+        this IQueryable<TSource> source,
+        Expression<Func<TSource, double>> selector,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ContextQueryProvider provider = ProviderOf(source, nameof(AverageAsync));
+        ArgumentNullException.ThrowIfNull(selector);
+        return provider.ExecuteAsync<double, double>(
+            source.Select(selector).Expression,
+            TerminalOperator.Average,
+            cancellationToken
+        );
+    }
+
+    /// <summary>The sum of the values; 0 when there is none.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<double?> SumAsync(this IQueryable<double?> source, CancellationToken cancellationToken = default)
+    {
+        return Run<double?, double?>(source, TerminalOperator.Sum, nameof(SumAsync), cancellationToken);
+    }
+
+    /// <summary>The sum of the values; 0 when there is none.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="selector">The value taken from each row first.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<double?> SumAsync<TSource>(
+        this IQueryable<TSource> source,
+        Expression<Func<TSource, double?>> selector,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ContextQueryProvider provider = ProviderOf(source, nameof(SumAsync));
+        ArgumentNullException.ThrowIfNull(selector);
+        return provider.ExecuteAsync<double?, double?>(
+            source.Select(selector).Expression,
+            TerminalOperator.Sum,
+            cancellationToken
+        );
+    }
+
+    /// <summary>The average of the values; throws when there is none, unless the result is nullable.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<double?> AverageAsync(this IQueryable<double?> source, CancellationToken cancellationToken = default)
+    {
+        return Run<double?, double?>(source, TerminalOperator.Average, nameof(AverageAsync), cancellationToken);
+    }
+
+    /// <summary>The average of the values; throws when there is none, unless the result is nullable.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="selector">The value taken from each row first.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<double?> AverageAsync<TSource>(
+        this IQueryable<TSource> source,
+        Expression<Func<TSource, double?>> selector,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ContextQueryProvider provider = ProviderOf(source, nameof(AverageAsync));
+        ArgumentNullException.ThrowIfNull(selector);
+        return provider.ExecuteAsync<double?, double?>(
+            source.Select(selector).Expression,
+            TerminalOperator.Average,
+            cancellationToken
+        );
+    }
+
+    /// <summary>The sum of the values; 0 when there is none.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<decimal> SumAsync(this IQueryable<decimal> source, CancellationToken cancellationToken = default)
+    {
+        return Run<decimal, decimal>(source, TerminalOperator.Sum, nameof(SumAsync), cancellationToken);
+    }
+
+    /// <summary>The sum of the values; 0 when there is none.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="selector">The value taken from each row first.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<decimal> SumAsync<TSource>(
+        this IQueryable<TSource> source,
+        Expression<Func<TSource, decimal>> selector,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ContextQueryProvider provider = ProviderOf(source, nameof(SumAsync));
+        ArgumentNullException.ThrowIfNull(selector);
+        return provider.ExecuteAsync<decimal, decimal>(
+            source.Select(selector).Expression,
+            TerminalOperator.Sum,
+            cancellationToken
+        );
+    }
+
+    /// <summary>The average of the values; throws when there is none, unless the result is nullable.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<decimal> AverageAsync(this IQueryable<decimal> source, CancellationToken cancellationToken = default)
+    {
+        return Run<decimal, decimal>(source, TerminalOperator.Average, nameof(AverageAsync), cancellationToken);
+    }
+
+    /// <summary>The average of the values; throws when there is none, unless the result is nullable.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="selector">The value taken from each row first.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<decimal> AverageAsync<TSource>(
+        this IQueryable<TSource> source,
+        Expression<Func<TSource, decimal>> selector,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ContextQueryProvider provider = ProviderOf(source, nameof(AverageAsync));
+        ArgumentNullException.ThrowIfNull(selector);
+        return provider.ExecuteAsync<decimal, decimal>(
+            source.Select(selector).Expression,
+            TerminalOperator.Average,
+            cancellationToken
+        );
+    }
+
+    /// <summary>The sum of the values; 0 when there is none.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<decimal?> SumAsync(this IQueryable<decimal?> source, CancellationToken cancellationToken = default)
+    {
+        return Run<decimal?, decimal?>(source, TerminalOperator.Sum, nameof(SumAsync), cancellationToken);
+    }
+
+    /// <summary>The sum of the values; 0 when there is none.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="selector">The value taken from each row first.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<decimal?> SumAsync<TSource>(
+        this IQueryable<TSource> source,
+        Expression<Func<TSource, decimal?>> selector,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ContextQueryProvider provider = ProviderOf(source, nameof(SumAsync));
+        ArgumentNullException.ThrowIfNull(selector);
+        return provider.ExecuteAsync<decimal?, decimal?>(
+            source.Select(selector).Expression,
+            TerminalOperator.Sum,
+            cancellationToken
+        );
+    }
+
+    /// <summary>The average of the values; throws when there is none, unless the result is nullable.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<decimal?> AverageAsync(this IQueryable<decimal?> source, CancellationToken cancellationToken = default)
+    {
+        return Run<decimal?, decimal?>(source, TerminalOperator.Average, nameof(AverageAsync), cancellationToken);
+    }
+
+    /// <summary>The average of the values; throws when there is none, unless the result is nullable.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="selector">The value taken from each row first.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<decimal?> AverageAsync<TSource>(
+        this IQueryable<TSource> source,
+        Expression<Func<TSource, decimal?>> selector,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ContextQueryProvider provider = ProviderOf(source, nameof(AverageAsync));
+        ArgumentNullException.ThrowIfNull(selector);
+        return provider.ExecuteAsync<decimal?, decimal?>(
+            source.Select(selector).Expression,
+            TerminalOperator.Average,
+            cancellationToken
+        );
+    }
+
+    /// <summary>The smallest value; throws when there is none, unless the type is nullable.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The value.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<TSource> MinAsync<TSource>(this IQueryable<TSource> source, CancellationToken cancellationToken = default)
+    {
+        return Run<TSource, TSource>(source, TerminalOperator.Min, nameof(MinAsync), cancellationToken);
+    }
+
+    /// <summary>The smallest value; throws when there is none, unless the type is nullable.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="selector">The value taken from each row first.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The value.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<TResult> MinAsync<TSource, TResult>(
+        this IQueryable<TSource> source,
+        Expression<Func<TSource, TResult>> selector,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ContextQueryProvider provider = ProviderOf(source, nameof(MinAsync));
+        ArgumentNullException.ThrowIfNull(selector);
+        return provider.ExecuteAsync<TResult, TResult>(
+            source.Select(selector).Expression,
+            TerminalOperator.Min,
+            cancellationToken
+        );
+    }
+
+    /// <summary>The largest value; throws when there is none, unless the type is nullable.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The value.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<TSource> MaxAsync<TSource>(this IQueryable<TSource> source, CancellationToken cancellationToken = default)
+    {
+        return Run<TSource, TSource>(source, TerminalOperator.Max, nameof(MaxAsync), cancellationToken);
+    }
+
+    /// <summary>The largest value; throws when there is none, unless the type is nullable.</summary>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="selector">The value taken from each row first.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The value.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static Task<TResult> MaxAsync<TSource, TResult>(
+        this IQueryable<TSource> source,
+        Expression<Func<TSource, TResult>> selector,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ContextQueryProvider provider = ProviderOf(source, nameof(MaxAsync));
+        ArgumentNullException.ThrowIfNull(selector);
+        return provider.ExecuteAsync<TResult, TResult>(
+            source.Select(selector).Expression,
+            TerminalOperator.Max,
+            cancellationToken
+        );
+    }
+
+    private static Task<TResult> Run<TElement, TResult>(
+        IQueryable<TElement> source,
+        TerminalOperator terminal,
+        string method,
+        CancellationToken cancellationToken
+    ) => ProviderOf(source, method).ExecuteAsync<TElement, TResult>(source.Expression, terminal, cancellationToken);
+
     private static ContextQueryProvider ProviderOf(IQueryable source, string method) =>
-        source.Provider as ContextQueryProvider
+        (source ?? throw new ArgumentNullException(nameof(source))).Provider as ContextQueryProvider
         ?? throw new InvalidOperationException(
             $"The source is not a query of a Darkraise.Data context: {method} applies only to a DbSet<T> or a query composed from one."
         );
