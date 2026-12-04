@@ -12,6 +12,7 @@ public sealed class EncodeConformanceTests
 {
     private const string Format = "jpeg-encode";
     private const string PngFormat = "png-encode";
+    private const string GifFormat = "gif-encode";
 
     private static readonly ConformanceGates Gates = ConformanceGates.Parse(
         Environment.GetEnvironmentVariable("DARKRAISE_CONFORMANCE_GATES")
@@ -27,6 +28,10 @@ public sealed class EncodeConformanceTests
         VerificationAssets.Path(Path.Combine("conformance", PngFormat))
     );
     private static readonly Lazy<PngEncodeCorpus> PngCorpus = new(() => PngEncodeCorpus.Load(PngDirectory.Value));
+    private static readonly Lazy<string> GifDirectory = new(() =>
+        VerificationAssets.Path(Path.Combine("conformance", GifFormat))
+    );
+    private static readonly Lazy<GifEncodeCorpus> GifCorpus = new(() => GifEncodeCorpus.Load(GifDirectory.Value));
     private static readonly CodecRegistry Registry = CodecRegistry.CreateDefault();
     private static ReadOnlySpan<byte> PointerPrefix => "version https://git-lfs.github.com/spec/v1"u8;
 
@@ -123,6 +128,43 @@ public sealed class EncodeConformanceTests
                 $"; the encode is {actual.Length} bytes, the recorded output {expected.Length}, first differing at offset {offset}";
         }
         Assert.Fail($"{row.Id}: {row.HashMode} hash {hash}, recorded {row.Sha256}{detail}");
+    }
+
+    public static IEnumerable<TheoryDataRow<string>> GifCases() =>
+        GifCorpus.Value.Cases.Select(c => new TheoryDataRow<string>(c.Id) { TestDisplayName = $"{GifFormat}/{c.Id}" });
+
+    [Theory]
+    [MemberData(nameof(GifCases))]
+    public void Gif_encodes_to_its_recorded_hash(string id)
+    {
+        var corpus = GifCorpus.Value;
+        var row = corpus.Cases.First(c => c.Id == id);
+        var source = corpus.SourceOf(row);
+        string directory = GifDirectory.Value;
+        var gate = Assets.Value.Register.ById($"conformance.{GifFormat}").Gate;
+        if (PreCheck(gate, directory, [.. source.Frames, .. new[] { source.Icc, source.Xmp }.OfType<string>()]) is { } verdict)
+        {
+            if (verdict is ConformanceVerdict.Skip skip)
+                Assert.Skip(skip.Reason);
+            Assert.Fail(((ConformanceVerdict.Fail)verdict).Message);
+        }
+
+        byte[] actual = corpus.Encode(directory, row, Registry);
+
+        string hash = GifEncodeCorpus.Hash(actual);
+        if (hash == row.Sha256)
+            return;
+        string recorded = Path.Combine(directory, row.Output);
+        string detail = "";
+        if (File.Exists(recorded) && !IsPointer(recorded))
+        {
+            byte[] expected = File.ReadAllBytes(recorded);
+            int length = Math.Min(actual.Length, expected.Length);
+            int offset = actual.AsSpan(0, length).CommonPrefixLength(expected.AsSpan(0, length));
+            detail =
+                $"; the encode is {actual.Length} bytes, the recorded output {expected.Length}, first differing at offset {offset}";
+        }
+        Assert.Fail($"{row.Id}: hash {hash}, recorded {row.Sha256}{detail}");
     }
 
     [Fact]

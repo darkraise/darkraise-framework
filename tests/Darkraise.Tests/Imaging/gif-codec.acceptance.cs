@@ -215,8 +215,14 @@ public sealed class GifCodecAcceptanceTests
         codec.LoopCount_writes_the_netscape_count(65_536, 65_535);
     }
 
-    [Fact(Skip = "Task 16")]
-    public void A22_EncodeCorpusHashes() { }
+    [Fact]
+    public void A22_EncodeCorpusHashes()
+    {
+        new EncodeConformanceManifestTests().Gif_encode_manifest_covers_every_group();
+        var theory = new EncodeConformanceTests();
+        foreach (var row in EncodeConformanceTests.GifCases())
+            theory.Gif_encodes_to_its_recorded_hash(row.Data);
+    }
 
     [Fact]
     public void A23_ConcurrentDecodes() => new GifRegistryDecodeTests().Parallel_decodes_equal_serial();
