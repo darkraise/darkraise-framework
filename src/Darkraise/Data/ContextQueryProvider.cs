@@ -1,5 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
+using Darkraise.Data.Drivers;
+using Darkraise.Data.Query;
+using Darkraise.Data.Sql;
 
 namespace Darkraise.Data;
 
@@ -52,6 +55,33 @@ internal sealed class ContextQueryProvider : IQueryProvider
     /// <inheritdoc/>
     public TResult Execute<TResult>(Expression expression) => throw ExecutionRefused(expression);
 
+    /// <summary>
+    /// Test seam: the SQL text of <paramref name="tree"/> executed by <paramref name="terminal"/>, and the values its
+    /// placeholders take, in placeholder order after their transforms. Nothing is cached and no connection is opened.
+    /// </summary>
+    internal (string Sql, IReadOnlyList<object?> Values) TranslateForTest(Expression tree, TerminalOperator terminal)
+    {
+        ShapeKey key = ShapeKey.Capture(tree, terminal);
+        if (!key.TryMatch(tree, terminal, out object?[] slotValues))
+            throw new InvalidOperationException("A tree does not match its own shape.");
+        SqlDialect dialect = Context.Options.Provider!.Dialect;
+        TranslatedQuery translated = QueryTranslator.Translate(
+            key,
+            NullPattern.Of(key.Slots, slotValues),
+            Context.GetModel(),
+            dialect,
+            Context.Options.SensitiveDataLogging
+        );
+        GeneratedQuery generated = dialect.Generate(translated.Select);
+        var writer = new RecordingWriter();
+        foreach (ParameterPlan plan in translated.InPlaceholderOrder(generated))
+        {
+            plan.Check(slotValues);
+            plan.Write(writer, slotValues);
+        }
+        return (generated.Sql, writer.Values);
+    }
+
     /// <summary>The refusal of enumerating a query.</summary>
     internal static NotSupportedException EnumerationRefused() =>
         new(
@@ -67,5 +97,44 @@ internal sealed class ContextQueryProvider : IQueryProvider
                 $"Queries of a Darkraise.Data context execute asynchronously: use {op}Async instead of {op}."
             )
             : new NotSupportedException($"{op} is not supported by Darkraise.Data queries.");
+    }
+
+    private sealed class RecordingWriter : ParameterWriter
+    {
+        public List<object?> Values { get; } = [];
+
+        public override void Add(bool value) => Values.Add(value);
+
+        public override void Add(short value) => Values.Add(value);
+
+        public override void Add(int value) => Values.Add(value);
+
+        public override void Add(long value) => Values.Add(value);
+
+        public override void Add(float value) => Values.Add(value);
+
+        public override void Add(double value) => Values.Add(value);
+
+        public override void Add(decimal value) => Values.Add(value);
+
+        public override void Add(string value) => Values.Add(value);
+
+        public override void Add(byte[] value) => Values.Add(value);
+
+        public override void Add(Guid value) => Values.Add(value);
+
+        public override void Add(DateOnly value) => Values.Add(value);
+
+        public override void Add(TimeOnly value) => Values.Add(value);
+
+        public override void Add(DateTime value) => Values.Add(value);
+
+        public override void Add(DateTimeOffset value) => Values.Add(value);
+
+        public override void Add(TimeSpan value) => Values.Add(value);
+
+        public override void AddNull(ScalarKind kind) => Values.Add(null);
+
+        public override void AddArray<T>(ReadOnlySpan<T> values) => Values.Add(values.ToArray());
     }
 }
