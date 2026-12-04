@@ -6,9 +6,8 @@
 #
 # --event reads only that event's newest run of the commit; --run waits for that run and skips the lookup.
 #
-# Exit: 0 every job succeeded or was skipped and none was hosted; 1 a job concluded otherwise, or the run has no jobs;
-# 3 a push run has a hosted job (any job not skipped whose labels lack self-hosted, a job refused for billing
-# included); 2 bad usage, no run appeared, or a job still had no conclusion 600 s after the watch ended. With
+# Exit: 0 every job succeeded or was skipped; 1 a job concluded otherwise, or the run has no jobs; 2 bad usage, no run
+# appeared, or a job still had no conclusion 600 s after the watch ended. With
 # --until-started it returns 0 as soon as a job of the run is in progress. A red run prints its failed steps' log.
 set -euo pipefail
 
@@ -67,16 +66,12 @@ for _ in $(seq 60); do
     sleep 10
 done
 [ -n "$settled" ] || { echo "run $url has jobs without a conclusion after 600 s" >&2; exit 2; }
-event=$(gh api "repos/$repo/actions/runs/$run" --jq .event)
 gh api "repos/$repo/actions/runs/$run/jobs?per_page=100" \
     --jq '.jobs[] | "\(.name) | \(.conclusion) | \(.runner_name // "-") | \(.labels | join(","))"'
 echo "$url"
 
-hosted=$(gh api "repos/$repo/actions/runs/$run/jobs?per_page=100" \
-    --jq '[.jobs[] | select(.conclusion != "skipped" and ((.labels | index("self-hosted")) | not))] | length')
 failed=$(gh api "repos/$repo/actions/runs/$run/jobs?per_page=100" \
     --jq '[.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")] | length')
-if [ "$event" = push ] && [ "$hosted" -gt 0 ]; then exit 3; fi
 jobs=$(gh api "repos/$repo/actions/runs/$run/jobs?per_page=100" --jq '.jobs | length')
 [ "$jobs" -gt 0 ] || { echo "run $url has no jobs" >&2; exit 1; }
 if [ "$failed" -ne 0 ]; then

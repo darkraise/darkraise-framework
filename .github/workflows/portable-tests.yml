@@ -1,12 +1,12 @@
 name: Portable tests
 
 # Called by ci.yml and publish.yml: the core, imaging engine included, must build and pass its suite off Windows.
-# The Linux leg always runs on the ghr pool; pushes to feat/** reach it through ci.yml. The macOS leg runs only when
+# The Linux leg always runs on ubuntu-24.04; pushes to feat/** reach it through ci.yml. The macOS leg runs only when
 # the caller asks for it: ci.yml from its macos dispatch input, publish.yml always, so publishing gates on Linux and
 # macOS. Wall-clock gates (Category=Timing) stay out, and so do the LFS corpus tests (Category=Corpus) unless the
 # caller passes corpus, which adds them on Linux as a suite of their own. Each leg fetches only the commit gate's LFS
-# objects (register.json), into a host cache on the pool, unless the caller passes corpus; publish.yml inherits the
-# same fetch and gate. The pool run is the gate; the dev host runs only filtered checks. With database, the Linux leg
+# objects (register.json) unless the caller passes corpus; publish.yml inherits the same fetch and gate. The Linux
+# run is the gate; the dev host runs only filtered checks. With database, the Linux leg
 # then starts the database servers and runs the Category=Database tests as the suite data.
 on:
   workflow_call:
@@ -26,7 +26,7 @@ on:
 
 jobs:
   linux:
-    runs-on: [self-hosted, homelab, darkraise-linux]
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       actions: read
@@ -40,8 +40,8 @@ jobs:
       - name: Host check
         run: tools/ci-host-check.sh --min-free-gb 10
 
-      # A reused workspace keeps --skip-smudge, so only the selected gates' objects are ever fetched, into a cache
-      # that outlives the job; an empty include skips the pull, which would otherwise fetch everything.
+      # --skip-smudge fetches only the selected gates' objects; an empty include skips the pull, which would otherwise
+      # fetch everything.
       - name: LFS objects
         run: |
           tools/ci-tool-check.sh git-lfs
@@ -56,7 +56,7 @@ jobs:
           downloaded=$((after - before))
           echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"
 
-      # PngBenchBuildTests skips without these; the pool must never skip it.
+      # PngBenchBuildTests skips without these; CI must never skip it.
       - name: Bench tools
         run: tools/ci-tool-check.sh cc=gcc pkg-config pkg:libpng=libpng-dev pkg:zlib=zlib1g-dev cmake nasm
 
@@ -219,8 +219,8 @@ jobs:
           python3 tools/data/map_check.py --default "$RUNNER_TEMP/data-aot.map.xml" --none "$RUNNER_TEMP/data-aot-none.map.xml"
           --default-binary "$RUNNER_TEMP/data-aot/darkraise-data-tests" --none-binary "$RUNNER_TEMP/data-aot-none/darkraise-data-tests"
 
-      # After both suites, so the servers never hold memory beside them. The script takes ghr's per-runner compose
-      # project, which ghr removes when the runner ends, so a killed job leaves no server behind.
+      # After both suites, so the servers never hold memory beside them. The script names a Compose project per run
+      # and job, and the runner is discarded with the job, so a killed job leaves no server behind.
       - name: Start database servers
         id: data-servers
         if: ${{ !cancelled() && inputs.database && steps.build.outcome == 'success' }}
@@ -291,8 +291,8 @@ jobs:
         with:
           fetch-depth: 0
 
-      # A reused workspace keeps --skip-smudge, so only the selected gates' objects are ever fetched, into a cache
-      # that outlives the job; an empty include skips the pull, which would otherwise fetch everything.
+      # --skip-smudge fetches only the selected gates' objects; an empty include skips the pull, which would otherwise
+      # fetch everything.
       - name: LFS objects
         run: |
           tools/ci-tool-check.sh git-lfs

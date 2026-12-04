@@ -617,7 +617,7 @@ BRANCH = "feat/qa"
 
 def job(name, conclusion="success", steps=None):
     return {"id": abs(hash(name)) % 100000, "name": name, "status": "completed", "conclusion": conclusion,
-            "runner_name": "ghr-1", "labels": ["self-hosted", "homelab"], "steps": steps or []}
+            "runner_name": "GitHub Actions 1", "labels": ["ubuntu-24.04"], "steps": steps or []}
 
 
 class CiRepo:
