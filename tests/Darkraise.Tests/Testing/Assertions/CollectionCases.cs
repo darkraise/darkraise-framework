@@ -11,7 +11,15 @@ internal static partial class DifferentialCases
     private static readonly byte[] Ab = [0x61, 0x62];
 
     public static IReadOnlyList<DifferentialCase> Collections =>
-        field ??= [.. Inspections(), .. Containment(), .. Emptiness(), .. Singles(), .. SequenceEqual(), .. SpanAndArrayEqual()];
+        field ??= [
+            .. Inspections(),
+            .. Containment(),
+            .. Emptiness(),
+            .. Singles(),
+            .. SequenceEqual(),
+            .. ValueLists(),
+            .. SpanAndArrayEqual(),
+        ];
 
     private static HashSet<int> Set(params int[] items) => [.. items];
 
@@ -533,6 +541,196 @@ internal static partial class DifferentialCases
         );
     }
 
+    private static IEnumerable<DifferentialCase> ValueLists()
+    {
+        const string generic = "Assert.Equal<T>(T, T)";
+        DateTime noon = new(2026, 1, 2, 12, 0, 0, DateTimeKind.Utc);
+        DateTimeOffset instant = new(2026, 1, 2, 12, 0, 0, TimeSpan.Zero);
+        IEnumerable<DifferentialCase>[] perType =
+        [
+            ListRows("bool", false, true),
+            ListRows("byte", (byte)1, (byte)2),
+            ListRows("sbyte", (sbyte)-1, (sbyte)2),
+            ListRows("short", (short)-1, (short)2),
+            ListRows("ushort", (ushort)1, (ushort)2),
+            ListRows("int", 1, 2),
+            ListRows("uint", 1u, uint.MaxValue),
+            ListRows("long", 1L, long.MinValue),
+            ListRows("ulong", 1UL, ulong.MaxValue),
+            ListRows("char", 'a', 'b'),
+            ListRows("float", 1.5f, float.NaN),
+            ListRows("double", 1.5, double.NaN),
+            ListRows("decimal", 1.5m, 2m),
+            ListRows("Guid", Guid.Empty, new Guid("6f9619ff-8b86-d011-b42d-00c04fc964ff")),
+            ListRows("DateTime", noon, noon.AddTicks(1)),
+            ListRows("DateTimeOffset", instant, instant.AddTicks(1)),
+            ListRows("TimeSpan", TimeSpan.Zero, TimeSpan.FromTicks(1)),
+            ListRows("string", "a", "b"),
+            ListRows<string?>("nullable string", null, "b"),
+        ];
+        foreach (IEnumerable<DifferentialCase> rows in perType)
+        {
+            foreach (DifferentialCase row in rows)
+                yield return row;
+        }
+
+        yield return Case(
+            generic,
+            "two lists holding a positive and a negative zero",
+            true,
+            () => X.Equal(new List<double> { 0.0 }, new List<double> { -0.0 }),
+            () => D.Equal(new List<double> { 0.0 }, new List<double> { -0.0 })
+        );
+        yield return Case(
+            generic,
+            "two lists of decimals that differ in scale only",
+            true,
+            () => X.Equal(new List<decimal> { 1.0m }, new List<decimal> { 1.00m }),
+            () => D.Equal(new List<decimal> { 1.0m }, new List<decimal> { 1.00m })
+        );
+        yield return Case(
+            generic,
+            "two lists of dates that differ in kind only",
+            true,
+            () => X.Equal(new List<DateTime> { noon }, new List<DateTime> { DateTime.SpecifyKind(noon, DateTimeKind.Local) }),
+            () => D.Equal(new List<DateTime> { noon }, new List<DateTime> { DateTime.SpecifyKind(noon, DateTimeKind.Local) })
+        );
+        yield return Case(
+            generic,
+            "two lists of one instant at two offsets",
+            true,
+            () =>
+                X.Equal(
+                    new List<DateTimeOffset> { instant },
+                    new List<DateTimeOffset> { instant.ToOffset(TimeSpan.FromHours(7)) }
+                ),
+            () =>
+                D.Equal(
+                    new List<DateTimeOffset> { instant },
+                    new List<DateTimeOffset> { instant.ToOffset(TimeSpan.FromHours(7)) }
+                )
+        );
+        yield return Case(
+            generic,
+            "a list of numbers and a subclass that enumerates backwards",
+            true,
+            () => X.Equal<List<int>>(new BackwardsNumbers { 1, 2 }, new List<int> { 2, 1 }),
+            () => D.Equal<List<int>>(new BackwardsNumbers { 1, 2 }, new List<int> { 2, 1 })
+        );
+        yield return Case(
+            generic,
+            "a subclass that enumerates backwards and a list in its stored order",
+            false,
+            () => X.Equal<List<int>>(new BackwardsNumbers { 1, 2 }, new List<int> { 1, 2 }),
+            () => D.Equal<List<int>>(new BackwardsNumbers { 1, 2 }, new List<int> { 1, 2 })
+        );
+        yield return Case(
+            generic,
+            "a list of ints and a list of longs as objects",
+            false,
+            () => X.Equal<object>(new List<int> { 1 }, new List<long> { 1 }),
+            () => D.Equal<object>(new List<int> { 1 }, new List<long> { 1 })
+        );
+        yield return Case(
+            generic,
+            "a list of ints and an array of ints as objects",
+            true,
+            () => X.Equal<object>(new List<int> { 1, 2 }, new[] { 1, 2 }),
+            () => D.Equal<object>(new List<int> { 1, 2 }, new[] { 1, 2 })
+        );
+        yield return Case(
+            generic,
+            "two lists of equal lists of numbers",
+            true,
+            () =>
+                X.Equal(
+                    new List<List<int>>
+                    {
+                        new() { 1, 2 },
+                        new(),
+                    },
+                    new List<List<int>>
+                    {
+                        new() { 1, 2 },
+                        new(),
+                    }
+                ),
+            () =>
+                D.Equal(
+                    new List<List<int>>
+                    {
+                        new() { 1, 2 },
+                        new(),
+                    },
+                    new List<List<int>>
+                    {
+                        new() { 1, 2 },
+                        new(),
+                    }
+                )
+        );
+        yield return Case(
+            generic,
+            "two lists of differing lists of numbers",
+            false,
+            () =>
+                X.Equal(
+                    new List<List<int>>
+                    {
+                        new() { 1, 2 },
+                    },
+                    new List<List<int>>
+                    {
+                        new() { 1, 3 },
+                    }
+                ),
+            () =>
+                D.Equal(
+                    new List<List<int>>
+                    {
+                        new() { 1, 2 },
+                    },
+                    new List<List<int>>
+                    {
+                        new() { 1, 3 },
+                    }
+                )
+        );
+        yield return Case(
+            "Assert.NotEqual<T>(T, T)",
+            "two lists of longs with equal contents",
+            false,
+            () => X.NotEqual(new List<long> { 1, 2 }, new List<long> { 1, 2 }),
+            () => D.NotEqual(new List<long> { 1, 2 }, new List<long> { 1, 2 })
+        );
+    }
+
+    private static IEnumerable<DifferentialCase> ListRows<TItem>(string type, TItem first, TItem second)
+    {
+        const string generic = "Assert.Equal<T>(T, T)";
+        yield return Case(
+            generic,
+            "two equal lists of " + type,
+            true,
+            () => X.Equal(new List<TItem> { first, second }, new List<TItem> { first, second }),
+            () => D.Equal(new List<TItem> { first, second }, new List<TItem> { first, second })
+        );
+        yield return Case(
+            generic,
+            "two lists of " + type + " that differ in the last item",
+            false,
+            () => X.Equal(new List<TItem> { first, second }, new List<TItem> { first, first }),
+            () => D.Equal(new List<TItem> { first, second }, new List<TItem> { first, first })
+        );
+        yield return Case(
+            generic,
+            "two lists of " + type + " of differing lengths",
+            false,
+            () => X.Equal(new List<TItem> { first }, new List<TItem> { first, second }),
+            () => D.Equal(new List<TItem> { first }, new List<TItem> { first, second })
+        );
+    }
+
     private static IEnumerable<DifferentialCase> SpanAndArrayEqual()
     {
         const string spans = "Assert.Equal<T>(System.ReadOnlySpan<T>, System.ReadOnlySpan<T>)";
@@ -670,6 +868,17 @@ internal static partial class DifferentialCases
             () => X.NotEqual(null, Array.Empty<int>()),
             () => D.NotEqual(null, Array.Empty<int>())
         );
+    }
+
+    private sealed class BackwardsNumbers : List<int>, IEnumerable<int>
+    {
+        IEnumerator<int> IEnumerable<int>.GetEnumerator()
+        {
+            for (int index = Count - 1; index >= 0; index--)
+                yield return this[index];
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => ((IEnumerable<int>)this).GetEnumerator();
     }
 
     private sealed class Backwards : List<string>, IEnumerable<string>
