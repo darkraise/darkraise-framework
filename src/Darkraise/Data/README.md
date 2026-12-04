@@ -462,7 +462,7 @@ public static async Task<(
 - any subtree that names no lambda parameter (a constant, a captured variable, `request.CustomerId`, `DateTime.UtcNow`), which becomes a parameter, evaluated once per execution;
 - `==`, `!=`, `<`, `<=`, `>`, `>=` and `Equals` between two values of one type; `&&`, `||`, `!`, and a `bool` column as a predicate;
 - `== null`, `!= null`, `HasValue`, `string.IsNullOrEmpty`, `??` (as `COALESCE`) and `?:` (as `CASE`);
-- `+`, `-`, `*`, `/`, `%` and unary `-` on numbers, and `+` on two strings, where a null string counts as empty;
+- `+`, `-`, `*`, `/` and unary `-` on numbers, `%` on integers and `decimal` (PostgreSQL has no remainder of `float` or `double`, so one is refused), and `+` on two strings, where a null string counts as empty;
 - C#'s implicit widening conversions (`int` to `long`, an integer to `double`). A narrowing cast (`(int)b.Price`) is refused, because PostgreSQL rounds where C# truncates;
 - `Contains(string)`, `StartsWith(string)`, `EndsWith(string)`, `ToLower()`, `ToUpper()` and `Trim()`; the overloads taking a `char`, a `StringComparison` or a `CultureInfo` are refused. A `StartsWith` or `EndsWith` argument's `%`, `_` and `\` match literally;
 - `Contains(x)` over a collection value: an array (C# 14's `MemoryExtensions.Contains` form), `List<T>`, `HashSet<T>`, `SortedSet<T>`, `ICollection<T>`, `IReadOnlySet<T>`, the immutable array, list and hash set, or any `IEnumerable<T>` through `Enumerable.Contains`. It is sent as one array parameter (`x = ANY($1)`); a null collection throws `InvalidOperationException` before any I/O;
