@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
+using System.Text.RegularExpressions;
 using Darkraise.Data.Drivers;
 
 namespace Darkraise.Tests.Data.Saving.Fakes;
@@ -9,7 +10,7 @@ namespace Darkraise.Tests.Data.Saving.Fakes;
 /// RETURNING list), as a server names them; each getter returns the row's value only when it is of the getter's type,
 /// and throws a value that is an exception.
 /// </summary>
-public sealed class ScriptedReader : RowReader
+public sealed partial class ScriptedReader : RowReader
 {
     private readonly ScriptedConnection connection;
     private readonly IReadOnlyList<ScriptedStatement> statements;
@@ -151,7 +152,7 @@ public sealed class ScriptedReader : RowReader
         if (returning >= 0)
             list = sql[(returning + " RETURNING ".Length)..];
         else if (sql.StartsWith("SELECT ", StringComparison.Ordinal))
-            list = sql["SELECT ".Length..sql.IndexOf(" FROM ", StringComparison.Ordinal)];
+            return SelectNames(sql["SELECT ".Length..]);
         else
             return [];
 
@@ -188,6 +189,55 @@ public sealed class ScriptedReader : RowReader
         found.Add(last ?? throw new FormatException($"An item of {list} names no column."));
         return [.. found];
     }
+
+    // The outermost select list: items split at top-level commas, ending at the top-level FROM or the text's end; a
+    // column reference or an aliased item is named, any other expression is ?column?, as PostgreSQL names it.
+    private static string[] SelectNames(string text)
+    {
+        List<string> items = [];
+        int depth = 0;
+        int start = 0;
+        bool quoted = false;
+        bool literal = false;
+        int end = text.Length;
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (quoted)
+                quoted = c != '"';
+            else if (literal)
+                literal = c != '\'';
+            else if (c == '"')
+                quoted = true;
+            else if (c == '\'')
+                literal = true;
+            else if (c == '(')
+                depth++;
+            else if (c == ')')
+                depth--;
+            else if (depth == 0 && c == ',')
+            {
+                items.Add(text[start..i].Trim());
+                start = i + 1;
+            }
+            else if (depth == 0 && string.CompareOrdinal(text, i, " FROM ", 0, 6) == 0)
+            {
+                end = i;
+                break;
+            }
+        }
+        items.Add(text[start..end].Trim());
+        return [.. items.Select(ItemName)];
+    }
+
+    private static string ItemName(string item)
+    {
+        Match match = ColumnItem().Match(item);
+        return match.Success ? match.Groups["name"].Value.Replace("\"\"", "\"", StringComparison.Ordinal) : "?column?";
+    }
+
+    [GeneratedRegex("""^(?:"(?:[^"]|"")*"\.)?"(?<name>(?:[^"]|"")*)"$|^.* AS "(?<name>(?:[^"]|"")*)"$""")]
+    private static partial Regex ColumnItem();
 
     private void CheckCancelled(CancellationToken cancellationToken)
     {
