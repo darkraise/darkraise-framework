@@ -161,14 +161,16 @@ internal sealed class QueryStream<T>(DbContext context, Expression tree) : IAsyn
         {
             ended = true;
             Current = default!;
+            bool held = holding;
             try
             {
                 await CloseAsync().ConfigureAwait(false);
             }
             finally
             {
-                // A user transaction disposed while the stream held its connection ends now (plan C9).
-                if (context.Connection.Transaction is { } transaction)
+                // A user transaction disposed while this stream held its connection ends now (plan C9); a stream that never
+                // took the hold (refused by another's) leaves it to the holder, whose reader may still be open.
+                if (held && context.Connection.Transaction is { } transaction)
                     await transaction.CompleteDeferredDisposalAsync().ConfigureAwait(false);
             }
         }
