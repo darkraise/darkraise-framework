@@ -94,6 +94,13 @@ public static class BehaviourSuite
         Test(Querying.Negative_paging, "postgres"),
         Test(Querying.Sees_uncommitted_rows, "postgres"),
         Test(Querying.Repeated_closures_match_linq, "postgres"),
+        Test(QueryingValues.Strings_match_linq, "postgres"),
+        Test(QueryingValues.Collections_match_linq, "postgres"),
+        Test(QueryingValues.Enums_match_linq, "postgres"),
+        Test(QueryingValues.Casts_on_the_server, "postgres"),
+        Test(QueryingValues.Decimal_comparison, "postgres"),
+        Test(QueryingValues.Max_of_timestamp, "postgres"),
+        Test(QueryingValues.Extra_forms_match_linq, "postgres"),
 #endif
     ];
 
