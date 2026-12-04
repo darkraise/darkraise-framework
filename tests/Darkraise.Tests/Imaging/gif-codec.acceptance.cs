@@ -273,8 +273,10 @@ public sealed class GifCodecAcceptanceTests
         await open.Corrupt_frame_zero_opens_with_a_warning();
     }
 
-    [Fact(Skip = "Task 21")]
-    public void A30_WindowsRouting() { }
+    // The Windows half is Task 23's windows=true dispatch: WicDecodeCodecTests.WindowsCodecs_LoseToAPortableCodec,
+    // CodecArchitectureAcceptanceTests and GifWicParityTests.
+    [Fact]
+    public void A30_WindowsRouting() => new GifRegistryDecodeTests().Default_registry_decodes_and_encodes_gif_through_GifCodec();
 
     [Fact]
     public Task A31_EditorExportUnchanged() =>

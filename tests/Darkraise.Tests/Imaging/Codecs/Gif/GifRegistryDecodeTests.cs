@@ -27,6 +27,23 @@ public sealed class GifRegistryDecodeTests
             .Trailer()
             .Build();
 
+    // AddWindowsCodecs skips a WIC codec when the builder already holds a codec of its id that can do everything it can;
+    // WicGifCodec only decodes, so the default registry's GifCodec covering decode and encode keeps WIC out of GIF (A30).
+    [Fact]
+    public void Default_registry_decodes_and_encodes_gif_through_GifCodec()
+    {
+        GifCodec codec = Assert.IsType<GifCodec>(Registry.Find("gif", CodecCapabilities.Decode));
+        Assert.Same(codec, Registry.Find("gif", CodecCapabilities.Encode));
+        Assert.Equal(
+            CodecCapabilities.Decode
+                | CodecCapabilities.Encode
+                | CodecCapabilities.MultiFrameDecode
+                | CodecCapabilities.MultiFrameEncode,
+            codec.Capabilities
+        );
+        Assert.Equal("gif", Registry.Detect(ByteSource.FromMemory(ThreeFrames()))?.Id);
+    }
+
     public static TheoryData<string, int> PastCount() =>
         new()
         {
