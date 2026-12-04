@@ -88,6 +88,12 @@ public static class BehaviourSuite
         ),
         Test(ContextSavingServerAcceptance.a32_a_failed_save_in_a_user_transaction_is_undone_to_its_savepoint, "postgres"),
         Test(ContextSavingServerAcceptance.a35_a_deferred_violation_and_a_skipped_insert_fail_a_one_statement_save, "postgres"),
+        Test(Querying.Operators_match_linq, "postgres"),
+        Test(Querying.Wrapped_queries_match_linq, "postgres"),
+        Test(Querying.Null_semantics_match_linq, "postgres"),
+        Test(Querying.Negative_paging, "postgres"),
+        Test(Querying.Sees_uncommitted_rows, "postgres"),
+        Test(Querying.Repeated_closures_match_linq, "postgres"),
 #endif
     ];
 
