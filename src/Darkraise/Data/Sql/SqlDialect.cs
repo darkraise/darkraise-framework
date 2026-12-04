@@ -345,7 +345,11 @@ internal abstract class SqlDialect
         {
             precedence = Precedence.Primary;
             if (aggregate.Operand is not { } operand)
-                return "COUNT(*)";
+            {
+                return aggregate.Aggregate == SqlAggregateKind.Count
+                    ? "COUNT(*)"
+                    : throw new InvalidOperationException($"{aggregate.Aggregate} needs an operand: only COUNT(*) has none.");
+            }
             string written = dialect.WrittenType(aggregate.Kind);
             switch (aggregate.Aggregate)
             {

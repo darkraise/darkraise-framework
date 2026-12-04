@@ -8,7 +8,11 @@ namespace Darkraise.Data.Query;
 /// <summary>One SQL text of a shape: the text, its parameter plans in placeholder order and its row shaper.</summary>
 /// <param name="sql">The statement's text.</param>
 /// <param name="parameters">The plan of each placeholder, <c>$1</c> first.</param>
-/// <param name="shaper">The row shaper, a <c>QueryShaper&lt;T&gt;</c> of the query's element type.</param>
+/// <param name="shaper">
+/// What the executor caches as the row shaper (its private <c>CachedShaper</c>): a <c>QueryShaper&lt;T&gt;</c> of the
+/// element type for the operators that read elements, of <see cref="long"/> for Count and LongCount, and of the result type
+/// for the other aggregates, with whether the shape tracks.
+/// </param>
 /// <param name="pagingWarning">The Warning logged when the text is first used, or null.</param>
 [Experimental("DRDATA001")]
 internal sealed class QueryText(string sql, IReadOnlyList<ParameterPlan> parameters, object shaper, string? pagingWarning)

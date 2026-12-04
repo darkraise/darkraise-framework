@@ -202,6 +202,24 @@ public sealed class SelectGenerationTests
         Assert.Equal([a, b, variant, module, otherType], query.Placeholders);
     }
 
+    [Theory]
+    [InlineData(nameof(SqlAggregateKind.Sum))]
+    [InlineData(nameof(SqlAggregateKind.Average))]
+    [InlineData(nameof(SqlAggregateKind.Min))]
+    [InlineData(nameof(SqlAggregateKind.Max))]
+    public void Only_count_takes_no_operand(string kind)
+    {
+        SelectExpression select = Select([
+            new SqlAggregate(Enum.Parse<SqlAggregateKind>(kind), null, ScalarKind.Int32, "integer", false),
+        ]);
+
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
+            PostgresSqlDialect.Instance.Generate(select)
+        );
+
+        Assert.Equal($"{kind} needs an operand: only COUNT(*) has none.", error.Message);
+    }
+
     private static SqlColumnRef Column(string name, ScalarKind kind, string storeType, bool nullable) =>
         new("t0", name, kind, storeType, nullable);
 
