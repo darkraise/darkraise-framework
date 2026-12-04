@@ -38,7 +38,7 @@ both supplied by the host.
 | `Darkraise.Imaging.Transforms` | `Darkfoto.Engine.Transforms` | free transform, crop, rotate, resize |
 | `Darkraise.Imaging.Viewports` | `Darkfoto.Engine.Viewports` | render director and viewport rendering |
 | `Darkraise.Imaging.Recovery` | `Darkfoto.Engine.Recovery` | autosave, crash recovery, storage hygiene |
-| `Darkraise.Win32UI.Imaging` | `Darkfoto.Engine.Interop` and the Windows backends | the WIC JPEG, TIFF and GIF codecs (`AddWindowsCodecs`), DirectWrite text and interop (in `Darkraise.Win32UI`) |
+| `Darkraise.Win32UI.Imaging` | `Darkfoto.Engine.Interop` and the Windows backends | the WIC JPEG, TIFF and GIF codecs (`AddWindowsCodecs` adds only TIFF to the default registry: JPEG and GIF decode portably), DirectWrite text and interop (in `Darkraise.Win32UI`) |
 
 Every string the engine writes that names an application derives from one application name (editor spec
 D-ED6, D-ED10): the recovery root (`%LOCALAPPDATA%\<name>\recovery`, overridable by `<NAME>_RECOVERY_ROOT`),
@@ -59,7 +59,9 @@ a hint, asked after every signature missed), enforces `DecodeLimits`, and wraps 
 as `CodecFaultException`. `CreateDefault()` holds PNG, BMP, GIF and JPEG; `ToBuilder()` adds more, with a priority.
 The engine decodes, places and exports through `EngineOptions.Codecs` (null: `CreateDefault()`), and
 `UseWindowsImaging()` adds the WIC codecs to it at `CodecPriority.SystemFallback`, so a portable codec for the same
-format wins. Layered formats (`.dfp`, layered PSD) are not codecs: they stay with the document model,
+format wins: a WIC codec is skipped when a codec of its format already does everything it does, so JPEG and GIF decode
+and encode portably on Windows too, and only TIFF goes through WIC. A host that wants WIC for JPEG or GIF adds
+`WicJpegCodec` or `WicGifCodec` itself above `CodecPriority.Default`. Layered formats (`.dfp`, layered PSD) are not codecs: they stay with the document model,
 listed by `DocumentFormats.All`.
 
 ```csharp
@@ -175,6 +177,70 @@ using var stream = new MemoryStream();
 var options = new PngEncoderOptions { LoopCount = info.Animation?.LoopCount ?? 0 };
 EncodeFrame[] firstTwo = [new(frames[0], delays[0]), new(frames[1], delays[1])];
 registry.Encode("png", firstTwo, stream, options);
+```
+
+## GIF
+
+`GifCodec` (`Darkraise.Imaging.Codecs.Gif`) decodes every frame of a GIF87a or GIF89a file, composited with its
+disposal and transparency, and encodes stills and animations with a choice of quantizer, dither, colour count, loop
+count and palette mode. Its decoded frames equal libnsgif 1.0.0 on the `gif` corpus at zero tolerance, except the
+cases `conformance/gif/source.json` lists as `excluded`; its encodes are pinned by SHA-256 on the `gif-encode` corpus.
+
+- **Frames:** as for PNG, `ImageInfo.FrameCount` and `ImageInfo.Animation` describe the file, `Decode` with
+  `DecodeRequest.Frame` returns one composited frame and `DecodeFrames` hands every frame to an `IFrameSink`. Every
+  frame is `Rgba8` (or `Bgra8` through `IFormatChoosingSink`) at the canvas size, and the canvas starts transparent.
+  Disposal 2 clears the frame's region to transparent (0, 0, 0, 0), as browsers do; disposal 3 restores the region as
+  it was before the frame. A file of one frame is a still: `FrameCount` 1, `Animation` null.
+- **Loop and delays:** `AnimationInfo.LoopCount` counts plays, 0 for forever: no NETSCAPE2.0 or ANIMEXTS1.0 block is
+  1 play, a stored count of 0 is forever, a stored `n` of 1 or more is `n + 1` plays. A delay is the stored
+  centiseconds times 10 ms, with no floor (a player may raise a short delay; the decoder does not), and zero for a frame
+  without a graphic control extension.
+- **Recovery:** damaged input decodes as a browser shows it, with one `DecodeWarning` per defect:
+  `gif.truncated` (`the input ends at byte <offset> inside <what>`) and `gif.unknown-block` (`unknown block introducer
+  0x<hh> at byte <offset>`) are found by the walk over the blocks, so `Identify` and every decode report them;
+  `gif.corrupt-frame-data` (`frame <i>, image descriptor at byte <offset>: <detail>`) comes from a decode, which leaves
+  the rest of that frame's region as it was. The engine's import reports each as `ImportWarningKind.RecoveredCorruptData`.
+  Malformed input that cannot be recovered fails with `MalformedFileException`, limits with
+  `ImageLimitExceededException`.
+- **Limits:** the logical screen and each frame's size are checked against `MaxWidth`, `MaxHeight` and `MaxPixels`
+  before anything is allocated, and the walk refuses a file when it meets frame `MaxFrames + 1`. Each decode call
+  charges `MaxDecompressedBytes` the canvas plus one copy of the largest disposal-3 region it needs, before the canvas
+  is allocated, then each frame's area as that frame is decoded. The XMP and ICC blocks are charged together against
+  `MaxMetadataBytes`, sub-block by sub-block, before their buffer grows. As with PNG, `DecodeFrames` writes up to
+  `MaxFrames` canvases to its sink.
+- **Encode:** `Bgra8` and `Rgba8`; alpha below 128 is transparent. `GifEncoderOptions` sets `Quantizer` (`MedianCut`,
+  the default, or `Wu`, which keeps colour error lower), `Dither` (`None`, `FloydSteinberg` or `Ordered`, an 8x8 Bayer
+  matrix), `MaxColors` (2-256, counting the transparent entry), `LoopCount` (plays, 0 forever, as decoded) and `Palette`.
+  A frame whose colours fit `MaxColors` is written exactly, without quantizing or dithering. Each animation frame
+  after the first is written as the region that changed, with the disposal that keeps it exact.
+- **Buffering:** `Local` (the default) writes one colour table per frame and streams: it keeps owned pooled copies of
+  the previous, current and next frame (three canvases of 4 bytes a pixel), never a caller's buffer. `Global` writes
+  one table for every frame, which the header needs before any frame, so it copies every frame into pooled memory
+  before writing the first byte (the sum of the frames' sizes, uncapped).
+- **Errors:** options are checked when they are set. An invalid frame throws `ArgumentException` when it is pulled;
+  in `Local` mode the frames before it are already written and the stream decodes as a shorter animation with no
+  warning, so discard the output after any exception. `Global` mode writes nothing on a frame error.
+- **Metadata:** decode reports the first `XMP DataXMP` block (its magic trailer removed) and the first `ICCRGBG1012`
+  profile; encode writes both. XMP is stored raw, so a packet holding a 0x00 byte is refused with `ArgumentException` before
+  anything is written; the editor's export drops such XMP with `export.metadata-not-carried` instead.
+
+`FrameBuffers` is the caller's frame sink of the PNG section.
+
+```csharp
+CodecRegistry registry = CodecRegistry.CreateDefault();
+using var frames = new FrameBuffers();
+ImageInfo info = registry.DecodeFrames(ByteSource.FromMemory(gif), new DecodeRequest(), frames);
+IReadOnlyList<TimeSpan> delays = info.Animation?.FrameDelays ?? [TimeSpan.Zero];
+
+using var stream = new MemoryStream();
+var options = new GifEncoderOptions
+{
+    Quantizer = GifQuantizerKind.Wu,
+    Dither = GifDither.Ordered,
+    LoopCount = info.Animation?.LoopCount ?? 1,
+};
+EncodeFrame[] firstTwo = [new(frames[0], delays[0]), new(frames[1], delays[1])];
+registry.Encode("gif", firstTwo, stream, options);
 ```
 
 ## Performance floor

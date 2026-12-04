@@ -64,6 +64,26 @@ hash each image-data run inflated); `apng_reference --check-encode` confirms eve
 libpng without a warning. `generate.py png-encode` builds `tools/conformance/png-encode-host` with `dotnet` to write
 the managed outputs; regenerate it whenever a change under `Codecs/Png` changes output bytes.
 
+**GIF.** GIF has two directories, both gate `commit` in LFS: `gif` (decode) and `gif-encode` (encode). Both share
+the reference tool `tools/conformance/gif_reference.c`, built by the recipe `libnsgif-giflib`: libnsgif 1.0.0
+(`gif_reference`, the browser-like oracle for composited frames) and giflib 5.2.2 (`gif_check`, raw indices and
+metadata), each compiled with a direct `cc` and pinned in `source.json` `sources` by `url`, `sha256`, `licence` and an
+optional `mirror`. `gif`'s cases come from `tools/conformance/gif_generate.py`: the Decision 7 probes (`d7-<row>-*`)
+and the matrix (colour tables of 2 to 256 entries, sequential and interlaced heights, every disposal pair with and
+without transparency, regions at the edges and outside the screen, code-size growth and mid-stream clears, versions,
+loop fields, delays, XMP and ICC, and one damaged case per warning). An animated case lists `frames`, `loopCount` and
+`delayTicks`; a damaged case lists its `warnings`; a file the decoder refuses is `outcome: "refuse"`. Every case
+giflib can read is cross-checked against its raw indices, and the generator's own truth (`cases.json`) against
+libnsgif's frame count, loop and delays. Exit rule: a case where the decoder differs from libnsgif on purpose (row (a)
+by the owner's A32, the code sizes of row (g), the version bytes of row (i)) is listed in `source.json` `excluded`
+with its reason and has a hand-computed test in `GifDeviationTests`; any other disagreement goes to the owner.
+`gif-encode`'s `encode.json` lists its source files in `files` and, per case, `id`, `source`, `options`
+(`quantizer`, `dither`, `maxColors`, `loopCount`, `palette`), `sha256` and `exact`; each output is
+`references/<id>.gif`. `generate.py gif-encode` builds `tools/conformance/gif-encode-host` with `dotnet`, and every
+output must be read by libnsgif and giflib without error, decode in libnsgif to the managed decoder's frames, decode
+to its source's thresholded frames when `exact`, and return the metadata case's XMP and ICC as written. Regenerate it
+whenever a change under `Codecs/Gif` changes output bytes.
+
 ### GIF: Decision 7 record
 
 libnsgif 1.0.0 decides every row of the GIF spec's Decision 7 (`docs/dforge/specs/2026-12-03-gif-codec-design.md`):
