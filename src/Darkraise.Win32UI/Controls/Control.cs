@@ -501,9 +501,11 @@ public abstract partial class Control : IDisposable
     /// BackgroundColor, a HostSurfaceOverride) — the <see cref="HostSurface"/> caches stamp
     /// against it, mirroring the <see cref="ThemeManager.Generation"/> staleness pattern.
     /// </summary>
-    internal static int HostSurfaceGeneration { get; private set; }
+    private static int _hostSurfaceGeneration;
 
-    internal static void InvalidateHostSurfaces() => HostSurfaceGeneration++;
+    internal static int HostSurfaceGeneration => Volatile.Read(ref _hostSurfaceGeneration);
+
+    internal static void InvalidateHostSurfaces() => Interlocked.Increment(ref _hostSurfaceGeneration);
 
     private SurfaceLevel _hostSurfaceCache;
     private int _hostSurfaceStamp = -1;

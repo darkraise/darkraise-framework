@@ -17,6 +17,7 @@ using Darkraise.Win32UI.Theming;
 public class NotificationBanner : ContainerControl, IScaleVolatileSurface
 {
     private static readonly List<NotificationBanner> _active = [];
+    private static readonly Lock _activeGate = new();
 
     // feedback.md:205 floating-notification placement: inset SpacingLg from the edges,
     // stacked notifications SpacingSm apart (the screen-scoped banner mirrors Toast).
@@ -197,7 +198,8 @@ public class NotificationBanner : ContainerControl, IScaleVolatileSurface
         // screen-corner x/y are computed from the real width.
         banner.Width = banner._card.Width;
         banner.Height = banner._card.Measure(new Size(banner._card.Width, int.MaxValue)).Height;
-        _active.Add(banner);
+        lock (_activeGate)
+            _active.Add(banner);
         banner.ShowPopup();
         return banner;
     }
@@ -538,7 +540,8 @@ public class NotificationBanner : ContainerControl, IScaleVolatileSurface
         _d2dManager = null;
         _d2dResizer.Reset();
 
-        _active.Remove(this);
+        lock (_activeGate)
+            _active.Remove(this);
         // Dispose the banner (and, via OnDisposing, the hosted card + rich content subtree) so a
         // frequently-created notification doesn't leak its controls; also tears down the popup HWND.
         Dispose();
@@ -657,7 +660,7 @@ public class NotificationBanner : ContainerControl, IScaleVolatileSurface
         // Stack each corner independently from its own work-area edge.
         var offsets = new Dictionary<NotificationPosition, int>();
 
-        foreach (var banner in _active)
+        foreach (var banner in ActiveSnapshot())
         {
             var pos = banner._position;
             float s = banner._dpiScale;
@@ -714,10 +717,23 @@ public class NotificationBanner : ContainerControl, IScaleVolatileSurface
         return (x, y);
     }
 
-    internal static int ActiveCountForTest => _active.Count;
+    private static NotificationBanner[] ActiveSnapshot()
+    {
+        lock (_activeGate)
+            return [.. _active];
+    }
+
+    internal static int ActiveCountForTest
+    {
+        get
+        {
+            lock (_activeGate)
+                return _active.Count;
+        }
+    }
 
     /// <summary>Every banner currently on screen — what a UI-scale change walks.</summary>
-    internal static IReadOnlyList<IScaleVolatileSurface> LiveBanners => _active;
+    internal static IReadOnlyList<IScaleVolatileSurface> LiveBanners => ActiveSnapshot();
 
     /// <summary>
     /// The UI scale moved. A banner is persistent, so it re-measures its card, resizes its window and

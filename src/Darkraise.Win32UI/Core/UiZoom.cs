@@ -15,6 +15,8 @@ public static class UiZoom
     /// <summary>Raised after <see cref="Factor"/> changes; never for a value equal to the current one.</summary>
     public static event Action? Changed;
 
+    internal static int ChangedSubscriberCountForTest => Changed?.GetInvocationList().Length ?? 0;
+
     public static void SetFactor(float factor)
     {
         if (!float.IsFinite(factor) || factor <= 0f)

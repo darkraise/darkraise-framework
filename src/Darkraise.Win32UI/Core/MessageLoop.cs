@@ -7,6 +7,13 @@ namespace Darkraise.Win32UI.Core;
 /// <summary>
 /// Win32 message pump with UI thread marshaling support.
 /// </summary>
+/// <remarks>
+/// Window-path state (this pump, window registration, capture, activation) belongs to the one UI thread.
+/// Each control tree stays on the thread that built it. The process-wide registries an HWND-free control
+/// path writes (bindings, view templates, toasts, banners and popovers, the host-surface generation) are
+/// locked, so several such threads, a host's parallel tests among them, can build and dispose trees side by
+/// side.
+/// </remarks>
 public static class MessageLoop
 {
     private static readonly ConcurrentQueue<Action> _invokeQueue = new();

@@ -25,9 +25,24 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
     // parent; unrelated (a click on a sibling trigger) closes any prior ones
     // before opening so we don't accumulate orphan popups.
     private static readonly System.Collections.Generic.List<Popover> _openPopovers = [];
+    private static readonly Lock _openPopoversGate = new();
 
     /// <summary>Every popover open right now, innermost last.</summary>
-    public static IReadOnlyList<Popover> OpenPopovers => [.. _openPopovers];
+    public static IReadOnlyList<Popover> OpenPopovers
+    {
+        get
+        {
+            lock (_openPopoversGate)
+                return [.. _openPopovers];
+        }
+    }
+
+    private static Popover? TopOpenPopover()
+    {
+        lock (_openPopoversGate)
+            return _openPopovers.Count > 0 ? _openPopovers[^1] : null;
+    }
+
     private Control? _target;
     private bool _isOpen;
     private bool _isOpening;
@@ -660,8 +675,11 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         if (_leaving && Handle != IntPtr.Zero)
         {
             _leaving = false;
-            if (!_openPopovers.Contains(this))
-                _openPopovers.Add(this);
+            lock (_openPopoversGate)
+            {
+                if (!_openPopovers.Contains(this))
+                    _openPopovers.Add(this);
+            }
             LogicalOpen();
             // Content assigned during the fade was only recorded; the reopened window shows it now.
             SyncAdoptedContent();
@@ -682,11 +700,12 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         // stack so the parent stays visible. Unrelated triggers close every
         // open popover first so we never accumulate orphans.
         bool nested = false;
-        if (_openPopovers.Count > 0 && _target is not null)
+        var open = OpenPopovers;
+        if (open.Count > 0 && _target is not null)
         {
             for (Control? c = _target; c is not null; c = c.Parent)
             {
-                if (c is Popover p && _openPopovers.Contains(p))
+                if (c is Popover p && open.Contains(p))
                 {
                     nested = true;
                     break;
@@ -695,12 +714,13 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         }
         if (!nested && DismissesOtherPopoversOnOpen)
         {
-            while (_openPopovers.Count > 0)
-                _openPopovers[^1].Close();
+            while (TopOpenPopover() is { } top)
+                top.Close();
         }
 
         _isOpening = true;
-        _openPopovers.Add(this);
+        lock (_openPopoversGate)
+            _openPopovers.Add(this);
         LogicalOpen();
 
         var hostHandle = TriggerHostHandle();
@@ -869,13 +889,13 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
             NativeMethods.ReleaseCapture();
         }
 
-        _openPopovers.Remove(this);
+        lock (_openPopoversGate)
+            _openPopovers.Remove(this);
         PopOverlayRegistration();
         // If a parent popover is still open below us in the stack, hand
         // capture back to it so outside-clicks dismiss it correctly.
-        if (CapturesMouseOnOpen && _openPopovers.Count > 0)
+        if (CapturesMouseOnOpen && TopOpenPopover() is { } top)
         {
-            var top = _openPopovers[^1];
             if (top.CapturesMouseOnOpen && top.Handle != IntPtr.Zero)
                 NativeMethods.SetCapture(top.Handle);
         }

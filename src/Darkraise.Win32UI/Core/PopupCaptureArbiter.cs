@@ -13,8 +13,9 @@ namespace Darkraise.Win32UI.Core;
 /// and tore itself down mid-open, and the user was left with a topmost, undismissable menu window.
 /// A shared registry is what lets either family answer "is the new capture owner one of ours?".
 ///
-/// UI-thread affine, exactly like the popup windows it tracks — every popup show/close runs on the
-/// message-pump thread, so no locking.
+/// Popup show/close runs on the message-pump thread, but the registry is still locked: a popover's
+/// close unregisters (a null handle, a no-op) and a code editor subscribes to activation changes on
+/// whatever thread built them, and a host's parallel tests build those on many threads.
 /// </summary>
 internal sealed class PopupCaptureArbiter
 {
@@ -23,6 +24,7 @@ internal sealed class PopupCaptureArbiter
 
     private readonly List<IntPtr> _live = [];
     private readonly Dictionary<IntPtr, IDismissibleOverlay> _dismissable = [];
+    private readonly Lock _gate = new();
 
     /// <summary>
     /// False between the application losing the foreground and getting it back. This is the third
@@ -34,14 +36,28 @@ internal sealed class PopupCaptureArbiter
     internal bool AppActive { get; private set; } = true;
 
     /// <summary>Live capture-taking popup windows in open order — the last entry is the one on top.</summary>
-    internal IReadOnlyList<IntPtr> LivePopups => _live;
+    internal IReadOnlyList<IntPtr> LivePopups
+    {
+        get
+        {
+            lock (_gate)
+                return [.. _live];
+        }
+    }
 
     /// <summary>
     /// The newest live popup, or <see cref="IntPtr.Zero"/> when none is open. A closing popup hands
     /// the capture to this one instead of dropping it: <c>ReleaseCapture</c> notifies only the window
     /// that HAD capture, so a popover underneath would never learn it may light-dismiss again.
     /// </summary>
-    internal IntPtr Topmost => _live.Count > 0 ? _live[^1] : IntPtr.Zero;
+    internal IntPtr Topmost
+    {
+        get
+        {
+            lock (_gate)
+                return _live.Count > 0 ? _live[^1] : IntPtr.Zero;
+        }
+    }
 
     /// <summary>
     /// Record <paramref name="handle"/> as a live capture-taking popup. Must run BEFORE the
@@ -59,17 +75,23 @@ internal sealed class PopupCaptureArbiter
     {
         if (handle == IntPtr.Zero)
             return;
-        if (!_live.Contains(handle))
-            _live.Add(handle);
-        if (popup is not null)
-            _dismissable[handle] = popup;
+        lock (_gate)
+        {
+            if (!_live.Contains(handle))
+                _live.Add(handle);
+            if (popup is not null)
+                _dismissable[handle] = popup;
+        }
     }
 
     /// <summary>Drop <paramref name="handle"/> from the registry. A no-op if it isn't in it.</summary>
     internal void Unregister(IntPtr handle)
     {
-        _live.Remove(handle);
-        _dismissable.Remove(handle);
+        lock (_gate)
+        {
+            _live.Remove(handle);
+            _dismissable.Remove(handle);
+        }
     }
 
     /// <summary>
@@ -90,11 +112,13 @@ internal sealed class PopupCaptureArbiter
             return;
         }
 
-        var snapshot = _live.ToArray();
-        for (int i = snapshot.Length - 1; i >= 0; i--)
+        var snapshot = LivePopups;
+        for (int i = snapshot.Count - 1; i >= 0; i--)
         {
-            if (_dismissable.TryGetValue(snapshot[i], out var popup))
-                popup.DismissForEscape();
+            IDismissibleOverlay? popup;
+            lock (_gate)
+                _dismissable.TryGetValue(snapshot[i], out popup);
+            popup?.DismissForEscape();
         }
 
         AppActivationChanged?.Invoke(false);
@@ -114,7 +138,7 @@ internal sealed class PopupCaptureArbiter
     /// reclaim capture for, and trying is what leaves the popup stranded. The static overload below
     /// stays the pure two-state policy — app activation is state, not policy.
     /// </remarks>
-    internal bool ShouldReclaim(IntPtr lostTo, IntPtr myHandle) => AppActive && ShouldReclaim(lostTo, _live, myHandle);
+    internal bool ShouldReclaim(IntPtr lostTo, IntPtr myHandle) => AppActive && ShouldReclaim(lostTo, LivePopups, myHandle);
 
     /// <summary>
     /// Whether a popup that just lost capture to <paramref name="lostTo"/> should take it back. Pure, so

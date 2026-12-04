@@ -7,6 +7,7 @@ using Darkraise.Win32UI.Controls;
 public static class BindingExtensions
 {
     private static readonly Dictionary<Control, List<IDisposable>> _bindings = [];
+    private static readonly Lock _bindingsGate = new();
 
     /// <summary>
     /// One-way bind: source property changes invoke the apply action on the control.
@@ -160,15 +161,31 @@ public static class BindingExtensions
     /// <summary>
     /// Dispose all bindings for a control (called on control disposal).
     /// </summary>
-    internal static int TrackedControlCountForTest => _bindings.Count;
+    internal static int TrackedControlCountForTest
+    {
+        get
+        {
+            lock (_bindingsGate)
+                return _bindings.Count;
+        }
+    }
+
+    internal static int TrackedBindingCountForTest(Control control)
+    {
+        lock (_bindingsGate)
+            return _bindings.TryGetValue(control, out var list) ? list.Count : 0;
+    }
 
     public static void DisposeBindings(Control control)
     {
-        if (_bindings.Remove(control, out var list))
-        {
-            foreach (var binding in list)
-                binding.Dispose();
-        }
+        List<IDisposable>? list;
+        lock (_bindingsGate)
+            _bindings.Remove(control, out list);
+        if (list is null)
+            return;
+        // The removed list is private to this call, so a binding's Dispose may re-enter the registry.
+        foreach (var binding in list)
+            binding.Dispose();
     }
 
     /// <summary>Ties an externally created binding's lifetime to a control (disposed with the tree).</summary>
@@ -176,11 +193,14 @@ public static class BindingExtensions
 
     private static void TrackBinding(Control control, IDisposable binding)
     {
-        if (!_bindings.TryGetValue(control, out var list))
+        lock (_bindingsGate)
         {
-            list = [];
-            _bindings[control] = list;
+            if (!_bindings.TryGetValue(control, out var list))
+            {
+                list = [];
+                _bindings[control] = list;
+            }
+            list.Add(binding);
         }
-        list.Add(binding);
     }
 }

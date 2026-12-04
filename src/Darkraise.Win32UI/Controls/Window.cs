@@ -33,7 +33,13 @@ public partial class Window : ContainerControl
     /// The application's main window. Defaults to the first window shown; drives
     /// <see cref="ShutdownMode.OnMainWindowClose"/>.
     /// </summary>
-    public static Window? MainWindow { get; set; }
+    public static Window? MainWindow
+    {
+        get => Volatile.Read(ref _mainWindow);
+        set => Volatile.Write(ref _mainWindow, value);
+    }
+
+    private static Window? _mainWindow;
 
     /// <summary>Number of open windows participating in application lifetime.</summary>
     public static int OpenWindowCount => _openWindows.Count;
@@ -49,7 +55,7 @@ public partial class Window : ContainerControl
         if (!ParticipatesInShutdown || _openWindows.Contains(this))
             return;
         _openWindows.Add(this);
-        MainWindow ??= this;
+        Interlocked.CompareExchange(ref _mainWindow, this, null);
     }
 
     internal void RegisterLive()
@@ -69,9 +75,7 @@ public partial class Window : ContainerControl
     {
         if (!_openWindows.Remove(window))
             return false;
-        var wasMain = ReferenceEquals(MainWindow, window);
-        if (wasMain)
-            MainWindow = null;
+        var wasMain = ReferenceEquals(Interlocked.CompareExchange(ref _mainWindow, null, window), window);
         return ShouldExitAfterClose(ShutdownMode, wasMain, _openWindows.Count);
     }
 

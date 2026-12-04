@@ -24,6 +24,10 @@ public static partial class DramlRegistry
 
     private static readonly Dictionary<string, Element> _elements = new(StringComparer.Ordinal);
 
+    // Guards both tables. Every static field initializer, this one included, runs before the static
+    // constructor's RegisterBuiltins.
+    private static readonly Lock _gate = new();
+
     static DramlRegistry() => RegisterBuiltins();
 
     public static void RegisterElement(
@@ -38,12 +42,22 @@ public static partial class DramlRegistry
         ArgumentException.ThrowIfNullOrEmpty(name);
         ArgumentNullException.ThrowIfNull(factory);
         ArgumentNullException.ThrowIfNull(setters);
-        _elements[name] = new Element(factory, setters, allowsChildren, children, attached);
+        var element = new Element(factory, setters, allowsChildren, children, attached);
+        lock (_gate)
+            _elements[name] = element;
     }
 
-    public static void UnregisterElement(string name) => _elements.Remove(name);
+    public static void UnregisterElement(string name)
+    {
+        lock (_gate)
+            _elements.Remove(name);
+    }
 
-    internal static Element? Find(string name) => _elements.GetValueOrDefault(name);
+    internal static Element? Find(string name)
+    {
+        lock (_gate)
+            return _elements.GetValueOrDefault(name);
+    }
 
     // ── Markup extensions ({Name argument} attribute syntax; Bind is built into the loader) ──
 
@@ -56,14 +70,32 @@ public static partial class DramlRegistry
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
         ArgumentNullException.ThrowIfNull(extension);
-        _extensions[name] = extension;
+        lock (_gate)
+            _extensions[name] = extension;
     }
 
-    public static void UnregisterMarkupExtension(string name) => _extensions.Remove(name);
+    public static void UnregisterMarkupExtension(string name)
+    {
+        lock (_gate)
+            _extensions.Remove(name);
+    }
 
-    internal static DramlMarkupExtension? FindExtension(string name) => _extensions.GetValueOrDefault(name);
+    internal static DramlMarkupExtension? FindExtension(string name)
+    {
+        lock (_gate)
+            return _extensions.GetValueOrDefault(name);
+    }
 
-    internal static IEnumerable<string> ExtensionNames => _extensions.Keys.Append("Bind").Order(StringComparer.Ordinal);
+    internal static IEnumerable<string> ExtensionNames
+    {
+        get
+        {
+            string[] names;
+            lock (_gate)
+                names = [.. _extensions.Keys];
+            return names.Append("Bind").Order(StringComparer.Ordinal);
+        }
+    }
 
     /// <summary>Theme-token references: applies the color now and re-applies on every theme change.</summary>
     private static void TokenExtension(DramlExtensionContext context)
