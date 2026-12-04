@@ -1,3 +1,4 @@
+using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Tests.Architecture;
 using Darkraise.Imaging.Tests.Codecs.Gif;
 using Darkraise.Imaging.Tests.Conformance;
@@ -138,8 +139,18 @@ public sealed class GifCodecAcceptanceTests
     [Fact(Skip = "Task 12")]
     public void A16_FrameOptimisation() { }
 
-    [Fact(Skip = "Task 11")]
-    public void A17_QuantizersAndDithers() { }
+    [Fact]
+    public void A17_QuantizersAndDithers()
+    {
+        var tests = new GifPaletteBuilderTests();
+        foreach (var row in GifPaletteBuilderTests.QuantizersAndMaxColors())
+        {
+            var (kind, maxColors) = row.Data;
+            tests.Max_colors_counts_the_transparent_entry(kind, maxColors);
+        }
+        tests.Dithers_are_deterministic_and_spare_transparency(GifDither.FloydSteinberg);
+        tests.Dithers_are_deterministic_and_spare_transparency(GifDither.Ordered);
+    }
 
     [Trait("Category", "Corpus")]
     [Fact]
