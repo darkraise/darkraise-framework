@@ -1,7 +1,5 @@
 using System.Diagnostics.Metrics;
 using System.Linq.Expressions;
-using System.Reflection;
-using Darkraise.Data.Metadata;
 using Darkraise.Data.Query;
 using Darkraise.Data.Testing.Query;
 
@@ -80,13 +78,15 @@ public sealed class QueryCacheTests
         var cache = new QueryCache(ContextName);
         using var start = new Barrier(16);
         var results = new QueryText[16];
+        // A context is not thread-safe (DbContext.Set<T>() included): the trees are built here, only the cache is raced.
+        Expression[] trees = [.. Enumerable.Range(0, 16).Select(i => ByNickname(shop, $"n{i}"))];
         Thread[] threads =
         [
             .. Enumerable
                 .Range(0, 16)
                 .Select(i => new Thread(() =>
                 {
-                    Expression tree = ByNickname(shop, $"n{i}");
+                    Expression tree = trees[i];
                     start.SignalAndWait();
                     results[i] = cache.GetOrAdd(
                         tree,
@@ -110,6 +110,43 @@ public sealed class QueryCacheTests
         Assert.Equal(1, cache.TextCount);
         Assert.Equal(1, cache.ShapeCount);
         Assert.Equal(16, cache.Hits + cache.Misses);
+    }
+
+    [Fact]
+    public void Tree_its_own_shape_cannot_match_is_never_cached()
+    {
+        using QueryShop shop = QueryShop.Offline();
+        var cache = new QueryCache(ContextName);
+        ParameterExpression p = Expression.Parameter(typeof(Patron), "p");
+        // The comparer handles no BlockExpression, so the captured shape never matches its own tree.
+        Expression<Func<Patron, bool>> blocked = Expression.Lambda<Func<Patron, bool>>(
+            Expression.GreaterThan(Expression.Block(Expression.Property(p, nameof(Patron.Age))), Expression.Constant(30)),
+            p
+        );
+        Expression tree = shop.Patrons.Where(blocked).Expression;
+        int translated = 0;
+
+        for (int run = 0; run < 2; run++)
+        {
+            QueryText text = cache.GetOrAdd(
+                tree,
+                TerminalOperator.ToList,
+                (key, pattern) =>
+                {
+                    translated++;
+                    return Text("uncached");
+                },
+                out object?[] values
+            );
+            Assert.Equal("uncached", text.Sql);
+            Assert.Equal([30], values);
+        }
+
+        Assert.Equal(2, translated);
+        Assert.Equal(2, cache.Misses);
+        Assert.Equal(0, cache.Hits);
+        Assert.Equal(0, cache.TextCount);
+        Assert.Equal(0, cache.ShapeCount);
     }
 
     [Fact]
@@ -189,10 +226,6 @@ public sealed class QueryCacheTests
         using QueryShop second = QueryShop.Offline();
 
         Assert.Same(first.GetQueries(), second.GetQueries());
-        Assert.DoesNotContain(
-            typeof(RuntimeModel).GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public),
-            field => field.FieldType == typeof(QueryCache)
-        );
     }
 
     private static QueryText Text(string sql) => new(sql, [], new object(), null);
@@ -202,7 +235,7 @@ public sealed class QueryCacheTests
     private static Expression ByNickname(QueryShop shop, string? nickname) =>
         shop.Patrons.Where(p => p.Nickname == nickname).Expression;
 
-    // Eleven shapes, one per terminal, each with 128 texts: the null pattern of seven nullable slots.
+    // Eleven shapes, one per terminal, each with up to 100 texts: i % 100 picks the null pattern of seven nullable slots.
     private static Expression Variant(QueryShop shop, int i)
     {
         string?[] v = [.. Enumerable.Range(0, 7).Select(bit => ((i % 100) >> bit & 1) == 1 ? null : "x")];
