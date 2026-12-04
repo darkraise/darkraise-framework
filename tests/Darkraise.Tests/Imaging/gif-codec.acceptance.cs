@@ -16,8 +16,13 @@ public sealed class GifCodecAcceptanceTests
     [Fact(Skip = "Task 7")]
     public void A3_DisposalsHandComputed() { }
 
-    [Fact(Skip = "Task 6")]
-    public void A4_InterlaceMatchesSequential() { }
+    [Fact]
+    public void A4_InterlaceMatchesSequential()
+    {
+        var frames = new GifFrameDecoderTests();
+        foreach (var row in GifFrameDecoderTests.Heights)
+            frames.Interlaced_equals_sequential(row.Data);
+    }
 
     [Fact(Skip = "Task 7")]
     public void A5_DamagedFilesRecover() { }
@@ -25,8 +30,13 @@ public sealed class GifCodecAcceptanceTests
     [Fact(Skip = "Task 7")]
     public void A6_RefusalsAndVersions() { }
 
-    [Fact(Skip = "Task 6")]
-    public void A7_CodeSizeOutOfRange() { }
+    [Fact]
+    public void A7_CodeSizeOutOfRange()
+    {
+        var frames = new GifFrameDecoderTests();
+        foreach (var row in GifFrameDecoderTests.OutOfRangeCodeSizes)
+            frames.Code_size_out_of_range_is_corrupt_frame_data(row.Data);
+    }
 
     [Fact(Skip = "Task 7")]
     public void A8_LimitsBeforeAllocation() { }
