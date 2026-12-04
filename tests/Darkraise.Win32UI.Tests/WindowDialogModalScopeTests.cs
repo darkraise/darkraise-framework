@@ -42,25 +42,34 @@ public class WindowDialogModalScopeTests
         Assert.Equal([main, tool], targets);
     }
 
-    // A second application modal targets only what the first left enabled, so its close restores only that.
+    // The caller accepts a window that is enabled or that a dialog already blocks: a second application modal blocks
+    // what the first did too, so those windows stay disabled whichever closes first, and a window disabled for
+    // another reason is left alone by both.
     [Fact]
-    public void StackedApplicationModals_EachRestoresOnlyWhatItDisabled()
+    public void StackedApplicationModals_AlsoTargetWhatADialogAlreadyBlocks()
     {
         var main = new WindowDialog();
         var tool = new WindowDialog();
+        var disabledElsewhere = new WindowDialog();
         var first = new WindowDialog();
         var second = new WindowDialog();
 
-        var byFirst = WindowDialog.ModalTargets([main, tool, first], first, main, DialogModalScope.Application, _ => true);
+        var byFirst = WindowDialog.ModalTargets(
+            [main, tool, disabledElsewhere, first],
+            first,
+            main,
+            DialogModalScope.Application,
+            w => w != disabledElsewhere
+        );
         var bySecond = WindowDialog.ModalTargets(
-            [main, tool, first, second],
+            [main, tool, disabledElsewhere, first, second],
             second,
             first,
             DialogModalScope.Application,
-            w => !byFirst.Contains(w)
+            w => w == first || byFirst.Contains(w)
         );
 
         Assert.Equal([main, tool], byFirst);
-        Assert.Equal([first], bySecond);
+        Assert.Equal([main, tool, first], bySecond);
     }
 }
