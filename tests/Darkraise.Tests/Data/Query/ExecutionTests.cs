@@ -222,7 +222,8 @@ public sealed class ExecutionTests
         IQueryable<Unmapped> unmapped = shop.QueryProvider.CreateQuery<Unmapped>(new QueryRootExpression<Unmapped>());
 
         await Assert.ThrowsAsync<NotSupportedException>(() => shop.Patrons.Select(p => p.Name.Substring(1)).ToListAsync());
-        await Assert.ThrowsAnyAsync<Exception>(() => unmapped.ToListAsync());
+        InvalidOperationException notInModel = await Assert.ThrowsAsync<InvalidOperationException>(() => unmapped.ToListAsync());
+        Assert.Equal($"The entity type {nameof(Unmapped)} is not in the model.", notInModel.Message);
         await Assert.ThrowsAsync<ArgumentException>(() => shop.Patrons.Where(p => p.Created == local).ToListAsync());
 
         Assert.Equal(0, source.Rented);

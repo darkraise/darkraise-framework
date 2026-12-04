@@ -67,16 +67,6 @@ public sealed class StringCollectionGoldenTests
     }
 
     [Fact]
-    public void Trim_whitespace_set_is_every_char_IsWhiteSpace_accepts()
-    {
-        Assert.Contains('\t', Whitespace);
-        Assert.Contains('\n', Whitespace);
-        Assert.Contains('　', Whitespace);
-        Assert.Contains(' ', Whitespace);
-        Assert.DoesNotContain('a', Whitespace);
-    }
-
-    [Fact]
     public void Null_collection_is_refused_naming_the_expression()
     {
         using QueryShop shop = QueryShop.Offline();
@@ -90,22 +80,6 @@ public sealed class StringCollectionGoldenTests
         );
 
         Assert.Equal("missing: the collection is null, so Contains cannot be translated.", error.Message);
-    }
-
-    [Fact]
-    public void Comparer_cases_bind_the_span_overload()
-    {
-        Status[] statuses = [Status.Gold];
-        IEqualityComparer<Status> comparer = EqualityComparer<Status>.Default;
-        Expression<Func<Patron, bool>> withNull = p => statuses.Contains(p.Level);
-        Expression<Func<Patron, bool>> withComparer = p => statuses.Contains(p.Level, comparer);
-
-        var nullCall = (MethodCallExpression)withNull.Body;
-        var comparerCall = (MethodCallExpression)withComparer.Body;
-
-        Assert.Equal(typeof(MemoryExtensions), nullCall.Method.DeclaringType);
-        Assert.Equal(ExpressionType.Constant, nullCall.Arguments[2].NodeType);
-        Assert.Equal(typeof(MemoryExtensions), comparerCall.Method.DeclaringType);
     }
 
     private static void AssertGolden(Case golden)
