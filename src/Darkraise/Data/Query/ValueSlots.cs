@@ -525,11 +525,17 @@ internal static class NullPattern
         return pattern;
     }
 
-    /// <summary>Whether a slot of <paramref name="type"/> is a collection: enumerable, and neither a string nor a byte array.</summary>
+    /// <summary>
+    /// Whether a slot of <paramref name="type"/> is a collection: enumerable, and neither a string, a byte array nor a
+    /// query, which the translator refuses as a subquery and enumerating would execute.
+    /// </summary>
     /// <param name="type">The slot's value type.</param>
     /// <returns>True for a collection.</returns>
     public static bool IsCollection(Type type) =>
-        type != typeof(string) && type != typeof(byte[]) && typeof(IEnumerable).IsAssignableFrom(type);
+        type != typeof(string)
+        && type != typeof(byte[])
+        && typeof(IEnumerable).IsAssignableFrom(type)
+        && !typeof(IQueryable).IsAssignableFrom(type);
 
     private static bool CanBeNull(Type type) => !type.IsValueType || Nullable.GetUnderlyingType(type) is not null;
 
