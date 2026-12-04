@@ -41,8 +41,6 @@ internal static class QueryTranslator
     // DataQueryableExtensions lives in the root namespace, which the Query layer does not reference (G5).
     private const string ExtensionsType = "Darkraise.Data.DataQueryableExtensions";
 
-    private const string Untranslatable = "the expression cannot be translated to SQL.";
-
     /// <summary>Translates <paramref name="key"/>'s tree and terminal operator.</summary>
     /// <param name="key">The query's shape.</param>
     /// <param name="nullPattern">Which of the query's values are null (<see cref="NullPattern"/>).</param>
@@ -64,7 +62,8 @@ internal static class QueryTranslator
         ArgumentNullException.ThrowIfNull(nullPattern);
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(dialect);
-        return new Translation(model, dialect, sensitive).Run(key.Tree, key.Terminal);
+        var expressions = new ExpressionTranslator(dialect, key.Slots, nullPattern, sensitive);
+        return new Translation(model, dialect, expressions, sensitive).Run(key.Tree, key.Terminal);
     }
 
     /// <summary>A NotSupportedException naming <paramref name="node"/> and the reason.</summary>
@@ -76,11 +75,10 @@ internal static class QueryTranslator
 
     private sealed record EntityElement(RuntimeEntityType Type, SqlExpression[] Columns) : Element;
 
-    private sealed record ScalarElement(SqlExpression Expression, Type ClrType, string Source) : Element;
+    private sealed record ScalarElement(Mapped Value, Type ClrType, string Source) : Element;
 
-    private sealed class Translation(RuntimeModel model, SqlDialect dialect, bool sensitive)
+    private sealed class Translation(RuntimeModel model, SqlDialect dialect, ExpressionTranslator expressions, bool sensitive)
     {
-        private readonly Dictionary<(ParameterKey, string), ParameterPlan> plans = [];
         private RuntimeEntityType entityType = null!;
         private Element element = null!;
         private SqlSource source = null!;
@@ -169,7 +167,7 @@ internal static class QueryTranslator
                     LambdaExpression first = Lambda(call, 1);
                     if (Paged || distinct)
                         Wrap(keepOrderings: false);
-                    orderings = [new SqlOrdering(Body(first), name == nameof(Queryable.OrderByDescending))];
+                    orderings = [new SqlOrdering(Body(first).Sql, name == nameof(Queryable.OrderByDescending))];
                     break;
                 case nameof(Queryable.ThenBy) or nameof(Queryable.ThenByDescending):
                     LambdaExpression next = Lambda(call, 1);
@@ -180,7 +178,7 @@ internal static class QueryTranslator
                             name + " applies only directly after OrderBy, OrderByDescending, ThenBy or ThenByDescending."
                         );
                     }
-                    orderings.Add(new SqlOrdering(Body(next), name == nameof(Queryable.ThenByDescending)));
+                    orderings.Add(new SqlOrdering(Body(next).Sql, name == nameof(Queryable.ThenByDescending)));
                     break;
                 case nameof(Queryable.Skip):
                     Expression skipped = CountArgument(call);
@@ -257,7 +255,7 @@ internal static class QueryTranslator
             element = element switch
             {
                 EntityElement entity => entity with { Columns = mapped },
-                ScalarElement scalar => scalar with { Expression = mapped[0] },
+                ScalarElement scalar => scalar with { Value = scalar.Value with { Sql = mapped[0] } },
                 _ => throw new UnreachableException(),
             };
         }
@@ -272,7 +270,7 @@ internal static class QueryTranslator
                     [.. Enumerable.Range(0, items.Length)],
                     entity.Type.ClrType.Name
                 ),
-                ScalarElement scalar => new ScalarProjection(scalar.Expression.Kind, 0, scalar.ClrType, scalar.Source),
+                ScalarElement scalar => new ScalarProjection(scalar.Value.Sql.Kind, 0, scalar.ClrType, scalar.Source),
                 _ => throw new UnreachableException(),
             };
             return Done(Current([.. items.Select(item => new SqlProjection(item, null))]), plan);
@@ -293,10 +291,10 @@ internal static class QueryTranslator
         {
             Unordered();
             if (all is not null)
-                predicate = And(predicate, Not(Predicate(all)));
+                predicate = And(predicate, ExpressionTranslator.Not(Predicate(all)));
             SqlExpression exists = new SqlExists(Current([new SqlProjection(new SqlLiteral(SqlLiteralKind.One), null)]));
             if (all is not null)
-                exists = Not(exists);
+                exists = ExpressionTranslator.Not(exists);
             var select = new SelectExpression(null, null, [], null, null, false, [new SqlProjection(exists, null)]);
             string name = all is null ? nameof(Queryable.Any) : nameof(Queryable.All);
             return Done(select, new ScalarProjection(ScalarKind.Boolean, 0, typeof(bool), name));
@@ -323,7 +321,9 @@ internal static class QueryTranslator
             {
                 if (element is not ScalarElement scalar)
                     throw Refused(tree, name + " needs a scalar: select one first.");
-                SqlExpression operand = scalar.Expression;
+                if (terminal is TerminalOperator.Min or TerminalOperator.Max && scalar.Value.EnumType is not null)
+                    throw Refused(tree, name + " of an enum is not supported.");
+                SqlExpression operand = scalar.Value.Sql;
                 result = scalar.ClrType;
                 switch (terminal)
                 {
@@ -369,7 +369,7 @@ internal static class QueryTranslator
             new(source, predicate, orderings, limit, offset, distinct, projection);
 
         private TranslatedQuery Done(SelectExpression select, ProjectionPlan projection) =>
-            new(select, projection, [.. plans.Values], pagingWarning);
+            new(select, projection, [.. expressions.Plans], pagingWarning);
 
         private void Warn(string op)
         {
@@ -390,10 +390,10 @@ internal static class QueryTranslator
         private SqlParameter Count(Expression argument)
         {
             if (argument is not SlotExpression slot)
-                throw Refused(argument, Untranslatable);
+                throw Refused(argument, ExpressionTranslator.Untranslatable);
             var key = new ParameterKey(slot.Index, (int)ValueTransform.ClampCount);
             string storeType = dialect.WrittenType(ScalarKind.Int64);
-            Plan(
+            expressions.Plan(
                 new ParameterPlan(
                     key,
                     ValueTransform.ClampCount,
@@ -407,118 +407,40 @@ internal static class QueryTranslator
 
         private SqlExpression Predicate(LambdaExpression lambda)
         {
-            SqlExpression body = Body(lambda);
+            SqlExpression body = Body(lambda).Sql;
             return body.Kind == ScalarKind.Boolean ? body : throw Refused(lambda.Body, "a predicate must be a bool.");
         }
 
-        private SqlExpression Body(LambdaExpression lambda)
+        private Mapped Body(LambdaExpression lambda)
         {
-            RefuseSubqueries(lambda.Body);
-            return Translate(lambda.Body, lambda.Parameters[0], null, null);
+            ParameterExpression parameter = lambda.Parameters[0];
+            return expressions.Translate(lambda, node => Bind(node, parameter));
         }
 
-        private SqlExpression Translate(
-            Expression node,
-            ParameterExpression parameter,
-            SqlExpression? partner,
-            Expression? partnerNode
-        )
+        // The lambda's parameter is the current element: a scalar is its value, an entity is read through its members.
+        private Mapped? Bind(Expression node, ParameterExpression parameter)
         {
             switch (node)
             {
                 case ParameterExpression self when self == parameter:
                     return element is ScalarElement scalar
-                        ? scalar.Expression
+                        ? scalar.Value
                         : throw Refused(node, "an entity cannot be used as a value.");
                 case MemberExpression { Expression: ParameterExpression owner } member
                     when owner == parameter && element is EntityElement entity:
                     int index = IndexOf(entity.Type, member.Member.Name);
-                    return index >= 0 ? entity.Columns[index] : throw Refused(node, "the property is not mapped.");
-                case SlotExpression slot:
-                    return Parameter(slot, partner, partnerNode, parameter);
-                case BinaryExpression { NodeType: ExpressionType.AndAlso or ExpressionType.OrElse } logical:
-                {
-                    SqlExpression left = Bool(logical.Left, parameter);
-                    SqlExpression right = Bool(logical.Right, parameter);
-                    SqlOperator op = logical.NodeType == ExpressionType.AndAlso ? SqlOperator.And : SqlOperator.Or;
-                    return new SqlBinary(op, left, right, ScalarKind.Boolean, "boolean", left.MayBeNull || right.MayBeNull);
-                }
-                case BinaryExpression comparison when Comparison(comparison.NodeType) is { } op:
-                {
-                    // A value takes the mapping of what it is compared with, so that side is translated first.
-                    bool valueLeft = comparison.Left is SlotExpression && comparison.Right is not SlotExpression;
-                    SqlExpression left;
-                    SqlExpression right;
-                    if (valueLeft)
-                    {
-                        right = Translate(comparison.Right, parameter, null, null);
-                        left = Translate(comparison.Left, parameter, right, comparison.Right);
-                    }
-                    else
-                    {
-                        left = Translate(comparison.Left, parameter, null, null);
-                        right = Translate(comparison.Right, parameter, left, comparison.Left);
-                    }
-                    return new SqlBinary(op, left, right, ScalarKind.Boolean, "boolean", left.MayBeNull || right.MayBeNull);
-                }
-                case UnaryExpression { NodeType: ExpressionType.Not } not when not.Type == typeof(bool):
-                    return Not(Bool(not.Operand, parameter));
+                    if (index < 0)
+                        throw Refused(node, "the property is not mapped.");
+                    RuntimeProperty property = entity.Type.Properties[index];
+                    Type clrType = Nullable.GetUnderlyingType(property.ClrType) ?? property.ClrType;
+                    return new Mapped(
+                        entity.Columns[index],
+                        clrType.IsEnum ? clrType : null,
+                        entity.Type.ClrType.Name + "." + property.Name
+                    );
                 default:
-                    throw Refused(node, Untranslatable);
+                    return null;
             }
-        }
-
-        private SqlExpression Bool(Expression node, ParameterExpression parameter)
-        {
-            SqlExpression translated = Translate(node, parameter, null, null);
-            return translated.Kind == ScalarKind.Boolean ? translated : throw Refused(node, Untranslatable);
-        }
-
-        private SqlParameter Parameter(
-            SlotExpression slot,
-            SqlExpression? partner,
-            Expression? partnerNode,
-            ParameterExpression parameter
-        )
-        {
-            ScalarKind kind;
-            string storeType;
-            if (partner is not null)
-            {
-                kind = partner.Kind;
-                storeType = partner.StoreType;
-            }
-            else if (ScalarTypes.TryClassify(slot.ValueType, out ScalarType scalar))
-            {
-                kind = scalar.Kind;
-                storeType = dialect.WrittenType(kind);
-            }
-            else
-            {
-                throw Refused(slot, "the value has no type a parameter can carry.");
-            }
-
-            string named =
-                partnerNode is MemberExpression { Expression: ParameterExpression owner } member
-                && owner == parameter
-                && element is EntityElement
-                    ? entityType.ClrType.Name + "." + member.Member.Name
-                    : QueryPrinter.Print(slot, sensitive);
-            var key = new ParameterKey(slot.Index, (int)ValueTransform.None);
-            Plan(new ParameterPlan(key, ValueTransform.None, kind, storeType, named) { Sensitive = sensitive });
-            bool mayBeNull = !slot.ValueType.IsValueType || Nullable.GetUnderlyingType(slot.ValueType) is not null;
-            return new SqlParameter(key, kind, storeType, mayBeNull);
-        }
-
-        private void Plan(ParameterPlan plan) => plans.TryAdd((plan.Key, plan.StoreType), plan);
-
-        // A set or a captured query inside a lambda would be a subquery.
-        private void RefuseSubqueries(Expression body)
-        {
-            var finder = new SubqueryFinder();
-            finder.Visit(body);
-            if (finder.Found is { } found)
-                throw Refused(found, "a query reads one set; subqueries arrive with epic 17.");
         }
 
         private NotSupportedException Refused(Expression node, string reason) => QueryTranslator.Refused(node, reason, sensitive);
@@ -594,45 +516,11 @@ internal static class QueryTranslator
             element switch
             {
                 EntityElement entity => entity.Columns,
-                ScalarElement scalar => [scalar.Expression],
+                ScalarElement scalar => [scalar.Value.Sql],
                 _ => throw new UnreachableException(),
             };
 
-        private static SqlOperator? Comparison(ExpressionType type) =>
-            type switch
-            {
-                ExpressionType.Equal => SqlOperator.Equal,
-                ExpressionType.NotEqual => SqlOperator.NotEqual,
-                ExpressionType.LessThan => SqlOperator.Less,
-                ExpressionType.LessThanOrEqual => SqlOperator.LessOrEqual,
-                ExpressionType.GreaterThan => SqlOperator.Greater,
-                ExpressionType.GreaterThanOrEqual => SqlOperator.GreaterOrEqual,
-                _ => null,
-            };
-
         private static SqlExpression And(SqlExpression? left, SqlExpression right) =>
-            left is null
-                ? right
-                : new SqlBinary(SqlOperator.And, left, right, ScalarKind.Boolean, "boolean", left.MayBeNull || right.MayBeNull);
-
-        private static SqlUnary Not(SqlExpression operand) =>
-            new(SqlUnaryOperator.Not, operand, ScalarKind.Boolean, "boolean", operand.MayBeNull);
-    }
-
-    private sealed class SubqueryFinder : ExpressionVisitor
-    {
-        public Expression? Found { get; private set; }
-
-        public override Expression? Visit(Expression? node)
-        {
-            if (Found is not null || node is null)
-                return node;
-            if (node is QueryRootExpression || node is SlotExpression slot && typeof(IQueryable).IsAssignableFrom(slot.ValueType))
-            {
-                Found = node;
-                return node;
-            }
-            return base.Visit(node);
-        }
+            left is null ? right : ExpressionTranslator.Logical(SqlOperator.And, left, right);
     }
 }

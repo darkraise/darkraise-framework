@@ -297,6 +297,12 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
     /// <summary>The value of a <see cref="ParameterKey.ModuleSlot"/> parameter.</summary>
     public object? ModuleValue { get; init; }
 
+    /// <summary>
+    /// The enum whose member names <see cref="ValueTransform.EnumName"/> writes; null to take the value's own type. C#
+    /// compares an enum through its underlying integer, so a compared value usually arrives as that integer.
+    /// </summary>
+    public Type? EnumType { get; init; }
+
     /// <summary>Refuses a value the plan cannot write, before any I/O.</summary>
     /// <param name="slotValues">The query's slot values.</param>
     /// <exception cref="ArgumentException">A <see cref="DateTime"/> whose Kind the column does not take, or a Local one compared with no column.</exception>
@@ -352,7 +358,7 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
             }
             if (ColumnKind is null && dateTime.Kind == DateTimeKind.Local)
                 throw new ArgumentException(
-                    $"{Source}: a DateTime of Kind Local cannot be sent as a parameter; use Kind Utc or Unspecified."
+                    $"{Source}: a DateTime of Kind Local cannot be sent; convert it with ToUniversalTime() or give it Kind Unspecified."
                 );
         }
         Apply(value);
@@ -386,10 +392,11 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
     private string NameOf(object value)
     {
         long number = Convert.ToInt64(value, CultureInfo.InvariantCulture);
-        if (Names.GetOrAdd(value.GetType(), EnumNames.For).TryGetName(number, out string? name))
+        Type enumType = EnumType ?? value.GetType();
+        if (Names.GetOrAdd(enumType, EnumNames.For).TryGetName(number, out string? name))
             return name;
         throw new InvalidOperationException(
-            $"{Source}: the value has no member name in {value.GetType().Name}, so it cannot be written as text."
+            $"{Source}: the value has no member name in {enumType.Name}, so it cannot be written as text."
                 + (Sensitive ? $" ({number.ToString(CultureInfo.InvariantCulture)})" : "")
         );
     }
@@ -523,6 +530,29 @@ internal static class NullPattern
             }
         }
         return pattern;
+    }
+
+    /// <summary>Which slots hold null, read back from a pattern <see cref="Of"/> made.</summary>
+    /// <param name="slots">The query's slots.</param>
+    /// <param name="pattern">Their null pattern.</param>
+    /// <returns>One entry per slot: true when its value is null.</returns>
+    public static bool[] NullSlots(IReadOnlyList<ValueSlot> slots, ulong[] pattern)
+    {
+        ArgumentNullException.ThrowIfNull(slots);
+        ArgumentNullException.ThrowIfNull(pattern);
+        bool[] nulls = new bool[slots.Count];
+        int bit = 0;
+        for (int i = 0; i < slots.Count; i++)
+        {
+            if (CanBeNull(slots[i].Type))
+            {
+                nulls[i] = (pattern[bit >> 6] & (1UL << (bit & 63))) != 0;
+                bit++;
+            }
+            if (IsCollection(slots[i].Type))
+                bit++;
+        }
+        return nulls;
     }
 
     /// <summary>
