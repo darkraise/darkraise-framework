@@ -125,7 +125,7 @@ file with `git add -f`.
    `conformance/<format>/**`, owningDoc `conformance/README.md`, passCriteriaRef `conformance/<format>`) and the
    tolerance row `conformance/<format>` at depth 16 in `tolerances.json`. Commit them with the corpus: the register
    check needs a file under the asset's glob.
-4. Generate on the pool: `gh workflow run ci.yml --ref <branch> -f references=<format>`. The `references` job generates
+4. Generate in CI: `gh workflow run ci.yml --ref <branch> -f references=<format>`. The `references` job generates
    twice, fails when the two differ, and uploads artifact `conformance-<format>`.
 5. Download it (`gh run download <run id> -n conformance-<format> -D <dir>`) and replace the format's `cases/`,
    `references/` and `manifest.json` with its contents; `git lfs ls-files` lists every case and reference. Commit and

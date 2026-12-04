@@ -736,7 +736,15 @@ public sealed class TestingPlatformToolingAcceptance
 
         Assert.True(aot.Publish.Exit == 0, "publish: " + Describe(aot.Publish));
         Assert.DoesNotMatch(new Regex(@"\bIL\d{4}\b"), aot.Publish.All);
-        Assert.DoesNotMatch(new Regex(@"warning", RegexOptions.IgnoreCase), aot.Publish.All);
+        // On macOS dsymutil reports the clang module caches the runtime pack's static libraries were built with, which
+        // exist on no other machine: the native toolchain's message about the pack, not a trim or AOT warning.
+        string publish = Regex.Replace(
+            aot.Publish.All,
+            @"^EXEC : warning : .+/clang/ModuleCache/.+\.pcm: No such file or directory.*$",
+            "",
+            RegexOptions.Multiline
+        );
+        Assert.DoesNotMatch(new Regex(@"warning", RegexOptions.IgnoreCase), publish);
         Assert.NotNull(aot.Run);
         Assert.True(aot.Run.Run.Exit == 0, "native run: " + Describe(aot.Run.Run));
         foreach (string counter in new[] { "total", "passed", "failed", "timeout", "notExecuted", "error" })
@@ -913,6 +921,10 @@ public sealed class TestingPlatformToolingAcceptance
     [Fact]
     public void a10_the_coverage_report_names_a_source_file_under_src_darkraise()
     {
+        Assert.SkipWhen(
+            OperatingSystem.IsMacOS() && RuntimeInformation.ProcessArchitecture == Architecture.Arm64,
+            "the host's testconfig.json keeps only dynamic instrumentation, which does not run on macOS arm64."
+        );
         QaTooling.Reported jit = QaTooling.Jit.Value;
         Assert.True(jit.Run.Exit == 0, "dotnet test: " + Describe(jit.Run));
         int expected = jit.Counters["total"] - jit.Counters["notExecuted"];

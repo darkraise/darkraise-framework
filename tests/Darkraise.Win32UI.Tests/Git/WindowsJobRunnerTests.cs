@@ -40,12 +40,13 @@ public sealed class WindowsJobRunnerTests : IDisposable
         );
         var reader = new StreamReader(process.StandardOutput, Encoding.UTF8);
         Assert.Equal("ready", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(10)));
-        var stopwatch = Stopwatch.StartNew();
 
         cancellation.Cancel();
 
+        // Completion returns within the error drain's grace even when the 30-second sleep survives; a drain that was
+        // not abandoned proves the job reached it.
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => process.Completion.WaitAsync(TimeSpan.FromSeconds(10)));
-        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(10), $"took {stopwatch.Elapsed}");
+        Assert.False(process.ErrorDrainAbandonedForTest);
     }
 
     // sh backgrounds a 120-second sleep that inherits stdout and stderr and exits, so git exits 0 within moments while
