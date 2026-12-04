@@ -17,6 +17,9 @@ public sealed class PortedFileHeaderTests
 
     private const string Apngdis = "https://downloads.sourceforge.net/project/apngdis/2.9/apngdis-2.9-src.zip";
 
+    private const string WuQuantizer =
+        "https://github.com/erich666/GraphicsGems/blob/aed3c42de96bb34c6ed5d517040a86c93ff9e5f1/gemsii/quantizer.c";
+
     private static readonly (string Path, string Origin, string Version)[] Ported =
     [
         ("IO/Compression/QmDecoder.cs", LibjpegTurbo + "jdarith.c", LibjpegTurboTag),
@@ -32,6 +35,7 @@ public sealed class PortedFileHeaderTests
         ("IO/Compression/BoolDecoder.cs", Rfc6386, "RFC 6386 (November 2011)"),
         ("IO/Compression/BoolEncoder.cs", Rfc6386, "RFC 6386 (November 2011)"),
         ("Imaging/Codecs/Png/ApngCompositor.cs", Apngdis, "2.9"),
+        ("Imaging/Codecs/Gif/GifWuQuantizer.cs", WuQuantizer, "Wu's quantizer v. 2 (Graphics Gems II, 1991)"),
     ];
 
     private const string OriginPrefix = "// Origin: ";
