@@ -20,6 +20,11 @@ internal sealed class QueryText(string sql, IReadOnlyList<ParameterPlan> paramet
     public object Shaper { get; } = shaper;
 
     public string? PagingWarning { get; } = pagingWarning;
+
+    private int pagingWarned;
+
+    /// <summary>True for the first caller only, and only when the text has a paging Warning: it is logged once per text.</summary>
+    public bool ClaimPagingWarning() => PagingWarning is not null && Interlocked.Exchange(ref pagingWarned, 1) == 0;
 }
 
 /// <summary>

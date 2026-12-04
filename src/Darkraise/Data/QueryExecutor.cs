@@ -4,13 +4,14 @@ using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Query;
 using Darkraise.Data.Sql;
+using Darkraise.Logging;
 
 namespace Darkraise.Data;
 
 /// <summary>
 /// Runs a query to completion on the context's connection, as <c>FindAsync</c> runs (plan C8): the detector is entered,
 /// the text is found or translated, every value is checked before a connection is rented, then the rows are read, shaped
-/// and reduced by the terminal operator.
+/// and reduced by the terminal operator. A failure is classified, wrapped and retried as <c>FindAsync</c>'s is.
 /// </summary>
 [Experimental("DRDATA001")]
 internal sealed class QueryExecutor(DbContext context)
@@ -53,26 +54,68 @@ internal sealed class QueryExecutor(DbContext context)
             );
         foreach (ParameterPlan plan in text.Parameters)
             plan.Check(slots);
-        context.Connection.Transaction?.ThrowIfFailed();
+        if (text.ClaimPagingWarning())
+            context.Options.Logger?.Warning(text.PagingWarning!);
 
+        return context.OperationRetries is { } retrying
+            ? await retrying
+                .RetryOperationAsync(
+                    token => RunAsync<TElement, TResult>(text, slots, terminal, operation, token),
+                    cancellationToken
+                )
+                .ConfigureAwait(false)
+            : await RunAsync<TElement, TResult>(text, slots, terminal, operation, cancellationToken).ConfigureAwait(false);
+    }
+
+    // One attempt: it builds its own result, so a retried attempt never returns rows of a failed one twice.
+    private async Task<TResult> RunAsync<TElement, TResult>(
+        QueryText text,
+        object?[] slots,
+        TerminalOperator terminal,
+        string operation,
+        CancellationToken cancellationToken
+    )
+    {
+        context.Connection.Transaction?.ThrowIfFailed();
         var shaping = (CachedShaper)text.Shaper;
-        DatabaseConnection connection = await context.Connection.RentAsync(operation, cancellationToken).ConfigureAwait(false);
         try
         {
-            DatabaseCommand command = connection.CreateCommand(text.Sql);
-            foreach (ParameterPlan plan in text.Parameters)
-                plan.Write(command.Parameters, slots);
-            RowReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            await using (reader.ConfigureAwait(false))
+            DatabaseConnection connection = await context
+                .Connection.RentAsync(operation, cancellationToken)
+                .ConfigureAwait(false);
+            try
             {
-                ShapingContext shapingContext = new(context.StateManager, shaping.Tracking, context.Options.SensitiveDataLogging);
-                return await ReadAsync<TElement, TResult>(reader, terminal, shaping.Shaper, shapingContext, cancellationToken)
-                    .ConfigureAwait(false);
+                DatabaseCommand command = connection.CreateCommand(text.Sql);
+                foreach (ParameterPlan plan in text.Parameters)
+                    plan.Write(command.Parameters, slots);
+                RowReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                await using (reader.ConfigureAwait(false))
+                {
+                    ShapingContext shapingContext = new(
+                        context.StateManager,
+                        shaping.Tracking,
+                        context.Options.SensitiveDataLogging
+                    );
+                    return await ReadAsync<TElement, TResult>(reader, terminal, shaping.Shaper, shapingContext, cancellationToken)
+                        .ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                await context.Connection.ReturnAsync().ConfigureAwait(false);
             }
         }
-        finally
+        catch (DatabaseException error)
         {
-            await context.Connection.ReturnAsync().ConfigureAwait(false);
+            context.Connection.Log?.FailedOnce(error);
+            // A query writes nothing, so it is classified as a find is (spec §3.9).
+            (bool transient, bool unknown) = SaveOutcome.Classify(SavePhase.Find, error);
+            if (transient == error.IsTransient && unknown == error.OutcomeUnknown)
+                throw;
+            string message = $"{operation} failed: {error.Message}";
+            throw error is DatabaseTimeoutException
+                ? new DatabaseTimeoutException(message, transient, unknown, error)
+                : new DatabaseConnectionException(message, transient, unknown, error);
         }
     }
 
