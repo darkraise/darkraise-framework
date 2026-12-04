@@ -28,8 +28,6 @@ FILTERS = {
         [sum(1 for j in d["jobs"] if j["status"] != "completed" or j["conclusion"] is None)]),
     '.jobs[] | "\\(.name) | \\(.conclusion) | \\(.runner_name // "-") | \\(.labels | join(","))"': lambda d: lines(
         job_line(j) for j in d["jobs"]),
-    '[.jobs[] | select(.conclusion != "skipped" and ((.labels | index("self-hosted")) | not))] | length': lambda d: lines(
-        [sum(1 for j in d["jobs"] if j["conclusion"] != "skipped" and "self-hosted" not in j["labels"])]),
     '[.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")] | length': lambda d: lines(
         [sum(1 for j in d["jobs"] if j["conclusion"] not in ("success", "skipped"))]),
     ".jobs | length": lambda d: lines([len(d["jobs"])]),

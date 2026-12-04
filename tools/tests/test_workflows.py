@@ -9,7 +9,7 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
-HOSTED = ("ubuntu-latest", "windows-latest", "macos-latest")
+LINUX_RUNNER = "ubuntu-24.04"
 CONCURRENCY_GROUP = (
     "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}"
     "-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
@@ -107,15 +107,14 @@ class WorkflowTests(unittest.TestCase):
         self.assertIsNotNone(block, "ci.yml has no top-level on:")
         self.assertEqual(sorted(child_keys(block)), ["push", "workflow_dispatch"])
 
-    def test_no_push_job_names_a_hosted_image(self):
-        for name in ("ci.yml", "portable-tests.yml"):
-            for job, body in jobs(read(name)).items():
-                text = "\n".join(body)
-                if any(image in text for image in HOSTED):
-                    self.assertTrue(
-                        any(re.match(r"^    if:.*inputs\.(windows|macos|aot)", line) for line in body),
-                        f"{name} job {job} names a hosted image without an inputs.windows/inputs.macos/inputs.aot if:",
-                    )
+    def test_every_job_runs_on_a_github_hosted_runner(self):
+        for name in ("ci.yml", "portable-tests.yml", "publish.yml"):
+            text = read(name)
+            for label in ("self-hosted", "homelab", "darkraise-linux"):
+                self.assertNotIn(label, text, name)
+        self.assertEqual(job_value(jobs(read("portable-tests.yml"))["linux"], "runs-on"), LINUX_RUNNER)
+
+    def test_windows_and_macos_run_only_from_their_dispatch_inputs(self):
         ci = jobs(read("ci.yml"))
         guard = "github.event_name == 'workflow_dispatch' && inputs."
         self.assertTrue(any(line.strip().startswith("if:") and guard + "windows" in line for line in ci["windows"]))
@@ -134,11 +133,9 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(group.group(1).strip().strip('"'), CONCURRENCY_GROUP)
         self.assertRegex(text, r"cancel-in-progress:\s*true")
 
-    def test_references_job_runs_only_on_the_pool_from_a_dispatch(self):
+    def test_references_job_runs_only_on_linux_from_a_dispatch(self):
         body = jobs(read("ci.yml"))["references"]
-        runs_on = job_value(body, "runs-on")
-        for label in ("self-hosted", "homelab", "darkraise-linux"):
-            self.assertIn(label, runs_on)
+        self.assertEqual(job_value(body, "runs-on"), LINUX_RUNNER)
         self.assertEqual(job_value(body, "if"), REFERENCES_IF)
         self.assertEqual(job_value(body, "timeout-minutes"), "15")
 
@@ -353,14 +350,10 @@ class WorkflowTests(unittest.TestCase):
     def test_portable_is_skipped_in_a_references_dispatch(self):
         self.assertEqual(job_value(jobs(read("ci.yml"))["portable"], "if"), PORTABLE_SKIP)
 
-    def test_bench_job_runs_alone_on_the_pool(self):
+    def test_bench_job_runs_alone_on_linux(self):
         body = jobs(read("ci.yml"))["bench"]
         self.assertEqual(job_value(body, "if"), BENCH_IF)
-        runs_on = job_value(body, "runs-on")
-        for label in ("self-hosted", "homelab", "darkraise-linux"):
-            self.assertIn(label, runs_on)
-        for image in HOSTED:
-            self.assertNotIn(image, "\n".join(body))
+        self.assertEqual(job_value(body, "runs-on"), LINUX_RUNNER)
         self.assertEqual(job_value(body, "timeout-minutes"), "45")
         first = steps(body)[0]
         self.assertIn(f"if: {BENCH_REFUSAL_IF}", [line.strip() for line in first])
@@ -702,9 +695,7 @@ class FuzzJobTests(unittest.TestCase):
     def test_fuzz_job(self):
         body = jobs(read("ci.yml"))["fuzz"]
         self.assertEqual(job_value(body, "if"), FUZZ_IF)
-        runs_on = job_value(body, "runs-on")
-        for label in ("self-hosted", "homelab", "darkraise-linux"):
-            self.assertIn(label, runs_on)
+        self.assertEqual(job_value(body, "runs-on"), LINUX_RUNNER)
         self.assertEqual(job_value(body, "timeout-minutes"), "360")
 
         job_steps = steps(body)
