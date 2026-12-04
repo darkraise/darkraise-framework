@@ -1,8 +1,8 @@
 name: CI
 
-# Pushes to feat/** run the portable suite on the ghr pool. Windows and macOS run only from the
+# Pushes to feat/** run the portable suite on ubuntu-24.04. Windows and macOS run only from the
 # workflow_dispatch inputs. Pushes to master and v* tags are built, tested and published by
-# publish.yml instead, which gates on Linux and macOS. The pool run is the gate for every change.
+# publish.yml instead, which gates on Linux and macOS. The Linux run is the gate for every change.
 on:
   push:
     branches:
@@ -18,7 +18,7 @@ on:
         type: boolean
         default: false
       references:
-        description: Generate a format's conformance references on the pool (<format>, or <format>:verify).
+        description: Generate a format's conformance references on Linux (<format>, or <format>:verify).
         type: string
         default: ''
       corpus:
@@ -26,7 +26,7 @@ on:
         type: boolean
         default: false
       bench:
-        description: Run the portable benchmark harness alone on the pool.
+        description: Run the portable benchmark harness alone on Linux.
         type: boolean
         default: false
       bench_rows:
@@ -34,7 +34,7 @@ on:
         type: string
         default: ''
       fuzz:
-        description: Run a fuzz campaign of this target alone on the pool.
+        description: Run a fuzz campaign of this target alone on Linux.
         type: string
         default: ''
       fuzz_minutes:
@@ -135,7 +135,7 @@ jobs:
 
   references:
     if: github.event_name == 'workflow_dispatch' && inputs.references != ''
-    runs-on: [self-hosted, homelab, darkraise-linux]
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     # The value reaches the shell only through the environment, never as interpolated script text.
     env:
@@ -162,20 +162,6 @@ jobs:
         run: |
           # The tool list is one line of space-separated specs, split into arguments on purpose.
           tools/ci-tool-check.sh $(python3 tools/conformance/generate.py "${REFERENCES%:verify}" --tools)
-
-      - name: Persistence probe
-        env:
-          RUN_ID: ${{ github.run_id }}
-        run: |
-          cache="${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
-          mkdir -p "$cache"
-          marker="$cache/.persistence-marker"
-          if [ -s "$marker" ]; then
-            echo "persistence: marker from run $(cat "$marker") found on $(hostname)"
-          else
-            echo "persistence: no earlier marker on $(hostname)"
-          fi
-          echo "$RUN_ID" > "$marker"
 
       - name: Committed corpus
         run: |
@@ -228,7 +214,7 @@ jobs:
 
   bench:
     if: github.event_name == 'workflow_dispatch' && inputs.bench
-    runs-on: [self-hosted, homelab, darkraise-linux]
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       # Timings taken while other jobs share the host are not comparable, so the bench dispatch runs nothing else.
@@ -297,7 +283,7 @@ jobs:
       - name: Publish
         run: dotnet publish tests/Darkraise.Benchmarks/Darkraise.Benchmarks.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/bench"
 
-      # ghr gives each runner its own Compose project, so no --project is passed.
+      # servers.py names a Compose project per run and job, so no --project is passed.
       - name: Start the database servers
         if: steps.plan.outputs.services != ''
         env:
@@ -331,14 +317,14 @@ jobs:
 
   fuzz:
     if: github.event_name == 'workflow_dispatch' && inputs.fuzz != ''
-    runs-on: [self-hosted, homelab, darkraise-linux]
+    runs-on: ubuntu-24.04
     timeout-minutes: 360
     # The values reach the shell only through the environment, never as interpolated script text.
     env:
       FUZZ: ${{ inputs.fuzz }}
       FUZZ_MINUTES: ${{ inputs.fuzz_minutes }}
     steps:
-      # A campaign holds a pool host for its whole length, so it runs nothing else.
+      # A campaign holds its runner for its whole length, so it runs nothing else.
       - name: Inputs
         env:
           COMBINED: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.bench || inputs.aot }}
@@ -414,7 +400,7 @@ jobs:
           ln -s "$tree$host_res/lib" "$res/lib"
           if [ -d "$tree$host_res/share" ]; then ln -s "$tree$host_res/share" "$res/share"; fi
           link_check -resource-dir "$res" || fail
-          echo "::warning::clang $major links -fsanitize=fuzzer on $(hostname) only through a rootless copy of $package; install $package there once to retire it"
+          echo "::warning::clang $major links -fsanitize=fuzzer on $(hostname) only through a rootless copy of $package, which the runner image lacks"
           echo "FUZZ_RESOURCE_DIR=$res" >> "$GITHUB_ENV"
 
       - name: LFS objects
@@ -479,7 +465,7 @@ jobs:
         if: always()
         run: dotnet build-server shutdown || true
 
-  # The hosted legs of the NativeAOT check app; the pool's linux-x64 leg runs in the portable job of the same dispatch.
+  # The other legs of the NativeAOT check app; the linux-x64 leg runs in the portable job of the same dispatch.
   aot:
     if: github.event_name == 'workflow_dispatch' && inputs.aot && inputs.references == '' && !inputs.bench && inputs.fuzz == ''
     runs-on: ${{ matrix.os }}

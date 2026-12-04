@@ -61,23 +61,23 @@ Each check also writes `start <Module> <Name>` on standard error before it runs,
 
 ## Publishing
 
-The pool, on every push (`portable-tests.yml`, job `linux`):
+The Linux job, on every push (`portable-tests.yml`, job `linux`, on `ubuntu-24.04`):
 
 ```bash
 dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/aot" -m:2
 "$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 92 --results test-results/aot/aot.trx
 ```
 
-The pool runs both builds on every push: the one above and the x86-64-v3 build of the table's pool row, into
+The Linux job runs both builds on every push: the one above and the x86-64-v3 build of the table's first row, into
 `$RUNNER_TEMP/aot-v3` with results in `test-results/aot-v3/aot.trx`. A host without the x86-64-v3 instructions
 aborts the v3 binary at start: the Summary row then reads `aot-v3 | no results`, and the job log's "Machine name"
 line names the host.
 
-The hosted legs, from an `aot=true` dispatch of `ci.yml`:
+The other legs, from an `aot=true` dispatch of `ci.yml`:
 
 | Leg | Publish | Run |
 |---|---|---|
-| linux-x64, x86-64-v3 (pool) | `-r linux-x64 -p:IlcInstructionSet=x86-64-v3` | `--expect v128,v256` |
+| linux-x64, x86-64-v3 (every push) | `-r linux-x64 -p:IlcInstructionSet=x86-64-v3` | `--expect v128,v256` |
 | win-x64 | `-r win-x64` | `--expect v128` |
 | win-x64, x86-64-v3 | `-r win-x64 -p:IlcInstructionSet=x86-64-v3` | `--expect v128,v256` |
 | linux-arm64 | `-r linux-arm64` | `--expect v128` |
@@ -85,7 +85,7 @@ The hosted legs, from an `aot=true` dispatch of `ci.yml`:
 
 Each leg publishes into `$RUNNER_TEMP/aot-<rid>[-v3]` and writes `test-results/aot/<rid>[-v3]/aot.trx`. On the dev
 host, publish under the memory cap and run with `--expect v128` (the default build uses 128-bit paths only; the dev
-host and both pool hosts have AVX2, which `-p:IlcInstructionSet=x86-64-v3` reaches):
+host and the hosted x64 runners have AVX2, which `-p:IlcInstructionSet=x86-64-v3` reaches):
 
 ```bash
 export AOT_OUT=$(mktemp -d) AOT_V3=$(mktemp -d)
