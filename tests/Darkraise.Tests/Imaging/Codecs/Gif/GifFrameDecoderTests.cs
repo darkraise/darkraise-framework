@@ -189,7 +189,8 @@ public sealed class GifFrameDecoderTests
     {
         get
         {
-            // At code size 2: clear 4, end 5; seven literals add entries 6 to 11.
+            // At code size 2: clear 4, end 5; seven literals add entries 6 to 11. Eight literals fill 32 bits, so the
+            // terminator row has no padding bits to read as one more code.
             int[] seven = [4, 0, 1, 2, 0, 1, 2, 0];
             int[] sixteen = [4, .. Enumerable.Range(0, 16).Select(i => i % 3)];
             return new()
@@ -198,6 +199,7 @@ public sealed class GifFrameDecoderTests
                 { "early-end", Pack(2, [.. seven, 5]), 7, 1 },
                 { "past-end", [.. Pack(2, [.. sixteen, 5]), 0xFF, 0xFF, 0xFF], 16, 0 },
                 { "past-region", Pack(2, [.. sixteen, 0, 1, 2, 15, 5]), 16, 0 },
+                { "terminator", Pack(2, [.. seven, 1]), 8, 1 },
             };
         }
     }
@@ -206,7 +208,7 @@ public sealed class GifFrameDecoderTests
     [MemberData(nameof(DamageRows))]
     public void Invalid_code_and_early_end_leave_the_rest(string row, byte[] data, int drawn, int warningCount)
     {
-        Assert.NotNull(row);
+        _ = row;
         var gif = new GifStreamBuilder()
             .Header()
             .Screen(4, 4, Gray4)
@@ -298,6 +300,26 @@ public sealed class GifFrameDecoderTests
         Assert.Empty(warnings);
         Assert.Equal(expected, canvas);
         Assert.Equal(created + (row == "zero-side" ? 1 : 2), GifFrameDecoder.LzwDecodersCreated);
+    }
+
+    [Fact]
+    public void Cut_off_data_stops_silently()
+    {
+        var gif = new GifStreamBuilder()
+            .Header()
+            .Screen(4, 4, Gray4)
+            .Image(0, 0, 4, 4, [.. Enumerable.Repeat((byte)3, 16)])
+            .ImageData(0, 0, 4, 4, 2, GifStreamBuilder.SubBlocks(Pack(2, [4, .. Enumerable.Range(0, 16).Select(i => i % 3), 5])));
+        // The length byte and two data bytes: clear and four literals (3 + 3 + 3 + 3 + 4 bits).
+        byte[] bytes = gif.Cut(gif.DataOffsets[1] + 3);
+
+        var (canvas, warnings, file) = Draw(bytes);
+
+        Assert.True(file.Frames[1].CutOff);
+        Assert.Contains(file.Warnings, w => w.Code == "gif.truncated");
+        Assert.Empty(warnings);
+        for (int i = 0; i < 16; i++)
+            Assert.Equal(i < 4 ? Entry(Gray4, i % 3) : Entry(Gray4, 3), canvas[i]);
     }
 
     [Fact]
