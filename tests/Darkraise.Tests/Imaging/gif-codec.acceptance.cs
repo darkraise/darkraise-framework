@@ -133,8 +133,16 @@ public sealed class GifCodecAcceptanceTests
     [Fact(Skip = "Task 14")]
     public void A14_MetadataRoundTrip() { }
 
-    [Fact(Skip = "Task 13")]
-    public void A15_ExactPathRoundTrips() { }
+    [Fact]
+    public void A15_ExactPathRoundTrips()
+    {
+        var tests = new GifGlobalPaletteTests();
+        foreach (var row in GifGlobalPaletteTests.Options())
+        {
+            var (quantizer, dither, mode) = row.Data;
+            tests.Exact_path_round_trips_in_both_modes(quantizer, dither, mode);
+        }
+    }
 
     [Fact]
     public void A16_FrameOptimisation()
@@ -163,11 +171,29 @@ public sealed class GifCodecAcceptanceTests
     [Fact]
     public void A18_WuBeatsMedianCut() => new GifQuantizationQualityTests().Wu_error_is_at_most_median_cut();
 
-    [Fact(Skip = "Task 13")]
-    public void A19_PaletteModes() { }
+    [Fact]
+    public void A19_PaletteModes()
+    {
+        var tests = new GifGlobalPaletteTests();
+        tests.Palette_modes_place_their_tables();
+        tests.Global_pulls_every_frame_first();
+    }
 
-    [Fact(Skip = "Task 13")]
-    public void A20_OptionsAndFramesRefused() { }
+    [Fact]
+    public void A20_OptionsAndFramesRefused()
+    {
+        var options = new GifEncoderOptionsTests();
+        foreach (var row in GifEncoderOptionsTests.OutOfRange())
+            options.Out_of_range_values_throw(row.Data);
+        var codec = new GifCodecTests();
+        codec.Encode_RefusesAFrameOfAnotherSize();
+        codec.Encode_RefusesOtherFormats();
+        codec.Encode_RefusesANegativeOrOversizedDelay();
+        new GifFrameOptimisationTests().Bad_frame_3_writes_none_of_it();
+        var global = new GifGlobalPaletteTests();
+        foreach (string error in new[] { "size", "format", "delay", "empty" })
+            global.Global_writes_nothing_on_a_frame_error(error);
+    }
 
     [Fact]
     public void A21_LoopCountWrites()
@@ -237,8 +263,12 @@ public sealed class GifCodecAcceptanceTests
         }
     }
 
-    [Fact(Skip = "Task 13")]
-    public void A34_BufferRewrittenBetweenFrames() { }
+    [Fact]
+    public void A34_BufferRewrittenBetweenFrames()
+    {
+        new GifFrameOptimisationTests().Local_mode_copies_the_callers_buffer();
+        new GifGlobalPaletteTests().Global_copies_the_callers_buffer();
+    }
 
     [Fact(Skip = "Task 14")]
     public void A35_XmpWithNulRefused() { }
