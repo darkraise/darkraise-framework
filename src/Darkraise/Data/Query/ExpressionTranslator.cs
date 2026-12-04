@@ -1,0 +1,528 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Linq.Expressions;
+using System.Reflection;
+using Darkraise.Data.Drivers;
+using Darkraise.Data.Metadata;
+using Darkraise.Data.Sql;
+
+namespace Darkraise.Data.Query;
+
+/// <summary>The mapping an expression carries (spec §3.6): its kind and store type, the enum it stores and its column.</summary>
+/// <param name="Kind">The scalar kind.</param>
+/// <param name="StoreType">The store type a parameter meeting the expression is written as.</param>
+/// <param name="EnumType">The enum the expression stores, as member names when the kind is a string and as numbers otherwise.</param>
+/// <param name="Column">The column the mapping comes from, as <c>Patron.Tier</c>; null when it comes from none.</param>
+[Experimental("DRDATA001")]
+internal readonly record struct SqlTyping(ScalarKind Kind, string StoreType, Type? EnumType, string? Column)
+{
+    /// <summary>Whether the expression stores an enum as its member names.</summary>
+    public bool StoresText => EnumType is not null && Kind == ScalarKind.String;
+}
+
+/// <summary>A translated expression and its mapping.</summary>
+/// <param name="Sql">The SQL node.</param>
+/// <param name="EnumType">The enum the expression stores; null for none.</param>
+/// <param name="Column">The column the mapping comes from, as <c>Patron.Tier</c>; null when it comes from none.</param>
+[Experimental("DRDATA001")]
+internal readonly record struct Mapped(SqlExpression Sql, Type? EnumType, string? Column)
+{
+    /// <summary>The mapping a parameter meeting this expression takes.</summary>
+    public SqlTyping Typing => new(Sql.Kind, Sql.StoreType, EnumType, Column);
+
+    /// <summary>A predicate, which carries no enum and no column.</summary>
+    /// <param name="sql">The predicate's node.</param>
+    /// <returns>The mapped predicate.</returns>
+    public static Mapped Predicate(SqlExpression sql) => new(sql, null, null);
+}
+
+/// <summary>
+/// Translates the body of an operator's lambda into a SQL expression (spec §3.6): members, values, comparisons, logic,
+/// null checks, arithmetic and conversions, each SQL node carrying the mapping a parameter meeting it takes.
+/// </summary>
+[Experimental("DRDATA001")]
+internal sealed class ExpressionTranslator
+{
+    /// <summary>The reason a refusal gives for an expression with no SQL form.</summary>
+    public const string Untranslatable = "the expression cannot be translated to SQL.";
+
+    private readonly SqlDialect dialect;
+    private readonly bool[] nullSlots;
+    private readonly bool sensitive;
+    private readonly Dictionary<(ParameterKey, string), ParameterPlan> plans = [];
+    private Func<Expression, Mapped?> bind = static _ => null;
+
+    /// <summary>Creates a translator for one query.</summary>
+    /// <param name="dialect">The provider's dialect.</param>
+    /// <param name="slots">The query's value slots.</param>
+    /// <param name="nullPattern">Which of them hold null (<see cref="NullPattern"/>).</param>
+    /// <param name="sensitive">Whether messages and plans may carry values (sensitive data logging).</param>
+    public ExpressionTranslator(SqlDialect dialect, IReadOnlyList<ValueSlot> slots, ulong[] nullPattern, bool sensitive)
+    {
+        ArgumentNullException.ThrowIfNull(dialect);
+        this.dialect = dialect;
+        nullSlots = NullPattern.NullSlots(slots, nullPattern);
+        this.sensitive = sensitive;
+    }
+
+    /// <summary>One plan per distinct parameter key and store type, in no particular order.</summary>
+    public IReadOnlyCollection<ParameterPlan> Plans => plans.Values;
+
+    /// <summary>Adds a parameter's plan; a second plan for the same key and store type is the first one.</summary>
+    /// <param name="plan">The plan.</param>
+    public void Plan(ParameterPlan plan) => plans.TryAdd((plan.Key, plan.StoreType), plan);
+
+    /// <summary>Translates <paramref name="lambda"/>'s body.</summary>
+    /// <param name="lambda">An operator's lambda.</param>
+    /// <param name="binder">
+    /// Translates the lambda's parameter and the members read from it; null for any other node.
+    /// </param>
+    /// <returns>The body's SQL expression and mapping.</returns>
+    /// <exception cref="NotSupportedException">The body holds a form spec §3.6 does not translate.</exception>
+    public Mapped Translate(LambdaExpression lambda, Func<Expression, Mapped?> binder)
+    {
+        ArgumentNullException.ThrowIfNull(lambda);
+        ArgumentNullException.ThrowIfNull(binder);
+        RefuseSubqueries(lambda.Body);
+        bind = binder;
+        try
+        {
+            return Visit(lambda.Body, null);
+        }
+        finally
+        {
+            bind = static _ => null;
+        }
+    }
+
+    private Mapped Visit(Expression node, SqlTyping? partner)
+    {
+        if (bind(node) is { } bound)
+            return bound;
+        return node switch
+        {
+            SlotExpression slot => Parameter(slot, partner),
+            MemberExpression member => Member(member),
+            BinaryExpression binary => Binary(binary),
+            UnaryExpression unary => Unary(unary),
+            ConditionalExpression conditional => Conditional(conditional),
+            MethodCallExpression call => Call(call),
+            _ => throw Refused(node, Untranslatable),
+        };
+    }
+
+    private Mapped Bool(Expression node)
+    {
+        Mapped translated = Visit(node, null);
+        return translated.Sql.Kind == ScalarKind.Boolean ? translated : throw Refused(node, Untranslatable);
+    }
+
+    // A value takes the mapping of what it meets, so the other side is translated first.
+    private (Mapped Left, Mapped Right) Pair(Expression left, Expression right, Func<Mapped, SqlTyping> partnerOf)
+    {
+        if (left is SlotExpression && right is not SlotExpression)
+        {
+            Mapped second = Visit(right, null);
+            return (Visit(left, partnerOf(second)), second);
+        }
+        Mapped first = Visit(left, null);
+        return (first, Visit(right, partnerOf(first)));
+    }
+
+    private Mapped Parameter(SlotExpression slot, SqlTyping? partner)
+    {
+        SqlTyping typing;
+        if (partner is { } known)
+            typing = known;
+        else if (ScalarTypes.TryClassify(slot.ValueType, out ScalarType scalar))
+            typing = new SqlTyping(scalar.Kind, dialect.WrittenType(scalar.Kind), scalar.EnumType, null);
+        else
+            throw Refused(slot, "the value has no type a parameter can carry.");
+
+        ValueTransform transform =
+            typing.EnumType is null ? ValueTransform.None
+            : typing.StoresText ? ValueTransform.EnumName
+            : ValueTransform.EnumNumber;
+        DateTimeKind? columnKind =
+            typing.Kind == ScalarKind.DateTime && typing.Column is not null ? dialect.DateTimeKindOf(typing.StoreType) : null;
+        var key = new ParameterKey(slot.Index, (int)transform);
+        Plan(
+            new ParameterPlan(key, transform, typing.Kind, typing.StoreType, typing.Column ?? QueryPrinter.Print(slot, sensitive))
+            {
+                Sensitive = sensitive,
+                ColumnKind = columnKind,
+                EnumType = typing.EnumType,
+            }
+        );
+        var parameter = new SqlParameter(key, typing.Kind, typing.StoreType, nullSlots[slot.Index]);
+        return new Mapped(parameter, typing.EnumType, typing.Column);
+    }
+
+    private Mapped Member(MemberExpression member)
+    {
+        if (member.Expression is { } receiver && Nullable.GetUnderlyingType(receiver.Type) is not null)
+        {
+            switch (member.Member.Name)
+            {
+                case nameof(Nullable<int>.HasValue):
+                    SqlExpression value = Visit(receiver, null).Sql;
+                    return Mapped.Predicate(
+                        new SqlUnary(SqlUnaryOperator.IsNotNull, value, ScalarKind.Boolean, "boolean", false)
+                    );
+                case nameof(Nullable<int>.Value):
+                    return Visit(receiver, null);
+            }
+        }
+        throw Refused(member, Untranslatable);
+    }
+
+    private Mapped Binary(BinaryExpression binary)
+    {
+        switch (binary.NodeType)
+        {
+            case ExpressionType.AndAlso or ExpressionType.OrElse:
+            {
+                SqlExpression left = Bool(binary.Left).Sql;
+                SqlExpression right = Bool(binary.Right).Sql;
+                SqlOperator op = binary.NodeType == ExpressionType.AndAlso ? SqlOperator.And : SqlOperator.Or;
+                return Mapped.Predicate(Logical(op, left, right));
+            }
+            case ExpressionType.Equal:
+                return Compare(binary, binary.Left, binary.Right, SqlOperator.Equal);
+            case ExpressionType.NotEqual:
+                return Compare(binary, binary.Left, binary.Right, SqlOperator.NotEqual);
+            case ExpressionType.LessThan:
+                return Compare(binary, binary.Left, binary.Right, SqlOperator.Less);
+            case ExpressionType.LessThanOrEqual:
+                return Compare(binary, binary.Left, binary.Right, SqlOperator.LessOrEqual);
+            case ExpressionType.GreaterThan:
+                return Compare(binary, binary.Left, binary.Right, SqlOperator.Greater);
+            case ExpressionType.GreaterThanOrEqual:
+                return Compare(binary, binary.Left, binary.Right, SqlOperator.GreaterOrEqual);
+            case ExpressionType.Add:
+                return Arithmetic(binary, SqlOperator.Add);
+            case ExpressionType.Subtract:
+                return Arithmetic(binary, SqlOperator.Subtract);
+            case ExpressionType.Multiply:
+                return Arithmetic(binary, SqlOperator.Multiply);
+            case ExpressionType.Divide:
+                return Arithmetic(binary, SqlOperator.Divide);
+            case ExpressionType.Modulo:
+                return Arithmetic(binary, SqlOperator.Modulo);
+            case ExpressionType.Coalesce when binary.Conversion is null:
+                return Coalesce(binary);
+            default:
+                throw Refused(binary, Untranslatable);
+        }
+    }
+
+    private Mapped Compare(Expression node, Expression leftNode, Expression rightNode, SqlOperator op)
+    {
+        Expression left = StripEnum(leftNode);
+        Expression right = StripEnum(rightNode);
+        bool equality = op is SqlOperator.Equal or SqlOperator.NotEqual;
+        if (equality && (IsNullSlot(left) || IsNullSlot(right)))
+        {
+            SqlExpression tested = Visit(IsNullSlot(right) ? left : right, null).Sql;
+            SqlUnaryOperator test = op == SqlOperator.Equal ? SqlUnaryOperator.IsNull : SqlUnaryOperator.IsNotNull;
+            return Mapped.Predicate(new SqlUnary(test, tested, ScalarKind.Boolean, "boolean", false));
+        }
+        if (left.Type == typeof(byte[]) || right.Type == typeof(byte[]))
+            throw Refused(node, "C# compares byte arrays by reference: only == null and != null translate.");
+
+        (Mapped l, Mapped r) = Pair(left, right, static mapped => mapped.Typing);
+        if (l.EnumType is not null && r.EnumType is not null && l.Typing.StoresText != r.Typing.StoresText)
+            throw Refused(node, "an enum stored as a number cannot be compared with one stored as text.");
+        if ((l.Typing.StoresText || r.Typing.StoresText) && l.EnumType != r.EnumType)
+            throw Refused(node, "an enum stored as text compares only with a value of its own type.");
+        if (!equality && (l.Typing.StoresText || r.Typing.StoresText))
+            throw Refused(
+                node,
+                "an enum stored as text has no order: <, <=, > and >= do not translate (its text order is not its numeric order)."
+            );
+
+        SqlExpression a = Unwidened(l.Sql);
+        SqlExpression b = Unwidened(r.Sql);
+        return Mapped.Predicate(new SqlBinary(op, a, b, ScalarKind.Boolean, "boolean", a.MayBeNull || b.MayBeNull));
+    }
+
+    private Mapped Arithmetic(BinaryExpression binary, SqlOperator op)
+    {
+        ScalarKind kind = NumericKind(binary);
+        string written = dialect.WrittenType(kind);
+        // The operands are computed in the written type (§3.10 casts a column to it), so a value is written as it too.
+        (Mapped l, Mapped r) = Pair(binary.Left, binary.Right, _ => new SqlTyping(kind, written, null, null));
+        return new Mapped(new SqlBinary(op, l.Sql, r.Sql, kind, written, l.Sql.MayBeNull || r.Sql.MayBeNull), null, null);
+    }
+
+    private Mapped Coalesce(BinaryExpression binary)
+    {
+        (Mapped l, Mapped r) = Pair(binary.Left, binary.Right, static mapped => mapped.Typing);
+        Mapped mapping = binary.Left is SlotExpression ? r : l;
+        var coalesce = new SqlCoalesce(
+            [l.Sql, r.Sql],
+            mapping.Sql.Kind,
+            mapping.Sql.StoreType,
+            l.Sql.MayBeNull && r.Sql.MayBeNull
+        );
+        return new Mapped(coalesce, mapping.EnumType, mapping.Column);
+    }
+
+    private Mapped Conditional(ConditionalExpression conditional)
+    {
+        SqlExpression test = Bool(conditional.Test).Sql;
+        (Mapped a, Mapped b) = Pair(conditional.IfTrue, conditional.IfFalse, static mapped => mapped.Typing);
+        Mapped mapping = conditional.IfTrue is SlotExpression ? b : a;
+        var sqlCase = new SqlCase(
+            [new SqlWhen(test, a.Sql)],
+            b.Sql,
+            mapping.Sql.Kind,
+            mapping.Sql.StoreType,
+            a.Sql.MayBeNull || b.Sql.MayBeNull
+        );
+        return new Mapped(sqlCase, mapping.EnumType, mapping.Column);
+    }
+
+    private Mapped Unary(UnaryExpression unary)
+    {
+        switch (unary.NodeType)
+        {
+            case ExpressionType.Not when unary.Type == typeof(bool) || unary.Type == typeof(bool?):
+                return Mapped.Predicate(Not(Bool(unary.Operand).Sql));
+            case ExpressionType.Negate:
+            {
+                ScalarKind kind = NumericKind(unary);
+                SqlExpression operand = Visit(unary.Operand, null).Sql;
+                var negated = new SqlUnary(SqlUnaryOperator.Negate, operand, kind, dialect.WrittenType(kind), operand.MayBeNull);
+                return new Mapped(negated, null, null);
+            }
+            case ExpressionType.Convert:
+                return Conversion(unary);
+            case ExpressionType.ConvertChecked:
+                throw Refused(unary, "a checked conversion cannot be translated to SQL.");
+            case ExpressionType.TypeAs:
+                throw Refused(unary, "'as' cannot be translated to SQL.");
+            default:
+                throw Refused(unary, Untranslatable);
+        }
+    }
+
+    // Spec §3.6 (decision 9): to the Nullable<T> of the same type and an enum to and from its underlying type are
+    // transparent, C#'s implicit numeric conversions are casts, and every other conversion is refused.
+    private Mapped Conversion(UnaryExpression convert)
+    {
+        Type from = convert.Operand.Type;
+        Type plainFrom = Nullable.GetUnderlyingType(from) ?? from;
+        Type plainTo = Nullable.GetUnderlyingType(convert.Type) ?? convert.Type;
+        bool refused =
+            (plainFrom != from && plainTo == convert.Type)
+            || convert.Method is { } method && method.DeclaringType != typeof(decimal);
+        if (!refused)
+        {
+            if (plainFrom == plainTo)
+                return Visit(convert.Operand, null);
+            if (plainFrom.IsEnum && plainTo == plainFrom.GetEnumUnderlyingType())
+            {
+                Mapped value = Visit(convert.Operand, null);
+                if (value.EnumType is not null && !value.Typing.StoresText)
+                    return value with { EnumType = null };
+            }
+            else if (plainTo.IsEnum && plainFrom == plainTo.GetEnumUnderlyingType())
+            {
+                Mapped value = Visit(convert.Operand, null);
+                if (value.EnumType == plainTo)
+                    return value;
+            }
+            else if (Widens(plainFrom, plainTo))
+            {
+                Mapped value = Visit(convert.Operand, null);
+                ScalarKind kind = KindOf(plainTo);
+                return new Mapped(new SqlCast(value.Sql, dialect.WrittenType(kind), kind), null, value.Column);
+            }
+        }
+        throw Refused(
+            convert,
+            $"the conversion from {QueryPrinter.TypeName(from)} to {QueryPrinter.TypeName(convert.Type)} cannot be translated to SQL."
+        );
+    }
+
+    private Mapped Call(MethodCallExpression call)
+    {
+        MethodInfo method = call.Method;
+        if (method.Name == nameof(Equals) && method.ReturnType == typeof(bool))
+            return EqualsCall(call);
+        if (
+            method.IsStatic
+            && method.DeclaringType == typeof(string)
+            && method.Name == nameof(string.IsNullOrEmpty)
+            && call.Arguments.Count == 1
+        )
+        {
+            SqlExpression value = Visit(call.Arguments[0], null).Sql;
+            var isNull = new SqlUnary(SqlUnaryOperator.IsNull, value, ScalarKind.Boolean, "boolean", false);
+            var empty = new SqlBinary(
+                SqlOperator.Equal,
+                value,
+                new SqlLiteral(SqlLiteralKind.EmptyString),
+                ScalarKind.Boolean,
+                "boolean",
+                value.MayBeNull
+            );
+            return Mapped.Predicate(Logical(SqlOperator.Or, isNull, empty) with { MayBeNull = false });
+        }
+        throw Refused(call, Untranslatable);
+    }
+
+    // Decision 10: T.Equals(T), string.Equals(string), static string.Equals(string, string), and object.Equals(object)
+    // when the argument's unconverted type is the receiver's.
+    private Mapped EqualsCall(MethodCallExpression call)
+    {
+        MethodInfo method = call.Method;
+        if (method.IsStatic)
+        {
+            if (
+                method.DeclaringType == typeof(string)
+                && call.Arguments.Count == 2
+                && call.Arguments[0].Type == typeof(string)
+                && call.Arguments[1].Type == typeof(string)
+            )
+            {
+                return Compare(call, call.Arguments[0], call.Arguments[1], SqlOperator.Equal);
+            }
+        }
+        else if (call.Object is { } receiver && call.Arguments.Count == 1)
+        {
+            Expression argument = call.Arguments[0];
+            Type parameter = method.GetParameters()[0].ParameterType;
+            if (parameter == receiver.Type)
+                return Compare(call, receiver, argument, SqlOperator.Equal);
+            if (parameter == typeof(object) && Unconverted(argument, receiver.Type) is { } same)
+                return Compare(call, receiver, same, SqlOperator.Equal);
+        }
+        throw Refused(
+            call,
+            "only T.Equals(T), string.Equals(string, string) and object.Equals(object) with an argument of the receiver's type translate."
+        );
+    }
+
+    // Convert(x, object) is transparent only as the argument of object.Equals(object), and only when x has the receiver's
+    // type; a value converted outside the lambda is one slot whose template shows the conversion.
+    private static Expression? Unconverted(Expression argument, Type receiver) =>
+        argument switch
+        {
+            UnaryExpression { NodeType: ExpressionType.Convert } convert
+                when convert.Type == typeof(object) && convert.Operand.Type == receiver => convert.Operand,
+            SlotExpression { Template: UnaryExpression { NodeType: ExpressionType.Convert } convert } slot
+                when convert.Type == typeof(object) && convert.Operand.Type == receiver => slot,
+            _ => null,
+        };
+
+    // C# compares an enum through its underlying integer (Convert(p.Level, Int32) == 3); the comparison reads the
+    // enum's own mapping instead, so a value is written as the column stores it.
+    private static Expression StripEnum(Expression node)
+    {
+        if (node is not UnaryExpression { NodeType: ExpressionType.Convert, Method: null } convert)
+            return node;
+        Type operand = Nullable.GetUnderlyingType(convert.Operand.Type) ?? convert.Operand.Type;
+        Type target = Nullable.GetUnderlyingType(convert.Type) ?? convert.Type;
+        return operand.IsEnum && target == operand.GetEnumUnderlyingType() ? convert.Operand : node;
+    }
+
+    // A widened column compared within one operator family is compared uncast: the cross-type operator compares exactly
+    // and an index on the column stays usable (spec §3.6).
+    private SqlExpression Unwidened(SqlExpression operand) =>
+        operand is SqlCast { Operand: SqlColumnRef column } cast
+        && column.StoreType == dialect.WrittenType(column.Kind)
+        && Family(column.Kind) is { } family
+        && Family(cast.Kind) == family
+            ? column
+            : operand;
+
+    private static int? Family(ScalarKind kind) =>
+        kind switch
+        {
+            ScalarKind.Int16 or ScalarKind.Int32 or ScalarKind.Int64 => 0,
+            ScalarKind.Single or ScalarKind.Double => 1,
+            _ => null,
+        };
+
+    private ScalarKind NumericKind(Expression node) =>
+        ScalarTypes.TryClassify(node.Type, out ScalarType type)
+        && type.EnumType is null
+        && type.Kind
+            is ScalarKind.Int16
+                or ScalarKind.Int32
+                or ScalarKind.Int64
+                or ScalarKind.Single
+                or ScalarKind.Double
+                or ScalarKind.Decimal
+            ? type.Kind
+            : throw Refused(node, Untranslatable);
+
+    // C#'s implicit numeric conversions between the kinds a column maps.
+    private static bool Widens(Type from, Type to)
+    {
+        if (from == typeof(short))
+            return to == typeof(int) || to == typeof(long) || IsReal(to);
+        if (from == typeof(int))
+            return to == typeof(long) || IsReal(to);
+        if (from == typeof(long))
+            return IsReal(to);
+        return from == typeof(float) && to == typeof(double);
+
+        static bool IsReal(Type type) => type == typeof(float) || type == typeof(double) || type == typeof(decimal);
+    }
+
+    private static ScalarKind KindOf(Type type) =>
+        ScalarTypes.TryClassify(type, out ScalarType scalar) ? scalar.Kind : throw new ArgumentOutOfRangeException(nameof(type));
+
+    private bool IsNullSlot(Expression node) => node is SlotExpression slot && nullSlots[slot.Index];
+
+    // A set or a captured query inside a lambda would be a subquery.
+    private void RefuseSubqueries(Expression body)
+    {
+        var finder = new SubqueryFinder();
+        finder.Visit(body);
+        if (finder.Found is { } found)
+            throw Refused(found, "a query reads one set; subqueries arrive with epic 17.");
+    }
+
+    private NotSupportedException Refused(Expression node, string reason) => QueryTranslator.Refused(node, reason, sensitive);
+
+    /// <summary>A two-valued AND or OR of two predicates.</summary>
+    /// <param name="op">AND or OR.</param>
+    /// <param name="left">The left predicate.</param>
+    /// <param name="right">The right predicate.</param>
+    /// <returns>The node.</returns>
+    public static SqlBinary Logical(SqlOperator op, SqlExpression left, SqlExpression right)
+    {
+        ArgumentNullException.ThrowIfNull(left);
+        ArgumentNullException.ThrowIfNull(right);
+        return new SqlBinary(op, left, right, ScalarKind.Boolean, "boolean", left.MayBeNull || right.MayBeNull);
+    }
+
+    /// <summary>The negation of a predicate.</summary>
+    /// <param name="operand">The predicate.</param>
+    /// <returns>The node.</returns>
+    public static SqlUnary Not(SqlExpression operand)
+    {
+        ArgumentNullException.ThrowIfNull(operand);
+        return new SqlUnary(SqlUnaryOperator.Not, operand, ScalarKind.Boolean, "boolean", operand.MayBeNull);
+    }
+
+    private sealed class SubqueryFinder : ExpressionVisitor
+    {
+        public Expression? Found { get; private set; }
+
+        public override Expression? Visit(Expression? node)
+        {
+            if (Found is not null || node is null)
+                return node;
+            if (node is QueryRootExpression || node is SlotExpression slot && typeof(IQueryable).IsAssignableFrom(slot.ValueType))
+            {
+                Found = node;
+                return node;
+            }
+            return base.Visit(node);
+        }
+    }
+}
