@@ -21,6 +21,20 @@ public sealed class ProjectionGoldenTests
 
     public static TheoryData<string> ExtraNames => [.. ExtraCases.Keys];
 
+    // The cases that produce SQL text, for the gate check (GateCheckTests); the refusals stay with their own theories.
+    internal static IEnumerable<KeyValuePair<string, GoldenQuery>> GateQueries =>
+        SelectCases
+            .Select(c => new KeyValuePair<string, GoldenQuery>(
+                "Selects/" + c.Key,
+                new GoldenQuery(shop => c.Value.Query(shop).Expression, c.Value.Terminal)
+            ))
+            .Concat(
+                ExtraCases.Select(c => new KeyValuePair<string, GoldenQuery>(
+                    "Extras/" + c.Key,
+                    new GoldenQuery(shop => c.Value.Query(shop).Expression, c.Value.Terminal)
+                ))
+            );
+
     [Theory]
     [MemberData(nameof(SelectNames))]
     public void Select_forms(string name) => AssertGolden(SelectCases[name]);

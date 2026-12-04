@@ -27,6 +27,26 @@ public sealed class ExpressionGoldenTests
 
     public static TheoryData<string> RefusalNames => [.. RefusalCases.Keys];
 
+    // The cases that produce SQL text, for the gate check (GateCheckTests); the refusals stay with their own theories.
+    internal static IEnumerable<KeyValuePair<string, GoldenQuery>> GateQueries =>
+        FormCases
+            .Select(c => new KeyValuePair<string, GoldenQuery>(
+                "Forms/" + c.Key,
+                new GoldenQuery(shop => c.Value.Query(shop).Expression, c.Value.Terminal)
+            ))
+            .Concat(
+                ConversionCases.Select(c => new KeyValuePair<string, GoldenQuery>(
+                    "Conversions/" + c.Key,
+                    new GoldenQuery(shop => c.Value.Query(shop).Expression, c.Value.Terminal)
+                ))
+            )
+            .Concat(
+                EnumCases.Select(c => new KeyValuePair<string, GoldenQuery>(
+                    "Enums/" + c.Key,
+                    new GoldenQuery(shop => c.Value.Query(shop).Expression, c.Value.Terminal)
+                ))
+            );
+
     [Theory]
     [MemberData(nameof(FormNames))]
     public void Forms(string name) => AssertGolden(FormCases[name]);

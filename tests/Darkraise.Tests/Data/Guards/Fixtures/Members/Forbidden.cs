@@ -47,6 +47,9 @@ internal static class Forbidden
 
     internal static object? MethodInvokerInvoke(MethodInfo method) => MethodInvoker.Create(method).Invoke(null);
 
+    internal static object? ConstructorInvokerInvoke(ConstructorInfo constructor) =>
+        ConstructorInvoker.Create(constructor).Invoke();
+
     internal static object? DelegateDynamicInvoke(Delegate target) => target.DynamicInvoke();
 
     internal static object? TypeInvokeMember(Type type, object target) =>

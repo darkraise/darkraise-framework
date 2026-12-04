@@ -3393,6 +3393,7 @@ public sealed partial class DataEntityModelAcceptanceTests
             {
                 ["Darkraise.Data.SetDiscovery"] = "reads each DbSet property once per model built",
                 ["Darkraise.Data.Query.InvokerBinding"] = "sets nested initializer and nullable enum properties of projections",
+                ["Darkraise.Data.Query.NewShaper`1"] = "builds projections through the constructor the query tree names",
             },
             new Dictionary<string, string>()
         );

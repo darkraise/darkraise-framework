@@ -30,6 +30,20 @@ public sealed class StringCollectionGoldenTests
 
     public static TheoryData<string> RefusalNames => [.. RefusalCases.Keys];
 
+    // The cases that produce SQL text, for the gate check (GateCheckTests); the refusals stay with their own theories.
+    internal static IEnumerable<KeyValuePair<string, GoldenQuery>> GateQueries =>
+        StringCases
+            .Select(c => new KeyValuePair<string, GoldenQuery>(
+                "Strings/" + c.Key,
+                new GoldenQuery(shop => shop.Patrons.Where(c.Value.Predicate).Expression, TerminalOperator.Count)
+            ))
+            .Concat(
+                CollectionCases.Select(c => new KeyValuePair<string, GoldenQuery>(
+                    "Collections/" + c.Key,
+                    new GoldenQuery(shop => shop.Patrons.Where(c.Value.Predicate).Expression, TerminalOperator.Count)
+                ))
+            );
+
     [Theory]
     [MemberData(nameof(StringNames))]
     public void Strings(string name) => AssertGolden(StringCases[name]);
