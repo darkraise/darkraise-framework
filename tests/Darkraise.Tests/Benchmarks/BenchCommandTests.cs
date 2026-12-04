@@ -68,6 +68,13 @@ public sealed class BenchCommandTests : IDisposable
             "data.postgres.driver.bykey",
             "data.postgres.driver.list",
             "data.postgres.driver.insert",
+            "data.postgres.orm.coldstart",
+            "data.postgres.orm.bykey",
+            "data.postgres.orm.list",
+            "data.postgres.orm.list-tracked",
+            "data.postgres.orm.page",
+            "data.postgres.orm.projection",
+            "data.postgres.orm.insert",
         ];
         Assert.Equal(string.Concat(ids.Select(id => id + Environment.NewLine)), output);
     }
@@ -226,11 +233,18 @@ public sealed class BenchCommandTests : IDisposable
             return;
         }
 
-        if (operation.StartsWith("driver.", StringComparison.Ordinal))
+        if (operation.StartsWith("driver.", StringComparison.Ordinal) || operation.StartsWith("orm.", StringComparison.Ordinal))
         {
-            // A driver row needs its options and a server's connection file, so an empty object reaches only the
-            // row's own option check, which names one of the options rows.json gives it.
+            // A data row needs its options and a server's connection file, so an empty object reaches only the
+            // row's own option check, which names one of the options rows.json gives it; the cold start takes no
+            // option and reaches the connection file, which this PNG is not.
             Assert.Equal(2, exit);
+            if (RowOptionNames(id).Length == 0)
+            {
+                Assert.Equal("the connection file is not JSON", error.TrimEnd());
+                return;
+            }
+
             Assert.Contains(error.TrimEnd(), RowOptionNames(id).Select(name => $"option {name} must be a positive integer"));
             return;
         }

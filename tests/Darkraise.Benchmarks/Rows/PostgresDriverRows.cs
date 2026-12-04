@@ -112,8 +112,18 @@ internal static class PostgresDriverRows
     public static PostgresSourceOptions Options(byte[] connectionFile)
     {
         ArgumentNullException.ThrowIfNull(connectionFile);
-        using JsonDocument document = JsonDocument.Parse(connectionFile);
-        JsonElement root = document.RootElement;
+        JsonDocument document;
+        try
+        {
+            document = JsonDocument.Parse(connectionFile);
+        }
+        catch (JsonException)
+        {
+            throw new BenchUsageException("the connection file is not JSON");
+        }
+
+        using JsonDocument parsed = document;
+        JsonElement root = parsed.RootElement;
         if (root.GetProperty("provider").GetString() != "postgres")
         {
             throw new BenchUsageException("the connection file is not for provider postgres");
@@ -304,7 +314,7 @@ internal static class PostgresDriverRows
         checksum.Add(reader.IsNull(10) ? null : reader.GetString(10));
     }
 
-    private static int Option(string options, string name)
+    internal static int Option(string options, string name)
     {
         using JsonDocument document = JsonDocument.Parse(options);
         return document.RootElement.TryGetProperty(name, out JsonElement value) && value.TryGetInt32(out int number) && number > 0
@@ -312,7 +322,7 @@ internal static class PostgresDriverRows
             : throw new BenchUsageException("option " + name + " must be a positive integer");
     }
 
-    private sealed class PassState
+    internal sealed class PassState
     {
         public RowChecksum Checksum;
 
