@@ -320,13 +320,16 @@ I/O.
 
 - A comparison with a parameter whose value is null is written `IS NULL` or `IS NOT NULL` (the null pattern of §3.4
   picks the text).
-- `a == b` where both may be NULL is written `(a = b OR (a IS NULL AND b IS NULL))`; `a != b` where either may be NULL
+- `a == b` where both may be NULL is written `(a = b OR (a IS NULL AND b IS NULL))` in a `WHERE` filter, where a NULL
+  result drops the row as FALSE does, and `(COALESCE(a = b, FALSE) OR (a IS NULL AND b IS NULL))` where it must be
+  two-valued (below), because `a = b` is NULL when exactly one operand is; where only one may be NULL, `a == b` is
+  `a = b`, as `COALESCE(a = b, FALSE)` where it must be two-valued. `a != b` where either may be NULL
   is written `(a <> b OR a IS NULL OR b IS NULL)` with the terms for an operand that cannot be NULL left out, and
   `(a IS NULL AND b IS NULL)` added as `AND NOT` where both may be NULL. Comparisons come before `IS NULL` terms
   (architecture §3.15 row 13).
 - Every SQL node carries "may be NULL", derived bottom-up: a column from the model's nullability; a parameter from
   the null pattern; arithmetic, a function, a cast and a comparison when any operand may; `COALESCE` when all may;
-  `CASE` when any branch may; `IS NULL`, `EXISTS` and the expanded `==`/`!=` forms never.
+  `CASE` when any branch may; `IS NULL`, `EXISTS`, the two-valued `==` form and the expanded `!=` form never.
 - Every predicate the translator writes is two-valued where its result is negated or used as a value: under `!`, in
   `All` (`NOT EXISTS (… WHERE NOT (p))`), in `?:`, in a projected `bool` and as an operand. There `==` and `!=` use
   the expansions above, and any other predicate that may be NULL (`LIKE`, `strpos(…) > 0`, `starts_with`, `= ANY`, a
