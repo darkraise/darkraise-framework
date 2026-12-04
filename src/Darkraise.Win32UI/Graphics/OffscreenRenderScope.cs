@@ -18,7 +18,7 @@ internal sealed class OffscreenRenderScope : IDisposable
     private static int t_depth;
 
     private readonly bool _gating;
-    private readonly int _saved;
+    private readonly int _lifted;
     private bool _disposed;
 
     private OffscreenRenderScope(bool gating)
@@ -27,10 +27,7 @@ internal sealed class OffscreenRenderScope : IDisposable
         if (gating)
             t_depth++;
         else
-        {
-            _saved = t_depth;
-            t_depth = 0;
-        }
+            _lifted = Lift();
     }
 
     internal static bool IsGating => t_depth > 0;
@@ -66,28 +63,31 @@ internal sealed class OffscreenRenderScope : IDisposable
         if (_gating)
             t_depth--;
         else
-            t_depth = _saved;
+            t_depth += _lifted;
+    }
+
+    // A lift gives back only the depth it took, not the depth it found: a scope opened inside it and disposed after it
+    // has already undone its own increment.
+    private static int Lift()
+    {
+        var lifted = t_depth;
+        t_depth = 0;
+        return lifted;
     }
 
     private static bool IsVisible(Control top) => top.Handle != IntPtr.Zero && NativeMethods.IsWindowVisible(top.Handle);
 
     private sealed class Suspension : IDisposable
     {
-        private readonly int _saved;
+        private readonly int _lifted = Lift();
         private bool _disposed;
-
-        public Suspension()
-        {
-            _saved = t_depth;
-            t_depth = 0;
-        }
 
         public void Dispose()
         {
             if (_disposed)
                 return;
             _disposed = true;
-            t_depth = _saved;
+            t_depth += _lifted;
         }
     }
 }

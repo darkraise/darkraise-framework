@@ -213,6 +213,27 @@ public class PartialInvalidationTests
         Assert.False(OffscreenRenderScope.IsGating);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_lifting_scope_disposed_out_of_order_gives_back_only_what_it_lifted(bool suspend)
+    {
+        var window = WindowTreeFixture.Create();
+        window.MarkShownForTest();
+
+        var outer = OffscreenRenderScope.Open(window);
+        var lift = suspend ? OffscreenRenderScope.Suspend() : OffscreenRenderScope.Open(new Panel());
+        var inner = OffscreenRenderScope.Open(window);
+        lift.Dispose();
+        inner.Dispose();
+        Assert.True(OffscreenRenderScope.IsGating);
+        outer.Dispose();
+        Assert.False(OffscreenRenderScope.IsGating);
+
+        using (OffscreenRenderScope.Open(window))
+            Assert.True(OffscreenRenderScope.IsGating);
+    }
+
     [Fact]
     public void The_first_style_change_before_any_build_invalidates_and_applies()
     {
