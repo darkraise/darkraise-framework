@@ -332,8 +332,15 @@ public class DbContext : IDisposable, IAsyncDisposable
         if (Interlocked.Exchange(ref disposedFlag, 1) != 0)
             return false;
         StateManager.MarkDisposed(this);
+        if (Hold.IsHeld)
+            Options.Logger?.Warning(StreamHoldsConnection(GetType().Name));
         return true;
     }
+
+    /// <summary>The Warning W2 of a disposal that an open stream defers (plan C9): <paramref name="disposed"/> names what was disposed.</summary>
+    internal static string StreamHoldsConnection(string disposed) =>
+        $"{disposed} was disposed while a stream started by 'AsAsyncEnumerable' holds its connection; the connection "
+        + "returns when the stream is disposed or reaches its end.";
 
     [SuppressMessage(
         "Design",
