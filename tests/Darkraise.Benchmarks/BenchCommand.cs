@@ -45,6 +45,16 @@ internal static class BenchCommand
             (inputs, _, warmup, passes) => JpegEncodeRow.RunProgressive(inputs, warmup, passes),
             TakesOptions: false
         ),
+        new(
+            GifDecodeRow.Id,
+            (inputs, _, warmup, passes) => GifDecodeRow.Run(CodecRegistry.CreateDefault(), inputs, warmup, passes),
+            TakesOptions: false
+        ),
+        new(
+            GifEncodeRow.Id,
+            (inputs, _, warmup, passes) => GifEncodeRow.Run(CodecRegistry.CreateDefault(), inputs, warmup, passes),
+            TakesOptions: false
+        ),
         new(PostgresDriverRows.ByKeyId, PostgresDriverRows.ByKeyAsync, TakesOptions: true),
         new(PostgresDriverRows.ListId, PostgresDriverRows.ListAsync, TakesOptions: true),
         new(PostgresDriverRows.InsertId, PostgresDriverRows.InsertAsync, TakesOptions: true),

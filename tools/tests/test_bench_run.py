@@ -360,7 +360,7 @@ class SelectionTests(unittest.TestCase):
         proc = self.plan()
         self.assertEqual(
             (proc.returncode, proc.stdout),
-            (0, "corpora: benchmark.jpeg benchmark.png\nservices: mysql-8.4 postgres-18 sqlserver-2022\n"),
+            (0, "corpora: benchmark.gif benchmark.jpeg benchmark.png\nservices: mysql-8.4 postgres-18 sqlserver-2022\n"),
             proc.stderr,
         )
 

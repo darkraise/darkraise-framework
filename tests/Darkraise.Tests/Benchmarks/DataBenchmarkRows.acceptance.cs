@@ -115,6 +115,8 @@ public sealed class DataBenchmarkRowsAcceptance : IDisposable
                 "jpeg.decode.scaled8",
                 "jpeg.encode",
                 "jpeg.encode.progressive",
+                "gif.decode",
+                "gif.encode",
                 "data.postgres.driver.bykey",
                 "data.postgres.driver.list",
                 "data.postgres.driver.insert",
