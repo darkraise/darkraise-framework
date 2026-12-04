@@ -7,6 +7,7 @@ public static class FuzzTargets
     [
         PngDecodeTarget.Target,
         JpegDecodeTarget.Target,
+        GifDecodeTarget.Target,
         TiffIfdTarget.Target,
         RiffTarget.Target,
         IsoBmffTarget.Target,

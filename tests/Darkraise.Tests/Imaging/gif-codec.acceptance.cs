@@ -3,6 +3,7 @@ using Darkraise.Imaging.Tests.Architecture;
 using Darkraise.Imaging.Tests.Codecs.Gif;
 using Darkraise.Imaging.Tests.Conformance;
 using Darkraise.Imaging.Tests.Formats.Gif;
+using Darkraise.Imaging.Tests.Fuzzing;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests;
@@ -104,8 +105,14 @@ public sealed class GifCodecAcceptanceTests
         new GifDecodeTests().Disposal_checks_cancellation();
     }
 
-    [Fact(Skip = "Task 19")]
-    public void A10_FailuresAreTyped() { }
+    [Fact]
+    public void A10_FailuresAreTyped()
+    {
+        var tests = new GifDecodeTargetTests(TestContext.Current.TestOutputHelper!);
+        foreach (TheoryDataRow<string> seed in GifDecodeTargetTests.Seeds())
+            tests.Seeds_fail_only_as_expected(seed.Data);
+        tests.Corpus_cases_fail_only_as_expected();
+    }
 
     [Fact]
     public void A11_FrameDeliveryContract()
@@ -228,8 +235,15 @@ public sealed class GifCodecAcceptanceTests
     public void A23_ConcurrentDecodes() => new GifRegistryDecodeTests().Parallel_decodes_equal_serial();
 
     [Trait("Category", "Timing")]
-    [Fact(Skip = "Task 19")]
-    public void A24_FuzzTarget() { }
+    [Fact]
+    public void A24_FuzzTarget()
+    {
+        var tests = new GifDecodeTargetTests(TestContext.Current.TestOutputHelper!);
+        tests.Selector_chooses_every_frame_or_one();
+        tests.Registered_with_its_store();
+        foreach (TheoryDataRow<string> seed in GifDecodeTargetTests.Seeds())
+            tests.Worst_seed_runs_under_two_seconds(seed.Data);
+    }
 
     [Fact]
     public Task A25_BenchRows() => new Darkraise.Tests.Benchmarks.BenchRowsTests().Gif_rows_are_declared_and_run();
