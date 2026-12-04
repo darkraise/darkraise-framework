@@ -294,6 +294,49 @@ public static class LinqQueriesServerAcceptance
         );
     }
 
+    // ---------------------------------------------------------------- A6
+
+    private static System.Linq.Expressions.Expression<Func<Patron, bool>> OlderThan(int years) => p => p.Age > years;
+
+    public static async Task a6_one_closure_applied_twice_and_two_closures_of_one_lambda_return_linq_rows(
+        DatabaseServer server,
+        CancellationToken cancellation
+    )
+    {
+        await using QueryOracle oracle = await QueryOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using QueryShop shop = oracle.Context();
+        Func<Patron, bool> olderThanThirty = p => p.Age > 30;
+        Func<Patron, bool> olderThanFifty = p => p.Age > 50;
+        System.Linq.Expressions.Expression<Func<Patron, bool>> thirty = OlderThan(30);
+        System.Linq.Expressions.Expression<Func<Patron, bool>> fifty = OlderThan(50);
+
+        await Ids(
+                "Where(p).Where(p)",
+                Rows.Where(olderThanThirty).Where(olderThanThirty),
+                shop.Patrons.Where(thirty).Where(thirty),
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await Ids(
+                "Where(p1).Where(p2)",
+                Rows.Where(olderThanThirty).Where(olderThanFifty),
+                shop.Patrons.Where(thirty).Where(fifty),
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await Ids(
+                "Where(p2).Where(p1)",
+                Rows.Where(olderThanFifty).Where(olderThanThirty),
+                shop.Patrons.Where(fifty).Where(thirty),
+                cancellation
+            )
+            .ConfigureAwait(false);
+        Check.True(
+            Rows.Where(olderThanThirty).Count() != Rows.Where(olderThanFifty).Count(),
+            "the two bounds select different rows"
+        );
+    }
+
     // ---------------------------------------------------------------- A10
 
     public static async Task a10_projections_return_the_values_linq_to_objects_returns_and_a_null_target_throws(
