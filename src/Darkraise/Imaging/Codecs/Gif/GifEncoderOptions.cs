@@ -41,7 +41,11 @@ public sealed record GifEncoderOptions : EncoderOptions
         init => field = value is >= 0 and <= 65_536 ? value : throw new ArgumentOutOfRangeException(nameof(value), value, null);
     }
 
-    /// <summary>Whether an animation's frames share one global colour table or each carry their own.</summary>
+    /// <summary>
+    /// Whether an animation's frames share one global colour table or each carry their own. <see cref="GifPaletteMode.Local"/>
+    /// keeps three canvas-sized copies of 4 bytes per pixel (the previous, current and next frame), because the
+    /// caller may reuse a frame's buffer once the next frame is pulled.
+    /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a defined <see cref="GifPaletteMode"/>.</exception>
     public GifPaletteMode Palette
     {

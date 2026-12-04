@@ -75,12 +75,12 @@ public sealed class GifCodecTests
     [Fact]
     public void Encode_RefusesOtherFormats()
     {
-        using PixelBuffer rgba = PixelBuffer.Allocate(W, H, PixelFormat.Rgba8);
+        using PixelBuffer rgb = PixelBuffer.Allocate(W, H, PixelFormat.Rgb8);
 
         var ex = Assert.Throws<ArgumentException>(() =>
-            Codec.Encode([new EncodeFrame(rgba)], new MemoryStream(), new GifEncoderOptions(), CancellationToken.None)
+            Codec.Encode([new EncodeFrame(rgb)], new MemoryStream(), new GifEncoderOptions(), CancellationToken.None)
         );
-        Assert.Contains("Bgra8", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Bgra8 or Rgba8", ex.Message, StringComparison.Ordinal);
     }
 
     internal static byte[] Bgra(int w, int h, Func<int, int, (byte B, byte G, byte R, byte A)> pixel)
