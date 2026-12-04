@@ -369,7 +369,7 @@ internal static class QueryTranslator
             new(source, predicate, orderings, limit, offset, distinct, projection);
 
         private TranslatedQuery Done(SelectExpression select, ProjectionPlan projection) =>
-            new(select, projection, [.. expressions.Plans], pagingWarning);
+            new(NullSemantics.Rewrite(select), projection, [.. expressions.Plans], pagingWarning);
 
         private void Warn(string op)
         {
