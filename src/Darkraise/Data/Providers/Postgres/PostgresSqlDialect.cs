@@ -33,7 +33,13 @@ internal sealed class PostgresSqlDialect : SqlDialect
         }
 
         string type = PostgresTypeNames.Normalize(column.StoreType);
-        return type == PostgresTypeNames.Written(column.Kind) ? "" : "::" + type;
+        if (type == PostgresTypeNames.Written(column.Kind))
+        {
+            return "";
+        }
+
+        // An unsized character is character(1), and a cast to it truncates; bpchar is the same type with no length.
+        return "::" + (type == "character" ? "bpchar" : type);
     }
 
     /// <inheritdoc/>
