@@ -82,7 +82,9 @@ public class Tooltip : Popover
 
     /// <summary>Test seam: reset the shared warm-chain timestamp so one test's close can't warm-open
     /// a tooltip in an unrelated test.</summary>
-    internal static void ResetWarmChainForTest() => _lastWarmCloseTick = long.MinValue;
+    internal static void ResetWarmChainForTest() => Volatile.Write(ref _lastWarmCloseTick, long.MinValue);
+
+    internal static bool WarmChainArmedForTest => IsWithinWarmChainWindow();
 
     private RECT _cursorAnchor;
     private bool _cursorAnchorValid;
@@ -183,8 +185,11 @@ public class Tooltip : Popover
         SyncShimRegistration();
     }
 
-    private static bool IsWithinWarmChainWindow() =>
-        _lastWarmCloseTick != long.MinValue && System.Environment.TickCount64 - _lastWarmCloseTick <= WarmChainWindowMs;
+    private static bool IsWithinWarmChainWindow()
+    {
+        long last = Volatile.Read(ref _lastWarmCloseTick);
+        return last != long.MinValue && System.Environment.TickCount64 - last <= WarmChainWindowMs;
+    }
 
     private void OpenInstantly()
     {
@@ -228,7 +233,7 @@ public class Tooltip : Popover
         _closeGraceElapsedMs = 0f;
         UnregisterShim();
         if (wasOpen && ParticipatesInWarmChain)
-            _lastWarmCloseTick = System.Environment.TickCount64;
+            Volatile.Write(ref _lastWarmCloseTick, System.Environment.TickCount64);
         base.Close();
     }
 

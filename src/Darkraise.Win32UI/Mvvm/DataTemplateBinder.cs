@@ -15,6 +15,9 @@ public static class DataTemplateBinder
     private static readonly Dictionary<Type, Type> _bindings = [];
     private static readonly Dictionary<Type, Func<DarkraiseScreen, (Control Root, object View)>> _aotFactories = [];
 
+    // Guards both maps together: a registration writes them as a pair. Factories run outside it.
+    private static readonly Lock _mapsGate = new();
+
     /// <summary>
     /// Scans assemblies and registers all concrete <see cref="ViewBase{T}"/> subtypes.
     /// </summary>
@@ -68,13 +71,16 @@ public static class DataTemplateBinder
         where TViewModel : DarkraiseScreen
         where TView : ViewBase<TViewModel>, new()
     {
-        _bindings[typeof(TViewModel)] = typeof(TView);
-        _aotFactories[typeof(TViewModel)] = viewModel =>
+        lock (_mapsGate)
         {
-            var view = new TView();
-            view.Initialize((TViewModel)viewModel);
-            return (view.Root, view);
-        };
+            _bindings[typeof(TViewModel)] = typeof(TView);
+            _aotFactories[typeof(TViewModel)] = viewModel =>
+            {
+                var view = new TView();
+                view.Initialize((TViewModel)viewModel);
+                return (view.Root, view);
+            };
+        }
     }
 
     /// <summary>
@@ -87,19 +93,29 @@ public static class DataTemplateBinder
 
     internal static void RegisterAppShellAot(Type shellType)
     {
-        _bindings[shellType] = typeof(AppShellView);
-        _aotFactories[shellType] = viewModel =>
+        lock (_mapsGate)
         {
-            var view = new AppShellView();
-            view.Initialize((AppShellViewModel)viewModel);
-            return (view.Root, view);
-        };
+            _bindings[shellType] = typeof(AppShellView);
+            _aotFactories[shellType] = viewModel =>
+            {
+                var view = new AppShellView();
+                view.Initialize((AppShellViewModel)viewModel);
+                return (view.Root, view);
+            };
+        }
     }
 
-    internal static bool HasAotFactory(Type viewModelType) => _aotFactories.ContainsKey(viewModelType);
+    internal static bool HasAotFactory(Type viewModelType)
+    {
+        lock (_mapsGate)
+            return _aotFactories.ContainsKey(viewModelType);
+    }
 
-    internal static void SetAotFactoryForTest(Type viewModelType, Func<DarkraiseScreen, (Control Root, object View)> factory) =>
-        _aotFactories[viewModelType] = factory;
+    internal static void SetAotFactoryForTest(Type viewModelType, Func<DarkraiseScreen, (Control Root, object View)> factory)
+    {
+        lock (_mapsGate)
+            _aotFactories[viewModelType] = factory;
+    }
 
     /// <summary>
     /// Non-generic registration for runtime-discovered bindings (e.g. AppShellViewModel subclasses).
@@ -121,12 +137,21 @@ public static class DataTemplateBinder
         BindView(viewModelType, viewType);
     }
 
+    private static bool TryGetAotFactory(Type viewModelType, out Func<DarkraiseScreen, (Control Root, object View)> factory)
+    {
+        lock (_mapsGate)
+            return _aotFactories.TryGetValue(viewModelType, out factory!);
+    }
+
     // The last registration wins, so a reflection binding must also retire an earlier compile-time factory:
     // CreateViewWithInstance consults the factories first and would otherwise keep building the older view.
     private static void BindView(Type viewModelType, Type viewType)
     {
-        _bindings[viewModelType] = viewType;
-        _aotFactories.Remove(viewModelType);
+        lock (_mapsGate)
+        {
+            _bindings[viewModelType] = viewType;
+            _aotFactories.Remove(viewModelType);
+        }
     }
 
     /// <summary>
@@ -134,8 +159,8 @@ public static class DataTemplateBinder
     /// </summary>
     public static Type? GetViewType(Type viewModelType)
     {
-        _bindings.TryGetValue(viewModelType, out var viewType);
-        return viewType;
+        lock (_mapsGate)
+            return _bindings.GetValueOrDefault(viewModelType);
     }
 
     /// <summary>
@@ -149,7 +174,7 @@ public static class DataTemplateBinder
     public static (Control Root, object View) CreateRegisteredViewWithInstance(DarkraiseScreen viewModel)
     {
         ArgumentNullException.ThrowIfNull(viewModel);
-        if (_aotFactories.TryGetValue(viewModel.GetType(), out var factory))
+        if (TryGetAotFactory(viewModel.GetType(), out var factory))
             return factory(viewModel);
 
         throw new InvalidOperationException(
@@ -186,7 +211,7 @@ public static class DataTemplateBinder
 
         // A view registered for NativeAOT is created by its factory on every path, so the pages and dialogs of an
         // AOT application never reach the reflection below.
-        if (_aotFactories.TryGetValue(viewModel.GetType(), out var aotFactory))
+        if (TryGetAotFactory(viewModel.GetType(), out var aotFactory))
             return aotFactory(viewModel);
 
         var vmType = viewModel.GetType();
