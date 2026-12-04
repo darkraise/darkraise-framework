@@ -2,7 +2,8 @@
 
 The portable benchmark harness: it times the engine's codecs, published with NativeAOT (`darkraise-bench`), against a
 native reference doing the same work on the same bytes (libpng for PNG, libjpeg-turbo for JPEG), and records the managed/native ratio with the
-host's fingerprint. It runs only from a `ci.yml` dispatch on the ghr pool.
+host's fingerprint. It runs only from a `ci.yml` dispatch, on `ubuntu-24.04`. A hosted runner shares its
+machine, so compare ratios from one run rather than timings across runs.
 
 `tests/Darkraise.Imaging.Benchmarks` is a separate harness: the Windows editor benchmarks with their own targets,
 run through `tools/bench-imaging.sh`. Nothing here changes it.

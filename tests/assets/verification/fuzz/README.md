@@ -1,7 +1,7 @@
 # Fuzz store
 
 Coverage-guided fuzzing of the engine's decoders under SharpFuzz and libFuzzer. A campaign runs only from a `ci.yml`
-dispatch on the ghr pool. Every push replays what this store has committed.
+dispatch, on `ubuntu-24.04`. Every push replays what this store has committed.
 
 ## Layout
 
@@ -97,10 +97,8 @@ gh workflow run ci.yml --ref <branch> -f fuzz=png-decode -f fuzz_minutes=60
 
 A last step fails the job if any `darkraise-fuzz` process of the job is still running.
 
-**Pool cost:** the pool has two hosts and runs one job per runner. A campaign holds one host for its whole length,
-up to 300 minutes plus about 10 minutes of setup. That halves the pool's capacity for `feat/**` pushes meanwhile.
-Dispatch only while no other run is in progress, and prefer short campaigns while others push. A second campaign
-never cancels a running one.
+**Cost:** a campaign holds one hosted runner for its whole length, up to 300 minutes plus about 10 minutes of
+setup; GitHub ends a hosted job at 6 hours. A second campaign never cancels a running one.
 
 Exit codes of `run.py` (and so the job): 0 no finding; 1 at least one finding, which turns the run red by design;
 2 a harness error, a failed merge or a cancellation.

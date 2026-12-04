@@ -9,6 +9,7 @@ internal static class SequenceEquality
 {
     public const int Same = -1;
     public const int Unpositioned = -2;
+    private const int NotListed = -3;
 
     public static bool AreEqual<T>(T? x, T? y) => Mismatch(x, y) == Same;
 
@@ -65,6 +66,9 @@ internal static class SequenceEquality
             return Result(Arrays(xArray, yArray));
         if (x is object[] xObjects && y is object[] yObjects)
             return Compare<object>(xObjects, yObjects);
+        int listed = CompareLists(x, y);
+        if (listed != NotListed)
+            return listed;
 
         IEnumerator xItems = x.GetEnumerator();
         IEnumerator yItems = y.GetEnumerator();
@@ -96,6 +100,43 @@ internal static class SequenceEquality
                 return index;
         }
         return x.Length == y.Length ? Same : shared;
+    }
+
+    // Two lists passed as values (Assert.Equal<T>(T, T) with T a List<int>) reach the untyped rule, whose enumerator
+    // boxes every item. A list of one of these element types is compared by index instead: for each of them the typed
+    // rule gives the untyped rule's answer. A class derived from List<T> may enumerate something else, so only
+    // List<T> itself is listed.
+    private static int CompareLists(IEnumerable x, IEnumerable y)
+    {
+        Type type = x.GetType();
+        if (type != y.GetType() || !type.IsGenericType)
+            return NotListed;
+        return type == typeof(List<int>) ? Lists<int>(x, y)
+            : type == typeof(List<string>) ? Lists<string>(x, y)
+            : type == typeof(List<long>) ? Lists<long>(x, y)
+            : type == typeof(List<byte>) ? Lists<byte>(x, y)
+            : type == typeof(List<bool>) ? Lists<bool>(x, y)
+            : type == typeof(List<char>) ? Lists<char>(x, y)
+            : type == typeof(List<double>) ? Lists<double>(x, y)
+            : type == typeof(List<float>) ? Lists<float>(x, y)
+            : type == typeof(List<decimal>) ? Lists<decimal>(x, y)
+            : type == typeof(List<uint>) ? Lists<uint>(x, y)
+            : type == typeof(List<ulong>) ? Lists<ulong>(x, y)
+            : type == typeof(List<short>) ? Lists<short>(x, y)
+            : type == typeof(List<ushort>) ? Lists<ushort>(x, y)
+            : type == typeof(List<sbyte>) ? Lists<sbyte>(x, y)
+            : type == typeof(List<Guid>) ? Lists<Guid>(x, y)
+            : type == typeof(List<DateTime>) ? Lists<DateTime>(x, y)
+            : type == typeof(List<DateTimeOffset>) ? Lists<DateTimeOffset>(x, y)
+            : type == typeof(List<TimeSpan>) ? Lists<TimeSpan>(x, y)
+            : NotListed;
+    }
+
+    private static int Lists<T>(IEnumerable x, IEnumerable y)
+    {
+        ReadOnlySpan<T> xSpan = CollectionsMarshal.AsSpan((List<T>)x);
+        ReadOnlySpan<T> ySpan = CollectionsMarshal.AsSpan((List<T>)y);
+        return Compare(xSpan, ySpan);
     }
 
     // Only an array and a List<T> itself: a class derived from List<T> may enumerate something else.
