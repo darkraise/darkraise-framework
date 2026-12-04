@@ -150,8 +150,15 @@ public sealed class GifCodecAcceptanceTests
     [Fact(Skip = "Task 13")]
     public void A20_OptionsAndFramesRefused() { }
 
-    [Fact(Skip = "Task 9")]
-    public void A21_LoopCountWrites() { }
+    [Fact]
+    public void A21_LoopCountWrites()
+    {
+        var codec = new GifCodecTests();
+        codec.LoopCount_writes_the_netscape_count(1, null);
+        codec.LoopCount_writes_the_netscape_count(0, 0);
+        codec.LoopCount_writes_the_netscape_count(3, 2);
+        codec.LoopCount_writes_the_netscape_count(65_536, 65_535);
+    }
 
     [Fact(Skip = "Task 16")]
     public void A22_EncodeCorpusHashes() { }
@@ -186,8 +193,9 @@ public sealed class GifCodecAcceptanceTests
     [Fact(Skip = "Task 21")]
     public void A30_WindowsRouting() { }
 
-    [Fact(Skip = "Task 9")]
-    public void A31_EditorExportUnchanged() { }
+    [Fact]
+    public Task A31_EditorExportUnchanged() =>
+        new Darkraise.Imaging.Tests.Formats.ExportServiceGifWebPTests().Gif_single_frame_export_writes_todays_bytes();
 
     [Fact]
     public void A32_DisposeToTransparent()

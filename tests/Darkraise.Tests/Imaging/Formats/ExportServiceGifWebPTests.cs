@@ -1,8 +1,11 @@
 using Darkraise.Imaging;
+using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.IO;
@@ -192,13 +195,7 @@ public sealed class ExportServiceGifWebPTests
         using var pin = document.PinForComposite();
 
         var ex = await Assert.ThrowsAsync<CodecUnavailableException>(() =>
-            engine.Export.ExportAsync(
-                pin.Revision,
-                TempPath(".webp"),
-                Settings("webp", new WebPOptions(true, 90)),
-                null,
-                Ct
-            )
+            engine.Export.ExportAsync(pin.Revision, TempPath(".webp"), Settings("webp", new WebPOptions(true, 90)), null, Ct)
         );
 
         Assert.Equal("WebP needs libwebp.dll, which did not load: gone.", ex.Message);
@@ -212,7 +209,11 @@ public sealed class ExportServiceGifWebPTests
             {
                 WorkerThreads = 2,
                 Gpu = GpuMode.Off,
-                Codecs = global::Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault().ToBuilder().Add(new FixtureWebPCodec()).Build(),
+                Codecs = global::Darkraise
+                    .Imaging.Codecs.CodecRegistry.CreateDefault()
+                    .ToBuilder()
+                    .Add(new FixtureWebPCodec())
+                    .Build(),
             }
         );
         await using var without = TestEngines.Create(
@@ -220,15 +221,150 @@ public sealed class ExportServiceGifWebPTests
             {
                 WorkerThreads = 2,
                 Gpu = GpuMode.Off,
-                Codecs = global::Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault()
+                Codecs = global::Darkraise
+                    .Imaging.Codecs.CodecRegistry.CreateDefault()
                     .ToBuilder()
                     .Add(new FixtureWebPCodec { EncodeEnabled = false })
                     .Build(),
             }
         );
 
-        Assert.NotNull(with.Documents.Codecs.Find("webp", global::Darkraise.Imaging.Codecs.CodecCapabilities.Decode | global::Darkraise.Imaging.Codecs.CodecCapabilities.Encode));
+        Assert.NotNull(
+            with.Documents.Codecs.Find(
+                "webp",
+                global::Darkraise.Imaging.Codecs.CodecCapabilities.Decode
+                    | global::Darkraise.Imaging.Codecs.CodecCapabilities.Encode
+            )
+        );
         Assert.NotNull(without.Documents.Codecs.Find("webp", global::Darkraise.Imaging.Codecs.CodecCapabilities.Decode));
         Assert.Null(without.Documents.Codecs.Find("webp", global::Darkraise.Imaging.Codecs.CodecCapabilities.Encode)); // export follows the codec's Encode capability
+    }
+
+    // A31: the editor's GIF export of a 64x48 still of 200 colours, from a document with no XMP, keeps the bytes it wrote
+    // before the GIF codec epic changed the encoder (the hash was recorded against that tree).
+    [Fact]
+    public async Task Gif_single_frame_export_writes_todays_bytes()
+    {
+        byte[] png = PngQa.Still(
+            64,
+            48,
+            8,
+            6,
+            PngQa.Raw(
+                64,
+                48,
+                4,
+                (x, y) =>
+                {
+                    int i = ((y * 64) + x) % 200;
+                    return [(byte)i, (byte)(i * 7), (byte)(255 - i), 255];
+                }
+            )
+        );
+        string source = TempPath(".png");
+        await File.WriteAllBytesAsync(source, png, Ct);
+        string? path = null;
+        try
+        {
+            await using var engine = Engine();
+            var opened = await engine.Documents.OpenAsync(source, ct: Ct);
+            Assert.True(opened.Document.CurrentRevision.Metadata.XmpBlock.IsEmpty);
+            using var pin = opened.Document.PinForComposite();
+            path = TempPath(".gif");
+            await engine.Export.ExportAsync(pin.Revision, path, Settings("gif", new GifOptions(Dither: false)), null, Ct);
+
+            Assert.Equal(
+                "9FCCDF5BECF0465AA5ED6FFF3D9CF2A79CF97C297D573DF1244141F1BAEB73CA",
+                Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(path, Ct)))
+            );
+        }
+        finally
+        {
+            File.Delete(source);
+            if (path is not null)
+                File.Delete(path);
+        }
+    }
+
+    // Contracts: GifOptions reaches the encoder as GifEncoderOptions { Dither = FloydSteinberg or None, LoopCount = 1 }.
+    [Theory]
+    [InlineData(true, GifDither.FloydSteinberg)]
+    [InlineData(false, GifDither.None)]
+    public async Task Gif_options_map_to_the_encoder(bool dither, GifDither expected)
+    {
+        var codec = new CapturingGifCodec();
+        await using var engine = TestEngines.Create(
+            new EngineOptions
+            {
+                WorkerThreads = 2,
+                Gpu = GpuMode.Off,
+                Codecs = CodecRegistry.CreateDefault().ToBuilder().Add(codec, CodecPriority.Default + 1).Build(),
+            }
+        );
+        string path = await ExportAsync(
+            engine,
+            BackgroundFill.White,
+            new SizeI(4, 3),
+            Settings("gif", new GifOptions(Dither: dither)),
+            ".gif"
+        );
+        try
+        {
+            GifEncoderOptions options = Assert.IsType<GifEncoderOptions>(Assert.Single(codec.Options));
+            Assert.Equal(expected, options.Dither);
+            Assert.Equal(1, options.LoopCount);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    // The portable GIF codec, recording the options of every encode.
+    private sealed class CapturingGifCodec : IImageCodec
+    {
+        private readonly GifCodec _inner = new();
+
+        public List<EncoderOptions> Options { get; } = [];
+
+        public ImageFormatInfo Format => _inner.Format;
+
+        public CodecCapabilities Capabilities => _inner.Capabilities;
+
+        public IReadOnlyList<PixelFormat> EncodeFormats => _inner.EncodeFormats;
+
+        public MetadataSupport MetadataSupport => _inner.MetadataSupport;
+
+        public int SniffLength => _inner.SniffLength;
+
+        public bool Sniff(ReadOnlySpan<byte> header) => _inner.Sniff(header);
+
+        public ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken) =>
+            _inner.Identify(source, limits, cancellationToken);
+
+        public ImageInfo Decode(
+            IByteSource source,
+            DecodeRequest request,
+            IPixelSink sink,
+            CancellationToken cancellationToken
+        ) => _inner.Decode(source, request, sink, cancellationToken);
+
+        public ImageInfo DecodeFrames(
+            IByteSource source,
+            DecodeRequest request,
+            IFrameSink sink,
+            CancellationToken cancellationToken
+        ) => _inner.DecodeFrames(source, request, sink, cancellationToken);
+
+        public void Encode(
+            IEnumerable<EncodeFrame> frames,
+            Stream output,
+            EncoderOptions options,
+            CancellationToken cancellationToken
+        )
+        {
+            Options.Add(options);
+            _inner.Encode(frames, output, options, cancellationToken);
+        }
     }
 }
