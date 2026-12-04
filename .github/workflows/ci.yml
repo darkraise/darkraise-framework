@@ -107,7 +107,7 @@ jobs:
       - name: Data test app (no server)
         if: ${{ !cancelled() && steps.data-aot.outcome == 'success' }}
         timeout-minutes: 10
-        run: '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe" --results "${{ github.workspace }}/test-results/data-aot/data-aot.trx" --minimum-expected-tests 9'
+        run: '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe" --results "${{ github.workspace }}/test-results/data-aot/data-aot.trx" --minimum-expected-tests 11'
 
       - name: Summary
         if: always()

@@ -236,7 +236,7 @@ jobs:
           DARKRAISE_DATA_REQUIRE: postgres-14,postgres-18,mysql-8.4,sqlserver-2022
         run: >-
           dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll
-          --no-ansi --filter-trait "Category=Database" --minimum-expected-tests 94
+          --no-ansi --filter-trait "Category=Database" --minimum-expected-tests 158
           --timeout 600s --report-trx --results-directory "$GITHUB_WORKSPACE/test-results/data"
 
       # The same servers file and the same required ids as the Data tests step, on purpose.
@@ -248,7 +248,7 @@ jobs:
           DARKRAISE_DATA_REQUIRE: postgres-14,postgres-18,mysql-8.4,sqlserver-2022
         run: >-
           "$RUNNER_TEMP/data-aot/darkraise-data-tests"
-          --results "$GITHUB_WORKSPACE/test-results/data-aot/data-aot.trx" --minimum-expected-tests 94
+          --results "$GITHUB_WORKSPACE/test-results/data-aot/data-aot.trx" --minimum-expected-tests 158
 
       # Both hosts of the suite ran the same number of tests and skipped the same number.
       - name: Data runs agree
