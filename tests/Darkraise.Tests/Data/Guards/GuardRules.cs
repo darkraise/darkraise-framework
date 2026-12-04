@@ -24,6 +24,8 @@ internal sealed record GuardRules(
             {
                 ["Darkraise.Data.SetDiscovery"] =
                     "reads each DbSet property once per model built (spec §3.5, entity model spec §3.7)",
+                ["Darkraise.Data.Query.InvokerBinding"] =
+                    "sets nested initializer properties and nullable enum properties of query projections (spec §3.7)",
             },
             new Dictionary<string, string>()
         );

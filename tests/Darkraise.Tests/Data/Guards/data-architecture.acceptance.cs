@@ -45,7 +45,7 @@ public sealed class DataArchitectureAcceptanceTests
             "Darkraise.Logging",
             "Darkraise.DependencyInjection",
             Listed("Darkraise.Data.Query.ParameterEvaluator"),
-            Listed("Darkraise.Data.SetDiscovery"),
+            Listed("Darkraise.Data.SetDiscovery", "Darkraise.Data.Query.InvokerBinding"),
             Nothing
         );
 

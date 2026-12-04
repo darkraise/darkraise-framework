@@ -36,6 +36,11 @@ internal static class ShaperFactory
         return plan switch
         {
             EntityProjection entity => CreateEntity<T>(entity),
+            ScalarProjection scalar => new ScalarShaper<T>(scalar, "the result"),
+            NewProjection creation => new NewShaper<T>(
+                creation,
+                typedSetters: typeof(T) == creation.ResultType && !typeof(T).IsValueType
+            ),
             _ => throw new ArgumentOutOfRangeException(nameof(plan), plan.GetType().Name, "No shaper builds this projection."),
         };
     }
