@@ -114,7 +114,7 @@ internal sealed class QueryStream<T>(DbContext context, Expression tree) : IAsyn
                     holding = true;
                     DatabaseCommand command = connection.CreateCommand(text.Sql);
                     foreach (ParameterPlan plan in text.Parameters)
-                        plan.Write(command.Parameters, slots);
+                        plan.Write(command.Parameters, slots, context.Options.SensitiveDataLogging);
                     reader = await command.ExecuteReaderAsync(token).ConfigureAwait(false);
                     return await ReadAsync(reader, token).ConfigureAwait(false);
                 }

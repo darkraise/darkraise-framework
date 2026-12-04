@@ -232,6 +232,38 @@ public sealed class QueryFailureTests
     }
 
     [Fact]
+    public async Task Sensitive_data_follows_the_running_context()
+    {
+        const string Unnamed = "Patron.Tier: the value has no member name in Status, so it cannot be written as text.";
+        var source = new ScriptedSource(
+            ScriptStep.Rows(
+                new StatementResult(
+                    -1,
+                    [
+                        [2L],
+                    ]
+                )
+            )
+        );
+        await using var sensitive = new QueryShop(Options(source, retrying: false, sensitive: true));
+        await using var plain = new QueryShop(Options(source, retrying: false));
+
+        // The two contexts share the model's cache: the text the sensitive one cached serves the plain one too.
+        Assert.Equal(2L, await Counted(sensitive, Status.Gold));
+        InvalidOperationException hidden = await Assert.ThrowsAsync<InvalidOperationException>(() => Counted(plain, (Status)99));
+        InvalidOperationException quoted = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Counted(sensitive, (Status)99)
+        );
+
+        Assert.Equal(Unnamed, hidden.Message);
+        Assert.Equal(Unnamed + " (99)", quoted.Message);
+        Assert.Equal(1, source.RoundTrips);
+
+        static Task<long> Counted(QueryShop shop, Status tier) =>
+            shop.Patrons.Where(p => p.Tier == tier).LongCountAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
     public async Task Logging_paging_warning_once_per_text()
     {
         var source = new ScriptedSource();
@@ -263,6 +295,28 @@ public sealed class QueryFailureTests
         Assert.Equal(1, (await other.Visits.SingleAsync(TestContext.Current.CancellationToken)).Id);
         Assert.Equal([Warning], Lines(LogLevel.Warning));
         Assert.Equal(6, Lines(LogLevel.Information).Count());
+    }
+
+    [Fact]
+    public async Task Paging_warning_waits_for_a_context_with_a_logger()
+    {
+        var source = new ScriptedSource(
+            ScriptStep.Rows(new StatementResult(-1, [])),
+            ScriptStep.Rows(new StatementResult(-1, []))
+        );
+        await using (var silent = new QueryShop(Scripted.Options<QueryShop>(source)))
+            await Paged(silent);
+        await using var logged = new QueryShop(Options(source, retrying: false));
+
+        await Paged(logged);
+
+        Assert.Equal(
+            ["Take without OrderBy in a query of Visit: which rows it returns is not determined."],
+            Lines(LogLevel.Warning)
+        );
+
+        static Task<List<Visit>> Paged(QueryShop shop) =>
+            shop.Visits.Where(v => v.Id != v.PatronId * 11).Take(3).ToListAsync(TestContext.Current.CancellationToken);
     }
 
     private sealed class CapturingLogger : ISimpleLogger

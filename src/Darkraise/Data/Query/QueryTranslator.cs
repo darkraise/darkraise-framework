@@ -47,7 +47,7 @@ internal static class QueryTranslator
     /// <param name="nullPattern">Which of the query's values are null (<see cref="NullPattern"/>).</param>
     /// <param name="model">The context's model.</param>
     /// <param name="dialect">The provider's dialect.</param>
-    /// <param name="sensitive">Whether messages and plans may carry values (sensitive data logging).</param>
+    /// <param name="sensitive">Whether a printed expression may carry values (sensitive data logging).</param>
     /// <returns>The translation.</returns>
     /// <exception cref="NotSupportedException">An operator or expression the module does not translate.</exception>
     /// <exception cref="InvalidOperationException">The query's entity type is not in the model.</exception>

@@ -184,8 +184,8 @@ public sealed class ShapeKeyTests
         ParameterPlan plan = Plan(Enum.Parse<ValueTransform>(transform), kind);
         var writer = new RecordingParameterWriter();
 
-        plan.Check([input]);
-        plan.Write(writer, [input]);
+        plan.Check([input], sensitive: false);
+        plan.Write(writer, [input], sensitive: false);
 
         Assert.Equal([(kind, expected)], writer.Written);
     }
@@ -197,14 +197,12 @@ public sealed class ShapeKeyTests
         object[] values = [(Status)9];
 
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
-            plan.Write(new RecordingParameterWriter(), values)
+            plan.Write(new RecordingParameterWriter(), values, sensitive: false)
         );
         Assert.Equal("Patron.Tier: the value has no member name in Status, so it cannot be written as text.", error.Message);
-        Assert.Throws<InvalidOperationException>(() => plan.Check(values));
+        Assert.Throws<InvalidOperationException>(() => plan.Check(values, sensitive: false));
 
-        InvalidOperationException sensitive = Assert.Throws<InvalidOperationException>(() =>
-            (plan with { Sensitive = true }).Check(values)
-        );
+        InvalidOperationException sensitive = Assert.Throws<InvalidOperationException>(() => plan.Check(values, sensitive: true));
         Assert.Equal(
             "Patron.Tier: the value has no member name in Status, so it cannot be written as text. (9)",
             sensitive.Message

@@ -299,9 +299,6 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
     /// <summary>The <see cref="DateTimeKind"/> the compared column takes; null when the value is compared with no column.</summary>
     public DateTimeKind? ColumnKind { get; init; }
 
-    /// <summary>Whether a message may quote the value (sensitive data logging).</summary>
-    public bool Sensitive { get; init; }
-
     /// <summary>The value of a <see cref="ParameterKey.ModuleSlot"/> parameter.</summary>
     public object? ModuleValue { get; init; }
 
@@ -313,9 +310,13 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
 
     /// <summary>Refuses a value the plan cannot write, before any I/O.</summary>
     /// <param name="slotValues">The query's slot values.</param>
+    /// <param name="sensitive">
+    /// Whether the message may quote the value: the executing context's sensitive data logging, never the plan's, since
+    /// every context of the model shares the cached plan.
+    /// </param>
     /// <exception cref="ArgumentException">A <see cref="DateTime"/> whose Kind the column does not take, or a Local one compared with no column.</exception>
     /// <exception cref="InvalidOperationException">A null collection, or an enum value with no member name written as text.</exception>
-    public void Check(ReadOnlySpan<object?> slotValues)
+    public void Check(ReadOnlySpan<object?> slotValues, bool sensitive)
     {
         object? value = ValueOf(slotValues);
         if (IsCollection)
@@ -323,28 +324,29 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
             foreach (object? item in AsCollection(value))
             {
                 if (item is not null)
-                    CheckOne(item);
+                    CheckOne(item, sensitive);
             }
         }
         else if (value is not null)
         {
-            CheckOne(value);
+            CheckOne(value, sensitive);
         }
     }
 
     /// <summary>Writes the transformed value, a NULL, or a collection as one array.</summary>
     /// <param name="writer">The command's parameter writer.</param>
     /// <param name="slotValues">The query's slot values.</param>
-    public void Write(ParameterWriter writer, ReadOnlySpan<object?> slotValues)
+    /// <param name="sensitive">Whether a message may quote the value, as for <see cref="Check"/>.</param>
+    public void Write(ParameterWriter writer, ReadOnlySpan<object?> slotValues, bool sensitive)
     {
         ArgumentNullException.ThrowIfNull(writer);
         object? value = ValueOf(slotValues);
         if (IsCollection)
-            WriteArray(writer, AsCollection(value));
+            WriteArray(writer, AsCollection(value), sensitive);
         else if (value is null)
             writer.AddNull(Kind);
         else
-            ToScalar(Apply(value)).WriteTo(writer);
+            ToScalar(Apply(value, sensitive)).WriteTo(writer);
     }
 
     private object? ValueOf(ReadOnlySpan<object?> slotValues) =>
@@ -354,7 +356,7 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
         value as IEnumerable
         ?? throw new InvalidOperationException($"{Source}: the collection is null, so Contains cannot be translated.");
 
-    private void CheckOne(object value)
+    private void CheckOne(object value, bool sensitive)
     {
         if (value is DateTime dateTime)
         {
@@ -369,10 +371,10 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
                     $"{Source}: a DateTime of Kind Local cannot be sent; convert it with ToUniversalTime() or give it Kind Unspecified."
                 );
         }
-        Apply(value);
+        Apply(value, sensitive);
     }
 
-    private object Apply(object value) =>
+    private object Apply(object value, bool sensitive) =>
         Transform switch
         {
             ValueTransform.None => value,
@@ -380,7 +382,7 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
             ValueTransform.LikeEndsWith => Escape((string)value).Insert(0, '%').ToString(),
             ValueTransform.ClampCount => Math.Max(0L, Convert.ToInt64(value, CultureInfo.InvariantCulture)),
             ValueTransform.EnumNumber => Convert.ToInt64(value, CultureInfo.InvariantCulture),
-            ValueTransform.EnumName => NameOf(value),
+            ValueTransform.EnumName => NameOf(value, sensitive),
             _ => throw new UnreachableException(),
         };
 
@@ -397,7 +399,7 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
         return escaped;
     }
 
-    private string NameOf(object value)
+    private string NameOf(object value, bool sensitive)
     {
         long number = Convert.ToInt64(value, CultureInfo.InvariantCulture);
         Type enumType = EnumType ?? value.GetType();
@@ -405,7 +407,7 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
             return name;
         throw new InvalidOperationException(
             $"{Source}: the value has no member name in {enumType.Name}, so it cannot be written as text."
-                + (Sensitive ? $" ({number.ToString(CultureInfo.InvariantCulture)})" : "")
+                + (sensitive ? $" ({number.ToString(CultureInfo.InvariantCulture)})" : "")
         );
     }
 
@@ -431,67 +433,67 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
         };
 
     // A closed switch over the element kind, so no generic method is constructed at run time.
-    private void WriteArray(ParameterWriter writer, IEnumerable items)
+    private void WriteArray(ParameterWriter writer, IEnumerable items, bool sensitive)
     {
         switch (Kind)
         {
             case ScalarKind.Boolean:
-                WriteArray(writer, items, To<bool>);
+                WriteArray(writer, items, sensitive, To<bool>);
                 break;
             case ScalarKind.Int16:
-                WriteArray(writer, items, To<short>);
+                WriteArray(writer, items, sensitive, To<short>);
                 break;
             case ScalarKind.Int32:
-                WriteArray(writer, items, To<int>);
+                WriteArray(writer, items, sensitive, To<int>);
                 break;
             case ScalarKind.Int64:
-                WriteArray(writer, items, To<long>);
+                WriteArray(writer, items, sensitive, To<long>);
                 break;
             case ScalarKind.Single:
-                WriteArray(writer, items, To<float>);
+                WriteArray(writer, items, sensitive, To<float>);
                 break;
             case ScalarKind.Double:
-                WriteArray(writer, items, To<double>);
+                WriteArray(writer, items, sensitive, To<double>);
                 break;
             case ScalarKind.Decimal:
-                WriteArray(writer, items, To<decimal>);
+                WriteArray(writer, items, sensitive, To<decimal>);
                 break;
             case ScalarKind.String:
-                WriteArray(writer, items, static value => (string)value);
+                WriteArray(writer, items, sensitive, static value => (string)value);
                 break;
             case ScalarKind.Bytes:
-                WriteArray(writer, items, static value => (byte[])value);
+                WriteArray(writer, items, sensitive, static value => (byte[])value);
                 break;
             case ScalarKind.Guid:
-                WriteArray(writer, items, static value => (Guid)value);
+                WriteArray(writer, items, sensitive, static value => (Guid)value);
                 break;
             case ScalarKind.DateOnly:
-                WriteArray(writer, items, static value => (DateOnly)value);
+                WriteArray(writer, items, sensitive, static value => (DateOnly)value);
                 break;
             case ScalarKind.TimeOnly:
-                WriteArray(writer, items, static value => (TimeOnly)value);
+                WriteArray(writer, items, sensitive, static value => (TimeOnly)value);
                 break;
             case ScalarKind.DateTime:
-                WriteArray(writer, items, static value => (DateTime)value);
+                WriteArray(writer, items, sensitive, static value => (DateTime)value);
                 break;
             case ScalarKind.DateTimeOffset:
-                WriteArray(writer, items, static value => (DateTimeOffset)value);
+                WriteArray(writer, items, sensitive, static value => (DateTimeOffset)value);
                 break;
             case ScalarKind.TimeSpan:
-                WriteArray(writer, items, static value => (TimeSpan)value);
+                WriteArray(writer, items, sensitive, static value => (TimeSpan)value);
                 break;
             default:
                 throw new UnreachableException();
         }
     }
 
-    private void WriteArray<T>(ParameterWriter writer, IEnumerable items, Func<object, T> convert)
+    private void WriteArray<T>(ParameterWriter writer, IEnumerable items, bool sensitive, Func<object, T> convert)
     {
         List<T> values = [];
         foreach (object? item in items)
         {
             if (item is not null)
-                values.Add(convert(Apply(item)));
+                values.Add(convert(Apply(item, sensitive)));
         }
         writer.AddArray<T>(CollectionsMarshal.AsSpan(values));
     }
