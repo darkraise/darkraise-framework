@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Tests;
 
 using System.Runtime.CompilerServices;
+using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
 
 /// <summary>
@@ -14,6 +15,14 @@ internal static class HwndGuard
     internal static void Arm() => NativeWindow.DisallowHandleCreation = true;
 }
 
+// The seam test disarms the process-wide ban for a moment; no other test may build a control meanwhile.
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class HwndGuardCollectionDefinition
+{
+    public const string Name = "HwndGuard";
+}
+
+[Collection(HwndGuardCollectionDefinition.Name)]
 public class HwndGuardTests
 {
     [Fact]
@@ -33,5 +42,22 @@ public class HwndGuardTests
 
         Assert.Contains("GUI harness", ex.Message);
         Assert.False(window.IsCreated);
+    }
+
+    [Fact]
+    public void The_public_seam_arms_a_disarmed_ban()
+    {
+        try
+        {
+            NativeWindow.DisallowHandleCreation = false;
+
+            Control.DisallowHandleCreationForHostTest();
+
+            Assert.True(NativeWindow.DisallowHandleCreation);
+        }
+        finally
+        {
+            NativeWindow.DisallowHandleCreation = true;
+        }
     }
 }

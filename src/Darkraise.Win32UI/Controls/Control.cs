@@ -31,6 +31,14 @@ public abstract partial class Control : IDisposable
     /// </summary>
     public static event Action<Control>? ConstructedForHostTest;
 
+    /// <summary>
+    /// Test hook for hosts in other assemblies: from this call on, creating a real window handle throws instead, as it
+    /// does in this framework's own test suite. A host's test assembly calls it once, before any test builds a control,
+    /// so a test that would create an HWND on a worker thread with no message pump fails at that call. One-way: nothing
+    /// disarms the ban again.
+    /// </summary>
+    public static void DisallowHandleCreationForHostTest() => NativeWindow.DisallowHandleCreation = true;
+
     protected Control()
     {
         _nativeWindow = new ControlWindow(this);
