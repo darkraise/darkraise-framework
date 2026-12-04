@@ -35,6 +35,7 @@ public sealed class HostRegistryConcurrencyTests
     {
         for (int round = 0; round < 20; round++)
         {
+            int trackedBefore = BindingExtensions.TrackedControlCountForTest;
             var controls = new Label[Threads][];
             try
             {
@@ -72,6 +73,7 @@ public sealed class HostRegistryConcurrencyTests
                 foreach (var label in built)
                     Assert.Equal(0, BindingExtensions.TrackedBindingCountForTest(label));
             }
+            Assert.Equal(trackedBefore, BindingExtensions.TrackedControlCountForTest);
         }
     }
 
@@ -233,14 +235,20 @@ public sealed class HostRegistryConcurrencyTests
             () => _ = NotificationBanner.LiveBanners.Count
         );
 
+        // The leak of a failed show into the live list is pinned on purpose: it is the state a host test leaves.
         var leaked = NotificationBanner.LiveBanners.Except(before).Cast<NotificationBanner>().ToArray();
-        Assert.Equal(Threads * 25, leaked.Length);
-
-        RunOnThreads(t =>
+        try
         {
-            for (int i = t; i < leaked.Length; i += Threads)
-                leaked[i].Dismiss();
-        });
+            Assert.Equal(Threads * 25, leaked.Length);
+        }
+        finally
+        {
+            RunOnThreads(t =>
+            {
+                for (int i = t; i < leaked.Length; i += Threads)
+                    leaked[i].Dismiss();
+            });
+        }
 
         Assert.Equal(before, NotificationBanner.LiveBanners.ToArray());
     }
@@ -249,33 +257,65 @@ public sealed class HostRegistryConcurrencyTests
     public void Popovers_whose_open_fails_on_eight_threads_leave_the_open_stack_when_closed()
     {
         var opened = new ProbePopover[Threads][];
-        RunOnThreads(t =>
+        try
         {
-            var mine = new ProbePopover[25];
-            opened[t] = mine;
-            for (int i = 0; i < mine.Length; i++)
+            RunOnThreads(t =>
             {
-                mine[i] = new ProbePopover();
-                // The host-test HWND ban fails the open after the popover joined the stack.
-                Assert.ThrowsAny<Exception>(mine[i].OpenNow);
-                _ = Popover.OpenPopovers.Count;
-            }
-        });
+                var mine = new ProbePopover[25];
+                opened[t] = mine;
+                for (int i = 0; i < mine.Length; i++)
+                {
+                    mine[i] = new ProbePopover(dismissOthers: false);
+                    // The host-test HWND ban fails the open after the popover joined the stack; that leak is pinned
+                    // on purpose, as the state a host test leaves.
+                    Assert.Throws<InvalidOperationException>(mine[i].OpenNow);
+                    _ = Popover.OpenPopovers.Count;
+                }
+            });
 
-        var all = opened.SelectMany(p => p).ToArray();
-        Assert.All(all, p => Assert.Contains(p, Popover.OpenPopovers));
-
-        RunOnThreads(t =>
+            var all = opened.SelectMany(p => p).ToArray();
+            Assert.All(all, p => Assert.Contains(p, Popover.OpenPopovers));
+        }
+        finally
         {
-            foreach (var popover in opened[t])
+            RunOnThreads(t =>
             {
-                popover.CloseNow();
-                _ = Popover.OpenPopovers.Count;
-            }
-        });
+                foreach (var popover in opened[t] ?? [])
+                {
+                    popover?.CloseNow();
+                    _ = Popover.OpenPopovers.Count;
+                }
+            });
+        }
 
-        var open = Popover.OpenPopovers;
-        Assert.DoesNotContain(open, p => all.Contains(p));
+        var closed = opened.SelectMany(p => p).ToArray();
+        Assert.DoesNotContain(Popover.OpenPopovers, p => closed.Contains(p));
+    }
+
+    [Fact]
+    public void A_popover_opening_on_one_thread_leaves_another_threads_popovers_open()
+    {
+        ProbePopover? other = null;
+        RunOnThreads(
+            1,
+            _ =>
+            {
+                other = new ProbePopover(dismissOthers: false);
+                Assert.Throws<InvalidOperationException>(other.OpenNow);
+            }
+        );
+        var opener = new ProbePopover(dismissOthers: true);
+        try
+        {
+            Assert.Throws<InvalidOperationException>(opener.OpenNow);
+
+            Assert.Contains(other!, Popover.OpenPopovers);
+        }
+        finally
+        {
+            opener.CloseNow();
+            other!.CloseNow();
+        }
     }
 
     [Fact]
@@ -315,26 +355,31 @@ public sealed class HostRegistryConcurrencyTests
     }
 
     [Fact]
-    public void Tooltip_closes_on_eight_threads_leave_the_warm_chain_armed()
+    public void Tooltip_closes_on_eight_threads_publish_a_close_tick()
     {
         Tooltip.ResetWarmChainForTest();
-        RunWritersAndReaders(
-            2,
-            _ =>
-            {
-                for (int i = 0; i < 200; i++)
-                {
-                    var tooltip = new Tooltip();
-                    tooltip.MarkOpenForTest();
-                    ((IDismissibleOverlay)tooltip).DismissForEscape();
-                }
-            },
-            () => _ = Tooltip.WarmChainArmedForTest
-        );
-
+        long start = Environment.TickCount64;
         try
         {
-            Assert.True(Tooltip.WarmChainArmedForTest);
+            RunWritersAndReaders(
+                2,
+                _ =>
+                {
+                    for (int i = 0; i < 200; i++)
+                    {
+                        var tooltip = new Tooltip();
+                        tooltip.MarkOpenForTest();
+                        ((IDismissibleOverlay)tooltip).DismissForEscape();
+                    }
+                },
+                () =>
+                {
+                    long tick = Tooltip.LastWarmCloseTickForTest;
+                    Assert.True(tick == long.MinValue || tick >= start);
+                }
+            );
+
+            Assert.InRange(Tooltip.LastWarmCloseTickForTest, start, Environment.TickCount64);
         }
         finally
         {
@@ -347,22 +392,32 @@ public sealed class HostRegistryConcurrencyTests
     {
         var calls = new int[Threads * 100];
         var handlers = new Action<Window>[calls.Length];
+        var counted = new Window();
+        var churn = new Window();
         for (int k = 0; k < handlers.Length; k++)
         {
             int slot = k;
-            handlers[k] = _ => Interlocked.Increment(ref calls[slot]);
+            handlers[k] = shown =>
+            {
+                if (shown == counted)
+                    Interlocked.Increment(ref calls[slot]);
+            };
         }
         try
         {
-            RunOnThreads(t =>
-            {
-                for (int k = t * 100; k < t * 100 + 100; k++)
-                    ThemedDialogs.Shown += handlers[k];
-                for (int k = t * 100; k < t * 100 + 100; k += 2)
-                    ThemedDialogs.Shown -= handlers[k];
-            });
+            RunWritersAndReaders(
+                2,
+                t =>
+                {
+                    for (int k = t * 100; k < t * 100 + 100; k++)
+                        ThemedDialogs.Shown += handlers[k];
+                    for (int k = t * 100; k < t * 100 + 100; k += 2)
+                        ThemedDialogs.Shown -= handlers[k];
+                },
+                () => ThemedDialogs.RaiseShown(churn)
+            );
 
-            ThemedDialogs.RaiseShown(new Window());
+            ThemedDialogs.RaiseShown(counted);
 
             Assert.Equal(Enumerable.Range(0, calls.Length).Select(k => k % 2).ToArray(), calls);
         }
@@ -458,7 +513,8 @@ public sealed class HostRegistryConcurrencyTests
 
     private static void RunOnThreads(Action<int> body) => RunOnThreads(Threads, body);
 
-    // Eight writers run once each; the readers loop until every writer has returned, failed or not.
+    // Eight writers run once each; each reader runs at least once and loops until every writer has returned, failed
+    // or not.
     private static void RunWritersAndReaders(int readers, Action<int> writer, Action reader)
     {
         int writersLeft = Threads;
@@ -468,8 +524,8 @@ public sealed class HostRegistryConcurrencyTests
             {
                 if (t >= Threads)
                 {
-                    while (Volatile.Read(ref writersLeft) > 0)
-                        reader();
+                    do reader();
+                    while (Volatile.Read(ref writersLeft) > 0);
                     return;
                 }
                 try
@@ -502,7 +558,11 @@ public sealed class HostRegistryConcurrencyTests
                 {
                     failures.Enqueue(ex);
                 }
-            }))
+            })
+            {
+                // A worker stuck in a deadlock must not keep the test host alive after the Join assertion fails.
+                IsBackground = true,
+            })
             .ToArray();
         foreach (var thread in threads)
             thread.Start();
@@ -553,9 +613,9 @@ public sealed class HostRegistryConcurrencyTests
         protected override Control BuildView(ProbeVm<TA, TB, TC> vm) => new Panel();
     }
 
-    private sealed class ProbePopover : Popover
+    private sealed class ProbePopover(bool dismissOthers) : Popover
     {
-        protected override bool DismissesOtherPopoversOnOpen => false;
+        protected override bool DismissesOtherPopoversOnOpen => dismissOthers;
 
         public void OpenNow() => Open();
 

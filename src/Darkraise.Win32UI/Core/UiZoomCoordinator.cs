@@ -10,7 +10,8 @@ using Darkraise.Win32UI.Controls;
 /// </summary>
 internal static class UiZoomCoordinator
 {
-    private static int _installed;
+    private static bool _installed;
+    private static readonly Lock _installGate = new();
 
     /// <summary>
     /// Subscribe once. Driven from <see cref="Window.Show"/>, so a process that never shows a window
@@ -18,17 +19,34 @@ internal static class UiZoomCoordinator
     /// </summary>
     internal static void EnsureInstalled()
     {
-        if (Interlocked.Exchange(ref _installed, 1) == 1)
-            return;
-        UiZoom.Changed += OnZoomChanged;
+        // Subscribed before any caller can see it installed, so no caller returns ahead of the subscription.
+        lock (_installGate)
+        {
+            if (_installed)
+                return;
+            UiZoom.Changed += OnZoomChanged;
+            _installed = true;
+        }
     }
 
-    internal static bool IsInstalledForTest => Volatile.Read(ref _installed) == 1;
+    internal static bool IsInstalledForTest
+    {
+        get
+        {
+            lock (_installGate)
+                return _installed;
+        }
+    }
 
     internal static void UninstallForTest()
     {
-        if (Interlocked.Exchange(ref _installed, 0) == 1)
+        lock (_installGate)
+        {
+            if (!_installed)
+                return;
             UiZoom.Changed -= OnZoomChanged;
+            _installed = false;
+        }
     }
 
     private static void OnZoomChanged() =>

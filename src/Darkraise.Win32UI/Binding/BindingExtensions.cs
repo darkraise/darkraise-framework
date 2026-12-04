@@ -158,9 +158,6 @@ public static class BindingExtensions
         return control.Bind(source, sourceProperty, value => control.Visible = value);
     }
 
-    /// <summary>
-    /// Dispose all bindings for a control (called on control disposal).
-    /// </summary>
     internal static int TrackedControlCountForTest
     {
         get
@@ -176,6 +173,9 @@ public static class BindingExtensions
             return _bindings.TryGetValue(control, out var list) ? list.Count : 0;
     }
 
+    /// <summary>
+    /// Dispose all bindings for a control (called on control disposal).
+    /// </summary>
     public static void DisposeBindings(Control control)
     {
         List<IDisposable>? list;

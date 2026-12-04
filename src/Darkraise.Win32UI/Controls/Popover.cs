@@ -37,10 +37,32 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         }
     }
 
-    private static Popover? TopOpenPopover()
+    // The thread that put this popover on the open stack. A control tree stays on its thread, so an open
+    // closes, and a close hands capture to, only popovers its own thread opened.
+    private int _openThreadId;
+
+    private static Popover? TopOpenPopoverOfThisThread()
+    {
+        int thread = Environment.CurrentManagedThreadId;
+        lock (_openPopoversGate)
+        {
+            for (int i = _openPopovers.Count - 1; i >= 0; i--)
+            {
+                if (_openPopovers[i]._openThreadId == thread)
+                    return _openPopovers[i];
+            }
+        }
+        return null;
+    }
+
+    private void PushOpen()
     {
         lock (_openPopoversGate)
-            return _openPopovers.Count > 0 ? _openPopovers[^1] : null;
+        {
+            _openThreadId = Environment.CurrentManagedThreadId;
+            if (!_openPopovers.Contains(this))
+                _openPopovers.Add(this);
+        }
     }
 
     private Control? _target;
@@ -675,11 +697,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         if (_leaving && Handle != IntPtr.Zero)
         {
             _leaving = false;
-            lock (_openPopoversGate)
-            {
-                if (!_openPopovers.Contains(this))
-                    _openPopovers.Add(this);
-            }
+            PushOpen();
             LogicalOpen();
             // Content assigned during the fade was only recorded; the reopened window shows it now.
             SyncAdoptedContent();
@@ -714,13 +732,12 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         }
         if (!nested && DismissesOtherPopoversOnOpen)
         {
-            while (TopOpenPopover() is { } top)
+            while (TopOpenPopoverOfThisThread() is { } top)
                 top.Close();
         }
 
         _isOpening = true;
-        lock (_openPopoversGate)
-            _openPopovers.Add(this);
+        PushOpen();
         LogicalOpen();
 
         var hostHandle = TriggerHostHandle();
@@ -894,7 +911,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         PopOverlayRegistration();
         // If a parent popover is still open below us in the stack, hand
         // capture back to it so outside-clicks dismiss it correctly.
-        if (CapturesMouseOnOpen && TopOpenPopover() is { } top)
+        if (CapturesMouseOnOpen && TopOpenPopoverOfThisThread() is { } top)
         {
             if (top.CapturesMouseOnOpen && top.Handle != IntPtr.Zero)
                 NativeMethods.SetCapture(top.Handle);
