@@ -91,10 +91,11 @@ public sealed class GitRunnerTests : IDisposable
         Assert.Equal("true", result.OutputText.Trim());
     }
 
-    // git's sh prints "ready", then loops on one-second sleeps with stdout and stderr open until it is killed;
-    // Completion cannot finish while sh lives, so a fast Completion proves the kill by parent id reached it.
-    // A sleep in flight outlives the kill by at most a second: on Windows MSYS2 orphans each exec'd program,
-    // which only the Job Object reaches (WindowsJobRunnerTests proves that with a 30-second orphan).
+    // git's sh prints "ready", then loops on one-second sleeps with stdout and stderr open until it is killed. A stopped
+    // run waits only a short grace for standard error, so Completion returns whether or not sh died: a drain that was
+    // not abandoned (ErrorDrainAbandonedForTest) is what proves the kill by parent id reached sh. A sleep in flight
+    // outlives the kill by at most a second, inside the grace: on Windows MSYS2 orphans each exec'd program, which only
+    // the Job Object reaches (WindowsJobRunnerTests proves that with a 30-second orphan).
     private static GitInvocation SlowAlias(string repository) =>
         new(repository, ["-c", "alias.slow=!echo ready; while :; do sleep 1; done", "slow"]);
 
@@ -111,12 +112,11 @@ public sealed class GitRunnerTests : IDisposable
         using var cancellation = new CancellationTokenSource();
         await using var process = _runner.Start(SlowAlias(repository), cancellation.Token);
         await WaitForReadyAsync(process);
-        var stopwatch = Stopwatch.StartNew();
 
         cancellation.Cancel();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => process.Completion.WaitAsync(TimeSpan.FromSeconds(10)));
-        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(10), $"took {stopwatch.Elapsed}");
+        Assert.False(process.ErrorDrainAbandonedForTest);
     }
 
     // The inner sh starts a sleep and exits, so the sleep has no parent id that leads to git and no kill by parent id
@@ -163,6 +163,7 @@ public sealed class GitRunnerTests : IDisposable
             cancellation.Cancel();
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => process.Completion.WaitAsync(TimeSpan.FromSeconds(10)));
+            Assert.True(process.ErrorDrainAbandonedForTest);
         }
         finally
         {
@@ -185,6 +186,7 @@ public sealed class GitRunnerTests : IDisposable
             await process.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
 
             Assert.True(process.Completion.IsCompleted);
+            Assert.True(process.ErrorDrainAbandonedForTest);
         }
         finally
         {
@@ -201,12 +203,11 @@ public sealed class GitRunnerTests : IDisposable
         try
         {
             await WaitForReadyAsync(process);
-            var stopwatch = Stopwatch.StartNew();
 
             await process.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
 
             Assert.True(process.Completion.IsCompleted);
-            Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(10), $"took {stopwatch.Elapsed}");
+            Assert.False(process.ErrorDrainAbandonedForTest);
         }
         finally
         {

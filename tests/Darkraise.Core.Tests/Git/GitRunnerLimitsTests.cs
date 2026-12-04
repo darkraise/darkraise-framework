@@ -9,11 +9,19 @@ public sealed class GitRunnerLimitsTests : IDisposable
 {
     private readonly GitTestEnvironment _environment = new();
 
-    // sh holds stdout and stderr open until it is killed, so a Completion well under the 20-second wait proves the kill
-    // reached it. One-second sleeps, because on Windows MSYS2 orphans a longer sleep when the tree is killed and it
-    // would hold the pipes open for its full length (GitRunnerTests).
+    // sh holds stdout and stderr open until it is killed. A stopped run waits only a short grace for standard error, so
+    // Completion returns even when sh survived: ErrorDrainAbandonedForTest proves the kill reached it. One-second
+    // sleeps, because on Windows MSYS2 orphans a longer sleep when the tree is killed and it would hold the pipes open
+    // for its full length (GitRunnerTests).
     private static GitInvocation SlowAlias(string directory) =>
         new(directory, ["-c", "alias.slow=!echo ready; while :; do sleep 1; done", "slow"]);
+
+    // RunAsync hands back no process to inspect, so sh appends a line to a file every 0.2 s instead: a file that stops
+    // growing proves the kill reached sh.
+    private const string HeartbeatFile = "heartbeat";
+
+    private static GitInvocation HeartbeatAlias(string repository) =>
+        new(repository, ["-c", $"alias.beat=!while :; do echo beat >> {HeartbeatFile}; sleep 0.2; done", "beat"]);
 
     private static string BlobSha(byte[] content)
     {
@@ -28,29 +36,31 @@ public sealed class GitRunnerLimitsTests : IDisposable
     public async Task A_timeout_kills_the_whole_tree_and_surfaces_as_a_TimeoutException()
     {
         var repository = await _environment.InitRepositoryAsync("repo");
-        var stopwatch = Stopwatch.StartNew();
+        var heartbeat = Path.Combine(repository, HeartbeatFile);
 
         await Assert.ThrowsAsync<TimeoutException>(() =>
             _environment
-                .Runner.RunAsync(SlowAlias(repository) with { Timeout = TimeSpan.FromSeconds(1) })
+                .Runner.RunAsync(HeartbeatAlias(repository) with { Timeout = TimeSpan.FromSeconds(2) })
                 .WaitAsync(TimeSpan.FromSeconds(20))
         );
 
-        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(15), $"took {stopwatch.Elapsed}");
+        Assert.True(File.Exists(heartbeat), "sh never started");
+        var length = new FileInfo(heartbeat).Length;
+        await Task.Delay(TimeSpan.FromSeconds(1.5));
+        Assert.Equal(length, new FileInfo(heartbeat).Length);
     }
 
     [Fact]
     public async Task A_started_process_that_times_out_fails_its_completion_with_a_TimeoutException()
     {
         var repository = await _environment.InitRepositoryAsync("repo");
-        var stopwatch = Stopwatch.StartNew();
         await using var process = _environment.Runner.Start(SlowAlias(repository) with { Timeout = TimeSpan.FromSeconds(1) });
         using var reader = new StreamReader(process.StandardOutput, Encoding.UTF8);
 
         Assert.Equal("ready", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(10)));
         await Assert.ThrowsAsync<TimeoutException>(() => process.Completion.WaitAsync(TimeSpan.FromSeconds(20)));
 
-        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(15), $"took {stopwatch.Elapsed}");
+        Assert.False(process.ErrorDrainAbandonedForTest);
     }
 
     [Fact]

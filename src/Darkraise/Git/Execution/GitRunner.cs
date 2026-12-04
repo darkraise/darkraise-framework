@@ -514,6 +514,7 @@ public sealed class GitProcess : IAsyncDisposable
             }
             catch (TimeoutException) when (!drain.IsCompleted)
             {
+                ErrorDrainAbandonedForTest = true;
                 _ = drain.ContinueWith(
                     static task => _ = task.Exception,
                     CancellationToken.None,
@@ -530,6 +531,10 @@ public sealed class GitProcess : IAsyncDisposable
         lock (_errorText)
             return _errorText.ToString();
     }
+
+    // True when a stopped run gave up on standard error because a process the kill missed held it open. A tree-kill
+    // test asserts it is false: Completion alone returns within the grace whether or not the kill reached every process.
+    internal bool ErrorDrainAbandonedForTest { get; private set; }
 
     // After git has exited the input copy gets a short grace, and none when the run was stopped: a source that ignores
     // its CancellationToken (a synchronous FileStream, an anonymous pipe, console input) can block its read forever.
