@@ -129,12 +129,21 @@ public sealed class StreamDisposalTests
         Assert.True(await rows.MoveNextAsync());
 
         await transaction.DisposeAsync();
-        Assert.Equal(["The transaction" + Held], Warnings());
+        Assert.Equal(["the transaction" + Held], Warnings());
         Assert.DoesNotContain(source.Sent, RolledBack);
         Assert.Equal(1, source.InUse);
         Assert.NotNull(shop.Connection.Transaction);
         await transaction.DisposeAsync();
         Assert.Single(Warnings());
+
+        // A second stream, refused by the first's hold, leaves the deferred disposal to the holder.
+        IAsyncEnumerator<int> refused = Stream(shop);
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await refused.MoveNextAsync());
+        await refused.DisposeAsync();
+        Assert.DoesNotContain(source.Sent, RolledBack);
+        Assert.Equal(1, source.InUse);
+        Assert.NotNull(shop.Connection.Transaction);
+        Assert.True(shop.Hold.IsHeld);
 
         Assert.True(await rows.MoveNextAsync());
         Assert.Equal(2, rows.Current);

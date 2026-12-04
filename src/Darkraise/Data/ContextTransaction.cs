@@ -123,7 +123,7 @@ internal sealed class ContextTransaction(ContextConnection owner, DatabaseConnec
         if (!deferred)
         {
             deferred = true;
-            owner.Context.Options.Logger?.Warning(DbContext.StreamHoldsConnection("The transaction"));
+            owner.Context.Options.Logger?.Warning(DbContext.StreamHoldsConnection("the transaction"));
         }
         return true;
     }
