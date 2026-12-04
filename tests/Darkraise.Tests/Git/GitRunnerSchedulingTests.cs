@@ -7,6 +7,12 @@ using Darkraise.Git.Log;
 
 namespace Darkraise.Tests.Git;
 
+// Every git launch in the process waits its turn behind the others, so beside the other Git classes a test that
+// needs dozens of launches in a row overruns its budget waiting to start processes, not on the scheduler under test.
+[CollectionDefinition(nameof(GitRunnerSchedulingTests), DisableParallelization = true)]
+public sealed class GitRunnerSchedulingCollectionDefinition { }
+
+[Collection(nameof(GitRunnerSchedulingTests))]
 public sealed class GitRunnerSchedulingTests : IDisposable
 {
     private static readonly TimeSpan PollLimit = TimeSpan.FromSeconds(10);

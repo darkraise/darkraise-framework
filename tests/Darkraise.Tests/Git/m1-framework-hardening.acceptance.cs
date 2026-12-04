@@ -112,13 +112,14 @@ public sealed class M1FrameworkHardeningAcceptanceTests : IDisposable
     {
         var listener = new ThrowingListener();
         Trace.Listeners.Add(listener);
+        var gate = new GateStream();
+        GitProcess? process = null;
         try
         {
             var containment = new CountingContainment();
             var runner = Runner(null, null, containment);
             var source = NewSource();
-            var gate = new GateStream();
-            var process = runner.Start(
+            process = runner.Start(
                 new GitInvocation(Dir("a1-process"), ["hash-object", "--stdin"]) { StandardInputStream = gate },
                 source.Token
             );
@@ -129,11 +130,12 @@ public sealed class M1FrameworkHardeningAcceptanceTests : IDisposable
 
             Assert.True(listener.Calls >= 1, "the failed tree kill was never traced, so the listener was not exercised");
             Assert.True(containment.Terminations >= 1);
-            gate.Release();
-            await process.DisposeAsync();
         }
         finally
         {
+            gate.Release();
+            if (process is not null)
+                await process.DisposeAsync();
             Trace.Listeners.Remove(listener);
         }
     }

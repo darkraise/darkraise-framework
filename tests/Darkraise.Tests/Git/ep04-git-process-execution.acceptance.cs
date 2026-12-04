@@ -494,6 +494,7 @@ public sealed class Ep04GitProcessExecutionAcceptanceTests : IDisposable
         var directory = Dir("repo");
         var holder = Hold(runner, directory, "QA7-H");
         await WaitForHolderAsync(scheduler, "QA7-H");
+        await WaitUntilAsync(() => _tracker.Order().Contains("QA7-H"), "QA7-H to enter its gate");
 
         var queued = new List<Held>();
         foreach (
