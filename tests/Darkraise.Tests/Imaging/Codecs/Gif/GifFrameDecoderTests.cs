@@ -134,6 +134,36 @@ public sealed class GifFrameDecoderTests
         Assert.Equal(created + 1, GifFrameDecoder.LzwDecodersCreated);
     }
 
+    public static TheoryData<int, int, int> ZeroSidedBadCodeSizes =>
+        new()
+        {
+            { 0, 2, 0 },
+            { 0, 2, 12 },
+            { 2, 0, 0 },
+            { 2, 0, 12 },
+        };
+
+    [Theory]
+    [MemberData(nameof(ZeroSidedBadCodeSizes))]
+    public void Zero_sided_frame_with_a_bad_code_size_warns(int width, int height, int codeSize)
+    {
+        var gif = new GifStreamBuilder()
+            .Header()
+            .Screen(4, 4, Gray4)
+            .Image(0, 0, 4, 4, [.. Enumerable.Repeat((byte)3, 16)])
+            .ImageData(1, 1, width, height, codeSize, [2, 0xFF, 0xFF])
+            .Trailer();
+        byte[] bytes = gif.Build();
+        var (frame0, _, _) = Draw(bytes, last: 0);
+
+        var (canvas, warnings, _) = Draw(bytes, last: 1);
+
+        Assert.Equal(frame0, canvas);
+        DecodeWarning warning = Assert.Single(warnings);
+        Assert.Equal("gif.corrupt-frame-data", warning.Code);
+        Assert.StartsWith($"frame 1, image descriptor at byte {gif.ImageOffsets[1]}:", warning.Message);
+    }
+
     public static TheoryData<int> CodeSizes => [1, 2, 3, 4, 5, 6, 7, 8];
 
     [Theory]
