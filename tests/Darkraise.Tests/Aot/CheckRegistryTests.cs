@@ -88,7 +88,9 @@ public sealed class CheckRegistryTests
         "PNG encode hashes match the corpus",
     ];
 
-    // The PNG checks are listed by name too, so a missing one fails under its own name.
+    private static readonly string[] GifChecks = ["GIF frames decode composited", "GIF encode round-trips every option"];
+
+    // The PNG and GIF checks are listed by name too, so a missing one fails under its own name.
     public static TheoryData<string, string> Checks()
     {
         TheoryData<string, string> data = [];
@@ -98,6 +100,11 @@ public sealed class CheckRegistryTests
         {
             if (!CheckRegistry.All.Any(c => c.Module == "Imaging/Codecs/Png" && c.Name == name))
                 data.Add("Imaging/Codecs/Png", name);
+        }
+        foreach (string name in GifChecks)
+        {
+            if (!CheckRegistry.All.Any(c => c.Module == "Imaging/Codecs/Gif" && c.Name == name))
+                data.Add("Imaging/Codecs/Gif", name);
         }
         return data;
     }
