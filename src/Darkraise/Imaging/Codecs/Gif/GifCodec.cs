@@ -1,3 +1,5 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Text;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
@@ -269,7 +271,7 @@ public sealed class GifCodec : IImageCodec
             long centiseconds = frame.Delay.Ticks / (TimeSpan.TicksPerMillisecond * 10);
             if (centiseconds is < 0 or > ushort.MaxValue)
                 throw new ArgumentException($"A GIF frame delay must be 0 to {ushort.MaxValue} centiseconds.", nameof(frames));
-            WriteFrame(output, buffer, size, (int)centiseconds, gif.Dither == GifDither.FloydSteinberg, cancellationToken);
+            WriteFrame(output, buffer, size, (int)centiseconds, gif, cancellationToken);
         }
         if (canvas is null)
             throw new ArgumentException("There is no frame to encode.", nameof(frames));
@@ -299,26 +301,49 @@ public sealed class GifCodec : IImageCodec
         PixelBuffer buffer,
         SizeI size,
         int delayCentiseconds,
-        bool dither,
+        GifEncoderOptions options,
         CancellationToken cancellationToken
     )
     {
-        int rowBytes = size.Width * 4;
-        byte[] tight = CodecBuffers.Rent(rowBytes * size.Height);
-        GifIndexed frame;
+        int pixelCount = size.Width * size.Height;
+        byte[] rented = CodecBuffers.Rent(pixelCount * 4);
+        GifIndexedFrame frame;
         try
         {
+            Span<uint> pixels = MemoryMarshal.Cast<byte, uint>(rented.AsSpan(0, pixelCount * 4));
+            bool anyTransparent = false;
             for (int y = 0; y < size.Height; y++)
             {
                 if (y % 256 == 0)
                     cancellationToken.ThrowIfCancellationRequested();
-                buffer.GetRow(0, y).CopyTo(tight.AsSpan(y * rowBytes, rowBytes));
+                ReadOnlySpan<byte> row = buffer.GetRow(0, y);
+                Span<uint> target = pixels.Slice(y * size.Width, size.Width);
+                for (int x = 0; x < size.Width; x++)
+                {
+                    int o = x * 4;
+                    bool opaque = row[o + 3] >= 128;
+                    anyTransparent |= !opaque;
+                    target[x] = opaque ? 0xFF00_0000u | ((uint)row[o + 2] << 16) | ((uint)row[o + 1] << 8) | row[o] : 0;
+                }
             }
-            frame = GifQuantizer.Quantize(tight.AsSpan(0, rowBytes * size.Height), size, dither);
+            var draw = new bool[pixelCount];
+            draw.AsSpan().Fill(true);
+            frame = GifPaletteBuilder.Build(
+                pixels,
+                size.Width,
+                size.Height,
+                draw,
+                anyTransparent,
+                options,
+                shared: null,
+                originX: 0,
+                originY: 0,
+                cancellationToken
+            );
         }
         finally
         {
-            CodecBuffers.Return(tight);
+            CodecBuffers.Return(rented);
         }
 
         bool transparent = frame.TransparentIndex >= 0;
@@ -326,22 +351,17 @@ public sealed class GifCodec : IImageCodec
         WriteU16(output, delayCentiseconds);
         output.Write([(byte)(transparent ? frame.TransparentIndex : 0), 0]);
 
-        int entries = frame.PaletteRgb.Length / 3;
-        int bits = 1;
-        while ((1 << bits) < entries)
-            bits++;
+        int bits = BitOperations.Log2((uint)(frame.Table.Length / 3));
         output.WriteByte(0x2C);
         WriteU16(output, 0);
         WriteU16(output, 0);
         WriteU16(output, size.Width);
         WriteU16(output, size.Height);
         output.WriteByte((byte)(0x80 | (bits - 1)));
-        var table = new byte[(1 << bits) * 3];
-        frame.PaletteRgb.CopyTo(table, 0);
-        output.Write(table);
+        output.Write(frame.Table);
 
         cancellationToken.ThrowIfCancellationRequested();
-        int minCodeSize = Math.Max(2, bits);
+        int minCodeSize = frame.MinimumCodeSize;
         output.WriteByte((byte)minCodeSize);
         var writer = new GifSubBlockWriter(output);
         var encoder = new LzwEncoder(LzwOptions.Gif(minCodeSize), writer);

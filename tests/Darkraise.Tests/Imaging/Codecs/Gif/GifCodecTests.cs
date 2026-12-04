@@ -48,7 +48,7 @@ public sealed class GifCodecTests
     // The oracle is the quantiser itself: each pixel reads back as its palette entry, a transparent one by alpha 0.
     private static void AssertQuantised(byte[] source, SizeI size, byte[] decoded)
     {
-        GifIndexed indexed = GifQuantizer.Quantize(source, size, dither: false);
+        GifIndexedFrame indexed = GifPaletteBuilderTests.BuildWhole(source, size, GifDither.None);
         for (int p = 0; p < size.Width * size.Height; p++)
         {
             int index = indexed.Indices[p];
@@ -57,13 +57,7 @@ public sealed class GifCodecTests
                 Assert.Equal(0, decoded[(p * 4) + 3]);
                 continue;
             }
-            byte[] expected =
-            [
-                indexed.PaletteRgb[(index * 3) + 2],
-                indexed.PaletteRgb[(index * 3) + 1],
-                indexed.PaletteRgb[index * 3],
-                255,
-            ];
+            byte[] expected = [indexed.Table[(index * 3) + 2], indexed.Table[(index * 3) + 1], indexed.Table[index * 3], 255];
             Assert.Equal(expected, decoded[(p * 4)..((p * 4) + 4)]);
         }
     }
