@@ -272,4 +272,27 @@ public class StatTests
         Assert.True(s2.X >= s1.X + s1.Width, "second tile must start at/after the first tile's trailing edge");
         Assert.True(s3.X >= s2.X + s2.Width, "third tile must start at/after the second tile's trailing edge");
     }
+
+    [Fact]
+    public void Activatable_TakesFocusAndClicksOnEnterAndSpace()
+    {
+        var plain = new Stat { Label = "Books", Value = "12" };
+        Assert.False(plain.Focusable);
+        Assert.False(plain.OnKeyDown(0x0D));
+
+        var stat = new Stat { Label = "Books", Value = "12", IsActivatable = true };
+        int clicks = 0;
+        stat.Click += () => clicks++;
+        Assert.True(stat.Focusable);
+        Assert.Equal(CursorType.Hand, stat.Cursor);
+
+        Assert.True(stat.OnKeyDown(0x0D));
+        Assert.True(stat.OnKeyDown(0x20));
+        stat.OnKeyUp(0x20);
+        Assert.Equal(2, clicks);
+
+        Assert.Null(stat.CurrentBoxStyle.FocusRing);
+        stat.IsFocusVisible = true;
+        Assert.NotNull(stat.CurrentBoxStyle.FocusRing);
+    }
 }
