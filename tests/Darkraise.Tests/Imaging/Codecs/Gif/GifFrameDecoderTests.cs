@@ -220,7 +220,8 @@ public sealed class GifFrameDecoderTests
         get
         {
             // At code size 2: clear 4, end 5; seven literals add entries 6 to 11. Eight literals fill 32 bits, so the
-            // terminator row has no padding bits to read as one more code.
+            // terminator row has no padding bits to read as one more code, and its eighth literal ends on the
+            // sub-block's last bit: libnsgif drops it before the terminator (row (m), lzw__read_code), drawing 7.
             int[] seven = [4, 0, 1, 2, 0, 1, 2, 0];
             int[] sixteen = [4, .. Enumerable.Range(0, 16).Select(i => i % 3)];
             return new()
@@ -229,7 +230,7 @@ public sealed class GifFrameDecoderTests
                 { "early-end", Pack(2, [.. seven, 5]), 7, 1 },
                 { "past-end", [.. Pack(2, [.. sixteen, 5]), 0xFF, 0xFF, 0xFF], 16, 0 },
                 { "past-region", Pack(2, [.. sixteen, 0, 1, 2, 15, 5]), 16, 0 },
-                { "terminator", Pack(2, [.. seven, 1]), 8, 1 },
+                { "terminator", Pack(2, [.. seven, 1]), 7, 1 },
             };
         }
     }
@@ -340,7 +341,8 @@ public sealed class GifFrameDecoderTests
             .Screen(4, 4, Gray4)
             .Image(0, 0, 4, 4, [.. Enumerable.Repeat((byte)3, 16)])
             .ImageData(0, 0, 4, 4, 2, GifStreamBuilder.SubBlocks(Pack(2, [4, .. Enumerable.Range(0, 16).Select(i => i % 3), 5])));
-        // The length byte and two data bytes: clear and four literals (3 + 3 + 3 + 3 + 4 bits).
+        // The length byte and two data bytes (clear and four literals) of a sub-block the input cuts short: row (m)
+        // decodes none of its bytes, so the region stays as frame 0 left it.
         byte[] bytes = gif.Cut(gif.DataOffsets[1] + 3);
 
         var (canvas, warnings, file) = Draw(bytes);
@@ -349,7 +351,7 @@ public sealed class GifFrameDecoderTests
         Assert.Contains(file.Warnings, w => w.Code == "gif.truncated");
         Assert.Empty(warnings);
         for (int i = 0; i < 16; i++)
-            Assert.Equal(i < 4 ? Entry(Gray4, i % 3) : Entry(Gray4, 3), canvas[i]);
+            Assert.Equal(Entry(Gray4, 3), canvas[i]);
     }
 
     [Fact]

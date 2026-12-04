@@ -13,6 +13,10 @@ internal static class GifFrameDecoder
 
     private const int RowCheckInterval = 256;
     private const int TableEntries = 256;
+    private const int MaxCodes = 4096;
+
+    // One input byte completes at most four codes (width 2 at code size 1), each at most 4,096 indices long.
+    private const int TailBytes = 4 * MaxCodes;
 
     // Counts LzwDecoder constructions on this thread: the seam that shows each frame is decoded once.
     [ThreadStatic]
@@ -80,41 +84,201 @@ internal static class GifFrameDecoder
                 return null;
             int size = block[0];
             if (size == 0)
-                return $"the LZW data ends after {(long)rows.Done * frame.Width + filled} of {(long)frame.Width * frame.Height} pixels";
-            int available = Math.Min(size, got - 1);
+                return $"the LZW data ends after {Drawn(rows, frame, filled)} of {(long)frame.Width * frame.Height} pixels";
+            // Row (m): the bytes of a final sub-block the input cuts short are not decoded.
+            if (got - 1 < size)
+                return null;
             pos += 1 + size;
+            bool last = !Readable(source, pos);
             // LzwDecoder does not report the input it consumed when the row fills, so it gets one byte per call: at
             // each call it holds fewer bits than a code, so the byte is always taken.
-            for (int i = 1; i <= available; i++)
+            for (int i = 1; i <= size; i++)
             {
-                LzwResult result = decoder.Decode(block.Slice(i, 1), row.AsSpan(filled));
-                while (true)
+                bool stop =
+                    i == size && last
+                        ? FeedLast(
+                            source,
+                            frame,
+                            decoder,
+                            block.Slice(i, 1),
+                            pos,
+                            ref rows,
+                            row,
+                            ref filled,
+                            out string? damage,
+                            cancellationToken
+                        )
+                        : Feed(frame, decoder, block.Slice(i, 1), ref rows, row, ref filled, out damage, cancellationToken);
+                if (stop)
+                    return damage;
+            }
+        }
+    }
+
+    // Feeds one byte, drawing its indices; true when the frame stops, with the damage to report or null.
+    private static bool Feed(
+        GifFrameRecord frame,
+        LzwDecoder decoder,
+        scoped ReadOnlySpan<byte> input,
+        ref RowWriter rows,
+        byte[] row,
+        ref int filled,
+        out string? damage,
+        CancellationToken cancellationToken
+    )
+    {
+        damage = null;
+        LzwResult result = decoder.Decode(input, row.AsSpan(filled));
+        while (true)
+        {
+            filled += result.Written;
+            if (filled == row.Length && Commit(ref rows, row, ref filled, frame, cancellationToken))
+                return true;
+            if (result.Status == LzwStatus.OutputFull)
+            {
+                result = decoder.Decode([], row.AsSpan(filled));
+                continue;
+            }
+            damage = Damage(result.Status, rows, frame, filled);
+            return damage is not null;
+        }
+    }
+
+    // The last byte of a sub-block libnsgif's reader cannot move past. lzw__read_code asks for the byte holding the
+    // bit after a code, from the next sub-block when the code ends on this one's last bit, so it drops such a code
+    // when no readable sub-block follows (row (m)). The byte's indices are held back until the replay says whether
+    // its last code ends there; a byte that holds an end or invalid code needs no replay, as nothing follows it.
+    private static bool FeedLast(
+        IByteSource source,
+        GifFrameRecord frame,
+        LzwDecoder decoder,
+        scoped ReadOnlySpan<byte> input,
+        long end,
+        ref RowWriter rows,
+        byte[] row,
+        ref int filled,
+        out string? damage,
+        CancellationToken cancellationToken
+    )
+    {
+        damage = null;
+        byte[] tail = CodecBuffers.Rent(TailBytes);
+        try
+        {
+            LzwResult result = decoder.Decode(input, tail.AsSpan(0, TailBytes));
+            int count = result.Written;
+            while (result.Status == LzwStatus.OutputFull)
+            {
+                result = decoder.Decode([], tail.AsSpan(count, TailBytes - count));
+                count += result.Written;
+            }
+            if (result.Status == LzwStatus.InputExhausted)
+                count -= DroppedTail(source, frame, end);
+            for (int at = 0; at < count; )
+            {
+                int n = Math.Min(count - at, row.Length - filled);
+                tail.AsSpan(at, n).CopyTo(row.AsSpan(filled));
+                filled += n;
+                at += n;
+                if (filled == row.Length && Commit(ref rows, row, ref filled, frame, cancellationToken))
+                    return true;
+            }
+            damage = Damage(result.Status, rows, frame, filled);
+            return damage is not null;
+        }
+        finally
+        {
+            CodecBuffers.Return(tail);
+        }
+    }
+
+    // Writes a full row; true when it was the region's last.
+    private static bool Commit(
+        ref RowWriter rows,
+        byte[] row,
+        ref int filled,
+        GifFrameRecord frame,
+        CancellationToken cancellationToken
+    )
+    {
+        rows.Write(row);
+        filled = 0;
+        if (rows.Done == frame.Height)
+            return true;
+        if (rows.Done % RowCheckInterval == 0)
+            GifCheckpoints.Check(GifCheckpoint.FrameRows, rows.Done, cancellationToken);
+        return false;
+    }
+
+    private static string? Damage(LzwStatus status, in RowWriter rows, GifFrameRecord frame, int filled) =>
+        status switch
+        {
+            LzwStatus.Corrupt => $"invalid LZW code after {Drawn(rows, frame, filled)} pixels",
+            LzwStatus.End =>
+                $"the LZW end code comes after {Drawn(rows, frame, filled)} of {(long)frame.Width * frame.Height} pixels",
+            _ => null,
+        };
+
+    private static long Drawn(in RowWriter rows, GifFrameRecord frame, int filled) => ((long)rows.Done * frame.Width) + filled;
+
+    // libnsgif's lzw__block_advance: a sub-block is readable when it is present in full and is not the terminator.
+    private static bool Readable(IByteSource source, long pos)
+    {
+        Span<byte> size = stackalloc byte[1];
+        return source.ReadAt(pos, size) == 1 && size[0] != 0 && pos + size[0] < source.Length;
+    }
+
+    // Replays the frame's codes up to end, keeping only bit positions and string lengths, and returns the index count
+    // of the last code when it ends on end's last bit, else 0. Only a frame whose data stops without an end code
+    // comes here, so a well-formed file never pays for the replay.
+    private static int DroppedTail(IByteSource source, GifFrameRecord frame, long end)
+    {
+        int minimum = frame.MinimumCodeSize;
+        int clear = 1 << minimum;
+        Span<short> lengths = stackalloc short[MaxCodes];
+        lengths[..clear].Fill(1);
+        Span<byte> block = stackalloc byte[256];
+        int width = minimum + 1;
+        int next = clear + 2;
+        int previous = -1;
+        int lastLength = 0;
+        int bits = 0;
+        ulong accumulator = 0;
+        for (long pos = frame.FirstSubBlockOffset; pos < end; pos += 1 + block[0])
+        {
+            source.ReadAt(pos, block);
+            for (int i = 1; i <= block[0]; i++)
+            {
+                accumulator |= (ulong)block[i] << bits;
+                bits += 8;
+                while (bits >= width)
                 {
-                    filled += result.Written;
-                    if (filled == row.Length)
+                    int code = (int)(accumulator & ((1UL << width) - 1));
+                    accumulator >>= width;
+                    bits -= width;
+                    if (code == clear)
                     {
-                        rows.Write(row);
-                        filled = 0;
-                        if (rows.Done == frame.Height)
-                            return null;
-                        if (rows.Done % RowCheckInterval == 0)
-                            GifCheckpoints.Check(GifCheckpoint.FrameRows, rows.Done, cancellationToken);
-                    }
-                    if (result.Status == LzwStatus.OutputFull)
-                    {
-                        result = decoder.Decode([], row.AsSpan(filled));
+                        width = minimum + 1;
+                        next = clear + 2;
+                        previous = -1;
+                        lastLength = 0;
                         continue;
                     }
-                    if (result.Status == LzwStatus.Corrupt)
-                        return $"invalid LZW code after {(long)rows.Done * frame.Width + filled} pixels";
-                    if (result.Status == LzwStatus.End)
-                        return $"the LZW end code comes after {(long)rows.Done * frame.Width + filled} of {(long)frame.Width * frame.Height} pixels";
-                    break;
+                    if (code == clear + 1 || code > next || (code == next && previous < 0))
+                        return 0;
+                    lastLength = code < next ? lengths[code] : lengths[previous] + 1;
+                    if (previous >= 0 && next < MaxCodes)
+                    {
+                        lengths[next] = (short)(lengths[previous] + 1);
+                        next++;
+                        if (next >= 1 << width && width < 12)
+                            width++;
+                    }
+                    previous = code;
                 }
             }
-            if (available < size)
-                return null;
         }
+        return bits == 0 ? lastLength : 0;
     }
 
     // Rows (e) and (f): libnsgif reads tables into two 256-entry arrays that start (0, 0, 0, 0). The global array holds
