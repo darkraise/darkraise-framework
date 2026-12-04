@@ -97,6 +97,10 @@
     {
       "id": "dispose-7-2-t0",
       "reason": "libnsgif 1.0.0 clears a disposed frame without the transparency flag to the opaque background colour (src/gif.c nsgif__restore_bg); the decoder clears the region to (0, 0, 0, 0), as browsers do (owner ruling A32, spec Decision 7 (a))"
+    },
+    {
+      "id": "d7-i-version-90a",
+      "reason": "libnsgif 1.0.0 and giflib 5.2.2 accept a header of GIF and any three bytes; the decoder requires GIF8 (the unchanged Sniff, spec Decision 7 (i), A6, amendment A16) and refuses GIF90a with MalformedFileException, which GifBlockReaderTests' Refusals theory covers"
     }
   ],
   "sources": [

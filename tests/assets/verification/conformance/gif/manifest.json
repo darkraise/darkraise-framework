@@ -360,15 +360,6 @@
       "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
     },
     {
-      "id": "d7-i-version-90a",
-      "input": "cases/d7-i-version-90a.gif",
-      "sha256": "e22ebd89a5bc2b628f99d05b9e6f0f4cbb3d49a2d05b2d999bc24999844be91b",
-      "outcome": "decode",
-      "reference": "references/d7-i-version-90a-0.pam",
-      "referenceSha256": "6acb2faa9378ff0b4defb85433bb8deb2f734284e7eafb78549297765f2bed46",
-      "pending": "docs/dforge/registers/2026-12-03-gif-codec.md#1"
-    },
-    {
       "id": "d7-j-unknown-block",
       "input": "cases/d7-j-unknown-block.gif",
       "sha256": "93ca79e53d0befed1d42ace7ca6d2a13d31255ff524d2c4961faa6d7d7892f75",
