@@ -37,6 +37,14 @@ jobs:
         with:
           fetch-depth: 0
 
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs, and the
+      # tool tests expect no dotnet before that step: a test that finds one builds the core with it.
+      - name: Remove the image's .NET
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          if command -v dotnet; then sudo rm -f "$(command -v dotnet)"; fi
+          if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
+
       - name: Host check
         run: tools/ci-host-check.sh --min-free-gb 10
 
