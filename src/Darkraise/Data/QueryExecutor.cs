@@ -57,7 +57,9 @@ internal sealed class QueryExecutor(DbContext context)
 
     /// <summary>
     /// The text of <paramref name="tree"/>, found or translated, with its slot values: every value is checked and the
-    /// paging Warning logged once per text, before any connection is rented.
+    /// paging Warning logged once per text, by the first context with a logger that runs it, before any connection is
+    /// rented. The text is shared by every context of the model, so what differs between contexts (sensitive data
+    /// logging, the logger) is read from this one, never from the text.
     /// </summary>
     internal QueryText Prepare<TElement, TResult>(Expression tree, TerminalOperator terminal, out object?[] slots)
     {
@@ -65,9 +67,9 @@ internal sealed class QueryExecutor(DbContext context)
             .GetQueries()
             .GetOrAdd(tree, terminal, (key, pattern) => Translate<TElement, TResult>(key, pattern, terminal), out slots);
         foreach (ParameterPlan plan in text.Parameters)
-            plan.Check(slots);
-        if (text.ClaimPagingWarning())
-            context.Options.Logger?.Warning(text.PagingWarning!);
+            plan.Check(slots, context.Options.SensitiveDataLogging);
+        if (context.Options.Logger is { } logger && text.ClaimPagingWarning())
+            logger.Warning(text.PagingWarning!);
         return text;
     }
 
@@ -75,10 +77,7 @@ internal sealed class QueryExecutor(DbContext context)
     internal (QueryShaper<TElement> Shaper, ShapingContext Context) ShaperOf<TElement>(QueryText text)
     {
         var shaping = (CachedShaper)text.Shaper;
-        return (
-            (QueryShaper<TElement>)shaping.Shaper,
-            new ShapingContext(context.StateManager, shaping.Tracking, context.Options.SensitiveDataLogging)
-        );
+        return ((QueryShaper<TElement>)shaping.Shaper, Shaping(shaping));
     }
 
     /// <summary>
@@ -118,17 +117,18 @@ internal sealed class QueryExecutor(DbContext context)
             {
                 DatabaseCommand command = connection.CreateCommand(text.Sql);
                 foreach (ParameterPlan plan in text.Parameters)
-                    plan.Write(command.Parameters, slots);
+                    plan.Write(command.Parameters, slots, context.Options.SensitiveDataLogging);
                 RowReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
                 await using (reader.ConfigureAwait(false))
                 {
                     var shaping = (CachedShaper)text.Shaper;
-                    ShapingContext shapingContext = new(
-                        context.StateManager,
-                        shaping.Tracking,
-                        context.Options.SensitiveDataLogging
-                    );
-                    return await ReadAsync<TElement, TResult>(reader, terminal, shaping.Shaper, shapingContext, cancellationToken)
+                    return await ReadAsync<TElement, TResult>(
+                            reader,
+                            terminal,
+                            shaping.Shaper,
+                            Shaping(shaping),
+                            cancellationToken
+                        )
                         .ConfigureAwait(false);
                 }
             }
@@ -144,6 +144,9 @@ internal sealed class QueryExecutor(DbContext context)
             throw;
         }
     }
+
+    private ShapingContext Shaping(CachedShaper shaping) =>
+        new(context.StateManager, shaping.Tracking, context.Options.SensitiveDataLogging);
 
     private QueryText Translate<TElement, TResult>(ShapeKey key, ulong[] pattern, TerminalOperator terminal)
     {

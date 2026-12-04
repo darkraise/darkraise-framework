@@ -102,8 +102,8 @@ internal sealed class ContextQueryProvider : IQueryProvider
         var writer = new RecordingWriter();
         foreach (ParameterPlan plan in translated.InPlaceholderOrder(generated))
         {
-            plan.Check(slotValues);
-            plan.Write(writer, slotValues);
+            plan.Check(slotValues, Context.Options.SensitiveDataLogging);
+            plan.Write(writer, slotValues, Context.Options.SensitiveDataLogging);
         }
         return (generated.Sql, writer.Values);
     }

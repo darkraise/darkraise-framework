@@ -78,7 +78,7 @@ internal sealed class ExpressionTranslator
     /// <param name="dialect">The provider's dialect.</param>
     /// <param name="slots">The query's value slots.</param>
     /// <param name="nullPattern">Which of them hold null (<see cref="NullPattern"/>).</param>
-    /// <param name="sensitive">Whether messages and plans may carry values (sensitive data logging).</param>
+    /// <param name="sensitive">Whether a printed expression may carry values (sensitive data logging).</param>
     public ExpressionTranslator(SqlDialect dialect, IReadOnlyList<ValueSlot> slots, ulong[] nullPattern, bool sensitive)
     {
         ArgumentNullException.ThrowIfNull(dialect);
@@ -179,7 +179,6 @@ internal sealed class ExpressionTranslator
         Plan(
             new ParameterPlan(key, transform, typing.Kind, typing.StoreType, typing.Column ?? QueryPrinter.Print(slot, sensitive))
             {
-                Sensitive = sensitive,
                 ColumnKind = columnKind,
                 EnumType = typing.EnumType,
             }
@@ -556,7 +555,6 @@ internal sealed class ExpressionTranslator
             new ParameterPlan(key, transform, typing.Kind, typing.StoreType, QueryPrinter.Print(slot, sensitive))
             {
                 IsCollection = true,
-                Sensitive = sensitive,
                 ColumnKind = ColumnKind(typing),
                 EnumType = typing.EnumType,
             }
