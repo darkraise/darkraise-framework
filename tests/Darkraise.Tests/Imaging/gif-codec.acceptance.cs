@@ -13,8 +13,19 @@ public sealed class GifCodecAcceptanceTests
     [Fact(Skip = "Task 8")]
     public void A2_IdentifyAgreesWithDecode() { }
 
-    [Fact(Skip = "Task 7")]
-    public void A3_DisposalsHandComputed() { }
+    [Fact]
+    public void A3_DisposalsHandComputed()
+    {
+        var decode = new GifDecodeTests();
+        foreach (var row in GifDecodeTests.DisposalPairs())
+        {
+            var (a, b, transparent) = row.Data;
+            decode.Disposal_pairs_hand_computed(a, b, transparent);
+        }
+        decode.Restore_previous_over_a_cleared_region();
+        decode.Restore_previous_on_frame_0_restores_transparent(3);
+        decode.Restore_previous_on_frame_0_restores_transparent(4);
+    }
 
     [Fact]
     public void A4_InterlaceMatchesSequential()
@@ -24,11 +35,25 @@ public sealed class GifCodecAcceptanceTests
             frames.Interlaced_equals_sequential(row.Data);
     }
 
-    [Fact(Skip = "Task 7")]
-    public void A5_DamagedFilesRecover() { }
+    [Fact]
+    public void A5_DamagedFilesRecover()
+    {
+        var decode = new GifDecodeTests();
+        foreach (string name in new[] { "cut-in-frame-3", "invalid-code-frame-2", "unknown-block-after-1", "no-trailer" })
+            decode.Damage_recovers(name);
+    }
 
-    [Fact(Skip = "Task 7")]
-    public void A6_RefusalsAndVersions() { }
+    [Fact]
+    public void A6_RefusalsAndVersions()
+    {
+        new GifDecodeTests().Damage_recovers("only-frame-cut");
+        var walk = new GifBlockReaderTests();
+        foreach (var row in GifBlockReaderTests.RefusalRows())
+        {
+            var (name, file, exception) = row.Data;
+            walk.Refusals(name, file, exception);
+        }
+    }
 
     [Fact]
     public void A7_CodeSizeOutOfRange()
@@ -38,23 +63,49 @@ public sealed class GifCodecAcceptanceTests
             frames.Code_size_out_of_range_is_corrupt_frame_data(row.Data);
     }
 
-    [Fact(Skip = "Task 7")]
-    public void A8_LimitsBeforeAllocation() { }
+    [Fact]
+    public void A8_LimitsBeforeAllocation()
+    {
+        var walk = new GifBlockReaderTests();
+        foreach (string limit in new[] { "frames", "screen-width", "screen-height", "descriptor-pixels" })
+            walk.Limits_before_allocation(limit);
+        var metadata = new GifMetadataDecodeTests();
+        metadata.Metadata_over_the_limit_throws_before_growing("xmp", 2_000, 0);
+        metadata.Metadata_over_the_limit_throws_before_growing("icc", 0, 2_000);
+        metadata.Metadata_over_the_limit_throws_before_growing("sum", 1_200, 1_200);
+        metadata.Second_xmp_is_skipped_without_allocation();
+        var decode = new GifDecodeTests();
+        decode.Limits_charge_one_copy();
+        decode.Limits_refuse_before_the_canvas_is_allocated();
+        decode.Limits_refuse_a_canvas_past_one_buffer();
+        decode.Limits_charge_only_the_frames_a_decode_reaches();
+    }
 
-    [Fact(Skip = "Task 7")]
-    public void A9_CancellationCheckPoints() { }
+    [Fact]
+    public void A9_CancellationCheckPoints()
+    {
+        new GifBlockReaderTests().Walk_checks_cancellation();
+        new GifMetadataDecodeTests().Metadata_assembly_checks_cancellation();
+        new GifFrameDecoderTests().Rows_check_cancellation();
+        new GifDecodeTests().Disposal_checks_cancellation();
+    }
 
     [Fact(Skip = "Task 19")]
     public void A10_FailuresAreTyped() { }
 
-    [Fact(Skip = "Task 7")]
-    public void A11_FrameDeliveryContract() { }
+    [Fact]
+    public void A11_FrameDeliveryContract()
+    {
+        var decode = new GifDecodeTests();
+        decode.Frames_deliver_by_the_contract();
+        decode.Frame_out_of_range_throws();
+    }
 
     [Fact(Skip = "Task 8")]
     public void A12_FramePastCountRefused() { }
 
-    [Fact(Skip = "Task 7")]
-    public void A13_DelaysAsStored() { }
+    [Fact]
+    public void A13_DelaysAsStored() => new GifDecodeTests().Delays_read_back_as_stored();
 
     [Fact(Skip = "Task 14")]
     public void A14_MetadataRoundTrip() { }
@@ -135,8 +186,34 @@ public sealed class GifCodecAcceptanceTests
     [Fact(Skip = "Task 12")]
     public void A36_ExactMaxColorsRegion() { }
 
-    [Fact(Skip = "Task 7")]
-    public void A37_TruncationPoints() { }
+    [Fact]
+    public void A37_TruncationPoints()
+    {
+        var walk = new GifBlockReaderTests();
+        foreach (
+            var (point, frameCount, loopCount) in new[]
+            {
+                ("graphic-control", 2, 1),
+                ("application", 2, 1),
+                ("xmp", 2, 1),
+                ("comment", 2, 1),
+                ("loop-block-inside-17-bytes", 2, 1),
+                ("loop-block-after-17-bytes", 2, 4),
+                ("local-table", 2, 1),
+                ("two-bytes-after-table", 2, 1),
+                ("three-bytes-after-table", 3, 1),
+                ("data", 3, 1),
+            }
+        )
+            walk.Truncation_points_give_the_closed_list(point, frameCount, loopCount);
+        new GifMetadataDecodeTests().Partial_metadata_is_not_kept();
+        var decode = new GifDecodeTests();
+        foreach (var row in GifDecodeTests.EndPoints())
+        {
+            var (point, frameCount) = row.Data;
+            decode.End_points_agree(point, frameCount);
+        }
+    }
 
     [Fact(Skip = "Task 10")]
     public void A38_WuOriginHeader() { }
