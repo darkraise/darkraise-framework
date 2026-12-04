@@ -86,7 +86,7 @@ ENCODE_MODES = ("baseline", "optimized", "progressive")
 ENCODE_METADATA_CASE = ("17x9", 75, "4:2:0", "baseline")
 ENCODE_METADATA_KINDS = ("exif", "xmp", "icc", "iptc")
 ENCODE_ICC_SIZE = 70_000
-ENCODE_CASE_CAPS = {"png-encode": 600}
+ENCODE_CASE_CAPS = {"png-encode": 600, "gif-encode": 400}
 PNG_ENCODE_FORMATS = ("Gray8", "Gray16", "GrayAlpha8", "GrayAlpha16", "Rgb8", "Rgb16", "Rgba8", "Rgba16", "Bgra8", "Bgra16")
 # The legal (colour type, depths) of spec section 5, in its tie order.
 PNG_LEGAL = (("Gray", (1, 2, 4, 8, 16)), ("Palette", (1, 2, 4, 8)), ("Rgb", (8, 16)), ("GrayAlpha", (8, 16)),
@@ -120,6 +120,16 @@ PNG_ENCODE_HOST_PROJECT = """<Project Sdk="Microsoft.NET.Sdk">
 </Project>
 """
 PNG_ENCODE_HOST_BUILD_TIMEOUT_SECONDS = 900
+GIF_ENCODE_HOST = os.path.join(HERE, "gif-encode-host")
+GIF_ENCODE_DEFAULTS = {"quantizer": "mediancut", "dither": "none", "maxColors": 256, "loopCount": 0, "palette": "local"}
+GIF_ENCODE_QUANTIZERS = ("mediancut", "wu")
+GIF_ENCODE_DITHERS = ("none", "floydsteinberg", "ordered")
+GIF_ENCODE_MAX_COLORS = (2, 16, 256)
+GIF_ENCODE_ANIMATIONS = {"anim-sprite": {}, "anim-exact-max": {"maxColors": 16}, "anim-clearing-opaque": {},
+                         "anim-clearing-256": {}}
+# Cases whose decode equals the thresholded source although the colour count rule below says otherwise: the changed
+# region holds exactly MaxColors colours, so its unchanged pixels are drawn instead of skipped (spec section 5).
+GIF_ENCODE_EXACT = ("anim-exact-max-",)
 
 
 class GenerateError(Exception):
@@ -217,6 +227,11 @@ def generate(name, spec, out_dir, carry_from, root, reference_tool, generator_to
         work = os.path.join(build, "work")
         for directory in (os.path.join(tree, "cases"), os.path.join(tree, "references"), work):
             os.makedirs(directory)
+        if encode and spec.get("build") == "libnsgif-giflib":
+            generate_gif_encode(name, source, tree, work, root, reference_tool, encoder_tool, check_tool,
+                                generator_tool)
+            os.replace(tree, out_dir)
+            return
         if encode and spec.get("build") == "libpng-apng":
             generate_png_encode(name, source, tree, work, root, reference_tool, encoder_tool)
             os.replace(tree, out_dir)
@@ -826,22 +841,188 @@ def write_json(path, document):
 
 
 def png_encode_host(work):
-    """Builds tools/conformance/png-encode-host from a project file written into the work directory and returns the
-    command that runs it."""
-    out = os.path.join(work, "png-encode-host")
-    project_dir = os.path.join(work, "png-encode-host-project")
+    """Builds tools/conformance/png-encode-host and returns the command that runs it."""
+    return encode_host(work, "png-encode-host", PNG_ENCODE_HOST)
+
+
+def encode_host(work, host_name, source_dir):
+    """Builds the .NET host in source_dir from a project file written into the work directory and returns the command
+    that runs it."""
+    out = os.path.join(work, host_name)
+    project_dir = os.path.join(work, f"{host_name}-project")
     os.makedirs(project_dir, exist_ok=True)
-    project = os.path.join(project_dir, "PngEncodeHost.csproj")
+    project = os.path.join(project_dir, f"{host_name}.csproj")
     testing = os.path.join(REPO_ROOT, "tests", "Darkraise.Imaging.Testing", "Darkraise.Imaging.Testing.csproj")
+    text = PNG_ENCODE_HOST_PROJECT.replace("png-encode-host", host_name).replace(
+        "PngEncodeHost", "".join(part.title() for part in host_name.split("-")))
     with open(project, "w", encoding="utf-8", newline="\n") as f:
-        f.write(PNG_ENCODE_HOST_PROJECT.format(source=os.path.join(PNG_ENCODE_HOST, "Program.cs"), testing=testing))
+        f.write(text.format(source=os.path.join(source_dir, "Program.cs"), testing=testing))
     try:
         # From the repository root, so its global.json selects the SDK.
         run(["dotnet", "build", project, "-c", "Release", "-o", out, "-m:2", "-nologo", "-v:q"],
             timeout=PNG_ENCODE_HOST_BUILD_TIMEOUT_SECONDS, cwd=REPO_ROOT)
     finally:
         subprocess.run(["dotnet", "build-server", "shutdown"], capture_output=True, timeout=120)
-    return ["dotnet", os.path.join(out, "png-encode-host.dll")]
+    return ["dotnet", os.path.join(out, f"{host_name}.dll")]
+
+
+def gif_encode_cases(sources):
+    """The gif-encode cases of spec section 6 for the sources present: [{"id", "source", "options", "exact"}] sorted
+    by id. sources are encode_sources() entries of gif_generate.py (name, frames of (r, g, b, a) pixels). A case is
+    exact when its sources' opaque colours, plus one transparent entry when a frame has a transparent pixel or the
+    source is an animation, fit MaxColors, or when GIF_ENCODE_EXACT names it."""
+    by_name = {source["name"]: source for source in sources}
+    cases = []
+
+    def add(case_id, name, **options):
+        if name not in by_name:
+            return
+        merged = dict(GIF_ENCODE_DEFAULTS, **options)
+        frames = by_name[name]["frames"]
+        colours = {p[:3] for frame in frames for p in frame if p[3] >= 128}
+        transparent = len(frames) > 1 or any(p[3] < 128 for frame in frames for p in frame)
+        exact = len(colours) + (1 if transparent else 0) <= merged["maxColors"] or case_id.startswith(GIF_ENCODE_EXACT)
+        cases.append({"id": case_id, "source": name, "options": merged, "exact": exact})
+
+    for name in ("size-1x1", "size-7x3", "size-33x65", "colours-255", "colours-256", "colours-257", "two-colour",
+                 "transparent", "metadata"):
+        add(name, name)
+    for prefix, name in (("photo", "photo"), ("colours257", "colours-257")):
+        for quantizer in GIF_ENCODE_QUANTIZERS:
+            for dither in GIF_ENCODE_DITHERS:
+                for count in GIF_ENCODE_MAX_COLORS:
+                    add(f"{prefix}-{quantizer}-{dither}-{count}", name, quantizer=quantizer, dither=dither,
+                        maxColors=count)
+    for name, options in GIF_ENCODE_ANIMATIONS.items():
+        for palette in ("local", "global"):
+            add(f"{name}-{palette}", name, palette=palette, **options)
+    return sorted(cases, key=lambda c: c["id"])
+
+
+def read_pam16(path):
+    """(width, height, samples) of an RGB_ALPHA PAM; 8-bit samples widen to 16 bits (v * 257), as the references
+    write them."""
+    with open(path, "rb") as f:
+        data = f.read()
+    end = data.index(b"ENDHDR\n")
+    fields = dict(line.split(" ", 1) for line in data[3:end].decode("ascii").splitlines() if " " in line)
+    width, height = int(fields["WIDTH"]), int(fields["HEIGHT"])
+    samples = data[end + len(b"ENDHDR\n") :]
+    if int(fields["MAXVAL"]) == 255:
+        samples = b"".join(bytes((v, v)) for v in samples)
+    return width, height, samples
+
+
+def thresholded16(width, height, samples):
+    """An RGBA PAM's samples as GIF reads them back: alpha below 128 (of 65535: 32896) transparent (all zero),
+    anything else opaque."""
+    out = bytearray(len(samples))
+    for at in range(0, len(samples), 8):
+        if int.from_bytes(samples[at + 6 : at + 8], "big") >= 128 * 257:
+            out[at : at + 6] = samples[at : at + 6]
+            out[at + 6 : at + 8] = b"\xff\xff"
+    return width, height, bytes(out)
+
+
+def gif_encode_run(command, case_id, label):
+    """Runs one tool on a case's output; a failure is that case's error, printed as the tool printed it."""
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=CASE_TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired:
+        raise GenerateError(f"::error::{case_id} {label}: timed out after {CASE_TIMEOUT_SECONDS} s")
+    if result.returncode != 0:
+        message = result.stderr.strip()
+        raise GenerateError(f"::error::{case_id} {message if message.startswith(label) else f'{label}: {message}'}")
+    return json.loads(result.stdout.strip().splitlines()[-1])
+
+
+def generate_gif_encode(name, source, tree, work, root, reference_tool, encoder_tool, check_tool, generator_tool):
+    """Writes the GIF encode corpus into tree: the sources in cases/, the managed encoder's output for every case in
+    references/<id>.gif and encode.json with each output's SHA-256. Every output must be read by libnsgif and giflib
+    without error, libnsgif's composited frames must equal the managed decoder's, an exact case must decode to its
+    source's thresholded frames, and the metadata case's XMP and ICC must come back as written."""
+    cases_dir = os.path.join(tree, "cases")
+    command = [generator_tool] if generator_tool else [sys.executable, os.path.join(HERE, "gif_generate.py")]
+    run(command + ["--out", cases_dir, "--encode-sources"], timeout=GENERATOR_TIMEOUT_SECONDS)
+    listed_path = os.path.join(cases_dir, "sources.json")
+    with open(listed_path, encoding="utf-8") as f:
+        listed = json.load(f)
+    os.remove(listed_path)
+    sources = []
+    for entry in listed:
+        frames = []
+        for frame in entry["frames"]:
+            width, height, samples = read_pam16(os.path.join(cases_dir, frame))
+            frames.append([tuple(samples[at + 2 * c] for c in range(4)) for at in range(0, len(samples), 8)])
+        sources.append({"name": entry["name"], "frames": frames})
+    cases = gif_encode_cases(sources)
+    try:
+        check_caps(name, {}, tree, len(cases), root)
+    except GenerateError as error:
+        raise GenerateError(f"::error::conformance/{name}: {str(error).removeprefix('::error::')}") from error
+
+    if reference_tool and check_tool:
+        tool, check = reference_tool, check_tool
+    else:
+        built = build_libnsgif_giflib(source)
+        tool, check = reference_tool or built[0], check_tool or built[1]
+    host = [encoder_tool] if encoder_tool else encode_host(work, "gif-encode-host", GIF_ENCODE_HOST)
+    dotnet = run(host + ["--version"]).stdout.strip()
+    version = f"{run([tool, '--version']).stdout.strip()}; {run([check, '--version']).stdout.strip()}"
+    compiler = "n/a" if reference_tool else run(["cc", "--version"]).stdout.splitlines()[0].strip()
+    entries = {entry["name"]: entry for entry in listed}
+    for case in cases:
+        entry = entries[case["source"]]
+        case_file = os.path.join(work, f"{case['id']}.json")
+        blocks = {kind: os.path.join(cases_dir, entry[kind]) if entry.get(kind) else None for kind in ("icc", "xmp")}
+        with open(case_file, "w", encoding="utf-8") as f:
+            json.dump({"id": case["id"], "frames": [os.path.join(cases_dir, frame) for frame in entry["frames"]],
+                       "delaysMs": entry["delaysMs"], "options": case["options"], **blocks}, f)
+        output = os.path.join(tree, "references", f"{case['id']}.gif")
+        run(host + ["encode", case_file, output], timeout=CASE_TIMEOUT_SECONDS)
+        case["sha256"] = file_sha256(output)
+        gif_encode_check(tool, check, host, case, entry, cases_dir, output, work, blocks)
+    try:
+        check_caps(name, source, tree, len(cases), root)
+    except GenerateError as error:
+        raise GenerateError(f"::error::conformance/{name}: {str(error).removeprefix('::error::')}") from error
+    files = sorted(os.listdir(cases_dir))
+    corpus = {"schemaVersion": 1,
+              "reference": {"library": "libnsgif-giflib", "version": version, "compiler": compiler, "os": os_name(),
+                            "dotnet": dotnet},
+              "sources": [{"name": e["name"], "frames": [f"cases/{f}" for f in e["frames"]], "delaysMs": e["delaysMs"],
+                           "icc": f"cases/{e['icc']}" if e.get("icc") else None,
+                           "xmp": f"cases/{e['xmp']}" if e.get("xmp") else None} for e in listed],
+              "files": [{"file": f"cases/{f}", "sha256": file_sha256(os.path.join(cases_dir, f))} for f in files],
+              "cases": [{key: case[key] for key in ("id", "source", "options", "sha256", "exact")} for case in cases]}
+    write_json(os.path.join(tree, "encode.json"), corpus)
+
+
+def gif_encode_check(tool, check, host, case, entry, cases_dir, output, work, blocks):
+    """The checks of spec section 6 on one encoded case."""
+    case_id = case["id"]
+    checked = gif_encode_run([check, output, os.path.join(work, f"{case_id}-giflib")], case_id, "giflib")
+    reference = gif_encode_run([tool, output, os.path.join(work, f"{case_id}-nsgif")], case_id, "libnsgif")
+    managed = gif_encode_run(host + ["decode", output, os.path.join(work, f"{case_id}-managed")], case_id, "managed")
+    if reference["frames"] != managed["frames"]:
+        raise GenerateError(f"::error::{case_id} libnsgif decodes {reference['frames']} frames; the managed decoder "
+                            f"{managed['frames']}")
+    for k in range(managed["frames"]):
+        ours = read_pam16(os.path.join(work, f"{case_id}-managed-{k}.pam"))
+        if read_pam16(os.path.join(work, f"{case_id}-nsgif-{k}.pam")) != ours:
+            raise GenerateError(f"::error::{case_id} libnsgif frame {k} differs from the managed decoder")
+        if case["exact"] and (k >= len(entry["frames"]) or
+                              thresholded16(*read_pam16(os.path.join(cases_dir, entry["frames"][k]))) != ours):
+            raise GenerateError(f"::error::{case_id} frame {k} differs from the thresholded source")
+    if case["exact"] and managed["frames"] != len(entry["frames"]):
+        raise GenerateError(f"::error::{case_id} decodes {managed['frames']} frames; the source has "
+                            f"{len(entry['frames'])}")
+    for kind, path in blocks.items():
+        if path is None:
+            continue
+        expected = file_sha256(path)
+        if managed[f"{kind}Sha256"] != expected or checked[f"{kind}Sha256"] != expected:
+            raise GenerateError(f"::error::{case_id} {kind} differs")
 
 
 def png_encode_sources(photo):

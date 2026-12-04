@@ -1631,5 +1631,141 @@ class GifToolTests(unittest.TestCase):
         self.assertEqual(self.tool("gif_check", "--version").stdout, "giflib 5.2.2\n")
 
 
+GIF_ENCODE_SOURCES_STUB = """#!{python}
+import json, os, sys
+out = sys.argv[sys.argv.index("--out") + 1]
+os.makedirs(out, exist_ok=True)
+def pam(name, rgba):
+    with open(os.path.join(out, name), "wb") as f:
+        f.write(b"P7\\nWIDTH 1\\nHEIGHT 1\\nDEPTH 4\\nMAXVAL 255\\nTUPLTYPE RGB_ALPHA\\nENDHDR\\n" + bytes(rgba))
+pam("metadata-0.pam", [255, 0, 0, 255])
+pam("two-colour-0.pam", [0, 255, 0, 200])
+for name, data in (("icc.icc", b"profile"), ("xmp.xml", b"<x/>")):
+    with open(os.path.join(out, name), "wb") as f:
+        f.write(data)
+with open(os.path.join(out, "sources.json"), "w") as f:
+    json.dump([{"name": "metadata", "frames": ["metadata-0.pam"], "delaysMs": [0], "icc": "icc.icc", "xmp": "xmp.xml"},
+               {"name": "two-colour", "frames": ["two-colour-0.pam"], "delaysMs": [0], "icc": None, "xmp": None}], f)
+"""
+GIF_ENCODE_HOST_STUB = """#!{python}
+import json, os, sys
+args = sys.argv[1:]
+if args == ["--version"]:
+    print("10.0.0")
+    sys.exit(0)
+with open(os.environ["STUB_GIF_SPEC"]) as f:
+    spec = json.load(f)
+if args[0] == "encode":
+    with open(args[1]) as f:
+        case_id = json.load(f)["id"]
+    with open(args[2], "wb") as f:
+        f.write(b"GIF89a" + case_id.encode() + (b"\\0" * (4 * 1024 * 1024) if spec.get("big") else b""))
+    sys.exit(0)
+answer = spec["host"][os.path.basename(args[1])[:-4]]
+for k, (width, height) in enumerate(answer["sizes"]):
+    header = "P7\\nWIDTH %d\\nHEIGHT %d\\nDEPTH 4\\nMAXVAL 65535\\nTUPLTYPE RGB_ALPHA\\nENDHDR\\n" % (width, height)
+    with open("%s-%d.pam" % (args[2], k), "wb") as f:
+        f.write(header.encode() + b"".join(v.to_bytes(2, "big") for v in answer["colours"][k]) * (width * height))
+print(json.dumps(answer["report"]))
+"""
+
+
+class GifEncodeGenerateTests(unittest.TestCase):
+    XMP = hashlib.sha256(b"<x/>").hexdigest()
+    ICC = hashlib.sha256(b"profile").hexdigest()
+
+    def setUp(self):
+        self.assertIsNotNone(generate, "tools/conformance/generate.py does not import")
+        self.dir = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.tools = {}
+        for name, text in (("generator", GIF_ENCODE_SOURCES_STUB), ("host", GIF_ENCODE_HOST_STUB),
+                           ("reference", GIF_TOOL_STUB.replace("{tool}", "nsgif").replace("{version}", "libnsgif 1.0.0")),
+                           ("check", GIF_TOOL_STUB.replace("{tool}", "giflib").replace("{version}", "giflib 5.2.2"))):
+            path = os.path.join(self.dir, f"stub-{name}")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text.replace("{python}", sys.executable))
+            os.chmod(path, 0o755)
+            self.tools[name] = path
+        self.root = os.path.join(self.dir, "root")
+        os.makedirs(os.path.join(self.root, "gif-encode"))
+        with open(os.path.join(self.root, "gif-encode", "source.json"), "w", encoding="utf-8") as f:
+            json.dump({"set": "commit", "byteCap": 4194304, "excluded": [], "sources": []}, f)
+
+    def spec(self):
+        """The two stub sources decoded as written: metadata a red pixel with its XMP and ICC, two-colour a green one."""
+        red = {"sizes": [[1, 1]], "colours": [RED16]}
+        green = {"sizes": [[1, 1]], "colours": [GREEN16]}
+        return {
+            "host": {"metadata": dict(red, report={"frames": 1, "xmpSha256": self.XMP, "iccSha256": self.ICC}),
+                     "two-colour": dict(green, report={"frames": 1, "xmpSha256": None, "iccSha256": None})},
+            "nsgif": {"metadata": dict(red, report={"frames": 1}), "two-colour": dict(green, report={"frames": 1})},
+            "giflib": {"metadata": dict(red, report={"frames": 1, "xmpSha256": self.XMP, "iccSha256": self.ICC}),
+                       "two-colour": dict(green, report={"frames": 1, "xmpSha256": None, "iccSha256": None})},
+        }
+
+    def generate_into(self, spec):
+        path = os.path.join(self.dir, "spec.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(spec, f)
+        out_dir = os.path.join(self.dir, "out")
+        shutil.rmtree(out_dir, ignore_errors=True)
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.dict(os.environ, {"STUB_GIF_SPEC": path}), contextlib.redirect_stdout(out), \
+                contextlib.redirect_stderr(err):
+            code = generate.main(["gif-encode", out_dir, "--root", self.root, "--reference-tool", self.tools["reference"],
+                                  "--check-tool", self.tools["check"], "--generator-tool", self.tools["generator"],
+                                  "--encoder-tool", self.tools["host"]])
+        return out_dir, code, err.getvalue()
+
+    def test_case_groups(self):
+        import gif_generate
+        ids = [case["id"] for case in generate.gif_encode_cases(gif_generate.encode_sources())]
+        self.assertLessEqual(len(ids), 400)
+        for prefix in ("photo", "colours257"):
+            self.assertEqual(sorted(i for i in ids if i.startswith(prefix + "-")),
+                             sorted(f"{prefix}-{q}-{d}-{n}" for q in ("mediancut", "wu")
+                                    for d in ("none", "floydsteinberg", "ordered") for n in (2, 16, 256)))
+        for name in ("sprite", "exact-max", "clearing-opaque", "clearing-256"):
+            for palette in ("local", "global"):
+                self.assertIn(f"anim-{name}-{palette}", ids)
+        for single in ("colours-255", "colours-256", "colours-257", "two-colour", "transparent", "metadata",
+                       "size-1x1", "size-7x3", "size-33x65"):
+            self.assertIn(single, ids)
+
+    def test_checks(self):
+        out_dir, code, err = self.generate_into(self.spec())
+        self.assertEqual(code, 0, err)
+        with open(os.path.join(out_dir, "encode.json"), encoding="utf-8") as f:
+            corpus = json.load(f)
+        self.assertEqual([c["id"] for c in corpus["cases"]], ["metadata", "two-colour"])
+        self.assertTrue(all(c["exact"] for c in corpus["cases"]))
+        self.assertEqual(corpus["cases"][1]["sha256"], hashlib.sha256(b"GIF89atwo-colour").hexdigest())
+
+        failures = []
+        spec = self.spec()
+        spec["nsgif"]["two-colour"]["colours"] = [RED16]
+        failures.append((spec, "::error::two-colour libnsgif frame 0 differs from the managed decoder"))
+        spec = self.spec()
+        spec["nsgif"]["two-colour"]["colours"] = spec["host"]["two-colour"]["colours"] = [RED16]
+        failures.append((spec, "::error::two-colour frame 0 differs from the thresholded source"))
+        spec = self.spec()
+        spec["giflib"]["two-colour"] = {"exit": 2, "message": "giflib: Failed to read from given file"}
+        failures.append((spec, "::error::two-colour giflib: Failed to read from given file"))
+        spec = self.spec()
+        spec["host"]["metadata"]["report"]["xmpSha256"] = "0" * 64
+        failures.append((spec, "::error::metadata xmp differs"))
+        spec = self.spec()
+        spec["giflib"]["metadata"]["report"]["iccSha256"] = None
+        failures.append((spec, "::error::metadata icc differs"))
+        spec = self.spec()
+        spec["big"] = True
+        failures.append((spec, "::error::conformance/gif-encode: generated directory is"))
+        for spec, message in failures:
+            with self.subTest(message=message):
+                _, code, err = self.generate_into(spec)
+                self.assertEqual(code, 1, err)
+                self.assertIn(message, err)
+
 if __name__ == "__main__":
     unittest.main()

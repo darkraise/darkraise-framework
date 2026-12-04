@@ -154,8 +154,9 @@ jobs:
             || { echo "::error::no tests/assets/verification/conformance/$format/source.json"; exit 1; }
           echo "format=$format" >> "$GITHUB_OUTPUT"
 
-      # png-encode records the managed encoder's output, so its generator builds tools/conformance/png-encode-host.
-      - if: steps.value.outputs.format == 'png-encode'
+      # png-encode and gif-encode record the managed encoder's output, so their generators build a .NET host
+      # (tools/conformance/png-encode-host, tools/conformance/gif-encode-host).
+      - if: steps.value.outputs.format == 'png-encode' || steps.value.outputs.format == 'gif-encode'
         uses: ./.github/actions/setup-dotnet
 
       - name: Tool check
