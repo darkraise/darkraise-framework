@@ -4,6 +4,7 @@ using Darkraise.Imaging.Tests.Codecs.Gif;
 using Darkraise.Imaging.Tests.Conformance;
 using Darkraise.Imaging.Tests.Formats.Gif;
 using Darkraise.Imaging.Tests.Fuzzing;
+using Darkraise.Tests.Aot;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests;
@@ -248,8 +249,15 @@ public sealed class GifCodecAcceptanceTests
     [Fact]
     public Task A25_BenchRows() => new Darkraise.Tests.Benchmarks.BenchRowsTests().Gif_rows_are_declared_and_run();
 
-    [Fact(Skip = "Task 20")]
-    public void A26_NativeAotChecks() { }
+    // The native half is the darkraise-aot runs of Task 23's CI (--expect v128, and v128,v256 at x86-64-v3).
+    [Fact]
+    public void A26_NativeAotChecks()
+    {
+        var registry = new CheckRegistryTests();
+        registry.Every_check_passes_under_the_jit("Imaging/Codecs/Gif", "GIF frames decode composited");
+        registry.Every_check_passes_under_the_jit("Imaging/Codecs/Gif", "GIF encode round-trips every option");
+        registry.Every_check_passes_under_the_jit("Imaging/Codecs/Gif", "opaque palette image encodes");
+    }
 
     [Fact(Skip = "Task 22")]
     public void A27_NoProjectNoImportNoWarning() { }
