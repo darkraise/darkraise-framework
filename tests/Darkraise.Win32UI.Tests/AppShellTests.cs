@@ -48,6 +48,44 @@ public class AppShellTests
         Assert.IsType<ShellContentPage>(c.ActiveItem);
     }
 
+    private sealed class GuardedShell : AppShellViewModel
+    {
+        public bool Allow { get; set; }
+        public List<(string? From, string To)> Asked { get; } = [];
+
+        public override Task<bool> CanNavigateAsync(string? fromKey, string toKey)
+        {
+            Asked.Add((fromKey, toKey));
+            return Task.FromResult(Allow);
+        }
+    }
+
+    [Fact]
+    public async Task NavigateAsync_RefusedByTheShellViewModel_StaysOnThePage()
+    {
+        var pages = new[]
+        {
+            ShellPage.ForControl("home", "Home", IconKind.House, () => new Panel(), "Main"),
+            ShellPage.ForControl("about", "About", IconKind.Info, () => new Label(), "Main"),
+        };
+        var vm = new GuardedShell { Allow = true };
+        var shell = new AppShell();
+        shell.Bind(vm, pages);
+        await shell.NavigateAsync("home");
+        var home = vm.ActiveItem;
+        vm.Allow = false;
+        string? raised = null;
+        shell.Navigated += k => raised = k;
+
+        await shell.NavigateAsync("about");
+
+        Assert.Equal(("home", "about"), vm.Asked[^1]);
+        Assert.Equal("home", shell.CurrentPageKey);
+        Assert.Same(home, vm.ActiveItem);
+        Assert.Null(raised);
+        Assert.Equal("Home", shell.Sidebar.AllItems.Single(i => i.IsActive).Label);
+    }
+
     [Fact]
     public async Task NavigateAsync_UnknownKey_IsNoOp()
     {

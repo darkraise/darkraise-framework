@@ -137,6 +137,9 @@ public class AppShell : ContainerControl
             Log?.Warning($"AppShell.Navigate: unknown page key '{key}'");
             return;
         }
+        if (key != CurrentPageKey && _conductor is Mvvm.AppShellViewModel shellViewModel
+            && !await shellViewModel.CanNavigateAsync(CurrentPageKey, key))
+            return;
         if (!_screens.TryGetValue(key, out var screen))
         {
             screen = page.ScreenFactory is not null
