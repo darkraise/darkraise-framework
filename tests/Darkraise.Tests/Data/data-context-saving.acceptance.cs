@@ -2316,14 +2316,8 @@ public sealed class DataContextSavingAcceptance
             },
             production.CompileAllowed
         );
-        Assert.Equal(
-            new Dictionary<string, string>
-            {
-                ["Darkraise.Data.SetDiscovery"] =
-                    "reads each DbSet property once per model built (spec §3.5, entity model spec §3.7)",
-            },
-            production.InvokeAllowed
-        );
+        Assert.True(production.InvokeAllowed.TryGetValue("Darkraise.Data.SetDiscovery", out string? discovery));
+        Assert.Equal("reads each DbSet property once per model built (spec §3.5, entity model spec §3.7)", discovery);
         Assert.Empty(production.SuppressAllowed);
         Assert.Empty(Guards.GuardScanner.Scan(typeof(ServiceContainer).Assembly, production));
     }

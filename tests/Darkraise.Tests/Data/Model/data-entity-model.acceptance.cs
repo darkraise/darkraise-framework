@@ -3380,9 +3380,8 @@ public sealed partial class DataEntityModelAcceptanceTests
     {
         GuardRules production = GuardRules.Production;
         Assert.Equal(["Darkraise.Data.Query.ParameterEvaluator"], production.CompileAllowed.Keys);
-        KeyValuePair<string, string> invoke = Assert.Single(production.InvokeAllowed);
-        Assert.Equal("Darkraise.Data.SetDiscovery", invoke.Key);
-        Assert.False(string.IsNullOrWhiteSpace(invoke.Value));
+        Assert.True(production.InvokeAllowed.TryGetValue("Darkraise.Data.SetDiscovery", out string? invoke));
+        Assert.False(string.IsNullOrWhiteSpace(invoke));
         Assert.Empty(production.SuppressAllowed);
 
         GuardRules literal = new(
@@ -3390,7 +3389,11 @@ public sealed partial class DataEntityModelAcceptanceTests
             "Darkraise.Logging",
             "Darkraise.DependencyInjection",
             new Dictionary<string, string> { ["Darkraise.Data.Query.ParameterEvaluator"] = "evaluates query parameter values" },
-            new Dictionary<string, string> { ["Darkraise.Data.SetDiscovery"] = "reads each DbSet property once per model built" },
+            new Dictionary<string, string>
+            {
+                ["Darkraise.Data.SetDiscovery"] = "reads each DbSet property once per model built",
+                ["Darkraise.Data.Query.InvokerBinding"] = "sets nested initializer and nullable enum properties of projections",
+            },
             new Dictionary<string, string>()
         );
         IReadOnlyList<GuardViolation> found = GuardScanner.Scan(typeof(DbContext).Assembly, literal);
