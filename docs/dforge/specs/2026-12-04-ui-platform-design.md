@@ -323,7 +323,11 @@ Answers the owner gave on 2026-12-04:
 - **Start:** not before every other project and module is merged back.
 - **The portable media stack roadmap** belongs to another session and is out of this programme's scope.
 
-Assumptions made without an explicit answer, for the owner to correct:
+**Approval:** the owner approved this spec, the roadmap and the assumptions below on 2026-12-04. M0's three register
+rows still read `open` and M0 is not closed: `scripts/register set` did not finish within 20 minutes per row in this
+repository, and only `scripts/register` and `scripts/roadmap` may write those cells.
+
+Assumptions made without an explicit answer, presented to the owner with the roadmap and approved with it:
 
 - "Automation" means the Automation module joins the separation: portable contracts in M4, then Linux and macOS
   implementations (R28, R40, R46).
