@@ -221,6 +221,12 @@ internal static class QueryPrinter
     // An extension method is written as called: on its first argument.
     private static void WriteCall(StringBuilder text, MethodCallExpression call, bool sensitive)
     {
+        // C# 14 binds array.Contains(x) through an implicit span conversion the source never shows.
+        if (ParameterEvaluator.SpanOperand(call) is { } array)
+        {
+            Write(text, array, sensitive);
+            return;
+        }
         int first = 0;
         if (call.Object is not null)
         {

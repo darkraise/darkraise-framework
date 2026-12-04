@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -45,8 +46,30 @@ internal sealed class ExpressionTranslator
     /// <summary>The reason a refusal gives for an expression with no SQL form.</summary>
     public const string Untranslatable = "the expression cannot be translated to SQL.";
 
+    private const string StringOverloads = "overloads taking a char, a StringComparison or a CultureInfo do not translate.";
+
+    private const string ContainsForms =
+        "Contains translates over an array, Enumerable.Contains(IEnumerable<T>, T), or the Contains(T) of List<T>, HashSet<T>, SortedSet<T>, ICollection<T>, IReadOnlySet<T>, ImmutableArray<T>, ImmutableList<T> or ImmutableHashSet<T>.";
+
+    // Matched by generic type definition: an interface map would need members the trimmer may remove.
+    private static readonly Type[] ContainsOwners =
+    [
+        typeof(List<>),
+        typeof(HashSet<>),
+        typeof(SortedSet<>),
+        typeof(ICollection<>),
+        typeof(IReadOnlySet<>),
+        typeof(ImmutableArray<>),
+        typeof(ImmutableList<>),
+        typeof(ImmutableHashSet<>),
+    ];
+
+    // btrim's set is every character C#'s Trim() removes, not only the ASCII space btrim takes by default.
+    private static readonly string Whitespace = BuildWhitespace();
+
     private readonly SqlDialect dialect;
     private readonly bool[] nullSlots;
+    private readonly bool[] nullElements;
     private readonly bool sensitive;
     private readonly Dictionary<(ParameterKey, string), ParameterPlan> plans = [];
     private Func<Expression, Mapped?> bind = static _ => null;
@@ -61,6 +84,7 @@ internal sealed class ExpressionTranslator
         ArgumentNullException.ThrowIfNull(dialect);
         this.dialect = dialect;
         nullSlots = NullPattern.NullSlots(slots, nullPattern);
+        nullElements = NullPattern.NullElements(slots, nullPattern);
         this.sensitive = sensitive;
     }
 
@@ -128,7 +152,7 @@ internal sealed class ExpressionTranslator
         return (first, Visit(right, partnerOf(first)));
     }
 
-    private Mapped Parameter(SlotExpression slot, SqlTyping? partner)
+    private Mapped Parameter(SlotExpression slot, SqlTyping? partner, ValueTransform? pattern = null)
     {
         SqlTyping typing;
         if (partner is { } known)
@@ -138,12 +162,8 @@ internal sealed class ExpressionTranslator
         else
             throw Refused(slot, "the value has no type a parameter can carry.");
 
-        ValueTransform transform =
-            typing.EnumType is null ? ValueTransform.None
-            : typing.StoresText ? ValueTransform.EnumName
-            : ValueTransform.EnumNumber;
-        DateTimeKind? columnKind =
-            typing.Kind == ScalarKind.DateTime && typing.Column is not null ? dialect.DateTimeKindOf(typing.StoreType) : null;
+        ValueTransform transform = pattern ?? EnumTransform(typing);
+        DateTimeKind? columnKind = ColumnKind(typing);
         var key = new ParameterKey(slot.Index, (int)transform);
         Plan(
             new ParameterPlan(key, transform, typing.Kind, typing.StoreType, typing.Column ?? QueryPrinter.Print(slot, sensitive))
@@ -172,6 +192,11 @@ internal sealed class ExpressionTranslator
                     return Visit(receiver, null);
             }
         }
+        if (
+            member is { Expression: { } text, Member.Name: nameof(string.Length) }
+            && member.Member.DeclaringType == typeof(string)
+        )
+            return StringFunction(SqlStringOperation.Length, text);
         throw Refused(member, Untranslatable);
     }
 
@@ -369,7 +394,163 @@ internal sealed class ExpressionTranslator
             );
             return Mapped.Predicate(Logical(SqlOperator.Or, isNull, empty) with { MayBeNull = false });
         }
+        if (!method.IsStatic && method.DeclaringType == typeof(string) && call.Object is { } receiver)
+            return StringCall(call, receiver);
+        if (method.Name == nameof(Enumerable.Contains) && method.ReturnType == typeof(bool))
+            return CollectionContains(call);
         throw Refused(call, Untranslatable);
+    }
+
+    private Mapped StringCall(MethodCallExpression call, Expression receiver)
+    {
+        bool none = call.Arguments.Count == 0;
+        bool oneString = call.Arguments.Count == 1 && call.Arguments[0].Type == typeof(string);
+        switch (call.Method.Name)
+        {
+            case nameof(string.Contains) when oneString:
+                return StringTest(SqlStringOperation.Contains, receiver, call.Arguments[0], ValueTransform.None);
+            case nameof(string.StartsWith) when oneString:
+                return StringTest(SqlStringOperation.StartsWith, receiver, call.Arguments[0], ValueTransform.LikeStartsWith);
+            case nameof(string.EndsWith) when oneString:
+                return StringTest(SqlStringOperation.EndsWith, receiver, call.Arguments[0], ValueTransform.LikeEndsWith);
+            case nameof(string.ToLower) when none:
+                return StringFunction(SqlStringOperation.Lower, receiver);
+            case nameof(string.ToUpper) when none:
+                return StringFunction(SqlStringOperation.Upper, receiver);
+            case nameof(string.Trim) when none:
+                return StringFunction(SqlStringOperation.Trim, receiver);
+            case nameof(string.Contains)
+            or nameof(string.StartsWith)
+            or nameof(string.EndsWith)
+            or nameof(string.ToLower)
+            or nameof(string.ToUpper)
+            or nameof(string.Trim):
+                throw Refused(call, StringOverloads);
+            default:
+                throw Refused(call, Untranslatable);
+        }
+    }
+
+    // Contains is always strpos; StartsWith and EndsWith over a value are a LIKE over the escaped value, and over
+    // anything else the dialect's function forms (spec §3.10).
+    private Mapped StringTest(SqlStringOperation operation, Expression receiver, Expression argument, ValueTransform pattern)
+    {
+        if (operation != SqlStringOperation.Contains && argument is SlotExpression slot)
+        {
+            Mapped match = Visit(receiver, null);
+            Mapped like = Parameter(slot, match.Typing with { EnumType = null }, pattern);
+            return Mapped.Predicate(new SqlLike(match.Sql, like.Sql));
+        }
+        (Mapped x, Mapped y) = Pair(receiver, argument, static mapped => mapped.Typing);
+        return Mapped.Predicate(
+            new SqlStringFunction(operation, [x.Sql, y.Sql], ScalarKind.Boolean, "boolean", x.Sql.MayBeNull || y.Sql.MayBeNull)
+        );
+    }
+
+    private Mapped StringFunction(SqlStringOperation operation, Expression receiver)
+    {
+        SqlExpression value = Visit(receiver, null).Sql;
+        ScalarKind kind = operation == SqlStringOperation.Length ? ScalarKind.Int32 : ScalarKind.String;
+        List<SqlExpression> arguments = [value];
+        if (operation == SqlStringOperation.Trim)
+            arguments.Add(WhitespaceParameter());
+        return new Mapped(
+            new SqlStringFunction(operation, arguments, kind, dialect.WrittenType(kind), value.MayBeNull),
+            null,
+            null
+        );
+    }
+
+    // The module's own parameter (R2a): no slot, one placeholder however many Trim calls the query holds.
+    private SqlParameter WhitespaceParameter()
+    {
+        var key = new ParameterKey(ParameterKey.ModuleSlot, (int)ValueTransform.None);
+        string text = dialect.WrittenType(ScalarKind.String);
+        Plan(new ParameterPlan(key, ValueTransform.None, ScalarKind.String, text, "Trim()") { ModuleValue = Whitespace });
+        return new SqlParameter(key, ScalarKind.String, text, false);
+    }
+
+    // Spec §3.6 (R17): the collection is a value sent as one array taking the item's mapping; null elements are removed
+    // from it, and when there were any the item's own NULL matches.
+    private Mapped CollectionContains(MethodCallExpression call)
+    {
+        MethodInfo method = call.Method;
+        var arguments = call.Arguments;
+        Expression collection;
+        Expression item;
+        if (method.IsStatic && method.DeclaringType == typeof(Enumerable) && arguments.Count == 2)
+        {
+            (collection, item) = (arguments[0], arguments[1]);
+        }
+        else if (
+            method.IsStatic
+            && method.DeclaringType == typeof(MemoryExtensions)
+            && arguments.Count is 2 or 3
+            && arguments[0] is SlotExpression { ValueType.IsArray: true }
+        )
+        {
+            if (arguments.Count == 3 && !IsNullConstant(arguments[2]))
+                throw Refused(call, "Contains over an array translates only with the default comparer.");
+            (collection, item) = (arguments[0], arguments[1]);
+        }
+        else if (
+            !method.IsStatic
+            && call.Object is { } owner
+            && arguments.Count == 1
+            && method.DeclaringType is { IsGenericType: true } declaring
+            && Array.IndexOf(ContainsOwners, declaring.GetGenericTypeDefinition()) >= 0
+        )
+        {
+            (collection, item) = (owner, arguments[0]);
+        }
+        else
+        {
+            throw Refused(call, ContainsForms);
+        }
+        if (collection is not SlotExpression slot)
+            throw Refused(call, "Contains translates only over a collection that references no lambda parameter.");
+
+        Mapped x = Visit(item, null);
+        SqlTyping typing = x.Typing;
+        ValueTransform transform = EnumTransform(typing);
+        var key = new ParameterKey(slot.Index, (int)transform);
+        Plan(
+            new ParameterPlan(key, transform, typing.Kind, typing.StoreType, QueryPrinter.Print(slot, sensitive))
+            {
+                IsCollection = true,
+                Sensitive = sensitive,
+                ColumnKind = ColumnKind(typing),
+                EnumType = typing.EnumType,
+            }
+        );
+        var any = new SqlAny(x.Sql, new SqlParameter(key, typing.Kind, typing.StoreType, false));
+        if (!nullElements[slot.Index])
+            return Mapped.Predicate(any);
+        var isNull = new SqlUnary(SqlUnaryOperator.IsNull, x.Sql, ScalarKind.Boolean, "boolean", false);
+        return Mapped.Predicate(Logical(SqlOperator.Or, any, isNull) with { MayBeNull = false });
+    }
+
+    // The comparer argument C# 14 writes for an array of enums or nullables: the constant null, never a variable.
+    private bool IsNullConstant(Expression node) =>
+        node is SlotExpression { Template: ValuePosition } slot && nullSlots[slot.Index];
+
+    private static ValueTransform EnumTransform(SqlTyping typing) =>
+        typing.EnumType is null ? ValueTransform.None
+        : typing.StoresText ? ValueTransform.EnumName
+        : ValueTransform.EnumNumber;
+
+    private DateTimeKind? ColumnKind(SqlTyping typing) =>
+        typing.Kind == ScalarKind.DateTime && typing.Column is not null ? dialect.DateTimeKindOf(typing.StoreType) : null;
+
+    private static string BuildWhitespace()
+    {
+        var set = new System.Text.StringBuilder();
+        for (int c = char.MinValue; c <= char.MaxValue; c++)
+        {
+            if (char.IsWhiteSpace((char)c))
+                set.Append((char)c);
+        }
+        return set.ToString();
     }
 
     // Decision 10: T.Equals(T), string.Equals(string), static string.Equals(string, string), and object.Equals(object)
