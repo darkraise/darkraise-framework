@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations.Schema;
 using System.Linq.Expressions;
 using Darkraise.Data;
 using Darkraise.Data.Query;
@@ -176,7 +177,49 @@ public sealed class ExpressionGoldenTests
         );
 
         Assert.Equal("uri: the value has no type a parameter can carry.", selected.Message);
-        Assert.StartsWith("p.Name.Equals(uri): ", compared.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "p.Name.Equals(uri): only T.Equals(T), string.Equals(string, string) and object.Equals(object) with an argument "
+                + "of the receiver's type translate.",
+            compared.Message
+        );
+    }
+
+    [Fact]
+    public void Unmapped_property_is_refused()
+    {
+        using var shop = new TicketShop(
+            new DbContextOptionsBuilder<TicketShop>().UsePostgres("Host=localhost;Username=none;Database=none").Options
+        );
+
+        NotSupportedException error = Assert.Throws<NotSupportedException>(() =>
+            shop.QueryProvider.TranslateForTest(shop.Tickets.Where(t => t.Draft > 1).Expression, TerminalOperator.Count)
+        );
+
+        Assert.Equal("t.Draft: the property is not mapped.", error.Message);
+    }
+
+    public sealed class Ticket
+    {
+        public int Id { get; set; }
+
+        [NotMapped]
+        public int Draft { get; set; }
+    }
+
+    public sealed class TicketShop(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<Ticket> Tickets => Set<Ticket>();
+    }
+
+    public sealed class Card
+    {
+        public int Id { get; set; }
+
+        public string Name { get; set; } = "";
+
+#pragma warning disable CA1051 // A public field is the case under test: an initializer may assign only properties.
+        public int Field;
+#pragma warning restore CA1051
     }
 
     private static void AssertGolden(Case golden)
@@ -323,6 +366,11 @@ public sealed class ExpressionGoldenTests
     {
         Status s = Status.Gold;
         long someLong = 30;
+        Patron entity = new();
+        double one = 1;
+        float half = 0.5f;
+        const string floatRemainder =
+            "% of a float or a double is not supported: PostgreSQL has no remainder operator for real and double precision.";
         byte[] bytes = [1, 2];
         string text = "Ann";
         const string textOrder =
@@ -386,6 +434,30 @@ public sealed class ExpressionGoldenTests
                 "an enum stored as a number cannot be compared with one stored as text."
             ),
             ["text-enum-ordering"] = Refused(q => q.Patrons.Where(p => p.Tier > s), "((Int32)p.Tier) > (Int32)s", textOrder),
+            ["modulo-of-a-double"] = Refused(q => q.Patrons.Where(p => p.Score % one == 0), "p.Score % one", floatRemainder),
+            ["modulo-of-a-float"] = Refused(q => q.Patrons.Select(p => p.Ratio % half), "p.Ratio % half", floatRemainder),
+            ["aggregate-of-an-entity"] = new(
+                q => q.Patrons,
+                TerminalOperator.Min,
+                "Patron",
+                "Min needs a scalar: select one first."
+            ),
+            ["initializer-field"] = Refused(
+                q => q.Patrons.Select(p => new Card { Field = p.Id }),
+                "new Card() { Field = p.Id }",
+                "an initializer translates only property assignments."
+            ),
+            ["member-not-projected"] = Refused(
+                q => q.Patrons.Select(p => new Card { Id = p.Id }).Where(c => c.Name == text),
+                "c.Name",
+                "the member is not set by the projection."
+            ),
+            ["entity-as-value"] = Refused(q => q.Patrons.Where(p => p == entity), "p", "an entity cannot be used as a value."),
+            ["collection-over-the-row"] = Refused(
+                q => q.Patrons.Where(p => Enumerable.Contains(new[] { p.Id, 1 }, p.Age)),
+                "new[] { p.Id, <Int32> }.Contains(p.Age)",
+                "Contains translates only over a collection that references no lambda parameter."
+            ),
             ["min-of-an-enum"] = new(
                 q => q.Patrons.Select(p => p.Level),
                 TerminalOperator.Min,

@@ -270,7 +270,9 @@ What a lambda of `Where`, `OrderBy…`, `Select`, a predicate or a selector may 
 - **Logic:** `&&`, `||`, `!`, a `bool` column or parameter as a predicate.
 - **Null checks:** `== null`, `!= null`, `.HasValue`, `string.IsNullOrEmpty` (decision 10), `??` as `COALESCE`, `?:`
   as `CASE WHEN … THEN … ELSE … END` (decision 10).
-- **Arithmetic:** `+`, `-`, `*`, `/`, `%` and unary `-` on numeric kinds; `+` on two strings as concatenation, each
+- **Arithmetic:** `+`, `-`, `*`, `/`, `%` and unary `-` on numeric kinds, except `%` on `float` and `double`, which
+  is refused with `NotSupportedException` before any I/O: PostgreSQL has no remainder operator for `real` and
+  `double precision`, and no built-in expression equals C#'s remainder for them; `+` on two strings as concatenation, each
   nullable operand wrapped in `COALESCE(x, '')` because C# concatenates null as empty.
 - **Conversions (decision 9):** transparent: `Convert` to the `Nullable<T>` of the same type; an enum to and from its
   underlying type on an expression that carries an enum mapping (below); `Convert(…, object)` only as the argument of
