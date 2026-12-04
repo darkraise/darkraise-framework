@@ -130,8 +130,18 @@ public sealed class GifCodecAcceptanceTests
     [Fact]
     public void A13_DelaysAsStored() => new GifDecodeTests().Delays_read_back_as_stored();
 
-    [Fact(Skip = "Task 14")]
-    public void A14_MetadataRoundTrip() { }
+    [Fact]
+    public async Task A14_MetadataRoundTrip()
+    {
+        var decode = new GifMetadataDecodeTests();
+        decode.Xmp_and_icc_bytes_are_exact("xmp-trailer");
+        decode.Xmp_and_icc_bytes_are_exact("xmp-no-trailer");
+        decode.Xmp_and_icc_bytes_are_exact("icc");
+        var encode = new GifMetadataEncodeTests();
+        encode.Icc_and_xmp_round_trip(GifPaletteMode.Local);
+        encode.Icc_and_xmp_round_trip(GifPaletteMode.Global);
+        await new Darkraise.Imaging.Tests.Formats.ExportServiceGifWebPTests().Gif_preserve_writes_xmp_and_warns_for_exif();
+    }
 
     [Fact]
     public void A15_ExactPathRoundTrips()
@@ -270,8 +280,14 @@ public sealed class GifCodecAcceptanceTests
         new GifGlobalPaletteTests().Global_copies_the_callers_buffer();
     }
 
-    [Fact(Skip = "Task 14")]
-    public void A35_XmpWithNulRefused() { }
+    [Fact]
+    public async Task A35_XmpWithNulRefused()
+    {
+        var encode = new GifMetadataEncodeTests();
+        encode.Xmp_with_a_zero_byte_is_refused(GifPaletteMode.Local);
+        encode.Xmp_with_a_zero_byte_is_refused(GifPaletteMode.Global);
+        await new Darkraise.Imaging.Tests.Formats.ExportServiceGifWebPTests().Gif_preserve_drops_xmp_with_a_zero_byte();
+    }
 
     [Fact]
     public void A36_ExactMaxColorsRegion() => new GifFrameOptimisationTests().Exactly_max_colours_draws_instead_of_skipping();

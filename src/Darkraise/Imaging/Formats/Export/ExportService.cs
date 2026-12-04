@@ -299,6 +299,18 @@ public sealed class ExportService
         byte[]? xmp = carried.Xmp;
         if (xmp is not null && TooLarge(formatId, MetadataBlock.Xmp, xmp.Length, "XMP", codec, warnings))
             xmp = null;
+        // GIF writes the packet raw, where a 0x00 byte would end the block (GifCodec refuses it).
+        if (xmp is not null && formatId == "gif" && xmp.AsSpan().Contains((byte)0))
+        {
+            warnings?.Add(
+                new OperationWarning(
+                    "export.metadata-not-carried",
+                    $"{codec.Format.DisplayName} writes XMP as raw bytes and this document's XMP holds a 0x00 byte, so that "
+                        + "metadata was not written to the exported file."
+                )
+            );
+            xmp = null;
+        }
         byte[]? iptc = carried.Iptc;
         if (iptc is not null && TooLarge(formatId, MetadataBlock.Iptc, iptc.Length, "IPTC", codec, warnings))
             iptc = null;
