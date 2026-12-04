@@ -555,6 +555,29 @@ internal static class NullPattern
         return nulls;
     }
 
+    /// <summary>Which collection slots hold a null element, read back from a pattern <see cref="Of"/> made.</summary>
+    /// <param name="slots">The query's slots.</param>
+    /// <param name="pattern">Their null pattern.</param>
+    /// <returns>One entry per slot: true for a collection holding a null element.</returns>
+    public static bool[] NullElements(IReadOnlyList<ValueSlot> slots, ulong[] pattern)
+    {
+        ArgumentNullException.ThrowIfNull(slots);
+        ArgumentNullException.ThrowIfNull(pattern);
+        bool[] nulls = new bool[slots.Count];
+        int bit = 0;
+        for (int i = 0; i < slots.Count; i++)
+        {
+            if (CanBeNull(slots[i].Type))
+                bit++;
+            if (IsCollection(slots[i].Type))
+            {
+                nulls[i] = (pattern[bit >> 6] & (1UL << (bit & 63))) != 0;
+                bit++;
+            }
+        }
+        return nulls;
+    }
+
     /// <summary>
     /// Whether a slot of <paramref name="type"/> is a collection: enumerable, and neither a string, a byte array nor a
     /// query, which the translator refuses as a subquery and enumerating would execute.
