@@ -104,6 +104,7 @@ public static class BehaviourSuite
         Test(QueryingProjections.Constructor_projections_match_linq, "postgres"),
         Test(QueryingProjections.Anonymous_projections_match_linq, "postgres"),
         Test(QueryingProjections.Initializer_projections_match_linq, "postgres"),
+        Test(ReadmeQueries.Query_sample, "postgres"),
 #endif
     ];
 
