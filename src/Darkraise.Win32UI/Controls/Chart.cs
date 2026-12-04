@@ -54,6 +54,10 @@ public class Chart : Control, IFrameTickable
     private Func<double, string>? _valueFormatter;
     private float _donutRatio = 0.6f;
 
+    /// <summary>Raised with the ORIGINAL slice index when a pie or donut slice is clicked, or
+    /// Enter is pressed on the slice the keyboard crosshair rests on.</summary>
+    public event Action<int>? SliceActivated;
+
     private int _hoveredCategory = -1;
     private int _hoveredSlice = -1; // ORIGINAL slice index (pie/donut)
     private int _hoveredLegend = -1;
@@ -897,6 +901,22 @@ public class Chart : Control, IFrameTickable
         return best;
     }
 
+    private int HitTestPieSlice(int x, int y)
+    {
+        if (!IsPieKind(Kind) || _series.Count == 0)
+            return -1;
+        // Hit-test the same filtered slice list the renderer paints, so
+        // hidden slices occupy no angular space; result is the ORIGINAL index.
+        var layout = ComputeLayout(ContentAreaLocal(), ComputeTicks(ResolveVisible()));
+        return PieChartRenderer.HitTestSlice(
+            layout.PlotRect,
+            Kind == ChartKind.Donut ? DonutRatio : 0f,
+            VisibleSlices().Select(s => (s.Index, s.Value)).ToList(),
+            x,
+            y
+        );
+    }
+
     protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
@@ -908,16 +928,7 @@ public class Chart : Control, IFrameTickable
         {
             if (IsPieKind(Kind))
             {
-                // Hit-test the same filtered slice list the renderer paints, so
-                // hidden slices occupy no angular space; result is the ORIGINAL index.
-                var layout = ComputeLayout(ContentAreaLocal(), ComputeTicks(ResolveVisible()));
-                slice = PieChartRenderer.HitTestSlice(
-                    layout.PlotRect,
-                    Kind == ChartKind.Donut ? DonutRatio : 0f,
-                    VisibleSlices().Select(s => (s.Index, s.Value)).ToList(),
-                    x,
-                    y
-                );
+                slice = HitTestPieSlice(x, y);
             }
             else if (Kind == ChartKind.Scatter)
             {
@@ -1004,7 +1015,12 @@ public class Chart : Control, IFrameTickable
             return;
         int legend = HitTestLegend(x, y);
         if (legend < 0)
+        {
+            int slice = HitTestPieSlice(x, y);
+            if (slice >= 0)
+                SliceActivated?.Invoke(slice);
             return;
+        }
         _pressedLegend = legend; // pressed fill, instant (data.md legend pressed); cleared on release/leave
         Invalidate();
         ToggleLegendEntry(legend);
@@ -1055,6 +1071,9 @@ public class Chart : Control, IFrameTickable
                 return MoveLegendCursor(+1);
             case VkSpaceKey when _hoveredLegend >= 0:
                 ToggleLegendEntry(_hoveredLegend);
+                return true;
+            case VkReturn when _hoveredSlice >= 0 && IsPieKind(Kind):
+                SliceActivated?.Invoke(_hoveredSlice);
                 return true;
             case VkLeftKey:
                 return MoveCrosshair(-1);
