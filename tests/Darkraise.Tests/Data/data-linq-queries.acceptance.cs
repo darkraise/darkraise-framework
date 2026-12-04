@@ -742,6 +742,73 @@ public sealed class DataLinqQueriesGateAcceptance
             };
     }
 
+    private static readonly HashSet<string> Keywords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "SELECT",
+        "FROM",
+        "AS",
+        "WHERE",
+        "AND",
+        "OR",
+        "NOT",
+        "ORDER",
+        "BY",
+        "DESC",
+        "NULLS",
+        "FIRST",
+        "LAST",
+        "LIMIT",
+        "OFFSET",
+        "DISTINCT",
+        "EXISTS",
+        "COUNT",
+        "SUM",
+        "AVG",
+        "MIN",
+        "MAX",
+        "COALESCE",
+        "CASE",
+        "WHEN",
+        "THEN",
+        "ELSE",
+        "END",
+        "IS",
+        "NULL",
+        "TRUE",
+        "FALSE",
+        "LIKE",
+        "ANY",
+        "strpos",
+        "starts_with",
+        "right",
+        "length",
+        "lower",
+        "upper",
+        "btrim",
+        "integer",
+        "double",
+        "precision",
+        "text",
+        "numeric",
+        "timestamp",
+        "without",
+        "time",
+        "zone",
+        "with",
+        "character",
+        "varying",
+        "citext",
+        "jsonb",
+        "mood",
+        "bigint",
+        "smallint",
+        "real",
+        "boolean",
+        "uuid",
+        "bytea",
+        "date",
+    };
+
     public static TheoryData<string> Names => [.. AqGoldens.All.Select(c => c.Name)];
 
     [Theory]
@@ -778,6 +845,11 @@ public sealed class DataLinqQueriesGateAcceptance
         rest = Regex.Replace(rest, @"\$[0-9]+", "");
         foreach (Match number in Regex.Matches(rest, @"(?<![A-Za-z_])[0-9]+(?:\.[0-9]+)?"))
             Assert.Contains(number.Value, new[] { "0", "1", "2" });
+        foreach (Match word in Regex.Matches(rest, "[A-Za-z_][A-Za-z0-9_]*"))
+            Assert.True(
+                Keywords.Contains(word.Value),
+                $"{name}: the word {word.Value} is neither SQL syntax nor a quoted identifier, so it may be a spliced identifier: {sql}"
+            );
     }
 }
 
