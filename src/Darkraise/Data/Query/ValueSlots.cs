@@ -84,6 +84,14 @@ internal sealed class SlotWalker(bool templates) : ExpressionVisitor
         return base.Visit(node);
     }
 
+    // An initializer's constructor call is structure: ExpressionVisitor takes it back only as a NewExpression, and a
+    // slot would share one instance between rows. Its arguments may be slots.
+    protected override Expression VisitMemberInit(MemberInitExpression node) =>
+        node.Update((NewExpression)VisitNew(node.NewExpression), Visit(node.Bindings, VisitMemberBinding));
+
+    protected override Expression VisitListInit(ListInitExpression node) =>
+        node.Update((NewExpression)VisitNew(node.NewExpression), Visit(node.Initializers, VisitElementInit));
+
     private bool IsSlot(Expression node)
     {
         if (

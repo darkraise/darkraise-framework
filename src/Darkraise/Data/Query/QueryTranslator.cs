@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
+using System.Reflection;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Metadata;
 using Darkraise.Data.Sql;
@@ -76,6 +77,16 @@ internal static class QueryTranslator
     private sealed record EntityElement(RuntimeEntityType Type, SqlExpression[] Columns) : Element;
 
     private sealed record ScalarElement(Mapped Value, Type ClrType, string Source) : Element;
+
+    // An anonymous type, a record or a DTO: constructor arguments, then member assignments, each an element.
+    private sealed record NewElement(
+        ConstructorInfo Constructor,
+        Element[] Arguments,
+        IReadOnlyList<MemberInfo>? Members,
+        (PropertyInfo Property, Element Value)[] Bindings,
+        Type ClrType,
+        string Source
+    ) : Element;
 
     private sealed class Translation(RuntimeModel model, SqlDialect dialect, ExpressionTranslator expressions, bool sensitive)
     {
@@ -252,28 +263,64 @@ internal static class QueryTranslator
             limit = null;
             offset = null;
             distinct = false;
-            element = element switch
+            int next = 0;
+            element = Remap(element, mapped, ref next);
+        }
+
+        // The element read back from a derived table's columns, which are its expressions in flattening order.
+        private static Element Remap(Element element, SqlExpression[] columns, ref int next)
+        {
+            switch (element)
             {
-                EntityElement entity => entity with { Columns = mapped },
-                ScalarElement scalar => scalar with { Value = scalar.Value with { Sql = mapped[0] } },
-                _ => throw new UnreachableException(),
-            };
+                case EntityElement entity:
+                    SqlExpression[] own = columns[next..(next + entity.Columns.Length)];
+                    next += own.Length;
+                    return entity with { Columns = own };
+                case ScalarElement scalar:
+                    return scalar with { Value = scalar.Value with { Sql = columns[next++] } };
+                case NewElement creation:
+                    var arguments = new Element[creation.Arguments.Length];
+                    for (int i = 0; i < arguments.Length; i++)
+                        arguments[i] = Remap(creation.Arguments[i], columns, ref next);
+                    var bindings = new (PropertyInfo, Element)[creation.Bindings.Length];
+                    for (int i = 0; i < bindings.Length; i++)
+                        bindings[i] = (creation.Bindings[i].Property, Remap(creation.Bindings[i].Value, columns, ref next));
+                    return creation with { Arguments = arguments, Bindings = bindings };
+                default:
+                    throw new UnreachableException();
+            }
         }
 
         private TranslatedQuery Result()
         {
             SqlExpression[] items = Expressions(element);
-            ProjectionPlan plan = element switch
-            {
-                EntityElement entity => new EntityProjection(
-                    entity.Type,
-                    [.. Enumerable.Range(0, items.Length)],
-                    entity.Type.ClrType.Name
-                ),
-                ScalarElement scalar => new ScalarProjection(scalar.Value.Sql.Kind, 0, scalar.ClrType, scalar.Source),
-                _ => throw new UnreachableException(),
-            };
+            int next = 0;
+            ProjectionPlan plan = Plan(element, ref next);
             return Done(Current([.. items.Select(item => new SqlProjection(item, null))]), plan);
+        }
+
+        // The shaper reads by ordinal only: each element's plan names the columns it reads in the outermost select list.
+        private static ProjectionPlan Plan(Element element, ref int next)
+        {
+            switch (element)
+            {
+                case EntityElement entity:
+                    int[] ordinals = [.. Enumerable.Range(next, entity.Columns.Length)];
+                    next += ordinals.Length;
+                    return new EntityProjection(entity.Type, ordinals, entity.Type.ClrType.Name);
+                case ScalarElement scalar:
+                    return new ScalarProjection(scalar.Value.Sql.Kind, next++, scalar.ClrType, scalar.Source);
+                case NewElement creation:
+                    var arguments = new ProjectionPlan[creation.Arguments.Length];
+                    for (int i = 0; i < arguments.Length; i++)
+                        arguments[i] = Plan(creation.Arguments[i], ref next);
+                    var bindings = new (PropertyInfo, ProjectionPlan)[creation.Bindings.Length];
+                    for (int i = 0; i < bindings.Length; i++)
+                        bindings[i] = (creation.Bindings[i].Property, Plan(creation.Bindings[i].Value, ref next));
+                    return new NewProjection(creation.Constructor, arguments, bindings, creation.ClrType, creation.Source);
+                default:
+                    throw new UnreachableException();
+            }
         }
 
         private TranslatedQuery Limited(TerminalOperator terminal, SqlLiteralKind rows)
@@ -380,11 +427,98 @@ internal static class QueryTranslator
             }
         }
 
-        private Element Selected(LambdaExpression selector)
+        private Element Selected(LambdaExpression selector) => Build(selector.Body, selector.Parameters[0]);
+
+        // A selector's body becomes the new element: an object creation keeps its parts, a path into the current
+        // element keeps what it reaches, and anything else is one translated value.
+        private Element Build(Expression body, ParameterExpression parameter)
         {
-            if (selector.Body == selector.Parameters[0])
+            string printed = QueryPrinter.Print(body, sensitive);
+            if (Resolve(body, parameter) is { } reached)
+                return reached is ScalarElement scalar ? scalar with { Source = printed } : reached;
+            switch (body)
+            {
+                case NewExpression creation:
+                    return New(creation, [], parameter, printed);
+                case MemberInitExpression init:
+                    var bindings = new (PropertyInfo, Element)[init.Bindings.Count];
+                    for (int i = 0; i < bindings.Length; i++)
+                    {
+                        if (init.Bindings[i] is not MemberAssignment { Member: PropertyInfo property } assignment)
+                            throw Refused(init, "an initializer translates only property assignments.");
+                        bindings[i] = (property, Build(assignment.Expression, parameter));
+                    }
+                    return New(init.NewExpression, bindings, parameter, printed);
+                default:
+                    Mapped value = expressions.Translate(body, node => Bind(node, parameter));
+                    return new ScalarElement(value, body.Type, printed);
+            }
+        }
+
+        private NewElement New(
+            NewExpression creation,
+            (PropertyInfo, Element)[] bindings,
+            ParameterExpression parameter,
+            string printed
+        )
+        {
+            ConstructorInfo constructor =
+                creation.Constructor
+                ?? throw Refused(creation, "a value type created without a constructor cannot be projected.");
+            Element[] arguments = [.. creation.Arguments.Select(argument => Build(argument, parameter))];
+            return new NewElement(constructor, arguments, creation.Members, bindings, creation.Type, printed);
+        }
+
+        // The element a path from the lambda's parameter reaches: the current element, a part of a projection made
+        // earlier, or an entity's column; null for any other node.
+        private Element? Resolve(Expression node, ParameterExpression parameter)
+        {
+            if (node == parameter)
                 return element;
-            return new ScalarElement(Body(selector), selector.Body.Type, QueryPrinter.Print(selector.Body, sensitive));
+            if (node is not MemberExpression { Expression: { } owner } member || Resolve(owner, parameter) is not { } reached)
+                return null;
+            switch (reached)
+            {
+                case EntityElement entity:
+                    int index = IndexOf(entity.Type, member.Member.Name);
+                    if (index < 0)
+                        throw Refused(node, "the property is not mapped.");
+                    RuntimeProperty property = entity.Type.Properties[index];
+                    Type clrType = Nullable.GetUnderlyingType(property.ClrType) ?? property.ClrType;
+                    string column = entity.Type.ClrType.Name + "." + property.Name;
+                    var mapped = new Mapped(entity.Columns[index], clrType.IsEnum ? clrType : null, column);
+                    return new ScalarElement(mapped, property.ClrType, column);
+                case NewElement creation:
+                    return Part(creation, member.Member) ?? throw Refused(node, "the member is not set by the projection.");
+                default:
+                    return null;
+            }
+        }
+
+        // An anonymous type's member is its constructor argument; a record's or DTO's property is the constructor
+        // parameter of the same name (case ignored) or its assignment.
+        private static Element? Part(NewElement creation, MemberInfo member)
+        {
+            if (creation.Members is { } members)
+            {
+                for (int i = 0; i < members.Count; i++)
+                {
+                    if (members[i].Name == member.Name)
+                        return creation.Arguments[i];
+                }
+            }
+            foreach ((PropertyInfo property, Element value) in creation.Bindings)
+            {
+                if (property.Name == member.Name)
+                    return value;
+            }
+            ParameterInfo[] parameters = creation.Constructor.GetParameters();
+            for (int i = 0; i < parameters.Length; i++)
+            {
+                if (string.Equals(parameters[i].Name, member.Name, StringComparison.OrdinalIgnoreCase))
+                    return creation.Arguments[i];
+            }
+            return null;
         }
 
         private SqlParameter Count(Expression argument)
@@ -417,31 +551,16 @@ internal static class QueryTranslator
             return expressions.Translate(lambda, node => Bind(node, parameter));
         }
 
-        // The lambda's parameter is the current element: a scalar is its value, an entity is read through its members.
-        private Mapped? Bind(Expression node, ParameterExpression parameter)
-        {
-            switch (node)
+        // The lambda's parameter is the current element: a scalar is its value; an entity or an object is read through
+        // its members.
+        private Mapped? Bind(Expression node, ParameterExpression parameter) =>
+            Resolve(node, parameter) switch
             {
-                case ParameterExpression self when self == parameter:
-                    return element is ScalarElement scalar
-                        ? scalar.Value
-                        : throw Refused(node, "an entity cannot be used as a value.");
-                case MemberExpression { Expression: ParameterExpression owner } member
-                    when owner == parameter && element is EntityElement entity:
-                    int index = IndexOf(entity.Type, member.Member.Name);
-                    if (index < 0)
-                        throw Refused(node, "the property is not mapped.");
-                    RuntimeProperty property = entity.Type.Properties[index];
-                    Type clrType = Nullable.GetUnderlyingType(property.ClrType) ?? property.ClrType;
-                    return new Mapped(
-                        entity.Columns[index],
-                        clrType.IsEnum ? clrType : null,
-                        entity.Type.ClrType.Name + "." + property.Name
-                    );
-                default:
-                    return null;
-            }
-        }
+                null => null,
+                ScalarElement scalar => scalar.Value,
+                EntityElement => throw Refused(node, "an entity cannot be used as a value."),
+                _ => throw Refused(node, "an object cannot be used as a value."),
+            };
 
         private NotSupportedException Refused(Expression node, string reason) => QueryTranslator.Refused(node, reason, sensitive);
 
@@ -517,6 +636,11 @@ internal static class QueryTranslator
             {
                 EntityElement entity => entity.Columns,
                 ScalarElement scalar => [scalar.Value.Sql],
+                NewElement creation =>
+                [
+                    .. creation.Arguments.SelectMany(Expressions),
+                    .. creation.Bindings.SelectMany(binding => Expressions(binding.Value)),
+                ],
                 _ => throw new UnreachableException(),
             };
 

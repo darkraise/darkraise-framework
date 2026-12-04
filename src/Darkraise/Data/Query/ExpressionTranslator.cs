@@ -105,12 +105,23 @@ internal sealed class ExpressionTranslator
     public Mapped Translate(LambdaExpression lambda, Func<Expression, Mapped?> binder)
     {
         ArgumentNullException.ThrowIfNull(lambda);
+        return Translate(lambda.Body, binder);
+    }
+
+    /// <summary>Translates one part of an operator's lambda body, such as a member of a projection.</summary>
+    /// <param name="body">The expression.</param>
+    /// <param name="binder">Translates the lambda's parameter and the members read from it; null for any other node.</param>
+    /// <returns>The expression's SQL and mapping.</returns>
+    /// <exception cref="NotSupportedException">The expression holds a form spec §3.6 does not translate.</exception>
+    public Mapped Translate(Expression body, Func<Expression, Mapped?> binder)
+    {
+        ArgumentNullException.ThrowIfNull(body);
         ArgumentNullException.ThrowIfNull(binder);
-        RefuseSubqueries(lambda.Body);
+        RefuseSubqueries(body);
         bind = binder;
         try
         {
-            return Visit(lambda.Body, null);
+            return Visit(body, null);
         }
         finally
         {
@@ -223,6 +234,8 @@ internal sealed class ExpressionTranslator
                 return Compare(binary, binary.Left, binary.Right, SqlOperator.Greater);
             case ExpressionType.GreaterThanOrEqual:
                 return Compare(binary, binary.Left, binary.Right, SqlOperator.GreaterOrEqual);
+            case ExpressionType.Add when binary.Type == typeof(string):
+                return Concat([binary.Left, binary.Right]);
             case ExpressionType.Add:
                 return Arithmetic(binary, SqlOperator.Add);
             case ExpressionType.Subtract:
@@ -394,11 +407,36 @@ internal sealed class ExpressionTranslator
             );
             return Mapped.Predicate(Logical(SqlOperator.Or, isNull, empty) with { MayBeNull = false });
         }
+        if (
+            method.IsStatic
+            && method.DeclaringType == typeof(string)
+            && method.Name == nameof(string.Concat)
+            && call.Arguments.Count >= 2
+            && call.Arguments.All(argument => argument.Type == typeof(string))
+        )
+        {
+            return Concat(call.Arguments);
+        }
         if (!method.IsStatic && method.DeclaringType == typeof(string) && call.Object is { } receiver)
             return StringCall(call, receiver);
         if (method.Name == nameof(Enumerable.Contains) && method.ReturnType == typeof(bool))
             return CollectionContains(call);
         throw Refused(call, Untranslatable);
+    }
+
+    // C# concatenates null as the empty string, so a nullable operand is COALESCE(x, '').
+    private Mapped Concat(IReadOnlyList<Expression> operands)
+    {
+        string text = dialect.WrittenType(ScalarKind.String);
+        SqlExpression? result = null;
+        foreach (Expression operand in operands)
+        {
+            SqlExpression value = Visit(operand, new SqlTyping(ScalarKind.String, text, null, null)).Sql;
+            if (value.MayBeNull)
+                value = new SqlCoalesce([value, new SqlLiteral(SqlLiteralKind.EmptyString)], ScalarKind.String, text, false);
+            result = result is null ? value : new SqlBinary(SqlOperator.Concat, result, value, ScalarKind.String, text, false);
+        }
+        return new Mapped(result!, null, null);
     }
 
     private Mapped StringCall(MethodCallExpression call, Expression receiver)
