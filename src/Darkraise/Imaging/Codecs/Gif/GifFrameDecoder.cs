@@ -28,14 +28,16 @@ internal static class GifFrameDecoder
     )
     {
         GifFrameRecord frame = file.Frames[index];
-        // Row (d3): libnsgif counts a zero-sided frame and reads none of its data.
-        if (frame.Width == 0 || frame.Height == 0 || frame.MinimumCodeSize < 0)
+        if (frame.MinimumCodeSize < 0)
             return;
         if (frame.MinimumCodeSize is < 1 or > 8)
         {
             warnings.Add(Corrupt(index, frame, $"LZW minimum code size {frame.MinimumCodeSize} is outside 1-8"));
             return;
         }
+        // Row (d3): libnsgif counts a zero-sided frame and reads none of its data.
+        if (frame.Width == 0 || frame.Height == 0)
+            return;
 
         Span<byte> colourBytes = stackalloc byte[TableEntries * 4];
         FillColours(file, index, colourBytes);
