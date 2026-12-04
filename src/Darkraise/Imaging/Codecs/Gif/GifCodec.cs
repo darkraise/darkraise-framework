@@ -1,6 +1,3 @@
-using System.Numerics;
-using System.Runtime.InteropServices;
-using System.Text;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.IO;
@@ -33,7 +30,7 @@ public sealed class GifCodec : IImageCodec
         | CodecCapabilities.MultiFrameEncode;
 
     /// <inheritdoc />
-    public IReadOnlyList<PixelFormat> EncodeFormats => [PixelFormat.Bgra8];
+    public IReadOnlyList<PixelFormat> EncodeFormats => [PixelFormat.Bgra8, PixelFormat.Rgba8];
 
     /// <inheritdoc />
     public MetadataSupport MetadataSupport => MetadataSupport.IccProfile | MetadataSupport.Xmp;
@@ -234,7 +231,15 @@ public sealed class GifCodec : IImageCodec
         public IPixelSink BeginFrame(int index, TimeSpan delay) => sink;
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Encodes the frames as a GIF, each frame cropped to the pixels that changed (spec §5). Frames are written as the
+    /// next one is pulled, so a frame refused with <see cref="ArgumentException"/> leaves the earlier frames in
+    /// <paramref name="output"/>, ending on a block boundary: discard the output after any exception.
+    /// </summary>
+    /// <param name="frames">The frames, <see cref="PixelFormat.Bgra8"/> or <see cref="PixelFormat.Rgba8"/>, all of frame 0's size.</param>
+    /// <param name="output">The stream written to.</param>
+    /// <param name="options">The options; <see cref="GifEncoderOptions"/> or defaults.</param>
+    /// <param name="cancellationToken">Checked every 256 rows and before each frame's image data.</param>
     public void Encode(
         IEnumerable<EncodeFrame> frames,
         Stream output,
@@ -245,134 +250,6 @@ public sealed class GifCodec : IImageCodec
         ArgumentNullException.ThrowIfNull(frames);
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(options);
-        var gif = options as GifEncoderOptions ?? new GifEncoderOptions();
-        SizeI? canvas = null;
-        foreach (EncodeFrame frame in frames)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            PixelBuffer buffer = frame.Buffer;
-            if (buffer.Format != PixelFormat.Bgra8)
-                throw new ArgumentException($"GIF encodes Bgra8, not {buffer.Format}.", nameof(frames));
-            var size = new SizeI(buffer.Width, buffer.Height);
-            if (canvas is null)
-            {
-                if (size.Width > ushort.MaxValue || size.Height > ushort.MaxValue)
-                    throw new ArgumentException("A GIF side must be 1 to 65,535 pixels.", nameof(frames));
-                canvas = size;
-                WriteHeader(output, size, gif.LoopCount);
-            }
-            else if (size != canvas)
-            {
-                throw new ArgumentException(
-                    $"Every frame must be {canvas.Value.Width}x{canvas.Value.Height}, not {size.Width}x{size.Height}.",
-                    nameof(frames)
-                );
-            }
-            long centiseconds = frame.Delay.Ticks / (TimeSpan.TicksPerMillisecond * 10);
-            if (centiseconds is < 0 or > ushort.MaxValue)
-                throw new ArgumentException($"A GIF frame delay must be 0 to {ushort.MaxValue} centiseconds.", nameof(frames));
-            WriteFrame(output, buffer, size, (int)centiseconds, gif, cancellationToken);
-        }
-        if (canvas is null)
-            throw new ArgumentException("There is no frame to encode.", nameof(frames));
-        output.WriteByte(0x3B);
-    }
-
-    // Decision 8: LoopCount counts plays, 0 forever; the NETSCAPE2.0 field counts repeats after the first play, 0 forever,
-    // so 1 play writes no block and k >= 2 plays write k - 1.
-    private static void WriteHeader(Stream output, SizeI size, int loopCount)
-    {
-        output.Write("GIF89a"u8);
-        WriteU16(output, size.Width);
-        WriteU16(output, size.Height);
-        // No global table; the 0x70 marks 8-bit source colour depth.
-        output.Write([0x70, 0, 0]);
-        if (loopCount != 1)
-        {
-            int repeats = loopCount == 0 ? 0 : loopCount - 1;
-            output.Write([0x21, 0xFF, 11]);
-            output.Write(Encoding.ASCII.GetBytes("NETSCAPE2.0"));
-            output.Write([3, 1, (byte)repeats, (byte)(repeats >> 8), 0]);
-        }
-    }
-
-    private static void WriteFrame(
-        Stream output,
-        PixelBuffer buffer,
-        SizeI size,
-        int delayCentiseconds,
-        GifEncoderOptions options,
-        CancellationToken cancellationToken
-    )
-    {
-        int pixelCount = size.Width * size.Height;
-        byte[] rented = CodecBuffers.Rent(pixelCount * 4);
-        GifIndexedFrame frame;
-        try
-        {
-            Span<uint> pixels = MemoryMarshal.Cast<byte, uint>(rented.AsSpan(0, pixelCount * 4));
-            bool anyTransparent = false;
-            for (int y = 0; y < size.Height; y++)
-            {
-                if (y % 256 == 0)
-                    cancellationToken.ThrowIfCancellationRequested();
-                ReadOnlySpan<byte> row = buffer.GetRow(0, y);
-                Span<uint> target = pixels.Slice(y * size.Width, size.Width);
-                for (int x = 0; x < size.Width; x++)
-                {
-                    int o = x * 4;
-                    bool opaque = row[o + 3] >= 128;
-                    anyTransparent |= !opaque;
-                    target[x] = opaque ? 0xFF00_0000u | ((uint)row[o + 2] << 16) | ((uint)row[o + 1] << 8) | row[o] : 0;
-                }
-            }
-            var draw = new bool[pixelCount];
-            draw.AsSpan().Fill(true);
-            frame = GifPaletteBuilder.Build(
-                pixels,
-                size.Width,
-                size.Height,
-                draw,
-                anyTransparent,
-                options,
-                shared: null,
-                originX: 0,
-                originY: 0,
-                cancellationToken
-            );
-        }
-        finally
-        {
-            CodecBuffers.Return(rented);
-        }
-
-        bool transparent = frame.TransparentIndex >= 0;
-        output.Write([0x21, 0xF9, 4, (byte)(transparent ? 0x09 : 0x08)]);
-        WriteU16(output, delayCentiseconds);
-        output.Write([(byte)(transparent ? frame.TransparentIndex : 0), 0]);
-
-        int bits = BitOperations.Log2((uint)(frame.Table.Length / 3));
-        output.WriteByte(0x2C);
-        WriteU16(output, 0);
-        WriteU16(output, 0);
-        WriteU16(output, size.Width);
-        WriteU16(output, size.Height);
-        output.WriteByte((byte)(0x80 | (bits - 1)));
-        output.Write(frame.Table);
-
-        cancellationToken.ThrowIfCancellationRequested();
-        int minCodeSize = frame.MinimumCodeSize;
-        output.WriteByte((byte)minCodeSize);
-        var writer = new GifSubBlockWriter(output);
-        var encoder = new LzwEncoder(LzwOptions.Gif(minCodeSize), writer);
-        encoder.Encode(frame.Indices);
-        encoder.Finish();
-        writer.Complete();
-    }
-
-    private static void WriteU16(Stream output, int value)
-    {
-        output.WriteByte((byte)value);
-        output.WriteByte((byte)(value >> 8));
+        GifEncoder.Encode(frames, output, options as GifEncoderOptions ?? new GifEncoderOptions(), cancellationToken);
     }
 }

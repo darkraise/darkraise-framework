@@ -136,8 +136,15 @@ public sealed class GifCodecAcceptanceTests
     [Fact(Skip = "Task 13")]
     public void A15_ExactPathRoundTrips() { }
 
-    [Fact(Skip = "Task 12")]
-    public void A16_FrameOptimisation() { }
+    [Fact]
+    public void A16_FrameOptimisation()
+    {
+        var tests = new GifFrameOptimisationTests();
+        tests.Moving_sprite_writes_changed_regions();
+        tests.Clearing_frame_uses_disposal_2(true);
+        tests.Clearing_frame_uses_disposal_2(false);
+        tests.Sprite_on_transparent_canvas_stays_small();
+    }
 
     [Fact]
     public void A17_QuantizersAndDithers()
@@ -236,8 +243,8 @@ public sealed class GifCodecAcceptanceTests
     [Fact(Skip = "Task 14")]
     public void A35_XmpWithNulRefused() { }
 
-    [Fact(Skip = "Task 12")]
-    public void A36_ExactMaxColorsRegion() { }
+    [Fact]
+    public void A36_ExactMaxColorsRegion() => new GifFrameOptimisationTests().Exactly_max_colours_draws_instead_of_skipping();
 
     [Fact]
     public void A37_TruncationPoints()
@@ -275,6 +282,6 @@ public sealed class GifCodecAcceptanceTests
         new PortedFileHeaderTests().Every_origin_header_is_complete_and_noticed();
     }
 
-    [Fact(Skip = "Task 12")]
-    public void A39_Rgba8AndBgra8() { }
+    [Fact]
+    public void A39_Rgba8AndBgra8() => new GifFrameOptimisationTests().Rgba8_equals_its_Bgra8_twin();
 }
