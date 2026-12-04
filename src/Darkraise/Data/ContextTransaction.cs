@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Drivers;
+using Darkraise.Logging;
 
 namespace Darkraise.Data;
 
@@ -26,6 +27,8 @@ internal sealed class ContextTransaction(ContextConnection owner, DatabaseConnec
     public bool Ended { get; private set; }
 
     public bool Committed { get; private set; }
+
+    private bool deferred;
 
     /// <summary>Records in the current attempt of the retrying strategy that a save of this transaction was accepted.</summary>
     public void RecordAcceptedSave()
@@ -104,8 +107,54 @@ internal sealed class ContextTransaction(ContextConnection owner, DatabaseConnec
     // The driver's disposal rolls an open transaction back, or forgets one its broken connection already ended.
     public async ValueTask DisposeAsync()
     {
-        if (Ended)
+        if (Ended || DeferDisposal())
             return;
+        await DisposeCoreAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Defers the disposal while an open stream holds the context's connection, rather than sending ROLLBACK under its
+    /// reader (spec §3.9, R15): logs W2 once, records the deferral and returns true; returns false when no stream holds it.
+    /// </summary>
+    internal bool DeferDisposal()
+    {
+        if (!owner.Context.Hold.IsHeld)
+            return false;
+        if (!deferred)
+        {
+            deferred = true;
+            owner.Context.Options.Logger?.Warning(DbContext.StreamHoldsConnection("The transaction"));
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Completes a deferred disposal once the stream has released the connection: rolls back and ends the transaction,
+    /// returning its connection. A failed rollback is logged at Warning and not thrown: the caller disposed the transaction
+    /// earlier and is ending a stream now. Does nothing when no disposal was deferred.
+    /// </summary>
+    internal async ValueTask CompleteDeferredDisposalAsync()
+    {
+        if (!deferred || Ended)
+            return;
+        deferred = false;
+        try
+        {
+            await DisposeCoreAsync().ConfigureAwait(false);
+        }
+        catch (DatabaseException error)
+        {
+            owner.Context.Options.Logger?.Warning(
+                $"Disposing the transaction after the stream that held its connection ended rolled it back, and the rollback "
+                    + $"failed ({error.GetType().Name}); the connection was returned, and PostgreSQL rolls back a transaction "
+                    + "whose connection ends.",
+                error
+            );
+        }
+    }
+
+    private async ValueTask DisposeCoreAsync()
+    {
         try
         {
             await transaction.DisposeAsync().ConfigureAwait(false);

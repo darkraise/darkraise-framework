@@ -37,7 +37,17 @@ internal sealed class QueryStream<T>(DbContext context, Expression tree) : IAsyn
         {
             if (ended)
                 return false;
-            ConcurrencyDetector.Scope scope = context.StateManager.EnterAsyncOperation(Operation);
+            ConcurrencyDetector.Scope scope;
+            try
+            {
+                scope = context.StateManager.EnterAsyncOperation(Operation);
+            }
+            catch (ObjectDisposedException)
+            {
+                // The context was disposed: the stream ends, returning what it holds, and the step throws (R14).
+                await DisposeAsync().ConfigureAwait(false);
+                throw;
+            }
             try
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -145,12 +155,22 @@ internal sealed class QueryStream<T>(DbContext context, Expression tree) : IAsyn
             return true;
         }
 
-        // §3.9's order: the reader, the connection, then the hold; the caller leaves the detector, then the context.
+        // §3.9's order: the reader, the connection, the hold, a deferred transaction disposal; the caller then leaves the
+        // detector, then the context.
         private async ValueTask EndAsync()
         {
             ended = true;
             Current = default!;
-            await CloseAsync().ConfigureAwait(false);
+            try
+            {
+                await CloseAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                // A user transaction disposed while the stream held its connection ends now (plan C9).
+                if (context.Connection.Transaction is { } transaction)
+                    await transaction.CompleteDeferredDisposalAsync().ConfigureAwait(false);
+            }
         }
 
         private async ValueTask CloseAsync()
