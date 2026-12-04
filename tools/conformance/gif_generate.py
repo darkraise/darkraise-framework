@@ -3,6 +3,7 @@
 encoder.
 
 gif_generate.py --out <dir> [--probes]
+gif_generate.py --out <dir> --encode-sources
 
 Writes <dir>/<id>.gif per case and <dir>/cases.json, [{"id", "loopField": int|null, "delaysCs": [...], "frames": n,
 "expect": "decode" | "refuse", "warnings": [...]}], sorted by id: the generator's own truth, the answer the spec
@@ -10,6 +11,10 @@ expects of the decoder. "loopField" is the stored NETSCAPE2.0/ANIMEXTS1.0 count 
 "delaysCs" holds each frame's graphic control delay, 0 for a frame without one. --probes writes only the probes of
 spec Decision 7 (ids d7-<row>-<what>), each isolating one row; without it the probes and the matrix groups of spec
 section 6 are written. No case uses an LZW minimum code size of 1 (spec Decision 7 (g)).
+
+--encode-sources writes the gif-encode sources of spec section 6 instead: <dir>/<name>-<k>.pam per frame (RGB_ALPHA,
+MAXVAL 255), icc.icc and xmp.xml for the metadata source, and <dir>/sources.json, [{"name", "frames": [...],
+"delaysMs": [...], "icc": file|null, "xmp": file|null}], file names relative to <dir>.
 """
 
 import argparse
@@ -333,6 +338,98 @@ def xmp_with_trailer():
     raise ValueError("no padding of the XMP packet reads as sub-blocks")
 
 
+def encode_xmp():
+    """The metadata source's raw XMP packet: padded as xmp_with_trailer pads it, so the encoder's packet plus magic
+    trailer reads as sub-blocks that land on the block terminator."""
+    data = xmp_with_trailer()
+    return data[: len(data) - 258]
+
+
+def encode_icc():
+    """A 700-byte stand-in profile: the encoder and both readers carry ICC bytes without interpreting them."""
+    return bytes((i * 31 + 7) % 256 for i in range(700))
+
+
+def encode_sources():
+    """The gif-encode sources of spec section 6: [{"name", "width", "height", "frames": [[(r, g, b, a), ...], ...],
+    "delaysMs": [...], "icc": bytes|None, "xmp": bytes|None}], seeded so every run writes the same pixels."""
+    rng = random.Random(20261203)
+    sources = []
+
+    def add(name, width, height, frames, delay=0, icc=None, xmp=None):
+        sources.append({"name": name, "width": width, "height": height, "frames": frames,
+                        "delaysMs": [delay] * len(frames), "icc": icc, "xmp": xmp})
+
+    def image(width, height, pixel):
+        return [pixel(x, y) for y in range(height) for x in range(width)]
+
+    palette5 = [tuple(rng.randrange(256) for _ in range(3)) + (255,) for _ in range(5)]
+    palette12 = [tuple(rng.randrange(256) for _ in range(3)) + (255,) for _ in range(12)]
+    add("size-1x1", 1, 1, [[(200, 40, 90, 255)]])
+    add("size-7x3", 7, 3, [image(7, 3, lambda x, y: palette5[rng.randrange(5)])])
+    add("size-33x65", 33, 65, [image(33, 65, lambda x, y: (0, 0, 0, 0) if (x * y) % 17 == 5 else
+                                     palette12[rng.randrange(12)])])
+    # A smooth photograph-like crop: gradients plus seeded noise, far more than 256 colours.
+    add("photo", 64, 48, [image(64, 48, lambda x, y: (
+        min(255, max(0, 40 + x * 3 + rng.randrange(-8, 9))),
+        min(255, max(0, 30 + y * 4 + rng.randrange(-8, 9))),
+        min(255, max(0, 200 - x - y + rng.randrange(-8, 9))), 255))])
+    for count in (255, 256, 257):
+        colours = distinct_colours(rng, count)
+        add(f"colours-{count}", 17, 16, [image(17, 16, lambda x, y: colours[((y * 17) + x) % count] + (255,))])
+    add("two-colour", 9, 7, [image(9, 7, lambda x, y: (250, 250, 250, 255) if (x + y) % 2 else (5, 5, 5, 255))])
+    alphas = (0, 60, 127, 128, 200, 255)
+    add("transparent", 12, 12, [image(12, 12, lambda x, y: palette5[(x + y) % 5][:3] + (alphas[(x * 5 + y) % 6],))])
+    # A red sprite moving over a two-colour checker.
+    add("anim-sprite", 32, 24, [image(32, 24, lambda x, y, k=k: (255, 0, 0, 255) if 2 + 6 * k <= x < 10 + 6 * k and
+                                      6 <= y < 14 else (200, 200, 200, 255) if (x + y) % 2 == 0 else
+                                      (40, 40, 40, 255)) for k in range(3)], 100)
+    # Frame 1's changed region holds all 16 colours with one unchanged pixel: at MaxColors 16 it is drawn, not
+    # skipped (spec section 5).
+    sixteen = [((c * 16) % 256, 255 - (c * 16), (c * 7) % 256, 255) for c in range(16)]
+    add("anim-exact-max", 8, 8, [image(8, 8, lambda x, y: sixteen[(y * 8 + x) % 16]),
+                                 image(8, 8, lambda x, y: sixteen[(y * 8 + x + 1) % 16]
+                                       if y * 8 + x < 24 and y * 8 + x != 20 else sixteen[(y * 8 + x) % 16])], 100)
+    # Frame 1 is fully opaque and frame 2 transparent outside a square: frame 1 clears with disposal 2.
+    add("anim-clearing-opaque", 16, 16, [
+        image(16, 16, lambda x, y: (30, 20, 10, 255) if 4 <= x < 6 and 4 <= y < 6 else (0, 0, 0, 0)),
+        image(16, 16, lambda x, y: (70, 80, 90, 255)),
+        image(16, 16, lambda x, y: (3, 2, 1, 255) if 10 <= x < 14 and 10 <= y < 14 else (0, 0, 0, 0)),
+        image(16, 16, lambda x, y: (3, 2, 1, 255) if 10 <= x < 14 and 10 <= y < 14 else (0, 0, 0, 0)),
+    ], 100)
+    # A clearing frame 0 of 256 colours: its transparent entry takes it off the exact path.
+    colours = distinct_colours(rng, 256)
+    add("anim-clearing-256", 16, 16, [
+        image(16, 16, lambda x, y: colours[y * 16 + x] + (255,)),
+        image(16, 16, lambda x, y: colours[y * 16 + x] + (255,) if x < 8 else (0, 0, 0, 0)),
+    ], 100)
+    add("metadata", 8, 8, [image(8, 8, lambda x, y: palette5[(x * y) % 5])], icc=encode_icc(), xmp=encode_xmp())
+    return sources
+
+
+def write_encode_sources(out):
+    """Writes encode_sources() as PAM frames, the metadata blocks and sources.json into out."""
+    listed = []
+    for source in encode_sources():
+        frames = []
+        for k, pixels in enumerate(source["frames"]):
+            name = f"{source['name']}-{k}.pam"
+            header = (f"P7\nWIDTH {source['width']}\nHEIGHT {source['height']}\nDEPTH 4\nMAXVAL 255\n"
+                      "TUPLTYPE RGB_ALPHA\nENDHDR\n").encode()
+            with open(os.path.join(out, name), "wb") as f:
+                f.write(header + bytes(v for p in pixels for v in p))
+            frames.append(name)
+        entry = {"name": source["name"], "frames": frames, "delaysMs": source["delaysMs"], "icc": None, "xmp": None}
+        for kind, extension in (("icc", "icc"), ("xmp", "xml")):
+            if source[kind] is not None:
+                entry[kind] = f"{kind}.{extension}"
+                with open(os.path.join(out, entry[kind]), "wb") as f:
+                    f.write(source[kind])
+        listed.append(entry)
+    with open(os.path.join(out, "sources.json"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(listed, indent=2) + "\n")
+
+
 def matrix():
     """The matrix groups of spec section 6, beside the probes."""
     out = []
@@ -460,8 +557,12 @@ def main(argv):
     parser = argparse.ArgumentParser(prog="gif_generate.py")
     parser.add_argument("--out", required=True)
     parser.add_argument("--probes", action="store_true")
+    parser.add_argument("--encode-sources", action="store_true")
     args = parser.parse_args(argv)
     os.makedirs(args.out, exist_ok=True)
+    if args.encode_sources:
+        write_encode_sources(args.out)
+        return 0
     entries = []
     cases = probes() if args.probes else probes() + matrix()
     if len({c[0] for c in cases}) != len(cases):
