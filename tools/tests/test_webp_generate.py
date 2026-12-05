@@ -128,5 +128,25 @@ class WebPReferenceTests(unittest.TestCase):
         self.assertEqual((result.returncode, result.stdout), (0, "libwebp 1.6.0\n"))
 
 
+
+class WebPCorpusCapTests(unittest.TestCase):
+    def test_byte_cap(self):
+        with open(SOURCE_JSON, encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["byteCap"], 4_194_304)
+
+    @unittest.skipUnless(os.environ.get("WEBP_REFERENCE"), "WEBP_REFERENCE names no built webp_reference")
+    def test_corpus_under_cap(self):
+        with open(SOURCE_JSON, encoding="utf-8") as f:
+            cap = json.load(f)["byteCap"]
+        with tempfile.TemporaryDirectory() as work:
+            out = os.path.join(work, "webp")
+            code, _, err = run_main("webp", out, "--reference-tool", os.environ["WEBP_REFERENCE"])
+            self.assertEqual(code, 0, err)
+            size = sum(os.path.getsize(os.path.join(out, sub, name))
+                       for sub in ("cases", "references") for name in os.listdir(os.path.join(out, sub)))
+            self.assertGreater(size, 0)
+            self.assertLessEqual(size, cap)
+
+
 if __name__ == "__main__":
     unittest.main()

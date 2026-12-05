@@ -275,6 +275,20 @@
       "passCriteriaRef": "conformance/gif"
     },
     {
+      "id": "conformance.webp",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5",
+        "R19"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/webp/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "webp_generate.py (the Ruling 17 probes and the matrix groups: bitstreams from the pinned libwebp 1.6.0's cwebp, img2webp and webp_partitions, framed and damaged by a Python RIFF writer); references from webp_reference (libwebp 1.6.0, SIMD and CPU dispatch off; WebPIDecode for cut stills)",
+      "passCriteriaRef": "conformance/webp"
+    },
+    {
       "id": "conformance.jpeg",
       "kind": "corpus",
       "requirementIds": [
