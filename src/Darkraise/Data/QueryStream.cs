@@ -117,6 +117,8 @@ internal sealed class QueryStream<T>(DbContext context, Expression tree) : IAsyn
                     foreach (ParameterPlan plan in text.Parameters)
                         plan.Write(command.Parameters, slots, context.Options.SensitiveDataLogging);
                     reader = await command.ExecuteReaderAsync(token).ConfigureAwait(false);
+                    if (text.Binder is { } binder)
+                        shaper = (QueryShaper<T>)binder.ShaperFor(reader);
                     return await ReadAsync(reader, token).ConfigureAwait(false);
                 }
                 catch
