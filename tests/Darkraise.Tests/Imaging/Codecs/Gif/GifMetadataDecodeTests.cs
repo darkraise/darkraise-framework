@@ -115,7 +115,7 @@ public sealed class GifMetadataDecodeTests
             AllocationHook.Requested = null;
         }
         Assert.True(kept <= limit, $"{row}: an allocation of {kept} bytes passed the limit of {limit}");
-        Assert.NotNull(Identify(file, DecodeLimits.Default with { MaxMetadataBytes = 4_000 }).FrameCount);
+        Assert.Equal(1, Identify(file, DecodeLimits.Default with { MaxMetadataBytes = 4_000 }).FrameCount);
     }
 
     [Fact]
