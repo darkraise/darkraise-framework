@@ -625,6 +625,10 @@ def gif_case(tool, entry, input_path, tree, fields):
                 got_cs != want and not (want == 0 and got_cs == without)
                 for got_cs, want in zip(delays, entry["delaysCs"])):
             raise GenerateError(f"::error::{case_id} delays: libnsgif {delays}; the generator wrote {entry['delaysCs']}")
+    # A frame libnsgif fails to decode is kept as its partial canvas only where the truth names frame damage.
+    if report["frameErrors"] and not {"gif.corrupt-frame-data", "gif.truncated"} & set(entry.get("warnings", [])):
+        raise GenerateError(f"::error::{case_id}: libnsgif fails frames {report['frameErrors']} where the generator "
+                            f"expects no damage: {result.stderr.strip()}")
     frames = [f"references/{case_id}-{k}.pam" for k in range(report["frames"])]
     for rel in frames:
         if not os.path.isfile(os.path.join(tree, rel)):

@@ -124,8 +124,9 @@ static void decode(const char *file, const unsigned char *data, size_t size, ani
     if (error != NSGIF_OK) fail(file, nsgif_strerror(error));
     nsgif_error scanned = nsgif_data_scan(gif, size, data);
     nsgif_data_complete(gif);
+    if (scanned != NSGIF_OK) fail(file, nsgif_strerror(scanned));
     const nsgif_info_t *info = nsgif_get_info(gif);
-    if (info->frame_count == 0) fail(file, scanned != NSGIF_OK ? nsgif_strerror(scanned) : "the file holds no frame");
+    if (info->frame_count == 0) fail(file, "the file holds no frame");
     out->count = (int)info->frame_count;
     out->frames = allocate(file, sizeof(image_t) * info->frame_count);
     out->delays = allocate(file, sizeof(uint32_t) * info->frame_count);
