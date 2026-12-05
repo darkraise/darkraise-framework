@@ -217,6 +217,63 @@ public sealed class ScriptTests
     }
 
     [Fact]
+    public async Task Failed_reset_breaks_and_sends_no_script()
+    {
+        byte[] answer = Backend.Join(
+            Complete("SELECT 0"),
+            Ready('I'),
+            Error("42501", "permission denied to set session authorization"),
+            Ready('I')
+        );
+        (PostgresConnection connection, ScriptedStream stream) = Connect(answer);
+        await using (connection)
+        {
+            await connection.ExecuteScriptAsync("SELECT 0", CancellationToken.None);
+            Assert.True(await connection.ReturnToIdleAsync());
+            int before = Messages(stream.Written).Count;
+
+            DatabaseConnectionException error = await Assert.ThrowsAsync<DatabaseConnectionException>(() =>
+                connection.ExecuteScriptAsync("DELETE FROM t", CancellationToken.None).AsTask()
+            );
+
+            Assert.StartsWith("The state reset sent ahead of the script failed", error.Message, StringComparison.Ordinal);
+            Assert.Equal("42501", Assert.IsType<DatabaseServerException>(error.InnerException).SqlState);
+            Assert.False(error.OutcomeUnknown);
+            Assert.True(connection.IsBroken);
+            // The previous renter's session state is never used: the reset went out, the script did not.
+            List<(char Type, byte[] Body)> sent = Messages(stream.Written)[before..];
+            Assert.Equal(Reset, Text(Assert.Single(sent).Body));
+        }
+    }
+
+    [Fact]
+    public async Task Fatal_error_breaks()
+    {
+        byte[] answer = Backend.Join(
+            Complete("UPDATE 1"),
+            Backend.Message(
+                'E',
+                Backend.Fields(
+                    ('S', "FATAL"),
+                    ('V', "FATAL"),
+                    ('C', "57P01"),
+                    ('M', "terminating connection due to administrator command")
+                )
+            )
+        );
+        (PostgresConnection connection, _) = Connect(answer);
+        await using (connection)
+        {
+            DatabaseServerException error = await Assert.ThrowsAsync<DatabaseServerException>(() =>
+                connection.ExecuteScriptAsync("UPDATE t SET v = 1; SELECT 1", CancellationToken.None).AsTask()
+            );
+
+            Assert.Equal("57P01", error.SqlState);
+            Assert.True(connection.IsBroken);
+        }
+    }
+
+    [Fact]
     public async Task Empty_query_counts_zero()
     {
         byte[] answer = Backend.Join(Backend.Message('I'), Ready('I'));

@@ -18,9 +18,10 @@ public sealed class ProviderSchemaTests
     }
 
     [Fact]
-    public void Statements()
+    public async Task Statements()
     {
-        DatabaseSchema schema = new PostgresProvider(new PostgresSource(Connection)).Schema;
+        await using var source = new PostgresSource(Connection);
+        DatabaseSchema schema = new PostgresProvider(source).Schema;
 
         Assert.Equal("SELECT pg_advisory_xact_lock($1)", schema.LockStatement);
         Assert.Equal("SELECT n FROM unnest($1::text[]) AS n WHERE to_regclass(n) IS NOT NULL", schema.ExistingTablesStatement);
@@ -63,9 +64,10 @@ public sealed class ProviderSchemaTests
 
     [Theory]
     [MemberData(nameof(Sqlstates))]
-    public void Sqlstate_rules(string sqlState, string? constraint, bool alreadyExists, bool missing)
+    public async Task Sqlstate_rules(string sqlState, string? constraint, bool alreadyExists, bool missing)
     {
-        DatabaseSchema schema = new PostgresProvider(new PostgresSource(Connection)).Schema;
+        await using var source = new PostgresSource(Connection);
+        DatabaseSchema schema = new PostgresProvider(source).Schema;
         DatabaseServerException error = Errors.Server(sqlState, null, constraint: constraint);
 
         Assert.Equal(alreadyExists, schema.IsAlreadyExists(error));
@@ -75,13 +77,14 @@ public sealed class ProviderSchemaTests
     }
 
     [Fact]
-    public void ManageDatabase_option()
+    public async Task ManageDatabase_option()
     {
+        await using var source = new PostgresSource(Connection);
         DbContextOptions<ManagedContext> managed = new DbContextOptionsBuilder<ManagedContext>()
             .UsePostgres(Connection, postgres => postgres.ManageDatabase())
             .Options;
         DbContextOptions<ManagedContext> named = new DbContextOptionsBuilder<ManagedContext>()
-            .UsePostgres(new PostgresSource(Connection), postgres => postgres.ManageDatabase("template1"))
+            .UsePostgres(source, postgres => postgres.ManageDatabase("template1"))
             .Options;
         DbContextOptions<ManagedContext> plain = new DbContextOptionsBuilder<ManagedContext>().UsePostgres(Connection).Options;
 

@@ -154,6 +154,49 @@ public sealed class ExecuteSqlTests
     }
 
     [Fact]
+    public async Task Holeless_failure_rolls_back_to_savepoint()
+    {
+        DatabaseServerException missing = Errors.Server("42P01", null);
+        var source = new ScriptedSource(
+            ScriptStep.Fail(missing, completedStatements: 1),
+            ScriptStep.Ok(),
+            ScriptStep.Rows(
+                new StatementResult(0),
+                new StatementResult(0),
+                new StatementResult(
+                    1,
+                    [
+                        [1L],
+                    ]
+                )
+            ),
+            ScriptStep.Ok()
+        );
+        await using SavingContext context = Context(source);
+        IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(TestContext.Current.CancellationToken);
+
+        Assert.Same(
+            missing,
+            await Assert.ThrowsAsync<DatabaseServerException>(() =>
+                context.Database.ExecuteSqlRawAsync(
+                    "UPDATE \"Missing\" SET \"Label\" = 'x'",
+                    TestContext.Current.CancellationToken
+                )
+            )
+        );
+        // The script's own savepoint is rolled back to, so the transaction stays usable for the save.
+        context.Stamp.Add(new Stamp { Id = 1 });
+        Assert.Equal(1, await context.SaveChangesAsync(TestContext.Current.CancellationToken));
+        await transaction.CommitAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(["BEGIN", "SAVEPOINT darkraise_save_1;\nUPDATE \"Missing\" SET \"Label\" = 'x'"], source.Sent[0]);
+        Assert.Equal(["ROLLBACK TO SAVEPOINT darkraise_save_1"], source.Sent[1]);
+        Assert.Equal(["RELEASE SAVEPOINT darkraise_save_1", "SAVEPOINT darkraise_save_2"], source.Sent[2].Take(2));
+        Assert.Equal(["COMMIT"], source.Sent[3]);
+        Assert.Equal(0, source.InUse);
+    }
+
+    [Fact]
     public async Task Token_overload_binds_token()
     {
         var source = new ScriptedSource();
