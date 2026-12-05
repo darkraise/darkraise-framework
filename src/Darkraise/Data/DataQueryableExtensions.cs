@@ -1011,7 +1011,12 @@ public static class DataQueryableExtensions
         CancellationToken cancellationToken
     ) => ProviderOf(source, method).ExecuteAsync<TElement, TResult>(source.Expression, terminal, cancellationToken);
 
-    private static IQueryable<TEntity> Raw<TEntity>(DbSet<TEntity> source, string format, object?[] arguments)
+    private static IQueryable<TEntity> Raw<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+        )]
+            TEntity
+    >(DbSet<TEntity> source, string format, object?[] arguments)
         where TEntity : class
     {
         var provider = (ContextQueryProvider)((IQueryable)source).Provider;

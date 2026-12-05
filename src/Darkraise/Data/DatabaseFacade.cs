@@ -121,6 +121,11 @@ public sealed class DatabaseFacade
         }
     }
 
-    private IQueryable<T> Raw<T>(string format, object?[] arguments) =>
+    private IQueryable<T> Raw<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+        )]
+            T
+    >(string format, object?[] arguments) =>
         context.QueryProvider.CreateQuery<T>(RawQueryRootExpression.Create<T>(format, arguments, RawOrigin.SqlQuery));
 }
