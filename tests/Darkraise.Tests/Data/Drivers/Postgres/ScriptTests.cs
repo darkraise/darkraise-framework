@@ -96,6 +96,67 @@ public sealed class ScriptTests
     }
 
     [Fact]
+    public async Task Cancelled_script_keeps_reset_pending()
+    {
+        byte[] answer = Backend.Join(
+            Complete("SELECT 0"),
+            Ready('I'),
+            Complete("SET"),
+            Complete("RESET"),
+            Complete("CLOSE CURSOR ALL"),
+            Complete("UNLISTEN"),
+            Backend.Message('T', Backend.Int16(1), Backend.Column("pg_advisory_unlock_all", 2278, -1)),
+            Backend.Message('D', Backend.Int16(1), Backend.Int32(-1)),
+            Complete("SELECT 1"),
+            Complete("DISCARD SEQUENCES"),
+            Complete("DISCARD TEMP"),
+            Ready('I'),
+            Complete("DELETE 4"),
+            Ready('I')
+        );
+        (PostgresConnection connection, ScriptedStream stream) = Connect(answer);
+        await using (connection)
+        {
+            await connection.ExecuteScriptAsync("SELECT 0", CancellationToken.None);
+            Assert.True(await connection.ReturnToIdleAsync());
+            int before = Messages(stream.Written).Count;
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                connection.ExecuteScriptAsync("DELETE FROM t", new CancellationToken(canceled: true)).AsTask()
+            );
+            Assert.False(connection.IsBroken);
+            Assert.Equal(before, Messages(stream.Written).Count);
+
+            Assert.Equal(4, await connection.ExecuteScriptAsync("DELETE FROM t", CancellationToken.None));
+            List<(char Type, byte[] Body)> sent = Messages(stream.Written)[before..];
+            Assert.Equal(['Q', 'Q'], sent.Select(m => m.Type));
+            Assert.Equal(Reset, Text(sent[0].Body));
+        }
+    }
+
+    [Fact]
+    public async Task Cancelled_script_keeps_begin_pending()
+    {
+        byte[] answer = Backend.Join(Complete("BEGIN"), Ready('T'), Complete("UPDATE 1"), Ready('T'));
+        (PostgresConnection connection, ScriptedStream stream) = Connect(answer);
+        await using (connection)
+        {
+            await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted);
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                connection.ExecuteScriptAsync("UPDATE t SET v = 1", new CancellationToken(canceled: true)).AsTask()
+            );
+            Assert.False(connection.IsBroken);
+            Assert.Empty(Messages(stream.Written));
+
+            Assert.Equal(1, await connection.ExecuteScriptAsync("UPDATE t SET v = 1", CancellationToken.None));
+            List<(char Type, byte[] Body)> sent = Messages(stream.Written);
+            Assert.Equal(['Q', 'Q'], sent.Select(m => m.Type));
+            Assert.StartsWith("BEGIN", Text(sent[0].Body), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public async Task Refuses_copy_in()
     {
         byte[] answer = Backend.Join(
