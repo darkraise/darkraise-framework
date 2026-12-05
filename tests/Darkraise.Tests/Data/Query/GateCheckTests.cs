@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Text.RegularExpressions;
+using Darkraise.Data;
 using Darkraise.Data.Metadata;
 using Darkraise.Data.Query;
 using Darkraise.Data.Testing.Query;
@@ -25,7 +26,73 @@ public sealed partial class GateCheckTests
             .Concat(StringCollectionGoldenTests.GateQueries)
             .Concat(NullSemanticsGoldenTests.GateQueries)
             .Concat(ProjectionGoldenTests.GateQueries)
+            .Concat(RawQueries)
     );
+
+    // Every raw query API, uncomposed and composed, with a hole of each kind a raw text takes (A3); the caller's text
+    // holds no literal and quotes only model names and the scalar column "Value".
+    private static IEnumerable<KeyValuePair<string, GoldenQuery>> RawQueries
+    {
+        get
+        {
+            string name = "Ada";
+            int age = 30;
+            decimal balance = 12.5m;
+            DateTime created = new(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            Status level = Status.Gold;
+            int[] ids = [3, 4];
+            bool active = true;
+            long points = 40L;
+            double score = 0.5;
+            Guid external = Guid.Parse("0f0f0000-0000-0000-0000-000000000001");
+            int low = 5;
+
+            IQueryable<Patron> FromSql(QueryShop shop) =>
+                shop.Patrons.FromSql(
+                    $"SELECT * FROM \"Patrons\" WHERE \"Name\" = {name} AND \"Age\" > {age} AND \"Balance\" < {balance} AND \"Created\" < {created} AND \"Level\" = {level} AND \"Id\" = ANY({ids}) AND \"IsActive\" = {active}"
+                );
+            IQueryable<Patron> FromSqlRaw(QueryShop shop) =>
+                shop.Patrons.FromSqlRaw(
+                    "SELECT * FROM \"Patrons\" WHERE \"Name\" = {0} AND \"Points\" > {1} AND \"Id\" = ANY({2}) AND \"Level\" <> {3}",
+                    name,
+                    points,
+                    ids,
+                    level
+                );
+            IQueryable<int> SqlQuery(QueryShop shop) =>
+                shop.Database.SqlQuery<int>(
+                    $"SELECT \"Age\" AS \"Value\" FROM \"Patrons\" WHERE \"Points\" > {points} AND \"Score\" < {score} AND \"ExternalId\" <> {external}"
+                );
+            IQueryable<string> SqlQueryRaw(QueryShop shop) =>
+                shop.Database.SqlQueryRaw<string>(
+                    "SELECT \"Name\" AS \"Value\" FROM \"Patrons\" WHERE \"ExternalId\" = {0} AND \"Created\" > {1} AND \"Name\" <> {2}",
+                    external,
+                    created,
+                    name
+                );
+
+            (string Name, Func<QueryShop, IQueryable> Query, TerminalOperator Terminal)[] cases =
+            [
+                ("FromSql", FromSql, TerminalOperator.ToList),
+                (
+                    "FromSql-composed",
+                    shop => FromSql(shop).Where(p => p.Age < low).OrderBy(p => p.Id).Skip(1),
+                    TerminalOperator.ToList
+                ),
+                ("FromSql-count", FromSql, TerminalOperator.Count),
+                ("FromSqlRaw", FromSqlRaw, TerminalOperator.ToList),
+                ("FromSqlRaw-composed", shop => FromSqlRaw(shop).Select(p => p.Balance), TerminalOperator.First),
+                ("SqlQuery", SqlQuery, TerminalOperator.ToList),
+                ("SqlQuery-composed", shop => SqlQuery(shop).Where(v => v > low), TerminalOperator.Any),
+                ("SqlQueryRaw", SqlQueryRaw, TerminalOperator.ToList),
+                ("SqlQueryRaw-composed", shop => SqlQueryRaw(shop).OrderBy(v => v).Take(2), TerminalOperator.ToList),
+            ];
+            return cases.Select(c => new KeyValuePair<string, GoldenQuery>(
+                "Raw/" + c.Name,
+                new GoldenQuery(shop => c.Query(shop).Expression, c.Terminal)
+            ));
+        }
+    }
 
     public static TheoryData<string> CaseNames => [.. Cases.Keys];
 
@@ -44,6 +111,7 @@ public sealed partial class GateCheckTests
                 "Forms",
                 "Operators",
                 "Orderings",
+                "Raw",
                 "Rewrites",
                 "Selects",
                 "Strings",
@@ -89,6 +157,9 @@ public sealed partial class GateCheckTests
             Assert.True(number.Value is "0" or "1" or "2", $"{name}: the text holds the number {number.Value}: {sql}");
 
         HashSet<string> known = Identifiers(shop);
+        // SqlQuery<T> of a scalar reads the column "Value" (spec §3.6), which only a raw case's text names.
+        if (name.StartsWith("Raw/", StringComparison.Ordinal))
+            known.Add("Value");
         foreach (Match identifier in QuotedIdentifier().Matches(sql))
         {
             string inner = identifier.Groups["name"].Value;
@@ -178,6 +249,12 @@ public sealed partial class GateCheckTests
     {
         public override Expression? Visit(Expression? node) =>
             node is not null && replacements.TryGetValue(node, out Expression? replacement) ? replacement : base.Visit(node);
+
+        // A query root returns itself from VisitChildren, so a raw root's holes are rebuilt here.
+        protected override Expression VisitExtension(Expression node) =>
+            node is RawQueryRootExpression raw
+                ? raw.WithHoles([.. raw.Holes.Select(hole => Visit(hole)!)])
+                : base.VisitExtension(node);
     }
 
     // The sentinels of one case, numbered in slot order, and the strings the text must not hold.
