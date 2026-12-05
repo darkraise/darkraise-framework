@@ -68,6 +68,20 @@ internal abstract class SqlDialect
         return new GeneratedQuery(sql, writer.Placeholders);
     }
 
+    /// <summary>
+    /// The text of a raw SQL source alone, as sent when no operator is composed on it: its pieces, each hole a bare
+    /// placeholder numbered by first appearance.
+    /// </summary>
+    /// <param name="source">The raw source.</param>
+    /// <returns>The text and its placeholders.</returns>
+    public GeneratedQuery GenerateRaw(SqlRawSource source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        var writer = new SelectWriter(this);
+        string sql = writer.Raw(source);
+        return new GeneratedQuery(sql, writer.Placeholders);
+    }
+
     /// <summary>The text of an insert: <c>DEFAULT VALUES</c> when no column is written.</summary>
     public string Generate(InsertStatement statement)
     {
@@ -219,8 +233,30 @@ internal abstract class SqlDialect
                     + Select(derived.Select, outermost: false)
                     + ") AS "
                     + dialect.Quote(derived.Alias),
+                SqlRawSource raw => "(" + Raw(raw) + ") AS " + dialect.Quote(raw.Alias),
                 _ => throw new UnreachableException(),
             };
+
+        // A hole is a bare placeholder: the caller's text decides its type, and writes a cast itself where needed.
+        public string Raw(SqlRawSource source)
+        {
+            var text = new StringBuilder();
+            foreach (RawSegment segment in source.Segments)
+            {
+                switch (segment)
+                {
+                    case RawText piece:
+                        text.Append(piece.Text);
+                        break;
+                    case RawHole hole:
+                        text.Append(dialect.Placeholder(Number(source.Holes[hole.Index])));
+                        break;
+                    default:
+                        throw new UnreachableException();
+                }
+            }
+            return text.ToString();
+        }
 
         // The operand's text, parenthesised when it binds less tightly than its place needs.
         private string Operand(SqlExpression expression, Precedence needed)

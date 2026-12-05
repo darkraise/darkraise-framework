@@ -97,7 +97,7 @@ internal sealed class ContextQueryProvider : IQueryProvider
             dialect,
             Context.Options.SensitiveDataLogging
         );
-        GeneratedQuery generated = dialect.Generate(translated.Select);
+        GeneratedQuery generated = QueryExecutor.Generate(dialect, translated);
         var writer = new RecordingWriter();
         foreach (ParameterPlan plan in translated.InPlaceholderOrder(generated))
         {
