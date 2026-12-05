@@ -127,7 +127,7 @@ public sealed class FuzzHarnessAcceptanceTests
             Assert.Equal(4, budget.Length);
             if (id == "png-decode")
             {
-                Assert.Equal(new[] { 33_554_432L, 134_217_728L, 335_544_320L, 805_306_368L }, budget.Order().ToArray());
+                Assert.Equal(new[] { 33_554_432L, 134_217_728L, 805_306_368L, 805_306_368L }, budget.Order().ToArray());
                 Assert.Equal("png-decode.dict", item.GetProperty("dictionary").GetString());
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 Assert.Contains("src/Darkraise/Imaging/Codecs/Png", sources);
@@ -370,8 +370,8 @@ public sealed class FuzzHarnessAcceptanceTests
         Assert.Equal(cold.BufferBytes, warm.BufferBytes);
     }
 
-    // 16,384 x 256 RGBA 16-bit at the pixel cap, iCCP and XMP each inflating to 16 MiB; rows repeat a 4,096-byte
-    // pattern so the image data stays far under the 1 MiB input ceiling.
+    // 16,384 x 256 RGBA 16-bit at the pixel cap, iCCP and XMP each inflating to 8 MiB (together the
+    // 16 MiB metadata cap); rows repeat a 4,096-byte pattern so the image data stays far under the 1 MiB input ceiling.
     private static byte[] PeakFile(bool interlaced)
     {
         const int width = 16_384;
@@ -408,8 +408,8 @@ public sealed class FuzzHarnessAcceptanceTests
 
         return PngFixture.File(
             PngFixture.Ihdr(width, height, 16, 6, interlaced),
-            PngFixture.Iccp(new byte[16 * MiB]),
-            PngFixture.ItxtXmp(new byte[16 * MiB], compressed: true),
+            PngFixture.Iccp(new byte[8 * MiB]),
+            PngFixture.ItxtXmp(new byte[8 * MiB], compressed: true),
             PngFixture.Chunk("IDAT", compressed.ToArray()),
             PngFixture.Iend()
         );

@@ -32,4 +32,23 @@ internal sealed class ValueBinder<TEntity, T>(in BinderSource source, ScalarKind
             throw NullIntoNonNullable(typeof(T));
         return ScalarIO<T>.ToValue(ScalarIO<T>.Read(reader, ordinal));
     }
+
+    public override void Set(TEntity entity, in ScalarValue value)
+    {
+        if (value.IsNull)
+            throw NullIntoNonNullable(typeof(T));
+        set(entity, ScalarIO<T>.FromValue(value));
+    }
+
+    public override bool TryConvertKey(object? value, out ScalarValue result)
+    {
+        if (value is T key)
+        {
+            result = ScalarIO<T>.ToValue(key);
+            return true;
+        }
+
+        result = default;
+        return false;
+    }
 }

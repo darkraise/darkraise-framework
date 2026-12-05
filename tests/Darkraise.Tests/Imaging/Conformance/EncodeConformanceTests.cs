@@ -11,6 +11,7 @@ namespace Darkraise.Imaging.Tests.Conformance;
 public sealed class EncodeConformanceTests
 {
     private const string Format = "jpeg-encode";
+    private const string PngFormat = "png-encode";
 
     private static readonly ConformanceGates Gates = ConformanceGates.Parse(
         Environment.GetEnvironmentVariable("DARKRAISE_CONFORMANCE_GATES")
@@ -22,6 +23,10 @@ public sealed class EncodeConformanceTests
     private static readonly Lazy<EncodeConformanceManifest> Manifest = new(() =>
         EncodeConformanceManifest.Load(FormatDirectory.Value)
     );
+    private static readonly Lazy<string> PngDirectory = new(() =>
+        VerificationAssets.Path(Path.Combine("conformance", PngFormat))
+    );
+    private static readonly Lazy<PngEncodeCorpus> PngCorpus = new(() => PngEncodeCorpus.Load(PngDirectory.Value));
     private static readonly CodecRegistry Registry = CodecRegistry.CreateDefault();
     private static ReadOnlySpan<byte> PointerPrefix => "version https://git-lfs.github.com/spec/v1"u8;
 
@@ -36,7 +41,7 @@ public sealed class EncodeConformanceTests
         var gate = Assets.Value.Register.ById($"conformance.{Format}").Gate;
         var blocks = row.Metadata;
         string?[] metadataFiles = [blocks?.Exif, blocks?.Xmp, blocks?.Icc, blocks?.Iptc];
-        if (PreCheck(gate, [row.Source, row.Expected, .. metadataFiles.OfType<string>()]) is { } verdict)
+        if (PreCheck(gate, FormatDirectory.Value, [row.Source, row.Expected, .. metadataFiles.OfType<string>()]) is { } verdict)
         {
             if (verdict is ConformanceVerdict.Skip skip)
                 Assert.Skip(skip.Reason);
@@ -77,9 +82,118 @@ public sealed class EncodeConformanceTests
             );
     }
 
+    public static IEnumerable<TheoryDataRow<string>> PngCases() =>
+        PngCorpus.Value.Cases.Select(c => new TheoryDataRow<string>(c.Id) { TestDisplayName = $"{PngFormat}/{c.Id}" });
+
+    [Theory]
+    [MemberData(nameof(PngCases))]
+    public void Png_encodes_to_its_recorded_hash(string id)
+    {
+        var row = PngCorpus.Value.Cases.First(c => c.Id == id);
+        string directory = PngDirectory.Value;
+        var gate = Assets.Value.Register.ById($"conformance.{PngFormat}").Gate;
+        string[] files =
+        [
+            $"{row.Source}-0.pam",
+            .. PngEncodeCorpus.FrameFiles(directory, row.Source),
+            .. new[] { row.Icc, row.Exif, row.Xmp }.OfType<string>(),
+        ];
+        if (PreCheck(gate, directory, files) is { } verdict)
+        {
+            if (verdict is ConformanceVerdict.Skip skip)
+                Assert.Skip(skip.Reason);
+            Assert.Fail(((ConformanceVerdict.Fail)verdict).Message);
+        }
+        Assert.NotNull(row.Sha256);
+        Assert.NotNull(row.HashMode);
+
+        byte[] actual = PngEncodeCorpus.Encode(directory, row, Registry);
+
+        string hash = PngEncodeCorpus.Hash(actual, row.HashMode);
+        if (hash == row.Sha256)
+            return;
+        string recorded = Path.Combine(directory, row.Output);
+        string detail = "";
+        if (File.Exists(recorded) && !IsPointer(recorded))
+        {
+            byte[] expected = File.ReadAllBytes(recorded);
+            int length = Math.Min(actual.Length, expected.Length);
+            int offset = actual.AsSpan(0, length).CommonPrefixLength(expected.AsSpan(0, length));
+            detail =
+                $"; the encode is {actual.Length} bytes, the recorded output {expected.Length}, first differing at offset {offset}";
+        }
+        Assert.Fail($"{row.Id}: {row.HashMode} hash {hash}, recorded {row.Sha256}{detail}");
+    }
+
+    [Fact]
+    public void Png_inflated_hash_ignores_the_deflate_bytes()
+    {
+        using var buffer = EnginePixelBuffer.Allocate(5, 3, PixelFormat.Rgba8);
+        for (int y = 0; y < 3; y++)
+        {
+            var line = buffer.GetRow(0, y);
+            for (int i = 0; i < line.Length; i++)
+                line[i] = (byte)((i * 7) + y);
+        }
+        var options = new Darkraise.Imaging.Codecs.Png.PngEncoderOptions();
+        using var output = new MemoryStream();
+        Registry.Encode("png", [new EncodeFrame(buffer)], output, options);
+        byte[] png = output.ToArray();
+        byte[] stored = Restore(png);
+
+        Assert.NotEqual(PngEncodeCorpus.Hash(png, "file"), PngEncodeCorpus.Hash(stored, "file"));
+        Assert.Equal(PngEncodeCorpus.Hash(png, "inflated"), PngEncodeCorpus.Hash(stored, "inflated"));
+        Assert.Equal(64, PngEncodeCorpus.Hash(png, "inflated").Length);
+        Assert.Throws<ArgumentException>(() => PngEncodeCorpus.Hash(png, "deflated"));
+    }
+
+    // The same PNG with its IDAT data stored uncompressed; the IDAT CRC is left zero, which neither hash reads.
+    private static byte[] Restore(byte[] png)
+    {
+        using var result = new MemoryStream();
+        result.Write(png, 0, 8);
+        int at = 8;
+        while (at < png.Length)
+        {
+            int length = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(at));
+            string type = System.Text.Encoding.ASCII.GetString(png, at + 4, 4);
+            if (type != "IDAT")
+            {
+                result.Write(png, at, length + 12);
+                at += length + 12;
+                continue;
+            }
+            using var inflated = new MemoryStream();
+            using (
+                var zlib = new System.IO.Compression.ZLibStream(
+                    new MemoryStream(png, at + 8, length),
+                    System.IO.Compression.CompressionMode.Decompress
+                )
+            )
+                zlib.CopyTo(inflated);
+            using var deflated = new MemoryStream();
+            using (
+                var zlib = new System.IO.Compression.ZLibStream(
+                    deflated,
+                    System.IO.Compression.CompressionLevel.NoCompression,
+                    leaveOpen: true
+                )
+            )
+                zlib.Write(inflated.ToArray());
+            byte[] body = [.. "IDAT"u8, .. deflated.ToArray()];
+            var number = new byte[4];
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(number, body.Length - 4);
+            result.Write(number);
+            result.Write(body);
+            result.Write(new byte[4]);
+            at += length + 12;
+        }
+        return result.ToArray();
+    }
+
     // ConformanceRunner.Evaluate's gate and file checks: an unselected gate skips, a missing or unfetched file skips
     // when no gate is selected and fails when one is.
-    private static ConformanceVerdict? PreCheck(AssetGate gate, string[] files)
+    private static ConformanceVerdict? PreCheck(AssetGate gate, string directory, string[] files)
     {
         if (Gates is ConformanceGates.Unknown unknown)
             return new ConformanceVerdict.Fail($"unknown gate {unknown.Name} in DARKRAISE_CONFORMANCE_GATES");
@@ -87,7 +201,7 @@ public sealed class EncodeConformanceTests
             return new ConformanceVerdict.Skip($"gate {ConformanceGates.GateName(gate)} not selected");
         foreach (string file in files)
         {
-            string path = Path.Combine(FormatDirectory.Value, file);
+            string path = Path.Combine(directory, file);
             if (!File.Exists(path))
                 return Gates is ConformanceGates.Only
                     ? new ConformanceVerdict.Fail($"corpus not generated: {file}")

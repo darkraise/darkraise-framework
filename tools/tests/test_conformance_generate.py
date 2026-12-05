@@ -317,6 +317,20 @@ class MaterializeTests(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.target, "cases")))
         self.assertFalse(os.path.exists(os.path.join(self.target, "references")))
 
+    def test_frame_references_stop(self):
+        with open(self.manifest_path, encoding="utf-8") as f:
+            manifest = json.load(f)
+        manifest["cases"][0]["frames"] = ["references/a-0.pam"]
+        with open(self.manifest_path, "w", encoding="utf-8") as f:
+            json.dump(manifest, f)
+        self.entry = os.path.join(self.corpus_cache, "fx", generate.file_sha256(self.manifest_path))
+        self.fill_cache()
+
+        code, out, err = self.materialize(self.tool)
+
+        self.assertEqual(code, 1, out + err)
+        self.assertIn(f"::error::case {manifest['cases'][0]['id']} has frame references", err)
+
     def test_generates_when_absent(self):
         code, out, err = self.materialize(self.tool)
 
@@ -875,6 +889,383 @@ class EncodeTests(unittest.TestCase):
             if "icc" in case["metadata"]:
                 self.assertGreater(os.path.getsize(os.path.join(out_dir, case["metadata"]["icc"])), 65519)
         self.assertTrue(any(case["orientation"] != 1 for case in metadata))
+
+
+APNG_STUB = """#!{python}
+import json, os, sys
+args = sys.argv[1:]
+if args == ["--version"]:
+    print("libpng 1.6.48+apng")
+    sys.exit(0)
+prefix = args[-1]
+header = b"P7\\nWIDTH 1\\nHEIGHT 1\\nDEPTH 4\\nMAXVAL 65535\\nTUPLTYPE RGB_ALPHA\\nENDHDR\\n"
+if args[0] == "--still":
+    with open(args[1], "rb") as f:
+        value = f.read()[0]
+    with open(prefix + "-0.pam", "wb") as f:
+        f.write(header + bytes([value]) * 8)
+    print(json.dumps({"frames": 1, "fallback": True}))
+    sys.exit(0)
+if os.environ.get("STUB_APNG") == "fallback":
+    with open(prefix + "-0.pam", "wb") as f:
+        f.write(header + bytes(8))
+    print(json.dumps({"frames": 1, "fallback": True}))
+    sys.exit(0)
+for i in range(2):
+    with open(prefix + "-%d.pam" % i, "wb") as f:
+        f.write(header + bytes([i]) * 8)
+print(json.dumps({"frames": 2, "loopCount": 0, "delayTicks": [1000000, 500000]}))
+"""
+
+
+class ApngRecipeTests(unittest.TestCase):
+    def setUp(self):
+        self.assertIsNotNone(generate, "tools/conformance/generate.py does not import")
+        self.dir = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        patcher = mock.patch.dict(os.environ, {"DARKRAISE_CONFORMANCE_CACHE": os.path.join(self.dir, "cache")})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        os.environ.pop("STUB_APNG", None)
+        self.tool = os.path.join(self.dir, "stub-apng-reference")
+        with open(self.tool, "w", encoding="utf-8") as f:
+            f.write(APNG_STUB.replace("{python}", sys.executable))
+        os.chmod(self.tool, 0o755)
+        self.tree = os.path.join(self.dir, "tree")
+        for sub in ("cases", "references"):
+            os.makedirs(os.path.join(self.tree, sub))
+        self.input = os.path.join(self.dir, "anim.png")
+        with open(self.input, "wb") as f:
+            f.write(b"\x89PNG-stub")
+
+    def run_main(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = generate.main(list(argv))
+        return code, out.getvalue(), err.getvalue()
+
+    def test_tools_line(self):
+        for name in ("png-apng", "png-encode"):
+            code, out, err = self.run_main(name, "--tools")
+            self.assertEqual(code, 0, out + err)
+            self.assertEqual(out, "cc=gcc c++ python3 curl git-lfs patch\n")
+
+    def test_sources_from_source_json(self):
+        entries = []
+        for name, kind in (("libpng", "library"), ("apng-patch", "patch"), ("apngdis", "archive")):
+            data = f"{name}-bytes".encode()
+            path = os.path.join(self.dir, f"{name}.bin")
+            with open(path, "wb") as f:
+                f.write(data)
+            entries.append({"name": name, "kind": kind, "url": "file://" + path, "sha256": sha256(data),
+                            "size": len(data), "version": "1", "origin": "test", "licence": "test"})
+        paths = generate.fetch_sources({"sources": entries})
+        self.assertEqual(sorted(paths), ["apng-patch", "apngdis", "libpng"])
+        for name, path in paths.items():
+            with open(path, "rb") as f:
+                self.assertEqual(f.read(), f"{name}-bytes".encode())
+        entries[1]["sha256"] = "0" * 64
+        with self.assertRaises(generate.GenerateError) as raised:
+            generate.fetch_sources({"sources": entries})
+        self.assertIn("apng-patch", str(raised.exception))
+
+    def test_animated_case_fields(self):
+        case = generate.apng_case(self.tool, "anim", self.input, self.tree)
+        self.assertEqual(case["frames"], ["references/anim-0.pam", "references/anim-1.pam"])
+        self.assertEqual(case["loopCount"], 0)
+        self.assertEqual(case["delayTicks"], [1000000, 500000])
+        self.assertEqual((case["outcome"], case["input"]), ("decode", "cases/anim.png"))
+        self.assertNotIn("warnings", case)
+        for rel in case["frames"]:
+            self.assertTrue(os.path.isfile(os.path.join(self.tree, rel)), rel)
+        self.assertEqual(generate.FORMATS["png-apng"]["tolerance"], "conformance/png")
+
+    def test_fallback_case_fields(self):
+        with mock.patch.dict(os.environ, {"STUB_APNG": "fallback"}):
+            case = generate.apng_case(self.tool, "anim", self.input, self.tree)
+        self.assertEqual(case["reference"], "references/anim-0.pam")
+        self.assertEqual(case["warnings"], ["png.animation-ignored"])
+        for field in ("frames", "loopCount", "delayTicks"):
+            self.assertNotIn(field, case)
+        with open(os.path.join(self.tree, case["reference"]), "rb") as f:
+            self.assertEqual(case["referenceSha256"], sha256(f.read()))
+
+    def test_verify_strict_on_frame_fields(self):
+        directories = []
+        for name, ticks in (("first", [1000000, 500000]), ("second", [1000000, 400000])):
+            directory = os.path.join(self.dir, name)
+            for sub in ("cases", "references"):
+                os.makedirs(os.path.join(directory, sub))
+            case = {"id": "anim", "input": "cases/anim.png", "sha256": "0" * 64, "outcome": "decode",
+                    "frames": ["references/anim-0.pam"], "loopCount": 0, "delayTicks": ticks}
+            manifest = {"schemaVersion": 1, "format": "png-apng", "toleranceId": "conformance/png", "cases": [case]}
+            with open(os.path.join(directory, "manifest.json"), "w", encoding="utf-8") as f:
+                json.dump(manifest, f)
+            directories.append(directory)
+        code, out, err = self.run_main("png-apng", "--verify", *directories)
+        self.assertEqual(code, 1, out + err)
+        self.assertEqual([line for line in out.splitlines() if line.startswith("differs: ")], ["differs: anim/delayTicks"])
+
+    def test_delay_ticks_rule(self):
+        self.assertEqual(generate.delay_ticks(1, 0), 100_000)
+        self.assertEqual(generate.delay_ticks(1, 3), 3_333_333)
+        self.assertEqual(generate.delay_ticks(1, 256), 39_063)
+        self.assertEqual(generate.delay_ticks(0, 0), 0)
+
+
+APNGDIS_STUB = """#!{python}
+import os, sys
+src, prefix = sys.argv[1], sys.argv[2]
+if os.environ.get("STUB_DIS_FAIL"):
+    print("Error: frames not found")
+    sys.exit(1)
+for i in range(2):
+    value = 9 if i == 1 and os.environ.get("STUB_DIS_DIFF") else i
+    with open(os.path.join(os.path.dirname(src), prefix + "%d.png" % (i + 1)), "wb") as f:
+        f.write(bytes([value]))
+"""
+APNG_GENERATOR_STUB = """#!{python}
+import json, os, sys
+out = sys.argv[2]
+os.makedirs(out, exist_ok=True)
+for name in ("anim", "seed1"):
+    with open(os.path.join(out, name + ".png"), "wb") as f:
+        f.write(name.encode())
+with open(os.path.join(out, "cases.json"), "w") as f:
+    json.dump([{"id": "anim", "expect": "animated"}, {"id": "seed1", "expect": "seed"}], f)
+"""
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "conformance"))
+try:
+    import apng_generate  # noqa: E402
+except ImportError:
+    apng_generate = None
+
+
+class ApngGenerateTests(unittest.TestCase):
+    def setUp(self):
+        self.assertIsNotNone(generate, "tools/conformance/generate.py does not import")
+        self.assertIsNotNone(apng_generate, "tools/conformance/apng_generate.py does not import")
+        self.dir = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        patcher = mock.patch.dict(os.environ, {"DARKRAISE_CONFORMANCE_CACHE": os.path.join(self.dir, "cache")})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        for name in ("STUB_APNG", "STUB_DIS_FAIL", "STUB_DIS_DIFF"):
+            os.environ.pop(name, None)
+        self.tools = {}
+        for name, text in (("reference", APNG_STUB), ("apngdis", APNGDIS_STUB), ("generator", APNG_GENERATOR_STUB)):
+            path = os.path.join(self.dir, f"stub-{name}")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text.replace("{python}", sys.executable))
+            os.chmod(path, 0o755)
+            self.tools[name] = path
+        self.root = os.path.join(self.dir, "root")
+        os.makedirs(os.path.join(self.root, "png-apng"))
+
+    def write_source(self, excluded=()):
+        source = {"set": "commit", "byteCap": 1 << 20, "excluded": list(excluded), "sources": []}
+        with open(os.path.join(self.root, "png-apng", "source.json"), "w", encoding="utf-8") as f:
+            json.dump(source, f)
+
+    def generate_into(self, name):
+        out_dir = os.path.join(self.dir, name)
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = generate.main(["png-apng", out_dir, "--root", self.root, "--reference-tool", self.tools["reference"],
+                                  "--apngdis-tool", self.tools["apngdis"], "--generator-tool", self.tools["generator"]])
+        return out_dir, code, out.getvalue(), err.getvalue()
+
+    def run_generator(self, name):
+        out = os.path.join(self.dir, name)
+        self.assertEqual(apng_generate.main(["--out", out]), 0)
+        with open(os.path.join(out, "cases.json"), encoding="utf-8") as f:
+            return out, {entry["id"]: entry for entry in json.load(f)}
+
+    def test_matrix_ids(self):
+        out, cases = self.run_generator("gen")
+        pairs = [("gray", d) for d in (1, 2, 4, 8, 16)] + [("rgb", 8), ("rgb", 16)] + [("pal", d) for d in (1, 2, 4, 8)]
+        pairs += [("graya", 8), ("graya", 16), ("rgba", 8), ("rgba", 16)]
+        self.assertEqual(len(pairs), 15)
+        animated = [i for i, e in cases.items() if e["expect"] == "animated"]
+        for colour, depth in pairs:
+            for interlace in ("", "-i"):
+                prefix = f"{colour}-{depth}{interlace}-"
+                self.assertTrue(any(i.startswith(prefix) and i[len(prefix):].split("-")[0] in ("none", "background",
+                                                                                               "previous")
+                                    for i in animated), prefix)
+        for depth in (8, 16):
+            for dispose in ("none", "background", "previous"):
+                for blend in ("source", "over"):
+                    self.assertIn(f"rgba-{depth}-{dispose}-{blend}", animated)
+        self.assertTrue(any(i.endswith("-idat-out") for i in animated))
+        self.assertTrue(any(i.endswith("-one") for i in animated))
+        for case_id in ("edge-1x1", "plays-3", "den-0", "den-256"):
+            self.assertEqual(cases[case_id]["expect"], "animated", case_id)
+        self.assertEqual(cases["fuzz-worst"]["expect"], "seed")
+        defects = ("position", "length-fctl", "length-fdat", "crc-actl", "crc-fctl", "range-field", "range-region",
+                   "range-frame0", "range-op", "sequence", "count-over", "count-under", "data-missing")
+        for defect in defects:
+            self.assertEqual(cases[f"fallback-{defect}"], {"id": f"fallback-{defect}", "expect": "fallback",
+                                                           "defect": defect})
+        self.assertEqual(sorted(name[:-4] for name in os.listdir(out) if name.endswith(".png")), sorted(cases))
+
+    def test_count_defects_follow_the_spec(self):
+        out, _ = self.run_generator("counts")
+        for defect, compare in (("count-over", self.assertGreater), ("count-under", self.assertLess)):
+            data = Path(out, f"fallback-{defect}.png").read_bytes()
+            at, fctls, declared = 8, 0, None
+            while at + 12 <= len(data):
+                length = int.from_bytes(data[at:at + 4], "big")
+                kind = data[at + 4:at + 8]
+                if kind == b"acTL":
+                    declared = int.from_bytes(data[at + 8:at + 12], "big")
+                fctls += kind == b"fcTL"
+                at += 12 + length
+            compare(fctls, declared, defect)
+
+    def test_deterministic(self):
+        first, _ = self.run_generator("first")
+        second, _ = self.run_generator("second")
+        self.assertEqual(sorted(os.listdir(first)), sorted(os.listdir(second)))
+        for name in os.listdir(first):
+            with open(os.path.join(first, name), "rb") as a, open(os.path.join(second, name), "rb") as b:
+                self.assertEqual(a.read(), b.read(), name)
+
+    def test_crosscheck_reports_difference(self):
+        self.write_source()
+        out_dir, code, out, err = self.generate_into("agree")
+        self.assertEqual(code, 0, out + err)
+        manifest = generate.load_manifest(out_dir)
+        self.assertEqual([c["id"] for c in manifest["cases"]], ["anim"])
+        self.assertEqual(sorted(os.listdir(os.path.join(out_dir, "cases"))), ["anim.png"])
+
+        with mock.patch.dict(os.environ, {"STUB_DIS_DIFF": "1"}):
+            out_dir, code, out, err = self.generate_into("differ")
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("::error::anim frame 1 differs from apngdis at (0, 0)", err)
+        self.assertFalse(os.path.exists(out_dir))
+
+        self.write_source(excluded=[{"id": "anim", "reason": "apngdis cannot read it"}])
+        with mock.patch.dict(os.environ, {"STUB_DIS_FAIL": "1"}):
+            out_dir, code, out, err = self.generate_into("excluded")
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("::notice::anim excluded: apngdis cannot read it", out)
+        self.assertEqual([c["id"] for c in generate.load_manifest(out_dir)["cases"]], ["anim"])
+
+
+def png_chunk(kind, body):
+    return len(body).to_bytes(4, "big") + kind + body + zlib.crc32(kind + body).to_bytes(4, "big")
+
+
+def png_file(level, fdat_level=None):
+    """A 2x2 RGBA8 APNG of two frames whose IDAT and fdAT data are deflated at the given levels."""
+    rows = b"".join(b"\0" + bytes(range(y * 8, y * 8 + 8)) for y in range(2))
+    ihdr = png_chunk(b"IHDR", (2).to_bytes(4, "big") * 2 + bytes([8, 6, 0, 0, 0]))
+    actl = png_chunk(b"acTL", (2).to_bytes(4, "big") + bytes(4))
+    fctl = [png_chunk(b"fcTL", seq.to_bytes(4, "big") + (2).to_bytes(4, "big") * 2 + bytes(8) + bytes([0, 1, 0, 0, 0, 0]))
+            for seq in (0, 1)]
+    idat = png_chunk(b"IDAT", zlib.compress(rows, level))
+    fdat = png_chunk(b"fdAT", (2).to_bytes(4, "big") + zlib.compress(rows[::-1], level if fdat_level is None else fdat_level))
+    return b"\x89PNG\r\n\x1a\n" + ihdr + actl + fctl[0] + idat + fctl[1] + fdat + png_chunk(b"IEND", b"")
+
+
+class PngEncodeRecipeTests(unittest.TestCase):
+    def setUp(self):
+        self.assertIsNotNone(generate, "tools/conformance/generate.py does not import")
+        self.dir = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.tree = os.path.join(self.dir, "tree")
+        for sub in ("cases", "references"):
+            os.makedirs(os.path.join(self.tree, sub))
+
+    def test_case_cap(self):
+        source = {"byteCap": 4 * 1024 * 1024}
+        generate.check_caps("png-encode", source, self.tree, 600, self.dir)
+        with self.assertRaises(generate.GenerateError) as raised:
+            generate.check_caps("png-encode", source, self.tree, 601, self.dir)
+        self.assertEqual(str(raised.exception), "::error::png-encode holds 601 cases (cap 600)")
+
+        with open(os.path.join(self.tree, "cases", "big.pam"), "wb") as f:
+            f.write(bytes(4 * 1024 * 1024))
+        generate.check_caps("png-encode", source, self.tree, 600, self.dir)
+        with open(os.path.join(self.tree, "references", "one.png"), "wb") as f:
+            f.write(b"x")
+        with self.assertRaises(generate.GenerateError) as raised:
+            generate.check_caps("png-encode", source, self.tree, 600, self.dir)
+        self.assertEqual(str(raised.exception), f"::error::generated directory is {4 * 1024 * 1024 + 1} bytes; "
+                                                f"byteCap is {4 * 1024 * 1024}")
+
+    def test_hash_modes(self):
+        paths = []
+        for name, level, fdat_level in (("fast", 1, 1), ("best", 9, 0), ("other", 9, 9)):
+            path = os.path.join(self.dir, f"{name}.png")
+            with open(path, "wb") as f:
+                f.write(png_file(level, fdat_level))
+            paths.append(path)
+        fast, best, _ = paths
+        with open(fast, "rb") as f:
+            self.assertEqual(generate.hash_case(fast, "file"), sha256(f.read()))
+        self.assertNotEqual(generate.hash_case(fast, "file"), generate.hash_case(best, "file"))
+        self.assertEqual(generate.hash_case(fast, "inflated"), generate.hash_case(best, "inflated"))
+
+        rows = b"".join(b"\0" + bytes(range(y * 8, y * 8 + 8)) for y in range(2))
+        with open(fast, "rb") as f:
+            data = f.read()
+        inflated, at = bytearray(data[:8]), 8
+        while at < len(data):
+            length, kind = int.from_bytes(data[at : at + 4], "big"), data[at + 4 : at + 8]
+            if kind == b"IDAT":
+                inflated += b"IDAT" + rows
+            elif kind == b"fdAT":
+                inflated += b"fdAT" + rows[::-1]
+            else:
+                inflated += data[at : at + 12 + length]
+            at += 12 + length
+        self.assertEqual(generate.hash_case(fast, "inflated"), sha256(bytes(inflated)))
+
+        actl = png_chunk(b"acTL", (2).to_bytes(4, "big") + bytes(4))
+        changed = data.replace(actl, png_chunk(b"acTL", (2).to_bytes(4, "big") + (3).to_bytes(4, "big")))
+        self.assertNotEqual(changed, data)
+        path = os.path.join(self.dir, "changed.png")
+        with open(path, "wb") as f:
+            f.write(changed)
+        self.assertNotEqual(generate.hash_case(path, "inflated"), generate.hash_case(fast, "inflated"))
+        with self.assertRaises(generate.GenerateError):
+            generate.hash_case(fast, "deflated")
+
+    def test_forced_forms(self):
+        # Gray 0 and 255 at 8 bits: every gray depth, every palette depth and the 8-bit wider forms.
+        two = [[(0, 0, 0, 255), (255, 255, 255, 255)]]
+        self.assertEqual(generate.png_forms(two, 8), [("Gray", 1), ("Gray", 2), ("Gray", 4), ("Gray", 8), ("Palette", 1),
+                                                     ("Palette", 2), ("Palette", 4), ("Palette", 8), ("Rgb", 8),
+                                                     ("GrayAlpha", 8), ("Rgba", 8)])
+        # 85 is on the 2-bit grid, not the 1-bit one.
+        self.assertNotIn(("Gray", 1), generate.png_forms([[(85, 85, 85, 255)]], 8))
+        self.assertIn(("Gray", 2), generate.png_forms([[(85, 85, 85, 255)]], 8))
+        # A transparent key colour keeps gray and RGB; partial alpha drops them.
+        keyed = [[(9, 9, 9, 0), (200, 200, 200, 255)]]
+        self.assertIn(("Gray", 8), generate.png_forms(keyed, 8))
+        self.assertNotIn(("Gray", 8), generate.png_forms([[(9, 9, 9, 0), (9, 9, 9, 255)]], 8))
+        self.assertNotIn(("Rgb", 8), generate.png_forms([[(1, 2, 3, 128)]], 8))
+        # Two transparent colours: no key.
+        self.assertNotIn(("Rgb", 8), generate.png_forms([[(1, 2, 3, 0), (4, 5, 6, 0)]], 8))
+        # 16-bit samples that are not multiples of 257: only the 16-bit forms; frames count together.
+        wide = [[(1000, 2000, 3000, 65535)], [(1, 1, 1, 65535)]]
+        self.assertEqual(generate.png_forms(wide, 16), [("Rgb", 16), ("Rgba", 16)])
+        many = [[(i, i // 2, 0, 255) for i in range(256)] + [(0, 1, 2, 255)]]
+        self.assertFalse([f for f in generate.png_forms(many, 8) if f[0] == "Palette"])
+
+    def test_format_holds(self):
+        gray = [[(5, 5, 5, 255)]]
+        self.assertEqual([f for f in generate.PNG_ENCODE_FORMATS if generate.png_holds(gray, 8, f)],
+                         list(generate.PNG_ENCODE_FORMATS))
+        alpha = [[(5, 6, 7, 128)]]
+        self.assertEqual([f for f in generate.PNG_ENCODE_FORMATS if generate.png_holds(alpha, 8, f)],
+                         ["Rgba8", "Rgba16", "Bgra8", "Bgra16"])
+        self.assertEqual([f for f in generate.PNG_ENCODE_FORMATS if generate.png_holds([[(257, 514, 0, 65535)]], 16, f)],
+                         ["Rgb8", "Rgb16", "Rgba8", "Rgba16", "Bgra8", "Bgra16"])
+        self.assertEqual([f for f in generate.PNG_ENCODE_FORMATS if generate.png_holds([[(1, 1, 1, 65535)]], 16, f)],
+                         ["Gray16", "GrayAlpha16", "Rgb16", "Rgba16", "Bgra16"])
 
 
 if __name__ == "__main__":

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Darkraise.Testing.Generators.Emit;
 using Darkraise.Testing.Generators.Model;
@@ -46,42 +47,74 @@ public sealed class TestRegistryGenerator : IIncrementalGenerator
             .Collect()
             .Select(static (models, _) => new EquatableArray<PlatformTypeModel>([.. models.OfType<PlatformTypeModel>()]));
 
+        // Each class is its own output, and so are the registry's list, the diagnostics and the entry point: an edit
+        // to one class leaves every file it does not change as it was.
         context.RegisterSourceOutput(
-            classes.Combine(definitions).Combine(needsMain.Combine(platform).Combine(platformTypes)),
+            classes.Combine(definitions).SelectMany(static (input, _) => Runnable(input.Left, input.Right)),
+            static (output, runnable) =>
+                output.AddSource(Names.ClassHint(runnable.Model.FullName), ClassEmitter.Emit(runnable.Model, runnable.RunsAlone))
+        );
+
+        context.RegisterSourceOutput(
+            classes.Select(
+                static (models, _) =>
+                    models.Count == 0
+                        ? (EquatableArray<string>?)null
+                        : new EquatableArray<string>([
+                            .. models.Where(model => model.Methods.Count > 0).Select(model => model.FullName),
+                        ])
+            ),
+            static (output, registered) =>
+            {
+                if (registered is { } names)
+                    output.AddSource(RegistryEmitter.RegistryHint, RegistryEmitter.EmitRegistry(names));
+            }
+        );
+
+        // A base class's problem is found once per concrete class that inherits it.
+        context.RegisterSourceOutput(
+            classes.Select(
+                static (models, _) =>
+                    new EquatableArray<DiagnosticModel>([.. models.SelectMany(model => model.Diagnostics).Distinct()])
+            ),
+            static (output, diagnostics) =>
+            {
+                foreach (DiagnosticModel diagnostic in diagnostics)
+                    output.ReportDiagnostic(diagnostic.ToDiagnostic());
+            }
+        );
+
+        context.RegisterSourceOutput(
+            classes.Select(static (models, _) => models.Count > 0).Combine(needsMain.Combine(platform).Combine(platformTypes)),
             static (output, input) =>
-                Emit(
-                    output,
-                    input.Left.Left,
-                    input.Left.Right,
-                    input.Right.Left.Left,
-                    input.Right.Left.Right ? input.Right.Right : null
-                )
+            {
+                if (input.Left)
+                    EmitProgram(output, input.Right.Left.Left, input.Right.Left.Right ? input.Right.Right : null);
+            }
         );
     }
 
-    private static void Emit(
-        SourceProductionContext output,
+    private static IEnumerable<(TestClassModel Model, bool RunsAlone)> Runnable(
         EquatableArray<TestClassModel> classes,
-        EquatableArray<CollectionDefinitionModel> definitions,
+        EquatableArray<CollectionDefinitionModel> definitions
+    )
+    {
+        foreach (TestClassModel model in classes)
+        {
+            if (model.Methods.Count > 0)
+                yield return (
+                    model,
+                    definitions.Any(definition => definition.DisableParallelization && definition.Name == model.Collection)
+                );
+        }
+    }
+
+    private static void EmitProgram(
+        SourceProductionContext output,
         bool needsMain,
         EquatableArray<PlatformTypeModel>? platformTypes
     )
     {
-        if (classes.Count == 0)
-            return;
-        // A base class's problem is found once per concrete class that inherits it.
-        foreach (DiagnosticModel diagnostic in classes.SelectMany(model => model.Diagnostics).Distinct())
-            output.ReportDiagnostic(diagnostic.ToDiagnostic());
-        foreach (TestClassModel model in classes)
-        {
-            if (model.Methods.Count == 0)
-                continue;
-            bool runsAlone = definitions.Any(definition =>
-                definition.DisableParallelization && definition.Name == model.Collection
-            );
-            output.AddSource(Names.ClassHint(model.FullName), ClassEmitter.Emit(model, runsAlone));
-        }
-        output.AddSource(RegistryEmitter.RegistryHint, RegistryEmitter.EmitRegistry(classes));
         if (platformTypes is not { } platform)
         {
             if (needsMain)

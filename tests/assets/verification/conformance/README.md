@@ -45,6 +45,25 @@ block, `sources` (`file`, `sha256`), and `cases` sorted by `id`: `id`, `source`,
 (optional `exif`, `xmp`, `icc`, `iptc`, each a `cases/` file), `orientation`, `expected` (`references/<id>.jpg`) and
 its `sha256`. A byte difference fails: encode cases have no `pending` field.
 
+**PNG and APNG.** PNG has three directories, all gate `commit` in LFS: `png`, `png-apng` (decode) and `png-encode`
+(encode). Both new ones share the reference tool `tools/conformance/apng_reference.c`, built by the recipe
+`libpng-apng`: libpng 1.6.48 with `libpng-1.6.48-apng.patch`, statically, and `apngdis` 2.9, each pinned in
+`source.json` `sources` by `url`, `sha256`, `licence` and an optional `mirror` (`png-encode` also pins its photograph).
+`png-apng`'s cases come from `tools/conformance/apng_generate.py`: every colour type and depth with each dispose and
+blend operation, the default image in and out of the animation, one `fallback-<defect>` case per defect of the closed
+list, and the edge cases (`edge-1x1`, `plays-3`, `den-0`, `den-256`, `fuzz-worst`). An animated case's manifest
+entry lists `frames` (one reference PAM per composited frame), `loopCount` and `delayTicks`; a fallback case has one
+`reference` and `warnings: ["png.animation-ignored"]`. The generator cross-checks every case of 8 bits or less, and
+the 16-bit `SOURCE` and binary-alpha `OVER` cases by high byte, against `apngdis`, and stops on a difference. Exit
+rule: a case `apngdis` cannot read goes in `source.json` `excluded` with its reason and gets a hand-computed test in
+`ApngDecodeTests`; a disagreement the PNG specification does not settle goes to the owner. `png-encode`'s
+`encode.json` cases carry `source` (a frame prefix, `<source>-<i>.pam`), `format`, `options` (`colorType`,
+`bitDepth`, `interlace`, `loopCount`), `delaysMs` for an animation, `metadata` and `orientation` for the metadata
+source, `written` (the output's colour type, depth and `tRNS`), `sha256` and `hashMode` (`file`, or `inflated` to
+hash each image-data run inflated); `apng_reference --check-encode` confirms every output decodes to its source in
+libpng without a warning. `generate.py png-encode` builds `tools/conformance/png-encode-host` with `dotnet` to write
+the managed outputs; regenerate it whenever a change under `Codecs/Png` changes output bytes.
+
 ## Manifest
 
 `tools/conformance/generate.py` writes it; edit only `pending` by hand.
@@ -106,7 +125,7 @@ file with `git add -f`.
    `conformance/<format>/**`, owningDoc `conformance/README.md`, passCriteriaRef `conformance/<format>`) and the
    tolerance row `conformance/<format>` at depth 16 in `tolerances.json`. Commit them with the corpus: the register
    check needs a file under the asset's glob.
-4. Generate on the pool: `gh workflow run ci.yml --ref <branch> -f references=<format>`. The `references` job generates
+4. Generate in CI: `gh workflow run ci.yml --ref <branch> -f references=<format>`. The `references` job generates
    twice, fails when the two differ, and uploads artifact `conformance-<format>`.
 5. Download it (`gh run download <run id> -n conformance-<format> -D <dir>`) and replace the format's `cases/`,
    `references/` and `manifest.json` with its contents; `git lfs ls-files` lists every case and reference. Commit and

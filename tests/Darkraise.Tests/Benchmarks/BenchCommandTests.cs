@@ -59,6 +59,7 @@ public sealed class BenchCommandTests : IDisposable
         [
             "png.decode",
             "png.encode",
+            "png.encode.auto",
             "jpeg.decode",
             "jpeg.decode.progressive",
             "jpeg.decode.scaled8",

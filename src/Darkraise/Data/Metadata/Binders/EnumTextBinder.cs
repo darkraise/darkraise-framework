@@ -27,14 +27,14 @@ internal sealed class EnumTextBinder<TEntity, TUnderlying>(in BinderSource sourc
     public override void Write(TEntity entity, ParameterWriter writer)
     {
         if (!names.TryGetName(EnumWidth<TUnderlying>.Widen(get(entity)), out string? name))
-            throw NoName(enumType);
+            throw NoName(enumType, get(entity));
         writer.Add(name);
     }
 
     public override ScalarValue Snapshot(TEntity entity) =>
         names.TryGetName(EnumWidth<TUnderlying>.Widen(get(entity)), out string? name)
             ? ScalarValue.From(name)
-            : throw NoName(enumType);
+            : throw NoName(enumType, get(entity));
 
     // A value with no name matches nothing: a snapshot never holds one.
     public override bool Matches(TEntity entity, in ScalarValue value) =>
@@ -47,5 +47,31 @@ internal sealed class EnumTextBinder<TEntity, TUnderlying>(in BinderSource sourc
         if (!names.TryGetWrittenName(reader.GetString(ordinal), out string? name))
             throw UnknownName(enumType);
         return ScalarValue.From(name);
+    }
+
+    public override void Set(TEntity entity, in ScalarValue value)
+    {
+        if (value.IsNull)
+            throw NullIntoNonNullable(enumType);
+        if (!names.TryGetValue(value.AsString(), out long found))
+            throw UnknownName(enumType);
+        set(entity, TUnderlying.CreateTruncating(found));
+    }
+
+    // A boxed enum unboxes as its underlying type; a value with no name cannot be a stored key.
+    public override bool TryConvertKey(object? value, out ScalarValue result)
+    {
+        if (
+            value is not null
+            && value.GetType() == enumType
+            && names.TryGetName(EnumWidth<TUnderlying>.Widen((TUnderlying)value), out string? name)
+        )
+        {
+            result = ScalarValue.From(name);
+            return true;
+        }
+
+        result = default;
+        return false;
     }
 }

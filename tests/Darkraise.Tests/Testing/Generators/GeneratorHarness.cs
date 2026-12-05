@@ -102,25 +102,7 @@ internal static class GeneratorHarness
         (string Path, string Text)[] files
     )
     {
-        CSharpCompilation empty = Bases.GetOrAdd(
-            (globalUsing, platform),
-            key =>
-            {
-                CSharpCompilation all = CallSiteCensus.Compile("Darkraise.Testing.Snippet", [], [key.GlobalUsing]);
-                return key.Platform
-                    ? all
-                    : all.RemoveReferences(
-                        all.References.Where(reference => Path.GetFileNameWithoutExtension(reference.Display) == Adapter)
-                    );
-            }
-        );
-        CSharpParseOptions parseOptions = (CSharpParseOptions)empty.SyntaxTrees[0].Options;
-        CSharpCompilation compilation = empty
-            .WithOptions(empty.Options.WithOutputKind(kind))
-            .AddSyntaxTrees([
-                CSharpSyntaxTree.ParseText(LogSource, parseOptions, "Log.cs"),
-                .. files.Select(file => CSharpSyntaxTree.ParseText(file.Text, parseOptions, file.Path)),
-            ]);
+        CSharpCompilation compilation = Compile(globalUsing, kind, platform, files, out CSharpParseOptions parseOptions);
 
         GeneratorDriver driver = CSharpGeneratorDriver
             .Create([generator.AsSourceGenerator()], parseOptions: parseOptions)
@@ -150,6 +132,70 @@ internal static class GeneratorHarness
                 "The generator built no case and reported no diagnostic for " + string.Join(", ", dropped)
             );
         return new GeneratorRun(result.Diagnostics, compilationDiagnostics, generated, output, assembly, cases);
+    }
+
+    private static CSharpCompilation Compile(
+        string globalUsing,
+        OutputKind kind,
+        bool platform,
+        (string Path, string Text)[] files,
+        out CSharpParseOptions parseOptions
+    )
+    {
+        CSharpCompilation empty = Bases.GetOrAdd(
+            (globalUsing, platform),
+            key =>
+            {
+                CSharpCompilation all = CallSiteCensus.Compile("Darkraise.Testing.Snippet", [], [key.GlobalUsing]);
+                return key.Platform
+                    ? all
+                    : all.RemoveReferences(
+                        all.References.Where(reference => Path.GetFileNameWithoutExtension(reference.Display) == Adapter)
+                    );
+            }
+        );
+        CSharpParseOptions options = parseOptions = (CSharpParseOptions)empty.SyntaxTrees[0].Options;
+        return empty
+            .WithOptions(empty.Options.WithOutputKind(kind))
+            .AddSyntaxTrees([
+                CSharpSyntaxTree.ParseText(LogSource, options, "Log.cs"),
+                .. files.Select(file => CSharpSyntaxTree.ParseText(file.Text, options, file.Path)),
+            ]);
+    }
+
+    // One driver's result for `files`, then its result after each edit in turn: an edit replaces the file of its path,
+    // adds it when there is none, and removes it when its text is null.
+    public static IReadOnlyList<GeneratorRunResult> RunIncrementally(
+        (string Path, string Text)[] files,
+        params (string Path, string? Text)[] edits
+    )
+    {
+        CSharpCompilation compilation = Compile(
+            "Darkraise.Testing",
+            OutputKind.DynamicallyLinkedLibrary,
+            platform: false,
+            files,
+            out CSharpParseOptions parseOptions
+        );
+        GeneratorDriver driver = CSharpGeneratorDriver
+            .Create([new TestRegistryGenerator().AsSourceGenerator()], parseOptions: parseOptions)
+            .RunGenerators(compilation);
+        List<GeneratorRunResult> results = [driver.GetRunResult().Results.Single()];
+        foreach ((string path, string? text) in edits)
+        {
+            SyntaxTree? old = compilation.SyntaxTrees.FirstOrDefault(tree => tree.FilePath == path);
+            SyntaxTree? edited = text is null ? null : CSharpSyntaxTree.ParseText(text, parseOptions, path);
+            compilation = (old, edited) switch
+            {
+                (not null, not null) => compilation.ReplaceSyntaxTree(old, edited),
+                (not null, null) => compilation.RemoveSyntaxTrees(old),
+                (null, not null) => compilation.AddSyntaxTrees(edited),
+                _ => throw new ArgumentException("There is no file " + path + " to remove.", nameof(edits)),
+            };
+            driver = driver.RunGenerators(compilation);
+            results.Add(driver.GetRunResult().Results.Single());
+        }
+        return results;
     }
 
     // Every test method of a concrete class (inherited ones per class) with no case and no DRTEST diagnostic located

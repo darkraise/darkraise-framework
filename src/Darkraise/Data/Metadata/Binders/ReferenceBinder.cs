@@ -33,4 +33,19 @@ internal sealed class ReferenceBinder<TEntity, T>(in BinderSource source, Scalar
 
     public override ScalarValue ReadValue(RowReader reader, int ordinal) =>
         reader.IsNull(ordinal) ? ScalarValue.Null(Kind) : ScalarIO<T>.ToValue(ScalarIO<T>.Read(reader, ordinal));
+
+    public override void Set(TEntity entity, in ScalarValue value) =>
+        set(entity, value.IsNull ? null : ScalarIO<T>.FromValue(value));
+
+    public override bool TryConvertKey(object? value, out ScalarValue result)
+    {
+        if (value is T key)
+        {
+            result = ScalarIO<T>.Snapshot(key);
+            return true;
+        }
+
+        result = default;
+        return false;
+    }
 }

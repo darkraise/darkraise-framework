@@ -41,6 +41,7 @@ public sealed class CodecDocumentationTests
     [Theory]
     [InlineData("## Codecs", "codecs")]
     [InlineData("## JPEG", "jpeg")]
+    [InlineData("## PNG", "png")]
     public void ReadmeSample_IsTheRunnableMethod(string heading, string marker)
     {
         string[] readme = File.ReadAllLines(Path.Combine(RepositoryRoot(), "src", "Darkraise", "Imaging", "README.md"));
@@ -106,6 +107,71 @@ public sealed class CodecDocumentationTests
         Assert.True(encoded.AsSpan().IndexOf([(byte)0xFF, (byte)0xC2]) > 0, "the encode is not progressive");
         using PixelBuffer decoded = registry.DecodeToBuffer(ByteSource.FromMemory(encoded));
         Assert.Equal((40, 30), (decoded.Width, decoded.Height));
+    }
+
+    [Fact]
+    public void ReadmePngSample()
+    {
+        byte[] apng = ThreeFrameApng();
+        // README:png
+        CodecRegistry registry = CodecRegistry.CreateDefault();
+        using var frames = new FrameBuffers();
+        ImageInfo info = registry.DecodeFrames(ByteSource.FromMemory(apng), new DecodeRequest(), frames);
+        IReadOnlyList<TimeSpan> delays = info.Animation?.FrameDelays ?? [TimeSpan.Zero];
+
+        using var stream = new MemoryStream();
+        var options = new PngEncoderOptions { LoopCount = info.Animation?.LoopCount ?? 0 };
+        EncodeFrame[] firstTwo = [new(frames[0], delays[0]), new(frames[1], delays[1])];
+        registry.Encode("png", firstTwo, stream, options);
+        // README:end
+
+        Assert.Equal(3, info.FrameCount);
+        ImageInfo written = registry.Identify(ByteSource.FromMemory(stream.ToArray()));
+        Assert.Equal(2, written.FrameCount);
+        Assert.Equal(new[] { delays[0], delays[1] }, written.Animation!.FrameDelays);
+        Assert.Equal(2, written.Animation.LoopCount);
+    }
+
+    private static byte[] ThreeFrameApng()
+    {
+        EncodeFrame[] frames = new EncodeFrame[3];
+        for (int i = 0; i < 3; i++)
+        {
+            var buffer = PixelBuffer.Allocate(6, 4, PixelFormat.Rgba8);
+            buffer.GetRow(0, 0).Fill(255);
+            buffer.GetRow(0, i + 1).Fill((byte)(60 * i));
+            frames[i] = new EncodeFrame(buffer, TimeSpan.FromMilliseconds(100 * (i + 1)));
+        }
+        using var output = new MemoryStream();
+        CodecRegistry.CreateDefault().Encode("png", frames, output, new PngEncoderOptions { LoopCount = 2 });
+        foreach (EncodeFrame frame in frames)
+            frame.Buffer.Dispose();
+        return output.ToArray();
+    }
+
+    // The README's frame sink: one BufferSink per frame, whose buffer the indexer takes on first use.
+    private sealed class FrameBuffers : IFrameSink, IDisposable
+    {
+        private readonly List<BufferSink> _sinks = [];
+        private readonly Dictionary<int, PixelBuffer> _taken = [];
+
+        public PixelBuffer this[int index] =>
+            _taken.TryGetValue(index, out PixelBuffer? buffer) ? buffer : _taken[index] = _sinks[index].TakeBuffer();
+
+        public IPixelSink? BeginFrame(int index, TimeSpan delay)
+        {
+            var sink = new BufferSink();
+            _sinks.Add(sink);
+            return sink;
+        }
+
+        public void Dispose()
+        {
+            foreach (PixelBuffer buffer in _taken.Values)
+                buffer.Dispose();
+            foreach (BufferSink sink in _sinks)
+                sink.Dispose();
+        }
     }
 
     private static byte[] GradientJpeg(int width, int height)

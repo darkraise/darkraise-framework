@@ -44,8 +44,10 @@ public sealed class WindowsJobRunnerTests : IDisposable
 
         cancellation.Cancel();
 
-        // Completion waits for the stderr drain the backgrounded sleep inherited, so it ends only once that is gone.
+        // Completion returns within the error drain's grace even when the 30-second sleep survives, so the time bound
+        // and the drain that was not abandoned together prove the job reached it.
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => process.Completion.WaitAsync(TimeSpan.FromSeconds(2)));
+        Assert.False(process.ErrorDrainAbandonedForTest);
         Assert.Equal("", await reader.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(2)));
         Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(4), $"took {stopwatch.Elapsed}");
         Assert.Equal(0, process.TreeKillsForTest);
