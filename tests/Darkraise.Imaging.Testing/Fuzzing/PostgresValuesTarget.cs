@@ -10,7 +10,7 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 /// the column's server type from every type the driver names; the server's answer (one column of that type, one row
 /// holding the value) is read through a command's reader and the getter of the chosen <see cref="ScalarKind"/>, so a
 /// value meets every codec, and every getter meets every type. A kind byte of <see cref="ScriptSelector"/> or more
-/// instead takes the bytes after the type byte as the server's whole answer to a script's simple Query, read by the
+/// instead takes every byte after it as the server's whole answer to a script's simple Query, read by the
 /// connection's script loop: results, rows, command tags, errors, copy responses and ReadyForQuery.
 /// </summary>
 public static class PostgresValuesTarget
@@ -76,7 +76,7 @@ public static class PostgresValuesTarget
         // The stream completes every read at once, so the awaits below finish on the oracle's thread.
         if (input.Span[0] >= ScriptSelector)
         {
-            RunScriptAsync(input[2..], context).GetAwaiter().GetResult();
+            RunScriptAsync(input[1..], context).GetAwaiter().GetResult();
             return;
         }
 
