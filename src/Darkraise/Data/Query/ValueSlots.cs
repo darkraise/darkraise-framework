@@ -72,6 +72,11 @@ internal sealed class SlotWalker(bool templates) : ExpressionVisitor
             return slot;
         }
 
+        if (node is RawQueryRootExpression raw)
+        {
+            Expression[] holes = [.. raw.Holes.Select(hole => Visit(hole)!)];
+            return templates ? raw.WithHoles(holes) : node;
+        }
         if (node.NodeType == ExpressionType.Extension)
             return node;
         if (
@@ -198,7 +203,8 @@ internal sealed class SlotWalker(bool templates) : ExpressionVisitor
 internal static class ParameterEvaluator
 {
     /// <summary>
-    /// The evaluator of <paramref name="slot"/>: a closure field read by <see cref="FieldInfo.GetValue"/>, anything else
+    /// The evaluator of <paramref name="slot"/>: a bare constant's value as it is, a closure field read by
+    /// <see cref="FieldInfo.GetValue"/>, anything else
     /// compiled once over its constants array (the expression interpreter under NativeAOT). A span conversion of an
     /// array is evaluated through the array.
     /// </summary>
@@ -210,6 +216,8 @@ internal static class ParameterEvaluator
         Expression target = SpanOperand(slot.Subtree) ?? slot.Subtree;
         if (target is MemberExpression { Expression: ConstantExpression, Member: FieldInfo field })
             return values => field.GetValue(values[0]);
+        if (target is ConstantExpression)
+            return values => values[0];
 
         ParameterExpression values = Expression.Parameter(typeof(object?[]), "values");
         Expression body = new ArrayReader(values).Visit(target)!;

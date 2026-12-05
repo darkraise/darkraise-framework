@@ -98,6 +98,60 @@ public sealed class SurfaceTests
         );
     }
 
+    [Fact]
+    public void Raw_queries_are_roots_in_the_tree()
+    {
+        using RawBookContext context = RawBookContext.Offline();
+        int copies = 2;
+
+        IQueryable<BookStat> fromSql = context.BookStats.FromSql($"SELECT * FROM book_stats WHERE copies > {copies}");
+        IQueryable<BookStat> fromSqlRaw = context.BookStats.FromSqlRaw("SELECT * FROM book_stats WHERE copies > {0}", 2L);
+        IQueryable<int> sqlQuery = context.Database.SqlQuery<int>($"SELECT {copies} AS \"Value\"");
+        IQueryable<TitleYear> sqlQueryRaw = context.Database.SqlQueryRaw<TitleYear>("SELECT 'a' AS \"Title\", 1 AS \"Year\"");
+
+        var root = Assert.IsType<RawQueryRootExpression<BookStat>>(fromSql.Expression);
+        Assert.Equal(RawOrigin.FromSql, root.Origin);
+        Assert.Equal("SELECT * FROM book_stats WHERE copies > {0}", root.Text);
+        Assert.Equal(typeof(BookStat), root.EntityType);
+        Assert.Equal(typeof(IQueryable<BookStat>), root.Type);
+        ConstantExpression hole = Assert.IsType<ConstantExpression>(Assert.Single(root.Holes));
+        Assert.Equal((typeof(int), (object?)2), (hole.Type, hole.Value));
+        Assert.IsType<ContextQueryable<BookStat>>(fromSql);
+        Assert.Same(((IQueryable)context.BookStats).Provider, fromSql.Provider);
+
+        var raw = Assert.IsType<RawQueryRootExpression<BookStat>>(fromSqlRaw.Expression);
+        Assert.Equal(RawOrigin.FromSql, raw.Origin);
+        Assert.Equal(typeof(long), Assert.Single(raw.Holes).Type);
+        Assert.Equal(RawOrigin.SqlQuery, Assert.IsType<RawQueryRootExpression<int>>(sqlQuery.Expression).Origin);
+        var empty = Assert.IsType<RawQueryRootExpression<TitleYear>>(sqlQueryRaw.Expression);
+        Assert.Equal(RawOrigin.SqlQuery, empty.Origin);
+        Assert.Empty(empty.Holes);
+        Assert.Same(((IQueryable)context.BookStats).Provider, sqlQuery.Provider);
+
+        IQueryable<BookStat> nullHole = context.BookStats.FromSqlRaw("SELECT {0}", [null]);
+        Assert.Equal(typeof(object), Assert.Single(((RawQueryRootExpression)nullHole.Expression).Holes).Type);
+    }
+
+    [Fact]
+    public void Raw_query_null_arguments_throw()
+    {
+        using RawBookContext context = RawBookContext.Offline();
+        DbSet<BookStat> stats = context.BookStats;
+
+        Assert.Throws<ArgumentNullException>(() => DataQueryableExtensions.FromSql<BookStat>(null!, $"SELECT 1"));
+        Assert.Throws<ArgumentNullException>(() => stats.FromSql(null!));
+        Assert.Throws<ArgumentNullException>(() => DataQueryableExtensions.FromSqlRaw<BookStat>(null!, "SELECT 1"));
+        Assert.Throws<ArgumentNullException>(() => stats.FromSqlRaw(null!));
+        Assert.Throws<ArgumentNullException>(() => stats.FromSqlRaw("SELECT 1", null!));
+        Assert.Throws<ArgumentNullException>(() => context.Database.SqlQuery<int>(null!));
+        Assert.Throws<ArgumentNullException>(() => context.Database.SqlQueryRaw<int>(null!));
+        Assert.Throws<ArgumentNullException>(() => context.Database.SqlQueryRaw<int>("SELECT 1", null!));
+        Assert.Equal(
+            "The SQL text refers to argument 1 at position 7, but 1 were given.",
+            Assert.Throws<ArgumentException>(() => stats.FromSqlRaw("SELECT {1}", 1)).Message
+        );
+    }
+
     private static string Async(string op) =>
         $"Queries of a Darkraise.Data context execute asynchronously: use {op}Async instead of {op}.";
 

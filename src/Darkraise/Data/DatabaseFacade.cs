@@ -1,12 +1,13 @@
 using System.Data;
 using System.Diagnostics.CodeAnalysis;
 using Darkraise.Data.ChangeTracking;
+using Darkraise.Data.Query;
 
 namespace Darkraise.Data;
 
 /// <summary>
-/// The database side of a <see cref="DbContext"/>: its user transactions and its execution strategy. EF Core's
-/// <c>DatabaseFacade</c>.
+/// The database side of a <see cref="DbContext"/>: its user transactions, its execution strategy and raw SQL queries.
+/// EF Core's <c>DatabaseFacade</c>.
 /// </summary>
 [Experimental("DRDATA001")]
 public sealed class DatabaseFacade
@@ -28,6 +29,51 @@ public sealed class DatabaseFacade
     {
         context.ThrowIfDisposed();
         return context.ExecutionStrategy;
+    }
+
+    /// <summary>
+    /// A query over the rows of a SQL text, each row a <typeparamref name="T"/>: a scalar (the text returns one column),
+    /// an entity type of the model, or a class with a public parameterless constructor and settable properties, read
+    /// by column name. Operators composed on it wrap the text as a derived table; each interpolated value is sent as a
+    /// parameter. EF Core's <c>SqlQuery</c>.
+    /// </summary>
+    /// <typeparam name="T">The row type.</typeparam>
+    /// <param name="sql">The text; each <c>{value}</c> is a parameter.</param>
+    /// <returns>The query; it runs when executed by an asynchronous operator.</returns>
+    /// <exception cref="ArgumentException">A hole of <paramref name="sql"/> has an alignment or format.</exception>
+    public IQueryable<T> SqlQuery<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+        )]
+            T
+    >(FormattableString sql)
+    {
+        ArgumentNullException.ThrowIfNull(sql);
+        return Raw<T>(sql.Format, sql.GetArguments());
+    }
+
+    /// <summary>
+    /// A query over the rows of a SQL text, as <see cref="SqlQuery"/>, with the holes written <c>{0}</c>, <c>{1}</c>…
+    /// and their values given apart; EF Core's <c>SqlQueryRaw</c>.
+    /// </summary>
+    /// <typeparam name="T">The row type.</typeparam>
+    /// <param name="sql">The text; <c>{n}</c> is the parameter <paramref name="parameters"/>[n], and <c>{{</c>/<c>}}</c> a literal brace.</param>
+    /// <param name="parameters">The values of the holes; every one is used.</param>
+    /// <returns>The query; it runs when executed by an asynchronous operator.</returns>
+    /// <exception cref="ArgumentException">
+    /// A hole has an alignment or format or refers past <paramref name="parameters"/>, a brace is unmatched, or a value is
+    /// used by no hole.
+    /// </exception>
+    public IQueryable<T> SqlQueryRaw<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+        )]
+            T
+    >(string sql, params object?[] parameters)
+    {
+        ArgumentNullException.ThrowIfNull(sql);
+        ArgumentNullException.ThrowIfNull(parameters);
+        return Raw<T>(sql, parameters);
     }
 
     /// <summary>Begins a transaction at the server's default isolation level; see <see cref="BeginTransactionAsync(IsolationLevel, CancellationToken)"/>.</summary>
@@ -74,4 +120,7 @@ public sealed class DatabaseFacade
             await context.LeaveAsync().ConfigureAwait(false);
         }
     }
+
+    private IQueryable<T> Raw<T>(string format, object?[] arguments) =>
+        context.QueryProvider.CreateQuery<T>(RawQueryRootExpression.Create<T>(format, arguments, RawOrigin.SqlQuery));
 }
