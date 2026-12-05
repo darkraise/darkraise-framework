@@ -140,6 +140,10 @@ public static class BehaviourSuite
         Test(RawQuerying.Array_hole_with_nulls, "postgres"),
         Test(RawQuerying.Citext_needs_cast_uncomposed, "postgres"),
         Test(RawQuerying.Insert_returning_uncomposed, "postgres"),
+        Test(RawExecuting.Rows_affected_and_rollback, "postgres"),
+        Test(RawExecuting.Script_sums_and_holes_are_one_statement, "postgres"),
+        Test(RawExecuting.Token_binds, "postgres"),
+        Test(RawExecuting.Failure_keeps_transaction_usable, "postgres"),
 #endif
     ];
 
