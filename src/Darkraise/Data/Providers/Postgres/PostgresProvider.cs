@@ -7,7 +7,7 @@ namespace Darkraise.Data.Providers.Postgres;
 
 /// <summary>The PostgreSQL provider over one source.</summary>
 [Experimental("DRDATA001")]
-internal sealed class PostgresProvider(PostgresSource source) : DatabaseProvider
+internal sealed class PostgresProvider(PostgresSource source, string? maintenanceDatabase = null) : DatabaseProvider
 {
     /// <inheritdoc/>
     public override DatabaseSource Source { get; } = source;
@@ -21,4 +21,10 @@ internal sealed class PostgresProvider(PostgresSource source) : DatabaseProvider
     /// <inheritdoc/>
     // No option of the provider changes type mapping yet, so every PostgreSQL context of one type shares a model.
     public override object ModelKey => typeof(PostgresProvider);
+
+    /// <inheritdoc/>
+    public override DatabaseSchema Schema { get; } = new PostgresSchema(source);
+
+    /// <inheritdoc/>
+    public override string? MaintenanceDatabase { get; } = maintenanceDatabase;
 }

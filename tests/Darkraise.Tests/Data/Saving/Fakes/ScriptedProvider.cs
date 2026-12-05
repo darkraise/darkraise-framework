@@ -16,6 +16,51 @@ internal sealed class ScriptedProvider(ScriptedSource source) : DatabaseProvider
     public override SqlDialect Dialect => PostgresSqlDialect.Instance;
 
     public override object ModelKey => typeof(ScriptedProvider);
+
+    public override DatabaseSchema Schema => ScriptedSchema;
+
+    /// <summary>The schema the ensure tests set up: its database name, maintenance source and clear count.</summary>
+    public ScriptedSchema ScriptedSchema { get; } = new();
+
+    /// <summary>The maintenance database of <c>ManageDatabase</c>; null when the test does not opt in.</summary>
+    public string? Maintenance { get; set; }
+
+    public override string? MaintenanceDatabase => Maintenance;
+}
+
+/// <summary>PostgreSQL's ensure statements and SQLSTATE rules over a test-set database name and maintenance source.</summary>
+internal sealed class ScriptedSchema : DatabaseSchema
+{
+    public override string LockStatement => PostgresSchema.Lock;
+
+    public override string ExistingTablesStatement => PostgresSchema.ExistingTables;
+
+    public override string DatabaseExistsStatement => PostgresSchema.DatabaseExists;
+
+    public override string? DatabaseName => Database;
+
+    /// <summary>The context source's database name.</summary>
+    public string? Database { get; set; }
+
+    /// <summary>The source <see cref="CreateMaintenanceSource"/> returns.</summary>
+    public ScriptedSource? Maintenance { get; set; }
+
+    /// <summary>The names <see cref="CreateMaintenanceSource"/> was given, in order.</summary>
+    public List<string> MaintenanceNames { get; } = [];
+
+    public int ClearIdleCalls { get; private set; }
+
+    public override DatabaseSource CreateMaintenanceSource(string maintenanceDatabase)
+    {
+        MaintenanceNames.Add(maintenanceDatabase);
+        return Maintenance ?? throw new InvalidOperationException("The test set no maintenance source.");
+    }
+
+    public override bool IsAlreadyExists(DatabaseException error) => PostgresSchema.AlreadyExists(error);
+
+    public override bool IsMissingDatabase(DatabaseException error) => PostgresSchema.MissingDatabase(error);
+
+    public override void ClearIdle() => ClearIdleCalls++;
 }
 
 /// <summary>Context options over a scripted source.</summary>

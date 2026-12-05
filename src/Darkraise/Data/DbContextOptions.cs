@@ -51,4 +51,7 @@ public abstract class DbContextOptions
 
     /// <summary>The wait before a retry; null means <see cref="Task.Delay(TimeSpan, CancellationToken)"/>.</summary>
     internal Func<TimeSpan, CancellationToken, Task>? RetryDelay { get; }
+
+    /// <summary>The database the ensure operations connect to while they create or drop the context's own; null when not opted in.</summary>
+    internal string? MaintenanceDatabase => Provider?.MaintenanceDatabase;
 }
