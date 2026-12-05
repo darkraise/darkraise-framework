@@ -13,20 +13,19 @@ namespace Darkraise.Data.Query;
 /// <param name="Projection">How a row of the outermost select list becomes a result.</param>
 /// <param name="Parameters">One plan per distinct parameter key and store type, in no particular order.</param>
 /// <param name="PagingWarning">Warning W1 when the query pages rows whose order is not determined; otherwise null.</param>
+/// <param name="Composed">
+/// Whether an operator or a terminal other than a list, an array or a stream was applied; a raw SQL source that is not
+/// composed is sent as its text alone.
+/// </param>
 [Experimental("DRDATA001")]
 internal sealed record TranslatedQuery(
     SelectExpression Select,
     ProjectionPlan Projection,
     IReadOnlyList<ParameterPlan> Parameters,
-    string? PagingWarning
+    string? PagingWarning,
+    bool Composed
 )
 {
-    /// <summary>
-    /// Whether an operator or a terminal other than a list, an array or a stream was applied; a raw SQL source that
-    /// is not composed is sent as its text alone.
-    /// </summary>
-    public bool Composed { get; init; }
-
     /// <summary>The plans in the order of <paramref name="generated"/>'s placeholders.</summary>
     /// <param name="generated">The text generated from <see cref="Select"/>.</param>
     /// <returns>Plan <c>i</c> writes placeholder <c>$i+1</c>.</returns>
@@ -529,7 +528,7 @@ internal static class QueryTranslator
             new(source, predicate, orderings, limit, offset, distinct, projection);
 
         private TranslatedQuery Done(SelectExpression select, ProjectionPlan projection) =>
-            new(NullSemantics.Rewrite(select), projection, [.. expressions.Plans], pagingWarning) { Composed = composed };
+            new(NullSemantics.Rewrite(select), projection, [.. expressions.Plans], pagingWarning, composed);
 
         private void Warn(string op)
         {

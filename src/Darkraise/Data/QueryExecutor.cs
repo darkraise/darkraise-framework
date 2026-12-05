@@ -195,7 +195,6 @@ internal sealed class QueryExecutor(DbContext context)
             translated.PagingWarning
         )
         {
-            UncomposedRaw = uncomposedRaw,
             Binder = uncomposedRaw ? Binder<TElement>(translated) : null,
         };
     }
