@@ -588,7 +588,7 @@ internal static class SaveExecutor
 
     // The original failure is the one thrown; a failing ROLLBACK cannot add anything the caller can act on.
     [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Clean-up after a failure.")]
-    private static async Task RollBackQuietlyAsync(DatabaseTransaction transaction)
+    internal static async Task RollBackQuietlyAsync(DatabaseTransaction transaction)
     {
         try
         {
