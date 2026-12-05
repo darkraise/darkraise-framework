@@ -486,7 +486,7 @@ internal sealed class PostgresConnection : DatabaseConnection
     // script is sent, so a failed one leaves the script unsent: a failed reset breaks the connection (the session's
     // state is unknown), a failed BEGIN leaves the transaction refusing commands as a failed pipelined BEGIN does. A
     // cancellation that leaves the connection unbroken sent nothing (any failure of a send breaks it), so the step stays
-    // pending for the next command.
+    // pending for the next command. So does a cancel or timeout the server answered: its error rolls the step back.
     internal override async ValueTask<long> ExecuteScriptAsync(string sql, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(sql);
@@ -501,7 +501,7 @@ internal sealed class PostgresConnection : DatabaseConnection
             {
                 await RunScriptAsync(ResetSql, timeout, cancellationToken).ConfigureAwait(false);
             }
-            catch (OperationCanceledException) when (!_broken)
+            catch (Exception e) when (e is OperationCanceledException or DatabaseTimeoutException && !_broken)
             {
                 _resetPending = true;
                 throw;
@@ -525,7 +525,7 @@ internal sealed class PostgresConnection : DatabaseConnection
             {
                 await RunScriptAsync(begin, timeout, cancellationToken).ConfigureAwait(false);
             }
-            catch (OperationCanceledException) when (!_broken)
+            catch (Exception e) when (e is OperationCanceledException or DatabaseTimeoutException && !_broken)
             {
                 _begin = begin;
                 throw;
@@ -902,7 +902,7 @@ internal sealed class PostgresConnection : DatabaseConnection
             switch (message.Type)
             {
                 case (byte)'C' when tag is null && failure is null:
-                    tag = message.ReadCommandTag();
+                    tag = Parsed(message, static m => m.ReadCommandTag());
                     break;
                 case (byte)'E' when tag is null && failure is null:
                     ErrorFields fields = ReadErrorFields(message);
@@ -915,7 +915,7 @@ internal sealed class PostgresConnection : DatabaseConnection
 
                     break;
                 case (byte)'Z':
-                    TransactionStatus = message.TransactionStatus();
+                    TransactionStatus = Parsed(message, static m => m.TransactionStatus());
                     _reader.Reset();
                     Exception? thrown = failure is null ? null : await _cancellation.AnsweredAsync(failure).ConfigureAwait(false);
                     _cancellation.End();
@@ -954,16 +954,7 @@ internal sealed class PostgresConnection : DatabaseConnection
                 case (byte)'T' or (byte)'D' or (byte)'I' when failure is null:
                     break;
                 case (byte)'C' when failure is null:
-                    try
-                    {
-                        count += PostgresRowReader.RecordsFrom(message.Body);
-                    }
-                    catch (DatabaseProtocolException)
-                    {
-                        Break();
-                        throw;
-                    }
-
+                    count = Parsed(message, count, static (m, sum) => Sum(sum, PostgresRowReader.RecordsFrom(m.Body)));
                     break;
                 case (byte)'G' when failure is null:
                     _writer.WriteCopyFail("COPY FROM STDIN is not supported through a script.");
@@ -985,7 +976,7 @@ internal sealed class PostgresConnection : DatabaseConnection
 
                     break;
                 case (byte)'Z':
-                    TransactionStatus = message.TransactionStatus();
+                    TransactionStatus = Parsed(message, static m => m.TransactionStatus());
                     _reader.Reset();
                     Exception? thrown = failure is null ? null : await _cancellation.AnsweredAsync(failure).ConfigureAwait(false);
                     _cancellation.End();
@@ -1000,6 +991,28 @@ internal sealed class PostgresConnection : DatabaseConnection
             }
         }
     }
+
+    // A reply that fails to parse outside ReadMessageAsync leaves the rest of the answer unread, so it breaks the
+    // connection.
+    private T Parsed<T>(BackendMessage message, Func<BackendMessage, T> parse) => Parsed(message, parse, static (m, p) => p(m));
+
+    private T Parsed<T, TState>(BackendMessage message, TState state, Func<BackendMessage, TState, T> parse)
+    {
+        try
+        {
+            return parse(message, state);
+        }
+        catch (DatabaseProtocolException)
+        {
+            Break();
+            throw;
+        }
+    }
+
+    private static long Sum(long count, long records) =>
+        records <= long.MaxValue - count
+            ? count + records
+            : throw new DatabaseProtocolException("The server's affected counts for the script add up past Int64.MaxValue.");
 
     private DatabaseProtocolException Unexpected(BackendMessage message)
     {

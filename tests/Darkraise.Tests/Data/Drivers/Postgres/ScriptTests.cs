@@ -326,6 +326,38 @@ public sealed class ScriptTests
         );
 
         Assert.Equal(1, Volatile.Read(ref cancels));
+        // A stream has no address to send the cancel to, so the answer cannot be trusted to end the command.
+        Assert.True(connection.IsBroken);
+    }
+
+    [Fact]
+    public async Task Invalid_ready_status_breaks()
+    {
+        byte[] answer = Backend.Join(Complete("SELECT 1"), Ready('X'), Complete("SELECT 1"), Ready('I'));
+        (PostgresConnection connection, _) = Connect(answer);
+        await using (connection)
+        {
+            await Assert.ThrowsAsync<DatabaseProtocolException>(() =>
+                connection.ExecuteScriptAsync("SELECT 1", CancellationToken.None).AsTask()
+            );
+
+            Assert.True(connection.IsBroken);
+        }
+    }
+
+    [Fact]
+    public async Task Counts_past_int64_break()
+    {
+        byte[] answer = Backend.Join(Complete($"SELECT {long.MaxValue}"), Complete("SELECT 1"), Ready('I'));
+        (PostgresConnection connection, _) = Connect(answer);
+        await using (connection)
+        {
+            await Assert.ThrowsAsync<DatabaseProtocolException>(() =>
+                connection.ExecuteScriptAsync("SELECT a; SELECT b", CancellationToken.None).AsTask()
+            );
+
+            Assert.True(connection.IsBroken);
+        }
     }
 
     [Fact]
