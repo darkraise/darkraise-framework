@@ -28,7 +28,7 @@ public sealed class WebPCodec : IImageCodec
     public IReadOnlyList<PixelFormat> EncodeFormats => [];
 
     /// <inheritdoc />
-    public MetadataSupport MetadataSupport => MetadataSupport.None;
+    public MetadataSupport MetadataSupport => MetadataSupport.IccProfile | MetadataSupport.Exif | MetadataSupport.Xmp;
 
     /// <inheritdoc />
     public int SniffLength => 12;
@@ -63,6 +63,10 @@ public sealed class WebPCodec : IImageCodec
                     FrameDelays = [.. file.Frames.Select(f => TimeSpan.FromTicks(f.DurationMs * TimeSpan.TicksPerMillisecond))],
                 }
                 : null,
+            Orientation = file.Orientation,
+            IccProfile = file.Icc,
+            Exif = file.Exif,
+            Xmp = file.Xmp,
             Warnings = file.Warnings,
         };
 
