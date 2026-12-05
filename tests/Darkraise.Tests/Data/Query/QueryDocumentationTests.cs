@@ -2,27 +2,34 @@ using Xunit;
 
 namespace Darkraise.Tests.Data.Query;
 
-// The README's Queries sample is the code the server row ReadmeQueries.Query_sample runs.
+// The README's Queries, Raw SQL and Schema creation samples are the code the server rows ReadmeQueries.Query_sample,
+// Readme.Raw_sql_sample and Readme.Schema_sample run.
 public sealed class QueryDocumentationTests
 {
     [Fact]
-    public void Readme_queries_sample_equals_the_check()
+    public void Readme_queries_sample_equals_the_check() => SampleEqualsTheCheck("## Queries", "ReadmeQueries.cs", "queries");
+
+    [Fact]
+    public void Readme_raw_sql_sample_equals_the_check() => SampleEqualsTheCheck("## Raw SQL", "Readme.cs", "raw-sql");
+
+    [Fact]
+    public void Readme_schema_sample_equals_the_check() => SampleEqualsTheCheck("## Schema creation", "Readme.cs", "schema");
+
+    private static void SampleEqualsTheCheck(string heading, string file, string marker)
     {
         string root = RepositoryRoot();
         string[] readme = File.ReadAllLines(Path.Combine(root, "src", "Darkraise", "Data", "README.md"));
-        int section = Array.FindIndex(readme, line => line.Trim() == "## Queries");
-        Assert.True(section >= 0, "the README has no '## Queries' section");
+        int section = Array.FindIndex(readme, line => line.Trim() == heading);
+        Assert.True(section >= 0, $"the README has no '{heading}' section");
         int open = Array.FindIndex(readme, section, line => line.TrimStart().StartsWith("```", StringComparison.Ordinal));
-        Assert.True(open >= 0, "the Queries section has no code block");
+        Assert.True(open >= 0, $"the section {heading} has no code block");
         int close = Array.FindIndex(readme, open + 1, line => line.TrimStart().StartsWith("```", StringComparison.Ordinal));
         string[] sample = Unindent(readme[(open + 1)..close]);
 
-        string[] source = File.ReadAllLines(
-            Path.Combine(root, "tests", "Darkraise.Data.Testing", "Behaviour", "Postgres", "ReadmeQueries.cs")
-        );
-        int start = Array.FindIndex(source, line => line.Trim() == "// README:queries");
-        int end = Array.FindIndex(source, start + 1, line => line.Trim() == "// README:end");
-        Assert.True(start >= 0 && end > start, "ReadmeQueries.cs has no README:queries ... README:end block");
+        string[] source = File.ReadAllLines(Path.Combine(root, "tests", "Darkraise.Data.Testing", "Behaviour", "Postgres", file));
+        int start = Array.FindIndex(source, line => line.Trim() == $"// README:{marker}");
+        int end = start < 0 ? -1 : Array.FindIndex(source, start + 1, line => line.Trim() == "// README:end");
+        Assert.True(start >= 0 && end > start, $"{file} has no README:{marker} ... README:end block");
         string[] body = Unindent(source[(start + 1)..end]);
 
         Assert.NotEmpty(body);

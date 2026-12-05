@@ -757,7 +757,7 @@ class WorkflowTests(unittest.TestCase):
 
         self.assertEqual("${{ !cancelled() && steps.%s.outcome == 'success' }}" % start_id, step_if(data))
         self.assertIn('--filter-trait "Category=Database"', data)
-        self.assertRegex(data, r"--minimum-expected-tests 188\s")
+        self.assertRegex(data, r"--minimum-expected-tests 238\s")
         self.assertRegex(data, r"--timeout \d+s")
         self.assertRegex(data, r'--results-directory "\$GITHUB_WORKSPACE/test-results/[a-z]+"')
         data_directory = re.search(r"--results-directory \"\$GITHUB_WORKSPACE/(test-results/[a-z]+)\"", data).group(1)
