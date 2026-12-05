@@ -22,7 +22,9 @@ public sealed class RestClientBodyTimeoutTests
     [InlineData("DownloadStream", true)]
     public async Task ResponseBody_StallObservesDefaultOrExplicitDeadline(string operation, bool explicitTimeout)
     {
-        await using var server = new LocalServer(stallBody: true);
+        // The streaming rows read the first body byte, so it comes as a complete chunk: an HTTP-scanning filter
+        // on loopback (ESET's) holds back a partial Content-Length body but passes a complete chunk.
+        await using var server = new LocalServer(stallBody: true, operation == "Execute" ? "stall" : "chunked");
         var clock = new ManualClock();
         // The client's own timeout outlasts an explicit one, so only the explicit deadline can fire.
         using var client = new RestClient(
