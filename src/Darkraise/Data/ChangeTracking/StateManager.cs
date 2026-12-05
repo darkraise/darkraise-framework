@@ -94,6 +94,7 @@ internal sealed class StateManager
         where TEntity : class
     {
         ArgumentNullException.ThrowIfNull(entity);
+        type.ThrowIfKeyless();
         Transition(type, entity, Cell(operation, Find(entity)?.State ?? EntityState.Detached));
         return new EntityEntry<TEntity>(this, type, entity);
     }
@@ -102,6 +103,7 @@ internal sealed class StateManager
     public EntityEntry Track(RuntimeEntityType type, object entity, TrackOperation operation)
     {
         ArgumentNullException.ThrowIfNull(entity);
+        type.ThrowIfKeyless();
         return TrackerOf(type).Track(entity, operation);
     }
 
@@ -115,6 +117,7 @@ internal sealed class StateManager
         where TEntity : class
     {
         ArgumentNullException.ThrowIfNull(entity);
+        type.ThrowIfKeyless();
         return new EntityEntry<TEntity>(this, type, entity);
     }
 
@@ -128,6 +131,7 @@ internal sealed class StateManager
     {
         if (!Enum.IsDefined(state))
             throw new ArgumentOutOfRangeException(nameof(state), state, "Not an EntityState member.");
+        type.ThrowIfKeyless();
         Transition(type, entity, Cell(state, Find(entity)?.State ?? EntityState.Detached));
     }
 

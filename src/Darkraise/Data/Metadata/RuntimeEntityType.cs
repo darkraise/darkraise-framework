@@ -48,8 +48,17 @@ internal abstract class RuntimeEntityType
     /// read only.
     /// </summary>
     /// <exception cref="InvalidOperationException">The type is keyless.</exception>
-    public RuntimeKey RequiredKey =>
-        Key ?? throw new InvalidOperationException($"The entity type {ClrType.Name} has no key, so it is read only.");
+    public RuntimeKey RequiredKey => Key ?? throw ReadOnly();
+
+    /// <summary>Refuses a keyless type: it is never tracked, saved or found.</summary>
+    /// <exception cref="InvalidOperationException">The type is keyless.</exception>
+    public void ThrowIfKeyless()
+    {
+        if (Key is null)
+            throw ReadOnly();
+    }
+
+    private InvalidOperationException ReadOnly() => new($"The entity type {ClrType.Name} has no key, so it is read only.");
 
     /// <summary>Whether <c>ToView</c> mapped the type, a null name included; such a type has no table.</summary>
     public bool HasView { get; }
