@@ -81,15 +81,15 @@ internal sealed class QueryExecutor(DbContext context)
     }
 
     /// <summary>
-    /// Logs <paramref name="error"/> once and classifies it as a find's (spec §3.9): the exception to throw in its place,
-    /// carrying the changed flags, a message naming <paramref name="operation"/> and the driver's exception as its inner
-    /// exception, or null when the classification changes neither flag and the driver's exception is rethrown.
+    /// Logs <paramref name="error"/> once and classifies it in <paramref name="phase"/> (spec §3.9, decision 19): the
+    /// exception to throw in its place, carrying the changed flags, a message naming <paramref name="operation"/> and the
+    /// driver's exception as its inner exception, or null when the classification changes neither flag and the driver's
+    /// exception is rethrown.
     /// </summary>
-    internal DatabaseException? Classify(DatabaseException error, string operation)
+    internal DatabaseException? Classify(DatabaseException error, string operation, SavePhase phase)
     {
         context.Connection.Log?.FailedOnce(error);
-        // A query writes nothing, so it is classified as a find is.
-        (bool transient, bool unknown) = SaveOutcome.Classify(SavePhase.Find, error);
+        (bool transient, bool unknown) = SaveOutcome.Classify(phase, error);
         if (transient == error.IsTransient && unknown == error.OutcomeUnknown)
             return null;
         string message = $"{operation} failed: {error.Message}";
@@ -97,6 +97,19 @@ internal sealed class QueryExecutor(DbContext context)
             ? new DatabaseTimeoutException(message, transient, unknown, error)
             : new DatabaseConnectionException(message, transient, unknown, error);
     }
+
+    /// <summary>The phase of an attempt until its rent returns.</summary>
+    internal static SavePhase RentPhase(QueryText text) => text.UncomposedRaw ? SavePhase.Renting : SavePhase.Find;
+
+    /// <summary>
+    /// The phase of an attempt once its rent has returned. An uncomposed raw text is the one form in which a
+    /// data-modifying statement can run, so it is classified as a one-statement save; every other query writes nothing
+    /// and is classified as a find.
+    /// </summary>
+    internal static SavePhase SentPhase(QueryText text, bool inUserTransaction) =>
+        !text.UncomposedRaw ? SavePhase.Find
+        : inUserTransaction ? SavePhase.UserTransaction
+        : SavePhase.LoneStatementWritten;
 
     // One attempt: it builds its own result, so a retried attempt never returns rows of a failed one twice.
     private async Task<TResult> RunAsync<TElement, TResult>(
@@ -108,11 +121,14 @@ internal sealed class QueryExecutor(DbContext context)
     )
     {
         context.Connection.Transaction?.ThrowIfFailed();
+        bool inUserTransaction = context.Connection.Transaction is not null;
+        SavePhase phase = RentPhase(text);
         try
         {
             DatabaseConnection connection = await context
                 .Connection.RentAsync(operation, cancellationToken)
                 .ConfigureAwait(false);
+            phase = SentPhase(text, inUserTransaction);
             try
             {
                 DatabaseCommand command = connection.CreateCommand(text.Sql);
@@ -139,7 +155,7 @@ internal sealed class QueryExecutor(DbContext context)
         }
         catch (DatabaseException error)
         {
-            if (Classify(error, operation) is { } wrapped)
+            if (Classify(error, operation, phase) is { } wrapped)
                 throw wrapped;
             throw;
         }
