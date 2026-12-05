@@ -129,7 +129,6 @@ internal sealed class SchemaManager(DbContext context)
     public static long LockKey(IEnumerable<SqlTable> tables)
     {
         ArgumentNullException.ThrowIfNull(tables);
-        // Standard SQL quoting, the same in every process whatever the provider, so the key depends on the names alone.
         string[] names =
         [
             .. tables.Select(table =>
@@ -137,11 +136,23 @@ internal sealed class SchemaManager(DbContext context)
             ),
         ];
         Array.Sort(names, StringComparer.Ordinal);
-        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', names)));
-        return BinaryPrimitives.ReadInt64BigEndian(hash);
-
-        static string Quoted(string identifier) => "\"" + identifier.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
+        return Key(string.Join('\n', names));
     }
+
+    /// <summary>
+    /// The advisory lock key of a schema: the text <c>"schema".*</c>, which no set of quoted table names equals, hashed
+    /// as <see cref="LockKey"/> hashes.
+    /// </summary>
+    public static long SchemaLockKey(string schema)
+    {
+        ArgumentNullException.ThrowIfNull(schema);
+        return Key(Quoted(schema) + ".*");
+    }
+
+    private static long Key(string text) => BinaryPrimitives.ReadInt64BigEndian(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+
+    // Standard SQL quoting, the same in every process whatever the provider, so a key depends on the names alone.
+    private static string Quoted(string identifier) => "\"" + identifier.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
 
     private void RefuseTransaction(string operation)
     {
@@ -319,6 +330,8 @@ internal sealed class SchemaManager(DbContext context)
     // The detector around the whole operation, and in database mode the maintenance source, used for it alone.
     private async Task<bool> RunAsync(string operation, string? database, Func<DatabaseSource?, Task<bool>> body)
     {
+        // The maintenance source bypasses RentAsync, so the open-stream refusal is made here for both modes.
+        context.Hold.ThrowIfHeld(operation);
         ConcurrencyDetector.Scope scope = context.StateManager.EnterAsyncOperation(operation);
         try
         {
@@ -371,9 +384,12 @@ internal sealed class SchemaManager(DbContext context)
                     bool result;
                     try
                     {
-                        DatabaseCommand lockCommand = connection.CreateCommand(schema.LockStatement);
-                        lockCommand.Parameters.Add(LockKey(tables));
-                        await lockCommand.ExecuteAsync(cancellationToken).ConfigureAwait(false);
+                        // Models with different tables can share a schema and race on CREATE SCHEMA IF NOT EXISTS
+                        // (23505), so each named schema is locked too; schemas in ordinal order, then the tables, is
+                        // one order for every caller, so the locks cannot deadlock.
+                        foreach (string named in Schemas(tables))
+                            await LockAsync(connection, schema, SchemaLockKey(named), cancellationToken).ConfigureAwait(false);
+                        await LockAsync(connection, schema, LockKey(tables), cancellationToken).ConfigureAwait(false);
                         HashSet<string> existing = await ExistingAsync(connection, schema, names, cancellationToken)
                             .ConfigureAwait(false);
                         result = await work(connection, existing, names, cancellationToken).ConfigureAwait(false);
@@ -403,6 +419,21 @@ internal sealed class SchemaManager(DbContext context)
                 throw wrapped;
             throw;
         }
+    }
+
+    private static IEnumerable<string> Schemas(IReadOnlyList<SqlTable> tables) =>
+        tables.Select(table => table.Schema).OfType<string>().Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
+
+    private static async Task LockAsync(
+        DatabaseConnection connection,
+        DatabaseSchema schema,
+        long key,
+        CancellationToken cancellationToken
+    )
+    {
+        DatabaseCommand command = connection.CreateCommand(schema.LockStatement);
+        command.Parameters.Add(key);
+        await command.ExecuteAsync(cancellationToken).ConfigureAwait(false);
     }
 
     // The names of the existence query's answer: those of the given names whose table exists.

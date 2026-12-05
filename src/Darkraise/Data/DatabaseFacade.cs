@@ -156,11 +156,12 @@ public sealed class DatabaseFacade
     /// <summary>
     /// Creates the model's tables (every entity type with a table, keyless ones included) with their columns, primary
     /// keys and indexes, and the schemas they name, when none of them exists. It runs in one transaction of its own under
-    /// an advisory lock on the model's tables, so a concurrent call on the same model waits and then finds the tables; a
-    /// transient failure replays it whole under <c>EnableRetryOnFailure</c>. EF Core's <c>EnsureCreatedAsync</c>.
+    /// advisory locks on the schemas and tables of the model, so a concurrent call on the same model waits and then finds
+    /// the tables, and a model sharing a schema never races on creating it; a transient failure replays it whole under
+    /// <c>EnableRetryOnFailure</c>. EF Core's <c>EnsureCreatedAsync</c>.
     /// </summary>
     /// <param name="cancellationToken">Cancels the operation.</param>
-    /// <returns>True when the tables were created; false when they all existed, or the model has none.</returns>
+    /// <returns>True when the tables were created; false when they all existed, or, in tables mode, the model has none.</returns>
     /// <exception cref="InvalidOperationException">
     /// The context has a current transaction; the model's tables cannot be created (a generated property with no default,
     /// a name too long or used twice in a schema); or only some of the tables exist, which the message lists.
