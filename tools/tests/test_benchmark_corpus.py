@@ -289,16 +289,19 @@ def gif_bench_tools():
     return probe.returncode == 0
 
 
-@unittest.skipUnless(gif_bench_tools(), "needs cc, curl, dotnet, sha256sum and the network")
 class GifBenchBuildTests(unittest.TestCase):
     FILE = os.path.join(GIF_BENCHMARK, "images", "sprite.gif")
 
     @classmethod
     def setUpClass(cls):
+        if not gif_bench_tools():
+            raise unittest.SkipTest("needs cc, curl, dotnet, sha256sum and the network")
         with open(cls.FILE, "rb") as f:
             if f.read(len(LFS_VERSION)) == LFS_VERSION.encode():
                 raise unittest.SkipTest("benchmark/gif/images/sprite.gif is not fetched")
         cls.dir = tempfile.mkdtemp(prefix="gif-bench-")
+        # Class cleanups run when setUpClass raises too, where tearDownClass would not.
+        cls.addClassCleanup(shutil.rmtree, cls.dir, ignore_errors=True)
         with open(ROWS, encoding="utf-8") as f:
             build = json.load(f)["natives"]["gif"]["build"]
         cls.native = os.path.join(cls.dir, "gif_bench")
@@ -315,10 +318,6 @@ class GifBenchBuildTests(unittest.TestCase):
         if result.returncode != 0:
             raise AssertionError(f"dotnet build exited {result.returncode}: {result.stdout}{result.stderr}")
         cls.managed = ["dotnet", os.path.join(harness, "darkraise-bench.dll")]
-
-    @classmethod
-    def tearDownClass(cls):
-        shutil.rmtree(cls.dir, ignore_errors=True)
 
     def run_side(self, argv):
         result = subprocess.run(argv + ["--warmup", "0", "--passes", "1", "--options", "{}", self.FILE],

@@ -152,12 +152,17 @@ int main(int argc, char **argv)
         return 2;
     }
 
-    int status = 0;
+    /* The frames libnsgif fails to decode: their canvas is still the reference, and generate.py checks each against
+       the generator's warnings. */
+    uint8_t *failed = calloc(info->frame_count, 1);
+    int status = failed == NULL ? 70 : 0;
     for (uint32_t k = 0; k < info->frame_count && status == 0; k++) {
         nsgif_bitmap_t *decoded = NULL;
         error = nsgif_frame_decode(gif, k, &decoded);
-        if (error != NSGIF_OK)
+        if (error != NSGIF_OK) {
             fprintf(stderr, "libnsgif: frame %u: %s\n", (unsigned)k, nsgif_strerror(error));
+            failed[k] = 1;
+        }
         if (canvas == NULL && bitmap_create((int)info->width, (int)info->height) == NULL) {
             fprintf(stderr, "out of memory\n");
             status = 70;
@@ -171,8 +176,17 @@ int main(int argc, char **argv)
                (unsigned)info->width, (unsigned)info->height, info->loop_max);
         for (uint32_t k = 0; k < info->frame_count; k++)
             printf("%s%u", k == 0 ? "" : ", ", (unsigned)nsgif_get_frame_info(gif, k)->delay);
+        printf("], \"frameErrors\": [");
+        const char *separator = "";
+        for (uint32_t k = 0; k < info->frame_count; k++) {
+            if (failed[k]) {
+                printf("%s%u", separator, (unsigned)k);
+                separator = ", ";
+            }
+        }
         printf("]}\n");
     }
+    free(failed);
     /* A canvas created here, not by libnsgif, is not libnsgif's to free. */
     bitmap *own = canvas;
     nsgif_destroy(gif);

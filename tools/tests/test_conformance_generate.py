@@ -1474,9 +1474,11 @@ class GifGenerateTests(unittest.TestCase):
             ],
             "nsgif": {
                 "anim": {"sizes": [[2, 2]] * 3, "colours": [RED16] * 3,
-                         "report": {"frames": 3, "width": 2, "height": 2, "loopMax": 3, "delaysCs": [0, 1, 65535]}},
+                         "report": {"frames": 3, "width": 2, "height": 2, "loopMax": 3, "delaysCs": [0, 1, 65535],
+                                    "frameErrors": []}},
                 "still": {"sizes": [[2, 2]], "colours": [GREEN16],
-                          "report": {"frames": 1, "width": 2, "height": 2, "loopMax": 1, "delaysCs": [0]}},
+                          "report": {"frames": 1, "width": 2, "height": 2, "loopMax": 1, "delaysCs": [0],
+                                     "frameErrors": [0]}},
                 "bad": {"exit": 2, "message": "libnsgif: the file holds no frame"},
             },
             "giflib": {
@@ -1561,6 +1563,13 @@ class GifGenerateTests(unittest.TestCase):
         out_dir, code, out, err = self.generate_into("delays", spec)
         self.assertEqual(code, 1, out + err)
         self.assertIn("::error::anim delays", err)
+
+        # A frame libnsgif fails is a reference only where the truth names damage: "still" expects gif.truncated.
+        spec = self.spec()
+        spec["nsgif"]["anim"]["report"]["frameErrors"] = [1]
+        out_dir, code, out, err = self.generate_into("frame-error", spec)
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("::error::anim: libnsgif fails frames [1] where the generator expects no damage", err)
 
         out_dir, code, out, err = self.generate_into("agree", self.spec())
         self.assertEqual(code, 0, out + err)
