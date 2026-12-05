@@ -3398,7 +3398,8 @@ public sealed partial class GifCodecQaAcceptanceTests
             string id = oldRow.GetProperty("id").GetString()!;
             Assert.Contains(id, now);
             JsonElement current = rows.EnumerateArray().Single(r => r.GetProperty("id").GetString() == id);
-            Assert.Equal(oldRow.GetRawText(), current.GetRawText());
+            // Structural, not raw text: a Windows checkout's CRLF differs from git show's LF.
+            Assert.True(JsonElement.DeepEquals(oldRow, current), $"{id}: {current.GetRawText()}");
         }
     }
 
