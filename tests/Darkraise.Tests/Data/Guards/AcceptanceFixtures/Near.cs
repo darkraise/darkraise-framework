@@ -32,8 +32,3 @@ internal static class UsesGenericCreateDelegate
 {
     internal static Func<int> Run(MethodInfo method) => method.CreateDelegate<Func<int>>();
 }
-
-internal static class UsesConstructorInvokerInvoke
-{
-    internal static object? Run(ConstructorInfo constructor) => ConstructorInvoker.Create(constructor).Invoke();
-}

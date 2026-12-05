@@ -45,7 +45,7 @@ public sealed class DataArchitectureAcceptanceTests
             "Darkraise.Logging",
             "Darkraise.DependencyInjection",
             Listed("Darkraise.Data.Query.ParameterEvaluator"),
-            Listed("Darkraise.Data.SetDiscovery"),
+            Listed("Darkraise.Data.SetDiscovery", "Darkraise.Data.Query.InvokerBinding", "Darkraise.Data.Query.NewShaper`1"),
             Nothing
         );
 
@@ -106,6 +106,7 @@ public sealed class DataArchitectureAcceptanceTests
                 ("UsesMethodBaseInvoke", "MethodBase.Invoke"),
                 ("UsesConstructorInfoInvoke", "ConstructorInfo.Invoke"),
                 ("UsesMethodInvokerInvoke", "MethodInvoker.Invoke"),
+                ("UsesConstructorInvokerInvoke", "ConstructorInvoker.Invoke"),
                 ("UsesDelegateDynamicInvoke", "Delegate.DynamicInvoke"),
                 ("UsesTypeInvokeMember", "Type.InvokeMember"),
             ]
@@ -120,7 +121,7 @@ public sealed class DataArchitectureAcceptanceTests
         GuardViolation single = Assert.Single(ofRule);
         Assert.Equal(A + ".Members.UsesSuppressMessage", single.Type);
         Assert.Equal("Run", single.Member);
-        Assert.Equal(16, found.Count);
+        Assert.Equal(17, found.Count);
     }
 
     // A3
@@ -129,7 +130,7 @@ public sealed class DataArchitectureAcceptanceTests
     public void a3_near_neighbours_of_the_forbidden_members_are_not_reported()
     {
         int fixtures = typeof(DataArchitectureAcceptanceTests).Assembly.GetTypes().Count(type => type.Namespace == A + ".Near");
-        Assert.Equal(7, fixtures);
+        Assert.Equal(6, fixtures);
 
         IReadOnlyList<GuardViolation> found = ScanFixtures(A + ".Near");
 

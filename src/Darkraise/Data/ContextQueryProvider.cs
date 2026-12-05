@@ -1,0 +1,165 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Linq.Expressions;
+using Darkraise.Data.Drivers;
+using Darkraise.Data.Query;
+using Darkraise.Data.Sql;
+
+namespace Darkraise.Data;
+
+/// <summary>The query provider of a context: it composes queries and refuses to execute them synchronously.</summary>
+[Experimental("DRDATA001")]
+internal sealed class ContextQueryProvider : IQueryProvider
+{
+    // The operators Execute refuses by naming their asynchronous counterpart (spec §3.1).
+    private static readonly HashSet<string> AsyncCounterparts =
+    [
+        nameof(Queryable.First),
+        nameof(Queryable.FirstOrDefault),
+        nameof(Queryable.Single),
+        nameof(Queryable.SingleOrDefault),
+        nameof(Queryable.Any),
+        nameof(Queryable.All),
+        nameof(Queryable.Count),
+        nameof(Queryable.LongCount),
+        nameof(Queryable.Sum),
+        nameof(Queryable.Average),
+        nameof(Queryable.Min),
+        nameof(Queryable.Max),
+    ];
+
+    /// <summary>A provider over <paramref name="context"/>.</summary>
+    /// <param name="context">The context whose sets the queries read.</param>
+    // A query over decimal binds decimal's operator methods, which trimming would otherwise remove (architecture §3.5).
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods, typeof(decimal))]
+    public ContextQueryProvider(DbContext context)
+    {
+        Context = context;
+        executor = new QueryExecutor(context);
+    }
+
+    private readonly QueryExecutor executor;
+
+    /// <summary>The context the queries run on.</summary>
+    internal DbContext Context { get; }
+
+    /// <inheritdoc/>
+    public IQueryable CreateQuery(Expression expression) =>
+        throw new NotSupportedException(
+            "CreateQuery(Expression) is not supported by Darkraise.Data queries: compose them with the generic operators of System.Linq.Queryable."
+        );
+
+    /// <inheritdoc/>
+    public IQueryable<TElement> CreateQuery<TElement>(Expression expression)
+    {
+        ArgumentNullException.ThrowIfNull(expression);
+        return new ContextQueryable<TElement>(this, expression);
+    }
+
+    /// <summary>Executes <paramref name="source"/> under <paramref name="terminal"/> (spec §3.8).</summary>
+    /// <typeparam name="TElement">The query's element type.</typeparam>
+    /// <typeparam name="TResult"><c>List&lt;TElement&gt;</c> or <c>TElement[]</c> for the list terminals, the element or the aggregate's type otherwise.</typeparam>
+    public Task<TResult> ExecuteAsync<TElement, TResult>(
+        Expression source,
+        TerminalOperator terminal,
+        CancellationToken cancellationToken
+    ) => executor.ExecuteAsync<TElement, TResult>(source, terminal, cancellationToken);
+
+    /// <summary>The rows of <paramref name="source"/>, read one at a time; each enumeration executes it again (spec §3.9).</summary>
+    /// <typeparam name="T">The query's element type.</typeparam>
+    public IAsyncEnumerable<T> Stream<T>(Expression source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return new QueryStream<T>(Context, source);
+    }
+
+    /// <summary>The executor of this provider's queries, whose preparation and failure handling a stream shares.</summary>
+    internal QueryExecutor Executor => executor;
+
+    public object? Execute(Expression expression) => throw ExecutionRefused(expression);
+
+    /// <inheritdoc/>
+    public TResult Execute<TResult>(Expression expression) => throw ExecutionRefused(expression);
+
+    /// <summary>
+    /// Test seam: the SQL text of <paramref name="tree"/> executed by <paramref name="terminal"/>, and the values its
+    /// placeholders take, in placeholder order after their transforms. Nothing is cached and no connection is opened.
+    /// </summary>
+    internal (string Sql, IReadOnlyList<object?> Values) TranslateForTest(Expression tree, TerminalOperator terminal)
+    {
+        ShapeKey key = ShapeKey.Capture(tree, terminal);
+        if (!key.TryMatch(tree, terminal, out object?[] slotValues))
+            throw new InvalidOperationException("A tree does not match its own shape.");
+        SqlDialect dialect = Context.Options.Provider!.Dialect;
+        TranslatedQuery translated = QueryTranslator.Translate(
+            key,
+            NullPattern.Of(key.Slots, slotValues),
+            Context.GetModel(),
+            dialect,
+            Context.Options.SensitiveDataLogging
+        );
+        GeneratedQuery generated = dialect.Generate(translated.Select);
+        var writer = new RecordingWriter();
+        foreach (ParameterPlan plan in translated.InPlaceholderOrder(generated))
+        {
+            plan.Check(slotValues, Context.Options.SensitiveDataLogging);
+            plan.Write(writer, slotValues, Context.Options.SensitiveDataLogging);
+        }
+        return (generated.Sql, writer.Values);
+    }
+
+    /// <summary>The refusal of enumerating a query.</summary>
+    internal static NotSupportedException EnumerationRefused() =>
+        new(
+            "Queries of a Darkraise.Data context execute asynchronously: use ToListAsync or AsAsyncEnumerable instead of enumerating the query."
+        );
+
+    private static NotSupportedException ExecutionRefused(Expression expression)
+    {
+        ArgumentNullException.ThrowIfNull(expression);
+        string op = expression is MethodCallExpression call ? call.Method.Name : nameof(Execute);
+        return AsyncCounterparts.Contains(op)
+            ? new NotSupportedException(
+                $"Queries of a Darkraise.Data context execute asynchronously: use {op}Async instead of {op}."
+            )
+            : new NotSupportedException($"{op} is not supported by Darkraise.Data queries.");
+    }
+
+    private sealed class RecordingWriter : ParameterWriter
+    {
+        public List<object?> Values { get; } = [];
+
+        public override void Add(bool value) => Values.Add(value);
+
+        public override void Add(short value) => Values.Add(value);
+
+        public override void Add(int value) => Values.Add(value);
+
+        public override void Add(long value) => Values.Add(value);
+
+        public override void Add(float value) => Values.Add(value);
+
+        public override void Add(double value) => Values.Add(value);
+
+        public override void Add(decimal value) => Values.Add(value);
+
+        public override void Add(string value) => Values.Add(value);
+
+        public override void Add(byte[] value) => Values.Add(value);
+
+        public override void Add(Guid value) => Values.Add(value);
+
+        public override void Add(DateOnly value) => Values.Add(value);
+
+        public override void Add(TimeOnly value) => Values.Add(value);
+
+        public override void Add(DateTime value) => Values.Add(value);
+
+        public override void Add(DateTimeOffset value) => Values.Add(value);
+
+        public override void Add(TimeSpan value) => Values.Add(value);
+
+        public override void AddNull(ScalarKind kind) => Values.Add(null);
+
+        public override void AddArray<T>(ReadOnlySpan<T> values) => Values.Add(values.ToArray());
+    }
+}

@@ -1,0 +1,235 @@
+using System.Diagnostics.CodeAnalysis;
+using Darkraise.Data.Drivers;
+
+namespace Darkraise.Data.Sql;
+
+/// <summary>A scalar expression of a query's SQL: the kind it reads as, its store type and whether it can be NULL.</summary>
+/// <param name="Kind">The kind the expression's value is read and written as; a predicate's is <see cref="ScalarKind.Boolean"/>.</param>
+/// <param name="StoreType">The store type the value has in the database; a predicate's is <c>boolean</c>.</param>
+/// <param name="MayBeNull">Whether the expression can evaluate to NULL.</param>
+[Experimental("DRDATA001")]
+internal abstract record SqlExpression(ScalarKind Kind, string StoreType, bool MayBeNull);
+
+/// <summary>A column of the source aliased <see cref="Table"/>.</summary>
+[Experimental("DRDATA001")]
+internal sealed record SqlColumnRef(string Table, string Name, ScalarKind Kind, string StoreType, bool MayBeNull)
+    : SqlExpression(Kind, StoreType, MayBeNull);
+
+/// <summary>Identifies a parameter's value: the shape's value slot and the transform applied to it.</summary>
+/// <param name="Slot">The value slot; <see cref="ModuleSlot"/> for a value the module supplies itself.</param>
+/// <param name="Variant">The transform applied to the slot's value.</param>
+[Experimental("DRDATA001")]
+internal readonly record struct ParameterKey(int Slot, int Variant)
+{
+    /// <summary>The slot of a parameter whose value the module supplies, not the query.</summary>
+    public const int ModuleSlot = -1;
+}
+
+/// <summary>A parameter: one placeholder per distinct key and store type.</summary>
+[Experimental("DRDATA001")]
+internal sealed record SqlParameter(ParameterKey Key, ScalarKind Kind, string StoreType, bool MayBeNull)
+    : SqlExpression(Kind, StoreType, MayBeNull);
+
+/// <summary>The only literals a query's text holds (<c>0</c>, <c>1</c>, <c>2</c>, <c>''</c>, <c>TRUE</c>, <c>FALSE</c>, <c>NULL</c>); every other value is a parameter.</summary>
+[Experimental("DRDATA001")]
+internal enum SqlLiteralKind
+{
+    Zero,
+    One,
+    Two,
+    EmptyString,
+    True,
+    False,
+    Null,
+}
+
+/// <summary>A literal; an integer is <c>integer</c>, the empty string <c>text</c>, NULL <c>text</c> and nullable.</summary>
+[Experimental("DRDATA001")]
+internal sealed record SqlLiteral(SqlLiteralKind Literal)
+    : SqlExpression(KindOf(Literal), StoreTypeOf(Literal), Literal == SqlLiteralKind.Null)
+{
+    private static ScalarKind KindOf(SqlLiteralKind literal) =>
+        literal switch
+        {
+            SqlLiteralKind.Zero or SqlLiteralKind.One or SqlLiteralKind.Two => ScalarKind.Int32,
+            SqlLiteralKind.True or SqlLiteralKind.False => ScalarKind.Boolean,
+            _ => ScalarKind.String,
+        };
+
+    private static string StoreTypeOf(SqlLiteralKind literal) =>
+        KindOf(literal) switch
+        {
+            ScalarKind.Int32 => "integer",
+            ScalarKind.Boolean => "boolean",
+            _ => "text",
+        };
+}
+
+/// <summary>The binary operators of a query's SQL.</summary>
+[Experimental("DRDATA001")]
+internal enum SqlOperator
+{
+    Equal,
+    NotEqual,
+    Less,
+    LessOrEqual,
+    Greater,
+    GreaterOrEqual,
+    And,
+    Or,
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
+    Modulo,
+    Concat,
+}
+
+/// <summary>A binary operation.</summary>
+[Experimental("DRDATA001")]
+internal sealed record SqlBinary(
+    SqlOperator Operator,
+    SqlExpression Left,
+    SqlExpression Right,
+    ScalarKind Kind,
+    string StoreType,
+    bool MayBeNull
+) : SqlExpression(Kind, StoreType, MayBeNull);
+
+/// <summary>The unary operators of a query's SQL.</summary>
+[Experimental("DRDATA001")]
+internal enum SqlUnaryOperator
+{
+    Not,
+    Negate,
+    IsNull,
+    IsNotNull,
+}
+
+/// <summary>A unary operation.</summary>
+[Experimental("DRDATA001")]
+internal sealed record SqlUnary(
+    SqlUnaryOperator Operator,
+    SqlExpression Operand,
+    ScalarKind Kind,
+    string StoreType,
+    bool MayBeNull
+) : SqlExpression(Kind, StoreType, MayBeNull);
+
+/// <summary>The string methods a query translates.</summary>
+[Experimental("DRDATA001")]
+internal enum SqlStringOperation
+{
+    Contains,
+    StartsWith,
+    EndsWith,
+    Length,
+    Lower,
+    Upper,
+    Trim,
+}
+
+/// <summary>A string method, written in the dialect's form.</summary>
+[Experimental("DRDATA001")]
+internal sealed record SqlStringFunction(
+    SqlStringOperation Operation,
+    IReadOnlyList<SqlExpression> Arguments,
+    ScalarKind Kind,
+    string StoreType,
+    bool MayBeNull
+) : SqlExpression(Kind, StoreType, MayBeNull);
+
+/// <summary><c>Match LIKE Pattern</c>.</summary>
+[Experimental("DRDATA001")]
+internal sealed record SqlLike(SqlExpression Match, SqlExpression Pattern)
+    : SqlExpression(ScalarKind.Boolean, "boolean", Match.MayBeNull || Pattern.MayBeNull);
+
+/// <summary><c>Item = ANY(Array)</c>: whether the array parameter holds the item.</summary>
+[Experimental("DRDATA001")]
+internal sealed record SqlAny(SqlExpression Item, SqlExpression Array)
+    : SqlExpression(ScalarKind.Boolean, "boolean", Item.MayBeNull || Array.MayBeNull);
+
+/// <summary>One branch of a <see cref="SqlCase"/>.</summary>
+[Experimental("DRDATA001")]
+internal sealed record SqlWhen(SqlExpression When, SqlExpression Then);
+
+/// <summary><c>CASE WHEN … THEN … ELSE … END</c>.</summary>
+[Experimental("DRDATA001")]
+internal sealed record SqlCase(
+    IReadOnlyList<SqlWhen> Branches,
+    SqlExpression Else,
+    ScalarKind Kind,
+    string StoreType,
+    bool MayBeNull
+) : SqlExpression(Kind, StoreType, MayBeNull);
+
+/// <summary><c>COALESCE(…)</c>.</summary>
+[Experimental("DRDATA001")]
+internal sealed record SqlCoalesce(IReadOnlyList<SqlExpression> Arguments, ScalarKind Kind, string StoreType, bool MayBeNull)
+    : SqlExpression(Kind, StoreType, MayBeNull);
+
+/// <summary><c>EXISTS (…)</c>.</summary>
+[Experimental("DRDATA001")]
+internal sealed record SqlExists(SelectExpression Select) : SqlExpression(ScalarKind.Boolean, "boolean", false);
+
+/// <summary>A cast the translator writes: <c>Operand::TargetType</c>.</summary>
+[Experimental("DRDATA001")]
+internal sealed record SqlCast(SqlExpression Operand, string TargetType, ScalarKind Kind)
+    : SqlExpression(Kind, TargetType, Operand.MayBeNull);
+
+/// <summary>The aggregates a query translates.</summary>
+[Experimental("DRDATA001")]
+internal enum SqlAggregateKind
+{
+    Count,
+    Sum,
+    Average,
+    Min,
+    Max,
+}
+
+/// <summary>An aggregate; only <c>COUNT(*)</c> has no operand, and the dialect refuses any other without one.</summary>
+[Experimental("DRDATA001")]
+internal sealed record SqlAggregate(
+    SqlAggregateKind Aggregate,
+    SqlExpression? Operand,
+    ScalarKind Kind,
+    string StoreType,
+    bool MayBeNull
+) : SqlExpression(Kind, StoreType, MayBeNull);
+
+/// <summary>A select: its source, filter, order, paging, distinctness and select list.</summary>
+[Experimental("DRDATA001")]
+internal sealed record SelectExpression(
+    SqlSource? Source,
+    SqlExpression? Predicate,
+    IReadOnlyList<SqlOrdering> Orderings,
+    SqlExpression? Limit,
+    SqlExpression? Offset,
+    bool Distinct,
+    IReadOnlyList<SqlProjection> Projection
+);
+
+/// <summary>The source a select reads, under its alias.</summary>
+[Experimental("DRDATA001")]
+internal abstract record SqlSource(string Alias);
+
+/// <summary>A table under an alias.</summary>
+[Experimental("DRDATA001")]
+internal sealed record SqlTableSource(SqlTable Table, string Alias) : SqlSource(Alias);
+
+/// <summary>A select read as a derived table under an alias.</summary>
+[Experimental("DRDATA001")]
+internal sealed record SqlDerivedSource(SelectExpression Select, string Alias) : SqlSource(Alias);
+
+/// <summary>One key of an <c>ORDER BY</c>.</summary>
+[Experimental("DRDATA001")]
+internal sealed record SqlOrdering(SqlExpression Expression, bool Descending);
+
+/// <summary>One item of a select list, aliased when <see cref="Alias"/> is set.</summary>
+[Experimental("DRDATA001")]
+internal sealed record SqlProjection(SqlExpression Expression, string? Alias);
+
+/// <summary>A select's text and its placeholders: placeholder <c>$i+1</c> is <c>Placeholders[i]</c>.</summary>
+[Experimental("DRDATA001")]
+internal sealed record GeneratedQuery(string Sql, IReadOnlyList<SqlParameter> Placeholders);

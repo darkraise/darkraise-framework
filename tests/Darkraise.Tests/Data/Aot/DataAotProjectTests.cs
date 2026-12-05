@@ -1,9 +1,10 @@
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Xunit;
 
 namespace Darkraise.Tests.Data.Aot;
 
-public sealed class DataAotProjectTests
+public sealed partial class DataAotProjectTests
 {
     private const string AppProject = "tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj";
 
@@ -136,6 +137,41 @@ public sealed class DataAotProjectTests
                 Assert.Empty(ProjectGuard.SourceProblems(Path.GetRelativePath(root, source), File.ReadAllText(source)));
         }
     }
+
+    [Fact]
+    public void Query_projection_suppressions()
+    {
+        string root = RepositoryRoot();
+        string full = Path.Combine(root, "tests/Darkraise.Data.Testing");
+        List<string> found = [];
+        foreach (string source in Directory.EnumerateFiles(full, "*.cs", SearchOption.AllDirectories))
+        {
+            string first = Path.GetRelativePath(full, source).Split(Path.DirectorySeparatorChar)[0];
+            if (first is "bin" or "obj")
+                continue;
+            string text = File.ReadAllText(source);
+            foreach (Match suppression in Suppression().Matches(text))
+                found.Add(
+                    $"{Path.GetFileName(source)}: {suppression.Groups["code"].Value} on {suppression.Groups["method"].Value}"
+                );
+        }
+
+        // The model epic's anonymous HasKey case keeps its own suppression; queries add one per projection form.
+        Assert.Equal(
+            [
+                "ModelChecks.cs: IL2026 on Anonymous_key",
+                "QueryingProjections.cs: IL2026 on Anonymous_projections_match_linq",
+                "QueryingProjections.cs: IL2026 on Initializer_projections_match_linq",
+            ],
+            found.Order(StringComparer.Ordinal)
+        );
+    }
+
+    // An attribute, then the declaration it applies to: a method's name before its parameter list.
+    [GeneratedRegex(
+        @"\[\s*(?:System\.Diagnostics\.CodeAnalysis\.)?UnconditionalSuppressMessage\s*\(\s*""[^""]*""\s*,\s*""(?<code>[^""]*)""[^\]]*\]\s*(?:\[[^\]]*\]\s*)*(?:\w+\s+)*?(?<method>\w+)\s*\("
+    )]
+    private static partial Regex Suppression();
 
     private static XDocument Project(string property) =>
         XDocument.Parse($"<Project><PropertyGroup>{property}</PropertyGroup></Project>");
