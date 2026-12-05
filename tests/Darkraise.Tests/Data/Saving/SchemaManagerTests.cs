@@ -147,7 +147,9 @@ public sealed class SchemaManagerTests
         const string drop = "DROP TABLE IF EXISTS \"shelves\".\"Loan\", \"shelves\".\"Note\", \"shelves\".\"Shelf\"";
         var source = new ScriptedSource(
             ScriptStep.Ok(),
+            ScriptStep.Ok(),
             Found("\"shelves\".\"Note\""),
+            ScriptStep.Ok(),
             ScriptStep.Ok(),
             ScriptStep.Ok(),
             ScriptStep.Ok(),
@@ -159,22 +161,28 @@ public sealed class SchemaManagerTests
         Assert.True(await context.Database.EnsureDeletedAsync(TestContext.Current.CancellationToken));
         Assert.False(await context.Database.EnsureDeletedAsync(TestContext.Current.CancellationToken));
 
-        // One statement names every model table, whichever exist; the schema is never dropped.
+        // One statement names every model table, whichever exist; the schema is never dropped. The schema's lock comes
+        // before the tables' lock.
         AssertSent(
             [
                 ["BEGIN", Lock],
+                [Lock],
                 [Existing],
                 [drop],
                 ["COMMIT"],
                 ["BEGIN", Lock],
+                [Lock],
                 [Existing],
                 ["COMMIT"],
             ],
             source
         );
+        Assert.Equal([(ScalarKind.Int64, (object?)SchemaManager.SchemaLockKey("shelves"))], source.Parameters[0]);
+        SqlTable[] named = [.. Tables.Select(table => table with { Schema = "shelves" })];
+        Assert.Equal([(ScalarKind.Int64, (object?)SchemaManager.LockKey(named))], source.Parameters[1]);
         Assert.Equal(
             ["\"shelves\".\"Loan\"", "\"shelves\".\"Note\"", "\"shelves\".\"Shelf\""],
-            Assert.IsType<string[]>(Assert.Single(source.Parameters[1]).Value)
+            Assert.IsType<string[]>(Assert.Single(source.Parameters[2]).Value)
         );
         Assert.Equal(0, source.InUse);
     }
@@ -570,6 +578,59 @@ public sealed class SchemaManagerTests
         // The quoted names sorted ordinally, joined by a line feed; the first 8 bytes of their SHA-256, big-endian.
         byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes("\"Loan\"\n\"Note\"\n\"Shelf\""));
         Assert.Equal(BinaryPrimitives.ReadInt64BigEndian(hash), key);
+
+        // A schema's key hashes "schema".*, which no set of quoted table names equals.
+        byte[] schemaHash = SHA256.HashData(Encoding.UTF8.GetBytes("\"shelves\".*"));
+        Assert.Equal(BinaryPrimitives.ReadInt64BigEndian(schemaHash), SchemaManager.SchemaLockKey("shelves"));
+        Assert.NotEqual(SchemaManager.SchemaLockKey("shelves"), SchemaManager.SchemaLockKey("other"));
+    }
+
+    [Fact]
+    public async Task Open_stream_refuses_before_maintenance()
+    {
+        // The maintenance source is not the context's connection, so the stream's hold is checked before it is used.
+        var maintenance = new ScriptedSource();
+        var source = new ScriptedSource();
+        await using SchemaContext context = Context(
+            source,
+            options => new SchemaContext(options),
+            configure: Managed(maintenance)
+        );
+        context.Hold.Take("AsAsyncEnumerable");
+
+        InvalidOperationException deleted = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            context.Database.EnsureDeletedAsync(TestContext.Current.CancellationToken)
+        );
+        InvalidOperationException created = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            context.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken)
+        );
+
+        Assert.StartsWith("'EnsureDeletedAsync' needs the context's connection", deleted.Message, StringComparison.Ordinal);
+        Assert.StartsWith("'EnsureCreatedAsync' needs the context's connection", created.Message, StringComparison.Ordinal);
+        Assert.Empty(maintenance.Sent);
+        Assert.Empty(source.Sent);
+        Assert.Empty(((ScriptedProvider)context.Options.Provider!).ScriptedSchema.MaintenanceNames);
+        context.Hold.Release();
+    }
+
+    [Fact]
+    public async Task Empty_model_database_mode()
+    {
+        // With ManageDatabase the database is still created, and a model with no table rents no context connection.
+        var maintenance = new ScriptedSource(Found(), ScriptStep.Ok());
+        var source = new ScriptedSource();
+        await using EmptyContext context = Context(source, options => new EmptyContext(options), configure: Managed(maintenance));
+
+        Assert.True(await context.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken));
+
+        AssertSent(
+            [
+                [DatabaseExists],
+                ["CREATE DATABASE \"app\""],
+            ],
+            maintenance
+        );
+        Assert.Equal(0, source.Rented);
     }
 
     [Fact]
