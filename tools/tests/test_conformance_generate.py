@@ -1708,7 +1708,8 @@ class GifEncodeGenerateTests(unittest.TestCase):
         return {
             "host": {"metadata": dict(red, report={"frames": 1, "xmpSha256": self.XMP, "iccSha256": self.ICC}),
                      "two-colour": dict(green, report={"frames": 1, "xmpSha256": None, "iccSha256": None})},
-            "nsgif": {"metadata": dict(red, report={"frames": 1}), "two-colour": dict(green, report={"frames": 1})},
+            "nsgif": {"metadata": dict(red, report={"frames": 1, "frameErrors": []}),
+                      "two-colour": dict(green, report={"frames": 1, "frameErrors": []})},
             "giflib": {"metadata": dict(red, report={"frames": 1, "xmpSha256": self.XMP, "iccSha256": self.ICC}),
                        "two-colour": dict(green, report={"frames": 1, "xmpSha256": None, "iccSha256": None})},
         }
@@ -1755,6 +1756,9 @@ class GifEncodeGenerateTests(unittest.TestCase):
         spec = self.spec()
         spec["nsgif"]["two-colour"]["colours"] = [RED16]
         failures.append((spec, "::error::two-colour libnsgif frame 0 differs from the managed decoder"))
+        spec = self.spec()
+        spec["nsgif"]["two-colour"]["report"]["frameErrors"] = [0]
+        failures.append((spec, "::error::two-colour libnsgif fails frames [0]"))
         spec = self.spec()
         spec["nsgif"]["two-colour"]["colours"] = spec["host"]["two-colour"]["colours"] = [RED16]
         failures.append((spec, "::error::two-colour frame 0 differs from the thresholded source"))

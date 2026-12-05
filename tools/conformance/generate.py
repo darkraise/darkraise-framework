@@ -1007,6 +1007,8 @@ def gif_encode_check(tool, check, host, case, entry, cases_dir, output, work, bl
     case_id = case["id"]
     checked = gif_encode_run([check, output, os.path.join(work, f"{case_id}-giflib")], case_id, "giflib")
     reference = gif_encode_run([tool, output, os.path.join(work, f"{case_id}-nsgif")], case_id, "libnsgif")
+    if reference["frameErrors"]:
+        raise GenerateError(f"::error::{case_id} libnsgif fails frames {reference['frameErrors']}")
     managed = gif_encode_run(host + ["decode", output, os.path.join(work, f"{case_id}-managed")], case_id, "managed")
     if reference["frames"] != managed["frames"]:
         raise GenerateError(f"::error::{case_id} libnsgif decodes {reference['frames']} frames; the managed decoder "
