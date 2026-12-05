@@ -4,11 +4,12 @@ using Darkraise.IO.Containers;
 
 namespace Darkraise.Imaging.Codecs.WebP;
 
-// The WebP chunk walk (spec §3): the one source of frame count, animation and structural warnings for Identify and
-// every decode. Each verdict follows the Ruling 17 record of libwebp 1.6.0 (tools/conformance/webp_ruling17.json):
-// a still is read as WebPDecode reads it (webp_dec.c ParseHeadersInternal), an animation as WebPDemux does
-// (demux.c ParseVP8XChunks, StoreFrame, IsValidExtendedFormat). RiffReader throws before it yields a chunk that runs
-// past the region's end, so the walk reads that chunk's header itself and recovers around it (§3, Ruling 17 (l), (n)).
+// The WebP chunk walk (spec §3): the one source of frame count, animation, metadata and structural warnings for
+// Identify and every decode. Each verdict follows the Ruling 17 record of libwebp 1.6.0
+// (tools/conformance/webp_ruling17.json): a still is read as WebPDecode reads it (webp_dec.c ParseHeadersInternal),
+// an animation as WebPDemux does (demux.c ParseVP8XChunks, StoreFrame, IsValidExtendedFormat). RiffReader throws
+// before it yields a chunk that runs past the region's end, so the walk reads that chunk's header itself and recovers
+// around it (§3, Ruling 17 (l), (n)).
 internal static class WebPChunkWalker
 {
     internal const string TruncatedCode = "webp.truncated";
@@ -21,6 +22,9 @@ internal static class WebPChunkWalker
     internal const uint Alph = 0x48504C41; // "ALPH"
     internal const uint Anim = 0x4D494E41; // "ANIM"
     internal const uint Anmf = 0x464D4E41; // "ANMF"
+    internal const uint Iccp = 0x50434349; // "ICCP"
+    internal const uint Exif = 0x46495845; // "EXIF"
+    internal const uint Xmp = 0x20504D58; // "XMP "
 
     private const int Vp8XSize = 10;
     private const int AnimSize = 6;
@@ -28,6 +32,10 @@ internal static class WebPChunkWalker
     private const ulong MaxImageArea = 1UL << 32;
     private const long CheckBytes = 1 << 20;
     private const int CheckChunks = 4096;
+
+    // ICCP, EXIF and XMP: their chunk ids and VP8X flags, at indexes 0, 1 and 2 of both arrays and of the kept chunks.
+    private static readonly uint[] MetadataIds = [Iccp, Exif, Xmp];
+    private static readonly byte[] MetadataFlags = [0x20, 0x08, 0x04];
 
     internal static WebPFile Walk(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken)
     {
@@ -117,6 +125,9 @@ internal static class WebPChunkWalker
         private int _canvasHeight;
         private int _loopCount;
         private bool _animSeen;
+        private byte _vp8xFlags;
+        private readonly Item?[] _metadata = new Item?[3];
+        private long _metadataCharged;
 
         public WebPFile Run()
         {
@@ -172,6 +183,10 @@ internal static class WebPChunkWalker
                         : "The RIFF chunk holds no image chunk."
                 );
 
+            byte[]? icc = ReadMetadata(0);
+            byte[]? exif = ReadMetadata(1);
+            byte[]? xmp = ReadMetadata(2);
+
             List<DecodeWarning> warnings = [];
             if (_reader.IsTruncated)
                 warnings.Add(new(TruncatedCode, $"the input ends at byte {source.Length} inside {_cutFourCc ?? "RIFF"}"));
@@ -185,6 +200,10 @@ internal static class WebPChunkWalker
                 IsAnimation = isAnimation,
                 LoopCount = _loopCount,
                 Frames = _frames,
+                Icc = icc,
+                Exif = exif,
+                Xmp = xmp,
+                Orientation = exif is null ? 1 : ExifOrientation.Read(exif),
                 Warnings = warnings,
                 Chunks = _chunks,
             };
@@ -197,6 +216,7 @@ internal static class WebPChunkWalker
                 throw new MalformedFileException($"The VP8X chunk at byte {item.Header} holds {item.Size} of 10 bytes.");
             Span<byte> payload = stackalloc byte[Vp8XSize];
             Read(item.Data, payload);
+            _vp8xFlags = payload[0];
             bool isAnimation = (payload[0] & 0x02) != 0;
             if (!isAnimation && item.Size != Vp8XSize)
                 throw new MalformedFileException($"The VP8X chunk at byte {item.Header} declares {item.Size} bytes, not 10.");
@@ -233,6 +253,7 @@ internal static class WebPChunkWalker
                     return;
                 }
 
+                NoteMetadata(item);
                 if (_frames.Count > 0)
                     continue;
                 if (item.Id == Alph)
@@ -335,8 +356,45 @@ internal static class WebPChunkWalker
                         );
                     case Vp8X:
                         throw new MalformedFileException($"A second VP8X chunk is at byte {item.Header}.");
+                    default:
+                        NoteMetadata(item);
+                        break;
                 }
             }
+        }
+
+        // ICCP, EXIF and XMP as WebPDemux stores them (demux.c ParseVP8XChunks): only under their VP8X flag, so never
+        // in a simple-format file, only a complete chunk, and the first of each kind (Ruling 17 (d), (i)). Each is
+        // charged its declared size against MaxMetadataBytes when met, and read only once the walk is done, so no
+        // metadata buffer exists when the walk refuses the file (§4).
+        private void NoteMetadata(Item item)
+        {
+            int kind = Array.IndexOf(MetadataIds, item.Id);
+            if (kind < 0 || (_vp8xFlags & MetadataFlags[kind]) == 0 || _metadata[kind] is not null)
+                return;
+            if (item.Size > limits.MaxMetadataBytes - _metadataCharged)
+                throw new ImageLimitExceededException(
+                    $"The '{item.FourCc}' chunk at byte {item.Header} brings the file's metadata to {_metadataCharged + item.Size} bytes; the limit is {limits.MaxMetadataBytes}."
+                );
+            _metadataCharged += item.Size;
+            _metadata[kind] = item;
+        }
+
+        // Row (j): an EXIF payload starting "Exif\0\0" is reported from its TIFF byte-order mark.
+        private byte[]? ReadMetadata(int kind)
+        {
+            if (_metadata[kind] is not { } item)
+                return null;
+            long skip = 0;
+            if (item.Id == Exif && item.Size >= 6)
+            {
+                Span<byte> prefix = stackalloc byte[6];
+                Read(item.Data, prefix);
+                if (prefix.SequenceEqual("Exif\0\0"u8))
+                    skip = 6;
+            }
+
+            return _reader.ReadData(new RiffChunk(item.Id, item.Data + skip, item.Size - skip));
         }
 
         private int ReadLoopCount(Item anim)

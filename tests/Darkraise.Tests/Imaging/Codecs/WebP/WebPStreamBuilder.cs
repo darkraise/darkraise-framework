@@ -29,10 +29,18 @@ internal sealed class WebPStreamBuilder
         return this;
     }
 
-    public WebPStreamBuilder Vp8X(int canvasWidth, int canvasHeight, bool animation = false, bool alpha = false, int size = 10)
+    // Flags: ICC 0x20, alpha 0x10, EXIF 0x08, XMP 0x04, animation 0x02; extraFlags is OR-ed with the two named ones.
+    public WebPStreamBuilder Vp8X(
+        int canvasWidth,
+        int canvasHeight,
+        bool animation = false,
+        bool alpha = false,
+        int size = 10,
+        byte extraFlags = 0
+    )
     {
         var payload = new byte[Math.Max(size, 10)];
-        payload[0] = (byte)((animation ? 0x02 : 0) | (alpha ? 0x10 : 0));
+        payload[0] = (byte)((animation ? 0x02 : 0) | (alpha ? 0x10 : 0) | extraFlags);
         WriteUInt24(payload.AsSpan(4), canvasWidth - 1);
         WriteUInt24(payload.AsSpan(7), canvasHeight - 1);
         return Chunk("VP8X", payload.AsSpan(0, size));
