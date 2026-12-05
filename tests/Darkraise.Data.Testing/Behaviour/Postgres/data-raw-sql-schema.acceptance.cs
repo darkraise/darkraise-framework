@@ -1371,6 +1371,7 @@ public static class RawSqlSchemaServerAcceptance
             )
             .ConfigureAwait(false);
         Check.True(failure is not BehaviourFailedException, "a failure");
+        Check.Equal("2BP01", ServerError(failure)?.SqlState, "the server refuses the drop: an object depends on a table");
         Check.Equal(
             3L,
             await CountAsync(
@@ -1527,6 +1528,7 @@ public static class RawSqlSchemaServerAcceptance
                     )
                     .ConfigureAwait(false);
                 Check.True(failure is not BehaviourFailedException, "a failure");
+                Check.Equal("55006", ServerError(failure)?.SqlState, "the server refuses the drop: another session is connected");
                 Check.True(
                     await DatabaseExistsAsync(server, database, cancellation).ConfigureAwait(false),
                     "the database still exists after the refused drop"
@@ -1991,9 +1993,10 @@ public static class RawSqlSchemaServerAcceptance
             )
             .ConfigureAwait(false);
         Check.True(uncomposed is not BehaviourFailedException, "a failure");
-        Check.True(
-            Messages(uncomposed).Contains("Value", StringComparison.Ordinal),
-            "the failure names the column: " + Messages(uncomposed)
+        Check.Equal(
+            "The result has no column named Value; PostgreSQL folds an unquoted alias to lower case, so write AS \"Value\".",
+            uncomposed.Message,
+            "the failure names the column"
         );
 
         Exception composed = await Check
@@ -2003,6 +2006,7 @@ public static class RawSqlSchemaServerAcceptance
             )
             .ConfigureAwait(false);
         Check.True(composed is not BehaviourFailedException, "a failure");
+        Check.Equal("42703", ServerError(composed)?.SqlState, "the composed failure is the server's undefined column");
         Check.True(
             Messages(composed).Contains("Value", StringComparison.Ordinal),
             "the composed failure names the column: " + Messages(composed)
