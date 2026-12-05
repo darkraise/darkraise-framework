@@ -7,7 +7,8 @@ using SizeI = Darkraise.Imaging.Primitives.SizeI;
 namespace Darkraise.Imaging.Tests.Codecs.Gif;
 
 // SHA-256 of the files GifCodecTests encodes, recorded from the encoder as it was before GIF moved onto the shared
-// LZW, so the move is proven byte for byte.
+// LZW, so the move is proven byte for byte for the single-frame rows. The animated rows were re-recorded when each
+// frame after the first became the region that changed (spec §5), so they now pin that frame optimisation.
 public sealed class GifEncodeGoldenTests
 {
     private static readonly Dictionary<string, string> Goldens = new()

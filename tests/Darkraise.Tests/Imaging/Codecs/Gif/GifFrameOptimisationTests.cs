@@ -169,6 +169,25 @@ public sealed class GifFrameOptimisationTests
         AssertDecodes(file, [first, second]);
     }
 
+    // Frame 0 holds a transparent pixel, so the last frame would restart the loop with disposal 2 over the whole screen;
+    // that plan needs a transparent entry beside frame 1's 16 colours, 17 in all, so the exact plain frame stays.
+    [Fact]
+    public void Loop_restart_is_dropped_when_its_transparent_entry_costs_the_exact_path()
+    {
+        (int, int, int, int) First(int c) => ((byte)(c * 16), (byte)(255 - (c * 16)), (byte)(c * 7), 255);
+        (int, int, int, int) Second(int c) => ((byte)(c * 16 + 8), (byte)(c * 5), (byte)(255 - (c * 9)), 255);
+        byte[] first = Frame(8, 8, (x, y) => x == 0 && y == 0 ? Clear : First(((y * 8) + x) % 15));
+        byte[] second = Frame(8, 8, (x, y) => Second(((y * 8) + x) % 16));
+
+        byte[] file = Encode(8, 8, [first, second], new GifEncoderOptions { MaxColors = 16 });
+
+        GifListedFrame last = GifTestReader.List(file).Frames[1];
+        Assert.Equal((0, 0, 8, 8), Region(last));
+        Assert.Equal(1, last.Disposal);
+        Assert.Equal(-1, last.TransparentIndex);
+        AssertDecodes(file, [first, second]);
+    }
+
     [Fact]
     public void Local_mode_copies_the_callers_buffer()
     {
