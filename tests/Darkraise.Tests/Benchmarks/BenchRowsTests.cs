@@ -287,6 +287,71 @@ public sealed class BenchRowsTests
         return stream.Length;
     }
 
+    [Fact]
+    public async Task Orm_rows_are_declared_and_managed()
+    {
+        string[] ids =
+        [
+            .. new[] { "coldstart", "bykey", "list", "list-tracked", "page", "projection", "insert" }.Select(op =>
+                "data.postgres.orm." + op
+            ),
+        ];
+        using (JsonDocument table = JsonDocument.Parse(File.ReadAllBytes(RowsJsonPath())))
+        {
+            JsonElement[] rows = [.. table.RootElement.GetProperty("rows").EnumerateArray()];
+            foreach (string id in ids)
+            {
+                JsonElement row = Assert.Single(rows, r => r.GetProperty("id").GetString() == id);
+                Assert.False(row.TryGetProperty("managed", out _), id);
+            }
+        }
+
+        var listed = new StringWriter();
+        Assert.Equal(0, BenchCommand.Run(["list"], listed, TextWriter.Null));
+        string[] lines = listed.ToString().Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        Assert.All(ids, id => Assert.Contains(id, lines));
+
+        // The bykey runner's check, fed by a cache tagged with a context type of this test only: a miss in a warm-up pass
+        // passes, a miss in a timed pass fails the row naming it.
+        string context = "Darkraise.Tests.Benchmarks.Orm" + Guid.NewGuid().ToString("N");
+        var cache = new Darkraise.Data.Query.QueryCache(context);
+        using Darkraise.Data.Testing.Query.QueryShop shop = Darkraise.Data.Testing.Query.QueryShop.Offline();
+        using var counters = new QueryCacheCounters(context);
+        int age = 0;
+        Func<Task> Lookup(Darkraise.Data.Query.TerminalOperator terminal) =>
+            () =>
+            {
+                age++;
+                cache.GetOrAdd(
+                    shop.Patrons.Where(p => p.Age > age).Expression,
+                    terminal,
+                    static (_, _) => new Darkraise.Data.Query.QueryText("SELECT 1", [], new object(), null),
+                    out _
+                );
+                return Task.CompletedTask;
+            };
+
+        TimedPasses timed = await counters.TimeAsync(
+            1,
+            2,
+            () => Task.CompletedTask,
+            Lookup(Darkraise.Data.Query.TerminalOperator.ToList)
+        );
+        Assert.Equal(2, timed.PassesMs.Length);
+        Assert.Equal((2L, 1L), counters.Read());
+
+        int pass = 0;
+        Func<Task> missesOnTheSecondTimedPass = () =>
+            Lookup(++pass == 3 ? Darkraise.Data.Query.TerminalOperator.Count : Darkraise.Data.Query.TerminalOperator.ToList)();
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            counters.TimeAsync(1, 2, () => Task.CompletedTask, missesOnTheSecondTimedPass)
+        );
+        Assert.Equal(
+            "timed pass 2 recorded 1 query cache miss(es): every timed lookup must find its SQL text in the cache",
+            failure.Message
+        );
+    }
+
     private static string RowsJsonPath()
     {
         string? root = AppContext.BaseDirectory;

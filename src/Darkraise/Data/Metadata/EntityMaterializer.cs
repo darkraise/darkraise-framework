@@ -50,6 +50,23 @@ internal sealed class EntityMaterializer<
         return new EntityMaterializer<TEntity>(entityType, ordinals);
     }
 
+    /// <summary>Reads each property of <paramref name="entityType"/> from the column at its ordinal, never by name.</summary>
+    /// <param name="entityType">The entity type the rows hold.</param>
+    /// <param name="ordinals">One column ordinal per mapped property, in model order.</param>
+    /// <returns>A materializer for rows of that shape.</returns>
+    /// <exception cref="ArgumentException">The ordinals do not number one per mapped property.</exception>
+    public static EntityMaterializer<TEntity> ForOrdinals(RuntimeEntityType<TEntity> entityType, int[] ordinals)
+    {
+        ArgumentNullException.ThrowIfNull(entityType);
+        ArgumentNullException.ThrowIfNull(ordinals);
+        if (ordinals.Length != entityType.Properties.Count)
+            throw new ArgumentException(
+                $"{typeof(TEntity).Name} maps {entityType.Properties.Count} properties; {ordinals.Length} ordinals were given.",
+                nameof(ordinals)
+            );
+        return new EntityMaterializer<TEntity>(entityType, ordinals);
+    }
+
     /// <summary>Creates an entity from the reader's current row.</summary>
     /// <param name="reader">The reader the materializer was made for, on a row.</param>
     /// <returns>The entity.</returns>

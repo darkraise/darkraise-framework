@@ -29,7 +29,12 @@ REAL_TABLE = os.path.join(ROOT, "tests", "Darkraise.Benchmarks", "rows.json")
 BASE_COMMIT = "a610755c9"
 PROVIDERS = ("postgres", "mysql", "sqlserver", "sqlite")
 # Rows whose Darkraise side darkraise-bench runs; every other data row is pending.
-MANAGED_ROWS = ("data.postgres.driver.bykey", "data.postgres.driver.list", "data.postgres.driver.insert")
+MANAGED_ROWS = (
+    "data.postgres.driver.bykey",
+    "data.postgres.driver.list",
+    "data.postgres.driver.insert",
+    *(f"data.postgres.orm.{op}" for op in ("coldstart", "bykey", "list", "list-tracked", "page", "projection", "insert")),
+)
 JPEG_ROWS = ("jpeg.decode", "jpeg.decode.progressive", "jpeg.decode.scaled8", "jpeg.encode", "jpeg.encode.progressive")
 SERVER_PROVIDERS = ("postgres", "mysql", "sqlserver")
 SERVICES = {"postgres": "postgres-18", "mysql": "mysql-8.4", "sqlserver": "sqlserver-2022"}
@@ -118,7 +123,7 @@ STUB = textwrap.dedent(
 
     for line in behaviour.get("stderr", []):
         print(line, file=sys.stderr)
-    cold = SIDE == "native" and operation == "orm.coldstart"
+    cold = (SIDE == "native" and operation == "orm.coldstart") or (SIDE == "managed" and key.endswith(".orm.coldstart"))
     if cold:
         if "firstRowSleeps" in behaviour:
             time.sleep(pick(behaviour["firstRowSleeps"]))
@@ -148,7 +153,7 @@ STUB = textwrap.dedent(
         "aot": SIDE == "managed",
         "simd": {"vector128": True, "vector256": False},
     }
-    if SIDE == "managed" and key.startswith("data."):
+    if SIDE == "managed" and key.startswith("data.") and not cold:
         result["allocBytesPerOp"] = pick(behaviour.get("alloc", [1000.0]))
     if SIDE == "native" and provider is not None:
         result["allocBytesPerOp"] = None if cold else pick(behaviour.get("alloc", [1000.0]))

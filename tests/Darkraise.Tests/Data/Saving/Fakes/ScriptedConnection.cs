@@ -18,6 +18,8 @@ public sealed class ScriptedConnection : DatabaseConnection
 
     internal ScriptedConnection(ScriptedSource source) => this.source = source;
 
+    internal ScriptedSource Source => source;
+
     /// <summary>Whether a failure or a <see cref="ScriptStep.RowsThenBroken"/> step left the connection unusable.</summary>
     public bool IsBroken { get; private set; }
 

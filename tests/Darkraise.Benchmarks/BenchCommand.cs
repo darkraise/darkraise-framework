@@ -58,6 +58,13 @@ internal static class BenchCommand
         new(PostgresDriverRows.ByKeyId, PostgresDriverRows.ByKeyAsync, TakesOptions: true),
         new(PostgresDriverRows.ListId, PostgresDriverRows.ListAsync, TakesOptions: true),
         new(PostgresDriverRows.InsertId, PostgresDriverRows.InsertAsync, TakesOptions: true),
+        new(PostgresOrmRows.ColdStartId, PostgresOrmRows.ColdStartAsync, TakesOptions: true),
+        new(PostgresOrmRows.ByKeyId, PostgresOrmRows.ByKeyAsync, TakesOptions: true),
+        new(PostgresOrmRows.ListId, PostgresOrmRows.ListAsync, TakesOptions: true),
+        new(PostgresOrmRows.ListTrackedId, PostgresOrmRows.ListTrackedAsync, TakesOptions: true),
+        new(PostgresOrmRows.PageId, PostgresOrmRows.PageAsync, TakesOptions: true),
+        new(PostgresOrmRows.ProjectionId, PostgresOrmRows.ProjectionAsync, TakesOptions: true),
+        new(PostgresOrmRows.InsertId, PostgresOrmRows.InsertAsync, TakesOptions: true),
     ];
 
     public static int Run(string[] args, TextWriter stdout, TextWriter stderr) => Run(args, stdout, stderr, DefaultRows);

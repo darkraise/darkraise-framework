@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Metadata;
+using Darkraise.Data.Query;
 using Darkraise.Logging;
 
 namespace Darkraise.Data;
@@ -20,6 +21,7 @@ public class DbContext : IDisposable, IAsyncDisposable
     private int released;
     private DatabaseFacade? database;
     private ContextConnection? connection;
+    private ContextQueryProvider? queryProvider;
     private IExecutionStrategy? executionStrategy;
 
     /// <summary>Creates a context from its options. Nothing is read or built here.</summary>
@@ -38,6 +40,9 @@ public class DbContext : IDisposable, IAsyncDisposable
     internal StateManager StateManager { get; } = new();
 
     internal ContextConnection Connection => connection ??= new ContextConnection(this);
+
+    /// <summary>The provider of every query over this context's sets.</summary>
+    internal ContextQueryProvider QueryProvider => queryProvider ??= new ContextQueryProvider(this);
 
     /// <summary>The connection hold an open stream takes; an operation that needs I/O is refused while it is held.</summary>
     internal ConnectionHold Hold { get; } = new();
@@ -327,8 +332,15 @@ public class DbContext : IDisposable, IAsyncDisposable
         if (Interlocked.Exchange(ref disposedFlag, 1) != 0)
             return false;
         StateManager.MarkDisposed(this);
+        if (Hold.IsHeld)
+            Options.Logger?.Warning(StreamHoldsConnection(GetType().Name));
         return true;
     }
+
+    /// <summary>The Warning W2 of a disposal that an open stream defers (plan C9): <paramref name="disposed"/> names what was disposed.</summary>
+    internal static string StreamHoldsConnection(string disposed) =>
+        $"{disposed} was disposed while a stream started by 'AsAsyncEnumerable' holds its connection; the connection "
+        + "returns when the stream is disposed or reaches its end.";
 
     [SuppressMessage(
         "Design",
@@ -370,6 +382,12 @@ public class DbContext : IDisposable, IAsyncDisposable
     {
         ObjectDisposedException.ThrowIf(IsDisposed, this);
         return (built ??= ModelTable.GetOrBuild(this, Options)).Statements;
+    }
+
+    internal QueryCache GetQueries()
+    {
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
+        return (built ??= ModelTable.GetOrBuild(this, Options)).Queries;
     }
 
     internal void CreateModel(ModelBuilder modelBuilder) => OnModelCreating(modelBuilder);

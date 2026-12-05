@@ -120,6 +120,13 @@ public sealed class DataBenchmarkRowsAcceptance : IDisposable
                 "data.postgres.driver.bykey",
                 "data.postgres.driver.list",
                 "data.postgres.driver.insert",
+                "data.postgres.orm.coldstart",
+                "data.postgres.orm.bykey",
+                "data.postgres.orm.list",
+                "data.postgres.orm.list-tracked",
+                "data.postgres.orm.page",
+                "data.postgres.orm.projection",
+                "data.postgres.orm.insert",
             ],
             stdout.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.TrimEnd('\r'))
         );

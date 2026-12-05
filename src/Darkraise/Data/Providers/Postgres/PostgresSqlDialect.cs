@@ -33,7 +33,13 @@ internal sealed class PostgresSqlDialect : SqlDialect
         }
 
         string type = PostgresTypeNames.Normalize(column.StoreType);
-        return type == PostgresTypeNames.Written(column.Kind) ? "" : "::" + type;
+        if (type == PostgresTypeNames.Written(column.Kind))
+        {
+            return "";
+        }
+
+        // An unsized character is character(1), and a cast to it truncates; bpchar is the same type with no length.
+        return "::" + (type == "character" ? "bpchar" : type);
     }
 
     /// <inheritdoc/>
@@ -49,8 +55,52 @@ internal sealed class PostgresSqlDialect : SqlDialect
             return name;
         }
 
-        string target =
-            column.Kind == ScalarKind.DateTime ? "timestamp without time zone" : PostgresTypeNames.Written(column.Kind);
-        return name + "::" + target + " AS " + name;
+        return name + "::" + ReadType(column.Kind) + " AS " + name;
     }
+
+    /// <inheritdoc/>
+    public override bool Reads(ScalarKind kind, string storeType) =>
+        PostgresTypeNames.Reads(kind, PostgresTypeNames.Normalize(storeType));
+
+    /// <inheritdoc/>
+    public override string WrittenType(ScalarKind kind) => PostgresTypeNames.Written(kind);
+
+    /// <inheritdoc/>
+    protected override bool IsWrittenType(ScalarKind kind, string storeType) =>
+        PostgresTypeNames.Normalize(storeType) == PostgresTypeNames.Written(kind);
+
+    /// <inheritdoc/>
+    // A date or timestamp read through timestamp with time zone would be shifted by the session's time zone.
+    protected override string ReadType(ScalarKind kind) =>
+        kind == ScalarKind.DateTime ? "timestamp without time zone" : PostgresTypeNames.Written(kind);
+
+    /// <inheritdoc/>
+    protected override string StringFunction(SqlStringOperation operation, IReadOnlyList<string> arguments) =>
+        operation switch
+        {
+            SqlStringOperation.Contains => "strpos(" + arguments[0] + ", " + arguments[1] + ") > 0",
+            SqlStringOperation.StartsWith => "starts_with(" + arguments[0] + ", " + arguments[1] + ")",
+            SqlStringOperation.EndsWith => "right(" + arguments[0] + ", length(" + arguments[1] + ")) = " + arguments[1],
+            SqlStringOperation.Length => "length(" + arguments[0] + ")",
+            SqlStringOperation.Lower => "lower(" + arguments[0] + ")",
+            SqlStringOperation.Upper => "upper(" + arguments[0] + ")",
+            _ => "btrim(" + string.Join(", ", arguments) + ")",
+        };
+
+    /// <inheritdoc/>
+    protected override bool StringFunctionCompares(SqlStringOperation operation) =>
+        operation is SqlStringOperation.Contains or SqlStringOperation.EndsWith;
+
+    /// <inheritdoc/>
+    protected override string Like(string match, string pattern) => match + " LIKE " + pattern;
+
+    /// <inheritdoc/>
+    protected override string Any(string item, string array) => item + " = ANY(" + array + ")";
+
+    /// <inheritdoc/>
+    protected override string Cast(string operand, string targetType) => operand + "::" + targetType;
+
+    /// <inheritdoc/>
+    protected override string Paging(string? limit, string? offset) =>
+        (limit is null ? "" : " LIMIT " + limit) + (offset is null ? "" : " OFFSET " + offset);
 }

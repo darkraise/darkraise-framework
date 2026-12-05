@@ -14,6 +14,7 @@ public sealed class ScriptedSource : DatabaseSource
     private readonly List<IReadOnlyList<(ScalarKind Kind, object? Value)>> parameters = [];
     private int rented;
     private int returned;
+    private int reads;
 
     public ScriptedSource(params ScriptStep[] steps)
         : base(new DatabaseLimits()) => Enqueue(steps);
@@ -75,8 +76,27 @@ public sealed class ScriptedSource : DatabaseSource
     /// <summary>When set, cancelled whenever a connection creates a batch: after the save's last token check, before its write.</summary>
     public CancellationTokenSource? CancelOnBatch { get; set; }
 
+    /// <summary>The number of <c>ReadAsync</c> calls on every reader.</summary>
+    public int Reads => Volatile.Read(ref reads);
+
+    /// <summary>When set, each <c>ReadAsync</c> awaits it, given the call's number counted from 1, before it reads.</summary>
+    public Func<int, Task>? BeforeRead { get; set; }
+
     /// <summary>When set, every rent throws it, as a pool that cannot open a connection.</summary>
     public DatabaseException? RentFailure { get; set; }
+
+    /// <summary>When set, the next reader's <c>DisposeAsync</c> throws it once, as a drain that met an error.</summary>
+    public Exception? DisposeFailure { get; set; }
+
+    internal Exception? TakeDisposeFailure()
+    {
+        lock (gate)
+        {
+            Exception? failure = DisposeFailure;
+            DisposeFailure = null;
+            return failure;
+        }
+    }
 
     public override ValueTask<DatabaseConnection> OpenConnectionAsync(CancellationToken cancellationToken = default)
     {
@@ -90,6 +110,8 @@ public sealed class ScriptedSource : DatabaseSource
     public override ValueTask DisposeAsync() => default;
 
     internal void Return() => Interlocked.Increment(ref returned);
+
+    internal int CountRead() => Interlocked.Increment(ref reads);
 
     // Records the round trip and takes its answer in one step, so concurrent round trips pair up with their answers.
     internal ScriptStep Send(

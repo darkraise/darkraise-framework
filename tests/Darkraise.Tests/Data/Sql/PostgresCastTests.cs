@@ -27,6 +27,8 @@ public sealed class PostgresCastTests
     [InlineData("citext", ScalarKind.String, "::citext")]
     [InlineData("numeric(10,2)", ScalarKind.Int32, "::numeric")]
     [InlineData("character varying(50)", ScalarKind.String, "::character varying")]
+    [InlineData("char(2)", ScalarKind.String, "::bpchar")]
+    [InlineData("character(10)", ScalarKind.String, "::bpchar")]
     [InlineData("integer", ScalarKind.Int32, "")]
     [InlineData("int4", ScalarKind.Int32, "")]
     [InlineData("text", ScalarKind.String, "")]
