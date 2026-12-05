@@ -9,3 +9,5 @@
 | 2 | R19 WebP encode: lossy VP8 with alpha, lossless VP8L, animation | - | A15-A22, A33, A36 | open | - |
 | 3 | M2 register #14: WebPContainer takes caller caps on chunk and frame count (its Limits sit at their maximum), a cancellation token in Read and the frame loop, and a fuzz target over its own code | - | A8, A9, A24, A34 | open | - |
 | 4 | Export dialog: offer the WebP encoder's Effort, loop count and keyframe distance in the editor's Export As WebP pane | - | - | deferred | owner 2026-12-05 (Decision 9): API only in this epic, the dialog in a later UI epic |
+| 5 | Release notes: the engine ships WebP; a host WebP codec added at CodecPriority.Default now loses to WebPCodec (Ruling 22, Breaking CHANGELOG entry) | - | - | open | - |
+| 6 | Correct the DecodeLimitsExtensions.cs comment that names WebPContainer once no fuzz ledger line lists the file (Ruling 19) | - | - | deferred | every jpeg-decode ledger line lists the file; a change costs a campaign |
