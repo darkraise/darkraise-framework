@@ -313,7 +313,7 @@ public static class SchemaCreation
     private static SchemaContext ManagedContext(PostgresSource source) =>
         new(new DbContextOptionsBuilder<SchemaContext>().UsePostgres(source, postgres => postgres.ManageDatabase()).Options);
 
-    private static string DatabaseName() => "darkraise_ensure_" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
+    internal static string DatabaseName() => "darkraise_ensure_" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
 
     private static PostgresSourceOptions DatabaseOptions(DatabaseServer server, string database)
     {
@@ -322,7 +322,8 @@ public static class SchemaCreation
         return options;
     }
 
-    private static PostgresSource ManagedSource(DatabaseServer server, string database) => new(DatabaseOptions(server, database));
+    internal static PostgresSource ManagedSource(DatabaseServer server, string database) =>
+        new(DatabaseOptions(server, database));
 
     private static string[] Commands(QsLog log) =>
         [.. log.Lines(LogLevel.Information).Where(line => line.StartsWith("Executed", StringComparison.Ordinal))];
@@ -336,7 +337,7 @@ public static class SchemaCreation
             cancellation
         );
 
-    private static async Task<bool> DatabaseExistsAsync(DatabaseServer server, string database, CancellationToken cancellation)
+    internal static async Task<bool> DatabaseExistsAsync(DatabaseServer server, string database, CancellationToken cancellation)
     {
         await using var source = new PostgresSource(PostgresServers.Options(server));
         return await CountAsync(source, $"SELECT count(*) FROM pg_database WHERE datname = '{database}'", cancellation)
@@ -358,7 +359,7 @@ public static class SchemaCreation
     }
 
     // From the servers' own database, so no connection of the row's source keeps the database in use.
-    private static async Task DropDatabaseAsync(DatabaseServer server, string database)
+    internal static async Task DropDatabaseAsync(DatabaseServer server, string database)
     {
         await using var source = new PostgresSource(PostgresServers.Options(server));
         DatabaseConnection connection = await source.OpenConnectionAsync(CancellationToken.None).ConfigureAwait(false);

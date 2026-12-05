@@ -152,6 +152,8 @@ public static class BehaviourSuite
         Test(SchemaCreation.Database_drop_refused_while_connected, "postgres"),
         Test(SchemaCreation.Concurrent_creates, "postgres"),
         Test(SchemaCreation.Long_names, "postgres"),
+        Test(Readme.Raw_sql_sample, "postgres"),
+        Test(Readme.Schema_sample, "postgres"),
 #endif
     ];
 
