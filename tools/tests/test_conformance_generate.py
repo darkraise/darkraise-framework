@@ -1316,7 +1316,8 @@ class GifRecipeTests(unittest.TestCase):
     def test_build_only_names_both_recipes(self):
         code, out, err = self.run_main("jpeg", "--build-only")
         self.assertEqual(code, 2, out + err)
-        self.assertIn("--build-only builds the libpng-apng or libnsgif-giflib recipe; jpeg does not use it", err)
+        self.assertIn("--build-only builds the libpng-apng, libnsgif-giflib, libwebp or libwebp-optroutines recipe; "
+                      "jpeg does not use it", err)
 
     def test_sources_pinned(self):
         entries = []

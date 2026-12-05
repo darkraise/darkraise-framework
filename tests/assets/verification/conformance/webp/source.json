@@ -1,0 +1,34 @@
+{
+  "set": "commit",
+  "excluded": [],
+  "notes": {
+    "simdOffFlags": ["-DHAVE_CONFIG_H"],
+    "simdOffQuote": "src/dsp/cpu.h:70-73: #if (defined(__SSE2__) || defined(WEBP_MSC_SSE2)) && \\ (!defined(HAVE_CONFIG_H) || defined(WEBP_HAVE_SSE2)) #define WEBP_USE_SSE2 #endif (the SSE4.1 test at 79-82 and the AVX2 test at 88-91 have the same form). With HAVE_CONFIG_H defined, cpu.h includes src/webp/config.h and defines WEBP_USE_<simd> only where config.h defines WEBP_HAVE_<simd>; the recipe writes a config.h that defines none, which is what CMake's WEBP_ENABLE_SIMD=OFF does (cmake/cpu.cmake:13-15 sets WEBP_HAVE_<simd> to 0 for config.h). A -mno-sse2 flag cannot be used instead: x86-64 passes doubles in SSE registers.",
+    "dispatchOff": "src/dsp/cpu.c:168-169: WEBP_EXTERN VP8CPUInfo VP8GetCPUInfo; VP8CPUInfo VP8GetCPUInfo = x86CPUInfo; cwebp -noasm (examples/cwebp.c:889-890) sets VP8GetCPUInfo = NULL, after which every VP8<Dsp>Init keeps its C functions; webp_reference sets it to NULL in main before any decode.",
+    "build": "src/{dec,demux,dsp,utils,enc,mux} and sharpyuv compiled with cc -O2 -ffp-contract=off plus simdOffFlags for baseline x86-64 (no -march) and archived with ar rcs into libwebp.a; webp_reference, cwebp, dwebp, img2webp and gif2webp (with the pinned giflib) link against it with -lm."
+  },
+  "sources": [
+    {
+      "name": "libwebp",
+      "kind": "library",
+      "url": "https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-1.6.0.tar.gz",
+      "mirror": "https://github.com/webmproject/libwebp/archive/refs/tags/v1.6.0.tar.gz",
+      "sha256": "e4ab7009bf0629fd11982d4c2aa83964cf244cffba7347ecd39019a9e38c4564",
+      "size": 4296070,
+      "version": "1.6.0",
+      "origin": "libwebp 1.6.0 release source archive, WebM project (git tag v1.6.0 of https://github.com/webmproject/libwebp.git, commit 4fa21912338357f89e4fd51cf2368325b59e9bd9); built with a direct cc, without CMake or autotools",
+      "licence": "BSD-3-Clause"
+    },
+    {
+      "name": "giflib",
+      "kind": "library",
+      "url": "https://downloads.sourceforge.net/project/giflib/giflib-5.x/giflib-5.2.2.tar.gz",
+      "mirror": "https://master.dl.sourceforge.net/project/giflib/giflib-5.x/giflib-5.2.2.tar.gz?viasf=1",
+      "sha256": "be7ffbd057cadebe2aa144542fd90c6838c6a083b5e8a9048b8ee3b66b29d5fb",
+      "size": 447175,
+      "version": "5.2.2",
+      "origin": "giflib 5.2.2 release source archive (the pin of conformance/gif), linked only into gif2webp; only the library sources are built, with a direct cc",
+      "licence": "MIT"
+    }
+  ]
+}
