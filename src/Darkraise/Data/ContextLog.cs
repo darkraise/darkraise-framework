@@ -343,6 +343,8 @@ internal sealed class ContextLog(ISimpleLogger logger, bool sensitive)
 
         public override void AddNull(ScalarKind kind) => Record(() => inner.AddNull(kind), sensitive ? "NULL" : null);
 
+        public override void AddNull() => Record(inner.AddNull, sensitive ? "NULL" : null);
+
         public override void AddArray<T>(ReadOnlySpan<T> values)
         {
             inner.AddArray(values);

@@ -295,6 +295,29 @@ public static class Values
             .ConfigureAwait(false);
     }
 
+    public static async Task Untyped_null_is_inferred(DatabaseServer server, CancellationToken cancellation)
+    {
+        await using var source = new PostgresSource(PostgresServers.Options(server));
+        DatabaseConnection connection = await source.OpenConnectionAsync(cancellation).ConfigureAwait(false);
+        await using (connection.ConfigureAwait(false))
+        {
+            DatabaseCommand cast = connection.CreateCommand("SELECT $1::int IS NULL");
+            cast.Parameters.AddNull();
+            await RowAsync(cast, reader => Check.True(reader.GetBoolean(0), "an untyped NULL cast to int is NULL"), cancellation)
+                .ConfigureAwait(false);
+
+            DatabaseCommand coalesce = connection.CreateCommand("SELECT coalesce($1, 7)");
+            coalesce.Parameters.AddNull();
+            await RowAsync(coalesce, reader => Check.Equal(7, reader.GetInt32(0), "coalesce infers int"), cancellation)
+                .ConfigureAwait(false);
+
+            DatabaseCommand derived = connection.CreateCommand("SELECT * FROM (SELECT $1 AS v) t WHERE v IS NULL");
+            derived.Parameters.AddNull();
+            await RowAsync(derived, reader => Check.True(reader.IsNull(0), "the derived column is NULL"), cancellation)
+                .ConfigureAwait(false);
+        }
+    }
+
     private static async Task RowAsync(DatabaseCommand command, Action<RowReader> check, CancellationToken cancellation)
     {
         RowReader reader = await command.ExecuteReaderAsync(cancellation).ConfigureAwait(false);

@@ -160,6 +160,8 @@ internal sealed class ContextQueryProvider : IQueryProvider
 
         public override void AddNull(ScalarKind kind) => Values.Add(null);
 
+        public override void AddNull() => Values.Add(null);
+
         public override void AddArray<T>(ReadOnlySpan<T> values) => Values.Add(values.ToArray());
     }
 }

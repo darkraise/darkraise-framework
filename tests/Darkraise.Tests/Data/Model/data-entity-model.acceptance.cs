@@ -369,6 +369,8 @@ public sealed partial class DataEntityModelAcceptanceTests
     {
         public List<(ScalarKind Kind, object? Value)> Written { get; } = [];
 
+        public int UntypedNulls { get; private set; }
+
         public override void Add(bool value) => Written.Add((ScalarKind.Boolean, value));
 
         public override void Add(short value) => Written.Add((ScalarKind.Int16, value));
@@ -400,6 +402,8 @@ public sealed partial class DataEntityModelAcceptanceTests
         public override void Add(TimeSpan value) => Written.Add((ScalarKind.TimeSpan, value));
 
         public override void AddNull(ScalarKind kind) => Written.Add((kind, null));
+
+        public override void AddNull() => UntypedNulls++;
 
         public override void AddArray<T>(ReadOnlySpan<T> values) => throw new NotSupportedException();
     }
@@ -440,6 +444,8 @@ public sealed partial class DataEntityModelAcceptanceTests
         public override void Add(TimeSpan value) => Count++;
 
         public override void AddNull(ScalarKind kind) => Count++;
+
+        public override void AddNull() => Count++;
 
         public override void AddArray<T>(ReadOnlySpan<T> values) => Count++;
     }
