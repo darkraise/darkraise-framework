@@ -591,13 +591,16 @@ public sealed class CancellationTests
         Assert.Equal(2, await ValueAsync(connection, timeout.Token));
     }
 
-    // The server answers the timed-out reset's cancel, which rolls the reset back: the next script sends it again.
-    [Fact]
-    public async Task A_timed_out_reset_stays_pending()
+    // The server answers the timed-out step's cancel, which leaves it undone: the next script sends it again.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_timed_out_step_stays_pending(bool begin)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var queries = new ConcurrentQueue<string>();
         var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        char status = begin ? 'T' : 'I';
         await using ScriptedServer server = await ScriptedServer.StartAsync(
             async (session, cancellation) =>
             {
@@ -608,7 +611,7 @@ public sealed class CancellationTests
                     return;
                 }
 
-                async Task QueryAsync()
+                async Task AnswerAsync(params byte[][] answer)
                 {
                     ReceivedMessage query = (await session.ReadMessageAsync(cancellation))!.Value;
                     queries.Enqueue(
@@ -616,43 +619,66 @@ public sealed class CancellationTests
                             ? Encoding.UTF8.GetString(query.Body.AsSpan(0, query.Body.Length - 1))
                             : $"message {(char)query.Type}"
                     );
+                    if (answer.Length == 0)
+                    {
+                        await cancelled.Task.WaitAsync(cancellation);
+                        answer = [Error("57014"), Ready('I')];
+                    }
+
+                    await session.SendRawAsync(Backend.Join(answer), cancellation);
                 }
 
-                await QueryAsync();
-                await session.SendRawAsync(Backend.Join(Tag("SELECT 0"), Ready('I')), cancellation);
-                await QueryAsync();
-                await cancelled.Task.WaitAsync(cancellation);
-                await session.SendRawAsync(Backend.Join(Error("57014"), Ready('I')), cancellation);
-                await QueryAsync();
-                await session.SendRawAsync(Backend.Join(Tag("SET"), Ready('I')), cancellation);
-                await QueryAsync();
-                await session.SendRawAsync(Backend.Join(Tag("DELETE 4"), Ready('I')), cancellation);
+                if (!begin)
+                {
+                    await AnswerAsync(Tag("SELECT 0"), Ready('I'));
+                }
+
+                await AnswerAsync();
+                await AnswerAsync(Tag(begin ? "BEGIN" : "SET"), Ready(status));
+                await AnswerAsync(Tag("DELETE 4"), Ready(status));
+                if (begin)
+                {
+                    await AnswerAsync(Tag("ROLLBACK"), Ready('I'));
+                }
+
                 await session.ReadMessageAsync(cancellation);
             }
         );
 
         PostgresSourceOptions options = Options(server.Port);
         options.CancellationTimeout = TimeSpan.FromSeconds(10);
-        // Every answer but the reset's is sent at once, so only the reset's wait reaches the timeout.
-        options.CommandTimeout = TimeSpan.FromMilliseconds(500);
         await using var source = new PostgresSource(options);
         await using DatabaseConnection opened = await source.OpenConnectionAsync(timeout.Token);
         var connection = (PostgresConnection)opened;
-        await connection.ExecuteScriptAsync("SELECT 0", timeout.Token);
-        Assert.True(await connection.ReturnToIdleAsync());
+        DatabaseTransaction? transaction = null;
+        if (begin)
+        {
+            transaction = await connection.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, timeout.Token);
+        }
+        else
+        {
+            await connection.ExecuteScriptAsync("SELECT 0", timeout.Token);
+            Assert.True(await connection.ReturnToIdleAsync());
+        }
 
+        connection.Options.CommandTimeout = TimeSpan.FromMilliseconds(200);
         await Assert.ThrowsAsync<DatabaseTimeoutException>(() =>
             connection.ExecuteScriptAsync("DELETE FROM t", timeout.Token).AsTask()
         );
+        connection.Options.CommandTimeout = TimeSpan.Zero;
 
         Assert.False(connection.IsBroken);
         Assert.Equal(4, await connection.ExecuteScriptAsync("DELETE FROM t", timeout.Token));
-        string[] sent = [.. queries];
-        Assert.Equal(4, sent.Length);
-        Assert.Equal("SELECT 0", sent[0]);
-        Assert.StartsWith("SET SESSION AUTHORIZATION DEFAULT", sent[1], StringComparison.Ordinal);
-        Assert.Equal(sent[1], sent[2]);
-        Assert.Equal("DELETE FROM t", sent[3]);
+        if (transaction is not null)
+        {
+            await transaction.RollbackAsync(timeout.Token);
+        }
+
+        string[] sent = [.. queries.Where(q => q is not ("SELECT 0" or "ROLLBACK"))];
+        Assert.Equal(3, sent.Length);
+        Assert.StartsWith(begin ? "BEGIN" : "SET SESSION AUTHORIZATION DEFAULT", sent[0], StringComparison.Ordinal);
+        Assert.Equal(sent[0], sent[1]);
+        Assert.Equal("DELETE FROM t", sent[2]);
     }
 
     private static byte[] Tag(string tag) => Backend.Message('C', Backend.CString(tag));

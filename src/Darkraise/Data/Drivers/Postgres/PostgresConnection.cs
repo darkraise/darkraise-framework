@@ -486,7 +486,8 @@ internal sealed class PostgresConnection : DatabaseConnection
     // script is sent, so a failed one leaves the script unsent: a failed reset breaks the connection (the session's
     // state is unknown), a failed BEGIN leaves the transaction refusing commands as a failed pipelined BEGIN does. A
     // cancellation that leaves the connection unbroken sent nothing (any failure of a send breaks it), so the step stays
-    // pending for the next command. So does a cancel or timeout the server answered: its error rolls the step back.
+    // pending for the next command. So does a cancel or timeout the server answered: running the step again is safe,
+    // since every statement of the reset can run twice and an answered BEGIN left no transaction open.
     internal override async ValueTask<long> ExecuteScriptAsync(string sql, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(sql);
@@ -525,7 +526,8 @@ internal sealed class PostgresConnection : DatabaseConnection
             {
                 await RunScriptAsync(begin, timeout, cancellationToken).ConfigureAwait(false);
             }
-            catch (Exception e) when (e is OperationCanceledException or DatabaseTimeoutException && !_broken)
+            catch (Exception e)
+                when (e is OperationCanceledException or DatabaseTimeoutException && !_broken && TransactionStatus == (byte)'I')
             {
                 _begin = begin;
                 throw;
