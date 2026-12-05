@@ -1,0 +1,11 @@
+# WebP codec — requirements
+
+**Source:** roadmap M2 #4 (docs/dforge/registers/2026-11-24-m2-web-formats-serving.md), portable media stack spec R19; M2 register #14
+**Covers:** docs/dforge/specs/2026-12-05-webp-codec-design.md
+
+| # | Item | Assigned | Acceptance | State | Note |
+|---|---|---|---|---|---|
+| 1 | R19 WebP decode: lossy VP8 with alpha, lossless VP8L, animation | - | A1-A14, A23, A29, A35 | open | - |
+| 2 | R19 WebP encode: lossy VP8 with alpha, lossless VP8L, animation | - | A15-A22, A33, A36 | open | - |
+| 3 | M2 register #14: WebPContainer takes caller caps on chunk and frame count (its Limits sit at their maximum), a cancellation token in Read and the frame loop, and a fuzz target over its own code | - | A8, A9, A24, A34 | open | - |
+| 4 | Export dialog: offer the WebP encoder's Effort, loop count and keyframe distance in the editor's Export As WebP pane | - | - | deferred | owner 2026-12-05 (Decision 9): API only in this epic, the dialog in a later UI epic |

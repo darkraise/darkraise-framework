@@ -1,0 +1,500 @@
+# WebP codec — design
+
+**Written 2026-12-05.** M2 epic #4 of the portable media stack
+(`docs/dforge/specs/2026-11-24-portable-media-stack-design.md`: R19 WebP decode and encode — lossy VP8 with alpha,
+lossless VP8L, animation; R2 untrusted input, R3 fuzz, R4 speed, R5 conformance, R6 ported code, R7 documentation; M2
+register #14). darkraise-framework at `a9f07b16d` (`master`, the GIF epic merged).
+
+**Execution strategy:** sequential — inline execution
+
+**Depth:** full — risk,new-subsystem
+
+## Decisions
+
+Every clarifying question and approach choice, with the owner's answer (2026-12-05).
+
+1. **Process.** "Full dforge flow (Recommended)".
+2. **The GIF branch first.** Asked whether to merge the finished `auto/gif-codec` before WebP work is cut. Answer:
+   **"Merge it for me now (Recommended)"**: merged into local `master` as `a9f07b16d` (no push), with the GIF and PNG
+   rows of the M2 register closed; this epic starts from that commit.
+3. **Oracle.** Asked which reference the decoder is checked against and how exactly. Answer: **"libwebp, bit-exact RGBA
+   (Recommended)"**: libwebp (BSD-3) built from a pinned release; stills, alpha and composited animation frames equal
+   libwebp's default RGBA output byte for byte, by porting its fancy upsampler and YUV-to-RGB arithmetic; corpus: the
+   public libwebp-test-data files plus files generated with libwebp's own tools.
+4. **Lossy encoder.** Answer: **"libwebp-class, effort levels (Recommended)"**: four segments with per-segment
+   quantizers, rate-distortion choice of intra 16×16, 4×4 and chroma modes, token probabilities adapted per image,
+   loop-filter strength per segment, an `Effort` 0-6 option like cwebp's `-m`; target: at each quality the file is at
+   most 10% larger than cwebp's at equal or better SSIM.
+5. **Lossless encoder.** Answer: **"All four transforms, effort levels (Recommended)"**: predictor (14 modes per tile),
+   cross-colour, subtract-green and colour indexing with pixel bundling; LZ77 backward references with a colour cache;
+   the entropy image (meta Huffman codes); the same `Effort` mapped to libwebp's search; target: at most 5% larger than
+   `cwebp -lossless` at the matching effort.
+6. **Damaged input.** Answer: **"Browser-like recovery (Recommended)"**: a still cut off mid-bitstream keeps what was
+   decoded, the rest transparent; an animation keeps its complete frames; each case adds one `webp.*` warning the
+   editor maps to `RecoveredCorruptData`; corrupt data inside a complete still is refused with `MalformedFileException`.
+   Ruling 18 settles how a corrupt frame inside a complete animation chunk is reported.
+7. **Animation encoding.** Answer: **"Frame optimisation, like GIF (Recommended)"**: frame 0 is the canvas, later
+   frames are cropped to what changed with blend and dispose chosen per frame, keyframes bound seek cost, and every frame
+   of one encode is lossy or every frame lossless as the options say (no per-frame mixing).
+8. **Metadata.** Answer: **"ICC, EXIF, XMP read and write (Recommended)"**: decode reports all three, charged against
+   `MaxMetadataBytes`; encode writes them, so an export with `MetadataPolicy.Preserve` keeps them; IPTC gets the
+   existing not-carried warning.
+9. **Export dialog.** Answer: **"API only, dialog later (Recommended)"**: the editor's WebP pane keeps Lossless and
+   Quality; the new options become a deferred register row. The epic has no UI part (§7 notes the one state change an
+   existing row shows).
+10. **Approach.** Asked how the codec is built. Answer: **"Port libwebp, pinned release (Recommended)"**: decoder and
+    encoder ported file by file from one pinned libwebp release, each file with an origin header, libwebp in
+    `THIRD-PARTY-NOTICES.md`, SIMD paths rewritten with `System.Runtime.Intrinsics` where R4 needs them. The do-less
+    alternative (keep WebP a host codec) does not meet R19 or R1, and a clean-room encoder risks both size targets.
+
+Rulings made while writing, not asked (the critic and Fable check them):
+
+11. **libwebp 1.6.0.** The newest release tag (`git ls-remote --tags https://github.com/webmproject/libwebp.git`,
+    2026-12-05: v1.3.2, v1.4.0, v1.5.0, v1.6.0). Pinned by its release tarball
+    (`storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-1.6.0.tar.gz`, SHA-256 recorded by the first
+    task) with the git tag as `mirror`. The reference build is `-O2` for baseline x86-64 (no `-march`, so the compiler
+    fuses no multiply-add) with libwebp's SIMD off (`WEBP_ENABLE_SIMD=OFF`), as the JPEG reference is built
+    (`register.json`), so its output cannot depend on the runner's CPU; the benchmark's `natives.webp` is a separate
+    SIMD-on build, used only for timing.
+12. **The encoders are byte-identical to libwebp.** A port has the reference's structure, so its output can equal the
+    reference's, as the JPEG encoder's equals libjpeg-turbo's (`tests/Darkraise.Benchmarks/README.md`, JPEG rows). A
+    one-frame encode equals libwebp 1.6.0's `WebPEncode` with `WebPConfigInit`'s defaults except `quality = Quality`,
+    `method = Effort` and `lossless = Lossless`, followed by libwebpmux's assembly when metadata is written; an encode of
+    two or more frames equals `WebPAnimEncoder` with `WebPAnimEncoderOptionsInit`'s defaults except `loop_count`,
+    `kmin`/`kmax` (§2) and that `config`, `allow_mixed` 0 and `minimize_size` 0. Byte identity makes the encode corpus
+    and the encode benchmark rows `exact` and meets Decisions 4 and 5's size targets with a ratio of 1.0; the targets
+    keep their own acceptance statement (A18) so a deviation the owner later accepts still has a bar. Asked at the spec
+    review (A15).
+13. **Deterministic floating point.** Every C library maths call the ported code makes (`pow`, `log`, `exp` and any
+    other the first encoder task lists; `sqrt` is exact in IEEE 754) goes through a C# port of the ARM
+    optimized-routines implementation (MIT) in its non-FMA form (`__FP_FAST_FMA` undefined), which glibc 2.28 and later
+    and musl use for `exp`, `log` and `pow`. glibc on x86-64 selects FMA variants of these at run time on CPUs that have
+    FMA, so every reference run sets the glibc tunable that masks FMA and AVX2 for libm (for the runner image's glibc,
+    whose version and tunable spelling the first encoder task records), and that task records that the reference's
+    output hashes are the same on two runners of different CPUs. So the managed encoder gives one output on every CI
+    leg and SIMD width, and it equals the reference. `Math.Pow`, `Math.Log` and `Math.Exp` are not used in `Codecs/WebP/`, and no ported
+    expression is rewritten into a fused multiply-add.
+14. **Loop count.** WebP's ANIM loop count is the number of plays, 0 meaning forever, so it maps to
+    `AnimationInfo.LoopCount` unchanged in both directions. Evidence: libwebp's `examples/gif2webp.c` adds 1 to a GIF
+    repeat count when it writes WebP; the first task quotes the lines. Asked at the spec review (A13).
+15. **Delays are reported as stored:** the ANMF duration in milliseconds (24 bits), no floor; the encoder writes
+    `EncodeFrame.Delay` truncated to whole milliseconds, 0 to 16,777,215.
+16. **Canvas format.** Every frame is delivered as `Rgba8` with straight alpha at the canvas size (VP8X's, or the
+    bitstream's for a simple-format still); an animation's canvas starts transparent black, and the ANIM background
+    colour is ignored, as `WebPAnimDecoder` does and RFC 9649 permits. A lossy still without alpha has alpha 255.
+    `ImageInfo.PixelFormat` is `Rgba8`, `BitsPerSample` 8. The decoder offers an `IFormatChoosingSink` `Bgra8` beside
+    `Rgba8`, as PNG and GIF do. A file with no ANIM flag is a still: `FrameCount` 1, `Animation` null, delay zero.
+17. **libwebp decides the edge cases.** The decoder follows libwebp on every row of this closed list, and the plan's
+    first task records libwebp 1.6.0's behaviour for each in the corpus README, from its source and from probes, before
+    any decoder C# is written; each row has an expected answer, and a row where libwebp differs stops the first task for
+    the owner (§10):
+    (a) the RIFF size odd, larger than the file (truncation, §3), or smaller than the file (bytes past it ignored);
+    (b) a chunk's odd size and its pad byte, including a missing final pad byte;
+    (c) unknown chunks at the top level and inside ANMF: skipped;
+    (d) VP8X flags that disagree with the chunks present (alpha flag without ALPH and the reverse, animation flag
+    without ANIM or ANMF, ANMF without the animation flag, ICC flag without ICCP): libwebp's demuxer's verdict;
+    (e) a still whose VP8X canvas differs from its bitstream's size: refused, as libwebp refuses it;
+    (f) an ANMF frame partly or wholly outside the canvas, or with a zero side: libwebp's verdict;
+    (g) ALPH with a VP8L image: ignored; ALPH with an unknown compression or filter value: libwebp's verdict;
+    (h) a VP8 chunk that is not a key frame, or of version above 3: `UnsupportedFormatException`;
+    a VP8L header of version other than 0: `UnsupportedFormatException`;
+    (i) duplicate ICCP, EXIF, XMP or ANIM chunks: the first kept;
+    (j) an EXIF chunk that starts with `Exif\0\0`: those six bytes removed, so `ImageInfo.Exif` starts at the TIFF
+    byte-order mark;
+    (k) the first frame's blend and dispose flags, and a frame duration of 0;
+    (l) where the input can end: inside the RIFF header, inside VP8X, inside a metadata chunk, between frames, inside an
+    ANMF header, inside ALPH, inside VP8 or VP8L data; for a still, the rows libwebp's incremental decoder
+    (`WebPIDecode`, `WebPIDecGetRGB`'s `last_y`) reports decoded at the cut;
+    (m) a VP8 or VP8L bitstream that ends before its image is complete inside a complete chunk, and an invalid code or
+    mode inside one, including a VP8 partition whose last boolean needs its final byte (libwebp's `VP8BitReader` sets
+    `eof_` one byte later than RFC 6386's reader, which `BoolDecoder` follows: Ruling 21);
+    (n) in a complete file, a malformed or overrunning chunk, or 1-7 stray bytes, after a still's image chunk or after
+    an animation's last complete frame: expected, the pixels decode, that chunk and everything after it are dropped
+    silently, and metadata kept before it stays (`WebPDecode` never reads past the image chunk; for an animation,
+    libwebp's demuxer's verdict).
+    A case where the decoder deliberately differs from libwebp (by an owner ruling, or because libwebp refuses a file
+    Decision 6 recovers: every damaged animation) goes in `source.json` `excluded` with its reason, gets a
+    hand-computed test and a register row, as the GIF epic's exclusions do.
+18. **A corrupt frame inside a complete ANMF chunk is counted.** `Identify` reads no bitstream past its header, so it
+    cannot know that frame 2's VP8L data holds an invalid code; to keep `Identify`'s `FrameCount` equal to every
+    decode's (the shared contract, `docs/dforge/specs/2026-12-02-png-apng-design.md` §2.2), such a frame is delivered,
+    drawing nothing (the canvas after frame 1's disposal), with one `webp.corrupt-frame-data`, and later frames
+    decode. A frame cut off by the end of the input is a structural truncation that `Identify` sees, so it and every
+    later frame are dropped (Decision 6). This narrows Decision 6's "drops a cut-off or corrupt later frame" to the
+    cut-off case; asked at the spec review (A6).
+19. **The old WebP API is replaced.** `WebPContainer`, `WebPContainerInfo`, `WebPFrame` and `WebPAnimationWriter` (all
+    public in `Imaging/Formats/WebP/`) leave the public API: the codec's own chunk walk replaces the container reader,
+    and `WebPCodec.Encode` of several frames replaces the writer. No released tag holds them (`v1.0.0` and `v1.0.1` have
+    no WebP file, checked 2026-12-05), nothing in `src/` calls them, and a search of `darkcloud` and `doment` found no
+    caller; the modder and darkfoto checkouts are not on this host, so their use is unverified (the plan's inventory
+    notes it). Asked at the spec review (A34): remove now, or keep them public and `[Obsolete]` for one more epic. The comment in `DecodeLimitsExtensions.cs` that names `WebPContainer` is corrected only if no
+    fuzz target's ledger line lists that file.
+20. **M2 register #14 is met by the codec's walk.** It asks that `WebPContainer` take caller caps on chunk and frame
+    count, check a token in `Read` and the frame loop, and get a fuzz target. The walk (§3) stores frames (at most
+    `MaxFrames`), the first chunk of each metadata kind, and nothing else beyond `RiffReader`'s per-chunk ranges, which
+    the chunk cap bounds: `ContainerLimits.MaxEntries = (int)Math.Min(4L × MaxFrames + 1,024, int.MaxValue)`, both
+    levels together, over which `RiffReader` throws `ImageLimitExceededException` (`RiffReader.cs:193-198`); so the
+    caller's `MaxFrames` sets both caps; it
+    checks the token (§4), and the `webp-decode` fuzz target (§4) covers it.
+21. **Shared primitives, R12.** Decoding uses `BoolDecoder` for VP8 and `HuffmanDecodeTable` for VP8L, and the walk
+    uses `RiffReader`. The VP8 decoder derives libwebp's end-of-data verdict (Ruling 17 (m)) from the byte position
+    `BoolDecoder` has consumed, so `BoolDecoder`'s own `Overrun` rule is not changed; if R4's decode bar needs a faster
+    normalisation in `BoolDecoder`, that change is made in the file (no fuzz target's ledger line lists it today; the
+    plan checks before changing it). Encoding uses `BoolEncoder` and `HuffmanCodeBuilder`, with what byte identity needs (libwebp's
+    bit-writer flush; libwebp's length-limited code construction) added to those files as options, not as second
+    copies. A change to a shared file is made in that file and costs a 61-minute campaign for every fuzz target whose
+    ledger line lists it (`tools/gates/fuzz_floor.py`); the plan counts them before the change. `RiffReader.cs` and
+    `ContainerLimits.cs` (listed by `riff`), `DecodeLimits.cs`, `IImageCodec.cs`, `ImageInfo.cs` and the shared fuzz
+    files stay unchanged.
+22. **The engine ships WebP.** `WebPCodec` joins `CodecRegistry.CreateDefault()`; `webp` leaves `KnownButUnclaimed`.
+    `EngineOptions.WebPUnavailableNote` and `ExportService.NoWebPEncoderNote` stay for a host whose registry has no WebP
+    encoder; the comments and XML docs that say the engine ships no WebP codec (`ExportSettings.cs:33-34`,
+    `ExportOptionsViewModels.cs:77-78`, `FixtureWebPCodec`'s summary) are corrected. A host codec registered above
+    `CodecPriority.Default` still wins; one added after `CreateDefault()` at `CodecPriority.Default`, as the editor
+    README's example does (`src/Darkraise.Imaging.Editor/README.md:362-368`), now loses to `WebPCodec`, because equal
+    priorities resolve by add order (`CodecRegistry.cs:22-23`). The registry's rule is not changed (it is every
+    format's); the editor README's paragraph and `src/Darkraise/Imaging/README.md` say that a host WebP codec must be
+    added above `CodecPriority.Default`, and the epic register keeps a row for the release notes.
+23. **Ported code.** Every file ported from libwebp carries an origin header naming its libwebp 1.6.0 source file(s),
+    the BSD-3 licence and the owner's attestation (the form of `BoolDecoder.cs:1-5`); the optimized-routines port
+    likewise. `THIRD-PARTY-NOTICES.md` gains libwebp's licence and its additional IP rights grant, and
+    optimized-routines' MIT licence. libwebp's tools and libwebp-test-data are reference tools and test data, which the
+    notices file does not list.
+
+## 1. Scope
+
+In:
+
+- **Decode (R19):** simple-format lossy (VP8) and lossless (VP8L) stills; extended format (VP8X) with ALPH (both
+  compression methods, every filter) and with VP8L; animation (ANIM, ANMF) composited with blend and dispose; loop count
+  and delays; recovery from damage (Decision 6, Ruling 18); ICC, EXIF, XMP and the EXIF orientation.
+- **Identify:** size, format, frame count, loop count and delays, ICC, EXIF, XMP, orientation and the structural
+  warnings, from the chunk walk and each bitstream's header only.
+- **Encode (R19):** lossy and lossless stills, lossy with alpha, animation with frame optimisation, ICC, EXIF and XMP
+  (Decisions 4, 5, 7, 8); `Rgba8` and `Bgra8` input.
+- **Untrusted input:** M2 register #14 (Ruling 20, §4).
+- **Programme duties:** the `conformance/webp`, `conformance/webp-suite` and `conformance/webp-encode` corpora (R5), a
+  `webp-decode` fuzz target (R3), benchmark rows (R4), NativeAOT checks, documentation and notices (R6, R7).
+
+Out:
+
+- The export dialog's new options (Decision 9); `DecodeRequest.TargetSize` (ignored, as PNG and GIF do; libwebp's
+  scaled decode is not ported); incremental decoding as an API; region decode that reads less than the whole image (no
+  `RegionDecode` capability: the decode crops); multi-threaded decode or encode; per-frame lossy/lossless mixing
+  (Decision 7); the encoder knobs cwebp has beyond quality and method (near-lossless, sharp YUV, target size, alpha
+  quality, preprocessing, `-exact`); decode dithering; VP8 inter frames (refused, Ruling 17 (h)).
+
+## 2. Public API
+
+`Darkraise.Imaging.Codecs.WebP.WebPCodec`, stateless and safe to call concurrently:
+
+- `Capabilities`: `Decode | Encode | MultiFrameDecode | MultiFrameEncode`. `MetadataSupport`:
+  `IccProfile | Exif | Xmp`. `EncodeFormats`: `Bgra8`, `Rgba8`. `Sniff`: `RIFF`, four bytes, `WEBP` (12 bytes).
+- `Identify`, `Decode` and `DecodeFrames` implement the shared contract of the PNG epic (§2.2 there): `Decode` with
+  `Frame` = N returns composited frame N; `DecodeFrames` delivers frames `request.Frame` onwards, each composited and
+  cropped to `Region`; a frame index at or past `FrameCount` is `ArgumentOutOfRangeException`. `Identify` always
+  reports `FrameCount`.
+- `WebPEncoderOptions` (a record, `init` properties) keeps `Lossless` (default false) and `Quality` (0-100, default 75)
+  and gains:
+  - `Effort` (`int`, 0-6, default 4): libwebp's `method`, for lossy and lossless alike;
+  - `LoopCount` (`int`, 0-65,535, default 0 = forever; Ruling 14), written only for two or more frames;
+  - `MaxKeyframeDistance` (`int`, at least 0, default 0): 0 keeps `WebPAnimEncoder`'s default (no forced keyframes);
+    `n` sets `kmax = n` and `kmin = n - 1`, which libwebp's option sanitizer then adjusts as it does for img2webp.
+  An out-of-range value throws `ArgumentOutOfRangeException` from the `init` accessor. The XML docs state the cost of
+  buffering (§5) and the merge of identical frames (§5).
+- Warning codes (Decision 6, Ruling 18): `webp.truncated` (the input ends before the RIFF size or inside a chunk: a
+  still keeps the rows decoded, an animation its complete frames; the message names the byte offset of the cut chunk),
+  `webp.corrupt-frame-data` (an animation frame's bitstream is invalid inside a complete chunk; the message names the
+  frame index and its ANMF chunk's offset). `webp.truncated` is structural, so `Identify` and every decode report it;
+  `webp.corrupt-frame-data` only a decode that decoded the frame. Every other recovery of Ruling 17 (bytes past the RIFF
+  size, skipped chunks, a dropped duplicate) is silent, as browsers show it silently.
+
+## 3. Decoder
+
+**Chunk walk.** `WebPChunkWalker` (internal, over `RiffReader` with limits of Ruling 20) checks `RIFF`/`WEBP`, then
+reads VP8X, ICCP, ANIM, ANMF (its 16-byte header and its ALPH, VP8 and VP8L sub-chunks), ALPH, VP8, VP8L, EXIF and XMP,
+skipping unknown chunks. For each frame it records its rectangle, duration, blend and dispose flags, the offsets and
+sizes of its ALPH and image chunks, and the bitstream header's size (VP8's 10-byte frame header, VP8L's 5-byte header),
+which must equal the frame's declared size. It keeps the first ICCP, EXIF and XMP (Ruling 17 (i), (j)). The walk is
+the one source of frame count, animation and structural warnings for `Identify` and every decode.
+`RiffReader` throws `MalformedFileException` before it yields a chunk that runs past the region's end or a header with
+fewer than 8 bytes left (`RiffReader.cs:157-175`), and stays unchanged (Ruling 21), so the walker recovers around it:
+when enumeration throws and `reader.IsTruncated` is true, the walker reads the chunk header at the end of the last
+chunk yielded (or inside the last ANMF's sub-chunks) itself, and takes that chunk's bytes up to the end of the input as
+the cut chunk for §3 Errors; when it throws on a complete file after a still's image chunk or after the last complete
+frame, the walk ends there as Ruling 17 (n) records; any other throw propagates.
+
+**VP8 (lossy).** A port of libwebp's `src/dec/vp8_dec.c`, `tree_dec.c`, `quant_dec.c`, `frame_dec.c` and the DSP
+functions they call (`dsp/dec.c`: inverse transforms, intra predictors, simple and complex loop filters), over
+`BoolDecoder` for the first partition and the token partitions. Macroblock rows are reconstructed and filtered with
+libwebp's filter delay, then converted to RGBA by libwebp's fancy upsampler (`dsp/upsampling.c`) and fixed-point
+YUV-to-RGB (`dsp/yuv.h`). Vectorised kernels (`Vector128`, and `Vector256` where it pays) are bit-exact with their scalar
+twins.
+
+**VP8L (lossless).** A port of `src/dec/vp8l_dec.c` and `dsp/lossless.c`: the transforms (predictor, cross-colour,
+subtract-green, colour indexing with pixel bundling) inverted in libwebp's order, LZ77 backward references, the colour
+cache, the entropy image and its Huffman groups built with `HuffmanDecodeTable` (Ruling 21).
+
+**ALPH.** A port of `src/dec/alpha_dec.c`: method 0 (raw) and 1 (VP8L green channel), filters none, horizontal,
+vertical and gradient undone, pre-processing (level reduction) needing no decode step.
+
+**Compositing.** As libwebp's `anim_decode.c`: the canvas starts transparent; before frame `i` is drawn, frame `i - 1`'s
+dispose-to-background clears its rectangle to transparent; frame `i` is blended over the canvas (alpha-blending as
+`BlendPixelNonPremult`) or written over it (no blend).
+
+**Output.** `Decode(Frame = N)` composites frames 0..N and delivers frame N. `DecodeFrames` composites every frame once
+and delivers each from `request.Frame` on.
+
+**Metadata.** ICCP, EXIF (Ruling 17 (j)) and XMP are their chunks' payloads. The orientation is tag 0x0112 of the EXIF
+block's first IFD, or 1 without one, read as `PngCodec` reads it.
+
+**Errors.** `MalformedFileException` for: not `RIFF`/`WEBP`; a header or VP8X cut off; a walk that ends with no image;
+a still or frame 0 whose input ends before its bitstream header is complete; a still whose complete chunk holds an
+invalid or short bitstream (Ruling 17 (m)); a size mismatch Ruling 17 (e) refuses. `UnsupportedFormatException` for
+Ruling 17 (h). Everything else is recovered: a still cut off inside its image data keeps the rows libwebp's incremental
+decoder reports (Ruling 17 (l)), the rest of the canvas transparent black, with one `webp.truncated`; an animation cut
+off anywhere after frame 0's bitstream header keeps its complete frames, with one `webp.truncated`, and a cut-off frame
+does not exist, except that an animation cut inside frame 0's image data keeps frame 0 as a cut still does (the rows
+decoded, the rest transparent; `FrameCount` 1); a corrupt frame inside a complete ANMF chunk follows Ruling 18, except
+that a corrupt frame 0 is `MalformedFileException`, as the equivalent still is. Each point of Ruling 17 (l) is recorded
+from libwebp and matched before the decoder is written.
+
+## 4. Untrusted input (R2, gate 7, M2 register #14)
+
+- **Caps before allocation:** the canvas (`CheckImage`) before any canvas or frame buffer; each frame's size
+  (`CheckImage`, and at most 16,383 per side, the format's limit) before it is decoded; `MaxFrames`, the walk refusing
+  frame `MaxFrames + 1`, its frame list grown as frames are met; the chunk count (Ruling 20); per decode call, against
+  `MaxDecompressedBytes`: once, before the canvas is allocated, the canvas plus the peak working set, the largest over
+  the frames the call decodes of the buffers a frame's bitstream sizes (VP8: the macroblock-row caches, intra and
+  filter contexts, YUV planes; VP8L: the ARGB buffer, entropy image and transform data; ALPH: its plane), which are
+  reused or released between frames and so charged once; then each decoded frame's rectangle (its width × height × 4),
+  cumulatively, before that frame is decoded; and for VP8L, before any table of a Huffman group is built, an upper bound
+  for every group the file declares (libwebp's `kTableSize` for the colour-cache size, per group), with the colour
+  cache; a buffer past `Array.MaxLength` bytes is
+  `ImageLimitExceededException` whatever the limits say; ICCP, EXIF and XMP together against `MaxMetadataBytes`,
+  charged by their chunk sizes before their buffers exist (a later duplicate is skipped and costs nothing); the input
+  through the registry (`MaxInputBytes`).
+- **Cancellation:** the walk checks the token whenever it has covered 1 MiB of input since the last check and at least
+  every 4,096 chunks; VP8 every macroblock row; VP8L every 16 pixel rows of decoding and of each inverse transform;
+  ALPH every 256 rows of unfiltering; compositing once per frame and every 256 rows of a blend or clear. The encoders
+  check it every macroblock row of each lossy pass (analysis, the coding passes), every 16 rows and every 1 Mi pixels of
+  each lossless pass (transform search, backward references, entropy coding), and once per frame and per candidate in
+  the animation encoder.
+- **Typed failures:** malformed input fails only with `MalformedFileException`, `UnsupportedFormatException` or
+  `ImageLimitExceededException`.
+- **Fuzz target** `webp-decode` (asset `fuzz.webp-decode`, `tests/Darkraise.Imaging.Testing/Fuzzing/WebPDecodeTarget.cs`,
+  registered in `FuzzTargets.cs`): `Identify`, then, by a selector byte, `DecodeFrames` over every frame or `Decode` of
+  one frame, under the `gif-decode` target's limits as a start; seeds are the `conformance/webp` cases and the
+  libwebp-test-data files of at most 64 KiB. Its oracle fails an input whose decode reports a `FrameCount`, `Animation`
+  or `PixelFormat` different from `Identify`'s, or whose sink sees a contract violation. The plan finds the slowest input
+  the limits admit by measurement, adds it as a seed, and lowers the target's limits until its instrumented run takes
+  under 2 seconds. Gate 4 then needs one 61-minute `webp-decode` campaign on the final code, plus one per target whose
+  listed file Ruling 21 changes.
+
+## 5. Encoder
+
+**Stills.** A port of libwebp's `src/enc/` for one picture: `picture_csp_enc.c` (RGBA to YUVA, no sharp YUV),
+`analysis_enc.c` (segments), `quant_enc.c` (mode decision and rate-distortion at each `method`), `frame_enc.c`,
+`token_enc.c`, `tree_enc.c`, `filter_enc.c`, `syntax_enc.c`, `cost_enc.c`, `iterator_enc.c`, `alpha_enc.c` (ALPH,
+VP8L-compressed, filter chosen as cwebp's default), and `vp8l_enc.c`, `backward_references_enc.c`,
+`backward_references_cost_enc.c`, `histogram_enc.c`, `predictor_enc.c`, `near_lossless_enc.c` only as far as the
+default path reaches, with the DSP functions they call (`dsp/enc.c`, `dsp/lossless_enc.c`, `dsp/cost.c`), and
+`webp_enc.c`'s driver. With `exact` off, as libwebp's default, the colour of fully transparent pixels may change in a
+lossless encode and is cleared in a lossy one, as libwebp does; the XML docs say so. A frame whose alpha is 255
+everywhere writes no ALPH.
+
+**Animation.** Two or more frames go through a port of libwebp's `src/mux/anim_encode.c` (sub-frame rectangles, blend
+and dispose candidates, keyframes per `MaxKeyframeDistance`, consecutive identical frames merged into one with their
+durations added, as libwebp does) and `muxedit.c`/`muxinternal.c` for assembly. libwebp assembles at the end, so the
+encoder holds every frame's encoded candidate and one canvas-sized copy of the previous frame until the sequence ends;
+the caller's buffer is copied when pulled and never kept, and nothing is written until every frame is encoded.
+
+**Metadata.** ICC, EXIF and XMP of `EncoderOptions.Metadata` are written by the mux port into ICCP, EXIF and XMP chunks
+with the VP8X flags, in the order libwebpmux writes them, so the bytes equal libwebpmux's. EXIF has tag 0x0112 set to
+frame 0's orientation, as `PngCodec` writes it. IPTC has no WebP chunk and is not written.
+
+**Determinism.** Ruling 13. Arithmetic follows the ported C, integer where libwebp is integer.
+
+**Errors.** Options are checked when set (§2). `Encode` refuses with `ArgumentException`, writing nothing: an empty
+sequence; a frame whose size or format differs from frame 0's; a format outside `EncodeFormats`; a side above 16,383; a
+negative delay or one over 16,777,215 ms.
+
+## 6. Conformance corpora (R5)
+
+- **`conformance/webp`** (asset `conformance.webp`, gate `commit`, in LFS, at most 4 MiB): cases written by
+  `tools/conformance/webp_generate.py` from small synthetic sources through the pinned libwebp's own tools and API, plus
+  a deterministic Python RIFF writer for container cases: lossy at qualities 0, 50 and 100 and every method; segment
+  counts 1-4; simple and strong filters, sharpness 0-7; 1, 2, 4 and 8 token partitions; alpha with each compression
+  method and filter, with level reduction; lossless with each transform present, colour-cache sizes, palettes of 2, 4,
+  16 and 256 colours (each pixel-bundling width); widths and heights 1-17; VP8X variants; animations with every blend
+  and dispose combination, frames at the canvas edges, keyframes and identical frames; metadata chunks; one case per row
+  of Ruling 17's list and per warning of §2. A manifest guard fails unless each group has a case. References: libwebp's
+  RGBA output as one canonical `rgba16` PAM per frame (`references/<id>-<frame>.pam`, each sample `v × 257`):
+  `WebPDecodeRGBA` for stills, `WebPAnimDecoder` for animations, `WebPIDecode` for truncated stills (rows up to
+  `last_y`, the rest zero), written by `tools/conformance/webp_reference.c`. A case of several frames carries `frames`,
+  `loopCount` and `delayMs`; a damaged case carries `warnings`; the 4 MiB cap is checked by the generator.
+- **`conformance/webp-suite`** (asset `conformance.webp-suite`, gate `nightly`, storage `generated`): the 131 `.webp`
+  files of libwebp-test-data at commit `06ddd96e276c2c638a72d39d3c0f340afd61978c` (2025-08-26; 19 MB, checked
+  2026-12-05), fetched from `chromium.googlesource.com/webm/libwebp-test-data` by that commit, each file's SHA-256 in the
+  manifest, with libwebp 1.6.0's references. The repository has no licence file, so its files are never committed here
+  (storage `generated`); the first task records their provenance in `source.json`. The generator stops unless
+  `dwebp -pam` of each file listed in the repository's `libwebp_tests.md5` matches that sum, which checks the reference
+  build independently. A fetch or hash failure fails the generator with the URL and the expected SHA-256 in its
+  message, distinct from a conformance failure; CI caches the fetched files as an artifact keyed by the commit.
+- **`conformance/webp-encode`** (asset `conformance.webp-encode`, gate `commit`, `encode.json`, at most 600 cases and
+  8 MiB): sources (1×1, 7×3, 33×65, a photograph crop, a 2-colour and a 256-colour image, an image with alpha, a sprite
+  animation, a pan, an animation that clears to transparent, one with identical consecutive frames, a source with ICC,
+  EXIF and XMP), a selection of quality (0, 25, 50, 75, 90, 100) × effort (0-6) × lossless × `MaxKeyframeDistance` (0,
+  1, 3) with a guard test per group. Each case records the SHA-256 of the managed output, which the encode theory
+  re-encodes and compares on every leg; on a mismatch the theory and the dispatch write both outputs as artifacts and
+  report the first differing byte offset, the chunk holding it (from the walker's structure listing) and, inside a VP8
+  partition, the approximate macroblock from the bool encoder's position; `references=webp-encode` (through a
+  `webp-encode-host`, as for PNG and GIF, which hands libwebpmux the EXIF block after §5's orientation rewrite) fails
+  unless libwebp 1.6.0's encode of the same source and configuration (Ruling 12) has the same SHA-256, libwebp
+  decodes every output, and its frames equal the managed decoder's.
+- `generate.py` gains the `webp` entries (`webp`, `webp-suite`, `webp-encode`) with the libwebp build recipe, so
+  `references=webp`, `webp:verify` and the others work as for GIF. `conformance_pending.py` maps all three to
+  `Codecs/WebP/`. `tolerances.json` gains `conformance/webp` at zero.
+
+## 7. Registry, engine and existing tests
+
+- `WebPCodec` in `CodecRegistry.CreateDefault()` (Ruling 22). No WIC WebP codec exists, so Windows routing is
+  unchanged.
+- `DocumentManager` opens frame 0 of a WebP with the existing `FirstFrameOnly` warning for an animation and one
+  `RecoveredCorruptData` warning per `webp.*` warning; `ExportService` maps `WebPOptions(Lossless, Quality)` onto
+  `WebPEncoderOptions` as today, and with `MetadataPolicy.Preserve` carries ICC, EXIF and XMP, warning for IPTC.
+- The editor's WebP row is listed as supported by default, because `ExportFormats.For` asks the registry for a WebP
+  encoder; the pane and its two controls are unchanged. The editor tests that assert the unsupported row change to
+  build a registry without WebP.
+- Ruling 19's removals, and the tests that change with them: `WebPContainerTests` and `WebPRiffMappingTests` move to
+  the walker; `WebPAnimationWriterTests` moves to `WebPCodec` multi-frame encodes; `ExportServiceGifWebPTests`,
+  `WebPOpenTests`, `FixtureWebPCodecTests`, `RegistryOpenPortableTests`, `PlacedSourceLoaderTests`,
+  `RawDecoderSeamTests`, `CodecArchitectureAcceptanceTests` (portable and Windows), `shared-codec-primitives.acceptance.cs`,
+  `CodecRegistryOperationTests`, the editor's `ExportAsViewModelTests` and `ExportPortTests`, and Win32UI's
+  `RegistryExportTests` and `DocumentMetadataTests` are checked. `FixtureWebP` and `FixtureWebPCodec` stay as test
+  stand-ins for host-codec routing.
+- The encoder task opens with an inventory of every test that mentions WebP in the four test projects
+  (`Darkraise.Tests`, `Darkraise.Win32UI.Tests`, `Darkraise.Imaging.Editor.Tests`, `Darkraise.AotTests`); any test
+  beyond this list is added to it, and any outside the imaging folders is a finding for the owner, not an edit of a
+  foreign test.
+
+## 8. Benchmarks, NativeAOT, documentation
+
+- **Rows** (bar 2.0, not gated, `compare` `exact`): `webp.decode.lossy`, `webp.decode.lossless`, `webp.decode.alpha`,
+  `webp.decode.anim` (libwebp's `WebPDecodeRGBA` and `WebPAnimDecoder`), `webp.encode.lossy` and `webp.encode.lossless`
+  (quality 75, effort 4; `WebPEncode` with Ruling 12's configuration; the encoders' outputs are byte-identical, so their
+  decoded checksums agree), with `natives.webp` built from the pinned libwebp, and the corpus `benchmark.webp`
+  (register asset `benchmark.webp`, `pathGlob` `benchmark/webp/**`, storage `lfs`, gate `milestone`): the 24
+  `benchmark.png` photographs encoded by libwebp at quality 75, effort 4, lossy and lossless, a lossy-with-alpha set
+  (the photographs under a generated alpha mask), and four animations (three 8-frame pans across one photograph, one
+  60-frame sprite animation), each with its `derivedFrom`. The report's `sizeRatio` for the encode rows is A18's
+  evidence.
+- **NativeAOT:** the `Darkraise.AotTests` codec module checks a lossy, a lossy-with-alpha, a lossless and an animated
+  decode, and a lossy and a lossless encode round-tripped, under `--expect v128` and `--expect v128,v256`; every new
+  SIMD kernel gets its scalar, 128-bit and 256-bit check (`SimdGuardTests`); `ModuleGuardTests` passes.
+- **Documentation:** XML docs on every new public member (CS1591 is an error in `Codecs/`), with the loop and delay
+  rules, the transparent-colour rule, the identical-frame merge and the buffering of §5; a `## WebP` section in
+  `src/Darkraise/Imaging/README.md` whose sample (decode every frame, encode a lossless still and a lossy animation) is
+  held by `CodecDocumentationTests` (gate 8); the README's codec table and `CLAUDE.md` principle 1a stop calling WebP a
+  host codec; Ruling 23's notices.
+
+## 9. Testing
+
+Unit tests on hand-built RIFF streams (a `WebPStreamBuilder` helper in `tests/Darkraise.Tests/Imaging/Codecs/WebP/`) and
+on small bitstreams libwebp writes: every row of Ruling 17 not covered by a corpus case; every blend and dispose pair on
+hand-computed pixels; each ALPH filter undone on hand-computed values; every warning with its frame and offset; every
+limit; cancellation at each check point. The three corpus theories. Encoder tests: options and their errors, Effort
+0-6, lossless round trips, metadata, frame cropping and identical-frame merging read through a structure listing of the
+walker (frame rectangles, blend and dispose flags, keyframes), and a buffer rewritten between frames. Vector kernels
+against their scalar twins on random inputs. Concurrency: one `WebPCodec` decoding 8 files on parallel threads equals
+serial decodes.
+
+## 10. Plan shape
+
+Suggested cut for dforge:writing-plans: (1) the first task: libwebp 1.6.0 built from its pin, the record of Ruling 17's
+list and Ruling 14's evidence from libwebp, the decode generator, `conformance/webp` and `conformance/webp-suite` with
+the md5 cross-check, before any C#; it runs `generate.py` on the dev host under the memory cap. Exit rule: a row of
+Ruling 17 where libwebp differs from its expected answer stops the task for the owner; (2) the walk, limits,
+cancellation, `Identify`; (3) VP8L decode; (4) ALPH and VP8 decode with upsampling and colour conversion, then their
+vector kernels; (5) compositing, recovery, metadata, `Decode`/`DecodeFrames`, registry and engine wiring; (6) the
+test inventory of §7, the list of every C library maths call site in the ported encoder sources, the optimized-routines
+port, and a probe that runs the reference (Ruling 13's build and tunable) over `conformance/webp-encode`'s sources with
+those call sites logging their arguments and results, then checks the C# port returns the same bits for every logged
+call: a mismatch stops the task for the owner; (7) the VP8L encoder, ending with byte identity on a lossless encode of
+the photograph crop large enough to reach every VP8L call site; (8) the VP8 encoder and ALPH encoding, ending with byte
+identity on a lossy encode of the photograph crop at effort 4 (each of (7) and (8) stops for the owner if it cannot
+reach byte identity); (9) the animation encoder, mux and metadata writing, Ruling 19's removals, the export
+mapping, the `webp-encode` corpus; (10) bench rows, fuzz target, NativeAOT checks, documentation, notices, the Windows
+dispatch, gates. The branch merges `master` before its gates (gate 1).
+
+## Acceptance
+
+A statement that names no entry point is tested on `WebPCodec`'s own members.
+
+A1. [test, high] Every case of `conformance/webp` decodes through `CodecRegistry.DecodeFrames` to frames equal to libwebp 1.6.0's RGBA at zero tolerance, with libwebp's frame count, loop count, delays and the case's warnings; `CodecRegistry.Decode` with `Frame` = N returns the same pixels as frame N of `DecodeFrames`; the manifest guard of §6 passes and the manifest has no `pending` mark.
+A2. [test, high] Every case of `conformance/webp-suite` not listed in `excluded` decodes equal to libwebp 1.6.0 at zero tolerance in a `corpus=true` dispatch, and the generator's `libwebp_tests.md5` cross-check passes.
+A3. [test, high] On every case of `conformance/webp`, `Identify`'s `FrameCount`, `Animation`, `PixelFormat`, ICC, EXIF, XMP, orientation and structural warnings equal those of `Decode` and `DecodeFrames`, and `Identify` decodes no bitstream past its header (a decoder-construction counter, or an equivalent seam, stays at zero).
+A4. [test, high] Each ALPH filter (none, horizontal, vertical, gradient) undone on a hand-built plane gives hand-computed values, and each blend and dispose pair on hand-built frames gives hand-computed canvases, including a frame at the canvas edge; the ANIM background colour never reaches a pixel.
+A5. [test, high] A lossy still cut inside its VP8 data decodes to the rows libwebp's incremental decoder reports, the rest transparent black, with one `webp.truncated`; a four-frame animation cut inside frame 3 decodes to frames 0-2 with one `webp.truncated`, from `Identify` and every decode alike.
+A6. [test, medium] A four-frame animation whose frame 2 holds an invalid VP8L code inside a complete ANMF chunk decodes to four frames, frame 2 equal to the canvas after frame 1's disposal and frame 3 decoded, with one `webp.corrupt-frame-data` naming frame 2 and its ANMF offset (Ruling 18). Q: is a corrupt frame inside a complete chunk delivered unchanged and counted (Ruling 18, keeping `Identify` equal to the decode), or dropped as Decision 6's wording said?
+A7. [test, neg, high] A still whose complete chunk holds an invalid or short bitstream, input not starting `RIFF`…`WEBP`, a cut-off VP8X, a walk with no image, frame 0 cut before its bitstream header is complete, and an animation whose frame 0 is corrupt inside a complete ANMF chunk fail with `MalformedFileException`; an animation cut inside frame 0's image data decodes to one partial frame with `webp.truncated`; a still followed by an overrunning EXIF chunk in a complete file decodes with its pixels and no warning (Ruling 17 (n)); a VP8 inter frame, a VP8 version above 3 and a VP8L version other than 0 fail with `UnsupportedFormatException`.
+A8. [test, neg, high] A frame count past `MaxFrames`, more chunks than Ruling 20's cap, a canvas or frame past `MaxWidth`, `MaxHeight` or `MaxPixels`, a decode whose buffers (§4, a VP8L file declaring many Huffman groups included) pass `MaxDecompressedBytes`, a buffer past `Array.MaxLength` under raised limits, and ICC, EXIF and XMP past `MaxMetadataBytes` each throw `ImageLimitExceededException` before any allocation sized by the offending value (`AllocationHook`); a duplicate XMP chunk is skipped with no allocation over 1 KiB; `Decode(Frame = 0)` of a 500-frame file whose frames together pass `MaxDecompressedBytes` but whose frame 0 does not succeeds, as does a 100-frame 1920×1080 lossless animation of full-canvas frames under the default limits; `MaxFrames` = `int.MaxValue` opens every corpus case.
+A9. [test, neg, high] A token cancelled during the walk, inside VP8 macroblock rows, inside VP8L rows and transforms, during ALPH unfiltering, during compositing, and in each encoder pass ends the operation with `OperationCanceledException` before the next check point of §4.
+A10. [test, neg, high] Every fuzz seed and every damaged case of `conformance/webp` fails, if it fails, only with `MalformedFileException`, `UnsupportedFormatException` or `ImageLimitExceededException`.
+A11. [test, high] `DecodeFrames` with `Frame` = 2 delivers frames 2.. only; a frame sink returning null from `BeginFrame(3, …)` ends the decode with only frame 2 written; `Region` crops every delivered frame; a still reports `FrameCount` 1, `Animation` null and is delivered with delay zero; a `Bgra8` choice through `IFormatChoosingSink` receives the `Rgba8` rows with red and blue swapped.
+A12. [test, neg, high] `CodecRegistry.Decode`, `DecodeToBuffer`, `DecodeRegion` and `DecodeFrames` with a `Frame` at or past a WebP's `FrameCount` throw `ArgumentOutOfRangeException`, as does `WebPCodec.Decode`.
+A13. [test, medium] An ANIM loop count `n` reads back as `LoopCount` `n` (0 forever) and is written back as `n`; delays read back as the stored milliseconds, 0 included, with no floor. Q: does WebP's loop count count plays (Ruling 14: gif2webp writes a GIF repeat count plus one), so that it maps to `LoopCount` unchanged?
+A14. [test, high] ICCP, EXIF and XMP chunks are reported byte-exact (EXIF without an `Exif\0\0` prefix), the orientation is EXIF tag 0x0112; encoding with ICC, EXIF and XMP and decoding returns them, EXIF with tag 0x0112 set to frame 0's orientation; a document holding EXIF, XMP and IPTC exported to WebP with `MetadataPolicy.Preserve` writes EXIF and XMP and warns `export.metadata-not-carried` for IPTC.
+A15. [test, medium] Every lossy, lossy-with-alpha and lossless still of `conformance/webp-encode` encodes to the same bytes as libwebp 1.6.0's `WebPEncode` (plus libwebpmux when metadata is written) with Ruling 12's configuration, at every quality and effort of the corpus. Q: is byte identity with libwebp the encoders' bar (Ruling 12), or only the size targets of Decisions 4 and 5 (A18)? Without it, `webp.encode.lossy` cannot be `exact` and leaves §8's rows, and the encode corpus records only the managed hashes and libwebp's decode of them.
+A16. [test, medium] Every animation of `conformance/webp-encode` encodes to the same bytes as libwebp 1.6.0's `WebPAnimEncoder` with Ruling 12's options. Q: as A15.
+A17. [test, high] A lossless encode at every effort decodes to the input exactly, except the colour of pixels whose alpha is 0; corpus outputs, listed by the walker and the VP8L header, together use each of the four transforms, the colour cache and an entropy image of more than one group.
+A18. [test, high] On `benchmark.webp`'s 24 photographs, at quality 75 and effort 4, the managed lossy encode's total size is at most 1.10 times cwebp's at equal or better mean SSIM, and the lossless encode's at most 1.05 times `cwebp -lossless`'s; the check carries `Category=Corpus` and runs in gate 6's `corpus=true` dispatch.
+A19. [test, high] An animation of a 10×10 sprite moving on a static background encodes frames 1.. as ANMF rectangles smaller than the canvas and decodes back to the input frames (lossless); two identical consecutive frames come back as one frame whose delay is their sum; `MaxKeyframeDistance` 3 leaves no run of more than 2 frames between full-canvas frames written without blending.
+A20. [test, neg, high] `WebPEncoderOptions` refuses `Quality` outside 0-100, `Effort` outside 0-6, `LoopCount` outside 0-65,535 and a negative `MaxKeyframeDistance` with `ArgumentOutOfRangeException`; `WebPCodec.Encode` refuses an empty sequence, a frame of another size or format, a format outside `EncodeFormats`, a side above 16,383 and a delay that is negative or over 16,777,215 ms with `ArgumentException`, writing nothing.
+A21. [test, neg, high] An animation encoded from one buffer that the caller rewrites between frames decodes back to the frames as they were when each was pulled.
+A22. [test, high] Every case of `conformance/webp-encode` encodes to its recorded SHA-256 on every leg that runs it (Linux, Windows, macOS, and each NativeAOT leg), and the `references=webp-encode` dispatch passes the checks of §6.
+A23. [test, high] One `WebPCodec` decoding 8 different corpus files (lossy, alpha, lossless, animated) on parallel threads returns the same pixels as decoding them one by one.
+A24. [test, high] Fuzz target `webp-decode` runs by its selector byte with the limits §4 settles, seeded as §4 says plus the measured worst-case seed, whose instrumented run takes under 2 seconds; its oracle fails an input whose decode disagrees with `Identify`; the ledger holds a clean campaign of at least 61 minutes on the epic's final code for it and for each target Ruling 21's changes touch, and `tools/gates/fuzz_floor.py` prints `fuzz floor: met`.
+A25. [test, high] The six bench rows of §8 run in a `bench=true` dispatch against libwebp with `compare` `exact`, and the existing rows still run.
+A26. [test, high] `darkraise-aot` runs the WebP decode and encode checks of §8 under `--expect v128` and `--expect v128,v256`, each new SIMD kernel's scalar, 128-bit and 256-bit outputs agree, and `ModuleGuardTests` and `SimdGuardTests` pass.
+A27. [test, neg, high] The change adds no project (gate 2) and no native import (`CorePortabilityTests`), the core builds with zero warnings at `latest-recommended`, and no file under `Codecs/WebP/` calls `Math.Pow`, `Math.Log`, `Math.Exp` or `Math.FusedMultiplyAdd` (Ruling 13).
+A28. [test, high] Every new public type and member is XML-documented with CS1591 an error, and the `## WebP` section of `src/Darkraise/Imaging/README.md` holds a sample equal to a test's body (gate 8).
+A29. [test, high] On Linux, `DocumentManager` opens a three-frame WebP as its composited frame 0 with one `FirstFrameOnly` warning, and a truncated lossy still as its decoded rows with a `RecoveredCorruptData` warning whose text contains `webp.truncated`, instead of failing.
+A30. [test, high] `CodecRegistry.CreateDefault()` decodes and encodes WebP with no host codec, an editor-free `ExportService` exports a document to WebP lossy and lossless, `KnownButUnclaimed` no longer lists `webp`, a `FixtureWebPCodec` registered above `CodecPriority.Default` still takes WebP, and one added after `CreateDefault()` at `CodecPriority.Default` does not (Ruling 22).
+A31. [test, high] On a `windows=true` dispatch the editor's `ExportFormats.For` over the default registry lists WebP as supported, and the Win32UI and editor suites pass with only the tests of §7's inventory changed.
+A32. [test, high] Every file ported from libwebp or optimized-routines carries an origin header naming its source file, version, licence and the owner's attestation, `THIRD-PARTY-NOTICES.md` lists both (libwebp with its additional IP rights grant), and `PortedFileHeaderTests` passes.
+A33. [test, high] An `Rgba8` frame encodes to the same bytes as its `Bgra8` twin.
+A34. [test, neg, medium] `WebPContainer`, `WebPContainerInfo`, `WebPFrame` and `WebPAnimationWriter` are not public, and the public types under `Darkraise.Imaging.Codecs.WebP` and `Darkraise.Imaging.Formats.WebP` are exactly `WebPCodec` and `WebPEncoderOptions`. Q: remove the four types now (Ruling 19: no tag, no in-repo or darkcloud/doment caller, darkfoto and the modder unverified), or keep them public with `[Obsolete]` pointing to `WebPCodec` for one more epic?
+A35. [test, high] Each point of Ruling 17 (l) where the input can end gives the frame count and frames recorded from libwebp with one `webp.truncated`, the same from `Identify` and every decode, and keeps no partial metadata chunk.
+A36. [test, high] `WebPEncoderOptions` with `Effort` 0 through 6 each encode the photograph crop lossy and lossless to files that libwebp decodes and the managed decoder decodes to libwebp's pixels.
+
+## Riskiest assumption
+
+That a C# port of libwebp 1.6.0's encoders gives byte-identical output to libwebp on every CI leg (Rulings 12 and 13).
+If ported floating-point calls round differently from glibc's, or the shared primitives' bit writer or code-length
+construction cannot be made to match libwebp's without changing the bytes another codec writes, the encode corpus and
+the encode bench rows cannot be `exact`, and A15, A16 and A22 fall back to A18's size targets. Evidence: the JPEG
+encoder is byte-identical to libjpeg-turbo (`tests/Darkraise.Benchmarks/README.md`, JPEG rows), and glibc's `exp`,
+`log` and `pow` come from ARM optimized-routines since glibc 2.28 (its release notes, 2018). Unverified for WebP —
+the plan's sixth task verifies the maths calls bit for bit on every call the reference makes over the encode corpus,
+before any encoder is ported, and tasks seven and eight end with byte identity on a lossless and a lossy encode; each
+stops for the owner if it cannot be reached.
+
+## Critic findings
+
+Architecture critic (`dforge:judge-opus`, 2026-12-05): 0 Blocker, 3 High, 7 Medium, 3 Nit.
+
+- [High] The reference encode depended on the runner's CPU (libwebp SIMD dispatch, glibc's FMA libm variants) — fixed: libwebp built with SIMD off, libm FMA masked by the glibc tunable, the port follows the non-FMA optimized-routines, two-runner hash check (Rulings 11, 13).
+- [High] `RiffReader` throws before yielding a cut chunk, so recovery had no stated mechanism — fixed: the walker's recovery contract around `IsTruncated`, with `RiffReader` unchanged (§3 Chunk walk).
+- [High] A host WebP codec added at `CodecPriority.Default` silently loses to the built-in one — fixed by documentation and a test, not by changing the registry's every-format rule (Ruling 22, A30).
+- [Medium] The byte-identity probe on a small VP8L still missed the lossy path's maths calls — fixed: task 6 checks every logged maths call bit for bit before any encoder, tasks 7 and 8 end with byte identity (§10, Riskiest assumption).
+- [Medium] An animation cut or corrupt in frame 0 had no defined outcome — fixed: cut keeps a partial frame 0; corrupt frame 0 is `MalformedFileException` (§3 Errors, A7).
+- [Medium] A malformed chunk after a complete still's image would be refused where libwebp decodes — fixed: Ruling 17 (n), A7.
+- [Medium] `BoolDecoder`'s end-of-data rule differs from libwebp's by one byte — fixed: the VP8 decoder derives libwebp's verdict from the consumed position; a boundary case joins row (m) (Rulings 17, 21).
+- [Medium] Cumulative charging of working buffers refused ordinary animations; Huffman tables had no pre-allocation bound — fixed: peak working set charged once, frame rectangles cumulatively, a per-group table bound before building (§4, A8).
+- [Medium] `4 × MaxFrames + 1,024` overflowed under raised limits — fixed: saturating, `int.MaxValue` case in A8 (Ruling 20).
+- [Medium] Removing the old public types with darkfoto and the modder unchecked — answered: asked at the spec review (A34).
+- [Medium] Hash-only mismatch reports — fixed: both outputs kept, first differing offset, chunk and macroblock reported (§6).
+- [Nit] Ruling 20's conditional rethrow — fixed: cites `RiffReader.cs:193-198`.
+- [Nit] The suite fetch's failure mode — fixed: distinct generator failure, CI cache (§6).
+- [Nit] libwebpmux must get the rewritten EXIF — fixed (§6).
