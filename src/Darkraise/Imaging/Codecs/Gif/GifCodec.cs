@@ -8,7 +8,9 @@ namespace Darkraise.Imaging.Codecs.Gif;
 /// <summary>
 /// The GIF codec: decodes every frame of a GIF composited with its disposal and transparency, as straight
 /// <see cref="PixelFormat.Rgba8"/> at the canvas size, and encodes one or more straight <see cref="PixelFormat.Bgra8"/>
-/// frames as a GIF89a, each frame full-canvas with its own palette and disposal 2 (restore to background).
+/// or <see cref="PixelFormat.Rgba8"/> frames as a GIF89a, each frame after the first cropped to the region that changed
+/// with the disposal that keeps it exact, under one global or one local colour table per frame
+/// (<see cref="GifEncoderOptions.Palette"/>).
 /// </summary>
 public sealed class GifCodec : IImageCodec
 {
@@ -233,12 +235,13 @@ public sealed class GifCodec : IImageCodec
 
     /// <summary>
     /// Encodes the frames as a GIF, each frame cropped to the pixels that changed (spec §5). Frames are written as the
-    /// next one is pulled, so a frame refused with <see cref="ArgumentException"/> leaves the earlier frames in
-    /// <paramref name="output"/>, ending on a block boundary: discard the output after any exception.
+    /// next one is pulled, so in <see cref="GifPaletteMode.Local"/> mode a frame refused with
+    /// <see cref="ArgumentException"/> leaves the frames before the one preceding it in <paramref name="output"/>
+    /// (only the header when frame 1 is refused), ending on a block boundary: discard the output after any exception.
     /// </summary>
     /// <param name="frames">The frames, <see cref="PixelFormat.Bgra8"/> or <see cref="PixelFormat.Rgba8"/>, all of frame 0's size.</param>
     /// <param name="output">The stream written to.</param>
-    /// <param name="options">The options; <see cref="GifEncoderOptions"/> or defaults.</param>
+    /// <param name="options">The options; <see cref="GifEncoderOptions"/>, or defaults keeping the options' metadata.</param>
     /// <param name="cancellationToken">Checked every 256 rows and before each frame's image data.</param>
     public void Encode(
         IEnumerable<EncodeFrame> frames,
@@ -250,6 +253,11 @@ public sealed class GifCodec : IImageCodec
         ArgumentNullException.ThrowIfNull(frames);
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(options);
-        GifEncoder.Encode(frames, output, options as GifEncoderOptions ?? new GifEncoderOptions(), cancellationToken);
+        GifEncoder.Encode(
+            frames,
+            output,
+            options as GifEncoderOptions ?? new GifEncoderOptions { Metadata = options.Metadata },
+            cancellationToken
+        );
     }
 }

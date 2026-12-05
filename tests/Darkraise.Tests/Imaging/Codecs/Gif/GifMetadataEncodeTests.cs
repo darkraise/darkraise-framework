@@ -73,6 +73,26 @@ public sealed class GifMetadataEncodeTests
         Assert.Equal(2, GifTestReader.Read(file).Frames.Count);
     }
 
+    // Options that are not GifEncoderOptions encode with the defaults but keep their metadata, as PNG and JPEG do.
+    [Fact]
+    public void Plain_encoder_options_keep_their_metadata()
+    {
+        byte[] icc = [.. Enumerable.Range(0, 300).Select(i => (byte)i)];
+        byte[] xmp = Xmp();
+        using var output = new MemoryStream();
+
+        new GifCodec().Encode(
+            TwoFrames(),
+            output,
+            new EncoderOptions { Metadata = new ImageMetadata(IccProfile: icc, Xmp: xmp) },
+            Ct
+        );
+
+        ImageInfo info = new GifCodec().Identify(ByteSource.FromMemory(output.ToArray()), DecodeLimits.Default, Ct);
+        Assert.Equal(icc, info.IccProfile);
+        Assert.Equal(xmp, info.Xmp);
+    }
+
     [Theory]
     [InlineData(GifPaletteMode.Local)]
     [InlineData(GifPaletteMode.Global)]

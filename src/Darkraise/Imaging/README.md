@@ -218,8 +218,9 @@ cases `conformance/gif/source.json` lists as `excluded`; its encodes are pinned 
   one table for every frame, which the header needs before any frame, so it copies every frame into pooled memory
   before writing the first byte (the sum of the frames' sizes, uncapped).
 - **Errors:** options are checked when they are set. An invalid frame throws `ArgumentException` when it is pulled;
-  in `Local` mode the frames before it are already written and the stream decodes as a shorter animation with no
-  warning, so discard the output after any exception. `Global` mode writes nothing on a frame error.
+  in `Local` mode each frame is written once the next is pulled, so the frames before the one preceding it are
+  already written (a refused frame 1 leaves only the header, which decodes to `MalformedFileException`) and the stream
+  decodes as a shorter animation with no warning: discard the output after any exception. `Global` mode writes nothing on a frame error.
 - **Metadata:** decode reports the first `XMP DataXMP` block (its magic trailer removed) and the first `ICCRGBG1012`
   profile; encode writes both. XMP is stored raw, so a packet holding a 0x00 byte is refused with `ArgumentException` before
   anything is written; the editor's export drops such XMP with `export.metadata-not-carried` instead.
