@@ -1411,7 +1411,7 @@ public sealed partial class GifCodecQaAcceptanceTests
         Assert.Equal(4, decoded.Frames.Count);
         DecodeWarning warning = Assert.Single(decoded.Info.Warnings);
         Assert.Equal("gif.corrupt-frame-data", warning.Code);
-        Assert.Contains("2", warning.Message, StringComparison.Ordinal);
+        Assert.Matches(@"\bframe 2\b", warning.Message);
         Assert.True(
             warning.Message.Contains(offset.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
                 || warning.Message.Contains(
@@ -2070,16 +2070,32 @@ public sealed partial class GifCodecQaAcceptanceTests
         {
             AfterRows = (frame, _, rows) =>
             {
-                if (frame != 1)
-                    return;
-                rowsOfFrame1 += rows;
-                if (rowsOfFrame1 == h)
-                    cts.Cancel();
+                if (frame == 1)
+                    rowsOfFrame1 += rows;
             },
         };
+        // The cancel comes from frame 1's disposal at row 256, so only the every-256-rows disposal check can stop it.
+        var disposalRows = new List<long>();
         using IByteSource source = ByteSource.FromMemory(file);
-        Assert.ThrowsAny<OperationCanceledException>(() => Codec.DecodeFrames(source, new DecodeRequest(), sink, cts.Token));
+        try
+        {
+            GifCheckpoints.Hook = (point, value) =>
+            {
+                if (point == GifCheckpoint.Disposal)
+                {
+                    disposalRows.Add(value);
+                    if (value == 256)
+                        cts.Cancel();
+                }
+            };
+            Assert.ThrowsAny<OperationCanceledException>(() => Codec.DecodeFrames(source, new DecodeRequest(), sink, cts.Token));
+        }
+        finally
+        {
+            GifCheckpoints.Hook = null;
+        }
         Assert.Equal(h, rowsOfFrame1);
+        Assert.Equal([0L, 256L], disposalRows);
         Assert.DoesNotContain("begin 2", sink.Events);
     }
 
@@ -3249,6 +3265,7 @@ public sealed partial class GifCodecQaAcceptanceTests
             FuzzVerdict verdict = oracle.Evaluate(GifFuzz, FuzzInput(selector, seed), FuzzOracle.TheoryDeadline);
             clock.Stop();
             Assert.True(verdict.Kind == FuzzKind.Pass, $"{verdict.Kind}: {verdict.Message}");
+            Assert.True(verdict.ExceptionType is null, $"selector {selector}: {verdict.ExceptionType}: {verdict.Message}");
             Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2), $"selector {selector}: {clock.Elapsed.TotalMilliseconds:F0} ms");
         }
     }
