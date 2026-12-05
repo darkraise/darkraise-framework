@@ -155,8 +155,17 @@ internal static class QueryTranslator
             entityType =
                 model.FindEntityType(root.EntityType)
                 ?? throw new InvalidOperationException($"The entity type {root.EntityType.Name} is not in the model.");
+            SqlTable table;
+            if (!entityType.HasView)
+                table = new SqlTable(entityType.Schema, entityType.Table);
+            else if (entityType.View is { } view)
+                table = new SqlTable(entityType.ViewSchema, view);
+            else
+                throw new InvalidOperationException(
+                    $"The entity type {entityType.ClrType.Name} has no table or view (ToView(null)); read it with FromSql or Database.SqlQuery."
+                );
             const string alias = "t0";
-            source = new SqlTableSource(new SqlTable(entityType.Schema, entityType.Table), alias);
+            source = new SqlTableSource(table, alias);
             element = new EntityElement(
                 entityType,
                 [.. entityType.Properties.Select(p => new SqlColumnRef(alias, p.Column, p.Kind, p.StoreType, p.IsNullable))]

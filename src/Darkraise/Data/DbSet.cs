@@ -106,6 +106,7 @@ public sealed class DbSet<
     public async ValueTask<TEntity?> FindAsync(object?[] keyValues, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(keyValues);
+        GetEntityType().ThrowIfKeyless();
         ConcurrencyDetector.Scope scope = context.StateManager.EnterAsyncOperation(nameof(FindAsync));
         try
         {
