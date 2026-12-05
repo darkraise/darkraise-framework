@@ -96,6 +96,8 @@ public sealed class GitProcessScheduler
 
     internal int RepositoryLimit { get; }
 
+    internal IEqualityComparer<string> RepositoryKeyComparerForTest => _repositories.Comparer;
+
     private int BackgroundGlobalLimit => Math.Max(1, GlobalLimit / 2);
 
     private int BackgroundRepositoryLimit => Math.Max(1, RepositoryLimit / 2);

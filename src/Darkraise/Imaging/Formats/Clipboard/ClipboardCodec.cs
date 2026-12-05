@@ -127,7 +127,12 @@ public sealed class ClipboardCodec
         using (var buffer = PixelBuffer.Wrap(pixels, size.Width, size.Height, PixelFormat.Bgra8, size.Width * 4))
         using (var output = new MemoryStream())
         {
-            new PngCodec().Encode([new EncodeFrame(buffer)], output, new PngEncoderOptions(), ct);
+            new PngCodec().Encode(
+                [new EncodeFrame(buffer)],
+                output,
+                new PngEncoderOptions { ColorType = PngColorType.Rgba, BitDepth = 8 },
+                ct
+            );
             png = output.ToArray();
         }
         byte[] dibV5 = DibV5.Encode(pixels, size);

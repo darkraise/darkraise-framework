@@ -31,13 +31,38 @@
     <PackageReference Include="Microsoft.Testing.Platform.MSBuild" Version="$(TestingPlatformVersion)" />
     <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" Version="$(TestingPlatformVersion)" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Games/SpaceRanger/Quests/Fixtures/*.qmm" LogicalName="Darkraise.Tests.Quests.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Games/SpaceRanger/Quests/Fixtures/*.qm" LogicalName="Darkraise.Tests.Quests.%(Filename)%(Extension)" />
+  </ItemGroup>
   <!-- Coverage works under the JIT only, so nothing NativeAOT-published references it. PublishAot would otherwise write
        IsDynamicCodeSupported=false into the JIT runtimeconfig, and the coverage provider then runs in process and
-       instruments nothing. -->
+       instruments nothing. testconfig.json turns static instrumentation off: it rewrites the assemblies in place while
+       the process that started the run has them mapped, and on Linux that process then reads the rewritten bytes
+       through its old mapping and dies on a type load (COMException 0x80131130). -->
   <PropertyGroup Condition="'$(RuntimeIdentifier)' == '' and '$(_IsPublishing)' != 'true'">
     <DynamicCodeSupport>true</DynamicCodeSupport>
   </PropertyGroup>
   <ItemGroup Condition="'$(RuntimeIdentifier)' == '' and '$(_IsPublishing)' != 'true'">
     <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" Version="$(TestingCodeCoverageVersion)" PrivateAssets="all" />
   </ItemGroup>
+  <!-- The askpass and editor tests start Darkraise.Tests.AskpassHost from beside the test binary: the build copies it
+       there, and a NativeAOT publish publishes it natively into the same folder. A self-contained publish refuses a
+       reference to an executable, so the reference is the JIT build's only. -->
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == ''">
+    <ProjectReference Include="../Darkraise.Tests.AskpassHost/Darkraise.Tests.AskpassHost.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <!-- The reference brings the apphost only; the apphost needs its assembly beside it. -->
+  <Target Name="CopyAskpassHostAssembly" AfterTargets="Build" Condition="'$(RuntimeIdentifier)' == ''">
+    <MSBuild Projects="../Darkraise.Tests.AskpassHost/Darkraise.Tests.AskpassHost.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="AskpassHostAssembly" />
+    </MSBuild>
+    <Copy SourceFiles="@(AskpassHostAssembly)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
+  <!-- The helper is published by a separate dotnet process: restoring it for NativeAOT rewrites the imports its
+       evaluation reads, and an MSBuild node that already loaded the old ones publishes it self-contained for the JIT,
+       with no executable. -->
+  <Target Name="PublishAskpassHost" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' != ''">
+    <Exec Command="&quot;$(DOTNET_HOST_PATH)&quot; publish &quot;$(MSBuildThisFileDirectory)../Darkraise.Tests.AskpassHost/Darkraise.Tests.AskpassHost.csproj&quot; -c $(Configuration) -r $(RuntimeIdentifier) -p:PublishAot=true -p:SelfContained=true -o &quot;$([System.IO.Path]::GetFullPath('$(PublishDir)')).&quot; -nologo -nodeReuse:false" />
+  </Target>
 </Project>

@@ -1,0 +1,52 @@
+using System.Diagnostics.CodeAnalysis;
+using Darkraise.Data.Metadata;
+
+namespace Darkraise.Data.ChangeTracking;
+
+/// <summary>A tracked entity's state, snapshot and the properties its next save writes.</summary>
+[Experimental("DRDATA001")]
+internal abstract class InternalEntry(RuntimeEntityType entityType, object entity, long order, int changeWords)
+{
+    public EntityState State { get; set; }
+
+    public RuntimeEntityType EntityType { get; } = entityType;
+
+    public object Entity { get; } = entity;
+
+    /// <summary>The tracking order: saves write entries of one kind in it.</summary>
+    public long Order { get; } = order;
+
+    /// <summary>The values the context believes the database holds; null for an Added entry.</summary>
+    public ScalarValue[]? Snapshot { get; set; }
+
+    /// <summary>One bit per property marked to write.</summary>
+    public ulong[] ToWrite { get; } = new ulong[changeWords];
+
+    /// <summary>Whether the entry holds a slot of the identity map, under <see cref="IndexedKey"/> or <see cref="IndexedCompositeKey"/>.</summary>
+    public bool InKeyIndex { get; set; }
+
+    public ScalarValue IndexedKey { get; set; }
+
+    public CompositeKey IndexedCompositeKey { get; set; }
+
+    /// <summary>The public entry of the entity.</summary>
+    public abstract EntityEntry ToEntityEntry();
+}
+
+/// <summary>A tracked entity of type <typeparamref name="TEntity"/>.</summary>
+[Experimental("DRDATA001")]
+internal sealed class InternalEntry<
+    [DynamicallyAccessedMembers(
+        DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+    )]
+        TEntity
+>(StateManager manager, RuntimeEntityType<TEntity> type, TEntity entity, long order)
+    : InternalEntry(type, entity, order, type.ChangeWords)
+    where TEntity : class
+{
+    public RuntimeEntityType<TEntity> Type { get; } = type;
+
+    public new TEntity Entity { get; } = entity;
+
+    public override EntityEntry ToEntityEntry() => new EntityEntry<TEntity>(manager, Type, Entity);
+}

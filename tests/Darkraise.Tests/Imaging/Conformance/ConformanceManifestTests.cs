@@ -28,6 +28,14 @@ public sealed class ConformanceManifestTests : IDisposable
         Assert.Empty(ConformanceManifestCheck.Check(root, repository));
     }
 
+    [Fact]
+    public void Png_manifest_has_no_pending_mark()
+    {
+        var manifest = ConformanceManifest.Load(VerificationAssets.Path(Path.Combine("conformance", "png", "manifest.json")));
+
+        Assert.All(manifest.Cases, row => Assert.Null(row.Pending));
+    }
+
     [Theory]
     [InlineData("schema", "schemaVersion")]
     [InlineData("duplicate", "duplicate id a")]
@@ -46,6 +54,10 @@ public sealed class ConformanceManifestTests : IDisposable
     [InlineData("pending-row-not-a-number", "bad pending docs/dforge/registers/r.md#x")]
     [InlineData("unparseable", "conformance/fmt/manifest.json: ")]
     [InlineData("missing-field", "missing cases[].sha256")]
+    [InlineData("decode-with-frames-and-reference", "decode row a has both reference and frames")]
+    [InlineData("missing-frame", "missing file conformance/fmt/references/a-1.pam")]
+    [InlineData("refuse-with-frames", "refuse row b has a reference")]
+    [InlineData("frames-without-delays", "frames row a lacks loopCount or delayTicks matching its frames")]
     public void Manifest_guard_catches(string violation, string expected)
     {
         var manifest = Build();
@@ -104,6 +116,24 @@ public sealed class ConformanceManifestTests : IDisposable
                 Write(Path.Combine(Repository, "docs", "dforge", "registers", "r.md"), "| 1 | row |\n| x | row |\n");
                 b["pending"] = $"{Register}#x";
                 break;
+            case "decode-with-frames-and-reference":
+                a["frames"] = new JsonArray("references/a.pam");
+                a["loopCount"] = 0;
+                a["delayTicks"] = new JsonArray(0);
+                break;
+            case "missing-frame":
+                a.Remove("reference");
+                a["frames"] = new JsonArray("references/a.pam", "references/a-1.pam");
+                a["loopCount"] = 0;
+                a["delayTicks"] = new JsonArray(0, 0);
+                break;
+            case "refuse-with-frames":
+                b["frames"] = new JsonArray("references/a.pam");
+                break;
+            case "frames-without-delays":
+                a.Remove("reference");
+                a["frames"] = new JsonArray("references/a.pam");
+                break;
             case "unparseable":
             case "missing-field":
                 a.Remove("sha256");
@@ -120,6 +150,23 @@ public sealed class ConformanceManifestTests : IDisposable
 
         Assert.NotEmpty(problems);
         Assert.All(problems, p => Assert.Contains(expected, p, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Frames_name_their_references()
+    {
+        var manifest = Build();
+        var a = manifest["cases"]!.AsArray()[0]!.AsObject();
+        a.Remove("reference");
+        a["frames"] = new JsonArray("references/a-0.pam", "references/a-1.pam");
+        a["loopCount"] = 0;
+        a["delayTicks"] = new JsonArray(1, 2);
+        File.Delete(Path.Combine(Format, "references", "a.pam"));
+        Write(Path.Combine(Format, "references", "a-0.pam"), "0");
+        Write(Path.Combine(Format, "references", "a-1.pam"), "1");
+        Write(Path.Combine(Format, "manifest.json"), manifest.ToJsonString());
+
+        Assert.Empty(ConformanceManifestCheck.Check(Verification, Repository));
     }
 
     [Fact]

@@ -7,8 +7,9 @@ using Xunit;
 namespace Darkraise.Imaging.Tests.Formats.Png;
 
 // The managed PNG codec against WIC, which decoded every PNG before it: the same files give the same pixels,
-// depth and ICC profile. One difference is intended and asserted here as a rule: a plain 16-bit greyscale
-// image stays 16-bit (WIC reduced it to 8). Windows only, since WIC is the oracle.
+// depth and ICC profile. Two differences are intended and asserted here as rules: a plain 16-bit greyscale
+// image stays 16-bit (WIC reduced it to 8), and the managed decoder reports the orientation of a PNG's eXIf,
+// which WIC ignores (it reports 1). Windows only, since WIC is the oracle.
 public sealed class PngWicParityTests
 {
     private const int W = 23;
@@ -161,11 +162,9 @@ public sealed class PngWicParityTests
             return pixel;
         if (!(managed.Icc ?? []).AsSpan().SequenceEqual(wic.Icc ?? []))
             return $"ICC profile: managed {managed.Icc?.Length ?? 0} bytes, WIC {wic.Icc?.Length ?? 0} bytes";
-        if (managed.Sink.ExifOrientation != wic.Sink.ExifOrientation)
-            return $"EXIF orientation: managed {managed.Sink.ExifOrientation}, WIC {wic.Sink.ExifOrientation}";
-        // The EXIF and XMP blocks are not compared: WIC does not read a PNG's eXIf and XMP iTXt as the bytes the file
-        // holds (probe, 2026-10-20: WIC exif none, xmp none), so it cannot be the oracle for them. PngChunkReaderTests
-        // pins the managed reader's eXIf and XMP instead.
+        // The EXIF orientation and the EXIF and XMP blocks are not compared: WIC does not read a PNG's eXIf and XMP
+        // iTXt as the bytes the file holds (probe, 2026-10-20: WIC exif none, xmp none), so it reports orientation 1
+        // and cannot be the oracle for them. PngChunkReaderTests pins the managed reader's eXIf and XMP instead.
         return null;
     }
 
@@ -230,7 +229,13 @@ public sealed class PngWicParityTests
     }
 
     [Fact]
-    public void AnEmbeddedExifBlockAndXmpPacket_DecodeAsWicDecodesThem() => Assert.Null(Difference(ExifAndXmpFixture().File));
+    public void AnEmbeddedExifBlockAndXmpPacket_DecodeAsWicDecodesThem()
+    {
+        byte[] file = ExifAndXmpFixture().File;
+
+        Assert.Equal(6, Managed(file).Sink.ExifOrientation);
+        Assert.Null(Difference(file));
+    }
 
     [Theory]
     [InlineData(false)]
@@ -266,6 +271,13 @@ public sealed class PngWicParityTests
         foreach (string path in PngFiles(root))
         {
             string name = Path.GetRelativePath(root, path).Replace('\\', '/');
+            // The conformance and fuzz corpora have their own oracles (libpng, apngdis, the fuzz harness) and are built
+            // to hold the differences this class asserts as rules or as their own theories.
+            if (
+                name.StartsWith("tests/assets/verification/fuzz/", StringComparison.Ordinal)
+                || name.StartsWith("tests/assets/verification/conformance/", StringComparison.Ordinal)
+            )
+                continue;
             byte[] file = File.ReadAllBytes(path);
             compared++;
             string? difference = Difference(file, malformed: name.StartsWith(MalformedPngSuitePrefix, StringComparison.Ordinal));
@@ -280,7 +292,7 @@ public sealed class PngWicParityTests
                 differences.Add($"{name}: {difference}");
         }
 
-        Assert.Empty(differences);
+        Assert.True(differences.Count == 0, string.Join("\n", differences));
         Assert.True(compared >= 50, $"only {compared} PNG files were found under {root}");
     }
 

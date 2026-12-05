@@ -405,6 +405,11 @@ public sealed class GitProcess : IAsyncDisposable
     // How long a finished run waits for its input copy: a source that ignores cancellation can block its read forever.
     private static readonly TimeSpan InputGrace = TimeSpan.FromSeconds(1);
 
+    // How long a run that was told to stop waits, once git has exited, for standard error to close. The kill by parent
+    // id misses a process whose parent has exited or that git was starting at that moment, and such a process holds
+    // the pipe open for as long as it lives.
+    private static readonly TimeSpan ErrorDrainGrace = TimeSpan.FromSeconds(2);
+
     private const int TimeoutPending = 0;
     private const int TimeoutExpired = 1;
     private const int TimeoutAfterExit = 2;
@@ -426,6 +431,9 @@ public sealed class GitProcess : IAsyncDisposable
     private readonly Lock _terminationGate = new();
     private bool _terminationClosed;
     private Task? _treeKill;
+    private readonly TaskCompletionSource _stopRequested = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly StringBuilder _errorText = new();
+    private volatile Exception? _progressFailure;
     private int _timeoutState;
     private volatile bool _inputFailed;
     private int _reported;
@@ -615,9 +623,14 @@ public sealed class GitProcess : IAsyncDisposable
             if (_terminationClosed)
                 return;
             if (_launched)
+            {
                 _scope.Terminate();
+                _stopRequested.TrySetResult();
+            }
             else
+            {
                 _treeKill ??= Task.Run(KillTreeThenScope);
+            }
         }
     }
 
@@ -644,6 +657,8 @@ public sealed class GitProcess : IAsyncDisposable
         {
             GitTrace.Warning($"git runner: the containment scope of git {_process.Id} failed to terminate: {exception.Message}");
         }
+        // Signalled after the kill, not before: the stderr grace must not run out while the table walk is still going.
+        _stopRequested.TrySetResult();
     }
 
     // The queued tree kill finishes, its scope call included, before termination closes; after that no Terminate (a
@@ -740,7 +755,8 @@ public sealed class GitProcess : IAsyncDisposable
         NotifyExited();
         var timedOut = Interlocked.CompareExchange(ref _timeoutState, TimeoutAfterExit, TimeoutPending) == TimeoutExpired;
         _inputStop.Cancel();
-        var (standardError, observerFailure) = await error.ConfigureAwait(false);
+        var standardError = await ErrorTextAsync(error).ConfigureAwait(false);
+        var observerFailure = _progressFailure;
         var stopped = cancellationToken.IsCancellationRequested || _abandoned || timedOut;
         var inputFailure = await InputOutcomeAsync(input, stopped).ConfigureAwait(false);
 
@@ -773,6 +789,41 @@ public sealed class GitProcess : IAsyncDisposable
             // The hook belongs to the runner; its failure must not change git's result.
         }
     }
+
+    // Standard error is read to its end unless the run was told to stop: then it gets a short grace after git has
+    // exited, and the text read by then is the result. An abandoned drain ends whenever the pipe closes.
+    private async Task<string> ErrorTextAsync(Task drain)
+    {
+        if (!drain.IsCompleted)
+        {
+            await Task.WhenAny(drain, _stopRequested.Task).ConfigureAwait(false);
+            try
+            {
+                await drain.WaitAsync(ErrorDrainGrace).ConfigureAwait(false);
+            }
+            catch (TimeoutException) when (!drain.IsCompleted)
+            {
+                ErrorDrainAbandonedForTest = true;
+                _ = drain.ContinueWith(
+                    static task => _ = task.Exception,
+                    CancellationToken.None,
+                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default
+                );
+            }
+        }
+        else
+        {
+            await drain.ConfigureAwait(false);
+        }
+
+        lock (_errorText)
+            return _errorText.ToString();
+    }
+
+    // True when a stopped run gave up on standard error because a process the kill missed held it open. A tree-kill
+    // test asserts it is false: Completion alone returns within the grace whether or not the kill reached every process.
+    internal bool ErrorDrainAbandonedForTest { get; private set; }
 
     // After git has exited the input copy gets a short grace, and none when the run was stopped: a source that ignores
     // its CancellationToken (a synchronous FileStream, an anonymous pipe, console input) can block its read forever.
@@ -884,19 +935,18 @@ public sealed class GitProcess : IAsyncDisposable
         }
     }
 
-    private async Task<(string Text, Exception? ObserverFailure)> ReadErrorAsync(IProgress<GitProgress>? progress)
+    private async Task ReadErrorAsync(IProgress<GitProgress>? progress)
     {
-        var all = new StringBuilder();
         var line = new StringBuilder();
         var buffer = new char[1024];
-        Exception? observerFailure = null;
         int read;
         while ((read = await _error.ReadAsync(buffer.AsMemory()).ConfigureAwait(false)) > 0)
         {
+            lock (_errorText)
+                _errorText.Append(buffer, 0, read);
             for (var i = 0; i < read; i++)
             {
                 var character = buffer[i];
-                all.Append(character);
                 if (character is '\r' or '\n')
                     FlushLine();
                 else
@@ -905,7 +955,6 @@ public sealed class GitProcess : IAsyncDisposable
         }
 
         FlushLine();
-        return (all.ToString(), observerFailure);
 
         void FlushLine()
         {
@@ -913,7 +962,7 @@ public sealed class GitProcess : IAsyncDisposable
                 return;
             var text = line.ToString();
             line.Clear();
-            if (progress is null || observerFailure is not null || !GitProgressParser.TryParse(text, out var parsed))
+            if (progress is null || _progressFailure is not null || !GitProgressParser.TryParse(text, out var parsed))
                 return;
 
             // A failing observer must not stop the drain, or git blocks on a full stderr pipe; the failure
@@ -924,7 +973,7 @@ public sealed class GitProcess : IAsyncDisposable
             }
             catch (Exception exception)
             {
-                observerFailure = exception;
+                _progressFailure = exception;
             }
         }
     }

@@ -15,6 +15,8 @@ public sealed class PortedFileHeaderTests
 
     private const string Rfc6386 = "https://www.rfc-editor.org/rfc/rfc6386";
 
+    private const string Apngdis = "https://downloads.sourceforge.net/project/apngdis/2.9/apngdis-2.9-src.zip";
+
     private static readonly (string Path, string Origin, string Version)[] Ported =
     [
         ("IO/Compression/QmDecoder.cs", LibjpegTurbo + "jdarith.c", LibjpegTurboTag),
@@ -29,6 +31,7 @@ public sealed class PortedFileHeaderTests
         ("Imaging/Pixels/JpegResample.Vector.cs", LibjpegTurbo + "jdsample.c", LibjpegTurboTag),
         ("IO/Compression/BoolDecoder.cs", Rfc6386, "RFC 6386 (November 2011)"),
         ("IO/Compression/BoolEncoder.cs", Rfc6386, "RFC 6386 (November 2011)"),
+        ("Imaging/Codecs/Png/ApngCompositor.cs", Apngdis, "2.9"),
     ];
 
     private const string OriginPrefix = "// Origin: ";

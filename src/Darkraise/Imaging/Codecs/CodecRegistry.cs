@@ -88,7 +88,13 @@ public sealed class CodecRegistry
     /// <param name="extensionHint">The file extension with its dot, if known.</param>
     /// <param name="cancellationToken">Cancels the decode.</param>
     /// <returns>The image's description.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">The frame is negative.</exception>
+    /// <remarks>
+    /// For a frame above 0 on a multi-frame codec the registry first asks <see cref="IImageCodec.Identify"/> for the frame
+    /// count; a null count, which only a full scan could tell, passes the frame to the codec unchecked.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The frame is negative, or at or past the frame count the codec's <see cref="IImageCodec.Identify"/> reports.
+    /// </exception>
     /// <exception cref="ArgumentException">
     /// The request carries both <see cref="DecodeRequest.Region"/> and <see cref="DecodeRequest.TargetSize"/>, or the frame
     /// is not 0 and the codec decodes one frame only.
@@ -108,13 +114,58 @@ public sealed class CodecRegistry
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        RefuseRegionWithTargetSize(request);
+        IImageCodec codec = ResolveDecoder(source, request.Limits, request.Frame, extensionHint);
+        RefusePastCount(codec, source, request.Limits, request.Frame, nameof(request), cancellationToken);
+        return Invoke(codec, () => codec.Decode(source, request, sink, cancellationToken));
+    }
+
+    private static void RefuseRegionWithTargetSize(DecodeRequest request)
+    {
         if (request.Region is not null && request.TargetSize is not null)
             throw new ArgumentException(
                 $"A request cannot carry both {nameof(DecodeRequest.Region)} and {nameof(DecodeRequest.TargetSize)}.",
                 nameof(request)
             );
+    }
+
+    /// <summary>
+    /// Decodes the frames of <paramref name="source"/> from <see cref="DecodeRequest.Frame"/> onwards into
+    /// <paramref name="sink"/>, as <see cref="IImageCodec.DecodeFrames"/> describes. A decode that fails may already have
+    /// delivered frames.
+    /// </summary>
+    /// <param name="source">The encoded image.</param>
+    /// <param name="request">The first frame, region, target size and limits.</param>
+    /// <param name="sink">Receives each frame.</param>
+    /// <param name="extensionHint">The file extension with its dot, if known.</param>
+    /// <param name="cancellationToken">Cancels the decode.</param>
+    /// <returns>The image's description.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The frame is negative, or at or past the frame count the codec's <see cref="IImageCodec.Identify"/> reports.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// The request carries both <see cref="DecodeRequest.Region"/> and <see cref="DecodeRequest.TargetSize"/>, or the frame
+    /// is not 0 and the codec decodes one frame only.
+    /// </exception>
+    /// <exception cref="CodecUnavailableException">The content is a known format no codec here decodes.</exception>
+    /// <exception cref="UnsupportedFormatException">No codec here and no known signature recognises the content.</exception>
+    /// <exception cref="ImageLimitExceededException">The source, the frame index or the image passes the request's limits.</exception>
+    /// <exception cref="CodecFaultException">The codec failed with something other than a file-format, I/O, cancellation or memory failure.</exception>
+    public ImageInfo DecodeFrames(
+        IByteSource source,
+        DecodeRequest request,
+        IFrameSink sink,
+        string? extensionHint = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(sink);
+        RefuseRegionWithTargetSize(request);
         IImageCodec codec = ResolveDecoder(source, request.Limits, request.Frame, extensionHint);
-        return Invoke(codec, () => codec.Decode(source, request, sink, cancellationToken));
+        RefusePastCount(codec, source, request.Limits, request.Frame, nameof(request), cancellationToken);
+        return Invoke(codec, () => codec.DecodeFrames(source, request, sink, cancellationToken));
     }
 
     /// <summary>
@@ -129,6 +180,9 @@ public sealed class CodecRegistry
     /// <param name="extensionHint">The file extension with its dot, if known.</param>
     /// <param name="cancellationToken">Cancels the decode.</param>
     /// <returns>The buffer, which the caller owns.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The frame is negative, or at or past the frame count the codec's <see cref="IImageCodec.Identify"/> reports.
+    /// </exception>
     /// <exception cref="CodecUnavailableException">
     /// The content is a known format no codec here decodes, or no conversion reaches <paramref name="target"/>.
     /// </exception>
@@ -147,6 +201,7 @@ public sealed class CodecRegistry
         ArgumentNullException.ThrowIfNull(source);
         var request = new DecodeRequest { Frame = frame, Limits = limits ?? DecodeLimits.Default };
         IImageCodec codec = ResolveDecoder(source, request.Limits, frame, extensionHint);
+        RefusePastCount(codec, source, request.Limits, frame, nameof(frame), cancellationToken);
         using var buffer = new BufferSink();
         IPixelSink sink = target is { } format ? new ConvertingSink(buffer, format) : buffer;
         Invoke(codec, () => codec.Decode(source, request, sink, cancellationToken));
@@ -162,7 +217,9 @@ public sealed class CodecRegistry
     /// <param name="cancellationToken">Cancels the decode.</param>
     /// <returns>The buffer, which the caller owns.</returns>
     /// <exception cref="ArgumentException">The region is empty.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The region is not inside the image, or the frame is negative.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The region is not inside the image, or the frame is negative or at or past the frame count the codec reports.
+    /// </exception>
     /// <exception cref="CodecUnavailableException">The content is a known format no codec here decodes.</exception>
     /// <exception cref="UnsupportedFormatException">No codec here and no known signature recognises the content.</exception>
     /// <exception cref="ImageLimitExceededException">The source, the frame index or the image passes <paramref name="limits"/>.</exception>
@@ -180,6 +237,7 @@ public sealed class CodecRegistry
         DecodeLimits checkedLimits = limits ?? DecodeLimits.Default;
         IImageCodec codec = ResolveDecoder(source, checkedLimits, frame, extensionHint);
         ImageInfo info = Invoke(codec, () => codec.Identify(source, checkedLimits, cancellationToken));
+        ThrowIfPastCount(info, frame, nameof(frame));
         if (region.IsEmpty)
             throw new ArgumentException($"The region {region} is empty.", nameof(region));
         if (region.X < 0 || region.Y < 0 || region.Right > info.Width || region.Bottom > info.Height)
@@ -215,7 +273,13 @@ public sealed class CodecRegistry
         IImageCodec codec =
             Find(formatId, CodecCapabilities.Encode)
             ?? throw new CodecUnavailableException($"No codec encodes {formatId} in this registry.");
-        var guarded = new FrameGuard(frames, (codec.Capabilities & CodecCapabilities.MultiFrameEncode) != 0);
+        bool multiFrame = (codec.Capabilities & CodecCapabilities.MultiFrameEncode) != 0;
+        FrameGuard guarded = frames switch
+        {
+            ICollection<EncodeFrame> collection => new CountedFrameGuard(frames, collection.Count, multiFrame),
+            IReadOnlyCollection<EncodeFrame> collection => new CountedFrameGuard(frames, collection.Count, multiFrame),
+            _ => new FrameGuard(frames, multiFrame),
+        };
         Invoke(
             codec,
             () =>
@@ -238,6 +302,27 @@ public sealed class CodecRegistry
             if (string.Equals(codec.Format.Id, formatId, StringComparison.Ordinal) && (codec.Capabilities & needed) == needed)
                 return codec;
         return null;
+    }
+
+    private static void RefusePastCount(
+        IImageCodec codec,
+        IByteSource source,
+        DecodeLimits limits,
+        int frame,
+        string paramName,
+        CancellationToken cancellationToken
+    )
+    {
+        if (frame == 0 || (codec.Capabilities & CodecCapabilities.MultiFrameDecode) == 0)
+            return;
+        ImageInfo info = Invoke(codec, () => codec.Identify(source, limits, cancellationToken));
+        ThrowIfPastCount(info, frame, paramName);
+    }
+
+    private static void ThrowIfPastCount(ImageInfo info, int frame, string paramName)
+    {
+        if (frame > 0 && info.FrameCount is { } count && frame >= count)
+            throw new ArgumentOutOfRangeException(paramName, frame, $"Frame {frame} is past the image's {count} frames.");
     }
 
     private IImageCodec ResolveDecoder(IByteSource source, DecodeLimits limits, int frame, string? extensionHint)
@@ -321,7 +406,7 @@ public sealed class CodecRegistry
     private static ReadOnlySpan<byte> Prefix(byte[] header, IImageCodec codec) =>
         header.AsSpan(0, Math.Min(header.Length, codec.SniffLength));
 
-    private sealed class FrameGuard(IEnumerable<EncodeFrame> frames, bool multiFrame) : IEnumerable<EncodeFrame>
+    private class FrameGuard(IEnumerable<EncodeFrame> frames, bool multiFrame) : IEnumerable<EncodeFrame>
     {
         public ArgumentException? Thrown { get; private set; }
 
@@ -341,5 +426,13 @@ public sealed class CodecRegistry
         }
 
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    // Lets a codec see how many frames are coming before it writes, without enumerating the sequence to count it.
+    private sealed class CountedFrameGuard(IEnumerable<EncodeFrame> frames, int count, bool multiFrame)
+        : FrameGuard(frames, multiFrame),
+            IReadOnlyCollection<EncodeFrame>
+    {
+        public int Count => count;
     }
 }

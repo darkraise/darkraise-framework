@@ -68,12 +68,10 @@ public static partial class Assert
         bool ignoreAllWhiteSpace = false
     )
     {
+        if (string.Equals(expected, actual, StringComparison.Ordinal))
+            return;
         if (expected is null || actual is null)
-        {
-            if (expected is null && actual is null)
-                return;
             throw StringsDiffer(0, expected, actual);
-        }
 
         int index = StringMismatch(
             expected,

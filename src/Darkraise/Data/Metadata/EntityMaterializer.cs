@@ -58,7 +58,8 @@ internal sealed class EntityMaterializer<
     /// property's type.
     /// </exception>
     /// <exception cref="DatabaseException">The reader's own failure, unchanged.</exception>
-    public TEntity Materialize(RowReader reader)
+    /// <param name="sensitive">Whether a binder's failure may quote the column's value (sensitive data logging).</param>
+    public TEntity Materialize(RowReader reader, bool sensitive = false)
     {
         TEntity entity = entityType.Create();
         for (int i = 0; i < ordinals.Length; i++)
@@ -72,6 +73,10 @@ internal sealed class EntityMaterializer<
             catch (Exception exception) when (exception is InvalidCastException or IndexOutOfRangeException)
             {
                 throw ReaderFault(i, exception, setterRan: true);
+            }
+            catch (InvalidOperationException exception) when (sensitive && TryReadText(reader, i, ordinal, out string? text))
+            {
+                throw new InvalidOperationException($"{exception.Message} The column holds {text}.", exception);
             }
         }
         return entity;
@@ -121,6 +126,27 @@ internal sealed class EntityMaterializer<
         {
             throw ReaderFault(index, exception, setterRan: false);
         }
+    }
+
+    // The raw value a binder refused (an out-of-range or unnamed enum, an unknown name), read again by the property's kind.
+    [SuppressMessage(
+        "Design",
+        "CA1031:Do not catch general exception types",
+        Justification = "A value that cannot be read again leaves the binder's own message unchanged."
+    )]
+    private bool TryReadText(RowReader reader, int index, int ordinal, [NotNullWhen(true)] out string? text)
+    {
+        try
+        {
+            text = reader.IsNull(ordinal)
+                ? null
+                : ScalarValue.Read(reader, ordinal, entityType.Properties[index].Kind).ToInvariantText();
+        }
+        catch (Exception)
+        {
+            text = null;
+        }
+        return text is not null;
     }
 
     private void CheckNull(RowReader reader, int index, int ordinal)

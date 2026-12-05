@@ -9,7 +9,7 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
-HOSTED = ("ubuntu-latest", "windows-latest", "macos-latest")
+LINUX_RUNNER = "ubuntu-24.04"
 CONCURRENCY_GROUP = (
     "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}"
     "-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
@@ -107,15 +107,14 @@ class WorkflowTests(unittest.TestCase):
         self.assertIsNotNone(block, "ci.yml has no top-level on:")
         self.assertEqual(sorted(child_keys(block)), ["push", "workflow_dispatch"])
 
-    def test_no_push_job_names_a_hosted_image(self):
-        for name in ("ci.yml", "portable-tests.yml"):
-            for job, body in jobs(read(name)).items():
-                text = "\n".join(body)
-                if any(image in text for image in HOSTED):
-                    self.assertTrue(
-                        any(re.match(r"^    if:.*inputs\.(windows|macos|aot)", line) for line in body),
-                        f"{name} job {job} names a hosted image without an inputs.windows/inputs.macos/inputs.aot if:",
-                    )
+    def test_every_job_runs_on_a_github_hosted_runner(self):
+        for name in ("ci.yml", "portable-tests.yml", "publish.yml"):
+            text = read(name)
+            for label in ("self-hosted", "homelab", "darkraise-linux"):
+                self.assertNotIn(label, text, name)
+        self.assertEqual(job_value(jobs(read("portable-tests.yml"))["linux"], "runs-on"), LINUX_RUNNER)
+
+    def test_windows_and_macos_run_only_from_their_dispatch_inputs(self):
         ci = jobs(read("ci.yml"))
         guard = "github.event_name == 'workflow_dispatch' && inputs."
         self.assertTrue(any(line.strip().startswith("if:") and guard + "windows" in line for line in ci["windows"]))
@@ -134,11 +133,9 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(group.group(1).strip().strip('"'), CONCURRENCY_GROUP)
         self.assertRegex(text, r"cancel-in-progress:\s*true")
 
-    def test_references_job_runs_only_on_the_pool_from_a_dispatch(self):
+    def test_references_job_runs_only_on_linux_from_a_dispatch(self):
         body = jobs(read("ci.yml"))["references"]
-        runs_on = job_value(body, "runs-on")
-        for label in ("self-hosted", "homelab", "darkraise-linux"):
-            self.assertIn(label, runs_on)
+        self.assertEqual(job_value(body, "runs-on"), LINUX_RUNNER)
         self.assertEqual(job_value(body, "if"), REFERENCES_IF)
         self.assertEqual(job_value(body, "timeout-minutes"), "15")
 
@@ -343,14 +340,10 @@ class WorkflowTests(unittest.TestCase):
     def test_portable_is_skipped_in_a_references_dispatch(self):
         self.assertEqual(job_value(jobs(read("ci.yml"))["portable"], "if"), PORTABLE_SKIP)
 
-    def test_bench_job_runs_alone_on_the_pool(self):
+    def test_bench_job_runs_alone_on_linux(self):
         body = jobs(read("ci.yml"))["bench"]
         self.assertEqual(job_value(body, "if"), BENCH_IF)
-        runs_on = job_value(body, "runs-on")
-        for label in ("self-hosted", "homelab", "darkraise-linux"):
-            self.assertIn(label, runs_on)
-        for image in HOSTED:
-            self.assertNotIn(image, "\n".join(body))
+        self.assertEqual(job_value(body, "runs-on"), LINUX_RUNNER)
         self.assertEqual(job_value(body, "timeout-minutes"), "45")
         first = steps(body)[0]
         self.assertIn(f"if: {BENCH_REFUSAL_IF}", [line.strip() for line in first])
@@ -692,9 +685,7 @@ class FuzzJobTests(unittest.TestCase):
     def test_fuzz_job(self):
         body = jobs(read("ci.yml"))["fuzz"]
         self.assertEqual(job_value(body, "if"), FUZZ_IF)
-        runs_on = job_value(body, "runs-on")
-        for label in ("self-hosted", "homelab", "darkraise-linux"):
-            self.assertIn(label, runs_on)
+        self.assertEqual(job_value(body, "runs-on"), LINUX_RUNNER)
         self.assertEqual(job_value(body, "timeout-minutes"), "360")
 
         job_steps = steps(body)
@@ -750,7 +741,7 @@ class FuzzJobTests(unittest.TestCase):
         self.assertNotIn('\n          include="$(python3 tools/lfs-include.py', fetch)
         campaign = texts[positions[5]]
         seeds = [
-            'if [ "$FUZZ" = png-decode ]; then seeds=(--seeds tests/assets/verification/conformance/png/cases); fi',
+            'if [ "$FUZZ" = png-decode ]; then seeds=(--seeds tests/assets/verification/conformance/png/cases --seeds tests/assets/verification/fuzz/png-decode/seeds); fi',
             'if [ "$FUZZ" = jpeg-decode ]; then seeds=(--seeds tests/assets/verification/conformance/jpeg/cases); fi',
         ]
         for line in seeds:
@@ -837,7 +828,7 @@ class DatabaseServersTests(unittest.TestCase):
         self.assertGreater(data_at, linux["Start database servers"][0])
         self.assertLess(data_at, linux["Stop database servers"][0])
         self.assertIn('--filter-trait "Category=Database"', data)
-        self.assertRegex(data, r"--minimum-expected-tests 60\s")
+        self.assertRegex(data, r"--minimum-expected-tests 94\s")
         self.assertIn("--timeout 600s", data)
         self.assertIn('--results-directory "$GITHUB_WORKSPACE/test-results/data"', data)
         self.assertIn("          DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json", data_lines)
@@ -947,7 +938,7 @@ class DataAotStepsTests(unittest.TestCase):
         self.assertLess(at, linux["Stop database servers"][0])
         self.assertIn(f"        if: {self.AOT_IF}", step)
         self.assertIn("        timeout-minutes: 10", step)
-        self.assertRegex(text, r"--minimum-expected-tests 60(\s|$)")
+        self.assertRegex(text, r"--minimum-expected-tests 94(\s|$)")
         self.assertIn('--results "$GITHUB_WORKSPACE/test-results/data-aot/data-aot.trx"', text)
         for body in jobs(read("portable-tests.yml")).values():
             for other in steps(body):
@@ -1016,6 +1007,8 @@ class DataAotStepsTests(unittest.TestCase):
 class FrameworkTestsStepsTests(unittest.TestCase):
     DLL = "tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll"
     MINIMUM = re.compile(r"--minimum-expected-tests (\d+)")
+    # Skipped tests do not count toward the minimum, so it leaves out every test that can skip.
+    FILTER = "--not-trait Category=Timing --minimum-expected-tests 4152"
     JIT = "dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build"
 
     @staticmethod
@@ -1066,6 +1059,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         jit = self.text(linux, "Framework tests (JIT)")
         self.assertIn("if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}", jit)
         command = self.jit_line(jit, "core-tests")
+        self.assertIn(self.FILTER, command)
         self.assertIn("--report-trx --report-trx-filename core-tests.trx", command)
         self.assertIn('--journal "$RUNNER_TEMP/core-tests.journal"', command)
         self.assertIn(f'dotnet {self.DLL} --list-tests json > "$RUNNER_TEMP/core-tests.list.json"', jit)
@@ -1086,7 +1080,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         self.assertIn('"$RUNNER_TEMP/core-tests-aot/darkraise-core-tests"', native)
         native_command = self.flat(native)
         self.assertIn(
-            '"$RUNNER_TEMP/core-tests-aot/darkraise-core-tests" --minimum-expected-tests 959'
+            f'"$RUNNER_TEMP/core-tests-aot/darkraise-core-tests" {self.FILTER}'
             ' --results-directory "$GITHUB_WORKSPACE/test-results/core-tests-aot"'
             ' --report-trx --report-trx-filename core-tests-aot.trx --journal "$RUNNER_TEMP/core-tests-aot.journal"',
             native_command,
@@ -1123,6 +1117,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         command = self.jit_line(coverage, "core-tests-coverage")
         self.assertIn("--coverage --coverage-output-format cobertura --coverage-output core-tests.cobertura.xml", command)
         self.assertNotIn("--report-trx", command)
+        self.assertIn(self.FILTER, command)
         self.assertEqual(self.minimum(coverage), self.minimum(self.text(linux, "Framework tests (JIT)")))
         self.assertIn(
             "grep -q 'src/Darkraise/' \"$GITHUB_WORKSPACE/test-results/core-tests-coverage/core-tests.cobertura.xml\"",
@@ -1261,6 +1256,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         jit = self.text(macos, "Framework tests (JIT)")
         self.assertIn("steps.core-tests.outcome == 'success'", jit)
         command = self.jit_line(jit, "core-tests")
+        self.assertIn(self.FILTER, command)
         self.assertIn("--report-trx --report-trx-filename core-tests.trx", command)
         self.assertIn('--journal "$RUNNER_TEMP/core-tests.journal"', command)
         self.assertEqual(self.minimum(jit), self.minimum(self.text(self.named("linux"), "Framework tests (JIT)")))
@@ -1312,7 +1308,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         self.assertIn("        timeout-minutes: 10", run)
         self.assertIn('"$RUNNER_TEMP/core-tests-${{ matrix.rid }}/${{ matrix.tests_exe }}"', run)
         self.assertIn(
-            '"$RUNNER_TEMP/core-tests-${{ matrix.rid }}/${{ matrix.tests_exe }}" --minimum-expected-tests 959'
+            f'"$RUNNER_TEMP/core-tests-${{{{ matrix.rid }}}}/${{{{ matrix.tests_exe }}}}" {self.FILTER}'
             ' --results-directory "$GITHUB_WORKSPACE/test-results/core-tests-aot/${{ matrix.rid }}"'
             " --report-trx --report-trx-filename core-tests-aot.trx"
             ' --journal "$RUNNER_TEMP/core-tests-aot-${{ matrix.rid }}.journal"',

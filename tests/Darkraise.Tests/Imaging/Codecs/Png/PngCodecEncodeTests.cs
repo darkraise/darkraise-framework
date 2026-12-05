@@ -40,26 +40,41 @@ public sealed class PngCodecEncodeTests
     public void Encode_IsDeterministicAndCarriesNoAncillaryChunks()
     {
         using PixelBuffer input = Filled(PixelFormat.Bgra8);
-        var options = new PngEncoderOptions { Metadata = new ImageMetadata(IccProfile: [1, 2, 3], Exif: [4, 5], Xmp: [6]) };
+        // Forced, so the pinned bytes stay those of the RGBA form now that default options choose the smallest one; no
+        // metadata, which the encoder now writes (PngMetadataEncodeTests).
+        var options = new PngEncoderOptions { ColorType = PngColorType.Rgba, BitDepth = 8 };
 
         byte[] first = Encode(new EncodeFrame(input), options);
         byte[] second = Encode(new EncodeFrame(input), options);
 
         Assert.Equal(first, second);
         Assert.Equal(["IHDR", "IDAT", "IEND"], PngFixture.ChunkTypes(first));
-        Assert.Equal("F73FD68132E81B820D841254EB343A78E3FE9E27CF226BBB206E5A229A29E076", Convert.ToHexString(SHA256.HashData(first)));
+        Assert.Equal(
+            "F73FD68132E81B820D841254EB343A78E3FE9E27CF226BBB206E5A229A29E076",
+            Convert.ToHexString(SHA256.HashData(first))
+        );
     }
 
     [Fact]
-    public void Encode_RefusesOtherFormatsAndSecondFrames()
+    public void Encode_RefusesOtherFormatsAndSecondFramesOfAnotherSize()
     {
-        using PixelBuffer rgb = PixelBuffer.Allocate(W, H, PixelFormat.Rgb8);
+        using PixelBuffer cmyk = PixelBuffer.Allocate(W, H, PixelFormat.Cmyk8);
         using PixelBuffer bgra = Filled(PixelFormat.Bgra8);
+        using PixelBuffer smaller = PixelBuffer.Allocate(W - 1, H, PixelFormat.Bgra8);
 
-        var refused = Assert.Throws<ArgumentException>(() => Encode(new EncodeFrame(rgb)));
-        Assert.Contains("Rgba8, Rgba16, Bgra8, Bgra16", refused.Message, StringComparison.Ordinal);
+        var refused = Assert.Throws<ArgumentException>(() => Encode(new EncodeFrame(cmyk)));
+        Assert.Contains(
+            "Gray8, Gray16, GrayAlpha8, GrayAlpha16, Rgb8, Rgb16, Rgba8, Rgba16, Bgra8, Bgra16",
+            refused.Message,
+            StringComparison.Ordinal
+        );
         Assert.Throws<ArgumentException>(() =>
-            Codec.Encode([new EncodeFrame(bgra), new EncodeFrame(bgra)], new MemoryStream(), new PngEncoderOptions(), CancellationToken.None)
+            Codec.Encode(
+                [new EncodeFrame(bgra), new EncodeFrame(smaller)],
+                new MemoryStream(),
+                new PngEncoderOptions(),
+                CancellationToken.None
+            )
         );
     }
 

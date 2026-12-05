@@ -23,6 +23,15 @@ internal static class EnumWidth<TUnderlying>
             _ => reader.GetInt64(ordinal),
         };
 
+    /// <summary>A non-null value of the widened kind as a long.</summary>
+    public static long FromValue(in ScalarValue value) =>
+        value.Kind switch
+        {
+            ScalarKind.Int16 => value.AsInt16(),
+            ScalarKind.Int32 => value.AsInt32(),
+            _ => value.AsInt64(),
+        };
+
     public static bool TryNarrow(long wide, out TUnderlying value)
     {
         value = TUnderlying.CreateTruncating(wide);
