@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
+using System.Text;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Drivers.Postgres;
 
@@ -589,6 +590,72 @@ public sealed class CancellationTests
         Assert.False(((PostgresConnection)connection).IsBroken);
         Assert.Equal(2, await ValueAsync(connection, timeout.Token));
     }
+
+    // The server answers the timed-out reset's cancel, which rolls the reset back: the next script sends it again.
+    [Fact]
+    public async Task A_timed_out_reset_stays_pending()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var queries = new ConcurrentQueue<string>();
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using ScriptedServer server = await ScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                if (await OpenAsync(session, () => 11, cancellation) is not null)
+                {
+                    cancelled.TrySetResult();
+                    await session.CloseAsync();
+                    return;
+                }
+
+                async Task QueryAsync()
+                {
+                    ReceivedMessage query = (await session.ReadMessageAsync(cancellation))!.Value;
+                    queries.Enqueue(
+                        query.Type == (byte)'Q'
+                            ? Encoding.UTF8.GetString(query.Body.AsSpan(0, query.Body.Length - 1))
+                            : $"message {(char)query.Type}"
+                    );
+                }
+
+                await QueryAsync();
+                await session.SendRawAsync(Backend.Join(Tag("SELECT 0"), Ready('I')), cancellation);
+                await QueryAsync();
+                await cancelled.Task.WaitAsync(cancellation);
+                await session.SendRawAsync(Backend.Join(Error("57014"), Ready('I')), cancellation);
+                await QueryAsync();
+                await session.SendRawAsync(Backend.Join(Tag("SET"), Ready('I')), cancellation);
+                await QueryAsync();
+                await session.SendRawAsync(Backend.Join(Tag("DELETE 4"), Ready('I')), cancellation);
+                await session.ReadMessageAsync(cancellation);
+            }
+        );
+
+        PostgresSourceOptions options = Options(server.Port);
+        options.CancellationTimeout = TimeSpan.FromSeconds(10);
+        // Every answer but the reset's is sent at once, so only the reset's wait reaches the timeout.
+        options.CommandTimeout = TimeSpan.FromMilliseconds(500);
+        await using var source = new PostgresSource(options);
+        await using DatabaseConnection opened = await source.OpenConnectionAsync(timeout.Token);
+        var connection = (PostgresConnection)opened;
+        await connection.ExecuteScriptAsync("SELECT 0", timeout.Token);
+        Assert.True(await connection.ReturnToIdleAsync());
+
+        await Assert.ThrowsAsync<DatabaseTimeoutException>(() =>
+            connection.ExecuteScriptAsync("DELETE FROM t", timeout.Token).AsTask()
+        );
+
+        Assert.False(connection.IsBroken);
+        Assert.Equal(4, await connection.ExecuteScriptAsync("DELETE FROM t", timeout.Token));
+        string[] sent = [.. queries];
+        Assert.Equal(4, sent.Length);
+        Assert.Equal("SELECT 0", sent[0]);
+        Assert.StartsWith("SET SESSION AUTHORIZATION DEFAULT", sent[1], StringComparison.Ordinal);
+        Assert.Equal(sent[1], sent[2]);
+        Assert.Equal("DELETE FROM t", sent[3]);
+    }
+
+    private static byte[] Tag(string tag) => Backend.Message('C', Backend.CString(tag));
 
     // Answers a startup with AuthenticationOk, BackendKeyData and ReadyForQuery; returns a CancelRequest's contents.
     private static async Task<(int ProcessId, byte[] Key)?> OpenAsync(
