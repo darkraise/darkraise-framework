@@ -126,7 +126,9 @@ Rulings made while writing, not asked (the critic and Fable check them):
     the owner (§10):
     (a) the RIFF size odd, larger than the file (truncation, §3), or smaller than the file (bytes past it ignored);
     (b) a chunk's odd size and its pad byte, including a missing final pad byte;
-    (c) unknown chunks at the top level and inside ANMF: skipped;
+    (c) unknown chunks at the top level and inside ANMF after the frame's bitstream: skipped; an unknown chunk inside
+    ANMF before the frame's bitstream: the file is refused with `MalformedFileException`, as libwebp's demuxer refuses
+    it (owner ruling 2026-12-06; RFC 9649 places unknown chunks after the frame data);
     (d) VP8X flags that disagree with the chunks present (alpha flag without ALPH and the reverse, animation flag
     without ANIM or ANMF, ANMF without the animation flag, ICC flag without ICCP): libwebp's demuxer's verdict;
     (e) a still whose VP8X canvas differs from its bitstream's size: refused, as libwebp refuses it;
@@ -150,10 +152,13 @@ Rulings made while writing, not asked (the critic and Fable check them):
     animation: an ANMF chunk that overruns the RIFF size is a cut frame (earlier frames kept, one `webp.truncated`); an
     overrunning or stray non-frame chunk after the last frame is dropped silently with everything after it. libwebp's
     demuxer probably refuses both animation cases (inference); if it does, they are `excluded` with hand-computed tests;
-    (o) a later frame whose complete ANMF chunk is structurally invalid (payload under 16 bytes, no `VP8 ` or `VP8L`
-    sub-chunk, a sub-chunk overrunning the ANMF, a bitstream header that does not parse or whose size differs from the
-    ANMF's): expected, the file is refused with `MalformedFileException`, as libwebp's demuxer refuses it (inference);
-    `Identify` sees these defects, so Ruling 18 does not apply to them;
+    (o) a later frame whose complete ANMF chunk is structurally invalid (payload under 16 bytes, a sub-chunk
+    overrunning the ANMF, a bitstream header that does not parse): the file is refused with `MalformedFileException`,
+    as libwebp's demuxer refuses it. An ANMF holding no `VP8 ` or `VP8L` sub-chunk is dropped silently: it adds no
+    frame and the other frames decode, so `FrameCount` counts only the frames kept. An ANMF whose sides differ from its
+    bitstream's: the frame takes the bitstream's size, which row (f)'s canvas bounds then check. These two follow
+    libwebp 1.6.0 (`StoreFrame`, `SetFrameInfo`) by owner ruling 2026-12-06. `Identify` sees all these defects, so
+    Ruling 18 does not apply to them;
     (p) size limits: a VP8L image with a side of 16,384 (its header holds 14 bits plus 1) and a VP8X animation canvas
     with a side above 16,383: libwebp's verdict, recorded before §4's per-side limit is written as a rule.
     A case where the decoder deliberately differs from libwebp (by an owner ruling, or because libwebp refuses a file
@@ -283,9 +288,10 @@ Out:
 
 **Chunk walk.** `WebPChunkWalker` (internal, over `RiffReader` with limits of Ruling 20) checks `RIFF`/`WEBP`, then
 reads VP8X, ICCP, ANIM, ANMF (its 16-byte header and its ALPH, VP8 and VP8L sub-chunks), ALPH, VP8, VP8L, EXIF and XMP,
-skipping unknown chunks. For each frame it records its rectangle, duration, blend and dispose flags, the offsets and
+skipping unknown chunks (inside an ANMF only after its bitstream, Ruling 17 (c)). For each frame it records its rectangle, duration, blend and dispose flags, the offsets and
 sizes of its ALPH and image chunks, and the size in the bitstream header (VP8's 10-byte frame header, VP8L's 5-byte
-header), which must equal the frame's declared size (a mismatch in a complete chunk is Ruling 17 (o)). It keeps the first ICCP, EXIF and XMP (Ruling 17 (i), (j)). The walk is
+header), which becomes the frame's size where it differs from the ANMF's; an ANMF with no bitstream adds no frame
+(both Ruling 17 (o)). It keeps the first ICCP, EXIF and XMP (Ruling 17 (i), (j)). The walk is
 the one source of frame count, animation and structural warnings for `Identify` and every decode.
 `RiffReader` throws `MalformedFileException` before it yields a chunk that runs past the region's end or a header with
 fewer than 8 bytes left (`RiffReader.cs:157-175`), and stays unchanged (Ruling 21), so the walker recovers around it:
@@ -321,7 +327,7 @@ block's first IFD, or 1 without one, read as `PngCodec` reads it.
 **Errors.** `MalformedFileException` for: not `RIFF`/`WEBP`; a header or VP8X cut off; a walk that ends with no image;
 a still or frame 0 whose input ends before its bitstream header is complete; a still whose complete chunk holds an
 invalid or short bitstream (Ruling 17 (m)); a size mismatch Ruling 17 (e) refuses; a later frame whose complete ANMF
-chunk is structurally invalid (Ruling 17 (o)). `UnsupportedFormatException` for Ruling 17 (h). Everything else is
+chunk is structurally invalid (Ruling 17 (o)); an unknown chunk before a frame's bitstream (Ruling 17 (c)). `UnsupportedFormatException` for Ruling 17 (h). Everything else is
 recovered: a still cut off inside its image data keeps the rows libwebp's incremental
 decoder reports (Ruling 17 (l)), the rest of the canvas transparent black, with one `webp.truncated`; an animation cut
 off anywhere after frame 0's bitstream header keeps its complete frames, with one `webp.truncated`, and a cut-off frame
@@ -551,7 +557,7 @@ A3. [test, high] On every case of `conformance/webp`, `Identify`'s `FrameCount`,
 A4. [test, high] Each ALPH filter (none, horizontal, vertical, gradient) undone on a hand-built plane gives hand-computed values, and each blend and dispose pair on hand-built frames gives hand-computed canvases, including a frame at the canvas edge; the ANIM background colour never reaches a pixel.
 A5. [test, high] A lossy still cut inside its VP8 data decodes to the rows libwebp's incremental decoder reports, the rest transparent black, with one `webp.truncated`; a four-frame animation cut inside frame 3 decodes to frames 0-2 with one `webp.truncated`, from `Identify` and every decode alike.
 A6. [test, high] A four-frame animation whose frame 2 holds an invalid VP8L code inside a complete ANMF chunk decodes to four frames, frame 2 equal to the canvas after frame 1's disposal and frame 3 decoded, with one `webp.corrupt-frame-data` naming frame 2 and its ANMF offset (Ruling 18, Decision 24).
-A7. [test, neg, high] A still whose complete chunk holds an invalid or short bitstream, input not starting `RIFF`…`WEBP`, a cut-off VP8X, a walk with no image, frame 0 cut before its bitstream header is complete, an animation whose frame 0 is corrupt inside a complete ANMF chunk, and an animation whose later frame's complete ANMF chunk is structurally invalid (Ruling 17 (o)) fail with `MalformedFileException`; an animation cut inside frame 0's image data decodes to one partial frame with `webp.truncated`, `FrameCount` 1 and `Animation` set; a still followed by an overrunning EXIF chunk in a complete file decodes with its pixels and no warning (Ruling 17 (n)); a VP8 inter frame, a VP8 version above 3 and a VP8L version other than 0 fail with `UnsupportedFormatException`.
+A7. [test, neg, high] A still whose complete chunk holds an invalid or short bitstream, input not starting `RIFF`…`WEBP`, a cut-off VP8X, a walk with no image, frame 0 cut before its bitstream header is complete, an animation whose frame 0 is corrupt inside a complete ANMF chunk, an animation whose later frame's complete ANMF chunk is structurally invalid (Ruling 17 (o)), and an unknown chunk inside an ANMF before its bitstream (Ruling 17 (c)) fail with `MalformedFileException`; a later ANMF with no bitstream is dropped with no warning (`FrameCount` 2 of 3 ANMF chunks), and a later ANMF whose sides differ from its bitstream's decodes at the bitstream's size (Ruling 17 (o)); an animation cut inside frame 0's image data decodes to one partial frame with `webp.truncated`, `FrameCount` 1 and `Animation` set; a still followed by an overrunning EXIF chunk in a complete file decodes with its pixels and no warning (Ruling 17 (n)); a VP8 inter frame, a VP8 version above 3 and a VP8L version other than 0 fail with `UnsupportedFormatException`.
 A8. [test, neg, high] A frame count past `MaxFrames`, more chunks than Ruling 20's cap, a canvas or frame past `MaxWidth`, `MaxHeight` or `MaxPixels`, a decode whose buffers (§4, a VP8L file declaring many Huffman groups included) pass `MaxDecompressedBytes`, a buffer past `Array.MaxLength` under raised limits, and ICC, EXIF and XMP past `MaxMetadataBytes` each throw `ImageLimitExceededException` before any allocation sized by the offending value (`AllocationHook`); a duplicate XMP chunk is skipped with no allocation over 1 KiB; `Decode(Frame = 0)` of a 500-frame file whose frames together pass `MaxDecompressedBytes` but whose frame 0 does not succeeds, as does a 100-frame 1920×1080 lossless animation of full-canvas frames under the default limits; `MaxFrames` = `int.MaxValue` opens every corpus case.
 A9. [test, neg, high] A token cancelled during the walk, inside VP8 macroblock rows, inside VP8L rows and transforms, during ALPH unfiltering, during compositing, and in each encoder pass ends the operation with `OperationCanceledException` before the next check point of §4.
 A10. [test, neg, high] Every fuzz seed and every damaged case of `conformance/webp` fails, if it fails, only with `MalformedFileException`, `UnsupportedFormatException` or `ImageLimitExceededException`.
@@ -625,6 +631,7 @@ Medium and 14 Nit findings, each applied in the text above. No second round (non
 - Ruling 15 — upheld, no change.
 - Ruling 16 — upheld; a file with the animation flag reports `Animation` whatever its frame count (A7, A35).
 - Ruling 17 — changed; row (n) split into still and animation cases, row (o) structurally invalid later ANMF refused, row (p) size limits recorded from libwebp.
+- Ruling 17 — owner ruling 2026-12-06, after the plan's Task 2 recorded libwebp 1.6.0: rows (c) and (o) follow libwebp (an unknown chunk before a frame's bitstream refuses the file; an ANMF with no bitstream is dropped silently; an ANMF whose sides differ decodes at its bitstream's size).
 - Ruling 20 — upheld; the remaining `ContainerLimits` fields and the never-releasing allocation budget stated.
 - Ruling 21 — changed; libwebp-derived encoder code goes into `BoolEncoder.LibWebP.cs` and `HuffmanCodeBuilder.LibWebP.cs`; `BoolDecoder.cs` gains a shifted-bit count and a resumable state value.
 - Ruling 22 — upheld; a Breaking `CHANGELOG.md` entry naming darkfoto and darkraise-modder.

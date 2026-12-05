@@ -56,7 +56,7 @@
     }
   },
   "c": {
-    "expected": "unknown chunks at the top level and inside ANMF: skipped",
+    "expected": "an unknown chunk at the top level, or inside an ANMF after its bitstream: skipped; inside an ANMF before its bitstream: the file refused, as libwebp refuses it (owner ruling 2026-12-06)",
     "libwebp": "an unknown top-level chunk is skipped; inside an ANMF, an unknown chunk after the bitstream (RFC 9649's place) is skipped, but one before the bitstream ends StoreFrame's loop with no image stored and the demuxer then refuses the file (demux failed)",
     "source": "src/demux/demux.c:StoreFrame; src/demux/demux.c:IsValidExtendedFormat",
     "probes": [
@@ -64,7 +64,7 @@
       "r17-c-unknown-anmf-before",
       "r17-c-unknown-top"
     ],
-    "verdict": "owner",
+    "verdict": "as expected",
     "outcomes": {
       "r17-c-unknown-anmf-after": {
         "exit": 0,
@@ -530,7 +530,7 @@
     }
   },
   "o": {
-    "expected": "refused: a later frame whose complete ANMF chunk is structurally invalid (payload under 16 bytes, no VP8/VP8L sub-chunk, a sub-chunk overrunning the ANMF, a header that does not parse, a size differing from the ANMF's)",
+    "expected": "refused: a later frame whose complete ANMF chunk has a payload under 16 bytes, a sub-chunk overrunning the ANMF or a bitstream header that does not parse; an ANMF holding no VP8/VP8L sub-chunk: that frame dropped silently, the other frames decoded; an ANMF whose sides differ from its bitstream's: the frame decoded at the bitstream's size (owner ruling 2026-12-06: libwebp's answers)",
     "libwebp": "refused (demux failed): a 10-byte ANMF payload, a sub-chunk overrunning the ANMF, a VP8L signature that does not parse; NOT refused: an ANMF holding no bitstream is dropped silently (StoreFrame stores nothing, frame_num stays 0, ParseAnimationFrame adds no frame and reports no error; 2 frames), and an ANMF whose sides differ from its bitstream's decodes at the bitstream's size (SetFrameInfo overwrites the ANMF's width and height with WebPGetFeatures' answer; 3 frames)",
     "source": "src/demux/demux.c:ParseAnimationFrame; src/demux/demux.c:StoreFrame; src/demux/demux.c:SetFrameInfo",
     "probes": [
@@ -540,7 +540,7 @@
       "r17-o-size-differs",
       "r17-o-sub-overrun"
     ],
-    "verdict": "owner",
+    "verdict": "as expected",
     "outcomes": {
       "r17-o-header-bad": {
         "exit": 2,
