@@ -13,6 +13,7 @@ public sealed class SchemaManagerTests
 {
     private const string Lock = "SELECT pg_advisory_xact_lock($1)";
     private const string Existing = "SELECT n FROM unnest($1::text[]) AS n WHERE to_regclass(n) IS NOT NULL";
+    private const string DatabaseExists = "SELECT 1 FROM pg_database WHERE datname = $1";
 
     // SchemaContext's tables in model order (the types' full names), unqualified.
     private static readonly string[] Names = ["\"Loan\"", "\"Note\"", "\"Shelf\""];
@@ -34,12 +35,17 @@ public sealed class SchemaManagerTests
 
     public sealed class EmptyContext(DbContextOptions options) : DbContext(options);
 
-    private TContext Context<TContext>(ScriptedSource source, Func<DbContextOptions, TContext> create, bool retrying = false)
+    private TContext Context<TContext>(
+        ScriptedSource source,
+        Func<DbContextOptions, TContext> create,
+        bool retrying = false,
+        Action<ScriptedProvider>? configure = null
+    )
         where TContext : DbContext
     {
-        DbContextOptionsBuilder<TContext> builder = new DbContextOptionsBuilder<TContext>().UseProvider(
-            new ScriptedProvider(source)
-        );
+        var provider = new ScriptedProvider(source);
+        configure?.Invoke(provider);
+        DbContextOptionsBuilder<TContext> builder = new DbContextOptionsBuilder<TContext>().UseProvider(provider);
         if (retrying)
         {
             builder
@@ -254,6 +260,303 @@ public sealed class SchemaManagerTests
         Assert.Equal(Created().Count, source.RoundTrips);
         Assert.Empty(delays);
         Assert.Equal(0, source.InUse);
+    }
+
+    // ManageDatabase over a maintenance source; the context source's database is "app" unless named otherwise.
+    private static Action<ScriptedProvider> Managed(ScriptedSource maintenance, string? database = "app") =>
+        provider =>
+        {
+            provider.Maintenance = "postgres";
+            provider.ScriptedSchema.Database = database;
+            provider.ScriptedSchema.Maintenance = maintenance;
+        };
+
+    private static ScriptStep Present() =>
+        ScriptStep.Rows(
+            new StatementResult(
+                0,
+                [
+                    [1],
+                ]
+            )
+        );
+
+    [Fact]
+    public async Task Database_absent_created()
+    {
+        var maintenance = new ScriptedSource(Found(), ScriptStep.Ok());
+        var source = new ScriptedSource([ScriptStep.Ok(), Found(), .. Ddl.Select(_ => ScriptStep.Ok()), ScriptStep.Ok()]);
+        await using SchemaContext context = Context(
+            source,
+            options => new SchemaContext(options),
+            configure: Managed(maintenance)
+        );
+
+        Assert.True(await context.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken));
+
+        // CREATE DATABASE runs alone on the maintenance database, then the tables are created on the context's.
+        AssertSent(
+            [
+                [DatabaseExists],
+                ["CREATE DATABASE \"app\""],
+            ],
+            maintenance
+        );
+        Assert.Equal([(ScalarKind.String, (object?)"app")], maintenance.Parameters[0]);
+        AssertSent(Created(), source);
+        Assert.Equal(["postgres"], ((ScriptedProvider)context.Options.Provider!).ScriptedSchema.MaintenanceNames);
+        Assert.Equal(0, maintenance.InUse);
+        Assert.Equal(0, source.InUse);
+    }
+
+    public static TheoryData<string, string?> AlreadyExists =>
+        new() { { "42P04", null }, { "23505", "pg_database_datname_index" } };
+
+    [Theory]
+    [MemberData(nameof(AlreadyExists))]
+    public async Task Database_create_race_counts_present(string sqlState, string? constraint)
+    {
+        var maintenance = new ScriptedSource(Found(), ScriptStep.Fail(Errors.Server(sqlState, null, constraint: constraint)));
+        var source = new ScriptedSource(ScriptStep.Ok(), Found(Names), ScriptStep.Ok());
+        await using SchemaContext context = Context(
+            source,
+            options => new SchemaContext(options),
+            configure: Managed(maintenance)
+        );
+
+        // Another caller created the database first: present, so the tables mode decides, here finding every table.
+        Assert.False(await context.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken));
+
+        AssertSent(
+            [
+                [DatabaseExists],
+                ["CREATE DATABASE \"app\""],
+            ],
+            maintenance
+        );
+        AssertSent(
+            [
+                ["BEGIN", Lock],
+                [Existing],
+                ["COMMIT"],
+            ],
+            source
+        );
+    }
+
+    [Fact]
+    public async Task Created_database_stays_when_tables_fail()
+    {
+        DatabaseServerException refused = Errors.Server("42501", null);
+        var maintenance = new ScriptedSource(Found(), ScriptStep.Ok());
+        var source = new ScriptedSource(ScriptStep.Ok(), Found(), ScriptStep.Fail(refused), ScriptStep.Ok());
+        await using SchemaContext context = Context(
+            source,
+            options => new SchemaContext(options),
+            configure: Managed(maintenance)
+        );
+
+        Assert.Same(
+            refused,
+            await Assert.ThrowsAsync<DatabaseServerException>(() =>
+                context.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken)
+            )
+        );
+
+        // CREATE DATABASE cannot run in a transaction, so nothing drops the database it created.
+        AssertSent(
+            [
+                [DatabaseExists],
+                ["CREATE DATABASE \"app\""],
+            ],
+            maintenance
+        );
+        AssertSent(
+            [
+                ["BEGIN", Lock],
+                [Existing],
+                [Ddl[0]],
+                ["ROLLBACK"],
+            ],
+            source
+        );
+    }
+
+    [Fact]
+    public async Task Database_deleted()
+    {
+        var maintenance = new ScriptedSource(
+            Present(),
+            ScriptStep.Ok(),
+            Present(),
+            ScriptStep.Fail(Errors.Server("3D000", null)),
+            Found()
+        );
+        var source = new ScriptedSource();
+        await using SchemaContext context = Context(
+            source,
+            options => new SchemaContext(options),
+            configure: Managed(maintenance)
+        );
+        ScriptedSchema schema = ((ScriptedProvider)context.Options.Provider!).ScriptedSchema;
+
+        Assert.True(await context.Database.EnsureDeletedAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(1, schema.ClearIdleCalls);
+        // A concurrent caller dropped it between the query and the drop.
+        Assert.False(await context.Database.EnsureDeletedAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(2, schema.ClearIdleCalls);
+        // Absent: no drop, no clearing.
+        Assert.False(await context.Database.EnsureDeletedAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(2, schema.ClearIdleCalls);
+
+        AssertSent(
+            [
+                [DatabaseExists],
+                ["DROP DATABASE \"app\""],
+                [DatabaseExists],
+                ["DROP DATABASE \"app\""],
+                [DatabaseExists],
+            ],
+            maintenance
+        );
+        Assert.Empty(source.Sent);
+        Assert.Equal(["postgres", "postgres", "postgres"], schema.MaintenanceNames);
+        Assert.Equal(0, maintenance.InUse);
+    }
+
+    [Fact]
+    public async Task Database_drop_refused_propagates()
+    {
+        // Another session is connected: the server refuses and the database stays.
+        DatabaseServerException inUse = Errors.Server("55006", null);
+        var maintenance = new ScriptedSource(Present(), ScriptStep.Fail(inUse));
+        await using SchemaContext context = Context(
+            new ScriptedSource(),
+            options => new SchemaContext(options),
+            retrying: true,
+            configure: Managed(maintenance)
+        );
+
+        Assert.Same(
+            inUse,
+            await Assert.ThrowsAsync<DatabaseServerException>(() =>
+                context.Database.EnsureDeletedAsync(TestContext.Current.CancellationToken)
+            )
+        );
+        AssertSent(
+            [
+                [DatabaseExists],
+                ["DROP DATABASE \"app\""],
+            ],
+            maintenance
+        );
+        Assert.Empty(delays);
+        Assert.Equal(0, maintenance.InUse);
+    }
+
+    [Fact]
+    public async Task No_database_name_refused()
+    {
+        var maintenance = new ScriptedSource();
+        var source = new ScriptedSource();
+        await using SchemaContext context = Context(
+            source,
+            options => new SchemaContext(options),
+            configure: Managed(maintenance, database: null)
+        );
+
+        foreach (
+            Func<Task<bool>> ensure in (Func<Task<bool>>[])
+                [
+                    () => context.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken),
+                    () => context.Database.EnsureDeletedAsync(TestContext.Current.CancellationToken),
+                ]
+        )
+        {
+            InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(ensure);
+            Assert.Equal("ManageDatabase needs a connection string that names a database.", error.Message);
+        }
+        Assert.Empty(((ScriptedProvider)context.Options.Provider!).ScriptedSchema.MaintenanceNames);
+        Assert.Equal(0, maintenance.Rented);
+        Assert.Equal(0, source.Rented);
+    }
+
+    [Fact]
+    public async Task Long_database_name_refused()
+    {
+        // The limit counts UTF-8 bytes: 32 two-byte characters are 64 bytes.
+        string tooLong = new('é', 32);
+        var maintenance = new ScriptedSource();
+        var source = new ScriptedSource();
+        await using (
+            SchemaContext context = Context(
+                source,
+                options => new SchemaContext(options),
+                configure: Managed(maintenance, tooLong)
+            )
+        )
+        {
+            InvalidOperationException created = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                context.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken)
+            );
+            InvalidOperationException deleted = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                context.Database.EnsureDeletedAsync(TestContext.Current.CancellationToken)
+            );
+
+            Assert.Equal(
+                $"EnsureCreatedAsync cannot create the model's tables:\nthe database name {tooLong} is 64 bytes, over PostgreSQL's 63.",
+                created.Message
+            );
+            Assert.Equal(
+                $"EnsureDeletedAsync cannot drop the database:\nthe database name {tooLong} is 64 bytes, over PostgreSQL's 63.",
+                deleted.Message
+            );
+            Assert.Equal(0, maintenance.Rented);
+            Assert.Equal(0, source.Rented);
+        }
+
+        // 63 bytes passes the check and reaches the server.
+        string longest = new string('é', 31) + "d";
+        var absent = new ScriptedSource(Found());
+        await using SchemaContext fits = Context(
+            new ScriptedSource(),
+            options => new SchemaContext(options),
+            configure: Managed(absent, longest)
+        );
+        Assert.False(await fits.Database.EnsureDeletedAsync(TestContext.Current.CancellationToken));
+        Assert.Equal([(ScalarKind.String, (object?)longest)], Assert.Single(absent.Parameters));
+    }
+
+    [Fact]
+    public async Task Without_opt_in_no_database_statement()
+    {
+        var source = new ScriptedSource([
+            ScriptStep.Ok(),
+            Found(),
+            .. Ddl.Select(_ => ScriptStep.Ok()),
+            ScriptStep.Ok(),
+            ScriptStep.Ok(),
+            Found(Names),
+            ScriptStep.Ok(),
+            ScriptStep.Ok(),
+        ]);
+        await using SchemaContext context = Context(
+            source,
+            options => new SchemaContext(options),
+            configure: provider => provider.ScriptedSchema.Database = "app"
+        );
+
+        Assert.True(await context.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken));
+        Assert.True(await context.Database.EnsureDeletedAsync(TestContext.Current.CancellationToken));
+
+        Assert.DoesNotContain(
+            source.Sent.SelectMany(trip => trip),
+            statement =>
+                statement.Contains("DATABASE", StringComparison.Ordinal)
+                || statement.Contains("pg_database", StringComparison.Ordinal)
+        );
+        Assert.Contains(["DROP TABLE IF EXISTS \"Loan\", \"Note\", \"Shelf\""], source.Sent);
+        Assert.Empty(((ScriptedProvider)context.Options.Provider!).ScriptedSchema.MaintenanceNames);
     }
 
     [Fact]
