@@ -1,6 +1,6 @@
 # Darkraise.Data
 
-The data module: an object-relational mapper with its own database drivers, in the core library, with no package reference and no native import. Today it holds the driver contract (`Darkraise.Data.Drivers`), the PostgreSQL driver (`Darkraise.Data.Drivers.Postgres`), and the entity model: the context, sets and options (`Darkraise.Data`), the runtime model and its builders (`Darkraise.Data.Metadata`, `.Metadata.Builders`), store-type mapping (`Darkraise.Data.Sql`) and the PostgreSQL provider (`Darkraise.Data.Providers`, `.Providers.Postgres`); every public type carries `[Experimental("DRDATA001")]`, so a consumer adds `DRDATA001` to its `NoWarn`.
+The data module: an object-relational mapper with its own database drivers, in the core library, with no package reference and no native import. Today it holds the driver contract (`Darkraise.Data.Drivers`), the PostgreSQL driver (`Darkraise.Data.Drivers.Postgres`), and the entity model: the context, sets and options (`Darkraise.Data`), the runtime model and its builders (`Darkraise.Data.Metadata`, `.Metadata.Builders`), store-type mapping and the SQL tree (`Darkraise.Data.Sql`), LINQ queries (`Darkraise.Data.Query`, and the asynchronous extensions in `Darkraise.Data`) and the PostgreSQL provider (`Darkraise.Data.Providers`, `.Providers.Postgres`); every public type carries `[Experimental("DRDATA001")]`, so a consumer adds `DRDATA001` to its `NoWarn`.
 
 ## Layers
 
@@ -39,7 +39,7 @@ Nothing in the module turns a runtime `Type` into generic code: no `MakeGenericT
 
 - `DbSet<T>`, `DbContext.Set<T>()`, `ModelBuilder.Entity<T>()`, `FromSql<T>` and `SqlQuery<T>` annotate `T` with `DynamicallyAccessedMembers(PublicProperties | PublicParameterlessConstructor)`; that is all the trimmer is told about an entity.
 - Application code that passes its own type parameter to one of those calls puts the same annotation on that parameter, or its publish reports IL2091.
-- A context receives `DbContextOptions<TContext>`; when its model is built, each public `DbSet<…>` property is read once through `PropertyInfo.GetValue`, which is the module's one reflection invoke.
+- A context receives `DbContextOptions<TContext>`; when its model is built, each public `DbSet<…>` property is read once through `PropertyInfo.GetValue`. The module's only other reflection invokes are the query shapers' calls of the constructor and setters a projection's tree names (`ConstructorInvoker.Invoke`, `MethodInvoker.Invoke`), and the read of a captured variable's closure field (`FieldInfo.GetValue`) each time a query's values are evaluated; the guard scan (G3) does not cover `FieldInfo.GetValue`.
 - A set belongs to one context: `Set<T>()` creates it on the first call and returns the same object afterwards, and constructing a context runs no reflection.
 - A context built without `DbContextOptions<TContext>` has no property discovery: its entity types are those `OnModelCreating` names.
 - The model is built once per context type and provider, from conventions, data annotations and `OnModelCreating`; model reflection runs then and never per context.
@@ -53,7 +53,7 @@ Nothing in the module turns a runtime `Type` into generic code: no `MakeGenericT
 |---|---|---|
 | G1. No reference to `System.Reflection.Emit`, `Type.MakeGenericType`, `MethodInfo.MakeGenericMethod`, `Activator.CreateInstance(Type, …)` or `Type.GetType(string, …)` | R2 | `tests/Darkraise.Tests/Data/Guards` |
 | G2. `LambdaExpression.Compile` and `Expression<T>.Compile` only from `Darkraise.Data.Query.ParameterEvaluator` | §3.6 | `tests/Darkraise.Tests/Data/Guards` |
-| G3. `PropertyInfo.GetValue`/`SetValue`, `FieldInfo.SetValue`, `MethodBase.Invoke`, `ConstructorInfo.Invoke`, `MethodInvoker.Invoke`, `Delegate.DynamicInvoke` and `Type.InvokeMember` only from the types on a list in the test, each with its reason; the list starts empty and a later epic's spec adds to it | R2 | `tests/Darkraise.Tests/Data/Guards` |
+| G3. `PropertyInfo.GetValue`/`SetValue`, `FieldInfo.SetValue`, `MethodBase.Invoke`, `ConstructorInfo.Invoke`, `ConstructorInvoker.Invoke`, `MethodInvoker.Invoke`, `Delegate.DynamicInvoke` and `Type.InvokeMember` only from the types on a list in the test, each with its reason; the list starts empty and a later epic's spec adds to it | R2 | `tests/Darkraise.Tests/Data/Guards` |
 | G4. `UnconditionalSuppressMessage` only on the members on a list in the test, which starts empty | R2 | `tests/Darkraise.Tests/Data/Guards` |
 | G5. The layer table above, including its one exception, in every position metadata can hold a type: base type, implemented interface, field, property and event type, method signature, local variable, generic argument and constraint, catch clause, the member and type tokens of a method body, and custom attributes (the attribute's type, its `typeof` arguments, and any string argument that starts with `Darkraise.Data.`, which is how `DynamicDependency` names a type) | R1 | `tests/Darkraise.Tests/Data/Guards` |
 | G6. Every top-level public type carries `[Experimental("DRDATA001")]`; a public nested type is covered by its declaring type's | §3.1 | `tests/Darkraise.Tests/Data/Guards` |
@@ -65,7 +65,7 @@ Nothing in the module turns a runtime `Type` into generic code: no `MakeGenericT
 The three allow lists are edited in one place, `GuardRules.Production` in `tests/Darkraise.Tests/Data/Guards/GuardRules.cs`, and each entry carries its reason:
 
 - `CompileAllowed` (G2), keyed by a type's full name. It holds `Darkraise.Data.Query.ParameterEvaluator`.
-- `InvokeAllowed` (G3), keyed by a type's full name. It holds `Darkraise.Data.SetDiscovery`, which reads each public `DbSet<…>` property of a context once per model built.
+- `InvokeAllowed` (G3), keyed by a type's full name. It holds `Darkraise.Data.SetDiscovery`, which reads each public `DbSet<…>` property of a context once per model built, and the query shapers: `Darkraise.Data.Query.NewShaper`1`, which builds record, constructor, anonymous and initializer projections through the constructor the query tree names (`ConstructorInvoker.Invoke`), and `Darkraise.Data.Query.InvokerBinding`, which sets a nested initializer's properties and a nullable enum property (`MethodInvoker.Invoke`).
 - `SuppressAllowed` (G4), keyed by `<type's full name>.<member name>`, or by the type's full name for an attribute on the type. It is empty. An entry excuses every overload of that member name, a type's entry also covers the attribute on its nested types, and an assembly- or module-level suppression that names nothing or something under `Darkraise.Data` is keyed by its `Target` string.
 
 ## PostgreSQL driver
@@ -382,7 +382,126 @@ Create and dispose the context inside the delegate. A save inside a transaction 
 
 **Registration.** `AddDbContext<TContext>(configure, lifetime = Scoped)` registers `DbContextOptions<TContext>`, built per resolution, and `TContext`, constructed by the container; a second registration of the same context throws. When the options set no logger, a registered `ISimpleLoggerFactory` supplies one for category `Darkraise.Data.DbContext`.
 
-**Logging and sensitive data.** With a logger (`UseLogger`), the context logs each command and batch at `Information` (its `BEGIN`, `COMMIT`, `ROLLBACK` and savepoints included), a failed command at `Error`, a failed save at `Warning` with its outcome and flags, and the model at `Debug`. Parameter, row and key values appear in its log lines and exception messages only with `EnableSensitiveDataLogging()`, and a quoted string value is escaped and cut at 256 characters there too. Without a logger, a failed clean-up (the `ROLLBACK` after a failed save, the rollback of the open transaction when the context is disposed) is reported nowhere: the save's own failure is still the one thrown, and the context's disposal never throws. The source's own `Include Error Detail` and `Log Parameters` settings are separate: they still govern the driver's log lines and exceptions, an inner exception's message included.
+**Logging and sensitive data.** With a logger (`UseLogger`), the context logs each command and batch at `Information` (its `BEGIN`, `COMMIT`, `ROLLBACK` and savepoints included), a failed command at `Error`, a failed save at `Warning` with its outcome and flags, and the model at `Debug`. Parameter, row and key values appear in its log lines and exception messages only with `EnableSensitiveDataLogging()`, and a quoted string value is escaped and cut at 256 characters there too. Without a logger, a failed clean-up (the `ROLLBACK` after a failed save, the rollback of the open transaction when the context is disposed, the rollback of a transaction disposed under a stream when the stream ends, ending a stream after its failure) is reported nowhere: the save's or the stream's own failure is still the one thrown, and neither the context's disposal nor a stream's end throws for a failed rollback. The source's own `Include Error Detail` and `Log Parameters` settings are separate: they still govern the driver's log lines and exceptions, an inner exception's message included.
+
+## Queries
+
+A set is an `IQueryable<T>`. Compose `System.Linq.Queryable` operators on it and run the query with an asynchronous terminal operator of `DataQueryableExtensions`, which keeps EF Core's names (`ToListAsync`, `FirstAsync`, `AsNoTracking`, …). The query becomes one parameterized PostgreSQL statement, cached by its shape, and its rows come back as tracked entities, untracked entities or projections:
+
+```csharp
+public sealed class Book
+{
+    public int Id { get; set; }
+
+    public string Title { get; set; } = "";
+
+    public int Year { get; set; }
+
+    public decimal? Price { get; set; }
+}
+
+public sealed class Library(DbContextOptions<Library> options) : DbContext(options)
+{
+    public DbSet<Book> Books => Set<Book>();
+}
+
+public sealed record Listing(string Title, int Year);
+
+public static async Task<(
+    List<Listing> Recent,
+    int Priced,
+    bool SameInstance,
+    EntityState Untracked,
+    List<string> Streamed
+)> SampleAsync(DbContextOptions<Library> options, CancellationToken cancellation)
+{
+    await using var db = new Library(options);
+    var dune = new Book
+    {
+        Title = "Dune",
+        Year = 1965,
+        Price = 9.5m,
+    };
+    db.Books.AddRange(
+        dune,
+        new Book { Title = "Neuromancer", Year = 1984 },
+        new Book
+        {
+            Title = "Hyperion",
+            Year = 1989,
+            Price = 12m,
+        }
+    );
+    await db.SaveChangesAsync(cancellation);
+
+    int since = 1980;
+    List<Listing> recent = await db
+        .Books.Where(b => b.Year >= since) // since is sent as $1, never written into the SQL
+        .OrderBy(b => b.Year)
+        .Select(b => new Listing(b.Title, b.Year))
+        .ToListAsync(cancellation); // [Listing(Neuromancer, 1984), Listing(Hyperion, 1989)]
+
+    int priced = await db.Books.CountAsync(b => b.Price != null, cancellation); // 2
+
+    Book first = await db.Books.SingleAsync(b => b.Title == "Dune", cancellation); // the tracked instance: first == dune
+    Book copy = await db.Books.AsNoTracking().OrderBy(b => b.Year).FirstAsync(cancellation); // a new Dune, not tracked
+    EntityState untracked = db.Entry(copy).State; // Detached
+
+    List<string> streamed = [];
+    await foreach (Book book in db.Books.OrderBy(b => b.Id).AsAsyncEnumerable().WithCancellation(cancellation))
+        streamed.Add(book.Title); // the stream holds the context's connection until the loop ends
+    return (recent, priced, ReferenceEquals(first, dune), untracked, streamed); // streamed: Dune, Neuromancer, Hyperion
+}
+```
+
+**Operators.** `Where`, `OrderBy`, `OrderByDescending`, `ThenBy`, `ThenByDescending`, `Skip`, `Take`, `Distinct` and `Select` compose in any order. An operator that follows `Skip`, `Take` or `Distinct` wraps the query so far as a derived table (`FROM (SELECT …) AS "t1"`), so `OrderBy(b => b.Id).Take(10).Where(…)` filters the ten rows, as LINQ does. `ThenBy` needs an `OrderBy` before it. `Distinct` drops the orderings before it, as in EF Core. Overloads that take an index, a comparer or a `Range` are refused. Any other `Queryable` method (`GroupBy`, `Join`, `SelectMany`, `Union`, `Last`, `ElementAt`, `Reverse`, `OfType`, `Cast`, `DefaultIfEmpty`, …) throws `NotSupportedException` naming it. A query reaches one table: a second set, or a captured `IQueryable`, inside a lambda is refused until subqueries arrive.
+
+**Expressions.** A lambda of `Where`, `OrderBy…`, `Select`, a predicate or a selector may contain:
+
+- mapped properties of the entity, members of a projection made earlier in the chain, `Nullable<T>.HasValue` and `.Value`, and `string.Length`;
+- any subtree that names no lambda parameter (a constant, a captured variable, `request.CustomerId`, `DateTime.UtcNow`), which becomes a parameter, evaluated once per execution;
+- `==`, `!=`, `<`, `<=`, `>`, `>=` and `Equals` between two values of one type; `&&`, `||`, `!`, and a `bool` column as a predicate;
+- `== null`, `!= null`, `HasValue`, `string.IsNullOrEmpty`, `??` (as `COALESCE`) and `?:` (as `CASE`);
+- `+`, `-`, `*`, `/` and unary `-` on numbers, `%` on integers and `decimal` (PostgreSQL has no remainder of `float` or `double`, so one is refused), and `+` on two strings, where a null string counts as empty;
+- C#'s implicit widening conversions (`int` to `long`, an integer to `double`). A narrowing cast (`(int)b.Price`) is refused, because PostgreSQL rounds where C# truncates;
+- `Contains(string)`, `StartsWith(string)`, `EndsWith(string)`, `ToLower()`, `ToUpper()` and `Trim()`; the overloads taking a `char`, a `StringComparison` or a `CultureInfo` are refused. A `StartsWith` or `EndsWith` argument's `%`, `_` and `\` match literally;
+- `Contains(x)` over a collection value: an array (C# 14's `MemoryExtensions.Contains` form), `List<T>`, `HashSet<T>`, `SortedSet<T>`, `ICollection<T>`, `IReadOnlySet<T>`, the immutable array, list and hash set, or any `IEnumerable<T>` through `Enumerable.Contains`. It is sent as one array parameter (`x = ANY($1)`); a null collection throws `InvalidOperationException` before any I/O;
+- enum comparisons, written as the underlying integer or as the member name according to the column's mapping. `<`, `<=`, `>` and `>=` on an enum stored as text are refused (C# compares the numbers, the column holds names); comparing an integer-stored enum with a text-stored one is refused; a value with no member name, sent to a text column, throws `InvalidOperationException`.
+
+Anything else throws `NotSupportedException` naming the subexpression and the reason. Messages print a constant as its type name and a captured variable as its member name, and a value only under `EnableSensitiveDataLogging()`. A `DateTime` compared with a column must have the `Kind` saving requires for that column (`Utc` for `timestamp with time zone`, `Unspecified` otherwise), or the query throws `ArgumentException` naming the column.
+
+**Null semantics.** Results equal LINQ to Objects': a comparison with a null value becomes `IS NULL`, `a == b` over two nullable columns also matches two NULLs, `!=` and `!` treat NULL as C# does, `Contains` over a collection holding null matches a NULL `x`, and `OrderBy` sorts NULLs first ascending and last descending (`NULLS FIRST`, `NULLS LAST`, written only where the expression can be NULL).
+
+**Projections.** Every member of a `Select` must translate to SQL; nothing runs on the client. A query returns the entity, a scalar of any mapped type or its nullable form (enums included), a record, a type built by a constructor (`new Listing(b.Title, b.Year)`), an anonymous type, a type built by an initializer (`new Dto { Title = b.Title }`), a projection nested in another, or an entity inside a projection. Reading NULL into a target that cannot hold it (`b.Price.Value`, the `Length` of a NULL string, an `int` constructor argument) throws `InvalidOperationException` naming the member and its source expression; no shaper returns `default` for a NULL. In a NativeAOT publish, an anonymous-type or initializer projection raises the trim warning IL2026 in the code that writes it; a record or constructor projection does not.
+
+**Terminal operators.** `ToListAsync`, `ToArrayAsync`, `AsAsyncEnumerable()`; `FirstAsync`, `FirstOrDefaultAsync`, `SingleAsync`, `SingleOrDefaultAsync`, `AnyAsync`, `CountAsync` and `LongCountAsync`, each with and without a predicate; `AllAsync` with a predicate; `SumAsync` and `AverageAsync` over `int`, `long`, `float`, `double`, `decimal` and their nullable forms, with and without a selector; `MinAsync` and `MaxAsync`, with and without a selector. Each that executes takes a `CancellationToken` last. Results and messages follow LINQ: `First` and `Single` on no row throw "Sequence contains no elements", `Single` on two rows "Sequence contains more than one element"; `SumAsync` of no row is 0; `MinAsync`, `MaxAsync` and `AverageAsync` of no row throw for a non-nullable result and return null for a nullable one; `AverageAsync` of integers is computed in `double`. `MinAsync` and `MaxAsync` take numbers, strings and date and time values, not enums. EF Core's other terminal operators are not offered. Synchronous execution (`foreach`, `ToList()`, `First()`, `Count()`) throws `NotSupportedException` naming the asynchronous method, and an extension method applied to a queryable that is not a query of a context throws `InvalidOperationException`.
+
+**Tracking.** By default every entity a query returns, at the top level or inside a projection, is tracked as `Unchanged`. A row whose key is already tracked returns the tracked instance unchanged, whatever its state, without reading the row's other columns into it. `AsNoTracking()`, anywhere in the chain, returns new instances the context does not track. Entities read before a query failed stay tracked.
+
+**Streaming.** `AsAsyncEnumerable()` returns rows as they arrive; each `GetAsyncEnumerator` runs the query again. The first `MoveNextAsync` takes the context's connection and holds it until the stream ends or is disposed. Meanwhile any operation that needs I/O (another query, a save with changes, a `FindAsync` the identity map cannot answer) throws `InvalidOperationException` naming the stream; `Add`, `Remove`, `Entry` and the rest of tracking keep working. A context or user transaction disposed under an open stream logs a Warning, and its connection returns (after the transaction's rollback) when the stream ends or is disposed; a `MoveNextAsync` after the context's disposal ends the stream and throws `ObjectDisposedException`.
+
+**Execution.** A query enters the context's concurrency detector, so a second query started while one runs throws `InvalidOperationException`. Inside a user transaction it runs on the transaction's connection and sees its uncommitted rows. With `EnableRetryOnFailure`, a buffered terminal operator outside a user transaction and outside a strategy delegate is retried on a transient failure whose outcome is known, as `FindAsync` is; a stream is retried only until it hands out its first row. A query's `DatabaseException` is classified and wrapped as `FindAsync`'s is, and cancellation surfaces as `OperationCanceledException`, never wrapped. Every failure that does not need the server (an untranslatable expression, a wrong `DateTime` `Kind`, a null collection, a disposed context, a cancelled token) is raised before a connection is rented. The SQL is logged at `Information` through the context's logger, its parameter values only under sensitive data logging, and a failure while rows are read is logged once at `Error`. A Warning is logged once per cached text for `Skip` or `Take` without an `OrderBy`, and for `First` or `FirstOrDefault` with neither an ordering nor a predicate: which rows they return is not determined.
+
+**Parameters and the cache.** Every value of the query, constants included, is a parameter (`$1`, `$2`, …), so `b.Year > 18` and `b.Year > 21` share one text, and the only literals the module writes are `0`, `1`, `2`, `''` and the keywords `TRUE`, `FALSE` and `NULL`. Each model keeps a cache of SQL texts keyed by the query's shape and by which of its values are null; a hit skips translation. The cache holds at most 1,024 texts per model and evicts the least recently used eighth when it passes that; it keeps no value and no context alive. The meter `Darkraise.Data` publishes three counters, `darkraise.data.query.cache_hits`, `darkraise.data.query.cache_misses` and `darkraise.data.query.cache_evictions`, each tagged `db.context.type` with the context type's full name.
+
+**Differences from LINQ to Objects.**
+
+- Arithmetic overflow and division by zero raise the server's error (SQLSTATE 22003, 22012) where C# wraps or throws `DivideByZeroException`.
+- `Length` counts characters where C# counts UTF-16 code units.
+- `ToLower` and `ToUpper` follow the database's collation, not the current culture; `StartsWith` and `EndsWith` compare ordinally where C# compares by the current culture.
+- A null argument to `Contains`, `StartsWith` or `EndsWith` is false where C# throws, so under `!` it matches every row.
+- A member or method on a NULL receiver (`b.Title.Length` of a NULL title, `b.Price.Value`) is NULL, so false in a predicate, where C# throws.
+- `OrderBy` of strings and `MinAsync`/`MaxAsync` of strings follow the database's collation; `OrderBy` on an enum stored as text orders by the text.
+- `Distinct` drops earlier orderings, where LINQ to Objects keeps first-occurrence order.
+- An ordinary index does not serve an ordering on a nullable column, because of `NULLS FIRST`; an index declared `NULLS FIRST` does.
+- `NaN == NaN` is true in PostgreSQL.
+- A subexpression with no lambda parameter is evaluated once per execution, not per row (`Guid.NewGuid()` in a projection).
+- Decimal division and decimal `AverageAsync` carry PostgreSQL's numeric scale (16 or more significant digits), not C#'s 28.
+- `float` and `double` sums depend on row order.
+- A string function on a column whose store type has none (`length` of `jsonb`) fails on the server with SQLSTATE 42883, after the query was sent.
+- `Trim()` sends C#'s whitespace set as a parameter, which needs a UTF-8 database.
+- A query's server error inside a user transaction aborts that transaction (SQLSTATE 25P02 until it rolls back), since no savepoint is taken for a query.
+- Because every constant is a parameter, a statement the driver prepares may get PostgreSQL's generic plan after five executions, which cannot use a partial index whose predicate names a constant (`WHERE NOT "IsDeleted"`) and estimates `LIMIT $n` without its value; `plan_cache_mode = force_custom_plan` on the server or the role restores plans per value.
 
 ## Ports and review
 

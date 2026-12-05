@@ -143,8 +143,7 @@
       "options": {},
       "bar": 0.5,
       "gated": false,
-      "provider": "postgres",
-      "managed": "pending"
+      "provider": "postgres"
     },
     {
       "id": "data.postgres.orm.bykey",
@@ -157,8 +156,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "postgres",
-      "managed": "pending"
+      "provider": "postgres"
     },
     {
       "id": "data.postgres.orm.list",
@@ -172,8 +170,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "postgres",
-      "managed": "pending"
+      "provider": "postgres"
     },
     {
       "id": "data.postgres.orm.list-tracked",
@@ -187,8 +184,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "postgres",
-      "managed": "pending"
+      "provider": "postgres"
     },
     {
       "id": "data.postgres.orm.page",
@@ -202,8 +198,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "postgres",
-      "managed": "pending"
+      "provider": "postgres"
     },
     {
       "id": "data.postgres.orm.projection",
@@ -217,8 +212,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "postgres",
-      "managed": "pending"
+      "provider": "postgres"
     },
     {
       "id": "data.postgres.orm.insert",
@@ -232,8 +226,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "postgres",
-      "managed": "pending"
+      "provider": "postgres"
     },
     {
       "id": "data.postgres.driver.bykey",
