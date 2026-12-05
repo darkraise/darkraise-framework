@@ -2,19 +2,23 @@
 """Writes the webp conformance inputs: bitstreams from the pinned libwebp's cwebp and img2webp, framed and damaged by
 a Python RIFF writer so every size and pad byte is exact.
 
-webp_generate.py --out <dir> --probes [--tools <dir>]
+webp_generate.py --out <dir> [--probes] [--tools <dir>]
 
 Writes <dir>/<id>.webp per case and <dir>/cases.json, [{"id", "frames": n, "loopCount": l|null, "durationsMs": [...],
-"expect": "decode" | "refuse" | "unsupported", "warnings": [...], "incremental": bool}], sorted by id: the spec's
-expected answer for the decoder. --probes writes the probes of spec Ruling 17, ids r17-<row>-<what>, each isolating one
-row. --tools names the directory holding cwebp and img2webp; without it the libwebp recipe of generate.py builds them
-(cached). The output is a function of the pinned tools alone: the source images are computed, cwebp and img2webp run
-single-threaded, and no time or random state is read.
+"expect": "decode" | "refuse" | "unsupported", "warnings": [...], "incremental": bool}], sorted by id: the decoder's
+expected answer, which is libwebp's wherever the Ruling 17 record (webp_ruling17.json) does not exclude the case.
+--probes writes only the probes of spec Ruling 17, ids r17-<row>-<what>, each isolating one row; without it the
+conformance/webp corpus is written: the probes (less PROBES_NOT_IN_CORPUS) and the matrix groups. --tools names the
+directory holding cwebp, img2webp and webp_partitions; without it the libwebp recipe of generate.py builds them
+(cached). The output is a function of the pinned tools alone: the source images are computed (noise from fixed seeds),
+the tools run single-threaded, and no time is read.
 """
 
 import argparse
 import json
 import os
+import random
+import re
 import shutil
 import struct
 import subprocess
@@ -127,6 +131,23 @@ class Tools:
         with open(out, "rb") as f:
             return f.read()
 
+    def cwebp_verbose(self, name, source, *options):
+        """cwebp with -v: the file and the encoder's report (stderr), which names the lossless features and the
+        colour cache bits it chose."""
+        out = os.path.join(self.work, f"{name}.webp")
+        result = subprocess.run([os.path.join(self.directory, "cwebp"), "-v", *options, source, "-o", out],
+                                capture_output=True, text=True, timeout=TOOL_TIMEOUT_SECONDS)
+        if result.returncode != 0:
+            raise RuntimeError(f"cwebp -v {' '.join(options)} exited {result.returncode}: {result.stderr.strip()}")
+        with open(out, "rb") as f:
+            return f.read(), result.stderr
+
+    def partitions(self, name, source, count):
+        out = os.path.join(self.work, f"{name}.webp")
+        self.run("webp_partitions", source, out, str(count))
+        with open(out, "rb") as f:
+            return f.read()
+
     def img2webp(self, name, frames, options, durations, loop=0):
         out = os.path.join(self.work, f"{name}.webp")
         args = ["-loop", str(loop), *options]
@@ -224,29 +245,28 @@ def probes(tools):
     after = frame(1, bits=frame_bits[1] + chunk("ABCD", b"inside"))
     add(case("r17-c-unknown-anmf-after", animated([frame(0), after, frame(2)]), "decode", 3, 3, anim3))
     before = frame(1, bits=chunk("ABCD", b"inside") + frame_bits[1])
-    add(case("r17-c-unknown-anmf-before", animated([frame(0), before, frame(2)]), "decode", 3, 3, anim3))
+    add(case("r17-c-unknown-anmf-before", animated([frame(0), before, frame(2)]), "refuse"))
 
     # (d) VP8X flags that disagree with the chunks present.
     add(case("r17-d-alpha-flag-no-alph", still_vp8x(ALPHA, chunk("VP8 ", vp8)), "decode"))
     add(case("r17-d-alph-no-flag", still_vp8x(0, chunk("ALPH", alph) + chunk("VP8 ", vp8)), "decode"))
-    add(case("r17-d-anim-flag-no-anim", still_vp8x(ANIMATION, chunk("VP8L", vp8l)), "decode"))
-    add(case("r17-d-anmf-no-flag", animated([frame(k) for k in range(3)], flags=0), "decode"))
+    add(case("r17-d-anim-flag-no-anim", still_vp8x(ANIMATION, chunk("VP8L", vp8l)), "refuse"))
+    add(case("r17-d-anmf-no-flag", animated([frame(k) for k in range(3)], flags=0), "refuse"))
     add(case("r17-d-icc-flag-no-iccp", still_vp8x(ICC, chunk("VP8L", vp8l)), "decode"))
 
     # (e) a still whose VP8X canvas differs from its bitstream.
     add(case("r17-e-canvas-mismatch", still_vp8x(0, chunk("VP8L", vp8l), canvas=(w + 1, h)), "refuse"))
 
     # (f) ANMF frames partly and wholly outside the canvas (a zero side cannot be written: sides are stored minus 1).
-    add(case("r17-f-frame-partly-outside", animated([frame(0), frame(1, x=12), frame(2)]), "decode", 3, 3, anim3))
-    add(case("r17-f-frame-wholly-outside", animated([frame(0), frame(1, x=aw + 2), frame(2)]), "decode", 3, 3,
-             anim3))
+    add(case("r17-f-frame-partly-outside", animated([frame(0), frame(1, x=12), frame(2)]), "refuse"))
+    add(case("r17-f-frame-wholly-outside", animated([frame(0), frame(1, x=aw + 2), frame(2)]), "refuse"))
 
     # (g) ALPH beside VP8L; ALPH with an unknown compression method, pre-processing value or reserved bits.
     add(case("r17-g-alph-vp8l", still_vp8x(ALPHA, chunk("ALPH", alph) + chunk("VP8L", vp8l)), "decode"))
     for name, header in (("method-2", (alph[0] & ~0x03) | 0x02), ("method-3", (alph[0] & ~0x03) | 0x03),
                          ("preprocessing-3", (alph[0] & ~0x30) | 0x30), ("reserved-3", (alph[0] & ~0xC0) | 0xC0)):
         damaged = bytes([header]) + alph[1:]
-        add(case(f"r17-g-alph-{name}", still_vp8x(ALPHA, chunk("ALPH", damaged) + chunk("VP8 ", vp8)), "decode"))
+        add(case(f"r17-g-alph-{name}", still_vp8x(ALPHA, chunk("ALPH", damaged) + chunk("VP8 ", vp8)), "refuse"))
 
     # (h) a VP8 inter frame, a VP8 version above 3, a VP8L version other than 0.
     inter = bytes([vp8[0] | 0x01]) + vp8[1:]
@@ -313,7 +333,8 @@ def probes(tools):
     add(case("r17-m-vp8l-invalid-code", riff(chunk("VP8L", invalid)), "refuse"))
     add(case("r17-m-vp8-short", riff(chunk("VP8 ", vp8[:len(vp8) // 2])), "refuse"))
     for trim in range(1, 9):
-        add(case(f"r17-m-vp8-trim{trim}", riff(chunk("VP8 ", vp8[:-trim])), "decode"))
+        # VP8LoadFinalBytes reads one zero byte past the end before it reports the end of data.
+        add(case(f"r17-m-vp8-trim{trim}", riff(chunk("VP8 ", vp8[:-trim])), "decode" if trim <= 3 else "refuse"))
     too_long = bytearray(vp8)
     first_size = (too_long[0] | too_long[1] << 8 | too_long[2] << 16) >> 5
     bits = (too_long[0] | too_long[1] << 8 | too_long[2] << 16) & 0x1F
@@ -350,8 +371,16 @@ def probes(tools):
         "header-bad": frame(1, bits=chunk("VP8L", b"\x00" + payload(riff(good), "VP8L")[1:])),
         "size-differs": frame(1, width=aw - 2, bits=good),
     }
+    # Owner ruling 2026-12-06: an ANMF holding no bitstream is dropped, one whose sides differ decodes at the
+    # bitstream's size.
     for name, broken in defects.items():
-        add(case(f"r17-o-{name}", animated([frame(0), broken, frame(2)]), "refuse"))
+        data = animated([frame(0), broken, frame(2)])
+        if name == "no-bitstream":
+            add(case(f"r17-o-{name}", data, "decode", 2, 3, (anim3[0], anim3[2])))
+        elif name == "size-differs":
+            add(case(f"r17-o-{name}", data, "decode", 3, 3, anim3))
+        else:
+            add(case(f"r17-o-{name}", data, "refuse"))
 
     # (p) size limits: a VP8L side of 16,384 and an animation canvas side of 16,384.
     # cwebp's PNM reader refuses a side above 16,383, so this one is written by hand: no transform, no colour cache,
@@ -368,6 +397,254 @@ def probes(tools):
     return out
 
 
+# ---- The matrix groups of conformance/webp -------------------------------------------------------------------------
+
+# Too large for the corpus's byte cap (three 16,384-wide RGBA16 canvases each); the record holds libwebp's answer and
+# the decoder's limits tests cover the canvas sides.
+PROBES_NOT_IN_CORPUS = ("r17-p-canvas-16383", "r17-p-canvas-16384")
+LOSSLESS_FEATURES = {"predictor": "PREDICTION", "crosscolor": "CROSS-COLOR-TRANSFORM", "subgreen": "SUBTRACT-GREEN",
+                     "palette": "PALETTE"}
+
+
+def noise_table(seed, size=64):
+    r = random.Random(seed)
+    return [[r.randrange(256) for _ in range(size)] for _ in range(size)]
+
+
+NOISE = noise_table(7)
+
+
+def photo(x, y):
+    """Smooth gradients with mild noise, so quality and method change the lossy output."""
+    n = NOISE[y % 64][x % 64]
+    return (((x * 6 + y * 2) + n // 16) & 255, ((x * 2 + y * 5) + n // 12) & 255, ((x * y) // 8 + 40 + n // 20) & 255,
+            255)
+
+
+def photo_alpha(x, y):
+    r, g, b, _ = photo(x, y)
+    return (r, g, b, (x * 9 + y * 4) & 255)
+
+
+def smooth(x, y):
+    return ((x * 4 + y * 2) & 255, (x * 3 + y * 5) & 255, (x * 2 + y * 4) & 255, 255)
+
+
+def grey(x, y):
+    v = x * 5 + y * 3
+    return (v & 255, (v + 1) & 255, (v + 2) & 255, 255)
+
+
+def palette_of(count, seed):
+    r = random.Random(seed)
+    colours = [(r.randrange(256), r.randrange(256), r.randrange(256), 255) for _ in range(count)]
+    order = random.Random(seed + 1)
+    picks = [[order.randrange(count) for _ in range(64)] for _ in range(64)]
+    return lambda x, y: colours[picks[y][x]]
+
+
+def scattered(count, band, seed):
+    """band rows of a gradient (more than 256 colours, so no palette), then count colours scattered at random: the
+    colour cache size cwebp picks depends on count."""
+    r = random.Random(seed)
+    colours = [(r.randrange(256), r.randrange(256), r.randrange(256)) for _ in range(count)]
+    picks = [[r.randrange(count) for _ in range(64)] for _ in range(64)]
+
+    def pixel(x, y):
+        return (x * 4, y * 4, (x + y) * 2 & 255, 255) if y < band else (*colours[picks[y][x]], 255)
+    return pixel
+
+
+def random_colours(count, seed):
+    r = random.Random(seed)
+    colours = [(r.randrange(256), r.randrange(256), r.randrange(256)) for _ in range(count)]
+    picks = [[r.randrange(count) for _ in range(64)] for _ in range(64)]
+    return lambda x, y: (*colours[picks[y][x]], 255)
+
+
+def alpha_filter(plane, width, height, kind):
+    """libwebp's forward alpha filters (utils/filters_utils, dsp/filters.c): row 0 predicts from the left (its first
+    pixel from 0); a later row's first pixel predicts from above; none, horizontal (left), vertical (above) or
+    gradient (left + above - above-left, clipped) for the rest."""
+    out = bytearray(len(plane))
+    for y in range(height):
+        for x in range(width):
+            at = y * width + x
+            if kind == "none":
+                pred = 0
+            elif y == 0:
+                pred = plane[at - 1] if x else 0
+            elif x == 0:
+                pred = plane[at - width]
+            elif kind == "h":
+                pred = plane[at - 1]
+            elif kind == "v":
+                pred = plane[at - width]
+            else:
+                pred = min(255, max(0, plane[at - 1] + plane[at - width] - plane[at - width - 1]))
+            out[at] = (plane[at] - pred) & 255
+    return bytes(out)
+
+
+ALPH_FILTERS = {"none": 0, "h": 1, "v": 2, "grad": 3}
+
+
+def alph_chunk(tools, name, alpha_pixel, width, height, compression, kind):
+    """An ALPH chunk written here, so its filter is the one named: method 0 stores the filtered plane; method 1 is the
+    VP8L stream cwebp -lossless writes for an image whose green channel is that plane, less its 5-byte header."""
+    plane = bytes(alpha_pixel(x, y) for y in range(height) for x in range(width))
+    filtered = alpha_filter(plane, width, height, kind)
+    header = bytes([compression | ALPH_FILTERS[kind] << 2])
+    if compression == 0:
+        return chunk("ALPH", header + filtered)
+    source = tools.source(f"alph-green-{name}", width, height, lambda x, y: (0, filtered[y * width + x], 0, 255))
+    stream = payload(tools.cwebp(f"alph-green-{name}", source, "-lossless", "-z", "6", "-exact"), "VP8L")
+    return chunk("ALPH", header + stream[5:])
+
+
+def tiff_exif(orientation=1):
+    """A little-endian TIFF header with one IFD entry: Orientation (0x0112, SHORT, 1)."""
+    return (b"II*\0" + struct.pack("<I", 8) + struct.pack("<H", 1) + struct.pack("<HHIHH", 0x0112, 3, 1, orientation, 0)
+            + struct.pack("<I", 0))
+
+
+def anim_truth(data):
+    """The frame count, loop count and durations a file written by img2webp holds."""
+    found = chunks_of(data)
+    loop = struct.unpack("<H", next(p for f, p in found if f == "ANIM")[4:6])[0]
+    durations = [int.from_bytes(p[12:15], "little") for f, p in found if f == "ANMF"]
+    return len(durations), loop, durations
+
+
+def matrix(tools):
+    w, h = STILL_SIZE
+    out = []
+    add = out.append
+    photo_src = tools.source("photo", w, h, photo)
+    photo_alpha_src = tools.source("photo-alpha", w, h, photo_alpha)
+
+    # Lossy VP8 stills.
+    for q in (0, 50, 100):
+        for m in range(7):
+            data = tools.cwebp(f"lossy-q{q}-m{m}", photo_src, "-q", str(q), "-m", str(m))
+            add(case(f"lossy-q{q}-m{m}", data, "decode"))
+    for segments in range(1, 5):
+        add(case(f"lossy-seg{segments}", tools.cwebp(f"lossy-seg{segments}", photo_src, "-segments", str(segments)),
+                 "decode"))
+    for kind, flag in (("simple", "-nostrong"), ("strong", "-strong")):
+        for sharpness in range(8):
+            cid = f"lossy-filter-{kind}-s{sharpness}"
+            add(case(cid, tools.cwebp(cid, photo_src, flag, "-f", "60", "-sharpness", str(sharpness)), "decode"))
+    for count in (1, 2, 4, 8):
+        # 112 rows are 7 macroblock rows (row r goes to partition r mod count): 8 partitions leave the last empty.
+        tall = tools.source("photo-tall", w, 64 + 48, photo)
+        add(case(f"lossy-part{count}", tools.partitions(f"lossy-part{count}", tall, count), "decode"))
+
+    # ALPH beside a lossy image: both compression methods with each filter, and quantized levels.
+    vp8 = payload(tools.cwebp("alpha-base", photo_src, "-q", "75"), "VP8 ")
+    for compression in (0, 1):
+        for kind in ALPH_FILTERS:
+            cid = f"alpha-c{compression}-f{kind}"
+            alph = alph_chunk(tools, cid, lambda x, y: photo_alpha(x, y)[3], w, h, compression, kind)
+            add(case(cid, riff(vp8x(ALPHA, w, h) + alph + chunk("VP8 ", vp8)), "decode"))
+    add(case("alpha-levels", tools.cwebp("alpha-levels", photo_alpha_src, "-q", "75", "-alpha_q", "30"), "decode"))
+
+    # Lossless VP8L: each transform, colour cache sizes and palette sizes, checked against cwebp's own report.
+    def lossless(cid, pixel, size=64, cache=None, feature=None):
+        source = tools.source(cid, size, size, pixel)
+        data, report = tools.cwebp_verbose(cid, source, "-lossless", "-z", "6")
+        if feature is not None and feature not in report:
+            raise RuntimeError(f"{cid}: cwebp used no {feature}: {report.strip()}")
+        chosen = re.search(r"cache=(\d+)", report)
+        if cache is not None and (chosen is None or int(chosen.group(1)) != cache):
+            raise RuntimeError(f"{cid}: cwebp chose another colour cache size than {cache}: {report.strip()}")
+        add(case(cid, data, "decode"))
+
+    lossless("lossless-predictor", smooth, feature=LOSSLESS_FEATURES["predictor"])
+    lossless("lossless-crosscolor", smooth, feature=LOSSLESS_FEATURES["crosscolor"])
+    lossless("lossless-subgreen", grey, feature=LOSSLESS_FEATURES["subgreen"])
+    lossless("lossless-palette", palette_of(2, 21), feature=LOSSLESS_FEATURES["palette"])
+    lossless("lossless-cache0", grey, cache=0)
+    lossless("lossless-cache4", scattered(8, 5, 11), cache=4)
+    lossless("lossless-cache10", random_colours(300, 3), cache=10)
+    for count in (2, 4, 16, 256):
+        lossless(f"lossless-pal{count}", palette_of(count, 30 + count), feature=LOSSLESS_FEATURES["palette"])
+
+    # Sizes 1 to 17: lossy squares, and lossy with alpha at the complementary height.
+    for n in range(1, 18):
+        square = tools.source(f"size-{n}x{n}", n, n, photo)
+        add(case(f"size-{n}x{n}", tools.cwebp(f"size-{n}x{n}", square, "-q", "75"), "decode"))
+        if 18 - n != n:
+            cid = f"size-{n}x{18 - n}"
+            add(case(cid, tools.cwebp(cid, tools.source(cid, n, 18 - n, photo_alpha), "-q", "75"), "decode"))
+
+    # The extended format around each kind of still bitstream.
+    vp8l = payload(tools.cwebp("vp8x-lossless", photo_src, "-lossless", "-z", "6"), "VP8L")
+    vp8l_alpha = payload(tools.cwebp("vp8x-lossless-alpha", photo_alpha_src, "-lossless", "-z", "6"), "VP8L")
+    add(case("vp8x-lossy", riff(vp8x(0, w, h) + chunk("VP8 ", vp8)), "decode"))
+    add(case("vp8x-lossless", riff(vp8x(0, w, h) + chunk("VP8L", vp8l)), "decode"))
+    add(case("vp8x-lossless-alpha", riff(vp8x(ALPHA, w, h) + chunk("VP8L", vp8l_alpha)), "decode"))
+    add(case("vp8x-lossy-alpha", tools.cwebp("vp8x-lossy-alpha", photo_alpha_src, "-q", "75"), "decode"))
+
+    # Metadata chunks around a lossy image, in RFC 9649's order.
+    icc, exif, xmp = b"icc-profile-bytes-" * 3, tiff_exif(), b"<x:xmpmeta xmlns:x='adobe:ns:meta/'/>"
+    image = chunk("VP8 ", vp8)
+    add(case("meta-icc", riff(vp8x(ICC, w, h) + chunk("ICCP", icc) + image), "decode"))
+    add(case("meta-exif", riff(vp8x(EXIF, w, h) + image + chunk("EXIF", exif)), "decode"))
+    add(case("meta-exif-prefix", riff(vp8x(EXIF, w, h) + image + chunk("EXIF", b"Exif\0\0" + exif)), "decode"))
+    add(case("meta-xmp", riff(vp8x(XMP, w, h) + image + chunk("XMP ", xmp)), "decode"))
+    add(case("meta-all", riff(vp8x(ICC | EXIF | XMP, w, h) + chunk("ICCP", icc) + image + chunk("EXIF", exif)
+                              + chunk("XMP ", xmp)), "decode"))
+
+    # Stills cut inside their bitstream: decoded incrementally, with the truncation warning.
+    lossy_file = riff(chunk("VP8 ", vp8))
+    lossless_file = riff(chunk("VP8L", vp8l))
+    alpha_file = tools.cwebp("warn-alpha", photo_alpha_src, "-q", "75")
+    for name, data in (("lossy", lossy_file), ("lossless", lossless_file), ("alpha", alpha_file)):
+        add(case(f"warn-truncated-{name}", data[:len(data) * 3 // 5], "decode", warnings=[TRUNCATED],
+                 incremental=True))
+
+    # Animations: frame bitstreams from cwebp, framed here so every offset, flag and duration is the one named.
+    aw, ah = ANIM_SIZE
+    background = tools.source("anim-bg", aw, ah, photo)
+    sprite = tools.source("anim-sprite", 12, 12, photo_alpha)
+    sprite2 = tools.source("anim-sprite2", 10, 8, lambda x, y: photo_alpha(x + 5, y + 3))
+    full = chunk("VP8L", payload(tools.cwebp("anim-bg", background, "-lossless", "-z", "6"), "VP8L"))
+    lossy_sprite = tools.cwebp("anim-sprite-lossy", sprite, "-q", "75")
+    lossy_sprite_chunks = chunk("ALPH", payload(lossy_sprite, "ALPH")) + chunk("VP8 ", payload(lossy_sprite, "VP8 "))
+    lossless_sprite = chunk("VP8L", payload(tools.cwebp("anim-sprite2", sprite2, "-lossless", "-z", "6"), "VP8L"))
+    durations = (50, 30, 80)
+
+    def animation(frames, canvas=(aw, ah), loop=2):
+        body = vp8x(ANIMATION | ALPHA, *canvas) + anim(loop) + b"".join(frames)
+        return riff(body)
+
+    for blend in (0, 1):
+        for dispose in (0, 1):
+            frames = [anmf(0, 0, aw, ah, durations[0], blend, dispose, full),
+                      anmf(4, 6, 12, 12, durations[1], blend, dispose, lossy_sprite_chunks),
+                      anmf(10, 14, 10, 8, durations[2], blend, dispose, lossless_sprite)]
+            loop = 0 if blend == dispose == 0 else 2
+            add(case(f"anim-blend{blend}-dispose{dispose}", animation(frames, loop=loop), "decode", 3, loop,
+                     durations))
+    edge = [anmf(0, 0, aw, ah, 40, True, False, full), anmf(aw - 10, ah - 8, 10, 8, 40, True, True, lossless_sprite),
+            anmf(14, 0, 10, 8, 40, False, False, lossless_sprite)]
+    add(case("anim-edge-corners", animation(edge), "decode", 3, 2, (40, 40, 40)))
+    odd = tools.source("anim-odd", 9, 7, photo)
+    odd_chunk = chunk("VP8L", payload(tools.cwebp("anim-odd", odd, "-lossless", "-z", "6"), "VP8L"))
+    odd_frames = [anmf(0, 0, 9, 7, 20, True, False, odd_chunk), anmf(16, 16, 9, 7, 20, True, False, odd_chunk)]
+    add(case("anim-edge-odd-canvas", animation(odd_frames, canvas=(25, 23), loop=1), "decode", 2, 1, (20, 20)))
+    identical = [anmf(0, 0, aw, ah, 60, True, False, full), anmf(0, 0, aw, ah, 60, True, False, full),
+                 anmf(4, 6, 12, 12, 60, True, False, lossy_sprite_chunks)]
+    add(case("anim-identical", animation(identical, loop=5), "decode", 3, 5, (60, 60, 60)))
+    keyframe_sources = [tools.source(f"key-{k}", aw, ah, frame_pixel(k)) for k in range(6)]
+    keyframes = tools.img2webp("anim-keyframes", keyframe_sources, ["-lossy", "-q", "60", "-kmin", "2", "-kmax", "3"],
+                               (30, 40, 50, 60, 70, 80), loop=4)
+    count, loop, stored = anim_truth(keyframes)
+    add(case("anim-keyframes", keyframes, "decode", count, loop, stored))
+    return out
+
+
 def anmf_raw(content):
     return chunk("ANMF", content)
 
@@ -378,14 +655,14 @@ def main(argv):
     parser.add_argument("--probes", action="store_true")
     parser.add_argument("--tools")
     args = parser.parse_args(argv)
-    if not args.probes:
-        print("webp_generate.py: only --probes is written so far", file=sys.stderr)
-        return 2
     tools_dir = args.tools or default_tools()
     os.makedirs(args.out, exist_ok=True)
     work = tempfile.mkdtemp(prefix="webp-generate-")
     try:
-        written = probes(Tools(tools_dir, work))
+        tools = Tools(tools_dir, work)
+        written = probes(tools)
+        if not args.probes:
+            written = [entry for entry in written if entry[0] not in PROBES_NOT_IN_CORPUS] + matrix(tools)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     for cid, data, _ in written:
