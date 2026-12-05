@@ -83,6 +83,8 @@ GIF_PENDING = "docs/dforge/registers/2026-12-03-gif-codec.md#1"
 GIF_TICKS_PER_CS = 100_000
 WEBP_TICKS_PER_MS = 10_000
 WEBP_PENDING = "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+WEBP_SUITE_PIXEL_BOUND = 16 * 1024 * 1024
+WEBP_SUITE_FETCH_SECONDS = 600
 ANIMATION_IGNORED = "png.animation-ignored"
 BOUND_EXCEEDED_EXIT = 3
 GENERATOR_TIMEOUT_SECONDS = 1800
@@ -209,7 +211,7 @@ def main(argv):
             with open(os.path.join(args.root, args.format, "source.json"), encoding="utf-8") as f:
                 source = json.load(f)
             if spec["build"] == "libwebp":
-                for name, path in build_libwebp(source).items():
+                for name, path in build_libwebp(libwebp_pin(source, args.root)).items():
                     print(f"{name}={path}")
                 return 0
             if spec["build"] == "libnsgif-giflib":
@@ -272,6 +274,10 @@ def generate(name, spec, out_dir, carry_from, root, reference_tool, generator_to
             return
         if spec.get("build") == "libnsgif-giflib":
             generate_gif(name, spec, source, tree, work, root, reference_tool, generator_tool, check_tool)
+            os.replace(tree, out_dir)
+            return
+        if spec.get("suite") == "libwebp-test-data":
+            generate_webp_suite(name, spec, source, tree, work, root, reference_tool, check_tool)
             os.replace(tree, out_dir)
             return
         if spec.get("build") == "libwebp" and "suite" not in spec:
@@ -357,11 +363,14 @@ def materialize(name, spec, target, root, reference_tool, generator_tool=None):
         cases = json.load(f).get("cases", [])
     files = {}
     for case in cases:
-        if case.get("frames"):
+        frames = case.get("frames") or []
+        hashes = case.get("frameSha256") or []
+        if frames and len(hashes) != len(frames):
             raise GenerateError(
                 f"::error::case {case.get('id')} has frame references, which carry no hash to materialize them by; "
                 "store a multi-frame corpus in LFS")
-        for rel, digest in ((case.get("input"), case.get("sha256")), (case.get("reference"), case.get("referenceSha256"))):
+        for rel, digest in ((case.get("input"), case.get("sha256")), (case.get("reference"), case.get("referenceSha256")),
+                            *zip(frames, hashes)):
             if rel and digest and rel not in files:
                 files[rel] = digest
     for rel, digest in sorted(files.items()):
@@ -690,6 +699,189 @@ def webp_case(tool, entry, input_path, tree):
         case["warnings"] = list(entry["warnings"])
     case["pending"] = WEBP_PENDING
     return case
+
+
+def generate_webp_suite(name, spec, source, tree, work, root, reference_tool, check_tool):
+    """Writes the libwebp-test-data corpus into tree: the pinned files of the suite's commit in cases/, libwebp's
+    composited frames in references/ and manifest.json. dwebp of every file libwebp_tests.md5 lists must give that
+    sum in each of suite.md5Formats first, which checks the reference build independently. A file listed in excluded
+    is left out; any other whose frames hold more than 16 Mi pixels stops the generator."""
+    suite = source["suite"]
+    paths = fetch_suite(suite)
+    tools = None if reference_tool and check_tool else build_libwebp(libwebp_pin(source, root))
+    tool = reference_tool or tools["webp_reference"]
+    webp_suite_cross_check(check_tool or tools["dwebp"], paths, suite["md5Formats"], work)
+    version = run([tool, "--version"]).stdout.strip()
+    compiler = "n/a" if reference_tool else run(["cc", "--version"]).stdout.splitlines()[0].strip()
+    excluded = {entry["id"]: entry["reason"] for entry in source.get("excluded", [])}
+    case_ids = sorted(n.removesuffix(".webp") for n in suite["files"] if n.endswith(".webp"))
+    unknown = sorted(set(excluded) - set(case_ids))
+    if unknown:
+        raise GenerateError(f"::error::source.json excludes files the suite does not pin: {', '.join(unknown)}")
+
+    cases = []
+    for case_id in case_ids:
+        if case_id in excluded:
+            print(f"::notice::{case_id} excluded: {excluded[case_id]}")
+            continue
+        cases.append(webp_suite_case(tool, case_id, paths[f"{case_id}.webp"], tree))
+    try:
+        check_caps(name, source, tree, len(cases), root)
+    except GenerateError as error:
+        raise GenerateError(f"::error::conformance/{name}: {str(error).removeprefix('::error::')}") from error
+    manifest = {
+        "schemaVersion": 1,
+        "format": name,
+        "toleranceId": spec["tolerance"],
+        "reference": {"library": spec["build"], "version": version, "compiler": compiler, "os": os_name(),
+                      "canonical": "rgba16"},
+        "cases": cases,
+    }
+    with open(os.path.join(tree, "manifest.json"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(manifest, indent=2) + "\n")
+
+
+def webp_suite_case(tool, case_id, input_path, tree):
+    """Runs libwebp on one suite file and returns its manifest row: a refusal, a still's reference, or an animation's
+    frames with a hash each, which materialize checks them by."""
+    result = subprocess.run([tool, input_path, os.path.join(tree, "references", case_id)], capture_output=True,
+                            text=True, timeout=CASE_TIMEOUT_SECONDS)
+    if result.returncode not in (0, 2):
+        raise GenerateError(
+            f"::error::reference tool failed on {case_id}: exit {result.returncode}: {result.stderr.strip()}")
+    case_input = f"cases/{case_id}.webp"
+    shutil.copyfile(input_path, os.path.join(tree, case_input))
+    case = {"id": case_id, "input": case_input, "sha256": file_sha256(input_path)}
+    if result.returncode == 2:
+        case.update(outcome="refuse", referenceMessage=result.stderr.strip())
+        return case
+    report = json.loads(result.stdout.strip().splitlines()[-1])
+    pixels = report["frames"] * report["width"] * report["height"]
+    if pixels > WEBP_SUITE_PIXEL_BOUND:
+        raise GenerateError(f"::error::{case_id}: libwebp decodes {report['frames']} frame(s) of {report['width']}x"
+                            f"{report['height']}, {pixels} pixels, over the 16 Mi pixels bound; list it in source.json "
+                            "excluded with a register row")
+    frames = [f"references/{case_id}-{k}.pam" for k in range(report["frames"])]
+    for rel in frames:
+        if not os.path.isfile(os.path.join(tree, rel)):
+            raise GenerateError(f"::error::reference tool wrote no {rel} for {case_id}")
+    case["outcome"] = "decode"
+    if report["loopCount"] is not None:
+        case.update(frames=frames, frameSha256=[file_sha256(os.path.join(tree, rel)) for rel in frames],
+                    loopCount=report["loopCount"],
+                    delayTicks=[ms * WEBP_TICKS_PER_MS for ms in report["durationsMs"]])
+    else:
+        case.update(reference=frames[0], referenceSha256=file_sha256(os.path.join(tree, frames[0])))
+    return case
+
+
+def webp_suite_cross_check(dwebp, paths, formats, work):
+    """Fails unless dwebp of every file libwebp_tests.md5 lists gives the listed md5 in each of formats."""
+    sums = {}
+    with open(paths["libwebp_tests.md5"], encoding="utf-8") as f:
+        for line in f:
+            if line.strip():
+                digest, listed = line.split()
+                sums[listed] = digest
+    out = os.path.join(work, "md5")
+    os.makedirs(out)
+    checked = 0
+    for listed in sorted(sums):
+        base, fmt = listed.rsplit(".", 1)
+        if fmt not in formats:
+            continue
+        if base not in paths:
+            raise GenerateError(f"::error::libwebp_tests.md5 lists {listed}, whose input {base} the suite does not pin")
+        target = os.path.join(out, listed)
+        run([dwebp, f"-{fmt}", "-o", target, paths[base]], timeout=CASE_TIMEOUT_SECONDS)
+        with open(target, "rb") as f:
+            got = hashlib.md5(f.read()).hexdigest()
+        os.remove(target)
+        if got != sums[listed]:
+            raise GenerateError(f"::error::libwebp_tests.md5: dwebp -{fmt} of {base} gives md5 {got}; the list says "
+                                f"{sums[listed]}")
+        checked += 1
+    if not checked:
+        raise GenerateError(f"::error::libwebp_tests.md5 lists no output in {', '.join(formats)}")
+    print(f"::notice::dwebp matches libwebp_tests.md5 for {checked} outputs ({', '.join(formats)})")
+
+
+def suite_content_sha256(files):
+    """The SHA-256 of a suite's pinned file list in sha256sum form ("<sha256>  <name>\\n", sorted by name): one digest
+    naming the whole of its content."""
+    return hashlib.sha256("".join(f"{files[name]}  {name}\n" for name in sorted(files)).encode()).hexdigest()
+
+
+def fetch_suite(suite):
+    """Returns {name: path} of a suite's pinned files from a cache directory keyed by its commit, fetching the commit's
+    archive (url, then mirror) when the cache lacks one. The archive's own bytes are not stable (gitiles compresses it
+    anew on each request), so each file is pinned by its SHA-256 instead of the archive. A fetch or hash failure is a
+    FetchError naming each URL and the expected content SHA-256."""
+    files = suite["files"]
+    expected = suite["contentSha256"]
+    if suite_content_sha256(files) != expected:
+        raise GenerateError(f"source.json suite.contentSha256 is {expected}; its files list hashes to "
+                            f"{suite_content_sha256(files)}")
+    root = os.environ.get("DARKRAISE_CONFORMANCE_CACHE") or os.path.expanduser("~/.cache/darkraise-conformance")
+    cache = os.path.join(root, f"{suite['name']}-{suite['commit']}")
+    paths = {name: os.path.join(cache, name) for name in files}
+    if all(os.path.isfile(path) and file_sha256(path) == files[name] for name, path in paths.items()):
+        return paths
+    failures = []
+    for url in [suite["url"], *([suite["mirror"]] if suite.get("mirror") else [])]:
+        try:
+            extract_suite(url, files, cache)
+            return paths
+        except FetchError as error:
+            failures.append(str(error))
+    raise FetchError(f"fetch of {suite['name']} at commit {suite['commit']} failed (expected content sha256 "
+                     f"{expected}): {'; '.join(failures)}")
+
+
+def extract_suite(url, files, cache):
+    """Downloads url, a tar archive holding the files at its root or under one top folder, and replaces cache with
+    exactly the pinned files, each checked against its SHA-256."""
+    os.makedirs(os.path.dirname(cache), exist_ok=True)
+    staging = tempfile.mkdtemp(dir=os.path.dirname(cache), prefix=".suite-")
+    try:
+        archive = os.path.join(staging, "suite.tar")
+        download(url, archive, max_time=WEBP_SUITE_FETCH_SECONDS)
+        found = os.path.join(staging, "files")
+        os.makedirs(found)
+        try:
+            with tarfile.open(archive) as tar:
+                for member in tar.getmembers():
+                    parts = [p for p in member.name.split("/") if p not in ("", ".")]
+                    if not member.isfile() or len(parts) > 2 or parts[-1] not in files:
+                        continue
+                    name = parts[-1]
+                    if os.path.exists(os.path.join(found, name)):
+                        raise FetchError(f"{url}: the archive holds {name} twice")
+                    with tar.extractfile(member) as data:
+                        content = data.read()
+                    got = hashlib.sha256(content).hexdigest()
+                    if got != files[name]:
+                        raise FetchError(f"{url}: {name} has sha256 {got}; expected {files[name]}")
+                    with open(os.path.join(found, name), "wb") as f:
+                        f.write(content)
+        except tarfile.TarError as error:
+            raise FetchError(f"{url}: not a tar archive: {error}") from error
+        missing = sorted(set(files) - set(os.listdir(found)))
+        if missing:
+            raise FetchError(f"{url}: the archive lacks {', '.join(missing)}")
+        if os.path.isdir(cache):
+            shutil.rmtree(cache)
+        os.replace(found, cache)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+
+def libwebp_pin(source, root):
+    """The source.json holding the libwebp and giflib pins: a corpus naming libwebpPin builds from that corpus's."""
+    if "libwebpPin" not in source:
+        return source
+    with open(os.path.join(root, source["libwebpPin"], "source.json"), encoding="utf-8") as f:
+        return json.load(f)
 
 
 def gif_loop_count(field):
@@ -1750,24 +1942,7 @@ def fetch_url(source, url):
         os.remove(cached)
 
     partial = cached + ".partial"
-    try:
-        if url.startswith("file://"):
-            with urllib.request.urlopen(url) as response, open(partial, "wb") as f:
-                shutil.copyfileobj(response, f)
-        else:
-            result = subprocess.run(
-                ["curl", "--fail", "--silent", "--show-error", "--location", "--max-time", "120", "-o", partial, url],
-                capture_output=True,
-                text=True,
-            )
-            if result.returncode != 0:
-                raise FetchError(f"curl exit {result.returncode}: {result.stderr.strip()}")
-    except (OSError, FetchError) as error:
-        if os.path.exists(partial):
-            os.remove(partial)
-        if isinstance(error, FetchError):
-            raise
-        raise FetchError(f"{url}: {error}") from error
+    download(url, partial)
 
     got = file_sha256(partial)
     if got != want:
@@ -1779,6 +1954,29 @@ def fetch_url(source, url):
         raise GenerateError(f"archive size {size} does not match the pin {source['size']}")
     os.replace(partial, cached)
     return cached
+
+
+def download(url, partial, max_time=120):
+    """Writes url to partial (a file:// URL is copied); raises FetchError, leaving no partial file, when it fails."""
+    try:
+        if url.startswith("file://"):
+            with urllib.request.urlopen(url) as response, open(partial, "wb") as f:
+                shutil.copyfileobj(response, f)
+        else:
+            result = subprocess.run(
+                ["curl", "--fail", "--silent", "--show-error", "--location", "--max-time", str(max_time), "-o", partial,
+                 url],
+                capture_output=True,
+                text=True,
+            )
+            if result.returncode != 0:
+                raise FetchError(f"curl exit {result.returncode}: {result.stderr.strip()}")
+    except (OSError, FetchError) as error:
+        if os.path.exists(partial):
+            os.remove(partial)
+        if isinstance(error, FetchError):
+            raise
+        raise FetchError(f"{url}: {error}") from error
 
 
 def compile_tool(spec, source, work):
