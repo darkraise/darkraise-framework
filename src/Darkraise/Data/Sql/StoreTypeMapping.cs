@@ -12,4 +12,7 @@ internal abstract class StoreTypeMapping
     /// <param name="maxLength">The configured maximum length; null for none.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="kind"/> is not a scalar kind.</exception>
     public abstract string StoreType(ScalarKind kind, int? maxLength);
+
+    /// <summary>The longest identifier the server keeps, in UTF-8 bytes; a longer one is truncated or refused.</summary>
+    public abstract int MaxIdentifierBytes { get; }
 }
