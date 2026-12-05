@@ -130,6 +130,16 @@ public static class BehaviourSuite
         Test(LinqQueriesServerAcceptance.a30_a_negative_take_returns_no_rows_and_a_negative_skip_skips_none, "postgres"),
         Test(LinqQueriesServerAcceptance.a31_a_decimal_comparison_returns_the_right_rows, "postgres"),
         Test(LinqQueriesServerAcceptance.a35_the_readme_query_sample_returns_the_rows_the_readme_states, "postgres"),
+        Test(RawQuerying.FromSql_tracks_and_parameterizes, "postgres"),
+        Test(RawQuerying.FromSqlRaw_orders_arguments_and_braces, "postgres"),
+        Test(RawQuerying.Composed_matches_linq, "postgres"),
+        Test(RawQuerying.Uncomposed_reads_by_name, "postgres"),
+        Test(RawQuerying.Cache_and_null_hole, "postgres"),
+        Test(RawQuerying.SqlQuery_types, "postgres"),
+        Test(RawQuerying.Keyless_view, "postgres"),
+        Test(RawQuerying.Array_hole_with_nulls, "postgres"),
+        Test(RawQuerying.Citext_needs_cast_uncomposed, "postgres"),
+        Test(RawQuerying.Insert_returning_uncomposed, "postgres"),
 #endif
     ];
 
