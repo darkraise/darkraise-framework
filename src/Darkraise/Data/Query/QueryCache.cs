@@ -26,7 +26,7 @@ internal sealed class QueryText(string sql, IReadOnlyList<ParameterPlan> paramet
     public string? PagingWarning { get; } = pagingWarning;
 
     /// <summary>Whether the text is a raw SQL text sent alone, whose columns are read by name.</summary>
-    public bool UncomposedRaw { get; init; }
+    public bool UncomposedRaw => Binder is not null;
 
     /// <summary>For an uncomposed raw text, the binder whose shaper replaces <see cref="Shaper"/>'s for each reader.</summary>
     public RawBinder? Binder { get; init; }
