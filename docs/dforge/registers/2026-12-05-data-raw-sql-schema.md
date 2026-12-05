@@ -5,8 +5,8 @@
 
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
-| 1 | R27 FromSql, SqlQuery<T> and ExecuteSqlAsync take interpolated strings whose holes become parameters | docs/dforge/plans/2026-12-05-data-raw-sql-schema.md | A1, A2, A6, A7, A10, A20, A23, A24, A25, A26 | planned | - |
-| 2 | R27 raw SQL rows map to entities or to row types registered with the model | docs/dforge/plans/2026-12-05-data-raw-sql-schema.md | A1, A5, A8, A9, A21, A28, A30 | planned | - |
-| 3 | R27 Database.EnsureCreatedAsync and EnsureDeletedAsync create and drop tables, keys and indexes from the model | docs/dforge/plans/2026-12-05-data-raw-sql-schema.md | A11-A19, A22, A27, A29 | planned | - |
-| 4 | Data gates register row 9: every value from the raw SQL API is a parameter, and only dialect-quoted identifiers are spliced into SQL: machine checks | docs/dforge/plans/2026-12-05-data-raw-sql-schema.md | A3 | planned | - |
-| 5 | Entity model spec Nit: index names past 63 bytes: epic 14 shortens them | docs/dforge/plans/2026-12-05-data-raw-sql-schema.md | A19 | planned | - |
+| 1 | R27 FromSql, SqlQuery<T> and ExecuteSqlAsync take interpolated strings whose holes become parameters | docs/dforge/plans/2026-12-05-data-raw-sql-schema.md | A1, A2, A6, A7, A10, A20, A23, A24, A25, A26 | doing | - |
+| 2 | R27 raw SQL rows map to entities or to row types registered with the model | docs/dforge/plans/2026-12-05-data-raw-sql-schema.md | A1, A5, A8, A9, A21, A28, A30 | doing | - |
+| 3 | R27 Database.EnsureCreatedAsync and EnsureDeletedAsync create and drop tables, keys and indexes from the model | docs/dforge/plans/2026-12-05-data-raw-sql-schema.md | A11-A19, A22, A27, A29 | doing | - |
+| 4 | Data gates register row 9: every value from the raw SQL API is a parameter, and only dialect-quoted identifiers are spliced into SQL: machine checks | docs/dforge/plans/2026-12-05-data-raw-sql-schema.md | A3 | doing | - |
+| 5 | Entity model spec Nit: index names past 63 bytes: epic 14 shortens them | docs/dforge/plans/2026-12-05-data-raw-sql-schema.md | A19 | doing | - |
