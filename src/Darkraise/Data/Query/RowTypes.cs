@@ -83,6 +83,8 @@ internal sealed class RowTypes
             }
             properties.Add((property, scalar.Kind));
         }
+        if (properties.Count == 0)
+            throw Refused(name, $"{name} has no public settable property");
         return new RowType(constructor, [.. properties], "SqlQuery<" + name + ">");
     }
 
