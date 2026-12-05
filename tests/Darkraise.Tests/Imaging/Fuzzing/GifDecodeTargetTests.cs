@@ -179,6 +179,11 @@ public sealed class GifDecodeTargetTests(ITestOutputHelper output)
                     + $"BufferBudget {verdict.BufferBytes}; HeapCeiling {verdict.HeapBytes}"
             );
             Assert.True(verdict.Kind == FuzzKind.Pass, $"{verdict.Kind}: {verdict.Message}");
+            // A seed refused early would meet the bound without measuring the decode.
+            Assert.True(
+                verdict.ExceptionType is null,
+                $"{name}, selector {selector}: {verdict.ExceptionType}: {verdict.Message}"
+            );
             // The bound is the Release campaign's; an unoptimised Debug build is several times slower.
             Assert.SkipWhen(
                 typeof(GifCodec).Assembly.GetCustomAttribute<DebuggableAttribute>()?.IsJITOptimizerDisabled == true,

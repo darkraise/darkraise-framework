@@ -275,6 +275,24 @@ public sealed class GifCodecTests
         );
     }
 
+    // Decision 9: the delay is truncated to whole centiseconds, so 59 ms writes 5 and 655,359 ms the largest, 65,535.
+    [Theory]
+    [InlineData(59, 5)]
+    [InlineData(5, 0)]
+    [InlineData(655_359, 65_535)]
+    public void Encode_TruncatesTheDelayToWholeCentiseconds(int milliseconds, int centiseconds)
+    {
+        using var output = new MemoryStream();
+        Codec.Encode(
+            [FrameOf(1, 1, TimeSpan.FromMilliseconds(milliseconds)), FrameOf(1, 1, TimeSpan.FromMilliseconds(milliseconds))],
+            output,
+            new GifEncoderOptions(),
+            CancellationToken.None
+        );
+
+        Assert.All(GifTestReader.Read(output.ToArray()).Frames, f => Assert.Equal(centiseconds, f.DelayCs));
+    }
+
     [Fact]
     public void Encode_WithoutAFrame_Throws()
     {
