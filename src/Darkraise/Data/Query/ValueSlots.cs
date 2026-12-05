@@ -301,8 +301,20 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
 {
     private static readonly ConcurrentDictionary<Type, EnumNames> Names = new();
 
-    /// <summary>Whether the value is a collection written as one array, its null elements removed.</summary>
+    /// <summary>
+    /// Whether the value is a collection written as one array, its null elements removed unless
+    /// <see cref="KeepsNullElements"/>.
+    /// </summary>
     public bool IsCollection { get; init; }
+
+    /// <summary>
+    /// Whether the plan writes a hole of a raw SQL text: a null value is an untyped NULL, and any value must be a scalar,
+    /// an enum or an array of them.
+    /// </summary>
+    public bool IsRawHole { get; init; }
+
+    /// <summary>Whether a collection's null elements are written as NULL elements instead of removed.</summary>
+    public bool KeepsNullElements { get; init; }
 
     /// <summary>The <see cref="DateTimeKind"/> the compared column takes; null when the value is compared with no column.</summary>
     public DateTimeKind? ColumnKind { get; init; }
@@ -316,27 +328,92 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
     /// </summary>
     public Type? EnumType { get; init; }
 
+    /// <summary>
+    /// The plan of a raw SQL hole whose values have type <paramref name="holeType"/> (<see cref="object"/> for a null):
+    /// a scalar or an enum (as its number) typed by its own kind, or a one-dimensional array of them written whole, null
+    /// elements included. Its store type is empty: the text decides the type.
+    /// </summary>
+    /// <param name="slot">The hole's slot.</param>
+    /// <param name="holeType">The type of the hole's value.</param>
+    /// <param name="source">What a message names: <c>Hole 0 of the SQL text</c>.</param>
+    /// <returns>The plan.</returns>
+    /// <exception cref="NotSupportedException"><paramref name="holeType"/> is none of these.</exception>
+    public static ParameterPlan ForRawHole(int slot, Type holeType, string source)
+    {
+        ArgumentNullException.ThrowIfNull(holeType);
+        ArgumentNullException.ThrowIfNull(source);
+        var key = new ParameterKey(slot, (int)ValueTransform.None);
+        if (holeType == typeof(object))
+            return new ParameterPlan(key, ValueTransform.None, default, "", source) { IsRawHole = true };
+        if (ScalarTypes.TryClassify(holeType, out ScalarType scalar))
+            return RawPlan(key, scalar, source, collection: false);
+        if (
+            holeType.IsArray
+            && holeType.GetArrayRank() == 1
+            && holeType.GetElementType() is { } element
+            && ScalarTypes.TryClassify(element, out ScalarType elementScalar)
+        )
+        {
+            return RawPlan(key, elementScalar, source, collection: true);
+        }
+        throw UnsupportedHole(source, holeType);
+    }
+
+    private static ParameterPlan RawPlan(ParameterKey key, ScalarType scalar, string source, bool collection)
+    {
+        ValueTransform transform = scalar.EnumType is null ? ValueTransform.None : ValueTransform.EnumNumber;
+        return new ParameterPlan(key with { Variant = (int)transform }, transform, scalar.Kind, "", source)
+        {
+            IsRawHole = true,
+            IsCollection = collection,
+            KeepsNullElements = collection,
+            EnumType = scalar.EnumType,
+        };
+    }
+
+    private static NotSupportedException UnsupportedHole(string source, Type type) =>
+        new(
+            $"{source} is a {QueryPrinter.TypeName(type)}, which is not a supported parameter type; pass a scalar, an enum or an array of them (a List<T> as .ToArray())."
+        );
+
     /// <summary>Refuses a value the plan cannot write, before any I/O.</summary>
     /// <param name="slotValues">The query's slot values.</param>
     /// <param name="sensitive">
     /// Whether the message may quote the value: the executing context's sensitive data logging, never the plan's, since
     /// every context of the model shares the cached plan.
     /// </param>
-    /// <exception cref="ArgumentException">A <see cref="DateTime"/> whose Kind the column does not take, or a Local one compared with no column.</exception>
+    /// <exception cref="ArgumentException">
+    /// A <see cref="DateTime"/> whose Kind the column does not take, a Local one compared with no column, or a raw hole's
+    /// array mixing Kinds Utc and Unspecified.
+    /// </exception>
     /// <exception cref="InvalidOperationException">A null collection, or an enum value with no member name written as text.</exception>
+    /// <exception cref="NotSupportedException">A raw hole's value that is not a scalar, an enum or an array of them.</exception>
     public void Check(ReadOnlySpan<object?> slotValues, bool sensitive)
     {
         object? value = ValueOf(slotValues);
         if (IsCollection)
         {
+            bool utc = false;
+            bool unspecified = false;
             foreach (object? item in AsCollection(value))
             {
-                if (item is not null)
-                    CheckOne(item, sensitive);
+                if (item is null)
+                    continue;
+                CheckOne(item, sensitive);
+                utc |= item is DateTime { Kind: DateTimeKind.Utc };
+                unspecified |= item is DateTime { Kind: DateTimeKind.Unspecified };
+            }
+            if (IsRawHole && utc && unspecified)
+            {
+                throw new ArgumentException(
+                    $"{Source}: the array mixes DateTime values of Kind Utc and Unspecified, which are different store types; give every element the same Kind."
+                );
             }
         }
         else if (value is not null)
         {
+            if (IsRawHole && !ScalarTypes.TryClassify(value.GetType(), out _))
+                throw UnsupportedHole(Source, value.GetType());
             CheckOne(value, sensitive);
         }
     }
@@ -351,6 +428,8 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
         object? value = ValueOf(slotValues);
         if (IsCollection)
             WriteArray(writer, AsCollection(value), sensitive);
+        else if (value is null && IsRawHole)
+            writer.AddNull();
         else if (value is null)
             writer.AddNull(Kind);
         else
@@ -446,25 +525,25 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
         switch (Kind)
         {
             case ScalarKind.Boolean:
-                WriteArray(writer, items, sensitive, To<bool>);
+                Values(writer, items, sensitive, To<bool>);
                 break;
             case ScalarKind.Int16:
-                WriteArray(writer, items, sensitive, To<short>);
+                Values(writer, items, sensitive, To<short>);
                 break;
             case ScalarKind.Int32:
-                WriteArray(writer, items, sensitive, To<int>);
+                Values(writer, items, sensitive, To<int>);
                 break;
             case ScalarKind.Int64:
-                WriteArray(writer, items, sensitive, To<long>);
+                Values(writer, items, sensitive, To<long>);
                 break;
             case ScalarKind.Single:
-                WriteArray(writer, items, sensitive, To<float>);
+                Values(writer, items, sensitive, To<float>);
                 break;
             case ScalarKind.Double:
-                WriteArray(writer, items, sensitive, To<double>);
+                Values(writer, items, sensitive, To<double>);
                 break;
             case ScalarKind.Decimal:
-                WriteArray(writer, items, sensitive, To<decimal>);
+                Values(writer, items, sensitive, To<decimal>);
                 break;
             case ScalarKind.String:
                 WriteArray(writer, items, sensitive, static value => (string)value);
@@ -473,28 +552,44 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
                 WriteArray(writer, items, sensitive, static value => (byte[])value);
                 break;
             case ScalarKind.Guid:
-                WriteArray(writer, items, sensitive, static value => (Guid)value);
+                Values(writer, items, sensitive, static value => (Guid)value);
                 break;
             case ScalarKind.DateOnly:
-                WriteArray(writer, items, sensitive, static value => (DateOnly)value);
+                Values(writer, items, sensitive, static value => (DateOnly)value);
                 break;
             case ScalarKind.TimeOnly:
-                WriteArray(writer, items, sensitive, static value => (TimeOnly)value);
+                Values(writer, items, sensitive, static value => (TimeOnly)value);
                 break;
             case ScalarKind.DateTime:
-                WriteArray(writer, items, sensitive, static value => (DateTime)value);
+                Values(writer, items, sensitive, static value => (DateTime)value);
                 break;
             case ScalarKind.DateTimeOffset:
-                WriteArray(writer, items, sensitive, static value => (DateTimeOffset)value);
+                Values(writer, items, sensitive, static value => (DateTimeOffset)value);
                 break;
             case ScalarKind.TimeSpan:
-                WriteArray(writer, items, sensitive, static value => (TimeSpan)value);
+                Values(writer, items, sensitive, static value => (TimeSpan)value);
                 break;
             default:
                 throw new UnreachableException();
         }
     }
 
+    // A value kind keeping its null elements is written as T?, which the writer sends as NULL elements.
+    private void Values<T>(ParameterWriter writer, IEnumerable items, bool sensitive, Func<object, T> convert)
+        where T : struct
+    {
+        if (!KeepsNullElements)
+        {
+            WriteArray(writer, items, sensitive, convert);
+            return;
+        }
+        List<T?> values = [];
+        foreach (object? item in items)
+            values.Add(item is null ? null : convert(Apply(item, sensitive)));
+        writer.AddArray<T?>(CollectionsMarshal.AsSpan(values));
+    }
+
+    // Value kinds reach this only with their nulls removed, so a kept null is always a reference kind's null element.
     private void WriteArray<T>(ParameterWriter writer, IEnumerable items, bool sensitive, Func<object, T> convert)
     {
         List<T> values = [];
@@ -502,6 +597,8 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
         {
             if (item is not null)
                 values.Add(convert(Apply(item, sensitive)));
+            else if (KeepsNullElements)
+                values.Add(default!);
         }
         writer.AddArray<T>(CollectionsMarshal.AsSpan(values));
     }
