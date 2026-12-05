@@ -146,14 +146,21 @@ internal static class ModelConventions
 
         RuntimeKey? key = entity.Keyless
             ? null
-            : new(entity.Key?.Name ?? "PK_" + table, [.. keyNames.Select(name => byName[name])]);
+            : new(
+                entity.Key?.Name ?? IdentifierNames.Shorten("PK_" + table, mapping.MaxIdentifierBytes),
+                [.. keyNames.Select(name => byName[name])]
+            );
         RuntimeIndex[] indexes =
         [
             .. entity.Indexes.Select(index =>
             {
                 RuntimeProperty[] indexed = [.. index.PropertyNames.Select(name => byName[name])];
                 return new RuntimeIndex(
-                    index.Name ?? "IX_" + table + "_" + string.Join("_", indexed.Select(property => property.Column)),
+                    index.Name
+                        ?? IdentifierNames.Shorten(
+                            "IX_" + table + "_" + string.Join("_", indexed.Select(property => property.Column)),
+                            mapping.MaxIdentifierBytes
+                        ),
                     indexed,
                     index.Unique ?? false
                 );
