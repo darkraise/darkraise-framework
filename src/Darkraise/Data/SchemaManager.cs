@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Data;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Darkraise.Data.ChangeTracking;
@@ -14,58 +15,109 @@ namespace Darkraise.Data;
 /// <summary>
 /// Creates and drops the model's tables (spec §3.9): one transaction of its own on one rented connection, its first
 /// statement the provider's advisory lock on a key of the model's tables, so two ensure operations on one model run one
-/// after the other; a transient failure replays the whole operation under the context's retries.
+/// after the other; a transient failure replays the whole operation under the context's retries. With
+/// <c>ManageDatabase</c> it also creates or drops the database itself, alone on a connection of the maintenance
+/// database, outside any transaction.
 /// </summary>
 [Experimental("DRDATA001")]
 internal sealed class SchemaManager(DbContext context)
 {
-    /// <summary>Creates the model's tables when none exists.</summary>
-    /// <returns>True when the tables were created; false when every one already existed.</returns>
+    /// <summary>
+    /// Creates the model's tables when none exists; with <c>ManageDatabase</c>, first the database when it is absent.
+    /// </summary>
+    /// <returns>True when the database or the tables were created; false when everything already existed.</returns>
     /// <exception cref="InvalidOperationException">
-    /// The context has a transaction, the model's tables cannot be created, or only some of them exist.
+    /// The context has a transaction, the database or the model's tables cannot be created, or only some tables exist.
     /// </exception>
     public async Task<bool> EnsureCreatedAsync(CancellationToken cancellationToken)
     {
         const string operation = nameof(DatabaseFacade.EnsureCreatedAsync);
         RefuseTransaction(operation);
+        string? database = ManagedDatabase("EnsureCreatedAsync cannot create the model's tables:");
         RuntimeModel model = context.GetModel();
         DatabaseProvider provider = context.Options.Provider!;
         IReadOnlyList<SqlTable> tables = SchemaOperations.Tables(model);
         // Every DDL check runs here, before any statement.
         string[] ddl = [.. SchemaOperations.Create(model, provider.Mapping.MaxIdentifierBytes).Select(provider.Dialect.Generate)];
-        if (tables.Count == 0)
+        if (tables.Count == 0 && database is null)
             return false;
         return await RunAsync(
                 operation,
-                tables,
-                (connection, existing, names, token) => CreateTablesAsync(connection, existing, names, ddl, token),
-                cancellationToken
+                database,
+                async maintenance =>
+                {
+                    // CREATE DATABASE runs outside any transaction: a database created whose tables then fail stays, and
+                    // the next call finds it and creates the tables.
+                    bool created =
+                        maintenance is not null
+                        && await RetriedAsync(
+                                token => CreateDatabaseAsync(operation, maintenance, database!, token),
+                                cancellationToken
+                            )
+                            .ConfigureAwait(false);
+                    if (tables.Count == 0)
+                        return created;
+                    bool tablesCreated = await RetriedAsync(
+                            token =>
+                                AttemptAsync(
+                                    operation,
+                                    tables,
+                                    (connection, existing, names, attemptToken) =>
+                                        CreateTablesAsync(connection, existing, names, ddl, attemptToken),
+                                    token
+                                ),
+                            cancellationToken
+                        )
+                        .ConfigureAwait(false);
+                    return created || tablesCreated;
+                }
             )
             .ConfigureAwait(false);
     }
 
-    /// <summary>Drops the model's tables, never a schema, in one statement.</summary>
-    /// <returns>True when any of the tables existed; false when none did.</returns>
-    /// <exception cref="InvalidOperationException">The context has a transaction.</exception>
+    /// <summary>
+    /// Drops the model's tables, never a schema, in one statement; with <c>ManageDatabase</c>, drops the database instead.
+    /// </summary>
+    /// <returns>True when the database or any of the tables existed and was dropped; false when none existed.</returns>
+    /// <exception cref="InvalidOperationException">The context has a transaction, or the database cannot be named.</exception>
     public async Task<bool> EnsureDeletedAsync(CancellationToken cancellationToken)
     {
         const string operation = nameof(DatabaseFacade.EnsureDeletedAsync);
         RefuseTransaction(operation);
+        if (ManagedDatabase("EnsureDeletedAsync cannot drop the database:") is { } database)
+        {
+            return await RunAsync(
+                    operation,
+                    database,
+                    maintenance =>
+                        RetriedAsync(token => DropDatabaseAsync(operation, maintenance!, database, token), cancellationToken)
+                )
+                .ConfigureAwait(false);
+        }
         IReadOnlyList<SqlTable> tables = SchemaOperations.Tables(context.GetModel());
         if (tables.Count == 0)
             return false;
         string drop = context.Options.Provider!.Dialect.Generate(new DropTableOperation(tables));
         return await RunAsync(
                 operation,
-                tables,
-                async (connection, existing, _, token) =>
-                {
-                    if (existing.Count == 0)
-                        return false;
-                    await connection.CreateCommand(drop).ExecuteAsync(token).ConfigureAwait(false);
-                    return true;
-                },
-                cancellationToken
+                null,
+                _ =>
+                    RetriedAsync(
+                        token =>
+                            AttemptAsync(
+                                operation,
+                                tables,
+                                async (connection, existing, _, attemptToken) =>
+                                {
+                                    if (existing.Count == 0)
+                                        return false;
+                                    await connection.CreateCommand(drop).ExecuteAsync(attemptToken).ConfigureAwait(false);
+                                    return true;
+                                },
+                                token
+                            ),
+                        cancellationToken
+                    )
             )
             .ConfigureAwait(false);
     }
@@ -101,6 +153,144 @@ internal sealed class SchemaManager(DbContext context)
         }
     }
 
+    // The database of ManageDatabase, checked before any I/O; null in tables mode.
+    private string? ManagedDatabase(string refusal)
+    {
+        if (context.Options.MaintenanceDatabase is null)
+            return null;
+        DatabaseProvider provider = context.Options.Provider!;
+        if (provider.Schema.DatabaseName is not { Length: > 0 } database)
+            throw new InvalidOperationException("ManageDatabase needs a connection string that names a database.");
+        int bytes = IdentifierNames.ByteLength(database);
+        int limit = provider.Mapping.MaxIdentifierBytes;
+        if (bytes > limit)
+        {
+            throw new InvalidOperationException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{refusal}\nthe database name {database} is {bytes} bytes, over PostgreSQL's {limit}."
+                )
+            );
+        }
+        return database;
+    }
+
+    private async Task<bool> CreateDatabaseAsync(
+        string operation,
+        DatabaseSource maintenance,
+        string database,
+        CancellationToken cancellationToken
+    )
+    {
+        DatabaseProvider provider = context.Options.Provider!;
+        string create = provider.Dialect.Generate(new CreateDatabaseOperation(database));
+        return await OnMaintenanceAsync(
+                operation,
+                maintenance,
+                async (connection, phase, token) =>
+                {
+                    if (await DatabaseExistsAsync(connection, provider.Schema, database, token).ConfigureAwait(false))
+                        return false;
+                    phase.Value = SavePhase.LoneStatementWritten;
+                    try
+                    {
+                        await connection.CreateCommand(create).ExecuteAsync(token).ConfigureAwait(false);
+                        return true;
+                    }
+                    catch (DatabaseException error) when (provider.Schema.IsAlreadyExists(error))
+                    {
+                        // A concurrent creator got there first: the database is present.
+                        return false;
+                    }
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+    }
+
+    private async Task<bool> DropDatabaseAsync(
+        string operation,
+        DatabaseSource maintenance,
+        string database,
+        CancellationToken cancellationToken
+    )
+    {
+        DatabaseProvider provider = context.Options.Provider!;
+        string drop = provider.Dialect.Generate(new DropDatabaseOperation(database));
+        return await OnMaintenanceAsync(
+                operation,
+                maintenance,
+                async (connection, phase, token) =>
+                {
+                    if (!await DatabaseExistsAsync(connection, provider.Schema, database, token).ConfigureAwait(false))
+                        return false;
+                    // The server refuses to drop a database any session is connected to, the context's idle ones included.
+                    provider.Schema.ClearIdle();
+                    phase.Value = SavePhase.LoneStatementWritten;
+                    try
+                    {
+                        await connection.CreateCommand(drop).ExecuteAsync(token).ConfigureAwait(false);
+                        return true;
+                    }
+                    catch (DatabaseException error) when (provider.Schema.IsMissingDatabase(error))
+                    {
+                        // A concurrent caller dropped it first.
+                        return false;
+                    }
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+    }
+
+    // One attempt on a connection of the maintenance source, logged as the context's commands; each statement runs alone,
+    // outside any transaction, classified as a lone statement once written and as a read before.
+    private async Task<bool> OnMaintenanceAsync(
+        string operation,
+        DatabaseSource maintenance,
+        Func<DatabaseConnection, PhaseHolder, CancellationToken, Task<bool>> work,
+        CancellationToken cancellationToken
+    )
+    {
+        var phase = new PhaseHolder();
+        try
+        {
+            ContextLog? log = context.Connection.Log;
+            log?.BeginOperation();
+            DatabaseConnection opened = await maintenance.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+            DatabaseConnection connection = log is null ? opened : log.Wrap(opened);
+            await using (connection.ConfigureAwait(false))
+            {
+                phase.Value = SavePhase.Find;
+                return await work(connection, phase, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (DatabaseException error)
+        {
+            if (context.QueryProvider.Executor.Classify(error, operation, phase.Value) is { } wrapped)
+                throw wrapped;
+            throw;
+        }
+    }
+
+    private static async Task<bool> DatabaseExistsAsync(
+        DatabaseConnection connection,
+        DatabaseSchema schema,
+        string database,
+        CancellationToken cancellationToken
+    )
+    {
+        DatabaseCommand command = connection.CreateCommand(schema.DatabaseExistsStatement);
+        command.Parameters.Add(database);
+        RowReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        await using (reader.ConfigureAwait(false))
+        {
+            bool found = await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) { }
+            return found;
+        }
+    }
+
     private static async Task<bool> CreateTablesAsync(
         DatabaseConnection connection,
         HashSet<string> existing,
@@ -126,22 +316,19 @@ internal sealed class SchemaManager(DbContext context)
         return true;
     }
 
-    // The detector and the retries around every attempt.
-    private async Task<bool> RunAsync(
-        string operation,
-        IReadOnlyList<SqlTable> tables,
-        Func<DatabaseConnection, HashSet<string>, string[], CancellationToken, Task<bool>> work,
-        CancellationToken cancellationToken
-    )
+    // The detector around the whole operation, and in database mode the maintenance source, used for it alone.
+    private async Task<bool> RunAsync(string operation, string? database, Func<DatabaseSource?, Task<bool>> body)
     {
         ConcurrencyDetector.Scope scope = context.StateManager.EnterAsyncOperation(operation);
         try
         {
-            return context.OperationRetries is { } retrying
-                ? await retrying
-                    .RetryOperationAsync(token => AttemptAsync(operation, tables, work, token), cancellationToken)
-                    .ConfigureAwait(false)
-                : await AttemptAsync(operation, tables, work, cancellationToken).ConfigureAwait(false);
+            if (database is null)
+                return await body(null).ConfigureAwait(false);
+            DatabaseSource maintenance = context.Options.Provider!.Schema.CreateMaintenanceSource(
+                context.Options.MaintenanceDatabase!
+            );
+            await using (maintenance.ConfigureAwait(false))
+                return await body(maintenance).ConfigureAwait(false);
         }
         finally
         {
@@ -149,6 +336,12 @@ internal sealed class SchemaManager(DbContext context)
             await context.LeaveAsync().ConfigureAwait(false);
         }
     }
+
+    // A transient failure runs the attempt again, whole, under the context's retries.
+    private Task<bool> RetriedAsync(Func<CancellationToken, Task<bool>> attempt, CancellationToken cancellationToken) =>
+        context.OperationRetries is { } retrying
+            ? retrying.RetryOperationAsync(attempt, cancellationToken)
+            : attempt(cancellationToken);
 
     // One attempt: the lock, the existence query and the work in one transaction, classified as a save's transaction.
     private async Task<bool> AttemptAsync(
@@ -230,5 +423,10 @@ internal sealed class SchemaManager(DbContext context)
                 existing.Add(reader.GetString(0));
         }
         return existing;
+    }
+
+    private sealed class PhaseHolder
+    {
+        public SavePhase Value { get; set; } = SavePhase.Renting;
     }
 }
