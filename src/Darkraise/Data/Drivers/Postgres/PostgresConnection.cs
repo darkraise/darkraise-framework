@@ -933,7 +933,8 @@ internal sealed class PostgresConnection : DatabaseConnection
 
     // One simple Query: any number of results, rows discarded, counts summed. After an error the server skips the rest
     // of the Query and sends ReadyForQuery. A COPY FROM STDIN is ended with CopyFail and no Sync: inside a simple Query
-    // the server answers it with an error and the Query's own ReadyForQuery, and a Sync would add another.
+    // the server answers it with an error and the Query's own ReadyForQuery, and a Sync would add another. Once the token
+    // is cancelled every read arms it, so the cancel is sent even to a server that streams faster than rows are discarded.
     private async ValueTask<long> RunScriptAsync(string sql, TimeSpan timeout, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -945,13 +946,24 @@ internal sealed class PostgresConnection : DatabaseConnection
         DatabaseServerException? failure = null;
         while (true)
         {
-            BackendMessage message = await ReadMessageAsync(cancellationToken).ConfigureAwait(false);
+            BackendMessage message = cancellationToken.IsCancellationRequested
+                ? await ReadArmedAsync(cancellationToken).ConfigureAwait(false)
+                : await ReadMessageAsync(cancellationToken).ConfigureAwait(false);
             switch (message.Type)
             {
                 case (byte)'T' or (byte)'D' or (byte)'I' when failure is null:
                     break;
                 case (byte)'C' when failure is null:
-                    count += PostgresRowReader.RecordsFrom(message.Body);
+                    try
+                    {
+                        count += PostgresRowReader.RecordsFrom(message.Body);
+                    }
+                    catch (DatabaseProtocolException)
+                    {
+                        Break();
+                        throw;
+                    }
+
                     break;
                 case (byte)'G' when failure is null:
                     _writer.WriteCopyFail("COPY FROM STDIN is not supported through a script.");
