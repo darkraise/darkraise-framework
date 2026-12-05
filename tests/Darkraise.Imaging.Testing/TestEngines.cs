@@ -1,11 +1,11 @@
-using CodecRegistry = Darkraise.Imaging.Codecs.CodecRegistry;
 using Darkraise.Imaging.Text;
+using CodecRegistry = Darkraise.Imaging.Codecs.CodecRegistry;
 
 namespace Darkraise.Imaging.Testing;
 
 /// <summary>
 /// Engines for tests. Portable by default: text goes through <see cref="FakeTextBackend"/>, fonts through
-/// <see cref="FakeFontCatalog"/>, codecs through the default registry, so JPEG, TIFF and GIF are unavailable. A Windows test
+/// <see cref="FakeFontCatalog"/>, codecs through the default registry, so TIFF is unavailable. A Windows test
 /// assembly swaps in the real backends and a registry holding the Windows
 /// codecs through <see cref="Use"/>, normally from a module initializer.
 /// </summary>

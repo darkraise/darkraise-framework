@@ -13,7 +13,11 @@ import xml.etree.ElementTree as ElementTree
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PNG_BENCH = os.path.join(ROOT, "tools", "benchmarks", "png_bench.c")
+GIF_BENCH = os.path.join(ROOT, "tools", "benchmarks", "gif_bench.c")
+BENCH_PROJECT = os.path.join(ROOT, "tests", "Darkraise.Benchmarks", "Darkraise.Benchmarks.csproj")
 BENCHMARK = os.path.join(ROOT, "tests", "assets", "verification", "benchmark", "png")
+GIF_BENCHMARK = os.path.join(ROOT, "tests", "assets", "verification", "benchmark", "gif")
+GIF_ENCODER = "Wu, 256 colours, no dither"
 LFS_VERSION = "version https://git-lfs.github.com/spec/v1"
 ROWS = os.path.join(ROOT, "tests", "Darkraise.Benchmarks", "rows.json")
 CORRUPT = "PNG_BENCH_CORRUPT_ENCODE"
@@ -56,6 +60,80 @@ class CorpusTests(unittest.TestCase):
         for relative, expected in (("images/kodim01.png", "lfs"), ("source.json", "unspecified")):
             with self.subTest(relative):
                 path = os.path.relpath(os.path.join(BENCHMARK, relative), ROOT)
+                proc = subprocess.run(["git", "check-attr", "filter", "--", path], cwd=ROOT, capture_output=True, text=True,
+                                      timeout=60)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertTrue(proc.stdout.strip().endswith(f"filter: {expected}"), proc.stdout)
+
+
+def check_pin(case, path, pin):
+    """A file matches its size and SHA-256 pin, read from its LFS pointer when the object is not fetched."""
+    with open(path, "rb") as f:
+        data = f.read()
+    if data.startswith(LFS_VERSION.encode()):
+        fields = dict(line.split(" ", 1) for line in data.decode("ascii").splitlines() if " " in line)
+        case.assertEqual(fields["oid"], "sha256:" + pin["sha256"])
+        case.assertEqual(int(fields["size"]), pin["size"])
+    else:
+        case.assertEqual(len(data), pin["size"])
+        case.assertEqual(hashlib.sha256(data).hexdigest(), pin["sha256"])
+
+
+class GifCorpusTests(unittest.TestCase):
+    @staticmethod
+    def load():
+        with open(os.path.join(GIF_BENCHMARK, "source.json"), encoding="utf-8") as f:
+            return json.load(f)
+
+    def test_every_file_matches_its_pin(self):
+        pins = {entry["name"]: entry for entry in self.load()["files"]}
+        images = os.path.join(GIF_BENCHMARK, "images")
+        self.assertEqual(sorted(os.listdir(images)), sorted(pins))
+        for name, pin in sorted(pins.items()):
+            with self.subTest(name):
+                check_pin(self, os.path.join(images, name), pin)
+
+    def test_source_json(self):
+        source = self.load()
+        png = load_source()
+        self.assertEqual(source["schemaVersion"], 1)
+        self.assertEqual(source["licence"], png["licence"])
+        self.assertEqual(source["licenceSource"], png["licenceSource"])
+        self.assertIn("Kodak", source["origin"])
+        files = source["files"]
+        names = [entry["name"] for entry in files]
+        self.assertEqual(names, sorted(names))
+        photographs = {f"benchmark/png/images/{entry['name']}" for entry in png["files"]}
+        stills = [entry for entry in files if entry["frames"] == 1]
+        self.assertEqual(len(stills), 24)
+        self.assertEqual({entry["derivedFrom"] for entry in stills}, photographs)
+        for entry in stills:
+            with self.subTest(entry["name"]):
+                self.assertEqual(entry["encoder"], GIF_ENCODER)
+                self.assertEqual(entry["name"], os.path.basename(entry["derivedFrom"]).replace(".png", ".gif"))
+        pans = [entry for entry in files if entry["name"].startswith("pan-")]
+        self.assertEqual(len(pans), 3)
+        for entry in pans:
+            with self.subTest(entry["name"]):
+                self.assertEqual(entry["frames"], 8)
+                self.assertIn(entry["derivedFrom"], photographs)
+                self.assertEqual(entry["encoder"], GIF_ENCODER)
+                self.assertIn("384x384 window", entry["description"])
+                self.assertIn("centre 512x512 crop", entry["description"])
+                self.assertIn("reduced to 256 colours", entry["description"])
+        sprites = [entry for entry in files if entry["name"].startswith("sprite")]
+        self.assertEqual(len(sprites), 1)
+        self.assertEqual(sprites[0]["frames"], 60)
+        self.assertEqual(sprites[0]["derivedFrom"], "generated")
+        self.assertEqual(sprites[0]["disposals"], [1, 2])
+        self.assertEqual(len(files), 28)
+
+    def test_attributes(self):
+        source = self.load()
+        image = next(entry["name"] for entry in source["files"])
+        for relative, expected in ((f"images/{image}", "lfs"), ("source.json", "unspecified")):
+            with self.subTest(relative):
+                path = os.path.relpath(os.path.join(GIF_BENCHMARK, relative), ROOT)
                 proc = subprocess.run(["git", "check-attr", "filter", "--", path], cwd=ROOT, capture_output=True, text=True,
                                       timeout=60)
                 self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -201,6 +279,60 @@ class PngBenchBuildTests(unittest.TestCase):
                          encoded["settings"]["deflate"])
         self.assertEqual(self.result(self.normal, "decode", "rgba")["checksum"], encoded["checksum"])
         self.assertNotEqual(encoded["checksum"], self.result(self.corrupt, "encode", "rgba")["checksum"])
+
+
+def gif_bench_tools():
+    if not all(shutil.which(tool) for tool in ("cc", "curl", "dotnet", "sha256sum")):
+        return False
+    probe = subprocess.run(["curl", "-fsSI", "--max-time", "20", "https://download.netsurf-browser.org/libs/releases/"],
+                           capture_output=True, timeout=60)
+    return probe.returncode == 0
+
+
+class GifBenchBuildTests(unittest.TestCase):
+    FILE = os.path.join(GIF_BENCHMARK, "images", "sprite.gif")
+
+    @classmethod
+    def setUpClass(cls):
+        if not gif_bench_tools():
+            raise unittest.SkipTest("needs cc, curl, dotnet, sha256sum and the network")
+        with open(cls.FILE, "rb") as f:
+            if f.read(len(LFS_VERSION)) == LFS_VERSION.encode():
+                raise unittest.SkipTest("benchmark/gif/images/sprite.gif is not fetched")
+        cls.dir = tempfile.mkdtemp(prefix="gif-bench-")
+        # Class cleanups run when setUpClass raises too, where tearDownClass would not.
+        cls.addClassCleanup(shutil.rmtree, cls.dir, ignore_errors=True)
+        with open(ROWS, encoding="utf-8") as f:
+            build = json.load(f)["natives"]["gif"]["build"]
+        cls.native = os.path.join(cls.dir, "gif_bench")
+        command = build.replace("{out}", shlex.quote(cls.native)).replace("{source}", shlex.quote(GIF_BENCH))
+        result = subprocess.run(["bash", "-c", command], cwd=ROOT, capture_output=True, text=True, timeout=600)
+        if result.returncode != 0:
+            raise AssertionError(f"{command} exited {result.returncode}: {result.stderr}")
+        harness = os.path.join(cls.dir, "harness")
+        try:
+            result = subprocess.run(["dotnet", "build", BENCH_PROJECT, "-c", "Release", "-o", harness, "-m:2", "-nologo",
+                                     "-v:q"], cwd=ROOT, capture_output=True, text=True, timeout=900)
+        finally:
+            subprocess.run(["dotnet", "build-server", "shutdown"], capture_output=True, timeout=120)
+        if result.returncode != 0:
+            raise AssertionError(f"dotnet build exited {result.returncode}: {result.stdout}{result.stderr}")
+        cls.managed = ["dotnet", os.path.join(harness, "darkraise-bench.dll")]
+
+    def run_side(self, argv):
+        result = subprocess.run(argv + ["--warmup", "0", "--passes", "1", "--options", "{}", self.FILE],
+                                capture_output=True, text=True, timeout=600)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout.strip().splitlines()[-1])
+
+    def test_both_sides_agree(self):
+        for operation in ("decode", "encode"):
+            with self.subTest(operation):
+                native = self.run_side([self.native, operation])
+                managed = self.run_side(self.managed + ["run", f"gif.{operation}"])
+                self.assertEqual(native["row"], f"gif.{operation}")
+                self.assertEqual(native["library"], "libnsgif 1.0.0; giflib 5.2.2")
+                self.assertEqual(native["checksum"], managed["checksum"])
 
 
 if __name__ == "__main__":

@@ -3,6 +3,7 @@ using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
+using Darkraise.IO;
 using Darkraise.Win32UI.Imaging;
 using Xunit;
 
@@ -52,7 +53,7 @@ public sealed class GifWicParityTests
                 TimeSpan.FromMilliseconds(40)
             )),
             ms,
-            new GifEncoderOptions { LoopForever = true },
+            new GifEncoderOptions { LoopCount = 0 },
             CancellationToken.None
         );
 
@@ -62,6 +63,26 @@ public sealed class GifWicParityTests
 
         Assert.Equal(3, frameCount);
         Assert.Equal(size, sink.Size);
+
+        // The portable decoder's frame 0 equals WIC's: the same colour where WIC is opaque, transparent where WIC is.
+        // WIC does not define the colour under a transparent pixel, so there only alpha is compared.
+        using IByteSource source = ByteSource.FromMemory(ms.ToArray());
+        using Pixels.PixelBuffer portable = CodecRegistry
+            .CreateDefault()
+            .DecodeToBuffer(source, target: PixelFormat.Bgra8, cancellationToken: CancellationToken.None);
+        Assert.Equal(size, new SizeI(portable.Width, portable.Height));
+        for (int y = 0; y < size.Height; y++)
+        {
+            for (int x = 0; x < size.Width; x++)
+            {
+                byte[] wic = sink.Pixel8At(x, y);
+                byte[] ours = portable.GetRow(0, y).Slice(x * 4, 4).ToArray();
+                if (wic[3] == 0)
+                    Assert.Equal(0, ours[3]);
+                else
+                    Assert.Equal(wic, ours);
+            }
+        }
         for (int y = 0; y < size.Height; y++)
         {
             for (int x = 0; x < size.Width; x++)

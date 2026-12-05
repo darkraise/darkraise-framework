@@ -145,6 +145,25 @@ to libjpeg-turbo, at quality 90 with 4:2:0 chroma, as `<name>.jpg` and `<name>-p
 names each file's `derivedFrom` and the encoder settings. JPEG is lossy, so `natives.jpeg` sets `lossy` and the
 encode rows are not compared with a decode row; their checksums still agree across sides.
 
+## GIF rows
+
+Two rows time `GifCodec` on `benchmark.gif`, both `exact`, bar 2.0, not gated:
+
+| Row | Managed side | Native side (`gif_bench.c`) |
+|---|---|---|
+| `gif.decode` | `DecodeFrames` of every file, each frame composited as RGBA 8-bit | libnsgif 1.0.0, every frame composited and copied out of its canvas |
+| `gif.encode` | `GifEncoderOptions` defaults (median cut, 256 colours, no dither, local tables) over each file's decoded frames | giflib 5.2.2 `EGifSpew` of the same frames, full screen, each with a table of its exact colours |
+
+giflib has no compositor, so `gif.decode`'s native is libnsgif, which shows frames as a browser does. A file's
+checksum covers all of its frames in order, and an encode row's checksum is that of its output decoded, so palette
+order and frame layout do not matter. The encode rows decode their inputs before the timing. The native's `build`
+line fetches the two archives `conformance/gif/source.json` pins, checks their SHA-256 and compiles their sources with
+`gif_bench.c` in one `cc`. The corpus (`tools/benchmarks/gif_corpus.py`, through `gif-encode-host benchmark`) is the 24
+`benchmark.png` photographs as stills, three 8-frame pans of a 384x384 window over the centre 512x512 crop of a
+photograph first reduced to 256 colours, and one generated 60-frame sprite animation with sub-region (disposal 1) and
+clearing (disposal 2) frames, all written with Wu at 256 colours and no dither, so every frame holds at most 256
+colours and both encoders write it exactly; its `source.json` names each file's `derivedFrom` and the encoder settings.
+
 ## Data rows
 
 The 40 `data.<provider>.<operation>` rows (providers `postgres`, `mysql`, `sqlserver`, `sqlite`; ten operations each,

@@ -1,0 +1,3274 @@
+{
+  "schemaVersion": 1,
+  "format": "gif",
+  "toleranceId": "conformance/gif",
+  "reference": {
+    "library": "libnsgif-giflib",
+    "version": "libnsgif 1.0.0",
+    "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+    "os": "Debian GNU/Linux 13 (trixie)",
+    "canonical": "rgba16"
+  },
+  "cases": [
+    {
+      "id": "clear-mid",
+      "input": "cases/clear-mid.gif",
+      "sha256": "8a67a4da858618ec6c0a188ec469630fa6c3512e2a99c40a0e884de7241e951e",
+      "outcome": "decode",
+      "reference": "references/clear-mid-0.pam",
+      "referenceSha256": "1beb8a84418a5e2a431ed5a662a76cab273e198216f4248a9d5b43e16c405c29"
+    },
+    {
+      "id": "codesize-growth-12",
+      "input": "cases/codesize-growth-12.gif",
+      "sha256": "84342df64d2016b9ae11c06218ae3e939eb13b13a30334822c3c2663fbe77128",
+      "outcome": "decode",
+      "reference": "references/codesize-growth-12-0.pam",
+      "referenceSha256": "b0384aec8e15bad20b3e93111a153c45523c490a15f7009cad6447e2fee9f760"
+    },
+    {
+      "id": "d7-a-trans",
+      "input": "cases/d7-a-trans.gif",
+      "sha256": "a1ffdfdfb94878f1b946e16ca52c82fae805fb51756e3487e85c2dbbf4fa67dd",
+      "outcome": "decode",
+      "frames": [
+        "references/d7-a-trans-0.pam",
+        "references/d7-a-trans-1.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "d7-b-disposal-4",
+      "input": "cases/d7-b-disposal-4.gif",
+      "sha256": "d07fdb68880da6bad571ba309db4043c226b7615a90cb10a9a9f09c799e468c1",
+      "outcome": "decode",
+      "frames": [
+        "references/d7-b-disposal-4-0.pam",
+        "references/d7-b-disposal-4-1.pam",
+        "references/d7-b-disposal-4-2.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "d7-b-disposal-5",
+      "input": "cases/d7-b-disposal-5.gif",
+      "sha256": "55adb2b2e0021830d9be29910894bb7d4eee8322f88cfdbb552f6de9ad33a395",
+      "outcome": "decode",
+      "frames": [
+        "references/d7-b-disposal-5-0.pam",
+        "references/d7-b-disposal-5-1.pam",
+        "references/d7-b-disposal-5-2.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "d7-b-disposal-6",
+      "input": "cases/d7-b-disposal-6.gif",
+      "sha256": "7f213b34d5b3fd57cd91d8c1eef28c573be68413bdcf5b867e6d90e1e928467a",
+      "outcome": "decode",
+      "frames": [
+        "references/d7-b-disposal-6-0.pam",
+        "references/d7-b-disposal-6-1.pam",
+        "references/d7-b-disposal-6-2.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "d7-b-disposal-7",
+      "input": "cases/d7-b-disposal-7.gif",
+      "sha256": "4c3b07ec20b1da6ddb04e33007655d943c1df2687e7ba16aaa9be1ff63230994",
+      "outcome": "decode",
+      "frames": [
+        "references/d7-b-disposal-7-0.pam",
+        "references/d7-b-disposal-7-1.pam",
+        "references/d7-b-disposal-7-2.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "d7-b-previous-first",
+      "input": "cases/d7-b-previous-first.gif",
+      "sha256": "ebfae96addbcef05e800deff1ada37d7299621a2beb6cb15df25b74a5ce33e44",
+      "outcome": "decode",
+      "frames": [
+        "references/d7-b-previous-first-0.pam",
+        "references/d7-b-previous-first-1.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "d7-c-tiny-screen",
+      "input": "cases/d7-c-tiny-screen.gif",
+      "sha256": "7e08e36c56cdddf92d062d562ba34bac4ed6590b9cf6f2a9b2045d3ad57a0d0a",
+      "outcome": "decode",
+      "frames": [
+        "references/d7-c-tiny-screen-0.pam",
+        "references/d7-c-tiny-screen-1.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "d7-c-zero-height",
+      "input": "cases/d7-c-zero-height.gif",
+      "sha256": "0e839e3e121946e727fd0e1bcfff31b213ac5cce471cb1dc75add52c1bed59d2",
+      "outcome": "decode",
+      "frames": [
+        "references/d7-c-zero-height-0.pam",
+        "references/d7-c-zero-height-1.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "d7-c-zero-width",
+      "input": "cases/d7-c-zero-width.gif",
+      "sha256": "d9d7e136ede5498f9ac958df452a49d26ff0255602d0ee39b3b41c573afa13ec",
+      "outcome": "decode",
+      "frames": [
+        "references/d7-c-zero-width-0.pam",
+        "references/d7-c-zero-width-1.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "d7-d1-87a-not-screen",
+      "input": "cases/d7-d1-87a-not-screen.gif",
+      "sha256": "5b0d814500c44ad09a042b8fcaf408ca2411a69344bd2852520efd7e7795174f",
+      "outcome": "decode",
+      "frames": [
+        "references/d7-d1-87a-not-screen-0.pam",
+        "references/d7-d1-87a-not-screen-1.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "d7-d1-first-outside",
+      "input": "cases/d7-d1-first-outside.gif",
+      "sha256": "382933e6d5e6841a6ab31e08f48303893251fa45246637dd9ba947431d5cbed8",
+      "outcome": "decode",
+      "frames": [
+        "references/d7-d1-first-outside-0.pam",
+        "references/d7-d1-first-outside-1.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "d7-d2-later-outside",
+      "input": "cases/d7-d2-later-outside.gif",
+      "sha256": "19aebc1cab76c87f04a0b0e735f39e4c99c1d61f6cd3da64765679911e292342",
+      "outcome": "decode",
+      "frames": [
+        "references/d7-d2-later-outside-0.pam",
+        "references/d7-d2-later-outside-1.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "d7-d3-zero-side",
+      "input": "cases/d7-d3-zero-side.gif",
+      "sha256": "83d1afa22d38a3df367fdf0dc04fced9e02f7013a3251d3c20b2490c8a7f80cf",
+      "outcome": "decode",
+      "frames": [
+        "references/d7-d3-zero-side-0.pam",
+        "references/d7-d3-zero-side-1.pam",
+        "references/d7-d3-zero-side-2.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "d7-e-no-table",
+      "input": "cases/d7-e-no-table.gif",
+      "sha256": "46634677135d54dceef733d10e8bec5678841ac727ef6a564d095a90102afe84",
+      "outcome": "decode",
+      "frames": [
+        "references/d7-e-no-table-0.pam",
+        "references/d7-e-no-table-1.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "d7-f-index-past",
+      "input": "cases/d7-f-index-past.gif",
+      "sha256": "0ddbfed138817c014d396b7815a820efc1e78307a1c1950bff49f4bda9d913a6",
+      "outcome": "decode",
+      "frames": [
+        "references/d7-f-index-past-0.pam",
+        "references/d7-f-index-past-1.pam",
+        "references/d7-f-index-past-2.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "d7-f-transparent-past",
+      "input": "cases/d7-f-transparent-past.gif",
+      "sha256": "bb1508e527c26cd62cf4ab366f9e2093f7879ddbc1c9ab3d989673d7e4468c2b",
+      "outcome": "decode",
+      "frames": [
+        "references/d7-f-transparent-past-0.pam",
+        "references/d7-f-transparent-past-1.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "d7-h-data-past-end",
+      "input": "cases/d7-h-data-past-end.gif",
+      "sha256": "d53368bda0ba60300fc694d211da6a52f8cb95c4a3d6bc415a5e541306468833",
+      "outcome": "decode",
+      "frames": [
+        "references/d7-h-data-past-end-0.pam",
+        "references/d7-h-data-past-end-1.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "d7-h-early-end",
+      "input": "cases/d7-h-early-end.gif",
+      "sha256": "e144eb1e1864f89e98677621c237f5f8cbffbe98d632458bc0c9b6e1bb6430c6",
+      "outcome": "decode",
+      "frames": [
+        "references/d7-h-early-end-0.pam",
+        "references/d7-h-early-end-1.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        1000000,
+        1000000
+      ],
+      "warnings": [
+        "gif.corrupt-frame-data"
+      ]
+    },
+    {
+      "id": "d7-h-invalid-code",
+      "input": "cases/d7-h-invalid-code.gif",
+      "sha256": "9a623e4b4479a78b4ff16af92e55bf5e5e34f72cdee603e2c0c9841a132d52fa",
+      "outcome": "decode",
+      "frames": [
+        "references/d7-h-invalid-code-0.pam",
+        "references/d7-h-invalid-code-1.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        1000000,
+        1000000
+      ],
+      "warnings": [
+        "gif.corrupt-frame-data"
+      ]
+    },
+    {
+      "id": "d7-i-version-88a",
+      "input": "cases/d7-i-version-88a.gif",
+      "sha256": "30b05ee9d965c9c1e7bc1d6331c9d35cfb6c2d58796aa2e7588533f9810e2904",
+      "outcome": "decode",
+      "reference": "references/d7-i-version-88a-0.pam",
+      "referenceSha256": "6acb2faa9378ff0b4defb85433bb8deb2f734284e7eafb78549297765f2bed46"
+    },
+    {
+      "id": "d7-j-unknown-block",
+      "input": "cases/d7-j-unknown-block.gif",
+      "sha256": "93ca79e53d0befed1d42ace7ca6d2a13d31255ff524d2c4961faa6d7d7892f75",
+      "outcome": "decode",
+      "reference": "references/d7-j-unknown-block-0.pam",
+      "referenceSha256": "6acb2faa9378ff0b4defb85433bb8deb2f734284e7eafb78549297765f2bed46",
+      "warnings": [
+        "gif.unknown-block"
+      ]
+    },
+    {
+      "id": "d7-k-animexts-3",
+      "input": "cases/d7-k-animexts-3.gif",
+      "sha256": "49bb60f636403fde11e974ec2ba10c582074561fdc605f0b1ddf02d0c2ba7240",
+      "outcome": "decode",
+      "frames": [
+        "references/d7-k-animexts-3-0.pam",
+        "references/d7-k-animexts-3-1.pam",
+        "references/d7-k-animexts-3-2.pam"
+      ],
+      "loopCount": 4,
+      "delayTicks": [
+        700000,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "d7-k-netscape-0",
+      "input": "cases/d7-k-netscape-0.gif",
+      "sha256": "feb601bee5c76389da7afb2bf19a7e6dbce9ec1955cfbd8c4272117bfdc09640",
+      "outcome": "decode",
+      "frames": [
+        "references/d7-k-netscape-0-0.pam",
+        "references/d7-k-netscape-0-1.pam",
+        "references/d7-k-netscape-0-2.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        700000,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "d7-k-netscape-1",
+      "input": "cases/d7-k-netscape-1.gif",
+      "sha256": "34f9ffd78fd446ebc677378b3f93129d1249848ffc996d60eb130066dccb4a89",
+      "outcome": "decode",
+      "frames": [
+        "references/d7-k-netscape-1-0.pam",
+        "references/d7-k-netscape-1-1.pam",
+        "references/d7-k-netscape-1-2.pam"
+      ],
+      "loopCount": 2,
+      "delayTicks": [
+        700000,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "d7-k-netscape-3",
+      "input": "cases/d7-k-netscape-3.gif",
+      "sha256": "500943f2a4257d185744ded64f03ef6d4133a43bbb975eb4fc83f59e5e6ded05",
+      "outcome": "decode",
+      "frames": [
+        "references/d7-k-netscape-3-0.pam",
+        "references/d7-k-netscape-3-1.pam",
+        "references/d7-k-netscape-3-2.pam"
+      ],
+      "loopCount": 4,
+      "delayTicks": [
+        700000,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "d7-l-gce-no-image",
+      "input": "cases/d7-l-gce-no-image.gif",
+      "sha256": "55767938737378118c458aad3e3a880da9f0d2567eb214e0042de59ca940caba",
+      "outcome": "decode",
+      "frames": [
+        "references/d7-l-gce-no-image-0.pam",
+        "references/d7-l-gce-no-image-1.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        1000000,
+        300000
+      ]
+    },
+    {
+      "id": "d7-l-plain-text",
+      "input": "cases/d7-l-plain-text.gif",
+      "sha256": "cfb0e07df5fa56e8b1ea7d0cc78b54096e4465f5b61c84417840fd527e3229a8",
+      "outcome": "decode",
+      "frames": [
+        "references/d7-l-plain-text-0.pam",
+        "references/d7-l-plain-text-1.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        1000000,
+        900000
+      ]
+    },
+    {
+      "id": "d7-m-before-code-size",
+      "input": "cases/d7-m-before-code-size.gif",
+      "sha256": "563ea288c590b17c9f40d8625c128f05ef57a986a21b01d35ce5485dbf619248",
+      "outcome": "decode",
+      "reference": "references/d7-m-before-code-size-0.pam",
+      "referenceSha256": "6acb2faa9378ff0b4defb85433bb8deb2f734284e7eafb78549297765f2bed46",
+      "warnings": [
+        "gif.truncated"
+      ]
+    },
+    {
+      "id": "d7-m-in-data",
+      "input": "cases/d7-m-in-data.gif",
+      "sha256": "858df2d30e27f89bf73febf28f390d0665599b6b8e086ff609e0c901bfb2342e",
+      "outcome": "decode",
+      "frames": [
+        "references/d7-m-in-data-0.pam",
+        "references/d7-m-in-data-1.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        1000000,
+        1000000
+      ],
+      "warnings": [
+        "gif.truncated"
+      ]
+    },
+    {
+      "id": "d7-m-in-extension",
+      "input": "cases/d7-m-in-extension.gif",
+      "sha256": "b7a28aed90f8815d860dd5983f28cdfab9e43a2300ccc216d3dffd50cf30108f",
+      "outcome": "decode",
+      "frames": [
+        "references/d7-m-in-extension-0.pam",
+        "references/d7-m-in-extension-1.pam"
+      ],
+      "loopCount": 4,
+      "delayTicks": [
+        1000000,
+        1000000
+      ],
+      "warnings": [
+        "gif.truncated"
+      ]
+    },
+    {
+      "id": "d7-m-in-local-table",
+      "input": "cases/d7-m-in-local-table.gif",
+      "sha256": "dcb5a892a6046bab0a34fb150527841cb156b0fb50ac7adeb7bdf8d4b0f92204",
+      "outcome": "decode",
+      "frames": [
+        "references/d7-m-in-local-table-0.pam",
+        "references/d7-m-in-local-table-1.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        1000000,
+        1000000
+      ],
+      "warnings": [
+        "gif.truncated"
+      ]
+    },
+    {
+      "id": "d7-m-partial-sub-block",
+      "input": "cases/d7-m-partial-sub-block.gif",
+      "sha256": "b179addafbb339585452d7800024d5262dae440a7a5d26a03963b5235fcf6c45",
+      "outcome": "decode",
+      "frames": [
+        "references/d7-m-partial-sub-block-0.pam",
+        "references/d7-m-partial-sub-block-1.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        1000000,
+        1000000
+      ],
+      "warnings": [
+        "gif.truncated"
+      ]
+    },
+    {
+      "id": "delay-0",
+      "input": "cases/delay-0.gif",
+      "sha256": "2784fd3edbe64edcc569057814c7404a8c809d4bd209c78678c806b05a33c3ae",
+      "outcome": "decode",
+      "frames": [
+        "references/delay-0-0.pam",
+        "references/delay-0-1.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "delay-1",
+      "input": "cases/delay-1.gif",
+      "sha256": "215cf6203340b2809e82e082da9ca767be4be86aa904150aa8826d46c7e5d6ca",
+      "outcome": "decode",
+      "frames": [
+        "references/delay-1-0.pam",
+        "references/delay-1-1.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        100000,
+        100000
+      ]
+    },
+    {
+      "id": "delay-65535",
+      "input": "cases/delay-65535.gif",
+      "sha256": "5d6e5033a9ec9189d2f6f591e9cf052e552e772cb3b61a653b660b91b6150405",
+      "outcome": "decode",
+      "frames": [
+        "references/delay-65535-0.pam",
+        "references/delay-65535-1.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        6553500000,
+        6553500000
+      ]
+    },
+    {
+      "id": "dispose-0-0-t0",
+      "input": "cases/dispose-0-0-t0.gif",
+      "sha256": "67b39e7195ceddc2a7dbcd34c44649503d469d8ca617bfe5157826bda01fd050",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-0-0-t0-0.pam",
+        "references/dispose-0-0-t0-1.pam",
+        "references/dispose-0-0-t0-2.pam",
+        "references/dispose-0-0-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-0-0-t1",
+      "input": "cases/dispose-0-0-t1.gif",
+      "sha256": "e6bea3169909778df5cfb3c141e460532ac25d451a320c96220b945926f93b4c",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-0-0-t1-0.pam",
+        "references/dispose-0-0-t1-1.pam",
+        "references/dispose-0-0-t1-2.pam",
+        "references/dispose-0-0-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-0-1-t0",
+      "input": "cases/dispose-0-1-t0.gif",
+      "sha256": "58165cfd595ddbcc5ff7de0ae31544a228eb8b9f7ffbded7af23341c96412e71",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-0-1-t0-0.pam",
+        "references/dispose-0-1-t0-1.pam",
+        "references/dispose-0-1-t0-2.pam",
+        "references/dispose-0-1-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-0-1-t1",
+      "input": "cases/dispose-0-1-t1.gif",
+      "sha256": "61ae40bf8f9f921bf0043b28fba5e63834797c70ef610de6b52046b9b12dce2b",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-0-1-t1-0.pam",
+        "references/dispose-0-1-t1-1.pam",
+        "references/dispose-0-1-t1-2.pam",
+        "references/dispose-0-1-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-0-2-t1",
+      "input": "cases/dispose-0-2-t1.gif",
+      "sha256": "71050929590170767e24816fa33e19dd740969e051508f621eb3cb6f6f2d5fb3",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-0-2-t1-0.pam",
+        "references/dispose-0-2-t1-1.pam",
+        "references/dispose-0-2-t1-2.pam",
+        "references/dispose-0-2-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-0-3-t0",
+      "input": "cases/dispose-0-3-t0.gif",
+      "sha256": "4376c76688fd8a74fea58b018347e7b1dfaa95c597a8d7828527dbe3c91c32b9",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-0-3-t0-0.pam",
+        "references/dispose-0-3-t0-1.pam",
+        "references/dispose-0-3-t0-2.pam",
+        "references/dispose-0-3-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-0-3-t1",
+      "input": "cases/dispose-0-3-t1.gif",
+      "sha256": "c85f47202ca19f0a815fcef22440f55b9f7cccf98e73fa57ac438ddc7c6a9086",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-0-3-t1-0.pam",
+        "references/dispose-0-3-t1-1.pam",
+        "references/dispose-0-3-t1-2.pam",
+        "references/dispose-0-3-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-0-4-t0",
+      "input": "cases/dispose-0-4-t0.gif",
+      "sha256": "55e15c218c25a7eca825d9a5f1e434116dd73dd5976111b2308f9a3947ba089b",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-0-4-t0-0.pam",
+        "references/dispose-0-4-t0-1.pam",
+        "references/dispose-0-4-t0-2.pam",
+        "references/dispose-0-4-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-0-4-t1",
+      "input": "cases/dispose-0-4-t1.gif",
+      "sha256": "792e83a154d24fe2b540b00de58eefb1de00bab4a9bc4cf7c2c7ef8a1a0797ec",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-0-4-t1-0.pam",
+        "references/dispose-0-4-t1-1.pam",
+        "references/dispose-0-4-t1-2.pam",
+        "references/dispose-0-4-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-0-5-t0",
+      "input": "cases/dispose-0-5-t0.gif",
+      "sha256": "398db4c4464041a6ed127dcb633a04ae1539cd40e52beeab294960060b249b91",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-0-5-t0-0.pam",
+        "references/dispose-0-5-t0-1.pam",
+        "references/dispose-0-5-t0-2.pam",
+        "references/dispose-0-5-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-0-5-t1",
+      "input": "cases/dispose-0-5-t1.gif",
+      "sha256": "5887fb61c1e508021d5cbce087b6622a8aced56aceff58f53989e163de4f0444",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-0-5-t1-0.pam",
+        "references/dispose-0-5-t1-1.pam",
+        "references/dispose-0-5-t1-2.pam",
+        "references/dispose-0-5-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-0-6-t0",
+      "input": "cases/dispose-0-6-t0.gif",
+      "sha256": "a8a29e73f03781382095bd434b52d93fa28c06a187cd3f5faf8f8e2fa31cef0c",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-0-6-t0-0.pam",
+        "references/dispose-0-6-t0-1.pam",
+        "references/dispose-0-6-t0-2.pam",
+        "references/dispose-0-6-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-0-6-t1",
+      "input": "cases/dispose-0-6-t1.gif",
+      "sha256": "0031a3eb6068d7490ed68011506ea235ce112491eaf37515fed6b06b68ac5604",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-0-6-t1-0.pam",
+        "references/dispose-0-6-t1-1.pam",
+        "references/dispose-0-6-t1-2.pam",
+        "references/dispose-0-6-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-0-7-t0",
+      "input": "cases/dispose-0-7-t0.gif",
+      "sha256": "b05f30917fbb0aee106651260fdd9d76bde091ca9b6788ace23799e9ccdc10ca",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-0-7-t0-0.pam",
+        "references/dispose-0-7-t0-1.pam",
+        "references/dispose-0-7-t0-2.pam",
+        "references/dispose-0-7-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-0-7-t1",
+      "input": "cases/dispose-0-7-t1.gif",
+      "sha256": "230f9e8fabb629701f75dd243017ff90f1ac6d5c8a46b31b42beecd0760f83d0",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-0-7-t1-0.pam",
+        "references/dispose-0-7-t1-1.pam",
+        "references/dispose-0-7-t1-2.pam",
+        "references/dispose-0-7-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-1-0-t0",
+      "input": "cases/dispose-1-0-t0.gif",
+      "sha256": "630d69b9905122ce56eac0f2f3eb3fc0a747130b478c7c720b87cf0a85f638a5",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-1-0-t0-0.pam",
+        "references/dispose-1-0-t0-1.pam",
+        "references/dispose-1-0-t0-2.pam",
+        "references/dispose-1-0-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-1-0-t1",
+      "input": "cases/dispose-1-0-t1.gif",
+      "sha256": "45ab3cb4c698fe064f0ac940ce495a77b3ca3df89e53dd2ce33c42eea3884f45",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-1-0-t1-0.pam",
+        "references/dispose-1-0-t1-1.pam",
+        "references/dispose-1-0-t1-2.pam",
+        "references/dispose-1-0-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-1-1-t0",
+      "input": "cases/dispose-1-1-t0.gif",
+      "sha256": "f8b5802561cd26c4f2367a8e547872ba80d912d8998c9d801c1c682276be731a",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-1-1-t0-0.pam",
+        "references/dispose-1-1-t0-1.pam",
+        "references/dispose-1-1-t0-2.pam",
+        "references/dispose-1-1-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-1-1-t1",
+      "input": "cases/dispose-1-1-t1.gif",
+      "sha256": "10922958c37463a85aba09bffc91af6e53a0997b118fc42b1bc997e8544a2135",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-1-1-t1-0.pam",
+        "references/dispose-1-1-t1-1.pam",
+        "references/dispose-1-1-t1-2.pam",
+        "references/dispose-1-1-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-1-2-t1",
+      "input": "cases/dispose-1-2-t1.gif",
+      "sha256": "99dd39f16a716ea8e3ec5c20efd67563ccd918786bcf3c2b9f40347116a7d1ab",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-1-2-t1-0.pam",
+        "references/dispose-1-2-t1-1.pam",
+        "references/dispose-1-2-t1-2.pam",
+        "references/dispose-1-2-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-1-3-t0",
+      "input": "cases/dispose-1-3-t0.gif",
+      "sha256": "ba8eb14718af1c72a1e8c39a87dd64b126cc0947ff9de8b8342d647fed38a462",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-1-3-t0-0.pam",
+        "references/dispose-1-3-t0-1.pam",
+        "references/dispose-1-3-t0-2.pam",
+        "references/dispose-1-3-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-1-3-t1",
+      "input": "cases/dispose-1-3-t1.gif",
+      "sha256": "b4b13ccd10e17e84c69659e54b99f78fe627b694ed90d6ac1e617f975dd7beee",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-1-3-t1-0.pam",
+        "references/dispose-1-3-t1-1.pam",
+        "references/dispose-1-3-t1-2.pam",
+        "references/dispose-1-3-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-1-4-t0",
+      "input": "cases/dispose-1-4-t0.gif",
+      "sha256": "c3f9e38bc72044be857c7546d9fcff49db2296206618e39f1297ce5460557ee3",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-1-4-t0-0.pam",
+        "references/dispose-1-4-t0-1.pam",
+        "references/dispose-1-4-t0-2.pam",
+        "references/dispose-1-4-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-1-4-t1",
+      "input": "cases/dispose-1-4-t1.gif",
+      "sha256": "fbee50e377e89524349ea5894978d5c8caaa172a3a42f60446bab54791a712ac",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-1-4-t1-0.pam",
+        "references/dispose-1-4-t1-1.pam",
+        "references/dispose-1-4-t1-2.pam",
+        "references/dispose-1-4-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-1-5-t0",
+      "input": "cases/dispose-1-5-t0.gif",
+      "sha256": "5526304a46d9fad08f7b0b894cbd44936a276630468bfa032b6b5be90460481e",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-1-5-t0-0.pam",
+        "references/dispose-1-5-t0-1.pam",
+        "references/dispose-1-5-t0-2.pam",
+        "references/dispose-1-5-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-1-5-t1",
+      "input": "cases/dispose-1-5-t1.gif",
+      "sha256": "f6270a20e89fa219eb0141791c7fd56bb88c89a576cebd9bf8c9693c996ee018",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-1-5-t1-0.pam",
+        "references/dispose-1-5-t1-1.pam",
+        "references/dispose-1-5-t1-2.pam",
+        "references/dispose-1-5-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-1-6-t0",
+      "input": "cases/dispose-1-6-t0.gif",
+      "sha256": "f217e336c9207c5f3ba8492bd47691f5460e4f4e4eba91ca4ce29ba613237a3b",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-1-6-t0-0.pam",
+        "references/dispose-1-6-t0-1.pam",
+        "references/dispose-1-6-t0-2.pam",
+        "references/dispose-1-6-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-1-6-t1",
+      "input": "cases/dispose-1-6-t1.gif",
+      "sha256": "519ec69d9cdbfe69c5b322653fd77d5fbd9ad907a670f94aa22fe813af95ced0",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-1-6-t1-0.pam",
+        "references/dispose-1-6-t1-1.pam",
+        "references/dispose-1-6-t1-2.pam",
+        "references/dispose-1-6-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-1-7-t0",
+      "input": "cases/dispose-1-7-t0.gif",
+      "sha256": "2584b77ab8289e97500733e61bf993958fbb3bc34484df1b7f2ea21f51c3b95b",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-1-7-t0-0.pam",
+        "references/dispose-1-7-t0-1.pam",
+        "references/dispose-1-7-t0-2.pam",
+        "references/dispose-1-7-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-1-7-t1",
+      "input": "cases/dispose-1-7-t1.gif",
+      "sha256": "0057ce132f4d8ec2e17edf19113e33650127fc431418b9bbbb72a28bd303353a",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-1-7-t1-0.pam",
+        "references/dispose-1-7-t1-1.pam",
+        "references/dispose-1-7-t1-2.pam",
+        "references/dispose-1-7-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-2-0-t1",
+      "input": "cases/dispose-2-0-t1.gif",
+      "sha256": "44d1f37d9d87511914ceb4fa8647cc9fe9b1cd1b664155d0661bbe556107037f",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-2-0-t1-0.pam",
+        "references/dispose-2-0-t1-1.pam",
+        "references/dispose-2-0-t1-2.pam",
+        "references/dispose-2-0-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-2-1-t1",
+      "input": "cases/dispose-2-1-t1.gif",
+      "sha256": "15331310c2c9e209c1b81f09eb1d96a2c727d35772f815925e65ad32b12a784b",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-2-1-t1-0.pam",
+        "references/dispose-2-1-t1-1.pam",
+        "references/dispose-2-1-t1-2.pam",
+        "references/dispose-2-1-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-2-2-t1",
+      "input": "cases/dispose-2-2-t1.gif",
+      "sha256": "291f971f8d65dc0b3296f198e8fd79c08e1d68100222f189f1678d964762bbc0",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-2-2-t1-0.pam",
+        "references/dispose-2-2-t1-1.pam",
+        "references/dispose-2-2-t1-2.pam",
+        "references/dispose-2-2-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-2-3-t1",
+      "input": "cases/dispose-2-3-t1.gif",
+      "sha256": "b22d19ae7803f17cce68582b975da22e56fbe1d27a813a1f8295ae08cf691e98",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-2-3-t1-0.pam",
+        "references/dispose-2-3-t1-1.pam",
+        "references/dispose-2-3-t1-2.pam",
+        "references/dispose-2-3-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-2-4-t1",
+      "input": "cases/dispose-2-4-t1.gif",
+      "sha256": "717f1b60df191b3eb7e93a1ff8404b7df99cdb39d455f8f5cb7049c5a62a566b",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-2-4-t1-0.pam",
+        "references/dispose-2-4-t1-1.pam",
+        "references/dispose-2-4-t1-2.pam",
+        "references/dispose-2-4-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-2-5-t1",
+      "input": "cases/dispose-2-5-t1.gif",
+      "sha256": "f986422383dc99700d274a81cefacf92970ea869eb9cdae945e60c4f051f85bd",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-2-5-t1-0.pam",
+        "references/dispose-2-5-t1-1.pam",
+        "references/dispose-2-5-t1-2.pam",
+        "references/dispose-2-5-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-2-6-t1",
+      "input": "cases/dispose-2-6-t1.gif",
+      "sha256": "2b710283ae5d42ab24c7f6bb5a312a6f7a891a155577b31d0ceda0439607f1c9",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-2-6-t1-0.pam",
+        "references/dispose-2-6-t1-1.pam",
+        "references/dispose-2-6-t1-2.pam",
+        "references/dispose-2-6-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-2-7-t1",
+      "input": "cases/dispose-2-7-t1.gif",
+      "sha256": "8bac3cbb19b997d82347f0b76df2cb5a38af7b1a164df5f5824c1cd467a4990d",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-2-7-t1-0.pam",
+        "references/dispose-2-7-t1-1.pam",
+        "references/dispose-2-7-t1-2.pam",
+        "references/dispose-2-7-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-3-0-t0",
+      "input": "cases/dispose-3-0-t0.gif",
+      "sha256": "c20d380cc909c75a724f117f0e93948c8332d133a8df3fb6d20b35f7ec141b54",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-3-0-t0-0.pam",
+        "references/dispose-3-0-t0-1.pam",
+        "references/dispose-3-0-t0-2.pam",
+        "references/dispose-3-0-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-3-0-t1",
+      "input": "cases/dispose-3-0-t1.gif",
+      "sha256": "d5a06eed5abac25bde4214f124ff2783fff359a233bf92550b5415b860c89a7a",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-3-0-t1-0.pam",
+        "references/dispose-3-0-t1-1.pam",
+        "references/dispose-3-0-t1-2.pam",
+        "references/dispose-3-0-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-3-1-t0",
+      "input": "cases/dispose-3-1-t0.gif",
+      "sha256": "0ba9410a9d3003867c039918e4f28a2db7d030730b45e60110b99bf65e7c967c",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-3-1-t0-0.pam",
+        "references/dispose-3-1-t0-1.pam",
+        "references/dispose-3-1-t0-2.pam",
+        "references/dispose-3-1-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-3-1-t1",
+      "input": "cases/dispose-3-1-t1.gif",
+      "sha256": "5c39ba63d0289aa104326e69dff11ff0dc652dcef46673c3257f9e59a885b059",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-3-1-t1-0.pam",
+        "references/dispose-3-1-t1-1.pam",
+        "references/dispose-3-1-t1-2.pam",
+        "references/dispose-3-1-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-3-2-t1",
+      "input": "cases/dispose-3-2-t1.gif",
+      "sha256": "10966499087c57f9a980ca87ac8eac597dbda2f55398a6a6e3e0b089c020f52e",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-3-2-t1-0.pam",
+        "references/dispose-3-2-t1-1.pam",
+        "references/dispose-3-2-t1-2.pam",
+        "references/dispose-3-2-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-3-3-t0",
+      "input": "cases/dispose-3-3-t0.gif",
+      "sha256": "61ec79a30bff0b441213d30c8efb0f82006b2f4e4ca0e5330d891c024c662421",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-3-3-t0-0.pam",
+        "references/dispose-3-3-t0-1.pam",
+        "references/dispose-3-3-t0-2.pam",
+        "references/dispose-3-3-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-3-3-t1",
+      "input": "cases/dispose-3-3-t1.gif",
+      "sha256": "15f92bbe1f5dc393edd3412ca0a784c9576af5d9d31587510e2f9afd128febc5",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-3-3-t1-0.pam",
+        "references/dispose-3-3-t1-1.pam",
+        "references/dispose-3-3-t1-2.pam",
+        "references/dispose-3-3-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-3-4-t0",
+      "input": "cases/dispose-3-4-t0.gif",
+      "sha256": "0ce75fa7ecb08b184f2e85043ec929eed301e65909fde2480250c738e27d50be",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-3-4-t0-0.pam",
+        "references/dispose-3-4-t0-1.pam",
+        "references/dispose-3-4-t0-2.pam",
+        "references/dispose-3-4-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-3-4-t1",
+      "input": "cases/dispose-3-4-t1.gif",
+      "sha256": "627ac210754493c42d0962408332dccea7c936e4c4596296b53be7c2a1a98e4f",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-3-4-t1-0.pam",
+        "references/dispose-3-4-t1-1.pam",
+        "references/dispose-3-4-t1-2.pam",
+        "references/dispose-3-4-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-3-5-t0",
+      "input": "cases/dispose-3-5-t0.gif",
+      "sha256": "9ab1b110df0669060d2b1d760b8a1f1c1e12f8de06c504558c2a2546adab5326",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-3-5-t0-0.pam",
+        "references/dispose-3-5-t0-1.pam",
+        "references/dispose-3-5-t0-2.pam",
+        "references/dispose-3-5-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-3-5-t1",
+      "input": "cases/dispose-3-5-t1.gif",
+      "sha256": "6acb6cab646670ba931189d953d287a4aee1dd7bb8d422c8eaf257d86d9ca0bf",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-3-5-t1-0.pam",
+        "references/dispose-3-5-t1-1.pam",
+        "references/dispose-3-5-t1-2.pam",
+        "references/dispose-3-5-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-3-6-t0",
+      "input": "cases/dispose-3-6-t0.gif",
+      "sha256": "12e3053197e444987f0d157cb97a8505201cd1cdf9e6520fdd4d46c854583cfb",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-3-6-t0-0.pam",
+        "references/dispose-3-6-t0-1.pam",
+        "references/dispose-3-6-t0-2.pam",
+        "references/dispose-3-6-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-3-6-t1",
+      "input": "cases/dispose-3-6-t1.gif",
+      "sha256": "e31861360105029fb40ea8d9a32d6a2d9c5cdda090ccc80c645535a98aa5f8e4",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-3-6-t1-0.pam",
+        "references/dispose-3-6-t1-1.pam",
+        "references/dispose-3-6-t1-2.pam",
+        "references/dispose-3-6-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-3-7-t0",
+      "input": "cases/dispose-3-7-t0.gif",
+      "sha256": "a7558b5c6f427f96f23552821046967baf73eec3d34b85129388902b26f058da",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-3-7-t0-0.pam",
+        "references/dispose-3-7-t0-1.pam",
+        "references/dispose-3-7-t0-2.pam",
+        "references/dispose-3-7-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-3-7-t1",
+      "input": "cases/dispose-3-7-t1.gif",
+      "sha256": "63ef5378cf73a95e81c23b0fa204e3203b2d1d7da5768991cf5005bdedef9432",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-3-7-t1-0.pam",
+        "references/dispose-3-7-t1-1.pam",
+        "references/dispose-3-7-t1-2.pam",
+        "references/dispose-3-7-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-4-0-t0",
+      "input": "cases/dispose-4-0-t0.gif",
+      "sha256": "4a68b249578cf10a3232b9372e903b1ff7fd244f46935fd4fae831f0c5796488",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-4-0-t0-0.pam",
+        "references/dispose-4-0-t0-1.pam",
+        "references/dispose-4-0-t0-2.pam",
+        "references/dispose-4-0-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-4-0-t1",
+      "input": "cases/dispose-4-0-t1.gif",
+      "sha256": "f97bf9898da24377ef4dd55dab6bb4761cadf700f3806f5b7053c4834139c721",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-4-0-t1-0.pam",
+        "references/dispose-4-0-t1-1.pam",
+        "references/dispose-4-0-t1-2.pam",
+        "references/dispose-4-0-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-4-1-t0",
+      "input": "cases/dispose-4-1-t0.gif",
+      "sha256": "c74bcdfadedc14b37395fa7bf59594f950ac7bb228b8e8768e7537da91e9fb17",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-4-1-t0-0.pam",
+        "references/dispose-4-1-t0-1.pam",
+        "references/dispose-4-1-t0-2.pam",
+        "references/dispose-4-1-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-4-1-t1",
+      "input": "cases/dispose-4-1-t1.gif",
+      "sha256": "a5f4a528766ee08c207d944be20418af423f26cfb292166851171c35a733493f",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-4-1-t1-0.pam",
+        "references/dispose-4-1-t1-1.pam",
+        "references/dispose-4-1-t1-2.pam",
+        "references/dispose-4-1-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-4-2-t1",
+      "input": "cases/dispose-4-2-t1.gif",
+      "sha256": "bd4c53c3fe550be6ee13f90c253c2e34fab5de64a6341c894c93d27efe4b6bce",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-4-2-t1-0.pam",
+        "references/dispose-4-2-t1-1.pam",
+        "references/dispose-4-2-t1-2.pam",
+        "references/dispose-4-2-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-4-3-t0",
+      "input": "cases/dispose-4-3-t0.gif",
+      "sha256": "4e742afeaf336238335c38a9d0326b305126d41117261acbb32a4910e895dce8",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-4-3-t0-0.pam",
+        "references/dispose-4-3-t0-1.pam",
+        "references/dispose-4-3-t0-2.pam",
+        "references/dispose-4-3-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-4-3-t1",
+      "input": "cases/dispose-4-3-t1.gif",
+      "sha256": "c9ebd1fe0a9abcd794acfde9deebfb18b76035a8d0bcaa8da0f285f33c5c78b5",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-4-3-t1-0.pam",
+        "references/dispose-4-3-t1-1.pam",
+        "references/dispose-4-3-t1-2.pam",
+        "references/dispose-4-3-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-4-4-t0",
+      "input": "cases/dispose-4-4-t0.gif",
+      "sha256": "ea4ef9052469bbec412c546f4f094204eae5bf13a8fb52b36247a7c522f8d3b9",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-4-4-t0-0.pam",
+        "references/dispose-4-4-t0-1.pam",
+        "references/dispose-4-4-t0-2.pam",
+        "references/dispose-4-4-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-4-4-t1",
+      "input": "cases/dispose-4-4-t1.gif",
+      "sha256": "ae09913a22e04dc7488cacb8353c4d217c90051b7aef0347646c072316bf911a",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-4-4-t1-0.pam",
+        "references/dispose-4-4-t1-1.pam",
+        "references/dispose-4-4-t1-2.pam",
+        "references/dispose-4-4-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-4-5-t0",
+      "input": "cases/dispose-4-5-t0.gif",
+      "sha256": "6699dd256eda1229d09073a2ed570530a2997942996c020442f16840c34d3690",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-4-5-t0-0.pam",
+        "references/dispose-4-5-t0-1.pam",
+        "references/dispose-4-5-t0-2.pam",
+        "references/dispose-4-5-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-4-5-t1",
+      "input": "cases/dispose-4-5-t1.gif",
+      "sha256": "a8002ac34a6ec97b9e7495462edd191bcf63aa9c40121fba3b53000bc94f0cb9",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-4-5-t1-0.pam",
+        "references/dispose-4-5-t1-1.pam",
+        "references/dispose-4-5-t1-2.pam",
+        "references/dispose-4-5-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-4-6-t0",
+      "input": "cases/dispose-4-6-t0.gif",
+      "sha256": "cf6ef3b19d81fb43e8aa28eb926c61ab0b19ed0cc3fcb8193dfd6050b1f2d62d",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-4-6-t0-0.pam",
+        "references/dispose-4-6-t0-1.pam",
+        "references/dispose-4-6-t0-2.pam",
+        "references/dispose-4-6-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-4-6-t1",
+      "input": "cases/dispose-4-6-t1.gif",
+      "sha256": "4f87fe134654bd4248830c03ec5cc729eff8683cc943922a6982e9a1731c59f1",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-4-6-t1-0.pam",
+        "references/dispose-4-6-t1-1.pam",
+        "references/dispose-4-6-t1-2.pam",
+        "references/dispose-4-6-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-4-7-t0",
+      "input": "cases/dispose-4-7-t0.gif",
+      "sha256": "74c41c150c13c581e5c7a29b79cc0eb5ea5e486302c2232bf1bdcff8c9264d9f",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-4-7-t0-0.pam",
+        "references/dispose-4-7-t0-1.pam",
+        "references/dispose-4-7-t0-2.pam",
+        "references/dispose-4-7-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-4-7-t1",
+      "input": "cases/dispose-4-7-t1.gif",
+      "sha256": "dfa5798ff4e21ff245c67a35521e47c70ac3ae047e5b136d83e94f60aacda613",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-4-7-t1-0.pam",
+        "references/dispose-4-7-t1-1.pam",
+        "references/dispose-4-7-t1-2.pam",
+        "references/dispose-4-7-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-5-0-t0",
+      "input": "cases/dispose-5-0-t0.gif",
+      "sha256": "4315ffbd3ea50959280bba7cf22c239bc535497f27338c92f67c5e70a2af27ea",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-5-0-t0-0.pam",
+        "references/dispose-5-0-t0-1.pam",
+        "references/dispose-5-0-t0-2.pam",
+        "references/dispose-5-0-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-5-0-t1",
+      "input": "cases/dispose-5-0-t1.gif",
+      "sha256": "24676d0eb80076a0e0b13d7a3d4695d98ada46f24ca178ff30be89377bfc2746",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-5-0-t1-0.pam",
+        "references/dispose-5-0-t1-1.pam",
+        "references/dispose-5-0-t1-2.pam",
+        "references/dispose-5-0-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-5-1-t0",
+      "input": "cases/dispose-5-1-t0.gif",
+      "sha256": "680a9748d31721f95d823ff9c4d606a67d17e1fe41abb056e4e7c9548230e5a0",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-5-1-t0-0.pam",
+        "references/dispose-5-1-t0-1.pam",
+        "references/dispose-5-1-t0-2.pam",
+        "references/dispose-5-1-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-5-1-t1",
+      "input": "cases/dispose-5-1-t1.gif",
+      "sha256": "26204db063043a3e3c3098230fce2a9e78914b0cd4af6b10d970557950ad5d8a",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-5-1-t1-0.pam",
+        "references/dispose-5-1-t1-1.pam",
+        "references/dispose-5-1-t1-2.pam",
+        "references/dispose-5-1-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-5-2-t1",
+      "input": "cases/dispose-5-2-t1.gif",
+      "sha256": "9276faaad45dc49848b31d1934ae3383f35b8fd5f69c9064ff615609b30acb98",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-5-2-t1-0.pam",
+        "references/dispose-5-2-t1-1.pam",
+        "references/dispose-5-2-t1-2.pam",
+        "references/dispose-5-2-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-5-3-t0",
+      "input": "cases/dispose-5-3-t0.gif",
+      "sha256": "adfe58b853e7e4e515c6e600be675c1e39dab4af2d4ac4f7e1b9c5c2c4d4cad4",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-5-3-t0-0.pam",
+        "references/dispose-5-3-t0-1.pam",
+        "references/dispose-5-3-t0-2.pam",
+        "references/dispose-5-3-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-5-3-t1",
+      "input": "cases/dispose-5-3-t1.gif",
+      "sha256": "20c9f2200996213b000da75962e4ea72064ffd930298d53058e0b788a4699b01",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-5-3-t1-0.pam",
+        "references/dispose-5-3-t1-1.pam",
+        "references/dispose-5-3-t1-2.pam",
+        "references/dispose-5-3-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-5-4-t0",
+      "input": "cases/dispose-5-4-t0.gif",
+      "sha256": "30dd0ce34dae68a9b0295925bae1eef37f557461bdcb9e6307166a3c2fc6bb02",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-5-4-t0-0.pam",
+        "references/dispose-5-4-t0-1.pam",
+        "references/dispose-5-4-t0-2.pam",
+        "references/dispose-5-4-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-5-4-t1",
+      "input": "cases/dispose-5-4-t1.gif",
+      "sha256": "4c659693083cb79854023e6ec75349562d2829a9a7df404e7a1a88216e411030",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-5-4-t1-0.pam",
+        "references/dispose-5-4-t1-1.pam",
+        "references/dispose-5-4-t1-2.pam",
+        "references/dispose-5-4-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-5-5-t0",
+      "input": "cases/dispose-5-5-t0.gif",
+      "sha256": "d1b46a21f7550988f524f87dba316536d9c1aa1cb63662bebf29a4f48b174643",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-5-5-t0-0.pam",
+        "references/dispose-5-5-t0-1.pam",
+        "references/dispose-5-5-t0-2.pam",
+        "references/dispose-5-5-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-5-5-t1",
+      "input": "cases/dispose-5-5-t1.gif",
+      "sha256": "deb7ad8e52e809315354cb575aa349dbb649db04aef3d87ba6e979ab1e067e63",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-5-5-t1-0.pam",
+        "references/dispose-5-5-t1-1.pam",
+        "references/dispose-5-5-t1-2.pam",
+        "references/dispose-5-5-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-5-6-t0",
+      "input": "cases/dispose-5-6-t0.gif",
+      "sha256": "956b3ce934515a1140b37871eb5d4446c308e2f086b0d644da6e71c70438223e",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-5-6-t0-0.pam",
+        "references/dispose-5-6-t0-1.pam",
+        "references/dispose-5-6-t0-2.pam",
+        "references/dispose-5-6-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-5-6-t1",
+      "input": "cases/dispose-5-6-t1.gif",
+      "sha256": "22fa9289a6acdb1454568b977b8f37e4feb169f46f18e6fbc96abc110221037c",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-5-6-t1-0.pam",
+        "references/dispose-5-6-t1-1.pam",
+        "references/dispose-5-6-t1-2.pam",
+        "references/dispose-5-6-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-5-7-t0",
+      "input": "cases/dispose-5-7-t0.gif",
+      "sha256": "701383b7a593547d4615a8a73c46bff48744660520217fe78b08478429c92aad",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-5-7-t0-0.pam",
+        "references/dispose-5-7-t0-1.pam",
+        "references/dispose-5-7-t0-2.pam",
+        "references/dispose-5-7-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-5-7-t1",
+      "input": "cases/dispose-5-7-t1.gif",
+      "sha256": "497a30c7aa4787c7998cd43b368e7dc3462a6bf667c94e333cb77a349262a863",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-5-7-t1-0.pam",
+        "references/dispose-5-7-t1-1.pam",
+        "references/dispose-5-7-t1-2.pam",
+        "references/dispose-5-7-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-6-0-t0",
+      "input": "cases/dispose-6-0-t0.gif",
+      "sha256": "31ab8856e83b5c8ac70fa99af35bf7107b4b6eabdaa81f17797977202f90365c",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-6-0-t0-0.pam",
+        "references/dispose-6-0-t0-1.pam",
+        "references/dispose-6-0-t0-2.pam",
+        "references/dispose-6-0-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-6-0-t1",
+      "input": "cases/dispose-6-0-t1.gif",
+      "sha256": "07691a0f3861c2a299add2408c9339756233ce644055d8aecc4cb6e783e9b998",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-6-0-t1-0.pam",
+        "references/dispose-6-0-t1-1.pam",
+        "references/dispose-6-0-t1-2.pam",
+        "references/dispose-6-0-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-6-1-t0",
+      "input": "cases/dispose-6-1-t0.gif",
+      "sha256": "5add78c7051522cd67476668f6db9c67243c708649f9fc76a329f4defedfdba9",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-6-1-t0-0.pam",
+        "references/dispose-6-1-t0-1.pam",
+        "references/dispose-6-1-t0-2.pam",
+        "references/dispose-6-1-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-6-1-t1",
+      "input": "cases/dispose-6-1-t1.gif",
+      "sha256": "cb95c0c5388dd94ea0044b378883607ab2e0447eef9de7e50cea3b5deb83eb4f",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-6-1-t1-0.pam",
+        "references/dispose-6-1-t1-1.pam",
+        "references/dispose-6-1-t1-2.pam",
+        "references/dispose-6-1-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-6-2-t1",
+      "input": "cases/dispose-6-2-t1.gif",
+      "sha256": "2e32a7301f235643f3241620f5b901ab7075cd917d0d20608a952ba9b95db7fe",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-6-2-t1-0.pam",
+        "references/dispose-6-2-t1-1.pam",
+        "references/dispose-6-2-t1-2.pam",
+        "references/dispose-6-2-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-6-3-t0",
+      "input": "cases/dispose-6-3-t0.gif",
+      "sha256": "32e9ab208ffe357d127091c4837a883ad630641f4a86d810cd9990e5ce8d1412",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-6-3-t0-0.pam",
+        "references/dispose-6-3-t0-1.pam",
+        "references/dispose-6-3-t0-2.pam",
+        "references/dispose-6-3-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-6-3-t1",
+      "input": "cases/dispose-6-3-t1.gif",
+      "sha256": "f085f165f4d901d4b458c871b19c48c894e28267656c2f66cc83cb867ccb662c",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-6-3-t1-0.pam",
+        "references/dispose-6-3-t1-1.pam",
+        "references/dispose-6-3-t1-2.pam",
+        "references/dispose-6-3-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-6-4-t0",
+      "input": "cases/dispose-6-4-t0.gif",
+      "sha256": "9bfc89c30956dbcc1860fd3468e7be07c25d4ac7c0bb9871f80c157e8c16e924",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-6-4-t0-0.pam",
+        "references/dispose-6-4-t0-1.pam",
+        "references/dispose-6-4-t0-2.pam",
+        "references/dispose-6-4-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-6-4-t1",
+      "input": "cases/dispose-6-4-t1.gif",
+      "sha256": "e9deb282b941ee1d5772bdf36a63091159910b43ff5522c0eae6cec8b7af6bc6",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-6-4-t1-0.pam",
+        "references/dispose-6-4-t1-1.pam",
+        "references/dispose-6-4-t1-2.pam",
+        "references/dispose-6-4-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-6-5-t0",
+      "input": "cases/dispose-6-5-t0.gif",
+      "sha256": "8db273b8e111f5dbf75ce325cd1b32bf3b02a5477d459b4ff04900d9fd28b2d2",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-6-5-t0-0.pam",
+        "references/dispose-6-5-t0-1.pam",
+        "references/dispose-6-5-t0-2.pam",
+        "references/dispose-6-5-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-6-5-t1",
+      "input": "cases/dispose-6-5-t1.gif",
+      "sha256": "ec3702fb478bc8f64ee8f26c355930375f90342f2f1851ac7dace64c29d4a063",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-6-5-t1-0.pam",
+        "references/dispose-6-5-t1-1.pam",
+        "references/dispose-6-5-t1-2.pam",
+        "references/dispose-6-5-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-6-6-t0",
+      "input": "cases/dispose-6-6-t0.gif",
+      "sha256": "aaaa8be93c52dd6f6c75a3b47705db6d5a80817ad10a06ec39353051f53dd2f0",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-6-6-t0-0.pam",
+        "references/dispose-6-6-t0-1.pam",
+        "references/dispose-6-6-t0-2.pam",
+        "references/dispose-6-6-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-6-6-t1",
+      "input": "cases/dispose-6-6-t1.gif",
+      "sha256": "0a898af9dd996ab7692aca757b5f073a889afeeb99b1379d14eb4ee351b3014c",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-6-6-t1-0.pam",
+        "references/dispose-6-6-t1-1.pam",
+        "references/dispose-6-6-t1-2.pam",
+        "references/dispose-6-6-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-6-7-t0",
+      "input": "cases/dispose-6-7-t0.gif",
+      "sha256": "f4fe36b7696ca88a4ed0edd7e14b12c6cf1b0d131dfc3d07413bdaf1d7809193",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-6-7-t0-0.pam",
+        "references/dispose-6-7-t0-1.pam",
+        "references/dispose-6-7-t0-2.pam",
+        "references/dispose-6-7-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-6-7-t1",
+      "input": "cases/dispose-6-7-t1.gif",
+      "sha256": "b5d1235b2b1bfe4a41fcca0e78c2e71d656a10ac289cc0f1a8158125393b4aa3",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-6-7-t1-0.pam",
+        "references/dispose-6-7-t1-1.pam",
+        "references/dispose-6-7-t1-2.pam",
+        "references/dispose-6-7-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-7-0-t0",
+      "input": "cases/dispose-7-0-t0.gif",
+      "sha256": "595c0c1796b7f571035d122adc2e3d084f97eee68550cecb89fa6c0f2c1739dd",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-7-0-t0-0.pam",
+        "references/dispose-7-0-t0-1.pam",
+        "references/dispose-7-0-t0-2.pam",
+        "references/dispose-7-0-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-7-0-t1",
+      "input": "cases/dispose-7-0-t1.gif",
+      "sha256": "430315d4416d39d9b41492b9d17fc0ab8b09f0662fca5ad250ca9cfa2cb5c993",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-7-0-t1-0.pam",
+        "references/dispose-7-0-t1-1.pam",
+        "references/dispose-7-0-t1-2.pam",
+        "references/dispose-7-0-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-7-1-t0",
+      "input": "cases/dispose-7-1-t0.gif",
+      "sha256": "9b0b0fde11f97919bb4853c61518689b240672fa1c7d9e2c59a35e4043eac41d",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-7-1-t0-0.pam",
+        "references/dispose-7-1-t0-1.pam",
+        "references/dispose-7-1-t0-2.pam",
+        "references/dispose-7-1-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-7-1-t1",
+      "input": "cases/dispose-7-1-t1.gif",
+      "sha256": "662faa1a60dbbc772449c6f3e0606c7fa6918d21717a256f3fb0d0bac8da5804",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-7-1-t1-0.pam",
+        "references/dispose-7-1-t1-1.pam",
+        "references/dispose-7-1-t1-2.pam",
+        "references/dispose-7-1-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-7-2-t1",
+      "input": "cases/dispose-7-2-t1.gif",
+      "sha256": "473b5162cfbae560ae68511ba28750b43b7046bc3c9ce73a35eb16790d93434e",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-7-2-t1-0.pam",
+        "references/dispose-7-2-t1-1.pam",
+        "references/dispose-7-2-t1-2.pam",
+        "references/dispose-7-2-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-7-3-t0",
+      "input": "cases/dispose-7-3-t0.gif",
+      "sha256": "3a61e0d8944ec56f8f38b5ae637eba0c90c296d61c92bb4b3f8cccb270b39cc4",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-7-3-t0-0.pam",
+        "references/dispose-7-3-t0-1.pam",
+        "references/dispose-7-3-t0-2.pam",
+        "references/dispose-7-3-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-7-3-t1",
+      "input": "cases/dispose-7-3-t1.gif",
+      "sha256": "b6433cbf50048639441974c38e86b1e1b67b3a4bec90cbbc9778be15e24fb73e",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-7-3-t1-0.pam",
+        "references/dispose-7-3-t1-1.pam",
+        "references/dispose-7-3-t1-2.pam",
+        "references/dispose-7-3-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-7-4-t0",
+      "input": "cases/dispose-7-4-t0.gif",
+      "sha256": "1308b1fedaf1a083621103d97cfb99899c07b3c3291d80aaf3e439c84d32f1f3",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-7-4-t0-0.pam",
+        "references/dispose-7-4-t0-1.pam",
+        "references/dispose-7-4-t0-2.pam",
+        "references/dispose-7-4-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-7-4-t1",
+      "input": "cases/dispose-7-4-t1.gif",
+      "sha256": "8e31dc639ac8914b19f85f801560602bf6ff52905338bf490e5873600d8d6237",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-7-4-t1-0.pam",
+        "references/dispose-7-4-t1-1.pam",
+        "references/dispose-7-4-t1-2.pam",
+        "references/dispose-7-4-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-7-5-t0",
+      "input": "cases/dispose-7-5-t0.gif",
+      "sha256": "a2d9c3735956d7f1eb69fa5498e1dc5e8bf812ed7122a9afc6db94cec3e8fdc5",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-7-5-t0-0.pam",
+        "references/dispose-7-5-t0-1.pam",
+        "references/dispose-7-5-t0-2.pam",
+        "references/dispose-7-5-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-7-5-t1",
+      "input": "cases/dispose-7-5-t1.gif",
+      "sha256": "539e14ec238375a16c5f67e16599ba6d5f5463d3f6947b0e16ee98dfcfe11694",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-7-5-t1-0.pam",
+        "references/dispose-7-5-t1-1.pam",
+        "references/dispose-7-5-t1-2.pam",
+        "references/dispose-7-5-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-7-6-t0",
+      "input": "cases/dispose-7-6-t0.gif",
+      "sha256": "e88558c43f0f2f3abecb32088555d219762622ac62397c17ab3d25878e694479",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-7-6-t0-0.pam",
+        "references/dispose-7-6-t0-1.pam",
+        "references/dispose-7-6-t0-2.pam",
+        "references/dispose-7-6-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-7-6-t1",
+      "input": "cases/dispose-7-6-t1.gif",
+      "sha256": "e34d2e9930d0249f554eccde30773fa2b2b326c6b674f84f5b43878646add6f0",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-7-6-t1-0.pam",
+        "references/dispose-7-6-t1-1.pam",
+        "references/dispose-7-6-t1-2.pam",
+        "references/dispose-7-6-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-7-7-t0",
+      "input": "cases/dispose-7-7-t0.gif",
+      "sha256": "af9a7bec8483b7b42ef4974b17789cec0f26ef06d4d163c7ca2586f65eb03353",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-7-7-t0-0.pam",
+        "references/dispose-7-7-t0-1.pam",
+        "references/dispose-7-7-t0-2.pam",
+        "references/dispose-7-7-t0-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "dispose-7-7-t1",
+      "input": "cases/dispose-7-7-t1.gif",
+      "sha256": "15b88530654daa69dbfb151be48e9dab6cabeaac70cb54d2aa39cce19801cca4",
+      "outcome": "decode",
+      "frames": [
+        "references/dispose-7-7-t1-0.pam",
+        "references/dispose-7-7-t1-1.pam",
+        "references/dispose-7-7-t1-2.pam",
+        "references/dispose-7-7-t1-3.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    {
+      "id": "icc",
+      "input": "cases/icc.gif",
+      "sha256": "f0a6711fa1f166fc57bc5f46f679162eea1ae8e06ca9e0706a7aa453f011f7e1",
+      "outcome": "decode",
+      "reference": "references/icc-0.pam",
+      "referenceSha256": "a3c1b8de72fd5a89a0dbb5bde6edf9ecbe9bcf6ceb2936b594ac0d80b9d7ec2a"
+    },
+    {
+      "id": "interlace-h1",
+      "input": "cases/interlace-h1.gif",
+      "sha256": "dce8ab541f048e0fde64df75cfac9f1f0b5613a158ba27d0c213b26c4151876e",
+      "outcome": "decode",
+      "reference": "references/interlace-h1-0.pam",
+      "referenceSha256": "8a44495f9d82e1db2697c3b23753b770aada6fae7d02feb848fa77bdac694848"
+    },
+    {
+      "id": "interlace-h2",
+      "input": "cases/interlace-h2.gif",
+      "sha256": "ab1d03588a781075892483ec3f1241aeb73b9899bbf9cdcac945f9dbba93ebf8",
+      "outcome": "decode",
+      "reference": "references/interlace-h2-0.pam",
+      "referenceSha256": "47128570a76fa85d0f70983156ffb9064a5b9fe4c2f3ecdbff948b2424b31a3b"
+    },
+    {
+      "id": "interlace-h3",
+      "input": "cases/interlace-h3.gif",
+      "sha256": "1e4a161f7ecf363d0cd370919d384104892f621d7cd765ccc32a26e96d470702",
+      "outcome": "decode",
+      "reference": "references/interlace-h3-0.pam",
+      "referenceSha256": "dd11ad41221cb342e1cc3ab650a7796643dd39ad6b0d11f69a8a6b45ea3f1eef"
+    },
+    {
+      "id": "interlace-h33",
+      "input": "cases/interlace-h33.gif",
+      "sha256": "27e516d1db96a633d78fe261e9209945ce4d3c5e56ba37c9a2824622254af59e",
+      "outcome": "decode",
+      "reference": "references/interlace-h33-0.pam",
+      "referenceSha256": "1885a2411efb2238496e235eaa3dbe3066c0193eaf23bc9af7a34eedf0c2e2fb"
+    },
+    {
+      "id": "interlace-h4",
+      "input": "cases/interlace-h4.gif",
+      "sha256": "a65de68e42c0aa78721e6c9d7cadb1650101407203f2e8450c6fdff5b38e36fb",
+      "outcome": "decode",
+      "reference": "references/interlace-h4-0.pam",
+      "referenceSha256": "809887714324a1c1e1ba5fdc2b3d2c8ada61a543de09fc9f71705a34b1e2481d"
+    },
+    {
+      "id": "interlace-h5",
+      "input": "cases/interlace-h5.gif",
+      "sha256": "f3a4a98b296487d6b3297c82582781230ceed8a753093a6d9cf48e188cb67879",
+      "outcome": "decode",
+      "reference": "references/interlace-h5-0.pam",
+      "referenceSha256": "b8143e40a86d5278f417c4503d1df1a05a297a1396b407578d87d9c750d26d5d"
+    },
+    {
+      "id": "interlace-h6",
+      "input": "cases/interlace-h6.gif",
+      "sha256": "2d42ac0a1c437bdffe42ae465bcf422eea79353131abe7e7937a6d0a595cb424",
+      "outcome": "decode",
+      "reference": "references/interlace-h6-0.pam",
+      "referenceSha256": "55cdd8d1a73f07ef7a768278737f09ba40fc9b9753b361f9eb3fce04e10fdf7f"
+    },
+    {
+      "id": "interlace-h7",
+      "input": "cases/interlace-h7.gif",
+      "sha256": "ddb0ce7db987125bfd1cd085bf5133caf5e323e227f27544ce4ca174114a5bd2",
+      "outcome": "decode",
+      "reference": "references/interlace-h7-0.pam",
+      "referenceSha256": "6b9797809b12ec149656bfe4d69d8e491778681344bff84bda010087fe373800"
+    },
+    {
+      "id": "interlace-h8",
+      "input": "cases/interlace-h8.gif",
+      "sha256": "4c4f3795842e15cd04fefeb50a1b521cfa75e5c87951e761328faff994830af7",
+      "outcome": "decode",
+      "reference": "references/interlace-h8-0.pam",
+      "referenceSha256": "3750dc1196a0c14bd4d6f0d330988e44a492052f703c92bef91c73b5a7b9263e"
+    },
+    {
+      "id": "interlace-h9",
+      "input": "cases/interlace-h9.gif",
+      "sha256": "b1f775f5cba390b1af0d9ef66c3fcf8501249a84944c34e594badb602edcfa91",
+      "outcome": "decode",
+      "reference": "references/interlace-h9-0.pam",
+      "referenceSha256": "9f4af35785f70c4f580601b530389501f9090a15d880b30a4fb201801f9122d5"
+    },
+    {
+      "id": "loop-0",
+      "input": "cases/loop-0.gif",
+      "sha256": "eab1b755a51f03bd97ebdbed1664326b242d5b57abefbc79fbcc7156c9beb927",
+      "outcome": "decode",
+      "frames": [
+        "references/loop-0-0.pam",
+        "references/loop-0-1.pam"
+      ],
+      "loopCount": 0,
+      "delayTicks": [
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "loop-3",
+      "input": "cases/loop-3.gif",
+      "sha256": "666ff03a65de5cf052cfb10e4e89ccef89a762384f1d44d150571836c81e364d",
+      "outcome": "decode",
+      "frames": [
+        "references/loop-3-0.pam",
+        "references/loop-3-1.pam"
+      ],
+      "loopCount": 4,
+      "delayTicks": [
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "loop-none",
+      "input": "cases/loop-none.gif",
+      "sha256": "7134b93eccd6c523221bb9bdc0e5d3a4f2956d182c0ff9961fece9396f73cfef",
+      "outcome": "decode",
+      "frames": [
+        "references/loop-none-0.pam",
+        "references/loop-none-1.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "no-leading-clear",
+      "input": "cases/no-leading-clear.gif",
+      "sha256": "833d86e58f61ebaf939fc14a24b96141f57a53d7aba9cbab81b4b35c76cfe10c",
+      "outcome": "decode",
+      "reference": "references/no-leading-clear-0.pam",
+      "referenceSha256": "5808a928c9befa444a6a0ec14b8b4b07d6b6c77423a947e97e6e8ec1e06f65d9"
+    },
+    {
+      "id": "outside-partly",
+      "input": "cases/outside-partly.gif",
+      "sha256": "9e4bbfa76998702f718e339d80543d2825594868d2fb4cf3ea90e7358cade289",
+      "outcome": "decode",
+      "frames": [
+        "references/outside-partly-0.pam",
+        "references/outside-partly-1.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "outside-wholly",
+      "input": "cases/outside-wholly.gif",
+      "sha256": "7fb1b0e67d0b21025840d4c45cf69d4b8df94261269c196fcb9032ceabf19f9b",
+      "outcome": "decode",
+      "frames": [
+        "references/outside-wholly-0.pam",
+        "references/outside-wholly-1.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "refuse-no-frame",
+      "input": "cases/refuse-no-frame.gif",
+      "sha256": "ab1121cd0eb3af6c0aad4f9adb86d22d68fb68c64292f6678f98374ce6c2d02c",
+      "outcome": "refuse",
+      "referenceMessage": "libnsgif: the file holds no frame"
+    },
+    {
+      "id": "refuse-screen-cut",
+      "input": "cases/refuse-screen-cut.gif",
+      "sha256": "22fe96d205097ff403179e1bb49dcbe340cf472376bbf87277cb1d0bc2a6b6e9",
+      "outcome": "refuse",
+      "referenceMessage": "libnsgif: Unexpected end of GIF source data"
+    },
+    {
+      "id": "region-1x1",
+      "input": "cases/region-1x1.gif",
+      "sha256": "c43e0cdc51d11e6efa1f94544fc34786f375eacb734af91f2f3415d9cca6ec71",
+      "outcome": "decode",
+      "reference": "references/region-1x1-0.pam",
+      "referenceSha256": "8f4990142c23e83c2d9612adf0d1e1f2bde6766062ad7c662d5103a96d1dab6a"
+    },
+    {
+      "id": "region-edge-bl",
+      "input": "cases/region-edge-bl.gif",
+      "sha256": "cf95cde0edd11ee80f9ceb284e4fb0b62b6af4ad3bcabece232cdbe416c1fbc7",
+      "outcome": "decode",
+      "frames": [
+        "references/region-edge-bl-0.pam",
+        "references/region-edge-bl-1.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "region-edge-br",
+      "input": "cases/region-edge-br.gif",
+      "sha256": "e808317fff87a1bc5c5650d46db873038590b106ea784530120869ce8b51b7f9",
+      "outcome": "decode",
+      "frames": [
+        "references/region-edge-br-0.pam",
+        "references/region-edge-br-1.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "region-edge-tl",
+      "input": "cases/region-edge-tl.gif",
+      "sha256": "49e895537579035c5a18c14f2f2172cb9184157c95a33db673f38a05128fe267",
+      "outcome": "decode",
+      "frames": [
+        "references/region-edge-tl-0.pam",
+        "references/region-edge-tl-1.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "region-edge-tr",
+      "input": "cases/region-edge-tr.gif",
+      "sha256": "6bc51fc8f880f9b63620490836cbdaf1d7d78698ec9336629fc33e0bd9134bda",
+      "outcome": "decode",
+      "frames": [
+        "references/region-edge-tr-0.pam",
+        "references/region-edge-tr-1.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        1000000,
+        1000000
+      ]
+    },
+    {
+      "id": "seq-h1",
+      "input": "cases/seq-h1.gif",
+      "sha256": "5d6475e1758ea0e049b73d1fe43f8ebf3b5ccaa254aa2e3946aef07d62b173ac",
+      "outcome": "decode",
+      "reference": "references/seq-h1-0.pam",
+      "referenceSha256": "e79636d03133a92ba801c52bcaf17fc4c5fbeba7bff8b458714e1f3c747c4ee9"
+    },
+    {
+      "id": "seq-h2",
+      "input": "cases/seq-h2.gif",
+      "sha256": "05283d6b697788a26a072d543fed0473c93f12ba8c97df8fe01a26c56020fcb8",
+      "outcome": "decode",
+      "reference": "references/seq-h2-0.pam",
+      "referenceSha256": "aa5c96b0bdc17a78897209fd79acf9074b4ce6e50c3b9e35d077c3acce1d2178"
+    },
+    {
+      "id": "seq-h3",
+      "input": "cases/seq-h3.gif",
+      "sha256": "34162d1c6fd897ef7ac8a20b2c0bfb6ecf41d32565d4e80472c1c4d48b8f7142",
+      "outcome": "decode",
+      "reference": "references/seq-h3-0.pam",
+      "referenceSha256": "d1e2fd4f559bd232b0ef47874b6200b8d6c40eee8f6c827a4ddb2883832cda8a"
+    },
+    {
+      "id": "seq-h33",
+      "input": "cases/seq-h33.gif",
+      "sha256": "5b6da3488534b0180a3ea69b899c4e8668edbc9f19697864289418b69b9b55f1",
+      "outcome": "decode",
+      "reference": "references/seq-h33-0.pam",
+      "referenceSha256": "9749a3b1d76511530511d73d4ae0f1bf77a3f15bca3ea4ef0e0f3deb2fa532de"
+    },
+    {
+      "id": "seq-h4",
+      "input": "cases/seq-h4.gif",
+      "sha256": "a261e72df9949fb6ca504629f8b1ced70135858fbb1defdf594b4faa8a8763e5",
+      "outcome": "decode",
+      "reference": "references/seq-h4-0.pam",
+      "referenceSha256": "8cf7b43732dd0a63f39a3d6ebb73b57a8e13363be310c139da76b629a7b9617a"
+    },
+    {
+      "id": "seq-h5",
+      "input": "cases/seq-h5.gif",
+      "sha256": "d9a6a7e5743c2b8e1a9e4eb18ef4bbf56da320d269f40b660618e9f815416b79",
+      "outcome": "decode",
+      "reference": "references/seq-h5-0.pam",
+      "referenceSha256": "7ba02fbcc5619922854b821d1492fb7b8445e8310b0241bad5d2a1050385884c"
+    },
+    {
+      "id": "seq-h6",
+      "input": "cases/seq-h6.gif",
+      "sha256": "272d040e957653b2cff0ec8db050e6000a78c0d32cd7fa7ff6b49d66aef4c301",
+      "outcome": "decode",
+      "reference": "references/seq-h6-0.pam",
+      "referenceSha256": "319be85dc18c79468cac8451a3853c9e1d968f00e02381416f8b07fb7570ceed"
+    },
+    {
+      "id": "seq-h7",
+      "input": "cases/seq-h7.gif",
+      "sha256": "b1a233423a4075ce1d14408423f6083e060f08087da24a82657ab317ce26af20",
+      "outcome": "decode",
+      "reference": "references/seq-h7-0.pam",
+      "referenceSha256": "c9ea74c531b1827e100559fa6b721ce100683f9a9d7b9b381b61fdcd17839c9a"
+    },
+    {
+      "id": "seq-h8",
+      "input": "cases/seq-h8.gif",
+      "sha256": "4c05ae095446dc7d681c562a3ee1e7a8bc42dab545683e78ad81290f629e3830",
+      "outcome": "decode",
+      "reference": "references/seq-h8-0.pam",
+      "referenceSha256": "11d14ef5c02ca26a3827a924858f04b6621bda91be97f7c5a4cccc6fa2bf1222"
+    },
+    {
+      "id": "seq-h9",
+      "input": "cases/seq-h9.gif",
+      "sha256": "86636bcdcda3a35c5dc56103204db73459de22ac5af558169598449ff2ccc445",
+      "outcome": "decode",
+      "reference": "references/seq-h9-0.pam",
+      "referenceSha256": "73dfdcf79eaf62b99add0f6cc277ddcad3198f122b6b6ff3ebdcc9a68b3f238a"
+    },
+    {
+      "id": "table-global-128",
+      "input": "cases/table-global-128.gif",
+      "sha256": "aae10f5e87c92e6504eb6a7a92a7bacde94c0847c0a35f2e661c2515a596eb92",
+      "outcome": "decode",
+      "reference": "references/table-global-128-0.pam",
+      "referenceSha256": "19f1bfa0cf38aa606eda18ce92b9f633dbae74ec28c18a2a525ad7095ebe3884"
+    },
+    {
+      "id": "table-global-16",
+      "input": "cases/table-global-16.gif",
+      "sha256": "b98b07f0b3be230ce57bab0b238729508b73c0c19897b005b38c4bc1b74298f1",
+      "outcome": "decode",
+      "reference": "references/table-global-16-0.pam",
+      "referenceSha256": "b5523422807dde16e4098f4c851ac37b1323ad82db12b5a69c0d57aaae546516"
+    },
+    {
+      "id": "table-global-2",
+      "input": "cases/table-global-2.gif",
+      "sha256": "8b4d16a885fff667ca1ce36f9dbf4dfb57b70654a0bbcdcd8b575304827399ac",
+      "outcome": "decode",
+      "reference": "references/table-global-2-0.pam",
+      "referenceSha256": "2eac29ae99a87d21e6521c822c1abdaf8e8212e40ca43f52d2381b3937da6856"
+    },
+    {
+      "id": "table-global-256",
+      "input": "cases/table-global-256.gif",
+      "sha256": "9789dd04098e8523258c29cf632a4798a135098e4f9a6eeea6a20cfc1bba8f23",
+      "outcome": "decode",
+      "reference": "references/table-global-256-0.pam",
+      "referenceSha256": "47a56357f315d29f6ca996887a9a7c8ede82e07bff72c27504d9fe3239451c2c"
+    },
+    {
+      "id": "table-global-32",
+      "input": "cases/table-global-32.gif",
+      "sha256": "5cd563b71815fccefb23332eb62a702ac4b6f0e6f9ab0d3ffe9fe7a7fafdb269",
+      "outcome": "decode",
+      "reference": "references/table-global-32-0.pam",
+      "referenceSha256": "75c2123a5f16dc5f66155d2923d538ef906a1699eaebdde6dffed151d6cb8118"
+    },
+    {
+      "id": "table-global-4",
+      "input": "cases/table-global-4.gif",
+      "sha256": "378fb3bc52415a26aa839de02b0ad32f836e76f761cef1d8db5081c29729e501",
+      "outcome": "decode",
+      "reference": "references/table-global-4-0.pam",
+      "referenceSha256": "0ec1ef92dfd50bb9c5792994cf80a3199353929e0fceb1f7573576035a7ec974"
+    },
+    {
+      "id": "table-global-64",
+      "input": "cases/table-global-64.gif",
+      "sha256": "9152be98fd183cbf1cae379f11c02b728a90cce061242559092050249bca620e",
+      "outcome": "decode",
+      "reference": "references/table-global-64-0.pam",
+      "referenceSha256": "d55256b2e885ed4f52c4259417a446787ba0d16ee9ead6748cf4f25d3bfb2df2"
+    },
+    {
+      "id": "table-global-8",
+      "input": "cases/table-global-8.gif",
+      "sha256": "b63e8f6bd0c7f199e256814fbdcd7284b7f2c1deff46cedeace8a3edd33285c2",
+      "outcome": "decode",
+      "reference": "references/table-global-8-0.pam",
+      "referenceSha256": "2068902ba14c6f0b04bca6586bbb9c125abba66fbdc0fdefe945ecc657dc1f71"
+    },
+    {
+      "id": "table-local-128",
+      "input": "cases/table-local-128.gif",
+      "sha256": "bbbb0d9746e7acba3141f944b38ba03936bcc643cfb69446237b58a47d5a4ba0",
+      "outcome": "decode",
+      "reference": "references/table-local-128-0.pam",
+      "referenceSha256": "afa775cd9a85ba8549d7fab03c132bd5bec6911eef412487ccb764578bd244c2"
+    },
+    {
+      "id": "table-local-16",
+      "input": "cases/table-local-16.gif",
+      "sha256": "24e248a365b8b346f26a6a32d0bbdaa3ced51963856f5011884d45ca7f4bfbe6",
+      "outcome": "decode",
+      "reference": "references/table-local-16-0.pam",
+      "referenceSha256": "fcf103d89a86ababbeb85c19d339c0b67184b5fe8be3d546fe9e2a198e099296"
+    },
+    {
+      "id": "table-local-2",
+      "input": "cases/table-local-2.gif",
+      "sha256": "9816d3c184b7363355c593a36ec3a9b0ae0a089c09b93ace0453e28c3f154d98",
+      "outcome": "decode",
+      "reference": "references/table-local-2-0.pam",
+      "referenceSha256": "7ab434ca37d9c4630990dd7dcdc466e0fdbf8fc1e75d981d0d9043899e93bd85"
+    },
+    {
+      "id": "table-local-256",
+      "input": "cases/table-local-256.gif",
+      "sha256": "ed70cd0319c6168dee3d40a81c222c83a7e07afbbf89c302935c6cdc0e1281b7",
+      "outcome": "decode",
+      "reference": "references/table-local-256-0.pam",
+      "referenceSha256": "f42e381ad5769057238e36d8bf49f8eb8e168626f7ba3e6a10a5dccfa8875153"
+    },
+    {
+      "id": "table-local-32",
+      "input": "cases/table-local-32.gif",
+      "sha256": "cc3f0389796f001b66e9fd408f428069f0ba1f0a431745772260933920b6a5e2",
+      "outcome": "decode",
+      "reference": "references/table-local-32-0.pam",
+      "referenceSha256": "35c869f777b9872fa4b5be7065538ae2b254b8b86de470888390c8d2fd33b3fc"
+    },
+    {
+      "id": "table-local-4",
+      "input": "cases/table-local-4.gif",
+      "sha256": "27463daad9e41c0458c6737a7ca3b5cd8861dfaeed3e37af668f37e6c7b864f6",
+      "outcome": "decode",
+      "reference": "references/table-local-4-0.pam",
+      "referenceSha256": "b635133e810af2a7de63016a7c09c3ee4bec64c22c35e7afa3e8499e844f2768"
+    },
+    {
+      "id": "table-local-64",
+      "input": "cases/table-local-64.gif",
+      "sha256": "427f6d1de3ed5c28b35d340328bbc258f32a4db2ba87230a799a2b2b9c5c3358",
+      "outcome": "decode",
+      "reference": "references/table-local-64-0.pam",
+      "referenceSha256": "fade6e4b36a058ac60985d7489e5ceb94849cd5540c44e5e66deaf41d1ca2050"
+    },
+    {
+      "id": "table-local-8",
+      "input": "cases/table-local-8.gif",
+      "sha256": "0950a7ac5473fd3f5c968f10167679bbf509da4eb5b69c2a48407b52f3d77758",
+      "outcome": "decode",
+      "reference": "references/table-local-8-0.pam",
+      "referenceSha256": "8c4ef798af42b62546cc05c0d1af1efc4023726e9e2ec447b2a8bb545293bf53"
+    },
+    {
+      "id": "version-87a",
+      "input": "cases/version-87a.gif",
+      "sha256": "50483c8c02c755b2c9bcb4b424a05796d4c802395a761f04cc88bed76ff4ce34",
+      "outcome": "decode",
+      "reference": "references/version-87a-0.pam",
+      "referenceSha256": "4234d408f47f7433f5fdcf547c1752f065511817b99ba0db2de0e99703e9c6fe"
+    },
+    {
+      "id": "version-89a",
+      "input": "cases/version-89a.gif",
+      "sha256": "cad9b9c45027917903aacaca5575b655cf692bbcb777474f6e88291fb2fecbe2",
+      "outcome": "decode",
+      "reference": "references/version-89a-0.pam",
+      "referenceSha256": "4234d408f47f7433f5fdcf547c1752f065511817b99ba0db2de0e99703e9c6fe"
+    },
+    {
+      "id": "warn-corrupt-frame-data",
+      "input": "cases/warn-corrupt-frame-data.gif",
+      "sha256": "4ce4c54f657b325fe94848bd701de974d644c4ef0ea6fdb668446ac52987b7b8",
+      "outcome": "decode",
+      "frames": [
+        "references/warn-corrupt-frame-data-0.pam",
+        "references/warn-corrupt-frame-data-1.pam",
+        "references/warn-corrupt-frame-data-2.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        1000000,
+        1000000,
+        1000000
+      ],
+      "warnings": [
+        "gif.corrupt-frame-data"
+      ]
+    },
+    {
+      "id": "warn-truncated",
+      "input": "cases/warn-truncated.gif",
+      "sha256": "d88ccbb7d3423ff1b2ef83e2ac1dbb07b3a4eb3a7ba4c870c62d1a5102c71cfa",
+      "outcome": "decode",
+      "frames": [
+        "references/warn-truncated-0.pam",
+        "references/warn-truncated-1.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        1000000,
+        1000000
+      ],
+      "warnings": [
+        "gif.truncated"
+      ]
+    },
+    {
+      "id": "warn-unknown-block",
+      "input": "cases/warn-unknown-block.gif",
+      "sha256": "39e13c5386fd318ed0f885562fcc3e88688c95b417f7f8eff21f600b557f5866",
+      "outcome": "decode",
+      "frames": [
+        "references/warn-unknown-block-0.pam",
+        "references/warn-unknown-block-1.pam"
+      ],
+      "loopCount": 1,
+      "delayTicks": [
+        1000000,
+        1000000
+      ],
+      "warnings": [
+        "gif.unknown-block"
+      ]
+    },
+    {
+      "id": "xmp-no-trailer",
+      "input": "cases/xmp-no-trailer.gif",
+      "sha256": "3ed47662d2aaf2dae6a7df303c332dfd7493e7c65d106ca5f20bea6ab896c781",
+      "outcome": "decode",
+      "reference": "references/xmp-no-trailer-0.pam",
+      "referenceSha256": "a3c1b8de72fd5a89a0dbb5bde6edf9ecbe9bcf6ceb2936b594ac0d80b9d7ec2a"
+    },
+    {
+      "id": "xmp-trailer",
+      "input": "cases/xmp-trailer.gif",
+      "sha256": "6fef9a6d22900b8087c87f2b0265da4370af13c1a789f6a03ac7ec025e62367c",
+      "outcome": "decode",
+      "reference": "references/xmp-trailer-0.pam",
+      "referenceSha256": "a3c1b8de72fd5a89a0dbb5bde6edf9ecbe9bcf6ceb2936b594ac0d80b9d7ec2a"
+    }
+  ]
+}

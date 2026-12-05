@@ -7,13 +7,14 @@ using SizeI = Darkraise.Imaging.Primitives.SizeI;
 namespace Darkraise.Imaging.Tests.Codecs.Gif;
 
 // SHA-256 of the files GifCodecTests encodes, recorded from the encoder as it was before GIF moved onto the shared
-// LZW, so the move is proven byte for byte.
+// LZW, so the move is proven byte for byte for the single-frame rows. The animated rows were re-recorded when each
+// frame after the first became the region that changed (spec §5), so they now pin that frame optimisation.
 public sealed class GifEncodeGoldenTests
 {
     private static readonly Dictionary<string, string> Goldens = new()
     {
-        ["three-frames-loop"] = "60cc902ee2acf7c3064e1cae0adb0fc59f377ead31fded76797ed6ff1448f43f",
-        ["three-frames-once"] = "f6d4eab3d56065c847a089c3333ab27767fd50b727ae0c06b9515825a9db075c",
+        ["three-frames-loop"] = "00eb7b1cd34b34776ce65ea055f886199a891a98e28481932f3300fde5c04a3a",
+        ["three-frames-once"] = "fe26887495a59abe52b3b4d86326ea933ea8f2143f7e09e349f22dae3a916ce2",
         // Re-recorded from LzwEncoder. The first frame (minimum code size 2) ends where a decoder widens on the last
         // code, and GifLzw wrote that End code one bit narrow; its file hashed
         // 00f08dbfdad1a0f1365590c644da74e9105ad9032935950819f64da6124efff5.

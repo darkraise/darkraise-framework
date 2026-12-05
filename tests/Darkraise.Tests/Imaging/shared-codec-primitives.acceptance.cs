@@ -999,8 +999,8 @@ public sealed class SharedCodecPrimitivesAcceptanceCompression
         // SHA-256 recorded from the encoder before GIF moved onto the shared LZW (git history of GifEncodeGoldenTests).
         var goldens = new (string Name, string Hash)[]
         {
-            ("three-frames-loop", "60cc902ee2acf7c3064e1cae0adb0fc59f377ead31fded76797ed6ff1448f43f"),
-            ("three-frames-once", "f6d4eab3d56065c847a089c3333ab27767fd50b727ae0c06b9515825a9db075c"),
+            ("three-frames-loop", "00eb7b1cd34b34776ce65ea055f886199a891a98e28481932f3300fde5c04a3a"),
+            ("three-frames-once", "fe26887495a59abe52b3b4d86326ea933ea8f2143f7e09e349f22dae3a916ce2"),
             // Re-recorded per spec FR1/A11: GifLzw wrote this file's first-frame End code one bit narrow; old hash
             // 00f08dbfdad1a0f1365590c644da74e9105ad9032935950819f64da6124efff5.
             ("two-frames", "2f245a3636e389b46f0e2893bd45c84df06e09a88922660e295b523dca46ecdb"),
@@ -2959,6 +2959,10 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
                         || (
                             l.Contains("jpeg-decode", StringComparison.Ordinal)
                             && l.Contains("conformance/jpeg/cases", StringComparison.Ordinal)
+                        )
+                        || (
+                            l.Contains("gif-decode", StringComparison.Ordinal)
+                            && l.Contains("conformance/gif/cases", StringComparison.Ordinal)
                         ),
                     l
                 )
@@ -2967,6 +2971,7 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
         Assert.Contains("--seeds", pins, StringComparison.Ordinal);
         Assert.Contains("png-decode", pins, StringComparison.Ordinal);
         Assert.Contains("jpeg-decode", pins, StringComparison.Ordinal);
+        Assert.Contains("gif-decode", pins, StringComparison.Ordinal);
 
         string peak = File.ReadAllText(
             Path.Combine(Acc.Repo(), "tests", "Darkraise.Tests", "Imaging", "Fuzzing", "ContainerTargetTests.cs")

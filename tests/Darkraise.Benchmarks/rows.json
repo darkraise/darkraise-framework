@@ -24,6 +24,13 @@
         "nasm"
       ],
       "lossy": true
+    },
+    "gif": {
+      "source": "tools/benchmarks/gif_bench.c",
+      "build": "d={out}.d && mkdir -p \"$d\" && curl -fsSL --retry 3 -o \"$d/libnsgif.tar.gz\" https://download.netsurf-browser.org/libs/releases/libnsgif-1.0.0-src.tar.gz && echo \"6014c842f61454d2f5a0f8243d7a8d7bde9b7da3ccfdca2d346c7c0b2c4c061b  $d/libnsgif.tar.gz\" | sha256sum -c --quiet - && curl -fsSL --retry 3 -o \"$d/giflib.tar.gz\" https://downloads.sourceforge.net/project/giflib/giflib-5.x/giflib-5.2.2.tar.gz && echo \"be7ffbd057cadebe2aa144542fd90c6838c6a083b5e8a9048b8ee3b66b29d5fb  $d/giflib.tar.gz\" | sha256sum -c --quiet - && tar -xzf \"$d/libnsgif.tar.gz\" -C \"$d\" && tar -xzf \"$d/giflib.tar.gz\" -C \"$d\" && cc -O2 -o {out} {source} -I\"$d/libnsgif-1.0.0/include\" -I\"$d/libnsgif-1.0.0/src\" -I\"$d/giflib-5.2.2\" \"$d\"/libnsgif-1.0.0/src/*.c \"$d/giflib-5.2.2/dgif_lib.c\" \"$d/giflib-5.2.2/egif_lib.c\" \"$d/giflib-5.2.2/gifalloc.c\" \"$d/giflib-5.2.2/gif_err.c\" \"$d/giflib-5.2.2/gif_hash.c\" \"$d/giflib-5.2.2/openbsd-reallocarray.c\"",
+      "tools": [
+        "cc=gcc"
+      ]
     }
   },
   "rows": [
@@ -101,6 +108,26 @@
       "id": "png.encode.auto",
       "corpus": "benchmark.png",
       "native": "png",
+      "operation": "encode",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "gif.decode",
+      "corpus": "benchmark.gif",
+      "native": "gif",
+      "operation": "decode",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "gif.encode",
+      "corpus": "benchmark.gif",
+      "native": "gif",
       "operation": "encode",
       "compare": "exact",
       "options": {},
