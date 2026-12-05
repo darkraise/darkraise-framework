@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Pixels;
@@ -100,65 +101,152 @@ public sealed class WebPChunkWalkerTests
         Assert.Equal(new[] { TimeSpan.FromMilliseconds(70) }, single.Animation.FrameDelays);
     }
 
-    // Row (l): where the input can end, and what the walk keeps (stills from libwebp's record; animations by §3).
-    public static TheoryData<string> TruncationCases() =>
-        [
-            "still-vp8-quarter",
-            "still-vp8-half",
-            "still-vp8-last",
-            "still-vp8l-half",
-            "still-vp8l-last",
-            "still-meta-after",
-            "anim-frame0-data",
-            "anim-between",
-            "anim-anmf-header",
-            "anim-frame1-data",
-            "anim-frame2-data",
-            "riff-larger",
-        ];
-
-    private static (byte[] File, int Frames, string FourCc, bool LastCut) Truncation(string name)
+    // Row (l): every probe of the record, rebuilt at the generator's cut point (webp_generate.py, row (l)). Stills take
+    // libwebp's outcome from the record; libwebp refuses every cut animation, so theirs are spec §3's counts.
+    private static readonly Dictionary<string, int> AnimationFrames = new()
     {
-        WebPStreamBuilder still = new WebPStreamBuilder().Vp8X(16, 16).Vp8(16, 16, dataBytes: 64).Unknown("EXIF", 40);
+        ["r17-l-anim-frame0-data"] = 1,
+        ["r17-l-anim-between"] = 1,
+        ["r17-l-anim-anmf-header"] = 1,
+        ["r17-l-anim-frame1-data"] = 1,
+        ["r17-l-anim-frame2-data"] = 2,
+    };
+
+    private static JsonElement RowL()
+    {
+        string? dir = AppContext.BaseDirectory;
+        while (dir is not null && !File.Exists(Path.Combine(dir, "tools", "conformance", "webp_ruling17.json")))
+            dir = Path.GetDirectoryName(dir);
+        string path = Path.Combine(
+            dir ?? throw new DirectoryNotFoundException("no tools/conformance above the tests"),
+            "tools",
+            "conformance",
+            "webp_ruling17.json"
+        );
+        using JsonDocument record = JsonDocument.Parse(File.ReadAllText(path));
+        return record.RootElement.GetProperty("l").Clone();
+    }
+
+    public static TheoryData<string> TruncationCases() =>
+        [.. RowL().GetProperty("probes").EnumerateArray().Select(p => p.GetString()!)];
+
+    // The input each probe cuts, and the chunk the input ends inside.
+    private static (byte[] File, string FourCc) Truncation(string probe)
+    {
+        WebPStreamBuilder meta = new WebPStreamBuilder()
+            .Vp8X(16, 16, alpha: true)
+            .Unknown("ICCP", 40)
+            .Alph(20)
+            .Vp8(16, 16, dataBytes: 64);
         WebPStreamBuilder lossless = new WebPStreamBuilder().Vp8L(16, 16, dataBytes: 64);
-        WebPStreamBuilder anim = ThreeFrames();
-        WebPStreamBuilder.BuiltChunk image = still.Find("VP8 ");
+        WebPStreamBuilder anim = new WebPStreamBuilder().Vp8X(8, 8, animation: true).Anim(0);
+        for (int k = 0; k < 3; k++)
+            anim.BeginAnmf(0, 0, 4, 4, 40).Vp8(4, 4, dataBytes: 32).EndAnmf();
+        WebPStreamBuilder.BuiltChunk alph = meta.Find("ALPH");
+        WebPStreamBuilder.BuiltChunk vp8 = meta.Find("VP8 ");
         WebPStreamBuilder.BuiltChunk vp8l = lossless.Find("VP8L");
-        var anmf = anim.Chunks.Where(c => c.FourCc == "ANMF").ToArray();
-        return name switch
+        long[] anmf = [.. anim.Chunks.Where(c => c.FourCc == "ANMF").Select(c => c.Header)];
+        return probe.Replace("r17-l-", "", StringComparison.Ordinal) switch
         {
-            "still-vp8-quarter" => (still.Build(image.Data + 10 + 16), 1, "VP8 ", true),
-            "still-vp8-half" => (still.Build(image.Data + 10 + 32), 1, "VP8 ", true),
-            "still-vp8-last" => (still.Build(image.Data + image.Size - 1), 1, "VP8 ", true),
-            "still-vp8l-half" => (lossless.Build(vp8l.Data + 5 + 32), 1, "VP8L", true),
-            "still-vp8l-last" => (lossless.Build(vp8l.Data + vp8l.Size - 1), 1, "VP8L", true),
-            "still-meta-after" => (still.Build(still.Find("EXIF").Data + 3), 1, "EXIF", false),
-            "anim-frame0-data" => (anim.Build(anim.Find("VP8 ").Data + 12), 1, "VP8 ", true),
-            "anim-between" => (anim.Build(anmf[2].Header + 4), 2, "ANMF", false),
-            "anim-anmf-header" => (anim.Build(anmf[2].Data + 9), 2, "ANMF", false),
-            "anim-frame1-data" => (anim.Build(anim.Find("VP8 ", 1).Data + 14), 1, "VP8 ", false),
-            "anim-frame2-data" => (anim.Build(anim.Find("VP8L").Data + 7), 2, "VP8L", false),
-            "riff-larger" => (new WebPStreamBuilder().Vp8(4, 4).RiffSize(4 + 8 + 26 + 100).Build(), 1, "RIFF", false),
-            _ => throw new ArgumentOutOfRangeException(nameof(name)),
+            "still-riff-header" => (meta.Build(7), "RIFF"),
+            "still-vp8x" => (meta.Build(20), "VP8X"),
+            "still-meta" => (meta.Build(30 + 20), "ICCP"),
+            "still-alph" => (meta.Build(alph.Data + alph.Size / 2), "ALPH"),
+            "still-vp8-header" => (meta.Build(vp8.Data + 6), "VP8 "),
+            "still-vp8-quarter" => (meta.Build(vp8.Data + vp8.Size / 4), "VP8 "),
+            "still-vp8-half" => (meta.Build(vp8.Data + vp8.Size / 2), "VP8 "),
+            "still-vp8-last" => (meta.Build()[..^1], "VP8 "),
+            "still-vp8l-quarter" => (lossless.Build(vp8l.Data + vp8l.Size / 4), "VP8L"),
+            "still-vp8l-half" => (lossless.Build(vp8l.Data + vp8l.Size / 2), "VP8L"),
+            "still-vp8l-last" => (lossless.Build(vp8l.Data + vp8l.Size - 1), "VP8L"),
+            "anim-frame0-data" => (anim.Build(anmf[0] + 8 + 16 + 20), "VP8 "),
+            "anim-between" => (anim.Build(anmf[1]), "RIFF"),
+            "anim-anmf-header" => (anim.Build(anmf[1] + 8 + 6), "ANMF"),
+            "anim-frame1-data" => (anim.Build(anmf[1] + 8 + 16 + 20), "VP8 "),
+            "anim-frame2-data" => (anim.Build(anmf[2] + 8 + 16 + 20), "VP8 "),
+            _ => throw new ArgumentOutOfRangeException(nameof(probe), probe, "a row (l) probe this test does not rebuild"),
         };
     }
 
     [Theory]
     [MemberData(nameof(TruncationCases))]
-    public void Truncation_points(string name)
+    public void Truncation_points(string probe)
     {
-        (byte[] file, int frames, string fourCc, bool lastCut) = Truncation(name);
-        WebPFile walked = Walk(file);
+        JsonElement outcome = RowL().GetProperty("outcomes").GetProperty(probe);
+        (byte[] file, string fourCc) = Truncation(probe);
+        bool animation = probe.StartsWith("r17-l-anim", StringComparison.Ordinal);
+        if (!animation && outcome.GetProperty("exit").GetInt32() == 2)
+        {
+            Assert.Throws<MalformedFileException>(() => Walk(file));
+            return;
+        }
 
+        int frames = animation ? AnimationFrames[probe] : outcome.GetProperty("frames").GetInt32();
+        WebPFile walked = Walk(file);
         Assert.Equal(frames, walked.Frames.Count);
-        Assert.Equal(lastCut, walked.Frames[^1].CutOff);
+        Assert.Equal(!animation || probe.EndsWith("frame0-data", StringComparison.Ordinal), walked.Frames[^1].CutOff);
         DecodeWarning warning = Assert.Single(walked.Warnings);
         Assert.Equal("webp.truncated", warning.Code);
         Assert.Equal($"the input ends at byte {file.Length} inside {fourCc}", warning.Message);
         ImageInfo info = Identify(file);
         Assert.Equal(frames, info.FrameCount);
         Assert.Equal(walked.Warnings, info.Warnings);
-        Assert.Equal(name.StartsWith("anim", StringComparison.Ordinal), info.Animation is not null);
+        Assert.Equal(animation, info.Animation is not null);
+    }
+
+    // Cuts the record has no probe for: after a still's image, a RIFF size past a complete file, and a later frame cut
+    // after its bitstream, which does not exist either (§3).
+    [Theory]
+    [InlineData("still-meta-after", 1, "EXIF")]
+    [InlineData("riff-larger", 1, "RIFF")]
+    [InlineData("frame2-after-bitstream", 2, "UNKN")]
+    public void Truncation_beyond_the_record(string name, int frames, string fourCc)
+    {
+        WebPStreamBuilder still = new WebPStreamBuilder().Vp8X(16, 16).Vp8(16, 16, dataBytes: 64).Unknown("EXIF", 40);
+        WebPStreamBuilder anim = new WebPStreamBuilder().Vp8X(8, 8, animation: true).Anim(0);
+        for (int k = 0; k < 3; k++)
+            anim.BeginAnmf(0, 0, 4, 4, 40).Vp8(4, 4).Unknown("UNKN", 20).EndAnmf();
+        byte[] file = name switch
+        {
+            "still-meta-after" => still.Build(still.Find("EXIF").Data + 3),
+            "riff-larger" => new WebPStreamBuilder().Vp8(4, 4).RiffSize(4 + 8 + 26 + 100).Build(),
+            _ => anim.Build(anim.Find("UNKN", 2).Data + 5),
+        };
+
+        WebPFile walked = Walk(file);
+        Assert.Equal(frames, walked.Frames.Count);
+        Assert.False(walked.Frames[^1].CutOff);
+        Assert.Equal($"the input ends at byte {file.Length} inside {fourCc}", Assert.Single(walked.Warnings).Message);
+    }
+
+    [Fact]
+    public void Chunks_past_one_buffer_are_refused()
+    {
+        byte[] head = new WebPStreamBuilder().Vp8X(16, 16).Vp8(16, 16).Build()[..(12 + 18 + 8 + 10)];
+        const long Declared = 0x9000_0000;
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(head.AsSpan(4), (uint)(4 + 18 + 8 + Declared));
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(head.AsSpan(12 + 18 + 4), (uint)Declared);
+        using var source = new VirtualSource(head, 12 + 18 + 8 + Declared);
+        Assert.Throws<ImageLimitExceededException>(() =>
+            WebPChunkWalker.Walk(source, DecodeLimits.Default, CancellationToken.None)
+        );
+    }
+
+    // A source of the given length that holds head and zeros after it, so a test can reach sizes past 2 GiB.
+    private sealed class VirtualSource(byte[] head, long length) : IByteSource
+    {
+        public long Length => length;
+
+        public int ReadAt(long offset, Span<byte> destination)
+        {
+            int n = (int)Math.Clamp(length - offset, 0, destination.Length);
+            destination[..n].Clear();
+            if (offset < head.Length)
+                head.AsSpan((int)offset, (int)Math.Min(head.Length - offset, n)).CopyTo(destination);
+            return n;
+        }
+
+        public void Dispose() { }
     }
 
     [Theory]
