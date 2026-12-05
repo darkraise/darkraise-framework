@@ -76,6 +76,83 @@ public sealed class DatabaseFacade
         return Raw<T>(sql, parameters);
     }
 
+    /// <summary>
+    /// Runs a SQL statement that returns no rows the caller reads; each interpolated value is sent as a parameter. With
+    /// holes the text is one statement; without, it runs as a script of any number of statements. A transient failure
+    /// before the statement was sent is retried under <c>EnableRetryOnFailure</c>; inside a user transaction the
+    /// statement runs in a savepoint, rolled back to on failure. EF Core's <c>ExecuteSqlAsync</c>.
+    /// </summary>
+    /// <param name="sql">The text; each <c>{value}</c> is a parameter.</param>
+    /// <param name="cancellationToken">Cancels the statement.</param>
+    /// <returns>The rows affected (a script's sum), at most <see cref="int.MaxValue"/>.</returns>
+    /// <exception cref="ArgumentException">A hole of <paramref name="sql"/> has an alignment or format.</exception>
+    /// <exception cref="NotSupportedException">A value is not a supported parameter type.</exception>
+    /// <exception cref="ObjectDisposedException">The context is disposed.</exception>
+    /// <exception cref="Drivers.DatabaseException">The statement failed; its flags say whether it may be retried.</exception>
+    public Task<int> ExecuteSqlAsync(FormattableString sql, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(sql);
+        context.ThrowIfDisposed();
+        return new RawSqlExecutor(context).ExecuteAsync(sql.Format, sql.GetArguments(), cancellationToken);
+    }
+
+    /// <summary>Runs a SQL text with no parameters as a script, as <see cref="ExecuteSqlAsync"/>; <c>{{</c>/<c>}}</c> is a literal brace.</summary>
+    /// <param name="sql">The text.</param>
+    /// <param name="cancellationToken">Cancels the script.</param>
+    /// <returns>The sum of the rows every statement affected, at most <see cref="int.MaxValue"/>.</returns>
+    /// <exception cref="ArgumentException">The text has a hole or an unmatched brace.</exception>
+    /// <exception cref="ObjectDisposedException">The context is disposed.</exception>
+    /// <exception cref="Drivers.DatabaseException">The script failed; its flags say whether it may be retried.</exception>
+    public Task<int> ExecuteSqlRawAsync(string sql, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(sql);
+        context.ThrowIfDisposed();
+        return new RawSqlExecutor(context).ExecuteAsync(sql, [], cancellationToken);
+    }
+
+    /// <summary>Runs a SQL statement as <see cref="ExecuteSqlAsync"/>, with the holes written <c>{0}</c>, <c>{1}</c>… and their values given apart.</summary>
+    /// <param name="sql">The text; <c>{n}</c> is the parameter <paramref name="parameters"/>[n], and <c>{{</c>/<c>}}</c> a literal brace.</param>
+    /// <param name="parameters">The values of the holes; every one is used.</param>
+    /// <returns>The rows affected, at most <see cref="int.MaxValue"/>.</returns>
+    /// <exception cref="ArgumentException">
+    /// A hole has an alignment or format or refers past <paramref name="parameters"/>, a brace is unmatched, or a value is
+    /// used by no hole.
+    /// </exception>
+    /// <exception cref="NotSupportedException">A value is not a supported parameter type.</exception>
+    /// <exception cref="ObjectDisposedException">The context is disposed.</exception>
+    /// <exception cref="Drivers.DatabaseException">The statement failed; its flags say whether it may be retried.</exception>
+    public Task<int> ExecuteSqlRawAsync(string sql, params object?[] parameters)
+    {
+        ArgumentNullException.ThrowIfNull(sql);
+        ArgumentNullException.ThrowIfNull(parameters);
+        context.ThrowIfDisposed();
+        return new RawSqlExecutor(context).ExecuteAsync(sql, parameters, CancellationToken.None);
+    }
+
+    /// <summary>Runs a SQL statement as <see cref="ExecuteSqlRawAsync(string, object[])"/>, with a cancellation token.</summary>
+    /// <param name="sql">The text; <c>{n}</c> is the n-th value of <paramref name="parameters"/>.</param>
+    /// <param name="parameters">The values of the holes, read once; every one is used.</param>
+    /// <param name="cancellationToken">Cancels the statement.</param>
+    /// <returns>The rows affected, at most <see cref="int.MaxValue"/>.</returns>
+    /// <exception cref="ArgumentException">
+    /// A hole has an alignment or format or refers past <paramref name="parameters"/>, a brace is unmatched, or a value is
+    /// used by no hole.
+    /// </exception>
+    /// <exception cref="NotSupportedException">A value is not a supported parameter type.</exception>
+    /// <exception cref="ObjectDisposedException">The context is disposed.</exception>
+    /// <exception cref="Drivers.DatabaseException">The statement failed; its flags say whether it may be retried.</exception>
+    public Task<int> ExecuteSqlRawAsync(
+        string sql,
+        IEnumerable<object?> parameters,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(sql);
+        ArgumentNullException.ThrowIfNull(parameters);
+        context.ThrowIfDisposed();
+        return new RawSqlExecutor(context).ExecuteAsync(sql, [.. parameters], cancellationToken);
+    }
+
     /// <summary>Begins a transaction at the server's default isolation level; see <see cref="BeginTransactionAsync(IsolationLevel, CancellationToken)"/>.</summary>
     /// <param name="cancellationToken">Cancels renting the connection.</param>
     /// <exception cref="InvalidOperationException">A transaction is already open on this context.</exception>

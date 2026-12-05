@@ -8,6 +8,7 @@ using Darkraise.Data;
 using Darkraise.Data.Metadata;
 using Darkraise.Data.Query;
 using Darkraise.Data.Testing.Query;
+using Darkraise.Tests.Data.Saving.Fakes;
 using Xunit;
 
 namespace Darkraise.Tests.Data.Query;
@@ -168,6 +169,58 @@ public sealed partial class GateCheckTests
                 $"{name}: the text quotes {identifier.Value}, which is no model table, column or alias: {sql}"
             );
         }
+    }
+
+    // A3 for ExecuteSqlAsync and ExecuteSqlRawAsync: the text the server receives is the caller's, its holes placeholders.
+    // The scripted writer records no arrays; an array hole reaches the writer through the same plan as a raw query's.
+    [Fact]
+    public async Task Execute_values_are_parameters()
+    {
+        string text = "Z9q-0";
+        int number = 7_777_001;
+        long points = 7_777_002L;
+        decimal balance = 7777.5m;
+        double score = 7778.5;
+        DateTime created = new(2099, 7, 7, 0, 0, 0, DateTimeKind.Utc);
+        Guid external = Guid.Parse("7a7a0000-0000-0000-0000-000000000006");
+        Status level = (Status)77;
+        bool active = true;
+        string[] sentinels = ["Z9q-0", "7777001", "7777002", "7777.5", "7778.5", "2099", "7a7a0000", "77"];
+        var source = new ScriptedSource(ScriptStep.Rows(new StatementResult(1)), ScriptStep.Rows(new StatementResult(1)));
+        await using var shop = new QueryShop(
+            new DbContextOptionsBuilder<QueryShop>().UseProvider(new ScriptedProvider(source)).Options
+        );
+
+        await shop.Database.ExecuteSqlAsync(
+            $"UPDATE \"Patrons\" SET \"Name\" = {text}, \"Age\" = {number}, \"Points\" = {points}, \"Balance\" = {balance}, \"Score\" = {score}, \"Created\" = {created} WHERE \"ExternalId\" = {external} AND \"Level\" = {level} AND \"IsActive\" = {active}",
+            TestContext.Current.CancellationToken
+        );
+        await shop.Database.ExecuteSqlRawAsync(
+            "UPDATE \"Patrons\" SET \"Name\" = {0}, \"Points\" = {1} WHERE \"Created\" < {2} AND \"Level\" = {3} AND \"Name\" <> {0}",
+            [text, points, created, level],
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(
+            [
+                [
+                    "UPDATE \"Patrons\" SET \"Name\" = $1, \"Age\" = $2, \"Points\" = $3, \"Balance\" = $4, \"Score\" = $5, \"Created\" = $6 WHERE \"ExternalId\" = $7 AND \"Level\" = $8 AND \"IsActive\" = $9",
+                ],
+                [
+                    "UPDATE \"Patrons\" SET \"Name\" = $1, \"Points\" = $2 WHERE \"Created\" < $3 AND \"Level\" = $4 AND \"Name\" <> $1",
+                ],
+            ],
+            source.Sent
+        );
+        foreach (string statement in source.Sent.SelectMany(trip => trip))
+        {
+            foreach (string sentinel in sentinels)
+                Assert.False(
+                    statement.Contains(sentinel, StringComparison.Ordinal),
+                    $"the text holds the value {sentinel}: {statement}"
+                );
+        }
+        Assert.Equal([9, 4], source.Parameters.Select(written => written.Count));
     }
 
     private static HashSet<string> Identifiers(QueryShop shop)
