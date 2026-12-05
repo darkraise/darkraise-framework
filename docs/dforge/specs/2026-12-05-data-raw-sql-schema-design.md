@@ -233,8 +233,8 @@ fix (drop the semicolon).
   epic's unconstrained initializer shaper (`NewShaper`: the public parameterless constructor through
   `ConstructorInvoker`, top-level setters as delegates, `MethodInvoker` where linq §3.7 uses it, all inside G3's
   existing allow list). `RowTypes` builds its `NewProjection` from `T`'s public settable properties with the model's
-  column rules (column name, `[Column]`, `[NotMapped]`, nullability, enum as number unless `[Column(TypeName)]` names a
-  text type, the scalar kinds), on the first `SqlQuery<T>` of the model, and caches it beside the query cache (the
+  column rules (column name, `[Column]`, `[NotMapped]`, nullability, enum as number always (plan K10; a text-typed enum
+  column is read through a registered keyless type), the scalar kinds), on the first `SqlQuery<T>` of the model, and caches it beside the query cache (the
   model stays closed, architecture §3.14). A value type that is not a scalar, a type with no public parameterless
   constructor (a positional record), or a property the rules refuse fails before I/O with a message naming the fix:
   register the type with `modelBuilder.Entity<T>().HasNoKey().ToView(null)` where registration can configure it, or
@@ -337,7 +337,7 @@ The limit is 63 UTF-8 bytes for PostgreSQL, `StoreTypeMapping.MaxIdentifierBytes
 receives. The model build shortens a convention-generated key or index name (`PK_<table>`, `IX_<table>_<columns>`)
 longer than the limit to its first bytes (cut on a character boundary) plus `_` plus the first 8 hex digits of the
 SHA-256 of the full name, at most 63 bytes, so `RuntimeKey.Name` and `RuntimeIndex.Name` hold the database's names
-for every later consumer (epic 16, migrations); two names that still collide within one schema fail the model build.
+for every later consumer (epic 16, migrations); two names that still collide within one schema fail `EnsureCreatedAsync` before any statement (plan K15).
 A table, column, schema, explicitly named key or index, or a database name longer than the limit fails
 `EnsureCreatedAsync` with `InvalidOperationException` naming each, before any statement (decision 14); queries are
 unaffected by it (PostgreSQL truncates such a name the same way in every statement).
