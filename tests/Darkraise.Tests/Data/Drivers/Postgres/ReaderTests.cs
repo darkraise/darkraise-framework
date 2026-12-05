@@ -318,6 +318,25 @@ public sealed class ReaderTests
         }
     }
 
+    [Fact]
+    public async Task Invalid_ready_status_breaks()
+    {
+        byte[] answer = Backend.Join(
+            Prologue(("a", Int4, 4)),
+            Row(Backend.Int32(1)),
+            Backend.Message('C', Backend.CString("SELECT 1")),
+            Backend.Message('Z', [(byte)'X'])
+        );
+        await using PostgresConnection connection = Connect(answer, null, out _);
+        await using RowReader reader = await connection.CreateCommand("SELECT a").ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        Assert.False(await reader.ReadAsync());
+
+        await Assert.ThrowsAsync<DatabaseProtocolException>(() => reader.NextResultAsync().AsTask());
+
+        Assert.True(connection.IsBroken);
+    }
+
     private static PostgresConnection Connect(byte[] answer, Action? onWrite, out ScriptedStream stream)
     {
         stream = new ScriptedStream(answer);

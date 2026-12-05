@@ -714,7 +714,19 @@ internal sealed class PostgresRowReader : RowReader
     {
         _state = State.Finished;
         _columns = [];
-        _connection.ReaderFinished(ready.TransactionStatus());
+        byte status;
+        try
+        {
+            status = ready.TransactionStatus();
+        }
+        catch (DatabaseProtocolException)
+        {
+            // The reader is finished, so disposing it would neither drain nor break the connection.
+            _connection.Break();
+            throw;
+        }
+
+        _connection.ReaderFinished(status);
     }
 
     private void Expect(BackendMessage message, byte type)
