@@ -52,7 +52,7 @@ public class SchemaContext(DbContextOptions options) : DbContext(options)
         modelBuilder.Entity<Loan>(loan =>
         {
             loan.ToTable("Loan", Schema);
-            loan.HasKey(l => new { l.ShelfId, l.Copy });
+            loan.HasKey(nameof(Loan.ShelfId), nameof(Loan.Copy));
             loan.HasIndex(l => l.Due);
         });
         modelBuilder.Entity<Note>().ToTable("Note", Schema).HasNoKey();
