@@ -1,0 +1,511 @@
+using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.WebP;
+using Darkraise.Imaging.Pixels;
+using Darkraise.IO;
+using Xunit;
+
+namespace Darkraise.Imaging.Tests.Codecs.WebP;
+
+public sealed class WebPChunkWalkerTests
+{
+    private static WebPFile Walk(byte[] file, DecodeLimits? limits = null, CancellationToken token = default)
+    {
+        using IByteSource source = ByteSource.FromMemory(file);
+        return WebPChunkWalker.Walk(source, limits ?? DecodeLimits.Default, token);
+    }
+
+    private static ImageInfo Identify(byte[] file)
+    {
+        using IByteSource source = ByteSource.FromMemory(file);
+        return new WebPCodec().Identify(source, DecodeLimits.Default, CancellationToken.None);
+    }
+
+    // Three frames on an 8x8 canvas: (0,0,4,4) VP8, (2,2,3,5) ALPH and VP8, (0,6,1,1) VP8L.
+    private static WebPStreamBuilder ThreeFrames(int loopCount = 0) =>
+        new WebPStreamBuilder()
+            .Vp8X(8, 8, animation: true)
+            .Anim(loopCount)
+            .BeginAnmf(0, 0, 4, 4, 0, blend: true, dispose: false)
+            .Vp8(4, 4)
+            .EndAnmf()
+            .BeginAnmf(2, 2, 3, 5, 1, blend: false, dispose: true)
+            .Alph()
+            .Vp8(3, 5)
+            .EndAnmf()
+            .BeginAnmf(0, 6, 1, 1, 16_777_215, blend: true, dispose: true)
+            .Vp8L(1, 1)
+            .EndAnmf();
+
+    [Fact]
+    public void Walk_records_frames()
+    {
+        WebPStreamBuilder builder = ThreeFrames();
+        WebPFile file = Walk(builder.Build());
+
+        Assert.True(file.IsAnimation);
+        Assert.Equal((8, 8), (file.CanvasWidth, file.CanvasHeight));
+        Assert.Empty(file.Warnings);
+        var anmf = builder.Chunks.Where(c => c.FourCc == "ANMF").ToArray();
+        WebPStreamBuilder.BuiltChunk alph = builder.Find("ALPH");
+        WebPStreamBuilder.BuiltChunk vp8a = builder.Find("VP8 ");
+        WebPStreamBuilder.BuiltChunk vp8b = builder.Find("VP8 ", 1);
+        WebPStreamBuilder.BuiltChunk vp8l = builder.Find("VP8L");
+        WebPFrameRecord[] expected =
+        [
+            new(anmf[0].Header, 0, 0, 4, 4, 0, true, false, -1, 0, vp8a.Data, (int)vp8a.Size, false, false),
+            new(anmf[1].Header, 2, 2, 3, 5, 1, false, true, alph.Data, (int)alph.Size, vp8b.Data, (int)vp8b.Size, false, false),
+            new(anmf[2].Header, 0, 6, 1, 1, 16_777_215, true, true, -1, 0, vp8l.Data, (int)vp8l.Size, true, false),
+        ];
+        Assert.Equal(expected, file.Frames);
+        Assert.Equal(
+            builder.Chunks.Select(c => (c.FourCc, c.Header, c.Size)),
+            file.Chunks.Select(c => (c.FourCc, c.Offset, c.Size))
+        );
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(65_535)]
+    public void Identify_reports_animation_loop_and_still(int loopCount)
+    {
+        ImageInfo animation = Identify(ThreeFrames(loopCount).Build());
+        Assert.Equal(3, animation.FrameCount);
+        Assert.Equal(loopCount, animation.Animation!.LoopCount);
+        Assert.Equal(
+            new[] { TimeSpan.Zero, TimeSpan.FromMilliseconds(1), TimeSpan.FromMilliseconds(16_777_215) },
+            animation.Animation.FrameDelays
+        );
+
+        byte[][] stills = [new WebPStreamBuilder().Vp8(6, 5).Build(), new WebPStreamBuilder().Vp8X(6, 5).Vp8L(6, 5).Build()];
+        foreach (byte[] still in stills)
+        {
+            ImageInfo info = Identify(still);
+            Assert.Equal((1, 6, 5), (info.FrameCount, info.Width, info.Height));
+            Assert.Null(info.Animation);
+            Assert.Equal(PixelFormat.Rgba8, info.PixelFormat);
+            Assert.Equal(8, info.BitsPerSample);
+        }
+
+        byte[] oneFrame = new WebPStreamBuilder()
+            .Vp8X(4, 4, animation: true)
+            .Anim(2)
+            .BeginAnmf(0, 0, 4, 4, 70)
+            .Vp8(4, 4)
+            .EndAnmf()
+            .Build();
+        ImageInfo single = Identify(oneFrame);
+        Assert.Equal(1, single.FrameCount);
+        Assert.Equal(2, single.Animation!.LoopCount);
+        Assert.Equal(new[] { TimeSpan.FromMilliseconds(70) }, single.Animation.FrameDelays);
+    }
+
+    // Row (l): where the input can end, and what the walk keeps (stills from libwebp's record; animations by §3).
+    public static TheoryData<string> TruncationCases() =>
+        [
+            "still-vp8-quarter",
+            "still-vp8-half",
+            "still-vp8-last",
+            "still-vp8l-half",
+            "still-vp8l-last",
+            "still-meta-after",
+            "anim-frame0-data",
+            "anim-between",
+            "anim-anmf-header",
+            "anim-frame1-data",
+            "anim-frame2-data",
+            "riff-larger",
+        ];
+
+    private static (byte[] File, int Frames, string FourCc, bool LastCut) Truncation(string name)
+    {
+        WebPStreamBuilder still = new WebPStreamBuilder().Vp8X(16, 16).Vp8(16, 16, dataBytes: 64).Unknown("EXIF", 40);
+        WebPStreamBuilder lossless = new WebPStreamBuilder().Vp8L(16, 16, dataBytes: 64);
+        WebPStreamBuilder anim = ThreeFrames();
+        WebPStreamBuilder.BuiltChunk image = still.Find("VP8 ");
+        WebPStreamBuilder.BuiltChunk vp8l = lossless.Find("VP8L");
+        var anmf = anim.Chunks.Where(c => c.FourCc == "ANMF").ToArray();
+        return name switch
+        {
+            "still-vp8-quarter" => (still.Build(image.Data + 10 + 16), 1, "VP8 ", true),
+            "still-vp8-half" => (still.Build(image.Data + 10 + 32), 1, "VP8 ", true),
+            "still-vp8-last" => (still.Build(image.Data + image.Size - 1), 1, "VP8 ", true),
+            "still-vp8l-half" => (lossless.Build(vp8l.Data + 5 + 32), 1, "VP8L", true),
+            "still-vp8l-last" => (lossless.Build(vp8l.Data + vp8l.Size - 1), 1, "VP8L", true),
+            "still-meta-after" => (still.Build(still.Find("EXIF").Data + 3), 1, "EXIF", false),
+            "anim-frame0-data" => (anim.Build(anim.Find("VP8 ").Data + 12), 1, "VP8 ", true),
+            "anim-between" => (anim.Build(anmf[2].Header + 4), 2, "ANMF", false),
+            "anim-anmf-header" => (anim.Build(anmf[2].Data + 9), 2, "ANMF", false),
+            "anim-frame1-data" => (anim.Build(anim.Find("VP8 ", 1).Data + 14), 1, "VP8 ", false),
+            "anim-frame2-data" => (anim.Build(anim.Find("VP8L").Data + 7), 2, "VP8L", false),
+            "riff-larger" => (new WebPStreamBuilder().Vp8(4, 4).RiffSize(4 + 8 + 26 + 100).Build(), 1, "RIFF", false),
+            _ => throw new ArgumentOutOfRangeException(nameof(name)),
+        };
+    }
+
+    [Theory]
+    [MemberData(nameof(TruncationCases))]
+    public void Truncation_points(string name)
+    {
+        (byte[] file, int frames, string fourCc, bool lastCut) = Truncation(name);
+        WebPFile walked = Walk(file);
+
+        Assert.Equal(frames, walked.Frames.Count);
+        Assert.Equal(lastCut, walked.Frames[^1].CutOff);
+        DecodeWarning warning = Assert.Single(walked.Warnings);
+        Assert.Equal("webp.truncated", warning.Code);
+        Assert.Equal($"the input ends at byte {file.Length} inside {fourCc}", warning.Message);
+        ImageInfo info = Identify(file);
+        Assert.Equal(frames, info.FrameCount);
+        Assert.Equal(walked.Warnings, info.Warnings);
+        Assert.Equal(name.StartsWith("anim", StringComparison.Ordinal), info.Animation is not null);
+    }
+
+    [Theory]
+    [InlineData("still-vp8-header")]
+    [InlineData("still-alph")]
+    [InlineData("frame0-anmf-header")]
+    [InlineData("frame0-vp8-header")]
+    [InlineData("frame0-alph")]
+    public void Truncation_before_the_first_bitstream_header_is_malformed(string name)
+    {
+        WebPStreamBuilder still = new WebPStreamBuilder().Vp8X(16, 16, alpha: true).Alph(20).Vp8(16, 16, dataBytes: 64);
+        WebPStreamBuilder anim = new WebPStreamBuilder()
+            .Vp8X(8, 8, animation: true)
+            .Anim(0)
+            .BeginAnmf(0, 0, 4, 4, 0)
+            .Alph()
+            .Vp8(4, 4)
+            .EndAnmf();
+        byte[] file = name switch
+        {
+            "still-vp8-header" => still.Build(still.Find("VP8 ").Data + 9),
+            "still-alph" => still.Build(still.Find("ALPH").Data + 5),
+            "frame0-anmf-header" => anim.Build(anim.Find("ANMF").Data + 15),
+            "frame0-vp8-header" => anim.Build(anim.Find("VP8 ").Data + 4),
+            _ => anim.Build(anim.Find("ALPH").Data + 2),
+        };
+        Assert.Throws<MalformedFileException>(() => Walk(file));
+    }
+
+    public static TheoryData<string> RefusalCases() =>
+        [
+            "not-riff",
+            "not-webp",
+            "riff-header-cut",
+            "vp8x-cut",
+            "vp8x-short",
+            "no-image",
+            "canvas-mismatch",
+            "frame2-short-payload",
+            "frame2-sub-overrun",
+            "frame2-header-bad",
+            "frame2-unknown-before",
+            "frame-outside",
+            "anim-flag-no-anim",
+            "anmf-no-flag",
+            "anmf-before-anim",
+            "anim-image-outside-anmf",
+            "alph-only-frame",
+            "canvas-area",
+            "vp8-inter",
+            "vp8-version-4",
+            "vp8l-version-1",
+        ];
+
+    private static byte[] Refusal(string name)
+    {
+        WebPStreamBuilder Frames2(Action<WebPStreamBuilder> third)
+        {
+            WebPStreamBuilder b = new WebPStreamBuilder().Vp8X(8, 8, animation: true).Anim(0);
+            b.BeginAnmf(0, 0, 4, 4, 0).Vp8(4, 4).EndAnmf().BeginAnmf(0, 0, 4, 4, 0).Vp8(4, 4).EndAnmf();
+            third(b);
+            return b;
+        }
+
+        switch (name)
+        {
+            case "not-riff":
+                return "RIFX\x10\0\0\0WEBPVP8 "u8.ToArray();
+            case "not-webp":
+                return [.. "RIFF\x10\0\0\0WEBQ"u8, .. WebPStreamBuilder.Vp8Payload(4, 4)];
+            case "riff-header-cut":
+                return new WebPStreamBuilder().Vp8(4, 4).Build(10);
+            case "vp8x-cut":
+                return new WebPStreamBuilder().Vp8X(4, 4).Vp8(4, 4).Build(12 + 8 + 6);
+            case "vp8x-short":
+                return new WebPStreamBuilder().Vp8X(4, 4, size: 8).Vp8(4, 4).Build();
+            case "no-image":
+                return new WebPStreamBuilder().Vp8X(4, 4).Unknown().Build();
+            case "canvas-mismatch":
+                return new WebPStreamBuilder().Vp8X(8, 8).Vp8(4, 4).Build();
+            case "frame2-short-payload":
+                return Frames2(b => b.Chunk("ANMF", new byte[10])).Build();
+            case "frame2-sub-overrun":
+                return Frames2(b => b.BeginAnmf(0, 0, 4, 4, 0).Vp8(4, 4).EndAnmf(declaredSize: 16 + 8 + 10)).Build();
+            case "frame2-header-bad":
+                return Frames2(b => b.BeginAnmf(0, 0, 4, 4, 0).Chunk("VP8L", new byte[] { 0x2e, 0, 0, 0, 0, 0 }).EndAnmf())
+                    .Build();
+            case "frame2-unknown-before":
+                return Frames2(b => b.BeginAnmf(0, 0, 4, 4, 0).Unknown().Vp8(4, 4).EndAnmf()).Build();
+            case "frame-outside":
+                return Frames2(b => b.BeginAnmf(6, 6, 4, 4, 0).Vp8(4, 4).EndAnmf()).Build();
+            case "anim-flag-no-anim":
+                return new WebPStreamBuilder().Vp8X(4, 4, animation: true).Vp8(4, 4).Build();
+            case "anmf-no-flag":
+                return new WebPStreamBuilder().Vp8X(4, 4).Anim(0).BeginAnmf(0, 0, 4, 4, 0).Vp8(4, 4).EndAnmf().Build();
+            case "anmf-before-anim":
+                return new WebPStreamBuilder()
+                    .Vp8X(4, 4, animation: true)
+                    .BeginAnmf(0, 0, 4, 4, 0)
+                    .Vp8(4, 4)
+                    .EndAnmf()
+                    .Anim(0)
+                    .Build();
+            case "anim-image-outside-anmf":
+                return Frames2(b => b.Vp8(4, 4)).Build();
+            case "alph-only-frame":
+                return Frames2(b => b.BeginAnmf(0, 0, 4, 4, 0).Alph().EndAnmf()).Build();
+            case "canvas-area":
+                return new WebPStreamBuilder().Vp8X(16_777_216, 256, animation: true).Anim(0).Build();
+            case "vp8-inter":
+                return new WebPStreamBuilder().Chunk("VP8 ", WebPStreamBuilder.Vp8Payload(4, 4, interFrame: true)).Build();
+            case "vp8-version-4":
+                return new WebPStreamBuilder().Chunk("VP8 ", WebPStreamBuilder.Vp8Payload(4, 4, version: 4)).Build();
+            default:
+                return new WebPStreamBuilder().Chunk("VP8L", WebPStreamBuilder.Vp8LPayload(4, 4, version: 1)).Build();
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(RefusalCases))]
+    public void Refusals(string name)
+    {
+        var unlimited = new DecodeLimits { MaxWidth = int.MaxValue, MaxPixels = long.MaxValue };
+        Exception error = Assert.ThrowsAny<Exception>(() => Walk(Refusal(name), unlimited));
+        Type expected =
+            name.StartsWith("vp8", StringComparison.Ordinal) && name != "vp8x-cut" && name != "vp8x-short"
+                ? typeof(UnsupportedFormatException)
+                : typeof(MalformedFileException);
+        Assert.IsType(expected, error);
+    }
+
+    public static TheoryData<string> RecoveryCases() =>
+        [
+            "riff-smaller",
+            "odd-pad",
+            "missing-final-pad",
+            "unknown-top",
+            "unknown-anmf-after",
+            "dup-anim",
+            "still-overrun",
+            "still-stray",
+            "no-bitstream",
+            "size-differs",
+            "alph-vp8l",
+            "alph-no-flag",
+        ];
+
+    private static (byte[] File, int Frames) Recovery(string name)
+    {
+        switch (name)
+        {
+            case "riff-smaller":
+            {
+                byte[] file = new WebPStreamBuilder().Vp8(4, 4).Raw(new byte[8]).Build();
+                byte[] trimmed = new WebPStreamBuilder().Vp8(4, 4).Build();
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(4), (uint)(trimmed.Length - 8));
+                return (file, 1);
+            }
+            case "odd-pad":
+                return (new WebPStreamBuilder().Vp8X(4, 4).Unknown("XMP ", 5).Vp8(4, 4).Unknown("XMP ", 3).Build(), 1);
+            case "missing-final-pad":
+                return (FixRiffSize(new WebPStreamBuilder().Vp8X(4, 4).Vp8(4, 4).Unknown("EXIF", 3).Build()[..^1]), 1);
+            case "unknown-top":
+                return (new WebPStreamBuilder().Vp8X(4, 4).Unknown().Vp8(4, 4).Build(), 1);
+            case "unknown-anmf-after":
+                return (
+                    new WebPStreamBuilder()
+                        .Vp8X(4, 4, animation: true)
+                        .Anim(0)
+                        .BeginAnmf(0, 0, 4, 4, 0)
+                        .Vp8(4, 4)
+                        .Unknown()
+                        .EndAnmf()
+                        .Build(),
+                    1
+                );
+            case "dup-anim":
+                return (
+                    new WebPStreamBuilder()
+                        .Vp8X(4, 4, animation: true)
+                        .Anim(3)
+                        .Anim(5)
+                        .BeginAnmf(0, 0, 4, 4, 0)
+                        .Vp8(4, 4)
+                        .EndAnmf()
+                        .Build(),
+                    1
+                );
+            case "still-overrun":
+                return (new WebPStreamBuilder().Vp8X(4, 4).Vp8(4, 4).Chunk("EXIF", new byte[4], declaredSize: 400).Build(), 1);
+            case "still-stray":
+                return (new WebPStreamBuilder().Vp8X(4, 4).Vp8(4, 4).Raw(new byte[3]).Build(), 1);
+            case "no-bitstream":
+                return (ThreeFramesWith(b => b.BeginAnmf(0, 0, 4, 4, 0).Unknown().EndAnmf()).Build(), 2);
+            case "size-differs":
+                return (ThreeFramesWith(b => b.BeginAnmf(2, 2, 6, 6, 0).Vp8(3, 2).EndAnmf()).Build(), 3);
+            case "alph-vp8l":
+                return (new WebPStreamBuilder().Vp8X(4, 4, alpha: true).Alph().Vp8L(4, 4, alpha: true).Build(), 1);
+            default:
+                return (new WebPStreamBuilder().Vp8X(4, 4).Alph().Vp8(4, 4).Build(), 1);
+        }
+    }
+
+    private static WebPStreamBuilder ThreeFramesWith(Action<WebPStreamBuilder> third)
+    {
+        WebPStreamBuilder b = new WebPStreamBuilder().Vp8X(8, 8, animation: true).Anim(0);
+        b.BeginAnmf(0, 0, 4, 4, 0).Vp8(4, 4).EndAnmf().BeginAnmf(4, 4, 4, 4, 0).Vp8L(4, 4).EndAnmf();
+        third(b);
+        return b;
+    }
+
+    private static byte[] FixRiffSize(byte[] file)
+    {
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(4), (uint)(file.Length - 8));
+        return file;
+    }
+
+    [Theory]
+    [MemberData(nameof(RecoveryCases))]
+    public void Silent_recoveries(string name)
+    {
+        (byte[] file, int frames) = Recovery(name);
+        WebPFile walked = Walk(file);
+
+        Assert.Empty(walked.Warnings);
+        Assert.Equal(frames, walked.Frames.Count);
+        if (name == "dup-anim")
+            Assert.Equal(3, walked.LoopCount);
+        if (name == "size-differs")
+            Assert.Equal((2, 2, 3, 2), (walked.Frames[2].X, walked.Frames[2].Y, walked.Frames[2].Width, walked.Frames[2].Height));
+        if (name == "alph-vp8l")
+            Assert.Equal(-1, walked.Frames[0].AlphaOffset);
+        if (name == "alph-no-flag")
+            Assert.NotEqual(-1, walked.Frames[0].AlphaOffset);
+    }
+
+    [Fact]
+    public void Limits_before_allocation()
+    {
+        Assert.Throws<ImageLimitExceededException>(() => Walk(ThreeFrames().Build(), new DecodeLimits { MaxFrames = 2 }));
+        Assert.Equal(3, Walk(ThreeFrames().Build(), new DecodeLimits { MaxFrames = 3 }).Frames.Count);
+
+        WebPStreamBuilder many = new WebPStreamBuilder().Vp8X(4, 4);
+        for (int i = 0; i < 1_030; i++)
+            many.Unknown();
+        many.Vp8(4, 4);
+        Assert.Throws<ImageLimitExceededException>(() => Walk(many.Build(), new DecodeLimits { MaxFrames = 1 }));
+        Assert.Equal(int.MaxValue, WebPChunkWalker.MaxEntriesFor(new DecodeLimits { MaxFrames = int.MaxValue }));
+        Assert.Equal(4 * 10_000 + 1_024, WebPChunkWalker.MaxEntriesFor(DecodeLimits.Default));
+
+        var requests = new List<long>();
+        AllocationHook.Requested = requests.Add;
+        try
+        {
+            Assert.Throws<ImageLimitExceededException>(() =>
+                Walk(new WebPStreamBuilder().Vp8X(100, 4).Vp8(100, 4).Build(), new DecodeLimits { MaxWidth = 50 })
+            );
+            Assert.Throws<ImageLimitExceededException>(() =>
+                Walk(new WebPStreamBuilder().Vp8(100, 100).Build(), new DecodeLimits { MaxPixels = 5_000 })
+            );
+            Assert.Throws<ImageLimitExceededException>(() => Walk(ThreeFrames().Build(), new DecodeLimits { MaxHeight = 7 }));
+        }
+        finally
+        {
+            AllocationHook.Requested = null;
+        }
+
+        Assert.DoesNotContain(requests, r => r > 1024);
+
+        // Row (p): VP8L sides reach 16,384, and a canvas is bounded only by its 24-bit fields and an area below 2^32.
+        var wide = new DecodeLimits { MaxWidth = int.MaxValue, MaxPixels = long.MaxValue };
+        Assert.Equal(16_384, Walk(new WebPStreamBuilder().Vp8L(16_384, 1).Build(), wide).CanvasWidth);
+        WebPStreamBuilder canvas = new WebPStreamBuilder()
+            .Vp8X(16_384, 16, animation: true)
+            .Anim(0)
+            .BeginAnmf(0, 0, 4, 4, 0)
+            .Vp8(4, 4)
+            .EndAnmf();
+        Assert.Equal(16_384, Walk(canvas.Build(), wide).CanvasWidth);
+        Assert.Throws<MalformedFileException>(() =>
+            Walk(new WebPStreamBuilder().Vp8X(16_777_216, 256, animation: true).Anim(0).Build(), wide)
+        );
+    }
+
+    [Fact]
+    public void Walk_checks_cancellation()
+    {
+        var checks = new List<(WebPCheckpoint Point, long Value)>();
+        WebPCheckpoints.Hook = (point, value) => checks.Add((point, value));
+        try
+        {
+            WebPStreamBuilder many = new WebPStreamBuilder().Vp8X(4, 4);
+            for (int i = 0; i < 5_000; i++)
+                many.Unknown();
+            many.Vp8(4, 4);
+            Walk(many.Build());
+            WebPStreamBuilder.BuiltChunk chunk4096 = many.Chunks[4_095];
+            Assert.Contains((WebPCheckpoint.Walk, chunk4096.Data + chunk4096.Size), checks);
+
+            checks.Clear();
+            const int Large = 256 * 1024;
+            WebPStreamBuilder large = new WebPStreamBuilder().Vp8X(4, 4);
+            for (int i = 0; i < 12; i++)
+                large.Unknown("BIGC", Large);
+            large.Vp8(4, 4);
+            byte[] file = large.Build();
+            Walk(file);
+            long[] offsets = [0, .. checks.Where(c => c.Point == WebPCheckpoint.Walk).Select(c => c.Value), file.Length];
+            Assert.True(offsets.Length >= 4, $"{offsets.Length - 2} checks over {file.Length} bytes");
+            for (int i = 1; i < offsets.Length; i++)
+                Assert.True(
+                    offsets[i] - offsets[i - 1] <= (1 << 20) + Large + 8,
+                    $"{offsets[i] - offsets[i - 1]} bytes without a check"
+                );
+
+            checks.Clear();
+            using var cancellation = new CancellationTokenSource();
+            WebPCheckpoints.Hook = (point, value) =>
+            {
+                checks.Add((point, value));
+                cancellation.Cancel();
+            };
+            Assert.Throws<OperationCanceledException>(() => Walk(many.Build(), token: cancellation.Token));
+            Assert.Single(checks);
+        }
+        finally
+        {
+            WebPCheckpoints.Hook = null;
+        }
+    }
+
+    [Fact]
+    public void Identify_reads_no_bitstream()
+    {
+        WebPCodec.BitstreamDecodersCreated = 0;
+        Assert.Equal(3, Identify(ThreeFrames().Build()).FrameCount);
+        Assert.Equal(0, WebPCodec.BitstreamDecodersCreated);
+    }
+
+    [Fact]
+    public void Sniff_and_capabilities()
+    {
+        var codec = new WebPCodec();
+        Assert.True(codec.Sniff(new WebPStreamBuilder().Vp8(4, 4).Build()));
+        Assert.False(codec.Sniff("RIFF\0\0\0\0WAVE"u8));
+        Assert.False(codec.Sniff("RIFF\0\0\0\0WEB"u8));
+        Assert.Equal(12, codec.SniffLength);
+        Assert.Equal(CodecCapabilities.Decode | CodecCapabilities.MultiFrameDecode, codec.Capabilities);
+    }
+}

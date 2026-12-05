@@ -8,6 +8,7 @@ using Darkraise.Imaging.Codecs.Bmp;
 using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
+using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.IO;
@@ -23,7 +24,7 @@ internal static class CodecChecks
     private static readonly RectI Region = new(5, 3, 17, 11);
 
     internal static IReadOnlyList<Type> Codecs { get; } =
-    [typeof(PngCodec), typeof(BmpCodec), typeof(GifCodec), typeof(JpegCodec)];
+    [typeof(PngCodec), typeof(BmpCodec), typeof(GifCodec), typeof(JpegCodec), typeof(WebPCodec)];
 
     private static readonly (string Name, PixelFormat Format)[] PngFormats =
     [
@@ -65,6 +66,7 @@ internal static class CodecChecks
         checks.Add(new("Imaging/Codecs/Gif", "GIF frames decode composited", GifFrames));
         checks.Add(new("Imaging/Codecs/Gif", "GIF encode round-trips every option", GifEncodeOptions));
         checks.Add(new("Imaging/Codecs/Jpeg", "baseline header identifies", JpegIdentify));
+        checks.Add(new("Imaging/Codecs/WebP", "WebP identify reads a still and an animation", WebPIdentify));
         checks.Add(
             new(
                 "Imaging/Codecs/Jpeg",
@@ -295,8 +297,10 @@ internal static class CodecChecks
     {
         CodecRegistry registry = CodecRegistry.CreateDefault();
         Type[] types = [.. registry.Codecs.Select(c => c.GetType())];
+        // Every default codec has its checks, and the built-ins are there; a codec can have checks before it joins.
+        Type[] builtIn = [typeof(PngCodec), typeof(BmpCodec), typeof(GifCodec), typeof(JpegCodec)];
         context.Require(
-            types.Length == Codecs.Count && Codecs.All(types.Contains),
+            types.All(Codecs.Contains) && builtIn.All(types.Contains),
             "the default codecs are " + string.Join(", ", types.Select(t => t.Name))
         );
 
@@ -337,6 +341,57 @@ internal static class CodecChecks
     ];
 
     private static readonly int[] FourFrameDelaysMs = [100, 200, 300, 400];
+
+    // A 5x3 VP8 key frame header (version 0, shown, a 1-byte first partition) and filler: the walk reads no further.
+    private static readonly byte[] Vp8KeyFrame = [0x30, 0x00, 0x00, 0x9d, 0x01, 0x2a, 5, 0, 3, 0, 0, 0, 0, 0, 0, 0];
+
+    private static void WebPIdentify(CheckContext context)
+    {
+        byte[] still = WebPFile(WebPChunk("VP8 ", Vp8KeyFrame));
+        byte[] animation = WebPFile(
+            WebPChunk("VP8X", [0x02, 0, 0, 0, 4, 0, 0, 2, 0, 0]),
+            WebPChunk("ANIM", [0, 0, 0, 0, 2, 0]),
+            WebPChunk("ANMF", [0, 0, 0, 0, 0, 0, 4, 0, 0, 2, 0, 0, 100, 0, 0, 0, .. WebPChunk("VP8 ", Vp8KeyFrame)]),
+            WebPChunk("ANMF", [0, 0, 0, 0, 0, 0, 4, 0, 0, 2, 0, 0, 200, 0, 0, 0, .. WebPChunk("VP8 ", Vp8KeyFrame)])
+        );
+        var codec = new WebPCodec();
+
+        using (IByteSource source = ByteSource.FromMemory(still))
+        {
+            ImageInfo info = codec.Identify(source, DecodeLimits.Default, CancellationToken.None);
+            context.Require(info is { FrameCount: 1, Animation: null, Width: 5, Height: 3 }, "the still identifies wrongly");
+        }
+
+        using (IByteSource source = ByteSource.FromMemory(animation))
+        {
+            ImageInfo info = codec.Identify(source, DecodeLimits.Default, CancellationToken.None);
+            TimeSpan[] delays = [TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(200)];
+            context.Require(info is { FrameCount: 2, Width: 5, Height: 3 }, $"the animation has {info.FrameCount} frames");
+            context.Require(
+                info.Animation is { LoopCount: 2 } a && a.FrameDelays.SequenceEqual(delays),
+                "the animation's loop count or delays differ"
+            );
+        }
+    }
+
+    private static byte[] WebPChunk(string fourCc, byte[] payload)
+    {
+        var chunk = new byte[8 + payload.Length + (payload.Length & 1)];
+        Encoding.ASCII.GetBytes(fourCc).CopyTo(chunk, 0);
+        BinaryPrimitives.WriteUInt32LittleEndian(chunk.AsSpan(4), (uint)payload.Length);
+        payload.CopyTo(chunk, 8);
+        return chunk;
+    }
+
+    private static byte[] WebPFile(params byte[][] chunks)
+    {
+        byte[] body = [.. "WEBP"u8, .. chunks.SelectMany(c => c)];
+        var file = new byte[8 + body.Length];
+        "RIFF"u8.CopyTo(file);
+        BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(4), (uint)body.Length);
+        body.CopyTo(file, 8);
+        return file;
+    }
 
     private static void GifFrames(CheckContext context)
     {
