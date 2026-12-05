@@ -158,7 +158,7 @@ internal sealed class QueryExecutor(DbContext context)
             dialect,
             context.Options.SensitiveDataLogging
         );
-        GeneratedQuery generated = dialect.Generate(translated.Select);
+        GeneratedQuery generated = Generate(dialect, translated);
         object shaper = terminal switch
         {
             TerminalOperator.Count or TerminalOperator.LongCount => ShaperFactory.Create<long>(
@@ -177,6 +177,15 @@ internal sealed class QueryExecutor(DbContext context)
             translated.PagingWarning
         );
     }
+
+    /// <summary>The text of a translation: a raw SQL source with nothing composed on it is sent as its text alone.</summary>
+    /// <param name="dialect">The provider's dialect.</param>
+    /// <param name="translated">The translation.</param>
+    /// <returns>The text and its placeholders.</returns>
+    internal static GeneratedQuery Generate(SqlDialect dialect, TranslatedQuery translated) =>
+        translated.Select.Source is SqlRawSource raw && !translated.Composed
+            ? dialect.GenerateRaw(raw)
+            : dialect.Generate(translated.Select);
 
     private static async Task<TResult> ReadAsync<TElement, TResult>(
         RowReader reader,
