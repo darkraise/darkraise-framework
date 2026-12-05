@@ -153,6 +153,42 @@ public sealed class DatabaseFacade
         return new RawSqlExecutor(context).ExecuteAsync(sql, [.. parameters], cancellationToken);
     }
 
+    /// <summary>
+    /// Creates the model's tables (every entity type with a table, keyless ones included) with their columns, primary
+    /// keys and indexes, and the schemas they name, when none of them exists. It runs in one transaction of its own under
+    /// an advisory lock on the model's tables, so a concurrent call on the same model waits and then finds the tables; a
+    /// transient failure replays it whole under <c>EnableRetryOnFailure</c>. EF Core's <c>EnsureCreatedAsync</c>.
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>True when the tables were created; false when they all existed, or the model has none.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// The context has a current transaction; the model's tables cannot be created (a generated property with no default,
+    /// a name too long or used twice in a schema); or only some of the tables exist, which the message lists.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The context is disposed.</exception>
+    /// <exception cref="Drivers.DatabaseException">A statement failed; nothing was created.</exception>
+    public Task<bool> EnsureCreatedAsync(CancellationToken cancellationToken = default)
+    {
+        context.ThrowIfDisposed();
+        return new SchemaManager(context).EnsureCreatedAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Drops the model's tables in one <c>DROP TABLE IF EXISTS</c> statement, never a schema, in one transaction of its
+    /// own under the same lock as <see cref="EnsureCreatedAsync"/>. An object the model does not own that depends on one
+    /// of the tables makes it fail with nothing dropped. EF Core's <c>EnsureDeletedAsync</c>.
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>True when any of the tables existed and they were dropped; false when none existed.</returns>
+    /// <exception cref="InvalidOperationException">The context has a current transaction.</exception>
+    /// <exception cref="ObjectDisposedException">The context is disposed.</exception>
+    /// <exception cref="Drivers.DatabaseException">A statement failed; nothing was dropped.</exception>
+    public Task<bool> EnsureDeletedAsync(CancellationToken cancellationToken = default)
+    {
+        context.ThrowIfDisposed();
+        return new SchemaManager(context).EnsureDeletedAsync(cancellationToken);
+    }
+
     /// <summary>Begins a transaction at the server's default isolation level; see <see cref="BeginTransactionAsync(IsolationLevel, CancellationToken)"/>.</summary>
     /// <param name="cancellationToken">Cancels renting the connection.</param>
     /// <exception cref="InvalidOperationException">A transaction is already open on this context.</exception>
