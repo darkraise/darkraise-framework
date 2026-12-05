@@ -40,7 +40,12 @@ public sealed class RowTypeTests
         public List<int> Tags { get; set; } = [];
     }
 
-    public static TheoryData<string> RefusalNames => ["positional record", "struct", "List<int> property"];
+    public sealed class Totals
+    {
+        public int Count { get; }
+    }
+
+    public static TheoryData<string> RefusalNames => ["positional record", "struct", "List<int> property", "get-only"];
 
     private static RawBookContext Scripted(ScriptedSource source) =>
         new(new DbContextOptionsBuilder<RawBookContext>().UseProvider(new ScriptedProvider(source)).Options);
@@ -143,6 +148,7 @@ public sealed class RowTypeTests
                 "Pair has no public parameterless constructor"
             ),
             "struct" => (() => rowTypes.For<Point>(0), "Point", "Point is a value type that is not a scalar"),
+            "get-only" => (() => rowTypes.For<Totals>(0), "Totals", "Totals has no public settable property"),
             _ => (() => rowTypes.For<Tagged>(0), "Tagged", "the property Tags has the unsupported type List<Int32>"),
         };
         string expected =
@@ -166,6 +172,9 @@ public sealed class RowTypeTests
                 .Database.SqlQuery<Pair>($"SELECT 1")
                 .ToListAsync(TestContext.Current.CancellationToken),
             "struct" => context.Database.SqlQuery<Point>($"SELECT 1").ToListAsync(TestContext.Current.CancellationToken),
+            "get-only" => context
+                .Database.SqlQuery<Totals>($"SELECT 5 AS \"Count\"")
+                .ToListAsync(TestContext.Current.CancellationToken),
             _ => context.Database.SqlQuery<Tagged>($"SELECT 1").ToListAsync(TestContext.Current.CancellationToken),
         };
         Assert.Equal(expected, (await Assert.ThrowsAsync<InvalidOperationException>(() => query)).Message);
