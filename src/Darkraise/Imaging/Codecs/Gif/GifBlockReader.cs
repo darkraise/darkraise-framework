@@ -374,7 +374,7 @@ internal static class GifBlockReader
                 return false;
             if (length >= MagicTrailerBytes && IsMagicTrailer(raw.AsSpan(length - MagicTrailerBytes, MagicTrailerBytes)))
                 length -= MagicTrailerBytes;
-            Xmp = raw.AsSpan(0, length).ToArray();
+            Xmp = Trimmed(raw, length);
             return true;
         }
 
@@ -387,8 +387,19 @@ internal static class GifBlockReader
             pos += 12;
             if (!Assemble(ref pos, keepLengths: false, out byte[] bytes, out int length))
                 return false;
-            IccProfile = bytes.AsSpan(0, length).ToArray();
+            IccProfile = Trimmed(bytes, length);
             return true;
+        }
+
+        // The kept bytes, through AllocationHook like the buffer they come from; within the charge, as length never
+        // exceeds the bytes assembled.
+        private static byte[] Trimmed(byte[] buffer, int length)
+        {
+            if (length == buffer.Length)
+                return buffer;
+            byte[] kept = AllocationHook.Allocate<byte>(length);
+            buffer.AsSpan(0, length).CopyTo(kept);
+            return kept;
         }
 
         private static bool IsMagicTrailer(ReadOnlySpan<byte> trailer)
