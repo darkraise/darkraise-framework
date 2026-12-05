@@ -258,12 +258,19 @@ public sealed class RegisterSweep2AcceptanceTests : IDisposable
                 "data.postgres.driver.bykey",
                 "data.postgres.driver.list",
                 "data.postgres.driver.insert",
+                "data.postgres.orm.coldstart",
+                "data.postgres.orm.bykey",
+                "data.postgres.orm.list",
+                "data.postgres.orm.list-tracked",
+                "data.postgres.orm.page",
+                "data.postgres.orm.projection",
+                "data.postgres.orm.insert",
             ],
             ids
         );
         string file = WriteInput();
 
-        // The PostgreSQL driver rows, listed since this sweep, run only against a server's connection file, and the
+        // The PostgreSQL driver and orm rows, listed since this sweep, run only against a server's connection file, and the
         // JPEG rows need JPEG input; BenchCommandTests.Run_EveryListedId_RoutesToItsOwnRow checks both.
         foreach (string id in ids.Where(id => id.StartsWith("png.", StringComparison.Ordinal)))
         {

@@ -22,6 +22,10 @@ Every clarifying question and approach choice, with the owner's answer (2026-11-
    projection form of R24 is supported; the porting guide names constructor and record projections as the
    zero-warning form and says the other two need IL2026 suppressed on the method that holds them; the test app and
    the sample use constructor projections plus one suppressed anonymous-type case.
+   Note, 2026-12-04 (LINQ queries spec, decision 14): the behaviour suite holds two suppressed cases, one
+   anonymous-type projection and one property-initializer projection, each in its own method carrying the IL2026
+   suppression, because the initializer form raises the same warning and needs a server test too; this amends the
+   decision's last clause.
 4. **Synchronous operations.** Answer: **"Async only (Recommended)"** — the base has no synchronous I/O. A
    synchronous terminal operator or enumeration throws `NotSupportedException` naming the asynchronous method, and
    R20's `Find` is `FindAsync` only.
@@ -417,6 +421,11 @@ A reference is attributed to its outermost declaring type, for the namespace fil
 nested type has no namespace of its own in metadata, and lambdas, async methods and iterators compile into nested
 types. The compiler's own types, which it defines in the scanned assembly for nullable annotations, `u8` literals
 and collection expressions, are not rows of the table and are not reported.
+
+- Note, 2026-12-04 (LINQ queries spec §3.12): G3's member list gains `ConstructorInvoker.Invoke`, so its fixture
+  moves from A3's near-neighbour fixtures (not reported) to G3's reported fixtures (A2). G3's list holds the query
+  shapers that call it and `MethodInvoker.Invoke`: `Darkraise.Data.Query.NewShaper`1` and
+  `Darkraise.Data.Query.InvokerBinding`, each with its reason.
 
 Known limit: the scanner selects by namespace and cannot see folders. A type in `src/Darkraise/Data` declared
 outside `Darkraise.Data.*` escapes every rule, and that is left to review.

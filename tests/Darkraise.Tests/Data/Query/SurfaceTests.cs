@@ -1,0 +1,108 @@
+using System.Linq.Expressions;
+using Darkraise.Data;
+using Darkraise.Data.Query;
+using Darkraise.Data.Testing.Query;
+using Darkraise.Tests.Data.Saving.Fakes;
+
+namespace Darkraise.Tests.Data.Query;
+
+public sealed class SurfaceTests
+{
+    private const string Enumerating =
+        "Queries of a Darkraise.Data context execute asynchronously: use ToListAsync or AsAsyncEnumerable instead of enumerating the query.";
+
+    [Fact]
+    public void Set_is_a_queryable()
+    {
+        using QueryShop shop = QueryShop.Offline();
+        IQueryable<Patron> patrons = shop.Patrons;
+
+        QueryRootExpression root = Assert.IsAssignableFrom<QueryRootExpression>(patrons.Expression);
+        Assert.Equal(typeof(Patron), root.EntityType);
+        Assert.Equal(typeof(IQueryable<Patron>), root.Type);
+        Assert.Equal(ExpressionType.Extension, root.NodeType);
+        Assert.Equal("Patron", root.ToString());
+        Assert.Same(root, new PassThrough().Visit(root));
+        Assert.Same(root, ((IQueryable<Patron>)shop.Patrons).Expression);
+
+        IQueryable<Patron> filtered = patrons.Where(p => p.Age > 1);
+        Assert.IsType<ContextQueryable<Patron>>(filtered);
+        Assert.Same(patrons.Provider, filtered.Provider);
+        Assert.IsType<ContextQueryProvider>(filtered.Provider);
+    }
+
+    [Fact]
+    public void Synchronous_execution_is_refused()
+    {
+        var source = new ScriptedSource();
+        using QueryShop shop = Shop(source);
+        IQueryable<Patron> query = shop.Patrons.Where(p => p.Age > 1);
+
+        Assert.Equal(Enumerating, Assert.Throws<NotSupportedException>(() => query.ToList()).Message);
+        Assert.Equal(Enumerating, Assert.Throws<NotSupportedException>(() => shop.Patrons.ToList()).Message);
+        Assert.Equal(
+            Enumerating,
+            Assert
+                .Throws<NotSupportedException>(() =>
+                {
+                    foreach (Patron patron in query)
+                        Assert.Fail(patron.Name);
+                })
+                .Message
+        );
+        Assert.Equal(Async("First"), Assert.Throws<NotSupportedException>(() => query.First()).Message);
+        Assert.Equal(Async("Count"), Assert.Throws<NotSupportedException>(() => shop.Patrons.Count()).Message);
+        Assert.Equal(Async("Any"), Assert.Throws<NotSupportedException>(() => query.Any(p => p.IsActive)).Message);
+        Assert.Equal(
+            "Last is not supported by Darkraise.Data queries.",
+            Assert.Throws<NotSupportedException>(() => query.Last()).Message
+        );
+        Assert.Equal(0, source.Rented);
+        Assert.Equal(0, source.RoundTrips);
+    }
+
+    [Fact]
+    public void Non_generic_CreateQuery_is_refused()
+    {
+        using QueryShop shop = QueryShop.Offline();
+        IQueryable<Patron> patrons = shop.Patrons;
+
+        Assert.Throws<NotSupportedException>(() => patrons.Provider.CreateQuery(patrons.Expression));
+    }
+
+    [Fact]
+    public void AsNoTracking_is_a_call_in_the_tree()
+    {
+        using QueryShop shop = QueryShop.Offline();
+        IQueryable<Patron> patrons = shop.Patrons;
+
+        IQueryable<Patron> untracked = patrons.AsNoTracking();
+
+        MethodCallExpression call = Assert.IsAssignableFrom<MethodCallExpression>(untracked.Expression);
+        Assert.Equal(nameof(DataQueryableExtensions.AsNoTracking), call.Method.Name);
+        Assert.Equal(typeof(DataQueryableExtensions), call.Method.DeclaringType);
+        Assert.Same(patrons.Expression, call.Arguments[0]);
+        Assert.Same(patrons.Provider, untracked.Provider);
+    }
+
+    [Fact]
+    public void AsNoTracking_on_a_foreign_source()
+    {
+        IQueryable<Patron> foreign = new List<Patron>().AsQueryable();
+
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => foreign.AsNoTracking());
+
+        Assert.Equal(
+            "The source is not a query of a Darkraise.Data context: AsNoTracking applies only to a DbSet<T> or a query composed from one.",
+            error.Message
+        );
+    }
+
+    private static string Async(string op) =>
+        $"Queries of a Darkraise.Data context execute asynchronously: use {op}Async instead of {op}.";
+
+    private static QueryShop Shop(ScriptedSource source) =>
+        new(new DbContextOptionsBuilder<QueryShop>().UseProvider(new ScriptedProvider(source)).Options);
+
+    private sealed class PassThrough : ExpressionVisitor;
+}

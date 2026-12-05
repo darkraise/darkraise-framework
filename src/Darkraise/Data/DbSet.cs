@@ -1,12 +1,19 @@
+using System.Collections;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq.Expressions;
 using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Metadata;
+using Darkraise.Data.Query;
 using Darkraise.Data.Sql;
 
 namespace Darkraise.Data;
 
-/// <summary>The entities of type <typeparamref name="TEntity"/> in a context. Get one from <c>DbContext.Set&lt;TEntity&gt;()</c>.</summary>
+/// <summary>
+/// The entities of type <typeparamref name="TEntity"/> in a context, and the root of a query over them. Get one from
+/// <c>DbContext.Set&lt;TEntity&gt;()</c>; execute a query with the asynchronous operators of
+/// <see cref="DataQueryableExtensions"/>.
+/// </summary>
 /// <typeparam name="TEntity">The entity type.</typeparam>
 [Experimental("DRDATA001")]
 public sealed class DbSet<
@@ -14,14 +21,25 @@ public sealed class DbSet<
         DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
     )]
         TEntity
-> : ISetRegistration
+> : ISetRegistration, IQueryable<TEntity>
     where TEntity : class
 {
     private readonly DbContext context;
+    private readonly QueryRootExpression<TEntity> root = new();
 
     internal DbSet(DbContext context) => this.context = context;
 
     void ISetRegistration.Register(ModelBuilder modelBuilder, string propertyName) => modelBuilder.AddSet<TEntity>(propertyName);
+
+    Type IQueryable.ElementType => typeof(TEntity);
+
+    Expression IQueryable.Expression => root;
+
+    IQueryProvider IQueryable.Provider => context.QueryProvider;
+
+    IEnumerator<TEntity> IEnumerable<TEntity>.GetEnumerator() => throw ContextQueryProvider.EnumerationRefused();
+
+    IEnumerator IEnumerable.GetEnumerator() => throw ContextQueryProvider.EnumerationRefused();
 
     /// <summary>Starts tracking <paramref name="entity"/> as Added, so the next save inserts it; EF Core's <c>Add</c>.</summary>
     /// <param name="entity">The entity.</param>
