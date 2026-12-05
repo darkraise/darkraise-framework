@@ -62,6 +62,8 @@ internal static class CodecChecks
         checks.Add(new("Imaging/Codecs/Bmp", "24-bit file decodes", c => Bmp(c, bitsPerPixel: 24)));
         checks.Add(new("Imaging/Codecs/Bmp", "32-bit BI_BITFIELDS file decodes", c => Bmp(c, bitsPerPixel: 32)));
         checks.Add(new("Imaging/Codecs/Gif", "opaque palette image encodes", Gif));
+        checks.Add(new("Imaging/Codecs/Gif", "GIF frames decode composited", GifFrames));
+        checks.Add(new("Imaging/Codecs/Gif", "GIF encode round-trips every option", GifEncodeOptions));
         checks.Add(new("Imaging/Codecs/Jpeg", "baseline header identifies", JpegIdentify));
         checks.Add(
             new(
@@ -229,7 +231,7 @@ internal static class CodecChecks
 
         using PixelBuffer source = PixelBuffer.Wrap(bgra, Width, Height, PixelFormat.Bgra8, Width * 4);
         using MemoryStream stream = new();
-        CodecRegistry.CreateDefault().Encode("gif", [new EncodeFrame(source)], stream, new GifEncoderOptions { Dither = false });
+        CodecRegistry.CreateDefault().Encode("gif", [new EncodeFrame(source)], stream, new GifEncoderOptions());
         byte[] gif = stream.ToArray();
 
         context.Require(gif.Length > 13 && gif[0] == 'G' && gif[1] == 'I' && gif[2] == 'F', "the output is not a GIF");
@@ -317,6 +319,181 @@ internal static class CodecChecks
         context.Require(registry.Find("png", CodecCapabilities.Decode) is PngCodec, "png does not resolve to PngCodec");
         context.Require(registry.Find("bmp", CodecCapabilities.Decode) is BmpCodec, "bmp does not resolve to BmpCodec");
         context.Require(registry.Find("gif", CodecCapabilities.Encode) is GifCodec, "gif does not resolve to GifCodec");
+    }
+
+    // A 4x4 GIF of four frames over the global table D (10,20,30), R (200,0,0), G (0,200,0), B (0,0,200), loop field 2 and
+    // delays 10, 20, 30 and 40 cs: frame 0 (disposal 0) fills the canvas with D, frame 1 (disposal 1) puts R at (1,1) 2x2,
+    // frame 2 (disposal 2) puts G at (0,0) 2x2 with (0,0) transparent, and frame 3 (disposal 3) puts B at (2,2) 2x2 on the
+    // canvas frame 2's disposal cleared to transparent.
+    private const string FourFrameGif =
+        "R0lGODlhBAAEAJEAAAoUHsgAAADIAAAAyCH/C05FVFNDQVBFMi4wAwECAAAh+QQACgAAACwAAAAABAAEAAACBISPCQUAIfkEBBQAAAAsAQABAAIAAgAAAgKMUwAh+QQJHgADACwAAAAAAgACAAACApxeACH5BAwoAAAALAIAAgACAAIAAAICnFcAOw==";
+
+    private static readonly string[] FourFrameRows =
+    [
+        "DDDD DDDD DDDD DDDD",
+        "DDDD DRRD DRRD DDDD",
+        "DGDD GGRD DRRD DDDD",
+        "TTDD TTRD DRBB DDBB",
+    ];
+
+    private static readonly int[] FourFrameDelaysMs = [100, 200, 300, 400];
+
+    private static void GifFrames(CheckContext context)
+    {
+        using IByteSource source = ByteSource.FromMemory(Convert.FromBase64String(FourFrameGif));
+        using FrameCollector frames = new();
+
+        ImageInfo info = CodecRegistry.CreateDefault().DecodeFrames(source, new DecodeRequest(), frames);
+
+        TimeSpan[] delays = [.. FourFrameDelaysMs.Select(ms => TimeSpan.FromMilliseconds(ms))];
+        context.Require(info.FrameCount == 4 && frames.Sinks.Count == 4, $"{frames.Sinks.Count} frames of {info.FrameCount}");
+        context.Require(info.Animation is { LoopCount: 3 } a && a.FrameDelays.SequenceEqual(delays), "the animation differs");
+        context.Require(frames.Delays.SequenceEqual(delays), "the frame delays differ");
+        for (int i = 0; i < 4; i++)
+        {
+            using PixelBuffer frame = frames.Sinks[i].TakeBuffer();
+            context.Require(frame.Format == PixelFormat.Rgba8 && frame.Width == 4 && frame.Height == 4, $"frame {i} header");
+            string[] rows = FourFrameRows[i].Split(' ');
+            for (int y = 0; y < 4; y++)
+            for (int x = 0; x < 4; x++)
+            {
+                byte[] want = rows[y][x] switch
+                {
+                    'D' => [10, 20, 30, 255],
+                    'R' => [200, 0, 0, 255],
+                    'G' => [0, 200, 0, 255],
+                    'B' => [0, 0, 200, 255],
+                    _ => [0, 0, 0, 0],
+                };
+                ReadOnlySpan<byte> pixel = frame.GetRow(0, y).Slice(x * 4, 4);
+                context.Require(pixel.SequenceEqual(want), $"frame {i} pixel ({x},{y}) is {string.Join(",", pixel.ToArray())}");
+            }
+        }
+    }
+
+    // SHA-256 of the 300-colour frame encoded with each quantizer, dither and palette mode, in GifEncodeOptions' order,
+    // recorded under the JIT.
+    private static readonly string[] GifOptionHashes =
+    [
+        "a6e31bfa95adc07b6ba4131d596809246e1869fa7592c0399cf88dc632f2ddf6",
+        "4cdf9e356b5cbf886b009fb1f4ce500e3ed5c0e7b7d6496f9f5760c368e2d1cb",
+        "d23236b6940fe33c119bd0901c70262f21de0d02a96f52f382a51846a081bab2",
+        "11a6becef27e9b59e8dbfb7db38f4d1b861fb76b0b6bb94892a0475c0ce2e69f",
+        "b65e5d7696a30e009469ceb5b78f3050dfa7a19b8036abfc61871b92baaf946d",
+        "5c62d5d13668a981286e91062c5667e949b60c174400e561e965d4b1e2632af4",
+        "fa69f7975f030209f14188cd2ff69e1540197467e549414b0417e73fc84fbc2d",
+        "6b4859b1e824838d1fec0944b23739bff1dbf7276072e500a771d9c6f220160f",
+        "4771e137249a2b43f2234c3d91b302f863f25179f3ed82b859ad9dcfd5d7ca22",
+        "f5ef54f99657938159eca608ad96c19c29417dd4f8b816fc50f1b1593519c9c2",
+        "9e7e81b1e8a3935eee6e08f25662f88f2a3439ebe9c6458c66be62af6f859710",
+        "162286d5c57f1b736389cd5c4e5ed6030a7541d6e7b6c0ec6ffaac3574a7804f",
+    ];
+
+    private static readonly GifQuantizerKind[] Quantizers = [GifQuantizerKind.MedianCut, GifQuantizerKind.Wu];
+    private static readonly GifDither[] Dithers = [GifDither.None, GifDither.FloydSteinberg, GifDither.Ordered];
+    private static readonly GifPaletteMode[] PaletteModes = [GifPaletteMode.Local, GifPaletteMode.Global];
+    private static readonly int[] ExactDelaysMs = [50, 120, 70];
+
+    private static void GifEncodeOptions(CheckContext context)
+    {
+        CodecRegistry registry = CodecRegistry.CreateDefault();
+        int[] delaysMs = ExactDelaysMs;
+        List<string> hashes = [];
+        foreach (GifQuantizerKind quantizer in Quantizers)
+        foreach (GifDither dither in Dithers)
+        foreach (GifPaletteMode palette in PaletteModes)
+        {
+            string label = $"{quantizer}/{dither}/{palette}";
+            var options = new GifEncoderOptions
+            {
+                Quantizer = quantizer,
+                Dither = dither,
+                Palette = palette,
+                LoopCount = 3,
+            };
+
+            List<EncodeFrame> frames = [];
+            try
+            {
+                for (int i = 0; i < 3; i++)
+                    frames.Add(new EncodeFrame(ExactFrame(i), TimeSpan.FromMilliseconds(delaysMs[i])));
+                using MemoryStream gif = new();
+                registry.Encode("gif", frames, gif, options);
+
+                using IByteSource source = ByteSource.FromMemory(gif.ToArray());
+                using FrameCollector decoded = new();
+                ImageInfo info = registry.DecodeFrames(source, new DecodeRequest(), decoded);
+                TimeSpan[] delays = [.. delaysMs.Select(ms => TimeSpan.FromMilliseconds(ms))];
+                context.Require(info.FrameCount == 3 && decoded.Sinks.Count == 3, $"{label}: {decoded.Sinks.Count} frames");
+                context.Require(
+                    info.Animation is { LoopCount: 3 } a && a.FrameDelays.SequenceEqual(delays),
+                    $"{label}: the animation differs"
+                );
+                for (int i = 0; i < 3; i++)
+                {
+                    using PixelBuffer frame = decoded.Sinks[i].TakeBuffer();
+                    context.Require(frame.Format == PixelFormat.Rgba8, $"{label}: frame {i} is {frame.Format}");
+                    for (int y = 0; y < frame.Height; y++)
+                    {
+                        context.Require(
+                            frame.GetRow(0, y).SequenceEqual(frames[i].Buffer.GetRow(0, y)),
+                            $"{label}: frame {i} row {y} differs"
+                        );
+                    }
+                }
+            }
+            finally
+            {
+                foreach (EncodeFrame frame in frames)
+                    frame.Buffer.Dispose();
+            }
+
+            using PixelBuffer photo = ManyColours();
+            using MemoryStream quantized = new();
+            registry.Encode("gif", [new EncodeFrame(photo)], quantized, options);
+            hashes.Add(Convert.ToHexStringLower(SHA256.HashData(quantized.ToArray())));
+        }
+        context.Require(hashes.SequenceEqual(GifOptionHashes), $"the encodes hash {string.Join(", ", hashes)}");
+    }
+
+    // Three 6x5 frames of the colours in Three: frame 1 adds a yellow 2x2 block and a transparent pixel at (0,0), and
+    // frame 2 makes (0,0) opaque again and (5,4) black, so the encoder optimises frames and clears a pixel.
+    private static PixelBuffer ExactFrame(int index)
+    {
+        PixelBuffer buffer = PixelBuffer.Allocate(6, 5, PixelFormat.Rgba8);
+        for (int y = 0; y < 5; y++)
+        for (int x = 0; x < 6; x++)
+        {
+            (int r, int g, int b) = Three[(x + y) % 3];
+            int a = 255;
+            if (index > 0 && x is 2 or 3 && y is 1 or 2)
+                (r, g, b) = (255, 255, 0);
+            if (index == 1 && x == 0 && y == 0)
+                (r, g, b, a) = (0, 0, 0, 0);
+            if (index == 2 && x == 5 && y == 4)
+                (r, g, b) = (0, 0, 0);
+            Span<byte> pixel = buffer.GetRow(0, y).Slice(x * 4, 4);
+            pixel[0] = (byte)r;
+            pixel[1] = (byte)g;
+            pixel[2] = (byte)b;
+            pixel[3] = (byte)a;
+        }
+        return buffer;
+    }
+
+    // A 20x15 frame of 300 distinct opaque colours, more than a GIF palette holds.
+    private static PixelBuffer ManyColours()
+    {
+        PixelBuffer buffer = PixelBuffer.Allocate(20, 15, PixelFormat.Rgba8);
+        for (int i = 0; i < 300; i++)
+        {
+            Span<byte> pixel = buffer.GetRow(0, i / 20).Slice((i % 20) * 4, 4);
+            pixel[0] = (byte)i;
+            pixel[1] = (byte)(((i >> 8) * 128) + ((i * 3) & 63));
+            pixel[2] = (byte)(i * 53);
+            pixel[3] = 255;
+        }
+        return buffer;
     }
 
     // A 4x4 RGBA 8 APNG of ApngDecodeTests.DisposeBlend_HandComputed (dispose NONE, blend OVER): frame 0 fills the canvas

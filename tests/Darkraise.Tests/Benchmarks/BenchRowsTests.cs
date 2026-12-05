@@ -5,6 +5,7 @@ using System.Text.Json;
 using Darkraise.Benchmarks;
 using Darkraise.Benchmarks.Data;
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Pixels;
 using Darkraise.IO;
@@ -124,6 +125,87 @@ public sealed class BenchRowsTests
         long automatic = EncodedLength(registry, inputs[0], new PngEncoderOptions());
         Assert.Equal([automatic], result.BytesOut);
         Assert.NotEqual(EncodedLength(registry, inputs[0], PngEncodeRow.Options), automatic);
+    }
+
+    [Fact]
+    public async Task Gif_rows_are_declared_and_run()
+    {
+        using (JsonDocument table = JsonDocument.Parse(File.ReadAllBytes(RowsJsonPath())))
+        {
+            foreach (string id in new[] { "gif.decode", "gif.encode" })
+            {
+                JsonElement row = Assert.Single(
+                    table.RootElement.GetProperty("rows").EnumerateArray(),
+                    r => r.GetProperty("id").GetString() == id
+                );
+                Assert.Equal("benchmark.gif", row.GetProperty("corpus").GetString());
+                Assert.Equal("gif", row.GetProperty("native").GetString());
+                Assert.Equal(id[4..], row.GetProperty("operation").GetString());
+                Assert.Equal("exact", row.GetProperty("compare").GetString());
+                Assert.Empty(row.GetProperty("options").EnumerateObject());
+                Assert.Equal(2.0, row.GetProperty("bar").GetDouble());
+                Assert.False(row.GetProperty("gated").GetBoolean());
+            }
+            Assert.True(table.RootElement.GetProperty("natives").TryGetProperty("gif", out _));
+        }
+
+        // Three different frames of 64 colours, the last with a transparent pixel, so the encode is exact.
+        var frames = new List<PixelBuffer>();
+        try
+        {
+            for (int k = 0; k < 3; k++)
+            {
+                var frame = PixelBuffer.Allocate(32, 24, PixelFormat.Rgba8);
+                for (int y = 0; y < 24; y++)
+                {
+                    Span<byte> line = frame.GetRow(0, y);
+                    for (int x = 0; x < 32; x++)
+                    {
+                        line[x * 4] = (byte)(x % 8 * 32);
+                        line[(x * 4) + 1] = (byte)(y % 8 * 32);
+                        line[(x * 4) + 2] = (byte)(k * 100);
+                        line[(x * 4) + 3] = (byte)(k == 2 && x == 5 && y == 7 ? 0 : 255);
+                    }
+                }
+                if (k == 2)
+                    frame.GetRow(0, 7).Slice(5 * 4, 3).Clear();
+                frames.Add(frame);
+            }
+            byte[] gif;
+            using (var stream = new MemoryStream())
+            {
+                new GifCodec().Encode(
+                    frames.Select(f => new EncodeFrame(f, TimeSpan.FromMilliseconds(50))).ToList(),
+                    stream,
+                    new GifEncoderOptions(),
+                    CancellationToken.None
+                );
+                gif = stream.ToArray();
+            }
+            List<byte[]> inputs = [gif];
+            string expected = Checksum.Of(frames);
+            Assert.NotEqual(Checksum.Of([frames[0]]), expected);
+
+            BenchRow decode = Assert.Single(BenchCommand.DefaultRows, r => r.Id == "gif.decode");
+            BenchRow encode = Assert.Single(BenchCommand.DefaultRows, r => r.Id == "gif.encode");
+            Assert.False(decode.TakesOptions);
+            Assert.False(encode.TakesOptions);
+            RowResult decoded = await decode.RunAsync(inputs, "{}", 0, 1, TextWriter.Null);
+            RowResult encoded = await encode.RunAsync(inputs, "{}", 0, 1, TextWriter.Null);
+
+            Assert.Single(decoded.PassesMs);
+            Assert.Equal(expected, decoded.Checksum);
+            Assert.Null(decoded.BytesOut);
+            Assert.Single(encoded.PassesMs);
+            Assert.Equal(expected, encoded.Checksum);
+            Assert.NotNull(encoded.BytesOut);
+            Assert.True(Assert.Single(encoded.BytesOut) > 0);
+        }
+        finally
+        {
+            foreach (PixelBuffer frame in frames)
+                frame.Dispose();
+        }
     }
 
     [Fact]

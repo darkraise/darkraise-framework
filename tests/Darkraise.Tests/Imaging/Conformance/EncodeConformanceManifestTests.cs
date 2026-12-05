@@ -1,3 +1,4 @@
+using System.Globalization;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Testing;
 using Xunit;
@@ -168,6 +169,77 @@ public sealed class EncodeConformanceManifestTests
         Assert.Contains(corpus.Cases, c => c is { Icc: not null, Exif: not null, Xmp: not null });
 
         var asset = AssetRegister.Load(Path.Combine(root, "register.json")).ById("conformance.png-encode");
+        Assert.Equal(AssetGate.Commit, asset.Gate);
+        Assert.Equal(AssetStorage.Lfs, asset.Storage);
+    }
+
+    [Fact]
+    public void Gif_encode_manifest_covers_every_group()
+    {
+        string root = VerificationAssets.LocateRoot();
+        string directory = Path.Combine(root, "conformance", "gif-encode");
+
+        var corpus = GifEncodeCorpus.Load(directory);
+
+        Assert.Equal(1, corpus.SchemaVersion);
+        Assert.InRange(corpus.Cases.Count, 1, 400);
+        string[] ids = corpus.Cases.Select(c => c.Id).ToArray();
+        Assert.Equal(ids.Order(StringComparer.Ordinal), ids);
+        Assert.Equal(ids.Length, ids.Distinct(StringComparer.Ordinal).Count());
+
+        var required = new List<string> { "colours-255", "colours-256", "colours-257", "two-colour", "transparent", "metadata" };
+        foreach (string prefix in new[] { "photo", "colours257" })
+        foreach (string quantizer in new[] { "mediancut", "wu" })
+        foreach (string dither in new[] { "none", "floydsteinberg", "ordered" })
+        foreach (int count in new[] { 2, 16, 256 })
+            required.Add(string.Create(CultureInfo.InvariantCulture, $"{prefix}-{quantizer}-{dither}-{count}"));
+        foreach (string name in new[] { "sprite", "exact-max", "clearing-opaque", "clearing-256" })
+        foreach (string palette in new[] { "local", "global" })
+            required.Add($"anim-{name}-{palette}");
+        foreach (string id in required)
+            Assert.True(ids.Contains(id, StringComparer.Ordinal), $"no case {id}");
+        Assert.Contains(ids, id => id.StartsWith("size-", StringComparison.Ordinal));
+        Assert.Contains(corpus.Cases, c => c.Exact);
+        Assert.Contains(corpus.Cases, c => !c.Exact);
+        var metadata = corpus.SourceOf(corpus.Cases.Single(c => c.Id == "metadata"));
+        Assert.NotNull(metadata.Icc);
+        Assert.NotNull(metadata.Xmp);
+
+        // A file is present whether or not its LFS object is fetched: a checkout without LFS holds the pointer.
+        var named = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var source in corpus.Sources)
+        {
+            Assert.NotEmpty(source.Frames);
+            Assert.Equal(source.Frames.Count, source.DelaysMs.Count);
+            named.UnionWith(source.Frames);
+            foreach (string? block in new[] { source.Icc, source.Xmp })
+            {
+                if (block is not null)
+                    named.Add(block);
+            }
+        }
+        Assert.Equal(named.Order(StringComparer.Ordinal), corpus.Files.Order(StringComparer.Ordinal));
+        foreach (var c in corpus.Cases)
+        {
+            Assert.Matches("^[0-9a-f]{64}$", c.Sha256);
+            corpus.SourceOf(c);
+            named.Add(c.Output);
+        }
+        foreach (string file in named)
+            Assert.True(File.Exists(Path.Combine(directory, file)), $"missing file conformance/gif-encode/{file}");
+        long bytes = 0;
+        foreach (string sub in new[] { "cases", "references" })
+        {
+            foreach (string file in Directory.EnumerateFiles(Path.Combine(directory, sub), "*", SearchOption.AllDirectories))
+            {
+                string relative = Path.GetRelativePath(directory, file).Replace('\\', '/');
+                Assert.True(named.Contains(relative), $"unnamed file conformance/gif-encode/{relative}");
+                bytes += new FileInfo(file).Length;
+            }
+        }
+        Assert.InRange(bytes, 1, 4L * 1024 * 1024);
+
+        var asset = AssetRegister.Load(Path.Combine(root, "register.json")).ById("conformance.gif-encode");
         Assert.Equal(AssetGate.Commit, asset.Gate);
         Assert.Equal(AssetStorage.Lfs, asset.Storage);
     }
