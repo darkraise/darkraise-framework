@@ -245,6 +245,9 @@ internal static class WebPChunkWalker
         private void TakeStillImage(Item image, Item? alpha, bool extended)
         {
             bool lossless = image.Id == Vp8L;
+            CheckLength(image);
+            if (alpha is { } a && !lossless)
+                CheckLength(a);
             (int width, int height) = ReadBitstreamHeader(image);
             if (extended && (width != _canvasWidth || height != _canvasHeight))
                 throw new MalformedFileException(
@@ -363,7 +366,7 @@ internal static class WebPChunkWalker
             int y = 2 * ReadUInt24(header[3..]);
             long declaredWidth = ReadUInt24(header[6..]) + 1L;
             long declaredHeight = ReadUInt24(header[9..]) + 1L;
-            if ((ulong)(declaredWidth * declaredHeight) >= MaxImageArea)
+            if ((ulong)(declaredWidth * declaredHeight) >= MaxImageArea && (!cut || _frames.Count == 0))
                 throw new MalformedFileException($"The ANMF chunk at byte {anmf.Header} declares 2^32 pixels or more.");
             int duration = ReadUInt24(header[12..]);
             byte flags = header[15];
@@ -374,6 +377,8 @@ internal static class WebPChunkWalker
             Item? image = null;
             Item? cutSub = null;
             bool interrupted = false;
+            // A later frame the input cuts does not exist (§3), so its ANMF is read only to find where the input ends.
+            bool strict = !cut || _frames.Count == 0;
             using (IEnumerator<RiffChunk> subs = _reader.ChunksIn(subStart, subEnd - subStart).GetEnumerator())
             {
                 long position = subStart;
@@ -390,6 +395,9 @@ internal static class WebPChunkWalker
                         _cutFourCc = sub.HeaderBytes >= 4 ? sub.FourCc : "ANMF";
                         break;
                     }
+
+                    if (!strict)
+                        continue;
 
                     if (image is null)
                     {
@@ -428,6 +436,8 @@ internal static class WebPChunkWalker
 
             if (cut && _cutFourCc is null)
                 _cutFourCc = "ANMF";
+            if (!strict)
+                return;
 
             if (image is not { } bitstream)
             {
@@ -446,9 +456,9 @@ internal static class WebPChunkWalker
                 return;
             }
 
-            // A later frame the input cuts inside its image data does not exist, so its header is not checked.
-            if (imageCut && _frames.Count > 0)
-                return;
+            CheckLength(bitstream);
+            if (alpha is { } alphaChunk)
+                CheckLength(alphaChunk);
             (int width, int height) = ReadBitstreamHeader(bitstream);
             AddFrame(
                 new WebPFrameRecord(
@@ -492,6 +502,15 @@ internal static class WebPChunkWalker
                 );
             limits.CheckImage(frame.Width, frame.Height);
             _frames.Add(frame);
+        }
+
+        // A frame's bitstream and alpha are read into one buffer each, so a chunk past Array.MaxLength cannot be (§4).
+        private static void CheckLength(Item chunk)
+        {
+            if (chunk.Available > Array.MaxLength)
+                throw new ImageLimitExceededException(
+                    $"The '{chunk.FourCc}' chunk at byte {chunk.Header} holds {chunk.Available} bytes, more than one buffer can hold."
+                );
         }
 
         // The bitstream header that sizes a frame; a complete chunk shorter than it is malformed, as is a cut one.
