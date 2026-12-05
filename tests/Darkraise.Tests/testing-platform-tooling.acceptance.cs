@@ -130,7 +130,7 @@ internal static class QaTooling
         return path;
     }
 
-    private static ProcessStartInfo Start(string file, IEnumerable<string> args, string? workingDirectory)
+    private static ProcessStartInfo Start(string file, IEnumerable<string> args, string? workingDirectory, bool utf8Console)
     {
         ProcessStartInfo start = new(file)
         {
@@ -139,19 +139,40 @@ internal static class QaTooling
             UseShellExecute = false,
             WorkingDirectory = workingDirectory ?? Root,
         };
-        foreach (string arg in args)
-            start.ArgumentList.Add(arg);
+        if (utf8Console && OperatingSystem.IsWindows())
+        {
+            // A child writes its console output in the console's code page (437 on US-English Windows), which
+            // turns non-Latin characters into '?'. A hidden console of its own, switched to UTF-8, keeps them
+            // without changing the code page of the console this host shares with its caller.
+            start.FileName = "cmd.exe";
+            start.CreateNoWindow = true;
+            start.StandardOutputEncoding = new UTF8Encoding(false);
+            start.StandardErrorEncoding = new UTF8Encoding(false);
+            start.Arguments =
+                $"/d /s /c \"chcp 65001 >nul & {string.Join(' ', args.Prepend(file).Select(arg => $"\"{arg}\""))}\"";
+        }
+        else
+        {
+            foreach (string arg in args)
+                start.ArgumentList.Add(arg);
+        }
         start.Environment["DOTNET_DbgEnableMiniDump"] = "0";
         start.Environment["DOTNET_NOLOGO"] = "1";
         start.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
         return start;
     }
 
-    public static Ran Run(string file, IEnumerable<string> args, TimeSpan timeout, string? workingDirectory = null)
+    public static Ran Run(
+        string file,
+        IEnumerable<string> args,
+        TimeSpan timeout,
+        string? workingDirectory = null,
+        bool utf8Console = false
+    )
     {
         string[] arguments = [.. args];
         Stopwatch clock = Stopwatch.StartNew();
-        using Process process = Process.Start(Start(file, arguments, workingDirectory))!;
+        using Process process = Process.Start(Start(file, arguments, workingDirectory, utf8Console))!;
         Task<string> output = process.StandardOutput.ReadToEndAsync();
         Task<string> error = process.StandardError.ReadToEndAsync();
         if (!process.WaitForExit(timeout))
@@ -199,9 +220,10 @@ internal static class QaTooling
 
     public static Node[] ListOf(string file, params string[] args)
     {
+        // The TRX keeps a display name's every character, so the listing must too.
         Ran ran = file.EndsWith(".dll", StringComparison.Ordinal)
-            ? Dotnet(Short, [file, "--list-tests", "json", .. args])
-            : Run(file, ["--list-tests", "json", .. args], Short);
+            ? Run("dotnet", [file, "--list-tests", "json", .. args], Short, utf8Console: true)
+            : Run(file, ["--list-tests", "json", .. args], Short, utf8Console: true);
         // A shard that selects no test is the platform's "zero tests ran", exit 8, with an empty listing.
         Node[] nodes = ran.Out.Contains('{', StringComparison.Ordinal) ? ParseList(ran.Out) : [];
         Assert.True(
