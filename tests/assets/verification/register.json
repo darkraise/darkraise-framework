@@ -289,6 +289,20 @@
       "passCriteriaRef": "conformance/webp"
     },
     {
+      "id": "conformance.webp-suite",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5",
+        "R19"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/webp-suite/**",
+      "storage": "generated",
+      "gate": "nightly",
+      "provenance": "libwebp-test-data at commit 06ddd96e276c2c638a72d39d3c0f340afd61978c (130 of its 131 .webp files, each pinned by SHA-256 in source.json; never committed, the repository has no licence file); regenerated from the hashes in manifest.json; references from webp_reference (libwebp 1.6.0, SIMD and CPU dispatch off), the build checked against the suite's libwebp_tests.md5 through dwebp -pam and -ppm",
+      "passCriteriaRef": "conformance/webp"
+    },
+    {
       "id": "conformance.jpeg",
       "kind": "corpus",
       "requirementIds": [

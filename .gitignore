@@ -384,3 +384,8 @@ docs/dforge/
 # The nightly JPEG corpus is regenerated from its manifest hashes (generate.py jpeg-full --materialize).
 tests/assets/verification/conformance/jpeg-full/cases/
 tests/assets/verification/conformance/jpeg-full/references/
+
+# The nightly libwebp-test-data corpus is fetched and regenerated from its manifest hashes (generate.py webp-suite
+# --materialize); the suite has no licence file, so its files are never committed.
+tests/assets/verification/conformance/webp-suite/cases/
+tests/assets/verification/conformance/webp-suite/references/
