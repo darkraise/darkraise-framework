@@ -274,6 +274,61 @@ public sealed class ScriptTests
     }
 
     [Fact]
+    public async Task Malformed_command_tag_breaks()
+    {
+        byte[] answer = Backend.Join(Backend.Message('C', "UPDATE 1"u8.ToArray()), Ready('I'), Complete("SELECT 1"), Ready('I'));
+        (PostgresConnection connection, _) = Connect(answer);
+        await using (connection)
+        {
+            await Assert.ThrowsAsync<DatabaseProtocolException>(() =>
+                connection.ExecuteScriptAsync("UPDATE t SET v = 1", CancellationToken.None).AsTask()
+            );
+
+            Assert.True(connection.IsBroken);
+        }
+    }
+
+    // The stream answers every read at once, so no read of the script waits for the server.
+    [Fact]
+    public async Task Cancelled_token_sends_cancel_while_replies_are_buffered()
+    {
+        byte[] answer = Backend.Join(
+            Backend.Message('T', Backend.Int16(1), Backend.Column("v", 23, -1)),
+            Row(1),
+            Row(2),
+            Error("57014", "canceling statement due to user request"),
+            Ready('I')
+        );
+        using var caller = new CancellationTokenSource();
+        int cancels = 0;
+        var options = new PostgresSourceOptions
+        {
+            Host = "127.0.0.1",
+            Username = "user",
+            SslMode = PostgresSslMode.Disable,
+            WriteObserver = written =>
+            {
+                if (written.Span[0] == (byte)'Q')
+                {
+                    caller.Cancel();
+                }
+            },
+            BeforeCancelSend = _ =>
+            {
+                Interlocked.Increment(ref cancels);
+                return Task.CompletedTask;
+            },
+        };
+        await using PostgresConnection connection = PostgresConnection.ForStream(new ScriptedStream(answer), options);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            connection.ExecuteScriptAsync("SELECT v FROM generate_series(1, 1000000) v", caller.Token).AsTask()
+        );
+
+        Assert.Equal(1, Volatile.Read(ref cancels));
+    }
+
+    [Fact]
     public async Task Empty_query_counts_zero()
     {
         byte[] answer = Backend.Join(Backend.Message('I'), Ready('I'));
