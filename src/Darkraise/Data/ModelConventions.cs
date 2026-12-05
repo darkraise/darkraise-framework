@@ -281,7 +281,7 @@ internal static class ModelConventions
         }
 
         ScalarKind stored = enumAsString ? ScalarKind.String : scalar.Kind;
-        bool hasLength = configured?.MaxLength is not null || Annotation<MaxLengthAttribute>(candidate) is { Length: > 0 };
+        bool hasLength = ColumnRules.MaxLength(property.Property, configured?.MaxLength) is not null;
         if (hasLength && stored is not (ScalarKind.String or ScalarKind.Bytes))
             failures.Add(
                 clrType,
@@ -322,7 +322,7 @@ internal static class ModelConventions
                 "turn NullabilityInfoContextSupport back on, or set [Required] or IsRequired(...) on the property."
             );
 
-        string column = configured?.Column ?? Annotation<ColumnAttribute>(candidate)?.Name ?? name;
+        string column = ColumnRules.ColumnName(property.Property, configured?.Column);
         if (!columns.TryAdd(column, name))
             failures.Add(
                 clrType,
@@ -439,14 +439,12 @@ internal static class ModelConventions
     {
         ScannedProperty scanned = candidate.Scanned;
         PropertyConfiguration? configured = candidate.Configured;
-        ColumnAttribute? column = Annotation<ColumnAttribute>(candidate);
 
         bool enumAsString = candidate.Scalar.EnumType is not null && configured?.Conversion == typeof(string);
         ScalarKind kind = enumAsString ? ScalarKind.String : candidate.Scalar.Kind;
-        int? maxLength =
-            configured?.MaxLength
-            ?? (Annotation<MaxLengthAttribute>(candidate) is { Length: > 0 } annotated ? annotated.Length : null);
-        string storeType = configured?.StoreType ?? column?.TypeName ?? mapping.StoreType(kind, maxLength);
+        int? maxLength = ColumnRules.MaxLength(scanned.Property, configured?.MaxLength);
+        string storeType =
+            ColumnRules.ConfiguredStoreType(scanned.Property, configured?.StoreType) ?? mapping.StoreType(kind, maxLength);
 
         bool nullable;
         if (isKey)
@@ -466,7 +464,7 @@ internal static class ModelConventions
             scanned.Name,
             index,
             scanned.PropertyType,
-            configured?.Column ?? column?.Name ?? scanned.Name,
+            ColumnRules.ColumnName(scanned.Property, configured?.Column),
             storeType,
             kind,
             nullable,
