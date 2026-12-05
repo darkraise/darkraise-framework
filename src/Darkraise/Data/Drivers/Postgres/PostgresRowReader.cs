@@ -421,7 +421,7 @@ internal sealed class PostgresRowReader : RowReader
     }
 
     // Records affected is the tag's last number ("SELECT 2", "INSERT 0 5"); a tag without one affected no rows.
-    private static long RecordsFrom(ReadOnlySpan<byte> body)
+    internal static long RecordsFrom(ReadOnlySpan<byte> body)
     {
         if (body.IsEmpty || body[^1] != 0)
         {

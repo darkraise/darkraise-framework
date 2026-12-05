@@ -58,6 +58,10 @@ public sealed class ScriptedConnection : DatabaseConnection
         return new ValueTask<DatabaseTransaction>(transaction);
     }
 
+    // A script is one round trip of one statement: the next step answers it with its count or its failure.
+    internal override ValueTask<long> ExecuteScriptAsync(string sql, CancellationToken cancellationToken) =>
+        ExecuteAsync([new(sql, new())], cancellationToken, recordParameters: false);
+
     public override ValueTask DisposeAsync()
     {
         if (!disposed)
