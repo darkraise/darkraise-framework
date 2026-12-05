@@ -154,6 +154,97 @@ public static class BehaviourSuite
         Test(SchemaCreation.Long_names, "postgres"),
         Test(Readme.Raw_sql_sample, "postgres"),
         Test(Readme.Schema_sample, "postgres"),
+        Test(RawSqlSchemaServerAcceptance.a1_fromsql_returns_the_matching_books_tracked_with_the_year_as_parameter_1, "postgres"),
+        Test(
+            RawSqlSchemaServerAcceptance.a2_fromsqlraw_and_sqlqueryraw_send_each_argument_as_a_parameter_in_placeholder_order,
+            "postgres"
+        ),
+        Test(RawSqlSchemaServerAcceptance.a3_no_hole_value_appears_in_the_command_text_of_any_raw_api, "postgres"),
+        Test(
+            RawSqlSchemaServerAcceptance.a4_a_composed_raw_root_is_a_derived_table_and_returns_what_linq_to_objects_returns,
+            "postgres"
+        ),
+        Test(RawSqlSchemaServerAcceptance.a5_an_uncomposed_raw_text_is_sent_as_written_and_columns_are_read_by_name, "postgres"),
+        Test(
+            RawSqlSchemaServerAcceptance.a6_one_text_with_other_hole_values_reuses_its_cache_entry_and_a_null_hole_is_untyped,
+            "postgres"
+        ),
+        Test(
+            RawSqlSchemaServerAcceptance.a8_sqlquery_maps_an_unregistered_class_a_keyless_type_and_a_scalar_and_never_tracks,
+            "postgres"
+        ),
+        Test(
+            RawSqlSchemaServerAcceptance.a9_a_keyless_type_reads_its_view_through_its_set_and_a_view_less_one_only_through_raw_sql,
+            "postgres"
+        ),
+        Test(RawSqlSchemaServerAcceptance.a10_executesql_returns_the_rows_affected_and_uses_the_user_transaction, "postgres"),
+        Test(
+            RawSqlSchemaServerAcceptance.a11_ensurecreated_creates_every_model_table_on_an_empty_schema_and_a_second_call_runs_no_ddl,
+            "postgres"
+        ),
+        Test(
+            RawSqlSchemaServerAcceptance.a12_ensurecreated_with_only_some_tables_throws_naming_them_and_creates_nothing,
+            "postgres"
+        ),
+        Test(RawSqlSchemaServerAcceptance.a13_ensuredeleted_drops_exactly_the_model_tables_and_never_a_schema, "postgres"),
+        Test(
+            RawSqlSchemaServerAcceptance.a14_a_dependent_view_the_model_does_not_own_makes_ensuredeleted_fail_with_every_table_present,
+            "postgres"
+        ),
+        Test(
+            RawSqlSchemaServerAcceptance.a15_manage_database_creates_a_missing_database_with_its_tables_and_drops_it,
+            "postgres"
+        ),
+        Test(
+            RawSqlSchemaServerAcceptance.a16_a_database_with_another_session_is_not_dropped_and_no_database_is_touched_without_manage_database,
+            "postgres"
+        ),
+        Test(
+            RawSqlSchemaServerAcceptance.a17_both_ensure_operations_throw_before_any_io_while_the_context_has_a_transaction,
+            "postgres"
+        ),
+        Test(
+            RawSqlSchemaServerAcceptance.a18_golden_ddl_writes_each_column_key_index_and_schema_form_as_the_design_states,
+            "postgres"
+        ),
+        Test(
+            RawSqlSchemaServerAcceptance.a19_a_long_convention_name_is_shortened_and_a_long_explicit_name_fails_before_any_statement,
+            "postgres"
+        ),
+        Test(RawSqlSchemaServerAcceptance.a23_an_array_hole_with_null_elements_reaches_the_server_in_order, "postgres"),
+        Test(
+            RawSqlSchemaServerAcceptance.a24_executesqlraw_without_arguments_runs_a_script_and_with_a_hole_one_statement,
+            "postgres"
+        ),
+        Test(RawSqlSchemaServerAcceptance.a25_executesqlraw_with_a_token_binds_the_token_and_sends_no_parameter, "postgres"),
+        Test(
+            RawSqlSchemaServerAcceptance.a26_a_failing_executesql_in_a_user_transaction_leaves_the_transaction_usable,
+            "postgres"
+        ),
+        Test(
+            RawSqlSchemaServerAcceptance.a27_two_concurrent_ensurecreated_calls_both_complete_one_true_and_one_false,
+            "postgres"
+        ),
+        Test(
+            RawSqlSchemaServerAcceptance.a28_an_alias_that_differs_from_a_mapped_column_only_in_case_fails_naming_the_column,
+            "postgres"
+        ),
+        Test(
+            RawSqlSchemaServerAcceptance.a29_a_generated_property_the_database_cannot_fill_makes_ensurecreated_throw_before_any_statement,
+            "postgres"
+        ),
+        Test(
+            RawSqlSchemaServerAcceptance.a30_keyless_reads_keyless_projections_and_sqlquery_over_a_keyed_entity_leave_the_tracker_empty,
+            "postgres"
+        ),
+        Test(
+            RawSqlSchemaServerAcceptance.a31_an_uncomposed_insert_returning_whose_connection_breaks_is_sent_once_with_outcome_unknown,
+            "postgres"
+        ),
+        Test(
+            RawSqlSchemaServerAcceptance.a32_an_uncomposed_read_of_a_citext_column_fails_naming_it_and_a_composed_one_reads_it,
+            "postgres"
+        ),
 #endif
     ];
 
