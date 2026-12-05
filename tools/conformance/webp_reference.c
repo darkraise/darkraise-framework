@@ -365,7 +365,9 @@ int main(int argc, char **argv)
      * decoders below, not here. */
     WebPDemuxState state;
     WebPDemuxer *demux = WebPDemuxPartial(&input, &state);
-    int animated = demux != NULL && (WebPDemuxGetI(demux, WEBP_FF_FORMAT_FLAGS) & ANIMATION_FLAG) != 0;
+    /* The animation flag is read from the VP8X bytes, so a file the demuxer refuses still takes the animation path
+     * and reports the demuxer's verdict. */
+    int animated = size >= 21 && memcmp(data + 12, "VP8X", 4) == 0 && (data[20] & ANIMATION_FLAG) != 0;
 
     int result;
     if (animated && !incremental)
