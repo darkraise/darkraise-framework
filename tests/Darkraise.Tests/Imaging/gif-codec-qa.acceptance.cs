@@ -3388,7 +3388,14 @@ public sealed partial class GifCodecQaAcceptanceTests
         Assert.Contains("libnsgif", natives, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("giflib", natives, StringComparison.OrdinalIgnoreCase);
 
-        string? before = GitQa.TryShow(GifQa.BaseSha, "tests/Darkraise.Benchmarks/rows.json");
+        // The rows as master last gave them: the latest first-parent merge's second parent, else the fork point. Rows
+        // master changed after the fork (another epic's) are master's, not this epic's.
+        string[] parents =
+            GitQa
+                .TryRun("log", "--merges", "--first-parent", "-1", "--format=%P", "HEAD")
+                ?.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            ?? [];
+        string? before = GitQa.TryShow(parents.Length == 2 ? parents[1] : GifQa.BaseSha, "tests/Darkraise.Benchmarks/rows.json");
         if (before is null)
             return;
         using JsonDocument old = JsonDocument.Parse(before);
