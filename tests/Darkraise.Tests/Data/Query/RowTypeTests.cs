@@ -60,7 +60,7 @@ public sealed class RowTypeTests
             .Database.SqlQuery<TitleYear>($"SELECT title AS \"Title\", year AS \"Year\" FROM books")
             .ToListAsync(TestContext.Current.CancellationToken);
         List<Shelved> shelved = await context
-            .Database.SqlQuery<Shelved>($"SELECT 'x' AS t, 2 AS \"Tone\"")
+            .Database.SqlQuery<Shelved>($"SELECT 'x' AS \"t\", 2 AS \"Tone\"")
             .ToListAsync(TestContext.Current.CancellationToken);
         (string composed, _) = context.QueryProvider.TranslateForTest(
             context.Database.SqlQuery<Shelved>($"SELECT * FROM shelves").Where(s => s.Tone == Shade.Dark).Expression,

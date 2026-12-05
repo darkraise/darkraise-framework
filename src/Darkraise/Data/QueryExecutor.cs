@@ -125,7 +125,7 @@ internal sealed class QueryExecutor(DbContext context)
                     return await ReadAsync<TElement, TResult>(
                             reader,
                             terminal,
-                            shaping.Shaper,
+                            text.Binder?.ShaperFor(reader) ?? shaping.Shaper,
                             Shaping(shaping),
                             cancellationToken
                         )
@@ -160,6 +160,7 @@ internal sealed class QueryExecutor(DbContext context)
             context.Options.SensitiveDataLogging
         );
         GeneratedQuery generated = Generate(dialect, translated);
+        bool uncomposedRaw = translated.Select.Source is SqlRawSource && !translated.Composed;
         object shaper = terminal switch
         {
             TerminalOperator.Count or TerminalOperator.LongCount => ShaperFactory.Create<long>(
@@ -176,7 +177,19 @@ internal sealed class QueryExecutor(DbContext context)
             translated.InPlaceholderOrder(generated),
             new CachedShaper(shaper, key.Tracking && !FromSqlQuery(key.Tree)),
             translated.PagingWarning
-        );
+        )
+        {
+            UncomposedRaw = uncomposedRaw,
+            Binder = uncomposedRaw ? Binder<TElement>(translated) : null,
+        };
+    }
+
+    // Only a list, an array or a stream leaves a raw text uncomposed, so its shaper reads elements.
+    private static RawBinder Binder<TElement>(TranslatedQuery translated)
+    {
+        string[] columns = [.. translated.Select.Projection.Select(item => ((SqlColumnRef)item.Expression).Name)];
+        ProjectionPlan plan = translated.Projection;
+        return new RawBinder(columns, ordinals => ShaperFactory.Create<TElement>(RawBinder.Remap(plan, ordinals)));
     }
 
     // Database.SqlQuery's rows are never tracked, whatever their type (spec A30).
