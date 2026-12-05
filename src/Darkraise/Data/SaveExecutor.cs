@@ -311,7 +311,7 @@ internal static class SaveExecutor
         "CA1031:Do not catch general exception types",
         Justification = "Clean-up after a failure; a failed rollback marks the transaction failed instead."
     )]
-    private static async Task RollBackToSavepointAsync(
+    internal static async Task RollBackToSavepointAsync(
         DatabaseConnection connection,
         ContextTransaction user,
         string savepoint,
