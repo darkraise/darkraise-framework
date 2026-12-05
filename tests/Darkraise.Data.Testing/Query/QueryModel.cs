@@ -87,7 +87,10 @@ public sealed class QueryShop(DbContextOptions options) : DbContext(options)
     /// <summary>A context over a source it never connects to, for translation and golden tests.</summary>
     public static QueryShop Offline() => new(new DbContextOptionsBuilder<QueryShop>().UsePostgres(OfflineConnection).Options);
 
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    protected override void OnModelCreating(ModelBuilder modelBuilder) => ConfigureTables(modelBuilder);
+
+    /// <summary>The mapping of <see cref="Patron"/>, shared by every context over the query tests' tables.</summary>
+    public static void ConfigureTables(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Patron>(patron =>
         {

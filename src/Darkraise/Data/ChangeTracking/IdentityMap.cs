@@ -33,7 +33,7 @@ internal sealed class IdentityMap
     {
         if (!entry.InKeyIndex)
             return;
-        if (entry.EntityType.Key.Properties.Count > 1)
+        if (entry.EntityType.RequiredKey.Properties.Count > 1)
             composite.Remove(entry.IndexedCompositeKey);
         else
             single.Remove(entry.IndexedKey);

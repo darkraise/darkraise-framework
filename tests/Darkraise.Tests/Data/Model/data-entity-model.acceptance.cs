@@ -1578,7 +1578,7 @@ public sealed partial class DataEntityModelAcceptanceTests
         where TContext : DbContext
     {
         RuntimeEntityType<Pair> type = TypeOf<Pair>(ModelOf<TContext>());
-        Assert.Equal(["Second", "First"], type.Key.Properties.Select(property => property.Name));
+        Assert.Equal(["Second", "First"], type.RequiredKey.Properties.Select(property => property.Name));
         Assert.True(type.HasCompositeKey);
         Pair pair = new()
         {
@@ -1694,10 +1694,10 @@ public sealed partial class DataEntityModelAcceptanceTests
     {
         RuntimeModel model = ModelOf<ConventionContext>();
 
-        Assert.Equal(["Id"], TypeOf<Customer>(model).Key.Properties.Select(p => p.Name));
-        Assert.Equal(["widgetid"], TypeOf<Widget>(model).Key.Properties.Select(p => p.Name));
-        Assert.Equal(["InvoiceId"], TypeOf<Invoice>(model).Key.Properties.Select(p => p.Name));
-        Assert.Equal(["Id"], TypeOf<Part>(model).Key.Properties.Select(p => p.Name));
+        Assert.Equal(["Id"], TypeOf<Customer>(model).RequiredKey.Properties.Select(p => p.Name));
+        Assert.Equal(["widgetid"], TypeOf<Widget>(model).RequiredKey.Properties.Select(p => p.Name));
+        Assert.Equal(["InvoiceId"], TypeOf<Invoice>(model).RequiredKey.Properties.Select(p => p.Name));
+        Assert.Equal(["Id"], TypeOf<Part>(model).RequiredKey.Properties.Select(p => p.Name));
     }
 
     [Fact]
@@ -1890,7 +1890,7 @@ public sealed partial class DataEntityModelAcceptanceTests
         RuntimeEntityType<Annotated> type = TypeOf<Annotated>(model);
         Assert.Equal("orders", type.Table);
         Assert.Equal("sales", type.Schema);
-        Assert.Equal(["Code"], type.Key.Properties.Select(p => p.Name));
+        Assert.Equal(["Code"], type.RequiredKey.Properties.Select(p => p.Name));
         Assert.DoesNotContain(type.Properties, p => p.Name == "Ignored");
         Assert.Equal("order_no", Prop(type, "Number").Column);
         Assert.Equal("varchar(30)", Prop(type, "Number").StoreType);
@@ -1914,7 +1914,7 @@ public sealed partial class DataEntityModelAcceptanceTests
         RuntimeEntityType<Annotated> type = TypeOf<Annotated>(
             Build(b => b.Entity<Annotated>().Property(a => a.Mood).HasConversion<string>())
         );
-        Assert.DoesNotContain(type.Key.Properties, p => p.Name == "Id");
+        Assert.DoesNotContain(type.RequiredKey.Properties, p => p.Name == "Id");
 
         string[] lines = FailureLines(b => b.Entity<TwoKeys>());
         Assert.Contains(lines, line => line.Contains("TwoKeys", StringComparison.Ordinal));
@@ -1947,7 +1947,7 @@ public sealed partial class DataEntityModelAcceptanceTests
         RuntimeEntityType<Overridden> type = TypeOf<Overridden>(model);
         Assert.Equal("fluent_table", type.Table);
         Assert.Equal("fluent_schema", type.Schema);
-        Assert.Equal(["Alt"], type.Key.Properties.Select(p => p.Name));
+        Assert.Equal(["Alt"], type.RequiredKey.Properties.Select(p => p.Name));
         Assert.Equal("fluent_col", Prop(type, "Name").Column);
         Assert.Equal("varchar(5)", Prop(type, "Name").StoreType);
         Assert.True(Prop(type, "Needed").IsNullable);
@@ -1992,8 +1992,8 @@ public sealed partial class DataEntityModelAcceptanceTests
 
         Assert.Equal("orders", type.Table);
         Assert.Equal("sales", type.Schema);
-        Assert.Equal(["CustomerId", "Number"], type.Key.Properties.Select(p => p.Name));
-        Assert.Equal("PK_orders", type.Key.Name);
+        Assert.Equal(["CustomerId", "Number"], type.RequiredKey.Properties.Select(p => p.Name));
+        Assert.Equal("PK_orders", type.RequiredKey.Name);
         RuntimeProperty status = Prop(type, "Status");
         Assert.True(status.EnumAsString);
         Assert.Equal(ScalarKind.String, status.Kind);
@@ -2032,8 +2032,8 @@ public sealed partial class DataEntityModelAcceptanceTests
         });
 
         RuntimeEntityType<Order> type = TypeOf<Order>(model);
-        Assert.Equal("PK_custom", type.Key.Name);
-        Assert.Equal(["Number"], type.Key.Properties.Select(p => p.Name));
+        Assert.Equal("PK_custom", type.RequiredKey.Name);
+        Assert.Equal(["Number"], type.RequiredKey.Properties.Select(p => p.Name));
         RuntimeIndex composite = Assert.Single(type.Indexes, index => index.Properties.Count == 2);
         Assert.Equal("IX_orders_note_Placed", composite.Name);
         Assert.False(composite.IsUnique);
@@ -2073,7 +2073,7 @@ public sealed partial class DataEntityModelAcceptanceTests
         );
 
         Assert.Equal("first", type.Table);
-        Assert.Equal(["CustomerId", "Number"], type.Key.Properties.Select(p => p.Name));
+        Assert.Equal(["CustomerId", "Number"], type.RequiredKey.Properties.Select(p => p.Name));
         Assert.Equal("n2", Prop(type, "Note").Column);
         Assert.Equal(50, Prop(type, "Note").MaxLength);
         Assert.Equal("character varying(50)", Prop(type, "Note").StoreType);
@@ -2232,15 +2232,15 @@ public sealed partial class DataEntityModelAcceptanceTests
     {
         RuntimeEntityType<Customer> byLambda = TypeOf<Customer>(Build(b => b.Entity<Customer>().HasKey(c => c.Id)));
         RuntimeEntityType<Customer> byName = TypeOf<Customer>(Build(b => b.Entity<Customer>().HasKey("Id")));
-        Assert.Equal(["Id"], byLambda.Key.Properties.Select(p => p.Name));
-        Assert.Equal(byLambda.Key.Properties.Select(p => p.Name), byName.Key.Properties.Select(p => p.Name));
-        Assert.Equal(byLambda.Key.Name, byName.Key.Name);
+        Assert.Equal(["Id"], byLambda.RequiredKey.Properties.Select(p => p.Name));
+        Assert.Equal(byLambda.RequiredKey.Properties.Select(p => p.Name), byName.RequiredKey.Properties.Select(p => p.Name));
+        Assert.Equal(byLambda.RequiredKey.Name, byName.RequiredKey.Name);
 
         RuntimeEntityType<Pair> anonymous = TypeOf<Pair>(Build(b => b.Entity<Pair>().HasKey(p => new { p.Second, p.First })));
         RuntimeEntityType<Pair> names = TypeOf<Pair>(Build(b => b.Entity<Pair>().HasKey("Second", "First")));
-        Assert.Equal(["Second", "First"], anonymous.Key.Properties.Select(p => p.Name));
-        Assert.Equal(anonymous.Key.Properties.Select(p => p.Name), names.Key.Properties.Select(p => p.Name));
-        Assert.Equal(anonymous.Key.Name, names.Key.Name);
+        Assert.Equal(["Second", "First"], anonymous.RequiredKey.Properties.Select(p => p.Name));
+        Assert.Equal(anonymous.RequiredKey.Properties.Select(p => p.Name), names.RequiredKey.Properties.Select(p => p.Name));
+        Assert.Equal(anonymous.RequiredKey.Name, names.RequiredKey.Name);
     }
 
     [Fact]
@@ -3240,7 +3240,7 @@ public sealed partial class DataEntityModelAcceptanceTests
                 $"{Quote(property.Column)} {property.StoreType}{(property.IsNullable ? "" : " NOT NULL")}"
             )
         );
-        string key = string.Join(", ", type.Key.Properties.Select(property => Quote(property.Column)));
+        string key = string.Join(", ", type.RequiredKey.Properties.Select(property => Quote(property.Column)));
         await connection
             .CreateCommand($"CREATE TEMP TABLE {Quote(table)} ({columns}, PRIMARY KEY ({key}))")
             .ExecuteAsync(TestContext.Current.CancellationToken);
@@ -3271,7 +3271,7 @@ public sealed partial class DataEntityModelAcceptanceTests
     {
         string columns = string.Join(", ", type.Properties.Select(property => Quote(property.Column)));
         RowReader reader = await connection
-            .CreateCommand($"SELECT {columns} FROM {Quote(table)} ORDER BY {Quote(type.Key.Properties[0].Column)}")
+            .CreateCommand($"SELECT {columns} FROM {Quote(table)} ORDER BY {Quote(type.RequiredKey.Properties[0].Column)}")
             .ExecuteReaderAsync(TestContext.Current.CancellationToken);
         await using (reader)
         {

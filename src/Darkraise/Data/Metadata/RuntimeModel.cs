@@ -27,10 +27,20 @@ internal sealed class RuntimeModel
         StringBuilder text = new();
         foreach (RuntimeEntityType entity in EntityTypes)
         {
-            text.Append(CultureInfo.InvariantCulture, $"Entity {entity.ClrType.FullName} table ");
-            if (entity.Schema is not null)
-                text.Append(entity.Schema).Append('.');
-            text.Append(entity.Table).Append('\n');
+            if (entity.HasView)
+            {
+                text.Append(CultureInfo.InvariantCulture, $"Entity {entity.ClrType.FullName} view ");
+                if (entity.ViewSchema is not null)
+                    text.Append(entity.ViewSchema).Append('.');
+                text.Append(entity.View ?? "(none)").Append('\n');
+            }
+            else
+            {
+                text.Append(CultureInfo.InvariantCulture, $"Entity {entity.ClrType.FullName} table ");
+                if (entity.Schema is not null)
+                    text.Append(entity.Schema).Append('.');
+                text.Append(entity.Table).Append('\n');
+            }
             foreach (RuntimeProperty property in entity.Properties)
             {
                 text.Append(
@@ -47,7 +57,10 @@ internal sealed class RuntimeModel
                     text.Append(" default ").Append(sql);
                 text.Append('\n');
             }
-            text.Append(CultureInfo.InvariantCulture, $"  Key {entity.Key.Name} ({Names(entity.Key.Properties)})\n");
+            if (entity.Key is { } key)
+                text.Append(CultureInfo.InvariantCulture, $"  Key {key.Name} ({Names(key.Properties)})\n");
+            else
+                text.Append("  Keyless\n");
             foreach (RuntimeIndex index in entity.Indexes)
                 text.Append(
                     CultureInfo.InvariantCulture,
