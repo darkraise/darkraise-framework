@@ -188,7 +188,7 @@ internal sealed class SchemaManager(DbContext context)
                     }
                     catch
                     {
-                        await RollBackQuietlyAsync(transaction).ConfigureAwait(false);
+                        await SaveExecutor.RollBackQuietlyAsync(transaction).ConfigureAwait(false);
                         throw;
                     }
                     phase = SavePhase.CommitAnswered;
@@ -230,16 +230,5 @@ internal sealed class SchemaManager(DbContext context)
                 existing.Add(reader.GetString(0));
         }
         return existing;
-    }
-
-    // The original failure is the one thrown; a failing ROLLBACK cannot add anything the caller can act on.
-    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Clean-up after a failure.")]
-    private static async Task RollBackQuietlyAsync(DatabaseTransaction transaction)
-    {
-        try
-        {
-            await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
-        }
-        catch (Exception) { }
     }
 }
