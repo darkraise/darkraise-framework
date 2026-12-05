@@ -22,16 +22,18 @@
 
 **Worktree setup:** none — the plan works in place in `/root/repositories/darkraise-framework-ef` on `feat/data-raw-sql-schema`
 
+**Plan review:** 2026-12-05 — dforge:judge-opus — executability 13 / coherence 11 / coverage 16 / assumptions 14 (round 1)
+
 ## Global Constraints
 
 - Core (`Darkraise`) references only the .NET BCL. Layer table (G5, `tests/Darkraise.Tests/Data/Guards/LayerTable.cs`, unchanged by this plan): `Query` references only `Metadata`, `Sql`, `Drivers` and `ChangeTracking`; `Sql` only `Drivers`; `Metadata` only `Drivers`; `ChangeTracking` only `Metadata` and `Drivers`; `Providers`/`Providers.Postgres` may reference `Drivers`, `Sql`, `Metadata`, `Query`, `ChangeTracking`; the root `Darkraise.Data` references all of them, and only `PostgresDbContextOptionsExtensions` in the root may name `Providers.Postgres` or `Drivers.Postgres`. New `Query` code lives in `src/Darkraise/Data/Query/`, new root code directly in `src/Darkraise/Data/`.
 - Every top-level public type in `Darkraise.Data*` carries `[Experimental("DRDATA001")]` (G6) and XML documentation (CS1591 is an error under `src/Darkraise/Data/.editorconfig`); every `.cs` file under `src/Darkraise/Data` declares exactly one file-scoped `Darkraise.Data[.*]` namespace (G8). The public types this plan adds are `Darkraise.Data.PostgresContextOptionsBuilder` and the members of K1, K3, K8 and K17.
 - `Darkraise.csproj` keeps `TreatWarningsAsErrors`, `AnalysisLevel=latest-recommended`, `IsAotCompatible`; it gains no `NoWarn`; `tools/warnings.sh core` adds none.
 - No G1 construct (`System.Reflection.Emit`, `MakeGenericType`, `MakeGenericMethod`, `Activator.CreateInstance(Type…)`, `Type.GetType(string…)`); no G3 member outside G3's list (`PropertyInfo.GetValue`/`SetValue`, `MethodBase.Invoke`, `Delegate.DynamicInvoke`, `MethodInvoker.Invoke`, `ConstructorInvoker.Invoke`); this plan adds nothing to G3's list; `LambdaExpression.Compile` only in `Darkraise.Data.Query.ParameterEvaluator` (G2); no `UnconditionalSuppressMessage` in `src`. Code over a runtime `Type` reaches generic code only through the model's own per-type objects (`RuntimeEntityType.Accept(IEntityTypeVisitor)`, its binders) or through generic methods the query's own tree instantiates (`Queryable`'s), never by constructing a generic type or method.
-- Every type parameter that reaches entity reflection is annotated `[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)]` and constrained `where TEntity : class`.
+- Every type parameter that reaches entity reflection is annotated `[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)]` and constrained `where TEntity : class`, except `SqlQuery<T>`/`SqlQueryRaw<T>` and `RowTypes.For<T>`, which carry the annotation and no constraint (spec §3.6: `SqlQuery<int>` must work).
 - R5 / gate 9: with `EnableSensitiveDataLogging` off, no log line, exception message or `ToString` of this plan's types carries a parameter, row, key or query-constant value: subexpressions are printed by `QueryPrinter` (C6), never `Expression.ToString()`.
 - Names and behaviour follow EF Core 10.0.15 (`EntityFrameworkQueryableExtensions`); no file adapts EF Core or Npgsql code, so no origin header is added.
-- `OperationCanceledException` is never wrapped (architecture §3.8). A query's `DatabaseException` is classified through `SaveOutcome.Classify(SavePhase.Find, …)` and wrapped exactly as `DbSet.FindCoreAsync` wraps it.
+- `OperationCanceledException` is never wrapped (architecture §3.8). A query's `DatabaseException` is classified through `SaveOutcome.Classify(SavePhase.Find, …)` and wrapped exactly as `DbSet.FindCoreAsync` wraps it, except an uncomposed raw text, whose phase K12 gives.
 - Builds and filtered test runs on the dev host run under the memory cap: `systemd-run --scope -q -p MemoryMax=6G -p CPUQuota=800% -- <command>` with `-m:2` and an explicit timeout, then `dotnet build-server shutdown` (`tools/test.sh` and `tools/build.sh` do it themselves). A filtered xUnit run is `systemd-run --scope -q -p MemoryMax=6G -p CPUQuota=800% -- timeout 1800 tools/test.sh --project core "FullyQualifiedName~<text>"`.
 - Server tests need the containers: `python3 tools/data/servers.py up --out <file>` once, then `DARKRAISE_DATA_SERVERS=<file>`; stop them with `python3 tools/data/servers.py down` before the task ends. A behaviour row runs in the xUnit host as `DARKRAISE_DATA_SERVERS=<file> DARKRAISE_DATA_TESTS=<comma-separated names> systemd-run --scope -q -p MemoryMax=6G -p CPUQuota=800% -- timeout 1800 tools/test.sh --project core "FullyQualifiedName~BehaviourSuiteTests"`.
 - NativeAOT publish of the data test app: `export DATA_AOT=$(mktemp -d); systemd-run --scope -q -p MemoryMax=6G -p CPUQuota=800% -- bash -c 'timeout 1200 dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj -c Release -r linux-x64 -o "$DATA_AOT" -m:2'; dotnet build-server shutdown`; any trim or AOT warning fails it. Check `df -h /tmp` first; with under 2 GB free, give `mktemp -d` a directory under the worktree's `obj/`.
@@ -68,7 +70,7 @@ All types are `internal` unless stated public. Spec sections are cited as §n; s
 - **K15 Model to DDL** (`Darkraise.Data.SchemaOperations`, static). `IReadOnlyList<SqlTable> Tables(RuntimeModel model)` (types with a table, model order); `IReadOnlyList<DdlOperation> Create(RuntimeModel model, int maxIdentifierBytes)`: schemas, tables, indexes; throws `InvalidOperationException` starting `"EnsureCreatedAsync cannot create the model's tables:"` followed by one line per problem: generated property (`"{Type}.{Property} is generated by the database, which has no default for it: configure HasDefaultValueSql (gen_random_uuid() for a Guid), or remove the generation."`), identifier over the limit (`"the {kind} name {name} is {n} bytes, over PostgreSQL's 63."`), two names colliding in a schema (`"the {kind} name {name} is used twice in schema {schema}."`).
 - **K16 Provider schema** (`Darkraise.Data.Providers.DatabaseSchema`, abstract; `DatabaseProvider.Schema`). `string LockStatement` (`SELECT pg_advisory_xact_lock($1)`, one `long`), `string ExistingTablesStatement` (`SELECT n FROM unnest($1::text[]) AS n WHERE to_regclass(n) IS NOT NULL`, the quoted, optionally schema-qualified names as one `string[]`), `string DatabaseExistsStatement` (`SELECT 1 FROM pg_database WHERE datname = $1`), `string? DatabaseName`, `DatabaseSource CreateMaintenanceSource(string maintenanceDatabase)`, `bool IsAlreadyExists(DatabaseException error)` (42P04, or 23505 naming `pg_database_datname_index`), `bool IsMissingDatabase(DatabaseException error)` (3D000), `void ClearIdle()`.
 - **K17 Database opt-in.** Public sealed `Darkraise.Data.PostgresContextOptionsBuilder` with `PostgresContextOptionsBuilder ManageDatabase(string maintenanceDatabase = "postgres")`. Both `UsePostgres` overloads gain a last parameter `Action<PostgresContextOptionsBuilder>? configure = null`. `DbContextOptions` gains `internal string? MaintenanceDatabase`; it is not part of the provider's `ModelKey`.
-- **K18 Ensure operations** (`Darkraise.Data.SchemaManager(DbContext context)`): `Task<bool> EnsureCreatedAsync(CancellationToken)`, `Task<bool> EnsureDeletedAsync(CancellationToken)`; `static long LockKey(IEnumerable<SqlTable> tables)`: the quoted names sorted ordinally, joined by `\n`, SHA-256 of the UTF-8, first 8 bytes read big-endian. Refusals before I/O: `InvalidOperationException` `"EnsureCreatedAsync cannot run inside a transaction: commit or roll back the context's transaction first."` (and `EnsureDeletedAsync`), `"ManageDatabase needs a connection string that names a database."`, and for some tables `"EnsureCreatedAsync found only some of the model's tables. Existing: {a, b}. Missing: {c}. Drop the existing ones or create the missing ones."`.
+- **K18 Ensure operations** (`Darkraise.Data.SchemaManager(DbContext context)`): `Task<bool> EnsureCreatedAsync(CancellationToken)`, `Task<bool> EnsureDeletedAsync(CancellationToken)`; `static long LockKey(IEnumerable<SqlTable> tables)`: the quoted names sorted ordinally, joined by `\n`, SHA-256 of the UTF-8, first 8 bytes read big-endian. Refusals before I/O: `InvalidOperationException` `"EnsureCreatedAsync cannot run inside a transaction: commit or roll back the context's transaction first."` (and `EnsureDeletedAsync`), `"ManageDatabase needs a connection string that names a database."`, in database mode a database name over `MaxIdentifierBytes` (K15's message, line `"the database name {name} is {n} bytes, over PostgreSQL's 63."`), and for some tables `"EnsureCreatedAsync found only some of the model's tables. Existing: {a, b}. Missing: {c}. Drop the existing ones or create the missing ones."`.
 - **K19 Raw test model** (`tests/Darkraise.Data.Testing/Query/RawModel.cs`, namespace `Darkraise.Data.Testing.Query`, public): `RawBookContext` over the linq `QueryModel` tables plus keyless `BookStat` (`ToView("book_stats")`, `Title` with `HasColumnName("title_text")`, `int Copies`), keyless `Unmapped` (`ToView(null)`, `string Name`), and the ad hoc row class `TitleYear { string Title; int Year }`; `SchemaModel` contexts for the ensure rows (`Shelf` with identity `int Id`, `Guid Ref` generated with `HasDefaultValueSql("gen_random_uuid()")`, a unique index and a composite-key `Loan`; keyless table `Note`).
 
 ## Assumptions (evidence)
@@ -81,6 +83,7 @@ All types are `internal` unless stated public. Spec sections are cited as §n; s
 - `ModelConventions.Build` receives the `StoreTypeMapping` (`src/Darkraise/Data/ModelConventions.cs`, `Build(…, StoreTypeMapping mapping, …)`, read 2026-12-05) and names keys `"PK_" + table` and indexes `"IX_" + table + "_" + columns` (same file).
 - `Metadata` may reference only `Drivers` (layer table, `tests/Darkraise.Tests/Data/Guards/LayerTable.cs`), so K5 returns a configured store type or null and the caller maps the kind.
 - The data pool steps use `--minimum-expected-tests 188` (`.github/workflows/portable-tests.yml`, steps `Data tests` and `Data tests (NativeAOT)`, read 2026-12-05); Task 24 raises them by the rows added.
+- Plan review round 1 scored executability 13 and coherence 11 (borderline): every Important finding behind them is fixed in this revision (header classification and constraint exceptions, K19 created by Tasks 3 and 17 before its first use, missing Files entries, Tasks 12 and 13 test expectations, the reset-race and database-name rows); no second round runs, since none was Critical and no score was 8 or below.
 - Scripted fakes exist for the driver (`tests/Darkraise.Tests/Data/Drivers/Postgres/ScriptedServer.cs`) and the ORM (`tests/Darkraise.Tests/Data/Saving/Fakes/ScriptedSource.cs`, `ScriptStep.Fail(Errors.Broken())` as `tests/Darkraise.Tests/Data/Query/QueryFailureTests.cs` uses it).
 
 ## Task index
@@ -116,7 +119,7 @@ All types are `internal` unless stated public. Spec sections are cited as §n; s
 
 **Files:**
 - Modify: `src/Darkraise/Data/Drivers/ParameterWriter.cs`, `src/Darkraise/Data/Drivers/Postgres/PostgresParameterWriter.cs`
-- Test: `tests/Darkraise.Tests/Data/Drivers/Postgres/ParameterWriterTests.cs` (create if absent), `tests/Darkraise.Data.Testing/Behaviour/Postgres/Values.cs`
+- Test: `tests/Darkraise.Tests/Data/Drivers/Postgres/ParameterWriterTests.cs` (new file), `tests/Darkraise.Data.Testing/Behaviour/Postgres/Values.cs`
 
 **Interfaces:**
 - Produces: K1.
@@ -154,7 +157,7 @@ git commit -m "feat(data): send a NULL parameter with no type"
 ### Task 2: Script execution and idle clearing in the driver
 
 **Files:**
-- Modify: `src/Darkraise/Data/Drivers/DatabaseConnection.cs`, `src/Darkraise/Data/Drivers/Postgres/PostgresConnection.cs`, `src/Darkraise/Data/Drivers/Pooling/ConnectionPool.cs`
+- Modify: `src/Darkraise/Data/Drivers/DatabaseConnection.cs`, `src/Darkraise/Data/Drivers/Postgres/PostgresConnection.cs`, `src/Darkraise/Data/Drivers/Pooling/ConnectionPool.cs`, `src/Darkraise/Data/Drivers/Postgres/PostgresRowReader.cs` (`RecordsFrom` becomes `internal`)
 - Test: `tests/Darkraise.Tests/Data/Drivers/Postgres/ScriptTests.cs`, `tests/Darkraise.Tests/Data/Drivers/Pooling/ClearIdleTests.cs`
 
 **Interfaces:**
@@ -176,6 +179,7 @@ Against `ScriptedServer` (A33):
 - `ScriptTests::Error_reads_to_ready` (unit): ErrorResponse 42601 after one CommandComplete; asserts `DatabaseServerException` with SqlState `42601` and a next command succeeds.
 - `ScriptTests::Empty_query_counts_zero` (unit): EmptyQueryResponse; asserts 0.
 - `ClearIdleTests::Closes_idle_below_minimum` (unit): a pool with minimum 2 and 2 idle connections; asserts `ClearIdle()` returns 2 and the fake driver saw two closes; a connection rented during the call is not closed.
+- `ClearIdleTests::Closes_connection_returned_during_reset` (unit): a connection returned with a reset that the fake holds pending; `ClearIdle()` called while it runs; asserts the connection is not closed before the reset completes, is closed once it completes, and never reaches the idle list.
 Fail today because neither method exists.
 
 - [ ] **Step 2: Run test to verify it fails**
@@ -185,7 +189,7 @@ Expected: FAIL (compile errors).
 
 - [ ] **Step 3: Implement**
 
-1. `ExecuteScriptAsync` is a new read loop in `PostgresConnection` (not `SimpleQueryAsync`, which accepts exactly one CommandComplete): under the command timeout and cancellation of an ordinary command, send a pending state reset first as its own Query and read it to ReadyForQuery, send a pending `BEGIN` first, then the script's Query; accept any number of results, discard rows within `DatabaseLimits`, answer CopyInResponse with CopyFail as `PostgresRowReader.RefuseCopyAsync` does, break on CopyOutResponse, read an error through to ReadyForQuery, sum counts with `PostgresRowReader.RecordsFrom`.
+1. `ExecuteScriptAsync` is a new read loop in `PostgresConnection` (not `SimpleQueryAsync`, which accepts exactly one CommandComplete): under the command timeout and cancellation of an ordinary command, send a pending state reset first as its own Query and read it to ReadyForQuery, send a pending `BEGIN` first, then the script's Query; accept any number of results, discard rows within `DatabaseLimits`, answer CopyInResponse with CopyFail as `PostgresRowReader.RefuseCopyAsync` does, break on CopyOutResponse, read an error through to ReadyForQuery, sum counts with `PostgresRowReader.RecordsFrom` (made `internal`).
 2. `ClearIdle()` in `ConnectionPool` closes idle entries outside the lock, decrements counts, and marks connections whose reset is running to close when it ends (as on disposal).
 
 - [ ] **Step 4: Run test to verify it passes**
@@ -203,10 +207,11 @@ git commit -m "feat(data): run scripts and clear idle connections"
 
 **Files:**
 - Modify: `src/Darkraise/Data/Metadata/RuntimeEntityType.cs`, `src/Darkraise/Data/Metadata/Builders/EntityTypeBuilder.cs`, `src/Darkraise/Data/Metadata/Builders/EntityConfiguration.cs`, `src/Darkraise/Data/ModelConventions.cs`
+- Create: `tests/Darkraise.Data.Testing/Query/RawModel.cs` (K19's raw half, consumed by Tasks 4, 11, 12, 21)
 - Test: `tests/Darkraise.Tests/Data/Model/KeylessModelTests.cs`
 
 **Interfaces:**
-- Produces: K3.
+- Produces: K3, K19 (raw half).
 
 **Items:** 2
 **Depends on:** none
@@ -229,6 +234,7 @@ Expected: FAIL (compile errors).
 
 1. Builder methods set K3's configuration fields; `ToView` sets `ViewSet`.
 2. `ModelConventions.BuildEntity`: a keyless type skips `KeyNames` (no `Missing` failure) and its key-nullability checks, gets `RuntimeKey` null, records the three failures above; `RuntimeEntityType<TEntity>`'s constructor computes `keyIndexes` empty when keyless; the duplicate-table check skips types with a view.
+3. K19's raw half in `RawModel.cs`: `RawBookContext`, `BookStat`, `Unmapped`, `TitleYear` exactly as K19 states; a `KeylessModelTests` row builds `RawBookContext`'s model and asserts `BookStat` keyless with view `book_stats` and `Unmapped` with `HasView` and `View` null.
 
 - [ ] **Step 4: Run test to verify it passes**
 
@@ -257,7 +263,7 @@ git commit -m "feat(data): map keyless entity types"
 - [ ] **Step 1: Write the failing test**
 
 - `KeylessReadOnlyTests::Writes_throw_before_io` (unit, A9, theory): on a keyless set, `Add`, `AddRange`, `Attach`, `Update`, `Remove`, `Entry`, `DbContext.AddRange(object[])` and `FindAsync`; asserts `InvalidOperationException` `"The entity type {T} has no key, so it is read only."` and the scripted source saw no rent.
-- `KeylessReadOnlyTests::ToView_null_set_query_throws` (unit, A9): `context.Set<Unmapped>().ToListAsync()`; asserts `InvalidOperationException` `"The entity type Unmapped has no table or view (ToView(null)); read it with FromSql or Database.SqlQuery."` with no rent.
+- `KeylessReadOnlyTests::ToView_null_set_query_throws` (unit, A9): `context.Set<Unmapped>().ToListAsync()` on K19's `RawBookContext`; asserts `InvalidOperationException` `"The entity type Unmapped has no table or view (ToView(null)); read it with FromSql or Database.SqlQuery."` with no rent.
 - `KeylessReadOnlyTests::Keyless_results_never_tracked` (unit, A30): a keyless set query without `AsNoTracking`, and `Select(x => new { x })` over it, against scripted rows; asserts the change tracker has no entry.
 Fail today because nothing refuses or skips them.
 
@@ -431,7 +437,7 @@ Expected: FAIL (compile errors).
 
 1. K7's types; `FromSql`/`FromSqlRaw` and `SqlQuery`/`SqlQueryRaw` parse with `RawSqlText.Parse` (failing before any I/O), build one `ConstantExpression` per argument typed by its runtime type (`object` for null) and wrap in `ContextQueryable<T>` of the context's provider.
 2. `SlotWalker.Visit`: a `RawQueryRootExpression` is rebuilt with `WithHoles`, each hole visited as a slot first; `ShapeHasher`/`ShapeComparer` gain the raw case; `ParameterEvaluator.Build` short-circuits a bare constant.
-3. `ShapeKey.Tracking` stays `!AsNoTracking`; the origin is read later (Task 12).
+3. `ShapeKey.Tracking` stays `!AsNoTracking`; the origin is read later (Task 11).
 
 - [ ] **Step 4: Run test to verify it passes**
 
@@ -490,7 +496,7 @@ git commit -m "feat(data): write raw SQL holes as parameters"
 ### Task 10: Raw translation and generation
 
 **Files:**
-- Modify: `src/Darkraise/Data/Sql/SqlTree.cs`, `src/Darkraise/Data/Sql/SqlDialect.cs`, `src/Darkraise/Data/Query/QueryTranslator.cs`
+- Modify: `src/Darkraise/Data/Sql/SqlTree.cs`, `src/Darkraise/Data/Sql/SqlDialect.cs`, `src/Darkraise/Data/Query/QueryTranslator.cs`, `src/Darkraise/Data/QueryExecutor.cs` (generation picks `GenerateRaw` for an uncomposed translation)
 - Test: `tests/Darkraise.Tests/Data/Query/RawGoldenTests.cs`
 
 **Interfaces:**
@@ -518,7 +524,7 @@ Expected: FAIL (`NotSupportedException`).
 - [ ] **Step 3: Implement**
 
 1. `SqlRawSource` in `SqlTree.cs`; the select writer's `Source` writes `(` + segments with holes numbered by `Number()` + `) AS "t0"`; `GenerateRaw` writes the segments alone.
-2. Translator `Start` for a raw root: source `SqlRawSource` with one `SqlParameter` per hole (key `(slot, 0)`, `StoreType` `""`); element: an entity's mapped columns as `"t0"."<column>"` (keyed or keyless, through the model), an ad hoc row type's columns (Task 11), a scalar's `"t0"."Value"`. Raw-source columns are `MayBeNull` when the property or `T` is a reference type or `Nullable<T>`. Record on the translation whether any operator other than `AsNoTracking` and a list, array or stream terminal was applied (`Composed`); the executor uses `GenerateRaw` when it was not.
+2. Translator `Start` for a raw root: source `SqlRawSource` with one `SqlParameter` per hole (key `(slot, 0)`, `StoreType` `""`); element: an entity's mapped columns as `"t0"."<column>"` (keyed or keyless, through the model), an ad hoc row type's columns (Task 11), a scalar's `"t0"."Value"`. Raw-source columns are `MayBeNull` when the property or `T` is a reference type or `Nullable<T>`. Record on the translation whether any operator other than `AsNoTracking` and a list, array or stream terminal was applied (`Composed`); `QueryExecutor`'s generation uses `GenerateRaw` when it was not (the `UncomposedRaw` flag on `QueryText` arrives in Task 12).
 3. `Warn` names `T` for a raw root.
 
 - [ ] **Step 4: Run test to verify it passes**
@@ -536,7 +542,7 @@ git commit -m "feat(data): translate raw SQL roots"
 
 **Files:**
 - Create: `src/Darkraise/Data/Query/RowTypes.cs`
-- Modify: `src/Darkraise/Data/ModelTable.cs`, `src/Darkraise/Data/Query/QueryTranslator.cs`
+- Modify: `src/Darkraise/Data/ModelTable.cs`, `src/Darkraise/Data/Query/QueryTranslator.cs`, `src/Darkraise/Data/QueryExecutor.cs` (`Translate`: no tracking for origin `SqlQuery`)
 - Test: `tests/Darkraise.Tests/Data/Query/RowTypeTests.cs`
 
 **Interfaces:**
@@ -549,7 +555,7 @@ git commit -m "feat(data): translate raw SQL roots"
 
 - [ ] **Step 1: Write the failing test**
 
-- `RowTypeTests::Ad_hoc_type_by_convention` (unit, A8): `SqlQuery<TitleYear>` against scripted rows; asserts objects with the row's values, a `[Column("t")]` property read from column `t`, a `[NotMapped]` property left default, and an enum property read as its number.
+- `RowTypeTests::Ad_hoc_type_by_convention` (unit, A8): `SqlQuery<TitleYear>` (K19, from Task 3; the `[Column]`, `[NotMapped]` and enum cases use a row class local to the test file) against scripted rows; asserts objects with the row's values, a `[Column("t")]` property read from column `t`, a `[NotMapped]` property left default, and an enum property read as its number.
 - `RowTypeTests::Scalar_reads_Value` (unit, A8): `SqlQuery<int>` reads column `Value`; `SqlQuery<int>` over a NULL throws as linq's scalar reads do; `SqlQuery<int?>` returns null.
 - `RowTypeTests::Registered_type_uses_model` (unit, A8): `SqlQuery<BookStat>` reads column `title_text` into `Title`.
 - `RowTypeTests::Refusals` (unit, theory): a positional record, a non-scalar struct, a property of type `List<int>`; asserts K10's messages, and that a failed type is retried (not cached) on the next call.
@@ -597,7 +603,7 @@ git commit -m "feat(data): read ad hoc row types and scalars"
 
 Against the scripted source:
 - `RawBinderTests::Reordered_and_extra_columns` (unit, A5): uncomposed `FromSql` whose result lists `Year, Extra, Title, Id`; asserts the books are read correctly.
-- `RawBinderTests::Missing_or_cased_column_fails` (unit, A5, A28): a result without `Title`, and one with `title`; asserts K11's message naming `Title`, composed and uncomposed alike.
+- `RawBinderTests::Missing_or_cased_column_fails` (unit, A5, A28): uncomposed only: a result without `Title`, and one with `title`; asserts K11's message naming `Title`. The composed half of A28 (the server's unknown-column error) is the server row `RawQuerying::Uncomposed_reads_by_name`, since a composed query reads by ordinal and a scripted source raises no server error.
 - `RawBinderTests::Repeated_column_fails` (unit, A5): `Title` twice; asserts K11's repeated message.
 - `RawBinderTests::Layout_change_rebinds` (unit): two executions with different column orders on one cached text; asserts both read correctly and the shared shaper is replaced, not mutated.
 Fail today because uncomposed reads go by ordinal.
@@ -652,7 +658,7 @@ Fail today because every query is classified as a find.
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: the filtered run with `RawClassificationTests`.
-Expected: FAIL (a, b, c, d).
+Expected: FAIL (a, b, c). (d), (e) and (f) pass today: inside a user transaction `UserTransaction` gives `Find`'s flags (spec ruling), so they guard regressions.
 
 - [ ] **Step 3: Implement**
 
@@ -710,7 +716,7 @@ git commit -m "test(data): check raw SQL against gate 9"
 **Files:**
 - Create: `src/Darkraise/Data/RawSqlExecutor.cs`
 - Modify: `src/Darkraise/Data/DatabaseFacade.cs`
-- Test: `tests/Darkraise.Tests/Data/Saving/ExecuteSqlTests.cs`
+- Test: `tests/Darkraise.Tests/Data/Saving/ExecuteSqlTests.cs`, `tests/Darkraise.Tests/Data/Query/GateCheckTests.cs`
 
 **Interfaces:**
 - Consumes: K2, K6, K9.
@@ -796,12 +802,12 @@ git commit -m "feat(data): write DDL statements"
 ### Task 17: Model to DDL operations
 
 **Files:**
-- Create: `src/Darkraise/Data/SchemaOperations.cs`
+- Create: `src/Darkraise/Data/SchemaOperations.cs`, `tests/Darkraise.Data.Testing/Model/SchemaModel.cs` (K19's schema half, consumed by Tasks 19 and 23)
 - Test: `tests/Darkraise.Tests/Data/Saving/SchemaOperationsTests.cs`
 
 **Interfaces:**
 - Consumes: K3, K4, K14.
-- Produces: K15.
+- Produces: K15, K19 (schema half).
 
 **Items:** 3, 5
 **Depends on:** Task 3, Task 5, Task 16
@@ -822,6 +828,7 @@ Expected: FAIL (compile errors).
 - [ ] **Step 3: Implement**
 
 1. K15; identity is an `OnAdd` property of `short`, `int` or `long` with no default SQL; any other generated property needs default SQL, the sole `Guid` key excepted.
+2. K19's schema half in `SchemaModel.cs`, exactly as K19 states; the context takes its schema name from its options so the behaviour rows can scope it.
 
 - [ ] **Step 4: Run test to verify it passes**
 
@@ -895,7 +902,7 @@ git commit -m "feat(data): add the provider schema and ManageDatabase"
 
 - [ ] **Step 1: Write the failing test**
 
-Scripted source answering the existence query:
+Scripted source answering the existence query, over K19's `SchemaModel` context (Task 17):
 - `SchemaManagerTests::None_exist_creates` (unit, A11): asserts the commands in order `BEGIN`, the lock with `LockKey(tables)`, the existence query with the quoted names as one array, every DDL text of K15, `COMMIT`; returns `true`.
 - `SchemaManagerTests::All_exist_returns_false` (unit, A11): asserts no DDL, `false`.
 - `SchemaManagerTests::Some_exist_throws` (unit, A12): asserts K18's message naming both lists and no DDL.
@@ -947,6 +954,7 @@ git commit -m "feat(data): create and drop the model's tables"
 - `Database_deleted` (unit, A15): present; asserts `ClearIdle` was called, then `DROP DATABASE "app"` alone; `true`; 3D000 on the drop returns `false`; absent returns `false` without a drop.
 - `Database_drop_refused_propagates` (unit, A16): 55006; asserts the server exception propagates.
 - `No_database_name_refused` (unit): `ManageDatabase` with a source without `Database`; asserts K18's message before any I/O.
+- `Long_database_name_refused` (unit, A19): `ManageDatabase` with a 64-byte database name; asserts K18's database-name line inside K15's message, before any I/O, and the same for a name of exactly 63 bytes passing that check.
 - `Without_opt_in_no_database_statement` (unit, A16): asserts no `pg_database` query or database DDL in tables mode.
 Fail today because database mode does not exist.
 
@@ -958,6 +966,7 @@ Expected: FAIL for the new rows.
 - [ ] **Step 3: Implement**
 
 1. Database mode per §3.9 and its rulings: a maintenance source used for one operation and disposed; the advisory lock only in the tables part; a database created whose table creation then fails stays.
+2. Before any I/O in database mode, the database name's UTF-8 length is checked against the mapping's `MaxIdentifierBytes` (K18), reported with K15's message.
 
 - [ ] **Step 4: Run test to verify it passes**
 
@@ -973,11 +982,11 @@ git commit -m "feat(data): create and drop the database on request"
 ### Task 21: Behaviour rows: raw queries
 
 **Files:**
-- Create: `tests/Darkraise.Data.Testing/Query/RawModel.cs`, `tests/Darkraise.Data.Testing/Behaviour/Postgres/RawQuerying.cs`
+- Create: `tests/Darkraise.Data.Testing/Behaviour/Postgres/RawQuerying.cs`
 - Modify: `tests/Darkraise.Data.Testing/BehaviourSuite.cs`
 
 **Interfaces:**
-- Produces: K19 (raw half).
+- Consumes: K19 (raw half, from Task 3).
 
 **Items:** 1, 2
 **Depends on:** Task 4, Task 13
@@ -1064,11 +1073,11 @@ git commit -m "test(data): run ExecuteSql on PostgreSQL"
 ### Task 23: Behaviour rows: schema creation
 
 **Files:**
-- Create: `tests/Darkraise.Data.Testing/Model/SchemaModel.cs`, `tests/Darkraise.Data.Testing/Behaviour/Postgres/SchemaCreation.cs`
+- Create: `tests/Darkraise.Data.Testing/Behaviour/Postgres/SchemaCreation.cs`
 - Modify: `tests/Darkraise.Data.Testing/BehaviourSuite.cs`
 
 **Interfaces:**
-- Produces: K19 (schema half).
+- Consumes: K19 (schema half, from Task 17).
 
 **Items:** 3
 **Depends on:** Task 20
@@ -1111,7 +1120,7 @@ git commit -m "test(data): create schemas on PostgreSQL"
 ### Task 24: README, documents, NativeAOT rows and CI floors
 
 **Files:**
-- Modify: `src/Darkraise/Data/README.md`, `tests/Darkraise.Data.Testing/Behaviour/Postgres/Readme.cs`, `tests/Darkraise.Tests/Data/Query/QueryDocumentationTests.cs`, `docs/dforge/specs/2026-11-29-data-architecture-design.md`, `CLAUDE.md`, `docs/dforge/registers/2026-11-28-data-programme.md`, `.github/workflows/portable-tests.yml`, `tests/Darkraise.Data.AotTests/` (row list, if it lists rows)
+- Modify: `src/Darkraise/Data/README.md`, `tests/Darkraise.Data.Testing/Behaviour/Postgres/Readme.cs`, `tests/Darkraise.Tests/Data/Query/QueryDocumentationTests.cs`, `docs/dforge/specs/2026-11-29-data-architecture-design.md`, `CLAUDE.md`, `docs/dforge/registers/2026-11-28-data-programme.md`, `.github/workflows/portable-tests.yml` (`tests/Darkraise.Data.AotTests` needs no change: `Program.cs` passes `BehaviourSuite.All` to `SuiteHost`)
 
 **Interfaces:**
 - Consumes: every K.
