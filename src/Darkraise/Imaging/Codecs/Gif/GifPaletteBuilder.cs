@@ -114,8 +114,8 @@ internal static class GifPaletteBuilder
         int entries = options.MaxColors - reserved;
         GifReduction reduction =
             options.Quantizer == GifQuantizerKind.Wu
-                ? GifWuQuantizer.Reduce(histogram, entries)
-                : GifQuantizer.Reduce(histogram, entries);
+                ? GifWuQuantizer.Reduce(histogram, entries, cancellationToken)
+                : GifQuantizer.Reduce(histogram, entries, cancellationToken);
         byte transparentIndex = (byte)reduction.Count;
         switch (options.Dither)
         {

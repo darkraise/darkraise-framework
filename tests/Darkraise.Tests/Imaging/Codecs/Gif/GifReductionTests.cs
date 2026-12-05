@@ -96,6 +96,22 @@ public sealed class GifReductionTests
         );
     }
 
+    [Theory]
+    [InlineData(GifQuantizerKind.MedianCut)]
+    [InlineData(GifQuantizerKind.Wu)]
+    public void A_cancelled_reduction_throws(GifQuantizerKind kind)
+    {
+        GifColorCount[] colours = Grid4096();
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        Assert.Throws<OperationCanceledException>(() =>
+            kind == GifQuantizerKind.Wu
+                ? GifWuQuantizer.Reduce(colours, 16, cts.Token)
+                : GifQuantizer.Reduce(colours, 16, cts.Token)
+        );
+    }
+
     internal static GifReduction Reduce(GifQuantizerKind kind, ReadOnlySpan<GifColorCount> colours, int entries) =>
         kind == GifQuantizerKind.Wu ? GifWuQuantizer.Reduce(colours, entries) : GifQuantizer.Reduce(colours, entries);
 

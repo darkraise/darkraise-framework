@@ -51,8 +51,13 @@ internal static class GifWuQuantizer
     /// <summary>Reduces a histogram of distinct colours to at most <paramref name="entries"/> by Wu's method.</summary>
     /// <param name="colours">The distinct colours and their pixel counts.</param>
     /// <param name="entries">The most palette entries, 1 to 256.</param>
+    /// <param name="cancellationToken">Checked before each cut.</param>
     /// <returns>The palette and each colour's entry; the colours themselves, in input order, when they fit.</returns>
-    public static GifReduction Reduce(ReadOnlySpan<GifColorCount> colours, int entries)
+    public static GifReduction Reduce(
+        ReadOnlySpan<GifColorCount> colours,
+        int entries,
+        CancellationToken cancellationToken = default
+    )
     {
         GifQuantizer.CheckEntries(entries);
         if (colours.Length <= entries)
@@ -74,6 +79,7 @@ internal static class GifWuQuantizer
         int next = 0;
         for (int i = 1; i < entries; ++i)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (Cut(ref cube[next], ref cube[i], m))
             {
                 // The volume test keeps a one-cell box from being cut again.

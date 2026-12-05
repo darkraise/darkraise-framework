@@ -19,8 +19,13 @@ internal static class GifQuantizer
     /// <summary>Reduces a histogram of distinct colours to at most <paramref name="entries"/> by median cut.</summary>
     /// <param name="colours">The distinct colours and their pixel counts.</param>
     /// <param name="entries">The most palette entries, 1 to 256.</param>
+    /// <param name="cancellationToken">Checked before each split.</param>
     /// <returns>The palette and each colour's entry; the colours themselves, in input order, when they fit.</returns>
-    public static GifReduction Reduce(ReadOnlySpan<GifColorCount> colours, int entries)
+    public static GifReduction Reduce(
+        ReadOnlySpan<GifColorCount> colours,
+        int entries,
+        CancellationToken cancellationToken = default
+    )
     {
         CheckEntries(entries);
         if (colours.Length <= entries)
@@ -34,7 +39,7 @@ internal static class GifQuantizer
             counts[i] = colours[i].Count;
         }
 
-        var (palette, entryOfSlot) = MedianCut(rgb, counts, entries);
+        var (palette, entryOfSlot) = MedianCut(rgb, counts, entries, cancellationToken);
         var bytes = new byte[palette.Length * 3];
         for (int e = 0; e < palette.Length; e++)
         {
@@ -72,12 +77,18 @@ internal static class GifQuantizer
 
     private static int Channel(int rgb, int channel) => (rgb >> (16 - (8 * channel))) & 0xFF;
 
-    private static (int[] Palette, int[] EntryOfSlot) MedianCut(int[] colours, long[] counts, int entries)
+    private static (int[] Palette, int[] EntryOfSlot) MedianCut(
+        int[] colours,
+        long[] counts,
+        int entries,
+        CancellationToken cancellationToken
+    )
     {
         int[] order = Enumerable.Range(0, colours.Length).ToArray();
         var boxes = new List<Box> { MakeBox(colours, order, 0, order.Length) };
         while (boxes.Count < entries)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             int widest = -1,
                 widestRange = -1;
             for (int b = 0; b < boxes.Count; b++)
