@@ -272,7 +272,8 @@ public sealed class CodecArchitectureAcceptanceTests
             Assert.Equal(new byte[] { 0xCC }, output.ToArray());
         }
 
-        // Without a stand-in, every WIC codec ranks after the built-in ones, so WIC only decodes the GIF the core cannot.
+        // Without a stand-in, every WIC codec ranks after the built-in ones, and the portable GIF codec decodes and encodes,
+        // so AddWindowsCodecs adds no WIC GIF codec.
         CodecRegistry ranked = WindowsRegistry();
         bool[] isWindows = [.. ranked.Codecs.Select(codec => codec is WicCodec)];
         Assert.Contains(true, isWindows);
@@ -280,7 +281,9 @@ public sealed class CodecArchitectureAcceptanceTests
         Assert.Same(ranked.Codecs.OfType<PngCodec>().Single().Format, ranked.Detect(ByteSource.FromMemory(Png())));
         byte[] bmp = BmpFixture.Build(40, 1, 1, 24, 0, new byte[4]);
         Assert.Same(ranked.Codecs.OfType<BmpCodec>().Single().Format, ranked.Detect(ByteSource.FromMemory(bmp)));
-        Assert.Same(ranked.Codecs.OfType<WicGifCodec>().Single().Format, ranked.Detect(ByteSource.FromMemory(Gif())));
+        Assert.DoesNotContain(ranked.Codecs, codec => codec is WicGifCodec);
+        Assert.Same(ranked.Codecs.OfType<GifCodec>().Single().Format, ranked.Detect(ByteSource.FromMemory(Gif())));
+        Assert.IsType<GifCodec>(ranked.Find("gif", CodecCapabilities.Decode));
         Assert.IsType<GifCodec>(ranked.Find("gif", CodecCapabilities.Encode));
     }
 

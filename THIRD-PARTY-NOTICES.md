@@ -411,6 +411,22 @@ freely, subject to the following restrictions:
    misrepresented as being the original software.
 3. This notice may not be removed or altered from any source distribution.
 
+## Graphics Gems: Wu's colour quantizer
+
+`src/Darkraise/Imaging/Codecs/Gif/GifWuQuantizer.cs` ports Xiaolin Wu's "C Implementation of Wu's Color Quantizer
+(v. 2)" (`gemsii/quantizer.c` in the [Graphics Gems](https://github.com/erich666/GraphicsGems) repository at commit
+`aed3c42de96bb34c6ed5d517040a86c93ff9e5f1`) to C#. The code accompanies Wu's gem "Efficient Statistical Computations
+for Optimal Color Quantization", Graphics Gems II (James Arvo, ed., Academic Press, 1991), pp. 126-133; the file's own
+notice reads "Free to distribute, comments and suggestions are appreciated."
+
+Graphics Gems licence (LICENSE.md of the repository)
+
+EULA: The Graphics Gems code is copyright-protected. In other words, you cannot claim the text of the code as your own
+and resell it. Using the code is permitted in any program, product, or library, non-commercial or commercial. Giving
+credit is not required, though is a nice gesture. The code comes as-is, and if there are any flaws or problems with
+any Gems code, nobody involved with Gems - authors, editors, publishers, or webmasters - are to be held responsible.
+Basically, don't be a jerk, and remember that anything free comes with no guarantee.
+
 ## Npgsql
 
 Files under `src/Darkraise/Data/Drivers/Postgres/` that open with an `// Origin:` header naming Npgsql are adapted

@@ -62,7 +62,7 @@ public sealed class CodecRegistryResolutionTests
 
         Assert.Equal("png", registry.Detect(ByteSource.FromMemory(Png()), ".jpg")?.Id);
         Assert.Equal("bmp", registry.Detect(ByteSource.FromMemory(BmpFixture.Build(40, 1, 1, 24, 0, new byte[4])))?.Id);
-        Assert.Null(registry.Detect(ByteSource.FromMemory("GIF89a\x01\x00\x01\x00"u8.ToArray()), ".gif"));
+        Assert.Equal("gif", registry.Detect(ByteSource.FromMemory("GIF89a\x01\x00\x01\x00"u8.ToArray()), ".png")?.Id);
 
         using var counting = new CountingSource(Png());
         registry.Detect(counting);
