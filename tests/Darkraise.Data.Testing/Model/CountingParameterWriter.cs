@@ -39,5 +39,7 @@ public sealed class CountingParameterWriter : ParameterWriter
 
     public override void AddNull(ScalarKind kind) => Count++;
 
+    public override void AddNull() => Count++;
+
     public override void AddArray<T>(ReadOnlySpan<T> values) => Count++;
 }

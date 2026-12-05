@@ -7,7 +7,12 @@ public sealed class RecordingParameterWriter : ParameterWriter
 {
     private readonly List<(ScalarKind Kind, object? Value)> written = [];
 
+    private readonly List<int> untyped = [];
+
     public IReadOnlyList<(ScalarKind Kind, object? Value)> Written => written;
+
+    /// <summary>The positions in <see cref="Written"/> before which an untyped NULL was written.</summary>
+    public IReadOnlyList<int> Untyped => untyped;
 
     public override void Add(bool value) => written.Add((ScalarKind.Boolean, value));
 
@@ -41,8 +46,15 @@ public sealed class RecordingParameterWriter : ParameterWriter
 
     public override void AddNull(ScalarKind kind) => written.Add((kind, null));
 
+    /// <summary>Records an untyped NULL by its position in <see cref="Written"/>.</summary>
+    public override void AddNull() => untyped.Add(written.Count);
+
     public override void AddArray<T>(ReadOnlySpan<T> values) =>
         throw new NotSupportedException("The recording writer takes no arrays.");
 
-    public void Clear() => written.Clear();
+    public void Clear()
+    {
+        written.Clear();
+        untyped.Clear();
+    }
 }

@@ -55,8 +55,12 @@ public sealed class ContractTests
             p => p.ParameterType == typeof(string) && storeTypeNames.Contains(p.Name!.ToLowerInvariant())
         );
 
-        MethodInfo addNull = Assert.Single(PublicMethods(typeof(ParameterWriter), "AddNull"));
-        Assert.Equal([typeof(ScalarKind)], addNull.GetParameters().Select(p => p.ParameterType));
+        Assert.Equal(
+            ["", nameof(ScalarKind)],
+            PublicMethods(typeof(ParameterWriter), "AddNull")
+                .Select(m => string.Join(",", m.GetParameters().Select(p => p.ParameterType.Name)))
+                .Order(StringComparer.Ordinal)
+        );
     }
 
     [Fact]

@@ -280,6 +280,8 @@ internal static class SaveCommandBuilder
 
         public override void AddNull(ScalarKind kind) => Bytes += Prefix;
 
+        public override void AddNull() => Bytes += Prefix;
+
         public override void AddArray<T>(ReadOnlySpan<T> values) => Bytes += Prefix + (16L * values.Length);
     }
 }

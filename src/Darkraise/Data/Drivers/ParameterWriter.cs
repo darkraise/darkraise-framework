@@ -40,13 +40,13 @@ public abstract class ParameterWriter
     public abstract void Add(decimal value);
 
     /// <summary>Appends a <see cref="ScalarKind.String"/> value.</summary>
-    /// <param name="value">The value; use <see cref="AddNull"/> for NULL.</param>
+    /// <param name="value">The value; use <see cref="AddNull(ScalarKind)"/> for NULL.</param>
     /// <exception cref="ArgumentNullException"><paramref name="value"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="value"/> holds a character the server cannot store.</exception>
     public abstract void Add(string value);
 
     /// <summary>Appends a <see cref="ScalarKind.Bytes"/> value.</summary>
-    /// <param name="value">The value; use <see cref="AddNull"/> for NULL.</param>
+    /// <param name="value">The value; use <see cref="AddNull(ScalarKind)"/> for NULL.</param>
     /// <exception cref="ArgumentNullException"><paramref name="value"/> is null.</exception>
     public abstract void Add(byte[] value);
 
@@ -79,6 +79,9 @@ public abstract class ParameterWriter
     /// <param name="kind">The kind whose server type the NULL carries.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="kind"/> is not a <see cref="ScalarKind"/> member.</exception>
     public abstract void AddNull(ScalarKind kind);
+
+    /// <summary>Appends a NULL whose type the server infers from where the parameter is used.</summary>
+    public abstract void AddNull();
 
     /// <summary>
     /// Appends a one-dimensional array. <typeparamref name="T"/> is the CLR type of a <see cref="ScalarKind"/> member
