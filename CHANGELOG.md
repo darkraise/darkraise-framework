@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- GIF decode in the portable `GifCodec` (`CodecRegistry.CreateDefault()`): every frame composited with its disposal
+  and transparency as `Rgba8` at the canvas size, the loop count and frame delays, the first XMP and ICC blocks, and
+  the warnings `gif.truncated`, `gif.unknown-block` and `gif.corrupt-frame-data`, checked against libnsgif by the
+  `conformance/gif` corpus and fuzzed as `gif-decode`. Encoding gains `GifEncoderOptions.Quantizer` (`MedianCut` or
+  `Wu`), `MaxColors`, `LoopCount`, `Palette` (`Local` or `Global`), `Rgba8` frames, XMP and ICC metadata, and frames
+  after the first cropped to the region that changed (`src/Darkraise/Imaging/README.md` § GIF).
+
 - `ViewBase.Cleanup()`: releases a view, running `OnCleanup` the first time only, so a host that composes views by
   hand and a `NavigationHost` can both call it. `ViewBase.OnCleanup` is now `protected internal`, so a view in
   another assembly overrides it (`protected override`) to unsubscribe from its view model.
@@ -245,6 +252,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   waits until the text has been edited (a pre-filled invalid name still reports at once).
 
 ### Changed
+
+- `GifEncoderOptions.Dither` is a `GifDither` (`None`, `FloydSteinberg`, `Ordered`) instead of a `bool`, and
+  `LoopForever` is replaced by `LoopCount` (plays, 0 forever). `CodecRegistryBuilder.AddWindowsCodecs()` skips
+  `WicGifCodec` on a builder from `CodecRegistry.CreateDefault()`, whose `GifCodec` now decodes too; a host adds
+  `new WicGifCodec()` above `CodecPriority.Default` to keep WIC for GIF.
 
 - `Control.ReleaseMouseCapture()` ends the armed press without a mouse-up or a click, as a real window already did
   through `WM_CAPTURECHANGED`; a second mouse button no longer replaces the first button's press; `DiffView` keeps
@@ -535,6 +547,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   grip, empty states are muted, and every label spells "Color".
 
 ### Removed
+
+- `GifQuantizer` and `GifIndexed` are no longer public: encode through `GifCodec` with `GifEncoderOptions`.
 
 - **Breaking:** core's assembly scanning and reflective members, so that `Jobs`, `Net`, `Settings`, `Configurations`,
   `Extensions` and `Business` run under NativeAOT. Every handler, action and job is now registered by its type.

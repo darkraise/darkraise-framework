@@ -164,7 +164,15 @@ public static class ConformanceRunner
         var frames = new FrameCollector();
         try
         {
-            ImageInfo info = registry.DecodeFrames(source, new DecodeRequest(), frames);
+            ImageInfo info;
+            try
+            {
+                info = registry.DecodeFrames(source, new DecodeRequest(), frames);
+            }
+            catch (FileFormatException ex) when (ex is not CodecFaultException)
+            {
+                return $"refused where the reference decoded: {ex.GetType().Name}: {ex.Message}";
+            }
             frames.Finish();
             if (frames.Buffers.Count != row.Frames!.Count)
                 return $"decoded {frames.Buffers.Count} frames where the reference has {row.Frames.Count}";
