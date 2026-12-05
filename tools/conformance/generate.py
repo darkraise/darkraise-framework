@@ -51,13 +51,33 @@ FORMATS = {
     "png-encode": {"source": "apng_reference.c", "build": "libpng-apng", "tolerance": "conformance/png", "kind": "encode"},
     "gif": {"source": "gif_reference.c", "build": "libnsgif-giflib", "tolerance": "conformance/gif", "kind": "decode"},
     "gif-encode": {"source": "gif_reference.c", "build": "libnsgif-giflib", "tolerance": "conformance/gif", "kind": "encode"},
+    "webp": {"source": "webp_reference.c", "build": "libwebp", "tolerance": "conformance/webp", "kind": "decode"},
+    "webp-suite": {
+        "source": "webp_reference.c",
+        "build": "libwebp",
+        "tolerance": "conformance/webp",
+        "kind": "decode",
+        "suite": "libwebp-test-data",
+    },
 }
 CASE_TIMEOUT_SECONDS = 60
 LIBJPEG_TURBO_BUILD_TIMEOUT_SECONDS = 900
 LIBPNG_APNG_BUILD_TIMEOUT_SECONDS = 900
 LIBNSGIF_GIFLIB_BUILD_TIMEOUT_SECONDS = 900
+LIBWEBP_BUILD_TIMEOUT_SECONDS = 1800
 GIFLIB_SOURCES = ("dgif_lib.c", "egif_lib.c", "gifalloc.c", "gif_err.c", "gif_hash.c", "openbsd-reallocarray.c")
-BUILD_ONLY_RECIPES = ("libpng-apng", "libnsgif-giflib")
+BUILD_ONLY_RECIPES = ("libpng-apng", "libnsgif-giflib", "libwebp", "libwebp-optroutines")
+# The libwebp archive's library trees, archived into one libwebp.a, and the example and imageio sources of each tool.
+LIBWEBP_LIBRARY_DIRS = ("src/dec", "src/demux", "src/dsp", "src/utils", "src/enc", "src/mux", "sharpyuv")
+LIBWEBP_TOOL_SOURCES = {
+    "cwebp": ("examples/cwebp.c",),
+    "dwebp": ("examples/dwebp.c",),
+    "img2webp": ("examples/img2webp.c",),
+    "gif2webp": ("examples/gif2webp.c", "examples/gifdec.c"),
+}
+LIBWEBP_EXAMPLE_SUPPORT = ("examples/example_util.c", "imageio/imageio_util.c", "imageio/image_dec.c",
+                           "imageio/image_enc.c", "imageio/jpegdec.c", "imageio/metadata.c", "imageio/pngdec.c",
+                           "imageio/pnmdec.c", "imageio/tiffdec.c", "imageio/webpdec.c", "imageio/wicdec.c")
 GIF_DECISION7 = os.path.join(HERE, "gif_decision7.json")
 GIF_PENDING = "docs/dforge/registers/2026-12-03-gif-codec.md#1"
 GIF_TICKS_PER_CS = 100_000
@@ -171,7 +191,7 @@ def main(argv):
     if args.tools:
         if spec.get("build") == "libpng-apng":
             print("cc=gcc c++ python3 curl git-lfs patch")
-        elif spec.get("build") == "libnsgif-giflib":
+        elif spec.get("build") in ("libnsgif-giflib", "libwebp", "libwebp-optroutines"):
             print("cc=gcc python3 curl git-lfs")
         elif spec.get("build") == "libjpeg-turbo":
             print("cc=gcc cmake python3 curl git-lfs")
@@ -179,13 +199,17 @@ def main(argv):
             print(f"cc=gcc pkg-config=pkg-config pkg:{spec['pkg_config']}={spec['apt']} python3 curl git-lfs")
         return 0
     if args.build_only and spec.get("build") not in BUILD_ONLY_RECIPES:
-        print(f"generate.py: --build-only builds the libpng-apng or libnsgif-giflib recipe; {args.format} does not use it",
-              file=sys.stderr)
+        print(f"generate.py: --build-only builds the {', '.join(BUILD_ONLY_RECIPES[:-1])} or {BUILD_ONLY_RECIPES[-1]} "
+              f"recipe; {args.format} does not use it", file=sys.stderr)
         return 2
     try:
         if args.build_only:
             with open(os.path.join(args.root, args.format, "source.json"), encoding="utf-8") as f:
                 source = json.load(f)
+            if spec["build"] == "libwebp":
+                for name, path in build_libwebp(source).items():
+                    print(f"{name}={path}")
+                return 0
             if spec["build"] == "libnsgif-giflib":
                 reference, check = build_libnsgif_giflib(source)
                 print(f"gif_reference={reference}")
@@ -1669,6 +1693,8 @@ def compile_tool(spec, source, work):
         return build_libpng_apng(source)[0]
     if spec.get("build") == "libnsgif-giflib":
         return build_libnsgif_giflib(source)[0]
+    if spec.get("build") == "libwebp":
+        return build_libwebp(source)["webp_reference"]
     if spec.get("build") == "libjpeg-turbo":
         include, library = build_libjpeg_turbo(source, work)
         run(["cc", "-O2", "-o", tool, os.path.join(HERE, spec["source"]), *include, library, "-lm"])
@@ -1836,6 +1862,90 @@ def build_libnsgif_giflib(source):
         # giflib needs POSIX fdopen, which a strict -std=c99 hides.
         run(["cc", "-O2", f"-I{giflib}", "-o", os.path.join(staged, "gif_check"), check_source,
              *(os.path.join(giflib, name) for name in GIFLIB_SOURCES)], timeout=timeout)
+        if os.path.isdir(target):
+            shutil.rmtree(target)
+        os.replace(staged, target)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return tools
+
+
+def libwebp_compile_command(source, tree, out, simd_off_flags, extra=()):
+    """The one compile command of every libwebp recipe object: a direct cc for baseline x86-64 (no -march), with no
+    fused contraction and source.json's notes.simdOffFlags, which keep every SIMD path of src/dsp/cpu.h out."""
+    return ["cc", "-O2", "-ffp-contract=off", *simd_off_flags, *extra, f"-I{tree}", f"-I{os.path.join(tree, 'src')}",
+            "-c", source, "-o", out]
+
+
+def libwebp_sources(source):
+    """Fetches and hash-checks the libwebp archive and the giflib archive gif2webp links: {name: local path}."""
+    libraries = {entry["name"]: entry for entry in source.get("sources", []) if entry["kind"] == "library"}
+    if sorted(libraries) != ["giflib", "libwebp"]:
+        raise GenerateError("source.json must list exactly two library sources, libwebp and giflib")
+    paths = fetch_sources({"sources": [libraries["libwebp"], libraries["giflib"]]})
+    return {name: paths[name] for name in ("libwebp", "giflib")}
+
+
+def build_libwebp(source):
+    """Builds the pinned libwebp from its sources with no SIMD path into libwebp.a, then webp_reference, cwebp, dwebp,
+    img2webp and gif2webp (against the pinned giflib) linked with it, into a cache directory keyed by the pins, the
+    flags and the reference's source; returns {tool: path}."""
+    simd_off = source.get("notes", {}).get("simdOffFlags")
+    if not simd_off:
+        raise GenerateError("source.json notes.simdOffFlags must list the flags that keep libwebp's SIMD paths out")
+    reference_source = os.path.join(HERE, "webp_reference.c")
+    libraries = {entry["name"]: entry for entry in source.get("sources", []) if entry["kind"] == "library"}
+    key = hashlib.sha256()
+    for name in ("libwebp", "giflib"):
+        if name not in libraries:
+            raise GenerateError("source.json must list exactly two library sources, libwebp and giflib")
+        key.update(libraries[name]["sha256"].encode() + b"\n")
+    key.update(json.dumps(simd_off).encode() + b"\n")
+    key.update(file_sha256(reference_source).encode())
+    cache = os.environ.get("DARKRAISE_CONFORMANCE_CACHE") or os.path.expanduser("~/.cache/darkraise-conformance")
+    target = os.path.join(cache, "build", f"libwebp-{key.hexdigest()[:16]}")
+    names = ("webp_reference", *LIBWEBP_TOOL_SOURCES)
+    tools = {name: os.path.join(target, name) for name in names}
+    if all(os.path.isfile(tool) for tool in tools.values()):
+        return tools
+
+    paths = libwebp_sources(source)
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    work = tempfile.mkdtemp(dir=os.path.dirname(target), prefix=".build-")
+    try:
+        timeout = LIBWEBP_BUILD_TIMEOUT_SECONDS
+        tree = unpack_library(paths["libwebp"], os.path.join(work, "libwebp"))
+        giflib = unpack_library(paths["giflib"], os.path.join(work, "giflib"))
+        # HAVE_CONFIG_H (a simdOffFlags entry) makes src/dsp/cpu.h define WEBP_USE_<simd> only where config.h defines
+        # WEBP_HAVE_<simd>; this config.h defines none, as CMake's WEBP_ENABLE_SIMD=OFF writes it.
+        with open(os.path.join(tree, "src", "webp", "config.h"), "w", encoding="utf-8") as f:
+            f.write("/* libwebp recipe of tools/conformance/generate.py: no SIMD, no threads, no image libraries. */\n")
+        objects = os.path.join(work, "obj")
+        os.makedirs(objects)
+
+        def compile_object(path, extra=()):
+            out = os.path.join(objects, f"{len(os.listdir(objects))}-{os.path.basename(path)}.o")
+            run(libwebp_compile_command(path, tree, out, simd_off, extra), timeout=timeout)
+            return out
+
+        library_objects = [compile_object(os.path.join(tree, directory, name))
+                           for directory in LIBWEBP_LIBRARY_DIRS
+                           for name in sorted(os.listdir(os.path.join(tree, directory))) if name.endswith(".c")]
+        library = os.path.join(work, "libwebp.a")
+        run(["ar", "rcs", library, *library_objects], timeout=timeout)
+        support = [compile_object(os.path.join(tree, path)) for path in LIBWEBP_EXAMPLE_SUPPORT]
+        gif = ("-DWEBP_HAVE_GIF", f"-I{giflib}")
+        giflib_objects = [compile_object(os.path.join(giflib, name)) for name in GIFLIB_SOURCES]
+
+        staged = os.path.join(work, "tools")
+        os.makedirs(staged)
+        reference_object = compile_object(reference_source)
+        run(["cc", "-o", os.path.join(staged, "webp_reference"), reference_object, library, "-lm"], timeout=timeout)
+        for name, sources in LIBWEBP_TOOL_SOURCES.items():
+            extra = gif if name == "gif2webp" else ()
+            tool_objects = [compile_object(os.path.join(tree, path), extra) for path in sources]
+            run(["cc", "-o", os.path.join(staged, name), *tool_objects, *support,
+                 *(giflib_objects if name == "gif2webp" else ()), library, "-lm"], timeout=timeout)
         if os.path.isdir(target):
             shutil.rmtree(target)
         os.replace(staged, target)
