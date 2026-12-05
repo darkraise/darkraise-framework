@@ -274,7 +274,7 @@ public static class Model
         IEnumerable<string> columns = entityType.Properties.Select(property =>
             $"{Quote(property.Column)} {property.StoreType}{(property.IsNullable ? "" : " NOT NULL")}"
         );
-        string key = string.Join(", ", entityType.Key.Properties.Select(property => Quote(property.Column)));
+        string key = string.Join(", ", entityType.RequiredKey.Properties.Select(property => Quote(property.Column)));
         await connection
             .CreateCommand($"CREATE TEMP TABLE {Table(entityType)} ({string.Join(", ", columns)}, PRIMARY KEY ({key}))")
             .ExecuteAsync(cancellation)
@@ -307,7 +307,7 @@ public static class Model
     )
     {
         string columns = string.Join(", ", entityType.Properties.Select(property => Quote(property.Column)));
-        string key = string.Join(", ", entityType.Key.Properties.Select(property => Quote(property.Column)));
+        string key = string.Join(", ", entityType.RequiredKey.Properties.Select(property => Quote(property.Column)));
         return connection
             .CreateCommand($"SELECT {columns} FROM {Table(entityType)} ORDER BY {key}")
             .ExecuteReaderAsync(cancellation);

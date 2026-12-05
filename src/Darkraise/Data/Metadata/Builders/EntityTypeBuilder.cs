@@ -43,6 +43,42 @@ public sealed class EntityTypeBuilder<
         return this;
     }
 
+    /// <summary>
+    /// Makes the entity type keyless: it is read like an entity, never tracked, saved or found. A <c>[Key]</c> annotation
+    /// is ignored; <c>HasKey</c> as well fails the model build.
+    /// </summary>
+    /// <returns>This builder.</returns>
+    public EntityTypeBuilder<TEntity> HasNoKey()
+    {
+        configuration.Keyless = true;
+        return this;
+    }
+
+    /// <summary>
+    /// Maps a keyless entity type to a view in the default schema, replacing its table mapping; null maps it to nothing,
+    /// so it is read only through raw SQL.
+    /// </summary>
+    /// <param name="name">The view's name, or null for no view.</param>
+    /// <returns>This builder.</returns>
+    public EntityTypeBuilder<TEntity> ToView(string? name) => ToView(name, null);
+
+    /// <summary>
+    /// Maps a keyless entity type to a view, replacing its table mapping; a null name maps it to nothing, so it is read
+    /// only through raw SQL.
+    /// </summary>
+    /// <param name="name">The view's name, or null for no view.</param>
+    /// <param name="schema">The view's schema; null for the default schema.</param>
+    /// <returns>This builder.</returns>
+    public EntityTypeBuilder<TEntity> ToView(string? name, string? schema)
+    {
+        if (name is not null)
+            ArgumentException.ThrowIfNullOrEmpty(name);
+        configuration.ViewSet = true;
+        configuration.View = name;
+        configuration.ViewSchema = schema;
+        return this;
+    }
+
     /// <summary>Sets the primary key, replacing any key configured before.</summary>
     /// <param name="keyExpression">
     /// A property (<c>o =&gt; o.Id</c>) or an anonymous type of properties in key order (<c>o =&gt; new { o.A, o.B }</c>).

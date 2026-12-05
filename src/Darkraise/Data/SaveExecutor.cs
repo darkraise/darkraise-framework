@@ -475,14 +475,18 @@ internal static class SaveExecutor
                 );
             }
 
-            if (property.Index == 0 && type.Key.Properties.Count == 1 && manager.IsKeyTaken(type, values[j], command.Entry))
+            if (
+                property.Index == 0
+                && type.RequiredKey.Properties.Count == 1
+                && manager.IsKeyTaken(type, values[j], command.Entry)
+            )
             {
                 throw EntryFailure(
                     manager,
                     $"The key read back for {type.ClrType.Name} is taken",
                     command.Entry,
                     new InvalidOperationException(
-                        $"Another instance of {type.ClrType.Name} with the same key ({type.Key.Properties[0].Name}) is "
+                        $"Another instance of {type.ClrType.Name} with the same key ({type.RequiredKey.Properties[0].Name}) is "
                             + "already tracked."
                     )
                 );
