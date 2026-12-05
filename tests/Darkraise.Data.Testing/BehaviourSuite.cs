@@ -144,6 +144,14 @@ public static class BehaviourSuite
         Test(RawExecuting.Script_sums_and_holes_are_one_statement, "postgres"),
         Test(RawExecuting.Token_binds, "postgres"),
         Test(RawExecuting.Failure_keeps_transaction_usable, "postgres"),
+        Test(SchemaCreation.Creates_then_round_trips, "postgres"),
+        Test(SchemaCreation.Some_tables_refused, "postgres"),
+        Test(SchemaCreation.Deletes_only_model_tables, "postgres"),
+        Test(SchemaCreation.Dependent_view_blocks_delete, "postgres"),
+        Test(SchemaCreation.Database_mode, "postgres"),
+        Test(SchemaCreation.Database_drop_refused_while_connected, "postgres"),
+        Test(SchemaCreation.Concurrent_creates, "postgres"),
+        Test(SchemaCreation.Long_names, "postgres"),
 #endif
     ];
 
