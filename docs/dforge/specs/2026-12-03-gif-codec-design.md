@@ -248,8 +248,10 @@ sub-block are not decoded). Each gives one
   `gif.corrupt-frame-data` for that frame, whose region stays as it was; `ArgumentOutOfRangeException` never escapes.
 - **Cancellation:** the walk checks the token whenever it has covered 1 MiB of input since the last check (read or
   skipped) and at least every 4,096 blocks; metadata assembly every 64 KiB; each frame's LZW decode every 256 region
-  rows; compositing once per frame and every 256 rows of a disposal. The encoder checks it every 256 rows while it
-  thresholds, diffs, quantizes and dithers, and once per frame before LZW, as today (`GifCodecTests.cs:313-329` pins
+  rows and every 1 MiB of data fed or replayed, since data that draws no row (clear codes alone) reaches no row check;
+  compositing once per frame and every 256 rows of a disposal. The encoder checks it every 256 rows while it
+  thresholds, diffs, quantizes and dithers, before each split or cut of the palette reduction, and once per frame
+  before LZW, as today (`GifCodecTests.cs:313-329` pins
   the bytes of a one-frame encode cancelled there).
 - **Stale doc, not edited:** `ImageInfo.Warnings` says `Identify` returns none (`ImageInfo.cs:50`), already untrue for
   PNG (`PngCodec.cs:99, 525`). Correcting it changes a file `png-decode` and `jpeg-decode` list, which would cost two

@@ -12,6 +12,9 @@ internal static class GifFrameDecoder
     internal const string CorruptFrameDataCode = "gif.corrupt-frame-data";
 
     private const int RowCheckInterval = 256;
+
+    // Data that draws no row (clear codes alone) never reaches a row check, so the token is also checked per MiB fed.
+    private const long DataCheckBytes = 1024 * 1024;
     private const int TableEntries = 256;
     private const int MaxCodes = 4096;
 
@@ -32,8 +35,6 @@ internal static class GifFrameDecoder
     )
     {
         GifFrameRecord frame = file.Frames[index];
-        if (frame.MinimumCodeSize < 0)
-            return;
         if (frame.MinimumCodeSize is < 1 or > 8)
         {
             warnings.Add(Corrupt(index, frame, $"LZW minimum code size {frame.MinimumCodeSize} is outside 1-8"));
@@ -77,8 +78,14 @@ internal static class GifFrameDecoder
     {
         Span<byte> block = stackalloc byte[256];
         long pos = frame.FirstSubBlockOffset;
+        long nextCheck = pos + DataCheckBytes;
         while (true)
         {
+            if (pos >= nextCheck)
+            {
+                GifCheckpoints.Check(GifCheckpoint.FrameRows, rows.Done, cancellationToken);
+                nextCheck = pos + DataCheckBytes;
+            }
             int got = source.ReadAt(pos, block);
             if (got == 0)
                 return null;
@@ -173,7 +180,7 @@ internal static class GifFrameDecoder
                 count += result.Written;
             }
             if (result.Status == LzwStatus.InputExhausted)
-                count -= DroppedTail(source, frame, end);
+                count -= DroppedTail(source, frame, end, rows.Done, cancellationToken);
             for (int at = 0; at < count; )
             {
                 int n = Math.Min(count - at, row.Length - filled);
@@ -231,7 +238,13 @@ internal static class GifFrameDecoder
     // Replays the frame's codes up to end, keeping only bit positions and string lengths, and returns the index count
     // of the last code when it ends on end's last bit, else 0. Only a frame whose data stops without an end code
     // comes here, so a well-formed file never pays for the replay.
-    private static int DroppedTail(IByteSource source, GifFrameRecord frame, long end)
+    private static int DroppedTail(
+        IByteSource source,
+        GifFrameRecord frame,
+        long end,
+        int rowsDone,
+        CancellationToken cancellationToken
+    )
     {
         int minimum = frame.MinimumCodeSize;
         int clear = 1 << minimum;
@@ -244,8 +257,14 @@ internal static class GifFrameDecoder
         int lastLength = 0;
         int bits = 0;
         ulong accumulator = 0;
+        long nextCheck = frame.FirstSubBlockOffset + DataCheckBytes;
         for (long pos = frame.FirstSubBlockOffset; pos < end; pos += 1 + block[0])
         {
+            if (pos >= nextCheck)
+            {
+                GifCheckpoints.Check(GifCheckpoint.FrameRows, rowsDone, cancellationToken);
+                nextCheck = pos + DataCheckBytes;
+            }
             source.ReadAt(pos, block);
             for (int i = 1; i <= block[0]; i++)
             {
