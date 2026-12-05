@@ -9,15 +9,16 @@ using Darkraise.Logging;
 namespace Darkraise.Data.Testing.Behaviour.Postgres;
 
 // Raw SQL over the seeded Patrons table, compared with LINQ to Objects over QuerySeed.Rows. An uncomposed text applies
-// no read cast, so the uncomposed rows read the view patron_rows, which casts the columns the driver reads only through
-// a cast and lists them in an order unlike the model's; patron_citext is the same view with Email left citext (A32).
+// no read cast, so the uncomposed rows read RawOracle's view patron_rows, which casts the columns the driver reads only
+// through a cast and lists them in an order unlike the model's; patron_citext leaves Email citext (A32). Projections
+// are constructor calls: an anonymous type's tree raises IL2026 in the NativeAOT host.
 public static class RawQuerying
 {
     private static IReadOnlyList<Patron> Rows => QuerySeed.Rows;
 
     public static async Task FromSql_tracks_and_parameterizes(DatabaseServer server, CancellationToken cancellation)
     {
-        await using QueryOracle oracle = await SetUpAsync(server, cancellation).ConfigureAwait(false);
+        await using QueryOracle oracle = await RawOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
         var log = new QsLog();
         int age = 30;
         await using (RawBookContext db = Context(oracle, log))
@@ -46,7 +47,7 @@ public static class RawQuerying
 
     public static async Task FromSqlRaw_orders_arguments_and_braces(DatabaseServer server, CancellationToken cancellation)
     {
-        await using QueryOracle oracle = await SetUpAsync(server, cancellation).ConfigureAwait(false);
+        await using QueryOracle oracle = await RawOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
         var log = new QsLog();
         await using RawBookContext db = Context(oracle, log);
         IEnumerable<int> expected = Ids(Rows.Where(p => p.Age > 30 && p.Name != "Eve"));
@@ -94,7 +95,7 @@ public static class RawQuerying
 
     public static async Task Composed_matches_linq(DatabaseServer server, CancellationToken cancellation)
     {
-        await using QueryOracle oracle = await SetUpAsync(server, cancellation).ConfigureAwait(false);
+        await using QueryOracle oracle = await RawOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
         var log = new QsLog();
         await using RawBookContext db = Context(oracle, log);
         int min = 20;
@@ -131,10 +132,10 @@ public static class RawQuerying
         );
         QueryOracle.SameRows(
             rows.Select(p => (p.Id, p.Age * 2)),
-            (await patrons.Select(p => new { p.Id, Twice = p.Age * 2 }).ToListAsync(cancellation).ConfigureAwait(false)).Select(
-                p => (p.Id, p.Twice)
+            (await patrons.Select(p => new IdValue(p.Id, p.Age * 2)).ToListAsync(cancellation).ConfigureAwait(false)).Select(p =>
+                (p.Id, p.Value)
             ),
-            "Select of an anonymous type"
+            "Select of a constructor"
         );
         Check.Equal(
             rows.OrderBy(p => p.Age).ThenBy(p => p.Id).First().Id,
@@ -165,7 +166,7 @@ public static class RawQuerying
 
     public static async Task Uncomposed_reads_by_name(DatabaseServer server, CancellationToken cancellation)
     {
-        await using QueryOracle oracle = await SetUpAsync(server, cancellation).ConfigureAwait(false);
+        await using QueryOracle oracle = await RawOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
         await using RawBookContext db = Context(oracle);
 
         List<Patron> reordered = await db
@@ -217,7 +218,7 @@ public static class RawQuerying
 
     public static async Task Cache_and_null_hole(DatabaseServer server, CancellationToken cancellation)
     {
-        await using QueryOracle oracle = await SetUpAsync(server, cancellation).ConfigureAwait(false);
+        await using QueryOracle oracle = await RawOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
         await using RawBookContext db = Context(oracle);
         QueryCache cache = db.GetQueries();
         string tag = oracle.Scope.Schema;
@@ -264,7 +265,7 @@ public static class RawQuerying
 
     public static async Task SqlQuery_types(DatabaseServer server, CancellationToken cancellation)
     {
-        await using QueryOracle oracle = await SetUpAsync(server, cancellation).ConfigureAwait(false);
+        await using QueryOracle oracle = await RawOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
         await using RawBookContext db = Context(oracle);
 
         List<TitleYear> pairs = await db
@@ -313,7 +314,7 @@ public static class RawQuerying
 
     public static async Task Keyless_view(DatabaseServer server, CancellationToken cancellation)
     {
-        await using QueryOracle oracle = await SetUpAsync(server, cancellation).ConfigureAwait(false);
+        await using QueryOracle oracle = await RawOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
         await using RawBookContext db = Context(oracle);
 
         List<BookStat> stats = await db.BookStats.ToListAsync(cancellation).ConfigureAwait(false);
@@ -325,7 +326,7 @@ public static class RawQuerying
             "the view's rows, filtered"
         );
         var projected = await db
-            .BookStats.Select(s => new { Stat = s, s.Copies })
+            .BookStats.Select(s => new StatCopies(s, s.Copies))
             .ToListAsync(cancellation)
             .ConfigureAwait(false);
         QueryOracle.SameRows(
@@ -341,7 +342,7 @@ public static class RawQuerying
 
     public static async Task Array_hole_with_nulls(DatabaseServer server, CancellationToken cancellation)
     {
-        await using QueryOracle oracle = await SetUpAsync(server, cancellation).ConfigureAwait(false);
+        await using QueryOracle oracle = await RawOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
         await using RawBookContext db = Context(oracle);
         int?[] values = [1, null, 3];
 
@@ -354,7 +355,7 @@ public static class RawQuerying
 
     public static async Task Citext_needs_cast_uncomposed(DatabaseServer server, CancellationToken cancellation)
     {
-        await using QueryOracle oracle = await SetUpAsync(server, cancellation).ConfigureAwait(false);
+        await using QueryOracle oracle = await RawOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
         await using RawBookContext db = Context(oracle);
 
         InvalidOperationException error = await Check
@@ -382,13 +383,7 @@ public static class RawQuerying
 
     public static async Task Insert_returning_uncomposed(DatabaseServer server, CancellationToken cancellation)
     {
-        await using QueryOracle oracle = await SetUpAsync(server, cancellation).ConfigureAwait(false);
-        await oracle
-            .Scope.ExecuteAsync(
-                $"CREATE TABLE {oracle.Scope.Schema}.\"Tickets\" (\"Id\" serial PRIMARY KEY, \"Label\" text NOT NULL)",
-                cancellation
-            )
-            .ConfigureAwait(false);
+        await using QueryOracle oracle = await RawOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
         var log = new QsLog();
         await using RawBookContext db = Context(oracle, log);
         string label = "raw";
@@ -418,40 +413,6 @@ public static class RawQuerying
             "the returned id is the inserted row's"
         );
     }
-
-    // The query tests' table plus the views the raw rows read.
-    private static async Task<QueryOracle> SetUpAsync(DatabaseServer server, CancellationToken cancellation)
-    {
-        QueryOracle oracle = await QueryOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
-        try
-        {
-            string schema = oracle.Scope.Schema;
-            await oracle
-                .Scope.ExecuteAsync(PatronView(schema, "patron_rows", "\"Email\"::text AS \"Email\""), cancellation)
-                .ConfigureAwait(false);
-            await oracle.Scope.ExecuteAsync(PatronView(schema, "patron_citext", "\"Email\""), cancellation).ConfigureAwait(false);
-            await oracle
-                .Scope.ExecuteAsync(
-                    $"CREATE VIEW {schema}.book_stats AS SELECT \"Name\" AS title_text, \"Age\" AS \"Copies\" "
-                        + $"FROM {schema}.\"Patrons\"",
-                    cancellation
-                )
-                .ConfigureAwait(false);
-        }
-        catch
-        {
-            await oracle.DisposeAsync().ConfigureAwait(false);
-            throw;
-        }
-        return oracle;
-    }
-
-    // Every Patrons column in reverse declaration order; the mood enum, date and numeric columns cast to what the driver reads.
-    private static string PatronView(string schema, string name, string email) =>
-        $"CREATE VIEW {schema}.{name} AS SELECT \"Photo\", \"ExternalId\", {email}, \"Doc\", "
-        + "\"Units\"::integer AS \"Units\", \"Day\"::timestamp AS \"Day\", \"Stamp\", \"Created\", "
-        + "\"Mood\"::text AS \"Mood\", \"Rank\", \"Tier\", \"Level\", \"IsActive\", \"Ratio\", \"Score\", \"Discount\", "
-        + $"\"Balance\", \"Points\", \"Qty\", \"Age\", \"Alias\", \"Nickname\", \"Name\", \"Id\" FROM {schema}.\"Patrons\"";
 
     private static RawBookContext Context(QueryOracle oracle, ISimpleLogger? logger = null)
     {
@@ -542,5 +503,9 @@ public static class RawQuerying
 
     private static async Task<List<int>> IdsAsync(IQueryable<Patron> query, CancellationToken cancellation) =>
         [.. Ids(await query.ToListAsync(cancellation).ConfigureAwait(false))];
+
+    private sealed record IdValue(int Id, int Value);
+
+    private sealed record StatCopies(BookStat Stat, int Copies);
 }
 #endif
