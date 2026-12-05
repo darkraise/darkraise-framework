@@ -398,6 +398,47 @@ public sealed class GifFrameDecoderTests
         Assert.All(canvas[512..], p => Assert.Equal(0u, p));
     }
 
+    // Clear codes draw no row, so only the per-MiB data check can see the token: once before the decoder is built, once
+    // in the feed past the first MiB and once in the tail replay past it (the data has no end code).
+    [Fact]
+    public void Clear_codes_alone_check_cancellation_per_MiB()
+    {
+        byte[] data = Pack(2, [.. Enumerable.Repeat(4, 3_400_000)]);
+        Assert.InRange(data.Length, (1 << 20) + 1, 2 << 20);
+        byte[] bytes = new GifStreamBuilder()
+            .Header()
+            .Screen(1, 1, Gray4)
+            .ImageData(0, 0, 1, 1, 2, GifStreamBuilder.SubBlocks(data))
+            .Trailer()
+            .Build();
+        var checks = new List<long>();
+        int seen = 0;
+        using var cts = new CancellationTokenSource();
+        try
+        {
+            GifCheckpoints.Hook = (point, value) =>
+            {
+                if (point == GifCheckpoint.FrameRows)
+                    checks.Add(value);
+            };
+            var (_, warnings, _) = Draw(bytes);
+            Assert.Equal(new long[] { 0, 0, 0 }, checks);
+            Assert.Equal(GifFrameDecoder.CorruptFrameDataCode, Assert.Single(warnings).Code);
+
+            GifCheckpoints.Hook = (point, _) =>
+            {
+                if (point == GifCheckpoint.FrameRows && ++seen == 2)
+                    cts.Cancel();
+            };
+            Assert.Throws<OperationCanceledException>(() => Draw(bytes, cancellationToken: cts.Token));
+        }
+        finally
+        {
+            GifCheckpoints.Hook = null;
+        }
+        Assert.Equal(2, seen);
+    }
+
     [Fact]
     public void One_decoder_per_frame()
     {
