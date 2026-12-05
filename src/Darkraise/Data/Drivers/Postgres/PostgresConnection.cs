@@ -484,7 +484,9 @@ internal sealed class PostgresConnection : DatabaseConnection
 
     // A pending state reset and a pending BEGIN each go first as a Query of their own, read to ReadyForQuery before the
     // script is sent, so a failed one leaves the script unsent: a failed reset breaks the connection (the session's
-    // state is unknown), a failed BEGIN leaves the transaction refusing commands as a failed pipelined BEGIN does.
+    // state is unknown), a failed BEGIN leaves the transaction refusing commands as a failed pipelined BEGIN does. A
+    // cancellation that leaves the connection unbroken sent nothing (any failure of a send breaks it), so the step stays
+    // pending for the next command.
     internal override async ValueTask<long> ExecuteScriptAsync(string sql, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(sql);
@@ -498,6 +500,11 @@ internal sealed class PostgresConnection : DatabaseConnection
             try
             {
                 await RunScriptAsync(ResetSql, timeout, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!_broken)
+            {
+                _resetPending = true;
+                throw;
             }
             catch (DatabaseServerException e)
             {
@@ -514,7 +521,15 @@ internal sealed class PostgresConnection : DatabaseConnection
         if (_begin is { } begin)
         {
             _begin = null;
-            await RunScriptAsync(begin, timeout, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await RunScriptAsync(begin, timeout, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!_broken)
+            {
+                _begin = begin;
+                throw;
+            }
         }
 
         return await RunScriptAsync(sql, timeout, cancellationToken).ConfigureAwait(false);
