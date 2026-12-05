@@ -39,7 +39,7 @@
 - Builds and filtered test runs on the dev host run under the memory cap: `systemd-run --scope -q -p MemoryMax=6G -p CPUQuota=800% -- <command>` with `-m:2` for raw `dotnet` calls and an explicit timeout, then `dotnet build-server shutdown` (`tools/test.sh` and `tools/build.sh` shut it down themselves). Never run two core suites at once (earlyoom kills them with exit 143). `/tmp` is a small shared tmpfs: export `TMPDIR=$HOME/.cache/darkraise-tmp` (created first) for `generate.py`, NativeAOT publishes and fuzz runs. A killed `ilc` leaves a partial `.o` under `obj/.../native/`: delete it before the next publish.
 - Format every changed C# file with `csharpier format <files>` (standalone CLI, printWidth 130), never `dotnet csharpier`.
 - Portable WebP unit tests live in `tests/Darkraise.Tests/Imaging/Codecs/WebP/` (namespace `Darkraise.Imaging.Tests.Codecs.WebP`); hand-built RIFF streams come from `WebPStreamBuilder` in that folder (Task 5); encoder tests read structure through `WebPTestReader.List` (Task 20). Acceptance statements map to `tests/Darkraise.Tests/Imaging/webp-codec.acceptance.cs` (Task 5 creates it; Contracts names the filling task of each).
-- No test outside the imaging folders is edited (`tests/Darkraise.Tests/Games/DontStarve`, every Data and Testing test stay as they are); a failure there is a finding for the owner. `tests/Darkraise.Imaging.Testing` and `tests/Darkraise.Imaging.Editor.Testing` are imaging folders. Exceptions the spec names (§7, §8): `tests/Darkraise.Tests/Aot/ModuleGuardTests.cs` and `tests/Darkraise.Tests/Aot/aot-matrix.acceptance.cs` (Task 34), `tests/Darkraise.Tests/Aot/CheckRegistryTests.cs` and `tests/Darkraise.AotTests/Modules/CodecChecks.cs` (Tasks 14 and 34), `tests/Darkraise.Tests/Benchmarks/BenchRowsTests.cs` (Task 32), `tests/Darkraise.Tests/Imaging/shared-codec-primitives.acceptance.cs` (Tasks 9 and 21), `tests/Darkraise.Tests/Imaging/Architecture/PortedFileHeaderTests.cs` and `CodecDocumentationTests.cs` (Task 35), and the tests of spec §7's list (Tasks 29 and 30).
+- No test outside the imaging folders is edited (`tests/Darkraise.Tests/Games/DontStarve`, every Data and Testing test stay as they are); a failure there is a finding for the owner. `tests/Darkraise.Imaging.Testing` and `tests/Darkraise.Imaging.Editor.Testing` are imaging folders. Exceptions the spec names (§7, §8): `tests/Darkraise.Tests/Aot/ModuleGuardTests.cs` and `tests/Darkraise.Tests/Aot/aot-matrix.acceptance.cs` (Task 5), `tests/Darkraise.Tests/Aot/CheckRegistryTests.cs` and `tests/Darkraise.AotTests/Modules/CodecChecks.cs` (Tasks 5, 14 and 34), `tests/Darkraise.Tests/Benchmarks/BenchRowsTests.cs` (Task 32), `tests/Darkraise.Tests/Imaging/shared-codec-primitives.acceptance.cs` (Tasks 9 and 21), `tests/Darkraise.Tests/Imaging/Architecture/PortedFileHeaderTests.cs` and `CodecDocumentationTests.cs` (Task 35), and the tests of spec §7's list (Tasks 29 and 30).
 - Commits stay local. The branch `feat/webp-codec` is pushed with `ALLOW_PUSH=1 git push -u origin feat/webp-codec` only in Task 36 (the owner chose no early CI run), and again there only to answer a failed dispatch; `master` and tags are never pushed. Commit messages are `<type>(<scope>): <subject>`, subject at most 50 characters, imperative, no AI attribution. `docs/dforge` is git-ignored: stage new files there with `git add -f`, and commit tracked ones by path.
 - Windows Git Bash: a native program given a path built from `$PWD`, `$(pwd)` or `$TMPDIR` gets a POSIX form it cannot open, or has its argument rewritten when path conversion is on (`MSYS_NO_PATHCONV` unset). Convert the path with `cygpath -m` before the call, and feed `jq` a file on stdin in a script that exports `MSYS_NO_PATHCONV`.
 - Windows Git Bash: the same directory is `/c/Users/x` in the shell and `C:/Users/x` from a native tool, so a string comparison never matches. Normalise both sides with `cygpath -m`, or compare with `-ef`.
@@ -74,9 +74,11 @@
 
 **Internal encode units (`src/Darkraise/Imaging/Codecs/WebP/`):**
 - `WebPMath` — `internal static double Exp(double x)`, `Log(double x)`, `Pow(double x, double y)` (Task 19), bit-identical to the pinned optimized-routines.
-- `BoolEncoder` partial (`src/Darkraise/IO/Compression/BoolEncoder.LibWebP.cs`): `internal byte[] FinishLibWebP()` (libwebp's `VP8BitWriterFinish`); `HuffmanCodeBuilder` partial (`HuffmanCodeBuilder.LibWebP.cs`): `internal static void BuildLibWebP(ReadOnlySpan<uint> histogram, int maxLength, Span<byte> lengths, Span<ushort> codes)` (port of `utils/huffman_encode_utils.c` `VP8LCreateHuffmanTree`) (Task 21).
-- `Vp8LEncoder` — `internal static byte[] Encode(ReadOnlySpan<uint> argb, int width, int height, WebPEncoderOptions options, bool forAlpha, CancellationToken ct)` returns the VP8L bitstream (header included unless `forAlpha`) (Tasks 22-23).
-- `Vp8Encoder` — `internal static byte[] Encode(WebPPicture picture, WebPEncoderOptions options, CancellationToken ct)` returns the VP8 key frame (Tasks 24-25); `WebPPicture` — `internal sealed class` holding the YUVA planes made by `WebPPicture.FromArgb(ReadOnlySpan<uint> argb, int width, int height, bool exact)` (Task 24).
+- `BoolEncoder` partial (`src/Darkraise/IO/Compression/BoolEncoder.LibWebP.cs`): `internal void WriteSignedLibWebP(int value, int bits)` (`VP8PutSignedBits`) and `internal void FinishLibWebP()` (`VP8BitWriterFinish`, writing its final bytes to the encoder's `IBufferWriter<byte>`); the existing `WriteBool`/`WriteLiteral` arithmetic is used as it is; `HuffmanCodeBuilder` partial (`HuffmanCodeBuilder.LibWebP.cs`): `internal static void BuildLibWebP(ReadOnlySpan<uint> histogram, int maxLength, Span<byte> lengths, Span<ushort> codes)` (port of `utils/huffman_encode_utils.c` `VP8LCreateHuffmanTree`) (Task 21).
+- `Vp8LBitWriter` — `internal sealed class`, port of `VP8LBitWriter` (Task 22).
+- `Vp8LEncoder` — `internal static byte[] Encode(ReadOnlySpan<uint> argb, int width, int height, WebPEncoderOptions options, bool forAlpha, CancellationToken ct)` returns the VP8L bitstream (header included unless `forAlpha`) (Tasks 22-23); its stage entry `internal static void EncodeImageInternal(Vp8LBitWriter writer, ReadOnlySpan<uint> argb, int width, int height, Vp8LEntropyConfig config, CancellationToken ct)` keeps libwebp's name and takes the post-transform image (Task 22); `Vp8LEntropyConfig` — `internal readonly record struct Vp8LEntropyConfig(int Quality, int Method, bool LowEffort, bool UseCache, int CacheBits, int HistogramBits)`.
+- `Vp8Encoder` — `internal static byte[] Encode(WebPPicture picture, WebPEncoderOptions options, CancellationToken ct)` returns the VP8 key frame (Tasks 24-25); `[ThreadStatic] internal static Action<int, int, long>? Vp8Encoder.MacroblockHook` (partition, macroblock index, bytes written to that partition before the macroblock) for the mismatch report (Task 25); `WebPPicture` — `internal sealed class` holding the YUVA planes made by `WebPPicture.FromArgb(ReadOnlySpan<uint> argb, int width, int height, bool exact)` (Task 24).
+- A path of `WebPCodec.Encode` not yet ported throws `NotSupportedException` with message `WebP <lossless|lossy|alpha|metadata|animation> encode lands in Task <N>` (Task 20 until Task 28).
 - `WebPAlphaEncoder` — `internal static byte[] Encode(ReadOnlySpan<byte> alpha, int width, int height, WebPEncoderOptions options, CancellationToken ct)` returns the ALPH payload (Task 26).
 - `WebPMuxWriter` — `internal static void WriteStill(Stream output, ReadOnlySpan<byte> image, bool lossless, ReadOnlySpan<byte> alph, int width, int height, ImageMetadata? metadata)` and `WriteAnimation(Stream output, IReadOnlyList<WebPEncodedFrame> frames, int canvasWidth, int canvasHeight, int loopCount, ImageMetadata? metadata)` (Task 27; Task 28 adds the animation form); `WebPEncodedFrame` — `internal sealed record WebPEncodedFrame(int X, int Y, int Width, int Height, int DurationMs, bool Blend, bool DisposeToBackground, byte[] Image, bool Lossless, byte[]? Alph)`.
 - `WebPAnimEncoder` — `internal sealed class` porting `anim_encode.c` (Task 28).
@@ -88,14 +90,20 @@
 - `webp_generate.py --out <dir> [--probes]` — writes `<id>.webp` deterministically (libwebp's `cwebp`/`img2webp` built from the pin for bitstreams, a Python RIFF writer for container cases) and `cases.json` (`[{"id", "frames": n, "loopCount": l|null, "durationsMs": [...], "expect": "decode" | "refuse" | "unsupported", "warnings": [...], "incremental": bool}]`). `--probes` writes the Ruling 17 probes, ids `r17-<row>-<name>` for rows `a`-`p` (Task 2 lists every id in `webp_ruling17.json`). Without `--probes` it adds the matrix groups (prefixes): `lossy-q<0|50|100>-m<0-6>`, `lossy-seg<1-4>`, `lossy-filter-<simple|strong>-s<0-7>`, `lossy-part<1|2|4|8>`, `alpha-c<0|1>-f<none|h|v|grad>`, `alpha-levels`, `lossless-<predictor|crosscolor|subgreen|palette>`, `lossless-cache<0|4|10>`, `lossless-pal<2|4|16|256>`, `size-<w>x<h>` (1-17), `vp8x-`, `anim-blend<0|1>-dispose<0|1>`, `anim-edge-`, `anim-keyframes`, `anim-identical`, `meta-<icc|exif|exif-prefix|xmp|all>`, `warn-truncated-<lossy|lossless|alpha>`.
 - `tools/conformance/webp_ruling17.json` (Task 2): an object keyed by row (`a`-`p`, with `n-still`, `n-anim` for row (n)), each `{"expected": str, "libwebp": str, "source": "<libwebp file>:<function>", "probes": [ids], "verdict": "as expected" | "excluded" | "owner"}`; row `l` adds `"lastY": {"<probe id>": int}`; row `p` adds `"maxSide": {"vp8": int, "vp8l": int, "canvas": int}`; key `ruling14` holds `{"gif2webpLines": str, "verdict": "as expected" | "owner"}`.
 - `conformance/webp/manifest.json` cases (the existing schema): a multi-frame case carries `frames` (`references/<id>-<k>.pam`), `loopCount` and `delayTicks` (`durationsMs[k] × 10_000`); a still carries one `reference`; a damaged case carries `warnings`; a refused file is `outcome: "refuse"` with `referenceMessage`. Task 3 writes every case with `"pending": "webp-codec#1: the decoder lands in Task 16"`; Task 16 removes every mark.
-- `webp_encode_reference <case.json> <out.webp>` (Task 17; libwebp with the pinned optimized-routines, spec Ruling 12's configuration) — exit 0 writing the encode; `--version` prints `libwebp 1.6.0 optimized-routines <tag>`; `--log-maths <file>` appends one line per `exp`/`log`/`pow` call, `<fn> <arg-hex> [<arg2-hex>] <result-hex>` (IEEE 754 bits, 16 hex digits each).
+- `webp_encode_reference <case.json> <out.webp>` (Task 17; libwebp with the pinned optimized-routines, spec Ruling 12's configuration) — exit 0 writing the encode; `--version` prints `libwebp 1.6.0 optimized-routines <tag>`; `--log-maths <file>` appends one line per libm call `webp_maths_log.h` wraps, `<fn> <site> <arg-hex> [<arg2-hex>] <result-hex>` (`<site>` is `<libwebp path>:<line>`, e.g. `src/enc/quant_enc.c:212`; IEEE 754 bits, 16 lowercase hex digits each). Stage dumps, each writing `<out-prefix>.json` (and the named binary file) for one case: `--dump-vp8l <case.json> <out-prefix>` (Task 22: the crunch configuration libwebp keeps: `{"transforms": [names in order], "cacheBits", "histoBits", "groups", "transformBits", "refsSha256", "codeLengthsSha256", "outputSha256"}` and `<out-prefix>.argb`, the little-endian ARGB `EncodeImageInternal` receives); `--dump-vp8 <case.json> <out-prefix>` (Task 24: `{"yuvaSha256", "segments", "segmentMapSha256", "segmentParams": [...], "probas": [...] (the coefficient probabilities when the first coding pass starts), "firstPassModesSha256", "final": {"modesSha256", "probasSha256", "filterLevels", "sharpness", "partitionSizes"}}`); `--dump-alpha <case.json> <out-prefix>` (Task 26: `{"method", "filter", "payloadSha256"}`); `--selftest-bitwriter <seed>` and `--selftest-huffman <seed>` (Task 21) print one JSON line: the bytes of a seeded random `VP8PutBit`/`VP8PutBits`/`VP8PutSignedBits` sequence after `VP8BitWriterFinish`, and the lengths and codes `VP8LCreateHuffmanTree` builds for seeded histograms at limit 15 and 7. Fixtures the tests read are committed under `tests/Darkraise.Tests/Imaging/Codecs/WebP/stages/<case>.<vp8l|vp8|alpha>.json` (and `.argb`).
+- `tools/conformance/webp_maths_log.h` (Task 17): force-included into libwebp's `src/enc`, `src/mux`, `src/utils` and `src/dsp` compiles of `webp_encode_reference`; logs only while `--log-maths` is open.
+- `tools/conformance/webp_encode_files.json` (Task 17): `{"files": [{"path": "src/...c", "port": "<repository path of the C# port>" | null, "reason": str}], "maths": [{"site", "fn", "port": "WebPMath.<Fn>" | "exact", "unreachable": str|absent}], "sorts": [{"site", "call": "qsort" | "bsearch", "comparator", "totalOrder": true, "why"}], "records": {"kminKmax", "identicalMerge", "firstFrameCrop", "bgraImport": {"quote", "source": "<path>:<function>"}}}`.
+- `tools/conformance/webp-encode-host/Program.cs` (Task 18, built by `generate.py`'s `encode_host` as `gif-encode-host` is): `stamp <case.json> <exif-out>` writes `ExifOrientation.Stamp` of the case's EXIF and orientation; `encode <case.json> <out.webp>` runs `WebPCodec.Encode`; `decode <in.webp> <out-prefix>` writes the managed decoder's frames as `webp_reference` does.
+- `conformance/webp-encode/maths.log` (Task 18): the sorted unique `--log-maths` lines over every case; `source.json` gains `simdOnMatches` (bool) and `simdOnChecked` (ISO date) (Task 18).
+- `generate.py --build-only webp-bench --out <path>` (Task 32): the `libwebp-bench` recipe, libwebp with SIMD and dispatch on plus the pinned optimized-routines, compiling `tools/benchmarks/webp_bench.c`.
+- Encode mismatch artifacts: the WebP encode theory writes `<id>.managed.webp` and `<id>.expected.webp` under `DARKRAISE_ENCODE_ARTIFACTS` (the test's temporary directory when unset) and fails with `first difference at byte <n> in chunk <fourcc> at <offset>`, adding `, partition <p>, macroblock <m>` inside a VP8 token partition from Task 25 on; `WebPEncodeCorpus` (`tests/Darkraise.Imaging.Testing/WebPEncodeCorpus.cs`) loads `encode.json` as `GifEncodeCorpus` does (Task 18).
 - `conformance/webp-encode/encode.json` case: `{"id", "source": "sources/<name>.pam" | ["sources/<name>-<k>.pam", ...], "durationsMs": [...]|null, "options": {"lossless", "quality", "effort", "exact", "loopCount", "maxKeyframeDistance"}, "metadata": {"icc", "exif", "xmp"}|null, "orientation": int, "sha256", "pending": str|absent}` with `references/<id>.webp` libwebp's output. Case groups (prefixes): `size-<1x1|7x3|33x65>-`, `photo-<lossy|lossless>-q<0|25|50|75|90|100>-m<0-6>`, `pal<2|256>-`, `alpha-`, `exact-<0|1>-`, `anim-<sprite|pan|clear|identical|allsame|cropped-first>-k<0|1|3>`, `meta-`, `rgba-bgra-`. Task 18 writes every case with `"pending": "webp-codec#2: Task <23|25|26|27|28>"`, the task that turns it green.
 
 **Bench (`tests/Darkraise.Benchmarks`):** native `webp` (`tools/benchmarks/webp_bench.c`, the command-line and output protocol of `png_bench.c`, libwebp SIMD on, linked with the pinned optimized-routines); rows `webp.decode.lossy`, `webp.decode.lossless`, `webp.decode.alpha`, `webp.decode.anim`, `webp.encode.lossy`, `webp.encode.lossless` (quality 75, effort 4), corpus `benchmark.webp`, `compare` `exact`, `bar` 2.0, `gated` false.
 
 **Fuzz:** target `webp-decode` (`tests/Darkraise.Imaging.Testing/Fuzzing/WebPDecodeTarget.cs`, asset `fuzz.webp-decode`, store `tests/assets/verification/fuzz/webp-decode/`): a selector byte then the file; `selector % 2 == 0` runs `DecodeFrames` over every frame, odd runs `Decode` of frame `(selector / 2) % FrameCount`; limits start from `gif-decode`'s. Seams as `GifDecodeTarget` has them: `internal static FuzzTarget TargetFor(Func<IImageCodec> createCodec)` and `[ThreadStatic] internal static Action<string, int>? RunHook`.
 
-**NativeAOT checks (`tests/Darkraise.AotTests/Modules/CodecChecks.cs`):** `("Imaging/Codecs/WebP", "WebP lossy, alpha, lossless and animated decode")`, `("Imaging/Codecs/WebP", "WebP encodes give pinned hashes")` (Task 34); decode SIMD kernel checks under `("Imaging/Codecs/WebP", "<kernel> agrees at every width")` (Task 14).
+**NativeAOT checks (`tests/Darkraise.AotTests/Modules/CodecChecks.cs`):** `("Imaging/Codecs/WebP", "WebP identify reads a still and an animation")` and `typeof(WebPCodec)` in `CodecChecks.Codecs` (Task 5), `("Imaging/Codecs/WebP", "WebP lossy, alpha, lossless and animated decode")`, `("Imaging/Codecs/WebP", "WebP encodes give pinned hashes")` (Task 34); decode SIMD kernel checks under `("Imaging/Codecs/WebP", "<kernel> agrees at every width")` (Task 14).
 
 ## Assumptions (evidence)
 
@@ -105,8 +113,12 @@
 - `ExportService` builds the carried metadata from EXIF, XMP and IPTC only (`src/Darkraise/Imaging/Formats/Export/ExportService.cs:221-225`, read 2026-12-05); ICC on export is deferred (register row 7).
 - `generate.py --materialize` refuses a case with frame references (`tools/conformance/generate.py:329-333`); Task 4 adds per-frame hashes or excludes the suite's animated files.
 - A frames manifest row needs `loopCount` and `delayTicks` (`tests/Darkraise.Imaging.Testing/ConformanceManifestCheck.cs:67-68`).
-- `ModuleGuardTests.cs:18` and `aot-matrix.acceptance.cs:1398` allowlist `Imaging/Codecs/WebP` as options-only ("the codec's epic removes the entry"); Task 34 removes both entries.
-- `ExportServiceTests.ExportAsync_WebP_ThrowsCodecUnavailable` (`tests/Darkraise.Tests/Imaging/Formats/ExportServiceTests.cs:215`) asserts the unavailable path on the default registry; Task 30 changes it to a registry without WebP.
+- `ModuleGuardTests.cs:18` and `aot-matrix.acceptance.cs:1398` allowlist `Imaging/Codecs/WebP` as options-only ("the codec's epic removes the entry"), and `ModuleGuardTests.Every_codec_in_core_is_checked` fails for any `IImageCodec` that `CodecChecks.Codecs` does not list (`ModuleGuardTests.cs:85-99`, read 2026-12-05); a covered folder that keeps its allowlist entry is itself a problem (`ModuleGuard.cs:49-50`). So Task 5, which creates `WebPCodec`, adds its first check and removes both entries.
+- `ExportService` already carries EXIF and XMP and warns for IPTC through `MetadataSupport` for every codec (`ExportService.cs:218-229`, `263-280`, read 2026-12-05), so Task 30 adds tests and corrects documentation there, not export code.
+- `ImageCompare.Ssim` is an 11×11 Gaussian SSIM on Rec.709 luma (`tests/Darkraise.Imaging.Testing/ImageCompare.cs:87-98`), not A18's 8×8 BT.601 definition, so Task 31 adds `LumaSsim`.
+- `BoolEncoder` is `internal sealed class BoolEncoder(IBufferWriter<byte> output)` and `HuffmanCodeBuilder` `internal static class`, neither `partial` (`src/Darkraise/IO/Compression/BoolEncoder.cs:13`, `HuffmanCodeBuilder.cs:5`), so Task 21 adds the `partial` keyword to each declaration, the only edit to those two files.
+- Generated corpora (register `storage` `generated`) are rebuilt by `portable-tests.yml`'s materialize step for every such asset (`.github/workflows/portable-tests.yml:80-88`), so `webp-suite` needs only the fetch cache Task 36 adds.
+- `ExportServiceTests.ExportAsync_WebP_ThrowsCodecUnavailable` (`tests/Darkraise.Tests/Imaging/Formats/ExportServiceTests.cs:215`) asserts the unavailable path on the default registry; Task 20, whose `Capabilities` gain `Encode`, changes it to a registry without WebP.
 - The full core suite has no passing row in `.dforge/suites.tsv` for the Integration check's key (last three runs exit 1 in 575-825 s, read 2026-12-05), so the Task check is rule 4.
 - No `campaigns.jsonl` line lists `BoolDecoder.cs`, `BoolEncoder.cs`, `HuffmanCodeBuilder.cs`, `HuffmanDecodeTable.cs` or `LsbBitReader.cs` (Fable, 2026-12-05); Tasks 9 and 21 check again before changing them.
 - The encoder has no vector path in this epic: the bench rows are not gated (bar 2.0, `gated` false), so R4 does not need one; A26's kernel checks cover the decode kernels of Task 14.
@@ -158,7 +170,8 @@
 ### Task 1: WebP reference build and decode reference tool
 
 **Files:**
-- Create: `tools/conformance/webp_reference.c`, `tests/assets/verification/conformance/webp/source.json`
+- Create: `tools/conformance/webp_reference.c`
+- Create: `tests/assets/verification/conformance/webp/source.json`
 - Modify: `tools/conformance/generate.py` (`FORMATS`, the `libwebp` build recipe, `--tools`, `--build-only`)
 - Test: `tools/tests/test_webp_generate.py`
 
@@ -204,7 +217,8 @@ git commit -m "test(webp): build the libwebp 1.6.0 reference"
 ### Task 2: Ruling 17 record from libwebp
 
 **Files:**
-- Create: `tools/conformance/webp_generate.py` (`--probes`), `tools/conformance/webp_ruling17.json`
+- Create: `tools/conformance/webp_generate.py` (`--probes`)
+- Create: `tools/conformance/webp_ruling17.json`
 - Modify: `tests/assets/verification/conformance/README.md` (`### WebP: Ruling 17 record`)
 - Test: `tools/tests/test_webp_ruling17.py`
 
@@ -249,9 +263,13 @@ git commit -m "test(webp): record libwebp's Ruling 17 answers"
 ### Task 3: The conformance/webp corpus
 
 **Files:**
-- Modify: `tools/conformance/webp_generate.py` (matrix groups), `tools/conformance/generate.py` (`webp` decode generation, 4 MiB cap)
-- Create: `tests/assets/verification/conformance/webp/` (`manifest.json`, `cases/`, `references/`), `tests/Darkraise.Tests/Imaging/Codecs/WebP/WebPManifestGuardTests.cs`
-- Modify: `tests/assets/verification/register.json` (asset `conformance.webp`, storage `lfs`, gate `commit`), `tests/assets/verification/tolerances.json` (`conformance/webp` at zero), `tools/gates/conformance_pending.py` (`webp` → `src/Darkraise/Imaging/Codecs/WebP/`)
+- Modify: `tools/conformance/webp_generate.py` (matrix groups)
+- Modify: `tools/conformance/generate.py` (`webp` decode generation, 4 MiB cap)
+- Create: `tests/assets/verification/conformance/webp/manifest.json` (with `cases/` and `references/` beside it)
+- Create: `tests/Darkraise.Tests/Imaging/Codecs/WebP/WebPManifestGuardTests.cs`
+- Modify: `tests/assets/verification/register.json` (asset `conformance.webp`, storage `lfs`, gate `commit`)
+- Modify: `tests/assets/verification/tolerances.json` (`conformance/webp` at zero)
+- Modify: `tools/gates/conformance_pending.py` (`webp` → `src/Darkraise/Imaging/Codecs/WebP/`)
 
 **Interfaces:**
 - Consumes: Contracts › Tools: `webp_ruling17.json`, `webp_reference` (Tasks 1-2).
@@ -296,7 +314,8 @@ git commit -m "test(webp): generate the conformance/webp corpus"
 **Files:**
 - Modify: `tools/conformance/generate.py` (`webp-suite`: fetch by commit, md5 cross-check, `materialize` per-frame hashes)
 - Create: `tests/assets/verification/conformance/webp-suite/` (`manifest.json`, `source.json`)
-- Modify: `tests/assets/verification/register.json` (asset `conformance.webp-suite`, storage `generated`, gate `nightly`), `tools/gates/conformance_pending.py` (`webp-suite`)
+- Modify: `tests/assets/verification/register.json` (asset `conformance.webp-suite`, storage `generated`, gate `nightly`)
+- Modify: `tools/gates/conformance_pending.py` (`webp-suite`)
 - Test: `tools/tests/test_webp_suite.py`
 
 **Interfaces:**
@@ -342,8 +361,14 @@ git commit -m "test(webp): add the libwebp-test-data suite"
 ### Task 5: Chunk walk, structural warnings and Identify
 
 **Files:**
-- Create: `src/Darkraise/Imaging/Codecs/WebP/WebPChunkWalker.cs`, `WebPFile.cs`, `WebPCheckpoints.cs`, `WebPCodec.cs` (Sniff, Capabilities, Identify; decode members throw `NotSupportedException` until Task 15)
-- Create: `tests/Darkraise.Tests/Imaging/Codecs/WebP/WebPStreamBuilder.cs`, `tests/Darkraise.Tests/Imaging/webp-codec.acceptance.cs`
+- Create: `src/Darkraise/Imaging/Codecs/WebP/WebPChunkWalker.cs`
+- Create: `src/Darkraise/Imaging/Codecs/WebP/WebPFile.cs`
+- Create: `src/Darkraise/Imaging/Codecs/WebP/WebPCheckpoints.cs`
+- Create: `src/Darkraise/Imaging/Codecs/WebP/WebPCodec.cs` (Sniff, Capabilities, Identify; decode members throw `NotSupportedException` until Task 15)
+- Create: `tests/Darkraise.Tests/Imaging/Codecs/WebP/WebPStreamBuilder.cs`
+- Create: `tests/Darkraise.Tests/Imaging/webp-codec.acceptance.cs`
+- Modify: `tests/Darkraise.AotTests/Modules/CodecChecks.cs` (`typeof(WebPCodec)` in `Codecs`, the identify check)
+- Modify: `tests/Darkraise.Tests/Aot/ModuleGuardTests.cs` and `tests/Darkraise.Tests/Aot/aot-matrix.acceptance.cs` (drop the `Imaging/Codecs/WebP` allowlist entries; `Every_codec_in_core_is_checked`'s expected list gains the WebP line)
 - Test: `tests/Darkraise.Tests/Imaging/Codecs/WebP/WebPChunkWalkerTests.cs`
 
 **Interfaces:**
@@ -366,6 +391,7 @@ git commit -m "test(webp): add the libwebp-test-data suite"
 - `...::Walk_checks_cancellation` (unit): with `WebPCheckpoints.Hook` recording `Walk`, 5,000 unknown chunks give a check at chunk 4,096 and a 3 MiB file of large chunks a check at least every 1 MiB; a token cancelled at the first check ends `Walk` with `OperationCanceledException` and no later check; fails today.
 - `...::Identify_reads_no_bitstream` (unit): `Identify` of a 3-frame animation leaves `WebPCodec.BitstreamDecodersCreated` at 0 (the counter is declared here and incremented by Tasks 7, 10 and 13); fails today.
 - `webp-codec.acceptance.cs`: every fact skipped by its filling task (Contracts).
+- `ModuleGuardTests.Every_codec_in_core_is_checked` and `a12_the_real_folders_are_covered` (existing): fail as soon as `WebPCodec` exists, until `CodecChecks.Codecs` lists it, the identify check of Contracts covers `Imaging/Codecs/WebP`, both allowlist entries are gone, and the second assertion's expected list also holds `Darkraise.Imaging.Codecs.WebP.WebPCodec: no codec check lists this codec`.
 
 - [ ] **Step 2: Run test to verify it fails**
 
@@ -378,23 +404,25 @@ Expected: FAIL (does not compile until the types exist, then fails per contract)
 2. `WebPChunkWalker.Walk` by spec §3 Chunk walk over `RiffReader` with Contracts' limits: the recovery contract around `RiffReader.IsTruncated` (read the cut chunk's header itself), Ruling 17's rows as recorded, the bitstream header parse that sizes each frame, `CheckImage` on canvas and frames, the frame list grown as met, the checkpoint cadence of spec §4 (1 MiB, 4,096 chunks).
 3. `WebPCodec`: `Sniff`, `Capabilities`, `Identify` from the walk.
 4. The acceptance file with all 36 facts skipped.
+5. The AOT identify check (a builder still and a two-frame animation: `FrameCount`, `Animation`, size), `typeof(WebPCodec)` in `CodecChecks.Codecs`, and the two allowlist entries removed (Contracts › NativeAOT checks).
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `timeout 900 tools/test.sh --project core "FullyQualifiedName~Codecs.WebP|FullyQualifiedName~webp-codec"`, then `tools/warnings.sh core`
+Run: `timeout 900 tools/test.sh --project core "FullyQualifiedName~Codecs.WebP|FullyQualifiedName~webp-codec|FullyQualifiedName~ModuleGuard|FullyQualifiedName~aot-matrix|FullyQualifiedName~CheckRegistry"`, then `tools/warnings.sh core`
 Expected: PASS; no new warning.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add src/Darkraise/Imaging/Codecs/WebP tests/Darkraise.Tests/Imaging/Codecs/WebP tests/Darkraise.Tests/Imaging/webp-codec.acceptance.cs
+git add src/Darkraise/Imaging/Codecs/WebP tests/Darkraise.Tests/Imaging/Codecs/WebP tests/Darkraise.Tests/Imaging/webp-codec.acceptance.cs tests/Darkraise.AotTests/Modules/CodecChecks.cs tests/Darkraise.Tests/Aot
 git commit -m "feat(webp): walk WebP chunks and identify frames"
 ```
 
 ### Task 6: Metadata in the walk
 
 **Files:**
-- Modify: `src/Darkraise/Imaging/Codecs/WebP/WebPChunkWalker.cs` (ICCP, EXIF, XMP, orientation), `WebPCodec.cs` (`MetadataSupport`, `Identify`'s metadata)
+- Modify: `src/Darkraise/Imaging/Codecs/WebP/WebPChunkWalker.cs` (ICCP, EXIF, XMP, orientation)
+- Modify: `src/Darkraise/Imaging/Codecs/WebP/WebPCodec.cs` (`MetadataSupport`, `Identify`'s metadata)
 - Test: `tests/Darkraise.Tests/Imaging/Codecs/WebP/WebPMetadataTests.cs`
 
 **Interfaces:**
@@ -529,7 +557,8 @@ git commit -m "feat(webp): invert VP8L transforms"
 
 **Files:**
 - Modify: `src/Darkraise/IO/Compression/BoolDecoder.cs` (`BitsConsumed`, `BoolDecoderState`, `Save`, the resuming constructor)
-- Test: `tests/Darkraise.Tests/IO/Compression/BoolDecoderStateTests.cs`, `tests/Darkraise.Tests/Imaging/shared-codec-primitives.acceptance.cs` (one row)
+- Test: `tests/Darkraise.Tests/IO/Compression/BoolDecoderStateTests.cs`
+- Test: `tests/Darkraise.Tests/Imaging/shared-codec-primitives.acceptance.cs` (one row)
 
 **Interfaces:**
 - Consumes: none.
@@ -570,7 +599,8 @@ git commit -m "feat(io): let BoolDecoder save and resume"
 ### Task 10: VP8 header, modes and tokens
 
 **Files:**
-- Create: `src/Darkraise/Imaging/Codecs/WebP/Vp8Decoder.cs` (port of `vp8_dec.c`, `tree_dec.c`, `quant_dec.c`: frame header, segment and filter headers, partitions, intra modes, coefficient tokens, dequantisation), `Vp8Tables.cs` (probability and quantiser tables)
+- Create: `src/Darkraise/Imaging/Codecs/WebP/Vp8Decoder.cs` (port of `vp8_dec.c`, `tree_dec.c`, `quant_dec.c`: frame header, segment and filter headers, partitions, intra modes, coefficient tokens, dequantisation)
+- Create: `src/Darkraise/Imaging/Codecs/WebP/Vp8Tables.cs` (probability and quantiser tables)
 - Test: `tests/Darkraise.Tests/Imaging/Codecs/WebP/Vp8DecoderHeaderTests.cs`
 
 **Interfaces:**
@@ -614,7 +644,8 @@ git commit -m "feat(webp): parse VP8 headers, modes and tokens"
 ### Task 11: VP8 reconstruction and loop filters
 
 **Files:**
-- Create: `src/Darkraise/Imaging/Codecs/WebP/Vp8Dsp.cs` (port of `dsp/dec.c` scalar: inverse DCT and WHT, intra predictors, simple and complex loop filters), `Vp8Frame.cs` (port of `frame_dec.c`: reconstruction and filtering with libwebp's filter delay)
+- Create: `src/Darkraise/Imaging/Codecs/WebP/Vp8Dsp.cs` (port of `dsp/dec.c` scalar: inverse DCT and WHT, intra predictors, simple and complex loop filters)
+- Create: `src/Darkraise/Imaging/Codecs/WebP/Vp8Frame.cs` (port of `frame_dec.c`: reconstruction and filtering with libwebp's filter delay)
 - Test: `tests/Darkraise.Tests/Imaging/Codecs/WebP/Vp8ReconstructionTests.cs`
 
 **Interfaces:**
@@ -739,8 +770,10 @@ git commit -m "feat(webp): decode ALPH alpha planes"
 ### Task 14: Decode vector kernels
 
 **Files:**
-- Create: `src/Darkraise/Imaging/Codecs/WebP/Vp8Dsp.Vector.cs`, `Vp8Upsampler.Vector.cs` (`Vector128`, and `Vector256` where it pays: inverse transforms, loop filters, upsampling)
-- Modify: `tests/Darkraise.AotTests/Modules/CodecChecks.cs` (kernel checks), `tests/Darkraise.Tests/Aot/CheckRegistryTests.cs` if it lists checks
+- Create: `src/Darkraise/Imaging/Codecs/WebP/Vp8Dsp.Vector.cs`
+- Create: `src/Darkraise/Imaging/Codecs/WebP/Vp8Upsampler.Vector.cs` (`Vector128`, and `Vector256` where it pays: inverse transforms, loop filters, upsampling)
+- Modify: `tests/Darkraise.AotTests/Modules/CodecChecks.cs` (kernel checks)
+- Modify: `tests/Darkraise.Tests/Aot/CheckRegistryTests.cs` if it lists checks
 - Test: `tests/Darkraise.Tests/Imaging/Codecs/WebP/Vp8VectorKernelTests.cs`
 
 **Interfaces:**
@@ -830,7 +863,9 @@ git commit -m "feat(webp): composite frames and recover damage"
 ### Task 16: Decode conformance, limits, concurrency and engine open
 
 **Files:**
-- Modify: `tests/assets/verification/conformance/webp/manifest.json` (remove every `pending` mark), `src/Darkraise/Imaging/Codecs/CodecRegistry.cs` (`CreateDefault` adds `WebPCodec`; `KnownButUnclaimed` drops `webp`), `src/Darkraise/Imaging/Documents/DocumentManager.cs` (one `RecoveredCorruptData` per `webp.*` warning, if not already generic)
+- Modify: `tests/assets/verification/conformance/webp/manifest.json` (remove every `pending` mark)
+- Modify: `src/Darkraise/Imaging/Codecs/CodecRegistry.cs` (`CreateDefault` adds `WebPCodec`; `KnownButUnclaimed` drops `webp`)
+- Modify: `src/Darkraise/Imaging/Documents/DocumentManager.cs` (one `RecoveredCorruptData` per `webp.*` warning, if not already generic)
 - Test: `tests/Darkraise.Tests/Imaging/Codecs/WebP/WebPConformanceTests.cs`
 
 **Interfaces:**
@@ -864,7 +899,7 @@ Expected: FAIL.
 - [ ] **Step 4: Run test to verify it passes**
 
 Run: `timeout 1800 tools/test.sh --project core --exclude-trait Category=Corpus`
-Expected: PASS (full core suite; tests that asserted WebP is unclaimed fail here and are fixed under Task 30's list only if they are not imaging tests: report any other).
+Expected: PASS (full core suite). A test that fails because the default registry now decodes WebP or no longer lists `webp` in `KnownButUnclaimed` is changed in this task only if it is in spec §7's list: it builds a registry without `WebPCodec` and keeps testing what it tested; every such change is listed in the ledger. A failing test outside that list and outside the imaging folders is not edited: it is a finding for the owner, recorded in the ledger.
 
 - [ ] **Step 5: Commit**
 
@@ -873,4 +908,992 @@ git add src/Darkraise/Imaging tests/assets/verification/conformance/webp tests/D
 git commit -m "feat(webp): ship the WebP decoder in the registry"
 ```
 
----
+### Task 17: Encode reference, optimized-routines pin and the closed file list
+
+**Files:**
+- Create: `tools/conformance/webp_encode_reference.c`
+- Create: `tools/conformance/webp_maths_log.h`
+- Create: `tools/conformance/webp_encode_files.json`
+- Create: `tests/assets/verification/conformance/webp-encode/source.json`
+- Modify: `tools/conformance/generate.py` (`FORMATS["webp-encode"]`, the `libwebp-optroutines` recipe, `ENCODE_CASE_CAPS`, `--tools`, `--build-only`)
+- Test: `tools/tests/test_webp_encode_reference.py`
+
+**Interfaces:**
+- Consumes: Contracts › Tools: the `libwebp` recipe and `webp_reference` (Task 1).
+- Produces: Contracts › Tools: the `libwebp-optroutines` recipe, `webp_encode_reference` with `--log-maths`, `webp_maths_log.h`, `webp_encode_files.json`.
+
+**Items:** 2
+**Depends on:** Task 1
+**Evaluation:** files 1 - spec 2 - coupling 2 - risk 1 = 6
+
+- [ ] **Step 1: Write the failing test**
+
+- `tools/tests/test_webp_encode_reference.py::test_formats_entry_and_cap` (unit): asserts `generate.FORMATS["webp-encode"] == {"source": "webp_encode_reference.c", "build": "libwebp-optroutines", "tolerance": "conformance/webp", "kind": "encode"}` and `generate.ENCODE_CASE_CAPS["webp-encode"] == 600`; fails today because the entry does not exist.
+- `...::test_optroutines_build_flags` (unit): the recipe's compile commands for a fake source tree hold `-O2` and `-ffp-contract=off`, hold neither `-mfma` nor `-march`, compile optimized-routines' `math/exp.c`, `math/log.c`, `math/pow.c` and their data files into the executable, pass `-include <path>/webp_maths_log.h` to the libwebp `src/enc`, `src/mux`, `src/utils` and `src/dsp` compiles, and keep Task 1's SIMD-off flags on every libwebp source; fails today because the recipe does not exist.
+- `...::test_source_pins` (unit): `conformance/webp-encode/source.json` `sources` holds a libwebp entry equal to `conformance/webp/source.json`'s and an `optimized-routines` entry with `url`, `tag`, a 64-hex-digit `sha256` and `licence` `MIT`; fails today because the file does not exist.
+- `...::test_closed_list_shape` (unit): `webp_encode_files.json` has the four keys of Contracts; every `files[*].port` is `null` with a non-empty `reason` or a path under `src/Darkraise/Imaging/Codecs/WebP/` or one of `src/Darkraise/IO/Compression/BoolEncoder.LibWebP.cs`, `HuffmanCodeBuilder.LibWebP.cs`; every `maths[*].site` names a file in `files`; every `sorts[*].totalOrder` is `true` with a non-empty `why`; `records` has `kminKmax`, `identicalMerge`, `firstFrameCrop` and `bgraImport`, each with `quote` and `source`; fails today because the file does not exist.
+- `...::test_closed_list_equals_link_map` (integration, skipped unless `WEBP_ENCODE_REFERENCE` names a built tool with its `.map` beside it): the set of libwebp `.c` objects the linker map holds equals the set of `files[*].path`; fails today because the tool does not exist.
+- `...::test_reference_protocol` (integration, same skip): `--version` prints `libwebp 1.6.0 optimized-routines <tag>` with `source.json`'s tag; a 3×2 RGBA case with `lossless` true encodes twice to identical bytes that `webp_reference` decodes to the source exactly; `--log-maths <file>` over a lossy 33×65 case appends lines matching `^(exp|log|pow) \S+:\d+ [0-9a-f]{16}( [0-9a-f]{16})? [0-9a-f]{16}$`; `nm` of the binary lists `exp`, `log` and `pow` as defined (`T`) symbols; fails today because the tool does not exist.
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `timeout 300 python3 -m unittest tools.tests.test_webp_encode_reference -v`
+Expected: FAIL (`KeyError: 'webp-encode'`).
+
+- [ ] **Step 3: Implement**
+
+1. Pin optimized-routines: the newest release tag from `git ls-remote --tags https://github.com/ARM-software/optimized-routines.git`, its release tarball's SHA-256, URL, tag and `MIT` in `source.json` `sources` beside libwebp's entry (copied from Task 1's).
+2. Recipe `libwebp-optroutines`: Task 1's libwebp objects (SIMD off) plus the three optimized-routines files and their data files, compiled with `-O2 -ffp-contract=off` and `__FP_FAST_FMA` undefined, linked ahead of libm so libwebp's `exp`, `log` and `pow` resolve to them; `-Wl,-Map,<tool>.map` writes the link map beside the tool.
+3. `webp_maths_log.h`: macros mapping each libm call the closed list finds to a wrapper that calls the real function and, while the log is open, appends Contracts' line with `__FILE__` (made repository-relative) and `__LINE__`.
+4. `webp_encode_reference.c` by Contracts: it reads the case JSON (PAM sources, options, metadata paths, the EXIF the host stamped), switches libwebp's CPU dispatch off as `webp_reference.c` does (Task 1's quoted mechanism), applies Global Constraints' encoder configuration line by line (`WebPConfigInit`; `quality`, `method`, `lossless`, `exact`; `WebPPictureImportRGBA` with `use_argb = 1`; `WebPAnimEncoder` with `WebPAnimEncoderOptionsInit` defaults except `loop_count`, `kmin`/`kmax` from `maxKeyframeDistance` (0 keeps the defaults, 1 gives `kmax = 1`, `n` ≥ 2 gives `kmax = n`, `kmin = n - 1`), `allow_mixed` 0 and `minimize_size` 0 for two or more frames; `WebPMuxSetChunk` for ICCP, EXIF, XMP and `WebPMuxAssemble` when metadata is present) and writes the file.
+5. `webp_encode_files.json` from the link map: each linked libwebp `.c` file with its C# port (the file Tasks 19-28 create for it) or `null` with its reason (decode-only, or not reached under this configuration); every libm call site in those files (`exp`, `log`, `pow` and any other found by `rg -n '\b(exp|expf|log|logf|log2|pow|powf|sqrt|fabs|floor|ceil)\s*\('`; `sqrt`, `fabs`, `floor` and `ceil` marked `exact`); every `qsort` and `bsearch` call with its comparator quoted and why it is a total order; the four `records` quoted from `src/mux/anim_encode.c` (the option sanitizer's `kmin`/`kmax`, the merge of identical frames, frame 0's crop) and `src/enc/picture_csp_enc.c` (`WebPPictureImportBGRA`).
+6. Exit rule: a comparator with ties, or a `kminKmax` quote under which `kmax = n` for `n` ≥ 2 leaves `kmin` other than `n - 1`, stops the run: `scripts/auto-run stop --reason "webp_encode_files.json <record>: <quote>"`.
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `export TMPDIR=$HOME/.cache/darkraise-tmp; mkdir -p $TMPDIR; timeout 1800 python3 tools/conformance/generate.py --build-only webp-encode && WEBP_ENCODE_REFERENCE=<printed path> WEBP_REFERENCE=<Task 1's path> timeout 300 python3 -m unittest tools.tests.test_webp_encode_reference -v`
+Expected: PASS, both integration tests run, not skipped.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add tools/conformance/generate.py tools/conformance/webp_encode_reference.c tools/conformance/webp_maths_log.h tools/conformance/webp_encode_files.json tools/tests/test_webp_encode_reference.py tests/assets/verification/conformance/webp-encode/source.json
+git commit -m "test(webp): build the libwebp encode reference"
+```
+
+### Task 18: The conformance/webp-encode corpus and its theory
+
+**Files:**
+- Modify: `tools/conformance/generate.py` (`webp-encode` generation: sources, case selection, the maths log, the SIMD-on check, `:verify`)
+- Create: `tools/conformance/webp-encode-host/Program.cs`
+- Create: `tests/assets/verification/conformance/webp-encode/encode.json` (with `sources/`, `references/` and `maths.log` beside it)
+- Create: `tests/Darkraise.Imaging.Testing/WebPEncodeCorpus.cs`
+- Modify: `tests/Darkraise.Tests/Imaging/Conformance/EncodeConformanceTests.cs` (`WebP_encodes_to_its_recorded_hash`, the mismatch report)
+- Modify: `tests/Darkraise.Tests/Imaging/Conformance/EncodeConformanceManifestTests.cs` (the WebP group guard)
+- Modify: `tests/assets/verification/register.json` (asset `conformance.webp-encode`, storage `lfs`, gate `commit`)
+- Modify: `.gitattributes`
+- Test: `tools/tests/test_webp_encode_corpus.py`
+
+**Interfaces:**
+- Consumes: Contracts › Tools: `webp_encode_reference`, `webp_encode_files.json` (Task 17); `WebPChunkWalker` and `WebPFile.Chunks` (Task 5) for the report.
+- Produces: Contracts › Tools: `encode.json` with pending marks, `maths.log`, `simdOnMatches`, `webp-encode-host`; Contracts › Encode mismatch artifacts, `WebPEncodeCorpus`.
+
+**Items:** 2
+**Depends on:** Task 17
+**Evaluation:** files 2 - spec 2 - coupling 1 - risk 1 = 6
+
+- [ ] **Step 1: Write the failing test**
+
+- `EncodeConformanceManifestTests.cs::WebP_groups_have_cases` (unit, theory over Contracts' `encode.json` prefixes): at least one case per prefix; every `pending` mark is `webp-codec#2: Task <n>` with `n` in 23, 25, 26, 27, 28; at most 600 cases and 8,388,608 bytes; `photo-lossy-q75-m<e>` and `photo-lossless-q75-m<e>` exist for every `e` in 0-6; `anim-allsame-k0` and `anim-cropped-first-k0` exist; fails today because `encode.json` does not exist.
+- `EncodeConformanceTests.cs::WebP_encodes_to_its_recorded_hash` (unit, theory over every case): encodes the case's sources with its options and metadata through `WebPCodec.Encode` and asserts the SHA-256 equals `sha256`; a case with `pending` is skipped with its mark as the reason; fails today because `WebPEncodeCorpus` does not exist.
+- `...::WebP_mismatch_report` (unit): given an expected file and a copy with one byte changed inside its VP8L payload, the report writes both files under `DARKRAISE_ENCODE_ARTIFACTS` and returns `first difference at byte <n> in chunk VP8L at <offset>` with the changed byte's offset and the chunk's; fails today because the report helper does not exist.
+- `tools/tests/test_webp_encode_corpus.py::test_maths_log_deduplicated` (unit): the collection step turns log text with repeated and unsorted lines into sorted unique lines and drops none of the distinct sites; fails today because the step does not exist.
+- `...::test_every_maths_site_logged` (unit): every `maths` entry of `webp_encode_files.json` not marked `exact` has a `maths.log` line with its site, or an `unreachable` reason; fails today because `maths.log` does not exist.
+- `...::test_simd_check_recorded` (unit): `source.json` has a boolean `simdOnMatches` and an ISO date `simdOnChecked`; fails today.
+- `...::test_generation_deterministic` (integration, skipped unless `WEBP_ENCODE_REFERENCE` is set): two generations into different directories give identical `encode.json`, references and `maths.log`; fails today.
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `timeout 900 tools/test.sh --project core "FullyQualifiedName~EncodeConformance" ; timeout 300 python3 -m unittest tools.tests.test_webp_encode_corpus -v`
+Expected: FAIL (no `encode.json`, no `WebPEncodeCorpus`).
+
+- [ ] **Step 3: Implement**
+
+1. Sources under `sources/` as 8-bit `RGB_ALPHA` PAMs: 1×1, 7×3 and 33×65 gradients; a 256×256 crop of the `png-encode` corpus's photograph; a 2-colour and a 256-colour image; the crop under a generated alpha mask with fully transparent regions of varied colour; a 10×10 sprite moving across a static 64×64 background for 8 frames; an 8-frame pan; an animation that clears to transparent; one with two identical consecutive frames; one of four identical frames; one whose frame 0 has a 4-pixel transparent border; ICC, EXIF (orientation 6) and XMP payloads.
+2. Case selection over quality (0, 25, 50, 75, 90, 100) × effort (0-6) × lossless × `Exact` × `MaxKeyframeDistance` (0, 1, 3), the metadata and orientation cases and `rgba-bgra-` twins (a `Bgra8` source flag in the case), at most 600, including every effort at quality 75 for the photograph crop, lossy and lossless (A36).
+3. Per case: `webp-encode-host stamp` writes the stamped EXIF; `webp_encode_reference` writes `references/<id>.webp`; `sha256` recorded; `pending` set to the task that turns it green: lossless stills Task 23, lossy stills Task 25, lossy with alpha Task 26, metadata and `rgba-bgra-` cases Task 27, animations Task 28.
+4. `--log-maths` over every case, collected into `maths.log`; a non-exact site with no logged call gets a case that reaches it, or `unreachable` with the reason in `webp_encode_files.json` when no option reaches it.
+5. The SIMD-on check (spec §8): the same reference built with libwebp's SIMD and dispatch on encodes every case; `simdOnMatches` records whether every hash is unchanged, `simdOnChecked` the date.
+6. `:verify` (Task 36 runs it): regenerate and require every `sha256` unchanged; then `webp-encode-host encode` writes each case's managed output, `webp_reference` decodes it, and its frames must equal `webp-encode-host decode`'s.
+7. `WebPEncodeCorpus`, the theory and the report of Step 1; register the asset and its LFS pattern.
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `export TMPDIR=$HOME/.cache/darkraise-tmp; timeout 3600 python3 tools/conformance/generate.py webp-encode && timeout 900 tools/test.sh --project core "FullyQualifiedName~EncodeConformance" && WEBP_ENCODE_REFERENCE=<path> timeout 3600 python3 -m unittest tools.tests.test_webp_encode_corpus -v`
+Expected: PASS; every WebP encode case skipped with its pending mark.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add tools tests/assets/verification tests/Darkraise.Imaging.Testing/WebPEncodeCorpus.cs tests/Darkraise.Tests/Imaging/Conformance .gitattributes
+git commit -m "test(webp): generate the webp-encode corpus"
+```
+
+### Task 19: Deterministic maths port and its bit-for-bit probe
+
+**Files:**
+- Create: `src/Darkraise/Imaging/Codecs/WebP/WebPMath.cs` (port of optimized-routines `math/exp.c`, `log.c`, `pow.c`)
+- Create: `src/Darkraise/Imaging/Codecs/WebP/WebPMathData.cs` (their data tables)
+- Modify: `tests/Darkraise.Tests/Imaging/Architecture/PortedFileHeaderTests.cs` (`Ported` rows)
+- Test: `tests/Darkraise.Tests/Imaging/Codecs/WebP/WebPMathTests.cs`
+- Test: `tests/Darkraise.Tests/Imaging/Codecs/WebP/WebPMathGuardTests.cs`
+
+**Interfaces:**
+- Consumes: `maths.log` (Task 18), `webp_encode_files.json` `maths` (Task 17).
+- Produces: Contracts › `WebPMath`.
+
+**Items:** 2
+**Depends on:** Task 18
+**Evaluation:** files 1 - spec 2 - coupling 1 - risk 2 = 6
+
+- [ ] **Step 1: Write the failing test**
+
+- `WebPMathTests.cs::Every_logged_call_matches` (unit): for every line of `conformance/webp-encode/maths.log`, `WebPMath.Exp`, `Log` or `Pow` of the logged argument bits returns the logged result bits; on failure the message holds the first mismatching line and the number of mismatches; fails today because `WebPMath` does not exist.
+- `...::Special_values` (unit, theory): `Exp` of ±0, +∞, -∞, NaN, 709.8 and -745.2; `Log` of ±0, -1, +∞, NaN and the smallest subnormal; `Pow` of (±0, -1), (-8, 1/3), (-2, 3), (1, NaN), (NaN, 0) and (+∞, -2) return the results the C source's special-case branches give, listed in the test with their bits; fails today.
+- `WebPMathGuardTests.cs::No_forbidden_maths_member` (unit): no `.cs` file under `src/Darkraise/Imaging/Codecs/WebP/`, nor `BoolEncoder.LibWebP.cs` or `HuffmanCodeBuilder.LibWebP.cs`, holds a call of a member of `Math`, `MathF`, `double` or `float` named in Global Constraints' forbidden list (or any other transcendental or fused member: `Sin`, `Cos`, `Tan`, `Asin`, `Acos`, `Atan`, `Atan2`, `Sinh`, `Cosh`, `Tanh`, `ScaleB`, `ILogB`, `Exp2`, `Exp10`); the scanner's self-test finds `Math.Pow(` and `double.FusedMultiplyAdd(` in a sample and ignores `Math.Sqrt(` and `Math.Abs(`; fails today because the scanner does not exist (A27's maths half).
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `timeout 900 tools/test.sh --project core "FullyQualifiedName~WebPMath"`
+Expected: FAIL (does not compile).
+
+- [ ] **Step 3: Implement**
+
+1. Port the three files and their data from the pinned tag line by line, taking the branches where `__FP_FAST_FMA` is undefined, with `BitConverter.DoubleToUInt64Bits`/`UInt64BitsToDouble` for the bit manipulation, no `Math` transcendental and no fused multiply-add; origin headers per Global Constraints (MIT); rows in `PortedFileHeaderTests`' `Ported` table.
+2. The guard scanner of Step 1 (a regular expression over the source text, comments and strings excluded).
+3. Exit rule: a logged line that still mismatches when the port follows its C source line by line stops the run: `scripts/auto-run stop --reason "WebPMath: <fn> <arg bits> gives <bits>, reference <bits>"`.
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `timeout 900 tools/test.sh --project core "FullyQualifiedName~WebPMath|FullyQualifiedName~PortedFileHeader"`, then `tools/warnings.sh core`
+Expected: PASS; no new warning.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add src/Darkraise/Imaging/Codecs/WebP tests/Darkraise.Tests/Imaging/Codecs/WebP tests/Darkraise.Tests/Imaging/Architecture/PortedFileHeaderTests.cs
+git commit -m "feat(webp): port the pinned exp, log and pow"
+```
+
+### Task 20: Encoder options, Encode entry checks and the test reader
+
+**Files:**
+- Modify: `src/Darkraise/Imaging/Codecs/WebP/WebPEncoderOptions.cs` (`Effort`, `Exact`, `LoopCount`, `MaxKeyframeDistance`, validation, XML docs)
+- Modify: `src/Darkraise/Imaging/Codecs/WebP/WebPCodec.cs` (`Capabilities`, `EncodeFormats`, `Encode`: frame checks, the copy of each pulled frame, dispatch)
+- Create: `tests/Darkraise.Imaging.Testing/WebPTestReader.cs`
+- Modify: `tests/Darkraise.Tests/Imaging/Formats/ExportServiceTests.cs` (`ExportAsync_WebP_ThrowsCodecUnavailable` builds a registry without `WebPCodec`)
+- Modify: `tests/Darkraise.Tests/Imaging/webp-codec.acceptance.cs` (A20)
+- Test: `tests/Darkraise.Tests/Imaging/Codecs/WebP/WebPEncoderOptionsTests.cs`
+- Test: `tests/Darkraise.Tests/Imaging/Codecs/WebP/WebPEncodeEntryTests.cs`
+- Test: `tests/Darkraise.Tests/Imaging/Codecs/WebP/WebPTestReaderTests.cs`
+
+**Interfaces:**
+- Consumes: Contracts › `WebPChunkWalker`, `WebPFile` (Task 5); `WebPStreamBuilder` (Task 5).
+- Produces: Contracts › Public API `WebPEncoderOptions` and `WebPCodec`'s encode members; the `NotSupportedException` message of Contracts; `WebPTestReader.List`; acceptance fact A20.
+
+**Items:** 2
+**Depends on:** Task 16
+**Evaluation:** files 1 - spec 2 - coupling 2 - risk 1 = 6
+
+- [ ] **Step 1: Write the failing test**
+
+- `WebPEncoderOptionsTests.cs::Defaults` (unit): `new WebPEncoderOptions()` has `Lossless` false, `Quality` 75, `Effort` 4, `Exact` false, `LoopCount` 0 and `MaxKeyframeDistance` 0; fails today because `Effort` does not exist.
+- `...::Out_of_range_refused` (unit, theory): `Quality` -1 and 101, `Effort` -1 and 7, `LoopCount` -1 and 65,536 and `MaxKeyframeDistance` -1 each throw `ArgumentOutOfRangeException` whose `ParamName` is the property; `Quality` 0 and 100, `Effort` 0 and 6, `LoopCount` 65,535 and `MaxKeyframeDistance` `int.MaxValue` are accepted; fails today.
+- `WebPEncodeEntryTests.cs::Refusals_write_nothing` (unit, theory): an empty frame sequence, a second frame of another size, a second frame of another format, a `Gray8` frame, a side of 16,384, a delay of -1 ms and one of 16,777,216 ms each throw `ArgumentException` and leave the output stream at length 0; fails today because `WebPCodec` has no encode path.
+- `...::Capabilities_and_formats` (unit): `Capabilities` includes `Encode` and `MultiFrameEncode`; `EncodeFormats` is exactly `Bgra8`, `Rgba8`; a valid lossless still throws `NotSupportedException` with message `WebP lossless encode lands in Task 23`; fails today.
+- `WebPTestReaderTests.cs::Lists_chunks_and_frames` (unit): a `WebPStreamBuilder` animation of two frames (frame 0 lossless VP8L with a subtract-green transform and 4 colour-cache bits, frame 1 lossy with ALPH) gives the canvas size, the VP8X flags, the loop count, every chunk in order with the builder's offsets and sizes, and frame records with `Vp8LTransforms` 4 and `ColorCacheBits` 4 for frame 0 and `HasAlph` true for frame 1; fails today because `WebPTestReader` does not exist.
+- `ExportServiceTests.cs::ExportAsync_WebP_ThrowsCodecUnavailable` (existing, changed here): passes today; once `Capabilities` has `Encode` it fails on the default registry, so it builds `CodecRegistry.CreateDefault()` without `WebPCodec` and keeps asserting the unavailable path (spec §7).
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `timeout 900 tools/test.sh --project core "FullyQualifiedName~WebPEncoderOptions|FullyQualifiedName~WebPEncodeEntry|FullyQualifiedName~WebPTestReader"`
+Expected: FAIL (does not compile).
+
+- [ ] **Step 3: Implement**
+
+1. The four `init` properties validating their range; XML docs that state the buffering of spec §5 (every frame's encoded candidate and the animation encoder's canvases held until the sequence ends; the caller's buffer copied when pulled and never kept), the merge of identical consecutive frames and the all-identical animation written as a still (loop count and delay lost), the `LoopCount` rule (plays, 0 forever; a GIF read as 65,536 plays is passed as 65,535), `Exact` (with false, the colour of fully transparent pixels may change in a lossless encode and is cleared in a lossy one) and the `MaxKeyframeDistance` mapping (0 libwebp's default, 1 every frame a keyframe, `n` ≥ 2 `kmax = n`, `kmin = n - 1`).
+2. `Encode` checks spec §5 Errors before it writes a byte, copies each pulled frame into an owned `Rgba8` buffer (swapping red and blue for `Bgra8`), and dispatches by Contracts: two or more frames → animation (Task 28); metadata present → Task 27; lossless → Task 23; lossy with alpha below 255 anywhere → Task 26; lossy → Task 25; each path not yet ported throws Contracts' `NotSupportedException`.
+3. `WebPTestReader.List` by Contracts over `WebPChunkWalker.Walk`, reading each lossless frame's VP8L header, transform bits, colour-cache bits and Huffman group count.
+4. Change `ExportAsync_WebP_ThrowsCodecUnavailable` as Step 1 says; fill A20.
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `timeout 900 tools/test.sh --project core "FullyQualifiedName~Codecs.WebP|FullyQualifiedName~ExportServiceTests|FullyQualifiedName~webp-codec"`, then `tools/warnings.sh core`
+Expected: PASS; no new warning.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add src/Darkraise/Imaging/Codecs/WebP tests/Darkraise.Imaging.Testing/WebPTestReader.cs tests/Darkraise.Tests/Imaging
+git commit -m "feat(webp): add encoder options and Encode checks"
+```
+
+### Task 21: libwebp bit writer and Huffman code partials
+
+**Files:**
+- Create: `src/Darkraise/IO/Compression/BoolEncoder.LibWebP.cs` (port of `utils/bit_writer_utils.c` `VP8PutSignedBits` and `VP8BitWriterFinish`)
+- Create: `src/Darkraise/IO/Compression/HuffmanCodeBuilder.LibWebP.cs` (port of `utils/huffman_encode_utils.c` `VP8LCreateHuffmanTree`, with `OptimizeHuffmanForRle` and `ConvertBitDepthsToSymbols`)
+- Modify: `src/Darkraise/IO/Compression/BoolEncoder.cs` and `HuffmanCodeBuilder.cs` (the `partial` keyword only)
+- Modify: `tools/conformance/webp_encode_reference.c` (`--selftest-bitwriter`, `--selftest-huffman`)
+- Modify: `tests/Darkraise.Tests/Imaging/Architecture/PortedFileHeaderTests.cs` (`Ported` rows)
+- Test: `tests/Darkraise.Tests/IO/Compression/LibWebPWriterTests.cs` with `libwebp-writers.json` beside it
+- Test: `tests/Darkraise.Tests/Imaging/shared-codec-primitives.acceptance.cs` (one row)
+
+**Interfaces:**
+- Consumes: `BoolEncoder.WriteBool`, `WriteLiteral` (unchanged); `webp_encode_reference` (Task 17).
+- Produces: Contracts › `BoolEncoder` and `HuffmanCodeBuilder` partials.
+
+**Items:** 2
+**Depends on:** Task 17
+**Evaluation:** files 1 - spec 2 - coupling 2 - risk 2 = 7
+
+- [ ] **Step 1: Write the failing test**
+
+- Before editing, run `rg -l 'BoolEncoder.cs|HuffmanCodeBuilder.cs' tests/assets/verification/fuzz/*/campaigns.jsonl` and record any target in the ledger.
+- `LibWebPWriterTests.cs::Bit_writer_matches_libwebp` (unit, theory over the three seeds of `libwebp-writers.json`): replaying the seed's sequence through `WriteBool`, `WriteLiteral` and `WriteSignedLibWebP`, then `FinishLibWebP`, writes exactly the vector's bytes; fails today because `FinishLibWebP` does not exist.
+- `...::Huffman_lengths_and_codes_match_libwebp` (unit, theory over the vectors' histograms at limits 15 and 7, among them an all-zero histogram, a single symbol and a histogram that forces the limit): `BuildLibWebP` gives the vector's lengths and codes; fails today.
+- `...::Existing_builder_unchanged` (unit): `BuildLengths` of a fixed frequency table gives the lengths it gives before this task (recorded in the test); passes today and must still pass.
+- `shared-codec-primitives.acceptance.cs`: a row stating that libwebp's finish and code construction live in the `.LibWebP.cs` partials and the existing files gained only `partial`.
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `timeout 900 tools/test.sh --project core "FullyQualifiedName~LibWebPWriter"`
+Expected: FAIL (does not compile).
+
+- [ ] **Step 3: Implement**
+
+1. `--selftest-bitwriter <seed>` and `--selftest-huffman <seed>` in the reference by Contracts; three seeds' output written once into `libwebp-writers.json`.
+2. The two partials with libwebp origin headers and `Ported` rows; `partial` added to the two existing declarations, nothing else changed in those files.
+3. Exit rule: if a bit-writer vector shows that `WriteBool`'s arithmetic, not only the finish, differs from `VP8PutBit`, stop the run (Ruling 21 forbids a second copy): `scripts/auto-run stop --reason "BoolEncoder: WriteBool differs from VP8PutBit at byte <n>"`.
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `timeout 900 tools/test.sh --project core "FullyQualifiedName~LibWebPWriter|FullyQualifiedName~BoolEncoder|FullyQualifiedName~HuffmanCode|FullyQualifiedName~shared-codec-primitives|FullyQualifiedName~PortedFileHeader"`, then `tools/warnings.sh core`
+Expected: PASS; no new warning.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add src/Darkraise/IO/Compression tools/conformance/webp_encode_reference.c tests/Darkraise.Tests/IO/Compression tests/Darkraise.Tests/Imaging/shared-codec-primitives.acceptance.cs tests/Darkraise.Tests/Imaging/Architecture/PortedFileHeaderTests.cs
+git commit -m "feat(io): add libwebp's bit writer finish and codes"
+```
+
+### Task 22: VP8L encoder: entropy and backward references
+
+**Files:**
+- Create: `src/Darkraise/Imaging/Codecs/WebP/Vp8LBitWriter.cs` (`VP8LBitWriter`)
+- Create: `src/Darkraise/Imaging/Codecs/WebP/Vp8LEncoder.cs` (`vp8l_enc.c`: `EncodeImageInternal`, `EncodeImageNoHuffman`, `StoreHuffmanCode`, `StoreImageToBitMask`)
+- Create: `src/Darkraise/Imaging/Codecs/WebP/Vp8LBackwardRefs.cs` (`backward_references_enc.c`, `backward_references_cost_enc.c`, the encode side of `utils/color_cache_utils.c`)
+- Create: `src/Darkraise/Imaging/Codecs/WebP/Vp8LHistogram.cs` (`histogram_enc.c` and the `dsp/lossless_enc.c` entropy functions it calls)
+- Modify: `tools/conformance/webp_encode_reference.c` (`--dump-vp8l`)
+- Test: `tests/Darkraise.Tests/Imaging/Codecs/WebP/Vp8LEncoderEntropyTests.cs`, fixtures `stages/<case>.vp8l.json` and `.argb`
+
+**Interfaces:**
+- Consumes: Contracts › `HuffmanCodeBuilder.BuildLibWebP` (Task 21), `WebPMath` (Task 19), `Vp8LDecoder` (Tasks 7-8, for round trips), `WebPCheckpoints` (Task 5).
+- Produces: Contracts › `Vp8LBitWriter`, `Vp8LEncoder.EncodeImageInternal`, `Vp8LEntropyConfig`.
+
+**Items:** 2, 3
+**Depends on:** Task 21
+**Evaluation:** files 2 - spec 2 - coupling 1 - risk 2 = 7
+
+- [ ] **Step 1: Write the failing test**
+
+- `Vp8LEncoderEntropyTests.cs::Entropy_stage_matches_libwebp` (unit, theory over the fixtures of `photo-lossless-q75-m0`, `-m4`, `-m6`, a `pal256-` case and a `size-7x3-` case): `EncodeImageInternal` over the fixture's `.argb` with its `cacheBits`, `histoBits` and the case's quality and method gives a backward-reference list, group count and code lengths whose hashes equal `refsSha256`, `groups` and `codeLengthsSha256`, and writes bits whose SHA-256 equals the fixture's suffix of `outputSha256` after `transformBits`; fails today because `Vp8LEncoder` does not exist.
+- `...::Entropy_only_round_trip` (unit, theory over effort 0-6 × {1×1, 7×3, 33×65, the photograph crop}): a VP8L header followed by `EncodeImageInternal` over the untransformed image decodes through `Vp8LDecoder` to the input exactly; fails today.
+- `...::Cancellation` (unit): with `WebPCheckpoints.Hook` recording, a 1,500×1,000 encode gives an `EncodeRows` check at least every 16 rows of each pass and an `EncodePixels` check at least every 1,048,576 pixels of the backward-reference search; a token cancelled at the first check ends it with `OperationCanceledException` and no later check (A9's lossless half); fails today.
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `timeout 900 tools/test.sh --project core "FullyQualifiedName~Vp8LEncoderEntropy"`
+Expected: FAIL (does not compile).
+
+- [ ] **Step 3: Implement**
+
+1. `--dump-vp8l` by Contracts; dump the five fixture cases once and commit them.
+2. Port the bit writer, `EncodeImageInternal` and what it calls (hash chain, LZ77 standard, RLE and box searches, the cost-based optimisation at higher methods, colour-cache bit choice, histogram building, clustering and merging with libwebp's random generator, Huffman code storage), keeping libwebp's integer arithmetic and calling `WebPMath` for every libm call `webp_encode_files.json` lists; origin headers and `Ported` rows.
+3. Buffers are sized as libwebp sizes them, with the checkpoints of spec §4.
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `timeout 900 tools/test.sh --project core "FullyQualifiedName~Codecs.WebP|FullyQualifiedName~PortedFileHeader"`, then `tools/warnings.sh core`
+Expected: PASS; no new warning.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add src/Darkraise/Imaging/Codecs/WebP tools/conformance/webp_encode_reference.c tests/Darkraise.Tests/Imaging
+git commit -m "feat(webp): entropy-code VP8L images"
+```
+
+### Task 23: VP8L encoder: transforms, Exact and lossless identity
+
+**Files:**
+- Create: `src/Darkraise/Imaging/Codecs/WebP/Vp8LPredictorEncoder.cs` (`predictor_enc.c`: predictor and cross-colour search)
+- Create: `src/Darkraise/Imaging/Codecs/WebP/Vp8LPalette.cs` (`utils/palette.c` and `vp8l_enc.c`'s palette and pixel bundling)
+- Modify: `src/Darkraise/Imaging/Codecs/WebP/Vp8LEncoder.cs` (`EncoderAnalyze`, the crunch configurations, subtract-green, transform order, `exact`, `WriteImage` with its RIFF/VP8L header)
+- Modify: `src/Darkraise/Imaging/Codecs/WebP/WebPCodec.cs` (the lossless still path)
+- Modify: `tests/assets/verification/conformance/webp-encode/encode.json` (remove the `Task 23` marks)
+- Modify: `tests/Darkraise.Tests/Imaging/webp-codec.acceptance.cs` (A17)
+- Test: `tests/Darkraise.Tests/Imaging/Codecs/WebP/Vp8LEncoderTests.cs`
+
+**Interfaces:**
+- Consumes: Contracts › `Vp8LEncoder.EncodeImageInternal` (Task 22), `WebPTestReader` (Task 20).
+- Produces: Contracts › `Vp8LEncoder.Encode`; lossless stills from `WebPCodec.Encode`; acceptance fact A17.
+
+**Items:** 2
+**Depends on:** Task 22
+**Evaluation:** files 2 - spec 2 - coupling 1 - risk 2 = 7
+
+- [ ] **Step 1: Write the failing test**
+
+- `Vp8LEncoderTests.cs::Transform_stage_matches_libwebp` (unit, theory over Task 22's five fixtures): the transforms chosen, in order, equal the fixture's `transforms`, and the image handed to `EncodeImageInternal` equals the fixture's `.argb`; fails today because transforms are not ported.
+- `EncodeConformanceTests.WebP_encodes_to_its_recorded_hash` (existing, rows marked `Task 23`): fails on each such case once its mark is removed, until the encoder agrees.
+- `...::Lossless_round_trip` (unit, theory over effort 0-6 × `Exact` false and true × {the photograph crop under its alpha mask, a 2-colour image, 33×65}): `WebPCodec.Encode` then `Decode` gives the input exactly, except that with `Exact` false the colour of pixels whose alpha is 0 may differ (A17 first half); fails today because lossless encode throws `NotSupportedException`.
+- `...::Corpus_uses_every_tool` (unit): `WebPTestReader.List` over the managed outputs of every lossless still case finds each of the four `Vp8LTransforms` bits, a non-zero `ColorCacheBits` and `HuffmanGroups` above 1 in at least one output each (A17 second half); fails today.
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `timeout 900 tools/test.sh --project core "FullyQualifiedName~Vp8LEncoderTests"`
+Expected: FAIL.
+
+- [ ] **Step 3: Implement**
+
+1. Port `EncoderAnalyze` (palette detection, entropy-mode analysis), the crunch configurations per method, subtract-green, the predictor and cross-colour searches with their tile bits, colour indexing with bundling, the `exact` handling of transparent pixels, and `WriteImage` (simple-format RIFF with the VP8L chunk, never VP8X), keeping the smallest result as libwebp does; origin headers and `Ported` rows.
+2. Wire the lossless still path of `WebPCodec.Encode`; remove the `Task 23` marks; fill A17.
+3. Exit rule: if `photo-lossless-q75-m4` is not byte-identical once the port follows the C line by line, stop the run: `scripts/auto-run stop --reason "VP8L encode: photo-lossless-q75-m4 differs at byte <n> (<chunk>)"`.
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `timeout 1800 tools/test.sh --project core "FullyQualifiedName~Codecs.WebP|FullyQualifiedName~EncodeConformance|FullyQualifiedName~webp-codec|FullyQualifiedName~PortedFileHeader"`, then `tools/warnings.sh core`
+Expected: PASS; every `Task 23` case passes.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add src/Darkraise/Imaging/Codecs/WebP tests/assets/verification/conformance/webp-encode/encode.json tests/Darkraise.Tests/Imaging
+git commit -m "feat(webp): encode lossless stills like libwebp"
+```
+
+### Task 24: VP8 encoder: colour conversion, analysis and mode decision
+
+**Files:**
+- Create: `src/Darkraise/Imaging/Codecs/WebP/WebPPicture.cs` (`picture_csp_enc.c` RGBA to YUVA without sharp YUV, `picture_tools_enc.c` `WebPCleanupTransparentArea`)
+- Create: `src/Darkraise/Imaging/Codecs/WebP/Vp8EncIterator.cs` (`iterator_enc.c`)
+- Create: `src/Darkraise/Imaging/Codecs/WebP/Vp8EncAnalysis.cs` (`analysis_enc.c`)
+- Create: `src/Darkraise/Imaging/Codecs/WebP/Vp8EncQuant.cs` (`quant_enc.c`, with the `cost_enc.c` and `dsp/cost.c` tables)
+- Create: `src/Darkraise/Imaging/Codecs/WebP/Vp8EncDsp.cs` (`dsp/enc.c` scalar: forward and inverse transforms, encoder predictors, `SSE`, `Disto4x4`, `CollectHistogram`)
+- Modify: `tools/conformance/webp_encode_reference.c` (`--dump-vp8`)
+- Test: `tests/Darkraise.Tests/Imaging/Codecs/WebP/Vp8EncoderAnalysisTests.cs`, fixtures `stages/<case>.vp8.json`
+
+**Interfaces:**
+- Consumes: Contracts › `WebPMath` (Task 19), `WebPCheckpoints` (Task 5).
+- Produces: Contracts › `WebPPicture`; the analysis and the mode decision consumed by Task 25.
+
+**Items:** 2, 3
+**Depends on:** Task 23
+**Evaluation:** files 2 - spec 2 - coupling 1 - risk 2 = 7
+
+- [ ] **Step 1: Write the failing test**
+
+- `Vp8EncoderAnalysisTests.cs::Yuva_matches_libwebp` (unit, theory over the fixtures of `photo-lossy-q75-m4`, `photo-lossy-q0-m0`, `photo-lossy-q100-m6`, and an `alpha-` case at `Exact` false and true): `WebPPicture.FromArgb` gives Y, U, V and A planes whose SHA-256 equals `yuvaSha256`; fails today because `WebPPicture` does not exist.
+- `...::Segments_match_libwebp` (unit, same theory): the analysis gives the fixture's `segments`, `segmentParams` and `segmentMapSha256`; fails today.
+- `...::First_pass_modes_match_libwebp` (unit, same theory): with the fixture's `probas` in effect, the first coding pass's mode decision gives per-macroblock type, intra modes and skip flags whose hash equals `firstPassModesSha256`; fails today.
+- `...::Cancellation_per_macroblock_row` (unit): a 64×64 lossy picture gives an `EncodeRows` check per macroblock row of the analysis and of the mode-decision pass; a token cancelled at the first ends it with `OperationCanceledException` (A9's lossy half); fails today.
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `timeout 900 tools/test.sh --project core "FullyQualifiedName~Vp8EncoderAnalysis"`
+Expected: FAIL (does not compile).
+
+- [ ] **Step 3: Implement**
+
+1. `--dump-vp8` by Contracts; dump the five fixtures once and commit them.
+2. Port the picture conversion (libwebp's `use_argb` import, `WebPPictureARGBToYUVA` arithmetic, the transparent-area cleanup when `exact` is false), the iterator, the analysis (alpha and DCT histograms, k-means segment assignment, `VP8SetSegmentParams` through `WebPMath`), and the mode decision at every `method` (`VP8Decimate`, RD scoring with the cost tables, i16/i4/UV choice, skip), with origin headers and `Ported` rows; integer where libwebp is integer.
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `timeout 900 tools/test.sh --project core "FullyQualifiedName~Codecs.WebP|FullyQualifiedName~PortedFileHeader"`, then `tools/warnings.sh core`
+Expected: PASS; no new warning.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add src/Darkraise/Imaging/Codecs/WebP tools/conformance/webp_encode_reference.c tests/Darkraise.Tests/Imaging
+git commit -m "feat(webp): analyse VP8 pictures and choose modes"
+```
+
+### Task 25: VP8 encoder: tokens, filters and lossy identity
+
+**Files:**
+- Create: `src/Darkraise/Imaging/Codecs/WebP/Vp8EncTokens.cs` (`token_enc.c`, `tree_enc.c`)
+- Create: `src/Darkraise/Imaging/Codecs/WebP/Vp8EncFilter.cs` (`filter_enc.c`, over `Vp8Dsp`'s loop filters)
+- Create: `src/Darkraise/Imaging/Codecs/WebP/Vp8EncFrame.cs` (`frame_enc.c`: `StatLoop`, `VP8EncLoop`, `VP8EncTokenLoop`, probability updates)
+- Create: `src/Darkraise/Imaging/Codecs/WebP/Vp8Encoder.cs` (`webp_enc.c`'s driver and `syntax_enc.c`'s headers, partitions and simple-format RIFF; `MacroblockHook`)
+- Modify: `src/Darkraise/Imaging/Codecs/WebP/WebPCodec.cs` (the lossy still path)
+- Modify: `tests/assets/verification/conformance/webp-encode/encode.json` (remove the `Task 25` marks)
+- Modify: `tests/Darkraise.Tests/Imaging/Conformance/EncodeConformanceTests.cs` (the report names partition and macroblock)
+- Modify: `tests/Darkraise.Tests/Imaging/webp-codec.acceptance.cs` (A36)
+- Test: `tests/Darkraise.Tests/Imaging/Codecs/WebP/Vp8EncoderTests.cs`
+- Test: `tests/Darkraise.Tests/Imaging/Codecs/WebP/WebPEncodeEffortTests.cs`
+
+**Interfaces:**
+- Consumes: Task 24's analysis and mode decision; Contracts › `BoolEncoder` partial (Task 21), `Vp8Dsp` (Task 11).
+- Produces: Contracts › `Vp8Encoder.Encode`, `Vp8Encoder.MacroblockHook`; lossy stills from `WebPCodec.Encode`; acceptance fact A36.
+
+**Items:** 2
+**Depends on:** Task 24
+**Evaluation:** files 2 - spec 2 - coupling 1 - risk 2 = 7
+
+- [ ] **Step 1: Write the failing test**
+
+- `Vp8EncoderTests.cs::Final_stage_matches_libwebp` (unit, theory over Task 24's five fixtures): the final pass's modes and coefficient probabilities, each segment's filter level and the sharpness, and every partition size equal the fixture's `final` block; fails today because `Vp8Encoder` does not exist.
+- `EncodeConformanceTests.WebP_encodes_to_its_recorded_hash` (existing, rows marked `Task 25`): fails on each once its mark is removed, until the encoder agrees.
+- `EncodeConformanceTests.cs::WebP_mismatch_names_macroblock` (unit): a managed lossy output and a copy with one byte flipped inside the first token partition give a report ending `, partition 0, macroblock <m>` where `<m>` is the macroblock `MacroblockHook` recorded as covering that byte; fails today.
+- `...::Coding_pass_cancellation` (unit): an `EncodeRows` check per macroblock row of `StatLoop` and of the token loop; a token cancelled at the first ends it with `OperationCanceledException`; fails today.
+- `WebPEncodeEffortTests.cs::Every_effort_encodes_and_decodes` (unit, theory over effort 0-6 × lossy and lossless): the photograph crop's encode equals `references/photo-<lossy|lossless>-q75-m<e>.webp` and decodes through `WebPCodec.Decode` (A36's managed half; the libwebp half is `:verify` in Task 36); fails today because lossy encode throws `NotSupportedException`.
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `timeout 900 tools/test.sh --project core "FullyQualifiedName~Vp8EncoderTests|FullyQualifiedName~WebPEncodeEffort"`
+Expected: FAIL.
+
+- [ ] **Step 3: Implement**
+
+1. Port token recording and coding, probability statistics and updates, the filter strength search, the coding loops for each method (`StatLoop` when libwebp runs it), the frame and partition headers and `VP8WriteBitstream`'s simple-format RIFF (VP8X only from Task 26), finishing each partition with `FinishLibWebP`; origin headers and `Ported` rows.
+2. `MacroblockHook` and the report's partition and macroblock; wire the lossy still path; remove the `Task 25` marks; fill A36.
+3. Exit rule: if `photo-lossy-q75-m4` is not byte-identical once the port follows the C line by line, stop the run: `scripts/auto-run stop --reason "VP8 encode: photo-lossy-q75-m4 differs at byte <n> (<chunk>, macroblock <m>)"`.
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `timeout 1800 tools/test.sh --project core "FullyQualifiedName~Codecs.WebP|FullyQualifiedName~EncodeConformance|FullyQualifiedName~webp-codec|FullyQualifiedName~PortedFileHeader"`, then `tools/warnings.sh core`
+Expected: PASS; every `Task 23` and `Task 25` case passes.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add src/Darkraise/Imaging/Codecs/WebP tests/assets/verification/conformance/webp-encode/encode.json tests/Darkraise.Tests/Imaging
+git commit -m "feat(webp): encode lossy stills like libwebp"
+```
+
+### Task 26: ALPH encoding and lossy-with-alpha
+
+**Files:**
+- Create: `src/Darkraise/Imaging/Codecs/WebP/WebPAlphaEncoder.cs` (`alpha_enc.c`, `utils/filters_utils.c` `WebPEstimateBestFilter`, the forward filters of `dsp/filters.c`)
+- Modify: `src/Darkraise/Imaging/Codecs/WebP/Vp8Encoder.cs` (`syntax_enc.c`'s VP8X and ALPH chunks)
+- Modify: `src/Darkraise/Imaging/Codecs/WebP/Vp8LEncoder.cs` (`forAlpha`: the alpha plane as green, no header)
+- Modify: `src/Darkraise/Imaging/Codecs/WebP/WebPCodec.cs` (the alpha path)
+- Modify: `tools/conformance/webp_encode_reference.c` (`--dump-alpha`)
+- Modify: `tests/assets/verification/conformance/webp-encode/encode.json` (remove the `Task 26` marks)
+- Test: `tests/Darkraise.Tests/Imaging/Codecs/WebP/WebPAlphaEncoderTests.cs`, fixtures `stages/<case>.alpha.json`
+
+**Interfaces:**
+- Consumes: Contracts › `Vp8LEncoder.Encode` (Task 23), `Vp8Encoder.Encode` (Task 25), `WebPAlphaDecoder` (Task 13).
+- Produces: Contracts › `WebPAlphaEncoder.Encode`; lossy stills with alpha.
+
+**Items:** 2
+**Depends on:** Task 25
+**Evaluation:** files 2 - spec 2 - coupling 1 - risk 1 = 6
+
+- [ ] **Step 1: Write the failing test**
+
+- `WebPAlphaEncoderTests.cs::Payload_matches_libwebp` (unit, theory over the `alpha-` cases' fixtures): the method, the chosen filter and the ALPH payload's SHA-256 equal the fixture's; fails today because `WebPAlphaEncoder` does not exist.
+- `EncodeConformanceTests.WebP_encodes_to_its_recorded_hash` (existing, rows marked `Task 26`): fails on each once its mark is removed, until the encoder agrees.
+- `...::Opaque_frame_writes_no_alph` (unit): a lossy encode of an image whose alpha is 255 everywhere lists neither VP8X nor ALPH through `WebPTestReader.List`; the same image with one pixel at alpha 254 lists VP8X with the alpha flag and ALPH before `VP8 `; fails today because lossy with alpha throws `NotSupportedException`.
+- `...::Each_forward_filter` (unit, theory over none, horizontal, vertical, gradient): a hand-built 4×3 plane filtered gives hand-computed values, and `WebPAlphaDecoder` undoes them to the plane; fails today.
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `timeout 900 tools/test.sh --project core "FullyQualifiedName~WebPAlphaEncoder"`
+Expected: FAIL (does not compile).
+
+- [ ] **Step 3: Implement**
+
+1. `--dump-alpha` by Contracts; dump the `alpha-` fixtures once and commit them.
+2. Port ALPH encoding at `WebPConfigInit`'s alpha defaults (compression 1, the default filter choice, quality 100 so no level reduction), the filter estimate and forward filters, `forAlpha` in `Vp8LEncoder`, and the VP8X plus ALPH layout of `syntax_enc.c`; origin headers and `Ported` rows; remove the `Task 26` marks.
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `timeout 1800 tools/test.sh --project core "FullyQualifiedName~Codecs.WebP|FullyQualifiedName~EncodeConformance|FullyQualifiedName~PortedFileHeader"`, then `tools/warnings.sh core`
+Expected: PASS; every `Task 23`, `Task 25` and `Task 26` case passes.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add src/Darkraise/Imaging/Codecs/WebP tools/conformance/webp_encode_reference.c tests/assets/verification/conformance/webp-encode/encode.json tests/Darkraise.Tests/Imaging
+git commit -m "feat(webp): encode alpha planes like libwebp"
+```
+
+### Task 27: Still assembly: VP8X and metadata chunks
+
+**Files:**
+- Create: `src/Darkraise/Imaging/Codecs/WebP/WebPMuxWriter.cs` (`mux/muxedit.c`, `muxinternal.c`, `muxread.c`: `WriteStill`)
+- Modify: `src/Darkraise/Imaging/Codecs/WebP/WebPCodec.cs` (the metadata path: ICC, EXIF and XMP of `EncoderOptions.Metadata`, `ExifOrientation.Stamp` of frame 0's orientation as `PngCodec` writes it)
+- Modify: `tests/assets/verification/conformance/webp-encode/encode.json` (remove the `Task 27` marks)
+- Modify: `tests/Darkraise.Tests/Imaging/webp-codec.acceptance.cs` (A15, A33)
+- Test: `tests/Darkraise.Tests/Imaging/Codecs/WebP/WebPMuxWriterTests.cs`
+
+**Interfaces:**
+- Consumes: Contracts › `Vp8LEncoder.Encode`, `Vp8Encoder.Encode`, `WebPAlphaEncoder.Encode` (Tasks 23-26), `WebPTestReader` (Task 20).
+- Produces: Contracts › `WebPMuxWriter.WriteStill`; acceptance facts A15 and A33.
+
+**Items:** 2
+**Depends on:** Task 26
+**Evaluation:** files 1 - spec 2 - coupling 1 - risk 1 = 5
+
+- [ ] **Step 1: Write the failing test**
+
+- `WebPMuxWriterTests.cs::Metadata_round_trip` (unit, theory over lossy, lossy-with-alpha and lossless): a still encoded with ICC, EXIF (orientation 1) and XMP and frame 0 orientation 6 gives, from `Identify`, the same ICC and XMP bytes, EXIF whose tag 0x0112 is 6, and `Orientation` 6 (A14's encode half); fails today because a still with metadata throws `NotSupportedException`.
+- `...::Chunk_order_and_flags` (unit): `WebPTestReader.List` of such a lossy-with-alpha still lists `VP8X`, `ICCP`, `ALPH`, `VP8 `, `EXIF`, `XMP ` in that order with the ICC, alpha, EXIF and XMP flags set; metadata holding only IPTC writes the simple format with no VP8X; fails today.
+- `...::Orientation_without_exif` (unit): no EXIF and frame 0 orientation 3 writes an EXIF chunk equal to `ExifOrientation.Stamp(null, 3)`; fails today.
+- `...::Rgba_equals_bgra` (unit, theory over lossy, lossy-with-alpha and lossless stills with ICC and XMP): an `Rgba8` frame and its `Bgra8` twin encode to identical bytes (A33); fails today because a still with metadata throws `NotSupportedException`.
+- `EncodeConformanceTests.WebP_encodes_to_its_recorded_hash` (existing, rows marked `Task 27`: the `meta-` and `rgba-bgra-` cases): fails on each once its mark is removed, until the assembly agrees.
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `timeout 900 tools/test.sh --project core "FullyQualifiedName~WebPMuxWriter"`
+Expected: FAIL (does not compile).
+
+- [ ] **Step 3: Implement**
+
+1. Port what `WebPMuxCreate`, `WebPMuxSetChunk` and `WebPMuxAssemble` do to one encoded still: read its image (and ALPH), add ICCP, EXIF and XMP, write VP8X with its flags and canvas, and order the chunks as libwebpmux does; origin header and `Ported` row.
+2. `WebPCodec.Encode` sends a still through `WriteStill` when ICC, EXIF or XMP is present or the stamped EXIF is non-empty; IPTC is not written.
+3. Remove the `Task 27` marks; fill A15 (calling the encode theory and Tasks 23, 25 and 26's tests) and A33.
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `timeout 1800 tools/test.sh --project core "FullyQualifiedName~Codecs.WebP|FullyQualifiedName~EncodeConformance|FullyQualifiedName~webp-codec|FullyQualifiedName~PortedFileHeader"`, then `tools/warnings.sh core`
+Expected: PASS; every still case of `webp-encode` passes.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add src/Darkraise/Imaging/Codecs/WebP tests/assets/verification/conformance/webp-encode/encode.json tests/Darkraise.Tests/Imaging
+git commit -m "feat(webp): write VP8X and metadata chunks"
+```
+
+### Task 28: Animation encoder
+
+**Files:**
+- Create: `src/Darkraise/Imaging/Codecs/WebP/WebPAnimEncoder.cs` (`mux/anim_encode.c`)
+- Modify: `src/Darkraise/Imaging/Codecs/WebP/WebPMuxWriter.cs` (`WriteAnimation`: VP8X, ICCP, ANIM, ANMF, EXIF, XMP)
+- Modify: `src/Darkraise/Imaging/Codecs/WebP/WebPCodec.cs` (two or more frames)
+- Modify: `tests/assets/verification/conformance/webp-encode/encode.json` (remove the `Task 28` marks)
+- Modify: `tests/Darkraise.Tests/Imaging/Conformance/EncodeConformanceManifestTests.cs` (no WebP case keeps a mark)
+- Modify: `tests/Darkraise.Tests/Imaging/webp-codec.acceptance.cs` (A9, A13, A16, A19, A21)
+- Test: `tests/Darkraise.Tests/Imaging/Codecs/WebP/WebPAnimEncoderTests.cs`
+
+**Interfaces:**
+- Consumes: Contracts › the still encoders (Tasks 23-26), `WebPMuxWriter.WriteStill` (Task 27), `WebPTestReader` (Task 20).
+- Produces: Contracts › `WebPAnimEncoder`, `WebPMuxWriter.WriteAnimation`, `WebPEncodedFrame`; acceptance facts A9, A13, A16, A19, A21.
+
+**Items:** 2, 3
+**Depends on:** Task 27
+**Evaluation:** files 1 - spec 2 - coupling 2 - risk 2 = 7
+
+- [ ] **Step 1: Write the failing test**
+
+- `WebPAnimEncoderTests.cs::Listing_matches_libwebp` (unit, theory over every `anim-` case): `WebPTestReader.List` of the managed output equals that of `references/<id>.webp` (canvas, flags, loop count, every frame's rectangle, duration, blend, dispose and lossless flag); fails today because two or more frames throw `NotSupportedException`.
+- `EncodeConformanceTests.WebP_encodes_to_its_recorded_hash` (existing, rows marked `Task 28`): fails on each once its mark is removed, until the encoder agrees.
+- `EncodeConformanceManifestTests.cs::WebP_has_no_pending_case` (unit): no `webp-encode` case has `pending`; fails today because the `Task 28` marks remain.
+- `...::Sprite_animation` (unit, A19): a 10×10 sprite moving over a static 64×64 background for 8 lossless frames lists frames 1-7 with rectangles smaller than the canvas and decodes to the input frames; two identical consecutive frames of 40 and 60 ms come back as one frame of 100 ms; with `MaxKeyframeDistance` 3 no run of more than 2 frames lies between frames written full-canvas without blending; fails today.
+- `...::Loop_and_delays_round_trip` (unit, theory over `LoopCount` 0, 1 and 65,535 with delays 0, 1 and 16,777,215 ms): decoding gives `Animation.LoopCount` and the delays unchanged (A13's encode half); a delay of 1.9 ms is written and read back as 1 ms (Ruling 15's truncation); fails today.
+- `...::All_identical_frames_become_a_still` (unit): four identical frames list as one frame with no ANIM chunk, as `anim-allsame-k0`'s reference does; fails today.
+- `...::Buffer_rewritten_between_frames` (unit, A21): a frame source that rewrites one buffer after each pull gives an animation that decodes to the frames as each was pulled; fails today.
+- `...::Encoder_cancellation` (unit): an `EncodeFrame` check per frame and an `EncodeCandidate` check per candidate; a token cancelled at the first `EncodeFrame` check ends the encode with `OperationCanceledException` and an empty output stream; fails today.
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `timeout 900 tools/test.sh --project core "FullyQualifiedName~WebPAnimEncoder"`
+Expected: FAIL.
+
+- [ ] **Step 3: Implement**
+
+1. Port `anim_encode.c` for Ruling 12's options: the canvases it keeps, sub-frame rectangle search, blend and dispose candidates encoded with the still encoders and the smallest kept, keyframe placement by `kmin`/`kmax`, the merge of identical frames with summed durations, the single-frame result written as a still, and frame 0's crop; checkpoints `EncodeFrame` and `EncodeCandidate`; origin header and `Ported` row.
+2. `WriteAnimation` as libwebpmux assembles an animation (ANIM loop count and the background colour libwebp writes, ANMF headers, metadata chunks and flags).
+3. `WebPCodec.Encode` routes two or more frames here, writing nothing until every frame is encoded; remove the `Task 28` marks; fill A9 (calling the cancellation tests of Tasks 5, 7, 8, 11, 13, 15, 22, 24, 25 and this task), A13 (Task 5's loop test and this task's), A16, A19 and A21.
+4. Exit rule: an `anim-` case that still differs once the port follows `anim_encode.c` line by line stops the run: `scripts/auto-run stop --reason "WebP animation encode: <id> differs at byte <n> (<chunk>)"`.
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `timeout 1800 tools/test.sh --project core "FullyQualifiedName~Codecs.WebP|FullyQualifiedName~EncodeConformance|FullyQualifiedName~webp-codec|FullyQualifiedName~PortedFileHeader"`, then `tools/warnings.sh core`
+Expected: PASS; every `webp-encode` case passes and none is pending.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add src/Darkraise/Imaging/Codecs/WebP tests/assets/verification/conformance/webp-encode/encode.json tests/Darkraise.Tests/Imaging
+git commit -m "feat(webp): encode animations like libwebp"
+```
+
+### Task 29: Removal of the old WebP API
+
+**Files:**
+- Delete: `src/Darkraise/Imaging/Formats/WebP/WebPContainer.cs` (`WebPContainer`, `WebPContainerInfo`, `WebPFrame`)
+- Delete: `src/Darkraise/Imaging/Formats/WebP/WebPAnimationWriter.cs`
+- Modify: `CHANGELOG.md` (`### Removed`)
+- Modify: `tests/Darkraise.Tests/Imaging/shared-codec-primitives.acceptance.cs` (the row naming `WebPContainer` names the walker)
+- Modify: `tests/Darkraise.Tests/Imaging/webp-codec.acceptance.cs` (A34)
+- Move: `tests/Darkraise.Tests/Imaging/Formats/WebP/WebPContainerTests.cs` and `tests/Darkraise.Tests/Imaging/Codecs/WebP/WebPRiffMappingTests.cs` into rows of `Codecs/WebP/WebPChunkWalkerTests.cs`; `tests/Darkraise.Tests/Imaging/Codecs/WebP/WebPAnimationWriterTests.cs` into rows of `Codecs/WebP/WebPAnimEncoderTests.cs`
+- Test: `tests/Darkraise.Tests/Imaging/Codecs/WebP/WebPPublicSurfaceTests.cs`
+
+**Interfaces:**
+- Consumes: Contracts › `WebPChunkWalker` (Task 5), `WebPCodec.Encode` of several frames (Task 28).
+- Produces: the public surface of Contracts › Public API only; acceptance fact A34.
+
+**Items:** 3
+**Depends on:** Task 28
+**Evaluation:** files 1 - spec 2 - coupling 2 - risk 2 = 7
+
+- [ ] **Step 1: Write the failing test**
+
+- Before editing, run `rg -l 'Formats/WebP' tests/assets/verification/fuzz/*/campaigns.jsonl` and record any target in the ledger.
+- `WebPPublicSurfaceTests.cs::Only_codec_and_options_are_public` (unit): the exported types of the `Darkraise` assembly whose namespace is `Darkraise.Imaging.Codecs.WebP` or `Darkraise.Imaging.Formats.WebP` are exactly `WebPCodec` and `WebPEncoderOptions`; fails today because `WebPContainer`, `WebPContainerInfo`, `WebPFrame` and `WebPAnimationWriter` are public.
+- `...::Changelog_names_the_replacement` (unit): `CHANGELOG.md`'s first version section has a `### Removed` entry naming the four types and `WebPCodec.Encode` as the replacement; fails today.
+- Moved rows: each case of the three old test files becomes a row of the walker's or the animation encoder's tests unless an existing row already asserts the same input and outcome; the ledger lists each old case with its new row or the row that covers it.
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `timeout 900 tools/test.sh --project core "FullyQualifiedName~WebPPublicSurface"`
+Expected: FAIL.
+
+- [ ] **Step 3: Implement**
+
+1. Move the rows (Step 1), then delete the two source files and the three old test files.
+2. `CHANGELOG.md` `### Removed`: the four types, their replacement (`WebPCodec` identify and decode for the container reader, `WebPCodec.Encode` of several frames for the writer), naming darkfoto and darkraise-modder as the consumers to check.
+3. Fill A34.
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `timeout 900 tools/test.sh --project core "FullyQualifiedName~WebP|FullyQualifiedName~shared-codec-primitives|FullyQualifiedName~webp-codec"`, then `tools/build.sh "Darkraise Framework.slnx"` under the memory cap (no project still names the removed types)
+Expected: PASS; the build reports no error.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add -A src/Darkraise/Imaging/Formats/WebP tests/Darkraise.Tests/Imaging CHANGELOG.md
+git commit -m "refactor(webp): remove the old WebP container API"
+```
+
+### Task 30: Default registry, export and the test inventory
+
+**Files:**
+- Modify: `src/Darkraise/Imaging/Formats/Export/ExportSettings.cs` (the XML doc that says the engine ships no WebP codec)
+- Modify: `src/Darkraise.Imaging.Editor/Dialogs/ExportOptionsViewModels.cs` (the same comment)
+- Modify: `tests/Darkraise.Imaging.Testing/FixtureWebPCodec.cs` (its summary: a host-routing stand-in)
+- Modify (spec §7's inventory, each to build a registry without `WebPCodec` where it asserts the unsupported or unclaimed state): portable `ExportServiceGifWebPTests`, `WebPOpenTests`, `FixtureWebPCodecTests`, `RegistryOpenPortableTests`, `PlacedSourceLoaderTests`, `RawDecoderSeamTests`, `CodecArchitectureAcceptanceTests`, `CodecRegistryOperationTests`; Windows `CodecArchitectureAcceptanceTests`, `RegistryExportTests`, `DocumentMetadataTests`; editor `ExportAsViewModelTests`, `ExportPortTests`, `AnimExport.acceptance.cs` A27; `tests/Darkraise.Tests/Imaging/webp-codec.acceptance.cs` (A14, A30, A31)
+- Test: `tests/Darkraise.Tests/Imaging/Codecs/WebP/WebPRegistryTests.cs`
+
+**Interfaces:**
+- Consumes: Contracts › `WebPCodec` decode and encode (Tasks 16, 28), `ExportService`'s `WebPOptions` mapping.
+- Produces: acceptance facts A14, A30, A31 (local half).
+
+**Items:** 1, 2
+**Depends on:** Task 29
+**Evaluation:** files 1 - spec 2 - coupling 2 - risk 1 = 6
+
+- [ ] **Step 1: Write the failing test**
+
+- The inventory first: `rg -l -i webp` over `tests/Darkraise.Tests`, `tests/Darkraise.Core.Tests`, `tests/Darkraise.Win32UI.Tests`, `tests/Darkraise.Imaging.Editor.Tests`, `tests/Darkraise.Imaging.Testing`, `tests/Darkraise.Imaging.Editor.Testing` and `tests/Darkraise.AotTests`, recorded in the ledger with each file's verdict (changed by Tasks 16, 20 or 29, changed here, unaffected); a file outside spec §7's list that needs a change and lies outside the imaging folders is a finding for the owner, not an edit.
+- `WebPRegistryTests.cs::Default_registry_ships_webp` (unit, A30): `CodecRegistry.CreateDefault()` identifies, decodes and encodes a 33×65 WebP lossy and lossless; `KnownButUnclaimed` holds no `webp`; a `FixtureWebPCodec` registered above `CodecPriority.Default` takes WebP; one added after `CreateDefault()` at `CodecPriority.Default` does not; fails today because the test file does not exist (it proves A30 over Tasks 16-28's code, so its first run may pass, which Step 2 records).
+- `...::Export_carries_exif_and_xmp` (integration, A14's export half): an editor-free `ExportService` exports a document holding EXIF, XMP and IPTC to WebP lossy and lossless with `MetadataPolicy.Preserve`; the file's EXIF and XMP equal the document's (EXIF orientation-stamped) and the warnings hold one `export.metadata-not-carried` for IPTC; fails today for the same reason.
+- `...::Default_registry_encodes_for_the_editor` (unit, A31's local half): the registry `ExportFormats.For` reads reports a WebP encoder; fails today for the same reason.
+- The Windows and editor tests of the inventory fail on a `windows=true` dispatch from Task 28 on, because the default host now encodes WebP; they run in Task 36.
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `timeout 900 tools/test.sh --project core "FullyQualifiedName~WebPRegistry"`
+Expected: a compile failure before the file exists; once written, PASS or FAIL is recorded in the ledger (a failure is a defect of Tasks 16-28, fixed here).
+
+- [ ] **Step 3: Implement**
+
+1. Change each inventory test as Files says, keeping what it tested.
+2. Correct the three documentation spots (spec §7); do not change `EngineOptions.WebPUnavailableNote` or `ExportService.NoWebPEncoderNote`.
+3. Fill A14 (calling Task 6's and Task 27's tests and this task's export test), A30 and A31 (its fact calls the local half).
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `timeout 3000 tools/test.sh --project core --exclude-trait Category=Corpus`, then `tools/build.sh "Darkraise Framework.slnx"` under the memory cap
+Expected: PASS on the full core suite; the solution builds, the Windows and editor test projects included.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add src tests
+git commit -m "test(webp): ship WebP in the default registry"
+```
+
+### Task 31: Benchmark corpus benchmark.webp and the size targets
+
+**Files:**
+- Create: `tools/benchmarks/webp_corpus.py` (in `gif_corpus.py`'s form)
+- Create: `tests/assets/verification/benchmark/webp/` (`images/`, `source.json`)
+- Create: `tests/Darkraise.Imaging.Testing/LumaSsim.cs`
+- Modify: `tests/assets/verification/register.json` (asset `benchmark.webp`, `pathGlob` `benchmark/webp/**`, storage `lfs`, gate `milestone`)
+- Modify: `.gitattributes`
+- Modify: `tests/Darkraise.Tests/Imaging/webp-codec.acceptance.cs` (A18)
+- Test: `tests/Darkraise.Tests/Imaging/Codecs/WebP/WebPSizeTargetTests.cs`
+- Test: `tools/tests/test_benchmark_corpus.py` (WebP rows)
+
+**Interfaces:**
+- Consumes: Contracts › `webp_encode_reference` (Task 17), `WebPCodec.Encode` (Task 28).
+- Produces: the `benchmark.webp` corpus Task 32 reads; acceptance fact A18.
+
+**Items:** 2
+**Depends on:** Task 30
+**Evaluation:** files 2 - spec 2 - coupling 1 - risk 0 = 5
+
+- [ ] **Step 1: Write the failing test**
+
+- `tools/tests/test_benchmark_corpus.py::WebPCorpus::test_every_file_matches_its_pin` and `::test_source_json` (unit, as the GIF rows): every file under `benchmark/webp/images` has the SHA-256 and size `source.json` records and a `derivedFrom` naming a `benchmark.png` photograph; the corpus holds 24 lossy, 24 lossless and 24 lossy-with-alpha stills and four animations (three 8-frame pans, one 60-frame sprite animation); fails today because the corpus does not exist.
+- `LumaSsim` (in `WebPSizeTargetTests.cs::Luma_ssim_known_values`, unit): two equal images give 1.0; a hand-built 8×8 pair gives the value computed by hand from A18's formula (BT.601 luma, 8×8 windows, K1 0.01, K2 0.03, L 255); fails today because `LumaSsim` does not exist.
+- `WebPSizeTargetTests.cs::Sizes_within_targets` (integration, `Category=Corpus`): over the 24 photographs at quality 75 and effort 4, the managed lossy encodes total at most 1.10 times the corpus's lossy files with a mean `LumaSsim` (both decoded by the managed decoder, against the source PNG) at least the corpus files'; the managed lossless encodes total at most 1.05 times the corpus's lossless files (A18); fails today because the corpus does not exist.
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `timeout 300 python3 -m unittest tools.tests.test_benchmark_corpus -v`
+Expected: FAIL.
+
+- [ ] **Step 3: Implement**
+
+1. `webp_corpus.py`: from `benchmark/png/images`, through `webp_encode_reference` (Ruling 12's configuration), the 24 lossy and 24 lossless stills at quality 75 and effort 4, the 24 photographs under a generated alpha mask encoded lossy, three 8-frame pans of a 384×384 window across one photograph and a 60-frame sprite animation, with `source.json` recording origin, licence, settings, `derivedFrom`, frames, size and SHA-256 per file.
+2. Register the asset and its LFS pattern; `LumaSsim`; the size test; fill A18.
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `timeout 1800 python3 tools/benchmarks/webp_corpus.py && timeout 300 python3 -m unittest tools.tests.test_benchmark_corpus -v && timeout 1800 tools/test.sh --project core "FullyQualifiedName~WebPSizeTarget"`
+Expected: PASS, the `Category=Corpus` test included (the corpus is local).
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add tools/benchmarks/webp_corpus.py tests/assets/verification tests/Darkraise.Imaging.Testing/LumaSsim.cs tests/Darkraise.Tests/Imaging tools/tests/test_benchmark_corpus.py .gitattributes
+git commit -m "test(webp): add benchmark.webp and size targets"
+```
+
+### Task 32: Bench rows and the webp native
+
+**Files:**
+- Create: `tools/benchmarks/webp_bench.c` (the command line and output protocol of `png_bench.c`)
+- Modify: `tools/conformance/generate.py` (the `libwebp-bench` recipe, `--build-only webp-bench`)
+- Modify: `tests/Darkraise.Benchmarks/rows.json` (`natives.webp`, six rows)
+- Modify: `tests/Darkraise.Benchmarks/Rows/` (the WebP rows' managed side, as the GIF rows')
+- Modify: `tests/Darkraise.Benchmarks/README.md` (the WebP rows; the encode rows' native per `simdOnMatches`)
+- Modify: `tests/Darkraise.Tests/Benchmarks/BenchRowsTests.cs`
+- Modify: `tests/Darkraise.Tests/Imaging/webp-codec.acceptance.cs` (A25)
+- Test: `tools/tests/test_bench_run.py` (WebP rows)
+
+**Interfaces:**
+- Consumes: `benchmark.webp` (Task 31); `simdOnMatches` (Task 18); Contracts › Bench.
+- Produces: Contracts › Bench; acceptance fact A25 (local half).
+
+**Items:** 2
+**Depends on:** Task 31
+**Evaluation:** files 2 - spec 2 - coupling 1 - risk 0 = 5
+
+- [ ] **Step 1: Write the failing test**
+
+- `BenchRowsTests.cs` (extend its row table): the six rows of Contracts › Bench exist with corpus `benchmark.webp`, native `webp`, `compare` `exact`, `bar` 2.0, `gated` false, encode options quality 75 and effort 4, and every existing row is unchanged; fails today because the rows do not exist.
+- `tools/tests/test_bench_run.py::test_webp_native_build` (unit): `natives.webp.build` calls `generate.py --build-only webp-bench --out {out}`, and the recipe compiles libwebp with SIMD on, no run-time dispatch switch-off, and the pinned optimized-routines; when `source.json`'s `simdOnMatches` is false the encode rows name the SIMD-off build instead and the README says so; fails today.
+- `...::test_webp_rows_plan` (unit): `run.py --plan --rows 'webp.*'` lists the six rows with native `webp`; fails today.
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `timeout 300 python3 -m unittest tools.tests.test_bench_run -v && timeout 900 tools/test.sh --project core "FullyQualifiedName~BenchRows"`
+Expected: FAIL.
+
+- [ ] **Step 3: Implement**
+
+1. `webp_bench.c`: `WebPDecodeRGBA` and `WebPAnimDecoder` for the decode rows, `WebPEncode` with Ruling 12's configuration for the encode rows, in `png_bench.c`'s protocol.
+2. The `libwebp-bench` recipe and `--build-only webp-bench`; `rows.json`'s native and rows; the managed rows; the README.
+3. Fill A25 (its fact calls `BenchRowsTests`' WebP rows; the dispatch is Task 36's).
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `timeout 300 python3 -m unittest tools.tests.test_bench_run -v && timeout 900 tools/test.sh --project core "FullyQualifiedName~BenchRows|FullyQualifiedName~webp-codec"`, then `export TMPDIR=$HOME/.cache/darkraise-tmp; timeout 1800 python3 tools/conformance/generate.py --build-only webp-bench --out $TMPDIR/webp_bench`
+Expected: PASS; the native builds.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add tools tests/Darkraise.Benchmarks tests/Darkraise.Tests/Benchmarks/BenchRowsTests.cs tests/Darkraise.Tests/Imaging/webp-codec.acceptance.cs
+git commit -m "perf(webp): add the WebP bench rows"
+```
+
+### Task 33: Fuzz target webp-decode
+
+**Files:**
+- Create: `tests/Darkraise.Imaging.Testing/Fuzzing/WebPDecodeTarget.cs`
+- Create: `tests/assets/verification/fuzz/webp-decode/campaigns.jsonl` (empty, with `seeds/` and `webp-decode.dict` beside it)
+- Modify: `tests/Darkraise.Imaging.Testing/Fuzzing/FuzzTargets.cs` (registration)
+- Modify: `tests/assets/verification/register.json` (asset `fuzz.webp-decode`)
+- Modify: `tests/Darkraise.Tests/Imaging/webp-codec.acceptance.cs` (A10, A24)
+- Test: `tests/Darkraise.Tests/Imaging/Fuzzing/WebPDecodeTargetTests.cs`
+
+**Interfaces:**
+- Consumes: Contracts › `WebPCodec` decode (Task 16); Contracts › Fuzz.
+- Produces: Contracts › Fuzz; acceptance facts A10 and A24 (local half).
+
+**Items:** 3
+**Depends on:** Task 32
+**Evaluation:** files 1 - spec 2 - coupling 1 - risk 3 = 7
+**Lenses:** security
+
+- [ ] **Step 1: Write the failing test**
+
+- `WebPDecodeTargetTests.cs::Selector_chooses_every_frame_or_one` (unit): with `RunHook` recording, selector 0 runs `("frames", -1)` and selector 5 on a 3-frame file runs `("frame", 2)`; fails today because `WebPDecodeTarget` does not exist.
+- `...::Registered_with_its_store` (unit): `FuzzTargets` lists `webp-decode` with store `tests/assets/verification/fuzz/webp-decode/`, the register holds `fuzz.webp-decode`, and the target's source paths are `src/Darkraise/Imaging/Codecs/WebP`, `src/Darkraise/IO/Compression/BoolDecoder.cs`, `HuffmanDecodeTable.cs`, `src/Darkraise/IO/Bits/LsbBitReader.cs`, `src/Darkraise/IO/Containers/RiffReader.cs`, `ContainerLimits.cs` and the shared codec files `GifDecodeTarget` lists; fails today.
+- `...::Disagreement_is_a_violation` (unit, theory): a stand-in codec (through `TargetFor`) whose decode reports another `FrameCount`, `Animation` or `PixelFormat` than its `Identify`, or whose sink sees a frame past the one requested, gives a verdict outside the expected set; fails today.
+- `...::Seeds_and_damaged_cases_fail_only_as_expected` (unit, theory over every seed and every `conformance/webp` case with `warnings` or `outcome` `refuse`): the target fails, if at all, only with `MalformedFileException`, `UnsupportedFormatException` or `ImageLimitExceededException` (A10); fails today.
+- `...::Worst_seed_runs_under_two_seconds` (unit, `Category=Timing`): the measured worst-case seed `fuzz-worst.webp` runs both selectors under the target's limits in under 2 seconds; fails today.
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `timeout 900 tools/test.sh --project core "FullyQualifiedName~WebPDecodeTarget"`
+Expected: FAIL (does not compile).
+
+- [ ] **Step 3: Implement**
+
+1. `WebPDecodeTarget` by Contracts, its limits starting from `gif-decode`'s, with a remarks block stating each budget as `GifDecodeTarget`'s does.
+2. Seeds: every `conformance/webp` case under `MaxFileBytes`, copied into `seeds/`; the dictionary of chunk fourccs and VP8/VP8L signatures.
+3. Measure the slowest input the limits admit (a large lossless frame with many Huffman groups, a long animation of full-canvas blends), add it as `fuzz-worst.webp`, and lower the limits until both selectors run under 2 seconds; record the measurement in the remarks.
+4. Register the target and asset; fill A10 and A24 (the campaign is Task 36's).
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `timeout 900 tools/test.sh --project core "FullyQualifiedName~WebPDecodeTarget|FullyQualifiedName~Fuzz|FullyQualifiedName~webp-codec"`
+Expected: PASS, the `Timing` test included.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add tests/Darkraise.Imaging.Testing/Fuzzing tests/assets/verification tests/Darkraise.Tests/Imaging
+git commit -m "test(webp): add the webp-decode fuzz target"
+```
+
+### Task 34: NativeAOT checks
+
+**Files:**
+- Modify: `tests/Darkraise.AotTests/Modules/CodecChecks.cs` (the decode and encode checks of Contracts)
+- Modify: `tests/Darkraise.Tests/Imaging/webp-codec.acceptance.cs` (A22, A26)
+- Test: `tests/Darkraise.Tests/Aot/CheckRegistryTests.cs` (runs every check under the JIT)
+
+**Interfaces:**
+- Consumes: Contracts › `WebPCodec` decode and encode (Tasks 16, 28); Task 14's kernel checks.
+- Produces: Contracts › NativeAOT checks; acceptance facts A22 and A26 (local half).
+
+**Items:** 1, 2
+**Depends on:** Task 33
+**Evaluation:** files 1 - spec 2 - coupling 1 - risk 1 = 5
+
+- [ ] **Step 1: Write the failing test**
+
+- `CheckRegistryTests` (existing; extend its expected check list with the two new names): under the JIT, `WebP lossy, alpha, lossless and animated decode` decodes four in-app sources encoded by `WebPCodec` and compares each frame's SHA-256 with a pinned value, and `WebP encodes give pinned hashes` encodes an in-app source lossy, lossless and as a 3-frame animation, compares each file's SHA-256 with a pinned value and decodes it back; fails today because neither check exists.
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `timeout 900 tools/test.sh --project core "FullyQualifiedName~CheckRegistry"`
+Expected: FAIL.
+
+- [ ] **Step 3: Implement**
+
+1. The two checks with their pinned hashes (taken from a JIT run and equal to `webp_encode_reference`'s output for the same sources, which a one-off run of the reference confirms; record the confirmation in the ledger).
+2. Fill A22 (its fact calls the encode theory and `CheckRegistryTests`) and A26 (`CheckRegistryTests`, `ModuleGuardTests`, `SimdGuardTests`).
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `timeout 900 tools/test.sh --project core "FullyQualifiedName~CheckRegistry|FullyQualifiedName~ModuleGuard|FullyQualifiedName~SimdGuard|FullyQualifiedName~webp-codec"`, then the NativeAOT publish of CLAUDE.md (`AOT_OUT`, under the memory cap) and `"$AOT_OUT/darkraise-aot" --expect v128 --module Imaging/Codecs/WebP`, then the same publish with `-p:IlcInstructionSet=x86-64-v3` and `--expect v128,v256`, then `dotnet build-server shutdown`
+Expected: PASS; both native runs pass every WebP check.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add tests/Darkraise.AotTests/Modules/CodecChecks.cs tests/Darkraise.Tests
+git commit -m "test(webp): add NativeAOT decode and encode checks"
+```
+
+### Task 35: Documentation, notices and the origin-header guard
+
+**Files:**
+- Modify: `src/Darkraise/Imaging/README.md` (`## WebP` with a sample; the codec table)
+- Modify: `src/Darkraise/Imaging/Codecs/CodecRegistry.cs` (the XML doc of `CreateDefault`)
+- Modify: `src/Darkraise.Imaging.Editor/README.md` (a host WebP codec is added above `CodecPriority.Default`)
+- Modify: `THIRD-PARTY-NOTICES.md` (libwebp's licence with its additional IP rights grant; optimized-routines' MIT licence)
+- Modify: `CHANGELOG.md` (`### Added` WebPCodec; a **Breaking** `### Changed` entry by Ruling 22 with the consumer line "darkfoto and darkraise-modder add their WebP codec above `CodecPriority.Default` or drop it")
+- Modify: `CLAUDE.md` (principle 1a and the `Imaging/` line)
+- Modify: `tests/Darkraise.Tests/Imaging/Architecture/CodecDocumentationTests.cs` (`README:webp`)
+- Modify: `tests/Darkraise.Tests/Imaging/webp-codec.acceptance.cs` (A27, A28, A32)
+- Test: `tests/Darkraise.Tests/Imaging/Codecs/WebP/WebPOriginHeaderTests.cs`
+
+**Interfaces:**
+- Consumes: every ported file of Tasks 7-28 and its `Ported` row; Task 19's maths guard.
+- Produces: acceptance facts A27, A28, A32; register row 5's release-notes entry.
+
+**Items:** 2, 5
+**Depends on:** Task 34
+**Evaluation:** files 2 - spec 2 - coupling 1 - risk 0 = 5
+
+- [ ] **Step 1: Write the failing test**
+
+- `WebPOriginHeaderTests.cs::Every_ported_file_has_its_header` (unit): every `.cs` file under `src/Darkraise/Imaging/Codecs/WebP/` except the allowlist `WebPCodec.cs`, `WebPEncoderOptions.cs`, `WebPChunkWalker.cs`, `WebPFile.cs`, `WebPCheckpoints.cs`, plus `BoolEncoder.LibWebP.cs` and `HuffmanCodeBuilder.LibWebP.cs`, opens with an origin line `// Origin: https://github.com/webmproject/libwebp/blob/v1.6.0/src/` or `https://github.com/ARM-software/optimized-routines/blob/<pinned tag>/math/`, and is a row of `PortedFileHeaderTests`' `Ported` table; every allowlisted file carries no origin line; fails today because the guard does not exist (it fails on any ported file a task left without its row).
+- `CodecDocumentationTests.cs` (extend): a `README:webp` sample that decodes every frame of a WebP animation, encodes a lossless still and a lossy animation, equal to the README's `## WebP` block; fails today because the README has no such section.
+- `PortedFileHeaderTests` (existing): passes once `THIRD-PARTY-NOTICES.md` names both origins; fails today because the notices do not.
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `timeout 900 tools/test.sh --project core "FullyQualifiedName~WebPOriginHeader|FullyQualifiedName~CodecDocumentation|FullyQualifiedName~PortedFileHeader"`
+Expected: FAIL.
+
+- [ ] **Step 3: Implement**
+
+1. The README section by spec §8 (decode every frame, the loop and delay rules, `Exact`, the identical-frame merge, the buffering, encode a lossless still and a lossy animation) and the codec table's WebP row; every statement a `rg -i webp` over `src/`, `CLAUDE.md`, `CHANGELOG.md` and the READMEs finds that calls WebP a host codec or says the engine ships none is corrected.
+2. The notices, the `CHANGELOG.md` entries, the `CreateDefault` XML doc and the editor README paragraph (spec Ruling 22).
+3. The guard; fill A27 (gate 2's command, `CorePortabilityTests`, `tools/warnings.sh core` and Task 19's maths guard), A28 and A32; register row 5 is discharged by the `CHANGELOG.md` entries.
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `git ls-files 'src/*.csproj' | LC_ALL=C sort | diff - tools/gates/src-projects.txt && timeout 900 tools/test.sh --project core "FullyQualifiedName~WebP|FullyQualifiedName~CodecDocumentation|FullyQualifiedName~PortedFileHeader|FullyQualifiedName~CorePortability|FullyQualifiedName~webp-codec"`, then `tools/warnings.sh core`
+Expected: no diff; PASS; no warning.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add src THIRD-PARTY-NOTICES.md CHANGELOG.md CLAUDE.md tests/Darkraise.Tests/Imaging
+git commit -m "docs(webp): document the codec and its notices"
+```
+
+### Task 36: CI evidence: push, references, Windows, macOS, AOT, corpus, bench and fuzz
+
+**Files:**
+- Modify: `.github/workflows/portable-tests.yml` (cache the libwebp-test-data fetch keyed by commit `06ddd96e276c2c638a72d39d3c0f340afd61978c`; upload `DARKRAISE_ENCODE_ARTIFACTS` when a WebP encode case fails)
+- Modify: `tests/assets/verification/fuzz/webp-decode/campaigns.jsonl` (the campaign line)
+- Modify: `docs/dforge/registers/2026-12-05-webp-codec.md` (dispatch evidence)
+- Test: `tools/tests/test_workflows.py`
+
+**Interfaces:**
+- Consumes: every earlier task.
+- Produces: the dispatch evidence of A2, A18, A22, A24, A25, A26, A31 and A36, gate 4's ledger line.
+
+**Items:** 1, 2, 3
+**Depends on:** Task 35
+**Evaluation:** files 1 - spec 2 - coupling 1 - risk 1 = 5
+
+- [ ] **Step 1: Extend the test `tools/tests/test_workflows.py::test_references_validation_step_runs`**
+
+- Two added assertions, as new methods beside it: `test_webp_suite_fetch_is_cached` (unit): the materialize step of `portable-tests.yml` is preceded by an `actions/cache` step whose key holds `libwebp-test-data-06ddd96e276c2c638a72d39d3c0f340afd61978c`; `test_encode_artifacts_uploaded` (unit): the core test step exports `DARKRAISE_ENCODE_ARTIFACTS` and a later `if: failure()` step uploads that directory; both fail today because neither step exists.
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `timeout 300 python3 -m unittest tools.tests.test_workflows -v`
+Expected: FAIL on the two new methods.
+
+- [ ] **Step 3: Implement**
+
+1. The two workflow steps; `timeout 300 python3 -m unittest tools.tests.test_workflows -v` passes; commit `ci(webp): cache the suite and keep encode diffs`.
+2. Gate 1: `git merge master` (no fast-forward needed), the Integration check green after it.
+3. `ALLOW_PUSH=1 git push -u origin feat/webp-codec`; `tools/ci-wait.sh --event push` exits 0 (gate 5).
+4. Dispatches, each with `tools/ci-dispatch.sh` and its `--expect-step`: `references=webp:verify`; `references=webp-encode:verify` (A22's reference half, A36's libwebp half); `corpus=true` (gate 6, A2, A18); `windows=true` (A22, A31: the Win32UI and editor suites with Task 30's inventory); `macos=true` (A22); `aot=true` (A22, A26); `bench=true bench_rows=webp.*` (A25); `fuzz=webp-decode fuzz_minutes=61`, then `python3 tools/fuzz/run.py take <artifact dir>` and a commit of the ledger line, plus one campaign for each target the ledger records from Tasks 9, 21 and 29's checks; `python3 tools/gates/fuzz_floor.py` prints `fuzz floor: met` (A24).
+5. A failed dispatch is fixed in a commit (debugging by dforge:systematic-debugging), pushed with `ALLOW_PUSH=1`, and the failed dispatch is run again; a failure that needs the owner stops the run: `scripts/auto-run stop --reason "<dispatch>: <failure>"`.
+6. Record each run's id and conclusion in the register rows: `scripts/register set docs/dforge/registers/2026-12-05-webp-codec.md <row> planned --note "<dispatch> run <id> green"` for rows 1, 2 and 3.
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `timeout 300 python3 -m unittest tools.tests.test_workflows -v && python3 tools/gates/fuzz_floor.py && python3 tools/gates/conformance_pending.py`
+Expected: PASS; `fuzz floor: met`; `conformance pending: none`.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add tests/assets/verification/fuzz/webp-decode/campaigns.jsonl
+git add -f docs/dforge/registers/2026-12-05-webp-codec.md
+git commit -m "test(webp): record the CI and fuzz evidence"
+```
