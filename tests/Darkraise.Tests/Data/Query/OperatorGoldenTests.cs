@@ -208,6 +208,7 @@ public sealed class OperatorGoldenTests
             key,
             NullPattern.Of(key.Slots, values),
             shop.GetModel(),
+            shop.GetRowTypes(),
             PostgresSqlDialect.Instance,
             sensitive: false
         );

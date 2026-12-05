@@ -390,6 +390,12 @@ public class DbContext : IDisposable, IAsyncDisposable
         return (built ??= ModelTable.GetOrBuild(this, Options)).Queries;
     }
 
+    internal RowTypes GetRowTypes()
+    {
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
+        return (built ??= ModelTable.GetOrBuild(this, Options)).RowTypes;
+    }
+
     internal void CreateModel(ModelBuilder modelBuilder) => OnModelCreating(modelBuilder);
 
     // The types are found through the model's own per-type objects, never by generic code over a runtime Type (G1).

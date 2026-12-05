@@ -94,6 +94,7 @@ internal sealed class ContextQueryProvider : IQueryProvider
             key,
             NullPattern.Of(key.Slots, slotValues),
             Context.GetModel(),
+            Context.GetRowTypes(),
             dialect,
             Context.Options.SensitiveDataLogging
         );

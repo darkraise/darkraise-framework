@@ -248,7 +248,14 @@ public sealed class ProjectionShaperTests
         ShapeKey key = ShapeKey.Capture(query.Expression, TerminalOperator.ToList);
         Assert.True(key.TryMatch(query.Expression, TerminalOperator.ToList, out object?[] values));
         ProjectionPlan plan = QueryTranslator
-            .Translate(key, NullPattern.Of(key.Slots, values), shop.GetModel(), shop.Options.Provider!.Dialect, false)
+            .Translate(
+                key,
+                NullPattern.Of(key.Slots, values),
+                shop.GetModel(),
+                shop.GetRowTypes(),
+                shop.Options.Provider!.Dialect,
+                false
+            )
             .Projection;
         TestRowReader reader = new([.. row.Select((_, i) => $"c{i}")], [row]);
         Assert.True(Next(reader));

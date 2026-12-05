@@ -49,7 +49,12 @@ internal abstract class RawQueryRootExpression : QueryRootExpression
     /// <param name="origin">The operator the root comes from.</param>
     /// <returns>The root.</returns>
     /// <exception cref="ArgumentException">The text and the arguments do not match (<see cref="RawSqlText.Parse"/>).</exception>
-    public static RawQueryRootExpression<T> Create<T>(string format, object?[] arguments, RawOrigin origin)
+    public static RawQueryRootExpression<T> Create<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+        )]
+            T
+    >(string format, object?[] arguments, RawOrigin origin)
     {
         RawSqlText.Parse(format, arguments.Length);
         Expression[] holes = [.. arguments.Select(value => Constant(value, value?.GetType() ?? typeof(object)))];
@@ -60,13 +65,23 @@ internal abstract class RawQueryRootExpression : QueryRootExpression
     /// <param name="holes">The holes, one per argument.</param>
     /// <returns>The new root.</returns>
     public abstract RawQueryRootExpression WithHoles(IReadOnlyList<Expression> holes);
+
+    /// <summary>The ad hoc row type of <see cref="QueryRootExpression.EntityType"/>, through the root's own type argument.</summary>
+    /// <param name="rowTypes">The model's row types.</param>
+    /// <returns>The projection, its columns read from ordinal 0 on.</returns>
+    /// <exception cref="InvalidOperationException">The type cannot be a row type (<see cref="RowTypes.For{T}(int)"/>).</exception>
+    public abstract NewProjection RowType(RowTypes rowTypes);
 }
 
 /// <summary>The root of a raw SQL query whose rows are <typeparamref name="T"/>.</summary>
 /// <typeparam name="T">The row type: an entity type, an ad hoc row type or a scalar.</typeparam>
 [Experimental("DRDATA001")]
-internal sealed class RawQueryRootExpression<T>(string text, IReadOnlyList<Expression> holes, RawOrigin origin)
-    : RawQueryRootExpression(text, holes, origin)
+internal sealed class RawQueryRootExpression<
+    [DynamicallyAccessedMembers(
+        DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+    )]
+        T
+>(string text, IReadOnlyList<Expression> holes, RawOrigin origin) : RawQueryRootExpression(text, holes, origin)
 {
     /// <inheritdoc/>
     public override Type EntityType => typeof(T);
@@ -77,4 +92,7 @@ internal sealed class RawQueryRootExpression<T>(string text, IReadOnlyList<Expre
     /// <inheritdoc/>
     public override RawQueryRootExpression WithHoles(IReadOnlyList<Expression> holes) =>
         new RawQueryRootExpression<T>(Text, holes, Origin);
+
+    /// <inheritdoc/>
+    public override NewProjection RowType(RowTypes rowTypes) => rowTypes.For<T>(0);
 }

@@ -155,6 +155,7 @@ internal sealed class QueryExecutor(DbContext context)
             key,
             pattern,
             context.GetModel(),
+            context.GetRowTypes(),
             dialect,
             context.Options.SensitiveDataLogging
         );
@@ -173,9 +174,28 @@ internal sealed class QueryExecutor(DbContext context)
         return new QueryText(
             generated.Sql,
             translated.InPlaceholderOrder(generated),
-            new CachedShaper(shaper, key.Tracking),
+            new CachedShaper(shaper, key.Tracking && !FromSqlQuery(key.Tree)),
             translated.PagingWarning
         );
+    }
+
+    // Database.SqlQuery's rows are never tracked, whatever their type (spec A30).
+    private static bool FromSqlQuery(Expression tree)
+    {
+        while (true)
+        {
+            switch (tree)
+            {
+                case MethodCallExpression { Arguments.Count: > 0 } call:
+                    tree = call.Arguments[0];
+                    break;
+                case UnaryExpression cast:
+                    tree = cast.Operand;
+                    break;
+                default:
+                    return tree is RawQueryRootExpression { Origin: RawOrigin.SqlQuery };
+            }
+        }
     }
 
     /// <summary>The text of a translation: a raw SQL source with nothing composed on it is sent as its text alone.</summary>

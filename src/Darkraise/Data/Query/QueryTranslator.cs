@@ -52,15 +52,19 @@ internal static class QueryTranslator
     /// <param name="key">The query's shape.</param>
     /// <param name="nullPattern">Which of the query's values are null (<see cref="NullPattern"/>).</param>
     /// <param name="model">The context's model.</param>
+    /// <param name="rowTypes">The model's ad hoc row types, for a raw SQL query of a type in no model.</param>
     /// <param name="dialect">The provider's dialect.</param>
     /// <param name="sensitive">Whether a printed expression may carry values (sensitive data logging).</param>
     /// <returns>The translation.</returns>
     /// <exception cref="NotSupportedException">An operator or expression the module does not translate.</exception>
-    /// <exception cref="InvalidOperationException">The query's entity type is not in the model.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The query's entity type is not in the model, or a raw SQL query's type is neither in it, a scalar nor a row type.
+    /// </exception>
     public static TranslatedQuery Translate(
         ShapeKey key,
         ulong[] nullPattern,
         RuntimeModel model,
+        RowTypes rowTypes,
         SqlDialect dialect,
         bool sensitive
     )
@@ -68,9 +72,10 @@ internal static class QueryTranslator
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(nullPattern);
         ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(rowTypes);
         ArgumentNullException.ThrowIfNull(dialect);
         var expressions = new ExpressionTranslator(dialect, key.Slots, nullPattern, sensitive);
-        return new Translation(model, dialect, expressions, sensitive).Run(key.Tree, key.Terminal);
+        return new Translation(model, rowTypes, dialect, expressions, sensitive).Run(key.Tree, key.Terminal);
     }
 
     /// <summary>A NotSupportedException naming <paramref name="node"/> and the reason.</summary>
@@ -94,7 +99,13 @@ internal static class QueryTranslator
         string Source
     ) : Element;
 
-    private sealed class Translation(RuntimeModel model, SqlDialect dialect, ExpressionTranslator expressions, bool sensitive)
+    private sealed class Translation(
+        RuntimeModel model,
+        RowTypes rowTypes,
+        SqlDialect dialect,
+        ExpressionTranslator expressions,
+        bool sensitive
+    )
     {
         private RuntimeEntityType entityType = null!;
         private Type rootType = null!;
@@ -188,7 +199,8 @@ internal static class QueryTranslator
         }
 
         // The text is a derived table "t0" whose holes are parameters; its columns are read by name: an entity's mapped
-        // columns, or a scalar's "Value". The text may return NULL in any column a reference or nullable type can hold.
+        // columns, a scalar's "Value", or an ad hoc row type's properties. The text may return NULL in any column a
+        // reference or nullable type can hold.
         private void StartRaw(RawQueryRootExpression raw)
         {
             const string alias = "t0";
@@ -235,8 +247,30 @@ internal static class QueryTranslator
             }
             else
             {
-                throw new InvalidOperationException($"The entity type {raw.EntityType.Name} is not in the model.");
+                element = RowElement(raw.RowType(rowTypes), alias);
             }
+        }
+
+        // Each property is one column of the text, named as ColumnRules names a mapped property's.
+        private NewElement RowElement(NewProjection row, string alias)
+        {
+            string typeName = QueryPrinter.TypeName(row.ResultType);
+            var bindings = new (PropertyInfo, Element)[row.Bindings.Count];
+            for (int i = 0; i < bindings.Length; i++)
+            {
+                (PropertyInfo property, ProjectionPlan plan) = row.Bindings[i];
+                ScalarKind kind = ((ScalarProjection)plan).Kind;
+                var column = new SqlColumnRef(
+                    alias,
+                    ColumnRules.ColumnName(property, null),
+                    kind,
+                    dialect.WrittenType(kind),
+                    MayHoldNull(property.PropertyType)
+                );
+                var mapped = new Mapped(column, Shaping.EnumOf(property.PropertyType), typeName + "." + property.Name);
+                bindings[i] = (property, new ScalarElement(mapped, property.PropertyType, row.Source));
+            }
+            return new NewElement(row.Constructor, [], null, bindings, row.ResultType, row.Source);
         }
 
         private static bool MayHoldNull(Type type) => !type.IsValueType || Nullable.GetUnderlyingType(type) is not null;

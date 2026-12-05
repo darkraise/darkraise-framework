@@ -66,6 +66,7 @@ public sealed class NullSemanticsGoldenTests
             key,
             NullPattern.Of(key.Slots, values),
             shop.GetModel(),
+            shop.GetRowTypes(),
             shop.Options.Provider!.Dialect,
             sensitive: false
         );
