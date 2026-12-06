@@ -41,6 +41,7 @@ internal sealed class GraphWalker(StateManager manager)
         var step = new Step(manager);
         try
         {
+            List<(Node Dependent, RuntimeForeignKey Key, Node Principal)>? late = null;
             foreach (Node node in PrincipalsFirst(nodes))
             {
                 List<(RuntimeForeignKey Key, InternalEntry Principal)>? named =
@@ -49,10 +50,26 @@ internal sealed class GraphWalker(StateManager manager)
                 {
                     if (principal.Entry is { } entry)
                         (named ??= []).Add((foreignKey, entry));
+                    else
+                        (late ??= []).Add((node, foreignKey, principal));
                 }
                 node.Entry = step.Track(node.Type, node.Entity, reached, named);
                 if (node.Entry is not null)
                     tracked.Add(node.Entry);
+            }
+
+            // On a cycle a dependent is tracked before its principal: it moves to that principal once both are tracked,
+            // so it takes the principal's key, or waits for it when the save generates it.
+            foreach ((Node dependent, RuntimeForeignKey foreignKey, Node principal) in late ?? [])
+            {
+                if (dependent.Entry is not { } entry || principal.Entry is not { } held)
+                    continue;
+                if (foreignKey.DependentToPrincipal is { } toPrincipal)
+                    manager.Fixer.NavigationChanged(entry, toPrincipal, null, held.Entity);
+                else if (foreignKey.PrincipalToDependent is { Accessor: CollectionAccessor } toDependents)
+                    manager.Fixer.CollectionChanged(held, toDependents, [entry.Entity], []);
+                else if (foreignKey.PrincipalToDependent is { } toDependent)
+                    manager.Fixer.NavigationChanged(held, toDependent, null, entry.Entity);
             }
 
             foreach ((RuntimeSkipNavigation skip, Node from, object to) in pairs)

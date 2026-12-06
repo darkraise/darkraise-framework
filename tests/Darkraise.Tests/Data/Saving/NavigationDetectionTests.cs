@@ -108,13 +108,13 @@ public sealed class NavigationDetectionTests
             {
                 var source = new ScriptedSource(
                     ScriptStep.Rows(
-                        new StatementResult(1),
                         new StatementResult(
                             1,
                             [
                                 [5],
                             ]
-                        )
+                        ),
+                        new StatementResult(1)
                     ),
                     ScriptStep.Ok()
                 );
