@@ -20,12 +20,19 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
 
     // Records everything needed to re-push a clip/layer after SuspendClips —
     // CopyFromRenderTarget (backdrop blur) fails while any clip or layer is active.
-    private readonly struct ClipEntry(ClipKind kind, IntPtr geomPtr, D2D1_RECT_F rect, float opacity)
+    private readonly struct ClipEntry(
+        ClipKind kind,
+        IntPtr geomPtr,
+        D2D1_RECT_F rect,
+        float opacity,
+        D2D1_ANTIALIAS_MODE antialiasMode = D2D1_ANTIALIAS_MODE.PerPrimitive
+    )
     {
         public readonly ClipKind Kind = kind;
         public readonly IntPtr GeomPtr = geomPtr;
         public readonly D2D1_RECT_F Rect = rect;
         public readonly float Opacity = opacity;
+        public readonly D2D1_ANTIALIAS_MODE AntialiasMode = antialiasMode;
     }
 
     private readonly ID2D1RenderTarget _rt;
@@ -54,9 +61,9 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
 
     // Measure results cached by (text, format key). Eliminates the per-call
     // IDWriteTextLayout COM allocation that previously dominated hit-test loops.
-    // Bounded to keep the cache from growing without limit when text content
-    // varies widely (e.g. log views, table cells).
-    private const int MaxMeasureCacheEntries = 256;
+    // Bounded and evicted least-recently-used, so a full screen of diff text stays
+    // cached while one-off strings (log views, table cells) age out behind it.
+    internal const int MaxMeasureCacheEntries = 2048;
 
     // Layouts are heavier than measurements and only underlined text needs one, so the bound is
     // smaller. Each entry holds a native object, released on eviction and on dispose — and evicted
@@ -74,10 +81,16 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
             ComHelper.Release(ref l);
         }
     );
-    private readonly Dictionary<
+    private readonly NativeLru<
         (string Text, string Family, float Size, int Style, float MaxWidth, bool Wrap),
         (float W, float H)
-    > _measureCache = [];
+    > _measureCache = new(MaxMeasureCacheEntries);
+    private int _measureCacheHits;
+
+    internal int MeasureCacheCountForTest => _measureCache.Count;
+
+    internal int MeasureCacheHitsForTest => _measureCacheHits;
+
     private readonly Stack<(D2D1_MATRIX_3X2_F Transform, int ClipDepth)> _stateStack = [];
     private readonly Stack<ClipEntry> _clipStack = [];
     private D2D1_MATRIX_3X2_F _currentTransform = D2D1_MATRIX_3X2_F.Identity;
@@ -870,8 +883,11 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         maxWidth = DWriteTextMeasurer.ClampLayoutMaxWidth(maxWidth);
 
         var key = (text, fontFamily, fontSize, fontStyle, maxWidth, wordWrap);
-        if (_measureCache.TryGetValue(key, out var cached))
+        if (_measureCache.TryGet(key, out var cached))
+        {
+            _measureCacheHits++;
             return cached;
+        }
 
         var format = GetTextFormat(fontFamily, fontSize, fontStyle, wordWrap: wordWrap);
 
@@ -896,23 +912,7 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
             ComHelper.Release(ref layout);
         }
 
-        // Cap cache size — drop the oldest half when full. Insertion order in
-        // Dictionary<K,V> is preserved, so iterating Keys yields oldest-first.
-        if (_measureCache.Count >= MaxMeasureCacheEntries)
-        {
-            int dropCount = MaxMeasureCacheEntries / 2;
-            int dropped = 0;
-            var toRemove = new List<(string, string, float, int, float, bool)>(dropCount);
-            foreach (var k in _measureCache.Keys)
-            {
-                toRemove.Add(k);
-                if (++dropped >= dropCount)
-                    break;
-            }
-            foreach (var k in toRemove)
-                _measureCache.Remove(k);
-        }
-        _measureCache[key] = result;
+        _measureCache.Add(key, result);
         return result;
     }
 
@@ -1057,11 +1057,20 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
 
     public void SetClip(int x, int y, int w, int h) => SetClip((float)x, y, w, h);
 
-    public void SetClip(float x, float y, float w, float h)
+    public void SetClip(float x, float y, float w, float h) => SetClip(x, y, w, h, aliased: false);
+
+    public void SetClip(float x, float y, float w, float h, bool aliased)
     {
         var rect = new D2D1_RECT_F(x, y, x + w, y + h);
-        _rt.PushAxisAlignedClip(in rect, D2D1_ANTIALIAS_MODE.PerPrimitive);
-        _clipStack.Push(new ClipEntry(ClipKind.AxisAligned, IntPtr.Zero, rect, 0f));
+        var mode = aliased ? D2D1_ANTIALIAS_MODE.Aliased : D2D1_ANTIALIAS_MODE.PerPrimitive;
+        _rt.PushAxisAlignedClip(in rect, mode);
+        _clipStack.Push(new ClipEntry(ClipKind.AxisAligned, IntPtr.Zero, rect, 0f, mode));
+    }
+
+    public unsafe void Clear(Color color)
+    {
+        var clearColor = D2D1_COLOR_F.FromColor(color);
+        _rt.Clear((IntPtr)(&clearColor));
     }
 
     public void SetClipRoundedRect(float x, float y, float w, float h, CornerRadius radius)
@@ -1306,7 +1315,7 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
             switch (e.Kind)
             {
                 case ClipKind.AxisAligned:
-                    _rt.PushAxisAlignedClip(in e.Rect, D2D1_ANTIALIAS_MODE.PerPrimitive);
+                    _rt.PushAxisAlignedClip(in e.Rect, e.AntialiasMode);
                     _clipStack.Push(e);
                     break;
                 case ClipKind.GeometryLayer:
@@ -1487,6 +1496,8 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
     // CopyFromRenderTarget is dispatched through the vtable (slot 9) because the
     // typed ID2D1Bitmap interface isn't declared; every COM failure (or any
     // exception) falls back to the flat tint, so a dialog never fails to paint.
+    public int BackdropBlurCount { get; private set; }
+
     public unsafe void FillRoundedRectBackdropBlur(
         float x,
         float y,
@@ -1497,6 +1508,7 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         Color tint
     )
     {
+        BackdropBlurCount++;
         if (w <= 0 || h <= 0)
             return;
 

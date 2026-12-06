@@ -91,6 +91,7 @@ public partial class ContainerControl : Control
 
         PerformLayout();
         RequestHostLayoutIfNeeded();
+        InvalidateHostWhole();
     }
 
     public void Remove(Control child)
@@ -108,6 +109,7 @@ public partial class ContainerControl : Control
 
         PerformLayout();
         RequestHostLayoutIfNeeded();
+        InvalidateHostWhole();
     }
 
     /// <summary>
@@ -242,6 +244,7 @@ public partial class ContainerControl : Control
         child.IsVisualNode = false;
         PropagateDetach(child);
         child.Parent = null;
+        InvalidateHostWhole();
     }
 
     /// <summary>
@@ -391,6 +394,13 @@ public partial class ContainerControl : Control
             bounds = new Rectangle(0, 0, DpiUtil.ToLogical(rect.Width, scale), DpiUtil.ToLogical(rect.Height, scale));
         }
 
+        ArrangeWithin(bounds);
+    }
+
+    /// <summary>The layout pass of <see cref="PerformLayout"/> once its bounds are known, for a host that knows its
+    /// client area without asking the HWND.</summary>
+    private protected void ArrangeWithin(Rectangle bounds)
+    {
         // Only an explicitly opted-in container resolves here. Resolving unconditionally would make
         // EVERY ContainerControl a query subject — including composites like Resizable whose own
         // width is the whole splitter rather than any one panel.

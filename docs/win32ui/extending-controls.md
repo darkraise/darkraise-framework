@@ -40,7 +40,8 @@ Code style is the repo default: file-scoped namespaces, primary constructors whe
 - `Tokens` — the live `ThemeTokens`; the only legal source of colors, sizes, radii, and font metrics.
 - `ThemeRenderer` — static helpers, called by type name (`DrawText`, `MeasureText`, icon painting).
 - `UsesBoxModel = true` + `ComputeBoxStyle()` — declare the control's fill/border/radius/shadow/focus ring as a
-  `BoxStyle`; the framework paints it and animates changes between states through the `TransitionEngine`.
+  `BoxStyle`; the framework paints it and animates changes between states through the `TransitionEngine`. A control
+  declared in an application sets `UsesBoxModel` in its constructor the same way.
 - `OnPaintContent(IDrawingContext ctx, Rectangle contentArea)` — paint what the box model does not cover (glyphs,
   text, tracks, thumbs). `OnPaintForeground` paints over children (scrollbars, drag previews). Override
   `PaintsOverlayDecoration => true` when that foreground is ink that deliberately straddles the control's own box
