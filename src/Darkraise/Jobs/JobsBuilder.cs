@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using Darkraise.DependencyInjection;
 using Darkraise.Jobs.Storage;
+using Darkraise.Logging;
 
 namespace Darkraise.Jobs;
 
@@ -79,7 +80,7 @@ public sealed class JobsBuilder
                 r =>
                 {
                     var fileOptions = r.GetService<FileStorageOptions>() ?? new FileStorageOptions();
-                    return new FileJobStorage(fileOptions);
+                    return new FileJobStorage(fileOptions, r.GetService<ISimpleLoggerFactory>()?.CreateLogger("Jobs.Storage"));
                 },
                 ServiceLifetime.Singleton
             );
