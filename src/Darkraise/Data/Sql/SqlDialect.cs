@@ -292,23 +292,53 @@ internal abstract class SqlDialect
                 text.Append(" FROM ").Append(Source(select.Source));
             if (select.Predicate is not null)
                 text.Append(" WHERE ").Append(Operand(select.Predicate, Precedence.None));
-            for (int i = 0; i < select.Orderings.Count; i++)
-            {
-                SqlOrdering ordering = select.Orderings[i];
-                text.Append(i == 0 ? " ORDER BY " : ", ").Append(Operand(ordering.Expression, Precedence.None));
-                if (ordering.Descending)
-                    text.Append(" DESC");
-                if (ordering.Expression.MayBeNull)
-                    text.Append(ordering.Descending ? " NULLS LAST" : " NULLS FIRST");
-            }
+            Orderings(text, select.Orderings, " ORDER BY ");
 
             string? limit = select.Limit is null ? null : Operand(select.Limit, Precedence.None);
             string? offset = select.Offset is null ? null : Operand(select.Offset, Precedence.None);
             return text.Append(dialect.Paging(limit, offset)).ToString();
         }
 
-        private string Source(SqlSource source) =>
-            source switch
+        // C#'s order puts null first: NULLS FIRST ascending, NULLS LAST descending, for a key that can be NULL.
+        private void Orderings(StringBuilder text, IReadOnlyList<SqlOrdering> orderings, string keyword)
+        {
+            for (int i = 0; i < orderings.Count; i++)
+            {
+                SqlOrdering ordering = orderings[i];
+                text.Append(i == 0 ? keyword : ", ").Append(Operand(ordering.Expression, Precedence.None));
+                if (ordering.Descending)
+                    text.Append(" DESC");
+                if (ordering.Expression.MayBeNull)
+                    text.Append(ordering.Descending ? " NULLS LAST" : " NULLS FIRST");
+            }
+        }
+
+        // A derived table's select has aliases of its own: only one select's sources must not repeat one.
+        private string Source(SqlSource source) => Source(source, []);
+
+        private string Source(SqlSource source, HashSet<string> aliases)
+        {
+            if (source is SqlJoinSource join)
+            {
+                string left = Source(join.Left, aliases);
+                string right = Source(join.Right, aliases);
+                if (join.Right is SqlJoinSource)
+                    right = "(" + right + ")";
+                string keyword = join.Kind switch
+                {
+                    SqlJoinKind.Inner => " INNER JOIN ",
+                    SqlJoinKind.Left => " LEFT JOIN ",
+                    SqlJoinKind.Cross => " CROSS JOIN ",
+                    _ => throw new UnreachableException(),
+                };
+                return join.On is null
+                    ? left + keyword + right
+                    : left + keyword + right + " ON " + Operand(join.On, Precedence.None);
+            }
+
+            if (!aliases.Add(source.Alias))
+                throw new InvalidOperationException($"The alias {source.Alias} names two sources of one select.");
+            return source switch
             {
                 SqlTableSource table => dialect.Table(table.Table) + " AS " + dialect.Quote(table.Alias),
                 SqlDerivedSource derived => "("
@@ -318,6 +348,7 @@ internal abstract class SqlDialect
                 SqlRawSource raw => "(" + Raw(raw) + ") AS " + dialect.Quote(raw.Alias),
                 _ => throw new UnreachableException(),
             };
+        }
 
         // A hole is a bare placeholder: the caller's text decides its type, and writes a cast itself where needed.
         public string Raw(SqlRawSource source)
@@ -409,6 +440,14 @@ internal abstract class SqlDialect
                     return dialect.Cast(Operand(cast.Operand, Precedence.Cast), cast.TargetType);
                 case SqlAggregate aggregate:
                     return Aggregate(aggregate, out precedence);
+                case SqlRowNumber rowNumber:
+                {
+                    var text = new StringBuilder("ROW_NUMBER() OVER (");
+                    if (rowNumber.PartitionBy.Count > 0)
+                        text.Append("PARTITION BY ").Append(List(rowNumber.PartitionBy));
+                    Orderings(text, rowNumber.OrderBy, rowNumber.PartitionBy.Count > 0 ? " ORDER BY " : "ORDER BY ");
+                    return text.Append(')').ToString();
+                }
                 default:
                     throw new UnreachableException();
             }
