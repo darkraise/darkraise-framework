@@ -47,12 +47,12 @@ internal static class ShaperFactory
 
     private static QueryShaper<T> CreateEntity<T>(EntityProjection plan)
     {
-        EntityFactory<T> factory = new(plan.Ordinals);
+        EntityFactory<T> factory = new(plan.Ordinals, plan.Optional);
         plan.Type.Accept(factory);
         return factory.Created!;
     }
 
-    private sealed class EntityFactory<T>(int[] ordinals) : IEntityTypeVisitor
+    private sealed class EntityFactory<T>(int[] ordinals, bool optional) : IEntityTypeVisitor
     {
         public QueryShaper<T>? Created { get; private set; }
 
@@ -64,7 +64,7 @@ internal static class ShaperFactory
         >(RuntimeEntityType<TEntity> type)
             where TEntity : class
         {
-            EntityShaper<TEntity> shaper = new(type, ordinals);
+            EntityShaper<TEntity> shaper = new(type, ordinals, optional);
             if (shaper is QueryShaper<T> typed)
             {
                 Created = typed;
@@ -87,7 +87,7 @@ internal static class ShaperFactory
 /// <summary>
 /// Shapes an entity of type <typeparamref name="TEntity"/> from the columns at its projection's ordinals: when tracking,
 /// a row whose key is already tracked returns that instance unchanged, and any other row is materialized and tracked as
-/// Unchanged. A keyless type is never tracked.
+/// Unchanged. A keyless type is never tracked. An optional entity, read through a LEFT JOIN, is null when its key is.
 /// </summary>
 /// <typeparam name="TEntity">The entity type.</typeparam>
 [Experimental("DRDATA001")]
@@ -102,18 +102,26 @@ internal sealed class EntityShaper<
     private readonly RuntimeEntityType<TEntity> type;
     private readonly EntityMaterializer<TEntity> materializer;
     private readonly bool tracks;
+    private readonly int absentOrdinal = -1;
 
     /// <summary>A shaper reading the properties of <paramref name="type"/> from <paramref name="ordinals"/>, in model order.</summary>
-    public EntityShaper(RuntimeEntityType<TEntity> type, int[] ordinals)
+    /// <param name="type">The entity type.</param>
+    /// <param name="ordinals">The ordinal of each property, in model order.</param>
+    /// <param name="optional">Whether a row whose first key column is NULL holds no entity.</param>
+    public EntityShaper(RuntimeEntityType<TEntity> type, int[] ordinals, bool optional = false)
     {
         this.type = type;
         materializer = EntityMaterializer<TEntity>.ForOrdinals(type, ordinals);
         tracks = !type.IsKeyless;
+        if (optional)
+            absentOrdinal = ordinals[type.RequiredKey.Properties[0].Index];
     }
 
     /// <inheritdoc />
     public override TEntity Shape(RowReader reader, ShapingContext context)
     {
+        if (absentOrdinal >= 0 && reader.IsNull(absentOrdinal))
+            return null!;
         if (!context.Tracking || !tracks)
             return materializer.Materialize(reader, context.Sensitive);
 

@@ -44,8 +44,12 @@ internal sealed record TranslatedQuery(
 [Experimental("DRDATA001")]
 internal static class QueryTranslator
 {
-    // DataQueryableExtensions lives in the root namespace, which the Query layer does not reference (G5).
+    // DataQueryableExtensions and EF live in the root namespace, which the Query layer does not reference (G5).
     private const string ExtensionsType = "Darkraise.Data.DataQueryableExtensions";
+
+    private const string FunctionsType = "Darkraise.Data.EF";
+
+    private const string CollectionsLater = "Collection navigations in queries arrive with epic 17.";
 
     /// <summary>Translates <paramref name="key"/>'s tree and terminal operator.</summary>
     /// <param name="key">The query's shape.</param>
@@ -84,7 +88,8 @@ internal static class QueryTranslator
     // The current result of the query: an entity's columns in model order, or one scalar.
     private abstract record Element;
 
-    private sealed record EntityElement(RuntimeEntityType Type, SqlExpression[] Columns) : Element;
+    // Optional: read through a LEFT JOIN, so a row may hold no entity and every column may be NULL.
+    private sealed record EntityElement(RuntimeEntityType Type, SqlExpression[] Columns, bool Optional = false) : Element;
 
     private sealed record ScalarElement(Mapped Value, Type ClrType, string Source) : Element;
 
@@ -118,6 +123,9 @@ internal static class QueryTranslator
         private bool distinct;
         private int aliases;
         private string? pagingWarning;
+
+        // The join each reference navigation of an entity element added to the current select, by the element's columns.
+        private Dictionary<(SqlExpression[] Owner, RuntimeNavigation Navigation), EntityElement> joins = [];
 
         private bool Paged => limit is not null || offset is not null;
 
@@ -180,17 +188,8 @@ internal static class QueryTranslator
             entityType =
                 model.FindEntityType(root.EntityType)
                 ?? throw new InvalidOperationException($"The entity type {root.EntityType.Name} is not in the model.");
-            SqlTable table;
-            if (!entityType.HasView)
-                table = new SqlTable(entityType.Schema, entityType.Table);
-            else if (entityType.View is { } view)
-                table = new SqlTable(entityType.ViewSchema, view);
-            else
-                throw new InvalidOperationException(
-                    $"The entity type {entityType.DisplayName} has no table or view (ToView(null)); read it with FromSql or Database.SqlQuery."
-                );
             const string alias = "t0";
-            source = new SqlTableSource(table, alias);
+            source = new SqlTableSource(TableOf(entityType), alias);
             element = new EntityElement(
                 entityType,
                 [.. entityType.Properties.Select(p => new SqlColumnRef(alias, p.Column, p.Kind, p.StoreType, p.IsNullable))]
@@ -273,6 +272,17 @@ internal static class QueryTranslator
         }
 
         private static bool MayHoldNull(Type type) => !type.IsValueType || Nullable.GetUnderlyingType(type) is not null;
+
+        private static SqlTable TableOf(RuntimeEntityType type)
+        {
+            if (!type.HasView)
+                return new SqlTable(type.Schema, type.Table);
+            if (type.View is { } view)
+                return new SqlTable(type.ViewSchema, view);
+            throw new InvalidOperationException(
+                $"The entity type {type.DisplayName} has no table or view (ToView(null)); read it with FromSql or Database.SqlQuery."
+            );
+        }
 
         private void Operator(MethodCallExpression call)
         {
@@ -370,6 +380,7 @@ internal static class QueryTranslator
 
             var inner = new SelectExpression(source, predicate, Paged ? orderings : [], limit, offset, distinct, projection);
             source = new SqlDerivedSource(inner, alias);
+            joins = [];
             predicate = null;
             orderings = outer;
             limit = null;
@@ -419,7 +430,7 @@ internal static class QueryTranslator
                 case EntityElement entity:
                     int[] ordinals = [.. Enumerable.Range(next, entity.Columns.Length)];
                     next += ordinals.Length;
-                    return new EntityProjection(entity.Type, ordinals, entity.Type.DisplayName);
+                    return new EntityProjection(entity.Type, ordinals, entity.Type.DisplayName) { Optional = entity.Optional };
                 case ScalarElement scalar:
                     return new ScalarProjection(scalar.Value.Sql.Kind, next++, scalar.ClrType, scalar.Source);
                 case NewElement creation:
@@ -539,7 +550,11 @@ internal static class QueryTranslator
             }
         }
 
-        private Element Selected(LambdaExpression selector) => Build(selector.Body, selector.Parameters[0]);
+        private Element Selected(LambdaExpression selector)
+        {
+            RefuseCollections(selector.Body);
+            return Build(selector.Body, selector.Parameters[0]);
+        }
 
         // A selector's body becomes the new element: an object creation keeps its parts, a path into the current
         // element keeps what it reaches, and anything else is one translated value.
@@ -562,7 +577,11 @@ internal static class QueryTranslator
                     }
                     return New(init.NewExpression, bindings, parameter, printed);
                 default:
-                    Mapped value = expressions.Translate(body, node => Bind(node, parameter));
+                    Mapped value = expressions.Translate(
+                        body,
+                        node => Bind(node, parameter),
+                        (node, absent) => EntityTest(node, parameter, absent)
+                    );
                     return new ScalarElement(value, body.Type, printed);
             }
         }
@@ -582,29 +601,165 @@ internal static class QueryTranslator
         }
 
         // The element a path from the lambda's parameter reaches: the current element, a part of a projection made
-        // earlier, or an entity's column; null for any other node.
+        // earlier, an entity's column or the entity a reference navigation joins; null for any other node.
         private Element? Resolve(Expression node, ParameterExpression parameter)
         {
             if (node == parameter)
                 return element;
-            if (node is not MemberExpression { Expression: { } owner } member || Resolve(owner, parameter) is not { } reached)
+            if (IsPropertyCall(node, out MethodCallExpression? call))
+            {
+                if (Resolve(call.Arguments[0], parameter) is not EntityElement owner)
+                    return null;
+                if (call.Arguments[1] is not ConstantExpression { Value: string name })
+                    throw Refused(call, "the property name of EF.Property must be a constant.");
+                Element reachedByName =
+                    Member(owner, name, call)
+                    ?? throw Refused(
+                        call,
+                        $"the entity type {owner.Type.DisplayName} has no property or navigation of that name."
+                    );
+                return reachedByName is ScalarElement scalar ? scalar with { ClrType = call.Type } : reachedByName;
+            }
+            if (node is not MemberExpression { Expression: { } path } member || Resolve(path, parameter) is not { } reached)
                 return null;
             switch (reached)
             {
                 case EntityElement entity:
-                    int index = IndexOf(entity.Type, member.Member.Name);
-                    if (index < 0)
-                        throw Refused(node, "the property is not mapped.");
-                    RuntimeProperty property = entity.Type.Properties[index];
-                    Type clrType = Nullable.GetUnderlyingType(property.ClrType) ?? property.ClrType;
-                    string column = entity.Type.DisplayName + "." + property.Name;
-                    var mapped = new Mapped(entity.Columns[index], clrType.IsEnum ? clrType : null, column);
-                    return new ScalarElement(mapped, property.ClrType, column);
+                    return Member(entity, member.Member.Name, node) ?? throw Refused(node, "the property is not mapped.");
                 case NewElement creation:
                     return Part(creation, member.Member) ?? throw Refused(node, "the member is not set by the projection.");
                 default:
                     return null;
             }
+        }
+
+        // A property's column, or the entity a reference navigation joins; null for a name the type does not have.
+        private Element? Member(EntityElement entity, string name, Expression node)
+        {
+            int index = IndexOf(entity.Type, name);
+            if (index >= 0)
+            {
+                RuntimeProperty property = entity.Type.Properties[index];
+                Type clrType = Nullable.GetUnderlyingType(property.ClrType) ?? property.ClrType;
+                string column = entity.Type.DisplayName + "." + property.Name;
+                var mapped = new Mapped(entity.Columns[index], clrType.IsEnum ? clrType : null, column);
+                return new ScalarElement(mapped, property.ClrType, column);
+            }
+            if (entity.Type.FindNavigation(name) is { } navigation)
+                return navigation.IsCollection ? throw Refused(node, CollectionsLater) : Join(entity, navigation);
+            if (entity.Type.SkipNavigations.Any(skip => skip.Name == name))
+                throw Refused(node, CollectionsLater);
+            return null;
+        }
+
+        // A reference navigation joins its target once per select: INNER when the relationship is required, the
+        // navigation is on the dependent and its owner is always there; LEFT otherwise, and then every column the
+        // target reads may be NULL.
+        private EntityElement Join(EntityElement owner, RuntimeNavigation navigation)
+        {
+            if (joins.TryGetValue((owner.Columns, navigation), out EntityElement? known))
+                return known;
+            RuntimeForeignKey key = navigation.ForeignKey!;
+            bool onDependent = ReferenceEquals(key.DependentToPrincipal, navigation);
+            IReadOnlyList<RuntimeProperty> ownerKey = onDependent ? key.Properties : key.PrincipalKey.Properties;
+            IReadOnlyList<RuntimeProperty> targetKey = onDependent ? key.PrincipalKey.Properties : key.Properties;
+            bool optional = !(key.IsRequired && onDependent) || owner.Optional;
+            RuntimeEntityType target = navigation.TargetType;
+            string alias = "t" + ++aliases;
+
+            // Equal keys match, and NULL matches nothing: the condition is the server's plain equality.
+            SqlExpression? on = null;
+            for (int i = 0; i < ownerKey.Count; i++)
+            {
+                SqlExpression left = owner.Columns[ownerKey[i].Index] is SqlColumnRef column
+                    ? column with
+                    {
+                        MayBeNull = false,
+                    }
+                    : owner.Columns[ownerKey[i].Index];
+                RuntimeProperty right = targetKey[i];
+                var equal = new SqlBinary(
+                    SqlOperator.Equal,
+                    left,
+                    new SqlColumnRef(alias, right.Column, right.Kind, right.StoreType, false),
+                    ScalarKind.Boolean,
+                    "boolean",
+                    false
+                );
+                on = And(on, equal);
+            }
+
+            SqlJoinKind kind = optional ? SqlJoinKind.Left : SqlJoinKind.Inner;
+            source = new SqlJoinSource(source, new SqlTableSource(TableOf(target), alias), kind, on);
+            var joined = new EntityElement(
+                target,
+                [
+                    .. target.Properties.Select(p => new SqlColumnRef(
+                        alias,
+                        p.Column,
+                        p.Kind,
+                        p.StoreType,
+                        p.IsNullable || optional
+                    )),
+                ],
+                optional
+            );
+            joins[(owner.Columns, navigation)] = joined;
+            return joined;
+        }
+
+        // `x == null` for an entity x: a dependent's reference navigation tests the foreign key, with no join; any
+        // other entity tests its key, which only a LEFT JOIN that found no row leaves NULL. Null for a scalar.
+        private SqlExpression? EntityTest(Expression node, ParameterExpression parameter, bool absent)
+        {
+            if (
+                node is MemberExpression { Expression: { } path } member
+                && Resolve(path, parameter) is EntityElement owner
+                && owner.Type.FindNavigation(member.Member.Name) is { IsCollection: false, ForeignKey: { } key } navigation
+                && ReferenceEquals(key.DependentToPrincipal, navigation)
+            )
+            {
+                return NullTest([.. key.Properties.Select(p => owner.Columns[p.Index])], absent);
+            }
+            if (Resolve(node, parameter) is EntityElement { Type.Key: { } entityKey } entity)
+                return NullTest([entity.Columns[entityKey.Properties[0].Index]], absent);
+            return null;
+        }
+
+        // Absent: some column is NULL; present: none is.
+        private static SqlExpression NullTest(SqlExpression[] columns, bool absent)
+        {
+            SqlExpression? test = null;
+            foreach (SqlExpression column in columns)
+            {
+                var check = new SqlUnary(
+                    absent ? SqlUnaryOperator.IsNull : SqlUnaryOperator.IsNotNull,
+                    column,
+                    ScalarKind.Boolean,
+                    "boolean",
+                    false
+                );
+                test = test is null
+                    ? check
+                    : ExpressionTranslator.Logical(absent ? SqlOperator.Or : SqlOperator.And, test, check);
+            }
+            return test!;
+        }
+
+        // A collection or many-to-many navigation anywhere in a lambda's body is refused before it is translated.
+        private void RefuseCollections(Expression body)
+        {
+            var finder = new CollectionFinder(model);
+            finder.Visit(body);
+            if (finder.Found is { } found)
+                throw Refused(found, CollectionsLater);
+        }
+
+        private static bool IsPropertyCall(Expression node, [NotNullWhen(true)] out MethodCallExpression? call)
+        {
+            call = node as MethodCallExpression;
+            return call is { Method.Name: "Property", Arguments.Count: 2 }
+                && call.Method.DeclaringType?.FullName == FunctionsType;
         }
 
         // An anonymous type's member is its constructor argument; a record's or DTO's property is the constructor
@@ -660,7 +815,12 @@ internal static class QueryTranslator
         private Mapped Body(LambdaExpression lambda)
         {
             ParameterExpression parameter = lambda.Parameters[0];
-            return expressions.Translate(lambda, node => Bind(node, parameter));
+            RefuseCollections(lambda.Body);
+            return expressions.Translate(
+                lambda.Body,
+                node => Bind(node, parameter),
+                (node, absent) => EntityTest(node, parameter, absent)
+            );
         }
 
         // The lambda's parameter is the current element: a scalar is its value; an entity or an object is read through
@@ -758,5 +918,29 @@ internal static class QueryTranslator
 
         private static SqlExpression And(SqlExpression? left, SqlExpression right) =>
             left is null ? right : ExpressionTranslator.Logical(SqlOperator.And, left, right);
+    }
+
+    private sealed class CollectionFinder(RuntimeModel model) : ExpressionVisitor
+    {
+        public Expression? Found { get; private set; }
+
+        public override Expression? Visit(Expression? node)
+        {
+            if (Found is not null || node is null)
+                return node;
+            if (
+                node is MemberExpression { Expression: { } owner } member
+                && model.FindEntityType(owner.Type) is { } type
+                && (
+                    type.FindNavigation(member.Member.Name) is { IsCollection: true }
+                    || type.SkipNavigations.Any(skip => skip.Name == member.Member.Name)
+                )
+            )
+            {
+                Found = node;
+                return node;
+            }
+            return base.Visit(node);
+        }
     }
 }
