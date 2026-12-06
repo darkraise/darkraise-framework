@@ -109,7 +109,8 @@ public interface IJobClient
         where TJob : IJob<TArgs>;
 
     /// <summary>
-    /// Deletes a job.
+    /// Deletes a job, in whatever state it is. Every continuation still awaiting it, and every continuation below
+    /// those, ends <see cref="JobState.Failed"/>.
     /// </summary>
     /// <param name="jobId">The job identifier.</param>
     /// <returns>True if the job was deleted.</returns>
@@ -118,7 +119,8 @@ public interface IJobClient
     /// <summary>
     /// Requests cancellation of a job. A job that has not started yet becomes
     /// <see cref="JobState.Cancelled"/> immediately. A job already running is signalled, and
-    /// reaches <see cref="JobState.Cancelled"/> when it stops.
+    /// reaches <see cref="JobState.Cancelled"/> when it stops. Once the job is cancelled, every continuation still
+    /// awaiting it, and every continuation below those, ends <see cref="JobState.Failed"/>.
     /// </summary>
     /// <param name="jobId">The job identifier.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
@@ -129,7 +131,8 @@ public interface IJobClient
     Task<bool> CancelAsync(string jobId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Re-enqueues a failed, deleted, or cancelled job.
+    /// Re-enqueues a failed, deleted, or cancelled job. Continuations that failed with the job stay
+    /// <see cref="JobState.Failed"/>: a requeue does not bring them back.
     /// </summary>
     /// <param name="jobId">The job identifier.</param>
     /// <returns>True if the job was re-enqueued.</returns>

@@ -263,7 +263,7 @@ internal sealed class JobExecutor
         // A continuation waits on its parent succeeding. A cancelled parent will never
         // succeed, so its continuations are released as failed rather than left awaiting
         // a parent that is now terminal.
-        await FailContinuationsAsync(job.Id);
+        await JobContinuations.FailChainAsync(_storage, job.Id, _options.ServerName, _logger, now);
     }
 
     private async Task MarkFailed(JobRecord job, DateTime startedAt, Exception exception)
@@ -312,7 +312,7 @@ internal sealed class JobExecutor
         // Propagate failure to waiting continuations when retries are exhausted
         if (isPermanentFailure)
         {
-            await FailContinuationsAsync(job.Id);
+            await JobContinuations.FailChainAsync(_storage, job.Id, _options.ServerName, _logger, now);
         }
     }
 
@@ -344,7 +344,7 @@ internal sealed class JobExecutor
             }
         );
 
-        await FailContinuationsAsync(job.Id);
+        await JobContinuations.FailChainAsync(_storage, job.Id, _options.ServerName, _logger, now);
     }
 
     /// <summary>
@@ -395,37 +395,6 @@ internal sealed class JobExecutor
             );
 
             _logger?.Debug($"Continuation job {continuation.Id} enqueued (parent: {parentJobId})");
-        }
-    }
-
-    private async Task FailContinuationsAsync(string parentJobId)
-    {
-        var continuations = await _storage.GetContinuationsAsync(parentJobId);
-        if (continuations.Count == 0)
-            return;
-
-        var now = DateTime.UtcNow;
-        foreach (var continuation in continuations)
-        {
-            var expectedState = continuation.State;
-            continuation.State = JobState.Failed;
-            continuation.CompletedAt = now;
-            continuation.LastError = $"Parent job '{parentJobId}' permanently failed";
-            if (!await _storage.UpdateJobAsync(continuation, expectedState))
-                continue;
-
-            await _storage.AddHistoryEntryAsync(
-                continuation.Id,
-                new JobHistoryEntry
-                {
-                    State = JobState.Failed,
-                    Timestamp = now,
-                    ServerName = _options.ServerName,
-                    Reason = $"Parent job '{parentJobId}' permanently failed",
-                }
-            );
-
-            _logger?.Warning($"Continuation job {continuation.Id} failed because parent '{parentJobId}' permanently failed");
         }
     }
 
