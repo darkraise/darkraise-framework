@@ -30,7 +30,9 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 /// Measured in Release on 2026-12-06: <c>fuzz-worst.webp</c>, 16 full-canvas 924x924 lossy frames with alpha (the
 /// most frame data the 64 MiB charge admits on 16 frames with alpha), 350 to 430 ms for either selector, 111 MB
 /// requested and 133 MB on the heap; a 2048x2048 lossless still took 45 ms, a 2048x2048 quality-100 lossy still
-/// 180 ms, an 1872x1872 lossy still with alpha 130 ms and 16 lossless 924x924 frames 200 ms.
+/// 180 ms, an 1872x1872 lossy still with alpha 130 ms and 16 lossless 924x924 frames 200 ms. Under SharpFuzz 2.3.0
+/// instrumentation, the libFuzzer driver ran <c>fuzz-worst.webp</c> in 991 ms the first time (start-up included) and
+/// in 496 to 508 ms after, at selectors 0 and 31, so the limits stay <c>gif-decode</c>'s.
 /// </remarks>
 public static class WebPDecodeTarget
 {
