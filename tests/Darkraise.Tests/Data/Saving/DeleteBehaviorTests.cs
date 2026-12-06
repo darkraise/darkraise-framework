@@ -203,6 +203,112 @@ public sealed class DeleteBehaviorTests
         Assert.Empty(source.Sent);
     }
 
+    [Fact]
+    public async Task Failed_walk_leaves_no_deletion()
+    {
+        await using var context = new SeatContext(Scripted.Options<SeatContext>(new ScriptedSource()));
+        var person = new Person { Id = 1 };
+        var seat = new Seat { Id = 1, Person = person };
+        person.Seat = seat;
+        context.Attach(person);
+        Assert.Equal(EntityState.Unchanged, context.StateManager.Find(seat)!.State);
+
+        // The new seat displaces the tracked one (a required Cascade orphan), then its two marks conflict.
+        var replacement = new Seat
+        {
+            Id = 2,
+            Person = person,
+            Marks = [new Mark { Id = 5 }, new Mark { Id = 5 }],
+        };
+        Assert.Throws<InvalidOperationException>(() => context.Attach(replacement));
+
+        Assert.Equal(EntityState.Unchanged, context.StateManager.Find(seat)!.State);
+        Assert.Same(seat, person.Seat);
+        Assert.Same(person, seat.Person);
+        Assert.Null(context.StateManager.Find(replacement));
+    }
+
+    [Fact]
+    public async Task Failed_remove_walk_cascades_nothing()
+    {
+        await using var context = new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(new ScriptedSource()));
+        var tracked = new Rel.Order { Id = 10, CustomerId = 1 };
+        context.Attach(tracked);
+
+        // The walk attaches the customer's graph before the customer takes Remove: its two new orders conflict on their
+        // key first, so the cascade to the tracked order must never run.
+        var customer = new Rel.Customer
+        {
+            Id = 1,
+            Orders = [new Rel.Order { Id = 20, CustomerId = 1 }, new Rel.Order { Id = 20, CustomerId = 1 }],
+        };
+        Assert.Throws<InvalidOperationException>(() => context.Remove(customer));
+
+        Assert.Equal(EntityState.Unchanged, context.StateManager.Find(tracked)!.State);
+        Assert.Null(context.StateManager.Find(customer));
+        Assert.Equal(1, tracked.CustomerId);
+    }
+
+    [Fact]
+    public async Task Removed_dependent_connects_by_key()
+    {
+        await using var context = new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(new ScriptedSource()));
+        var customer = new Rel.Customer { Id = 1 };
+        context.Attach(customer);
+        var removed = new Rel.Order { Id = 10, CustomerId = 1 };
+        var deleted = new Rel.Order { Id = 11, CustomerId = 1 };
+
+        context.Remove(removed);
+        context.Entry(deleted).State = EntityState.Deleted;
+
+        Assert.Equal(EntityState.Deleted, context.StateManager.Find(removed)!.State);
+        Assert.Equal(EntityState.Deleted, context.StateManager.Find(deleted)!.State);
+        Assert.Same(customer, removed.Customer);
+        Assert.Same(customer, deleted.Customer);
+        Assert.Equal(2, customer.Orders.Count);
+    }
+
+    public sealed class Person
+    {
+        public int Id { get; set; }
+
+        public Seat? Seat { get; set; }
+    }
+
+    public sealed class Seat
+    {
+        public int Id { get; set; }
+
+        public int PersonId { get; set; }
+
+        public Person Person { get; set; } = null!;
+
+        public List<Mark> Marks { get; set; } = [];
+    }
+
+    public sealed class Mark
+    {
+        public int Id { get; set; }
+
+        public int SeatId { get; set; }
+
+        public Seat Seat { get; set; } = null!;
+    }
+
+    public sealed class SeatContext(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder
+                .Entity<Person>()
+                .HasOne(person => person.Seat)
+                .WithOne(seat => seat.Person)
+                .HasForeignKey<Seat>(seat => seat.PersonId);
+            modelBuilder.Entity<Seat>();
+            modelBuilder.Entity<Mark>();
+        }
+    }
+
     public sealed class Customer
     {
         public int Id { get; set; }
