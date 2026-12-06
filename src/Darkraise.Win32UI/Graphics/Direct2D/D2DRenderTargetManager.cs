@@ -58,6 +58,12 @@ internal sealed class D2DRenderTargetManager : IDisposable
 
     public bool IsCreated => _renderTarget is not null;
 
+    /// <summary>
+    /// True once a whole paint has been presented on the current target, so its retained pixels may
+    /// back a partial paint. A new, recreated or resized target, or a failed EndDraw, clears it.
+    /// </summary>
+    internal bool ContentValid { get; set; }
+
     /// <summary>Create the render target for the HWND.</summary>
     public void Create()
     {
@@ -84,12 +90,13 @@ internal sealed class D2DRenderTargetManager : IDisposable
         {
             Hwnd = _hwnd,
             PixelSize = new D2D1_SIZE_U((uint)rect.Width, (uint)rect.Height),
-            PresentOptions = D2D1_PRESENT_OPTIONS.None,
+            PresentOptions = D2D1_PRESENT_OPTIONS.RetainContents,
         };
 
         int hr = D2DFactoryManager.D2DFactory.CreateHwndRenderTarget(in rtProps, in hwndProps, out var rt);
         System.Runtime.InteropServices.Marshal.ThrowExceptionForHR(hr);
         _renderTarget = rt;
+        ContentValid = false;
 
         // Attempt to upgrade to ID2D1DeviceContext (Windows 8+).
         // Failure is expected on Windows 7 or software devices — not a fatal error.
@@ -102,6 +109,7 @@ internal sealed class D2DRenderTargetManager : IDisposable
     {
         if (_renderTarget is null)
             return true;
+        ContentValid = false;
         var size = new D2D1_SIZE_U(width, height);
         int hr = _renderTarget.Resize(in size);
         if (hr == D2DErrors.D2DERR_RECREATE_TARGET)
