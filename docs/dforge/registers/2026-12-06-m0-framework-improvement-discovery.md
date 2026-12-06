@@ -5,6 +5,6 @@
 
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
-| 1 | Product brief approved | Product brief approved | - | open | - |
-| 2 | Requirement list approved | Requirement list approved | - | open | - |
-| 3 | Non-goals approved | Non-goals approved | - | open | - |
+| 1 | Product brief approved | Product brief approved | - | done | owner approved 2026-12-06 with the merged spec (586dbc10c) |
+| 2 | Requirement list approved | Requirement list approved | - | done | owner approved 2026-12-06 with the merged spec (586dbc10c) |
+| 3 | Non-goals approved | Non-goals approved | - | done | owner approved 2026-12-06 with the merged spec (586dbc10c) |
