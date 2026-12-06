@@ -5,11 +5,11 @@
 
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
-| 1 | R28: A sample console app published with NativeAOT on win-x64 and linux-x64 runs create, read, update, delete and query scenarios against PostgreSQL in CI | - | - | open | - |
-| 2 | R28: An EF Core porting guide lists each EF Core API as supported, different or unsupported | - | - | open | - |
-| 3 | R28: R8's PostgreSQL rows are recorded | - | - | open | - |
-| 4 | Programme row 15 note: porting-guide rows from the LINQ queries epic (spec 2026-12-03 §3.12) and the raw SQL and schema epic (spec 2026-12-05 §3.13 and its rulings) | - | - | open | - |
-| 5 | Entity model row 13: Porting guide items: composite keys and indexes by anonymous-type lambda raise IL2026 (use the names form); [StringLength], [ForeignKey] and [InverseProperty] are not read; get-only auto-properties need private set | - | - | open | - |
-| 6 | Context saving row 9: OnConfiguring is not in the base; epic 15's porting guide shows the change | - | - | open | - |
-| 7 | Benchmark rows row 9: The Darkraise side of data.postgres.driver.* and data.postgres.orm.* recorded at epic 15 (R28) | - | - | open | - |
-| 8 | Programme spec 4.4 (architecture decision 3): the porting guide names constructor and record projections as the zero-warning form | - | - | open | - |
+| 1 | R28: A sample console app published with NativeAOT on win-x64 and linux-x64 runs create, read, update, delete and query scenarios against PostgreSQL in CI | docs/dforge/plans/2026-12-06-data-base-exit.md | A1, A2, A3, A4, A5, A10, A15, A16, A17, A21 | planned | - |
+| 2 | R28: An EF Core porting guide lists each EF Core API as supported, different or unsupported | docs/dforge/plans/2026-12-06-data-base-exit.md | A6, A7, A8, A9, A10, A11, A12, A19 | planned | - |
+| 3 | R28: R8's PostgreSQL rows are recorded | docs/dforge/plans/2026-12-06-data-base-exit.md | A18 | planned | - |
+| 4 | Programme row 15 note: porting-guide rows from the LINQ queries epic (spec 2026-12-03 §3.12) and the raw SQL and schema epic (spec 2026-12-05 §3.13 and its rulings) | docs/dforge/plans/2026-12-06-data-base-exit.md | A14 | planned | - |
+| 5 | Entity model row 13: Porting guide items: composite keys and indexes by anonymous-type lambda raise IL2026 (use the names form); [StringLength], [ForeignKey] and [InverseProperty] are not read; get-only auto-properties need private set | docs/dforge/plans/2026-12-06-data-base-exit.md | A14 | planned | - |
+| 6 | Context saving row 9: OnConfiguring is not in the base; epic 15's porting guide shows the change | docs/dforge/plans/2026-12-06-data-base-exit.md | A13, A14 | planned | - |
+| 7 | Benchmark rows row 9: The Darkraise side of data.postgres.driver.* and data.postgres.orm.* recorded at epic 15 (R28) | docs/dforge/plans/2026-12-06-data-base-exit.md | A18 | planned | - |
+| 8 | Programme spec 4.4 (architecture decision 3): the porting guide names constructor and record projections as the zero-warning form | docs/dforge/plans/2026-12-06-data-base-exit.md | A13 | planned | - |

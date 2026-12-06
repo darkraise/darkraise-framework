@@ -491,3 +491,9 @@ Blocker and 1 High (its own, closed by the attribute, Darkraise-only and driver-
   and the usage test's attribute clause reworded to match rule 4 and the BCL-only scope.
 - Kept as written: `**Execution strategy:** sequential — inline execution` is the dforge plan form, one worktree and
   one task at a time.
+- Plan ruling (Opus, 2026-12-06, `.dforge/rulings-preexec-1796524435-3444801-17777-1-report.md`): the Windows TLS
+  client is told apart from the server by §3.6 step 6's `psql` calls connecting with `sslmode=verify-full` and the
+  test CA to `127.0.0.1` (libpq, an independent client, proves the server side, and a failure fails `native-up`), and
+  the `Tls.*` rows of the Data tests results are read first in the verification dispatch. This replaces "one TLS
+  behaviour test on its own" in §Riskiest assumption: `DARKRAISE_DATA_TESTS` may not appear in any workflow
+  (`tools/tests/test_workflows.py:779`).
