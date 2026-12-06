@@ -31,8 +31,17 @@ Every clarifying question and approach choice, with the owner's answer (2026-12-
    - The temporary file is flushed to disk before it replaces the main file (§3.1). Without it a power loss can tear
      the main file and its backup together, and decision 3 would restore nothing.
    - A restore is reported through an optional logger on `FileJobStorage` (§3.1); the store had none.
-   - "Unreadable" means the file does not deserialise (a `JsonException`, a zero-length file included) or holds the
-     JSON literal `null` (§3.1). Any other content that parses behaves as today.
+   - "Unreadable" means the file does not deserialise (a `JsonException`, a zero-length file included), holds the
+     JSON literal `null` or a null element, or, for the job and recurring files, holds two records with one id
+     (§3.1).
+   - The sweep's decision moves into the store, as a third default method on `IJobStorage` (§3.2). Decision 4 named
+     one new method; a sweep that reads and then updates through `UpdateJobAsync` can re-enqueue a job whose claim
+     was renewed in between, which the architecture critic rated High.
+   - A write moves the file to its backup name and the temporary file into place, two renames, instead of
+     `File.Replace`, whose failure modes differ between Windows and Linux (§3.1).
+   - History files keep a backup, as decision 3 says, but are not flushed (§3.1).
+   - `IJobCancellationSignal` gets a default method that removes only the caller's own registration (§3.2), because
+     this design lets a stale execution and its re-run overlap in one process.
    - The claim rule is stated for every update, not only for `Processing` (§3.2): outside `Processing` both claims
      are null, so nothing else changes.
    - The executor checks the result of every `UpdateJobAsync`, the continuation updates included (§3.3).
@@ -98,28 +107,41 @@ One internal helper in `Jobs/Storage` reads and writes the three kinds of file (
 `history/<id>.json`). `FileJobStorage` keeps its lock: every call below runs under `StorageLock`, which excludes other
 threads and other processes.
 
-**Write.** Serialise to `<file>.tmp`, flush it to disk, then `File.Replace(tmp, file, file + ".bak")` when the file
-exists, else `File.Move(tmp, file)`. Every write in `FileJobStorage` follows a successful read of the same file under
-the same lock, so the backup always holds content that parsed. The flush has no acceptance statement, because no test
-can cut the power; the final review reads the write path for it.
+**Write.** Serialise to `<file>.tmp` and flush it to disk; when the file exists, move it to `<file>.bak`
+(`File.Move`, overwriting the old backup); then move the temporary file into place. Every write in `FileJobStorage`
+follows a successful read of the same file under the same lock, so the backup always holds content that parsed. The
+one intermediate state, on every operating system, is "file missing, backup present", which read case 3 handles; a
+failure of the second move leaves that state, the caller gets the I/O error and the next read restores the backup.
+`File.Replace` is not used: on Windows it can fail on metadata errors and leaves other intermediate states, and on
+Linux it never produces the state case 3 was written for. Failed moves are not retried, as today.
+
+The flush applies to `jobs.json` and `recurring.json`. It adds one flush to every fetch, update, renewal and
+recurring advance; the file store already rewrites the whole file on each (P34, R83), and the plan records the run
+time of the Jobs tests before and after the flush in the register. History files are not flushed. The flush has no
+acceptance statement, because no test can cut the power; the final review reads the write path for it.
 
 **Read.**
 
 1. The file deserialises: return it.
 2. The file and its backup are both missing: empty.
-3. The file is missing and the backup deserialises (a replace was interrupted): copy the backup into place through
-   the temporary file and return it.
+3. The file is missing and the backup deserialises (a write was interrupted, or a person deleted the file but not
+   its backup): restore the backup and return it.
 4. The file is unreadable: keep a copy as `<file>.corrupted-<first 16 hex digits of the SHA-256 of its bytes>`,
    skipped when that name exists, so each distinct corruption is kept once and a polling server cannot flood the
    folder. If the copy cannot be written, that I/O error propagates and nothing else changes. Then, when the backup
-   deserialises, copy it into place through the temporary file (the backup stays) and return it. Otherwise throw
+   deserialises, restore it and return it. Otherwise throw
    `JobStorageCorruptedException`, leaving the file where it is, so every later operation throws until a person
    repairs or deletes it.
 5. The file is missing and the backup is unreadable: throw `JobStorageCorruptedException` naming the backup.
 
-"Unreadable" is a `JsonException` (a zero-length file is one) or the JSON literal `null`, which the store never
-writes. An I/O error on the read (a locked file, no permission) is not corruption and propagates as today. A file
-with or without a byte order mark loads.
+A restore copies the backup to the temporary file, flushes it and moves it over the file with
+`File.Move(tmp, file, overwrite: true)`. It never goes through the write above, which would turn the corrupt file
+into the backup; after a restore the backup still holds what it held.
+
+"Unreadable" is a `JsonException` (a zero-length file is one), the JSON literal `null` or a null element, neither of
+which the store writes, or, for `jobs.json` and `recurring.json`, two records with one id. An I/O error on the read
+(a locked file, no permission) is not corruption and propagates as today. A file with or without a byte order mark
+loads.
 
 `JobStorageCorruptedException` is a new public sealed exception in `Darkraise.Jobs.Storage` with `FilePath` and
 `PreservedCopyPath` (null in case 5). The server's loops already catch, log and retry any exception, so a store with
@@ -127,7 +149,7 @@ no readable backup logs an error on every poll and runs nothing until it is repa
 
 **Reporting a restore.** `FileJobStorage` gets a second public constructor,
 `FileJobStorage(FileStorageOptions? options, ISimpleLogger? logger)`. Cases 3 and 4 write one warning naming the
-file, the kept copy and the backup. `JobsRegistration.AddJobs` and `JobsBuilder.ConfigureFileStorage` pass the logger
+file, the kept copy and the backup, and saying that the last change to the file is lost. `JobsRegistration.AddJobs` and `JobsBuilder.ConfigureFileStorage` pass the logger
 `Jobs.Storage` when a logger factory is registered.
 
 **History files** go through the same routine with one difference, open at the spec review (A6): with no readable
@@ -136,7 +158,10 @@ a log; a throw there would stop every transition of the job it belongs to. Purgi
 that file's backup and its temporary file. Kept corrupt copies are never deleted by the store.
 
 After a restore the store is one write behind: the last change is lost. A job fetched in that write is `Enqueued`
-again and runs again; a job completed in that write is `Processing` again and is recovered by the sweep.
+again and runs again; a job completed in that write is `Processing` again and is recovered by the sweep; a job
+created in that write is gone although its caller holds its id, and its history file stays behind, which the purge
+never removes because it follows the job list; a job deleted or cancelled in that write is back in its earlier
+state. Deleting `jobs.json` by hand no longer empties the queue: its backup must be deleted with it.
 
 ### 3.2 Claims and heartbeat (D2, D3)
 
@@ -148,39 +173,61 @@ persists them as `claimId` and `heartbeatAt`:
 
 **`FileJobStorage`.**
 
-- `FetchNextJobAsync` sets `ClaimId` to a new id and `HeartbeatAt` to the fetch time, beside `State`, `StartedAt`
-  and `ServerName`.
+- `FetchNextJobAsync` sets `ClaimId` to a new id, and `HeartbeatAt` and `StartedAt` to the fetch time read from the
+  time seam (§3.7), beside `State` and `ServerName`.
 - `UpdateJobAsync` applies the update only when the persisted record has the expected state **and** the same
   `ClaimId` as the caller's record. When the state it writes is not `Processing` it clears `ClaimId` and
   `HeartbeatAt`. When the job stays `Processing` it keeps the later of the two `HeartbeatAt` values, so a
   whole-record write from a copy read before a renewal cannot move the heartbeat back.
-- New `RenewClaimAsync` (below) sets `HeartbeatAt` on the persisted record alone. A whole-record write from the
-  worker's copy would erase a `CancellationRequestedAt` that `CancelAsync` set meanwhile.
+- New `RenewClaimAsync` (below) sets `HeartbeatAt` on the persisted record, and on the caller's copy, and writes
+  nothing else. A whole-record write from the worker's copy would erase a `CancellationRequestedAt` that
+  `CancelAsync` set meanwhile.
+- New `RequeueAbandonedJobsAsync` (below) decides and re-enqueues under one lock.
 
-`JobClient.CancelAsync`, `JobClient.DeleteAsync` and the sweep read the record fresh, so their updates carry the
-current claim and pass as today. A caller holding a copy read before the job was re-claimed is refused, which is the
-point.
+`JobClient.CancelAsync` and `JobClient.DeleteAsync` read the record fresh, so their updates carry the current claim
+and pass as today. A caller holding a copy read before the job was re-claimed is refused, which is the point.
 
-**`IJobStorage`** gets one default interface method:
+**`IJobStorage`** gets two default interface methods here (§3.4 adds a third):
 
 ```csharp
 Task<bool> RenewClaimAsync(JobRecord job, DateTime now, CancellationToken cancellationToken = default)
     => Task.FromResult(true);
+
+Task<IReadOnlyList<JobRecord>> RequeueAbandonedJobsAsync(
+    DateTime abandonedBefore, CancellationToken cancellationToken = default);   // default body: today's sweep loop
 ```
 
-It returns false when the job is no longer `Processing` under the caller's claim. The file store overrides it. A
-store that decorates another must forward it.
+`RenewClaimAsync` returns false when the job is no longer `Processing` under the caller's claim.
+`RequeueAbandonedJobsAsync` re-enqueues every `Processing` job whose `HeartbeatAt ?? StartedAt` is at or before
+`abandonedBefore`, clearing `StartedAt`, `ServerName` and `CancellationRequestedAt` as the sweep does today, and
+returns the jobs it re-enqueued. Its default body is the loop `SweepAbandonedJobsAsync` runs today: read the
+`Processing` jobs, update each guarded by its state. The file store overrides all three methods. A store that
+decorates another must forward them, or it silently falls back to the defaults; the XML documentation of each method
+says what a decorator that does not forward loses.
 
 **Executor.** While a job's body runs, the executor renews the claim every `AbandonedJobTimeout / 4` (no renewal when
 the timeout is zero or negative). A renewal that returns false means another party owns the job: the executor logs a
-warning, cancels the job's token and ends the execution without writing the job, its history or its continuations,
-whatever the body then does. A renewal that throws is logged and tried again at the next interval. Renewal stops when
-the execution ends and when the server's shutdown token fires.
+warning, cancels the job's token and, when the body ends, writes nothing to the job, its history or its
+continuations, whatever the body did. The worker waits for the body as it does today, so a body that ignores
+cancellation keeps its worker until it returns. A renewal that throws is logged and tried again at the next
+interval. Renewal stops when the execution ends and when the server's shutdown token fires.
 
-**Sweep.** `SweepAbandonedJobsAsync` compares `HeartbeatAt ?? StartedAt` with `AbandonedJobTimeout`. A record with no
-heartbeat (a store without claims, or a file written before this change) is swept by `StartedAt` as today. Three
-renewals must be missed before a live worker's job is swept; that worker's next renewal then returns false and its
-job is cancelled.
+When a renewal or a completion is refused because the persisted record is `Processing` with no claim at all, the
+warning adds the likely cause: a server older than this change wrote the directory (§3.8).
+
+**Sweep.** `SweepAbandonedJobsAsync` calls `RequeueAbandonedJobsAsync(now - AbandonedJobTimeout)` and writes the
+history entry and the log line for each job it returns. In the file store the decision and the write happen under
+one lock, as `FetchAndEnqueueDueScheduledJobsAsync` already does for scheduled jobs: a renewal lands either before
+the decision, and keeps the job, or after the re-enqueue, and returns false. A record with no heartbeat (a store
+without claims, or a file written before this change) is swept by `StartedAt` as today. Three renewals must be
+missed before a live worker's job is swept; that worker's next renewal then returns false and its job is cancelled.
+
+**Cancellation signal.** A stale execution and the re-run of the same job can now be alive in one process (after a
+lost claim, or after a timed-out stop and a restart). `JobCancellationSignal` keys its registrations by job id, and
+the stale execution's `Unregister` would remove the re-run's registration, after which `CancelAsync` could not reach
+the re-run. `IJobCancellationSignal` gets a default interface method,
+`void Unregister(string jobId, CancellationTokenSource cancellationTokenSource) => Unregister(jobId);`, which
+`JobCancellationSignal` overrides to remove the entry only when it still holds that source. The executor calls it.
 
 ### 3.3 Checked transitions in the executor (D3)
 
@@ -214,7 +261,8 @@ is therefore no longer recreated by a scheduler that read it just before.
 
 `JobClient.TriggerRecurringAsync` creates its job as today, then records `LastJobId` and `LastExecutedAt` through the
 same method with the `NextExecutionAt` it read; on false it reads the record again and repeats, and stops when the
-recurring job is gone. It never writes an older `NextExecutionAt` over a newer one.
+recurring job is gone. It never writes an older `NextExecutionAt` over a newer one, and when the record it reads
+again carries a later `LastExecutedAt` than its own, it leaves `LastExecutedAt` and `LastJobId` as they are.
 
 The order stays "advance, then create". A crash between the two loses that one occurrence; the next one fires
 normally. Firing at most once is preferred to firing twice.
@@ -229,7 +277,10 @@ as today. A continuation that left `AwaitingParent` before the walk reached it i
 Open at the spec review (A29): the client's `CancelAsync` and `DeleteAsync` of a job that is not running fail no
 continuation today, so its continuations wait for a parent that is terminal, and a deleted parent is purged within
 `MaintenanceInterval`. The executor already fails continuations of a job cancelled while it ran. This spec has the
-client call the same routine.
+client call the same routine. The cost: `RequeueAsync` accepts a cancelled or deleted job, and today its
+continuations still wait and run when the requeued parent succeeds; with this change they are already `Failed` and a
+requeue does not bring them back, as is already the case for a parent that failed or was cancelled while running.
+The architecture critic advises leaving this path out of the epic, since it is none of D1 to D6.
 
 ### 3.6 Shutdown (D6)
 
@@ -246,20 +297,25 @@ server re-enqueues it once its heartbeat is older than `AbandonedJobTimeout`. If
 completion is written under its still valid claim (a cancelled body is re-enqueued, a returned one succeeds). If its
 body ends after the job was fetched again, the claim refuses it. A body that ignores cancellation and keeps running
 in a process that stays alive can therefore overlap its own re-run; before this change it blocked shutdown for ever.
-`StartAsync` after a timed-out stop starts a new set of workers.
+`StartAsync` after a timed-out stop starts a new set of workers; until the abandoned bodies return, more bodies than
+`WorkerCount` can be running.
 
 ### 3.7 Time seam
 
 Every timestamp and wait this epic adds or compares (the claim's times, the renewal interval, the sweep's
 comparison, the stop timeout) reads a `TimeProvider` passed through internal constructors of `FileJobStorage`,
 `JobServer`, `JobExecutor` and `MaintenanceTask`; public constructors pass `TimeProvider.System`. Tests use
-`tests/Darkraise.Core.Tests/ManualClock.cs`, the suite's one manual clock (`ManualClockGuardTests`). The module's
-other `DateTime.UtcNow` reads are not converted.
+`tests/Darkraise.Core.Tests/ManualClock.cs`, the suite's one manual clock (`ManualClockGuardTests`).
+`RecurringJobScheduler` gets an internal method that runs one pass for a given `now`, which its loop calls, as
+`SweepAbandonedJobsAsync(now)` already is for the sweep. The loops' own polling waits and the module's other
+`DateTime.UtcNow` reads are not converted; no test of this epic runs those loops against time.
 
 ### 3.8 Public surface and compatibility
 
-Added: `IJobStorage.RenewClaimAsync`, `IJobStorage.TryAdvanceRecurringJobAsync` (both default interface methods),
-`JobsOptions.ShutdownTimeout`, `JobStorageCorruptedException`, and the `FileJobStorage` constructor with a logger.
+Added: `IJobStorage.RenewClaimAsync`, `IJobStorage.RequeueAbandonedJobsAsync`,
+`IJobStorage.TryAdvanceRecurringJobAsync` and `IJobCancellationSignal.Unregister(string, CancellationTokenSource)`
+(all default interface methods), `JobsOptions.ShutdownTimeout`, `JobStorageCorruptedException`, and the
+`FileJobStorage` constructor with a logger.
 `JobRecord`'s public properties stay the twenty of today; a reflection guard in `tests/Darkraise.Tests` pins the
 list.
 
@@ -271,11 +327,20 @@ Behaviour that changes, each a `CHANGELOG.md` line:
 - A job that runs longer than `AbandonedJobTimeout` on a live server is no longer run a second time, and a
   completion from a worker that lost its claim is refused.
 - A recurring job removed while a scheduler was firing it stays removed.
+- `DeleteAsync` on a running job now stops it: the worker's next renewal finds the claim gone and cancels the body,
+  on whichever server it runs. `CancelAsync` stays process-local.
+- Deleting `jobs.json` by hand no longer empties the queue while `jobs.json.bak` exists.
+- Code that serialises a `JobRecord` with reflection-based `System.Text.Json` (a dashboard endpoint, for example)
+  now also emits `claimId` and `heartbeatAt`, because that serializer honours `[JsonInclude]` on internal
+  properties. This is an inference from the .NET documentation; the plan's first task checks it.
 
 Files written before this change load: the two new properties are absent and read as null. A build before this
 change ignores the two properties when it reads and drops them when it writes, and the file store rewrites every job
-on each write, so an older server sharing a directory would erase every claim. **Every process sharing a store
-directory runs this version or later**; the documentation says so.
+on each write, so an older server sharing a directory would erase every claim: the new server's running jobs are
+then cancelled at their next renewal, their completions are refused and they run again after the sweep. **Every
+process sharing a store directory runs this version or later**, and an older process is stopped before a newer one
+starts on the same directory (a restart that overlaps the old process's shutdown is the ordinary way to get this
+wrong); the documentation says so, and the warning of §3.2 names the cause when it happens.
 
 ### 3.9 Documentation
 
@@ -296,7 +361,14 @@ changed members says what changed.
 - Two servers over one store are two `FileJobStorage` instances over one directory in one process: each has its own
   semaphore and they exclude each other through the lock file, as two processes do.
 - Interleavings (A24, A25, A28) use a wrapping `IJobStorage` that runs a callback between two calls, as
-  `JobShutdownWriteTests` already does.
+  `JobShutdownWriteTests` already does. Every wrapper, the two existing ones (`CancelAfterFetchStorage`,
+  `ProbeStorage`) included, forwards the three new methods; only A26's store leaves them at their defaults, on
+  purpose.
+- No test runs the server's polling loops against time. A14 drives `JobExecutor` directly and calls
+  `SweepAbandonedJobsAsync(now)` between clock advances, waiting on a signal the wrapping store completes when
+  `RenewClaimAsync` has returned, because `ManualClock.Advance` fires the renewal timer but does not wait for its
+  write. A23 and A25 call the scheduler's single pass (§3.7). A30 to A33 start a real `JobServer` with the manual
+  clock and release its jobs through signals.
 
 ## 5. CI
 
@@ -310,16 +382,16 @@ and `macos=true`, and reads the Jobs tests in both. The epic does not merge (`Fi
 
 Durable files (D1):
 
-A1. [test, neg, high] With an unreadable `jobs.json` and a readable `jobs.json.bak`, the next operation returns the backup's jobs and not an empty queue, `jobs.json` holds them again, and a `jobs.json.corrupted-<16 hex digits>` file holds the corrupt bytes.
+A1. [test, neg, high] With an unreadable `jobs.json` and a readable `jobs.json.bak`, the next operation returns the backup's jobs and not an empty queue, `jobs.json` holds them again, and a `jobs.json.corrupted-<16 hex digits>` file holds the corrupt bytes; `jobs.json.bak` still holds the backup's content.
 A2. [test, neg, high] With an unreadable `jobs.json` and no readable backup, every job operation throws `JobStorageCorruptedException` whose `FilePath` and `PreservedCopyPath` name the file and the kept copy; after three operations `jobs.json` is byte for byte unchanged and exactly one kept copy exists.
 A3. [test, high] Two different corruptions of `jobs.json` leave two kept copies, each holding its own bytes.
 A4. [test, high] With `jobs.json` missing and `jobs.json.bak` readable, the next operation returns the backup's jobs and `jobs.json` exists again.
 A5. [test, neg, high] The behaviour of A1 and A2 holds for `recurring.json` and its backup.
 A6. [test, medium] An unreadable history file with no readable backup is kept under its `corrupted-<hash>` name, the job's history restarts empty and the operation does not throw. Q: with no readable backup, should a history file restart empty (the corrupt copy kept), or throw as the job file does?
-A7. [test, high] An unreadable history file with a readable backup is restored from the backup, and its corrupt bytes are kept, as A1.
-A8. [test, neg, high] A zero-length `jobs.json`, and one holding only the JSON literal `null`, are unreadable in the sense of A1 and A2: neither is read as an empty queue.
+A7. [test, high] An unreadable history file with a readable backup is restored from the backup, its corrupt bytes are kept and its backup still holds the backup's content, as A1.
+A8. [test, neg, high] A zero-length `jobs.json`, one holding only the JSON literal `null`, one with a null element and one with two records of one id are each unreadable in the sense of A1 and A2: none is read as an empty queue.
 A9. [test, high] After a write that replaced an existing store file, `<file>.bak` holds the content the file had before that write.
-A10. [test, high] A restore writes one warning to the store's logger naming the file and the kept copy.
+A10. [test, high] A restore writes one warning to the store's logger naming the file and the kept copy and saying that the last change is lost.
 A11. [test, high] Purging a job deletes its history file and that file's backup.
 
 Claims and heartbeat (D2, D3):
@@ -341,13 +413,13 @@ Recurring jobs (D4):
 A23. [test, neg, high] Two schedulers over one file store and one due occurrence create exactly one job.
 A24. [test, neg, high] A recurring job removed between a scheduler's read and its advance is not recreated and creates no job.
 A25. [test, neg, high] A `TriggerRecurringAsync` that read the record before a scheduler advanced it leaves `NextExecutionAt` at the advanced value, so the scheduler creates no second job for that occurrence.
-A26. [test, high] With a store that overrides neither new method, recurring jobs still fire, jobs complete, and a `Processing` job is swept by `StartedAt`.
+A26. [test, high] With a store that overrides none of the three new `IJobStorage` methods, recurring jobs still fire, jobs complete, and a `Processing` job is swept by `StartedAt`.
 
 Continuations (D5):
 
 A27. [test, high] In a chain of a parent, a continuation and a continuation of that continuation, when the parent fails permanently, is cancelled or is unregistered, both continuations end `Failed` with a history entry each and none stays `AwaitingParent`.
 A28. [test, neg, high] When a parent succeeds, a continuation the client cancelled meanwhile stays `Cancelled` and gets no "enqueued" history entry.
-A29. [test, medium] `CancelAsync` or `DeleteAsync` on a job that is not running fails every continuation below it, as A27. Q: the audit did not list this path; should the client's cancel and delete of a job that is not running fail its continuations, as the executor does for a job cancelled while running?
+A29. [test, medium] `CancelAsync` or `DeleteAsync` on a job that is not running fails every continuation below it, as A27. Q: the audit did not list this path, and with it a requeued parent no longer runs the continuations that were waiting (§3.5); should the client's cancel and delete of a job that is not running fail its continuations, as the executor does for a job cancelled while running, or should the path be left out of this epic and registered?
 
 Shutdown (D6):
 
@@ -360,6 +432,12 @@ A34. [test, neg, high] `JobsOptions.ShutdownTimeout` defaults to 30 seconds, acc
 Surface:
 
 A35. [test, neg, high] The public properties of `JobRecord` are exactly the twenty of today.
+
+Added after the architecture critic:
+
+A36. [test, neg, high] With the file store, a renewal and a sweep racing over a job whose heartbeat is older than `AbandonedJobTimeout` end in one of two states, over many concurrent repetitions: the job is `Enqueued` and the renewal returned false, or the job is `Processing` with the new heartbeat; never `Enqueued` after a renewal that returned true.
+A37. [test, high] After an execution lost its claim and the same job runs again in the same process, `CancelAsync` cancels the re-run, also after the stale execution has ended.
+A38. [test, high] When a renewal finds its job `Processing` with no claim at all, the warning names an older server writing the directory as the likely cause.
 
 ## Riskiest assumption
 
@@ -379,3 +457,40 @@ rests on it, and if EF Core mapped them, existing job databases would lack two c
 Both probes used a stand-in class. The plan's first task repeats the EF Core half against the real `JobsDbContext`
 model once `JobRecord` has the two properties, with a scratch probe that is not committed, before anything is built
 on them.
+
+## Critic findings
+
+Architecture critic, 2026-12-06 (`.dforge/critic-2026-12-06-jobs-reliability-design-report.md`): 0 Blocker, 1 High,
+9 Medium, 7 Nit.
+
+- **High, fixed.** The sweep decided on a snapshot, so a renewal between its read and its update was overwritten and
+  a live job re-enqueued. The decision now happens in the store under one lock (`RequeueAbandonedJobsAsync`, §3.2,
+  A36).
+- Medium, fixed. A decorating store that does not forward the new methods falls back to the defaults without a
+  sign: every test wrapper forwards them and the methods' documentation says what is lost (§3.2, §4). No guard test
+  and no start-up detection were added.
+- Medium, fixed. A14, A23 and A25 could not be tested without wall-clock waits: §4 names the harness and §3.7 adds
+  the scheduler's single pass.
+- Medium, fixed. A stale execution's `Unregister` removed the re-run's cancellation registration: §3.2
+  (Cancellation signal), A37; §3.2 and §3.6 now say that the worker waits for an abandoned body.
+- Medium, fixed in part. Mixed versions on one directory: the refusal warning names the cause (§3.2, A38) and §3.8
+  describes the restart overlap. No format marker was added.
+- Medium, fixed. `File.Replace` differs between Windows and Linux: the write is two renames with one intermediate
+  state (§3.1).
+- Medium, fixed. The restore named no write primitive and could have turned the corrupt file into the backup: §3.1,
+  A1 and A7.
+- Medium, kept. History files keep their backup, because the owner's decision 3 names them; they are not flushed,
+  and §3.1 states the flush's cost for the other two files.
+- Medium, open at the spec review. A29 is none of D1 to D6 and changes what a requeue does; its question now says so
+  (§3.5).
+- Medium, fixed. Caller-visible effects missing from §3.8 and §3.1 (a delete now stops a running job, a hand-deleted
+  `jobs.json` comes back, what a restore can lose, the orphan history file): added.
+- Nit, not changed. A store with no readable backup logs an error on every poll of every loop.
+- Nit, fixed. A null element and duplicate ids are unreadable too (§3.1, A8).
+- Nit, fixed. `StartedAt` and `HeartbeatAt` come from the same clock (§3.2).
+- Nit, not changed. After a renewal throws, the next attempt waits a whole interval.
+- Nit, fixed. R64 reads "D1 to D6 are fixed" while the EF store keeps D2 to D4: the M2 register row's note cites the
+  deferred row of this epic's register.
+- Nit, fixed. `TriggerRecurringAsync` no longer moves `LastExecutedAt` back (§3.4).
+- Nit, recorded. Reflection-based JSON serialisation of a `JobRecord` emits the two new properties (§3.8); the plan's
+  first task checks it.

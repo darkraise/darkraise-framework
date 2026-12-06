@@ -6,8 +6,8 @@
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
 | 1 | D1: A corrupt jobs.json is read as an empty dictionary and the next write persists it, so the queue is lost. The .corrupted copy is overwritten each time (recurring.json and history files included) | - | A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11 | open | - |
-| 2 | D2: The abandoned-job sweep decides from StartedAt alone, with no lease or heartbeat. A job that runs longer than AbandonedJobTimeout is re-enqueued while still running and can execute twice | - | A12, A13, A14, A15, A21, A26 | open | - |
-| 3 | D3: A stale worker can complete a job another worker has re-claimed: UpdateJobAsync compares only the state, and MarkSucceeded discards the update's boolean result before writing history and starting continuations (the other Mark methods, the shutdown re-enqueue and the continuation updates included) | - | A15, A16, A17, A18, A19, A20, A22, A28 | open | - |
+| 2 | D2: The abandoned-job sweep decides from StartedAt alone, with no lease or heartbeat. A job that runs longer than AbandonedJobTimeout is re-enqueued while still running and can execute twice | - | A12, A13, A14, A15, A21, A26, A36 | open | - |
+| 3 | D3: A stale worker can complete a job another worker has re-claimed: UpdateJobAsync compares only the state, and MarkSucceeded discards the update's boolean result before writing history and starting continuations (the other Mark methods, the shutdown re-enqueue and the continuation updates included) | - | A15, A16, A17, A18, A19, A20, A22, A28, A37, A38 | open | - |
 | 4 | D4: Recurring jobs can fire twice when two servers share a store. The scheduler upserts unconditionally and nothing compares NextExecutionAt (TriggerRecurringAsync's stale upsert included) | - | A23, A24, A25, A26 | open | - |
 | 5 | D5: FailContinuationsAsync fails only direct continuations; deeper ones stay in AwaitingParent forever | - | A27, A29 | open | - |
 | 6 | D6: JobServer.StopAsync cancels running jobs at once and has no timeout, so a job that ignores cancellation blocks shutdown | - | A30, A31, A32, A33, A34 | open | - |
