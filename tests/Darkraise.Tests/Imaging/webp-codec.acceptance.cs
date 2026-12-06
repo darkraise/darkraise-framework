@@ -128,8 +128,28 @@ public sealed class WebPCodecAcceptanceTests
         }
     }
 
-    [Fact(Skip = "Task 30")]
-    public void A14_MetadataRoundTrips() { }
+    [Fact]
+    public async Task A14_MetadataRoundTrips()
+    {
+        var walk = new WebPMetadataTests();
+        walk.Chunks_reported_byte_exact(false);
+        walk.Chunks_reported_byte_exact(true);
+        foreach (var row in WebPMetadataTests.Orientations())
+        {
+            var (orientation, little) = row.Data;
+            walk.Orientation_from_exif(orientation, little);
+        }
+        var mux = new WebPMuxWriterTests();
+        foreach (var row in WebPMuxWriterTests.Stills())
+        {
+            var (lossless, lastAlpha) = row.Data;
+            mux.Metadata_round_trip(lossless, lastAlpha);
+        }
+        mux.Orientation_without_exif();
+        var registry = new WebPRegistryTests();
+        await registry.Export_carries_exif_and_xmp(false);
+        await registry.Export_carries_exif_and_xmp(true);
+    }
 
     [Fact]
     public void A15_StillsEncodeLikeLibwebp()
@@ -237,11 +257,17 @@ public sealed class WebPCodecAcceptanceTests
     [Fact]
     public Task A29_DocumentManagerOpensWebP() => new WebPConformanceTests().DocumentManager_opens_webp();
 
-    [Fact(Skip = "Task 30")]
-    public void A30_DefaultRegistryHandlesWebP() { }
+    [Fact]
+    public async Task A30_DefaultRegistryHandlesWebP()
+    {
+        var registry = new WebPRegistryTests();
+        registry.Default_registry_ships_webp();
+        await registry.Export_carries_exif_and_xmp(false);
+        await registry.Export_carries_exif_and_xmp(true);
+    }
 
-    [Fact(Skip = "Task 30")]
-    public void A31_EditorExportListsWebP() { }
+    [Fact]
+    public Task A31_EditorExportListsWebP() => new WebPRegistryTests().Default_registry_encodes_for_the_editor();
 
     [Fact(Skip = "Task 35")]
     public void A32_PortedFilesCarryOriginHeaders() { }

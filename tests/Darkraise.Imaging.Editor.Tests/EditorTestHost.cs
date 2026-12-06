@@ -21,7 +21,8 @@ internal sealed class EditorTestHost : IAsyncDisposable
     public EditorTestHost(
         Action<InMemoryEditorSettingsStore>? seedSettings = null,
         EditorFeatures features = EditorFeatures.All,
-        bool drawOperationProgress = true
+        bool drawOperationProgress = true,
+        global::Darkraise.Imaging.Codecs.CodecRegistry? codecs = null
     )
     {
         if (SynchronizationContext.Current is not EditorUiContext { IsOnUiThread: true } ui)
@@ -36,7 +37,14 @@ internal sealed class EditorTestHost : IAsyncDisposable
         _dir = Directory.CreateTempSubdirectory("darkraise-imaging-editor-host-");
         Window = new Window();
         seedSettings?.Invoke(Settings);
-        Engine = global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        Engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions
+            {
+                WorkerThreads = 2,
+                Gpu = GpuMode.Off,
+                Codecs = codecs,
+            }
+        );
         var host = new EditorHost
         {
             Settings = Settings,

@@ -30,14 +30,33 @@ public sealed class ExportServiceGifWebPTests
             {
                 WorkerThreads = 2,
                 Gpu = GpuMode.Off,
-                Codecs = holder?.Codec is { } codec
-                    ? CodecRegistry.CreateDefault().ToBuilder().Add(codec, CodecPriority.Default + 1).Build()
-                    : null,
+                Codecs = holder switch
+                {
+                    { Codec: { } codec } => CodecRegistry
+                        .CreateDefault()
+                        .ToBuilder()
+                        .Add(codec, CodecPriority.Default + 1)
+                        .Build(),
+                    { WithoutWebP: true } => WithoutWebP().Build(),
+                    _ => null,
+                },
                 WebPUnavailableNote = holder?.Note,
             }
         );
 
-    private sealed record EngineExtras(FixtureWebPCodec? Codec, string? Note);
+    private sealed record EngineExtras(FixtureWebPCodec? Codec, string? Note, bool WithoutWebP = false);
+
+    // The default registry without its WebP codec: a host with no WebP encoder.
+    private static CodecRegistryBuilder WithoutWebP()
+    {
+        var builder = new CodecRegistryBuilder();
+        foreach (IImageCodec codec in CodecRegistry.CreateDefault().Codecs)
+        {
+            if (codec.Format.Id != "webp")
+                builder.Add(codec);
+        }
+        return builder;
+    }
 
     private static async Task<string> ExportAsync(
         EngineRuntime engine,
@@ -161,7 +180,7 @@ public sealed class ExportServiceGifWebPTests
     [Fact]
     public async Task WebP_WithoutAnEncoder_IsRefusedWithTheDefaultNote()
     {
-        await using var engine = Engine();
+        await using var engine = Engine(new EngineExtras(null, null, WithoutWebP: true));
         var document = await engine.Documents.CreateAsync(
             new SizeI(4, 4),
             72.0,
@@ -185,7 +204,9 @@ public sealed class ExportServiceGifWebPTests
     [Fact]
     public async Task WebP_WithoutAnEncoder_IsRefusedWithTheHostsNoteWhenItGaveOne()
     {
-        await using var engine = Engine(new EngineExtras(null, "WebP needs libwebp.dll, which did not load: gone."));
+        await using var engine = Engine(
+            new EngineExtras(null, "WebP needs libwebp.dll, which did not load: gone.", WithoutWebP: true)
+        );
         var document = await engine.Documents.CreateAsync(
             new SizeI(4, 4),
             72.0,
@@ -211,11 +232,7 @@ public sealed class ExportServiceGifWebPTests
             {
                 WorkerThreads = 2,
                 Gpu = GpuMode.Off,
-                Codecs = global::Darkraise
-                    .Imaging.Codecs.CodecRegistry.CreateDefault()
-                    .ToBuilder()
-                    .Add(new FixtureWebPCodec())
-                    .Build(),
+                Codecs = WithoutWebP().Add(new FixtureWebPCodec()).Build(),
             }
         );
         await using var without = TestEngines.Create(
@@ -223,11 +240,7 @@ public sealed class ExportServiceGifWebPTests
             {
                 WorkerThreads = 2,
                 Gpu = GpuMode.Off,
-                Codecs = global::Darkraise
-                    .Imaging.Codecs.CodecRegistry.CreateDefault()
-                    .ToBuilder()
-                    .Add(new FixtureWebPCodec { EncodeEnabled = false })
-                    .Build(),
+                Codecs = WithoutWebP().Add(new FixtureWebPCodec { EncodeEnabled = false }).Build(),
             }
         );
 
