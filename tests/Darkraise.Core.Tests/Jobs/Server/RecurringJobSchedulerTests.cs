@@ -112,6 +112,25 @@ public sealed class RecurringJobSchedulerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_trigger_whose_recurring_job_is_removed_stops()
+    {
+        await AddDueRecurringJobAsync();
+        var interleaving = new InterleavingStorage(
+            _storage,
+            nameof(IJobStorage.GetRecurringJobAsync),
+            () => _secondStorage.DeleteRecurringJobAsync(RecurringId)
+        );
+
+        var triggeredId = await new JobClient(interleaving, _options, null, _registry)
+            .TriggerRecurringAsync(RecurringId)
+            .WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.True(interleaving.CallbackRan);
+        Assert.Null(await _storage.GetRecurringJobAsync(RecurringId));
+        Assert.Equal(triggeredId, Assert.Single(await RecurringJobsAsync()).Id);
+    }
+
+    [Fact]
     public async Task A_trigger_does_not_move_LastExecutedAt_back()
     {
         await AddDueRecurringJobAsync();
