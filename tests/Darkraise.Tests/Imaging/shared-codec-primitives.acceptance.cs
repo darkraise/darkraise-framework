@@ -742,6 +742,9 @@ public sealed class SharedCodecPrimitivesAcceptanceCompression
 
         private static byte Next(byte[] data, int i) => i < data.Length ? data[i] : (byte)0;
 
+        // A byte loaded past the end of the input is a zero and an overrun.
+        public bool Overrun => _position > input.Length;
+
         public bool ReadBool(int probability)
         {
             if (_position == 0)
@@ -798,6 +801,27 @@ public sealed class SharedCodecPrimitivesAcceptanceCompression
                 int p = rng.Next(1, 256);
                 Assert.Equal(reference.ReadBool(p), decoder.ReadBool(p));
             }
+        }
+    }
+
+    [Fact]
+    public void a7_bool_decoder_resumed_from_its_saved_state_reads_the_reference_decoders_booleans()
+    {
+        var rng = new Random(717);
+        for (int round = 0; round < 50; round++)
+        {
+            byte[] data = Acc.RandomBytes(round, 200);
+            data[0] &= 0x7F; // the RFC's encoder never produces a first value above range << 8
+            var reference = new RfcBoolDecoder(data);
+            var decoder = new BoolDecoder(data);
+            for (int i = 0; i < 1000; i++)
+            {
+                int p = rng.Next(1, 256);
+                Assert.Equal(reference.ReadBool(p), decoder.ReadBool(p));
+                if (i % 7 == 6)
+                    decoder = new BoolDecoder(data, decoder.Save());
+            }
+            Assert.Equal(reference.Overrun, decoder.Overrun);
         }
     }
 
