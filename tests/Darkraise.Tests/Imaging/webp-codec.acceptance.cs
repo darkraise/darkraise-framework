@@ -261,6 +261,8 @@ public sealed class WebPCodecAcceptanceTests
         }
         tests.Disagreement_is_a_violation("frame order", 0);
         tests.Disagreement_is_a_violation("later frame", 0);
+        tests.Disagreement_is_a_violation("extra frame", 0);
+        tests.Disagreement_is_a_violation("missing frame", 0);
         // Last: in a Debug build the timing bound skips the fact.
         foreach (TheoryDataRow<string> seed in WebPDecodeTargetTests.WorstSeeds())
             tests.Worst_seed_runs_under_two_seconds(seed.Data);

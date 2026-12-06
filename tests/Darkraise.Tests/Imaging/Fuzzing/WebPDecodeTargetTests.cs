@@ -96,6 +96,9 @@ public sealed class WebPDecodeTargetTests(ITestOutputHelper output)
             "src/Darkraise/IO/Bits/LsbBitReader.cs",
             "src/Darkraise/IO/Containers/RiffReader.cs",
             "src/Darkraise/IO/Containers/ContainerLimits.cs",
+            "src/Darkraise/IO/Bits/BitOrder.cs",
+            "src/Darkraise/Imaging/Codecs/CanvasDelivery.cs",
+            "src/Darkraise/Imaging/Pixels/SimdSupport.cs",
         ];
         string[] shared =
         [
@@ -138,6 +141,8 @@ public sealed class WebPDecodeTargetTests(ITestOutputHelper output)
     [InlineData("format", 1)]
     [InlineData("frame order", 0)]
     [InlineData("later frame", 0)]
+    [InlineData("extra frame", 0)]
+    [InlineData("missing frame", 0)]
     public void Disagreement_is_a_violation(string row, byte selector)
     {
         FuzzTarget target = WebPDecodeTarget.TargetFor(() => new DisagreeingCodec(row));
@@ -152,6 +157,8 @@ public sealed class WebPDecodeTargetTests(ITestOutputHelper output)
             "animation" => "Decode reported an animation different from Identify's.",
             "format" => "Decode reported format Gray8 where Identify reported Rgba8.",
             "frame order" => "BeginFrame(1) where frame 0 was due.",
+            "extra frame" => "DecodeFrames delivered 4 frames where Identify reported 3.",
+            "missing frame" => "DecodeFrames delivered 2 frames where Identify reported 3.",
             _ => "Frame 3: WriteRows came before Begin.",
         };
         Assert.EndsWith(expected, verdict.Message);
@@ -215,6 +222,7 @@ public sealed class WebPDecodeTargetTests(ITestOutputHelper output)
         Assert.True(file.Length <= WebPDecodeTarget.MaxFileBytes, $"{file.Length} bytes");
         using IByteSource source = ByteSource.FromMemory(file);
         int frames = new WebPCodec().Identify(source, WebPDecodeTarget.Limits(), CancellationToken.None).FrameCount ?? 1;
+        var elapsed = new List<(byte Selector, TimeSpan Time)>();
         foreach (byte selector in new[] { (byte)0, (byte)(2 * frames - 1) })
         {
             Evaluate(WebPDecode, Input(selector, file), FuzzOracle.TheoryDeadline);
@@ -232,16 +240,21 @@ public sealed class WebPDecodeTargetTests(ITestOutputHelper output)
                 verdict.ExceptionType is null,
                 $"{name}, selector {selector}: {verdict.ExceptionType}: {verdict.Message}"
             );
-            // The bound is the Release campaign's; an unoptimised Debug build is several times slower.
-            Assert.SkipWhen(
-                typeof(WebPCodec).Assembly.GetCustomAttribute<DebuggableAttribute>()?.IsJITOptimizerDisabled == true,
-                "The two-second bound holds for a Release build; this is a Debug build."
-            );
-            Assert.True(
-                watch.Elapsed < TimeSpan.FromSeconds(2),
-                $"{name}, selector {selector}: {watch.Elapsed.TotalMilliseconds:F0} ms"
-            );
+            elapsed.Add((selector, watch.Elapsed));
         }
+
+        // The bound is the Release campaign's; an unoptimised Debug build is several times slower.
+        Assert.SkipWhen(
+            typeof(WebPCodec).Assembly.GetCustomAttribute<DebuggableAttribute>()?.IsJITOptimizerDisabled == true,
+            "The two-second bound holds for a Release build; this is a Debug build."
+        );
+        foreach (var (selector, time) in elapsed)
+            Assert.True(time < TimeSpan.FromSeconds(2), $"{name}, selector {selector}: {time.TotalMilliseconds:F0} ms");
+    }
+
+    private sealed class DroppingFrameSink(IFrameSink inner, int dropped) : IFrameSink
+    {
+        public IPixelSink? BeginFrame(int index, TimeSpan delay) => index == dropped ? null : inner.BeginFrame(index, delay);
     }
 
     private sealed class DisagreeingCodec(string row) : IImageCodec
@@ -275,9 +288,17 @@ public sealed class WebPDecodeTargetTests(ITestOutputHelper output)
         {
             if (row == "frame order")
                 sink.BeginFrame(1, TimeSpan.Zero);
-            ImageInfo info = _webp.DecodeFrames(source, request, sink, cancellationToken);
+            ImageInfo info = _webp.DecodeFrames(
+                source,
+                request,
+                row == "missing frame" ? new DroppingFrameSink(sink, 2) : sink,
+                cancellationToken
+            );
             if (row == "later frame")
                 sink.BeginFrame(3, TimeSpan.Zero)?.WriteRows(0, 0, 1, new byte[16], 16);
+            // A frame past the last whose sink sees no call: only the frame count can tell.
+            if (row == "extra frame")
+                sink.BeginFrame(3, TimeSpan.Zero);
             return Misreport(info);
         }
 
