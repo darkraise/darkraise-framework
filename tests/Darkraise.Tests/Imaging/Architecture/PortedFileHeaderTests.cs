@@ -41,6 +41,7 @@ public sealed class PortedFileHeaderTests
         ("Imaging/Codecs/Png/ApngCompositor.cs", Apngdis, "2.9"),
         ("Imaging/Codecs/Gif/GifWuQuantizer.cs", WuQuantizer, "Wu's quantizer v. 2 (Graphics Gems II, 1991)"),
         ("Imaging/Codecs/WebP/Vp8LDecoder.cs", LibWebP + "dec/vp8l_dec.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/Vp8LTransforms.cs", LibWebP + "dsp/lossless.c", "libwebp 1.6.0"),
     ];
 
     private const string OriginPrefix = "// Origin: ";

@@ -21,6 +21,8 @@ internal sealed class Vp8LTestStream
 
     public Vp8LTestStream Bit(bool value) => Bits(value ? 1u : 0u, 1);
 
+    public int BitCount => _bitCount;
+
     // The 5-byte image header: signature, the 14-bit sides less one, the alpha hint and version 0.
     public Vp8LTestStream Header(int width, int height, bool alpha = false) =>
         Bits(0x2f, 8).Bits((uint)(width - 1), 14).Bits((uint)(height - 1), 14).Bit(alpha).Bits(0, 3);
