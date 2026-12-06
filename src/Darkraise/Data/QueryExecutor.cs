@@ -80,8 +80,13 @@ internal sealed class QueryExecutor(DbContext context)
                 );
             }
         }
-        if (context.Options.Logger is { } logger && text.ClaimPagingWarning())
-            logger.Warning(text.PagingWarning!);
+        if (context.Options.Logger is { } logger)
+        {
+            if (text.ClaimPagingWarning())
+                logger.Warning(text.PagingWarning!);
+            if (text.ClaimIncludeWarning())
+                logger.Warning(text.IncludeWarning!);
+        }
         return text;
     }
 
@@ -209,6 +214,7 @@ internal sealed class QueryExecutor(DbContext context)
         {
             Binder = uncomposedRaw ? Binder<TElement>(translated) : null,
             SetSlots = translated.SetSlots,
+            IncludeWarning = translated.IncludeWarning,
         };
     }
 
@@ -258,21 +264,21 @@ internal sealed class QueryExecutor(DbContext context)
     {
         if (ReadsElements(terminal))
         {
-            var elements = (QueryShaper<TElement>)shaper;
+            var elements = new ElementReader<TElement>(reader, (QueryShaper<TElement>)shaper, context);
             if (terminal is TerminalOperator.ToList or TerminalOperator.ToArray)
             {
                 List<TElement> list = [];
-                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-                    list.Add(elements.Shape(reader, context));
+                while (await elements.MoveNextAsync(cancellationToken).ConfigureAwait(false))
+                    list.Add(elements.Current);
                 return terminal == TerminalOperator.ToArray ? (TResult)(object)list.ToArray() : (TResult)(object)list;
             }
 
-            if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            if (!await elements.MoveNextAsync(cancellationToken).ConfigureAwait(false))
                 return terminal is TerminalOperator.First or TerminalOperator.Single ? throw NoElements() : default!;
-            TElement first = elements.Shape(reader, context);
+            TElement first = elements.Current;
             if (
                 terminal is TerminalOperator.Single or TerminalOperator.SingleOrDefault
-                && await reader.ReadAsync(cancellationToken).ConfigureAwait(false)
+                && await elements.MoveNextAsync(cancellationToken).ConfigureAwait(false)
             )
                 throw new InvalidOperationException("Sequence contains more than one element");
             return (TResult)(object)first!;

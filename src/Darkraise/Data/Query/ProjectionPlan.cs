@@ -16,7 +16,23 @@ internal sealed record EntityProjection(RuntimeEntityType Type, int[] Ordinals, 
 {
     /// <summary>Whether the entity is read through a LEFT JOIN: a row whose key is NULL holds none, and shapes as null.</summary>
     public bool Optional { get; init; }
+
+    /// <summary>The navigations loaded with the entity from the same row (spec §3.7); empty when it includes none.</summary>
+    public IReadOnlyList<IncludePlan> Includes { get; init; } = [];
+
+    /// <summary>
+    /// Whether the includes hold a collection: one entity then spans the consecutive rows that repeat its key, which are
+    /// ordered so.
+    /// </summary>
+    public bool Groups => Includes.Any(include => include.Node.IsCollection || include.Target.Groups);
 }
+
+/// <summary>
+/// One included navigation of an <see cref="EntityProjection"/>: the target's own projection (optional, with its own
+/// includes), the join row a skip navigation crosses, and the owner's <c>Loaded</c> slot of the navigation.
+/// </summary>
+[Experimental("DRDATA001")]
+internal sealed record IncludePlan(IncludeNode Node, EntityProjection Target, EntityProjection? Row, int Slot);
 
 /// <summary>A scalar read from the column at <see cref="Ordinal"/> as <see cref="ResultType"/>.</summary>
 [Experimental("DRDATA001")]

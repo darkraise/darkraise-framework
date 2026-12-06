@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using System.Reflection;
+using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Metadata;
 using Darkraise.Data.Sql;
@@ -28,6 +29,12 @@ internal sealed record TranslatedQuery(
 {
     /// <summary>The slots read as sets: each value must be a set of the context that runs the query (spec §3.6, R4).</summary>
     public IReadOnlyList<int> SetSlots { get; init; } = [];
+
+    /// <summary>
+    /// The Warning logged when one level of the includes holds several collections and no split behaviour is set, whose
+    /// rows repeat for each combination (spec §3.7); otherwise null.
+    /// </summary>
+    public string? IncludeWarning { get; init; }
 
     /// <summary>The plans in the order of <paramref name="generated"/>'s placeholders.</summary>
     /// <param name="generated">The text generated from <see cref="Select"/>.</param>
@@ -98,7 +105,13 @@ internal static class QueryTranslator
     {
         // The navigations the query includes with this entity (spec §3.7); null when it includes none.
         public IncludeNode? Includes { get; init; }
+
+        // The includes joined into the result's select, read after the entity's own columns; null until then.
+        public IReadOnlyList<IncludedElement>? Included { get; init; }
     }
+
+    // An include joined into the select: its node, its target and, for a skip navigation, the join row it crosses.
+    private sealed record IncludedElement(IncludeNode Node, EntityElement Target, EntityElement? Row);
 
     private sealed record ScalarElement(Mapped Value, Type ClrType, string Source) : Element;
 
@@ -156,7 +169,10 @@ internal static class QueryTranslator
         // The node the last Include or ThenInclude returned, from which a ThenInclude continues.
         private IncludeNode? lastInclude;
 
-        private MethodCallExpression? firstInclude;
+        // Whether AsSplitQuery or AsSingleQuery is written: only an unset behaviour warns of multiplied rows.
+        private bool splitSet;
+
+        private string? includeWarning;
 
         // The join each reference navigation of an entity element added to the current select, by the element's columns.
         private Dictionary<(SqlExpression[] Owner, RuntimeNavigation Navigation), EntityElement> joins = [];
@@ -214,6 +230,7 @@ internal static class QueryTranslator
                 case SlotExpression slot when typeof(IQueryable).IsAssignableFrom(slot.ValueType):
                     throw Refused(slot, ExpressionTranslator.Subqueries);
                 case MethodCallExpression call when IsNoTracking(call) || IsSplitting(call):
+                    splitSet |= IsSplitting(call);
                     Apply(call.Arguments[0]);
                     break;
                 case MethodCallExpression call when IncludeTree.IsInclude(call):
@@ -418,8 +435,7 @@ internal static class QueryTranslator
                     if (distinct)
                         Wrap(keepOrderings: true);
                     Element selected = Selected(selector);
-                    if (!ignoreIncludes)
-                        KeepIncluded(element, selected);
+                    KeepIncluded([element], selected, name);
                     element = selected;
                     break;
                 case nameof(Queryable.Join) or nameof(Queryable.GroupJoin):
@@ -441,22 +457,23 @@ internal static class QueryTranslator
                 throw Refused(call, "Include applies to a query whose element is an entity.");
             IncludeNode root = entity.Includes ?? IncludeNode.Root(entity.Type);
             lastInclude = IncludeTree.Apply(root, lastInclude, call, sensitive);
-            firstInclude ??= call;
             if (entity.Includes is null)
                 element = entity with { Includes = root };
         }
 
-        // A Select keeps an included entity in its result, alone or inside a projection, or the include has nothing to
-        // load into (spec §3.7, decision 16).
-        private static void KeepIncluded(Element before, Element after)
+        // A Select, a Join or a SelectMany keeps an included entity in its result, alone or inside a projection, or the
+        // include has nothing to load into (spec §3.7, decision 16). The scalar terminals ignore includes.
+        private void KeepIncluded(IEnumerable<Element> before, Element after, string operation)
         {
+            if (ignoreIncludes)
+                return;
             List<IncludeNode> kept = [.. Entities(after).Select(entity => entity.Includes).OfType<IncludeNode>()];
-            foreach (EntityElement entity in Entities(before))
+            foreach (EntityElement entity in before.SelectMany(Entities))
             {
                 if (entity.Includes is { } tree && !kept.Any(node => ReferenceEquals(node, tree)))
                 {
                     throw new NotSupportedException(
-                        "Include applies to the entity the query returns; the Select drops " + tree.Children[0].Path + "."
+                        $"Include applies to the entity the query returns; the {operation} drops {tree.Children[0].Path}."
                     );
                 }
             }
@@ -491,11 +508,23 @@ internal static class QueryTranslator
             if (call.Method.Name == nameof(Queryable.GroupJoin))
             {
                 pendingGroup = new GroupElement(inner.Source, inner.Element, on, call);
-                element = Scoped(() => Selected(result), (result.Parameters[0], element), (result.Parameters[1], pendingGroup));
+                Element grouped = Scoped(
+                    () => Selected(result),
+                    (result.Parameters[0], element),
+                    (result.Parameters[1], pendingGroup)
+                );
+                KeepIncluded([element, inner.Element], grouped, call.Method.Name);
+                element = grouped;
                 return;
             }
             source = new SqlJoinSource(source, inner.Source, SqlJoinKind.Inner, on);
-            element = Scoped(() => Selected(result), (result.Parameters[0], element), (result.Parameters[1], inner.Element));
+            Element joined = Scoped(
+                () => Selected(result),
+                (result.Parameters[0], element),
+                (result.Parameters[1], inner.Element)
+            );
+            KeepIncluded([element, inner.Element], joined, call.Method.Name);
+            element = joined;
         }
 
         // A single key compares with the server's equality, so NULL matches nothing as in LINQ; each member of an anonymous
@@ -574,9 +603,11 @@ internal static class QueryTranslator
                     : throw Refused(body, "DefaultIfEmpty applies only to a sequence of entities.");
             }
             source = new SqlJoinSource(source, inner.Source, kind, on);
-            element = result is null
+            Element selected = result is null
                 ? joined
                 : Scoped(() => Selected(result), (result.Parameters[0], element), (result.Parameters[1], joined));
+            KeepIncluded([element, joined], selected, call.Method.Name);
+            element = selected;
             if (pendingGroup is { } group)
                 throw Refused(group.Call, GroupJoinAlone);
         }
@@ -668,11 +699,13 @@ internal static class QueryTranslator
 
         // A skip navigation joins the join table and its target as one nested join, so a LEFT JOIN keeps a row with no
         // target whole.
-        private Inner SkipInner(EntityElement owner, RuntimeSkipNavigation skip)
+        private Inner SkipInner(EntityElement owner, RuntimeSkipNavigation skip) => SkipInner(owner, skip, out _);
+
+        private Inner SkipInner(EntityElement owner, RuntimeSkipNavigation skip, out EntityElement row)
         {
             string rowAlias = "t" + ++aliases;
             string targetAlias = "t" + ++aliases;
-            EntityElement row = TableElement(skip.JoinType, rowAlias, optional: false);
+            row = TableElement(skip.JoinType, rowAlias, optional: false);
             EntityElement target = TableElement(skip.TargetType, targetAlias, optional: false);
             RuntimeForeignKey inverse = skip.InverseForeignKey;
             var pair = new SqlJoinSource(
@@ -738,7 +771,6 @@ internal static class QueryTranslator
             }
             aliases = inner.aliases;
             pagingWarning ??= inner.pagingWarning;
-            firstInclude ??= inner.firstInclude;
             return new Inner(inner.source, inner.element, inner.predicate);
         }
 
@@ -829,13 +861,126 @@ internal static class QueryTranslator
 
         private TranslatedQuery Result()
         {
-            // The include tree is not translated into joins yet: an entity result refuses it rather than ignore it.
-            if (firstInclude is not null)
-                throw Refused(firstInclude, "Include is not supported by Darkraise.Data queries.");
+            // A root that pages or is distinct is a derived table before its collections join, so the page counts roots.
+            if (element is EntityElement { Includes: { } tree } && Collects(tree) && (Paged || distinct))
+                Wrap(keepOrderings: true);
+            List<SqlOrdering> keys = [];
+            element = Included(element, keys, top: true);
+            if (keys.Count > 0)
+                orderings = [.. orderings, .. keys];
             SqlExpression[] items = Expressions(element);
             int next = 0;
             ProjectionPlan plan = Plan(element, ref next);
             return Done(Current([.. items.Select(item => new SqlProjection(item, null))]), plan);
+        }
+
+        // The includes of every entity of the result joined into the select (spec §3.7). The entity the query returns alone
+        // orders its rows by its key, then each collection's key, so that one entity's rows are consecutive; an entity
+        // inside a projection includes references only.
+        private Element Included(Element result, List<SqlOrdering> keys, bool top)
+        {
+            switch (result)
+            {
+                case EntityElement { Includes: { Children.Count: > 0 } tree } entity:
+                    bool collects = Collects(tree);
+                    if (collects && !top)
+                    {
+                        throw new NotSupportedException(
+                            "Include of a collection applies to the entity the query returns alone; "
+                                + CollectionPaths(tree)[0]
+                                + " is included with an entity inside a projection."
+                        );
+                    }
+                    if (collects)
+                        keys.AddRange(KeyOrdering(entity));
+                    if (!splitSet)
+                        includeWarning ??= MultipleCollections(tree);
+                    return Joined(entity, tree, keys);
+                case NewElement creation:
+                    return creation with
+                    {
+                        Arguments = [.. creation.Arguments.Select(argument => Included(argument, keys, top: false))],
+                        Bindings =
+                        [
+                            .. creation.Bindings.Select(binding => (binding.Property, Included(binding.Value, keys, top: false))),
+                        ],
+                    };
+                default:
+                    return result;
+            }
+        }
+
+        // The joins of a node's includes: a reference by the navigation-access join, a collection by a LEFT JOIN to its
+        // dependents, a skip navigation by a LEFT JOIN to the nested join of the join table and the target.
+        private EntityElement Joined(EntityElement owner, IncludeNode node, List<SqlOrdering> keys)
+        {
+            List<IncludedElement> included = [];
+            foreach (IncludeNode child in node.Children)
+            {
+                EntityElement target;
+                EntityElement? row = null;
+                if (child.SkipNavigation is { } skip)
+                {
+                    Inner inner = SkipInner(owner, skip, out EntityElement crossed);
+                    source = new SqlJoinSource(source, inner.Source, SqlJoinKind.Left, inner.Predicate);
+                    target = Absent((EntityElement)inner.Element);
+                    row = Absent(crossed);
+                    keys.AddRange(KeyOrdering(target));
+                }
+                else if (child.IsCollection)
+                {
+                    Inner inner = NavigationInner(owner, child.Navigation!);
+                    source = new SqlJoinSource(source, inner.Source, SqlJoinKind.Left, inner.Predicate);
+                    target = Absent((EntityElement)inner.Element);
+                    keys.AddRange(KeyOrdering(target));
+                }
+                else
+                {
+                    target = Join(owner, child.Navigation!);
+                }
+                included.Add(new IncludedElement(child, Joined(target, child, keys), row));
+            }
+            return owner with { Included = included };
+        }
+
+        // A table read through a LEFT JOIN: a row may hold none of it.
+        private static EntityElement Absent(EntityElement entity) =>
+            entity with
+            {
+                Columns = [.. entity.Columns.Select(column => column with { MayBeNull = true })],
+                Optional = true,
+            };
+
+        // Where a NULL key sorts changes nothing: only one entity's rows being consecutive matters.
+        private static IEnumerable<SqlOrdering> KeyOrdering(EntityElement entity) =>
+            entity.Type.RequiredKey.Properties.Select(property => new SqlOrdering(
+                entity.Columns[property.Index] with
+                {
+                    MayBeNull = false,
+                },
+                false
+            ));
+
+        private static bool Collects(IncludeNode node) => node.Children.Any(child => child.IsCollection || Collects(child));
+
+        private static List<string> CollectionPaths(IncludeNode node) =>
+            [
+                .. node.Children.SelectMany(child =>
+                    child.IsCollection ? [child.Path, .. CollectionPaths(child)] : CollectionPaths(child)
+                ),
+            ];
+
+        // EF Core's MultipleCollectionIncludeWarning: sibling collections multiply each other's rows (critic M4).
+        private string? MultipleCollections(IncludeNode node)
+        {
+            List<string> siblings = [.. node.Children.Where(child => child.IsCollection).Select(child => child.Path)];
+            if (siblings.Count > 1)
+            {
+                string named = string.Join(", ", siblings.Take(siblings.Count - 1)) + " and " + siblings[^1];
+                return $"The query of {QueryPrinter.TypeName(rootType)} loads the collections {named} in one statement, whose rows"
+                    + " repeat for each combination of them; AsSplitQuery loads each collection in a statement of its own.";
+            }
+            return node.Children.Select(MultipleCollections).FirstOrDefault(warning => warning is not null);
         }
 
         // The shaper reads by ordinal only: each element's plan names the columns it reads in the outermost select list.
@@ -844,9 +989,7 @@ internal static class QueryTranslator
             switch (element)
             {
                 case EntityElement entity:
-                    int[] ordinals = [.. Enumerable.Range(next, entity.Columns.Length)];
-                    next += ordinals.Length;
-                    return new EntityProjection(entity.Type, ordinals, entity.Type.DisplayName) { Optional = entity.Optional };
+                    return EntityPlan(entity, ref next);
                 case ScalarElement scalar:
                     return new ScalarProjection(scalar.Value.Sql.Kind, next++, scalar.ClrType, scalar.Source);
                 case NewElement creation:
@@ -862,6 +1005,39 @@ internal static class QueryTranslator
                 default:
                     throw new UnreachableException();
             }
+        }
+
+        // An entity's columns, then each include's target with its own includes, then the join row it crosses.
+        private static EntityProjection EntityPlan(EntityElement entity, ref int next)
+        {
+            int[] ordinals = [.. Enumerable.Range(next, entity.Columns.Length)];
+            next += ordinals.Length;
+            List<IncludePlan> includes = [];
+            foreach (IncludedElement included in entity.Included ?? [])
+            {
+                EntityProjection target = EntityPlan(included.Target, ref next);
+                EntityProjection? row = null;
+                if (included.Row is { } crossed)
+                {
+                    row = new EntityProjection(
+                        crossed.Type,
+                        [.. Enumerable.Range(next, crossed.Columns.Length)],
+                        crossed.Type.DisplayName
+                    )
+                    {
+                        Optional = true,
+                    };
+                    next += crossed.Columns.Length;
+                }
+                includes.Add(
+                    new IncludePlan(included.Node, target, row, InternalEntry.LoadedSlot(entity.Type, included.Node.Name))
+                );
+            }
+            return new EntityProjection(entity.Type, ordinals, entity.Type.DisplayName)
+            {
+                Optional = entity.Optional,
+                Includes = includes,
+            };
         }
 
         private TranslatedQuery Limited(TerminalOperator terminal, SqlLiteralKind rows)
@@ -960,6 +1136,7 @@ internal static class QueryTranslator
             new(NullSemantics.Rewrite(select), projection, [.. expressions.Plans], pagingWarning, composed)
             {
                 SetSlots = setSlots,
+                IncludeWarning = includeWarning,
             };
 
         private void Warn(string op)
@@ -1339,6 +1516,13 @@ internal static class QueryTranslator
         private static SqlExpression[] Expressions(Element element) =>
             element switch
             {
+                EntityElement { Included: { } included } entity =>
+                [
+                    .. entity.Columns,
+                    .. included.SelectMany(include =>
+                        (SqlExpression[])[.. Expressions(include.Target), .. include.Row?.Columns ?? []]
+                    ),
+                ],
                 EntityElement entity => entity.Columns,
                 ScalarElement scalar => [scalar.Value.Sql],
                 NewElement creation =>

@@ -125,11 +125,6 @@ public sealed class IncludeTreeTests
                 "Order.Join(Customer, o => o.CustomerId, c => c.Id, (o, c) => new { o = o, c = c }).Include(x => x.o.Customer)"
                     + ": Include applies to a query whose element is an entity."
             ),
-        ["entity-reached-by-select"] = shop =>
-            (
-                () => shop.Set<Rel.Order>().Select(o => o.Customer).Include(c => c.Profile).ToListAsync(),
-                "Order.Select(o => o.Customer).Include(c => c.Profile): Include is not supported by Darkraise.Data queries."
-            ),
         ["two-filters"] = shop =>
             (
                 () =>
@@ -149,16 +144,11 @@ public sealed class IncludeTreeTests
                 () => shop.Set<Rel.Order>().Include(o => o.Customer).Select(o => o.Customer).ToListAsync(),
                 "Include applies to the entity the query returns; the Select drops Order.Customer."
             ),
-        ["entity-result"] = shop =>
+        ["collection-in-a-projection"] = shop =>
             (
-                () => shop.Set<Rel.Customer>().Include(c => c.Profile).Where(c => c.Id > 0).FirstAsync(),
-                "Customer.Include(c => c.Profile): Include is not supported by Darkraise.Data queries."
-            ),
-        ["entity-in-a-projection"] = shop =>
-            (
-                () =>
-                    shop.Set<Rel.Customer>().Include(c => c.Profile).AsSplitQuery().Select(c => new { c, c.Name }).ToListAsync(),
-                "Customer.Include(c => c.Profile): Include is not supported by Darkraise.Data queries."
+                () => shop.Set<Rel.Customer>().Include(c => c.Orders).Select(c => new { c, c.Name }).ToListAsync(),
+                "Include of a collection applies to the entity the query returns alone; Customer.Orders is included with an"
+                    + " entity inside a projection."
             ),
     };
 

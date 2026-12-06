@@ -34,10 +34,20 @@ internal sealed class QueryText(string sql, IReadOnlyList<ParameterPlan> paramet
     /// <summary>The slots read as sets, each of which must be a set of the context that runs the text.</summary>
     public IReadOnlyList<int> SetSlots { get; init; } = [];
 
+    /// <summary>
+    /// The Warning logged when the text is first used because one level of its includes holds several collections, or null.
+    /// </summary>
+    public string? IncludeWarning { get; init; }
+
     private int pagingWarned;
+
+    private int includeWarned;
 
     /// <summary>True for the first caller only, and only when the text has a paging Warning: it is logged once per text.</summary>
     public bool ClaimPagingWarning() => PagingWarning is not null && Interlocked.Exchange(ref pagingWarned, 1) == 0;
+
+    /// <summary>True for the first caller only, and only when the text has an include Warning: it is logged once per text.</summary>
+    public bool ClaimIncludeWarning() => IncludeWarning is not null && Interlocked.Exchange(ref includeWarned, 1) == 0;
 }
 
 /// <summary>
