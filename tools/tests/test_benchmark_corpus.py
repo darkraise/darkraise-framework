@@ -18,6 +18,7 @@ BENCH_PROJECT = os.path.join(ROOT, "tests", "Darkraise.Benchmarks", "Darkraise.B
 BENCHMARK = os.path.join(ROOT, "tests", "assets", "verification", "benchmark", "png")
 GIF_BENCHMARK = os.path.join(ROOT, "tests", "assets", "verification", "benchmark", "gif")
 GIF_ENCODER = "Wu, 256 colours, no dither"
+WEBP_BENCHMARK = os.path.join(ROOT, "tests", "assets", "verification", "benchmark", "webp")
 LFS_VERSION = "version https://git-lfs.github.com/spec/v1"
 ROWS = os.path.join(ROOT, "tests", "Darkraise.Benchmarks", "rows.json")
 CORRUPT = "PNG_BENCH_CORRUPT_ENCODE"
@@ -134,6 +135,71 @@ class GifCorpusTests(unittest.TestCase):
         for relative, expected in ((f"images/{image}", "lfs"), ("source.json", "unspecified")):
             with self.subTest(relative):
                 path = os.path.relpath(os.path.join(GIF_BENCHMARK, relative), ROOT)
+                proc = subprocess.run(["git", "check-attr", "filter", "--", path], cwd=ROOT, capture_output=True, text=True,
+                                      timeout=60)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertTrue(proc.stdout.strip().endswith(f"filter: {expected}"), proc.stdout)
+
+
+class WebPCorpus(unittest.TestCase):
+    @staticmethod
+    def load():
+        with open(os.path.join(WEBP_BENCHMARK, "source.json"), encoding="utf-8") as f:
+            return json.load(f)
+
+    def test_every_file_matches_its_pin(self):
+        source = self.load()
+        photographs = {f"benchmark/png/images/{entry['name']}" for entry in load_source()["files"]}
+        pins = {entry["name"]: entry for entry in source["files"]}
+        images = os.path.join(WEBP_BENCHMARK, "images")
+        self.assertEqual(sorted(os.listdir(images)), sorted(pins))
+        for name, pin in sorted(pins.items()):
+            with self.subTest(name):
+                check_pin(self, os.path.join(images, name), pin)
+                self.assertIn(pin["derivedFrom"], photographs)
+
+    def test_source_json(self):
+        source = self.load()
+        png = load_source()
+        self.assertEqual(source["schemaVersion"], 1)
+        self.assertEqual(source["licence"], png["licence"])
+        self.assertEqual(source["licenceSource"], png["licenceSource"])
+        self.assertIn("Kodak", source["origin"])
+        self.assertTrue(source["encoder"].startswith("libwebp 1.6.0"), source["encoder"])
+        files = source["files"]
+        names = [entry["name"] for entry in files]
+        self.assertEqual(names, sorted(names))
+        photographs = {f"benchmark/png/images/{entry['name']}" for entry in png["files"]}
+        for kind, lossless in (("lossy", False), ("lossless", True), ("alpha", False)):
+            stills = [entry for entry in files if entry["kind"] == kind]
+            self.assertEqual(len(stills), 24, kind)
+            self.assertEqual({entry["derivedFrom"] for entry in stills}, photographs)
+            for entry in stills:
+                with self.subTest(entry["name"]):
+                    self.assertEqual(entry["frames"], 1)
+                    self.assertEqual(entry["name"], os.path.basename(entry["derivedFrom"]).replace(".png", f"-{kind}.webp"))
+                    self.assertEqual((entry["options"]["lossless"], entry["options"]["quality"], entry["options"]["effort"]),
+                                     (lossless, 75, 4))
+        for entry in (entry for entry in files if entry["kind"] == "alpha"):
+            self.assertIn("alpha mask", entry["description"])
+        pans = [entry for entry in files if entry["kind"] == "pan"]
+        self.assertEqual(len(pans), 3)
+        for entry in pans:
+            with self.subTest(entry["name"]):
+                self.assertEqual(entry["frames"], 8)
+                self.assertEqual(entry["durationsMs"], [100] * 8)
+                self.assertIn("384x384 window", entry["description"])
+        sprites = [entry for entry in files if entry["kind"] == "sprite"]
+        self.assertEqual(len(sprites), 1)
+        self.assertEqual(sprites[0]["frames"], 60)
+        self.assertEqual(sprites[0]["durationsMs"], [40] * 60)
+        self.assertEqual(len(files), 76)
+
+    def test_attributes(self):
+        image = self.load()["files"][0]["name"]
+        for relative, expected in ((f"images/{image}", "lfs"), ("source.json", "unspecified")):
+            with self.subTest(relative):
+                path = os.path.relpath(os.path.join(WEBP_BENCHMARK, relative), ROOT)
                 proc = subprocess.run(["git", "check-attr", "filter", "--", path], cwd=ROOT, capture_output=True, text=True,
                                       timeout=60)
                 self.assertEqual(proc.returncode, 0, proc.stderr)

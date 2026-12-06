@@ -191,8 +191,10 @@ public sealed class WebPCodecAcceptanceTests
         tests.Corpus_uses_every_tool();
     }
 
-    [Fact(Skip = "Task 31")]
-    public void A18_SizeTargetsOnBenchmarkCorpus() { }
+    // benchmark.webp is a milestone asset no push fetches; gate 6's corpus=true dispatch runs this.
+    [Fact]
+    [Trait("Category", "Corpus")]
+    public void A18_SizeTargetsOnBenchmarkCorpus() => new WebPSizeTargetTests().Sizes_within_targets();
 
     [Fact]
     public void A19_SpriteAnimationEncodesSubRectangles() => new WebPAnimEncoderTests().Sprite_animation();
