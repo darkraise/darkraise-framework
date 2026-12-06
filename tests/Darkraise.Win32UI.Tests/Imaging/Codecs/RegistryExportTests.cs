@@ -151,7 +151,7 @@ public sealed class RegistryExportTests
             {
                 WorkerThreads = 2,
                 Gpu = GpuMode.Off,
-                Codecs = CodecRegistry.CreateDefault().ToBuilder().Add(webp).Build(),
+                Codecs = CodecRegistry.CreateDefault().ToBuilder().Add(webp, CodecPriority.Default + 1).Build(),
             }.UseWindowsImaging()
         );
 
