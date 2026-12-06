@@ -67,6 +67,8 @@ internal static class CodecChecks
         checks.Add(new("Imaging/Codecs/Gif", "GIF encode round-trips every option", GifEncodeOptions));
         checks.Add(new("Imaging/Codecs/Jpeg", "baseline header identifies", JpegIdentify));
         checks.Add(new("Imaging/Codecs/WebP", "WebP identify reads a still and an animation", WebPIdentify));
+        checks.Add(new("Imaging/Codecs/WebP", "WebP lossy, alpha, lossless and animated decode", WebPDecode));
+        checks.Add(new("Imaging/Codecs/WebP", "WebP encodes give pinned hashes", WebPEncode));
         checks.Add(
             new(
                 "Imaging/Codecs/Jpeg",
@@ -391,6 +393,139 @@ internal static class CodecChecks
         BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(4), (uint)body.Length);
         body.CopyTo(file, 8);
         return file;
+    }
+
+    private static readonly WebPEncoderOptions WebPLossy = new();
+    private static readonly WebPEncoderOptions WebPLossless = new() { Lossless = true };
+    private static readonly WebPEncoderOptions WebPAnimated = new() { LoopCount = 3 };
+    private static readonly int[] WebPDelaysMs = [50, 120, 70];
+
+    // SHA-256 of WebPCodec's lossy, lossless and 3-frame lossy animated encodes of WebPSource, recorded under the JIT and
+    // equal to webp_encode_reference's (libwebp 1.6.0) encodes of the same pixels.
+    private static readonly string[] WebPEncodeHashes =
+    [
+        "aee50b622daeb145228aaf64fa83bd76b2d804c1e078bde7bb20415bfdfacfb4",
+        "b13cf515d6a9c5cae4bb240069ac43e9a5e2d3edd43130652538b2572c2a38b5",
+        "aa48fbd5578b1e0d9761ed0de48be0edd95a29d4a26b48cb42d40f5ac7603cbc",
+    ];
+
+    // SHA-256 of the decoded Rgba8 rows of the lossy, lossy-with-alpha and lossless stills, then of each animation frame;
+    // libwebp 1.6.0's decoder gives the same rows for libwebp's encodes of the same pixels. The animation's first frame
+    // decodes to the lossy still's rows.
+    private static readonly string[] WebPDecodeHashes =
+    [
+        "32b25cdf7c3cfc9c96c246442762c81174a5930bb1e470620cb73b164a6c3697",
+        "884db20d516a3fabb9457add1e28527d4ae125329c19cb31137f5a133e1340ac",
+        "95bc4d4d30a1778d5d936078ead6b20832667f52954442fd4753950739222cdb",
+        "32b25cdf7c3cfc9c96c246442762c81174a5930bb1e470620cb73b164a6c3697",
+        "2a2c33f4642d0a1d06009afab028aa04ef82b9b219953246daa44de7c7ab535f",
+        "7600d9fa684b3ccff09443bbeb45b0555c40fa627b1fd5b82692a16cfc080f90",
+    ];
+
+    // A 37x23 Rgba8 frame of gradients and an XOR pattern; frames 1 and 2 shift the red ramp and move a yellow block, and
+    // the alpha variant ramps alpha from 0 at the top left corner to 255.
+    private static PixelBuffer WebPSource(int frame, bool alpha)
+    {
+        PixelBuffer buffer = PixelBuffer.Allocate(Width, Height, PixelFormat.Rgba8);
+        for (int y = 0; y < Height; y++)
+        for (int x = 0; x < Width; x++)
+        {
+            Span<byte> pixel = buffer.GetRow(0, y).Slice(x * 4, 4);
+            bool block = frame > 0 && x >= 4 + frame * 5 && x < 12 + frame * 5 && y >= 6 && y < 14;
+            pixel[0] = block ? (byte)250 : (byte)(x * 6 + frame * 16);
+            pixel[1] = block ? (byte)250 : (byte)(y * 11 + x);
+            pixel[2] = block ? (byte)20 : (byte)((x ^ y) * 9);
+            pixel[3] = alpha ? (byte)Math.Min(255, (x + y) * 8) : (byte)255;
+        }
+        return buffer;
+    }
+
+    private static byte[] WebPEncodeOf(bool alpha, int frames, WebPEncoderOptions options)
+    {
+        List<EncodeFrame> list = [];
+        try
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                TimeSpan delay = frames > 1 ? TimeSpan.FromMilliseconds(WebPDelaysMs[i]) : TimeSpan.Zero;
+                list.Add(new EncodeFrame(WebPSource(i, alpha), delay));
+            }
+            using MemoryStream output = new();
+            new WebPCodec().Encode(list, output, options, CancellationToken.None);
+            return output.ToArray();
+        }
+        finally
+        {
+            foreach (EncodeFrame frame in list)
+                frame.Buffer.Dispose();
+        }
+    }
+
+    private static string RowsHash(PixelBuffer buffer)
+    {
+        using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        for (int y = 0; y < buffer.Height; y++)
+            hash.AppendData(buffer.GetRow(0, y));
+        return Convert.ToHexStringLower(hash.GetHashAndReset());
+    }
+
+    // Decodes every frame of file, checks its header against the frame count and delays, and returns each frame's hash.
+    private static List<string> WebPFrames(CheckContext context, string label, byte[] file, int frameCount, int loopCount)
+    {
+        using IByteSource source = ByteSource.FromMemory(file);
+        using FrameCollector frames = new();
+        ImageInfo info = new WebPCodec().DecodeFrames(source, new DecodeRequest(), frames, CancellationToken.None);
+        context.Require(
+            info.FrameCount == frameCount && frames.Sinks.Count == frameCount,
+            $"{label}: {frames.Sinks.Count} frames"
+        );
+        if (frameCount > 1)
+        {
+            TimeSpan[] delays = [.. WebPDelaysMs.Select(ms => TimeSpan.FromMilliseconds(ms))];
+            context.Require(
+                info.Animation is { } a && a.LoopCount == loopCount && a.FrameDelays.SequenceEqual(delays),
+                $"{label}: the animation differs"
+            );
+        }
+        List<string> hashes = [];
+        foreach (BufferSink sink in frames.Sinks)
+        {
+            using PixelBuffer frame = sink.TakeBuffer();
+            context.Require(
+                frame.Format == PixelFormat.Rgba8 && frame.Width == Width && frame.Height == Height,
+                $"{label}: frame {hashes.Count} is {frame.Format} {frame.Width}x{frame.Height}"
+            );
+            hashes.Add(RowsHash(frame));
+        }
+        return hashes;
+    }
+
+    private static void WebPDecode(CheckContext context)
+    {
+        List<string> hashes =
+        [
+            .. WebPFrames(context, "lossy", WebPEncodeOf(false, 1, WebPLossy), 1, 0),
+            .. WebPFrames(context, "alpha", WebPEncodeOf(true, 1, WebPLossy), 1, 0),
+            .. WebPFrames(context, "lossless", WebPEncodeOf(false, 1, WebPLossless), 1, 0),
+            .. WebPFrames(context, "animation", WebPEncodeOf(false, 3, WebPAnimated), 3, 3),
+        ];
+        context.Require(hashes.SequenceEqual(WebPDecodeHashes), $"the decodes hash {string.Join(", ", hashes)}");
+    }
+
+    private static void WebPEncode(CheckContext context)
+    {
+        byte[] lossy = WebPEncodeOf(false, 1, WebPLossy);
+        byte[] lossless = WebPEncodeOf(false, 1, WebPLossless);
+        byte[] animation = WebPEncodeOf(false, 3, WebPAnimated);
+        string[] hashes = [.. new[] { lossy, lossless, animation }.Select(f => Convert.ToHexStringLower(SHA256.HashData(f)))];
+        context.Require(hashes.SequenceEqual(WebPEncodeHashes), $"the encodes hash {string.Join(", ", hashes)}");
+
+        WebPFrames(context, "lossy", lossy, 1, 0);
+        WebPFrames(context, "animation", animation, 3, 3);
+        using PixelBuffer source = WebPSource(0, alpha: false);
+        using IByteSource stream = ByteSource.FromMemory(lossless);
+        using PixelBuffer decoded = CodecRegistry.CreateDefault().DecodeToBuffer(stream, target: PixelFormat.Rgba8);
+        RequireSameRows(context, "the lossless round trip", source, decoded, new RectI(0, 0, Width, Height));
     }
 
     private static void GifFrames(CheckContext context)
