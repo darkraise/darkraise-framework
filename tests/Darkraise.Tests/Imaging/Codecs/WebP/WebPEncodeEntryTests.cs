@@ -1,6 +1,7 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Pixels;
+using Darkraise.Imaging.Testing;
 using Xunit;
 using EnginePixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
 
@@ -54,11 +55,9 @@ public sealed class WebPEncodeEntryTests
         try
         {
             using var output = new MemoryStream();
-            var thrown = Assert.Throws<NotSupportedException>(() =>
-                new WebPCodec().Encode(frames, output, new WebPEncoderOptions(), CancellationToken.None)
-            );
-            Assert.Equal("WebP lossy encode lands in Task 25", thrown.Message);
-            Assert.Equal(0, output.Length);
+            new WebPCodec().Encode(frames, output, new WebPEncoderOptions(), CancellationToken.None);
+            WebPListing listing = WebPTestReader.List(output.ToArray());
+            Assert.Equal((16_383, 1, "VP8 "), (listing.CanvasWidth, listing.CanvasHeight, listing.Chunks.Single().FourCc));
         }
         finally
         {
@@ -90,13 +89,12 @@ public sealed class WebPEncodeEntryTests
         }
     }
 
-    // Two or more frames, then metadata (lossless too), then lossy with alpha below 255, then lossy; a lossless still
-    // without metadata encodes.
+    // Two or more frames, then metadata (lossless too), then lossy with alpha below 255; a still without metadata and,
+    // lossy, without alpha below 255 encodes.
     [Theory]
     [InlineData("metadata", false, 255, true, "WebP metadata encode lands in Task 27")]
     [InlineData("lossless metadata", true, 255, true, "WebP metadata encode lands in Task 27")]
     [InlineData("lossy translucent", false, 254, false, "WebP alpha encode lands in Task 26")]
-    [InlineData("lossy opaque", false, 255, false, "WebP lossy encode lands in Task 25")]
     public void Dispatch_names_the_unported_path(string path, bool lossless, int alpha, bool metadata, string message)
     {
         List<EncodeFrame> frames = [Frame(3, 2, PixelFormat.Bgra8, lastAlpha: (byte)alpha)];

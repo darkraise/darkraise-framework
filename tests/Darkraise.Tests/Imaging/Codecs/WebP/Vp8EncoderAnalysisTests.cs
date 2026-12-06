@@ -256,7 +256,7 @@ public sealed class Vp8EncoderAnalysisTests
         return Convert.ToHexStringLower(hash.GetHashAndReset());
     }
 
-    private static (JsonElement Root, WebPEncodeCase Row) Fixture(string id)
+    internal static (JsonElement Root, WebPEncodeCase Row) Fixture(string id)
     {
         using JsonDocument fixture = JsonDocument.Parse(File.ReadAllBytes(Vp8LEncoderEntropyTests.StagePath($"{id}.vp8.json")));
         WebPEncodeCase row = Corpus.Value.Cases.Single(c => c.Id == id);
@@ -265,7 +265,7 @@ public sealed class Vp8EncoderAnalysisTests
         return (fixture.RootElement.Clone(), row);
     }
 
-    private static WebPPicture Picture(WebPEncodeCase row)
+    internal static WebPPicture Picture(WebPEncodeCase row)
     {
         using EnginePixelBuffer buffer = WebPEncodeCorpus.ReadRgba8(
             Path.Combine(CorpusDirectory, row.Sources.Single()),
@@ -284,7 +284,7 @@ public sealed class Vp8EncoderAnalysisTests
         return WebPPicture.FromArgb(argb, buffer.Width, buffer.Height, row.Exact);
     }
 
-    private static uint[] Gradient(int width, int height)
+    internal static uint[] Gradient(int width, int height)
     {
         var argb = new uint[width * height];
         for (int y = 0; y < height; y++)

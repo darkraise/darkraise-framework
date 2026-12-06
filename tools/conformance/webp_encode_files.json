@@ -77,7 +77,7 @@
     },
     {
       "path": "src/dsp/cost.c",
-      "port": "src/Darkraise/Imaging/Codecs/WebP/Vp8EncTokens.cs",
+      "port": "src/Darkraise/Imaging/Codecs/WebP/Vp8EncQuant.cs",
       "reason": "residual costs"
     },
     {
@@ -122,8 +122,8 @@
     },
     {
       "path": "src/dsp/ssim.c",
-      "port": "src/Darkraise/Imaging/Codecs/WebP/Vp8EncFilter.cs",
-      "reason": "the SSIM of filter_enc.c's filter-strength search"
+      "port": null,
+      "reason": "the SSIM of filter_enc.c's filter-strength search, which runs only with lf_stats, allocated only when autofilter is on; WebPConfigInit leaves autofilter 0 (config_enc.c)"
     },
     {
       "path": "src/dsp/upsampling.c",
@@ -162,7 +162,7 @@
     },
     {
       "path": "src/enc/cost_enc.c",
-      "port": "src/Darkraise/Imaging/Codecs/WebP/Vp8EncTokens.cs",
+      "port": "src/Darkraise/Imaging/Codecs/WebP/Vp8EncQuant.cs",
       "reason": ""
     },
     {
@@ -232,7 +232,7 @@
     },
     {
       "path": "src/enc/tree_enc.c",
-      "port": "src/Darkraise/Imaging/Codecs/WebP/Vp8Encoder.cs",
+      "port": "src/Darkraise/Imaging/Codecs/WebP/Vp8EncTokens.cs",
       "reason": "default probabilities, intra mode coding and probability updates"
     },
     {

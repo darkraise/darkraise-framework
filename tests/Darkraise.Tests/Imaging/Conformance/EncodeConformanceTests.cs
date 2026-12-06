@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Jpeg;
+using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tests.Codecs.WebP;
@@ -192,7 +193,11 @@ public sealed class EncodeConformanceTests
             Assert.Fail(((ConformanceVerdict.Fail)verdict).Message);
         }
 
-        byte[] actual = WebPEncodeCorpus.Encode(directory, row, TestContext.Current.CancellationToken);
+        var macroblocks = new List<WebPMacroblockStart>();
+        byte[] actual = WebPEncodeCorpus.WithMacroblocks(
+            () => WebPEncodeCorpus.Encode(directory, row, TestContext.Current.CancellationToken),
+            macroblocks
+        );
 
         string hash = WebPEncodeCorpus.Hash(actual);
         if (hash == row.Sha256)
@@ -200,7 +205,7 @@ public sealed class EncodeConformanceTests
         string recorded = Path.Combine(directory, row.Output);
         string detail =
             File.Exists(recorded) && !IsPointer(recorded)
-                ? $"; {WebPEncodeCorpus.MismatchReport(id, File.ReadAllBytes(recorded), actual, ArtifactDirectory())}"
+                ? $"; {WebPEncodeCorpus.MismatchReport(id, File.ReadAllBytes(recorded), actual, ArtifactDirectory(), macroblocks)}"
                 : "";
         Assert.Fail($"{row.Id}: hash {hash}, recorded {row.Sha256}{detail}");
     }
@@ -239,6 +244,79 @@ public sealed class EncodeConformanceTests
             Assert.Equal(
                 "first difference at byte 4 in chunk RIFF at 0",
                 WebPEncodeCorpus.MismatchReport("header", expected, [.. expected[..4], 0xFF, .. expected[5..]], artifacts)
+            );
+        }
+        finally
+        {
+            Directory.Delete(artifacts, recursive: true);
+        }
+    }
+
+    // A lossy encode and a copy with one byte of its token partition flipped: the report names the partition and the
+    // macroblock whose recorded start is the last at or before that byte, for the final pass of StatLoop's methods
+    // (effort 2) and of the token loop (effort 4).
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    public void WebP_mismatch_names_macroblock(int effort)
+    {
+        const int Width = 64,
+            Height = 48;
+        using var buffer = EnginePixelBuffer.Allocate(Width, Height, PixelFormat.Rgba8);
+        for (int y = 0; y < Height; y++)
+        {
+            Span<byte> line = buffer.GetRow(0, y);
+            for (int x = 0; x < Width; x++)
+            {
+                int noise = (x * 37 + y * 101 + x * y) % 23;
+                line[4 * x] = (byte)(x * 4 + noise);
+                line[4 * x + 1] = (byte)(y * 5 + 2 * noise);
+                line[4 * x + 2] = (byte)((x ^ y) * 3);
+                line[4 * x + 3] = 255;
+            }
+        }
+        var macroblocks = new List<WebPMacroblockStart>();
+        byte[] managed = WebPEncodeCorpus.WithMacroblocks(
+            () =>
+            {
+                using var output = new MemoryStream();
+                new WebPCodec().Encode(
+                    [new EncodeFrame(buffer, TimeSpan.Zero)],
+                    output,
+                    new WebPEncoderOptions { Effort = effort },
+                    CancellationToken.None
+                );
+                return output.ToArray();
+            },
+            macroblocks
+        );
+        Assert.Equal(Enumerable.Range(0, 12), macroblocks.Select(m => m.Macroblock));
+        Assert.All(macroblocks, m => Assert.Equal(0, m.Partition));
+
+        // RIFF and the VP8 chunk header, then the 10-byte frame header and partition 0.
+        int size0 = (managed[20] | managed[21] << 8 | managed[22] << 16) >> 5 & 0x7ffff;
+        int first = 20 + 10 + size0;
+        int changed = first + (managed.Length - first) * 2 / 3;
+        byte[] flipped = (byte[])managed.Clone();
+        flipped[changed] ^= 0x10;
+        int covering = macroblocks.Last(m => m.Offset <= changed - first).Macroblock;
+        Assert.InRange(covering, 1, 11);
+        string artifacts = Directory.CreateTempSubdirectory("darkraise-webp-report-").FullName;
+        try
+        {
+            Assert.Equal(
+                $"first difference at byte {changed} in chunk VP8  at 12, partition 0, macroblock {covering}",
+                WebPEncodeCorpus.MismatchReport("lossy", flipped, managed, artifacts, macroblocks)
+            );
+            Assert.Equal(
+                "first difference at byte 30 in chunk VP8  at 12",
+                WebPEncodeCorpus.MismatchReport(
+                    "lossy",
+                    [.. managed[..30], (byte)(managed[30] ^ 1), .. managed[31..]],
+                    managed,
+                    artifacts,
+                    macroblocks
+                )
             );
         }
         finally

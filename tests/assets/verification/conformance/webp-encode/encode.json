@@ -1996,8 +1996,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "333625969a620fc99d1415845522444dd562cf4a5bafec286901825978e8696e",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "333625969a620fc99d1415845522444dd562cf4a5bafec286901825978e8696e"
     },
     {
       "id": "pal256-lossless-q0-m0",
@@ -2065,8 +2064,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "6d820b0c16689cdf48c1dad4f26c6ee5b2bba4e5b43638346c18d609bc30cf12",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "6d820b0c16689cdf48c1dad4f26c6ee5b2bba4e5b43638346c18d609bc30cf12"
     },
     {
       "id": "photo-lossless-q0-m0",
@@ -2797,8 +2795,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "90a67675f7113454bb2e3a27f793563417bfd2c348ab0321b5f6a5588c082163",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "90a67675f7113454bb2e3a27f793563417bfd2c348ab0321b5f6a5588c082163"
     },
     {
       "id": "photo-lossy-q0-m1",
@@ -2815,8 +2812,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "dd3136fd805e9d04cc092aef9821e7fa2c91138fc84bb60280865df1f988f074",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "dd3136fd805e9d04cc092aef9821e7fa2c91138fc84bb60280865df1f988f074"
     },
     {
       "id": "photo-lossy-q0-m2",
@@ -2833,8 +2829,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "2dddee7aee31756ff445a0b021963876c1a437eb592faf9fe9eb1f2d5446d2a0",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "2dddee7aee31756ff445a0b021963876c1a437eb592faf9fe9eb1f2d5446d2a0"
     },
     {
       "id": "photo-lossy-q0-m3",
@@ -2851,8 +2846,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "867c46911772f9ea41d6f73facee85a5c4d05040d121c47d769d6325b9c63d7f",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "867c46911772f9ea41d6f73facee85a5c4d05040d121c47d769d6325b9c63d7f"
     },
     {
       "id": "photo-lossy-q0-m4",
@@ -2869,8 +2863,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "6b37ca274e73e5fd020edec7f459d136d7a0afb3ea17eeadeb2564b091e9682f",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "6b37ca274e73e5fd020edec7f459d136d7a0afb3ea17eeadeb2564b091e9682f"
     },
     {
       "id": "photo-lossy-q0-m5",
@@ -2887,8 +2880,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "d8f0d54477fcc4e2d9fc441e0d89ad41a9b2d8951bf7ed2bbfd6df0523605d38",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "d8f0d54477fcc4e2d9fc441e0d89ad41a9b2d8951bf7ed2bbfd6df0523605d38"
     },
     {
       "id": "photo-lossy-q0-m6",
@@ -2905,8 +2897,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "ed0ba1b8ccd66f3dc2ebdaa20e3e3ef3b171ed7bd0a0a2eb91924db9cdceca13",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "ed0ba1b8ccd66f3dc2ebdaa20e3e3ef3b171ed7bd0a0a2eb91924db9cdceca13"
     },
     {
       "id": "photo-lossy-q100-m0",
@@ -2923,8 +2914,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "b8903c3e0ebc712285ef54165c7d7628b63fc2af05510a95355c41db279a8bfa",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "b8903c3e0ebc712285ef54165c7d7628b63fc2af05510a95355c41db279a8bfa"
     },
     {
       "id": "photo-lossy-q100-m1",
@@ -2941,8 +2931,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "89946150efd9d3551f65ebf5ab2945a21cefb423645db9e9b915af3c36d1b305",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "89946150efd9d3551f65ebf5ab2945a21cefb423645db9e9b915af3c36d1b305"
     },
     {
       "id": "photo-lossy-q100-m2",
@@ -2959,8 +2948,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "a6c283bed82621471c45a4c52da582977c09816e0c49023028a5145c1746ebf2",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "a6c283bed82621471c45a4c52da582977c09816e0c49023028a5145c1746ebf2"
     },
     {
       "id": "photo-lossy-q100-m3",
@@ -2977,8 +2965,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "35275074a930e2b8280940b4fc0bf9b491fbc1641bee1ea111b8233d52a094dc",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "35275074a930e2b8280940b4fc0bf9b491fbc1641bee1ea111b8233d52a094dc"
     },
     {
       "id": "photo-lossy-q100-m4",
@@ -2995,8 +2982,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "35275074a930e2b8280940b4fc0bf9b491fbc1641bee1ea111b8233d52a094dc",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "35275074a930e2b8280940b4fc0bf9b491fbc1641bee1ea111b8233d52a094dc"
     },
     {
       "id": "photo-lossy-q100-m5",
@@ -3013,8 +2999,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "c4bd45b72b3d8d9eae5e9706bd3443a9dca7e7295e2ac604661217130997c771",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "c4bd45b72b3d8d9eae5e9706bd3443a9dca7e7295e2ac604661217130997c771"
     },
     {
       "id": "photo-lossy-q100-m6",
@@ -3031,8 +3016,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "77331cfedfa0c227c07c05a3dfdf2d4176846d6f7860c2eac66091a0c104d0e2",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "77331cfedfa0c227c07c05a3dfdf2d4176846d6f7860c2eac66091a0c104d0e2"
     },
     {
       "id": "photo-lossy-q25-m0",
@@ -3049,8 +3033,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "a29523e663f6a8d3b545adac5194c4deb8c5bb1d4c577be30938c5128ece9b44",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "a29523e663f6a8d3b545adac5194c4deb8c5bb1d4c577be30938c5128ece9b44"
     },
     {
       "id": "photo-lossy-q25-m1",
@@ -3067,8 +3050,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "1f3fd87b8efea11d25398c74926c747f58bebc73d2a180b279e02e06eb9e9c70",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "1f3fd87b8efea11d25398c74926c747f58bebc73d2a180b279e02e06eb9e9c70"
     },
     {
       "id": "photo-lossy-q25-m2",
@@ -3085,8 +3067,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "9d3d3997dcf11c6ab01ae3962838c73b0df2a4882086ad4356603144bc1a9999",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "9d3d3997dcf11c6ab01ae3962838c73b0df2a4882086ad4356603144bc1a9999"
     },
     {
       "id": "photo-lossy-q25-m3",
@@ -3103,8 +3084,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "f9e0efab1d74e92c7c07e44cfd94da1a70e71477a9e41350c5da4f9a3b4afc24",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "f9e0efab1d74e92c7c07e44cfd94da1a70e71477a9e41350c5da4f9a3b4afc24"
     },
     {
       "id": "photo-lossy-q25-m4",
@@ -3121,8 +3101,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "4a1bd0fa26c2463d89df59b285b757e1655756fac3e7bfc7c71c63bd96e29895",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "4a1bd0fa26c2463d89df59b285b757e1655756fac3e7bfc7c71c63bd96e29895"
     },
     {
       "id": "photo-lossy-q25-m5",
@@ -3139,8 +3118,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "aedc6e191b0017b0be1c3cc8ff0d8d34cdebe734bdc789dd6425e42b9f99fd32",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "aedc6e191b0017b0be1c3cc8ff0d8d34cdebe734bdc789dd6425e42b9f99fd32"
     },
     {
       "id": "photo-lossy-q25-m6",
@@ -3157,8 +3135,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "6d4135bfb4c0d54dfa7031c2544bddd42fa7c899acf99376e60a84455d4537b9",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "6d4135bfb4c0d54dfa7031c2544bddd42fa7c899acf99376e60a84455d4537b9"
     },
     {
       "id": "photo-lossy-q50-m0",
@@ -3175,8 +3152,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "ef11225bd74438dc7f10b20ffbc1119dbcc34c5dbff8cc2e9ff71413588353e4",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "ef11225bd74438dc7f10b20ffbc1119dbcc34c5dbff8cc2e9ff71413588353e4"
     },
     {
       "id": "photo-lossy-q50-m1",
@@ -3193,8 +3169,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "4ea8006d021ff2a531ccd428573f8ebea1149a368fcfa537212ec6f17314dd0c",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "4ea8006d021ff2a531ccd428573f8ebea1149a368fcfa537212ec6f17314dd0c"
     },
     {
       "id": "photo-lossy-q50-m2",
@@ -3211,8 +3186,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "a9c527d27c5a390f3152bed5ee8ef08afde0e55b9e12e3f68994190ba9f7738f",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "a9c527d27c5a390f3152bed5ee8ef08afde0e55b9e12e3f68994190ba9f7738f"
     },
     {
       "id": "photo-lossy-q50-m3",
@@ -3229,8 +3203,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "3baa11809fe5720afa74c40b525f6e4a39051c4d59c6ae81d644676bfea050af",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "3baa11809fe5720afa74c40b525f6e4a39051c4d59c6ae81d644676bfea050af"
     },
     {
       "id": "photo-lossy-q50-m4",
@@ -3247,8 +3220,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "53555ec1ba0dccf9a054a6efdf41cec4912fc097c5bbaf7fff1568c78be383e0",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "53555ec1ba0dccf9a054a6efdf41cec4912fc097c5bbaf7fff1568c78be383e0"
     },
     {
       "id": "photo-lossy-q50-m5",
@@ -3265,8 +3237,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "760f19ea2c236025a24e534e9877cc7bdd4f4cf9ce01104505e0e3d6c42c6f87",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "760f19ea2c236025a24e534e9877cc7bdd4f4cf9ce01104505e0e3d6c42c6f87"
     },
     {
       "id": "photo-lossy-q50-m6",
@@ -3283,8 +3254,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "01fe610ab0a5bf0176a97700e5383ee465303f2deba798b9fbbb1c0fcd17a242",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "01fe610ab0a5bf0176a97700e5383ee465303f2deba798b9fbbb1c0fcd17a242"
     },
     {
       "id": "photo-lossy-q75-m0",
@@ -3301,8 +3271,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "4a221b16b556965a126ea2236a92a77f203f1806f485f94671648b377614d4ab",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "4a221b16b556965a126ea2236a92a77f203f1806f485f94671648b377614d4ab"
     },
     {
       "id": "photo-lossy-q75-m1",
@@ -3319,8 +3288,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "5c70349092f4d3249efca5103ff8d9c8734899ed87279f6feb7f8362c85e7ce0",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "5c70349092f4d3249efca5103ff8d9c8734899ed87279f6feb7f8362c85e7ce0"
     },
     {
       "id": "photo-lossy-q75-m2",
@@ -3337,8 +3305,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "81a078e80ed1fc3db6bcadab2c4ad9b44819b9ba313778ecc9f216d78178b5ea",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "81a078e80ed1fc3db6bcadab2c4ad9b44819b9ba313778ecc9f216d78178b5ea"
     },
     {
       "id": "photo-lossy-q75-m3",
@@ -3355,8 +3322,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "8f77083a4d78c71760b6b17657e51e80054ebe998224672b0bc27a8e5d09ec93",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "8f77083a4d78c71760b6b17657e51e80054ebe998224672b0bc27a8e5d09ec93"
     },
     {
       "id": "photo-lossy-q75-m4",
@@ -3373,8 +3339,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "a911210fe9c372b315f5a6d9cfa2ed18be466d27b0561a2863deb5111ebcbd07",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "a911210fe9c372b315f5a6d9cfa2ed18be466d27b0561a2863deb5111ebcbd07"
     },
     {
       "id": "photo-lossy-q75-m5",
@@ -3391,8 +3356,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "6706667f3a5789a9b6666b59facd4d5210a35e2cf68cdc23e63149cb7f0bd83f",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "6706667f3a5789a9b6666b59facd4d5210a35e2cf68cdc23e63149cb7f0bd83f"
     },
     {
       "id": "photo-lossy-q75-m6",
@@ -3409,8 +3373,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "cc74202d88266fb923fc0235490de41c363583236a5de0e982851e9aeaa0260c",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "cc74202d88266fb923fc0235490de41c363583236a5de0e982851e9aeaa0260c"
     },
     {
       "id": "photo-lossy-q90-m0",
@@ -3427,8 +3390,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "a85a95c7578c966144f42fd515914e57d0b7f4544d91ec070d50aa76aa84e1ed",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "a85a95c7578c966144f42fd515914e57d0b7f4544d91ec070d50aa76aa84e1ed"
     },
     {
       "id": "photo-lossy-q90-m1",
@@ -3445,8 +3407,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "e17092f7ec1b3c36a54127ebe538425c258b92f006e1fa5b20ebd30ea7864082",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "e17092f7ec1b3c36a54127ebe538425c258b92f006e1fa5b20ebd30ea7864082"
     },
     {
       "id": "photo-lossy-q90-m2",
@@ -3463,8 +3424,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "79108bf0f39ebf6f30a3ae96cee08608897cedd38bb1e902727f7b8af3502ba9",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "79108bf0f39ebf6f30a3ae96cee08608897cedd38bb1e902727f7b8af3502ba9"
     },
     {
       "id": "photo-lossy-q90-m3",
@@ -3481,8 +3441,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "fbba937f3bf28acba5fed4ad17ceae3dfac5f2c3a4dd8e237eebb0fa0122db2b",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "fbba937f3bf28acba5fed4ad17ceae3dfac5f2c3a4dd8e237eebb0fa0122db2b"
     },
     {
       "id": "photo-lossy-q90-m4",
@@ -3499,8 +3458,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "5bfdc79b6cb808aeb4f0c2c1e131082177099ddbe7d0125a56a1e953c806cec6",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "5bfdc79b6cb808aeb4f0c2c1e131082177099ddbe7d0125a56a1e953c806cec6"
     },
     {
       "id": "photo-lossy-q90-m5",
@@ -3517,8 +3475,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "dd1fcf75160f1048bff23d1603c662c0976d1317055435bae7b6a61f7b51497e",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "dd1fcf75160f1048bff23d1603c662c0976d1317055435bae7b6a61f7b51497e"
     },
     {
       "id": "photo-lossy-q90-m6",
@@ -3535,8 +3492,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "305f72c93e3d1a180564b8ce5c8777b39bb1144ba9b6795a408c20099a15e20b",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "305f72c93e3d1a180564b8ce5c8777b39bb1144ba9b6795a408c20099a15e20b"
     },
     {
       "id": "rgba-bgra-alpha-lossless-bgra8",
@@ -3748,8 +3704,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "dd0a89078267d32b84d5692634c6b72043ed17846d144d4bb99931e83f4a583d",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "dd0a89078267d32b84d5692634c6b72043ed17846d144d4bb99931e83f4a583d"
     },
     {
       "id": "size-1x1-lossy-q100-m6",
@@ -3766,8 +3721,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "461fc8aff46559931fde2849d59754d6bec3963d2af43c9dd8a46319c7a07c54",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "461fc8aff46559931fde2849d59754d6bec3963d2af43c9dd8a46319c7a07c54"
     },
     {
       "id": "size-1x1-lossy-q75-m4",
@@ -3784,8 +3738,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "1fbd6706e78d8b65bbfc2799c913b1f8cc303f56932305e05d5bfe5d3886316c",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "1fbd6706e78d8b65bbfc2799c913b1f8cc303f56932305e05d5bfe5d3886316c"
     },
     {
       "id": "size-256x256-lossless-q75-m4",
@@ -3819,8 +3772,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "a7d6418a937624ca670b2add2977bede575d920bd3705ad7bca463a1f3aa923f",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "a7d6418a937624ca670b2add2977bede575d920bd3705ad7bca463a1f3aa923f"
     },
     {
       "id": "size-33x65-lossless-q0-m0",
@@ -3888,8 +3840,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "ccc5033a9a59214dd2fd1a81ead04c4d9331afc7177a4a0590eb74a8c7d20258",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "ccc5033a9a59214dd2fd1a81ead04c4d9331afc7177a4a0590eb74a8c7d20258"
     },
     {
       "id": "size-33x65-lossy-q100-m6",
@@ -3906,8 +3857,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "c01354786ab53c06d197b150de3eb509e12a12e6df37ff4d07379e92d16bcbd6",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "c01354786ab53c06d197b150de3eb509e12a12e6df37ff4d07379e92d16bcbd6"
     },
     {
       "id": "size-33x65-lossy-q75-m4",
@@ -3924,8 +3874,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "8bf665c715b25686a6c327407cb65bc6e84896818771dd203b36f17bf538eec9",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "8bf665c715b25686a6c327407cb65bc6e84896818771dd203b36f17bf538eec9"
     },
     {
       "id": "size-7x3-lossless-q0-m0",
@@ -3993,8 +3942,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "ecf4452f252be8fd729d2d1d853dae980971435c33c0193437da98895670e76f",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "ecf4452f252be8fd729d2d1d853dae980971435c33c0193437da98895670e76f"
     },
     {
       "id": "size-7x3-lossy-q100-m6",
@@ -4011,8 +3959,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "90392513cca5c7ac15cf6057538980bdc9aa30e83d5c419fed1b37eb647dfe2e",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "90392513cca5c7ac15cf6057538980bdc9aa30e83d5c419fed1b37eb647dfe2e"
     },
     {
       "id": "size-7x3-lossy-q75-m4",
@@ -4029,8 +3976,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "31078307cfdcff2f00b6f868b9adaab106b2fd606379ec9533039fccacbc1b35",
-      "pending": "webp-codec#2: Task 25"
+      "sha256": "31078307cfdcff2f00b6f868b9adaab106b2fd606379ec9533039fccacbc1b35"
     }
   ]
 }

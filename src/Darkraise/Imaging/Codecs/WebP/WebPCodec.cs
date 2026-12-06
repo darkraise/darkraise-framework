@@ -338,8 +338,8 @@ public sealed class WebPCodec : IImageCodec
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// The sequence is empty; a frame's size or format differs from the first frame's; a format is outside
-    /// <see cref="EncodeFormats"/>; a side is above 16,383 pixels; or a delay is negative or over 16,777,215 ms.
-    /// Nothing is written.
+    /// <see cref="EncodeFormats"/>; a side is above 16,383 pixels; a delay is negative or over 16,777,215 ms; or a
+    /// lossy picture's first partition passes the 524,287 bytes VP8 can hold. Nothing is written.
     /// </exception>
     /// <exception cref="NotSupportedException">The encode path the frames and options need is not ported yet.</exception>
     public void Encode(
@@ -374,7 +374,10 @@ public sealed class WebPCodec : IImageCodec
         }
         if (pulled[0].Translucent)
             throw Unported("alpha", 26);
-        throw Unported("lossy", 25);
+        PulledFrame frame = pulled[0];
+        WebPPicture picture = WebPPicture.FromArgb(ToArgb(frame.Rgba), frame.Width, frame.Height, webp.Exact);
+        byte[] vp8 = Vp8Encoder.Encode(picture, webp, cancellationToken);
+        output.Write(WebPSimpleWriter.Write(vp8, false, default, frame.Width, frame.Height));
     }
 
     // The largest side a VP8 or VP8L bitstream and a VP8X canvas share (14 bits), and the largest ANMF duration.
