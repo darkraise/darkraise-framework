@@ -15,6 +15,7 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
     private readonly FileStorageOptions _options;
     private readonly SemaphoreSlim _lock = new(1, 1);
     private readonly ISimpleLogger? _logger;
+    private readonly TimeProvider _timeProvider;
 
     private string JobsFilePath => Path.Combine(_options.Directory, "jobs.json");
     private string RecurringFilePath => Path.Combine(_options.Directory, "recurring.json");
@@ -34,9 +35,13 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
     /// <param name="options">The storage options.</param>
     /// <param name="logger">The logger that receives a warning for each restored or unreadable file, or null for none.</param>
     public FileJobStorage(FileStorageOptions? options, ISimpleLogger? logger)
+        : this(options, logger, TimeProvider.System) { }
+
+    internal FileJobStorage(FileStorageOptions? options, ISimpleLogger? logger, TimeProvider timeProvider)
     {
         _options = options ?? new FileStorageOptions();
         _logger = logger;
+        _timeProvider = timeProvider;
         EnsureDirectories();
     }
 
@@ -70,8 +75,18 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
     {
         using var lk = await StorageLock.AcquireAsync(_lock, LockFilePath, cancellationToken);
         var jobs = await ReadJobsAsync(cancellationToken);
-        if (!jobs.TryGetValue(job.Id, out var persisted) || persisted.State != expectedState)
+        if (!jobs.TryGetValue(job.Id, out var persisted) || persisted.State != expectedState || !HoldsClaim(persisted, job))
             return false;
+
+        if (job.State == JobState.Processing)
+        {
+            job.HeartbeatAt = Later(persisted.HeartbeatAt, job.HeartbeatAt);
+        }
+        else
+        {
+            job.ClaimId = null;
+            job.HeartbeatAt = null;
+        }
 
         jobs[job.Id] = job;
         await WriteJobsAsync(jobs, cancellationToken);
@@ -115,12 +130,29 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
         if (next is null)
             return null;
 
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
         next.State = JobState.Processing;
-        next.StartedAt = DateTime.UtcNow;
+        next.StartedAt = now;
         next.ServerName = serverName;
+        next.ClaimId = Guid.NewGuid().ToString("N");
+        next.HeartbeatAt = now;
         await WriteJobsAsync(jobs, cancellationToken);
 
         return next;
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> RenewClaimAsync(JobRecord job, DateTime now, CancellationToken cancellationToken = default)
+    {
+        using var lk = await StorageLock.AcquireAsync(_lock, LockFilePath, cancellationToken);
+        var jobs = await ReadJobsAsync(cancellationToken);
+        if (!jobs.TryGetValue(job.Id, out var persisted) || persisted.State != JobState.Processing || !HoldsClaim(persisted, job))
+            return false;
+
+        persisted.HeartbeatAt = now;
+        await WriteJobsAsync(jobs, cancellationToken);
+        job.HeartbeatAt = now;
+        return true;
     }
 
     /// <inheritdoc />
@@ -339,6 +371,51 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
 
         return purged;
     }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<JobRecord>> RequeueAbandonedJobsAsync(
+        DateTime abandonedBefore,
+        CancellationToken cancellationToken = default
+    )
+    {
+        using var lk = await StorageLock.AcquireAsync(_lock, LockFilePath, cancellationToken);
+        var jobs = await ReadJobsAsync(cancellationToken);
+        var requeued = new List<JobRecord>();
+
+        foreach (var job in jobs.Values)
+        {
+            if (
+                job.State != JobState.Processing
+                || (job.HeartbeatAt ?? job.StartedAt) is not { } lastSeen
+                || lastSeen > abandonedBefore
+            )
+                continue;
+
+            job.State = JobState.Enqueued;
+            job.StartedAt = null;
+            job.ServerName = null;
+            job.CancellationRequestedAt = null;
+            job.ClaimId = null;
+            job.HeartbeatAt = null;
+            requeued.Add(job);
+        }
+
+        if (requeued.Count > 0)
+        {
+            await WriteJobsAsync(jobs, cancellationToken);
+        }
+
+        return requeued;
+    }
+
+    private static bool HoldsClaim(JobRecord persisted, JobRecord job) =>
+        string.Equals(persisted.ClaimId, job.ClaimId, StringComparison.Ordinal);
+
+    private static DateTime? Later(DateTime? first, DateTime? second) =>
+        first is null ? second
+        : second is null ? first
+        : first > second ? first
+        : second;
 
     // --- Internal file I/O ---
 
