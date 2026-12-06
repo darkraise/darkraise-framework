@@ -144,6 +144,11 @@ public sealed class IncludeTreeTests
                 () => shop.Set<Rel.Order>().Include(o => o.Customer).Select(o => o.Customer).ToListAsync(),
                 "Include applies to the entity the query returns; the Select drops Order.Customer."
             ),
+        ["filtered"] = shop =>
+            (
+                () => shop.Set<Rel.Customer>().Include(c => c.Orders.Where(o => o.Total > 1m)).ToListAsync(),
+                "Customer.Orders is included with a filter; a filtered Include is not supported by Darkraise.Data queries."
+            ),
         ["collection-in-a-projection"] = shop =>
             (
                 () => shop.Set<Rel.Customer>().Include(c => c.Orders).Select(c => new { c, c.Name }).ToListAsync(),
