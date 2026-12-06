@@ -1,5 +1,6 @@
 using System.Globalization;
 using Darkraise.Data.ChangeTracking;
+using Darkraise.Data.Drivers;
 
 namespace Darkraise.Data.Sample;
 
@@ -288,7 +289,16 @@ internal sealed class Scenarios(Contexts contexts)
         try
         {
             await context.SaveChangesAsync();
-            throw new ScenarioFailure("DbUpdateException for a duplicate ISBN", "the save succeeded");
+            throw new ScenarioFailure("a unique violation (SQLSTATE 23505) for a duplicate ISBN", "the save succeeded");
+        }
+        catch (DbUpdateException failure) when (failure.InnerException is not DatabaseServerException { SqlState: "23505" })
+        {
+            throw new ScenarioFailure(
+                "a unique violation (SQLSTATE 23505) for a duplicate ISBN",
+                failure.InnerException is DatabaseServerException server
+                    ? $"SQLSTATE {server.SqlState}"
+                    : failure.InnerException?.GetType().Name ?? "no server error"
+            );
         }
         catch (DbUpdateException) { }
         Equal(EntityState.Added, context.Entry(duplicate).State, "state of the book the failed save left");

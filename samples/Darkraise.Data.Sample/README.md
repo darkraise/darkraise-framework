@@ -24,7 +24,7 @@ NativeAOT with no trim or AOT warning.
 | `delete` | `Remove` and `SaveChangesAsync` |
 | `raw-sql` | `FromSql` composed with `Where` and `OrderBy`, `SqlQuery<GenreCount>`, `ExecuteSqlAsync` |
 | `transaction` | a rolled back save, then a committed one inside `CreateExecutionStrategy().ExecuteAsync` |
-| `constraint` | a duplicate ISBN throws `DbUpdateException`; the context saves again once the entry is detached |
+| `constraint` | a duplicate ISBN throws `DbUpdateException` over the server's unique violation (SQLSTATE 23505); the context saves again once the entry is detached |
 | `cleanup` | drops the database |
 
 ## Running it
