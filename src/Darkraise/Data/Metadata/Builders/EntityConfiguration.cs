@@ -105,8 +105,8 @@ internal abstract class EntityConfiguration(
     }
 
     /// <summary>
-    /// Creates the built entity type with one binder per source: the property's named binder when <c>Property</c> set
-    /// one, else <see cref="ColumnBinders.Create{TEntity}"/>.
+    /// Creates the built entity type with one binder per source: a shadow binder for a shadow property (whose source is
+    /// not read), the property's named binder when <c>Property</c> set one, else <see cref="ColumnBinders.Create{TEntity}"/>.
     /// </summary>
     public abstract RuntimeEntityType CreateEntityType(
         string table,
@@ -142,6 +142,11 @@ internal sealed class EntityConfiguration<
         ColumnBinder<TEntity>[] binders = new ColumnBinder<TEntity>[sources.Count];
         for (int i = 0; i < binders.Length; i++)
         {
+            if (properties[i].IsShadow)
+            {
+                binders[i] = ColumnBinders.Shadow<TEntity>(typeof(TEntity).Name, properties[i]);
+                continue;
+            }
             BinderSource source = sources[i];
             binders[i] = FindProperty(source.PropertyName)?.NamedBinder is Func<BinderSource, ColumnBinder<TEntity>> named
                 ? named(source)

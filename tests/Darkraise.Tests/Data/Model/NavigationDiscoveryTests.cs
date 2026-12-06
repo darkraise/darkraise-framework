@@ -116,7 +116,8 @@ public sealed class NavigationDiscoveryTests
         RuntimeEntityType pet = Build(model).FindEntityType(typeof(Pet))!;
 
         Assert.Equal(["Owner"], pet.Navigations.Select(navigation => navigation.Name));
-        Assert.Equal(["Id"], pet.Properties.Select(property => property.Name));
+        Assert.Equal(["Id", "OwnerId"], pet.Properties.Select(property => property.Name));
+        Assert.True(pet.Properties[1].IsShadow);
 
         ModelBuilder locked = new();
         locked.Entity<Buyer>();

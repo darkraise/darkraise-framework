@@ -73,6 +73,14 @@ internal static class ModelConventions
         BuildNavigations(built, navigations);
         RelationshipConventions.Apply(built, ordered.ToDictionary(entity => entity.ClrType), scanned, failures, mapping);
         failures.ThrowIfAny(contextType);
+        // The relationship stage declares shadow foreign keys after the types exist; each joins its type's properties now.
+        foreach (RuntimeEntityType entityType in built)
+            entityType.AddShadowProperties([
+                .. entityType
+                    .ForeignKeys.SelectMany(foreignKey => foreignKey.Properties)
+                    .Where(property => property.IsShadow && !entityType.Properties.Contains(property))
+                    .Distinct(),
+            ]);
         return new RuntimeModel(built);
     }
 
@@ -109,6 +117,11 @@ internal static class ModelConventions
                 candidates.Add(property.Name, new Candidate(property, scalar, configured));
         }
         (IReadOnlyList<string>? keyNames, KeyProblem keyProblem) = KeyNames(entity, clrType, candidates);
+        // Property<T>(name) with a name the class has no property of declares a shadow property (spec §3.2).
+        Dictionary<string, PropertyConfiguration> shadows = new(StringComparer.Ordinal);
+        foreach (PropertyConfiguration configured in entity.Properties)
+            if (configured.DeclaredType is not null && !scanned.Any(property => property.Name == configured.Name))
+                shadows.Add(configured.Name, configured);
 
         HashSet<string> navigationNames = new(StringComparer.Ordinal);
         foreach (ScannedProperty property in scanned)
@@ -138,15 +151,27 @@ internal static class ModelConventions
         foreach (ScannedProperty property in scanned)
             if (!navigationNames.Contains(property.Name))
                 PropertyFailures(clrType, property, candidates, keyNames, columns, failures);
+        foreach (PropertyConfiguration shadow in shadows.Values)
+            ShadowFailures(clrType, shadow, columns, failures);
 
         foreach (PropertyConfiguration configured in entity.Properties)
-            Unmapped(failures, clrType, candidates, configured.Name, "Property");
+            if (!shadows.ContainsKey(configured.Name))
+                Unmapped(failures, clrType, candidates, configured.Name, "Property");
         if (keyNames is not null)
             foreach (string name in keyNames)
-                Unmapped(failures, clrType, candidates, name, "HasKey");
+                if (shadows.ContainsKey(name))
+                    failures.Add(
+                        clrType,
+                        name,
+                        "the key names a shadow property, and a key property must be a property of the class.",
+                        "add the property to the class, or key the entity type by properties of the class."
+                    );
+                else
+                    Unmapped(failures, clrType, candidates, name, "HasKey");
         foreach (IndexConfiguration index in entity.Indexes)
         foreach (string name in index.PropertyNames)
-            Unmapped(failures, clrType, candidates, name, "HasIndex");
+            if (!shadows.ContainsKey(name))
+                Unmapped(failures, clrType, candidates, name, "HasIndex");
 
         EntityFailures(clrType, keyNames, keyProblem, candidates, failures);
         if (entity.Keyless)
@@ -177,11 +202,12 @@ internal static class ModelConventions
         if (failures.Count > before || keyNames is null)
             return null;
 
-        List<Candidate> ordered = [.. keyNames.Select(name => candidates[name])];
+        List<string> ordered = [.. keyNames];
         ordered.AddRange(
             candidates
-                .Values.Where(candidate => !keyNames.Contains(candidate.Scanned.Name))
-                .OrderBy(candidate => candidate.Scanned.Name, StringComparer.Ordinal)
+                .Keys.Where(name => !keyNames.Contains(name))
+                .Concat(shadows.Keys)
+                .OrderBy(name => name, StringComparer.Ordinal)
         );
 
         RuntimeProperty[] properties = new RuntimeProperty[ordered.Count];
@@ -189,7 +215,13 @@ internal static class ModelConventions
         Dictionary<string, RuntimeProperty> byName = new(StringComparer.Ordinal);
         for (int i = 0; i < ordered.Count; i++)
         {
-            Candidate candidate = ordered[i];
+            if (shadows.TryGetValue(ordered[i], out PropertyConfiguration? shadow))
+            {
+                properties[i] = ShadowProperty(shadow, i, mapping);
+                byName.Add(shadow.Name, properties[i]);
+                continue;
+            }
+            Candidate candidate = candidates[ordered[i]];
             bool isKey = i < keyNames.Count;
             properties[i] = Property(candidate, i, isKey, isKey && keyNames.Count == 1, mapping);
             sources[i] = new BinderSource(
@@ -511,6 +543,63 @@ internal static class ModelConventions
                     "the property is generated by the database, but the entity type is keyless, so it is never saved.",
                     "remove ValueGeneratedOnAdd(), ValueGeneratedOnAddOrUpdate() or [DatabaseGenerated], or remove HasNoKey()."
                 );
+    }
+
+    private static void ShadowFailures(
+        Type clrType,
+        PropertyConfiguration shadow,
+        Dictionary<string, string> columns,
+        ModelBuildFailures failures
+    )
+    {
+        string name = shadow.Name;
+        if (!ScalarTypes.TryClassify(shadow.DeclaredType!, out ScalarType scalar))
+        {
+            failures.Add(
+                clrType,
+                name,
+                $"the shadow property's type {TypeName(shadow.DeclaredType!)} is not a supported column type.",
+                "declare the shadow property with a supported type."
+            );
+            return;
+        }
+        if (shadow.Conversion is { } conversion && (conversion != typeof(string) || scalar.EnumType is null))
+            failures.Add(
+                clrType,
+                name,
+                $"HasConversion<{conversion.Name}>() is not supported on this shadow property.",
+                "use HasConversion<string>() on an enum property, or remove the call."
+            );
+        string column = shadow.Column ?? name;
+        if (!columns.TryAdd(column, name))
+            failures.Add(
+                clrType,
+                name,
+                $"the column {column} is also mapped by property {columns[column]}.",
+                "give each property its own column with HasColumnName or [Column]."
+            );
+    }
+
+    private static RuntimeProperty ShadowProperty(PropertyConfiguration shadow, int index, StoreTypeMapping mapping)
+    {
+        Type type = shadow.DeclaredType!;
+        ScalarTypes.TryClassify(type, out ScalarType scalar);
+        bool enumAsString = scalar.EnumType is not null && shadow.Conversion == typeof(string);
+        ScalarKind kind = enumAsString ? ScalarKind.String : scalar.Kind;
+        return new RuntimeProperty(
+            shadow.Name,
+            index,
+            type,
+            shadow.Column ?? shadow.Name,
+            shadow.StoreType ?? mapping.StoreType(kind, shadow.MaxLength),
+            kind,
+            shadow.Required is bool required ? !required : !type.IsValueType || scalar.Nullable,
+            shadow.MaxLength,
+            enumAsString,
+            shadow.Generated ?? ValueGeneration.Never,
+            shadow.DefaultValueSql,
+            isShadow: true
+        );
     }
 
     private static void Unmapped(

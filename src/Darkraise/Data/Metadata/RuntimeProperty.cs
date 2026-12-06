@@ -23,7 +23,8 @@ internal sealed class RuntimeProperty(
     public string Name { get; } = name;
 
     /// <summary>The property's position in its entity type's properties, and its binder's.</summary>
-    public int Index { get; } = index;
+    /// <remarks>Moving the relationship stage's shadow foreign keys into the properties renumbers them while the model is built.</remarks>
+    public int Index { get; internal set; } = index;
 
     public Type ClrType { get; } = clrType;
 
@@ -48,4 +49,7 @@ internal sealed class RuntimeProperty(
 
     /// <summary>Whether the property has no CLR member: its value lives in the tracker, not in the entity.</summary>
     public bool IsShadow { get; } = isShadow;
+
+    /// <summary>The position of a shadow property's value in its entity's shadow values; -1 for a CLR property.</summary>
+    public int ShadowIndex { get; internal set; } = -1;
 }
