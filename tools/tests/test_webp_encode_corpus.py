@@ -52,6 +52,28 @@ class WebPEncodeCorpusTests(unittest.TestCase):
         self.assertIsInstance(source.get("simdOnMatches"), bool)
         datetime.date.fromisoformat(source["simdOnChecked"])
 
+    def test_regeneration_carries_pending_marks(self):
+        # references=webp-encode:verify regenerates with --carry-from the committed corpus, whose marks were removed
+        # as their tasks landed; a case the committed corpus lacks keeps its own mark.
+        with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as committed:
+            with open(os.path.join(committed, "encode.json"), "w", encoding="utf-8") as f:
+                json.dump({"cases": [{"id": "landed"}, {"id": "waiting", "pending": "Task 99"}]}, f)
+            cases = [{"id": "landed", "pending": "Task 25"}, {"id": "waiting", "pending": "Task 25"},
+                     {"id": "new", "pending": "Task 26"}]
+
+            generate.carry_webp_encode_pending(cases, committed)
+
+            self.assertEqual([None, "Task 99", "Task 26"], [case["pending"] for case in cases])
+            self.assertNotIn("pending", generate.webp_encode_record(dict(cases[0], source="s", durationsMs=None,
+                                                                         options={}, metadata=None, orientation=1,
+                                                                         format="Rgba8", sha256="0")))
+            self.assertEqual("Task 99", generate.webp_encode_record(dict(cases[1], source="s", durationsMs=None,
+                                                                          options={}, metadata=None, orientation=1,
+                                                                          format="Rgba8", sha256="0"))["pending"])
+        unchanged = [{"id": "landed", "pending": "Task 25"}]
+        generate.carry_webp_encode_pending(unchanged, None)
+        self.assertEqual("Task 25", unchanged[0]["pending"])
+
     @unittest.skipUnless(os.environ.get("WEBP_ENCODE_REFERENCE"), "WEBP_ENCODE_REFERENCE names no reference build")
     def test_generation_deterministic(self):
         tool = os.environ["WEBP_ENCODE_REFERENCE"]

@@ -296,7 +296,7 @@ def generate(name, spec, out_dir, carry_from, root, reference_tool, generator_to
             os.replace(tree, out_dir)
             return
         if encode and spec.get("build") == "libwebp-optroutines":
-            generate_webp_encode(name, source, tree, work, root, reference_tool, encoder_tool, check_tool)
+            generate_webp_encode(name, source, tree, work, root, reference_tool, encoder_tool, check_tool, carry_from)
             os.replace(tree, out_dir)
             return
         if encode and spec.get("build") == "libpng-apng":
@@ -1599,7 +1599,7 @@ def webp_encode_run(command, case_id, label):
     return result
 
 
-def generate_webp_encode(name, source, tree, work, root, reference_tool, encoder_tool, simd_tool):
+def generate_webp_encode(name, source, tree, work, root, reference_tool, encoder_tool, simd_tool, carry_from=None):
     """Writes the WebP encode corpus into tree: the sources and metadata blocks in sources/, libwebp's encode of every
     case in references/<id>.webp (spec Ruling 12, EXIF stamped by webp-encode-host), encode.json with each case's
     SHA-256 and pending mark, maths.log (every maths call the reference made) and source.json with the SIMD-on
@@ -1629,6 +1629,7 @@ def generate_webp_encode(name, source, tree, work, root, reference_tool, encoder
         with open(os.path.join(tree, rel), "wb") as f:
             f.write(data)
     cases = webp_encode_cases(images, files, {kind: rel for kind, (rel, _) in blocks.items()})
+    carry_webp_encode_pending(cases, carry_from)
     check_caps(name, {}, tree, len(cases), root)
 
     tool = reference_tool or build_libwebp_optroutines(source)
@@ -1676,11 +1677,28 @@ def generate_webp_encode(name, source, tree, work, root, reference_tool, encoder
                             "os": os_name(), "dotnet": dotnet},
               "files": [{"file": f"sources/{n}", "sha256": file_sha256(os.path.join(sources_dir, n))}
                         for n in sorted(os.listdir(sources_dir))],
-              "cases": [{key: case[key] for key in ("id", "source", "durationsMs", "options", "metadata", "orientation",
-                                                     "format", "sha256", "pending")} for case in cases]}
+              "cases": [webp_encode_record(case) for case in cases]}
     write_json(os.path.join(tree, "encode.json"), corpus)
     recorded = dict(source, simdOnMatches=not simd_differs, simdOnChecked=datetime.date.today().isoformat())
     write_json(os.path.join(tree, "source.json"), recorded)
+
+
+def carry_webp_encode_pending(cases, carry_from):
+    """Gives each case the committed corpus's pending mark, so a mark removed when its task landed stays removed on a
+    regeneration (references=webp-encode:verify passes --carry-from); a case the committed corpus lacks keeps its own
+    mark. Without a committed encode.json the marks are unchanged."""
+    if not carry_from or not os.path.isfile(os.path.join(carry_from, "encode.json")):
+        return
+    committed = {case["id"]: case.get("pending") for case in load_encode(carry_from)["cases"]}
+    for case in cases:
+        if case["id"] in committed:
+            case["pending"] = committed[case["id"]]
+
+
+def webp_encode_record(case):
+    """A case's encode.json entry; a case with no pending mark has no pending field."""
+    return {key: case[key] for key in ("id", "source", "durationsMs", "options", "metadata", "orientation", "format",
+                                       "sha256", "pending") if key != "pending" or case.get("pending")}
 
 
 def verify_webp_encode(committed, root, reference_tool=None, encoder_tool=None):
