@@ -137,10 +137,13 @@ public static class DataTemplateBinder
         BindView(viewModelType, viewType);
     }
 
-    private static bool TryGetAotFactory(Type viewModelType, out Func<DarkraiseScreen, (Control Root, object View)> factory)
+    private static bool TryGetAotFactory(
+        Type viewModelType,
+        [MaybeNullWhen(false)] out Func<DarkraiseScreen, (Control Root, object View)> factory
+    )
     {
         lock (_mapsGate)
-            return _aotFactories.TryGetValue(viewModelType, out factory!);
+            return _aotFactories.TryGetValue(viewModelType, out factory);
     }
 
     // The last registration wins, so a reflection binding must also retire an earlier compile-time factory:
