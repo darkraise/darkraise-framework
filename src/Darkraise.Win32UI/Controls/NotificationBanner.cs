@@ -92,6 +92,13 @@ public class NotificationBanner : ContainerControl, IScaleVolatileSurface
     /// </summary>
     internal static NotificationBanner NewForTest() => new();
 
+    /// <summary>Puts a <see cref="NewForTest"/> banner in the live registry, as a shown one is, without a window.</summary>
+    internal void RegisterForTest()
+    {
+        lock (_activeGate)
+            _active.Add(this);
+    }
+
     public NotificationCard Card => _card;
 
     /// <summary>How long the banner stays before auto-dismissing. A non-positive value (e.g.
@@ -200,7 +207,18 @@ public class NotificationBanner : ContainerControl, IScaleVolatileSurface
         banner.Height = banner._card.Measure(new Size(banner._card.Width, int.MaxValue)).Height;
         lock (_activeGate)
             _active.Add(banner);
-        banner.ShowPopup();
+        try
+        {
+            banner.ShowPopup();
+        }
+        catch
+        {
+            // A banner whose window was never made is not on screen: it leaves the registry, or the scale walk
+            // and the stacking keep it for the life of the process.
+            lock (_activeGate)
+                _active.Remove(banner);
+            throw;
+        }
         return banner;
     }
 

@@ -382,10 +382,11 @@ public sealed class M1GatesSuiteTimeAcceptanceTests
     public void a3_NotificationBanner_registry_tracks_every_banner_until_dismissed()
     {
         var before = NotificationBanner.LiveBanners.ToArray();
+        // A failed show leaves the registry (M1 register row 17), so the banners join it through the HWND-free seam.
         RunOnThreads(Threads, t =>
         {
             for (int i = 0; i < 25; i++)
-                Assert.Throws<InvalidOperationException>(() => NotificationBanner.Show("banner", $"{t}/{i}"));
+                NotificationBanner.NewForTest().RegisterForTest();
         });
         var added = NotificationBanner.LiveBanners.Except(before).Cast<NotificationBanner>().ToArray();
         try

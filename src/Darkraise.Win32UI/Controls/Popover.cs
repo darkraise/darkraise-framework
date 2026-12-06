@@ -38,17 +38,18 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
     }
 
     // The thread that put this popover on the open stack. A control tree stays on its thread, so an open
-    // closes, and a close hands capture to, only popovers its own thread opened.
-    private int _openThreadId;
+    // closes, and a close hands capture to, only popovers its own thread opened. The thread itself, not its
+    // managed id: the runtime reuses an exited thread's id.
+    private Thread? _openThread;
 
     private static Popover? TopOpenPopoverOfThisThread()
     {
-        int thread = Environment.CurrentManagedThreadId;
+        var thread = Thread.CurrentThread;
         lock (_openPopoversGate)
         {
             for (int i = _openPopovers.Count - 1; i >= 0; i--)
             {
-                if (_openPopovers[i]._openThreadId == thread)
+                if (_openPopovers[i]._openThread == thread)
                     return _openPopovers[i];
             }
         }
@@ -59,7 +60,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
     {
         lock (_openPopoversGate)
         {
-            _openThreadId = Environment.CurrentManagedThreadId;
+            _openThread = Thread.CurrentThread;
             if (!_openPopovers.Contains(this))
                 _openPopovers.Add(this);
         }
@@ -761,7 +762,15 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         // minimises and destroys it when that window closes. This passed IntPtr.Zero, so the popup
         // was unowned — topmost, outliving the window it belonged to. Window.cs:494 has always
         // passed a real OwnerHandle; this brings Popover in line.
-        CreateHandleCore(_ownerHandle, pos.X, pos.Y, DpiUtil.ToPhysical(pw, _dpiScale), DpiUtil.ToPhysical(ph, _dpiScale));
+        try
+        {
+            CreateHandleCore(_ownerHandle, pos.X, pos.Y, DpiUtil.ToPhysical(pw, _dpiScale), DpiUtil.ToPhysical(ph, _dpiScale));
+        }
+        catch
+        {
+            AbandonOpen();
+            throw;
+        }
         PopupSurfaces.Register(this);
 
         // DWM Radius-axis corner shape + themed border (Windows 11+)
@@ -825,6 +834,18 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         }
 
         Opened?.Invoke();
+    }
+
+    // An open whose window could not be made undoes its logical open and leaves the stack, so a failed open
+    // leaves no popover that is open in name only. Capture was never taken, so nothing hands it back.
+    private void AbandonOpen()
+    {
+        _isOpening = false;
+        _isOpen = false;
+        UnsubscribeFromAncestorScroll();
+        PopOverlayRegistration();
+        lock (_openPopoversGate)
+            _openPopovers.Remove(this);
     }
 
     /// <summary>
@@ -997,6 +1018,13 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
     /// so a test cannot pass against bookkeeping the real open paths do not actually do.
     /// </summary>
     internal void MarkOpenForTest() => LogicalOpen();
+
+    /// <summary><see cref="MarkOpenForTest"/> that also joins the process-wide open stack, as a real open does.</summary>
+    internal void OpenOnStackForTest()
+    {
+        PushOpen();
+        LogicalOpen();
+    }
 
     /// <summary>Test seam — counts this popover as on screen for <see cref="OffscreenRenderScope.IsShownTree"/>
     /// without a real HWND.</summary>

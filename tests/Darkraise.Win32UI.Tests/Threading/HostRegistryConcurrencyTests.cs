@@ -221,40 +221,35 @@ public sealed class HostRegistryConcurrencyTests
     }
 
     [Fact]
-    public void Banners_whose_show_fails_on_eight_threads_are_tracked_until_dismissed()
+    public void Banners_whose_show_fails_on_eight_threads_leave_no_registry_entry()
     {
         var before = NotificationBanner.LiveBanners.ToArray();
-        RunWritersAndReaders(
-            2,
-            t =>
-            {
-                // The host-test HWND ban fails the show after the banner is registered: the path a host test takes.
-                for (int i = 0; i < 25; i++)
-                    Assert.Throws<InvalidOperationException>(() => NotificationBanner.Show("banner", $"{t}/{i}"));
-            },
-            () => _ = NotificationBanner.LiveBanners.Count
-        );
-
-        // The leak of a failed show into the live list is pinned on purpose: it is the state a host test leaves.
-        var leaked = NotificationBanner.LiveBanners.Except(before).Cast<NotificationBanner>().ToArray();
+        var added = Array.Empty<NotificationBanner>();
         try
         {
-            Assert.Equal(Threads * 25, leaked.Length);
+            RunWritersAndReaders(
+                2,
+                t =>
+                {
+                    // The host-test HWND ban fails the show at the window-creation step.
+                    for (int i = 0; i < 25; i++)
+                        Assert.Throws<InvalidOperationException>(() => NotificationBanner.Show("banner", $"{t}/{i}"));
+                },
+                () => _ = NotificationBanner.LiveBanners.Count
+            );
+
+            added = NotificationBanner.LiveBanners.Except(before).Cast<NotificationBanner>().ToArray();
+            Assert.Empty(added);
         }
         finally
         {
-            RunOnThreads(t =>
-            {
-                for (int i = t; i < leaked.Length; i += Threads)
-                    leaked[i].Dismiss();
-            });
+            foreach (var banner in added)
+                banner.Dismiss();
         }
-
-        Assert.Equal(before, NotificationBanner.LiveBanners.ToArray());
     }
 
     [Fact]
-    public void Popovers_whose_open_fails_on_eight_threads_leave_the_open_stack_when_closed()
+    public void Popovers_whose_open_fails_on_eight_threads_leave_no_open_stack_entry()
     {
         var opened = new ProbePopover[Threads][];
         try
@@ -266,9 +261,73 @@ public sealed class HostRegistryConcurrencyTests
                 for (int i = 0; i < mine.Length; i++)
                 {
                     mine[i] = new ProbePopover(dismissOthers: false);
-                    // The host-test HWND ban fails the open after the popover joined the stack; that leak is pinned
-                    // on purpose, as the state a host test leaves.
+                    // The host-test HWND ban fails the open at the window-creation step.
                     Assert.Throws<InvalidOperationException>(mine[i].OpenNow);
+                    _ = Popover.OpenPopovers.Count;
+                }
+            });
+
+            var all = opened.SelectMany(p => p).ToArray();
+            Assert.DoesNotContain(Popover.OpenPopovers, p => all.Contains(p));
+            Assert.All(all, p => Assert.False(p.IsOpen));
+        }
+        finally
+        {
+            foreach (var popover in opened.SelectMany(p => p ?? []))
+                popover?.CloseNow();
+        }
+    }
+
+    [Fact]
+    public void Banners_registered_on_eight_threads_are_tracked_until_dismissed()
+    {
+        var before = NotificationBanner.LiveBanners.ToArray();
+        var made = new NotificationBanner[Threads][];
+        try
+        {
+            RunWritersAndReaders(
+                2,
+                t =>
+                {
+                    var mine = new NotificationBanner[25];
+                    made[t] = mine;
+                    for (int i = 0; i < mine.Length; i++)
+                    {
+                        mine[i] = NotificationBanner.NewForTest();
+                        mine[i].RegisterForTest();
+                    }
+                },
+                () => _ = NotificationBanner.LiveBanners.Count
+            );
+
+            Assert.Equal(Threads * 25, NotificationBanner.LiveBanners.Except(before).Count());
+        }
+        finally
+        {
+            RunOnThreads(t =>
+            {
+                foreach (var banner in made[t] ?? [])
+                    banner?.Dismiss();
+            });
+        }
+
+        Assert.Equal(before, NotificationBanner.LiveBanners.ToArray());
+    }
+
+    [Fact]
+    public void Popovers_put_on_the_open_stack_on_eight_threads_leave_it_when_closed()
+    {
+        var opened = new ProbePopover[Threads][];
+        try
+        {
+            RunOnThreads(t =>
+            {
+                var mine = new ProbePopover[25];
+                opened[t] = mine;
+                for (int i = 0; i < mine.Length; i++)
+                {
+                    mine[i] = new ProbePopover(dismissOthers: false);
+                    mine[i].OpenOnStackForTest();
                     _ = Popover.OpenPopovers.Count;
                 }
             });
@@ -293,27 +352,29 @@ public sealed class HostRegistryConcurrencyTests
     }
 
     [Fact]
-    public void A_popover_opening_on_one_thread_leaves_another_threads_popovers_open()
+    public void A_popover_opening_on_one_thread_closes_its_own_threads_popovers_and_leaves_another_threads_open()
     {
         ProbePopover? other = null;
-        RunOnThreads(
-            1,
-            _ =>
-            {
-                other = new ProbePopover(dismissOthers: false);
-                Assert.Throws<InvalidOperationException>(other.OpenNow);
-            }
-        );
+        RunOnThreads(1, _ =>
+        {
+            other = new ProbePopover(dismissOthers: false);
+            other.OpenOnStackForTest();
+        });
+        var own = new ProbePopover(dismissOthers: false);
+        own.OpenOnStackForTest();
         var opener = new ProbePopover(dismissOthers: true);
         try
         {
+            // The open dismisses this thread's popovers, then the HWND ban fails it at the window step.
             Assert.Throws<InvalidOperationException>(opener.OpenNow);
 
             Assert.Contains(other!, Popover.OpenPopovers);
+            Assert.DoesNotContain(own, Popover.OpenPopovers);
+            Assert.False(own.IsOpen);
         }
         finally
         {
-            opener.CloseNow();
+            own.CloseNow();
             other!.CloseNow();
         }
     }
@@ -372,11 +433,9 @@ public sealed class HostRegistryConcurrencyTests
                         ((IDismissibleOverlay)tooltip).DismissForEscape();
                     }
                 },
-                () =>
-                {
-                    long tick = Tooltip.LastWarmCloseTickForTest;
-                    Assert.True(tick == long.MinValue || tick >= start);
-                }
+                // The readers add contention only: a 64-bit host reads an aligned long whole, so no reader assertion
+                // could show a missing Volatile there.
+                () => _ = Tooltip.LastWarmCloseTickForTest
             );
 
             Assert.InRange(Tooltip.LastWarmCloseTickForTest, start, Environment.TickCount64);
