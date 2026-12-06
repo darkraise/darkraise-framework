@@ -24,10 +24,23 @@ internal sealed class StateManager
     private readonly Dictionary<RuntimeEntityType, IdentityMap> maps = [];
     private readonly Dictionary<RuntimeEntityType, EntityTracker> trackers = [];
 
-    public StateManager() => Fixer = new NavigationFixer(this);
+    public StateManager()
+    {
+        Fixer = new NavigationFixer(this);
+        Walker = new GraphWalker(this);
+    }
 
     /// <summary>The fix-up of navigations by foreign key, and the dependents waiting for a principal's key.</summary>
     public NavigationFixer Fixer { get; }
+
+    /// <summary>The walk of the graph an untracked argument of Add, Attach, Update or Remove reaches.</summary>
+    public GraphWalker Walker { get; }
+
+    /// <summary>
+    /// While a graph walk tracks entities, how to take back every change made outside the entries themselves: navigation
+    /// changes of the fix-up and values the transitions set. Null outside a walk.
+    /// </summary>
+    public List<Action>? WalkLog { get; set; }
 
     /// <summary>The context's concurrency detector, which its sets and entries enter too.</summary>
     public ConcurrencyDetector Detector { get; } = new();
@@ -100,9 +113,30 @@ internal sealed class StateManager
     {
         ArgumentNullException.ThrowIfNull(entity);
         type.ThrowIfKeyless();
-        Transition(type, entity, Cell(operation, Find(entity)?.State ?? EntityState.Detached));
+        if (Find(entity) is null && (type.Navigations.Count > 0 || type.SkipNavigations.Count > 0))
+            Walker.Walk(type, entity, operation);
+        else
+            Transition(type, entity, Cell(operation, Find(entity)?.State ?? EntityState.Detached));
         return new EntityEntry<TEntity>(this, type, entity);
     }
+
+    /// <summary>
+    /// Tracks one entity of a graph walk by the cell of <paramref name="operation"/>, connecting it to the principals in
+    /// <paramref name="named"/> (the ones whose navigation the walk reached it through) besides those it finds itself.
+    /// </summary>
+    public void TrackReached<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+        )]
+            TEntity
+    >(
+        RuntimeEntityType<TEntity> type,
+        TEntity entity,
+        TrackOperation operation,
+        IReadOnlyList<(RuntimeForeignKey Key, InternalEntry Principal)>? named
+    )
+        where TEntity : class =>
+        Transition(type, entity, Cell(operation, Find(entity)?.State ?? EntityState.Detached), named: named);
 
     /// <summary>Tracks <paramref name="entity"/>, an instance of <paramref name="type"/>, through the type's typed code.</summary>
     public EntityEntry Track(RuntimeEntityType type, object entity, TrackOperation operation)
@@ -141,6 +175,9 @@ internal sealed class StateManager
     }
 
     public InternalEntry? Find(object entity) => byEntity.GetValueOrDefault(entity);
+
+    /// <summary>Every tracked entry, in no particular order.</summary>
+    public IReadOnlyCollection<InternalEntry> Entries => byEntity.Values;
 
     /// <summary>The entry of <paramref name="type"/> that holds <paramref name="key"/> in the key index.</summary>
     public bool TryGetIndexed(RuntimeEntityType type, in CompositeKey key, [NotNullWhen(true)] out InternalEntry? entry)
@@ -354,7 +391,13 @@ internal sealed class StateManager
             DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
         )]
             TEntity
-    >(RuntimeEntityType<TEntity> type, TEntity entity, Target target, ScalarValue[]? shadow = null)
+    >(
+        RuntimeEntityType<TEntity> type,
+        TEntity entity,
+        Target target,
+        ScalarValue[]? shadow = null,
+        IReadOnlyList<(RuntimeForeignKey Key, InternalEntry Principal)>? named = null
+    )
         where TEntity : class
     {
         var entry = (InternalEntry<TEntity>?)Find(entity);
@@ -370,7 +413,7 @@ internal sealed class StateManager
         if (state is not (EntityState.Detached or EntityState.Deleted))
         {
             // A row a query or a find read is a new object: no collection can hold it yet.
-            found = Fixer.FindPrincipals(type, entity, scanCollections: entry is null && shadow is null);
+            found = Fixer.FindPrincipals(type, entity, scanCollections: entry is null && shadow is null, named);
         }
 
         IdentityMap map = MapOf(type);
@@ -405,7 +448,10 @@ internal sealed class StateManager
             }
 
             if (state == EntityState.Added && AssignGuidKey(type, entity))
+            {
                 unassigned = false;
+                (restore ??= []).Add((type.RequiredKey.Properties[0].Index, ScalarValue.From(Guid.Empty)));
+            }
 
             indexed = !(state == EntityState.Added && (unassigned || pending is not null));
             if (indexed)
@@ -498,6 +544,15 @@ internal sealed class StateManager
                 Fixer.File(entry, Fixer.FindPrincipals(type, entity, scanCollections: false), isNew: false);
             }
             throw;
+        }
+
+        if (WalkLog is not null && restore is not null)
+        {
+            WalkLog.Add(() =>
+            {
+                foreach ((int property, ScalarValue value) in restore)
+                    SetValue(type, entity, values, property, value);
+            });
         }
     }
 
