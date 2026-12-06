@@ -100,7 +100,8 @@ internal sealed class ShapeKey
         Func<object?[], object?>[] evaluators,
         int hash,
         bool tracking,
-        bool splitQuery
+        bool? splitWritten,
+        bool? splitDefault
     )
     {
         Tree = tree;
@@ -109,7 +110,8 @@ internal sealed class ShapeKey
         this.evaluators = evaluators;
         Hash = hash;
         Tracking = tracking;
-        SplitQuery = splitQuery;
+        SplitWritten = splitWritten;
+        SplitDefault = splitDefault;
         Slots = [.. slots.Select(slot => new ValueSlot(slot.Index, slot, slot.ValueType))];
     }
 
@@ -125,8 +127,20 @@ internal sealed class ShapeKey
     /// <summary>Whether the query tracks the entities it returns: false under <c>AsNoTracking</c>.</summary>
     public bool Tracking { get; }
 
-    /// <summary>Whether the query loads its collection includes by one statement each: true under <c>AsSplitQuery</c>.</summary>
-    public bool SplitQuery { get; }
+    /// <summary>
+    /// Whether the query loads its collection includes by one statement each: under <c>AsSplitQuery</c>, or under the
+    /// context's default when the query writes neither operator (spec §3.8).
+    /// </summary>
+    public bool SplitQuery => SplitWritten ?? SplitDefault ?? false;
+
+    /// <summary>The behaviour the last of <c>AsSplitQuery</c> and <c>AsSingleQuery</c> writes; null when neither is written.</summary>
+    public bool? SplitWritten { get; }
+
+    /// <summary>
+    /// The context's default when the shape was captured; null when the application set none. Contexts of one model
+    /// share the cache, so a shape that writes no behaviour matches only a context with the same default (R25).
+    /// </summary>
+    public bool? SplitDefault { get; }
 
     /// <summary>The slots, each <see cref="ValueSlot.Subtree"/> a <see cref="SlotExpression"/>.</summary>
     public IReadOnlyList<ValueSlot> Slots { get; }
@@ -134,8 +148,9 @@ internal sealed class ShapeKey
     /// <summary>Captures the shape of <paramref name="tree"/>, compiling each slot's evaluator once.</summary>
     /// <param name="tree">The query's tree.</param>
     /// <param name="terminal">The operator that executes it.</param>
+    /// <param name="splitDefault">The context's splitting default; null when the application set none.</param>
     /// <returns>The shape.</returns>
-    public static ShapeKey Capture(Expression tree, TerminalOperator terminal)
+    public static ShapeKey Capture(Expression tree, TerminalOperator terminal, bool? splitDefault = null)
     {
         ArgumentNullException.ThrowIfNull(tree);
         var walker = new SlotWalker(templates: true);
@@ -147,7 +162,8 @@ internal sealed class ShapeKey
             [.. walker.Found.Select(ParameterEvaluator.Build)],
             HashOf(tree, terminal),
             !walker.Untracked,
-            walker.Split ?? false
+            walker.Split,
+            splitDefault
         );
     }
 
@@ -166,23 +182,28 @@ internal sealed class ShapeKey
     /// <summary>Whether <paramref name="tree"/> has this shape.</summary>
     /// <param name="tree">The query's tree.</param>
     /// <param name="terminal">The operator that executes it.</param>
+    /// <param name="splitDefault">The running context's splitting default.</param>
     /// <returns>True when every node matches; false on any difference or any node kind the comparer does not handle.</returns>
-    public bool Matches(Expression tree, TerminalOperator terminal)
+    public bool Matches(Expression tree, TerminalOperator terminal, bool? splitDefault = null)
     {
         ArgumentNullException.ThrowIfNull(tree);
-        return terminal == Terminal && new ShapeComparer(slots).Equal(Tree, tree);
+        return terminal == Terminal && Serves(splitDefault) && new ShapeComparer(slots).Equal(Tree, tree);
     }
+
+    // A written behaviour is part of the tree; an unwritten one is the context's default, which must be the same.
+    private bool Serves(bool? splitDefault) => SplitWritten is not null || SplitDefault == splitDefault;
 
     /// <summary>Matches <paramref name="tree"/> and evaluates its slots.</summary>
     /// <param name="tree">The query's tree.</param>
     /// <param name="terminal">The operator that executes it.</param>
     /// <param name="slotValues">The value of each slot, in slot order; empty when the tree does not match.</param>
+    /// <param name="splitDefault">The running context's splitting default.</param>
     /// <returns>Whether the tree has this shape.</returns>
-    public bool TryMatch(Expression tree, TerminalOperator terminal, out object?[] slotValues)
+    public bool TryMatch(Expression tree, TerminalOperator terminal, out object?[] slotValues, bool? splitDefault = null)
     {
         ArgumentNullException.ThrowIfNull(tree);
         slotValues = [];
-        if (terminal != Terminal)
+        if (terminal != Terminal || !Serves(splitDefault))
             return false;
         var comparer = new ShapeComparer(slots);
         if (!comparer.Equal(Tree, tree))

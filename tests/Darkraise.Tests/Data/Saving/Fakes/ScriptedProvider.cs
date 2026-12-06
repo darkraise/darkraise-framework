@@ -31,6 +31,11 @@ internal sealed class ScriptedProvider(ScriptedSource source) : DatabaseProvider
     public bool Chained { get; set; } = true;
 
     public override bool ChainedSaves => Chained;
+
+    /// <summary>The default splitting behaviour, as <c>UseQuerySplittingBehavior</c> sets it; null when unset.</summary>
+    public bool? Split { get; set; }
+
+    public override bool? SplitQuery => Split;
 }
 
 /// <summary>PostgreSQL's ensure statements and SQLSTATE rules over a test-set database name and maintenance source.</summary>

@@ -12,6 +12,8 @@ public sealed class PostgresContextOptionsBuilder
 
     internal bool ChainedSaves { get; private set; } = true;
 
+    internal QuerySplittingBehavior? QuerySplitting { get; private set; }
+
     /// <summary>
     /// Lets <c>EnsureCreatedAsync</c> create the connection string's database when it is missing, and
     /// <c>EnsureDeletedAsync</c> drop it, through a connection to <paramref name="maintenanceDatabase"/>.
@@ -35,6 +37,18 @@ public sealed class PostgresContextOptionsBuilder
     public PostgresContextOptionsBuilder UseChainedSaves(bool enabled = true)
     {
         ChainedSaves = enabled;
+        return this;
+    }
+
+    /// <summary>
+    /// Sets how a query that writes neither <c>AsSplitQuery</c> nor <c>AsSingleQuery</c> loads its collection includes.
+    /// Once set, a query of several sibling collections logs no Warning of the rows they multiply.
+    /// </summary>
+    /// <param name="behavior">One statement, or a statement per collection include.</param>
+    /// <returns>This builder.</returns>
+    public PostgresContextOptionsBuilder UseQuerySplittingBehavior(QuerySplittingBehavior behavior)
+    {
+        QuerySplitting = behavior;
         return this;
     }
 }
