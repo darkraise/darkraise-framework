@@ -1,4 +1,5 @@
 using Darkraise.AotTests;
+using Darkraise.Imaging.Tests.Architecture;
 using Darkraise.Imaging.Tests.Codecs.WebP;
 using Darkraise.Imaging.Tests.Conformance;
 using Darkraise.Imaging.Tests.Fuzzing;
@@ -294,11 +295,37 @@ public sealed class WebPCodecAcceptanceTests
         new SimdGuardTests().Every_kernel_has_an_arm_path_two_widths_and_a_check();
     }
 
-    [Fact(Skip = "Task 35")]
-    public void A27_NoProjectNoImportNoWarning() { }
+    // Zero warnings is the build itself: Darkraise.csproj keeps TreatWarningsAsErrors at latest-recommended.
+    [Fact]
+    public void A27_NoProjectNoImportNoWarning()
+    {
+        string root = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(root, "tools", "gates", "src-projects.txt")))
+            root = Path.GetDirectoryName(root)!;
+        string[] listed =
+        [
+            .. File.ReadAllLines(Path.Combine(root, "tools", "gates", "src-projects.txt")).Where(l => l.Length > 0),
+        ];
+        string[] projects =
+        [
+            .. Directory
+                .GetFiles(Path.Combine(root, "src"), "*.csproj", SearchOption.AllDirectories)
+                .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
+                .Order(StringComparer.Ordinal),
+        ];
+        Assert.Equal(listed.Order(StringComparer.Ordinal), projects);
+        new Darkraise.Tests.Portability.CorePortabilityTests().CoreAssembly_DeclaresNoPlatformInvokeMethods();
+        new WebPMathGuardTests().No_forbidden_maths_member();
+    }
 
-    [Fact(Skip = "Task 35")]
-    public void A28_PublicApiDocumented() { }
+    [Fact]
+    public void A28_PublicApiDocumented()
+    {
+        var docs = new CodecDocumentationTests();
+        docs.EveryPublicMember_IsDocumented();
+        docs.ReadmeSample_IsTheRunnableMethod("## WebP", "webp");
+        docs.ReadmeWebPSample();
+    }
 
     [Fact]
     public Task A29_DocumentManagerOpensWebP() => new WebPConformanceTests().DocumentManager_opens_webp();
@@ -315,8 +342,14 @@ public sealed class WebPCodecAcceptanceTests
     [Fact]
     public Task A31_EditorExportListsWebP() => new WebPRegistryTests().Default_registry_encodes_for_the_editor();
 
-    [Fact(Skip = "Task 35")]
-    public void A32_PortedFilesCarryOriginHeaders() { }
+    [Fact]
+    public void A32_PortedFilesCarryOriginHeaders()
+    {
+        new WebPOriginHeaderTests().Every_ported_file_has_its_header();
+        var headers = new PortedFileHeaderTests();
+        headers.Every_ported_file_carries_its_origin();
+        headers.Every_origin_header_is_complete_and_noticed();
+    }
 
     [Fact]
     public void A33_Rgba8EncodesLikeBgra8()

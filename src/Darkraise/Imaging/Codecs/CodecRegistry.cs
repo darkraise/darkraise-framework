@@ -30,6 +30,10 @@ public sealed class CodecRegistry
     public IReadOnlyList<IImageCodec> Codecs { get; }
 
     /// <summary>A registry of the built-in PNG, BMP, GIF, JPEG and WebP codecs at <see cref="CodecPriority.Default"/>.</summary>
+    /// <remarks>
+    /// Codecs of equal priority resolve in the order they were added, so a host codec for one of these formats, such as
+    /// a host WebP codec, must be added above <see cref="CodecPriority.Default"/> to take the format.
+    /// </remarks>
     /// <returns>The registry.</returns>
     public static CodecRegistry CreateDefault() =>
         new CodecRegistryBuilder()

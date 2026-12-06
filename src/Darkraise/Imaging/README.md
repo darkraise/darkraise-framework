@@ -3,9 +3,8 @@
 The tiled, layered image engine darkfoto is built on, moved into the framework
 (spec `docs/superpowers/specs/2026-10-05-imaging-engine-design.md`). It references only .NET and
 has no native import and runs on every OS. Every flat image format is an `IImageCodec` in a `CodecRegistry` (below):
-PNG, BMP, GIF and JPEG are portable codecs; TIFF comes from the WIC codecs in `Darkraise.Win32UI.Imaging`,
-and text from its DirectWrite backend. Raw decoding reaches the engine through `IRawDecoder` and WebP through a codec,
-both supplied by the host.
+PNG, BMP, GIF, JPEG and WebP are portable codecs; TIFF comes from the WIC codecs in `Darkraise.Win32UI.Imaging`,
+and text from its DirectWrite backend. Raw decoding reaches the engine through `IRawDecoder`, supplied by the host.
 
 ## Namespaces
 
@@ -30,7 +29,7 @@ both supplied by the host.
 | `Darkraise.Imaging.Formats` | `Darkfoto.Engine.Formats` | `.dfp`, PSD, `DocumentFormats`, DCP, export, `IRawDecoder` |
 | `Darkraise.IO` | new | `IByteSource` and `ByteSource`: thread-safe reads at any offset over memory, files and streams |
 | `Darkraise.Imaging.Pixels` | new | `PixelFormat`, `PixelBuffer`, `PixelConverter` |
-| `Darkraise.Imaging.Codecs` (and `.Png`, `.Bmp`, `.Gif`, `.Jpeg`, `.Dct`) | new | `IImageCodec`, the pixel sinks, `CodecRegistry`, `DecodeLimits`; the PNG, BMP, GIF and JPEG codecs and the JPEG DCTs |
+| `Darkraise.Imaging.Codecs` (and `.Png`, `.Bmp`, `.Gif`, `.Jpeg`, `.WebP`, `.Dct`) | new | `IImageCodec`, the pixel sinks, `CodecRegistry`, `DecodeLimits`; the PNG, BMP, GIF, JPEG and WebP codecs and the JPEG DCTs |
 | `Darkraise.Imaging.Ops` | `Darkfoto.Engine.Ops` | painting, healing, inpainting |
 | `Darkraise.Imaging.Selections` | `Darkfoto.Engine.Selections` | selections and their commands |
 | `Darkraise.Imaging.Text` | `Darkfoto.Engine.Text` | text layers and the text backend seam |
@@ -56,7 +55,9 @@ darkfoto's design documents remain its design record: `docs/design/` in the dark
 `Darkraise.IO`, `Darkraise.Imaging.Pixels` and `Darkraise.Imaging.Codecs*` form a portable module that depends on
 nothing else in the engine. A `CodecRegistry` finds the codec for some bytes by their content (an extension is only
 a hint, asked after every signature missed), enforces `DecodeLimits`, and wraps any unexpected failure inside a codec
-as `CodecFaultException`. `CreateDefault()` holds PNG, BMP, GIF and JPEG; `ToBuilder()` adds more, with a priority.
+as `CodecFaultException`. `CreateDefault()` holds PNG, BMP, GIF, JPEG and WebP; `ToBuilder()` adds more, with a priority.
+Codecs of equal priority resolve in the order they were added, so a host codec for a built-in format (a host WebP
+codec, say) is added above `CodecPriority.Default`, or the built-in codec keeps the format.
 The engine decodes, places and exports through `EngineOptions.Codecs` (null: `CreateDefault()`), and
 `UseWindowsImaging()` adds the WIC codecs to it at `CodecPriority.SystemFallback`, so a portable codec for the same
 format wins: a WIC codec is skipped when a codec of its format already does everything it does, so JPEG and GIF decode
@@ -242,6 +243,75 @@ var options = new GifEncoderOptions
 };
 EncodeFrame[] firstTwo = [new(frames[0], delays[0]), new(frames[1], delays[1])];
 registry.Encode("gif", firstTwo, stream, options);
+```
+
+## WebP
+
+`WebPCodec` (`Darkraise.Imaging.Codecs.WebP`) decodes lossy (VP8, with ALPH alpha), lossless (VP8L) and animated WebP
+files, and encodes stills and animations. Its decoded frames equal libwebp 1.6.0's RGBA on the `webp` and `webp-suite`
+corpora at zero tolerance, except the damaged animations `conformance/webp/source.json` lists as `excluded`; its
+encodes are the bytes libwebp 1.6.0 writes for the same pixels and settings, pinned by SHA-256 on the `webp-encode`
+corpus. It is ported file by file from libwebp (and its encoder's maths from Arm's optimized-routines), with no native
+code.
+
+- **Frames:** as for PNG, `ImageInfo.FrameCount` and `ImageInfo.Animation` describe the file, `Decode` with
+  `DecodeRequest.Frame` returns one composited frame and `DecodeFrames` hands every frame to an `IFrameSink`. Every
+  frame is `Rgba8` (or `Bgra8` through `IFormatChoosingSink`), straight alpha, at the canvas size; the canvas starts
+  transparent black, and the ANIM background colour never reaches a pixel. A file without the VP8X animation flag is a
+  still (`FrameCount` 1, `Animation` null); a file with it reports `Animation` whatever its frame count.
+- **Loop and delays:** `AnimationInfo.LoopCount` is the ANIM loop count as stored, both ways: plays, 0 for forever. A
+  delay is the ANMF milliseconds as stored, 0 included, with no floor. The encoder writes `EncodeFrame.Delay` truncated
+  to whole milliseconds, 0 to 16,777,215, and `WebPEncoderOptions.LoopCount` (0-65,535) only for two or more frames;
+  a GIF read as 65,536 plays has no WebP equivalent, so pass 65,535.
+- **Recovery:** damaged input decodes as a browser shows it. `webp.truncated` (the input ends before the RIFF size or
+  inside a chunk: a still keeps the rows decoded, an animation its complete frames; the message names the byte offset
+  of the cut chunk) is found by the walk over the chunks, so `Identify` and every decode report it;
+  `webp.corrupt-frame-data` (an animation frame's bitstream is invalid inside a complete chunk; the frame is delivered as
+  the canvas after the previous frame's disposal, and the message names the frame index and its ANMF chunk's offset)
+  comes from a decode of that frame. Every other recovery (bytes past the RIFF size, skipped chunks, a dropped
+  duplicate) is silent. The engine's import reports each warning as `ImportWarningKind.RecoveredCorruptData`.
+  Malformed input fails with `MalformedFileException`, an unsupported bitstream with `UnsupportedFormatException`,
+  limits with `ImageLimitExceededException`.
+- **Limits:** the canvas and each frame are checked against `MaxWidth`, `MaxHeight` and `MaxPixels` before anything is
+  allocated, and the walk refuses a file when it meets frame `MaxFrames + 1`. Each decode call charges
+  `MaxDecompressedBytes` the canvas, then each frame's rectangle cumulatively, before they are allocated, and a frame's
+  working buffers on top while that frame decodes. ICCP, EXIF and XMP are charged together against
+  `MaxMetadataBytes` by their chunk sizes before they are read.
+- **Encode:** `Bgra8` and `Rgba8`. `WebPEncoderOptions` sets `Lossless` (default false), `Quality` (0-100, 75),
+  `Effort` (libwebp's `method`, 0-6, 4), `Exact`, `LoopCount` and `MaxKeyframeDistance` (0 keeps libwebp's default, 1
+  makes every frame a keyframe, `n` keeps keyframes at most `n` frames apart). With `Exact` false, libwebp's default,
+  the colour of fully transparent pixels may change in a lossless encode and is cleared in a lossy one; with `Exact`
+  true it is kept. A frame whose alpha is 255 everywhere writes no ALPH. Two or more frames go through libwebp's
+  animation encoder: consecutive identical frames are merged into one whose delay is the sum of theirs, so an animation
+  whose frames are all identical may be written as a still and lose its loop count and delay.
+- **Buffering:** each frame's pixels are copied when the frame is pulled, never kept. A still is encoded from that
+  copy. An animation is assembled at the end, as libwebp assembles it: every frame's encoded candidate and the
+  animation encoder's canvases (the current frame's copy, the previous frame and the previous frame disposed) are held
+  until the sequence ends, and nothing is written until every frame is encoded.
+- **Errors:** options are checked when they are set (`ArgumentOutOfRangeException`). `Encode` refuses with
+  `ArgumentException`, writing nothing: an empty sequence, a frame whose size or format differs from the first, a
+  format outside `EncodeFormats`, a side above 16,383, or a delay that is negative or over 16,777,215 ms.
+- **Metadata:** decode reports the first ICCP, EXIF and XMP chunks; encode writes `EncoderOptions.Metadata`'s ICC, EXIF
+  (tag 0x0112 set to frame 0's orientation) and XMP into those chunks, with the VP8X flags, as libwebpmux writes
+  them. IPTC has no WebP chunk: the editor's export warns `export.metadata-not-carried` for it.
+- **Host codecs:** a host that keeps its own WebP codec adds it above `CodecPriority.Default`; added at
+  `CodecPriority.Default` after `CreateDefault()`, it loses to `WebPCodec`.
+
+`FrameBuffers` is the caller's frame sink of the PNG section.
+
+```csharp
+CodecRegistry registry = CodecRegistry.CreateDefault();
+using var frames = new FrameBuffers();
+ImageInfo info = registry.DecodeFrames(ByteSource.FromMemory(webp), new DecodeRequest(), frames);
+IReadOnlyList<TimeSpan> delays = info.Animation?.FrameDelays ?? [TimeSpan.Zero];
+
+using var still = new MemoryStream();
+registry.Encode("webp", [new EncodeFrame(frames[0])], still, new WebPEncoderOptions { Lossless = true });
+
+using var animation = new MemoryStream();
+var options = new WebPEncoderOptions { Quality = 80, LoopCount = info.Animation?.LoopCount ?? 0 };
+EncodeFrame[] all = [.. delays.Select((delay, i) => new EncodeFrame(frames[i], delay))];
+registry.Encode("webp", all, animation, options);
 ```
 
 ## Performance floor

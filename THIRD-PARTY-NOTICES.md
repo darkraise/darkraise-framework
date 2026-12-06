@@ -385,7 +385,8 @@ POSSIBILITY OF SUCH DAMAGE.
 
 ## libwebp
 
-The WebP codec's files under `src/Darkraise/Imaging/Codecs/WebP/` that open with an origin header are ported to C#
+The WebP codec's files under `src/Darkraise/Imaging/Codecs/WebP/` that open with an origin header, and the encoder
+partials `src/Darkraise/IO/Compression/BoolEncoder.LibWebP.cs` and `HuffmanCodeBuilder.LibWebP.cs`, are ported to C#
 from [libwebp](https://github.com/webmproject/libwebp) 1.6.0, the WebM Project's WebP library. libwebp is
 distributed under this licence (its `COPYING` file):
 
