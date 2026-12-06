@@ -128,6 +128,30 @@ public sealed class JobServerShutdownTests : IDisposable
     }
 
     [Fact]
+    public async Task A_zero_timeout_stop_returns_without_waiting()
+    {
+        _options.ShutdownTimeout = TimeSpan.Zero;
+        var server = Server();
+        await server.StartAsync();
+        var id = await _client.EnqueueAsync<IgnoringJob>();
+        await _gates.Started(1).WaitAsync(Bound);
+        var elapsed = _clock.Elapsed;
+
+        await server.StopAsync().WaitAsync(Bound);
+
+        Assert.Equal(elapsed, _clock.Elapsed);
+        Assert.Equal(JobState.Processing, await StateAsync(id));
+        Assert.Single(
+            _logger.Warnings,
+            w =>
+                w
+                == $"Job {id} was still running when the shutdown timeout of 0s passed; it stays Processing until the abandoned-job sweep re-enqueues it."
+        );
+        _gates.Release.TrySetResult();
+        Assert.True(await _probe.UpdateReturned(id, JobState.Succeeded).WaitAsync(Bound));
+    }
+
+    [Fact]
     public async Task Stop_returns_early_when_jobs_observe_cancellation()
     {
         var server = Server();
