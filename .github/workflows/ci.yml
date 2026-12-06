@@ -103,6 +103,11 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj -c Release -r win-x64 -o "${{ runner.temp }}/data-aot"
 
+      - name: Publish the data sample
+        id: data-sample
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: dotnet publish samples/Darkraise.Data.Sample/Darkraise.Data.Sample.csproj -c Release -r win-x64 -o "${{ runner.temp }}/data-sample"
+
       # No database server is announced to this step, so the app runs its 11 server-less rows and reports two skipped results.
       - name: Data test app (no server)
         if: ${{ !cancelled() && steps.data-aot.outcome == 'success' }}
@@ -152,6 +157,31 @@ jobs:
       - name: Data runs agree
         if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.data-aot.outcome == 'success' }}
         run: python tools/ci-summary.py --same-counts data=test-results/data data-aot=test-results/data-aot
+
+      # The connection string reaches the sample through the environment, never its command line: it holds a password.
+      - name: Data sample (win-x64)
+        if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.data-sample.outcome == 'success' }}
+        timeout-minutes: 8
+        run: |
+          $servers = "${{ runner.temp }}/data-servers.json"
+          $env:DARKRAISE_SAMPLE_CONNECTION = python tools/data/servers.py connection --out $servers --database darkraise_sample postgres-17
+          if ($LASTEXITCODE -ne 0) { throw "servers.py connection failed for postgres-17" }
+          $output = @(& "${{ runner.temp }}/data-sample/darkraise-data-sample.exe" 2>&1 | ForEach-Object { "$_" })
+          $code = $LASTEXITCODE
+          Remove-Item Env:DARKRAISE_SAMPLE_CONNECTION
+          $output | Write-Output
+          $summary = @("### Data sample (postgres-17)", "", '```') + @($output | Where-Object { $_ -match '^(ok|FAIL) ' }) + @('```')
+          $summary | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding utf8
+          if ($code -ne 0 -or $output.Count -eq 0 -or $output[-1] -ne '11 scenarios passed') {
+            throw "the data sample failed against postgres-17 (exit $code)"
+          }
+          $entry = Get-Content $servers -Raw | ConvertFrom-Json | Where-Object { $_.id -eq 'postgres-17' }
+          $env:PGPASSWORD = $entry.password
+          # libpq reads a backslash in a connection string value as an escape; Windows accepts forward slashes.
+          $ca = $entry.ca -replace '\\', '/'
+          $left = & "$env:PGBIN\psql.exe" -X -A -t -d "host=$($entry.host) port=$($entry.port) user=$($entry.user) dbname=darkraise_test sslmode=verify-full sslrootcert=$ca" -c "select 1 from pg_database where datname = 'darkraise_sample'"
+          if ($LASTEXITCODE -ne 0) { throw "could not query pg_database on postgres-17" }
+          if ("$left".Trim()) { throw "the data sample left the darkraise_sample database on postgres-17" }
 
       - name: Stop database server
         if: always()
