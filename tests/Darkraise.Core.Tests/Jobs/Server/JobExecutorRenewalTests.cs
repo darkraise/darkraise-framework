@@ -170,6 +170,22 @@ public sealed class JobExecutorRenewalTests : IDisposable
     }
 
     [Fact]
+    public async Task A_timeout_beyond_the_delay_limit_still_completes_the_job()
+    {
+        _options.AbandonedJobTimeout = TimeSpan.MaxValue;
+        var body = _bodies.Add(observesToken: true);
+        var job = await EnqueueAndFetchAsync();
+        var run = Executor().ExecuteAsync(job, CancellationToken.None);
+        await body.Started.Task;
+
+        body.Release.SetResult();
+        await run;
+
+        Assert.Equal(1, body.Runs);
+        Assert.Equal(JobState.Succeeded, (await StoredAsync(job.Id)).State);
+    }
+
+    [Fact]
     public async Task A_lost_claim_cancels_the_body_and_writes_nothing()
     {
         var body = _bodies.Add(observesToken: true);
