@@ -304,7 +304,8 @@ the image's service would leave a developer's own PostgreSQL changed). `native-u
    deleted after>`, as the current user, so every file belongs to the user that runs the server and the encoding is
    the containers' UTF-8.
 4. Creates the test CA and server certificate with the existing `_certificates` into `<file>.certs`, and copies the
-   repository's `pg_hba.conf` there unchanged.
+   repository's `pg_hba.native.conf` there as `pg_hba.conf`: `pg_hba.conf`'s role lines, then one `scram-sha-256` line
+   for 127.0.0.1 and no `trust` line, since every local user reaches a cluster on the host (final review, security lens).
 5. Appends to the cluster's own `postgresql.conf` `port` (a free loopback port the script finds by binding port 0),
    `listen_addresses = '127.0.0.1'`, `ssl = on`, `ssl_cert_file`, `ssl_key_file`, `hba_file`, the containers' WAL
    sizes and, off Windows, `unix_socket_directories` set to the cluster directory; starts it with
@@ -320,8 +321,9 @@ Every `initdb`, `pg_ctl`, `pg_isready` and `psql` call passes `-D <file>.cluster
 `-h 127.0.0.1 -p <port> -U darkraise` explicitly and runs with every `PG*` variable removed from its environment, so
 no call can reach an installed server through `PGDATA`, `PGHOST`, `PGPORT` or `PGUSER`. Any failure after step 3 stops
 the cluster if it started and deletes `<file>.cluster` and `<file>.certs`; no servers
-file is written. `native-down --out <file>` runs `pg_ctl stop -m fast` when the cluster exists, then deletes the
-cluster, the certificates and the servers file; with nothing there it exits 0. Neither command needs Windows: off it
+file is written. `native-down --out <file>` runs `pg_ctl stop -m fast` when the cluster's `postmaster.pid` exists, then deletes the
+cluster, the certificates and the servers file; with nothing there it exits 0. While a `postmaster.pid` remains (the
+stop failed, or no `pg_ctl` was found) the server may still run: it keeps all three and exits 1 (final review). Neither command needs Windows: off it
 they work wherever the binaries are. The tool tests drive the refusals with fake binary directories, and run one real
 `native-up`/`native-down` round trip against the Linux runner image's PostgreSQL binaries (version 16 under
 `/usr/lib/postgresql/16/bin` on ubuntu-24.04: inference, checked on the first push), checking that nothing outside the
@@ -403,7 +405,7 @@ A11. [test, neg, high] The guard fails when the inventory's version line differs
 A12. [test, high] On the dev host at the branch's final commit, `dotnet run --project tools/data/efcore-inventory -- --check tools/data/efcore-inventory.txt` exits 0, its output is quoted in the register row, and the inventory holds every type of §3.3's list.
 A13. [demo, high] The guide's "Moving an app" part covers each step of §3.2 item 1, including the `OnConfiguring` before and after and the zero-warning projection forms.
 A14. [demo, high] Every note carried by programme register row 15, entity model register row 13 and context saving register row 9 appears in the guide at the row or section of the API it concerns.
-A15. [test, high] In a `windows=true` dispatch, `servers.py native-up` starts a throwaway PostgreSQL 17 cluster with TLS from the test CA, the repository's `pg_hba.conf` and the roles, and the `Category=Database` tests and the NativeAOT data test app pass against `postgres-17` with equal counts (`Data runs agree`).
+A15. [test, high] In a `windows=true` dispatch, `servers.py native-up` starts a throwaway PostgreSQL 17 cluster with TLS from the test CA, the repository's `pg_hba.native.conf` and the roles, and the `Category=Database` tests and the NativeAOT data test app pass against `postgres-17` with equal counts (`Data runs agree`).
 A16. [test, neg, high] `native-up` with a binaries directory missing `initdb` exits 1 naming it and writes nothing; with an existing cluster directory it exits 1 and changes nothing; `native-down` with nothing to stop exits 0; `connection` exits 1 naming the id for a missing or non-PostgreSQL entry (tool tests).
 A17. [test, high] The `windows=true` dispatch still runs the data test app with no server first, and it exits 0 with its server-less rows passed and two skipped results.
 A18. [test, high] A `bench=true` dispatch with `bench_rows='data.postgres.*'` on the branch passes every selected row, and its ledger line is in `tests/Darkraise.Benchmarks/results.jsonl`.
@@ -416,9 +418,7 @@ A21. [test, neg, high] `native-up` changes nothing outside `<file>.cluster`, `<f
 That a throwaway cluster built from the Windows image's PostgreSQL 17 binaries serves the behaviour suite as the
 containers do, and that .NET's TLS client on Windows (SChannel) validates its certificate. Server side: `initdb` and
 `pg_ctl` run from the runner's administrator account (PostgreSQL refuses to run as an administrator but drops to a
-restricted token on Windows), the repository's `pg_hba.conf` loads (its `local` lines may be rejected or ignored on
-Windows), `citext` comes from the installer's contrib modules, and `md5` passwords work. The main user connects from 127.0.0.1 natively and so meets `pg_hba.conf`'s `trust` line, where through Docker's
-published port it meets the `scram-sha-256` line; the restricted server process must read certificate files the
+restricted token on Windows), the repository's `pg_hba.native.conf` loads, `citext` comes from the installer's contrib modules, and `md5` passwords work. The main user meets a `scram-sha-256` line natively, as it does through Docker's published port; the restricted server process must read certificate files the
 script wrote from an administrator process. Client side: `SslStream` with
 `SSL Mode=VerifyFull` and a `Root Certificate` file has never run against a real server on Windows (PostgreSQL driver
 register row 15). Suite side: no behaviour test assumes a Linux server (a path, a locale, a version string). Evidence

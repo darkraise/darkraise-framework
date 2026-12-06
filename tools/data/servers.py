@@ -626,6 +626,10 @@ def _native_refusal(args, out):
     return None, directory
 
 
+def _passfile_field(value):
+    return value.replace("\\", "\\\\").replace(":", "\\:")
+
+
 def _psql(directory, target, *args):
     code, output, errors = _native_capture([_native_tool(directory, "psql"), "-X", "-d", target, "-v", "ON_ERROR_STOP=1", *args],
                                            psql=True)
@@ -671,7 +675,7 @@ def native_up(args):
             f.write(directory)
 
         certificates = _certificates(out, reuse=False)
-        shutil.copy(os.path.join(POSTGRES_FILES, "pg_hba.conf"), certificates)
+        shutil.copy(os.path.join(POSTGRES_FILES, "pg_hba.native.conf"), os.path.join(certificates, "pg_hba.conf"))
         port = _free_port()
         settings = [f"{name} = {value}" for name, value in _wal_settings(service)]
         settings += [
@@ -707,15 +711,25 @@ def native_up(args):
                 raise Failure(f"postgres-{major} is not ready after {args.timeout} s; server.log ends above")
             time.sleep(NATIVE_POLL_SECONDS)
 
-        def target(name):
-            return (f"host=127.0.0.1 port={port} user={user} dbname={name} sslmode=verify-full"
-                    f" sslrootcert={_conninfo_value(_forward(os.path.join(certificates, 'ca.crt')))}")
+        # The cluster trusts no connection, and a PG* variable never reaches a tool: psql reads the password from a
+        # passfile its connection string names, deleted once the cluster is set up.
+        handle, passfile = tempfile.mkstemp(prefix="darkraise-pass-")
+        try:
+            with os.fdopen(handle, "w", encoding="utf-8") as f:
+                f.write(f"127.0.0.1:{port}:*:{_passfile_field(user)}:{_passfile_field(password)}\n")
 
-        if _psql(directory, target("postgres"), "-c", f"CREATE DATABASE {database} ENCODING 'UTF8' TEMPLATE template0")[0] != 0:
-            raise Failure(f"cannot create {database}")
-        if _psql(directory, target(database), "-f", os.path.join(POSTGRES_FILES, "darkraise-roles.sql"))[0] != 0:
-            raise Failure("darkraise-roles.sql failed")
-        code, output = _psql(directory, target(database), "-Atc", "show server_version")
+            def target(name):
+                return (f"host=127.0.0.1 port={port} user={user} dbname={name} sslmode=verify-full"
+                        f" sslrootcert={_conninfo_value(_forward(os.path.join(certificates, 'ca.crt')))}"
+                        f" passfile={_conninfo_value(_forward(passfile))}")
+
+            if _psql(directory, target("postgres"), "-c", f"CREATE DATABASE {database} ENCODING 'UTF8' TEMPLATE template0")[0] != 0:
+                raise Failure(f"cannot create {database}")
+            if _psql(directory, target(database), "-f", os.path.join(POSTGRES_FILES, "darkraise-roles.sql"))[0] != 0:
+                raise Failure("darkraise-roles.sql failed")
+            code, output = _psql(directory, target(database), "-Atc", "show server_version")
+        finally:
+            os.remove(passfile)
         reported = output.strip() if code == 0 else ""
         if not version_matches("postgres", major, reported):
             raise Failure(f"postgres-{major} reports version {reported or 'unknown'}, expected {major}")
