@@ -211,6 +211,11 @@ public sealed class WebPCodecAcceptanceTests
             decode.Truncation_points_end_to_end(row.Data);
     }
 
-    [Fact(Skip = "Task 25")]
-    public void A36_EveryEffortDecodesLikeLibwebp() { }
+    [Fact]
+    public void A36_EveryEffortDecodesLikeLibwebp()
+    {
+        var tests = new WebPEncodeEffortTests();
+        foreach (TheoryDataRow<int, bool> row in WebPEncodeEffortTests.EffortCases())
+            tests.Every_effort_encodes_and_decodes(row.Data.Item1, row.Data.Item2);
+    }
 }

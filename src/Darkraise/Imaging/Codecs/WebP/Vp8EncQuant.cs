@@ -1453,7 +1453,7 @@ internal static class Vp8EncQuant
     }
 
     // VP8RecordStats: the lower 16 bits count the 1s, the upper 16 bits the events.
-    private static int RecordStats(int bit, uint[] stats, int index)
+    internal static int RecordStats(int bit, uint[] stats, int index)
     {
         uint p = stats[index];
         // Halves both counts before p + 1 could overflow.

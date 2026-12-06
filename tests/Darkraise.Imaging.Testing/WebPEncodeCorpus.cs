@@ -43,6 +43,12 @@ public sealed record WebPEncodeCase(
 }
 
 /// <summary>
+/// Where a macroblock's tokens start: its token partition, its index in raster order and the bytes that partition held
+/// before it, as <c>Vp8Encoder.MacroblockHook</c> reports them.
+/// </summary>
+public readonly record struct WebPMacroblockStart(int Partition, int Macroblock, long Offset);
+
+/// <summary>
 /// The <c>webp-encode</c> corpus: its loader, the case-to-options mapping and the encode both the theory and
 /// <c>tools/conformance/webp-encode-host</c> run, and the mismatch report.
 /// </summary>
@@ -155,15 +161,41 @@ public sealed record WebPEncodeCorpus(int SchemaVersion, IReadOnlyList<string> F
         }
     }
 
+    /// <summary>Runs <paramref name="encode"/> with every VP8 macroblock start it codes added to <paramref name="macroblocks"/>.</summary>
+    public static byte[] WithMacroblocks(Func<byte[]> encode, List<WebPMacroblockStart> macroblocks)
+    {
+        ArgumentNullException.ThrowIfNull(encode);
+        ArgumentNullException.ThrowIfNull(macroblocks);
+        Action<int, int, long>? previous = Vp8Encoder.MacroblockHook;
+        Vp8Encoder.MacroblockHook = (partition, macroblock, offset) =>
+            macroblocks.Add(new WebPMacroblockStart(partition, macroblock, offset));
+        try
+        {
+            return encode();
+        }
+        finally
+        {
+            Vp8Encoder.MacroblockHook = previous;
+        }
+    }
+
     public static string Hash(ReadOnlySpan<byte> bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
 
     /// <summary>
     /// Writes <c>&lt;id&gt;.managed.webp</c> and <c>&lt;id&gt;.expected.webp</c> under <paramref name="artifacts"/> and
     /// returns <c>first difference at byte &lt;n&gt; in chunk &lt;fourcc&gt; at &lt;offset&gt;</c>: the first byte where
     /// the two differ (the shorter length when one is a prefix of the other) and the innermost chunk of the expected
-    /// file's structure listing that holds it (<c>RIFF</c> at 0 inside the file header).
+    /// file's structure listing that holds it (<c>RIFF</c> at 0 inside the file header). Inside a VP8 token partition,
+    /// with the <paramref name="macroblocks"/> the managed encode reported, it adds <c>, partition &lt;p&gt;, macroblock
+    /// &lt;m&gt;</c>: the last macroblock of that partition to start at or before the byte.
     /// </summary>
-    public static string MismatchReport(string id, byte[] expected, byte[] actual, string artifacts)
+    public static string MismatchReport(
+        string id,
+        byte[] expected,
+        byte[] actual,
+        string artifacts,
+        IReadOnlyList<WebPMacroblockStart>? macroblocks = null
+    )
     {
         Directory.CreateDirectory(artifacts);
         File.WriteAllBytes(Path.Combine(artifacts, $"{id}.managed.webp"), actual);
@@ -172,13 +204,14 @@ public sealed record WebPEncodeCorpus(int SchemaVersion, IReadOnlyList<string> F
         int at = expected.AsSpan(0, length).CommonPrefixLength(actual.AsSpan(0, length));
         string fourCc = "RIFF";
         long offset = 0;
+        long size = 0;
         try
         {
             var file = WebPChunkWalker.Walk(ByteSource.FromMemory(expected), new DecodeLimits(), CancellationToken.None);
             foreach (var chunk in file.Chunks)
             {
                 if (at >= chunk.Offset && at < chunk.Offset + 8 + chunk.Size + (chunk.Size & 1))
-                    (fourCc, offset) = (chunk.FourCc, chunk.Offset);
+                    (fourCc, offset, size) = (chunk.FourCc, chunk.Offset, chunk.Size);
             }
         }
         catch (Exception error) when (error is MalformedFileException or UnsupportedFormatException)
@@ -188,7 +221,59 @@ public sealed record WebPEncodeCorpus(int SchemaVersion, IReadOnlyList<string> F
                 $"first difference at byte {at} (the expected file does not walk)"
             );
         }
-        return string.Create(CultureInfo.InvariantCulture, $"first difference at byte {at} in chunk {fourCc} at {offset}");
+        string report = string.Create(
+            CultureInfo.InvariantCulture,
+            $"first difference at byte {at} in chunk {fourCc} at {offset}"
+        );
+        if (
+            fourCc == "VP8 "
+            && macroblocks is { Count: > 0 }
+            && TokenPartition(expected, offset + 8, size, at, macroblocks) is { } where
+        )
+            report += string.Create(
+                CultureInfo.InvariantCulture,
+                $", partition {where.Partition}, macroblock {where.Macroblock}"
+            );
+        return report;
+    }
+
+    // The token partition holding byte at of the VP8 payload at data (the bytes before at are the managed encode's, so
+    // its partition count applies), and the last of its macroblocks to start at or before it.
+    private static (int Partition, int Macroblock)? TokenPartition(
+        byte[] file,
+        long data,
+        long size,
+        long at,
+        IReadOnlyList<WebPMacroblockStart> macroblocks
+    )
+    {
+        const int FrameHeaderSize = 10;
+        if (at < data + FrameHeaderSize)
+            return null;
+        int size0 = (int)((file[data] | (uint)file[data + 1] << 8 | (uint)file[data + 2] << 16) >> 5 & 0x7ffff);
+        int parts = macroblocks.Max(m => m.Partition) + 1;
+        long table = data + FrameHeaderSize + size0;
+        long start = table + 3L * (parts - 1);
+        for (int p = 0; p < parts; p++)
+        {
+            long end =
+                p < parts - 1
+                    ? start + (file[table + 3 * p] | file[table + 3 * p + 1] << 8 | file[table + 3 * p + 2] << 16)
+                    : data + size;
+            if (at >= start && at < end)
+            {
+                long within = at - start;
+                WebPMacroblockStart? covering = null;
+                foreach (WebPMacroblockStart m in macroblocks)
+                {
+                    if (m.Partition == p && m.Offset <= within)
+                        covering = m;
+                }
+                return covering is { } found ? (p, found.Macroblock) : null;
+            }
+            start = end;
+        }
+        return null;
     }
 
     private static byte[]? Block(string directory, string? file) =>

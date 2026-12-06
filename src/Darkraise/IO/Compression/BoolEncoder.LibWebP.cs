@@ -46,6 +46,10 @@ internal sealed partial class BoolEncoder
         _output.Advance(_partition.Count);
     }
 
+    // The bytes produced so far, VP8BitWriterPos's whole bytes counting the 0xff run libwebp holds back; a later carry
+    // can still change the last of them.
+    public int ByteCountLibWebP => _partition.Count;
+
     // 8 + libwebp's nb_bits once a bit has been shifted out: ((shifts - 1) mod 8) + 1.
     private int LibWebPHeldBits() => ((((8 - (_bitCount & 7)) & 7) + 7) & 7) + 1;
 }

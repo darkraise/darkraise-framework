@@ -180,6 +180,10 @@ internal sealed class Vp8EncContext
 
     public readonly Vp8EncProba Proba = new();
 
+    // enc->parts, made by the coding loop, and the token buffer of VP8EncTokenLoop.
+    public Vp8EncPartition[] Parts = [];
+    public readonly Vp8TokenBuffer Tokens = new();
+
     public int Method;
     public Vp8RdLevel RdOptLevel;
     public int MaxI4HeaderBits;
