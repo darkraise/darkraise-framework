@@ -170,7 +170,7 @@ public sealed class DbSet<
             (bool transient, bool unknown) = SaveOutcome.Classify(SavePhase.Find, error);
             if (transient == error.IsTransient && unknown == error.OutcomeUnknown)
                 throw;
-            string message = $"FindAsync of {type.ClrType.Name} failed: {error.Message}";
+            string message = $"FindAsync of {type.DisplayName} failed: {error.Message}";
             throw error is DatabaseTimeoutException
                 ? new DatabaseTimeoutException(message, transient, unknown, error)
                 : new DatabaseConnectionException(message, transient, unknown, error);
@@ -221,7 +221,7 @@ public sealed class DbSet<
             return key;
         string properties = string.Join(", ", type.RequiredKey.Properties.Select(p => $"{p.Name}: {p.ClrType.Name}"));
         throw new ArgumentException(
-            $"The key of {type.ClrType.Name} is ({properties}): FindAsync takes {count} value(s), each of its property's "
+            $"The key of {type.DisplayName} is ({properties}): FindAsync takes {count} value(s), each of its property's "
                 + "own type, in key order.",
             nameof(keyValues)
         );

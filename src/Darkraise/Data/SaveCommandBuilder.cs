@@ -162,7 +162,7 @@ internal static class SaveCommandBuilder
         {
             throw SaveExecutor.EntryFailure(
                 manager,
-                $"The value of {type.ClrType.Name}.{properties[current].Name} cannot be written"
+                $"The value of {type.DisplayName}.{properties[current].Name} cannot be written"
                     + (
                         manager.SensitiveDataLogging && RefusedValues.TryGet(exception, out string? refused)
                             ? $" ({refused})"
@@ -188,7 +188,7 @@ internal static class SaveCommandBuilder
         if (kind == expected)
             return;
         throw new ArgumentException(
-            $"{entry.EntityType.ClrType.Name}.{property.Name}: a DateTime of Kind {kind} cannot be written to a column of type "
+            $"{entry.EntityType.DisplayName}.{property.Name}: a DateTime of Kind {kind} cannot be written to a column of type "
                 + $"{property.StoreType}, which takes Kind {expected}."
         );
     }
