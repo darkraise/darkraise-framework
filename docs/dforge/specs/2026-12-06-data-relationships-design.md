@@ -263,10 +263,11 @@ the first add throws `InvalidOperationException` naming the navigation.
 4. **One-to-one dependent.** The side with a matching foreign-key property, or the one `HasForeignKey<TDependent>` or
    `[ForeignKey]` names. Neither or both: failure (Fix: `HasForeignKey<TDependent>`). A one-to-one foreign key is
    unique.
-5. **Required.** Every CLR foreign-key property non-nullable, or the dependent's reference navigation declared
+5. **Required.** The foreign key has CLR properties and every one is non-nullable, or the dependent's reference navigation declared
    non-nullable (`public Customer Customer { get; set; } = null!;`, the annotation read as for a property; oblivious
-   counts as nullable), or `[Required]` on that navigation, or `IsRequired()`. A required relationship over a nullable
-   CLR foreign key (`IsRequired()`, or a non-nullable navigation) makes the column `NOT NULL`, as in EF Core 10.
+   counts as nullable), or `[Required]` on that navigation, or `IsRequired()`. Otherwise optional: a lone collection over
+   a shadow key is optional. A required relationship over a nullable CLR foreign key (`IsRequired()`, or a non-nullable
+   navigation) makes the column `NOT NULL`, as in EF Core 10 (the plan confirms it with the other EF Core 10 checks).
 6. **Delete behaviour** (decision 9): `OnDelete`, else `Cascade` when required, else `ClientSetNull`.
 7. **Index.** One per foreign key whose columns are not a leading prefix of the primary key or of another index:
    `IX_<table>_<columns>`, unique for one-to-one, shortened by `IdentifierNames.Shorten` as today.
@@ -351,7 +352,10 @@ principal's key is still unassigned (a join row, an identifying dependent, a one
 key) stays outside the key index, as an entry with an unassigned generated key does today (`StateManager`'s
 `Transition` and `PrepareAddedKeys` skip it), and enters it when the save applies the keys. A navigation change that
 would change a key property of a tracked, non-`Added` entry throws the existing key-changed failure; a skip-navigation
-change deletes and inserts join rows instead.
+change deletes and inserts join rows instead. When an entity starts being tracked (a graph walk or change detection)
+and its reference navigation, or the collection that holds it, names a tracked principal whose key is assigned, its
+foreign-key properties are set from that key before the entry is indexed; when that key is unassigned the entry stays
+outside the index (above).
 
 **Change detection** compares, besides scalar values, a snapshot of each reference navigation (the object) and of each
 collection (its members by reference), taken when the scalar snapshot is:
@@ -364,8 +368,10 @@ collection (its members by reference), taken when the scalar snapshot is:
   is unassigned, `Modified` when a generated key already holds a value (Fable R13; the plan confirms the `Modified`
   case against EF Core 10 before it is coded);
 - an entity removed from a collection, or whose required reference was set to `null`, is severed: an optional
-  relationship sets its foreign key to `null` under every behaviour; a required one deletes it under `Cascade` or
-  `ClientCascade` (orphan deletion), and fails at the save under the other five (below);
+  relationship sets its foreign key to `null` under `SetNull`, `ClientSetNull`, `Restrict`, `NoAction` and
+  `ClientNoAction`, and deletes the dependent under `Cascade` or `ClientCascade`; a required one deletes the orphan under
+  `Cascade` or `ClientCascade`, and fails at the save under the other four (below; `SetNull` on a required relationship
+  is a model failure). The plan confirms the optional `Cascade` cell against EF Core 10 before it is coded;
 - a navigation and a foreign key that both changed and disagree: the navigation wins.
 
 **Delete behaviours on tracked dependents** (EF Core's table, decision 9; Fable R5). `Remove(principal)`: `Cascade`
@@ -373,8 +379,8 @@ and `ClientCascade` delete each tracked dependent (an `Added` one is detached), 
 `ClientSetNull`, `Restrict` and `NoAction` set an optional dependent's foreign key and navigation to `null` (it becomes
 `Modified`), and leave a required one to fail at the save; `ClientNoAction` changes nothing in the tracker, and the
 server's constraint decides (a violation is a `DbUpdateException`, §3.11). Severing (above): an optional relationship
-nulls the foreign key under every behaviour; a required one deletes the orphan under `Cascade` or `ClientCascade` and
-fails at the save under the other five, `ClientNoAction` included. The failure: at the save, a tracked, non-deleted
+nulls the foreign key, except under `Cascade` and `ClientCascade`, which delete the dependent; a required one deletes the
+orphan under `Cascade` or `ClientCascade` and fails at the save under the other four, `ClientNoAction` included. The failure: at the save, a tracked, non-deleted
 dependent of a required relationship that is severed, or whose principal is `Deleted`, throws
 `InvalidOperationException` before any I/O, naming the two entity types and the navigation or foreign key, and leaves
 every entry as it was (EF Core's "association has been severed"); under `ClientNoAction` a dependent whose principal is
@@ -436,7 +442,7 @@ same graph with chaining off (A5).
 **What a chain holds** (Fable R2). PostgreSQL runs the sub-statements of one `WITH` on one snapshot, in an unspecified
 order, and they cannot see each other's changes to the tables; only `RETURNING` passes values between them. So, besides
 read-back references, two rules cut a chain: an update whose row is inserted by a member of the chain is never a member
-(it goes to a later statement, which is how the cycle-breaking update below reaches its row), and any ordering edge
+(it goes to a later statement, which is how the cycle-breaking update above reaches its row), and any ordering edge
 between two members other than a read-back reference (a unique-index release before a take, critic M1) cuts the chain
 there. Foreign-key edges between members stay, because foreign-key checks run at the end of the statement.
 
@@ -480,10 +486,11 @@ element: `null` when the joined key is `NULL`, otherwise shaped and tracked like
 
 **Sets inside a lambda** (Fable R4). `SlotWalker` turns a set or a captured query inside a lambda into a value slot,
 matched by static type only, and the translator refuses any slot of an `IQueryable` type today. This epic adds one
-case: inside a lambda, a slot whose static type is `DbSet<T>` is the query root of `T`, structure by its type, and its
+case: as the inner source of a `SelectMany` (the table below), a slot whose static type is `DbSet<T>` is the query root of `T`, structure by its type, and its
 value must be a set of the executing context, else `InvalidOperationException` before any I/O. A slot of any other
 `IQueryable` type (a captured composed query, or a set typed `IQueryable<T>`) keeps today's refusal; captured composed
-queries arrive with epic 17. So two captured sources can never share one SQL text.
+queries arrive with epic 17. A `DbSet<T>` slot anywhere else inside a lambda (`Where(c => ctx.Orders.Any(…))`) keeps
+today's subquery refusal. So two captured sources can never share one SQL text.
 
 **LINQ joins** (decision 12):
 
@@ -652,7 +659,7 @@ Gate 7 does not apply: no parser of external bytes changes.
 ## 4. Acceptance
 
 A1. [test, high] With `Customer { Id; ICollection<Order> Orders }` and `Order { Id; CustomerId; Customer }` named by `Entity<T>()`, the model holds one required one-to-many relationship with foreign key `Order.CustomerId` and delete behaviour `Cascade`, and `EnsureCreatedAsync` writes `CREATE INDEX "IX_Order_CustomerId"` and `ALTER TABLE "Order" ADD CONSTRAINT "FK_Order_Customer_CustomerId" FOREIGN KEY ("CustomerId") REFERENCES "Customer" ("Id") ON DELETE CASCADE` after both tables (golden DDL).
-A2. [test, high] Each foreign-key name form of §3.2 step 3 is found; with none present and a nullable `Customer?` navigation a nullable shadow property `CustomerId` is declared and the relationship is optional with `ClientSetNull`; with a non-nullable `Customer` navigation the shadow `CustomerId` is non-nullable and the relationship required with `Cascade` (`NOT NULL`, `INNER JOIN`); a nullable CLR `int? CustomerId` under a non-nullable navigation makes a required relationship and a `NOT NULL` column; `[ForeignKey]`, `[InverseProperty]`, `[Required]` and each fluent form of §3.1 produce the relationship §3.2 states, fluent over annotation over convention.
+A2. [test, high] Each foreign-key name form of §3.2 step 3 is found; with none present and a nullable `Customer?` navigation a nullable shadow property `CustomerId` is declared and the relationship is optional with `ClientSetNull`; with a non-nullable `Customer` navigation the shadow `CustomerId` is non-nullable and the relationship required with `Cascade` (`NOT NULL`, `INNER JOIN`); a nullable CLR `int? CustomerId` under a non-nullable navigation makes a required relationship and a `NOT NULL` column; a lone collection `Customer.Orders` over a shadow key makes an optional relationship with a nullable shadow `CustomerId` and `ClientSetNull`; `[ForeignKey]`, `[InverseProperty]`, `[Required]` and each fluent form of §3.1 produce the relationship §3.2 states, fluent over annotation over convention.
 A3. [test, neg, high] Each model failure of §3.2 (the shared-table failure of two many-to-many relationships between one pair included) fails the first use with one `InvalidOperationException` line holding its Fix, no key or row value in the text, and no partial model cached.
 A4. [test, high] One-to-one: `Customer.Profile`/`Profile.CustomerId` builds a unique foreign key and a unique index; with no foreign-key property on either side the build fails naming `HasForeignKey<TDependent>`.
 A5. [test, high] `Add(customer)` whose `Orders` holds two new orders, each with two new lines, tracks seven `Added` entries; `SaveChangesAsync` inserts them all against postgres-14 and postgres-18; afterwards every order's `CustomerId` equals the customer's generated `Id` and every line's foreign key its order's; with the PostgreSQL default the save is one batch and the `COMMIT` (two round trips), and with chaining off three batches and the `COMMIT`.
@@ -660,10 +667,10 @@ A6. [test, high] Tracking queries of orders and of customers, in either order, l
 A7. [test, high] Setting `order.Customer` to another tracked customer, setting `order.CustomerId`, adding a new order to `customer.Orders`, removing one (optional relationship), and assigning an untracked new principal to `order.Customer` (tracked `Added`) are each reflected in the foreign keys, navigations, collections and states that change detection reports and in the rows the save writes.
 A8. [test, high] `Remove(customer)` with tracked orders of a required `Cascade` relationship marks them `Deleted` at once; the save deletes the orders before the customer; orders that were not tracked are deleted by the server's `ON DELETE CASCADE`.
 A9. [test, high] `Remove(principal)` of an optional `ClientSetNull` relationship sets each tracked dependent's foreign key and navigation to `null` (`Modified`); the save updates them before deleting the principal; the same holds under `Restrict` on an optional relationship; `Remove` of an untracked customer whose loaded graph holds orders attaches the graph first and applies the same behaviours.
-A10. [test, neg, high] Removing an order from `customer.Orders` of a required `ClientSetNull` (or `Restrict`) relationship makes the next save throw `InvalidOperationException` naming `Order` and `Customer` before any statement is sent, with every entry and navigation unchanged; the same holds under `ClientNoAction`; under `Cascade` the same removal deletes the order.
+A10. [test, neg, high] Removing an order from `customer.Orders` of a required `ClientSetNull` (or `Restrict`) relationship makes the next save throw `InvalidOperationException` naming `Order` and `Customer` before any statement is sent, with every entry and navigation unchanged; the same holds under `ClientNoAction`; under `Cascade` the same removal deletes the order, and removing an order from the collection of an optional `Cascade` relationship deletes it too.
 A11. [test, neg, high] Two new entities that require each other fail the save with `InvalidOperationException` naming both types before any I/O; two new entities in a cycle through an optional foreign key save, the optional key set by a later update; a new three-level self-referencing tree saves parent before child in one save; moving a one-to-one dependent to a new principal and adding a new dependent for the old principal in one save does not violate the unique foreign-key index, in either tracking order.
 A12. [test, high] A shadow foreign key round-trips: insert, tracking query, `Include`, `Where(o => EF.Property<int?>(o, "CustomerId") == id)` translated to the column, and `Entry(o).Property("CustomerId")` reading and setting it; calling `EF.Property` outside a query throws `InvalidOperationException`; two queries differing only in the `EF.Property` name produce different SQL, and a non-constant name throws `NotSupportedException`; a shadow property that is neither key nor foreign key round-trips through insert, query, `FindAsync` and update; a shadow property in an application type's key fails the model build.
-A13. [test, high] `Post.Tags`/`Tag.Posts` creates table `PostTag` with columns `PostsId` and `TagsId`, a composite key, two cascading foreign keys and `IX_PostTag_TagsId`; adding and removing tags inserts and deletes join rows; deleting a post deletes its join rows on the server; `UsingEntity("PostTags")` renames the table; `UsingEntity<PostTag>()` with a payload column saves and loads; a model with two implicit many-to-many relationships builds (golden DDL fixes where the join tables sort), and a save failure on a join row names the join entity, not its CLR class; a new post and a new tag with identity keys, connected through `Tags`, save in one save with one join row holding both generated keys; a tracking query of posts with their tags tracks the join rows `Unchanged`, and removing a tag from `post.Tags` deletes exactly that join row.
+A13. [test, high] `Post.Tags`/`Tag.Posts` creates table `PostTag` with columns `PostsId` and `TagsId`, a composite key, two cascading foreign keys and `IX_PostTag_TagsId`; adding and removing tags inserts and deletes join rows; deleting a post deletes its join rows on the server; `UsingEntity("PostTags")` renames the table; `UsingEntity<PostTag>()` with a payload column saves and loads; a model with two implicit many-to-many relationships builds (golden DDL fixes where the join tables sort), and a save failure on a join row names the join entity, not its CLR class; a new post with two new tags, identity keys throughout, connected through `Tags`, saves in one save with two join rows holding the generated keys; an identifying dependent keyed (`OrderId`, `LineNo`) and a one-to-one dependent keyed by its foreign key, in two graphs in one context connected by navigation only, with identity and with `Guid` principal keys, track without a key conflict and save on both key-flow paths, and a new line added to each of two existing orders does the same; a tracking query of posts with their tags tracks the join rows `Unchanged`, and removing a tag from `post.Tags` deletes exactly that join row.
 A14. [test, high] `Where(o => o.Customer.Name == name)` joins with `INNER JOIN` for a required relationship and `LEFT JOIN` for an optional one (golden SQL), a projection of `o.Customer.Name` yields `null` for an order with no customer, and `Select(o => o.Customer)` yields tracked customers and `null` for an order with no customer.
 A15. [test, high] Each form of §3.6's table gives its golden SQL and, against postgres-14 and postgres-18, the rows LINQ to Objects gives over the same data, NULL join keys included, and a composite key with a NULL member on both sides matching as it does in LINQ to Objects.
 A16. [test, neg, high] A `GroupJoin` without the `SelectMany`, `c.Orders.Any()`, `c.Orders.Count()`, `Select(c => c.Orders)`, a `SelectMany` inner with `Take`, a navigation included with two filters, an Include a later `Select` drops, `Include(o => o.Total)`, an Include on a `Join`'s composite result, a captured composed query inside a `SelectMany`, and `o.Customer == customer` each throw `NotSupportedException` before a connection is rented; the collection-navigation message names epic 17.
@@ -776,3 +783,12 @@ Fable spec review, round 1, 2026-12-06 (`.dforge/spec-review-2026-12-06-data-rel
 - R28 Critic Mediums and Nits — stand as left, except M1/M2 (R2), M6 (R11) and M9 (R23).
 - R29 A29 and A30 keep their `Q:` — one owner decision in two halves, asked at the spec review.
 - R30 `Early CI: none` — stands.
+
+Fable spec review, round 2, 2026-12-06 (`.dforge/spec-review-2026-12-06-data-relationships-design-2-report.md`): R1,
+R2, R4 and R6 answered; R3 and R5 left open in one part each, fixed as ruled:
+
+- R3 [High] A foreign key is set from a tracked principal's assigned key before the entry is indexed; A13 covers two pending join rows, identifying and key-as-foreign-key dependents with identity and `Guid` keys (§3.4, A13).
+- R5 [High] Severing an optional relationship deletes the dependent under `Cascade` and `ClientCascade`; a required one fails under the other four; the plan confirms the cell against EF Core 10 (§3.4, A10).
+- R6 [wording] Step 5 needs CLR properties for the non-nullable clause; a lone collection over a shadow key is optional (§3.2, A2).
+- R4 [wording] The `DbSet<T>` root applies only as a `SelectMany` inner source; elsewhere the subquery refusal stays (§3.6).
+- R2 [wording] "below" corrected to "above" (§3.5).
