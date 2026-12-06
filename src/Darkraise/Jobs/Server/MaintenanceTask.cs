@@ -11,13 +11,18 @@ internal sealed class MaintenanceTask
     private readonly IJobStorage _storage;
     private readonly JobsOptions _options;
     private readonly ISimpleLogger? _logger;
+    private readonly TimeProvider _timeProvider;
     private Task? _maintenanceTask;
 
     public MaintenanceTask(IJobStorage storage, JobsOptions options, ISimpleLogger? logger)
+        : this(storage, options, logger, TimeProvider.System) { }
+
+    internal MaintenanceTask(IJobStorage storage, JobsOptions options, ISimpleLogger? logger, TimeProvider timeProvider)
     {
         _storage = storage;
         _options = options;
         _logger = logger;
+        _timeProvider = timeProvider;
     }
 
     /// <summary>
@@ -54,7 +59,7 @@ internal sealed class MaintenanceTask
             {
                 await Task.Delay(_options.MaintenanceInterval, cancellationToken);
 
-                var now = DateTime.UtcNow;
+                var now = _timeProvider.GetUtcNow().UtcDateTime;
                 var purged = await _storage.PurgeJobsAsync(
                     now - _options.CompletedJobRetention,
                     now - _options.FailedJobRetention,
@@ -85,7 +90,7 @@ internal sealed class MaintenanceTask
             try
             {
                 await Task.Delay(_options.AbandonedJobSweepInterval, cancellationToken);
-                await SweepAbandonedJobsAsync(DateTime.UtcNow, cancellationToken);
+                await SweepAbandonedJobsAsync(_timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -101,45 +106,40 @@ internal sealed class MaintenanceTask
     }
 
     /// <summary>
-    /// Re-enqueues jobs left in <see cref="JobState.Processing"/> for longer than the
-    /// configured timeout. Nothing else recovers them: the owning server may have crashed, or
+    /// Re-enqueues jobs left in <see cref="JobState.Processing"/> whose last heartbeat, or start
+    /// when they have none, is older than the configured timeout. Nothing else recovers them: the owning server may have crashed, or
     /// its own failure handling may have thrown, and the job would stay claimed forever.
     /// </summary>
     internal async Task SweepAbandonedJobsAsync(DateTime now, CancellationToken cancellationToken)
     {
-        var abandonedBefore = now - _options.AbandonedJobTimeout;
-        var processing = await _storage.GetJobsByStateAsync(JobState.Processing, 0, int.MaxValue, cancellationToken);
+        var requeued = await _storage.RequeueAbandonedJobsAsync(now - _options.AbandonedJobTimeout, cancellationToken);
 
-        foreach (var job in processing)
+        foreach (var job in requeued)
         {
-            if (job.StartedAt is null || job.StartedAt > abandonedBefore)
-                continue;
+            try
+            {
+                _logger?.Warning($"Maintenance re-enqueued abandoned job {job.Id}");
 
-            var expectedState = job.State;
-            job.State = JobState.Enqueued;
-            job.StartedAt = null;
-            job.ServerName = null;
-            // The requested cancellation never took effect — the server carrying it died. Leaving
-            // the marker set would let the re-run finish and record Succeeded on a job the caller
-            // was told had been cancelled.
-            job.CancellationRequestedAt = null;
-
-            if (!await _storage.UpdateJobAsync(job, expectedState, cancellationToken))
-                continue;
-
-            _logger?.Warning($"Maintenance re-enqueued abandoned job {job.Id}");
-
-            await _storage.AddHistoryEntryAsync(
-                job.Id,
-                new JobHistoryEntry
-                {
-                    State = JobState.Enqueued,
-                    Timestamp = now,
-                    ServerName = _options.ServerName,
-                    Reason = "Re-enqueued after being abandoned in Processing",
-                },
-                cancellationToken
-            );
+                await _storage.AddHistoryEntryAsync(
+                    job.Id,
+                    new JobHistoryEntry
+                    {
+                        State = JobState.Enqueued,
+                        Timestamp = now,
+                        ServerName = _options.ServerName,
+                        Reason = "Re-enqueued after being abandoned in Processing",
+                    },
+                    cancellationToken
+                );
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger?.Error($"Abandoned job sweep could not record the re-enqueue of job {job.Id}: {ex.Message}", ex);
+            }
         }
     }
 }
