@@ -207,8 +207,8 @@ public sealed class WebPChunkWalkerTests
     public static TheoryData<string> TruncationCases() =>
         [.. RowL().GetProperty("probes").EnumerateArray().Select(p => p.GetString()!)];
 
-    // The input each probe cuts, and the chunk the input ends inside.
-    private static (byte[] File, string FourCc) Truncation(string probe)
+    // The input each probe cuts, and the chunk the input ends inside with its header's offset.
+    private static (byte[] File, string FourCc, long Offset) Truncation(string probe)
     {
         WebPStreamBuilder meta = new WebPStreamBuilder()
             .Vp8X(16, 16, alpha: true)
@@ -225,22 +225,22 @@ public sealed class WebPChunkWalkerTests
         long[] anmf = [.. anim.Chunks.Where(c => c.FourCc == "ANMF").Select(c => c.Header)];
         return probe.Replace("r17-l-", "", StringComparison.Ordinal) switch
         {
-            "still-riff-header" => (meta.Build(7), "RIFF"),
-            "still-vp8x" => (meta.Build(20), "VP8X"),
-            "still-meta" => (meta.Build(30 + 20), "ICCP"),
-            "still-alph" => (meta.Build(alph.Data + alph.Size / 2), "ALPH"),
-            "still-vp8-header" => (meta.Build(vp8.Data + 6), "VP8 "),
-            "still-vp8-quarter" => (meta.Build(vp8.Data + vp8.Size / 4), "VP8 "),
-            "still-vp8-half" => (meta.Build(vp8.Data + vp8.Size / 2), "VP8 "),
-            "still-vp8-last" => (meta.Build()[..^1], "VP8 "),
-            "still-vp8l-quarter" => (lossless.Build(vp8l.Data + vp8l.Size / 4), "VP8L"),
-            "still-vp8l-half" => (lossless.Build(vp8l.Data + vp8l.Size / 2), "VP8L"),
-            "still-vp8l-last" => (lossless.Build(vp8l.Data + vp8l.Size - 1), "VP8L"),
-            "anim-frame0-data" => (anim.Build(anmf[0] + 8 + 16 + 20), "VP8 "),
-            "anim-between" => (anim.Build(anmf[1]), "RIFF"),
-            "anim-anmf-header" => (anim.Build(anmf[1] + 8 + 6), "ANMF"),
-            "anim-frame1-data" => (anim.Build(anmf[1] + 8 + 16 + 20), "VP8 "),
-            "anim-frame2-data" => (anim.Build(anmf[2] + 8 + 16 + 20), "VP8 "),
+            "still-riff-header" => (meta.Build(7), "RIFF", 0),
+            "still-vp8x" => (meta.Build(20), "VP8X", 12),
+            "still-meta" => (meta.Build(30 + 20), "ICCP", 30),
+            "still-alph" => (meta.Build(alph.Data + alph.Size / 2), "ALPH", alph.Header),
+            "still-vp8-header" => (meta.Build(vp8.Data + 6), "VP8 ", vp8.Header),
+            "still-vp8-quarter" => (meta.Build(vp8.Data + vp8.Size / 4), "VP8 ", vp8.Header),
+            "still-vp8-half" => (meta.Build(vp8.Data + vp8.Size / 2), "VP8 ", vp8.Header),
+            "still-vp8-last" => (meta.Build()[..^1], "VP8 ", vp8.Header),
+            "still-vp8l-quarter" => (lossless.Build(vp8l.Data + vp8l.Size / 4), "VP8L", vp8l.Header),
+            "still-vp8l-half" => (lossless.Build(vp8l.Data + vp8l.Size / 2), "VP8L", vp8l.Header),
+            "still-vp8l-last" => (lossless.Build(vp8l.Data + vp8l.Size - 1), "VP8L", vp8l.Header),
+            "anim-frame0-data" => (anim.Build(anmf[0] + 8 + 16 + 20), "VP8 ", anim.Find("VP8 ", 0).Header),
+            "anim-between" => (anim.Build(anmf[1]), "RIFF", 0),
+            "anim-anmf-header" => (anim.Build(anmf[1] + 8 + 6), "ANMF", anmf[1]),
+            "anim-frame1-data" => (anim.Build(anmf[1] + 8 + 16 + 20), "VP8 ", anim.Find("VP8 ", 1).Header),
+            "anim-frame2-data" => (anim.Build(anmf[2] + 8 + 16 + 20), "VP8 ", anim.Find("VP8 ", 2).Header),
             _ => throw new ArgumentOutOfRangeException(nameof(probe), probe, "a row (l) probe this test does not rebuild"),
         };
     }
@@ -250,7 +250,7 @@ public sealed class WebPChunkWalkerTests
     public void Truncation_points(string probe)
     {
         JsonElement outcome = RowL().GetProperty("outcomes").GetProperty(probe);
-        (byte[] file, string fourCc) = Truncation(probe);
+        (byte[] file, string fourCc, long offset) = Truncation(probe);
         bool animation = probe.StartsWith("r17-l-anim", StringComparison.Ordinal);
         if (!animation && outcome.GetProperty("exit").GetInt32() == 2)
         {
@@ -264,7 +264,7 @@ public sealed class WebPChunkWalkerTests
         Assert.Equal(!animation || probe.EndsWith("frame0-data", StringComparison.Ordinal), walked.Frames[^1].CutOff);
         DecodeWarning warning = Assert.Single(walked.Warnings);
         Assert.Equal("webp.truncated", warning.Code);
-        Assert.Equal($"the input ends at byte {file.Length} inside {fourCc}", warning.Message);
+        Assert.Equal($"the input ends at byte {file.Length} inside {fourCc} at byte {offset}", warning.Message);
         ImageInfo info = Identify(file);
         Assert.Equal(frames, info.FrameCount);
         Assert.Equal(walked.Warnings, info.Warnings);

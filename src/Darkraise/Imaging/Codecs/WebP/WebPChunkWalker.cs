@@ -120,6 +120,7 @@ internal static class WebPChunkWalker
         private long _lastCheckOffset;
         private int _chunksSinceCheck;
         private string? _cutFourCc;
+        private long _cutOffset;
         private DecodeWarning? _overrunWarning;
         private int _canvasWidth;
         private int _canvasHeight;
@@ -155,6 +156,7 @@ internal static class WebPChunkWalker
                     if (!_reader.IsTruncated)
                         throw first.Error!;
                     _cutFourCc = first.FourCc;
+                    _cutOffset = first.Header;
                     if (first.Id is not (Vp8 or Vp8L) || first.HeaderBytes < 8)
                         throw new MalformedFileException($"The input ends at byte {source.Length} inside {first.FourCc}.");
                     TakeStillImage(first, alpha: null, extended: false);
@@ -189,7 +191,12 @@ internal static class WebPChunkWalker
 
             List<DecodeWarning> warnings = [];
             if (_reader.IsTruncated)
-                warnings.Add(new(TruncatedCode, $"the input ends at byte {source.Length} inside {_cutFourCc ?? "RIFF"}"));
+                warnings.Add(
+                    new(
+                        TruncatedCode,
+                        $"the input ends at byte {source.Length} inside {_cutFourCc ?? "RIFF"} at byte {_cutOffset}"
+                    )
+                );
             else if (_overrunWarning is not null)
                 warnings.Add(_overrunWarning);
 
@@ -243,6 +250,7 @@ internal static class WebPChunkWalker
                     if (_reader.IsTruncated)
                     {
                         _cutFourCc = item.FourCc;
+                        _cutOffset = item.Header;
                         if (_frames.Count == 0 && item.Id is Vp8 or Vp8L && item.HeaderBytes == 8)
                             TakeStillImage(item, alpha, extended);
                         return;
@@ -316,6 +324,7 @@ internal static class WebPChunkWalker
                     if (_reader.IsTruncated)
                     {
                         _cutFourCc = item.FourCc;
+                        _cutOffset = item.Header;
                         if (item.Id == Anmf && item.HeaderBytes == 8)
                         {
                             if (!_animSeen)
@@ -331,7 +340,10 @@ internal static class WebPChunkWalker
                     if (_frames.Count == 0)
                         throw item.Error!;
                     if (item.Id == Anmf && item.HeaderBytes == 8)
-                        _overrunWarning = new(TruncatedCode, $"the input ends at byte {regionEnd} inside ANMF");
+                        _overrunWarning = new(
+                            TruncatedCode,
+                            $"the input ends at byte {regionEnd} inside ANMF at byte {item.Header}"
+                        );
                     return;
                 }
 
@@ -451,6 +463,7 @@ internal static class WebPChunkWalker
                             throw sub.Error!;
                         cutSub = sub;
                         _cutFourCc = sub.HeaderBytes >= 4 ? sub.FourCc : "ANMF";
+                        _cutOffset = sub.HeaderBytes >= 4 ? sub.Header : anmf.Header;
                         break;
                     }
 
