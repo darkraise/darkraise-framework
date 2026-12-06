@@ -837,6 +837,11 @@ entry = {{"tool": name, "args": args, "pg": {{key: value for key, value in os.en
 if name == "initdb":
     with open(args[args.index("--pwfile") + 1], encoding="utf-8") as f:
         entry["password"] = f.read()
+if name == "psql":
+    passfile = [word[len("passfile="):] for word in args[args.index("-d") + 1].split() if word.startswith("passfile=")]
+    if passfile:
+        with open(passfile[0], encoding="utf-8") as f:
+            entry["passfile"] = f.read()
 with open(os.environ["FAKE_PG_LOG"], "a", encoding="utf-8") as f:
     f.write(json.dumps(entry) + "\\n")
 
@@ -972,11 +977,14 @@ class NativeServerTests(NativeTestCase):
                     self.assertEqual(args[args.index(flag) + 1], value, args)
             if call["tool"] == "psql":
                 database = re.search(r"dbname=(\S+)", args[args.index("-d") + 1]).group(1)
+                passfile = re.search(r" passfile=(\S+)$", args[args.index("-d") + 1]).group(1)
                 self.assertEqual(
                     args[args.index("-d") + 1],
                     f"host=127.0.0.1 port={port} user=darkraise dbname={database} sslmode=verify-full"
-                    f" sslrootcert={self.certificates}/ca.crt",
+                    f" sslrootcert={self.certificates}/ca.crt passfile={passfile}",
                 )
+                self.assertEqual(call["passfile"], f"127.0.0.1:{port}:*:darkraise:Darkraise_test_1\n")
+                self.assertFalse(os.path.exists(passfile), passfile)
                 self.assertEqual(call["pg"], {"PGCLIENTENCODING": "UTF8"})
             else:
                 self.assertEqual(call["pg"], {}, call["tool"])
@@ -1013,7 +1021,7 @@ class NativeServerTests(NativeTestCase):
             last = [line.split("=", 1)[0].strip() for line in f.read().splitlines()[-7:]]
         self.assertEqual(last, ["port", "listen_addresses", "ssl", "ssl_cert_file", "ssl_key_file", "hba_file", "unix_socket_directories"])
         with open(os.path.join(self.certificates, "pg_hba.conf"), "rb") as copied, open(
-            os.path.join(os.path.dirname(SCRIPT), "postgres", "pg_hba.conf"), "rb"
+            os.path.join(os.path.dirname(SCRIPT), "postgres", "pg_hba.native.conf"), "rb"
         ) as original:
             self.assertEqual(copied.read(), original.read())
         for name in ("ca.crt", "server.crt", "server.key"):
@@ -1044,6 +1052,18 @@ class NativeServerTests(NativeTestCase):
         self.assertEqual(stops, [["stop", "-D", self.cluster, "-m", "fast"]])
         self.assertTrue(all(call["pg"] == {} for call in self.calls("pg_ctl")))
         self.assert_nothing_left()
+
+    def test_the_host_cluster_trusts_no_connection(self):
+        def entries(name):
+            with open(os.path.join(TOOLS, "data", "postgres", name), encoding="utf-8") as f:
+                return [line.split() for line in f if line.strip() and not line.startswith("#")]
+
+        native = entries("pg_hba.native.conf")
+        roles = [entry for entry in entries("pg_hba.conf") if any(user.startswith("darkraise_") for user in entry[2].split(","))]
+
+        self.assertEqual([entry for entry in native if entry[-1] not in ("scram-sha-256", "password", "md5")], [])
+        self.assertEqual(native[: len(roles)], roles)
+        self.assertEqual(native[len(roles) :], [["host", "all", "all", "127.0.0.1/32", "scram-sha-256"]])
 
     def test_a_stop_that_fails_keeps_the_cluster_and_fails(self):
         self.install()
@@ -1157,17 +1177,26 @@ class NativeRoundTripTests(unittest.TestCase):
             (entry,) = json.load(f)
         psql = os.path.join(binaries, "psql")
 
+        target = (
+            f"host={entry['host']} port={entry['port']} user={entry['user']} dbname={entry['database']}"
+            f" sslmode=verify-full sslrootcert={entry['ca']}"
+        )
+
         def query(sql):
-            target = (
-                f"host={entry['host']} port={entry['port']} user={entry['user']} dbname={entry['database']}"
-                f" sslmode=verify-full sslrootcert={entry['ca']}"
-            )
             result = subprocess.run(
-                [psql, "-X", "-d", target, "-Atc", sql], capture_output=True, text=True, timeout=60, env=environment
+                [psql, "-X", "-d", target, "-Atc", sql],
+                capture_output=True,
+                text=True,
+                timeout=60,
+                env={**environment, "PGPASSWORD": entry["password"]},
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             return result.stdout.strip()
 
+        refused = subprocess.run(
+            [psql, "-X", "-w", "-d", target, "-Atc", "select 1"], capture_output=True, text=True, timeout=60, env=environment
+        )
+        self.assertNotEqual(refused.returncode, 0, "the cluster let a connection in without a password")
         self.assertEqual(query("show ssl"), "on")
         self.assertEqual(query("select 1 from pg_roles where rolname = 'darkraise_md5'"), "1")
         self.assertEqual(query("select 1 from pg_extension where extname = 'citext'"), "1")
