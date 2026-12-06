@@ -21,7 +21,13 @@ internal static class PlatformFixture
     public static FixtureResult Run(string[] args, TimeSpan timeout, Action<Process>? started) =>
         RunProcess(Executable, args, timeout, started);
 
-    public static FixtureResult RunProcess(string fileName, string[] args, TimeSpan timeout, Action<Process>? started = null)
+    public static FixtureResult RunProcess(
+        string fileName,
+        string[] args,
+        TimeSpan timeout,
+        Action<Process>? started = null,
+        IReadOnlyDictionary<string, string?>? environment = null
+    )
     {
         ProcessStartInfo start = new(fileName)
         {
@@ -32,6 +38,13 @@ internal static class PlatformFixture
         foreach (string arg in args)
             start.ArgumentList.Add(arg);
         start.Environment["DOTNET_DbgEnableMiniDump"] = "0";
+        foreach ((string name, string? value) in environment ?? new Dictionary<string, string?>())
+        {
+            if (value is null)
+                start.Environment.Remove(name);
+            else
+                start.Environment[name] = value;
+        }
 
         Stopwatch clock = Stopwatch.StartNew();
         using Process process = Process.Start(start) ?? throw new InvalidOperationException($"{fileName} did not start.");

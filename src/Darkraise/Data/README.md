@@ -2,6 +2,8 @@
 
 The data module: an object-relational mapper with its own database drivers, in the core library, with no package reference and no native import. Today it holds the driver contract (`Darkraise.Data.Drivers`), the PostgreSQL driver (`Darkraise.Data.Drivers.Postgres`), and the entity model: the context, sets and options (`Darkraise.Data`), the runtime model and its builders (`Darkraise.Data.Metadata`, `.Metadata.Builders`), store-type mapping and the SQL tree (`Darkraise.Data.Sql`), LINQ queries (`Darkraise.Data.Query`, and the asynchronous extensions in `Darkraise.Data`) and the PostgreSQL provider (`Darkraise.Data.Providers`, `.Providers.Postgres`); every public type carries `[Experimental("DRDATA001")]`, so a consumer adds `DRDATA001` to its `NoWarn`.
 
+Porting from EF Core: [`PORTING.md`](PORTING.md) is the guide, with the steps for an EF Core 10 app on Npgsql, the behaviour that differs, and every member of the everyday EF Core types mapped to its counterpart here. [`samples/Darkraise.Data.Sample`](../../../samples/Darkraise.Data.Sample) is a complete NativeAOT app that uses the public API through `AddDbContext` and checks itself against PostgreSQL.
+
 ## Layers
 
 Everything is under `src/Darkraise/Data`, namespace by folder:
@@ -253,7 +255,7 @@ public static async Task OpenAsync(string connectionString)
 
 **Concurrency.** Concurrent first uses of one context type wait for one build, and `OnModelCreating` runs once. An operation that needs a model from inside `OnModelCreating` or a set getter of that model's build, in the same asynchronous flow, throws instead of waiting on itself. Two builds on different threads whose `OnModelCreating` each need the other's model deadlock: that is unsupported.
 
-**NativeAOT.** The anonymous-type form of `HasKey` and `HasIndex` (`HasKey(o => new { o.A, o.B })`) raises IL2026 at the application's call site, where the module cannot suppress it; the names form (`HasKey(nameof(Order.CustomerId), nameof(Order.Number))`) and a single-member lambda raise none. The get-only check tells an auto-property from a computed one by the `[CompilerGenerated]` attribute on its getter, which the trimmer keeps. Reference-type nullability is read through `NullabilityInfoContext`, which needs the default `NullabilityInfoContextSupport`; an application that turns that switch off gets a startup failure naming it, with `[Required]` or `IsRequired` as the fix, never a model that differs from the JIT's.
+**NativeAOT.** The anonymous-type form of `HasKey` and `HasIndex` (`HasKey(o => new { o.A, o.B })`) raises IL2026 at the application's call site, where the module cannot suppress it; the names form (`HasKey(nameof(Order.CustomerId), nameof(Order.Number))`) and a single-member lambda raise none. `[MaxLength]` raises IL2026 at the attribute, because the BCL marks its constructor `[RequiresUnreferencedCode]`; the fluent `HasMaxLength` is the zero-warning form, and the one `samples/Darkraise.Data.Sample` uses. The get-only check tells an auto-property from a computed one by the `[CompilerGenerated]` attribute on its getter, which the trimmer keeps. Reference-type nullability is read through `NullabilityInfoContext`, which needs the default `NullabilityInfoContextSupport`; an application that turns that switch off gets a startup failure naming it, with `[Required]` or `IsRequired` as the fix, never a model that differs from the JIT's.
 
 ## Saving
 
@@ -355,6 +357,7 @@ A column whose default differs from its property's CLR default cannot be inserte
 | a one-statement save, once the statement was written | the driver's | the driver's (true when the connection broke or the command timed out before its answer) |
 | inside a user transaction, before the user's `COMMIT` is written | true when the connection broke; otherwise the driver's | false |
 | `FindAsync` (never `DbUpdateException`: the driver's exception when its flags match this row, otherwise a `DatabaseConnectionException`, or a `DatabaseTimeoutException` for a timeout, carrying this row's flags with the driver's exception, a `DatabaseServerException` included, inside) | true when the connection broke; otherwise the driver's | false |
+| outside a user transaction, a raw query with nothing composed (`FromSql`, `SqlQuery<T>`) once its statement was sent, and `ExecuteSqlAsync`, as a one-statement save (never `DbUpdateException`: the driver's exception, rewrapped only when this row changes a flag) | the driver's | the driver's |
 
 A server ending the session (`FATAL` `57P01`, `57P02` or `57P03`) counts as a broken connection. Failures can also come after the commit: a one-statement save whose statement affected more than one row (`DbUpdateConcurrencyException`), a read-back value of a one-statement save that does not fit its property, or an entity setter that throws while the read-back values are applied. The other entries are applied as on success, the entry at fault is detached, and the `DbUpdateException` says that the save committed (inside a user transaction: that its statements were applied in the open transaction), with both flags false.
 
@@ -480,7 +483,7 @@ Anything else throws `NotSupportedException` naming the subexpression and the re
 
 **Streaming.** `AsAsyncEnumerable()` returns rows as they arrive; each `GetAsyncEnumerator` runs the query again. The first `MoveNextAsync` takes the context's connection and holds it until the stream ends or is disposed. Meanwhile any operation that needs I/O (another query, a save with changes, a `FindAsync` the identity map cannot answer) throws `InvalidOperationException` naming the stream; `Add`, `Remove`, `Entry` and the rest of tracking keep working. A context or user transaction disposed under an open stream logs a Warning, and its connection returns (after the transaction's rollback) when the stream ends or is disposed; a `MoveNextAsync` after the context's disposal ends the stream and throws `ObjectDisposedException`.
 
-**Execution.** A query enters the context's concurrency detector, so a second query started while one runs throws `InvalidOperationException`. Inside a user transaction it runs on the transaction's connection and sees its uncommitted rows. With `EnableRetryOnFailure`, a buffered terminal operator outside a user transaction and outside a strategy delegate is retried on a transient failure whose outcome is known, as `FindAsync` is; a stream is retried only until it hands out its first row. A query's `DatabaseException` is classified and wrapped as `FindAsync`'s is, and cancellation surfaces as `OperationCanceledException`, never wrapped. Every failure that does not need the server (an untranslatable expression, a wrong `DateTime` `Kind`, a null collection, a disposed context, a cancelled token) is raised before a connection is rented. The SQL is logged at `Information` through the context's logger, its parameter values only under sensitive data logging, and a failure while rows are read is logged once at `Error`. A Warning is logged once per cached text for `Skip` or `Take` without an `OrderBy`, and for `First` or `FirstOrDefault` with neither an ordering nor a predicate: which rows they return is not determined.
+**Execution.** A query enters the context's concurrency detector, so a second query started while one runs throws `InvalidOperationException`. Inside a user transaction it runs on the transaction's connection and sees its uncommitted rows. With `EnableRetryOnFailure`, a buffered terminal operator outside a user transaction and outside a strategy delegate is retried on a transient failure whose outcome is known, as `FindAsync` is; a stream is retried only until it hands out its first row. A query's `DatabaseException` is classified and wrapped as `FindAsync`'s is (a raw query with nothing composed is classified as a write: see Raw SQL), and cancellation surfaces as `OperationCanceledException`, never wrapped. Every failure that does not need the server (an untranslatable expression, a wrong `DateTime` `Kind`, a null collection, a disposed context, a cancelled token) is raised before a connection is rented. The SQL is logged at `Information` through the context's logger, its parameter values only under sensitive data logging, and a failure while rows are read is logged once at `Error`. A Warning is logged once per cached text for `Skip` or `Take` without an `OrderBy`, and for `First` or `FirstOrDefault` with neither an ordering nor a predicate: which rows they return is not determined.
 
 **Parameters and the cache.** Every value of the query, constants included, is a parameter (`$1`, `$2`, …), so `b.Year > 18` and `b.Year > 21` share one text, and the only literals the module writes are `0`, `1`, `2`, `''` and the keywords `TRUE`, `FALSE` and `NULL`. Each model keeps a cache of SQL texts keyed by the query's shape and by which of its values are null; a hit skips translation. The cache holds at most 1,024 texts per model and evicts the least recently used eighth when it passes that; it keeps no value and no context alive. The meter `Darkraise.Data` publishes three counters, `darkraise.data.query.cache_hits`, `darkraise.data.query.cache_misses` and `darkraise.data.query.cache_evictions`, each tagged `db.context.type` with the context type's full name.
 
@@ -502,6 +505,71 @@ Anything else throws `NotSupportedException` naming the subexpression and the re
 - `Trim()` sends C#'s whitespace set as a parameter, which needs a UTF-8 database.
 - A query's server error inside a user transaction aborts that transaction (SQLSTATE 25P02 until it rolls back), since no savepoint is taken for a query.
 - Because every constant is a parameter, a statement the driver prepares may get PostgreSQL's generic plan after five executions, which cannot use a partial index whose predicate names a constant (`WHERE NOT "IsDeleted"`) and estimates `LIMIT $n` without its value; `plan_cache_mode = force_custom_plan` on the server or the role restores plans per value.
+
+## Raw SQL
+
+SQL text enters through EF Core's names. On a set, `FromSql` and `FromSqlRaw` return its entities, tracked as a set's query is (`AsNoTracking` turns that off). `Database.SqlQuery<T>` and `SqlQueryRaw<T>` return any `T`, never tracked: a keyed or keyless entity type of the model, a class with a public parameterless constructor and settable properties (no positional records), or a scalar, read from the column `"Value"`. `Database.ExecuteSqlAsync` and `ExecuteSqlRawAsync` run text that returns no rows the caller reads and return the rows affected. The sample runs over the Queries section's `Library`:
+
+```csharp
+await using var db = new Library(options);
+int since = 1980;
+List<Book> recent = await db
+    .Books.FromSql($"SELECT * FROM \"Books\" WHERE \"Year\" >= {since}") // since is sent as $1
+    .OrderBy(b => b.Year) // FROM (SELECT * FROM "Books" WHERE "Year" >= $1) AS "t0" ORDER BY …
+    .ToListAsync(cancellation); // Neuromancer, Hyperion, tracked as a set's query is
+
+List<int> years = await db
+    .Database.SqlQuery<int>($"SELECT \"Year\" AS \"Value\" FROM \"Books\" ORDER BY \"Year\"") // sent as written
+    .ToListAsync(cancellation); // [1965, 1984, 1989]: a scalar is read from the column "Value"
+
+decimal rate = 1.1m;
+int repriced = await db.Database.ExecuteSqlAsync(
+    $"UPDATE \"Books\" SET \"Price\" = \"Price\" * {rate} WHERE \"Price\" IS NOT NULL",
+    cancellation
+); // 2
+
+int seeded = await db.Database.ExecuteSqlRawAsync(
+    "INSERT INTO \"Books\" (\"Title\", \"Year\") VALUES ('Solaris', 1961); DELETE FROM \"Books\" WHERE \"Year\" < 1962",
+    cancellation
+); // 2: a text with no hole runs as a script and returns the sum of its statements' counts
+```
+
+**Holes.** Each interpolated value of a `FormattableString`, and each `{n}` of a raw text, is a parameter, numbered `$1`, `$2`, … by first appearance; nothing a caller passes is written into the SQL. A hole's type comes from its value's runtime type: a scalar, an enum (sent as its number) or an array of them, whose null elements are kept in order. A null hole is sent with no type, and the server infers it from where it stands. A `List<T>` hole is refused (pass `.ToArray()`), as is an alignment or format in a hole (`{0,5}`, `{0:x}`) and an argument no hole uses; a `string[]` passed alone to a raw form is spread over the holes by C#, so pass `(object)tags` to send it as one array. `{{` and `}}` are literal braces. The text is not parsed: quotes, comments and the text's own `$n` are not inspected or rewritten.
+
+**Composition.** A raw query with no operator is sent as written. Composing an operator (`Where`, `OrderBy`, `Select`, `Count`, …) makes the text a derived table, `FROM (<text>) AS "t0"`, so the text must then stand as a subquery: a trailing semicolon fails, and a data-modifying statement (`INSERT … RETURNING`, a data-modifying `WITH`) runs only with nothing composed. Both forms match columns by exact name, and PostgreSQL folds an unquoted alias to lower case, so write `AS "Value"`; a result that lacks a mapped column, or has it twice, throws `InvalidOperationException` naming it. Types differ: a composed query applies the module's read casts, an uncomposed one applies none, so a column the driver does not read as its property's type (`citext`, a PostgreSQL enum, `numeric` for an integer, `date` for a `DateTime`) throws `InvalidCastException` naming the column and its server type. Cast it in the text (`"Name"::text AS "Name"`) or compose an operator.
+
+**Keyless entity types.** `HasNoKey()` registers a type that is read like an entity and never tracked, saved or found: `Add`, `Attach`, `Remove` and `FindAsync` throw `InvalidOperationException` ("has no key, so it is read only"). `ToView("name")` maps it to a view that queries read and the ensure operations never create; `ToView(null)` gives it no table, so it is read only through raw SQL. `ToView` without `HasNoKey()` fails the model build, `[Key]` with `HasNoKey()` is keyless (the fluent call wins), and EF Core's `[Keyless]` is written `HasNoKey()`.
+
+**Failures and retries.** A composed raw query is classified, wrapped and retried as a LINQ query is. A raw query with nothing composed, the only form in which a data-modifying statement can run, is classified as a one-statement save (the table under Saving): once its statement was sent it throws the driver's exception unchanged, and it is retried only for a failure before the statement was sent, for the buffered operators and every step of a stream alike. That holds for a plain `SELECT` too, which is then not retried after a connection breaks while its rows are read: compose an operator, or retry in the caller, when the text only reads. The module does not inspect the text, so a text that writes through a function (`SELECT place_order({id})`) is classified by its form alone: run it with nothing composed, or through `ExecuteSqlAsync`, so that it is never sent twice. An uncomposed statement cancelled after it was sent throws `OperationCanceledException`, as every query does, with no flag, and may have run.
+
+**ExecuteSql.** A text with holes is one statement, sent with the extended protocol; a second statement in it fails on the server (SQLSTATE 42601). A text with no hole runs as a script through the simple-query protocol: any number of statements, and the result is the sum of their row counts (a `SELECT` counts its rows, a command whose tag has no number counts 0, and a text that changes no row returns 0). A count over `int.MaxValue` returns `int.MaxValue` and logs a Warning. Outside a user transaction the statement runs through the context's retrying strategy as `SaveChangesAsync` does: a transient failure is retried and an outcome-unknown one never is. Inside a user transaction it runs in a save savepoint, rolled back to on failure, so the transaction stays usable. A script is the caller's as a whole: a hole-less text holding `BEGIN`, `COMMIT` or `ROLLBACK` defeats both the retries (a retried script repeats what it committed) and the savepoint. A failure throws the driver's `DatabaseException`, rewrapped only when the classification changes a flag, never `DbUpdateException`; cancellation throws `OperationCanceledException`. Every form enters the context's concurrency detector and logs its SQL at `Information`, its values only under sensitive data logging. A script has no parameters: any value in it is part of its text, which is logged as written, so keep secrets such as a password in `ALTER ROLE` out of a hole-less text when the log must not hold them.
+
+## Schema creation
+
+`Database.EnsureCreatedAsync` creates the model's tables, and `EnsureDeletedAsync` drops them; with `ManageDatabase()` on the provider they also create and drop the database. They are for tests, samples and tools, not migrations:
+
+```csharp
+var options = new DbContextOptionsBuilder<Library>()
+    .UsePostgres(source, postgres => postgres.ManageDatabase()) // the maintenance database is "postgres"
+    .Options;
+await using var db = new Library(options);
+bool created = await db.Database.EnsureCreatedAsync(cancellation); // true: the database, then "Books"
+bool again = await db.Database.EnsureCreatedAsync(cancellation); // false: everything exists, no DDL runs
+db.Books.Add(new Book { Title = "Dune", Year = 1965 });
+await db.SaveChangesAsync(cancellation); // "Id" is an identity column
+bool deleted = await db.Database.EnsureDeletedAsync(cancellation); // true: the database is dropped
+bool gone = await db.Database.EnsureDeletedAsync(cancellation); // false: nothing to drop
+```
+
+**EnsureCreatedAsync.** When none of the model's tables exists, it creates every entity type's table (keyless ones with a table included, `ToView` types never) with its columns, store types, nullability, identity, default SQL, primary key and indexes, after `CREATE SCHEMA IF NOT EXISTS` for each schema the model names, and returns `true`. When every table exists it returns `false` and runs no DDL. When only some exist it throws `InvalidOperationException` naming the existing and the missing tables (`Existing: "Loan". Missing: "Note", "Shelf".`, in model order) and creates nothing. A view, index or sequence with a table's name counts as existing (PostgreSQL's `to_regclass` finds it). An identity integer, an `OnAdd` property of `short`, `int` or `long` with no default SQL, becomes `GENERATED BY DEFAULT AS IDENTITY`; any other generated property needs `HasDefaultValueSql` (`gen_random_uuid()` for a `Guid` that is not the sole key), or the call fails before any statement, since saving would insert NULL into it. An `OnAddOrUpdate` property's default SQL sets its value on insert only: computed columns are not created.
+
+**EnsureDeletedAsync.** It drops exactly the model's tables in one `DROP TABLE IF EXISTS`, without `CASCADE`, and returns `true` when any of them existed, `false` otherwise. It never drops a schema, and it never forces: a view or a foreign key the model does not own that depends on a table makes it fail with nothing dropped. So does a view, index or sequence with a table's name, which `DROP TABLE` refuses as not a table.
+
+**Transactions and concurrency.** Each operation refuses to run inside the context's transaction (`InvalidOperationException`), and runs its statements in one transaction of its own, so a failed `EnsureCreatedAsync` leaves no table behind. It first takes a transaction-scoped advisory lock keyed by each schema the model names, then one keyed by the model's table names, so concurrent calls on one model run one after the other, and models that share a schema do not race on creating it: of two `EnsureCreatedAsync` calls started together, one returns `true` and the other `false`. Under `EnableRetryOnFailure` a transient failure replays the whole operation. In tables mode a model with no table returns `false` from both and runs nothing. Both enter the context's concurrency detector, and every statement is logged through the context's logger.
+
+**Identifier lengths.** PostgreSQL truncates names longer than 63 bytes of UTF-8. A key or index name the conventions generate (`PK_<table>`, `IX_<table>_<columns>`) is shortened when the model is built, to its first bytes, `_` and 8 hex digits of the SHA-256 of the full name, at most 63 bytes. An explicit key or index name, a table, column, schema or database name over the limit, or two names colliding in one schema, fails `EnsureCreatedAsync` before any statement, naming each.
+
+**Database mode.** `UsePostgres(…, postgres => postgres.ManageDatabase())` (or `ManageDatabase("template1")` to name the maintenance database, `postgres` by default) needs a connection string that names a database. `EnsureCreatedAsync` then creates that database first when it is missing, from a connection to the maintenance database, and creates the tables in it; the database is created outside any transaction, so when its tables then fail it stays, and the next call creates them. `EnsureDeletedAsync` closes the source's idle pooled connections and drops the database, without `WITH (FORCE)`: while another session is connected to it, the server refuses (SQLSTATE 55006) and the database stays. A database that a concurrent caller created or dropped first counts as present or absent. Without `ManageDatabase()`, no ensure operation creates or drops a database.
 
 ## Ports and review
 

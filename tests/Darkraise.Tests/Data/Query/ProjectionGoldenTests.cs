@@ -74,6 +74,7 @@ public sealed class ProjectionGoldenTests
             key,
             NullPattern.Of(key.Slots, slotValues),
             shop.GetModel(),
+            shop.GetRowTypes(),
             shop.Options.Provider!.Dialect,
             sensitive: false
         );

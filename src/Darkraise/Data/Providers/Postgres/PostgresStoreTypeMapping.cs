@@ -14,6 +14,10 @@ internal sealed class PostgresStoreTypeMapping : StoreTypeMapping
     public static PostgresStoreTypeMapping Instance { get; } = new();
 
     /// <inheritdoc/>
+    /// <remarks>NAMEDATALEN - 1: PostgreSQL silently truncates a longer identifier.</remarks>
+    public override int MaxIdentifierBytes => 63;
+
+    /// <inheritdoc/>
     public override string StoreType(ScalarKind kind, int? maxLength) =>
         kind switch
         {

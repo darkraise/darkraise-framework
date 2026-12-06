@@ -311,7 +311,7 @@ internal static class SaveExecutor
         "CA1031:Do not catch general exception types",
         Justification = "Clean-up after a failure; a failed rollback marks the transaction failed instead."
     )]
-    private static async Task RollBackToSavepointAsync(
+    internal static async Task RollBackToSavepointAsync(
         DatabaseConnection connection,
         ContextTransaction user,
         string savepoint,
@@ -475,14 +475,18 @@ internal static class SaveExecutor
                 );
             }
 
-            if (property.Index == 0 && type.Key.Properties.Count == 1 && manager.IsKeyTaken(type, values[j], command.Entry))
+            if (
+                property.Index == 0
+                && type.RequiredKey.Properties.Count == 1
+                && manager.IsKeyTaken(type, values[j], command.Entry)
+            )
             {
                 throw EntryFailure(
                     manager,
                     $"The key read back for {type.ClrType.Name} is taken",
                     command.Entry,
                     new InvalidOperationException(
-                        $"Another instance of {type.ClrType.Name} with the same key ({type.Key.Properties[0].Name}) is "
+                        $"Another instance of {type.ClrType.Name} with the same key ({type.RequiredKey.Properties[0].Name}) is "
                             + "already tracked."
                     )
                 );
@@ -584,7 +588,7 @@ internal static class SaveExecutor
 
     // The original failure is the one thrown; a failing ROLLBACK cannot add anything the caller can act on.
     [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Clean-up after a failure.")]
-    private static async Task RollBackQuietlyAsync(DatabaseTransaction transaction)
+    internal static async Task RollBackQuietlyAsync(DatabaseTransaction transaction)
     {
         try
         {

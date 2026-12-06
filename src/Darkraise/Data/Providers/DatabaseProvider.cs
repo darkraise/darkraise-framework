@@ -21,4 +21,13 @@ internal abstract class DatabaseProvider
     /// The model table's second key: two providers with equal keys map every entity type alike, so they share a model.
     /// </summary>
     public abstract object ModelKey { get; }
+
+    /// <summary>The provider's part of <c>EnsureCreatedAsync</c> and <c>EnsureDeletedAsync</c>.</summary>
+    public abstract DatabaseSchema Schema { get; }
+
+    /// <summary>
+    /// The database connected to while the context's own is created or dropped; null when the options did not opt in.
+    /// It is not part of <see cref="ModelKey"/>.
+    /// </summary>
+    public virtual string? MaintenanceDatabase => null;
 }

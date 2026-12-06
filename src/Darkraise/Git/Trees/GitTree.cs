@@ -53,12 +53,52 @@ public static class GitTree
         return Parse(result.StandardOutput);
     }
 
-    public static async Task<byte[]> ReadBlobAsync(
+    public static Task<byte[]> ReadBlobAsync(
         GitRunner runner,
         RepositoryLayout layout,
         string revision,
         string path,
         CancellationToken cancellationToken = default
+    ) => ReadBlobAsync(runner, layout, revision, path, expectedBytes: null, cancellationToken);
+
+    // expectedBytes is the blob's size when the caller knows it, so the blob is held in one array.
+    public static async Task<byte[]> ReadBlobAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        string revision,
+        string path,
+        long? expectedBytes,
+        CancellationToken cancellationToken
+    ) =>
+        (
+            await CatBlobAsync(runner, layout, revision, path, expectedBytes, null, cancellationToken).ConfigureAwait(false)
+        ).StandardOutput;
+
+    // At most maxBytes of the blob; IsTruncated says the blob is longer.
+    public static async Task<BlobPreview> ReadBlobPreviewAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        string revision,
+        string path,
+        long maxBytes,
+        long? expectedBytes = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(maxBytes);
+        var result = await CatBlobAsync(runner, layout, revision, path, expectedBytes, maxBytes, cancellationToken)
+            .ConfigureAwait(false);
+        return new BlobPreview(result.StandardOutput, result.IsTruncated);
+    }
+
+    private static async Task<GitRunResult> CatBlobAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        string revision,
+        string path,
+        long? expectedBytes,
+        long? maxBytes,
+        CancellationToken cancellationToken
     )
     {
         ArgumentNullException.ThrowIfNull(runner);
@@ -69,13 +109,17 @@ public static class GitTree
 
         var result = await runner
             .RunAsync(
-                new GitInvocation(layout.CommandDirectory, ["cat-file", "blob", "--end-of-options", revision + ":" + path]),
+                new GitInvocation(layout.CommandDirectory, ["cat-file", "blob", "--end-of-options", revision + ":" + path])
+                {
+                    ExpectedOutputBytes = expectedBytes,
+                    MaxOutputBytes = maxBytes,
+                },
                 cancellationToken
             )
             .ConfigureAwait(false);
         if (!result.Success)
             throw new GitCommandException(result);
-        return result.StandardOutput;
+        return result;
     }
 
     // Browse paths are repository-relative with '/' separators. A '\' is an ordinary file-name character off Windows,
@@ -117,3 +161,5 @@ public static class GitTree
         return entries;
     }
 }
+
+public sealed record BlobPreview(byte[] Bytes, bool IsTruncated);

@@ -94,6 +94,7 @@ internal sealed class StateManager
         where TEntity : class
     {
         ArgumentNullException.ThrowIfNull(entity);
+        type.ThrowIfKeyless();
         Transition(type, entity, Cell(operation, Find(entity)?.State ?? EntityState.Detached));
         return new EntityEntry<TEntity>(this, type, entity);
     }
@@ -102,6 +103,7 @@ internal sealed class StateManager
     public EntityEntry Track(RuntimeEntityType type, object entity, TrackOperation operation)
     {
         ArgumentNullException.ThrowIfNull(entity);
+        type.ThrowIfKeyless();
         return TrackerOf(type).Track(entity, operation);
     }
 
@@ -115,6 +117,7 @@ internal sealed class StateManager
         where TEntity : class
     {
         ArgumentNullException.ThrowIfNull(entity);
+        type.ThrowIfKeyless();
         return new EntityEntry<TEntity>(this, type, entity);
     }
 
@@ -128,6 +131,7 @@ internal sealed class StateManager
     {
         if (!Enum.IsDefined(state))
             throw new ArgumentOutOfRangeException(nameof(state), state, "Not an EntityState member.");
+        type.ThrowIfKeyless();
         Transition(type, entity, Cell(state, Find(entity)?.State ?? EntityState.Detached));
     }
 
@@ -192,7 +196,7 @@ internal sealed class StateManager
         TrackerOf(entry.EntityType).Compare(entry, changed);
 
         RuntimeEntityType type = entry.EntityType;
-        int keys = type.Key.Properties.Count;
+        int keys = type.RequiredKey.Properties.Count;
         bool any = false;
         for (int word = 0; word < words; word++)
         {
@@ -237,7 +241,7 @@ internal sealed class StateManager
             EntityTracker tracker = TrackerOf(type);
             IdentityMap map = MapOf(type);
             InternalEntry? other;
-            if (type.Key.Properties.Count > 1)
+            if (type.RequiredKey.Properties.Count > 1)
             {
                 CompositeKey key = tracker.GetCompositeKey(entry);
                 for (int i = 0; i < key.Count; i++)
@@ -272,7 +276,7 @@ internal sealed class StateManager
             if (!indexed)
                 continue;
             IdentityMap map = MapOf(entry.EntityType);
-            if (entry.EntityType.Key.Properties.Count > 1)
+            if (entry.EntityType.RequiredKey.Properties.Count > 1)
                 map.Add(entry, composite);
             else
                 map.Add(entry, key);
@@ -339,7 +343,7 @@ internal sealed class StateManager
         if (unassigned && state is EntityState.Unchanged or EntityState.Modified or EntityState.Deleted)
         {
             throw new InvalidOperationException(
-                $"{type.ClrType.Name}.{type.Key.Properties[0].Name}: the key is generated on add and has not been assigned, "
+                $"{type.ClrType.Name}.{type.RequiredKey.Properties[0].Name}: the key is generated on add and has not been assigned, "
                     + "so the entity can only be Added or Detached. Add it, or assign its key first."
             );
         }
@@ -445,7 +449,7 @@ internal sealed class StateManager
         if (!entry.InKeyIndex)
         {
             IdentityMap map = MapOf(type);
-            if (type.Key.Properties.Count > 1)
+            if (type.RequiredKey.Properties.Count > 1)
             {
                 CompositeKey key = tracker.GetCompositeKey(entry);
                 if (map.TryGet(key, out _))
@@ -489,7 +493,7 @@ internal sealed class StateManager
             RuntimeEntityType type = entry.EntityType;
             EntityTracker tracker = TrackerOf(type);
             string key =
-                type.Key.Properties.Count > 1
+                type.RequiredKey.Properties.Count > 1
                     ? tracker.GetCompositeKey(entry).ToInvariantText()
                     : tracker.GetKey(entry).ToInvariantText();
             keys.Add($"{type.ClrType.Name}({key})");
@@ -524,7 +528,7 @@ internal sealed class StateManager
     private static void MarkAll(RuntimeEntityType type, ulong[] toWrite)
     {
         Array.Clear(toWrite);
-        int keys = type.Key.Properties.Count;
+        int keys = type.RequiredKey.Properties.Count;
         for (int i = keys; i < type.Properties.Count; i++)
         {
             if (type.Properties[i].Generated != ValueGeneration.OnAddOrUpdate)
@@ -541,7 +545,7 @@ internal sealed class StateManager
     >(RuntimeEntityType<TEntity> type, TEntity entity)
         where TEntity : class
     {
-        if (type.HasCompositeKey || type.Key.Properties[0].Generated != ValueGeneration.OnAdd)
+        if (type.HasCompositeKey || type.RequiredKey.Properties[0].Generated != ValueGeneration.OnAdd)
             return false;
         ScalarValue key = type.GetKey(entity);
         return key.Kind switch
@@ -564,7 +568,7 @@ internal sealed class StateManager
     {
         if (type.HasCompositeKey)
             return false;
-        RuntimeProperty property = type.Key.Properties[0];
+        RuntimeProperty property = type.RequiredKey.Properties[0];
         if (
             property.Generated != ValueGeneration.OnAdd
             || property.Kind != ScalarKind.Guid
@@ -602,5 +606,5 @@ internal sealed class StateManager
     private static InvalidOperationException NullKey(RuntimeEntityType type) =>
         new($"{type.ClrType.Name}: a key property ({KeyNames(type)}) holds null, and an entity is tracked by its key.");
 
-    private static string KeyNames(RuntimeEntityType type) => string.Join(", ", type.Key.Properties.Select(p => p.Name));
+    private static string KeyNames(RuntimeEntityType type) => string.Join(", ", type.RequiredKey.Properties.Select(p => p.Name));
 }

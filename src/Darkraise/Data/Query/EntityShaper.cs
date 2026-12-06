@@ -87,7 +87,7 @@ internal static class ShaperFactory
 /// <summary>
 /// Shapes an entity of type <typeparamref name="TEntity"/> from the columns at its projection's ordinals: when tracking,
 /// a row whose key is already tracked returns that instance unchanged, and any other row is materialized and tracked as
-/// Unchanged.
+/// Unchanged. A keyless type is never tracked.
 /// </summary>
 /// <typeparam name="TEntity">The entity type.</typeparam>
 [Experimental("DRDATA001")]
@@ -101,18 +101,20 @@ internal sealed class EntityShaper<
 {
     private readonly RuntimeEntityType<TEntity> type;
     private readonly EntityMaterializer<TEntity> materializer;
+    private readonly bool tracks;
 
     /// <summary>A shaper reading the properties of <paramref name="type"/> from <paramref name="ordinals"/>, in model order.</summary>
     public EntityShaper(RuntimeEntityType<TEntity> type, int[] ordinals)
     {
         this.type = type;
         materializer = EntityMaterializer<TEntity>.ForOrdinals(type, ordinals);
+        tracks = !type.IsKeyless;
     }
 
     /// <inheritdoc />
     public override TEntity Shape(RowReader reader, ShapingContext context)
     {
-        if (!context.Tracking)
+        if (!context.Tracking || !tracks)
             return materializer.Materialize(reader, context.Sensitive);
 
         StateManager manager = context.Manager;

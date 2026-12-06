@@ -42,6 +42,15 @@ internal static class DialogModalHost
         return null;
     }
 
+    /// <summary>Shows the dialog, which places its initial focus, and only then runs <paramref name="onShown"/>, so a
+    /// caller's own focus call wins over the dialog's rule.</summary>
+    internal static void Open(WindowDialog dialog, Action show, Action? onShown)
+    {
+        show();
+        onShown?.Invoke();
+        ThemedDialogs.RaiseShown(dialog);
+    }
+
     /// <summary>
     /// Shows <paramref name="dialog"/> and pumps a nested message loop until it closes, then returns its
     /// result. The dialog owns modality — it disables <paramref name="owner"/> on show and restores it on
@@ -58,12 +67,17 @@ internal static class DialogModalHost
 
         try
         {
-            if (owner is not null)
-                dialog.Show(owner);
-            else
-                dialog.Show(IntPtr.Zero);
-            onShown?.Invoke();
-            ThemedDialogs.RaiseShown(dialog);
+            Open(
+                dialog,
+                () =>
+                {
+                    if (owner is not null)
+                        dialog.Show(owner);
+                    else
+                        dialog.Show(IntPtr.Zero);
+                },
+                onShown
+            );
         }
         catch
         {

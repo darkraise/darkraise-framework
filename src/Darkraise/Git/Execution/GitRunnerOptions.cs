@@ -17,9 +17,13 @@ public sealed class GitRunnerOptions
 
     public IGitRunObserver? Observer { get; init; }
 
+    // Null turns the limit off for this runner. A helper handler (askpass, editor) runs git only through such a runner:
+    // the git waiting on the handler holds a slot, so a scheduled run from the handler could wait on it forever.
+    public GitProcessScheduler? Scheduler { get; init; } = GitProcessScheduler.Shared;
+
     // For background runs that must never open a sign-in window: Git Credential Manager's dialog ignores
     // GIT_TERMINAL_PROMPT, so the run also sets GCM_INTERACTIVE=never and credential.interactive=false, and empties
-    // core.askPass.
+    // core.askPass. Writes through such a runner are not Interactive, and without a lane its runs are Background.
     public bool NonInteractive { get; init; }
 }
 
@@ -33,8 +37,9 @@ public sealed record GitIsolation(string HomeDirectory)
     public IReadOnlyList<string> ExtraConfig { get; init; } = [];
 }
 
-// OnStarted runs on the thread that starts git; OnCompleted may run on any thread, so a UI observer marshals to its
-// own. Exceptions are swallowed.
+// OnStarted runs on the thread that launches git, which for a run that queued for a scheduler slot is a thread-pool
+// thread, not the caller's; OnCompleted may run on any thread, so a UI observer marshals to its own. Exceptions are
+// swallowed.
 public interface IGitRunObserver
 {
     void OnStarted(GitRunStarted run);

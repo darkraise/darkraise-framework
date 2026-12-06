@@ -35,6 +35,12 @@ internal sealed class PostgresLease(PostgresConnection connection, ConnectionPoo
         return connection.BeginTransactionAsync(isolationLevel, cancellationToken);
     }
 
+    internal override ValueTask<long> ExecuteScriptAsync(string sql, CancellationToken cancellationToken)
+    {
+        CheckOpen();
+        return connection.ExecuteScriptAsync(sql, cancellationToken);
+    }
+
     public override async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _returned, 1) != 0)

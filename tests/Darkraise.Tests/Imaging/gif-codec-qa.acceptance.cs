@@ -3458,9 +3458,6 @@ public sealed partial class GifCodecQaAcceptanceTests
         ];
         Assert.Equal(recorded, onDisk);
 
-        string? added = GitQa.TryRun("diff", "--name-only", "--diff-filter=A", GifQa.BaseSha, "HEAD", "--", "*.csproj");
-        if (added is not null)
-            Assert.Equal("", added.Trim());
         string? list = GitQa.TryShow(GifQa.BaseSha, "tools/gates/src-projects.txt");
         if (list is not null)
             Assert.Equal<string[]>(

@@ -212,6 +212,13 @@ internal sealed class ShapeKey
             {
                 case ConstantExpression or ParameterExpression:
                     return node;
+                case RawQueryRootExpression raw:
+                    hash.Add(raw.EntityType);
+                    hash.Add(raw.Text, StringComparer.Ordinal);
+                    hash.Add(raw.Origin);
+                    foreach (Expression hole in raw.Holes)
+                        hash.Add(hole.Type);
+                    return node;
                 case QueryRootExpression root:
                     hash.Add(root.EntityType);
                     return node;
@@ -323,7 +330,13 @@ internal sealed class ShapeKey
                     && Equal(k.Object, l.Object)
                     && All(k.Arguments, l.Arguments),
                 DefaultExpression => live is DefaultExpression,
-                QueryRootExpression k when live is QueryRootExpression l => k.EntityType == l.EntityType,
+                RawQueryRootExpression k when live is RawQueryRootExpression l => k.EntityType == l.EntityType
+                    && k.Origin == l.Origin
+                    && string.Equals(k.Text, l.Text, StringComparison.Ordinal)
+                    && All(k.Holes, l.Holes),
+                QueryRootExpression k when live is QueryRootExpression l => k is not RawQueryRootExpression
+                    && l is not RawQueryRootExpression
+                    && k.EntityType == l.EntityType,
                 _ => false,
             };
         }
@@ -351,7 +364,7 @@ internal sealed class ShapeKey
             return equal;
         }
 
-        private bool All(ReadOnlyCollection<Expression> key, ReadOnlyCollection<Expression> live)
+        private bool All(IReadOnlyList<Expression> key, IReadOnlyList<Expression> live)
         {
             if (key.Count != live.Count)
                 return false;

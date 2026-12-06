@@ -1,3 +1,4 @@
+using Darkraise.Win32UI.Automation.Input;
 using Darkraise.Win32UI.Automation.Types;
 using Darkraise.Win32UI.Core;
 using Marshal = global::System.Runtime.InteropServices.Marshal;
@@ -9,6 +10,7 @@ public readonly partial struct WindowHandle
     /// <summary>Activates the window and brings it to the foreground.</summary>
     public bool Activate()
     {
+        InputSink.ThrowIfRefused();
         if (IsNull)
             return false;
         if (IsMinimized)
@@ -24,7 +26,11 @@ public readonly partial struct WindowHandle
     public bool Close() => !IsNull && NativeMethods.PostMessage(_handle, NativeConstants.WM_CLOSE, 0, 0);
 
     /// <summary>Sets this window as the foreground window.</summary>
-    public bool SetForeground() => NativeMethods.SetForegroundWindow(_handle);
+    public bool SetForeground()
+    {
+        InputSink.ThrowIfRefused();
+        return NativeMethods.SetForegroundWindow(_handle);
+    }
 
     /// <summary>Shows the window using the specified command.</summary>
     public void Show(int showCommand = NativeConstants.SW_SHOW) => NativeMethods.ShowWindow(_handle, showCommand);
@@ -40,6 +46,12 @@ public readonly partial struct WindowHandle
 
     /// <summary>Restores a minimized/maximized window.</summary>
     public void Restore() => NativeMethods.ShowWindow(_handle, NativeConstants.SW_RESTORE);
+
+    /// <summary>Minimizes the window without activating any window, so the foreground and focus stay where they are.</summary>
+    public void MinimizeNoActivate() => NativeMethods.ShowWindow(_handle, NativeConstants.SW_SHOWMINNOACTIVE);
+
+    /// <summary>Shows the window at its last size and position without activating it.</summary>
+    public void RestoreNoActivate() => NativeMethods.ShowWindow(_handle, NativeConstants.SW_SHOWNOACTIVATE);
 
     /// <summary>Moves the window to the specified position.</summary>
     /// <returns>False for a null handle or when Windows refuses the move, for example for a destroyed window or one of an elevated process.</returns>

@@ -171,7 +171,8 @@ public abstract class DatabaseCommand
 }
 
 public abstract class ParameterWriter      // Add(bool), Add(int), … one overload per ScalarKind; AddNull(ScalarKind);
-{ }                                        // AddArray<T>(ReadOnlySpan<T>) for the scalar arrays of R15
+{ }                                        // AddNull(): a NULL whose type the server infers (a raw SQL hole);
+                                           // AddArray<T>(ReadOnlySpan<T>) for the scalar arrays of R15
 
 public abstract class RowReader : IAsyncDisposable
 {
@@ -195,6 +196,10 @@ public abstract class DatabaseTransaction : IAsyncDisposable     // CommitAsync,
 - A batch's results are stepped with `NextResultAsync`, and each statement's affected-row count is readable. A
   `DatabaseServerException` raised by a batch carries the zero-based index of the failing statement, which is what
   lets `SaveChangesAsync` name the failing entry (§3.15).
+- `DatabaseConnection` has an internal `ExecuteScriptAsync(string sql)`: the simple-query protocol, any number of
+  statements, the sum of every statement's count (a tag with no number counts 0); only a hole-less
+  `ExecuteSqlRawAsync` uses it. The pool's internal `ClearIdle()` closes every idle connection, whatever the minimum
+  size, before `EnsureDeletedAsync` drops a database (raw SQL and schema epic, 2026-12-05).
 
 - `ScalarKind` is the closed enum of R15's types: `Boolean`, `Int16`, `Int32`, `Int64`, `Single`, `Double`,
   `Decimal`, `String`, `Bytes`, `Guid`, `DateOnly`, `TimeOnly`, `DateTime`, `DateTimeOffset`, `TimeSpan`.
@@ -509,7 +514,7 @@ unit of work). Nothing expensive may therefore hang off the options object.
 | Object | Lives for | Created by | Disposed by |
 |---|---|---|---|
 | `DatabaseSource` and its pool | the application's choice, normally the process | the application, or the provider for `Use<Provider>(string)` | whoever created it |
-| Model with its typed accessors, and beside it its SQL cache | the process | the first operation that needs the model of a context type and provider | nobody |
+| Model with its typed accessors, and beside it its SQL cache and `RowTypes` (the ad hoc row types of `SqlQuery<T>`) | the process | the first operation that needs the model of a context type and provider | nobody |
 | `DbContextOptions` | anything; it is cheap | the application or `AddDbContext` | nobody: it holds a reference to a source and no model, cache or pool |
 | Context, with its sets, identity map and snapshots | one unit of work | the application or a scope | `DisposeAsync`, which also returns a connection it still holds |
 | Connection | one command, or one transaction | rented from the pool | returned when the command or transaction ends (§3.9) |
@@ -523,7 +528,8 @@ unit of work). Nothing expensive may therefore hang off the options object.
 - **Models.** One model per pair of context type (the context's runtime type) and provider model key: the
   provider's type plus any option of it that changes type mapping or SQL text. The table is a static in
   `Darkraise.Data`, bounded by the context types and providers an application uses. Its entry holds the model and
-  its SQL cache side by side; the model type does not refer to the cache. A context type whose model varies
+  its SQL cache side by side, with `RowTypes` (each ad hoc row type `SqlQuery<T>` read, cached on success); the model
+  type refers to neither. A context type whose model varies
   between instances is not supported in the base (EF Core's `IModelCacheKeyFactory`; a candidate row).
 - **A model is built exactly once and is closed when built.** It is built by the first operation that needs it:
   executing a query, tracking an entity, or a `Database` call. Concurrent first uses wait for one build, and a

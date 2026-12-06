@@ -13,12 +13,17 @@ namespace Darkraise.Data.Query;
 /// <param name="Projection">How a row of the outermost select list becomes a result.</param>
 /// <param name="Parameters">One plan per distinct parameter key and store type, in no particular order.</param>
 /// <param name="PagingWarning">Warning W1 when the query pages rows whose order is not determined; otherwise null.</param>
+/// <param name="Composed">
+/// Whether an operator or a terminal other than a list, an array or a stream was applied; a raw SQL source that is not
+/// composed is sent as its text alone.
+/// </param>
 [Experimental("DRDATA001")]
 internal sealed record TranslatedQuery(
     SelectExpression Select,
     ProjectionPlan Projection,
     IReadOnlyList<ParameterPlan> Parameters,
-    string? PagingWarning
+    string? PagingWarning,
+    bool Composed
 )
 {
     /// <summary>The plans in the order of <paramref name="generated"/>'s placeholders.</summary>
@@ -46,15 +51,19 @@ internal static class QueryTranslator
     /// <param name="key">The query's shape.</param>
     /// <param name="nullPattern">Which of the query's values are null (<see cref="NullPattern"/>).</param>
     /// <param name="model">The context's model.</param>
+    /// <param name="rowTypes">The model's ad hoc row types, for a raw SQL query of a type in no model.</param>
     /// <param name="dialect">The provider's dialect.</param>
     /// <param name="sensitive">Whether a printed expression may carry values (sensitive data logging).</param>
     /// <returns>The translation.</returns>
     /// <exception cref="NotSupportedException">An operator or expression the module does not translate.</exception>
-    /// <exception cref="InvalidOperationException">The query's entity type is not in the model.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The query's entity type is not in the model, or a raw SQL query's type is neither in it, a scalar nor a row type.
+    /// </exception>
     public static TranslatedQuery Translate(
         ShapeKey key,
         ulong[] nullPattern,
         RuntimeModel model,
+        RowTypes rowTypes,
         SqlDialect dialect,
         bool sensitive
     )
@@ -62,9 +71,10 @@ internal static class QueryTranslator
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(nullPattern);
         ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(rowTypes);
         ArgumentNullException.ThrowIfNull(dialect);
         var expressions = new ExpressionTranslator(dialect, key.Slots, nullPattern, sensitive);
-        return new Translation(model, dialect, expressions, sensitive).Run(key.Tree, key.Terminal);
+        return new Translation(model, rowTypes, dialect, expressions, sensitive).Run(key.Tree, key.Terminal);
     }
 
     /// <summary>A NotSupportedException naming <paramref name="node"/> and the reason.</summary>
@@ -88,9 +98,17 @@ internal static class QueryTranslator
         string Source
     ) : Element;
 
-    private sealed class Translation(RuntimeModel model, SqlDialect dialect, ExpressionTranslator expressions, bool sensitive)
+    private sealed class Translation(
+        RuntimeModel model,
+        RowTypes rowTypes,
+        SqlDialect dialect,
+        ExpressionTranslator expressions,
+        bool sensitive
+    )
     {
         private RuntimeEntityType entityType = null!;
+        private Type rootType = null!;
+        private bool composed;
         private Element element = null!;
         private SqlSource source = null!;
         private SqlExpression? predicate;
@@ -116,6 +134,7 @@ internal static class QueryTranslator
             }
 
             Apply(tree);
+            composed |= terminal is not (TerminalOperator.ToList or TerminalOperator.ToArray or TerminalOperator.Stream);
             return terminal switch
             {
                 TerminalOperator.ToList or TerminalOperator.ToArray or TerminalOperator.Stream => Result(),
@@ -152,19 +171,112 @@ internal static class QueryTranslator
 
         private void Start(QueryRootExpression root)
         {
+            rootType = root.EntityType;
+            if (root is RawQueryRootExpression raw)
+            {
+                StartRaw(raw);
+                return;
+            }
             entityType =
                 model.FindEntityType(root.EntityType)
                 ?? throw new InvalidOperationException($"The entity type {root.EntityType.Name} is not in the model.");
+            SqlTable table;
+            if (!entityType.HasView)
+                table = new SqlTable(entityType.Schema, entityType.Table);
+            else if (entityType.View is { } view)
+                table = new SqlTable(entityType.ViewSchema, view);
+            else
+                throw new InvalidOperationException(
+                    $"The entity type {entityType.ClrType.Name} has no table or view (ToView(null)); read it with FromSql or Database.SqlQuery."
+                );
             const string alias = "t0";
-            source = new SqlTableSource(new SqlTable(entityType.Schema, entityType.Table), alias);
+            source = new SqlTableSource(table, alias);
             element = new EntityElement(
                 entityType,
                 [.. entityType.Properties.Select(p => new SqlColumnRef(alias, p.Column, p.Kind, p.StoreType, p.IsNullable))]
             );
         }
 
+        // The text is a derived table "t0" whose holes are parameters; its columns are read by name: an entity's mapped
+        // columns, a scalar's "Value", or an ad hoc row type's properties. The text may return NULL in any column a
+        // reference or nullable type can hold.
+        private void StartRaw(RawQueryRootExpression raw)
+        {
+            const string alias = "t0";
+            var holes = new SqlParameter[raw.Holes.Count];
+            for (int i = 0; i < holes.Length; i++)
+            {
+                var slot = (SlotExpression)raw.Holes[i];
+                ParameterPlan plan = ParameterPlan.ForRawHole(slot.Index, slot.Type, $"Hole {i} of the SQL text");
+                expressions.Plan(plan);
+                holes[i] = new SqlParameter(plan.Key, plan.Kind, plan.StoreType, slot.Type == typeof(object));
+            }
+            source = new SqlRawSource(RawSqlText.Parse(raw.Text, holes.Length).Segments, holes, alias);
+
+            if (model.FindEntityType(raw.EntityType) is { } entity)
+            {
+                entityType = entity;
+                element = new EntityElement(
+                    entity,
+                    [
+                        .. entity.Properties.Select(p => new SqlColumnRef(
+                            alias,
+                            p.Column,
+                            p.Kind,
+                            p.StoreType,
+                            MayHoldNull(p.ClrType)
+                        )),
+                    ]
+                );
+            }
+            else if (ScalarTypes.TryClassify(raw.EntityType, out ScalarType scalar))
+            {
+                var value = new SqlColumnRef(
+                    alias,
+                    "Value",
+                    scalar.Kind,
+                    dialect.WrittenType(scalar.Kind),
+                    MayHoldNull(raw.EntityType)
+                );
+                element = new ScalarElement(
+                    new Mapped(value, scalar.EnumType, null),
+                    raw.EntityType,
+                    "SqlQuery<" + QueryPrinter.TypeName(raw.EntityType) + ">"
+                );
+            }
+            else
+            {
+                element = RowElement(raw.RowType(rowTypes), alias);
+            }
+        }
+
+        // Each property is one column of the text, named as ColumnRules names a mapped property's.
+        private NewElement RowElement(NewProjection row, string alias)
+        {
+            string typeName = QueryPrinter.TypeName(row.ResultType);
+            var bindings = new (PropertyInfo, Element)[row.Bindings.Count];
+            for (int i = 0; i < bindings.Length; i++)
+            {
+                (PropertyInfo property, ProjectionPlan plan) = row.Bindings[i];
+                ScalarKind kind = ((ScalarProjection)plan).Kind;
+                var column = new SqlColumnRef(
+                    alias,
+                    ColumnRules.ColumnName(property, null),
+                    kind,
+                    dialect.WrittenType(kind),
+                    MayHoldNull(property.PropertyType)
+                );
+                var mapped = new Mapped(column, Shaping.EnumOf(property.PropertyType), typeName + "." + property.Name);
+                bindings[i] = (property, new ScalarElement(mapped, property.PropertyType, row.Source));
+            }
+            return new NewElement(row.Constructor, [], null, bindings, row.ResultType, row.Source);
+        }
+
+        private static bool MayHoldNull(Type type) => !type.IsValueType || Nullable.GetUnderlyingType(type) is not null;
+
         private void Operator(MethodCallExpression call)
         {
+            composed = true;
             string name = call.Method.Name;
             switch (name)
             {
@@ -416,14 +528,14 @@ internal static class QueryTranslator
             new(source, predicate, orderings, limit, offset, distinct, projection);
 
         private TranslatedQuery Done(SelectExpression select, ProjectionPlan projection) =>
-            new(NullSemantics.Rewrite(select), projection, [.. expressions.Plans], pagingWarning);
+            new(NullSemantics.Rewrite(select), projection, [.. expressions.Plans], pagingWarning, composed);
 
         private void Warn(string op)
         {
             if (orderings.Count == 0)
             {
                 pagingWarning ??=
-                    $"{op} without OrderBy in a query of {entityType.ClrType.Name}: which rows it returns is not determined.";
+                    $"{op} without OrderBy in a query of {QueryPrinter.TypeName(rootType)}: which rows it returns is not determined.";
             }
         }
 

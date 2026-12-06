@@ -250,10 +250,13 @@ public sealed class DataCiServicesAcceptanceTests
         string directory = Directory.CreateTempSubdirectory("acceptance-a7-host-").FullName;
         try
         {
+            // Peers that close each connection at once: on Windows a closed loopback port refuses only after SYN retries.
+            using Peer first = new(Behaviour("closes at once"));
+            using Peer second = new(Behaviour("closes at once"));
             string path = Path.Combine(directory, "servers.json");
             File.WriteAllText(
                 path,
-                $"[{Entry("closed-pg", "postgres", ClosedPort())},{Entry("closed-pg", "postgres", ClosedPort())}]"
+                $"[{Entry("closed-pg", "postgres", first.Port)},{Entry("closed-pg", "postgres", second.Port)}]"
             );
 
             (int exit, string output) = RunDatabaseTests(new() { [Servers] = path });

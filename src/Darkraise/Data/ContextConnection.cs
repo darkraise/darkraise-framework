@@ -118,6 +118,16 @@ internal sealed class ContextConnection(DbContext context)
             CancellationToken cancellationToken = default
         ) => throw new InvalidOperationException("A transaction is already open on this context.");
 
+        // A pending release leads the script in the same simple Query, so a failed release skips the script as it skips
+        // a batch's statements.
+        internal override ValueTask<long> ExecuteScriptAsync(string sql, CancellationToken cancellationToken)
+        {
+            if (transaction.PendingRelease is not { } release)
+                return transaction.Connection.ExecuteScriptAsync(sql, cancellationToken);
+            transaction.PendingRelease = null;
+            return transaction.Connection.ExecuteScriptAsync($"RELEASE SAVEPOINT {release};\n{sql}", cancellationToken);
+        }
+
         // The transaction returns its connection when it ends.
         public override ValueTask DisposeAsync() => default;
     }

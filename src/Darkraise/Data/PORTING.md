@@ -1,0 +1,991 @@
+# Porting an EF Core app to Darkraise.Data
+
+This guide moves an app written for EF Core 10 on Npgsql's provider to `Darkraise.Data`, the data module in the core
+library (`README.md` beside this file). Part 1 lists the steps, part 2 the behaviour that differs, part 3 maps every
+member of the everyday EF Core types, and part 4 lists what only Darkraise has. `samples/Darkraise.Data.Sample` is a
+complete app written this way. The tables are held to `tools/data/efcore-inventory.txt`, which
+`tools/data/efcore-inventory` writes from EF Core 10.0.15 and Npgsql's provider 10.0.4, by the tests in
+`tests/Darkraise.Tests/Data/Porting`.
+
+## Moving an app
+
+**Packages.** Remove the `Microsoft.EntityFrameworkCore*` and `Npgsql.EntityFrameworkCore.PostgreSQL` references and
+keep the one to `Darkraise`. Every public type of the module carries `[Experimental("DRDATA001")]`, so add `DRDATA001`
+to the project's `NoWarn`.
+
+**Namespaces.** `Microsoft.EntityFrameworkCore` becomes `Darkraise.Data`, which also holds the types EF Core keeps in
+`.Infrastructure` and `.Storage` (`DatabaseFacade`, `IDbContextTransaction`, `IExecutionStrategy`);
+`Microsoft.EntityFrameworkCore.ChangeTracking` becomes `Darkraise.Data.ChangeTracking`, which also holds `EntityState`;
+`Microsoft.EntityFrameworkCore.Metadata.Builders` becomes `Darkraise.Data.Metadata.Builders`. The PostgreSQL driver
+is `Darkraise.Data.Drivers.Postgres`, its exceptions are in `Darkraise.Data.Drivers`.
+
+**The provider.** `UseNpgsql(connectionString, npgsql => …)` becomes `UsePostgres(connectionString, postgres => …)`
+on `DbContextOptionsBuilder<TContext>` ([`NpgsqlDbContextOptionsBuilderExtensions`](#microsoftentityframeworkcorenpgsqldbcontextoptionsbuilderextensions)).
+The connection string takes Npgsql 10's keywords and aliases; one the driver does not support (`Multiplexing`,
+`Load Balance Hosts`, a host list, a Unix-domain socket path) throws `ArgumentException` naming it, and a libpq URI
+(`postgresql://app:…@db:5432/shop?sslmode=verify-full`) is accepted too. `UsePostgres(connectionString)` shares one
+pooled source per exact string for the life of the process; an app whose strings vary (a database per tenant) builds
+its own `PostgresSource` and passes it to `UsePostgres(source)`. `UseAdminDatabase` becomes `ManageDatabase`, and
+`EnableRetryOnFailure` moves from the provider's builder to `DbContextOptionsBuilder<TContext>`
+([`NpgsqlDbContextOptionsBuilder`](#npgsqlentityframeworkcorepostgresqlinfrastructurenpgsqldbcontextoptionsbuilder)).
+
+**OnConfiguring.** A context cannot configure itself: `OnConfiguring` is not offered, because a context with no
+`DbContextOptions<TContext>` could not discover its sets. Build the options once and pass them to the constructor
+([`DbContext`](#microsoftentityframeworkcoredbcontext)). Before:
+
+```csharp
+public sealed class Shop : DbContext
+{
+    public DbSet<Order> Orders => Set<Order>();
+
+    protected override void OnConfiguring(DbContextOptionsBuilder options) =>
+        options.UseNpgsql("Host=db;Database=shop;Username=app;Password=…");
+}
+
+await using var db = new Shop();
+```
+
+After:
+
+```csharp
+public sealed class Shop(DbContextOptions<Shop> options) : DbContext(options)
+{
+    public DbSet<Order> Orders => Set<Order>();
+}
+
+DbContextOptions<Shop> options = new DbContextOptionsBuilder<Shop>()
+    .UsePostgres("Host=db;Database=shop;Username=app;Password=…")
+    .Options;
+await using var db = new Shop(options);
+```
+
+**Dependency injection.** `services.AddDbContext<Shop>(o => o.UseNpgsql(…))` on `IServiceCollection` becomes
+`registry.AddDbContext<Shop>(o => o.UsePostgres(…))` on the framework's `IServiceRegistry` (`ServiceContainer`)
+([`EntityFrameworkServiceCollectionExtensions`](#microsoftextensionsdependencyinjectionentityframeworkservicecollectionextensions)). The context is scoped by
+default. A scope has no `CreateAsyncScope`: resolve the context from `scope.Resolver`, and dispose it with
+`await context.DisposeAsync()` before the scope's `Dispose()`, as the sample does.
+
+**Asynchronous calls.** Every call that reaches the database is asynchronous: `SaveChanges` becomes
+`SaveChangesAsync`, `Find` becomes `FindAsync`, `ToList` becomes `ToListAsync`, `BeginTransaction` becomes
+`BeginTransactionAsync`. Enumerating a query synchronously throws `NotSupportedException`.
+
+**Migrations.** There are no migrations until stage D7. `Database.EnsureCreatedAsync` creates the model's tables
+(and, with `ManageDatabase`, the database) for tests, samples and tools; a schema that changes is changed with
+`ExecuteSqlRawAsync` ([`RelationalDatabaseFacadeExtensions`](#microsoftentityframeworkcorerelationaldatabasefacadeextensions)).
+
+**NativeAOT.** The module publishes with NativeAOT. Projections into a record or a type built by a constructor
+(`Select(b => new Listing(b.Title, b.Year))`) publish with no warning; an anonymous type or an object initializer in a
+projection raises the trim warning IL2026 in the code that writes it, and so do the anonymous-type forms of `HasKey`
+and `HasIndex`, whose names form (`HasKey(nameof(Order.CustomerId), nameof(Order.Number))`) raises none.
+`[MaxLength]` raises IL2026 at the attribute, because the BCL marks its constructor `[RequiresUnreferencedCode]`; the
+fluent `HasMaxLength` is the zero-warning form, and the one the sample uses.
+
+**Model extensions outside the tables.** Npgsql's model extensions (`NpgsqlModelBuilderExtensions` and its property,
+entity type and index siblings) and `RelationalModelBuilderExtensions` have no counterpart. What replaces each the
+base can: a key of `short`, `int`, `long` or `Guid` is generated on add by convention, so `UseIdentityByDefaultColumn`
+and `UseIdentityByDefaultColumns` need no call; a PostgreSQL enum (`HasPostgresEnum`) becomes an enum stored as its
+integer or, with `HasConversion<string>()`, as text; `HasDefaultSchema` becomes the schema argument of
+`ToTable(name, schema)` on each entity type; extensions
+(`HasPostgresExtension`), sequences (`HasSequence`), index methods and included columns (`HasMethod`,
+`IncludeProperties`), column collations (`UseCollation`) and table storage parameters are created with `ExecuteSqlRawAsync` after `EnsureCreatedAsync`.
+Database functions (`HasDbFunction`) have no replacement.
+
+## Behaviour that differs
+
+**Terminal operators.** Only the asynchronous terminal operators of
+[`EntityFrameworkQueryableExtensions`](#microsoftentityframeworkcoreentityframeworkqueryableextensions) marked supported exist; the others are
+unsupported, and their rows name the way around.
+
+**Synchronous execution.** A query enumerated synchronously, or a synchronous terminal operator (`ToList`, `First`,
+`Count`), throws `NotSupportedException` ([`EntityFrameworkQueryableExtensions`](#microsoftentityframeworkcoreentityframeworkqueryableextensions)).
+
+**Every constant is a parameter.** `b.Year > 18` and `b.Year > 21` share one SQL text, so a statement the driver
+prepares may get PostgreSQL's generic plan after five executions, which cannot use a partial index whose predicate
+names a constant and estimates `LIMIT $n` without its value; `plan_cache_mode = force_custom_plan` on the server or
+the role restores plans per value. `EF.Constant` and `EF.Parameter` have no counterpart ([`EF`](#microsoftentityframeworkcoreef)).
+
+**Narrowing conversions.** A cast that narrows a column (`(int)b.Count` over a `long`) is refused rather than
+translated ([`EntityFrameworkQueryableExtensions`](#microsoftentityframeworkcoreentityframeworkqueryableextensions)).
+
+**Text enums.** An enum stored as text with `HasConversion<string>()` orders by its text, and an ordering comparison
+on it (`o.Status > OrderStatus.Paid`) is refused ([`PropertyBuilder<TProperty>`](#microsoftentityframeworkcoremetadatabuilderspropertybuildertproperty)).
+
+**Retried streams.** With `EnableRetryOnFailure`, a buffered terminal operator is retried on a transient failure, but
+a stream (`AsAsyncEnumerable`) is retried only until it hands out its first row
+([`NpgsqlDbContextOptionsBuilder`](#npgsqlentityframeworkcorepostgresqlinfrastructurenpgsqldbcontextoptionsbuilder)).
+
+**Differences from LINQ to Objects.** Arithmetic overflow and division by zero raise the server's error; `Length`
+counts characters, not UTF-16 code units; `ToLower` and `ToUpper` follow the database's collation, and `StartsWith`
+and `EndsWith` compare ordinally; a null argument to `Contains`, `StartsWith` or `EndsWith` is false; a member on a
+NULL receiver is NULL; string ordering and string `MinAsync`/`MaxAsync` follow the collation; `Distinct` drops
+earlier orderings; `NaN == NaN` is true; a subexpression with no lambda parameter is evaluated once per execution;
+decimal division and decimal `AverageAsync` carry PostgreSQL's numeric scale; `float` and `double` sums depend on row
+order. `src/Darkraise/Data/README.md` §Queries lists each in full
+([`EntityFrameworkQueryableExtensions`](#microsoftentityframeworkcoreentityframeworkqueryableextensions)).
+
+**Holes are values.** A hole in `FromSql`, `SqlQuery` or `ExecuteSqlAsync` is never a `DbParameter`: pass the value.
+A `List<T>` hole is refused (pass `.ToArray()`), and so is an argument no hole uses
+([`RelationalQueryableExtensions`](#microsoftentityframeworkcorerelationalqueryableextensions)).
+
+**The text's own placeholders.** In `FromSqlRaw`, `SqlQueryRaw` and `ExecuteSqlRawAsync`, a `$n` the text writes
+itself is not rewritten ([`RelationalQueryableExtensions`](#microsoftentityframeworkcorerelationalqueryableextensions)).
+
+**Composed raw queries.** Composing an operator on a raw query makes its text a derived table, so a trailing
+semicolon then fails, and a text that writes through a function is run again by a retrying strategy, as in EF Core:
+run such a text uncomposed or through `ExecuteSqlAsync` ([`RelationalQueryableExtensions`](#microsoftentityframeworkcorerelationalqueryableextensions)).
+
+**One statement per text with holes.** A text with holes is one statement; a script of several runs only without
+holes ([`RelationalDatabaseFacadeExtensions`](#microsoftentityframeworkcorerelationaldatabasefacadeextensions)).
+
+**Row counts.** `ExecuteSqlAsync` saturates at `int.MaxValue`, and a text that changes no row returns 0, not -1
+([`RelationalDatabaseFacadeExtensions`](#microsoftentityframeworkcorerelationaldatabasefacadeextensions)).
+
+**Raw rows.** `SqlQuery<T>` never tracks. Columns match by exact name, and PostgreSQL folds an unquoted alias to lower
+case, so write `AS "Value"`. An ad hoc row type needs a parameterless constructor and settable properties, so a
+positional record does not work. `[Keyless]` is `HasNoKey()`. An uncomposed read casts nothing, so a column the driver
+does not read as its property's type needs a cast in the text (`"Name"::text AS "Name"`)
+([`RelationalDatabaseFacadeExtensions`](#microsoftentityframeworkcorerelationaldatabasefacadeextensions)).
+
+**Dropping.** `EnsureDeletedAsync` drops only the model's tables unless `ManageDatabase` is on, never a schema, and
+never forces: no `CASCADE`, no `WITH (FORCE)` ([`DatabaseFacade`](#microsoftentityframeworkcoreinfrastructuredatabasefacade)).
+
+**Composite keys and indexes.** The anonymous-type lambda of `HasKey` and `HasIndex` raises IL2026 under NativeAOT;
+use the names form ([`EntityTypeBuilder<TEntity>`](#microsoftentityframeworkcoremetadatabuildersentitytypebuildertentity)).
+
+**Attributes not read.** `[StringLength]`, `[ForeignKey]` and `[InverseProperty]` are not read
+([`StringLengthAttribute`](#systemcomponentmodeldataannotationsstringlengthattribute),
+[`ForeignKeyAttribute`](#systemcomponentmodeldataannotationsschemaforeignkeyattribute),
+[`InversePropertyAttribute`](#systemcomponentmodeldataannotationsschemainversepropertyattribute)).
+
+**Get-only properties.** A get-only auto-property fails the model build; give it a `private set;`, or mark it
+`[NotMapped]` ([`EntityTypeBuilder<TEntity>`](#microsoftentityframeworkcoremetadatabuildersentitytypebuildertentity)).
+
+## API tables
+
+### `Microsoft.EntityFrameworkCore.BackingFieldAttribute`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `[BackingField]` | unsupported | - | properties are read and written through their accessors |
+
+### `Microsoft.EntityFrameworkCore.ChangeTracking.ChangeTracker`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `.ctor` | unsupported | - | no change tracker API: read or set one entity's state through `DbContext.Entry(entity).State` |
+| `AcceptAllChanges` | unsupported | - | |
+| `AutoDetectChangesEnabled` | unsupported | - | |
+| `CascadeChanges` | unsupported | - | |
+| `CascadeDeleteTiming` | unsupported | - | |
+| `Clear` | unsupported | - | use a new context per unit of work |
+| `Context` | unsupported | - | |
+| `DebugView` | unsupported | - | |
+| `DeleteOrphansTiming` | unsupported | - | |
+| `DetectChanges` | unsupported | - | |
+| `DetectedAllChanges` | unsupported | - | |
+| `DetectedEntityChanges` | unsupported | - | |
+| `DetectingAllChanges` | unsupported | - | |
+| `DetectingEntityChanges` | unsupported | - | |
+| `Entries` | unsupported | - | |
+| `HasChanges` | unsupported | - | |
+| `LazyLoadingEnabled` | unsupported | - | |
+| `QueryTrackingBehavior` | unsupported | - | |
+| `StateChanged` | unsupported | - | |
+| `StateChanging` | unsupported | - | |
+| `TrackGraph` | unsupported | - | |
+| `Tracked` | unsupported | - | |
+| `Tracking` | unsupported | - | |
+
+### `Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `.ctor` | unsupported | - | an entry comes from `DbContext.Entry` |
+| `Collection` | unsupported | - | |
+| `Collections` | unsupported | - | |
+| `ComplexCollection` | unsupported | - | |
+| `ComplexCollections` | unsupported | - | |
+| `ComplexProperties` | unsupported | - | |
+| `ComplexProperty` | unsupported | - | |
+| `Context` | unsupported | - | |
+| `CurrentValues` | unsupported | - | |
+| `DebugView` | unsupported | - | |
+| `DetectChanges` | unsupported | - | |
+| `Entity` | supported | `EntityEntry.Entity` | |
+| `GetDatabaseValues` | unsupported | - | |
+| `GetDatabaseValuesAsync` | unsupported | - | |
+| `InternalEntry` | unsupported | - | |
+| `IsKeySet` | unsupported | - | |
+| `Member` | unsupported | - | |
+| `Members` | unsupported | - | |
+| `Metadata` | unsupported | - | |
+| `Navigation` | unsupported | - | |
+| `Navigations` | unsupported | - | |
+| `OriginalValues` | unsupported | - | |
+| `Properties` | unsupported | - | |
+| `Property` | unsupported | - | |
+| `Reference` | unsupported | - | |
+| `References` | unsupported | - | |
+| `Reload` | unsupported | - | detach the entity and `FindAsync` it again |
+| `ReloadAsync` | unsupported | - | detach the entity and `FindAsync` it again |
+| `State` | supported | `EntityEntry.State` | |
+
+### `Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry<TEntity>`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `.ctor` | unsupported | - | an entry comes from `DbContext.Entry` |
+| `Collection` | unsupported | - | |
+| `ComplexCollection` | unsupported | - | |
+| `ComplexProperty` | unsupported | - | |
+| `Entity` | supported | `EntityEntry<TEntity>.Entity` | |
+| `Property` | unsupported | - | |
+| `Reference` | unsupported | - | |
+
+### `Microsoft.EntityFrameworkCore.ChangeTracking.PropertyEntry`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `.ctor` | unsupported | - | no property entries in the base |
+| `IsModified` | unsupported | - | no property entries in the base |
+| `IsTemporary` | unsupported | - | no property entries in the base |
+| `Metadata` | unsupported | - | no property entries in the base |
+| `OriginalValue` | unsupported | - | no property entries in the base |
+
+### `Microsoft.EntityFrameworkCore.ChangeTracking.PropertyValues`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `.ctor` | unsupported | - | no property values in the base |
+| `Clone` | unsupported | - | no property values in the base |
+| `ComplexCollectionProperties` | unsupported | - | no property values in the base |
+| `GetValue` | unsupported | - | no property values in the base |
+| `InternalEntry` | unsupported | - | no property values in the base |
+| `IsNullableComplexPropertyNull` | unsupported | - | no property values in the base |
+| `Item` | unsupported | - | no property values in the base |
+| `NullableComplexProperties` | unsupported | - | no property values in the base |
+| `Properties` | unsupported | - | no property values in the base |
+| `SetValues` | unsupported | - | no property values in the base |
+| `StructuralType` | unsupported | - | no property values in the base |
+| `ToObject` | unsupported | - | no property values in the base |
+| `TryGetValue` | unsupported | - | no property values in the base |
+
+### `Microsoft.EntityFrameworkCore.CommentAttribute`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `[Comment]` | unsupported | - | not read: add comments with `ExecuteSqlRawAsync` (`COMMENT ON`) |
+
+### `Microsoft.EntityFrameworkCore.DbContext`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `.ctor` | different | `DbContext..ctor` | only `DbContext(DbContextOptions)`; there is no parameterless constructor, since `OnConfiguring` is not offered |
+| `Add` | different | `DbContext.Add` | the generic `Add<TEntity>(TEntity)` only; no `Add(object)` overload |
+| `AddAsync` | unsupported | - | use `Add`: no value generator needs I/O on add |
+| `AddRange` | supported | `DbContext.AddRange` | |
+| `AddRangeAsync` | unsupported | - | use `AddRange` |
+| `Attach` | different | `DbContext.Attach` | the generic `Attach<TEntity>(TEntity)` only; no `Attach(object)` overload |
+| `AttachRange` | unsupported | - | call `Attach` for each entity |
+| `ChangeTracker` | unsupported | - | no change tracker API: read or set one entity's state through `Entry(entity).State` |
+| `ConfigureConventions` | unsupported | - | |
+| `ContextId` | unsupported | - | |
+| `Database` | supported | `DbContext.Database` | |
+| `Dispose` | supported | `DbContext.Dispose` | |
+| `DisposeAsync` | supported | `DbContext.DisposeAsync` | |
+| `Entry` | different | `DbContext.Entry` | the generic `Entry<TEntity>(TEntity)` only; no `Entry(object)` overload |
+| `Find` | unsupported | - | synchronous I/O is not offered: use `FindAsync` |
+| `FindAsync` | different | `DbContext.FindAsync` | the generic overloads only; no `FindAsync(Type, …)` |
+| `FromExpression` | unsupported | - | |
+| `Model` | unsupported | - | the runtime model is internal |
+| `OnConfiguring` | unsupported | - | pass the options to the constructor or register them with `AddDbContext` (see Moving an app) |
+| `OnModelCreating` | supported | `DbContext.OnModelCreating` | |
+| `Remove` | different | `DbContext.Remove` | the generic `Remove<TEntity>(TEntity)` only; no `Remove(object)` overload |
+| `RemoveRange` | supported | `DbContext.RemoveRange` | |
+| `SaveChanges` | unsupported | - | synchronous I/O is not offered: use `SaveChangesAsync` |
+| `SaveChangesAsync` | different | `DbContext.SaveChangesAsync` | no `SaveChangesAsync(bool acceptAllChangesOnSuccess, …)` overload |
+| `SaveChangesFailed` | unsupported | - | |
+| `SavedChanges` | unsupported | - | |
+| `SavingChanges` | unsupported | - | |
+| `Set` | different | `DbContext.Set` | `Set<TEntity>()` only; no shared-type `Set<TEntity>(string)` |
+| `Update` | different | `DbContext.Update` | the generic `Update<TEntity>(TEntity)` only; no `Update(object)` overload |
+| `UpdateRange` | unsupported | - | call `Update` for each entity |
+
+### `Microsoft.EntityFrameworkCore.DbContextOptions`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `.ctor` | unsupported | - | options are opaque: build them with `DbContextOptionsBuilder<TContext>` |
+| `ContextType` | unsupported | - | options are opaque: build them with `DbContextOptionsBuilder<TContext>` |
+| `Equals` | unsupported | - | options are opaque: build them with `DbContextOptionsBuilder<TContext>` |
+| `Extensions` | unsupported | - | options are opaque: build them with `DbContextOptionsBuilder<TContext>` |
+| `ExtensionsMap` | unsupported | - | options are opaque: build them with `DbContextOptionsBuilder<TContext>` |
+| `FindExtension` | unsupported | - | options are opaque: build them with `DbContextOptionsBuilder<TContext>` |
+| `Freeze` | unsupported | - | options are opaque: build them with `DbContextOptionsBuilder<TContext>` |
+| `GetExtension` | unsupported | - | options are opaque: build them with `DbContextOptionsBuilder<TContext>` |
+| `IsFrozen` | unsupported | - | options are opaque: build them with `DbContextOptionsBuilder<TContext>` |
+| `WithExtension` | unsupported | - | options are opaque: build them with `DbContextOptionsBuilder<TContext>` |
+
+### `Microsoft.EntityFrameworkCore.DbContextOptions<TContext>`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `.ctor` | unsupported | - | built by `DbContextOptionsBuilder<TContext>.Options` |
+| `ContextType` | unsupported | - | built by `DbContextOptionsBuilder<TContext>.Options` |
+| `WithExtension` | unsupported | - | built by `DbContextOptionsBuilder<TContext>.Options` |
+
+### `Microsoft.EntityFrameworkCore.DbContextOptionsBuilder`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `.ctor` | different | `DbContextOptionsBuilder<TContext>..ctor` | only the generic builder |
+| `AddInterceptors` | unsupported | - | |
+| `ConfigureLoggingCacheTime` | unsupported | - | |
+| `ConfigureWarnings` | unsupported | - | |
+| `EnableDetailedErrors` | unsupported | - | server errors carry their fields in `DatabaseServerException` |
+| `EnableSensitiveDataLogging` | different | `DbContextOptionsBuilder<TContext>.EnableSensitiveDataLogging` | only on the generic builder |
+| `EnableServiceProviderCaching` | unsupported | - | |
+| `EnableThreadSafetyChecks` | unsupported | - | |
+| `IsConfigured` | unsupported | - | `OnConfiguring` is not offered |
+| `LogTo` | unsupported | - | use `UseLogger` |
+| `Options` | different | `DbContextOptionsBuilder<TContext>.Options` | only on the generic builder, as `DbContextOptions<TContext>` |
+| `ReplaceService` | unsupported | - | |
+| `UseApplicationServiceProvider` | unsupported | - | |
+| `UseAsyncSeeding` | unsupported | - | seed after `EnsureCreatedAsync` |
+| `UseInternalServiceProvider` | unsupported | - | |
+| `UseLoggerFactory` | different | `DbContextOptionsBuilder<TContext>.UseLogger` | takes the framework's `ISimpleLogger`, not an `ILoggerFactory` |
+| `UseMemoryCache` | unsupported | - | |
+| `UseModel` | unsupported | - | |
+| `UseQueryTrackingBehavior` | unsupported | - | queries track; call `AsNoTracking` per query |
+| `UseRootApplicationServiceProvider` | unsupported | - | |
+| `UseSeeding` | unsupported | - | seed after `EnsureCreatedAsync` |
+
+### `Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<TContext>`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `.ctor` | different | `DbContextOptionsBuilder<TContext>..ctor` | no constructor taking existing options |
+| `AddInterceptors` | unsupported | - | |
+| `ConfigureLoggingCacheTime` | unsupported | - | |
+| `ConfigureWarnings` | unsupported | - | |
+| `EnableDetailedErrors` | unsupported | - | server errors carry their fields in `DatabaseServerException` |
+| `EnableSensitiveDataLogging` | supported | `DbContextOptionsBuilder<TContext>.EnableSensitiveDataLogging` | |
+| `EnableServiceProviderCaching` | unsupported | - | |
+| `EnableThreadSafetyChecks` | unsupported | - | |
+| `LogTo` | unsupported | - | use `UseLogger` |
+| `Options` | supported | `DbContextOptionsBuilder<TContext>.Options` | |
+| `ReplaceService` | unsupported | - | |
+| `UseApplicationServiceProvider` | unsupported | - | |
+| `UseAsyncSeeding` | unsupported | - | seed after `EnsureCreatedAsync` |
+| `UseInternalServiceProvider` | unsupported | - | |
+| `UseLoggerFactory` | different | `DbContextOptionsBuilder<TContext>.UseLogger` | takes the framework's `ISimpleLogger`, not an `ILoggerFactory` |
+| `UseMemoryCache` | unsupported | - | |
+| `UseModel` | unsupported | - | |
+| `UseQueryTrackingBehavior` | unsupported | - | queries track; call `AsNoTracking` per query |
+| `UseRootApplicationServiceProvider` | unsupported | - | |
+| `UseSeeding` | unsupported | - | seed after `EnsureCreatedAsync` |
+
+### `Microsoft.EntityFrameworkCore.DbFunctionsExtensions`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `Like` | unsupported | - | use `StartsWith`, `EndsWith` or `Contains` |
+| `Random` | unsupported | - | |
+
+### `Microsoft.EntityFrameworkCore.DbSet<TEntity>`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `.ctor` | unsupported | - | a set comes from `DbContext.Set<TEntity>()` or a set property |
+| `Add` | supported | `DbSet<TEntity>.Add` | |
+| `AddAsync` | unsupported | - | use `Add` |
+| `AddRange` | supported | `DbSet<TEntity>.AddRange` | |
+| `AddRangeAsync` | unsupported | - | use `AddRange` |
+| `AsAsyncEnumerable` | different | `DataQueryableExtensions.AsAsyncEnumerable` | an extension on `IQueryable<TEntity>`, so `set.AsAsyncEnumerable()` compiles unchanged |
+| `AsQueryable` | unsupported | - | a set is an `IQueryable<TEntity>`; `Queryable.AsQueryable` applies |
+| `Attach` | supported | `DbSet<TEntity>.Attach` | |
+| `AttachRange` | unsupported | - | call `Attach` for each entity |
+| `EntityType` | unsupported | - | |
+| `Entry` | different | `DbContext.Entry` | call it on the context |
+| `Find` | unsupported | - | synchronous I/O is not offered: use `FindAsync` |
+| `FindAsync` | supported | `DbSet<TEntity>.FindAsync` | |
+| `GetAsyncEnumerator` | different | `DataQueryableExtensions.AsAsyncEnumerable` | enumerate `set.AsAsyncEnumerable()` |
+| `Local` | unsupported | - | no local view of tracked entities |
+| `Remove` | supported | `DbSet<TEntity>.Remove` | |
+| `RemoveRange` | supported | `DbSet<TEntity>.RemoveRange` | |
+| `Update` | supported | `DbSet<TEntity>.Update` | |
+| `UpdateRange` | unsupported | - | call `Update` for each entity |
+
+### `Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `.ctor` | unsupported | - | thrown by `SaveChangesAsync`; applications do not construct it |
+
+### `Microsoft.EntityFrameworkCore.DbUpdateException`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `.ctor` | unsupported | - | thrown by `SaveChangesAsync`; applications do not construct it |
+| `Entries` | supported | `DbUpdateException.Entries` | |
+
+### `Microsoft.EntityFrameworkCore.EF`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `CompileAsyncQuery` | unsupported | - | translations are cached per query shape |
+| `CompileQuery` | unsupported | - | translations are cached per query shape |
+| `Constant` | unsupported | - | every value is a parameter |
+| `Functions` | unsupported | - | no database functions in the base |
+| `IsDesignTime` | unsupported | - | |
+| `Parameter` | unsupported | - | every value is already a parameter |
+| `Property` | unsupported | - | |
+
+### `Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `AllAsync` | supported | `DataQueryableExtensions.AllAsync` | |
+| `AnyAsync` | supported | `DataQueryableExtensions.AnyAsync` | |
+| `AsAsyncEnumerable` | supported | `DataQueryableExtensions.AsAsyncEnumerable` | |
+| `AsNoTracking` | supported | `DataQueryableExtensions.AsNoTracking` | |
+| `AsNoTrackingWithIdentityResolution` | unsupported | - | use `AsNoTracking`, or a tracking query |
+| `AsTracking` | unsupported | - | queries track unless `AsNoTracking` is called |
+| `AverageAsync` | supported | `DataQueryableExtensions.AverageAsync` | |
+| `ContainsAsync` | unsupported | - | use `AnyAsync(x => x == value)` |
+| `CountAsync` | supported | `DataQueryableExtensions.CountAsync` | |
+| `ElementAtAsync` | unsupported | - | use `Skip(n).FirstAsync()` after an `OrderBy` |
+| `ElementAtOrDefaultAsync` | unsupported | - | use `Skip(n).FirstOrDefaultAsync()` after an `OrderBy` |
+| `ExecuteDelete` | unsupported | - | load and `Remove` or change the entities, or run the statement with `ExecuteSqlAsync` |
+| `ExecuteDeleteAsync` | unsupported | - | load and `Remove` or change the entities, or run the statement with `ExecuteSqlAsync` |
+| `ExecuteUpdate` | unsupported | - | load and `Remove` or change the entities, or run the statement with `ExecuteSqlAsync` |
+| `ExecuteUpdateAsync` | unsupported | - | load and `Remove` or change the entities, or run the statement with `ExecuteSqlAsync` |
+| `ExecuteUpdateMethodInfo` | unsupported | - | load and `Remove` or change the entities, or run the statement with `ExecuteSqlAsync` |
+| `FirstAsync` | supported | `DataQueryableExtensions.FirstAsync` | |
+| `FirstOrDefaultAsync` | supported | `DataQueryableExtensions.FirstOrDefaultAsync` | |
+| `ForEachAsync` | unsupported | - | `await foreach` over `AsAsyncEnumerable()` |
+| `IgnoreAutoIncludes` | unsupported | - | no navigations, owned or complex types in the base |
+| `IgnoreQueryFilters` | unsupported | - | there are no global query filters |
+| `Include` | unsupported | - | no navigations, owned or complex types in the base |
+| `LastAsync` | unsupported | - | reverse the ordering and use `FirstAsync` |
+| `LastOrDefaultAsync` | unsupported | - | reverse the ordering and use `FirstOrDefaultAsync` |
+| `Load` | unsupported | - | no navigations, owned or complex types in the base |
+| `LoadAsync` | unsupported | - | no navigations, owned or complex types in the base |
+| `LongCountAsync` | supported | `DataQueryableExtensions.LongCountAsync` | |
+| `MaxAsync` | supported | `DataQueryableExtensions.MaxAsync` | |
+| `MinAsync` | supported | `DataQueryableExtensions.MinAsync` | |
+| `SingleAsync` | supported | `DataQueryableExtensions.SingleAsync` | |
+| `SingleOrDefaultAsync` | supported | `DataQueryableExtensions.SingleOrDefaultAsync` | |
+| `SumAsync` | supported | `DataQueryableExtensions.SumAsync` | |
+| `TagWith` | unsupported | - | |
+| `TagWithCallSite` | unsupported | - | |
+| `ThenInclude` | unsupported | - | no navigations, owned or complex types in the base |
+| `ToArrayAsync` | supported | `DataQueryableExtensions.ToArrayAsync` | |
+| `ToDictionaryAsync` | unsupported | - | `ToListAsync`, then `ToDictionary` |
+| `ToHashSetAsync` | unsupported | - | `ToListAsync`, then `ToHashSet` |
+| `ToListAsync` | supported | `DataQueryableExtensions.ToListAsync` | |
+| `ToQueryString` | unsupported | - | the SQL is logged at `Information` through the context's logger |
+
+### `Microsoft.EntityFrameworkCore.EntityState`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `Added` | supported | `EntityState.Added` | |
+| `Deleted` | supported | `EntityState.Deleted` | |
+| `Detached` | supported | `EntityState.Detached` | |
+| `Modified` | supported | `EntityState.Modified` | |
+| `Unchanged` | supported | `EntityState.Unchanged` | |
+
+### `Microsoft.EntityFrameworkCore.ExecutionStrategyExtensions`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `Execute` | unsupported | - | synchronous I/O is not offered: use `ExecuteAsync` |
+| `ExecuteAsync` | different | `IExecutionStrategy.ExecuteAsync` | the four delegate forms are interface methods; no `TState` forms |
+| `ExecuteInTransaction` | unsupported | - | synchronous I/O is not offered |
+| `ExecuteInTransactionAsync` | unsupported | - | call `BeginTransactionAsync` inside `ExecuteAsync`; there is no `verifySucceeded` |
+
+### `Microsoft.EntityFrameworkCore.IndexAttribute`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `[Index]` | different | `EntityTypeBuilder<TEntity>.HasIndex` | not read: declare the index with `HasIndex` |
+
+### `Microsoft.EntityFrameworkCore.Infrastructure.DatabaseFacade`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `.ctor` | unsupported | - | the facade comes from `DbContext.Database` |
+| `AutoSavepointsEnabled` | unsupported | - | a save inside a user transaction always takes its own savepoint |
+| `AutoTransactionBehavior` | unsupported | - | |
+| `BeginTransaction` | unsupported | - | synchronous I/O is not offered: use `BeginTransactionAsync` |
+| `BeginTransactionAsync` | supported | `DatabaseFacade.BeginTransactionAsync` | |
+| `CanConnect` | unsupported | - | run a query and catch `DatabaseConnectionException` |
+| `CanConnectAsync` | unsupported | - | run a query and catch `DatabaseConnectionException` |
+| `CommitTransaction` | unsupported | - | synchronous I/O is not offered: commit the transaction with `CommitAsync` |
+| `CommitTransactionAsync` | different | `DatabaseFacade.CurrentTransaction`, `IDbContextTransaction.CommitAsync` | commit the transaction `BeginTransactionAsync` returned |
+| `CreateExecutionStrategy` | supported | `DatabaseFacade.CreateExecutionStrategy` | |
+| `CurrentTransaction` | supported | `DatabaseFacade.CurrentTransaction` | |
+| `EnsureCreated` | unsupported | - | synchronous I/O is not offered: use `EnsureCreatedAsync` |
+| `EnsureCreatedAsync` | different | `DatabaseFacade.EnsureCreatedAsync` | creates the database only with `ManageDatabase`; throws when some but not all of the model's tables exist |
+| `EnsureDeleted` | unsupported | - | synchronous I/O is not offered: use `EnsureDeletedAsync` |
+| `EnsureDeletedAsync` | different | `DatabaseFacade.EnsureDeletedAsync` | drops only the model's tables (no `CASCADE`) unless `ManageDatabase`, then the database, never `WITH (FORCE)`; never a schema |
+| `ProviderName` | unsupported | - | |
+| `RollbackTransaction` | unsupported | - | synchronous I/O is not offered: roll back with `RollbackAsync` |
+| `RollbackTransactionAsync` | different | `IDbContextTransaction.RollbackAsync` | roll back the transaction `BeginTransactionAsync` returned |
+
+### `Microsoft.EntityFrameworkCore.KeylessAttribute`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `[Keyless]` | different | `EntityTypeBuilder<TEntity>.HasNoKey` | not read: `[Keyless]` is `HasNoKey()` |
+
+### `Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `.ctor` | unsupported | - | |
+| `Builder` | unsupported | - | |
+| `ComplexCollection` | unsupported | - | no navigations, owned or complex types in the base |
+| `ComplexProperty` | unsupported | - | no navigations, owned or complex types in the base |
+| `FindRelatedEntityType` | unsupported | - | no navigations, owned or complex types in the base |
+| `HasAlternateKey` | unsupported | - | |
+| `HasAnnotation` | unsupported | - | |
+| `HasBaseType` | unsupported | - | no inheritance mapping: an entity type's base class may not be another entity type |
+| `HasChangeTrackingStrategy` | unsupported | - | |
+| `HasData` | unsupported | - | seed after `EnsureCreatedAsync` |
+| `HasDiscriminator` | unsupported | - | |
+| `HasIndex` | different | `EntityTypeBuilder<TEntity>.HasIndex` | only on `EntityTypeBuilder<TEntity>`, from `ModelBuilder.Entity<TEntity>()` |
+| `HasKey` | different | `EntityTypeBuilder<TEntity>.HasKey` | only on `EntityTypeBuilder<TEntity>`, from `ModelBuilder.Entity<TEntity>()` |
+| `HasMany` | unsupported | - | no navigations, owned or complex types in the base |
+| `HasNoDiscriminator` | unsupported | - | |
+| `HasNoKey` | different | `EntityTypeBuilder<TEntity>.HasNoKey` | only on `EntityTypeBuilder<TEntity>`, from `ModelBuilder.Entity<TEntity>()` |
+| `HasOne` | unsupported | - | no navigations, owned or complex types in the base |
+| `HasOneBuilder` | unsupported | - | no navigations, owned or complex types in the base |
+| `HasQueryFilter` | unsupported | - | no global query filters: add the `Where` to each query |
+| `HasTrigger` | unsupported | - | |
+| `Ignore` | unsupported | - | put `[NotMapped]` on the property |
+| `IndexerProperty` | unsupported | - | |
+| `Metadata` | unsupported | - | |
+| `Navigation` | unsupported | - | no navigations, owned or complex types in the base |
+| `OwnsMany` | unsupported | - | no navigations, owned or complex types in the base |
+| `OwnsOne` | unsupported | - | no navigations, owned or complex types in the base |
+| `PrimitiveCollection` | unsupported | - | no navigations, owned or complex types in the base |
+| `Property` | different | `EntityTypeBuilder<TEntity>.Property` | only on `EntityTypeBuilder<TEntity>`, from `ModelBuilder.Entity<TEntity>()` |
+| `UsePropertyAccessMode` | unsupported | - | |
+
+### `Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<TEntity>`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `.ctor` | unsupported | - | |
+| `ComplexCollection` | unsupported | - | no navigations, owned or complex types in the base |
+| `ComplexProperty` | unsupported | - | no navigations, owned or complex types in the base |
+| `HasAlternateKey` | unsupported | - | |
+| `HasAnnotation` | unsupported | - | |
+| `HasBaseType` | unsupported | - | no inheritance mapping: an entity type's base class may not be another entity type |
+| `HasChangeTrackingStrategy` | unsupported | - | |
+| `HasData` | unsupported | - | seed after `EnsureCreatedAsync` |
+| `HasDiscriminator` | unsupported | - | |
+| `HasIndex` | different | `EntityTypeBuilder<TEntity>.HasIndex` | no overloads naming the index (use `HasDatabaseName`); the anonymous-type lambda raises IL2026 under NativeAOT, use the names form |
+| `HasKey` | different | `EntityTypeBuilder<TEntity>.HasKey` | the anonymous-type lambda raises IL2026 under NativeAOT; use the names form for a composite key |
+| `HasMany` | unsupported | - | no navigations, owned or complex types in the base |
+| `HasNoDiscriminator` | unsupported | - | |
+| `HasNoKey` | supported | `EntityTypeBuilder<TEntity>.HasNoKey` | |
+| `HasOne` | unsupported | - | no navigations, owned or complex types in the base |
+| `HasQueryFilter` | unsupported | - | no global query filters: add the `Where` to each query |
+| `Ignore` | unsupported | - | put `[NotMapped]` on the property |
+| `Navigation` | unsupported | - | no navigations, owned or complex types in the base |
+| `OwnsMany` | unsupported | - | no navigations, owned or complex types in the base |
+| `OwnsOne` | unsupported | - | no navigations, owned or complex types in the base |
+| `PrimitiveCollection` | unsupported | - | no navigations, owned or complex types in the base |
+| `Property` | supported | `EntityTypeBuilder<TEntity>.Property` | |
+| `UsePropertyAccessMode` | unsupported | - | |
+
+### `Microsoft.EntityFrameworkCore.Metadata.Builders.IndexBuilder`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `.ctor` | unsupported | - | |
+| `HasAnnotation` | unsupported | - | |
+| `IsDescending` | unsupported | - | create a descending index with `ExecuteSqlRawAsync` after `EnsureCreatedAsync` |
+| `IsUnique` | supported | `IndexBuilder.IsUnique` | |
+| `Metadata` | unsupported | - | |
+
+### `Microsoft.EntityFrameworkCore.Metadata.Builders.IndexBuilder<T>`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `.ctor` | unsupported | - | |
+| `HasAnnotation` | unsupported | - | |
+| `IsDescending` | unsupported | - | create a descending index with `ExecuteSqlRawAsync` after `EnsureCreatedAsync` |
+| `IsUnique` | different | `IndexBuilder.IsUnique` | `HasIndex` returns the non-generic `IndexBuilder` |
+
+### `Microsoft.EntityFrameworkCore.Metadata.Builders.KeyBuilder`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `.ctor` | unsupported | - | |
+| `HasAnnotation` | unsupported | - | |
+| `Metadata` | unsupported | - | |
+
+### `Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `.ctor` | unsupported | - | |
+| `HasAnnotation` | unsupported | - | |
+| `HasConversion` | different | `PropertyBuilder<TProperty>.HasConversion` | only on `PropertyBuilder<TProperty>`, from `Property(e => e.X)` |
+| `HasField` | unsupported | - | properties are read and written through their accessors |
+| `HasMaxLength` | different | `PropertyBuilder<TProperty>.HasMaxLength` | only on `PropertyBuilder<TProperty>`, from `Property(e => e.X)` |
+| `HasPrecision` | unsupported | - | give the store type: `HasColumnType("numeric(10,2)")` |
+| `HasSentinel` | unsupported | - | |
+| `HasValueGenerator` | unsupported | - | |
+| `HasValueGeneratorFactory` | unsupported | - | |
+| `IsConcurrencyToken` | unsupported | - | optimistic concurrency is not offered |
+| `IsRequired` | different | `PropertyBuilder<TProperty>.IsRequired` | only on `PropertyBuilder<TProperty>`, from `Property(e => e.X)` |
+| `IsRowVersion` | unsupported | - | optimistic concurrency is not offered |
+| `IsUnicode` | unsupported | - | PostgreSQL text is Unicode in a UTF-8 database |
+| `Metadata` | unsupported | - | |
+| `UsePropertyAccessMode` | unsupported | - | |
+| `ValueGeneratedNever` | different | `PropertyBuilder<TProperty>.ValueGeneratedNever` | only on `PropertyBuilder<TProperty>`, from `Property(e => e.X)` |
+| `ValueGeneratedOnAdd` | different | `PropertyBuilder<TProperty>.ValueGeneratedOnAdd` | only on `PropertyBuilder<TProperty>`, from `Property(e => e.X)` |
+| `ValueGeneratedOnAddOrUpdate` | different | `PropertyBuilder<TProperty>.ValueGeneratedOnAddOrUpdate` | only on `PropertyBuilder<TProperty>`, from `Property(e => e.X)` |
+| `ValueGeneratedOnUpdate` | unsupported | - | |
+| `ValueGeneratedOnUpdateSometimes` | unsupported | - | |
+
+### `Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder<TProperty>`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `.ctor` | unsupported | - | |
+| `HasAnnotation` | unsupported | - | |
+| `HasConversion` | different | `PropertyBuilder<TProperty>.HasConversion` | only `HasConversion<string>()` on an enum that is not `[Flags]`, which stores the member name |
+| `HasField` | unsupported | - | properties are read and written through their accessors |
+| `HasMaxLength` | supported | `PropertyBuilder<TProperty>.HasMaxLength` | |
+| `HasPrecision` | unsupported | - | give the store type: `HasColumnType("numeric(10,2)")` |
+| `HasSentinel` | unsupported | - | |
+| `HasValueGenerator` | unsupported | - | |
+| `HasValueGeneratorFactory` | unsupported | - | |
+| `IsConcurrencyToken` | unsupported | - | optimistic concurrency is not offered |
+| `IsRequired` | supported | `PropertyBuilder<TProperty>.IsRequired` | |
+| `IsRowVersion` | unsupported | - | optimistic concurrency is not offered |
+| `IsUnicode` | unsupported | - | PostgreSQL text is Unicode in a UTF-8 database |
+| `UsePropertyAccessMode` | unsupported | - | |
+| `ValueGeneratedNever` | supported | `PropertyBuilder<TProperty>.ValueGeneratedNever` | |
+| `ValueGeneratedOnAdd` | supported | `PropertyBuilder<TProperty>.ValueGeneratedOnAdd` | |
+| `ValueGeneratedOnAddOrUpdate` | supported | `PropertyBuilder<TProperty>.ValueGeneratedOnAddOrUpdate` | |
+| `ValueGeneratedOnUpdate` | unsupported | - | |
+| `ValueGeneratedOnUpdateSometimes` | unsupported | - | |
+
+### `Microsoft.EntityFrameworkCore.ModelBuilder`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `.ctor` | unsupported | - | the context builds the model |
+| `ApplyConfiguration` | unsupported | - | no `IEntityTypeConfiguration<T>`: call a static method with `modelBuilder.Entity<T>()` |
+| `ApplyConfigurationsFromAssembly` | unsupported | - | nothing scans assemblies: configure each type in `OnModelCreating` |
+| `Entity` | different | `ModelBuilder.Entity` | `Entity<TEntity>()` and `Entity<TEntity>(Action<EntityTypeBuilder<TEntity>>)` only; no `Type` or `string` forms |
+| `FinalizeModel` | unsupported | - | |
+| `HasAnnotation` | unsupported | - | |
+| `HasChangeTrackingStrategy` | unsupported | - | |
+| `HasEmbeddedDiscriminatorName` | unsupported | - | |
+| `Ignore` | unsupported | - | put `[NotMapped]` on the property |
+| `Model` | unsupported | - | |
+| `Owned` | unsupported | - | no owned types in the base |
+| `SharedTypeEntity` | unsupported | - | |
+| `UsePropertyAccessMode` | unsupported | - | |
+
+### `Microsoft.EntityFrameworkCore.NpgsqlDbContextOptionsBuilderExtensions`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `UseNpgsql` | different | `PostgresDbContextOptionsExtensions.UsePostgres` | a connection string or a `PostgresSource` on `DbContextOptionsBuilder<TContext>`; no `DbConnection` or `DbDataSource` overloads; Npgsql 10's keywords, an unsupported one throws |
+
+### `Microsoft.EntityFrameworkCore.NpgsqlDbFunctionsExtensions`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `Distance` | unsupported | - | |
+| `GreaterThan` | unsupported | - | |
+| `GreaterThanOrEqual` | unsupported | - | |
+| `ILike` | unsupported | - | compare `ToLower()` values |
+| `LessThan` | unsupported | - | |
+| `LessThanOrEqual` | unsupported | - | |
+| `Reverse` | unsupported | - | |
+| `StringToArray` | unsupported | - | |
+| `ToDate` | unsupported | - | |
+| `ToTimestamp` | unsupported | - | |
+
+### `Microsoft.EntityFrameworkCore.PrecisionAttribute`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `[Precision]` | different | `PropertyBuilder<TProperty>.HasColumnType` | not read: `HasColumnType("numeric(10,2)")` |
+
+### `Microsoft.EntityFrameworkCore.PrimaryKeyAttribute`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `[PrimaryKey]` | different | `EntityTypeBuilder<TEntity>.HasKey` | not read: give a composite key to `HasKey` by names |
+
+### `Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `BeginTransaction` | unsupported | - | synchronous I/O is not offered: use `BeginTransactionAsync` |
+| `BeginTransactionAsync` | supported | `DatabaseFacade.BeginTransactionAsync` | |
+| `CloseConnection` | unsupported | - | the context rents a connection per operation or transaction; there is no ADO.NET connection to share |
+| `CloseConnectionAsync` | unsupported | - | the context rents a connection per operation or transaction; there is no ADO.NET connection to share |
+| `ExecuteSql` | unsupported | - | synchronous I/O is not offered: use the `Async` form |
+| `ExecuteSqlAsync` | different | `DatabaseFacade.ExecuteSqlAsync` | saturates at `int.MaxValue`; a text that changes no row returns 0, not -1; a text with holes is one statement |
+| `ExecuteSqlInterpolated` | unsupported | - | synchronous I/O is not offered: use the `Async` form |
+| `ExecuteSqlInterpolatedAsync` | different | `DatabaseFacade.ExecuteSqlAsync` | use `ExecuteSqlAsync` |
+| `ExecuteSqlRaw` | unsupported | - | synchronous I/O is not offered: use the `Async` form |
+| `ExecuteSqlRawAsync` | different | `DatabaseFacade.ExecuteSqlRawAsync` | saturates at `int.MaxValue`; a text that changes no row returns 0, not -1; the text's own `$n` is not rewritten |
+| `GenerateCreateScript` | unsupported | - | no migrations until stage D7: `EnsureCreatedAsync` |
+| `GetAppliedMigrations` | unsupported | - | no migrations until stage D7: `EnsureCreatedAsync` |
+| `GetAppliedMigrationsAsync` | unsupported | - | no migrations until stage D7: `EnsureCreatedAsync` |
+| `GetCommandTimeout` | unsupported | - | set `Command Timeout` in the connection string |
+| `GetConnectionString` | unsupported | - | |
+| `GetDbConnection` | unsupported | - | the context rents a connection per operation or transaction; there is no ADO.NET connection to share |
+| `GetMigrations` | unsupported | - | no migrations until stage D7: `EnsureCreatedAsync` |
+| `GetPendingMigrations` | unsupported | - | no migrations until stage D7: `EnsureCreatedAsync` |
+| `GetPendingMigrationsAsync` | unsupported | - | no migrations until stage D7: `EnsureCreatedAsync` |
+| `HasPendingModelChanges` | unsupported | - | no migrations until stage D7: `EnsureCreatedAsync` |
+| `IsRelational` | unsupported | - | |
+| `Migrate` | unsupported | - | no migrations until stage D7: `EnsureCreatedAsync` |
+| `MigrateAsync` | unsupported | - | no migrations until stage D7: `EnsureCreatedAsync` |
+| `OpenConnection` | unsupported | - | the context rents a connection per operation or transaction; there is no ADO.NET connection to share |
+| `OpenConnectionAsync` | unsupported | - | the context rents a connection per operation or transaction; there is no ADO.NET connection to share |
+| `SetCommandTimeout` | unsupported | - | set `Command Timeout` in the connection string |
+| `SetConnectionString` | unsupported | - | |
+| `SetDbConnection` | unsupported | - | the context rents a connection per operation or transaction; there is no ADO.NET connection to share |
+| `SqlQuery` | different | `DatabaseFacade.SqlQuery` | never tracks; columns match by exact name; an ad hoc row type needs a parameterless constructor and settable properties |
+| `SqlQueryRaw` | different | `DatabaseFacade.SqlQueryRaw` | never tracks; columns match by exact name; an ad hoc row type needs a parameterless constructor and settable properties |
+| `UseTransaction` | unsupported | - | the context rents a connection per operation or transaction; there is no ADO.NET connection to share |
+| `UseTransactionAsync` | unsupported | - | the context rents a connection per operation or transaction; there is no ADO.NET connection to share |
+
+### `Microsoft.EntityFrameworkCore.RelationalEntityTypeBuilderExtensions`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `CanExcludeTableFromMigrations` | unsupported | - | |
+| `CanHaveCheckConstraint` | unsupported | - | |
+| `CanSetComment` | unsupported | - | |
+| `CanSetFunction` | unsupported | - | |
+| `CanSetJsonPropertyName` | unsupported | - | |
+| `CanSetMappingStrategy` | unsupported | - | |
+| `CanSetSchema` | unsupported | - | |
+| `CanSetSqlQuery` | unsupported | - | |
+| `CanSetTable` | unsupported | - | |
+| `CanSetView` | unsupported | - | |
+| `CanSetViewSchema` | unsupported | - | |
+| `DeleteUsingStoredProcedure` | unsupported | - | |
+| `ExcludeTableFromMigrations` | unsupported | - | |
+| `HasCheckConstraint` | unsupported | - | add it with `ExecuteSqlRawAsync` after `EnsureCreatedAsync` |
+| `HasComment` | unsupported | - | add it with `ExecuteSqlRawAsync` (`COMMENT ON`) |
+| `HasJsonPropertyName` | unsupported | - | |
+| `InsertUsingStoredProcedure` | unsupported | - | |
+| `SplitToTable` | unsupported | - | |
+| `SplitToView` | unsupported | - | |
+| `ToFunction` | unsupported | - | |
+| `ToSchema` | unsupported | - | give the schema to `ToTable(name, schema)` |
+| `ToSqlQuery` | unsupported | - | |
+| `ToTable` | different | `EntityTypeBuilder<TEntity>.ToTable` | `ToTable(name)` and `ToTable(name, schema)` on `EntityTypeBuilder<TEntity>` only; no table builder action |
+| `ToView` | different | `EntityTypeBuilder<TEntity>.ToView` | `ToView(name)` and `ToView(name, schema)` on `EntityTypeBuilder<TEntity>` only; no view builder action |
+| `ToViewSchema` | unsupported | - | |
+| `UpdateUsingStoredProcedure` | unsupported | - | |
+| `UseMappingStrategy` | unsupported | - | no inheritance mapping in the base |
+| `UseTpcMappingStrategy` | unsupported | - | no inheritance mapping in the base |
+| `UseTphMappingStrategy` | unsupported | - | no inheritance mapping in the base |
+| `UseTptMappingStrategy` | unsupported | - | no inheritance mapping in the base |
+
+### `Microsoft.EntityFrameworkCore.RelationalIndexBuilderExtensions`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `CanSetDatabaseName` | unsupported | - | |
+| `CanSetFilter` | unsupported | - | |
+| `HasDatabaseName` | supported | `IndexBuilder.HasDatabaseName` | |
+| `HasFilter` | unsupported | - | create a partial index with `ExecuteSqlRawAsync` after `EnsureCreatedAsync` |
+
+### `Microsoft.EntityFrameworkCore.RelationalKeyBuilderExtensions`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `CanSetName` | unsupported | - | |
+| `HasName` | supported | `KeyBuilder.HasName` | |
+
+### `Microsoft.EntityFrameworkCore.RelationalPropertyBuilderExtensions`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `CanSetCollation` | unsupported | - | |
+| `CanSetColumnName` | unsupported | - | |
+| `CanSetColumnOrder` | unsupported | - | |
+| `CanSetColumnType` | unsupported | - | |
+| `CanSetComment` | unsupported | - | |
+| `CanSetComputedColumnSql` | unsupported | - | |
+| `CanSetDefaultValue` | unsupported | - | |
+| `CanSetDefaultValueSql` | unsupported | - | |
+| `CanSetIsFixedLength` | unsupported | - | |
+| `CanSetIsStoredComputedColumn` | unsupported | - | |
+| `CanSetJsonPropertyName` | unsupported | - | |
+| `HasColumnName` | supported | `PropertyBuilder<TProperty>.HasColumnName` | |
+| `HasColumnOrder` | unsupported | - | |
+| `HasColumnType` | supported | `PropertyBuilder<TProperty>.HasColumnType` | |
+| `HasComment` | unsupported | - | add it with `ExecuteSqlRawAsync` (`COMMENT ON`) |
+| `HasComputedColumnSql` | unsupported | - | no computed columns: compute in a projection |
+| `HasDefaultValue` | unsupported | - | write the default as SQL with `HasDefaultValueSql` |
+| `HasDefaultValueSql` | different | `PropertyBuilder<TProperty>.HasDefaultValueSql` | no parameterless overload |
+| `HasJsonPropertyName` | unsupported | - | |
+| `IsFixedLength` | unsupported | - | |
+| `IsStoredComputedColumn` | unsupported | - | |
+| `UseCollation` | unsupported | - | set it with `ExecuteSqlRawAsync` after `EnsureCreatedAsync` |
+
+### `Microsoft.EntityFrameworkCore.RelationalQueryableExtensions`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `AsSingleQuery` | unsupported | - | no navigations, owned or complex types in the base |
+| `AsSplitQuery` | unsupported | - | no navigations, owned or complex types in the base |
+| `CreateDbCommand` | unsupported | - | |
+| `FromSql` | different | `DataQueryableExtensions.FromSql` | a hole is never a `DbParameter` (pass the value); a `List<T>` hole is refused (pass `.ToArray()`); see Behaviour that differs |
+| `FromSqlInterpolated` | different | `DataQueryableExtensions.FromSql` | use `FromSql` |
+| `FromSqlRaw` | different | `DataQueryableExtensions.FromSqlRaw` | the text's own `$n` is not rewritten, and an argument no hole uses is refused; see Behaviour that differs |
+
+### `Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `Commit` | unsupported | - | synchronous I/O is not offered: use `CommitAsync` |
+| `CommitAsync` | supported | `IDbContextTransaction.CommitAsync` | |
+| `CreateSavepoint` | unsupported | - | each save inside the transaction takes and releases its own savepoint |
+| `CreateSavepointAsync` | unsupported | - | each save inside the transaction takes and releases its own savepoint |
+| `ReleaseSavepoint` | unsupported | - | each save inside the transaction takes and releases its own savepoint |
+| `ReleaseSavepointAsync` | unsupported | - | each save inside the transaction takes and releases its own savepoint |
+| `Rollback` | unsupported | - | synchronous I/O is not offered: use `RollbackAsync` |
+| `RollbackAsync` | supported | `IDbContextTransaction.RollbackAsync` | |
+| `RollbackToSavepoint` | unsupported | - | each save inside the transaction takes and releases its own savepoint |
+| `RollbackToSavepointAsync` | unsupported | - | each save inside the transaction takes and releases its own savepoint |
+| `SupportsSavepoints` | unsupported | - | each save inside the transaction takes and releases its own savepoint |
+| `TransactionId` | unsupported | - | |
+
+### `Microsoft.EntityFrameworkCore.Storage.IExecutionStrategy`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `Execute` | unsupported | - | synchronous I/O is not offered: use `ExecuteAsync` |
+| `ExecuteAsync` | different | `IExecutionStrategy.ExecuteAsync` | no state or `verifySucceeded` overload: use the delegate forms |
+| `RetriesOnFailure` | unsupported | - | |
+
+### `Microsoft.EntityFrameworkCore.UnicodeAttribute`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `[Unicode]` | unsupported | - | PostgreSQL text is Unicode in a UTF-8 database |
+
+### `Microsoft.Extensions.DependencyInjection.EntityFrameworkServiceCollectionExtensions`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `AddDbContext` | different | `DataRegistration.AddDbContext` | on `IServiceRegistry`; `configure` gets a `DbContextOptionsBuilder<TContext>`, optionally with the `IServiceResolver`; one lifetime, scoped by default; no service and implementation pair |
+| `AddDbContextFactory` | unsupported | - | resolve the context from a new scope |
+| `AddDbContextPool` | unsupported | - | register with `AddDbContext` |
+| `AddPooledDbContextFactory` | unsupported | - | resolve the context from a new scope |
+| `ConfigureDbContext` | unsupported | - | |
+
+### `Npgsql.EntityFrameworkCore.PostgreSQL.Infrastructure.NpgsqlDbContextOptionsBuilder`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `.ctor` | unsupported | - | `UsePostgres` passes a `PostgresContextOptionsBuilder` |
+| `ConfigureDataSource` | different | `PostgresDbContextOptionsExtensions.UsePostgres` | build a `PostgresSource` from `PostgresSourceOptions` and pass it to `UsePostgres(source)` |
+| `EnableRetryOnFailure` | different | `DbContextOptionsBuilder<TContext>.EnableRetryOnFailure` | on the options builder, as `EnableRetryOnFailure(maxRetryCount = 6, maxRetryDelay = null)`; no extra error codes |
+| `MapEnum` | unsupported | - | store the enum as its integer, or as text with `HasConversion<string>()` |
+| `MapRange` | unsupported | - | |
+| `SetPostgresVersion` | unsupported | - | |
+| `UseAdminDatabase` | different | `PostgresContextOptionsBuilder.ManageDatabase` | `ManageDatabase(maintenanceDatabase = "postgres")`, also the opt-in without which `EnsureCreatedAsync` and `EnsureDeletedAsync` neither create nor drop the database |
+| `UseRedshift` | unsupported | - | |
+
+### `System.ComponentModel.DataAnnotations.ConcurrencyCheckAttribute`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `[ConcurrencyCheck]` | unsupported | - | optimistic concurrency is not offered; the model build fails on a mapped property carrying it |
+
+### `System.ComponentModel.DataAnnotations.KeyAttribute`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `[Key]` | supported | same attribute | on one property; a composite key goes through `HasKey` |
+
+### `System.ComponentModel.DataAnnotations.MaxLengthAttribute`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `[MaxLength]` | different | same attribute | read as EF Core reads it, but it raises IL2026 under NativeAOT: `HasMaxLength` is the zero-warning form |
+
+### `System.ComponentModel.DataAnnotations.RequiredAttribute`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `[Required]` | supported | same attribute | |
+
+### `System.ComponentModel.DataAnnotations.Schema.ColumnAttribute`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `[Column]` | different | same attribute | `Name` and `TypeName` are read; `Order` is not |
+
+### `System.ComponentModel.DataAnnotations.Schema.DatabaseGeneratedAttribute`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `[DatabaseGenerated]` | supported | same attribute | |
+
+### `System.ComponentModel.DataAnnotations.Schema.ForeignKeyAttribute`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `[ForeignKey]` | unsupported | - | not read: the base has no navigations or foreign keys |
+
+### `System.ComponentModel.DataAnnotations.Schema.InversePropertyAttribute`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `[InverseProperty]` | unsupported | - | not read: the base has no navigations |
+
+### `System.ComponentModel.DataAnnotations.Schema.NotMappedAttribute`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `[NotMapped]` | supported | same attribute | |
+
+### `System.ComponentModel.DataAnnotations.Schema.TableAttribute`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `[Table]` | supported | same attribute | |
+
+### `System.ComponentModel.DataAnnotations.StringLengthAttribute`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `[StringLength]` | different | `PropertyBuilder<TProperty>.HasMaxLength` | not read: give the length with `HasMaxLength` |
+
+### `System.ComponentModel.DataAnnotations.TimestampAttribute`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `[Timestamp]` | unsupported | - | optimistic concurrency is not offered; the model build fails on a mapped property carrying it |
+
+
+## Darkraise only
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| - | darkraise-only | `DatabaseServerException.SqlState` | Npgsql's `PostgresException.SqlState` |
+| - | darkraise-only | `DatabaseException.IsTransient` | Npgsql's `NpgsqlException.IsTransient` |
+| - | darkraise-only | `PostgresSource..ctor` | Npgsql's `NpgsqlDataSource`; pass it to `UsePostgres(source)` |
