@@ -138,7 +138,8 @@ internal sealed class JobExecutor
             job.State = JobState.Enqueued;
             job.StartedAt = null;
             job.ServerName = null;
-            await _storage.UpdateJobAsync(job, expectedState, CancellationToken.None);
+            if (!await TryTransitionAsync(job, expectedState, CancellationToken.None))
+                return;
 
             await _storage.AddHistoryEntryAsync(
                 job.Id,
@@ -195,7 +196,8 @@ internal sealed class JobExecutor
         var expectedState = job.State;
         job.State = JobState.Succeeded;
         job.CompletedAt = now;
-        await _storage.UpdateJobAsync(job, expectedState);
+        if (!await TryTransitionAsync(job, expectedState))
+            return;
 
         await _storage.AddHistoryEntryAsync(
             job.Id,
@@ -243,7 +245,8 @@ internal sealed class JobExecutor
         job.CompletedAt = now;
         job.NextRetryAt = null;
         job.CancellationRequestedAt ??= now;
-        await _storage.UpdateJobAsync(job, expectedState);
+        if (!await TryTransitionAsync(job, expectedState))
+            return;
 
         await _storage.AddHistoryEntryAsync(
             job.Id,
@@ -291,7 +294,8 @@ internal sealed class JobExecutor
             _logger?.Warning($"Job {job.Id} permanently failed after {job.RetryCount} retries");
         }
 
-        await _storage.UpdateJobAsync(job, expectedState);
+        if (!await TryTransitionAsync(job, expectedState))
+            return;
 
         await _storage.AddHistoryEntryAsync(
             job.Id,
@@ -325,7 +329,8 @@ internal sealed class JobExecutor
         job.LastErrorStackTrace = null;
         job.CompletedAt = now;
         job.NextRetryAt = null;
-        await _storage.UpdateJobAsync(job, expectedState);
+        if (!await TryTransitionAsync(job, expectedState))
+            return;
 
         await _storage.AddHistoryEntryAsync(
             job.Id,
@@ -342,6 +347,32 @@ internal sealed class JobExecutor
         await FailContinuationsAsync(job.Id);
     }
 
+    /// <summary>
+    /// Writes a transition of the executing job. A refusal means another party owns the job now (a second claim after
+    /// a sweep, a client's delete or cancel), so the caller writes no history and touches no continuation.
+    /// </summary>
+    private async Task<bool> TryTransitionAsync(
+        JobRecord job,
+        JobState expectedState,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (await _storage.UpdateJobAsync(job, expectedState, cancellationToken))
+            return true;
+
+        if (_logger is not null)
+        {
+            var message = $"Job {job.Id}: the store refused the transition to {job.State}; another party owns the job.";
+            var stored = await _storage.GetJobAsync(job.Id, cancellationToken);
+            if (stored is { State: JobState.Processing, ClaimId: null })
+                message +=
+                    " The stored record is Processing with no claim: a server older than the claim change is probably writing this directory.";
+            _logger.Warning(message);
+        }
+
+        return false;
+    }
+
     private async Task TriggerContinuationsAsync(string parentJobId)
     {
         var continuations = await _storage.GetContinuationsAsync(parentJobId);
@@ -349,7 +380,8 @@ internal sealed class JobExecutor
         {
             var expectedState = continuation.State;
             continuation.State = JobState.Enqueued;
-            await _storage.UpdateJobAsync(continuation, expectedState);
+            if (!await _storage.UpdateJobAsync(continuation, expectedState))
+                continue;
 
             await _storage.AddHistoryEntryAsync(
                 continuation.Id,
@@ -379,7 +411,8 @@ internal sealed class JobExecutor
             continuation.State = JobState.Failed;
             continuation.CompletedAt = now;
             continuation.LastError = $"Parent job '{parentJobId}' permanently failed";
-            await _storage.UpdateJobAsync(continuation, expectedState);
+            if (!await _storage.UpdateJobAsync(continuation, expectedState))
+                continue;
 
             await _storage.AddHistoryEntryAsync(
                 continuation.Id,
