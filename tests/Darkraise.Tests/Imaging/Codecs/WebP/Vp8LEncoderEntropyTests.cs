@@ -203,7 +203,7 @@ public sealed class Vp8LEncoderEntropyTests
         Assert.True(covered, $"{point}: no pass covers the {size} of the image");
     }
 
-    private static string StagePath(string name)
+    internal static string StagePath(string name)
     {
         string? dir = AppContext.BaseDirectory;
         while (dir is not null && !File.Exists(Path.Combine(dir, Stages, name)))

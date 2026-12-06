@@ -38,6 +38,18 @@ internal static class Vp8LEncoder
     private const int MaxHuffmanBits = MinHuffmanBits + (1 << 3) - 1;
     private const int MaxColorCacheBits = 10;
     private const int MaxRefsBlockPerImage = 16;
+    private const int MaxHuffImageSize = 2600;
+    private const int MaxPredictorImageSize = 1 << 14;
+    private const int MinTransformBits = 2;
+    private const int NumTransformBits = 3;
+    private const int MaxTransformBits = MinTransformBits + (1 << NumTransformBits) - 1;
+    private const int ImageSizeBits = 14;
+    private const int VersionBits = 3;
+    private const byte Signature = 0x2f;
+    private const uint PredictorTransform = 0;
+    private const uint CrossColorTransform = 1;
+    private const uint SubtractGreenTransform = 2;
+    private const uint ColorIndexingTransform = 3;
 
     // libwebp's order of the code-length code lengths in the stream.
     private static ReadOnlySpan<byte> StorageOrder => [17, 18, 0, 1, 2, 3, 4, 5, 16, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
@@ -54,6 +66,744 @@ internal static class Vp8LEncoder
         public readonly ushort[] Codes = new ushort[numSymbols];
 
         public int NumSymbols => CodeLengths.Length;
+    }
+
+    // Vp8LEncoder.Encode: VP8LEncodeImage's bytes after the RIFF and chunk headers, the 0x2f signature first. With
+    // forAlpha, VP8LEncodeStream's bytes alone (alpha_enc.c writes no signature or image header), which takes the
+    // image as given: WebPEncode's replacement of transparent pixels belongs to the picture path only.
+    internal static byte[] Encode(
+        ReadOnlySpan<uint> argb,
+        int width,
+        int height,
+        WebPEncoderOptions options,
+        bool forAlpha,
+        CancellationToken ct
+    )
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (argb.Length != width * height)
+            throw new ArgumentException($"{width}x{height} needs {width * height} pixels, not {argb.Length}.", nameof(argb));
+        uint[] picture = argb.ToArray();
+        if (!forAlpha && !options.Exact)
+            ReplaceTransparentPixels(picture, width, height, ct);
+
+        var writer = new Vp8LBitWriter(0);
+        if (!forAlpha)
+        {
+            writer.PutBits((uint)(width - 1), ImageSizeBits);
+            writer.PutBits((uint)(height - 1), ImageSizeBits);
+            writer.PutBits(HasTransparency(picture) ? 1u : 0u, 1);
+            writer.PutBits(0, VersionBits);
+        }
+        EncodeStream(writer, picture, width, height, options.Quality, options.Effort, options.Exact, ct);
+        ReadOnlySpan<byte> stream = writer.Finish();
+        if (forAlpha)
+            return stream.ToArray();
+        var payload = new byte[1 + stream.Length];
+        payload[0] = Signature;
+        stream.CopyTo(payload.AsSpan(1));
+        return payload;
+    }
+
+    // WebPReplaceTransparentPixels(pic, 0x000000): every pixel whose alpha is 0 becomes 0.
+    private static void ReplaceTransparentPixels(Span<uint> argb, int width, int height, CancellationToken ct)
+    {
+        for (int y = 0; y < height; ++y)
+        {
+            if ((y & 15) == 0)
+                WebPCheckpoints.Check(WebPCheckpoint.EncodeRows, y, ct);
+            Span<uint> row = argb.Slice(y * width, width);
+            for (int x = 0; x < width; ++x)
+            {
+                if ((row[x] >> 24) == 0)
+                    row[x] = 0;
+            }
+        }
+    }
+
+    // WebPPictureHasTransparency over ARGB.
+    private static bool HasTransparency(ReadOnlySpan<uint> argb)
+    {
+        foreach (uint pixel in argb)
+        {
+            if ((pixel >> 24) != 0xff)
+                return true;
+        }
+        return false;
+    }
+
+    // EncoderAnalyze's state, VP8LEncoder's fields: the picture, its palette, the bits EncoderAnalyze chose and the
+    // transform buffers (argb, the predictor's scratch rows and the transform image).
+    private sealed class StreamEncoder(uint[] picture, int width, int height)
+    {
+        public readonly uint[] Picture = picture;
+        public readonly int Width = width;
+        public readonly int Height = height;
+        public readonly uint[] PaletteSorted = new uint[Vp8LPalette.MaxPaletteSize];
+        public readonly uint[] Palette = new uint[Vp8LPalette.MaxPaletteSize];
+        public int PaletteSize;
+        public int HistoBits;
+        public int PredictorTransformBits;
+        public int CrossColorTransformBits;
+        public bool UsePredict;
+        public bool UseCrossColor;
+        public uint[] Argb = [];
+        public uint[] ArgbScratch = [];
+        public uint[] TransformData = [];
+        public int CurrentWidth;
+    }
+
+    private enum EntropyIx
+    {
+        Direct,
+        Spatial,
+        SubGreen,
+        SpatialSubGreen,
+        Palette,
+        PaletteAndSpatial,
+        Count,
+    }
+
+    // CrunchConfig: an entropy mode, its palette sorting and the sub-configurations EncodeImageInternal tries.
+    private readonly record struct CrunchConfig(
+        EntropyIx EntropyIdx,
+        Vp8LPaletteSorting Sorting,
+        bool TryBoxLz77,
+        bool DoNoCache
+    );
+
+    // The transforms, in order, and the image EncodeImageInternal received in the crunch configuration
+    // EncodeStreamHook kept, with the bits that configuration chose (0 for a transform it did not apply).
+    internal sealed record Vp8LTransformStage(
+        string[] Transforms,
+        uint[] Argb,
+        int Width,
+        int Height,
+        int PaletteSize,
+        int CacheBits,
+        int HistogramBits,
+        int PredictorBits,
+        int CrossColorBits
+    );
+
+    [ThreadStatic]
+    internal static Action<Vp8LTransformStage>? TransformStageHook;
+
+    // VP8LEncodeStream with thread_level 0 (one worker runs every crunch configuration): EncodeStreamHook.
+    private static void EncodeStream(
+        Vp8LBitWriter writer,
+        uint[] picture,
+        int width,
+        int height,
+        int quality,
+        int method,
+        bool exact,
+        CancellationToken ct
+    )
+    {
+        var enc = new StreamEncoder(picture, width, height);
+        CrunchConfig[] crunchConfigs = EncoderAnalyze(enc, quality, method, out bool redAndBlueAlwaysZero, ct);
+        bool lowEffort = method == 0;
+        Action<Vp8LTransformStage>? hook = TransformStageHook;
+        Vp8LTransformStage? keptStage = null;
+        Vp8LBitWriterMark init = writer.Mark();
+        Vp8LBitWriter best = crunchConfigs.Length > 1 ? writer.Clone() : new Vp8LBitWriter(0);
+        int bestSize = int.MaxValue;
+        int refsBlockSize = (width * height - 1) / MaxRefsBlockPerImage + 1;
+
+        for (int idx = 0; idx < crunchConfigs.Length; ++idx)
+        {
+            CrunchConfig crunch = crunchConfigs[idx];
+            EntropyIx entropyIdx = crunch.EntropyIdx;
+            bool usePalette = entropyIdx is EntropyIx.Palette or EntropyIx.PaletteAndSpatial;
+            bool useSubtractGreen = entropyIdx is EntropyIx.SubGreen or EntropyIx.SpatialSubGreen;
+            enc.UsePredict = entropyIdx is EntropyIx.Spatial or EntropyIx.SpatialSubGreen or EntropyIx.PaletteAndSpatial;
+            enc.UseCrossColor = !lowEffort && !usePalette && !redAndBlueAlwaysZero && enc.UsePredict;
+            int cacheBits = 0;
+            int predictorBits = 0;
+            int crossColorBits = 0;
+            List<string>? transforms = hook is null ? null : [];
+            var refs = new Vp8LBackwardRefs[] { new(refsBlockSize), new(refsBlockSize) };
+
+            if (usePalette)
+            {
+                if (
+                    !Vp8LPalette.PaletteSort(
+                        crunch.Sorting,
+                        enc.Picture,
+                        width,
+                        height,
+                        width,
+                        enc.PaletteSorted,
+                        enc.PaletteSize,
+                        enc.Palette,
+                        ct
+                    )
+                )
+                    throw new System.Diagnostics.UnreachableException($"{crunch.Sorting} is not a palette sorting.");
+                EncodePalette(writer, lowEffort, enc, refs, ct);
+                MapImageFromPalette(enc, ct);
+                transforms?.Add("color-indexing");
+                // A colour cache is never larger than the number of colours.
+                if (enc.PaletteSize < (1 << MaxColorCacheBits))
+                    cacheBits = Vp8LEntropy.BitsLog2Floor((uint)enc.PaletteSize) + 1;
+            }
+            else
+            {
+                MakeInputImageCopy(enc);
+            }
+
+            if (useSubtractGreen)
+            {
+                writer.PutBits(1, 1);
+                writer.PutBits(SubtractGreenTransform, 2);
+                Vp8LPredictorEncoder.SubtractGreenFromBlueAndRed(enc.Argb.AsSpan(0, enc.CurrentWidth * height), ct);
+                transforms?.Add("subtract-green");
+            }
+
+            if (enc.UsePredict)
+            {
+                ApplyPredictFilter(
+                    enc,
+                    enc.CurrentWidth,
+                    height,
+                    quality,
+                    method,
+                    lowEffort,
+                    useSubtractGreen,
+                    exact,
+                    writer,
+                    refs,
+                    out predictorBits,
+                    ct
+                );
+                transforms?.Add("predictor");
+            }
+
+            if (enc.UseCrossColor)
+            {
+                ApplyCrossColorFilter(enc, enc.CurrentWidth, height, quality, lowEffort, writer, refs, out crossColorBits, ct);
+                transforms?.Add("cross-color");
+            }
+
+            writer.PutBits(0, 1);
+
+            ReadOnlySpan<uint> image = enc.Argb.AsSpan(0, enc.CurrentWidth * height);
+            Vp8LTransformStage? stage = transforms is null
+                ? null
+                : new(
+                    [.. transforms],
+                    image.ToArray(),
+                    enc.CurrentWidth,
+                    height,
+                    enc.PaletteSize,
+                    cacheBits,
+                    enc.HistoBits,
+                    predictorBits,
+                    crossColorBits
+                );
+            EncodeImageInternal(
+                writer,
+                image,
+                enc.CurrentWidth,
+                height,
+                new Vp8LEntropyConfig(
+                    quality,
+                    method,
+                    lowEffort,
+                    UseCache: true,
+                    cacheBits,
+                    enc.HistoBits,
+                    crunch.DoNoCache,
+                    crunch.TryBoxLz77
+                ),
+                ct
+            );
+
+            if (writer.NumBytes < bestSize)
+            {
+                bestSize = writer.NumBytes;
+                keptStage = stage;
+                Vp8LBitWriter.Swap(writer, best);
+            }
+            if (crunchConfigs.Length > 1)
+                writer.Reset(init);
+        }
+        Vp8LBitWriter.Swap(best, writer);
+        if (keptStage is not null)
+            hook?.Invoke(keptStage);
+    }
+
+    // EncoderAnalyze: the palette, the histogram and transform bits, and the crunch configurations to try.
+    private static CrunchConfig[] EncoderAnalyze(
+        StreamEncoder enc,
+        int quality,
+        int method,
+        out bool redAndBlueAlwaysZero,
+        CancellationToken ct
+    )
+    {
+        int width = enc.Width;
+        int height = enc.Height;
+        bool lowEffort = method == 0;
+        bool doNoCache = false;
+        int nLz77s;
+        redAndBlueAlwaysZero = false;
+
+        enc.PaletteSize = Vp8LPalette.GetColorPalette(enc.Picture, width, height, width, enc.PaletteSorted, ct);
+        bool usePalette = enc.PaletteSize <= Vp8LPalette.MaxPaletteSize;
+        if (!usePalette)
+            enc.PaletteSize = 0;
+
+        enc.HistoBits = GetHistoBits(method, usePalette, width, height);
+        int transformBits = GetTransformBits(method, enc.HistoBits);
+        enc.PredictorTransformBits = transformBits;
+        enc.CrossColorTransformBits = transformBits;
+
+        var configs = new List<(EntropyIx, Vp8LPaletteSorting)>();
+        if (lowEffort)
+        {
+            // AnalyzeEntropy is somewhat slow.
+            configs.Add(
+                usePalette
+                    ? (EntropyIx.Palette, Vp8LPaletteSorting.SortedDefault)
+                    : (EntropyIx.SpatialSubGreen, Vp8LPaletteSorting.UnusedPalette)
+            );
+            nLz77s = 1;
+        }
+        else
+        {
+            nLz77s = enc.PaletteSize > 0 && enc.PaletteSize <= 16 ? 2 : 1;
+            AnalyzeEntropy(
+                enc.Picture,
+                width,
+                height,
+                usePalette,
+                enc.PaletteSize,
+                transformBits,
+                out EntropyIx minEntropyIx,
+                out redAndBlueAlwaysZero,
+                ct
+            );
+            if (method == 6 && quality == 100)
+            {
+                doNoCache = true;
+                for (var i = EntropyIx.Direct; i < EntropyIx.Count; ++i)
+                {
+                    bool paletteMode = i is EntropyIx.Palette or EntropyIx.PaletteAndSpatial;
+                    if (paletteMode && !usePalette)
+                        continue;
+                    if (paletteMode)
+                    {
+                        // libwebp leaves kSortedDefault out here for backward compatibility.
+                        for (
+                            var sorting = Vp8LPaletteSorting.SortedDefault;
+                            sorting < Vp8LPaletteSorting.UnusedPalette;
+                            ++sorting
+                        )
+                        {
+                            if (sorting != Vp8LPaletteSorting.SortedDefault)
+                                configs.Add((i, sorting));
+                        }
+                    }
+                    else
+                    {
+                        configs.Add((i, Vp8LPaletteSorting.UnusedPalette));
+                    }
+                }
+            }
+            else
+            {
+                configs.Add((minEntropyIx, usePalette ? Vp8LPaletteSorting.MinimizeDelta : Vp8LPaletteSorting.UnusedPalette));
+                if (quality >= 75 && method == 5)
+                {
+                    doNoCache = true;
+                    if (minEntropyIx == EntropyIx.Palette)
+                        configs.Add((EntropyIx.PaletteAndSpatial, Vp8LPaletteSorting.MinimizeDelta));
+                }
+            }
+        }
+        return [.. configs.Select(c => new CrunchConfig(c.Item1, c.Item2, nLz77s == 2, doNoCache))];
+    }
+
+    // AnalyzeEntropy: the entropy mode whose histograms cost least, and whether that mode's red and blue are all zero.
+    private static void AnalyzeEntropy(
+        ReadOnlySpan<uint> argb,
+        int width,
+        int height,
+        bool usePalette,
+        int paletteSize,
+        int transformBits,
+        out EntropyIx minEntropyIx,
+        out bool redAndBlueAlwaysZero,
+        CancellationToken ct
+    )
+    {
+        if (usePalette && paletteSize <= 16)
+        {
+            // Small palettes pack 2, 4 or 8 pixels together and beat any other transform in practice.
+            minEntropyIx = EntropyIx.Palette;
+            redAndBlueAlwaysZero = true;
+            return;
+        }
+
+        var histo = new uint[(int)HistoIx.Total * HistoBuckets];
+        uint pixPrev = argb[0]; // Skips the first pixel.
+        for (int y = 0; y < height; ++y)
+        {
+            if ((y & 15) == 0)
+                WebPCheckpoints.Check(WebPCheckpoint.EncodeRows, y, ct);
+            ReadOnlySpan<uint> currRow = argb.Slice(y * width, width);
+            ReadOnlySpan<uint> prevRow = y == 0 ? default : argb.Slice((y - 1) * width, width);
+            for (int x = 0; x < width; ++x)
+            {
+                uint pix = currRow[x];
+                uint pixDiff = SubPixels(pix, pixPrev);
+                pixPrev = pix;
+                if (pixDiff == 0 || (y > 0 && pix == prevRow[x]))
+                    continue;
+                AddSingle(pix, histo, HistoIx.Alpha, HistoIx.Red, HistoIx.Green, HistoIx.Blue);
+                AddSingle(pixDiff, histo, HistoIx.AlphaPred, HistoIx.RedPred, HistoIx.GreenPred, HistoIx.BluePred);
+                AddSingleSubGreen(pix, histo, HistoIx.RedSubGreen, HistoIx.BlueSubGreen);
+                AddSingleSubGreen(pixDiff, histo, HistoIx.RedPredSubGreen, HistoIx.BluePredSubGreen);
+                // The palette's entropy is approximated by that of a multiplicative hash.
+                ++histo[Bucket(HistoIx.Palette, HashPix(pix))];
+            }
+        }
+
+        // One zero more in each predicted histogram: the pixDiff == 0 test removes the zeros too well, and at least
+        // one of them is likely to exist.
+        ++histo[Bucket(HistoIx.RedPredSubGreen, 0)];
+        ++histo[Bucket(HistoIx.BluePredSubGreen, 0)];
+        ++histo[Bucket(HistoIx.RedPred, 0)];
+        ++histo[Bucket(HistoIx.GreenPred, 0)];
+        ++histo[Bucket(HistoIx.BluePred, 0)];
+        ++histo[Bucket(HistoIx.AlphaPred, 0)];
+
+        Span<ulong> entropyComp = stackalloc ulong[(int)HistoIx.Total];
+        for (int j = 0; j < (int)HistoIx.Total; ++j)
+            entropyComp[j] = Vp8LEntropy.BitsEntropy(histo.AsSpan(j * HistoBuckets, HistoBuckets), HistoBuckets);
+        Span<ulong> entropy = stackalloc ulong[(int)EntropyIx.Count];
+        entropy[(int)EntropyIx.Direct] =
+            entropyComp[(int)HistoIx.Alpha]
+            + entropyComp[(int)HistoIx.Red]
+            + entropyComp[(int)HistoIx.Green]
+            + entropyComp[(int)HistoIx.Blue];
+        entropy[(int)EntropyIx.Spatial] =
+            entropyComp[(int)HistoIx.AlphaPred]
+            + entropyComp[(int)HistoIx.RedPred]
+            + entropyComp[(int)HistoIx.GreenPred]
+            + entropyComp[(int)HistoIx.BluePred];
+        entropy[(int)EntropyIx.SubGreen] =
+            entropyComp[(int)HistoIx.Alpha]
+            + entropyComp[(int)HistoIx.RedSubGreen]
+            + entropyComp[(int)HistoIx.Green]
+            + entropyComp[(int)HistoIx.BlueSubGreen];
+        entropy[(int)EntropyIx.SpatialSubGreen] =
+            entropyComp[(int)HistoIx.AlphaPred]
+            + entropyComp[(int)HistoIx.RedPredSubGreen]
+            + entropyComp[(int)HistoIx.GreenPred]
+            + entropyComp[(int)HistoIx.BluePredSubGreen];
+        entropy[(int)EntropyIx.Palette] = entropyComp[(int)HistoIx.Palette];
+
+        // The transforms' own storage: 14 predictors per spatial tile, 24 for the three channels a colour transform
+        // element holds, and about 8 bits per differentially coded palette entry.
+        ulong transformTiles =
+            (ulong)Vp8LEntropy.SubSampleSize(width, transformBits) * (ulong)Vp8LEntropy.SubSampleSize(height, transformBits);
+        entropy[(int)EntropyIx.Spatial] += transformTiles * Vp8LEntropy.FastLog2(14);
+        entropy[(int)EntropyIx.SpatialSubGreen] += transformTiles * Vp8LEntropy.FastLog2(24);
+        entropy[(int)EntropyIx.Palette] += ((ulong)paletteSize * 8) << Vp8LEntropy.Log2PrecisionBits;
+
+        EntropyIx lastModeToAnalyze = usePalette ? EntropyIx.Palette : EntropyIx.SpatialSubGreen;
+        minEntropyIx = EntropyIx.Direct;
+        for (var k = EntropyIx.Direct + 1; k <= lastModeToAnalyze; ++k)
+        {
+            if (entropy[(int)minEntropyIx] > entropy[(int)k])
+                minEntropyIx = k;
+        }
+
+        // Whether the chosen mode's red and blue histograms are zero past bucket 0, so that the cross-colour search
+        // can be skipped.
+        (HistoIx Red, HistoIx Blue) pair = minEntropyIx switch
+        {
+            EntropyIx.Direct => (HistoIx.Red, HistoIx.Blue),
+            EntropyIx.Spatial => (HistoIx.RedPred, HistoIx.BluePred),
+            EntropyIx.SubGreen => (HistoIx.RedSubGreen, HistoIx.BlueSubGreen),
+            EntropyIx.SpatialSubGreen => (HistoIx.RedPredSubGreen, HistoIx.BluePredSubGreen),
+            _ => (HistoIx.Red, HistoIx.Blue),
+        };
+        redAndBlueAlwaysZero = true;
+        for (int i = 1; i < HistoBuckets; ++i)
+        {
+            if ((histo[Bucket(pair.Red, i)] | histo[Bucket(pair.Blue, i)]) != 0)
+            {
+                redAndBlueAlwaysZero = false;
+                break;
+            }
+        }
+    }
+
+    private enum HistoIx
+    {
+        Alpha,
+        AlphaPred,
+        Green,
+        GreenPred,
+        Red,
+        RedPred,
+        Blue,
+        BluePred,
+        RedSubGreen,
+        RedPredSubGreen,
+        BlueSubGreen,
+        BluePredSubGreen,
+        Palette,
+        Total,
+    }
+
+    private const int HistoBuckets = 256;
+
+    private static int Bucket(HistoIx histogram, int value) => (int)histogram * HistoBuckets + value;
+
+    private static void AddSingle(uint p, uint[] histo, HistoIx a, HistoIx r, HistoIx g, HistoIx b)
+    {
+        ++histo[Bucket(a, (int)((p >> 24) & 0xff))];
+        ++histo[Bucket(r, (int)((p >> 16) & 0xff))];
+        ++histo[Bucket(g, (int)((p >> 8) & 0xff))];
+        ++histo[Bucket(b, (int)(p & 0xff))];
+    }
+
+    private static void AddSingleSubGreen(uint p, uint[] histo, HistoIx r, HistoIx b)
+    {
+        int green = (int)p >> 8; // The upper bits are masked away below.
+        ++histo[Bucket(r, (((int)p >> 16) - green) & 0xff)];
+        ++histo[Bucket(b, ((int)p - green) & 0xff)];
+    }
+
+    private static int HashPix(uint pix) => (int)(((((ulong)pix + (pix >> 19)) * 0x39c5fba7ul) & 0xffffffffu) >> 24);
+
+    // VP8LSubPixels: per-channel a - b modulo 256.
+    private static uint SubPixels(uint a, uint b)
+    {
+        uint alphaAndGreen = 0x00ff00ffu + (a & 0xff00ff00u) - (b & 0xff00ff00u);
+        uint redAndBlue = 0xff00ff00u + (a & 0x00ff00ffu) - (b & 0x00ff00ffu);
+        return (alphaAndGreen & 0xff00ff00u) | (redAndBlue & 0x00ff00ffu);
+    }
+
+    // ClampBits: bits within [minBits, maxBits], raised until the sub-sampled image fits imageSizeMax, then lowered
+    // while the image would still be one tile.
+    private static int ClampBits(int width, int height, int bits, int minBits, int maxBits, int imageSizeMax)
+    {
+        bits =
+            bits < minBits ? minBits
+            : bits > maxBits ? maxBits
+            : bits;
+        int imageSize = Vp8LEntropy.SubSampleSize(width, bits) * Vp8LEntropy.SubSampleSize(height, bits);
+        while (bits < maxBits && imageSize > imageSizeMax)
+        {
+            ++bits;
+            imageSize = Vp8LEntropy.SubSampleSize(width, bits) * Vp8LEntropy.SubSampleSize(height, bits);
+        }
+        while (bits > minBits && imageSize == 1)
+        {
+            imageSize = Vp8LEntropy.SubSampleSize(width, bits - 1) * Vp8LEntropy.SubSampleSize(height, bits - 1);
+            if (imageSize != 1)
+                break;
+            --bits;
+        }
+        return bits;
+    }
+
+    private static int GetHistoBits(int method, bool usePalette, int width, int height) =>
+        ClampBits(width, height, (usePalette ? 9 : 7) - method, MinHuffmanBits, MaxHuffmanBits, MaxHuffImageSize);
+
+    private static int GetTransformBits(int method, int histoBits)
+    {
+        int maxTransformBits =
+            method < 4 ? 6
+            : method > 4 ? 4
+            : 5;
+        return histoBits > maxTransformBits ? maxTransformBits : histoBits;
+    }
+
+    private static void ApplyPredictFilter(
+        StreamEncoder enc,
+        int width,
+        int height,
+        int quality,
+        int method,
+        bool lowEffort,
+        bool usedSubtractGreen,
+        bool exact,
+        Vp8LBitWriter writer,
+        Vp8LBackwardRefs[] refs,
+        out int bestBits,
+        CancellationToken ct
+    )
+    {
+        // A palette's indices are never near-lossless (strength 100), and near_lossless stays at WebPConfigInit's 100.
+        const int NearLosslessStrength = 100;
+        int maxBits = ClampBits(
+            width,
+            height,
+            enc.PredictorTransformBits,
+            MinTransformBits,
+            MaxTransformBits,
+            MaxPredictorImageSize
+        );
+        int minBits = ClampBits(
+            width,
+            height,
+            maxBits - 2 * (method > 4 ? method - 4 : 0),
+            MinTransformBits,
+            MaxTransformBits,
+            MaxPredictorImageSize
+        );
+        Vp8LPredictorEncoder.ResidualImage(
+            width,
+            height,
+            minBits,
+            maxBits,
+            lowEffort,
+            enc.Argb,
+            enc.ArgbScratch,
+            enc.TransformData,
+            NearLosslessStrength,
+            exact,
+            usedSubtractGreen,
+            ct,
+            out bestBits
+        );
+        writer.PutBits(1, 1);
+        writer.PutBits(PredictorTransform, 2);
+        writer.PutBits((uint)(bestBits - MinTransformBits), NumTransformBits);
+        EncodeImageNoHuffman(
+            writer,
+            enc.TransformData,
+            new Vp8LHashChain(Vp8LEntropy.SubSampleSize(width, bestBits) * Vp8LEntropy.SubSampleSize(height, bestBits)),
+            refs,
+            Vp8LEntropy.SubSampleSize(width, bestBits),
+            Vp8LEntropy.SubSampleSize(height, bestBits),
+            quality,
+            lowEffort,
+            ct
+        );
+    }
+
+    private static void ApplyCrossColorFilter(
+        StreamEncoder enc,
+        int width,
+        int height,
+        int quality,
+        bool lowEffort,
+        Vp8LBitWriter writer,
+        Vp8LBackwardRefs[] refs,
+        out int bestBits,
+        CancellationToken ct
+    )
+    {
+        Vp8LPredictorEncoder.ColorSpaceTransform(
+            width,
+            height,
+            enc.CrossColorTransformBits,
+            quality,
+            enc.Argb,
+            enc.TransformData,
+            ct,
+            out bestBits
+        );
+        writer.PutBits(1, 1);
+        writer.PutBits(CrossColorTransform, 2);
+        writer.PutBits((uint)(bestBits - MinTransformBits), NumTransformBits);
+        EncodeImageNoHuffman(
+            writer,
+            enc.TransformData,
+            new Vp8LHashChain(Vp8LEntropy.SubSampleSize(width, bestBits) * Vp8LEntropy.SubSampleSize(height, bestBits)),
+            refs,
+            Vp8LEntropy.SubSampleSize(width, bestBits),
+            Vp8LEntropy.SubSampleSize(height, bestBits),
+            quality,
+            lowEffort,
+            ct
+        );
+    }
+
+    // AllocateTransformBuffer: argb (width x height), the predictor's two scratch rows of pixels with one extra
+    // pixel each plus two rows of bytes, and the transform image at the smallest tile size.
+    private static void AllocateTransformBuffer(StreamEncoder enc, int width, int height)
+    {
+        int argbScratchSize = enc.UsePredict ? (width + 1) * 2 + (width * 2 + sizeof(uint) - 1) / sizeof(uint) : 0;
+        int transformDataSize =
+            enc.UsePredict || enc.UseCrossColor
+                ? Vp8LEntropy.SubSampleSize(width, MinTransformBits) * Vp8LEntropy.SubSampleSize(height, MinTransformBits)
+                : 0;
+        enc.Argb = new uint[width * height];
+        enc.ArgbScratch = new uint[argbScratchSize];
+        enc.TransformData = new uint[transformDataSize];
+        enc.CurrentWidth = width;
+    }
+
+    private static void MakeInputImageCopy(StreamEncoder enc)
+    {
+        AllocateTransformBuffer(enc, enc.Width, enc.Height);
+        enc.Picture.CopyTo(enc.Argb, 0);
+    }
+
+    // MapImageFromPalette: each pixel replaced by its palette index, 2, 4 or 8 indices bundled per pixel for palettes
+    // of at most 16 colours.
+    private static void MapImageFromPalette(StreamEncoder enc, CancellationToken ct)
+    {
+        int paletteSize = enc.PaletteSize;
+        int xbits =
+            paletteSize <= 4 ? (paletteSize <= 2 ? 3 : 2)
+            : paletteSize <= 16 ? 1
+            : 0;
+        AllocateTransformBuffer(enc, Vp8LEntropy.SubSampleSize(enc.Width, xbits), enc.Height);
+        Vp8LPalette.ApplyPalette(
+            enc.Picture,
+            enc.Width,
+            enc.Argb,
+            enc.CurrentWidth,
+            enc.Palette,
+            paletteSize,
+            enc.Width,
+            enc.Height,
+            xbits,
+            ct
+        );
+    }
+
+    // EncodePalette: the colour-indexing transform and its palette, delta-coded. A last entry of 0 is left to the
+    // decoder's zero fill, which only an unbundled palette (more than 16 colours besides 0) can use.
+    private static void EncodePalette(
+        Vp8LBitWriter writer,
+        bool lowEffort,
+        StreamEncoder enc,
+        Vp8LBackwardRefs[] refs,
+        CancellationToken ct
+    )
+    {
+        int paletteSize = enc.PaletteSize;
+        uint[] palette = enc.Palette;
+        int encodedPaletteSize = palette[paletteSize - 1] == 0 && paletteSize > 17 ? paletteSize - 1 : paletteSize;
+        writer.PutBits(1, 1);
+        writer.PutBits(ColorIndexingTransform, 2);
+        writer.PutBits((uint)(encodedPaletteSize - 1), 8);
+        var tmpPalette = new uint[Vp8LPalette.MaxPaletteSize];
+        for (int i = encodedPaletteSize - 1; i >= 1; --i)
+            tmpPalette[i] = SubPixels(palette[i], palette[i - 1]);
+        tmpPalette[0] = palette[0];
+        EncodeImageNoHuffman(
+            writer,
+            tmpPalette.AsSpan(0, encodedPaletteSize),
+            new Vp8LHashChain(encodedPaletteSize),
+            refs,
+            encodedPaletteSize,
+            1,
+            quality: 20,
+            lowEffort,
+            ct
+        );
     }
 
     // EncodeImageInternal: the entropy-coded image (colour cache, meta Huffman image, Huffman codes and the coded
