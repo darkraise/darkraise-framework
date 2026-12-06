@@ -9,12 +9,17 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 /// The <c>data-postgres-values</c> target: a kind byte, a type byte, then one binary column value. The type byte picks
 /// the column's server type from every type the driver names; the server's answer (one column of that type, one row
 /// holding the value) is read through a command's reader and the getter of the chosen <see cref="ScalarKind"/>, so a
-/// value meets every codec, and every getter meets every type.
+/// value meets every codec, and every getter meets every type. A kind byte of <see cref="ScriptSelector"/> or more
+/// instead takes every byte after it as the server's whole answer to a script's simple Query, read by the
+/// connection's script loop: results, rows, command tags, errors, copy responses and ReadyForQuery.
 /// </summary>
 public static class PostgresValuesTarget
 {
     /// <summary>libfuzzer-dotnet's input ceiling: a larger input returns before the reader.</summary>
     public const int MaxInputBytes = 1_048_576;
+
+    /// <summary>The lowest kind byte that runs the script path.</summary>
+    public const byte ScriptSelector = 0xC0;
 
     private static readonly uint[] Types =
     [
@@ -68,9 +73,15 @@ public static class PostgresValuesTarget
     {
         if (input.Length < 2 || input.Length - 2 > MaxInputBytes)
             return;
+        // The stream completes every read at once, so the awaits below finish on the oracle's thread.
+        if (input.Span[0] >= ScriptSelector)
+        {
+            RunScriptAsync(input[1..], context).GetAwaiter().GetResult();
+            return;
+        }
+
         var kind = (ScalarKind)(input.Span[0] % (Enum.GetValues<ScalarKind>().Length));
         uint type = Types[input.Span[1] % Types.Length];
-        // The stream completes every read at once, so the awaits below finish on the oracle's thread.
         RunAsync(kind, type, input[2..], context).GetAwaiter().GetResult();
     }
 
@@ -82,6 +93,14 @@ public static class PostgresValuesTarget
         context.MarkIdentifyDone();
         while (await reader.ReadAsync(context.CancellationToken))
             Read(reader, kind);
+    }
+
+    private static async Task RunScriptAsync(ReadOnlyMemory<byte> server, FuzzContext context)
+    {
+        using var stream = new FuzzServerStream(server);
+        await using PostgresConnection connection = PostgresConnection.ForStream(stream, PostgresMessagesTarget.Options());
+        context.MarkIdentifyDone();
+        await connection.ExecuteScriptAsync("SELECT v", context.CancellationToken);
     }
 
     private static void Read(RowReader reader, ScalarKind kind)

@@ -222,6 +222,17 @@ internal sealed record SqlTableSource(SqlTable Table, string Alias) : SqlSource(
 [Experimental("DRDATA001")]
 internal sealed record SqlDerivedSource(SelectExpression Select, string Alias) : SqlSource(Alias);
 
+/// <summary>
+/// A raw SQL text read as a derived table under an alias. Hole <c>i</c> is <see cref="Holes"/>[i], whose store type is
+/// empty: its placeholder is written with no cast, so the text decides the type.
+/// </summary>
+/// <param name="Segments">The text's pieces in order.</param>
+/// <param name="Holes">The parameter of each argument, by argument index.</param>
+/// <param name="Alias">The alias the select over it reads.</param>
+[Experimental("DRDATA001")]
+internal sealed record SqlRawSource(IReadOnlyList<RawSegment> Segments, IReadOnlyList<SqlParameter> Holes, string Alias)
+    : SqlSource(Alias);
+
 /// <summary>One key of an <c>ORDER BY</c>.</summary>
 [Experimental("DRDATA001")]
 internal sealed record SqlOrdering(SqlExpression Expression, bool Descending);

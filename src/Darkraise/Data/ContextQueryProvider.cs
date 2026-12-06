@@ -94,10 +94,11 @@ internal sealed class ContextQueryProvider : IQueryProvider
             key,
             NullPattern.Of(key.Slots, slotValues),
             Context.GetModel(),
+            Context.GetRowTypes(),
             dialect,
             Context.Options.SensitiveDataLogging
         );
-        GeneratedQuery generated = dialect.Generate(translated.Select);
+        GeneratedQuery generated = QueryExecutor.Generate(dialect, translated);
         var writer = new RecordingWriter();
         foreach (ParameterPlan plan in translated.InPlaceholderOrder(generated))
         {
@@ -159,6 +160,8 @@ internal sealed class ContextQueryProvider : IQueryProvider
         public override void Add(TimeSpan value) => Values.Add(value);
 
         public override void AddNull(ScalarKind kind) => Values.Add(null);
+
+        public override void AddNull() => Values.Add(null);
 
         public override void AddArray<T>(ReadOnlySpan<T> values) => Values.Add(values.ToArray());
     }

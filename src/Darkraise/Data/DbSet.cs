@@ -106,6 +106,7 @@ public sealed class DbSet<
     public async ValueTask<TEntity?> FindAsync(object?[] keyValues, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(keyValues);
+        GetEntityType().ThrowIfKeyless();
         ConcurrencyDetector.Scope scope = context.StateManager.EnterAsyncOperation(nameof(FindAsync));
         try
         {
@@ -210,14 +211,14 @@ public sealed class DbSet<
     // No message carries a key value.
     private static ScalarValue[] ConvertKey(RuntimeEntityType<TEntity> type, object?[] keyValues)
     {
-        int count = type.Key.Properties.Count;
+        int count = type.RequiredKey.Properties.Count;
         ScalarValue[] key = new ScalarValue[count];
         bool valid = keyValues.Length == count;
         for (int i = 0; valid && i < count; i++)
             valid = type.Binders[i].TryConvertKey(keyValues[i], out key[i]);
         if (valid)
             return key;
-        string properties = string.Join(", ", type.Key.Properties.Select(p => $"{p.Name}: {p.ClrType.Name}"));
+        string properties = string.Join(", ", type.RequiredKey.Properties.Select(p => $"{p.Name}: {p.ClrType.Name}"));
         throw new ArgumentException(
             $"The key of {type.ClrType.Name} is ({properties}): FindAsync takes {count} value(s), each of its property's "
                 + "own type, in key order.",
@@ -229,7 +230,7 @@ public sealed class DbSet<
     {
         SqlColumn[] columns = [.. type.Properties.Select(p => new SqlColumn(p.Column, p.StoreType, p.Kind))];
         return context.Options.Provider!.Dialect.Generate(
-            new SelectByKeyStatement(new SqlTable(type.Schema, type.Table), columns, columns[..type.Key.Properties.Count])
+            new SelectByKeyStatement(new SqlTable(type.Schema, type.Table), columns, columns[..type.RequiredKey.Properties.Count])
         );
     }
 

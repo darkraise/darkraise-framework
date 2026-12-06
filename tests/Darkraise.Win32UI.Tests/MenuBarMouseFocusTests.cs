@@ -159,41 +159,134 @@ public class MenuBarMouseFocusTests
         Assert.False(rig.Router.IsMenuBarActive);
     }
 
-    [Fact]
-    public void MouseOpen_Escape_RingsTheTitle_AndASecondEscapeGivesFocusBackWithTheRing()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MouseOpen_OneEscape_LeavesMenuMode_AndGivesFocusBackWithTheRing(bool hopFirst)
     {
         var rig = Wire();
-        Click(rig, 2);
+        Click(rig, 1);
+        if (hopFirst)
+        {
+            rig.Menu.OnKeyDown(VirtualKeys.Right);
+            rig.Router.PushOverlay(rig.Menu.OpenPopupForTest!);
+        }
 
         rig.Router.HandleKeyDown(VirtualKeys.Escape);
 
         Assert.False(rig.Menu.IsDropdownOpenForTest);
-        Assert.Same(rig.Menu, rig.Router.FocusedControl);
-        Assert.True(rig.Menu.IsFocusVisible);
-        Assert.Equal(2, rig.Menu.KeyboardIndexForTest);
-
-        rig.Router.HandleKeyDown(VirtualKeys.Escape);
-
+        Assert.False(rig.Router.IsMenuBarActive);
+        Assert.False(rig.Menu.IsFocusVisible);
+        Assert.Equal(-1, rig.Menu.KeyboardIndexForTest);
         Assert.Same(rig.Field, rig.Router.FocusedControl);
         Assert.True(rig.Field.IsFocusVisible);
-        Assert.Equal(-1, rig.Menu.KeyboardIndexForTest);
-        Assert.False(rig.Router.IsMenuBarActive);
     }
 
     [Fact]
-    public void MouseOpen_Escape_ThenFocusElsewhere_LeavesTheBar_SoAltEntersItAfresh()
+    public void MouseOpen_EscapeWithASubmenuOpen_ClosesOnlyTheSubmenu()
     {
         var rig = Wire();
-        Click(rig, 2);
+        Click(rig, 1);
+        var popup = rig.Menu.OpenPopupForTest!;
+        popup.AttachSubmenuForTest(new MenuPopup([], onDismiss: () => { }));
+
         rig.Router.HandleKeyDown(VirtualKeys.Escape);
 
-        rig.Router.SetFocus(rig.Other, focusVisible: true);
+        Assert.True(rig.Menu.IsDropdownOpenForTest);
+        Assert.Null(popup.SubPopupForTest);
+        Assert.True(rig.Router.IsMenuBarActiveByClick);
 
+        rig.Router.HandleKeyDown(VirtualKeys.Escape);
+
+        Assert.False(rig.Menu.IsDropdownOpenForTest);
         Assert.False(rig.Router.IsMenuBarActive);
-        TapAlt(rig.Router);
-        Assert.Same(rig.Menu, rig.Router.FocusedControl);
-        TapAlt(rig.Router);
-        Assert.Same(rig.Other, rig.Router.FocusedControl);
+        Assert.Same(rig.Field, rig.Router.FocusedControl);
+    }
+
+    [Fact]
+    public void MouseOpen_WithNothingFocused_OneEscape_LeavesNothingFocused()
+    {
+        var rig = Wire();
+        rig.Router.SetFocus(null);
+        Click(rig, 1);
+
+        rig.Router.HandleKeyDown(VirtualKeys.Escape);
+
+        Assert.Null(rig.Router.FocusedControl);
+        Assert.Equal(-1, rig.Menu.KeyboardIndexForTest);
+        Assert.False(rig.Menu.IsFocusVisible);
+    }
+
+    [Theory]
+    [InlineData("tab")]
+    [InlineData("alt")]
+    public void ClickOnAFocusedBar_KeepsTheTwoStepEscape(string howFocused)
+    {
+        var rig = Wire();
+        if (howFocused == "tab")
+            rig.Router.SetFocus(rig.Menu, focusVisible: true);
+        else
+            TapAlt(rig.Router);
+        Click(rig, 1);
+
+        rig.Router.HandleKeyDown(VirtualKeys.Escape);
+
+        Assert.False(rig.Menu.IsDropdownOpenForTest);
+        Assert.Equal(1, rig.Menu.KeyboardIndexForTest);
+        if (howFocused == "tab")
+        {
+            Assert.False(rig.Router.IsMenuBarActive);
+            Assert.Same(rig.Menu, rig.Router.FocusedControl);
+            Assert.True(rig.Menu.IsFocusVisible);
+        }
+        else
+            Assert.True(rig.Router.IsMenuBarActive);
+
+        rig.Router.HandleKeyDown(VirtualKeys.Escape);
+
+        if (howFocused == "tab")
+        {
+            // A Tab-focused bar has no menu mode to leave, so it keeps its Tab ring (UX-6).
+            Assert.Same(rig.Menu, rig.Router.FocusedControl);
+            Assert.True(rig.Menu.IsFocusVisible);
+        }
+        else
+        {
+            Assert.False(rig.Router.IsMenuBarActive);
+            Assert.Equal(-1, rig.Menu.KeyboardIndexForTest);
+            Assert.Same(rig.Field, rig.Router.FocusedControl);
+        }
+    }
+
+    [Theory]
+    [InlineData("escape")]
+    [InlineData("command")]
+    [InlineData("outside click")]
+    [InlineData("alt")]
+    public void AfterMenuModeEnds_NoTitlePaintsABox(string ending)
+    {
+        var rig = Wire();
+        Click(rig, 1);
+
+        switch (ending)
+        {
+            case "escape":
+                rig.Router.HandleKeyDown(VirtualKeys.Escape);
+                break;
+            case "command":
+                rig.Menu.OpenPopupForTest!.ActivateIndexForTest(0);
+                break;
+            case "outside click":
+                rig.Menu.OpenPopupForTest!.DismissForTest();
+                break;
+            default:
+                TapAlt(rig.Router);
+                break;
+        }
+
+        var recording = new RecordingDrawingContext();
+        rig.Menu.RenderForHostTest(recording, 400, 32);
+        Assert.Empty(FocusRingSweepTests.FocusMarks(recording));
     }
 
     [Fact]

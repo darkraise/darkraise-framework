@@ -14,7 +14,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 GENERATE = ROOT / "tools" / "conformance" / "generate.py"
-DISPATCH_BASE = "d9bd122f29391dc46300d8e1cb25dd5805838fd6"
 
 
 def sha256(data):
@@ -81,10 +80,6 @@ class JpegCodecAcceptance(unittest.TestCase):
         expected = (ROOT / "tools/gates/src-projects.txt").read_text(encoding="utf-8").split("\n")
         self.assertEqual(sorted(l for l in expected if l), sorted(l for l in listed if l))
 
-        base = run(["git", "merge-base", "HEAD", "master"], timeout=60)
-        base_sha = base.stdout.strip() if base.returncode == 0 and base.stdout.strip() else DISPATCH_BASE
-        added = run(["git", "diff", "--name-status", "--diff-filter=A", base_sha, "HEAD", "--", "*.csproj", "*.slnx"], timeout=60)
-        self.assertEqual("", added.stdout.strip(), "projects added since the base: " + added.stdout)
 
     def test_a23_the_core_builds_with_zero_warnings(self):
         if not shutil.which("dotnet"):

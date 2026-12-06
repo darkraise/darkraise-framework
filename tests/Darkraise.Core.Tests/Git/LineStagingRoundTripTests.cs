@@ -400,6 +400,50 @@ public sealed class LineStagingRoundTripTests : IDisposable
         Assert.Equal("a\nb\nc\n", await IndexAsync(repository, "ascii.txt"));
     }
 
+    private static byte[] AsciiLines(int length) =>
+        Encoding.ASCII.GetBytes(string.Concat(Enumerable.Repeat(new string('x', 99) + "\n", length / 100 + 1))[..length]);
+
+    [Theory]
+    [InlineData("blob")]
+    [InlineData("work tree")]
+    public async Task A17_an_invalid_byte_past_the_first_chunk_is_still_refused(string side)
+    {
+        var prefix = AsciiLines(81920 + 100);
+        byte[] changed = [.. prefix, .. Encoding.Latin1.GetBytes("caf\xE9\n")];
+        var (repository, layout) = await RepositoryAsync("late.txt", Encoding.ASCII.GetString(prefix));
+        await File.WriteAllBytesAsync(Path.Combine(repository, "late.txt"), changed);
+        var mode = side == "blob" ? ApplyMode.Unstage : ApplyMode.Stage;
+        if (side == "blob")
+            await GitAsync(repository, "add", "--", "late.txt");
+
+        var diff = await DiffAsync(layout, "late.txt", staged: side == "blob");
+        Assert.Single(diff.Hunks);
+        var result = await GitStaging.ApplyPatchAsync(_runner, layout, PartialPatchBuilder.BuildHunk(diff, 0, mode), mode);
+
+        Assert.False(result.Success);
+        Assert.Contains("'late.txt' is not UTF-8", result.Run.StandardError);
+    }
+
+    [Fact]
+    public async Task A17_a_character_straddling_the_chunk_boundary_is_accepted()
+    {
+        var committed = Encoding.ASCII.GetString(AsciiLines(81919)) + "€\n";
+        Assert.Equal(81923, Encoding.UTF8.GetByteCount(committed));
+        var (repository, layout) = await RepositoryAsync("edge.txt", committed);
+        await WriteAsync(repository, "edge.txt", committed + "tail\n");
+
+        var diff = await DiffAsync(layout, "edge.txt", staged: false);
+        var result = await GitStaging.ApplyPatchAsync(
+            _runner,
+            layout,
+            PartialPatchBuilder.BuildHunk(diff, 0, ApplyMode.Stage),
+            ApplyMode.Stage
+        );
+
+        Assert.True(result.Success, result.Run.StandardError);
+        Assert.Equal(committed + "tail\n", await IndexAsync(repository, "edge.txt"));
+    }
+
     // diff --no-index reads the file through git's conversion, so the patch holds LF lines, as git add would store.
     [Fact]
     public async Task Crlf_lines_of_an_untracked_file_are_staged_normalised_under_autocrlf()

@@ -26,6 +26,9 @@ internal sealed class PostgresConnection : DatabaseConnection
     internal const string ResetSql =
         "SET SESSION AUTHORIZATION DEFAULT; RESET ALL; CLOSE ALL; UNLISTEN *; SELECT pg_advisory_unlock_all(); DISCARD SEQUENCES; DISCARD TEMP";
 
+    // A script's log line carries no parameters.
+    private static readonly PostgresParameterWriter NoParameters = new(new DatabaseLimits());
+
     private readonly PostgresSourceOptions _options;
     private readonly Stream _stream;
     private readonly MessageReader _reader;
@@ -479,6 +482,61 @@ internal sealed class PostgresConnection : DatabaseConnection
         return await RunAsync(null, null, statements, bound, cancellationToken).ConfigureAwait(false);
     }
 
+    // A pending state reset and a pending BEGIN each go first as a Query of their own, read to ReadyForQuery before the
+    // script is sent, so a failed one leaves the script unsent: a failed reset breaks the connection (the session's
+    // state is unknown), a failed BEGIN leaves the transaction refusing commands as a failed pipelined BEGIN does. A
+    // cancellation that leaves the connection unbroken sent nothing (any failure of a send breaks it), so the step stays
+    // pending for the next command. So does a cancel or timeout the server answered: running the step again is safe,
+    // since every statement of the reset can run twice and an answered BEGIN left no transaction open.
+    internal override async ValueTask<long> ExecuteScriptAsync(string sql, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(sql);
+        CheckReady();
+        CheckTransactionOpen();
+        TimeSpan timeout = CommandTimeout(null);
+        DriverLog.Executing(_options, sql, NoParameters);
+        if (_resetPending)
+        {
+            _resetPending = false;
+            try
+            {
+                await RunScriptAsync(ResetSql, timeout, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is OperationCanceledException or DatabaseTimeoutException && !_broken)
+            {
+                _resetPending = true;
+                throw;
+            }
+            catch (DatabaseServerException e)
+            {
+                Break();
+                throw new DatabaseConnectionException(
+                    "The state reset sent ahead of the script failed, so the connection is closed; the script was not sent.",
+                    isTransient: false,
+                    outcomeUnknown: false,
+                    e
+                );
+            }
+        }
+
+        if (_begin is { } begin)
+        {
+            _begin = null;
+            try
+            {
+                await RunScriptAsync(begin, timeout, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception e)
+                when (e is OperationCanceledException or DatabaseTimeoutException && !_broken && TransactionStatus == (byte)'I')
+            {
+                _begin = begin;
+                throw;
+            }
+        }
+
+        return await RunScriptAsync(sql, timeout, cancellationToken).ConfigureAwait(false);
+    }
+
     // Ends a COPY FROM STDIN the server started: it ignores the pipeline's Sync while it waits for data, so CopyFail
     // goes with a Sync of its own.
     internal ValueTask RefuseCopyAsync(CancellationToken cancellationToken)
@@ -846,7 +904,7 @@ internal sealed class PostgresConnection : DatabaseConnection
             switch (message.Type)
             {
                 case (byte)'C' when tag is null && failure is null:
-                    tag = message.ReadCommandTag();
+                    tag = Parsed(message, static m => m.ReadCommandTag());
                     break;
                 case (byte)'E' when tag is null && failure is null:
                     ErrorFields fields = ReadErrorFields(message);
@@ -859,7 +917,7 @@ internal sealed class PostgresConnection : DatabaseConnection
 
                     break;
                 case (byte)'Z':
-                    TransactionStatus = message.TransactionStatus();
+                    TransactionStatus = Parsed(message, static m => m.TransactionStatus());
                     _reader.Reset();
                     Exception? thrown = failure is null ? null : await _cancellation.AnsweredAsync(failure).ConfigureAwait(false);
                     _cancellation.End();
@@ -874,6 +932,89 @@ internal sealed class PostgresConnection : DatabaseConnection
             }
         }
     }
+
+    // One simple Query: any number of results, rows discarded, counts summed. After an error the server skips the rest
+    // of the Query and sends ReadyForQuery. A COPY FROM STDIN is ended with CopyFail and no Sync: inside a simple Query
+    // the server answers it with an error and the Query's own ReadyForQuery, and a Sync would add another. Once the token
+    // is cancelled every read arms it, so the cancel is sent even to a server that streams faster than rows are discarded.
+    private async ValueTask<long> RunScriptAsync(string sql, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        _cancellation.Begin(timeout);
+        _ranSinceReset = true;
+        _writer.WriteQuery(sql);
+        await SendAsync(expectedReady: 1, timeout, cancellationToken).ConfigureAwait(false);
+        long count = 0;
+        DatabaseServerException? failure = null;
+        while (true)
+        {
+            BackendMessage message = cancellationToken.IsCancellationRequested
+                ? await ReadArmedAsync(cancellationToken).ConfigureAwait(false)
+                : await ReadMessageAsync(cancellationToken).ConfigureAwait(false);
+            switch (message.Type)
+            {
+                case (byte)'T' or (byte)'D' or (byte)'I' when failure is null:
+                    break;
+                case (byte)'C' when failure is null:
+                    count = Parsed(message, count, static (m, sum) => Sum(sum, PostgresRowReader.RecordsFrom(m.Body)));
+                    break;
+                case (byte)'G' when failure is null:
+                    _writer.WriteCopyFail("COPY FROM STDIN is not supported through a script.");
+                    await SendAsync(expectedReady: 0, timeout, cancellationToken).ConfigureAwait(false);
+                    break;
+                case (byte)'H' or (byte)'W':
+                    Break();
+                    throw new DatabaseProtocolException(
+                        $"The server sent {message.Name}: COPY TO STDOUT and replication do not run through a script, so the connection is closed."
+                    );
+                case (byte)'E' when failure is null:
+                    ErrorFields fields = ReadErrorFields(message);
+                    failure = ServerErrors.ToException(fields, _options, statementIndex: null);
+                    if (ServerErrors.IsFatal(fields))
+                    {
+                        Break();
+                        throw failure;
+                    }
+
+                    break;
+                case (byte)'Z':
+                    TransactionStatus = Parsed(message, static m => m.TransactionStatus());
+                    _reader.Reset();
+                    Exception? thrown = failure is null ? null : await _cancellation.AnsweredAsync(failure).ConfigureAwait(false);
+                    _cancellation.End();
+                    if (thrown is not null)
+                    {
+                        throw thrown;
+                    }
+
+                    return count;
+                default:
+                    throw Unexpected(message);
+            }
+        }
+    }
+
+    // A reply that fails to parse outside ReadMessageAsync leaves the rest of the answer unread, so it breaks the
+    // connection.
+    private T Parsed<T>(BackendMessage message, Func<BackendMessage, T> parse) => Parsed(message, parse, static (m, p) => p(m));
+
+    private T Parsed<T, TState>(BackendMessage message, TState state, Func<BackendMessage, TState, T> parse)
+    {
+        try
+        {
+            return parse(message, state);
+        }
+        catch (DatabaseProtocolException)
+        {
+            Break();
+            throw;
+        }
+    }
+
+    private static long Sum(long count, long records) =>
+        records <= long.MaxValue - count
+            ? count + records
+            : throw new DatabaseProtocolException("The server's affected counts for the script add up past Int64.MaxValue.");
 
     private DatabaseProtocolException Unexpected(BackendMessage message)
     {

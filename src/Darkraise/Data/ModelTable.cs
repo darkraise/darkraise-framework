@@ -8,9 +8,9 @@ using Darkraise.Logging;
 
 namespace Darkraise.Data;
 
-/// <summary>A built model and the statement texts of every context that shares it.</summary>
+/// <summary>A built model and the statement texts, queries and ad hoc row types of every context that shares it.</summary>
 [Experimental("DRDATA001")]
-internal sealed record BuiltModel(RuntimeModel Model, StatementCache Statements, QueryCache Queries);
+internal sealed record BuiltModel(RuntimeModel Model, StatementCache Statements, QueryCache Queries, RowTypes RowTypes);
 
 /// <summary>
 /// The process-wide models, one per context runtime type and provider model key. Concurrent first uses of a key wait
@@ -105,7 +105,7 @@ internal static class ModelTable
             Building.Value = outer;
         }
 
-        BuiltModel built = new(model, new StatementCache(), new QueryCache(context.GetType().FullName!));
+        BuiltModel built = new(model, new StatementCache(), new QueryCache(context.GetType().FullName!), new RowTypes());
         entry.Complete(built);
         // After Complete: a logger that throws must not leave the entry's waiters waiting.
         if (context.Options.Logger is { } logger && logger.IsEnabled(LogLevel.Debug))

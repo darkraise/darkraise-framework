@@ -337,7 +337,7 @@ public sealed class AllocationTests
         where TEntity : class
     {
         int count = entityType.Properties.Count;
-        int keyCount = entityType.Key.Properties.Count;
+        int keyCount = entityType.RequiredKey.Properties.Count;
         reader.Rewind();
         long before = GC.GetAllocatedBytesForCurrentThread();
         while (Next(reader))

@@ -97,7 +97,7 @@ internal static class SaveCommandBuilder
         RuntimeEntityType type = entry.EntityType;
         EntityTracker tracker = manager.TrackerOf(type);
         IReadOnlyList<RuntimeProperty> properties = type.Properties;
-        int keys = type.Key.Properties.Count;
+        int keys = type.RequiredKey.Properties.Count;
         ulong[] columns = new ulong[entry.ToWrite.Length];
         List<int> written = [];
         List<int> returning = [];
@@ -210,7 +210,7 @@ internal static class SaveCommandBuilder
         var table = new SqlTable(type.Schema, type.Table);
         SqlColumn[] Columns(IEnumerable<int> indexes) =>
             [.. indexes.Select(i => type.Properties[i]).Select(p => new SqlColumn(p.Column, p.StoreType, p.Kind))];
-        SqlColumn[] key = Columns(Enumerable.Range(0, type.Key.Properties.Count));
+        SqlColumn[] key = Columns(Enumerable.Range(0, type.RequiredKey.Properties.Count));
         return kind switch
         {
             SaveKind.Insert => dialect.Generate(new InsertStatement(table, Columns(written), Columns(returning))),
@@ -279,6 +279,8 @@ internal static class SaveCommandBuilder
         public override void Add(TimeSpan value) => Bytes += Prefix + 16;
 
         public override void AddNull(ScalarKind kind) => Bytes += Prefix;
+
+        public override void AddNull() => Bytes += Prefix;
 
         public override void AddArray<T>(ReadOnlySpan<T> values) => Bytes += Prefix + (16L * values.Length);
     }

@@ -81,15 +81,15 @@ internal sealed class QueryExecutor(DbContext context)
     }
 
     /// <summary>
-    /// Logs <paramref name="error"/> once and classifies it as a find's (spec §3.9): the exception to throw in its place,
-    /// carrying the changed flags, a message naming <paramref name="operation"/> and the driver's exception as its inner
-    /// exception, or null when the classification changes neither flag and the driver's exception is rethrown.
+    /// Logs <paramref name="error"/> once and classifies it in <paramref name="phase"/> (spec §3.9, decision 19): the
+    /// exception to throw in its place, carrying the changed flags, a message naming <paramref name="operation"/> and the
+    /// driver's exception as its inner exception, or null when the classification changes neither flag and the driver's
+    /// exception is rethrown.
     /// </summary>
-    internal DatabaseException? Classify(DatabaseException error, string operation)
+    internal DatabaseException? Classify(DatabaseException error, string operation, SavePhase phase)
     {
         context.Connection.Log?.FailedOnce(error);
-        // A query writes nothing, so it is classified as a find is.
-        (bool transient, bool unknown) = SaveOutcome.Classify(SavePhase.Find, error);
+        (bool transient, bool unknown) = SaveOutcome.Classify(phase, error);
         if (transient == error.IsTransient && unknown == error.OutcomeUnknown)
             return null;
         string message = $"{operation} failed: {error.Message}";
@@ -97,6 +97,19 @@ internal sealed class QueryExecutor(DbContext context)
             ? new DatabaseTimeoutException(message, transient, unknown, error)
             : new DatabaseConnectionException(message, transient, unknown, error);
     }
+
+    /// <summary>The phase of an attempt until its rent returns.</summary>
+    internal static SavePhase RentPhase(QueryText text) => text.UncomposedRaw ? SavePhase.Renting : SavePhase.Find;
+
+    /// <summary>
+    /// The phase of an attempt once its rent has returned. An uncomposed raw text is the one form in which a
+    /// data-modifying statement can run, so it is classified as a one-statement save; every other query writes nothing
+    /// and is classified as a find.
+    /// </summary>
+    internal static SavePhase SentPhase(QueryText text, bool inUserTransaction) =>
+        !text.UncomposedRaw ? SavePhase.Find
+        : inUserTransaction ? SavePhase.UserTransaction
+        : SavePhase.LoneStatementWritten;
 
     // One attempt: it builds its own result, so a retried attempt never returns rows of a failed one twice.
     private async Task<TResult> RunAsync<TElement, TResult>(
@@ -108,11 +121,14 @@ internal sealed class QueryExecutor(DbContext context)
     )
     {
         context.Connection.Transaction?.ThrowIfFailed();
+        bool inUserTransaction = context.Connection.Transaction is not null;
+        SavePhase phase = RentPhase(text);
         try
         {
             DatabaseConnection connection = await context
                 .Connection.RentAsync(operation, cancellationToken)
                 .ConfigureAwait(false);
+            phase = SentPhase(text, inUserTransaction);
             try
             {
                 DatabaseCommand command = connection.CreateCommand(text.Sql);
@@ -125,7 +141,7 @@ internal sealed class QueryExecutor(DbContext context)
                     return await ReadAsync<TElement, TResult>(
                             reader,
                             terminal,
-                            shaping.Shaper,
+                            text.Binder?.ShaperFor(reader) ?? shaping.Shaper,
                             Shaping(shaping),
                             cancellationToken
                         )
@@ -139,7 +155,7 @@ internal sealed class QueryExecutor(DbContext context)
         }
         catch (DatabaseException error)
         {
-            if (Classify(error, operation) is { } wrapped)
+            if (Classify(error, operation, phase) is { } wrapped)
                 throw wrapped;
             throw;
         }
@@ -155,10 +171,12 @@ internal sealed class QueryExecutor(DbContext context)
             key,
             pattern,
             context.GetModel(),
+            context.GetRowTypes(),
             dialect,
             context.Options.SensitiveDataLogging
         );
-        GeneratedQuery generated = dialect.Generate(translated.Select);
+        GeneratedQuery generated = Generate(dialect, translated);
+        bool uncomposedRaw = translated.Select.Source is SqlRawSource && !translated.Composed;
         object shaper = terminal switch
         {
             TerminalOperator.Count or TerminalOperator.LongCount => ShaperFactory.Create<long>(
@@ -173,10 +191,49 @@ internal sealed class QueryExecutor(DbContext context)
         return new QueryText(
             generated.Sql,
             translated.InPlaceholderOrder(generated),
-            new CachedShaper(shaper, key.Tracking),
+            new CachedShaper(shaper, key.Tracking && !FromSqlQuery(key.Tree)),
             translated.PagingWarning
-        );
+        )
+        {
+            Binder = uncomposedRaw ? Binder<TElement>(translated) : null,
+        };
     }
+
+    // Only a list, an array or a stream leaves a raw text uncomposed, so its shaper reads elements.
+    private static RawBinder Binder<TElement>(TranslatedQuery translated)
+    {
+        string[] columns = [.. translated.Select.Projection.Select(item => ((SqlColumnRef)item.Expression).Name)];
+        ProjectionPlan plan = translated.Projection;
+        return new RawBinder(columns, ordinals => ShaperFactory.Create<TElement>(RawBinder.Remap(plan, ordinals)));
+    }
+
+    // Database.SqlQuery's rows are never tracked, whatever their type (spec A30).
+    private static bool FromSqlQuery(Expression tree)
+    {
+        while (true)
+        {
+            switch (tree)
+            {
+                case MethodCallExpression { Arguments.Count: > 0 } call:
+                    tree = call.Arguments[0];
+                    break;
+                case UnaryExpression cast:
+                    tree = cast.Operand;
+                    break;
+                default:
+                    return tree is RawQueryRootExpression { Origin: RawOrigin.SqlQuery };
+            }
+        }
+    }
+
+    /// <summary>The text of a translation: a raw SQL source with nothing composed on it is sent as its text alone.</summary>
+    /// <param name="dialect">The provider's dialect.</param>
+    /// <param name="translated">The translation.</param>
+    /// <returns>The text and its placeholders.</returns>
+    internal static GeneratedQuery Generate(SqlDialect dialect, TranslatedQuery translated) =>
+        translated.Select.Source is SqlRawSource raw && !translated.Composed
+            ? dialect.GenerateRaw(raw)
+            : dialect.Generate(translated.Select);
 
     private static async Task<TResult> ReadAsync<TElement, TResult>(
         RowReader reader,

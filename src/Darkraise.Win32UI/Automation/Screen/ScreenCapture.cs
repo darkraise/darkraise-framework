@@ -32,6 +32,8 @@ public static class ScreenCapture
         public DibBits GetDIBits { get; init; } = NativeMethods.GetDIBits;
 
         public Func<nint, nint, uint, bool> PrintWindow { get; init; } = NativeMethods.PrintWindow;
+
+        public Func<WindowHandle, bool> IsScaled { get; init; } = window => window.IsDpiScaled;
     }
 
     /// <summary>
@@ -107,6 +109,14 @@ public static class ScreenCapture
     /// <param name="window">Window to capture.</param>
     /// <param name="rect">Optional sub-region within client area. Null = entire client.</param>
     /// <param name="options">Capture method.</param>
+    /// <returns>
+    /// The picture, or <see cref="ImageData.Empty"/> when it cannot be taken; with
+    /// <see cref="CaptureOptions.PrintWindow"/>, also when the window refuses to print itself.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// <paramref name="options"/> is <see cref="CaptureOptions.PrintWindow"/> and Windows scales the window
+    /// (<see cref="WindowHandle.IsDpiScaled"/>).
+    /// </exception>
     public static ImageData CaptureWindow(
         WindowHandle window,
         AutoRect? rect = null,
@@ -182,6 +192,10 @@ public static class ScreenCapture
 
     internal static ImageData CaptureViaPrintWindow(WindowHandle window, AutoRect rect, GdiCalls gdi)
     {
+        // Windows stretches a scaled window's picture, so its pixels no longer match the window's coordinates.
+        if (gdi.IsScaled(window))
+            throw new InvalidOperationException("The window is scaled by Windows; its own picture cannot be taken.");
+
         var clientRect = window.ClientRect;
         if (clientRect.Width <= 0 || clientRect.Height <= 0 || rect.Width <= 0 || rect.Height <= 0)
             return ImageData.Empty;
@@ -205,7 +219,9 @@ public static class ScreenCapture
         var hOld = NativeMethods.SelectObject(hdcMem, hBitmap);
         try
         {
-            _ = gdi.PrintWindow(window.Handle, hdcMem, NativeConstants.PW_CLIENTONLY | NativeConstants.PW_RENDERFULLCONTENT);
+            // A failed PrintWindow leaves the bitmap unfilled, which is not the window's picture.
+            if (!gdi.PrintWindow(window.Handle, hdcMem, NativeConstants.PW_CLIENTONLY | NativeConstants.PW_RENDERFULLCONTENT))
+                return ImageData.Empty;
 
             var bmi = new BITMAPINFO
             {

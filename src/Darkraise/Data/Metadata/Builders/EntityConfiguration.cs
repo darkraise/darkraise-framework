@@ -30,6 +30,16 @@ internal abstract class EntityConfiguration(
     /// <summary>The configured key; a later <c>HasKey</c> replaces it.</summary>
     public KeyConfiguration? Key { get; set; }
 
+    /// <summary>Whether <c>HasNoKey</c> was called.</summary>
+    public bool Keyless { get; set; }
+
+    /// <summary>Whether <c>ToView</c> was called, a null name included.</summary>
+    public bool ViewSet { get; set; }
+
+    public string? View { get; set; }
+
+    public string? ViewSchema { get; set; }
+
     /// <summary>The configured properties, in the order first configured.</summary>
     public IReadOnlyList<PropertyConfiguration> Properties => properties;
 
@@ -77,7 +87,7 @@ internal abstract class EntityConfiguration(
         string table,
         string? schema,
         IReadOnlyList<RuntimeProperty> properties,
-        RuntimeKey key,
+        RuntimeKey? key,
         IReadOnlyList<RuntimeIndex> indexes,
         IReadOnlyList<BinderSource> sources
     );
@@ -99,7 +109,7 @@ internal sealed class EntityConfiguration<
         string table,
         string? schema,
         IReadOnlyList<RuntimeProperty> properties,
-        RuntimeKey key,
+        RuntimeKey? key,
         IReadOnlyList<RuntimeIndex> indexes,
         IReadOnlyList<BinderSource> sources
     )
@@ -115,6 +125,6 @@ internal sealed class EntityConfiguration<
                         $"{source.EntityName}.{source.PropertyName}: the type {source.PropertyType.Name} has no binder."
                     );
         }
-        return new RuntimeEntityType<TEntity>(table, schema, properties, key, indexes, binders);
+        return new RuntimeEntityType<TEntity>(table, schema, properties, key, indexes, binders, ViewSet, View, ViewSchema);
     }
 }

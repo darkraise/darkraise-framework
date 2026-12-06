@@ -391,6 +391,21 @@ public sealed class TransactionTests
         Assert.Equal((byte)'I', connection.TransactionStatus);
     }
 
+    [Fact]
+    public async Task A_malformed_commit_tag_breaks()
+    {
+        var stream = new ScriptedStream(
+            Backend.Join(Begun(), Selected('T'), Backend.Message('C', "COMMIT"u8.ToArray()), Ready('I'), Selected('I'))
+        );
+        await using PostgresConnection connection = PostgresConnection.ForStream(stream, Options([]));
+        DatabaseTransaction transaction = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted);
+        Assert.Equal(7, await ValueAsync(connection));
+
+        await Assert.ThrowsAsync<DatabaseProtocolException>(() => transaction.CommitAsync().AsTask());
+
+        Assert.True(connection.IsBroken);
+    }
+
     private static async Task<int> ValueAsync(PostgresConnection connection, string sql = "SELECT a")
     {
         await using RowReader reader = await connection.CreateCommand(sql).ExecuteReaderAsync();

@@ -23,6 +23,55 @@ public static class DataQueryableExtensions
         return provider.CreateQuery<TEntity>(Expression.Call(null, self.Method, source.Expression));
     }
 
+    /// <summary>
+    /// A query over the rows of a SQL text instead of the set's table; operators composed on it wrap the text as a derived
+    /// table. Each interpolated value is sent as a parameter, never written into the text; EF Core's <c>FromSql</c>.
+    /// </summary>
+    /// <typeparam name="TEntity">The entity type; the text returns a column for each of its mapped properties.</typeparam>
+    /// <param name="source">The set the rows belong to.</param>
+    /// <param name="sql">The text; each <c>{value}</c> is a parameter.</param>
+    /// <returns>The query.</returns>
+    /// <exception cref="ArgumentException">A hole of <paramref name="sql"/> has an alignment or format.</exception>
+    public static IQueryable<TEntity> FromSql<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+        )]
+            TEntity
+    >(this DbSet<TEntity> source, FormattableString sql)
+        where TEntity : class
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(sql);
+        return Raw(source, sql.Format, sql.GetArguments());
+    }
+
+    /// <summary>
+    /// A query over the rows of a SQL text, as <see cref="FromSql"/>, with the holes written <c>{0}</c>, <c>{1}</c>…
+    /// and their values given apart; EF Core's <c>FromSqlRaw</c>.
+    /// </summary>
+    /// <typeparam name="TEntity">The entity type; the text returns a column for each of its mapped properties.</typeparam>
+    /// <param name="source">The set the rows belong to.</param>
+    /// <param name="sql">The text; <c>{n}</c> is the parameter <paramref name="parameters"/>[n], and <c>{{</c>/<c>}}</c> a literal brace.</param>
+    /// <param name="parameters">The values of the holes; every one is used.</param>
+    /// <returns>The query.</returns>
+    /// <exception cref="ArgumentException">
+    /// A hole has an alignment or format or refers past <paramref name="parameters"/>, a brace is unmatched, or a value is
+    /// used by no hole.
+    /// </exception>
+    public static IQueryable<TEntity> FromSqlRaw<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+        )]
+            TEntity
+    >(this DbSet<TEntity> source, string sql, params object?[] parameters)
+        where TEntity : class
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(sql);
+        ArgumentNullException.ThrowIfNull(parameters);
+        return Raw(source, sql, parameters);
+    }
+
     /// <summary>Every row of the query, in order, as a list.</summary>
     /// <param name="source">A set, or a query composed from one.</param>
     /// <param name="cancellationToken">Cancels the query.</param>
@@ -961,6 +1010,18 @@ public static class DataQueryableExtensions
         string method,
         CancellationToken cancellationToken
     ) => ProviderOf(source, method).ExecuteAsync<TElement, TResult>(source.Expression, terminal, cancellationToken);
+
+    private static IQueryable<TEntity> Raw<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+        )]
+            TEntity
+    >(DbSet<TEntity> source, string format, object?[] arguments)
+        where TEntity : class
+    {
+        var provider = (ContextQueryProvider)((IQueryable)source).Provider;
+        return provider.CreateQuery<TEntity>(RawQueryRootExpression.Create<TEntity>(format, arguments, RawOrigin.FromSql));
+    }
 
     private static ContextQueryProvider ProviderOf(IQueryable source, string method) =>
         (source ?? throw new ArgumentNullException(nameof(source))).Provider as ContextQueryProvider

@@ -421,7 +421,7 @@ internal sealed class PostgresRowReader : RowReader
     }
 
     // Records affected is the tag's last number ("SELECT 2", "INSERT 0 5"); a tag without one affected no rows.
-    private static long RecordsFrom(ReadOnlySpan<byte> body)
+    internal static long RecordsFrom(ReadOnlySpan<byte> body)
     {
         if (body.IsEmpty || body[^1] != 0)
         {
@@ -714,7 +714,19 @@ internal sealed class PostgresRowReader : RowReader
     {
         _state = State.Finished;
         _columns = [];
-        _connection.ReaderFinished(ready.TransactionStatus());
+        byte status;
+        try
+        {
+            status = ready.TransactionStatus();
+        }
+        catch (DatabaseProtocolException)
+        {
+            // The reader is finished, so disposing it would neither drain nor break the connection.
+            _connection.Break();
+            throw;
+        }
+
+        _connection.ReaderFinished(status);
     }
 
     private void Expect(BackendMessage message, byte type)

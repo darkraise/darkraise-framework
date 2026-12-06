@@ -184,6 +184,9 @@ internal sealed class ContextLog(ISimpleLogger logger, bool sensitive)
             return new LoggingTransaction(log, this, transaction);
         }
 
+        internal override ValueTask<long> ExecuteScriptAsync(string sql, CancellationToken cancellationToken) =>
+            log.RunAsync(this, () => log.Statement(sql, null), () => inner.ExecuteScriptAsync(sql, cancellationToken));
+
         public override ValueTask DisposeAsync() => inner.DisposeAsync();
     }
 
@@ -342,6 +345,8 @@ internal sealed class ContextLog(ISimpleLogger logger, bool sensitive)
             Record(() => inner.Add(value), sensitive ? value.ToString("c", CultureInfo.InvariantCulture) : null);
 
         public override void AddNull(ScalarKind kind) => Record(() => inner.AddNull(kind), sensitive ? "NULL" : null);
+
+        public override void AddNull() => Record(inner.AddNull, sensitive ? "NULL" : null);
 
         public override void AddArray<T>(ReadOnlySpan<T> values)
         {

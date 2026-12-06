@@ -69,6 +69,9 @@ internal sealed class PostgresParameterWriter(DatabaseLimits limits) : Parameter
             )
         );
 
+    // Type OID 0 in Parse leaves the parameter's type to the server.
+    public override void AddNull() => Append(new Slot(0, -1, 0));
+
     // Two passes over the values: the first checks every element and sizes the array, the second encodes it.
     public override void AddArray<T>(ReadOnlySpan<T> values)
     {

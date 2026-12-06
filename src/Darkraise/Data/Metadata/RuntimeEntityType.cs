@@ -11,8 +11,11 @@ internal abstract class RuntimeEntityType
         string table,
         string? schema,
         IReadOnlyList<RuntimeProperty> properties,
-        RuntimeKey key,
-        IReadOnlyList<RuntimeIndex> indexes
+        RuntimeKey? key,
+        IReadOnlyList<RuntimeIndex> indexes,
+        bool hasView,
+        string? view,
+        string? viewSchema
     )
     {
         ClrType = clrType;
@@ -21,6 +24,9 @@ internal abstract class RuntimeEntityType
         Properties = properties;
         Key = key;
         Indexes = indexes;
+        HasView = hasView;
+        View = view;
+        ViewSchema = viewSchema;
     }
 
     public Type ClrType { get; }
@@ -32,7 +38,38 @@ internal abstract class RuntimeEntityType
     /// <summary>The mapped properties: the key's in key order, then the rest ordinally by name.</summary>
     public IReadOnlyList<RuntimeProperty> Properties { get; }
 
-    public RuntimeKey Key { get; }
+    /// <summary>The primary key; null for a keyless type.</summary>
+    public RuntimeKey? Key { get; }
+
+    public bool IsKeyless => Key is null;
+
+    /// <summary>
+    /// The key of a keyed type. Tracking, saving and finding reach only keyed types; a keyless type here is refused as
+    /// read only.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The type is keyless.</exception>
+    public RuntimeKey RequiredKey => Key ?? throw ReadOnly();
+
+    /// <summary>Refuses a keyless type: it is never tracked, saved or found.</summary>
+    /// <exception cref="InvalidOperationException">The type is keyless.</exception>
+    public void ThrowIfKeyless()
+    {
+        if (Key is null)
+            throw ReadOnly();
+    }
+
+    private InvalidOperationException ReadOnly() => new($"The entity type {ClrType.Name} has no key, so it is read only.");
+
+    /// <summary>Whether <c>ToView</c> mapped the type, a null name included; such a type has no table.</summary>
+    public bool HasView { get; }
+
+    /// <summary>Whether the type maps to <see cref="Table"/>: it was not mapped to a view.</summary>
+    public bool HasTable => !HasView;
+
+    /// <summary>The view's name; null when <see cref="HasView"/> is false or <c>ToView(null)</c> was called.</summary>
+    public string? View { get; }
+
+    public string? ViewSchema { get; }
 
     public IReadOnlyList<RuntimeIndex> Indexes { get; }
 
@@ -69,17 +106,20 @@ internal sealed class RuntimeEntityType<
         string table,
         string? schema,
         IReadOnlyList<RuntimeProperty> properties,
-        RuntimeKey key,
+        RuntimeKey? key,
         IReadOnlyList<RuntimeIndex> indexes,
-        IReadOnlyList<ColumnBinder<TEntity>> binders
+        IReadOnlyList<ColumnBinder<TEntity>> binders,
+        bool hasView = false,
+        string? view = null,
+        string? viewSchema = null
     )
-        : base(typeof(TEntity), table, schema, properties, key, indexes)
+        : base(typeof(TEntity), table, schema, properties, key, indexes, hasView, view, viewSchema)
     {
         if (binders.Count != properties.Count)
             throw new ArgumentException($"{typeof(TEntity).Name}: one binder per property is required.", nameof(binders));
         Binders = binders;
         binderArray = [.. binders];
-        keyIndexes = [.. key.Properties.Select(property => property.Index)];
+        keyIndexes = key is null ? [] : [.. key.Properties.Select(property => property.Index)];
     }
 
     private readonly ColumnBinder<TEntity>[] binderArray;
@@ -99,7 +139,7 @@ internal sealed class RuntimeEntityType<
     /// <summary>The number of <see cref="ulong"/> words <see cref="Compare"/> writes: one bit per property.</summary>
     public int ChangeWords => (binderArray.Length + 63) / 64;
 
-    /// <summary>Whether the key has more than one property.</summary>
+    /// <summary>Whether the key has more than one property; read only for a keyed type.</summary>
     public bool HasCompositeKey => keyIndexes.Length > 1;
 
     /// <summary>Every property's value in property order, each byte array copied.</summary>

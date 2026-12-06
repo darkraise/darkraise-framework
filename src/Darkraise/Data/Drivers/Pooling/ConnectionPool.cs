@@ -52,6 +52,9 @@ internal sealed class ConnectionPool<TConnection> : IAsyncDisposable
     private int _inUse;
     private bool _disposed;
 
+    // Counts the ClearIdle calls: a connection whose reset began before the last one is closed when the reset ends.
+    private long _clears;
+
     public ConnectionPool(ConnectionPoolOptions options, PooledConnectionDriver<TConnection> driver)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -152,6 +155,26 @@ internal sealed class ConnectionPool<TConnection> : IAsyncDisposable
         {
             _ = Release(connection);
         }
+    }
+
+    // Closes every idle connection, the minimum size notwithstanding, and returns how many; a connection being brought
+    // to idle now is closed when that ends, and a rented one is untouched.
+    internal int ClearIdle()
+    {
+        List<TConnection> idle;
+        lock (_gate)
+        {
+            _clears++;
+            idle = [.. _idle.Select(entry => entry.Connection)];
+            _idle.Clear();
+        }
+
+        if (idle.Count > 0)
+        {
+            Track(CloseAllAsync(idle));
+        }
+
+        return idle.Count;
     }
 
     // Closes the idle connections, fails the waiters and waits for the background work started before it; rented
@@ -275,13 +298,14 @@ internal sealed class ConnectionPool<TConnection> : IAsyncDisposable
         return connection;
     }
 
-    // Returns the close it starts once the pool is disposed, so a caller can wait for it.
-    private Task Release(TConnection connection)
+    // Returns the close it starts once the pool is disposed, or once ClearIdle ran since clears was read, so a caller
+    // can wait for it.
+    private Task Release(TConnection connection, long? clears = null)
     {
         Waiter? waiter = null;
         lock (_gate)
         {
-            if (!_disposed)
+            if (!_disposed && (clears is null || clears == _clears))
             {
                 if (_waiters.First is { } first)
                 {
@@ -310,6 +334,12 @@ internal sealed class ConnectionPool<TConnection> : IAsyncDisposable
     // Runs unobserved, so every failure ends in an eviction that frees the slot.
     private async Task BringToIdleAsync(TConnection connection)
     {
+        long clears;
+        lock (_gate)
+        {
+            clears = _clears;
+        }
+
         string? reason;
         try
         {
@@ -326,7 +356,7 @@ internal sealed class ConnectionPool<TConnection> : IAsyncDisposable
 
         if (reason is null)
         {
-            await Release(connection).ConfigureAwait(false);
+            await Release(connection, clears).ConfigureAwait(false);
         }
         else
         {
