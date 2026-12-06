@@ -56,6 +56,47 @@ public sealed class GraphTrackingTests
         Assert.Same(customer, tracked.Customer);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_tracked_dependent_moves_to_the_walked_principal_holding_it(bool attach)
+    {
+        await using var context = new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(new ScriptedSource()));
+        var order = new Rel.Order();
+        var passport = new Rel.Passport { Number = "P1" };
+        context.Add(order);
+        context.Add(passport);
+        var customer = new Rel.Customer
+        {
+            Id = attach ? 7 : 0,
+            Orders = [order],
+            Passport = passport,
+        };
+
+        if (attach)
+            context.Attach(customer);
+        else
+            context.Add(customer);
+
+        Assert.Same(customer, order.Customer);
+        Assert.Same(customer, passport.Customer);
+        Assert.Equal(EntityState.Added, context.Entry(order).State);
+        Assert.Equal(EntityState.Added, context.Entry(passport).State);
+        if (attach)
+        {
+            Assert.Equal((7, 7), (order.CustomerId, passport.CustomerId));
+        }
+        else
+        {
+            InternalEntry principal = context.StateManager.Find(customer)!;
+            foreach (object dependent in new object[] { order, passport })
+            {
+                InternalEntry entry = context.StateManager.Find(dependent)!;
+                Assert.Same(principal, context.StateManager.Fixer.WaitingPrincipal(entry, entry.EntityType.ForeignKeys[0]));
+            }
+        }
+    }
+
     [Fact]
     public async Task Failure_tracks_nothing()
     {

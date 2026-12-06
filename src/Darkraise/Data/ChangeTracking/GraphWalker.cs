@@ -14,11 +14,12 @@ internal sealed class GraphWalker(StateManager manager)
     /// Tracks <paramref name="root"/> and every untracked entity it reaches by <paramref name="operation"/>'s cell; under
     /// Remove, the whole graph is attached by Attach's cell first, with its fix-up, and then the root alone takes Remove's
     /// (Deleted, or Detached when the attach gave Added: R12). An entity already tracked keeps its state and the walk does
-    /// not go through it. A skip navigation's pair without a tracked join row gets one: Added under Add and Discover,
-    /// Unchanged (or Added, when an end's key is pending) otherwise. Principals are tracked before their dependents where
-    /// no cycle prevents it. When any step throws, every change of the walk is taken back and nothing it reached stays
-    /// tracked. <paramref name="rootPrincipals"/> names tracked principals of the root, per foreign key, that the caller
-    /// reached it from (change detection's collection).
+    /// not go through it; one a walked principal's navigation holds as a dependent moves to that principal. A skip
+    /// navigation's pair without a tracked join row gets one: Added under Add and Discover, Unchanged (or Added, when an
+    /// end's key is pending) otherwise. Principals are tracked before their dependents where no cycle prevents it. When any
+    /// step throws, every change of the walk is taken back and nothing it reached stays tracked.
+    /// <paramref name="rootPrincipals"/> names tracked principals of the root, per foreign key, that the caller reached it
+    /// from (change detection's collection).
     /// </summary>
     /// <returns>The entries the walk tracked, in tracking order.</returns>
     public IReadOnlyList<InternalEntry> Walk(
@@ -28,7 +29,12 @@ internal sealed class GraphWalker(StateManager manager)
         IReadOnlyList<(RuntimeForeignKey Key, InternalEntry Principal)>? rootPrincipals = null
     )
     {
-        List<Node> nodes = Collect(type, root, out List<(RuntimeSkipNavigation Skip, Node From, object To)> pairs);
+        List<Node> nodes = Collect(
+            type,
+            root,
+            out List<(RuntimeSkipNavigation Skip, Node From, object To)> pairs,
+            out List<(Node Principal, RuntimeNavigation Navigation, object Dependent)> trackedDependents
+        );
         TrackOperation reached = operation == TrackOperation.Remove ? TrackOperation.Attach : operation;
         TrackOperation joined = operation is TrackOperation.Add or TrackOperation.Discover
             ? TrackOperation.Add
@@ -72,6 +78,21 @@ internal sealed class GraphWalker(StateManager manager)
                         manager.Fixer.CollectionChanged(held, toDependents, [entry.Entity], []);
                     else if (foreignKey.PrincipalToDependent is { } toDependent)
                         manager.Fixer.NavigationChanged(held, toDependent, null, entry.Entity);
+                });
+            }
+
+            // A dependent tracked before the walk that a walked principal's navigation holds moves to that principal, as a
+            // navigation change would move it.
+            foreach ((Node principal, RuntimeNavigation navigation, object dependent) in trackedDependents)
+            {
+                if (principal.Entry is not { } entry)
+                    continue;
+                manager.Fixer.InWalk(() =>
+                {
+                    if (navigation.Accessor is CollectionAccessor)
+                        manager.Fixer.CollectionChanged(entry, navigation, [dependent], []);
+                    else
+                        manager.Fixer.NavigationChanged(entry, navigation, null, dependent);
                 });
             }
 
@@ -130,14 +151,17 @@ internal sealed class GraphWalker(StateManager manager)
         );
 
     // Every untracked entity the root reaches, the root first, each with the walked principals whose navigation reached
-    // it or that its own reference navigation names; and each skip navigation's (declaring entity, member) pair.
+    // it or that its own reference navigation names; each skip navigation's (declaring entity, member) pair; and each
+    // entity tracked before the walk that a walked node's navigation to its dependents holds.
     private List<Node> Collect(
         RuntimeEntityType type,
         object root,
-        out List<(RuntimeSkipNavigation Skip, Node From, object To)> pairs
+        out List<(RuntimeSkipNavigation Skip, Node From, object To)> pairs,
+        out List<(Node Principal, RuntimeNavigation Navigation, object Dependent)> trackedDependents
     )
     {
         pairs = [];
+        trackedDependents = [];
         Dictionary<object, Node> seen = new(ReferenceEqualityComparer.Instance);
         List<Node> nodes = [new(type, root)];
         seen.Add(root, nodes[0]);
@@ -153,7 +177,11 @@ internal sealed class GraphWalker(StateManager manager)
                 {
                     Node? next = Reach(navigation.TargetType, target, seen, nodes, pending);
                     if (next is null)
+                    {
+                        if (!toPrincipal)
+                            trackedDependents.Add((node, navigation, target));
                         continue;
+                    }
                     if (toPrincipal)
                         node.AddPrincipal(foreignKey, next);
                     else
