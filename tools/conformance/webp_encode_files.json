@@ -441,7 +441,8 @@
     {
       "site": "src/enc/quant_enc.c:357",
       "fn": "pow",
-      "port": "WebPMath.Pow"
+      "port": "WebPMath.Pow",
+      "unreachable": "emulate_jpeg_size is 0 under WebPConfigInit defaults (config_enc.c:57), so VP8SetSegmentParams calls QualityToCompression, never QualityToJPEGCompression (quant_enc.c:412-414)"
     },
     {
       "site": "src/enc/quant_enc.c:419",

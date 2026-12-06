@@ -389,3 +389,4 @@ tests/assets/verification/conformance/jpeg-full/references/
 # --materialize); the suite has no licence file, so its files are never committed.
 tests/assets/verification/conformance/webp-suite/cases/
 tests/assets/verification/conformance/webp-suite/references/
+!tests/assets/verification/conformance/webp-encode/maths.log

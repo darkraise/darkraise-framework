@@ -1,0 +1,4102 @@
+{
+  "schemaVersion": 1,
+  "reference": {
+    "library": "libwebp-optroutines",
+    "version": "libwebp 1.6.0 optimized-routines v26.07",
+    "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+    "os": "Debian GNU/Linux 13 (trixie)",
+    "dotnet": "10.0.15"
+  },
+  "files": [
+    {
+      "file": "sources/alpha.pam",
+      "sha256": "22a595555801d2db605e3d518f76369e7d679b1869dbeb6503740e6fb5183d68"
+    },
+    {
+      "file": "sources/anim-allsame-0.pam",
+      "sha256": "f60729f66f35e0e32fda8540f4865541eb75c3f9b8dd5a7c754c60be765439f5"
+    },
+    {
+      "file": "sources/anim-allsame-1.pam",
+      "sha256": "f60729f66f35e0e32fda8540f4865541eb75c3f9b8dd5a7c754c60be765439f5"
+    },
+    {
+      "file": "sources/anim-allsame-2.pam",
+      "sha256": "f60729f66f35e0e32fda8540f4865541eb75c3f9b8dd5a7c754c60be765439f5"
+    },
+    {
+      "file": "sources/anim-allsame-3.pam",
+      "sha256": "f60729f66f35e0e32fda8540f4865541eb75c3f9b8dd5a7c754c60be765439f5"
+    },
+    {
+      "file": "sources/anim-clear-0.pam",
+      "sha256": "193c8e166905c3d64be8bd37f725b104d4b6267b1f879286b9535d27d1609884"
+    },
+    {
+      "file": "sources/anim-clear-1.pam",
+      "sha256": "fe7ffb84cd203a3e090232a7093521f543338929e4947a5c522d0ca1ec325702"
+    },
+    {
+      "file": "sources/anim-clear-2.pam",
+      "sha256": "6a84db590823dac12677caa743d9b5051d76d08af1c80adec594172cf101ce79"
+    },
+    {
+      "file": "sources/anim-clear-3.pam",
+      "sha256": "24c3c984330f58fc6c228ec157500cdae0801087c48eee8bb5fc985d50cd602d"
+    },
+    {
+      "file": "sources/anim-cropped-first-0.pam",
+      "sha256": "7828752bbf91f2699bb2346aa9bbbb58f44cbd70503d2136d8b2c6664cf4d42c"
+    },
+    {
+      "file": "sources/anim-cropped-first-1.pam",
+      "sha256": "b22a2c8d643bba85cf8494ac2d32535ec1953723b82d22e0ab1b3c87d5d70260"
+    },
+    {
+      "file": "sources/anim-cropped-first-2.pam",
+      "sha256": "1e4492a6b2f8763f0d2b6e51474b3b1750915ae49820e781708acc8836bee4ab"
+    },
+    {
+      "file": "sources/anim-cropped-first-3.pam",
+      "sha256": "58b857b42d2fb5075db99be6e46744a74e3d2ed8a0bf9e3e913a72be6aa303c3"
+    },
+    {
+      "file": "sources/anim-identical-0.pam",
+      "sha256": "e4aef868c40a3f5f601223f503ece6b38211fc5acfbff01f1ecede2446541bfe"
+    },
+    {
+      "file": "sources/anim-identical-1.pam",
+      "sha256": "b2833b678baf1d8712166cb45a873122a2ce0520c367a13282770d888a87b2f2"
+    },
+    {
+      "file": "sources/anim-identical-2.pam",
+      "sha256": "b2833b678baf1d8712166cb45a873122a2ce0520c367a13282770d888a87b2f2"
+    },
+    {
+      "file": "sources/anim-identical-3.pam",
+      "sha256": "7880e6c6d9477590eddf830149194b2d16bbe5078ceecfeecfb2b2e51db52e3b"
+    },
+    {
+      "file": "sources/anim-identical-4.pam",
+      "sha256": "cc4421c4b7a3b512522be529fbaa9302481b7b753e07048d020650262c512bae"
+    },
+    {
+      "file": "sources/anim-pan-0.pam",
+      "sha256": "b083d144c51c342dbad80124ed4cf2c373a753c4f0a2b472b5216693fa519acb"
+    },
+    {
+      "file": "sources/anim-pan-1.pam",
+      "sha256": "dbc7f1ef116a17fcb33c97394f54822ea2dbe18bf7ba308cf9233b2c5f1fdf60"
+    },
+    {
+      "file": "sources/anim-pan-2.pam",
+      "sha256": "c88aea183e43e5172c5904648f5affdac3d14c3c4e11923639ae5b959fd90c04"
+    },
+    {
+      "file": "sources/anim-pan-3.pam",
+      "sha256": "7e49137cd8812084a3749f83293bd41bd688752c77a774fedd94c8eb362397e6"
+    },
+    {
+      "file": "sources/anim-pan-4.pam",
+      "sha256": "abbaa558af62e9d96b6b6f3b8ce4ee09609881f345ca80d56e03308e4c5efa14"
+    },
+    {
+      "file": "sources/anim-pan-5.pam",
+      "sha256": "681c5efb92a0d259850b2cd7ecdc551e2c4533bc19d4cb02fc4ac878d198fe18"
+    },
+    {
+      "file": "sources/anim-pan-6.pam",
+      "sha256": "27d9538ac678f0613e4ca2295f9251c393a99f299d23d0081a54e8b2c7435511"
+    },
+    {
+      "file": "sources/anim-pan-7.pam",
+      "sha256": "e3a4e591bfafae7c80a4bd86a60fcabecb3363451b29a0b5141112798f66f8e5"
+    },
+    {
+      "file": "sources/anim-sprite-0.pam",
+      "sha256": "2579903e1afa908ee2586016b66a23bf3f175d614da5d414407206efa627edbb"
+    },
+    {
+      "file": "sources/anim-sprite-1.pam",
+      "sha256": "2409eea2f135b54d8b0ac40b1963f2cde8cd04317556fd0cb59095997b100dfa"
+    },
+    {
+      "file": "sources/anim-sprite-2.pam",
+      "sha256": "b2416ace1b5e9c4f7c56afaac32238ad0ce8c4ae97f15bca8e927827def965fc"
+    },
+    {
+      "file": "sources/anim-sprite-3.pam",
+      "sha256": "0cff9974cd7a98bd61c1ae0e39ed1293167e0bd76f6351c18076edd18b6d8af4"
+    },
+    {
+      "file": "sources/anim-sprite-4.pam",
+      "sha256": "6ea6da90435f072ae98eba42de0a0ef7f7cf7955344ff13ec7b166d628e2e63b"
+    },
+    {
+      "file": "sources/anim-sprite-5.pam",
+      "sha256": "547390515567c146a6290cf79bfa8369ad440176bd95fce67566d7b261190e66"
+    },
+    {
+      "file": "sources/anim-sprite-6.pam",
+      "sha256": "3cf4228deae8a013823faefec94074b68ef39a8af9ba08251c3e46a38ba89890"
+    },
+    {
+      "file": "sources/anim-sprite-7.pam",
+      "sha256": "799df51236d76827a8864e64e766fde8b77e61ef92b6ce4e173f5d6d02894978"
+    },
+    {
+      "file": "sources/exif.bin",
+      "sha256": "e310cefc793f23c59d8cd0ecc3914f00b675f769799886b7520e49ae7f2a6a48"
+    },
+    {
+      "file": "sources/icc.icc",
+      "sha256": "c5f146f85c7a7d5a547227cd667811ad737d07b6f714e732cd31a74c9144c937"
+    },
+    {
+      "file": "sources/pal2.pam",
+      "sha256": "47c9ec580f15df143e3e21ddb6a4e81140bf40bfe5ac42038cebc71a42bf54e6"
+    },
+    {
+      "file": "sources/pal256.pam",
+      "sha256": "540d17a34c4257268980c8b43baf4c99b1e9a9f723a4873054b1b1c1f052cee7"
+    },
+    {
+      "file": "sources/photo.pam",
+      "sha256": "93e47c9ab6a5409c77c8783fb7067d2c7d1e9cd5cf194dcbfe4a09fea5d49849"
+    },
+    {
+      "file": "sources/size-1x1.pam",
+      "sha256": "e82eb7d7ed0d4be5d3952f84ede00a72f375d2ba5a8934b7dd8d16dc10223518"
+    },
+    {
+      "file": "sources/size-256x256.pam",
+      "sha256": "f8ff2fc9e902d9c45c25ad8b60c8d5457a9a8a54bb567af3489c8b0aca5d13f3"
+    },
+    {
+      "file": "sources/size-33x65.pam",
+      "sha256": "96c35c3701ca1f72938b7a603c12af6cdbff64dfbf00055c5cabdb02a290a980"
+    },
+    {
+      "file": "sources/size-7x3.pam",
+      "sha256": "a03f9ac48c474310f22c5b33c91b68671dcdb25c9e26928360161789850a72bb"
+    },
+    {
+      "file": "sources/xmp.xml",
+      "sha256": "97bf4971df3342e27377ac05e26e8b9c6cdbeb13bf919be0df92125e078f9cd6"
+    }
+  ],
+  "cases": [
+    {
+      "id": "alpha-lossless-q100-m6",
+      "source": "sources/alpha.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 100,
+        "effort": 6,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "b59e909c866882d50f1fc718708a394db995117b30e0402d16cdc051fdf1ea6d",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "alpha-lossless-q75-m0",
+      "source": "sources/alpha.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 0,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "1a96da5b61ae5132a3bc883bcb0f54d24d65aa8d1e172be29e559176f5e65c7e",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "alpha-lossless-q75-m4",
+      "source": "sources/alpha.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "3199008341847f3f49018d1fa790fc4dfe98590fa9d04a2af0d7f497daff23ba",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "alpha-lossless-q75-m6",
+      "source": "sources/alpha.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 6,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "657433b7c1000ee57830b1dc5bd85f4b947f17b53ec3acddb19ab332dcc0ca70",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "alpha-lossy-q0-m4",
+      "source": "sources/alpha.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 0,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "d819da428d7dc579f3b0d9b84ad91d5679c51a3edbc86916b57a5e2dc2188682",
+      "pending": "webp-codec#2: Task 26"
+    },
+    {
+      "id": "alpha-lossy-q100-m4",
+      "source": "sources/alpha.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 100,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "c6f6805890b4654219971e1e57aca2cd5341dc6b0090bd3842ec6411963c1058",
+      "pending": "webp-codec#2: Task 26"
+    },
+    {
+      "id": "alpha-lossy-q25-m4",
+      "source": "sources/alpha.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 25,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "9962435e25e9d2fb37b21063e1164aeb1811b15f74ae5e75f026d36fc8448568",
+      "pending": "webp-codec#2: Task 26"
+    },
+    {
+      "id": "alpha-lossy-q50-m4",
+      "source": "sources/alpha.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 50,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "047e84b9c82ac81f019f964677451ce099e6633796418d7070fc1fe300d11878",
+      "pending": "webp-codec#2: Task 26"
+    },
+    {
+      "id": "alpha-lossy-q75-m0",
+      "source": "sources/alpha.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 0,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "25f958668aa6b62bb396eb72c87621782f4eea19812102ce3d34b208da0ae8a7",
+      "pending": "webp-codec#2: Task 26"
+    },
+    {
+      "id": "alpha-lossy-q75-m4",
+      "source": "sources/alpha.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "0c29198fbda0d9510e1bb0c5aa32944aeba1038b9273b8b64990468fb37203e0",
+      "pending": "webp-codec#2: Task 26"
+    },
+    {
+      "id": "alpha-lossy-q75-m6",
+      "source": "sources/alpha.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 6,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "12cc6d43633b7acdf51c8bd312ba82d9bdb4b03b2e95688c6cb1ce20f6ac9b30",
+      "pending": "webp-codec#2: Task 26"
+    },
+    {
+      "id": "alpha-lossy-q90-m4",
+      "source": "sources/alpha.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 90,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "610cc624ba05dad5af110108a72674a5969b57cb8b2ad0fa12153811be664bad",
+      "pending": "webp-codec#2: Task 26"
+    },
+    {
+      "id": "anim-allsame-k0",
+      "source": [
+        "sources/anim-allsame-0.pam",
+        "sources/anim-allsame-1.pam",
+        "sources/anim-allsame-2.pam",
+        "sources/anim-allsame-3.pam"
+      ],
+      "durationsMs": [
+        100,
+        200,
+        300,
+        400
+      ],
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "e34e9aa7c9edd06f40dd72644a6b4c8879cad53bb7777f834404d11344ce2734",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-allsame-k0-lossy",
+      "source": [
+        "sources/anim-allsame-0.pam",
+        "sources/anim-allsame-1.pam",
+        "sources/anim-allsame-2.pam",
+        "sources/anim-allsame-3.pam"
+      ],
+      "durationsMs": [
+        100,
+        200,
+        300,
+        400
+      ],
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "2155fbca6430c61d3dea7d2a176805e51f5d13a9ad14fceb08664af4aa62d304",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-allsame-k1",
+      "source": [
+        "sources/anim-allsame-0.pam",
+        "sources/anim-allsame-1.pam",
+        "sources/anim-allsame-2.pam",
+        "sources/anim-allsame-3.pam"
+      ],
+      "durationsMs": [
+        100,
+        200,
+        300,
+        400
+      ],
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 1
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "e34e9aa7c9edd06f40dd72644a6b4c8879cad53bb7777f834404d11344ce2734",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-allsame-k1-lossy",
+      "source": [
+        "sources/anim-allsame-0.pam",
+        "sources/anim-allsame-1.pam",
+        "sources/anim-allsame-2.pam",
+        "sources/anim-allsame-3.pam"
+      ],
+      "durationsMs": [
+        100,
+        200,
+        300,
+        400
+      ],
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 1
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "2155fbca6430c61d3dea7d2a176805e51f5d13a9ad14fceb08664af4aa62d304",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-allsame-k3",
+      "source": [
+        "sources/anim-allsame-0.pam",
+        "sources/anim-allsame-1.pam",
+        "sources/anim-allsame-2.pam",
+        "sources/anim-allsame-3.pam"
+      ],
+      "durationsMs": [
+        100,
+        200,
+        300,
+        400
+      ],
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 3
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "e34e9aa7c9edd06f40dd72644a6b4c8879cad53bb7777f834404d11344ce2734",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-allsame-k3-lossy",
+      "source": [
+        "sources/anim-allsame-0.pam",
+        "sources/anim-allsame-1.pam",
+        "sources/anim-allsame-2.pam",
+        "sources/anim-allsame-3.pam"
+      ],
+      "durationsMs": [
+        100,
+        200,
+        300,
+        400
+      ],
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 3
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "2155fbca6430c61d3dea7d2a176805e51f5d13a9ad14fceb08664af4aa62d304",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-clear-k0",
+      "source": [
+        "sources/anim-clear-0.pam",
+        "sources/anim-clear-1.pam",
+        "sources/anim-clear-2.pam",
+        "sources/anim-clear-3.pam"
+      ],
+      "durationsMs": [
+        100,
+        0,
+        100,
+        50
+      ],
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "e062244984c9a2165f2d210061a267f95238bfea60957909996c627968a2489e",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-clear-k0-lossy",
+      "source": [
+        "sources/anim-clear-0.pam",
+        "sources/anim-clear-1.pam",
+        "sources/anim-clear-2.pam",
+        "sources/anim-clear-3.pam"
+      ],
+      "durationsMs": [
+        100,
+        0,
+        100,
+        50
+      ],
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "e39bb4c788ad21934aa7be3da842ddd55a3a44c264b8ea41077dc40492b0d6c0",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-clear-k0-lossy-q25-m0",
+      "source": [
+        "sources/anim-clear-0.pam",
+        "sources/anim-clear-1.pam",
+        "sources/anim-clear-2.pam",
+        "sources/anim-clear-3.pam"
+      ],
+      "durationsMs": [
+        100,
+        0,
+        100,
+        50
+      ],
+      "options": {
+        "lossless": false,
+        "quality": 25,
+        "effort": 0,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "bf643e1a64ce204a53b9ec014d57d1d30fbc07c00857704ae32bcf5a376c3701",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-clear-k1",
+      "source": [
+        "sources/anim-clear-0.pam",
+        "sources/anim-clear-1.pam",
+        "sources/anim-clear-2.pam",
+        "sources/anim-clear-3.pam"
+      ],
+      "durationsMs": [
+        100,
+        0,
+        100,
+        50
+      ],
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 1
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "027244243d90e310962c2ad7636763c54b567c92e47c5056444ebc14597494a9",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-clear-k1-lossy",
+      "source": [
+        "sources/anim-clear-0.pam",
+        "sources/anim-clear-1.pam",
+        "sources/anim-clear-2.pam",
+        "sources/anim-clear-3.pam"
+      ],
+      "durationsMs": [
+        100,
+        0,
+        100,
+        50
+      ],
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 1
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "b23cef8f9ba675bb96affb3e54788f0264c5820a3f99b3caedb577d327d207d3",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-clear-k3",
+      "source": [
+        "sources/anim-clear-0.pam",
+        "sources/anim-clear-1.pam",
+        "sources/anim-clear-2.pam",
+        "sources/anim-clear-3.pam"
+      ],
+      "durationsMs": [
+        100,
+        0,
+        100,
+        50
+      ],
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 3
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "7b283fc260f7403e2074cf54581254faac52ad5af3e3c8e7095a111a812558a2",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-clear-k3-lossy",
+      "source": [
+        "sources/anim-clear-0.pam",
+        "sources/anim-clear-1.pam",
+        "sources/anim-clear-2.pam",
+        "sources/anim-clear-3.pam"
+      ],
+      "durationsMs": [
+        100,
+        0,
+        100,
+        50
+      ],
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 3
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "8cab07eb4dbe90020e971a967cae5cd0132f10c4226e91901e5a7e7987067485",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-cropped-first-k0",
+      "source": [
+        "sources/anim-cropped-first-0.pam",
+        "sources/anim-cropped-first-1.pam",
+        "sources/anim-cropped-first-2.pam",
+        "sources/anim-cropped-first-3.pam"
+      ],
+      "durationsMs": [
+        80,
+        80,
+        80,
+        80
+      ],
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "75e95f94dba5b063a8a91af4a2c54b9c705dd260b5400a7d8f3d558927808e67",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-cropped-first-k0-lossy",
+      "source": [
+        "sources/anim-cropped-first-0.pam",
+        "sources/anim-cropped-first-1.pam",
+        "sources/anim-cropped-first-2.pam",
+        "sources/anim-cropped-first-3.pam"
+      ],
+      "durationsMs": [
+        80,
+        80,
+        80,
+        80
+      ],
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "57f6ed56b355ecdd48c3043c23f377f94359590d375a298d5471befa5ce343d4",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-cropped-first-k1",
+      "source": [
+        "sources/anim-cropped-first-0.pam",
+        "sources/anim-cropped-first-1.pam",
+        "sources/anim-cropped-first-2.pam",
+        "sources/anim-cropped-first-3.pam"
+      ],
+      "durationsMs": [
+        80,
+        80,
+        80,
+        80
+      ],
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 1
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "7becf091ba34af674cafc49b7f1a28079fb186ea915cafe59e7d6812e4072dbd",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-cropped-first-k1-lossy",
+      "source": [
+        "sources/anim-cropped-first-0.pam",
+        "sources/anim-cropped-first-1.pam",
+        "sources/anim-cropped-first-2.pam",
+        "sources/anim-cropped-first-3.pam"
+      ],
+      "durationsMs": [
+        80,
+        80,
+        80,
+        80
+      ],
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 1
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "0164530c70d656ab6af775794340ecbcabd4eacd60ef159d63a7eb4efe113323",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-cropped-first-k3",
+      "source": [
+        "sources/anim-cropped-first-0.pam",
+        "sources/anim-cropped-first-1.pam",
+        "sources/anim-cropped-first-2.pam",
+        "sources/anim-cropped-first-3.pam"
+      ],
+      "durationsMs": [
+        80,
+        80,
+        80,
+        80
+      ],
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 3
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "1b85d81a021e98076a7bc2f7f8a91f2b2e7292b31f1bff66278ffbb218c4b9a7",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-cropped-first-k3-lossy",
+      "source": [
+        "sources/anim-cropped-first-0.pam",
+        "sources/anim-cropped-first-1.pam",
+        "sources/anim-cropped-first-2.pam",
+        "sources/anim-cropped-first-3.pam"
+      ],
+      "durationsMs": [
+        80,
+        80,
+        80,
+        80
+      ],
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 3
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "ea898701adb925186c1cb1f1718d4f1270d4d05698ddbbb6c696cb6d17bcf482",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-identical-k0",
+      "source": [
+        "sources/anim-identical-0.pam",
+        "sources/anim-identical-1.pam",
+        "sources/anim-identical-2.pam",
+        "sources/anim-identical-3.pam",
+        "sources/anim-identical-4.pam"
+      ],
+      "durationsMs": [
+        70,
+        70,
+        70,
+        70,
+        70
+      ],
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "b6ba858cb1eac012256ad289ba92e2ffd18543587caf42b3d2f929c916ea6181",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-identical-k0-lossy",
+      "source": [
+        "sources/anim-identical-0.pam",
+        "sources/anim-identical-1.pam",
+        "sources/anim-identical-2.pam",
+        "sources/anim-identical-3.pam",
+        "sources/anim-identical-4.pam"
+      ],
+      "durationsMs": [
+        70,
+        70,
+        70,
+        70,
+        70
+      ],
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "82e12000eab4d47b266863086f357d57a7e9904dbfa143944f10955b1ccc879e",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-identical-k1",
+      "source": [
+        "sources/anim-identical-0.pam",
+        "sources/anim-identical-1.pam",
+        "sources/anim-identical-2.pam",
+        "sources/anim-identical-3.pam",
+        "sources/anim-identical-4.pam"
+      ],
+      "durationsMs": [
+        70,
+        70,
+        70,
+        70,
+        70
+      ],
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 1
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "441f3da8e46e646f55132dd2eee38b5df546a8b424325e22625b8c3ec7bac16f",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-identical-k1-lossy",
+      "source": [
+        "sources/anim-identical-0.pam",
+        "sources/anim-identical-1.pam",
+        "sources/anim-identical-2.pam",
+        "sources/anim-identical-3.pam",
+        "sources/anim-identical-4.pam"
+      ],
+      "durationsMs": [
+        70,
+        70,
+        70,
+        70,
+        70
+      ],
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 1
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "97d97debd524816b6fbb87861b6ac4bbfa8713073c1fbd8dafd84be97e035030",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-identical-k3",
+      "source": [
+        "sources/anim-identical-0.pam",
+        "sources/anim-identical-1.pam",
+        "sources/anim-identical-2.pam",
+        "sources/anim-identical-3.pam",
+        "sources/anim-identical-4.pam"
+      ],
+      "durationsMs": [
+        70,
+        70,
+        70,
+        70,
+        70
+      ],
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 3
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "89ae8f1244e224fda3dae740fbf7e47236402bec10fc0115dbecaa801ac30a33",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-identical-k3-lossy",
+      "source": [
+        "sources/anim-identical-0.pam",
+        "sources/anim-identical-1.pam",
+        "sources/anim-identical-2.pam",
+        "sources/anim-identical-3.pam",
+        "sources/anim-identical-4.pam"
+      ],
+      "durationsMs": [
+        70,
+        70,
+        70,
+        70,
+        70
+      ],
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 3
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "a820ef6f97fd2b9451882467e46ca7d062105ba591ed19921ad386695161bc25",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-pan-k0",
+      "source": [
+        "sources/anim-pan-0.pam",
+        "sources/anim-pan-1.pam",
+        "sources/anim-pan-2.pam",
+        "sources/anim-pan-3.pam",
+        "sources/anim-pan-4.pam",
+        "sources/anim-pan-5.pam",
+        "sources/anim-pan-6.pam",
+        "sources/anim-pan-7.pam"
+      ],
+      "durationsMs": [
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100
+      ],
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "3f79c910274a6673d299a436442525241cce84f1594d8af499062aa489976271",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-pan-k0-lossy",
+      "source": [
+        "sources/anim-pan-0.pam",
+        "sources/anim-pan-1.pam",
+        "sources/anim-pan-2.pam",
+        "sources/anim-pan-3.pam",
+        "sources/anim-pan-4.pam",
+        "sources/anim-pan-5.pam",
+        "sources/anim-pan-6.pam",
+        "sources/anim-pan-7.pam"
+      ],
+      "durationsMs": [
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100
+      ],
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "d4d0ba4c8afea49ff927170a2556a4f113a8391dcfe106f2c95dde4ac4f550af",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-pan-k0-lossy-q90-m6",
+      "source": [
+        "sources/anim-pan-0.pam",
+        "sources/anim-pan-1.pam",
+        "sources/anim-pan-2.pam",
+        "sources/anim-pan-3.pam",
+        "sources/anim-pan-4.pam",
+        "sources/anim-pan-5.pam",
+        "sources/anim-pan-6.pam",
+        "sources/anim-pan-7.pam"
+      ],
+      "durationsMs": [
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100
+      ],
+      "options": {
+        "lossless": false,
+        "quality": 90,
+        "effort": 6,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "8ba0d245a0bbdabd598c5a3a9e71502319fe68bf8202ffe7324857416e834868",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-pan-k1",
+      "source": [
+        "sources/anim-pan-0.pam",
+        "sources/anim-pan-1.pam",
+        "sources/anim-pan-2.pam",
+        "sources/anim-pan-3.pam",
+        "sources/anim-pan-4.pam",
+        "sources/anim-pan-5.pam",
+        "sources/anim-pan-6.pam",
+        "sources/anim-pan-7.pam"
+      ],
+      "durationsMs": [
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100
+      ],
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 1
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "c07c0acf9cfbbc7b4d6f6cdb69eff9db6b6ab52d0177b6543fe4a9ec91375304",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-pan-k1-lossy",
+      "source": [
+        "sources/anim-pan-0.pam",
+        "sources/anim-pan-1.pam",
+        "sources/anim-pan-2.pam",
+        "sources/anim-pan-3.pam",
+        "sources/anim-pan-4.pam",
+        "sources/anim-pan-5.pam",
+        "sources/anim-pan-6.pam",
+        "sources/anim-pan-7.pam"
+      ],
+      "durationsMs": [
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100
+      ],
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 1
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "bbe91a137ac4f33b71d1eb4257bf753eabc2eba3f63f5c2d4618aa0935fcfd19",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-pan-k3",
+      "source": [
+        "sources/anim-pan-0.pam",
+        "sources/anim-pan-1.pam",
+        "sources/anim-pan-2.pam",
+        "sources/anim-pan-3.pam",
+        "sources/anim-pan-4.pam",
+        "sources/anim-pan-5.pam",
+        "sources/anim-pan-6.pam",
+        "sources/anim-pan-7.pam"
+      ],
+      "durationsMs": [
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100
+      ],
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 3
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "55e8d750ee0cfd6f920b6a3c6a18b58ac5fde26bda5dda587ff16ef761ef5144",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-pan-k3-lossy",
+      "source": [
+        "sources/anim-pan-0.pam",
+        "sources/anim-pan-1.pam",
+        "sources/anim-pan-2.pam",
+        "sources/anim-pan-3.pam",
+        "sources/anim-pan-4.pam",
+        "sources/anim-pan-5.pam",
+        "sources/anim-pan-6.pam",
+        "sources/anim-pan-7.pam"
+      ],
+      "durationsMs": [
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100
+      ],
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 3
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "4c7438a38c92abc7075967bc4b780b782807cf3fd188e2f513ab3379dcaec48e",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-sprite-k0",
+      "source": [
+        "sources/anim-sprite-0.pam",
+        "sources/anim-sprite-1.pam",
+        "sources/anim-sprite-2.pam",
+        "sources/anim-sprite-3.pam",
+        "sources/anim-sprite-4.pam",
+        "sources/anim-sprite-5.pam",
+        "sources/anim-sprite-6.pam",
+        "sources/anim-sprite-7.pam"
+      ],
+      "durationsMs": [
+        40,
+        40,
+        80,
+        40,
+        40,
+        120,
+        40,
+        40
+      ],
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "40542e83d8d64227fa51a92989ddbaec68633deb41f506a412e4cdb4359c982a",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-sprite-k0-loop3",
+      "source": [
+        "sources/anim-sprite-0.pam",
+        "sources/anim-sprite-1.pam",
+        "sources/anim-sprite-2.pam",
+        "sources/anim-sprite-3.pam",
+        "sources/anim-sprite-4.pam",
+        "sources/anim-sprite-5.pam",
+        "sources/anim-sprite-6.pam",
+        "sources/anim-sprite-7.pam"
+      ],
+      "durationsMs": [
+        40,
+        40,
+        80,
+        40,
+        40,
+        120,
+        40,
+        40
+      ],
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 3,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "3e59a39d3430aa3af485972d9802334f4c09e2a2268872cb5e8402598ad7ca67",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-sprite-k0-lossy",
+      "source": [
+        "sources/anim-sprite-0.pam",
+        "sources/anim-sprite-1.pam",
+        "sources/anim-sprite-2.pam",
+        "sources/anim-sprite-3.pam",
+        "sources/anim-sprite-4.pam",
+        "sources/anim-sprite-5.pam",
+        "sources/anim-sprite-6.pam",
+        "sources/anim-sprite-7.pam"
+      ],
+      "durationsMs": [
+        40,
+        40,
+        80,
+        40,
+        40,
+        120,
+        40,
+        40
+      ],
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "e0dd7b64b19117b9287281ce15cf7bf92041fdc75a2ddb9494ae15a5021e8c1a",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-sprite-k0-meta",
+      "source": [
+        "sources/anim-sprite-0.pam",
+        "sources/anim-sprite-1.pam",
+        "sources/anim-sprite-2.pam",
+        "sources/anim-sprite-3.pam",
+        "sources/anim-sprite-4.pam",
+        "sources/anim-sprite-5.pam",
+        "sources/anim-sprite-6.pam",
+        "sources/anim-sprite-7.pam"
+      ],
+      "durationsMs": [
+        40,
+        40,
+        80,
+        40,
+        40,
+        120,
+        40,
+        40
+      ],
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": {
+        "icc": "sources/icc.icc",
+        "exif": "sources/exif.bin",
+        "xmp": "sources/xmp.xml"
+      },
+      "orientation": 6,
+      "format": "Rgba8",
+      "sha256": "9e7c6a16e2c4413d8ad873803a64ac3faf546866fb0fb2189d361373eb9e9865",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-sprite-k1",
+      "source": [
+        "sources/anim-sprite-0.pam",
+        "sources/anim-sprite-1.pam",
+        "sources/anim-sprite-2.pam",
+        "sources/anim-sprite-3.pam",
+        "sources/anim-sprite-4.pam",
+        "sources/anim-sprite-5.pam",
+        "sources/anim-sprite-6.pam",
+        "sources/anim-sprite-7.pam"
+      ],
+      "durationsMs": [
+        40,
+        40,
+        80,
+        40,
+        40,
+        120,
+        40,
+        40
+      ],
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 1
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "f03dbb94de5928ee758cf29f196ea24b9a9fc04b49e4e29ad76b47307666e18e",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-sprite-k1-lossy",
+      "source": [
+        "sources/anim-sprite-0.pam",
+        "sources/anim-sprite-1.pam",
+        "sources/anim-sprite-2.pam",
+        "sources/anim-sprite-3.pam",
+        "sources/anim-sprite-4.pam",
+        "sources/anim-sprite-5.pam",
+        "sources/anim-sprite-6.pam",
+        "sources/anim-sprite-7.pam"
+      ],
+      "durationsMs": [
+        40,
+        40,
+        80,
+        40,
+        40,
+        120,
+        40,
+        40
+      ],
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 1
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "60c9be042cd3fb15f0e0aa998cf4a14a65d5f250ea2d4e6dffde72d0f652ba96",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-sprite-k3",
+      "source": [
+        "sources/anim-sprite-0.pam",
+        "sources/anim-sprite-1.pam",
+        "sources/anim-sprite-2.pam",
+        "sources/anim-sprite-3.pam",
+        "sources/anim-sprite-4.pam",
+        "sources/anim-sprite-5.pam",
+        "sources/anim-sprite-6.pam",
+        "sources/anim-sprite-7.pam"
+      ],
+      "durationsMs": [
+        40,
+        40,
+        80,
+        40,
+        40,
+        120,
+        40,
+        40
+      ],
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 3
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "837cd9a6095ba3dbd48df99d6674b5d11e9255e74404884d761a07a4202e5e45",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "anim-sprite-k3-lossy",
+      "source": [
+        "sources/anim-sprite-0.pam",
+        "sources/anim-sprite-1.pam",
+        "sources/anim-sprite-2.pam",
+        "sources/anim-sprite-3.pam",
+        "sources/anim-sprite-4.pam",
+        "sources/anim-sprite-5.pam",
+        "sources/anim-sprite-6.pam",
+        "sources/anim-sprite-7.pam"
+      ],
+      "durationsMs": [
+        40,
+        40,
+        80,
+        40,
+        40,
+        120,
+        40,
+        40
+      ],
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 3
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "66e996e55e926dd28be3ebb30e67367ce5582b520709ff30af7195c4296c66ec",
+      "pending": "webp-codec#2: Task 28"
+    },
+    {
+      "id": "exact-0-lossless-q100-m6",
+      "source": "sources/alpha.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 100,
+        "effort": 6,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "b59e909c866882d50f1fc718708a394db995117b30e0402d16cdc051fdf1ea6d",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "exact-0-lossless-q75-m4",
+      "source": "sources/alpha.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "3199008341847f3f49018d1fa790fc4dfe98590fa9d04a2af0d7f497daff23ba",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "exact-0-lossy-q75-m4",
+      "source": "sources/alpha.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "0c29198fbda0d9510e1bb0c5aa32944aeba1038b9273b8b64990468fb37203e0",
+      "pending": "webp-codec#2: Task 26"
+    },
+    {
+      "id": "exact-1-lossless-q100-m6",
+      "source": "sources/alpha.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 100,
+        "effort": 6,
+        "exact": true,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "3bcce58dcaec9361ef579ad917dd7f461f58f1f386044e5332e627c425580c2e",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "exact-1-lossless-q75-m4",
+      "source": "sources/alpha.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": true,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "adc8319a2c416a0de7a9f57881d0fbb0fe12a1c69ea7f5ea2afba7575538e5a9",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "exact-1-lossy-q75-m4",
+      "source": "sources/alpha.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": true,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "5ce9391c4916b18e0a7c262cf9c8c3c8cb8f357d2b7c686a879efb00c8ce6ce2",
+      "pending": "webp-codec#2: Task 26"
+    },
+    {
+      "id": "meta-all",
+      "source": "sources/size-33x65.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": {
+        "icc": "sources/icc.icc",
+        "exif": "sources/exif.bin",
+        "xmp": "sources/xmp.xml"
+      },
+      "orientation": 8,
+      "format": "Rgba8",
+      "sha256": "9b90d8cf7b97451be363cd783dc3c6fbd47439da20f8c867ef96b6b1ae4be29a",
+      "pending": "webp-codec#2: Task 27"
+    },
+    {
+      "id": "meta-all-alpha",
+      "source": "sources/alpha.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": {
+        "icc": "sources/icc.icc",
+        "exif": "sources/exif.bin",
+        "xmp": "sources/xmp.xml"
+      },
+      "orientation": 6,
+      "format": "Rgba8",
+      "sha256": "974ebe131e88a12f19714598b07b0fa87c8e2ae26b77e578666fd5eb0af1aa5f",
+      "pending": "webp-codec#2: Task 27"
+    },
+    {
+      "id": "meta-all-lossless",
+      "source": "sources/size-33x65.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": {
+        "icc": "sources/icc.icc",
+        "exif": "sources/exif.bin",
+        "xmp": "sources/xmp.xml"
+      },
+      "orientation": 8,
+      "format": "Rgba8",
+      "sha256": "9eb8067dcda683bf9e89ce839de8e1d11b41ff3354fe12d3dbaad88ea783c1af",
+      "pending": "webp-codec#2: Task 27"
+    },
+    {
+      "id": "meta-exif",
+      "source": "sources/size-33x65.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": {
+        "icc": null,
+        "exif": "sources/exif.bin",
+        "xmp": null
+      },
+      "orientation": 6,
+      "format": "Rgba8",
+      "sha256": "f50cb8f8fc36ec05bc812ad7d7bb70be3228e95ab00aa3279f2abc71acb9dd6b",
+      "pending": "webp-codec#2: Task 27"
+    },
+    {
+      "id": "meta-exif-orient1",
+      "source": "sources/size-33x65.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": {
+        "icc": null,
+        "exif": "sources/exif.bin",
+        "xmp": null
+      },
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "abc933e5667aa0167311ae822c16abeb2d298ab62714a2deede7cf991717d24e",
+      "pending": "webp-codec#2: Task 27"
+    },
+    {
+      "id": "meta-icc",
+      "source": "sources/size-33x65.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": {
+        "icc": "sources/icc.icc",
+        "exif": null,
+        "xmp": null
+      },
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "fa8f235b09b62474150fb7b32054b9cbd2f1c4341502ee7759b40da24562380b",
+      "pending": "webp-codec#2: Task 27"
+    },
+    {
+      "id": "meta-orient8-noexif",
+      "source": "sources/size-33x65.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 8,
+      "format": "Rgba8",
+      "sha256": "fecc792c4a0c8b24b506f9bf0480c5c3ef624c26a0bc785ce03035fba6b4b943",
+      "pending": "webp-codec#2: Task 27"
+    },
+    {
+      "id": "meta-xmp",
+      "source": "sources/size-33x65.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": {
+        "icc": null,
+        "exif": null,
+        "xmp": "sources/xmp.xml"
+      },
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "e09b44253f121b3c7b92135e13aec73ad71f7d70e42d314b89851cb4a7a10609",
+      "pending": "webp-codec#2: Task 27"
+    },
+    {
+      "id": "pal2-lossless-q0-m0",
+      "source": "sources/pal2.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 0,
+        "effort": 0,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "67f709773a203956247f20fe93d73778a6e74502c2250dc3798d7231ad9d740c",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "pal2-lossless-q100-m6",
+      "source": "sources/pal2.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 100,
+        "effort": 6,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "1e115a64e57ea028ec57c25b32c1fae64d405aff5825156d63f473fa07712e04",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "pal2-lossless-q75-m4",
+      "source": "sources/pal2.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "1e115a64e57ea028ec57c25b32c1fae64d405aff5825156d63f473fa07712e04",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "pal2-lossy-q75-m4",
+      "source": "sources/pal2.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "333625969a620fc99d1415845522444dd562cf4a5bafec286901825978e8696e",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "pal256-lossless-q0-m0",
+      "source": "sources/pal256.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 0,
+        "effort": 0,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "f2599a8d98b0d7f40d01b08fc81686e1f447b3e28d3b22db4134591d606a280d",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "pal256-lossless-q100-m6",
+      "source": "sources/pal256.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 100,
+        "effort": 6,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "fad592174092e2a9b34b4cd3a08725b6dfbe2c37a1bc42b29a2d00d8ae529782",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "pal256-lossless-q75-m4",
+      "source": "sources/pal256.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "9f5a2122e91029eb4875c90fe38fd9eabca0b12a938018f1fb506b0aebfd726a",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "pal256-lossy-q75-m4",
+      "source": "sources/pal256.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "6d820b0c16689cdf48c1dad4f26c6ee5b2bba4e5b43638346c18d609bc30cf12",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossless-q0-m0",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 0,
+        "effort": 0,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "e602758eaa5c1cd85f7e2544c2a2e92965922745becdb61d641a79772587cd65",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q0-m1",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 0,
+        "effort": 1,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "393ff26c324ce1a156f29503a9e60409952ce1aa42fdf390bc1016c34f6a10f0",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q0-m2",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 0,
+        "effort": 2,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "c78bd8ed99bf7d7cc22a5d1661d3d6e4ce60e47a34e6e04146b09214b972a947",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q0-m3",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 0,
+        "effort": 3,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "e89bf997c0e5bfd4695c91dcaa7826ba8204936bf5c7724a333fc53cf2ad8973",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q0-m4",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 0,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "b095c2c149804b74c7523eeb950b2aec05444d7c81ba01023c6220f3f15af2e9",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q0-m5",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 0,
+        "effort": 5,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "948ba436c6a6bf3b2dc9d62578066a52f34bb6e4d1c8c639c5d17c6e1fe51aee",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q0-m6",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 0,
+        "effort": 6,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "948ba436c6a6bf3b2dc9d62578066a52f34bb6e4d1c8c639c5d17c6e1fe51aee",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q100-m0",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 100,
+        "effort": 0,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "1e5a0684b9c822894cec8f7fa4a086349343ada5c40d7c1d98159c13db83c17c",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q100-m1",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 100,
+        "effort": 1,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "09bf0960469917a6c47a71a8d40d1e0b8f36a88752e13d7dbf7418830cfa0ffe",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q100-m2",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 100,
+        "effort": 2,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "2e2368acf147c486bc79be667fbe61c4bb8b1c0ff1ae4f85d1841a4adf772478",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q100-m3",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 100,
+        "effort": 3,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "6291ec195efe8fedb988d6b929ad6bb1560cb7cff30f6d19e5fc2533a6299695",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q100-m4",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 100,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "4716d00047b5181fce2bf1e909f4007e635da45340f699e4daec15f5fa57aa48",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q100-m5",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 100,
+        "effort": 5,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "c3e7046d1a26ce8b7602ce898fdb8757d71d17db45d33c427c2df7fcf82680a6",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q100-m6",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 100,
+        "effort": 6,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "c3e7046d1a26ce8b7602ce898fdb8757d71d17db45d33c427c2df7fcf82680a6",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q25-m0",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 25,
+        "effort": 0,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "b4100b28cd23d4927c97c9fa47fc8d8db9df361aa8334876583ce724bec04798",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q25-m1",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 25,
+        "effort": 1,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "334ded13ded1bedb295e3f2d5542281047d4f5aa24903f37363562b1df35ff54",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q25-m2",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 25,
+        "effort": 2,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "ad0c8846daf88dd38344f1b03c702c29b79c8fd9e70010ccf6f2f45a8bca881b",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q25-m3",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 25,
+        "effort": 3,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "9f6d305c76e944f0f8ffe38b6e81f553a8246efffc6cdbed48b9515c8a779efa",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q25-m4",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 25,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "4f6727788bf92378b842b3936c6a11aa49fd9bcec1f36de04a08aa81b35b0221",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q25-m5",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 25,
+        "effort": 5,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "627530712c5847f3732036609a2d7244a8ffa5db38fb82ed2a0c5760c4189b0e",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q25-m6",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 25,
+        "effort": 6,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "627530712c5847f3732036609a2d7244a8ffa5db38fb82ed2a0c5760c4189b0e",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q50-m0",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 50,
+        "effort": 0,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "cc3f3bba80f3e560ae51f5b4a4f0e31cf5429dad29d8946ac2e524909156bcc4",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q50-m1",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 50,
+        "effort": 1,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "2cea57e976e7d15cd2ca859f4b377647012090d7bdd5ee08c8ba27c0304cefab",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q50-m2",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 50,
+        "effort": 2,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "2b5b51d1aa30649899eabcc4f960ffe03048764c93dda0f771a417b7126d9217",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q50-m3",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 50,
+        "effort": 3,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "a65eac3b7158fc4d6371b264d647dd5b3eb7f8123f192ab4a31e11db48845aa0",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q50-m4",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 50,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "55a50860e0d672547a518783c839e110f12fecde2c7050493d20bf0996a21baa",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q50-m5",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 50,
+        "effort": 5,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "9e49dee6a0d049c090229d2fb09add6f1595ed5bc4e7c3cb9fec8347120c3d37",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q50-m6",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 50,
+        "effort": 6,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "9e49dee6a0d049c090229d2fb09add6f1595ed5bc4e7c3cb9fec8347120c3d37",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q75-m0",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 0,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "d16f4abf8e0ea945b14f9fa1e9f8bf0d42600b073d9ce9690c03bfc0fb218a51",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q75-m1",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 1,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "3f01db26604c645ffa53d3d4c8c695ff6b7b7eab7e7eea2c33e2256ff97b3065",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q75-m2",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 2,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "aafa762b571b69d657901d035700f81264c93332db37db84578f93c2ea2309f9",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q75-m3",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 3,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "177262921d6350ff009a6be1893540dc0c010ede87ee8d573f88c2de0e789dc4",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q75-m4",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "be1052f3551e9caacd1cb7da71bc7531baa9fe9b9f8b6517764c2d03103e5475",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q75-m5",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 5,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "4bb870b745cc754386617d3dde309ccc7adbb20a7c5954d4d8fb47672a4eeaa9",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q75-m6",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 6,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "4bb870b745cc754386617d3dde309ccc7adbb20a7c5954d4d8fb47672a4eeaa9",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q90-m0",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 90,
+        "effort": 0,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "0c8feac5e40afcb9512339b71c4231b08dd62342b24a583990ba05d9443b8930",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q90-m1",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 90,
+        "effort": 1,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "6600516c13a4134024b9373b77ac218e9fbb716195559c5d6918ecdcad568cef",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q90-m2",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 90,
+        "effort": 2,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "85175586c4519b6f47c667881100488add60fd59ec058c800bec60fab58f4260",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q90-m3",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 90,
+        "effort": 3,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "2de3a7be954d69b9b1a9bf73c2c9acf192a0a71cb1b4bf26c0ae87082b1780bc",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q90-m4",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 90,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "424f3dd8c2420bf3951cd5c10723ca1ae568ac1ab8f0102b2f3af96fc3b82530",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q90-m5",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 90,
+        "effort": 5,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "8050725cf4bc036b05f9f6ff8e588d9f4bc3f2cdeeab04e047e3cade973f61db",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossless-q90-m6",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 90,
+        "effort": 6,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "8050725cf4bc036b05f9f6ff8e588d9f4bc3f2cdeeab04e047e3cade973f61db",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "photo-lossy-q0-m0",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 0,
+        "effort": 0,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "90a67675f7113454bb2e3a27f793563417bfd2c348ab0321b5f6a5588c082163",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q0-m1",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 0,
+        "effort": 1,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "dd3136fd805e9d04cc092aef9821e7fa2c91138fc84bb60280865df1f988f074",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q0-m2",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 0,
+        "effort": 2,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "2dddee7aee31756ff445a0b021963876c1a437eb592faf9fe9eb1f2d5446d2a0",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q0-m3",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 0,
+        "effort": 3,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "867c46911772f9ea41d6f73facee85a5c4d05040d121c47d769d6325b9c63d7f",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q0-m4",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 0,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "6b37ca274e73e5fd020edec7f459d136d7a0afb3ea17eeadeb2564b091e9682f",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q0-m5",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 0,
+        "effort": 5,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "d8f0d54477fcc4e2d9fc441e0d89ad41a9b2d8951bf7ed2bbfd6df0523605d38",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q0-m6",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 0,
+        "effort": 6,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "ed0ba1b8ccd66f3dc2ebdaa20e3e3ef3b171ed7bd0a0a2eb91924db9cdceca13",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q100-m0",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 100,
+        "effort": 0,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "b8903c3e0ebc712285ef54165c7d7628b63fc2af05510a95355c41db279a8bfa",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q100-m1",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 100,
+        "effort": 1,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "89946150efd9d3551f65ebf5ab2945a21cefb423645db9e9b915af3c36d1b305",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q100-m2",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 100,
+        "effort": 2,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "a6c283bed82621471c45a4c52da582977c09816e0c49023028a5145c1746ebf2",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q100-m3",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 100,
+        "effort": 3,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "35275074a930e2b8280940b4fc0bf9b491fbc1641bee1ea111b8233d52a094dc",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q100-m4",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 100,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "35275074a930e2b8280940b4fc0bf9b491fbc1641bee1ea111b8233d52a094dc",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q100-m5",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 100,
+        "effort": 5,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "c4bd45b72b3d8d9eae5e9706bd3443a9dca7e7295e2ac604661217130997c771",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q100-m6",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 100,
+        "effort": 6,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "77331cfedfa0c227c07c05a3dfdf2d4176846d6f7860c2eac66091a0c104d0e2",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q25-m0",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 25,
+        "effort": 0,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "a29523e663f6a8d3b545adac5194c4deb8c5bb1d4c577be30938c5128ece9b44",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q25-m1",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 25,
+        "effort": 1,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "1f3fd87b8efea11d25398c74926c747f58bebc73d2a180b279e02e06eb9e9c70",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q25-m2",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 25,
+        "effort": 2,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "9d3d3997dcf11c6ab01ae3962838c73b0df2a4882086ad4356603144bc1a9999",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q25-m3",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 25,
+        "effort": 3,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "f9e0efab1d74e92c7c07e44cfd94da1a70e71477a9e41350c5da4f9a3b4afc24",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q25-m4",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 25,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "4a1bd0fa26c2463d89df59b285b757e1655756fac3e7bfc7c71c63bd96e29895",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q25-m5",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 25,
+        "effort": 5,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "aedc6e191b0017b0be1c3cc8ff0d8d34cdebe734bdc789dd6425e42b9f99fd32",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q25-m6",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 25,
+        "effort": 6,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "6d4135bfb4c0d54dfa7031c2544bddd42fa7c899acf99376e60a84455d4537b9",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q50-m0",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 50,
+        "effort": 0,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "ef11225bd74438dc7f10b20ffbc1119dbcc34c5dbff8cc2e9ff71413588353e4",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q50-m1",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 50,
+        "effort": 1,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "4ea8006d021ff2a531ccd428573f8ebea1149a368fcfa537212ec6f17314dd0c",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q50-m2",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 50,
+        "effort": 2,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "a9c527d27c5a390f3152bed5ee8ef08afde0e55b9e12e3f68994190ba9f7738f",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q50-m3",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 50,
+        "effort": 3,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "3baa11809fe5720afa74c40b525f6e4a39051c4d59c6ae81d644676bfea050af",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q50-m4",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 50,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "53555ec1ba0dccf9a054a6efdf41cec4912fc097c5bbaf7fff1568c78be383e0",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q50-m5",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 50,
+        "effort": 5,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "760f19ea2c236025a24e534e9877cc7bdd4f4cf9ce01104505e0e3d6c42c6f87",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q50-m6",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 50,
+        "effort": 6,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "01fe610ab0a5bf0176a97700e5383ee465303f2deba798b9fbbb1c0fcd17a242",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q75-m0",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 0,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "4a221b16b556965a126ea2236a92a77f203f1806f485f94671648b377614d4ab",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q75-m1",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 1,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "5c70349092f4d3249efca5103ff8d9c8734899ed87279f6feb7f8362c85e7ce0",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q75-m2",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 2,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "81a078e80ed1fc3db6bcadab2c4ad9b44819b9ba313778ecc9f216d78178b5ea",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q75-m3",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 3,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "8f77083a4d78c71760b6b17657e51e80054ebe998224672b0bc27a8e5d09ec93",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q75-m4",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "a911210fe9c372b315f5a6d9cfa2ed18be466d27b0561a2863deb5111ebcbd07",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q75-m5",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 5,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "6706667f3a5789a9b6666b59facd4d5210a35e2cf68cdc23e63149cb7f0bd83f",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q75-m6",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 6,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "cc74202d88266fb923fc0235490de41c363583236a5de0e982851e9aeaa0260c",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q90-m0",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 90,
+        "effort": 0,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "a85a95c7578c966144f42fd515914e57d0b7f4544d91ec070d50aa76aa84e1ed",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q90-m1",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 90,
+        "effort": 1,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "e17092f7ec1b3c36a54127ebe538425c258b92f006e1fa5b20ebd30ea7864082",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q90-m2",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 90,
+        "effort": 2,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "79108bf0f39ebf6f30a3ae96cee08608897cedd38bb1e902727f7b8af3502ba9",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q90-m3",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 90,
+        "effort": 3,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "fbba937f3bf28acba5fed4ad17ceae3dfac5f2c3a4dd8e237eebb0fa0122db2b",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q90-m4",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 90,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "5bfdc79b6cb808aeb4f0c2c1e131082177099ddbe7d0125a56a1e953c806cec6",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q90-m5",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 90,
+        "effort": 5,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "dd1fcf75160f1048bff23d1603c662c0976d1317055435bae7b6a61f7b51497e",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "photo-lossy-q90-m6",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 90,
+        "effort": 6,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "305f72c93e3d1a180564b8ce5c8777b39bb1144ba9b6795a408c20099a15e20b",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "rgba-bgra-alpha-lossless-bgra8",
+      "source": "sources/alpha.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Bgra8",
+      "sha256": "3199008341847f3f49018d1fa790fc4dfe98590fa9d04a2af0d7f497daff23ba",
+      "pending": "webp-codec#2: Task 27"
+    },
+    {
+      "id": "rgba-bgra-alpha-lossless-rgba8",
+      "source": "sources/alpha.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "3199008341847f3f49018d1fa790fc4dfe98590fa9d04a2af0d7f497daff23ba",
+      "pending": "webp-codec#2: Task 27"
+    },
+    {
+      "id": "rgba-bgra-alpha-lossy-bgra8",
+      "source": "sources/alpha.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Bgra8",
+      "sha256": "0c29198fbda0d9510e1bb0c5aa32944aeba1038b9273b8b64990468fb37203e0",
+      "pending": "webp-codec#2: Task 27"
+    },
+    {
+      "id": "rgba-bgra-alpha-lossy-rgba8",
+      "source": "sources/alpha.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "0c29198fbda0d9510e1bb0c5aa32944aeba1038b9273b8b64990468fb37203e0",
+      "pending": "webp-codec#2: Task 27"
+    },
+    {
+      "id": "rgba-bgra-photo-lossless-bgra8",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Bgra8",
+      "sha256": "be1052f3551e9caacd1cb7da71bc7531baa9fe9b9f8b6517764c2d03103e5475",
+      "pending": "webp-codec#2: Task 27"
+    },
+    {
+      "id": "rgba-bgra-photo-lossless-rgba8",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "be1052f3551e9caacd1cb7da71bc7531baa9fe9b9f8b6517764c2d03103e5475",
+      "pending": "webp-codec#2: Task 27"
+    },
+    {
+      "id": "rgba-bgra-photo-lossy-bgra8",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Bgra8",
+      "sha256": "a911210fe9c372b315f5a6d9cfa2ed18be466d27b0561a2863deb5111ebcbd07",
+      "pending": "webp-codec#2: Task 27"
+    },
+    {
+      "id": "rgba-bgra-photo-lossy-rgba8",
+      "source": "sources/photo.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "a911210fe9c372b315f5a6d9cfa2ed18be466d27b0561a2863deb5111ebcbd07",
+      "pending": "webp-codec#2: Task 27"
+    },
+    {
+      "id": "size-1x1-lossless-q0-m0",
+      "source": "sources/size-1x1.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 0,
+        "effort": 0,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "b0ff5420a87b7117d944273dafe43684066c6cae95533df2fbada29cf1523a9f",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "size-1x1-lossless-q100-m6",
+      "source": "sources/size-1x1.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 100,
+        "effort": 6,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "997deda8a70954ebcf59fc5f00e794fdf97dccd1b7a11a7f0936e57589b1be5d",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "size-1x1-lossless-q75-m4",
+      "source": "sources/size-1x1.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "b0ff5420a87b7117d944273dafe43684066c6cae95533df2fbada29cf1523a9f",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "size-1x1-lossy-q0-m0",
+      "source": "sources/size-1x1.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 0,
+        "effort": 0,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "dd0a89078267d32b84d5692634c6b72043ed17846d144d4bb99931e83f4a583d",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "size-1x1-lossy-q100-m6",
+      "source": "sources/size-1x1.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 100,
+        "effort": 6,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "461fc8aff46559931fde2849d59754d6bec3963d2af43c9dd8a46319c7a07c54",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "size-1x1-lossy-q75-m4",
+      "source": "sources/size-1x1.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "1fbd6706e78d8b65bbfc2799c913b1f8cc303f56932305e05d5bfe5d3886316c",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "size-256x256-lossless-q75-m4",
+      "source": "sources/size-256x256.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "f335f34e8ed34356872e370aa784b725f32fd827955c02fb66c60b962b5a2b2f",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "size-256x256-lossy-q75-m4",
+      "source": "sources/size-256x256.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "a7d6418a937624ca670b2add2977bede575d920bd3705ad7bca463a1f3aa923f",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "size-33x65-lossless-q0-m0",
+      "source": "sources/size-33x65.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 0,
+        "effort": 0,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "65076217be0386150fe137705854f2dbaced71d11ed8b3cf93bb13d8a3ea6dbf",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "size-33x65-lossless-q100-m6",
+      "source": "sources/size-33x65.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 100,
+        "effort": 6,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "51baf9abd25620588f35b8957df050b9633d229bb57ec2c281849f1d57b8de7d",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "size-33x65-lossless-q75-m4",
+      "source": "sources/size-33x65.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "62da776c3bb11b2fa1fb1cbff62bf035def85d5151194994fd503119f9767382",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "size-33x65-lossy-q0-m0",
+      "source": "sources/size-33x65.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 0,
+        "effort": 0,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "ccc5033a9a59214dd2fd1a81ead04c4d9331afc7177a4a0590eb74a8c7d20258",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "size-33x65-lossy-q100-m6",
+      "source": "sources/size-33x65.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 100,
+        "effort": 6,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "c01354786ab53c06d197b150de3eb509e12a12e6df37ff4d07379e92d16bcbd6",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "size-33x65-lossy-q75-m4",
+      "source": "sources/size-33x65.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "8bf665c715b25686a6c327407cb65bc6e84896818771dd203b36f17bf538eec9",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "size-7x3-lossless-q0-m0",
+      "source": "sources/size-7x3.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 0,
+        "effort": 0,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "466020b89367fdf20f5e6f1d617c05e96026dc4aec9b5dcb0cef441d05532f65",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "size-7x3-lossless-q100-m6",
+      "source": "sources/size-7x3.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 100,
+        "effort": 6,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "7ce32b55e397cd1ebd7aa1d1c27715e747d8687eda2a660fbb57833b949b0ee7",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "size-7x3-lossless-q75-m4",
+      "source": "sources/size-7x3.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "7ce32b55e397cd1ebd7aa1d1c27715e747d8687eda2a660fbb57833b949b0ee7",
+      "pending": "webp-codec#2: Task 23"
+    },
+    {
+      "id": "size-7x3-lossy-q0-m0",
+      "source": "sources/size-7x3.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 0,
+        "effort": 0,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "ecf4452f252be8fd729d2d1d853dae980971435c33c0193437da98895670e76f",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "size-7x3-lossy-q100-m6",
+      "source": "sources/size-7x3.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 100,
+        "effort": 6,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "90392513cca5c7ac15cf6057538980bdc9aa30e83d5c419fed1b37eb647dfe2e",
+      "pending": "webp-codec#2: Task 25"
+    },
+    {
+      "id": "size-7x3-lossy-q75-m4",
+      "source": "sources/size-7x3.pam",
+      "durationsMs": null,
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "metadata": null,
+      "orientation": 1,
+      "format": "Rgba8",
+      "sha256": "31078307cfdcff2f00b6f868b9adaab106b2fd606379ec9533039fccacbc1b35",
+      "pending": "webp-codec#2: Task 25"
+    }
+  ]
+}
