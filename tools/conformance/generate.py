@@ -59,6 +59,12 @@ FORMATS = {
         "kind": "decode",
         "suite": "libwebp-test-data",
     },
+    "webp-encode": {
+        "source": "webp_encode_reference.c",
+        "build": "libwebp-optroutines",
+        "tolerance": "conformance/webp",
+        "kind": "encode",
+    },
 }
 CASE_TIMEOUT_SECONDS = 60
 LIBJPEG_TURBO_BUILD_TIMEOUT_SECONDS = 900
@@ -75,6 +81,9 @@ LIBWEBP_TOOL_SOURCES = {
     "img2webp": ("examples/img2webp.c",),
     "gif2webp": ("examples/gif2webp.c", "examples/gifdec.c"),
 }
+# libwebp's trees whose maths calls webp_maths_log.h wraps, and the optimized-routines files linked ahead of libm.
+LIBWEBP_LOGGED_DIRS = ("src/enc", "src/mux", "src/utils", "src/dsp")
+OPTROUTINES_SOURCES = ("exp.c", "log.c", "pow.c", "exp_data.c", "log_data.c", "pow_log_data.c", "math_err.c")
 LIBWEBP_EXAMPLE_SUPPORT = ("examples/example_util.c", "imageio/imageio_util.c", "imageio/image_dec.c",
                            "imageio/image_enc.c", "imageio/jpegdec.c", "imageio/metadata.c", "imageio/pngdec.c",
                            "imageio/pnmdec.c", "imageio/tiffdec.c", "imageio/webpdec.c", "imageio/wicdec.c")
@@ -110,7 +119,7 @@ ENCODE_MODES = ("baseline", "optimized", "progressive")
 ENCODE_METADATA_CASE = ("17x9", 75, "4:2:0", "baseline")
 ENCODE_METADATA_KINDS = ("exif", "xmp", "icc", "iptc")
 ENCODE_ICC_SIZE = 70_000
-ENCODE_CASE_CAPS = {"png-encode": 600, "gif-encode": 400}
+ENCODE_CASE_CAPS = {"png-encode": 600, "gif-encode": 400, "webp-encode": 600}
 PNG_ENCODE_FORMATS = ("Gray8", "Gray16", "GrayAlpha8", "GrayAlpha16", "Rgb8", "Rgb16", "Rgba8", "Rgba16", "Bgra8", "Bgra16")
 # The legal (colour type, depths) of spec section 5, in its tie order.
 PNG_LEGAL = (("Gray", (1, 2, 4, 8, 16)), ("Palette", (1, 2, 4, 8)), ("Rgb", (8, 16)), ("GrayAlpha", (8, 16)),
@@ -213,6 +222,9 @@ def main(argv):
             if spec["build"] == "libwebp":
                 for name, path in build_libwebp(libwebp_pin(source, args.root)).items():
                     print(f"{name}={path}")
+                return 0
+            if spec["build"] == "libwebp-optroutines":
+                print(f"webp_encode_reference={build_libwebp_optroutines(source)}")
                 return 0
             if spec["build"] == "libnsgif-giflib":
                 reference, check = build_libnsgif_giflib(source)
@@ -2248,6 +2260,98 @@ def build_libwebp(source):
     finally:
         shutil.rmtree(work, ignore_errors=True)
     return tools
+
+
+def libwebp_optroutines_sources(source):
+    """Fetches and hash-checks the libwebp and optimized-routines archives of webp-encode: {name: local path}."""
+    libraries = {entry["name"]: entry for entry in source.get("sources", []) if entry["kind"] == "library"}
+    if sorted(libraries) != ["libwebp", "optimized-routines"]:
+        raise GenerateError("source.json must list exactly two library sources, libwebp and optimized-routines")
+    paths = fetch_sources({"sources": [libraries["libwebp"], libraries["optimized-routines"]]})
+    return {name: paths[name] for name in ("libwebp", "optimized-routines")}
+
+
+def libwebp_optroutines_commands(tree, routines, work, simd_off, tool, tag):
+    """The commands of the libwebp-optroutines recipe, in order: every libwebp library object (the libwebp recipe's
+    flags, plus webp_maths_log.h forced into src/enc, src/mux, src/utils and src/dsp, with __FILE__ made relative to
+    the libwebp tree), their ar archive, the optimized-routines maths objects (no fused contraction, no
+    __FP_FAST_FMA), the tool's object and the link, which puts the maths objects ahead of libm and writes
+    <tool>.map. tree and routines are the unpacked archives; work holds the objects and libwebp.a; tag is the
+    optimized-routines tag the tool's --version prints."""
+    header = os.path.join(HERE, "webp_maths_log.h")
+    objects = os.path.join(work, "obj")
+    commands, library_objects = [], []
+    for directory in LIBWEBP_LIBRARY_DIRS:
+        logged = directory in LIBWEBP_LOGGED_DIRS
+        for name in sorted(os.listdir(os.path.join(tree, directory))):
+            if not name.endswith(".c"):
+                continue
+            # The member name is the source path with '-' for '/', which no libwebp path holds: the link map's
+            # members map back to their sources.
+            out = os.path.join(objects, f"{directory.replace('/', '-')}-{name}.o")
+            extra = ("-include", header, f"-ffile-prefix-map={tree}/=") if logged else ()
+            commands.append(libwebp_compile_command(os.path.join(tree, directory, name), tree, out, simd_off, extra))
+            library_objects.append(out)
+    library = os.path.join(work, "libwebp.a")
+    commands.append(["ar", "rcs", library, *library_objects])
+    maths = os.path.join(routines, "math")
+    maths_objects = []
+    for name in OPTROUTINES_SOURCES:
+        out = os.path.join(objects, f"optroutines_{name}.o")
+        commands.append(["cc", "-O2", "-ffp-contract=off", "-U__FP_FAST_FMA", f"-I{maths}",
+                         f"-I{os.path.join(maths, 'include')}", "-c", os.path.join(maths, name), "-o", out])
+        maths_objects.append(out)
+    tool_object = os.path.join(objects, "webp_encode_reference.o")
+    commands.append(libwebp_compile_command(os.path.join(HERE, "webp_encode_reference.c"), tree, tool_object, simd_off,
+                                            ("-include", header, f'-DWEBP_OPTROUTINES_TAG="{tag}"')))
+    commands.append(["cc", "-o", tool, tool_object, library, *maths_objects, f"-Wl,-Map,{tool}.map", "-lm"])
+    return commands
+
+
+def build_libwebp_optroutines(source):
+    """Builds webp_encode_reference against its own libwebp.a (the libwebp recipe's flags plus the maths log) and the
+    pinned optimized-routines maths, into a cache directory keyed by the pins, the flags and the sources of the tool
+    and webp_maths_log.h; returns the executable, whose link map is <executable>.map."""
+    simd_off = source.get("notes", {}).get("simdOffFlags")
+    if not simd_off:
+        raise GenerateError("source.json notes.simdOffFlags must list the flags that keep libwebp's SIMD paths out")
+    libraries = {entry["name"]: entry for entry in source.get("sources", []) if entry["kind"] == "library"}
+    key = hashlib.sha256()
+    for name in ("libwebp", "optimized-routines"):
+        if name not in libraries:
+            raise GenerateError("source.json must list exactly two library sources, libwebp and optimized-routines")
+        key.update(libraries[name]["sha256"].encode() + b"\n")
+    key.update(json.dumps(simd_off).encode() + b"\n")
+    for name in ("webp_encode_reference.c", "webp_maths_log.h"):
+        key.update(file_sha256(os.path.join(HERE, name)).encode())
+    cache = os.environ.get("DARKRAISE_CONFORMANCE_CACHE") or os.path.expanduser("~/.cache/darkraise-conformance")
+    target = os.path.join(cache, "build", f"libwebp-optroutines-{key.hexdigest()[:16]}")
+    tool = os.path.join(target, "webp_encode_reference")
+    if os.path.isfile(tool) and os.path.isfile(f"{tool}.map"):
+        return tool
+
+    paths = libwebp_optroutines_sources(source)
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    work = tempfile.mkdtemp(dir=os.path.dirname(target), prefix=".build-")
+    try:
+        tree = unpack_library(paths["libwebp"], os.path.join(work, "libwebp"))
+        routines = unpack_library(paths["optimized-routines"], os.path.join(work, "optimized-routines"))
+        with open(os.path.join(tree, "src", "webp", "config.h"), "w", encoding="utf-8") as f:
+            f.write("/* libwebp-optroutines recipe of tools/conformance/generate.py: no SIMD, no threads. */\n")
+        os.makedirs(os.path.join(work, "obj"))
+        staged = os.path.join(work, "tools")
+        os.makedirs(staged)
+        staged_tool = os.path.join(staged, "webp_encode_reference")
+        tag = libraries["optimized-routines"]["tag"]
+        for command in libwebp_optroutines_commands(tree, routines, work, simd_off, staged_tool, tag):
+            run(command, timeout=LIBWEBP_BUILD_TIMEOUT_SECONDS)
+        # The map names the staged path; the cached tool keeps it, since only object names are read from it.
+        if os.path.isdir(target):
+            shutil.rmtree(target)
+        os.replace(staged, target)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return tool
 
 
 def delay_ticks(num, den):
