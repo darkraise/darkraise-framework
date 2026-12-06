@@ -707,7 +707,11 @@ def webp_case(tool, entry, input_path, tree):
         raise GenerateError(
             f"::error::reference tool failed on {case_id}: exit {result.returncode}: {result.stderr.strip()}")
     got = "refuse" if result.returncode == 2 else "decode"
-    want = "decode" if entry["expect"] == "decode" else "refuse"
+    expected = {"decode": "decode", "refuse": "refuse", "unsupported": "refuse"}
+    if entry["expect"] not in expected:
+        raise GenerateError(f"::error::{case_id}: the generator expects {entry['expect']!r}, not decode, refuse or "
+                            "unsupported")
+    want = expected[entry["expect"]]
     if got != want:
         raise GenerateError(f"::error::{case_id}: libwebp gives {got} ({result.stderr.strip() or 'decoded'}); the "
                             f"generator expects {entry['expect']}")
@@ -783,8 +787,7 @@ def generate_webp_suite(name, spec, source, tree, work, root, reference_tool, ch
 def webp_suite_case(tool, case_id, input_path, tree):
     """Runs libwebp on one suite file and returns its manifest row: a refusal, a still's reference, or an animation's
     frames with a hash each, which materialize checks them by."""
-    result = subprocess.run([tool, input_path, os.path.join(tree, "references", case_id)], capture_output=True,
-                            text=True, timeout=CASE_TIMEOUT_SECONDS)
+    result = run_case_tool([tool, input_path, os.path.join(tree, "references", case_id)], case_id, "reference tool")
     if result.returncode not in (0, 2):
         raise GenerateError(
             f"::error::reference tool failed on {case_id}: exit {result.returncode}: {result.stderr.strip()}")
@@ -1589,11 +1592,16 @@ def collect_maths_log(texts):
     return "".join(f"{line}\n" for line in lines)
 
 
-def webp_encode_run(command, case_id, label):
+def run_case_tool(command, case_id, label):
+    """Runs a reference tool on one case; a run past CASE_TIMEOUT_SECONDS is a GenerateError, not a traceback."""
     try:
-        result = subprocess.run(command, capture_output=True, text=True, timeout=CASE_TIMEOUT_SECONDS)
+        return subprocess.run(command, capture_output=True, text=True, timeout=CASE_TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
         raise GenerateError(f"::error::{case_id} {label}: timed out after {CASE_TIMEOUT_SECONDS} s")
+
+
+def webp_encode_run(command, case_id, label):
+    result = run_case_tool(command, case_id, label)
     if result.returncode != 0:
         raise GenerateError(f"::error::{case_id} {label} exited {result.returncode}: {result.stderr.strip()}")
     return result
@@ -1722,8 +1730,7 @@ def verify_webp_encode(committed, root, reference_tool=None, encoder_tool=None):
             case_file = webp_encode_case_file(os.path.join(work, f"{case_id}.json"), case, committed)
             output = os.path.join(work, f"{case_id}.webp")
             webp_encode_run(host + ["encode", case_file, output], case_id, "webp-encode-host encode")
-            libwebp = subprocess.run([tool, output, os.path.join(work, f"{case_id}-libwebp")], capture_output=True,
-                                     text=True, timeout=CASE_TIMEOUT_SECONDS)
+            libwebp = run_case_tool([tool, output, os.path.join(work, f"{case_id}-libwebp")], case_id, "libwebp decode")
             if libwebp.returncode != 0:
                 failures.append(f"{case_id}: libwebp refuses the managed encode: {libwebp.stderr.strip()}")
                 continue
@@ -2929,6 +2936,16 @@ def verify(generated, committed):
             if rel not in a or rel not in b or a[rel] != b[rel]:
                 strict.append(f"differs: {rel}")
 
+    # An encode corpus's maths.log (every maths call the reference made) and its SIMD-on record are part of what it
+    # proves: the benchmark labels its rows exact from the committed simdOnMatches.
+    for name in ("maths.log",):
+        a, b = (os.path.join(root, name) for root in (generated, committed))
+        if (os.path.isfile(a) or os.path.isfile(b)) and (
+                not os.path.isfile(a) or not os.path.isfile(b) or file_sha256(a) != file_sha256(b)):
+            strict.append(f"differs: {name}")
+    if read_source_field(generated, "simdOnMatches") != read_source_field(committed, "simdOnMatches"):
+        strict.append("differs: source.json/simdOnMatches")
+
     notices = []
     (first, encode), (second, committed_encode) = load_corpus(generated), load_corpus(committed)
     if encode != committed_encode:
@@ -2956,6 +2973,14 @@ def verify(generated, committed):
     for line in notices + strict:
         print(line)
     return 1 if strict else 0
+
+
+def read_source_field(root, field):
+    path = os.path.join(root, "source.json")
+    if not os.path.isfile(path):
+        return None
+    with open(path, encoding="utf-8") as f:
+        return json.load(f).get(field)
 
 
 def list_files(root, sub):
