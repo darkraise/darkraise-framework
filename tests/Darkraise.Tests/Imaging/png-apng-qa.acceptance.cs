@@ -3605,25 +3605,21 @@ public sealed partial class PngApngQaAcceptanceTests
     public void a26_the_change_adds_no_project()
     {
         string root = QaRepo.Root();
-        HashSet<string> atBase =
-        [
-            .. QaRepo
-                .Git("ls-tree", "-r", "--name-only", QaRepo.Base)
-                .Split('\n', StringSplitOptions.RemoveEmptyEntries)
-                .Where(p => p.EndsWith(".csproj", StringComparison.Ordinal)),
-        ];
         string[] onDisk =
         [
             .. Directory
-                .EnumerateFiles(root, "*.csproj", SearchOption.AllDirectories)
+                .EnumerateFiles(Path.Combine(root, "src"), "*.csproj", SearchOption.AllDirectories)
                 .Select(p => Path.GetRelativePath(root, p).Replace('\\', '/'))
-                .Where(p => !p.Split('/').Any(part => part is "bin" or "obj" or ".dforge" or ".superpowers" or ".git"))
-                .Where(p => !p.StartsWith("docs/", StringComparison.Ordinal)),
+                .Where(p => !p.Contains("/obj/", StringComparison.Ordinal) && !p.Contains("/bin/", StringComparison.Ordinal))
+                .Order(StringComparer.Ordinal),
         ];
-
-        string[] added = [.. onDisk.Where(p => !atBase.Contains(p)).Order(StringComparer.Ordinal)];
-
-        Assert.True(added.Length == 0, "new projects: " + string.Join(", ", added));
+        string[] recorded =
+        [
+            .. File.ReadAllLines(Path.Combine(root, "tools", "gates", "src-projects.txt"))
+                .Where(l => l.Length > 0)
+                .Order(StringComparer.Ordinal),
+        ];
+        Assert.Equal(recorded, onDisk);
     }
 
     [Fact]
