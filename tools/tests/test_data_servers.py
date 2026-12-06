@@ -854,6 +854,18 @@ elif name == "initdb":
 elif name == "pg_ctl" and args[0] == "start":
     with open(os.path.join(data_directory(), "server.log"), "w", encoding="utf-8") as f:
         f.writelines(f"server log line {{number}}\\n" for number in range(1, 61))
+    with open(os.path.join(data_directory(), "postmaster.pid"), "w", encoding="utf-8") as f:
+        f.write("4242\\n")
+elif name == "pg_ctl" and args[0] == "stop":
+    # As pg_ctl: a server that is not running is a failed stop; FAKE_PG_CTL_STOP_EXIT is a server that would not stop.
+    pid = os.path.join(data_directory(), "postmaster.pid")
+    if not os.path.exists(pid):
+        print("pg_ctl: PID file does not exist", file=sys.stderr)
+        sys.exit(1)
+    if os.environ.get("FAKE_PG_CTL_STOP_EXIT"):
+        print("pg_ctl: server does not shut down", file=sys.stderr)
+        sys.exit(int(os.environ["FAKE_PG_CTL_STOP_EXIT"]))
+    os.remove(pid)
 elif name == "pg_isready":
     sys.exit(int(os.environ.get("FAKE_PG_ISREADY_EXIT", "0")))
 elif name == "psql" and "show server_version" in args:
@@ -1031,6 +1043,50 @@ class NativeServerTests(NativeTestCase):
         stops = [call["args"] for call in self.calls("pg_ctl") if call["args"][0] == "stop"]
         self.assertEqual(stops, [["stop", "-D", self.cluster, "-m", "fast"]])
         self.assertTrue(all(call["pg"] == {} for call in self.calls("pg_ctl")))
+        self.assert_nothing_left()
+
+    def test_a_stop_that_fails_keeps_the_cluster_and_fails(self):
+        self.install()
+        self.assertEqual(self.native_up()[0], 0)
+
+        code, _, errors = self.main("native-down", "--out", self.out, FAKE_PG_CTL_STOP_EXIT="1")
+
+        self.assertEqual(code, 1)
+        self.assertIn(f"servers: pg_ctl stop failed for {self.cluster} (exit 1); kept {self.cluster}, {self.certificates}, {self.out}", errors)
+        for path in (self.out, self.cluster, self.certificates):
+            self.assertTrue(os.path.exists(path), path)
+
+        code, _, errors = self.main("native-down", "--out", self.out)
+        self.assertEqual(code, 0, errors)
+        self.assert_nothing_left()
+
+    def test_a_cluster_that_may_be_running_is_kept_without_pg_ctl(self):
+        self.install()
+        self.assertEqual(self.native_up()[0], 0)
+        os.remove(os.path.join(self.bin, "pg_ctl"))
+
+        code, _, errors = self.main("native-down", "--out", self.out)
+
+        self.assertEqual(code, 1)
+        self.assertIn(f"servers: no pg_ctl to stop {self.cluster} with", errors)
+        self.assertIn(f"servers: {self.cluster} has a postmaster.pid; kept {self.cluster}, {self.certificates}, {self.out}", errors)
+        for path in (self.out, self.cluster, self.certificates):
+            self.assertTrue(os.path.exists(path), path)
+
+        os.remove(os.path.join(self.cluster, "postmaster.pid"))
+        code, _, errors = self.main("native-down", "--out", self.out)
+        self.assertEqual(code, 0, errors)
+        self.assert_nothing_left()
+
+    def test_a_server_that_already_stopped_is_deleted(self):
+        self.install()
+        self.assertEqual(self.native_up()[0], 0)
+        os.remove(os.path.join(self.cluster, "postmaster.pid"))
+
+        code, _, errors = self.main("native-down", "--out", self.out)
+
+        self.assertEqual(code, 0, errors)
+        self.assertNotIn("pg_ctl stop failed", errors)
         self.assert_nothing_left()
 
     def test_a_failed_start_cleans_up_and_prints_the_log_tail(self):
