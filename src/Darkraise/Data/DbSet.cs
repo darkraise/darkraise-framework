@@ -138,6 +138,7 @@ public sealed class DbSet<
 
         string sql = context.GetStatements().GetOrAdd(type, StatementForm.SelectByKey, [], () => SelectByKey(type));
         TEntity? entity = null;
+        ScalarValue[]? shadow = null;
         try
         {
             DatabaseConnection connection = await context
@@ -152,9 +153,9 @@ public sealed class DbSet<
                 await using (reader.ConfigureAwait(false))
                 {
                     if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-                        entity = EntityMaterializer<TEntity>
+                        (entity, shadow) = EntityMaterializer<TEntity>
                             .For(type, reader)
-                            .Materialize(reader, context.Options.SensitiveDataLogging);
+                            .MaterializeRow(reader, context.Options.SensitiveDataLogging);
                 }
             }
             finally
@@ -176,7 +177,7 @@ public sealed class DbSet<
         }
 
         if (entity is not null)
-            manager.SetState(type, entity, EntityState.Unchanged);
+            manager.SetState(type, entity, EntityState.Unchanged, shadow);
         return entity;
     }
 

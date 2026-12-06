@@ -5,7 +5,13 @@ namespace Darkraise.Data.ChangeTracking;
 
 /// <summary>A tracked entity's state, snapshot and the properties its next save writes.</summary>
 [Experimental("DRDATA001")]
-internal abstract class InternalEntry(RuntimeEntityType entityType, object entity, long order, int changeWords)
+internal abstract class InternalEntry(
+    RuntimeEntityType entityType,
+    object entity,
+    long order,
+    int changeWords,
+    ScalarValue[] shadow
+)
 {
     public EntityState State { get; set; }
 
@@ -15,6 +21,9 @@ internal abstract class InternalEntry(RuntimeEntityType entityType, object entit
 
     /// <summary>The tracking order: saves write entries of one kind in it.</summary>
     public long Order { get; } = order;
+
+    /// <summary>The current values of the type's shadow properties, at each one's shadow index; empty for a type with none.</summary>
+    public ScalarValue[] Shadow { get; } = shadow;
 
     /// <summary>The values the context believes the database holds; null for an Added entry.</summary>
     public ScalarValue[]? Snapshot { get; set; }
@@ -40,8 +49,8 @@ internal sealed class InternalEntry<
         DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
     )]
         TEntity
->(StateManager manager, RuntimeEntityType<TEntity> type, TEntity entity, long order)
-    : InternalEntry(type, entity, order, type.ChangeWords)
+>(StateManager manager, RuntimeEntityType<TEntity> type, TEntity entity, long order, ScalarValue[]? shadow = null)
+    : InternalEntry(type, entity, order, type.ChangeWords, shadow ?? type.CreateShadow())
     where TEntity : class
 {
     public RuntimeEntityType<TEntity> Type { get; } = type;

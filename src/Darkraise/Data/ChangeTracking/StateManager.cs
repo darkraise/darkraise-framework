@@ -126,13 +126,13 @@ internal sealed class StateManager
             DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
         )]
             TEntity
-    >(RuntimeEntityType<TEntity> type, TEntity entity, EntityState state)
+    >(RuntimeEntityType<TEntity> type, TEntity entity, EntityState state, ScalarValue[]? shadow = null)
         where TEntity : class
     {
         if (!Enum.IsDefined(state))
             throw new ArgumentOutOfRangeException(nameof(state), state, "Not an EntityState member.");
         type.ThrowIfKeyless();
-        Transition(type, entity, Cell(state, Find(entity)?.State ?? EntityState.Detached));
+        Transition(type, entity, Cell(state, Find(entity)?.State ?? EntityState.Detached), shadow);
     }
 
     public InternalEntry? Find(object entity) => byEntity.GetValueOrDefault(entity);
@@ -326,7 +326,7 @@ internal sealed class StateManager
             DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
         )]
             TEntity
-    >(RuntimeEntityType<TEntity> type, TEntity entity, Target target)
+    >(RuntimeEntityType<TEntity> type, TEntity entity, Target target, ScalarValue[]? shadow = null)
         where TEntity : class
     {
         var entry = (InternalEntry<TEntity>?)Find(entity);
@@ -387,15 +387,17 @@ internal sealed class StateManager
                 throw Conflict(type, type.HasCompositeKey ? compositeKey.ToInvariantText() : key.ToInvariantText());
         }
 
+        // A tracked entry keeps its own shadow values; a new one takes those the caller read, else the defaults.
+        ScalarValue[] values = entry?.Shadow ?? shadow ?? type.CreateShadow();
         ScalarValue[]? snapshot = entry?.Snapshot;
         if (state == EntityState.Added)
             snapshot = null;
         else if (state == EntityState.Unchanged ? start != EntityState.Unchanged : snapshot is null)
-            snapshot = type.Snapshot(entity);
+            snapshot = type.Snapshot(entity, values);
 
         if (entry is null)
         {
-            entry = new InternalEntry<TEntity>(this, type, entity, ++order);
+            entry = new InternalEntry<TEntity>(this, type, entity, ++order, values);
             byEntity.Add(entity, entry);
         }
 
