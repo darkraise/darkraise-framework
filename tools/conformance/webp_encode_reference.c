@@ -22,6 +22,10 @@
  *                                                   entropy stage of the crunch configuration libwebp keeps, and
  *                                                   <out-prefix>.argb, the image EncodeImageInternal receives
  *                                                   (little-endian ARGB words); see dump_vp8l below
+ *   webp_encode_reference --dump-vp8 <case.json> <out-prefix>
+ *                                                   encode a lossy still case and write <out-prefix>.json: the
+ *                                                   picture, analysis, first coding pass and final state of the VP8
+ *                                                   encoder; see dump_vp8 below
  *
  * The case file is a JSON object; every path in it is relative to the case file's directory:
  *
@@ -1027,6 +1031,314 @@ static int dump_vp8l(const char *case_file, const char *prefix)
     return 0;
 }
 
+/* --dump-vp8 --------------------------------------------------------------------------------------------------------
+ * Second copies of webp_enc.c and frame_enc.c are compiled into this file with their public functions renamed, so
+ * WebPEncode keeps the library's copies. Inside the copies, macros route these calls through recorders:
+ *   - VP8EncAnalyze hashes the YUVA planes the encoder starts from (after the conversion and, with exact off,
+ *     WebPCleanupTransparentArea);
+ *   - the first VP8SetSegmentParams opens the first coding pass, and the VP8CalculateLevelCosts of its ResetStats
+ *     records the segments, the segment map, the segment parameters and the coefficient probabilities;
+ *   - from there VP8Decimate hashes each macroblock's decision until the next VP8CalculateLevelCosts or
+ *     VP8SetSegmentParams: the token loop's first probability refresh, the end of StatLoop's first pass, or the
+ *     next pass, whichever comes first;
+ *   - VP8EncWrite records the final decisions, probabilities, filter levels and token partition sizes.
+ * The copy's output must equal WebPEncode's.
+ *
+ * <out-prefix>.json: {"width", "height", "quality", "method", "yuvaSha256" (the Y, U and V rows packed, then A
+ * when the picture has an alpha plane), "segments", "segmentMapSha256" (one byte per macroblock in raster order),
+ * "baseQuant", "dq": [y1 dc, y2 dc, y2 ac, uv dc, uv ac], "segmentParams": [{"quant", "fstrength", "maxEdge",
+ * "minDisto", "alpha", "beta", "lambdaI16", "lambdaI4", "lambdaUv", "lambdaMode", "lambdaTrellis", "tlambda",
+ * "lambdaTrellisI16", "lambdaTrellisI4", "lambdaTrellisUv", "i4Penalty", "matricesSha256"} per segment] (matrices
+ * y1, y2 and uv, each q, iq, bias, zthresh and sharpen, as little-endian int32), "probas": [the 1056 coefficient
+ * probabilities in type, band, context, probability order], "firstPassMacroblocks", "firstPassModesSha256",
+ * "final": {"modesSha256", "probasSha256", "filterLevels": [per segment], "filterLevel", "simple", "sharpness",
+ * "skipProba" (-1 when unused), "partitionSizes": [partition 0, then each token partition]}}. A macroblock's
+ * decision hashes as 20 bytes: type (0 i4x4, 1 i16x16), uv mode, skip, segment, then its 16 intra modes row by row.
+ */
+#include "src/enc/cost_enc.h"
+
+static struct {
+    int state; /* 0 before the first pass, 1 awaiting its ResetStats, 2 recording decisions, 3 done */
+    char yuva[65], segment_map[65], first_modes_sha[65], final_modes[65], final_probas[65];
+    int segments, base_quant, dq[5];
+    VP8SegmentInfo dqm[NUM_MB_SEGMENTS];
+    uint8_t probas[NUM_TYPES * NUM_BANDS * NUM_CTX * NUM_PROBAS];
+    int first_count;
+    Sha256 first_modes;
+    VP8Encoder *enc;
+    int filter_levels[NUM_MB_SEGMENTS], filter_level, simple, sharpness, skip_proba, parts;
+    size_t part_sizes[MAX_NUM_PARTITIONS];
+} vp8dump;
+
+static void dump_vp8_mb(Sha256 *hash, const VP8Encoder *enc, int x, int y)
+{
+    const VP8MBInfo *mb = &enc->mb_info[y * enc->mb_w + x];
+    const uint8_t *preds = enc->preds + 4 * y * enc->preds_w + 4 * x;
+    uint8_t bytes[20] = {(uint8_t)mb->type, (uint8_t)mb->uv_mode, (uint8_t)mb->skip, (uint8_t)mb->segment};
+    for (int r = 0; r < 4; r++)
+        memcpy(bytes + 4 + 4 * r, preds + r * enc->preds_w, 4);
+    sha256_update(hash, bytes, sizeof(bytes));
+}
+
+static void dump_vp8_int32(Sha256 *hash, uint32_t value)
+{
+    const uint8_t bytes[4] = {(uint8_t)value, (uint8_t)(value >> 8), (uint8_t)(value >> 16), (uint8_t)(value >> 24)};
+    sha256_update(hash, bytes, 4);
+}
+
+static int dump_vp8_analyze(VP8Encoder *const enc)
+{
+    const WebPPicture *pic = enc->pic;
+    const int uv_width = (pic->width + 1) >> 1, uv_height = (pic->height + 1) >> 1;
+    Sha256 hash;
+    sha256_init(&hash);
+    for (int y = 0; y < pic->height; y++)
+        sha256_update(&hash, pic->y + y * pic->y_stride, pic->width);
+    for (int y = 0; y < uv_height; y++)
+        sha256_update(&hash, pic->u + y * pic->uv_stride, uv_width);
+    for (int y = 0; y < uv_height; y++)
+        sha256_update(&hash, pic->v + y * pic->uv_stride, uv_width);
+    for (int y = 0; pic->a != NULL && y < pic->height; y++)
+        sha256_update(&hash, pic->a + y * pic->a_stride, pic->width);
+    sha256_hex(&hash, vp8dump.yuva);
+    return VP8EncAnalyze(enc);
+}
+
+static void dump_vp8_set_segment_params(VP8Encoder *const enc, float quality)
+{
+    VP8SetSegmentParams(enc, quality);
+    if (vp8dump.state == 0) {
+        vp8dump.state = 1;
+        vp8dump.enc = enc;
+    } else if (vp8dump.state == 2) {
+        vp8dump.state = 3;
+    }
+}
+
+static void dump_vp8_level_costs(VP8EncProba *const proba)
+{
+    VP8CalculateLevelCosts(proba);
+    if (vp8dump.state == 2) {
+        vp8dump.state = 3;
+    } else if (vp8dump.state == 1) {
+        const VP8Encoder *enc = vp8dump.enc;
+        const int mbs = enc->mb_w * enc->mb_h;
+        uint8_t *map = malloc((size_t)mbs);
+        for (int i = 0; i < mbs; i++)
+            map[i] = (uint8_t)enc->mb_info[i].segment;
+        sha256_hex_of(map, (size_t)mbs, vp8dump.segment_map);
+        free(map);
+        vp8dump.segments = enc->segment_hdr.num_segments;
+        vp8dump.base_quant = enc->base_quant;
+        vp8dump.dq[0] = enc->dq_y1_dc;
+        vp8dump.dq[1] = enc->dq_y2_dc;
+        vp8dump.dq[2] = enc->dq_y2_ac;
+        vp8dump.dq[3] = enc->dq_uv_dc;
+        vp8dump.dq[4] = enc->dq_uv_ac;
+        memcpy(vp8dump.dqm, enc->dqm, sizeof(vp8dump.dqm));
+        memcpy(vp8dump.probas, proba->coeffs, sizeof(vp8dump.probas));
+        sha256_init(&vp8dump.first_modes);
+        vp8dump.state = 2;
+    }
+}
+
+static int dump_vp8_decimate(VP8EncIterator *WEBP_RESTRICT const it, VP8ModeScore *WEBP_RESTRICT const rd,
+                             VP8RDLevel rd_opt)
+{
+    const int skipped = VP8Decimate(it, rd, rd_opt);
+    if (vp8dump.state == 2) {
+        dump_vp8_mb(&vp8dump.first_modes, it->enc, it->x, it->y);
+        vp8dump.first_count++;
+    }
+    return skipped;
+}
+
+static int dump_vp8_enc_write(VP8Encoder *const enc)
+{
+    Sha256 hash;
+    sha256_init(&hash);
+    for (int y = 0; y < enc->mb_h; y++)
+        for (int x = 0; x < enc->mb_w; x++)
+            dump_vp8_mb(&hash, enc, x, y);
+    sha256_hex(&hash, vp8dump.final_modes);
+    sha256_hex_of(enc->proba.coeffs, sizeof(enc->proba.coeffs), vp8dump.final_probas);
+    for (int s = 0; s < NUM_MB_SEGMENTS; s++)
+        vp8dump.filter_levels[s] = enc->dqm[s].fstrength;
+    vp8dump.filter_level = enc->filter_hdr.level;
+    vp8dump.simple = enc->filter_hdr.simple;
+    vp8dump.sharpness = enc->filter_hdr.sharpness;
+    vp8dump.skip_proba = enc->proba.use_skip_proba ? enc->proba.skip_proba : -1;
+    vp8dump.parts = enc->num_parts;
+    for (int p = 0; p < enc->num_parts; p++)
+        vp8dump.part_sizes[p] = VP8BitWriterSize(enc->parts + p);
+    return VP8EncWrite(enc);
+}
+
+#define VP8EncLoop dump_VP8EncLoop
+#define VP8EncTokenLoop dump_VP8EncTokenLoop
+#define VP8EncAnalyze dump_vp8_analyze
+#define VP8EncWrite dump_vp8_enc_write
+#define VP8SetSegmentParams dump_vp8_set_segment_params
+#define VP8CalculateLevelCosts dump_vp8_level_costs
+#define VP8Decimate dump_vp8_decimate
+#define GetPSNR dump_frame_GetPSNR
+#define VP8Cat3 dump_VP8Cat3
+#define VP8Cat4 dump_VP8Cat4
+#define VP8Cat5 dump_VP8Cat5
+#define VP8Cat6 dump_VP8Cat6
+#include "src/enc/frame_enc.c"
+#undef GetPSNR
+#undef VP8Cat3
+#undef VP8Cat4
+#undef VP8Cat5
+#undef VP8Cat6
+int dump_WebPEncodingSetError(const WebPPicture *const pic, WebPEncodingError error);
+int dump_WebPReportProgress(const WebPPicture *const pic, int percent, int *const percent_store);
+#define WebPEncode dump_WebPEncode
+#define WebPGetEncoderVersion dump_WebPGetEncoderVersion
+#define WebPEncodingSetError dump_WebPEncodingSetError
+#define WebPReportProgress dump_WebPReportProgress
+#include "src/enc/webp_enc.c"
+#undef WebPEncode
+#undef WebPGetEncoderVersion
+#undef WebPEncodingSetError
+#undef WebPReportProgress
+#undef VP8EncLoop
+#undef VP8EncTokenLoop
+#undef VP8EncAnalyze
+#undef VP8EncWrite
+#undef VP8SetSegmentParams
+#undef VP8CalculateLevelCosts
+#undef VP8Decimate
+
+static int dump_vp8(const char *case_file, const char *prefix)
+{
+    size_t size;
+    char *text = (char *)read_file(case_file, &size);
+    Json root;
+    json_text = text;
+    json_value(&root);
+    const Json *options = json_get(&root, "options");
+    const Json *source = json_get(&root, "source");
+    const Json *format = json_get(&root, "format");
+    int bgra = format != NULL && format->kind == J_STRING && strcmp(format->string, "Bgra8") == 0;
+    if (root.kind != J_OBJECT || source == NULL || source->kind != J_STRING || json_number(options, "lossless", 0))
+        fail("--dump-vp8 needs a lossy still case", case_file);
+
+    WebPConfig config;
+    if (!WebPConfigInit(&config))
+        fail("WebPConfigInit failed", NULL);
+    config.quality = (float)json_number(options, "quality", 75);
+    config.method = (int)json_number(options, "effort", 4);
+    config.lossless = 0;
+    config.exact = (int)json_number(options, "exact", 0);
+    if (!WebPValidateConfig(&config))
+        fail("the case's options give an invalid WebPConfig", NULL);
+    int width, height;
+    uint8_t *pixels = read_pam(case_path(case_file, source->string), bgra, &width, &height);
+
+    WebPPicture library;
+    import_picture(&library, pixels, width, height, bgra);
+    WebPMemoryWriter expected;
+    WebPMemoryWriterInit(&expected);
+    library.writer = WebPMemoryWrite;
+    library.custom_ptr = &expected;
+    if (!WebPEncode(&config, &library))
+        fail("WebPEncode failed", NULL);
+    WebPPictureFree(&library);
+
+    WebPPicture copy;
+    import_picture(&copy, pixels, width, height, bgra);
+    WebPMemoryWriter actual;
+    WebPMemoryWriterInit(&actual);
+    copy.writer = WebPMemoryWrite;
+    copy.custom_ptr = &actual;
+    memset(&vp8dump, 0, sizeof(vp8dump));
+    if (!dump_WebPEncode(&config, &copy))
+        fail("--dump-vp8: the copy of webp_enc.c failed", NULL);
+    WebPPictureFree(&copy);
+    if (actual.size != expected.size || memcmp(actual.mem, expected.mem, actual.size) != 0)
+        fail("--dump-vp8: the copy of webp_enc.c does not write WebPEncode's bytes", NULL);
+    if (vp8dump.state < 2)
+        fail("--dump-vp8: no coding pass was recorded", NULL);
+    sha256_hex(&vp8dump.first_modes, vp8dump.first_modes_sha);
+
+    size_t offset = 12;
+    while (offset + 8 <= expected.size && memcmp(expected.mem + offset, "VP8 ", 4) != 0) {
+        const size_t chunk = (size_t)expected.mem[offset + 4] | (size_t)expected.mem[offset + 5] << 8 |
+                             (size_t)expected.mem[offset + 6] << 16 | (size_t)expected.mem[offset + 7] << 24;
+        offset += 8 + chunk + (chunk & 1);
+    }
+    if (offset + 11 > expected.size)
+        fail("--dump-vp8: WebPEncode wrote no VP8 chunk", NULL);
+    const uint32_t tag = (uint32_t)expected.mem[offset + 8] | (uint32_t)expected.mem[offset + 9] << 8 |
+                         (uint32_t)expected.mem[offset + 10] << 16;
+    const unsigned partition0 = (tag >> 5) & 0x7ffff;
+
+    size_t prefix_length = strlen(prefix);
+    char *path = malloc(prefix_length + 6);
+    sprintf(path, "%s.json", prefix);
+    FILE *out = fopen(path, "w");
+    if (out == NULL)
+        fail("cannot write", path);
+    fprintf(out,
+            "{\"width\": %d, \"height\": %d, \"quality\": %d, \"method\": %d, \"yuvaSha256\": \"%s\", \"segments\": %d, "
+            "\"segmentMapSha256\": \"%s\", \"baseQuant\": %d, \"dq\": [%d, %d, %d, %d, %d], \"segmentParams\": [",
+            width, height, (int)config.quality, config.method, vp8dump.yuva, vp8dump.segments, vp8dump.segment_map,
+            vp8dump.base_quant, vp8dump.dq[0], vp8dump.dq[1], vp8dump.dq[2], vp8dump.dq[3], vp8dump.dq[4]);
+    for (int s = 0; s < vp8dump.segments; s++) {
+        const VP8SegmentInfo *m = &vp8dump.dqm[s];
+        Sha256 hash;
+        char matrices[65];
+        sha256_init(&hash);
+        const VP8Matrix *const matrix[3] = {&m->y1, &m->y2, &m->uv};
+        for (int k = 0; k < 3; k++) {
+            for (int i = 0; i < 16; i++)
+                dump_vp8_int32(&hash, matrix[k]->q[i]);
+            for (int i = 0; i < 16; i++)
+                dump_vp8_int32(&hash, matrix[k]->iq[i]);
+            for (int i = 0; i < 16; i++)
+                dump_vp8_int32(&hash, matrix[k]->bias[i]);
+            for (int i = 0; i < 16; i++)
+                dump_vp8_int32(&hash, matrix[k]->zthresh[i]);
+            for (int i = 0; i < 16; i++)
+                dump_vp8_int32(&hash, matrix[k]->sharpen[i]);
+        }
+        sha256_hex(&hash, matrices);
+        fprintf(out,
+                "%s{\"quant\": %d, \"fstrength\": %d, \"maxEdge\": %d, \"minDisto\": %d, \"alpha\": %d, \"beta\": %d, "
+                "\"lambdaI16\": %d, \"lambdaI4\": %d, \"lambdaUv\": %d, \"lambdaMode\": %d, \"lambdaTrellis\": %d, "
+                "\"tlambda\": %d, \"lambdaTrellisI16\": %d, \"lambdaTrellisI4\": %d, \"lambdaTrellisUv\": %d, "
+                "\"i4Penalty\": %lld, \"matricesSha256\": \"%s\"}",
+                s ? ", " : "", m->quant, m->fstrength, m->max_edge, m->min_disto, m->alpha, m->beta, m->lambda_i16,
+                m->lambda_i4, m->lambda_uv, m->lambda_mode, m->lambda_trellis, m->tlambda, m->lambda_trellis_i16,
+                m->lambda_trellis_i4, m->lambda_trellis_uv, (long long)m->i4_penalty, matrices);
+    }
+    fprintf(out, "], \"probas\": [");
+    for (size_t i = 0; i < sizeof(vp8dump.probas); i++)
+        fprintf(out, "%s%d", i ? ", " : "", vp8dump.probas[i]);
+    fprintf(out,
+            "], \"firstPassMacroblocks\": %d, \"firstPassModesSha256\": \"%s\", \"final\": {\"modesSha256\": \"%s\", "
+            "\"probasSha256\": \"%s\", \"filterLevels\": [",
+            vp8dump.first_count, vp8dump.first_modes_sha, vp8dump.final_modes, vp8dump.final_probas);
+    for (int s = 0; s < vp8dump.segments; s++)
+        fprintf(out, "%s%d", s ? ", " : "", vp8dump.filter_levels[s]);
+    fprintf(out, "], \"filterLevel\": %d, \"simple\": %d, \"sharpness\": %d, \"skipProba\": %d, \"partitionSizes\": [%u",
+            vp8dump.filter_level, vp8dump.simple, vp8dump.sharpness, vp8dump.skip_proba, partition0);
+    for (int p = 0; p < vp8dump.parts; p++)
+        fprintf(out, ", %zu", vp8dump.part_sizes[p]);
+    fprintf(out, "]}}\n");
+    if (fclose(out) != 0)
+        fail("cannot write", path);
+
+    WebPMemoryWriterClear(&expected);
+    WebPMemoryWriterClear(&actual);
+    free(path);
+    free(pixels);
+    free(text);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
 #ifndef WEBP_DISPATCH_ON
@@ -1053,10 +1365,12 @@ int main(int argc, char **argv)
         return selftest_huffman(argv[2]);
     if (argc == 4 && strcmp(argv[1], "--dump-vp8l") == 0)
         return dump_vp8l(argv[2], argv[3]);
+    if (argc == 4 && strcmp(argv[1], "--dump-vp8") == 0)
+        return dump_vp8(argv[2], argv[3]);
     if (argc == 3)
         return encode(argv[1], argv[2]);
     fprintf(stderr, "usage: webp_encode_reference [--log-maths <file>] <case.json> <out.webp> | --version"
                     " | --selftest-bitwriter <seed> | --selftest-huffman <seed>"
-                    " | --dump-vp8l <case.json> <out-prefix>\n");
+                    " | --dump-vp8l <case.json> <out-prefix> | --dump-vp8 <case.json> <out-prefix>\n");
     return 2;
 }
