@@ -917,6 +917,13 @@ internal static class QueryTranslator
             List<IncludedElement> included = [];
             foreach (IncludeNode child in node.Children)
             {
+                // Loading the whole collection in place of the filtered one would return rows the query excludes.
+                if (child.Filter.Count > 0)
+                {
+                    throw new NotSupportedException(
+                        child.Path + " is included with a filter; a filtered Include is not supported by Darkraise.Data queries."
+                    );
+                }
                 EntityElement target;
                 EntityElement? row = null;
                 if (child.SkipNavigation is { } skip)
