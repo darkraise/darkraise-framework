@@ -5,9 +5,9 @@
 
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
-| 1 | R19 WebP decode: lossy VP8 with alpha, lossless VP8L, animation | docs/dforge/plans/2026-12-05-webp-codec.md | A1-A14, A23, A29, A35 | doing | - |
-| 2 | R19 WebP encode: lossy VP8 with alpha, lossless VP8L, animation | docs/dforge/plans/2026-12-05-webp-codec.md | A15-A22, A33, A36 | doing | - |
-| 3 | M2 register #14: WebPContainer takes caller caps on chunk and frame count (its Limits sit at their maximum), a cancellation token in Read and the frame loop, and a fuzz target over its own code | docs/dforge/plans/2026-12-05-webp-codec.md | A8, A9, A24, A34 | doing | - |
+| 1 | R19 WebP decode: lossy VP8 with alpha, lossless VP8L, animation | docs/dforge/plans/2026-12-05-webp-codec.md | A1-A14, A23, A29, A35 | planned | references=webp:verify run 47690385720 green; corpus=true run 47691775063 Corpus tests green; webp-decode fuzz run 47684952227 green (61 min, 0 findings); windows+macos run 47691963136 and push run 47691711062 red only on inherited master failures |
+| 2 | R19 WebP encode: lossy VP8 with alpha, lossless VP8L, animation | docs/dforge/plans/2026-12-05-webp-codec.md | A15-A22, A33, A36 | planned | references=webp-encode:verify run 47685115686 green; aot=true run 47684778099 AOT checks green; bench webp.* run 47690559524 green; windows+macos run 47691963136 A22 legs green |
+| 3 | M2 register #14: WebPContainer takes caller caps on chunk and frame count (its Limits sit at their maximum), a cancellation token in Read and the frame loop, and a fuzz target over its own code | docs/dforge/plans/2026-12-05-webp-codec.md | A8, A9, A24, A34 | planned | webp-decode fuzz run 47684952227 green (61 min, 0 findings, fuzz floor met); corpus=true run 47691775063 green |
 | 4 | Export dialog: offer the WebP encoder's Effort, loop count and keyframe distance in the editor's Export As WebP pane | - | - | deferred | owner 2026-12-05 (Decision 9): API only in this epic, the dialog in a later UI epic |
 | 5 | Release notes: the engine ships WebP; a host WebP codec added at CodecPriority.Default now loses to WebPCodec (Ruling 22, Breaking CHANGELOG entry) | docs/dforge/plans/2026-12-05-webp-codec.md | CHANGELOG Breaking entry and README notes (A28, Task 35) | doing | - |
 | 6 | Correct the DecodeLimitsExtensions.cs comment that names WebPContainer once no fuzz ledger line lists the file (Ruling 19) | - | - | deferred | every jpeg-decode ledger line lists the file; a change costs a campaign |
