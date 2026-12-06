@@ -41,8 +41,32 @@ internal abstract class InternalEntry(
     /// <summary>What the navigations held when the entry was last in step with the tracker; null for a type without any.</summary>
     public NavigationSnapshot? Navigations { get; set; }
 
+    /// <summary>
+    /// Whether each navigation of the type has been loaded, at its <see cref="LoadedSlot"/>: the navigations, then the skip
+    /// navigations, in model order.
+    /// </summary>
+    public bool[] Loaded { get; } = new bool[entityType.Navigations.Count + entityType.SkipNavigations.Count];
+
     /// <summary>The public entry of the entity.</summary>
     public abstract EntityEntry ToEntityEntry();
+
+    /// <summary>The index in <see cref="Loaded"/> of the navigation of <paramref name="type"/> named <paramref name="navigation"/>.</summary>
+    /// <exception cref="ArgumentException">The type has no navigation of that name.</exception>
+    public static int LoadedSlot(RuntimeEntityType type, string navigation)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        for (int i = 0; i < type.Navigations.Count; i++)
+        {
+            if (type.Navigations[i].Name == navigation)
+                return i;
+        }
+        for (int i = 0; i < type.SkipNavigations.Count; i++)
+        {
+            if (type.SkipNavigations[i].Name == navigation)
+                return type.Navigations.Count + i;
+        }
+        throw new ArgumentException($"{type.DisplayName} has no navigation {navigation}.", nameof(navigation));
+    }
 }
 
 /// <summary>A tracked entity of type <typeparamref name="TEntity"/>.</summary>

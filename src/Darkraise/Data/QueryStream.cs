@@ -30,6 +30,9 @@ internal sealed class QueryStream<T>(DbContext context, Expression tree) : IAsyn
         private bool holding;
         private bool ended;
         private QueryShaper<T>? shaper;
+
+        // The results of the reader of the current attempt.
+        private ElementReader<T>? elements;
         private ShapingContext shaping;
 
         // The phase of the opening, which every later step keeps: no transaction can begin or end under the hold.
@@ -123,6 +126,7 @@ internal sealed class QueryStream<T>(DbContext context, Expression tree) : IAsyn
                     foreach (ParameterPlan plan in text.Parameters)
                         plan.Write(command.Parameters, slots, context.Options.SensitiveDataLogging);
                     reader = await command.ExecuteReaderAsync(token).ConfigureAwait(false);
+                    elements = null;
                     if (text.Binder is { } binder)
                         shaper = (QueryShaper<T>)binder.ShaperFor(reader);
                     return await ReadAsync(reader, token).ConfigureAwait(false);
@@ -158,9 +162,10 @@ internal sealed class QueryStream<T>(DbContext context, Expression tree) : IAsyn
 
         private async Task<bool> ReadAsync(RowReader rows, CancellationToken token)
         {
-            if (!await rows.ReadAsync(token).ConfigureAwait(false))
+            elements ??= new ElementReader<T>(rows, shaper!, shaping);
+            if (!await elements.MoveNextAsync(token).ConfigureAwait(false))
                 return false;
-            Current = shaper!.Shape(rows, shaping);
+            Current = elements.Current;
             return true;
         }
 
