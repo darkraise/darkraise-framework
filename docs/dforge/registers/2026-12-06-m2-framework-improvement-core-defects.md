@@ -5,7 +5,7 @@
 
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
-| 1 | Jobs reliability | Jobs reliability | R64 | open | - |
+| 1 | Jobs reliability | docs/dforge/specs/2026-12-06-jobs-reliability-design.md | R64 | doing | - |
 | 2 | Settings, DI and utility defects | Settings, DI and utility defects | R65 | open | - |
 | 3 | Text and document defects | Text and document defects | R66 | open | - |
 | 4 | Net, mailing and API defects | Net, mailing and API defects | R67 | open | - |
