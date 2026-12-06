@@ -27,6 +27,15 @@ public sealed class JobCancellationSignal : IJobCancellationSignal
     }
 
     /// <inheritdoc />
+    public void Unregister(string jobId, CancellationTokenSource cancellationTokenSource)
+    {
+        ArgumentNullException.ThrowIfNull(jobId);
+        ArgumentNullException.ThrowIfNull(cancellationTokenSource);
+
+        _running.TryRemove(new KeyValuePair<string, CancellationTokenSource>(jobId, cancellationTokenSource));
+    }
+
+    /// <inheritdoc />
     public bool TryCancel(string jobId)
     {
         ArgumentNullException.ThrowIfNull(jobId);
