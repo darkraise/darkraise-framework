@@ -78,6 +78,12 @@ internal sealed class RenewalProbeStorage(IJobStorage inner) : IJobStorage
         CancellationToken cancellationToken = default
     ) => inner.RequeueAbandonedJobsAsync(abandonedBefore, cancellationToken);
 
+    public Task<bool> TryAdvanceRecurringJobAsync(
+        RecurringJobRecord recurringJob,
+        DateTime? expectedNextExecutionAt,
+        CancellationToken cancellationToken = default
+    ) => inner.TryAdvanceRecurringJobAsync(recurringJob, expectedNextExecutionAt, cancellationToken);
+
     public Task CreateJobAsync(JobRecord job, CancellationToken cancellationToken = default) =>
         inner.CreateJobAsync(job, cancellationToken);
 

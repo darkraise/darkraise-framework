@@ -56,16 +56,7 @@ internal sealed class RecurringJobScheduler
         {
             try
             {
-                var now = DateTime.UtcNow;
-                var recurringJobs = await _storage.GetAllRecurringJobsAsync(cancellationToken);
-
-                foreach (var recurring in recurringJobs)
-                {
-                    if (recurring.NextExecutionAt.HasValue && recurring.NextExecutionAt.Value <= now)
-                    {
-                        await EnqueueRecurringJobAsync(recurring, now);
-                    }
-                }
+                await RunOnceAsync(DateTime.UtcNow, cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -80,6 +71,25 @@ internal sealed class RecurringJobScheduler
         }
 
         _logger?.Debug("Recurring job scheduler stopped");
+    }
+
+    /// <summary>
+    /// Runs one pass over the recurring jobs: fires each whose next execution time is at or before
+    /// <paramref name="now"/>.
+    /// </summary>
+    /// <param name="now">The time of the pass.</param>
+    /// <param name="cancellationToken">A token that cancels the read of the recurring jobs.</param>
+    internal async Task RunOnceAsync(DateTime now, CancellationToken cancellationToken)
+    {
+        var recurringJobs = await _storage.GetAllRecurringJobsAsync(cancellationToken);
+
+        foreach (var recurring in recurringJobs)
+        {
+            if (recurring.NextExecutionAt.HasValue && recurring.NextExecutionAt.Value <= now)
+            {
+                await EnqueueRecurringJobAsync(recurring, now);
+            }
+        }
     }
 
     private async Task EnqueueRecurringJobAsync(RecurringJobRecord recurring, DateTime now)
@@ -110,6 +120,7 @@ internal sealed class RecurringJobScheduler
 
         // Update NextExecutionAt BEFORE enqueuing so that concurrent poll cycles
         // see the advanced timestamp and do not double-fire this recurring job.
+        var expectedNextExecutionAt = recurring.NextExecutionAt;
         var next =
             CronExpression.TryParse(recurring.CronExpression, out var cron) && cron is not null
                 ? cron.GetNextOccurrence(now)
@@ -133,7 +144,11 @@ internal sealed class RecurringJobScheduler
         recurring.LastExecutedAt = now;
         recurring.LastJobId = id;
         recurring.LastJobState = JobState.Enqueued;
-        await _storage.UpsertRecurringJobAsync(recurring);
+        if (!await _storage.TryAdvanceRecurringJobAsync(recurring, expectedNextExecutionAt))
+        {
+            _logger?.Debug($"Recurring job '{recurring.Id}' was advanced or removed by another writer; not firing it");
+            return;
+        }
 
         await _storage.CreateJobAsync(job);
 

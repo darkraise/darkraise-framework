@@ -159,6 +159,34 @@ public interface IJobStorage
     /// <param name="cancellationToken">A token that cancels the operation.</param>
     Task DeleteRecurringJobAsync(string recurringJobId, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Stores <paramref name="recurringJob"/>, but only if the stored recurring job still exists and its
+    /// <see cref="RecurringJobRecord.NextExecutionAt"/> still equals <paramref name="expectedNextExecutionAt"/>, so
+    /// that of two schedulers that read the same due occurrence only one advances it and fires it.
+    /// </summary>
+    /// <remarks>
+    /// A store that does not override this method gets a default that upserts the record and returns true, so two
+    /// schedulers over it can both fire one occurrence, and an advance can recreate a recurring job removed meanwhile,
+    /// as before this method existed. A store that decorates another must forward this method to it, or it silently
+    /// falls back to the default.
+    /// </remarks>
+    /// <param name="recurringJob">The recurring job record with its advanced values.</param>
+    /// <param name="expectedNextExecutionAt">The next execution time the caller read before changing the record.</param>
+    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <returns>
+    /// True if the record was stored; false if the recurring job no longer exists or its next execution time was
+    /// changed by another writer, in which case nothing was written.
+    /// </returns>
+    async Task<bool> TryAdvanceRecurringJobAsync(
+        RecurringJobRecord recurringJob,
+        DateTime? expectedNextExecutionAt,
+        CancellationToken cancellationToken = default
+    )
+    {
+        await UpsertRecurringJobAsync(recurringJob, cancellationToken);
+        return true;
+    }
+
     // --- History ---
 
     /// <summary>
