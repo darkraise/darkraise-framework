@@ -594,6 +594,12 @@ public sealed class WebPChunkWalkerTests
         Assert.False(codec.Sniff("RIFF\0\0\0\0WAVE"u8));
         Assert.False(codec.Sniff("RIFF\0\0\0\0WEB"u8));
         Assert.Equal(12, codec.SniffLength);
-        Assert.Equal(CodecCapabilities.Decode | CodecCapabilities.MultiFrameDecode, codec.Capabilities);
+        Assert.Equal(
+            CodecCapabilities.Decode
+                | CodecCapabilities.MultiFrameDecode
+                | CodecCapabilities.Encode
+                | CodecCapabilities.MultiFrameEncode,
+            codec.Capabilities
+        );
     }
 }
