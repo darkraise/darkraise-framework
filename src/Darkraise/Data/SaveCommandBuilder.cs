@@ -72,16 +72,30 @@ internal sealed class SaveCommand(
     /// with a reference sends the value <paramref name="readBack"/> holds for its source (spec §3.5: references resolve
     /// against the staged read-backs, which reach the entities only after the commit).
     /// </summary>
-    public void WriteParameters(ParameterWriter writer, ScalarValue[]?[] readBack)
+    public void WriteParameters(ParameterWriter writer, ScalarValue[]?[] readBack) => WriteParameters(writer, readBack, 0, 0);
+
+    /// <summary>
+    /// As <see cref="WriteParameters(ParameterWriter, ScalarValue[][])"/>, but a parameter whose source is a command at a
+    /// position from <paramref name="inlinedFrom"/> to before <paramref name="inlinedTo"/> is not written: the chained
+    /// statement those commands form reads it itself (spec §3.5).
+    /// </summary>
+    public void WriteParameters(ParameterWriter writer, ScalarValue[]?[] readBack, int inlinedFrom, int inlinedTo)
     {
         for (int i = 0; i < parameters.Length; i++)
         {
             if (nulled?.Contains(i) == true)
+            {
                 writer.AddNull(Entry.EntityType.Properties[parameters[i]].Kind);
+            }
             else if (SourceOf(i) is { } source)
-                readBack[source.Command]![source.Column].WriteTo(writer);
+            {
+                if (source.Command < inlinedFrom || source.Command >= inlinedTo)
+                    readBack[source.Command]![source.Column].WriteTo(writer);
+            }
             else
+            {
                 Tracker.Write(Entry, parameters[i], writer);
+            }
         }
     }
 
