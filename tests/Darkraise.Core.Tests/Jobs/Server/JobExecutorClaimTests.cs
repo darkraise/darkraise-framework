@@ -137,6 +137,21 @@ public sealed class JobExecutorClaimTests : IDisposable
     }
 
     [Fact]
+    public async Task A_stale_unregistered_job_changes_nothing()
+    {
+        var (parent, continuationId) = await FetchParentAsync();
+        parent.JobTypeName = "Darkraise.Tests.Jobs.NotRegistered";
+        await SecondClaimAsync(parent.Id);
+
+        await Executor(_storage).ExecuteAsync(parent, CancellationToken.None);
+
+        var stored = await _storage.GetJobAsync(parent.Id);
+        Assert.Equal(JobState.Processing, stored!.State);
+        Assert.DoesNotContain(await HistoryAsync(parent.Id), entry => entry.State == JobState.Failed);
+        Assert.Equal(JobState.AwaitingParent, await StateOfAsync(continuationId));
+    }
+
+    [Fact]
     public async Task A_job_deleted_while_it_ran_stays_deleted()
     {
         var (parent, continuationId) = await FetchParentAsync();
