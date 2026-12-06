@@ -57,6 +57,14 @@ Every clarifying question and approach choice, with the owner's answer (2026-12-
      after the stop would write to a store the host may already have disposed.
    - CI runs once, at the epic's end: one push, with the Windows and macOS dispatch (§5). `CLAUDE.md` records the
      owner's rule of 2026-11-29, "CI runs once per epic, pushed at its end", so no early run was offered.
+6. **A6, an unreadable history file with no readable backup.** Asked at the spec review: restart that job's history
+   empty, or throw as the store does for `jobs.json`. Answer: **"Restart empty (Recommended)"**. As offered: the
+   corrupt copy is kept, one warning is logged, the history restarts empty and the job still runs (§3.1).
+7. **A29, continuations of a parent the client cancels or deletes.** Asked at the spec review: (1) both fail the
+   chain, (2) only a job deleted while it ran, (3) leave it out. Answer: **"1: Both fail the chain (Recommended)"**.
+   As offered: `CancelAsync` on a job that is not running, and `DeleteAsync` in any state, fail every continuation
+   below it; requeueing a cancelled or deleted parent no longer brings its continuations back (§3.5).
+8. **Spec review.** Answer: **"Approve and run unattended"**.
 
 Early CI: none
 
@@ -168,7 +176,7 @@ it says that a write was interrupted or the file was removed, and nothing acknow
 `JobsRegistration.AddJobs` and `JobsBuilder.ConfigureFileStorage` pass the logger
 `Jobs.Storage` when a logger factory is registered.
 
-**History files** go through the same routine with one difference, open at the spec review (A6): with no readable
+**History files** go through the same routine with one difference (decision 6, A6): with no readable
 backup (cases 4 and 5) the corrupt copies are kept, the file and an unreadable backup are removed, one warning is
 logged and the history restarts empty, instead of throwing. History is a log, and the worker writes a history entry
 between fetching a job and executing it: a throw there would skip the execution every time the job is fetched, so a
@@ -301,7 +309,7 @@ It walks iteratively: for each parent it takes the `AwaitingParent` continuation
 result, writes the history entry and descends only when the update was applied. The reason names the direct parent,
 as today. A continuation that left `AwaitingParent` before the walk reached it is not touched.
 
-Open at the spec review (A29): the client's `CancelAsync` and `DeleteAsync` of a job that is not running fail no
+The client's paths (decision 7, A29): the client's `CancelAsync` and `DeleteAsync` of a job that is not running fail no
 continuation today, so its continuations wait for a parent that is terminal, and a deleted parent is purged within
 `MaintenanceInterval`. The executor already fails continuations of a job cancelled while it ran. This epic also
 opens a third path: today a job deleted while it runs still starts its continuations when its body ends, through
@@ -310,7 +318,8 @@ the unchecked completion; with §3.3 that completion is refused, nothing starts 
 is not running, `DeleteAsync` for a job in any state. The cost: `RequeueAsync` accepts a cancelled or deleted job, and today its
 continuations still wait and run when the requeued parent succeeds; with this change they are already `Failed` and a
 requeue does not bring them back, as is already the case for a parent that failed or was cancelled while running.
-The architecture critic advises leaving this path out of the epic, since it is none of D1 to D6.
+The architecture critic advised leaving this path out of the epic, since it is none of D1 to D6; the owner kept it
+at the spec review (decision 7).
 
 ### 3.6 Shutdown (D6)
 
@@ -425,7 +434,7 @@ A2. [test, neg, high] With an unreadable `jobs.json` and no readable backup, eve
 A3. [test, high] Two different corruptions of `jobs.json` leave two kept copies, each holding its own bytes.
 A4. [test, high] With `jobs.json` missing and `jobs.json.bak` readable, the next operation returns the backup's jobs and `jobs.json` exists again.
 A5. [test, neg, high] The behaviour of A1 and A2 holds for `recurring.json` and its backup.
-A6. [test, medium] An unreadable history file with no readable backup is kept under its `corrupted-<hash>` name, the job's history restarts empty and the operation does not throw. Q: with no readable backup, should a history file restart empty (the corrupt copy kept), or throw as the job file does?
+A6. [test, confirmed] An unreadable history file with no readable backup is kept under its `corrupted-<hash>` name, the job's history restarts empty and the operation does not throw.
 A7. [test, high] An unreadable history file with a readable backup is restored from the backup, its corrupt bytes are kept and its backup still holds the backup's content, as A1.
 A8. [test, neg, high] A zero-length `jobs.json`, one holding only the JSON literal `null`, one with a null element, one with a record whose id is null and one with two records of one id are each unreadable in the sense of A1 and A2: none is read as an empty queue.
 A9. [test, high] After a write that replaced an existing store file, `<file>.bak` holds the content the file had before that write.
@@ -440,7 +449,7 @@ A14. [test, neg, high] A job whose body runs for three times `AbandonedJobTimeou
 A15. [test, high] When a renewal reports the claim lost, the job's cancellation token is cancelled and that execution writes no state, no history entry and no continuation change.
 A16. [test, neg, high] After the sweep re-enqueued a job and a second worker fetched it, the first worker's success leaves the job `Processing` under the second claim, writes no history entry and enqueues no continuation.
 A17. [test, neg, high] In the situation of A16, the first worker's failure or cancellation leaves the retry count unchanged, writes no history entry and fails no continuation.
-A18. [test, neg, high] A job the client deleted while it ran stays `Deleted` when its body ends: no completion state, no completion history entry and no continuation enqueued.
+A18. [test, neg, high] A job the client deleted while it ran stays `Deleted` when its body ends: no completion state, no completion history entry and no continuation enqueued, and its continuations end `Failed`.
 A19. [test, high] `CancelAsync` on a `Processing` job still records the request and cancels the job, which ends `Cancelled` with its history entry.
 A20. [test, high] A new `FileJobStorage` over the same directory refuses an update that carries a stale claim.
 A21. [test, high] A `jobs.json` written before this change (byte order mark, no claim properties) loads, and its `Processing` job is swept by `StartedAt`.
@@ -457,7 +466,7 @@ Continuations (D5):
 
 A27. [test, high] In a chain of a parent, a continuation and a continuation of that continuation, when the parent fails permanently, is cancelled or is unregistered, both continuations end `Failed` with a history entry each and none stays `AwaitingParent`.
 A28. [test, neg, high] When a parent succeeds, a continuation the client cancelled meanwhile stays `Cancelled` and gets no "enqueued" history entry.
-A29. [test, medium] `CancelAsync` on a job that is not running, and `DeleteAsync` on a job in any state, a running one included, fail every continuation below it, as A27. Q: the audit did not list these paths, and with them a requeued parent no longer runs the continuations that were waiting (§3.5); should (1) both fail the chain as stated, (2) only a job deleted while it ran fail its chain, the one path this epic itself changes, with the rest registered, or (3) all of it be left out, listed in §3.8 and registered?
+A29. [test, confirmed] `CancelAsync` on a job that is not running, and `DeleteAsync` on a job in any state, a running one included, fail every continuation below it, as A27.
 
 Shutdown (D6):
 
@@ -526,8 +535,8 @@ Architecture critic, 2026-12-06 (`.dforge/critic-2026-12-06-jobs-reliability-des
   A1 and A7.
 - Medium, kept. History files keep their backup, because the owner's decision 3 names them; they are not flushed,
   and §3.1 states the flush's cost for the other two files.
-- Medium, open at the spec review. A29 is none of D1 to D6 and changes what a requeue does; its question now says so
-  (§3.5).
+- Medium, answered by the owner. A29 is none of D1 to D6 and changes what a requeue does; the owner kept it at the
+  spec review (decision 7, §3.5).
 - Medium, fixed. Caller-visible effects missing from §3.8 and §3.1 (a delete now stops a running job, a hand-deleted
   `jobs.json` comes back, what a restore can lose, the orphan history file): added.
 - Nit, not changed. A store with no readable backup logs an error on every poll of every loop.
@@ -574,4 +583,4 @@ Fable, round 1 of the spec review, 2026-12-06 (`.dforge/spec-review-2026-12-06-j
 - Nit — the header's "inline execution" is dforge's execution mode and stands; `CLAUDE.md`'s older standing rule says plans are executed subagent-driven, and the difference is put to the owner at the spec review.
 - Acceptance — every `high` rating stands, A1 to A38 are testable with the A14 wording, and A29 is the only content R64 does not need.
 - Riskiest assumption — stands.
-- Left to the owner — A6: restart the history empty (recommended), or throw as the job file does. A29: fail the chain on the client's cancel and on delete in every state (recommended), only for a job deleted while it ran, or leave it out and register it.
+- Left to the owner — A6: restart the history empty (recommended), or throw as the job file does. A29: fail the chain on the client's cancel and on delete in every state (recommended), only for a job deleted while it ran, or leave it out and register it. The owner chose the recommended option for both at the spec review (decisions 6 and 7).
