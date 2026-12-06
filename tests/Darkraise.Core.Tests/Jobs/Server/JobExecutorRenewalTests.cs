@@ -284,7 +284,7 @@ public sealed class JobExecutorRenewalTests : IDisposable
         first.Release.SetResult();
         await firstRun;
         Assert.True(await _client.CancelAsync(stale.Id));
-        await secondRun;
+        await secondRun.WaitAsync(TimeSpan.FromSeconds(30));
 
         Assert.True(second.Token.IsCancellationRequested);
         Assert.Equal(JobState.Cancelled, (await StoredAsync(stale.Id)).State);
