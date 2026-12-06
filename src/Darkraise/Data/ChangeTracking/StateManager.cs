@@ -447,6 +447,9 @@ internal sealed class StateManager
             snapshot = type.Snapshot(entity, values);
 
         bool isNew = entry is null;
+        Prior? prior = entry is null
+            ? null
+            : new(entry.State, entry.Snapshot, [.. entry.ToWrite], entry.InKeyIndex, entry.IndexedKey, entry.IndexedCompositeKey);
         if (entry is null)
         {
             entry = new InternalEntry<TEntity>(this, type, entity, ++order, values);
@@ -468,8 +471,45 @@ internal sealed class StateManager
             MarkAll(type, entry.ToWrite);
         else if (state != EntityState.Modified)
             Array.Clear(entry.ToWrite);
-        Fixer.Tracked(entry, found, isNew);
+        try
+        {
+            Fixer.Tracked(entry, found, isNew);
+        }
+        catch
+        {
+            // A navigation setter or a read-only collection refused the fix-up, which took its own changes back: the
+            // transition is taken back too, so the entity is tracked as it was before, or not at all.
+            foreach ((int property, ScalarValue value) in restore ?? [])
+                SetValue(type, entity, values, property, value);
+            if (prior is null)
+            {
+                Detach(entry);
+            }
+            else
+            {
+                entry.State = prior.State;
+                entry.Snapshot = prior.Snapshot;
+                Array.Copy(prior.ToWrite, entry.ToWrite, prior.ToWrite.Length);
+                map.Remove(entry);
+                if (prior.InKeyIndex && type.HasCompositeKey)
+                    map.Add(entry, prior.CompositeKey);
+                else if (prior.InKeyIndex)
+                    map.Add(entry, prior.Key);
+                Fixer.File(entry, Fixer.FindPrincipals(type, entity, scanCollections: false), isNew: false);
+            }
+            throw;
+        }
     }
+
+    // A tracked entry's state before a transition, restored when its fix-up throws.
+    private sealed record Prior(
+        EntityState State,
+        ScalarValue[]? Snapshot,
+        ulong[] ToWrite,
+        bool InKeyIndex,
+        ScalarValue Key,
+        CompositeKey CompositeKey
+    );
 
     // Before an entity is indexed, its foreign-key properties take the key of each principal its navigations name whose
     // key is assigned (spec §3.4, R3). Returns a foreign key whose principal's key is pending and that is part of the
