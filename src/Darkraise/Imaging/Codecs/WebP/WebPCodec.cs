@@ -261,13 +261,28 @@ public sealed class WebPCodec : IImageCodec
         }
 
         // The VP8 decoder gets what libwebp hands it: a still's bytes from its payload to the end of the input
-        // (DecodeInto), an animation frame's payload and pad byte (GetFramePayload).
-        long end =
-            frame.AnmfOffset < 0 ? source.Length
-            : frame.CutOff ? frame.ImageOffset + frame.ImageSize
-            : Math.Min(frame.ImageOffset + frame.ImageSize + (frame.ImageSize & 1), source.Length);
-        byte[] vp8Data = payloads.ReadData(new RiffChunk(Vp8Id, frame.ImageOffset, end - frame.ImageOffset));
-        var vp8 = new Vp8Decoder(vp8Data, frame.CutOff, limits, ref charged);
+        // (DecodeInto), read only as far as its partitions can consume, an animation frame's payload and pad byte
+        // (GetFramePayload).
+        Vp8Decoder vp8;
+        if (frame.AnmfOffset < 0 && !frame.CutOff)
+        {
+            long payload = frame.ImageOffset;
+            vp8 = Vp8Decoder.FromPayload(
+                source.Length - payload,
+                (offset, count) => payloads.ReadData(new RiffChunk(Vp8Id, payload + offset, count)),
+                limits,
+                ref charged
+            );
+        }
+        else
+        {
+            long end =
+                frame.AnmfOffset < 0 ? source.Length
+                : frame.CutOff ? frame.ImageOffset + frame.ImageSize
+                : Math.Min(frame.ImageOffset + frame.ImageSize + (frame.ImageSize & 1), source.Length);
+            byte[] vp8Data = payloads.ReadData(new RiffChunk(Vp8Id, frame.ImageOffset, end - frame.ImageOffset));
+            vp8 = new Vp8Decoder(vp8Data, frame.CutOff, limits, ref charged);
+        }
         int stride = frame.Width * 4;
         vp8.DecodeRgba(rgba, stride, cancellationToken);
         charged += vp8.YuvPlaneBytes;

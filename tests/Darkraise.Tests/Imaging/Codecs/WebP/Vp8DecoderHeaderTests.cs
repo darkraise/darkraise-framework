@@ -290,6 +290,63 @@ public sealed class Vp8DecoderHeaderTests
         Assert.Throws<MalformedFileException>(() => Vp8Decoder.ReadHeader(parts.AsSpan(0, 10 + header.FirstPartitionSize - 1)));
     }
 
+    // A still's payload as DecodeInto hands it on, with tail bytes after the chunk: every byte read whole, or only the
+    // windows FromPayload reads. Both decode the same pixels or refuse with the same message. "moved" points the first
+    // token partition's size past the chunk, so the second partition starts inside the tail.
+    [Theory]
+    [InlineData("lossy-q50-m4", false)]
+    [InlineData("lossy-part4", false)]
+    [InlineData("lossy-part4", true)]
+    public void A_windowed_payload_decodes_as_the_whole(string id, bool moved)
+    {
+        byte[] chunk = StillData(id);
+        byte[] data = new byte[chunk.Length + 300_000];
+        chunk.CopyTo(data, 0);
+        new Random(7).NextBytes(data.AsSpan(chunk.Length));
+        Vp8FrameHeader header = Vp8Decoder.ReadHeader(chunk);
+        if (moved)
+        {
+            int sizes = 10 + header.FirstPartitionSize;
+            int size = 200_000;
+            (data[sizes], data[sizes + 1], data[sizes + 2]) = ((byte)size, (byte)(size >> 8), (byte)(size >> 16));
+        }
+
+        (byte[]? Pixels, string? Refusal) Decode(Func<Vp8Decoder> open)
+        {
+            try
+            {
+                Vp8Decoder decoder = open();
+                byte[] rgba = new byte[decoder.Header.Width * decoder.Header.Height * 4];
+                decoder.DecodeRgba(rgba, decoder.Header.Width * 4, CancellationToken.None);
+                return (rgba, null);
+            }
+            catch (MalformedFileException e)
+            {
+                return (null, e.Message);
+            }
+        }
+
+        long read = 0;
+        var whole = Decode(() => Open(data));
+        var windowed = Decode(() =>
+        {
+            long charged = 0;
+            return Vp8Decoder.FromPayload(
+                data.Length,
+                (offset, count) =>
+                {
+                    read += count;
+                    return data[offset..(offset + count)];
+                },
+                DecodeLimits.Default,
+                ref charged
+            );
+        });
+        Assert.Equal(whole.Refusal, windowed.Refusal);
+        Assert.Equal(whole.Pixels, windowed.Pixels);
+        Assert.True(read < chunk.Length + 100_000, $"{read} bytes read of {data.Length}");
+    }
+
     [Fact]
     public void Constructor_counts_and_charges()
     {
