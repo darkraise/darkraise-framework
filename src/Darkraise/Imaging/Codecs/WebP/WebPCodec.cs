@@ -9,7 +9,8 @@ namespace Darkraise.Imaging.Codecs.WebP;
 
 /// <summary>
 /// The WebP codec: reads lossy (VP8, with ALPH alpha), lossless (VP8L) and animated WebP files, each frame composited
-/// as straight <see cref="PixelFormat.Rgba8"/> at the canvas size.
+/// as straight <see cref="PixelFormat.Rgba8"/> at the canvas size, and writes lossy, lossy with alpha, lossless and
+/// animated files with ICC, EXIF and XMP metadata, byte-identical to libwebp 1.6.0.
 /// </summary>
 public sealed class WebPCodec : IImageCodec
 {
