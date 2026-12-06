@@ -64,12 +64,15 @@ internal sealed class GraphWalker(StateManager manager)
             {
                 if (dependent.Entry is not { } entry || principal.Entry is not { } held)
                     continue;
-                if (foreignKey.DependentToPrincipal is { } toPrincipal)
-                    manager.Fixer.NavigationChanged(entry, toPrincipal, null, held.Entity);
-                else if (foreignKey.PrincipalToDependent is { Accessor: CollectionAccessor } toDependents)
-                    manager.Fixer.CollectionChanged(held, toDependents, [entry.Entity], []);
-                else if (foreignKey.PrincipalToDependent is { } toDependent)
-                    manager.Fixer.NavigationChanged(held, toDependent, null, entry.Entity);
+                manager.Fixer.InWalk(() =>
+                {
+                    if (foreignKey.DependentToPrincipal is { } toPrincipal)
+                        manager.Fixer.NavigationChanged(entry, toPrincipal, null, held.Entity);
+                    else if (foreignKey.PrincipalToDependent is { Accessor: CollectionAccessor } toDependents)
+                        manager.Fixer.CollectionChanged(held, toDependents, [entry.Entity], []);
+                    else if (foreignKey.PrincipalToDependent is { } toDependent)
+                        manager.Fixer.NavigationChanged(held, toDependent, null, entry.Entity);
+                });
             }
 
             foreach ((RuntimeSkipNavigation skip, Node from, object to) in pairs)

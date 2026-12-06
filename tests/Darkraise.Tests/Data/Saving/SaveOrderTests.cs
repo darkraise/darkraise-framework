@@ -199,6 +199,50 @@ public sealed class SaveOrderTests
             Assert.StartsWith("UPDATE \"Egg\" SET \"HenId\" = $1 WHERE \"Id\" = $2", commands[2].Sql, StringComparison.Ordinal);
         }
 
+        // Two tracked rows deleting each other through an optional key: one update sets that key NULL before the
+        // principal's delete, and the dependent's own delete follows it.
+        await using (var context = new OptionalCycleContext(Scripted.Options<OptionalCycleContext>(new ScriptedSource())))
+        {
+            var (hen, egg) = AttachedCycle(context);
+            context.Remove(egg);
+            context.Remove(hen);
+
+            List<SaveCommand> commands = Commands(context);
+
+            Assert.Equal([(SaveKind.Update, egg), (SaveKind.Delete, hen), (SaveKind.Delete, (object)egg)], Steps(commands));
+            Assert.True(commands[0].IsNulled(Parameter(commands[0], "HenId")));
+            Assert.StartsWith("UPDATE \"Egg\" SET \"HenId\" = $1 WHERE \"Id\" = $2", commands[0].Sql, StringComparison.Ordinal);
+            Assert.Contains(0, commands[1].PrecedingCommands);
+            Assert.Contains(0, commands[2].PrecedingCommands);
+        }
+
+        // The same rows through required keys only: the save fails, its steps read dependent to principal as on inserts.
+        await using (var context = new RequiredCycleContext(Scripted.Options<RequiredCycleContext>(new ScriptedSource())))
+        {
+            var (hen, egg) = AttachedCycle(context);
+            context.Remove(egg);
+            context.Remove(hen);
+
+            InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => Commands(context));
+            Assert.Equal(
+                "The save holds a cycle of required foreign keys: Egg.Hen -> Hen.Egg; make one of them optional.",
+                error.Message
+            );
+        }
+
+        // An attached cycle whose keys already agree changes nothing.
+        await using (var context = new OptionalCycleContext(Scripted.Options<OptionalCycleContext>(new ScriptedSource())))
+        {
+            var (hen, egg) = AttachedCycle(context);
+
+            Assert.Equal(EntityState.Unchanged, context.Entry(hen).State);
+            Assert.Equal(EntityState.Unchanged, context.Entry(egg).State);
+            Assert.Same(egg, hen.Egg);
+            Assert.Same(hen, egg.Hen);
+            Assert.Equal((2, 1), (hen.EggId, egg.HenId));
+            Assert.Empty(Commands(context));
+        }
+
         // A new three-level tree: parent before child, each child's parent key a reference.
         await using (var context = new Rel.TreeContext(Scripted.Options<Rel.TreeContext>(new ScriptedSource())))
         {
@@ -216,6 +260,71 @@ public sealed class SaveOrderTests
             Assert.Contains((Parameter(commands[1], "ParentId"), new ReadBackReference(0, 0)), commands[1].References);
             Assert.Contains((Parameter(commands[2], "ParentId"), new ReadBackReference(1, 0)), commands[2].References);
         }
+    }
+
+    [Fact]
+    public async Task Unique_index_cycles_keep_the_foreign_key_order()
+    {
+        // Two tracked rows swapping a unique value: no order satisfies both, so the updates keep today's order and the
+        // server decides.
+        await using (var context = new NodeContext(Scripted.Options<NodeContext>(new ScriptedSource())))
+        {
+            var first = new Node { Id = 1, Code = "a" };
+            var second = new Node { Id = 2, Code = "b" };
+            context.Attach(first);
+            context.Attach(second);
+            first.Code = "b";
+            second.Code = "a";
+
+            Assert.Equal([(SaveKind.Update, first), (SaveKind.Update, (object)second)], Steps(Commands(context)));
+        }
+
+        // A tracked row releases a code a new row takes, and points at that new row: the unique edge is dropped, and the
+        // foreign key orders the insert first.
+        await using (var context = new NodeContext(Scripted.Options<NodeContext>(new ScriptedSource())))
+        {
+            var moved = new Node { Id = 1, Code = "k" };
+            context.Attach(moved);
+            var taker = new Node { Id = 2, Code = "k" };
+            context.Add(taker);
+            moved.Code = "m";
+            moved.Parent = taker;
+
+            Assert.Equal([(SaveKind.Insert, taker), (SaveKind.Update, (object)moved)], Steps(Commands(context)));
+        }
+    }
+
+    [Fact]
+    public async Task Walk_fix_up_is_taken_back_with_the_walk()
+    {
+        // A walk's late fix-up (a cycle's dependent moving to its principal) is recorded in the walk's log, so a walk
+        // that fails after it leaves the dependent's key and navigation as they were.
+        await using var context = new OptionalCycleContext(Scripted.Options<OptionalCycleContext>(new ScriptedSource()));
+        var egg = new Egg { Id = 2, HenId = 7 };
+        var hen = new Hen { Id = 1, EggId = 2 };
+        context.Attach(egg);
+        context.Attach(hen);
+        StateManager manager = context.StateManager;
+        InternalEntry entry = manager.Find(egg)!;
+        RuntimeNavigation toHen = entry.EntityType.FindNavigation(nameof(Egg.Hen))!;
+        List<Action> log = [];
+        manager.WalkLog = log;
+        try
+        {
+            manager.Fixer.InWalk(() => manager.Fixer.NavigationChanged(entry, toHen, null, hen));
+        }
+        finally
+        {
+            manager.WalkLog = null;
+        }
+        Assert.Equal(1, egg.HenId);
+        Assert.Same(hen, egg.Hen);
+
+        for (int i = log.Count - 1; i >= 0; i--)
+            log[i]();
+
+        Assert.Equal(7, egg.HenId);
+        Assert.Null(egg.Hen);
     }
 
     [Fact]
@@ -238,6 +347,21 @@ public sealed class SaveOrderTests
     }
 
     private static Rel.ShopContext Shop() => new(Scripted.Options<Rel.ShopContext>(new ScriptedSource()));
+
+    // A hen and its egg, each the other's principal, attached with keys that agree.
+    private static (Hen Hen, Egg Egg) AttachedCycle(DbContext context)
+    {
+        var hen = new Hen { Id = 1, EggId = 2 };
+        var egg = new Egg
+        {
+            Id = 2,
+            HenId = 1,
+            Hen = hen,
+        };
+        hen.Egg = egg;
+        context.Attach(hen);
+        return (hen, egg);
+    }
 
     private static List<SaveCommand> Commands(DbContext context)
     {
@@ -281,6 +405,26 @@ public sealed class SaveOrderTests
         public int? HenId { get; set; }
 
         public Hen? Hen { get; set; }
+    }
+
+    public sealed class Node
+    {
+        public int Id { get; set; }
+
+        public string Code { get; set; } = "";
+
+        public int? ParentId { get; set; }
+
+        public Node? Parent { get; set; }
+    }
+
+    public sealed class NodeContext(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Node>().HasIndex(node => node.Code).IsUnique();
+            modelBuilder.Entity<Node>().HasOne(node => node.Parent).WithMany().HasForeignKey(node => node.ParentId);
+        }
     }
 
     public sealed class RequiredCycleContext(DbContextOptions options) : DbContext(options)

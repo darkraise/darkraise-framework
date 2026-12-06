@@ -253,6 +253,33 @@ internal sealed class NavigationFixer(StateManager manager)
     }
 
     /// <summary>
+    /// Runs <paramref name="change"/>, a fix-up call made inside a graph walk, with each navigation and foreign-key value
+    /// it changes recorded in the walk's log, so a walk that fails later takes them back; a change that throws is taken
+    /// back before the exception leaves.
+    /// </summary>
+    public void InWalk(Action change)
+    {
+        List<Action>? outer = undo;
+        List<Action> changes = [];
+        undo = changes;
+        try
+        {
+            change();
+            (outer ?? manager.WalkLog)?.AddRange(changes);
+        }
+        catch
+        {
+            for (int i = changes.Count - 1; i >= 0; i--)
+                changes[i]();
+            throw;
+        }
+        finally
+        {
+            undo = outer;
+        }
+    }
+
+    /// <summary>
     /// The application changed a reference navigation of <paramref name="entry"/> from <paramref name="oldValue"/> to
     /// <paramref name="newValue"/>, which is tracked when not null. On the dependent's side the dependent moves to the new
     /// principal, or is severed; on a principal's one-to-one side the old dependent is severed and the new one moves.
@@ -666,8 +693,12 @@ internal sealed class NavigationFixer(StateManager manager)
         for (int i = 0; i < key.Count; i++)
         {
             int property = foreignKey.Properties[i].Index;
-            if (tracker.Get(dependent, property) != key[i])
+            ScalarValue old = tracker.Get(dependent, property);
+            if (old != key[i])
+            {
                 tracker.Set(dependent, property, key[i]);
+                undo?.Add(() => tracker.Set(dependent, property, old));
+            }
         }
         index.Set(foreignKey, dependent, key);
     }

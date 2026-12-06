@@ -173,10 +173,11 @@ internal static class SaveCommandBuilder
         links.Link();
         return SaveGraph.Order(
             commands,
-            (insert, foreignKey) =>
+            (dependent, foreignKey) =>
             {
-                // The update that sets the foreign key a broken cycle inserted as NULL, keyed by the row the insert made.
-                InternalEntry entry = commands[insert].Entry;
+                // The update of the foreign key a broken cycle runs through, keyed by the dependent's row: it sets the key
+                // an insert sent as NULL, or sets it NULL before the principal's delete.
+                InternalEntry entry = dependent.Entry;
                 ulong[] only = new ulong[entry.ToWrite.Length];
                 foreach (RuntimeProperty property in foreignKey.Properties)
                     only[property.Index >> 6] |= 1UL << (property.Index & 63);
