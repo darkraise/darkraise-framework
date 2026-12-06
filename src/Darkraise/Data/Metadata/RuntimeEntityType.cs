@@ -47,8 +47,13 @@ internal abstract class RuntimeEntityType
 
     public string? Schema { get; }
 
-    /// <summary>The mapped properties: the key's in key order, then the rest ordinally by name.</summary>
-    public IReadOnlyList<RuntimeProperty> Properties { get; }
+    /// <summary>
+    /// The mapped properties, shadow ones included: the key's in key order, then the rest ordinally by name.
+    /// </summary>
+    public IReadOnlyList<RuntimeProperty> Properties { get; private protected set; }
+
+    /// <summary>The number of shadow properties: the length of an entity's shadow values.</summary>
+    public int ShadowCount { get; private protected set; }
 
     /// <summary>The primary key; null for a keyless type.</summary>
     public RuntimeKey? Key { get; }
@@ -105,6 +110,22 @@ internal abstract class RuntimeEntityType
             if (string.Equals(navigation.Name, name, StringComparison.Ordinal))
                 return navigation;
         return null;
+    }
+
+    /// <summary>
+    /// Adds the shadow foreign-key properties the relationship stage declared, each at its place among the properties
+    /// after the key, renumbering the properties and the shadow values.
+    /// </summary>
+    internal abstract void AddShadowProperties(IReadOnlyList<RuntimeProperty> shadows);
+
+    // Numbers each shadow property's value in property order.
+    private protected void NumberShadows()
+    {
+        int count = 0;
+        foreach (RuntimeProperty property in Properties)
+            if (property.IsShadow)
+                property.ShadowIndex = count++;
+        ShadowCount = count;
     }
 
     /// <summary>Calls <paramref name="visitor"/> with this entity type as its typed <c>RuntimeEntityType&lt;TEntity&gt;</c>.</summary>
@@ -166,7 +187,9 @@ internal sealed class RuntimeEntityType<
 > : RuntimeEntityType
     where TEntity : class
 {
-    /// <exception cref="ArgumentException">The binders do not match the properties one to one.</exception>
+    /// <exception cref="ArgumentException">
+    /// The binders do not match the properties one to one, a shadow property's being a <see cref="ShadowBinder{TEntity}"/>.
+    /// </exception>
     public RuntimeEntityType(
         string table,
         string? schema,
@@ -183,16 +206,64 @@ internal sealed class RuntimeEntityType<
     {
         if (binders.Count != properties.Count)
             throw new ArgumentException($"{typeof(TEntity).Name}: one binder per property is required.", nameof(binders));
-        Binders = binders;
-        binderArray = [.. binders];
+        for (int i = 0; i < binders.Count; i++)
+            if (properties[i].IsShadow != binders[i] is ShadowBinder<TEntity>)
+                throw new ArgumentException(
+                    $"{typeof(TEntity).Name}.{properties[i].Name}: a shadow property needs a shadow binder, and only it.",
+                    nameof(binders)
+                );
         keyIndexes = key is null ? [] : [.. key.Properties.Select(property => property.Index)];
+        SetBinders(binders);
     }
 
-    private readonly ColumnBinder<TEntity>[] binderArray;
+    private ColumnBinder<TEntity>[] binderArray = [];
+    private ShadowBinder<TEntity>?[] shadowBinders = [];
     private readonly int[] keyIndexes;
 
     /// <summary>One binder per property, at the property's index.</summary>
-    public IReadOnlyList<ColumnBinder<TEntity>> Binders { get; }
+    public IReadOnlyList<ColumnBinder<TEntity>> Binders { get; private set; } = [];
+
+    // Key properties come first, so adding a shadow property after them leaves the key's indexes unchanged.
+    internal override void AddShadowProperties(IReadOnlyList<RuntimeProperty> shadows)
+    {
+        if (shadows.Count == 0)
+            return;
+        Dictionary<RuntimeProperty, ColumnBinder<TEntity>> binderOf = [];
+        for (int i = 0; i < Properties.Count; i++)
+            binderOf.Add(Properties[i], binderArray[i]);
+        foreach (RuntimeProperty shadow in shadows)
+            binderOf.Add(shadow, ColumnBinders.Shadow<TEntity>(typeof(TEntity).Name, shadow));
+        int keyCount = keyIndexes.Length;
+        RuntimeProperty[] properties =
+        [
+            .. Properties.Take(keyCount),
+            .. Properties.Skip(keyCount).Concat(shadows).OrderBy(property => property.Name, StringComparer.Ordinal),
+        ];
+        for (int i = 0; i < properties.Length; i++)
+            properties[i].Index = i;
+        Properties = properties;
+        SetBinders([.. properties.Select(property => binderOf[property])]);
+    }
+
+    private void SetBinders(IReadOnlyList<ColumnBinder<TEntity>> binders)
+    {
+        Binders = binders;
+        binderArray = [.. binders];
+        shadowBinders = [.. binders.Select(binder => binder as ShadowBinder<TEntity>)];
+        NumberShadows();
+    }
+
+    /// <summary>New shadow values, each a shadow property's default; empty when the type has no shadow property.</summary>
+    public ScalarValue[] CreateShadow()
+    {
+        if (ShadowCount == 0)
+            return [];
+        ScalarValue[] shadow = new ScalarValue[ShadowCount];
+        foreach (ShadowBinder<TEntity>? binder in shadowBinders)
+            if (binder is not null)
+                shadow[binder.Property.ShadowIndex] = binder.Default;
+        return shadow;
+    }
 
     /// <summary>A new entity, from its public parameterless constructor.</summary>
     [SuppressMessage(
@@ -202,19 +273,28 @@ internal sealed class RuntimeEntityType<
     )]
     public TEntity Create() => Activator.CreateInstance<TEntity>();
 
-    /// <summary>The number of <see cref="ulong"/> words <see cref="Compare"/> writes: one bit per property.</summary>
+    /// <summary>The number of <see cref="ulong"/> words <c>Compare</c> writes: one bit per property.</summary>
     public int ChangeWords => (binderArray.Length + 63) / 64;
 
     /// <summary>Whether the key has more than one property; read only for a keyed type.</summary>
     public bool HasCompositeKey => keyIndexes.Length > 1;
 
-    /// <summary>Every property's value in property order, each byte array copied.</summary>
+    /// <summary>Every property's value in property order, each byte array copied; each shadow property at its default.</summary>
     /// <exception cref="InvalidOperationException">An enum stored as text holds a value with no member name.</exception>
-    public ScalarValue[] Snapshot(TEntity entity)
+    public ScalarValue[] Snapshot(TEntity entity) => Snapshot(entity, null);
+
+    /// <summary>
+    /// Every property's value in property order, each byte array copied, a shadow property's read from
+    /// <paramref name="shadow"/> (its default when <paramref name="shadow"/> is null).
+    /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="shadow"/> is not one value per shadow property.</exception>
+    /// <exception cref="InvalidOperationException">An enum stored as text holds a value with no member name.</exception>
+    public ScalarValue[] Snapshot(TEntity entity, ScalarValue[]? shadow)
     {
+        CheckShadow(shadow);
         ScalarValue[] values = new ScalarValue[binderArray.Length];
         for (int i = 0; i < values.Length; i++)
-            values[i] = binderArray[i].Snapshot(entity);
+            values[i] = shadowBinders[i] is { } binder ? binder.Snapshot(shadow) : binderArray[i].Snapshot(entity);
         return values;
     }
 
@@ -226,8 +306,19 @@ internal sealed class RuntimeEntityType<
     /// <paramref name="snapshot"/> is not one value per property, or <paramref name="changed"/> is shorter than
     /// <see cref="ChangeWords"/>.
     /// </exception>
-    public void Compare(TEntity entity, ScalarValue[] snapshot, Span<ulong> changed)
+    public void Compare(TEntity entity, ScalarValue[] snapshot, Span<ulong> changed) => Compare(entity, null, snapshot, changed);
+
+    /// <summary>
+    /// As <see cref="Compare(TEntity, ScalarValue[], Span{ulong})"/>, a shadow property's value read from
+    /// <paramref name="shadow"/> (its default when <paramref name="shadow"/> is null).
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="shadow"/> is not one value per shadow property, <paramref name="snapshot"/> is not one value per
+    /// property, or <paramref name="changed"/> is shorter than <see cref="ChangeWords"/>.
+    /// </exception>
+    public void Compare(TEntity entity, ScalarValue[]? shadow, ScalarValue[] snapshot, Span<ulong> changed)
     {
+        CheckShadow(shadow);
         if (snapshot.Length != binderArray.Length)
             throw new ArgumentException($"{typeof(TEntity).Name}: the snapshot holds one value per property.", nameof(snapshot));
         if (changed.Length < ChangeWords)
@@ -235,9 +326,21 @@ internal sealed class RuntimeEntityType<
         changed.Clear();
         for (int i = 0; i < binderArray.Length; i++)
         {
-            if (!binderArray[i].Matches(entity, in snapshot[i]))
+            bool matches = shadowBinders[i] is { } binder
+                ? binder.Matches(shadow, in snapshot[i])
+                : binderArray[i].Matches(entity, in snapshot[i]);
+            if (!matches)
                 changed[i >> 6] |= 1UL << (i & 63);
         }
+    }
+
+    private void CheckShadow(ScalarValue[]? shadow)
+    {
+        if (shadow is not null && shadow.Length != ShadowCount)
+            throw new ArgumentException(
+                $"{typeof(TEntity).Name}: the shadow values hold one value per shadow property.",
+                nameof(shadow)
+            );
     }
 
     /// <summary>The value of the single key property, a byte array copied.</summary>
