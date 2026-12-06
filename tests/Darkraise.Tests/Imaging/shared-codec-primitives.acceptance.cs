@@ -2880,12 +2880,8 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
             IEnumerable<Type> referenced = WithNested(Named(name)).SelectMany(t => IlTypeReferences.Of(t));
             Assert.Contains(typeof(TiffReader), referenced);
         }
-        Type webp = Named("WebPContainer");
+        Type webp = Named("WebPChunkWalker");
         Assert.Contains(typeof(RiffReader), WithNested(webp).SelectMany(t => IlTypeReferences.Of(t)));
-        Assert.DoesNotContain(
-            webp.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static),
-            m => m.Name == "Walk"
-        );
         Assert.All(
             Acc.Core.GetTypes().Where(t => t.Name == "RiffChunk"),
             t => Assert.Equal("Darkraise.IO.Containers", t.Namespace)

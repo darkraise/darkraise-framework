@@ -548,6 +548,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- **Breaking:** the WebP container reader and animation writer `WebPContainer`, `WebPContainerInfo`, `WebPFrame` and
+  `WebPAnimationWriter` (namespace `Darkraise.Imaging.Formats.WebP`). `WebPCodec` replaces them: its `Identify`,
+  `Decode` and `DecodeFrames` read a still or an animation (canvas, frames, offsets, delays, loop count) in place of
+  `WebPContainer.Read`, and `WebPCodec.Encode` of several frames writes an animation in place of
+  `WebPAnimationWriter`, with `WebPEncoderOptions.LoopCount` for its loop count. Consumers to check: darkfoto and
+  darkraise-modder.
 - `GifQuantizer` and `GifIndexed` are no longer public: encode through `GifCodec` with `GifEncoderOptions`.
 
 - **Breaking:** core's assembly scanning and reflective members, so that `Jobs`, `Net`, `Settings`, `Configurations`,

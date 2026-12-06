@@ -257,8 +257,13 @@ public sealed class WebPCodecAcceptanceTests
             conformance.WebP_encodes_to_its_recorded_hash(id);
     }
 
-    [Fact(Skip = "Task 29")]
-    public void A34_OldApiIsNotPublic() { }
+    [Fact]
+    public void A34_OldApiIsNotPublic()
+    {
+        var surface = new WebPPublicSurfaceTests();
+        surface.Only_codec_and_options_are_public();
+        surface.Changelog_names_the_replacement();
+    }
 
     [Fact]
     public void A35_TruncationPointsMatchRecord()

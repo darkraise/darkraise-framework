@@ -64,6 +64,83 @@ public sealed class WebPChunkWalkerTests
         );
     }
 
+    // A still is one frame at the origin, its canvas from the bitstream header or from VP8X.
+    [Theory]
+    [InlineData("vp8l", 6, 5)]
+    [InlineData("vp8", 40, 24)]
+    [InlineData("vp8x-alph-vp8", 33, 17)]
+    public void Still_frame_records(string name, int width, int height)
+    {
+        WebPStreamBuilder builder = name switch
+        {
+            "vp8l" => new WebPStreamBuilder().Vp8L(width, height),
+            "vp8" => new WebPStreamBuilder().Vp8(width, height),
+            _ => new WebPStreamBuilder().Vp8X(width, height, alpha: true).Alph(4).Vp8(width, height),
+        };
+        WebPFile file = Walk(builder.Build());
+
+        bool lossless = name == "vp8l";
+        WebPStreamBuilder.BuiltChunk image = builder.Find(lossless ? "VP8L" : "VP8 ");
+        (long alphaOffset, int alphaSize) = name == "vp8x-alph-vp8" ? (builder.Find("ALPH").Data, 5) : (-1L, 0);
+        Assert.False(file.IsAnimation);
+        Assert.Equal((width, height), (file.CanvasWidth, file.CanvasHeight));
+        Assert.Empty(file.Warnings);
+        var expected = new WebPFrameRecord(
+            -1,
+            0,
+            0,
+            width,
+            height,
+            0,
+            false,
+            false,
+            alphaOffset,
+            alphaSize,
+            image.Data,
+            (int)image.Size,
+            lossless,
+            false
+        );
+        Assert.Equal(expected, Assert.Single(file.Frames));
+    }
+
+    // A third-party tool's shape: an unknown chunk between ANIM and the frames, an offset frame, a lossy frame with
+    // alpha, and trailing metadata.
+    [Fact]
+    public void Animation_with_unknown_and_trailing_chunks()
+    {
+        byte[] bytes = new WebPStreamBuilder()
+            .Vp8X(64, 48, animation: true, alpha: true)
+            .Anim(3)
+            .Unknown("XYZW", 3)
+            .BeginAnmf(10, 4, 20, 10, 120, blend: true, dispose: true)
+            .Vp8L(20, 10)
+            .EndAnmf()
+            .BeginAnmf(0, 0, 16, 8, 40, blend: false)
+            .Alph(4)
+            .Vp8(16, 8)
+            .EndAnmf()
+            .Unknown("EXIF", 2)
+            .Build();
+
+        WebPFile file = Walk(bytes);
+
+        Assert.True(file.IsAnimation);
+        Assert.Equal((64, 48, 3), (file.CanvasWidth, file.CanvasHeight, file.LoopCount));
+        Assert.Empty(file.Warnings);
+        (int, int, int, int, int, bool, bool, bool, bool)[] expected =
+        [
+            (10, 4, 20, 10, 120, true, true, true, false),
+            (0, 0, 16, 8, 40, false, false, false, true),
+        ];
+        Assert.Equal(
+            expected,
+            file.Frames.Select(f =>
+                (f.X, f.Y, f.Width, f.Height, f.DurationMs, f.Blend, f.DisposeToBackground, f.Lossless, f.AlphaOffset >= 0)
+            )
+        );
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
@@ -299,6 +376,14 @@ public sealed class WebPChunkWalkerTests
             "vp8-inter",
             "vp8-version-4",
             "vp8l-version-1",
+            "empty",
+            "rf64",
+            "image-overrun",
+            "anim-no-frames",
+            "anmf-no-anim",
+            "frame1-short-payload",
+            "frame1-no-bitstream",
+            "exif-only",
         ];
 
     private static byte[] Refusal(string name)
@@ -360,8 +445,40 @@ public sealed class WebPChunkWalkerTests
                 return new WebPStreamBuilder().Chunk("VP8 ", WebPStreamBuilder.Vp8Payload(4, 4, interFrame: true)).Build();
             case "vp8-version-4":
                 return new WebPStreamBuilder().Chunk("VP8 ", WebPStreamBuilder.Vp8Payload(4, 4, version: 4)).Build();
-            default:
+            case "empty":
+                return [];
+            case "rf64":
+            {
+                byte[] file = new WebPStreamBuilder().Vp8L(4, 4).Build();
+                "RF64"u8.CopyTo(file);
+                return file;
+            }
+            case "image-overrun":
+                return new WebPStreamBuilder().Chunk("VP8L", new byte[] { 1, 2, 3, 4 }, declaredSize: 1000).Build();
+            case "anim-no-frames":
+                return new WebPStreamBuilder().Vp8X(8, 8, animation: true).Anim(0).Build();
+            case "anmf-no-anim":
+                return new WebPStreamBuilder()
+                    .Vp8X(8, 8, animation: true)
+                    .BeginAnmf(0, 0, 8, 8, 10, blend: false)
+                    .Vp8L(8, 8)
+                    .EndAnmf()
+                    .Build();
+            case "frame1-short-payload":
+                return new WebPStreamBuilder().Vp8X(8, 8, animation: true).Anim(0).Chunk("ANMF", new byte[10]).Build();
+            case "frame1-no-bitstream":
+                return new WebPStreamBuilder()
+                    .Vp8X(8, 8, animation: true)
+                    .Anim(0)
+                    .BeginAnmf(0, 0, 8, 8, 10, blend: false)
+                    .EndAnmf()
+                    .Build();
+            case "exif-only":
+                return new WebPStreamBuilder().Unknown("EXIF", 4).Build();
+            case "vp8l-version-1":
                 return new WebPStreamBuilder().Chunk("VP8L", WebPStreamBuilder.Vp8LPayload(4, 4, version: 1)).Build();
+            default:
+                throw new ArgumentOutOfRangeException(nameof(name), name, null);
         }
     }
 
