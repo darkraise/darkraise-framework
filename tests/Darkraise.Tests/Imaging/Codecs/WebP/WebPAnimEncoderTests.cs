@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Pixels;
@@ -12,6 +13,9 @@ namespace Darkraise.Imaging.Tests.Codecs.WebP;
 // these tests the structure libwebp gives and what a decoder reads back.
 public sealed class WebPAnimEncoderTests
 {
+    private const uint AlphaFlag = 0x10;
+    private const uint AnimationFlag = 0x02;
+
     private static readonly Lazy<WebPEncodeCorpus> Corpus = new(() =>
         WebPEncodeCorpus.Load(VerificationAssets.Path("conformance/webp-encode"))
     );
@@ -185,6 +189,67 @@ public sealed class WebPAnimEncoderTests
         }
     }
 
+    // RIFF, VP8X, ANIM (libwebp's white background, then the loop count), then one ANMF per frame; the RIFF size counts
+    // the rest of the file, whose length is even.
+    [Fact]
+    public void Container_layout()
+    {
+        byte[] file = Encode(
+            [Solid(10), Solid(20), Solid(30)],
+            16,
+            16,
+            [33, 34, 33],
+            new WebPEncoderOptions { Lossless = true, LoopCount = 7 }
+        );
+
+        WebPListing listing = WebPTestReader.List(file);
+        Assert.Equal(["VP8X", "ANIM", "ANMF", "VP8L", "ANMF", "VP8L", "ANMF", "VP8L"], listing.Chunks.Select(c => c.FourCc));
+        Assert.Equal((uint)(file.Length - 8), BinaryPrimitives.ReadUInt32LittleEndian(file.AsSpan(4)));
+        Assert.Equal(0, file.Length % 2);
+        Assert.Equal(AnimationFlag, listing.VP8XFlags);
+        Assert.Equal((16, 16), (listing.CanvasWidth, listing.CanvasHeight));
+        WebPListedChunk anim = listing.Chunks[1];
+        Assert.Equal([0xff, 0xff, 0xff, 0xff, 7, 0], file.AsSpan((int)anim.Offset + 8, anim.Size).ToArray());
+        Assert.Equal([33, 34, 33], listing.Frames.Select(f => f.DurationMs));
+    }
+
+    // A lossy frame with alpha is its ALPH and VP8 chunks inside the ANMF, without a VP8X of its own.
+    [Fact]
+    public void Lossy_frames_with_alpha()
+    {
+        byte[][] frames = [Solid(10, alpha: 128), Solid(200, alpha: 128)];
+        byte[] file = Encode(frames, 16, 16, [50, 50], new WebPEncoderOptions { Quality = 80 });
+
+        WebPListing listing = WebPTestReader.List(file);
+        Assert.Equal(["VP8X", "ANIM", "ANMF", "ALPH", "VP8 ", "ANMF", "ALPH", "VP8 "], listing.Chunks.Select(c => c.FourCc));
+        Assert.Equal(AnimationFlag | AlphaFlag, listing.VP8XFlags);
+        Assert.All(listing.Frames, f => Assert.True(f.HasAlph && !f.Lossless, $"{f}"));
+        Assert.Equal(2, Decode(file).Frames.Count);
+    }
+
+    // The file follows whatever the stream already holds, and the encoder needs no seeking.
+    [Fact]
+    public void Forward_only_stream_after_existing_bytes()
+    {
+        byte[][] frames = [Solid(10), Solid(20)];
+        var options = new WebPEncoderOptions { Lossless = true };
+        byte[] alone = Encode(frames, 16, 16, [40, 40], options);
+        List<EncodeFrame> wrapped = Wrap(frames, 16, 16, [40, 40]);
+        try
+        {
+            using var inner = new MemoryStream();
+            inner.Write([9, 9, 9]);
+            new WebPCodec().Encode(wrapped, new ForwardOnlyStream(inner), options, CancellationToken.None);
+
+            Assert.Equal([9, 9, 9, .. alone], inner.ToArray());
+        }
+        finally
+        {
+            foreach (EncodeFrame frame in wrapped)
+                frame.Buffer.Dispose();
+        }
+    }
+
     // The 64x64 background (a gradient) with a 10x10 sprite at (x, y), clipped to the canvas.
     private static byte[] Sprite(int sx, int sy)
     {
@@ -204,12 +269,12 @@ public sealed class WebPAnimEncoderTests
         return rgba;
     }
 
-    // A 16x16 opaque frame of one grey level.
-    private static byte[] Solid(byte level)
+    // A 16x16 frame of one grey level and one alpha.
+    private static byte[] Solid(byte level, byte alpha = 255)
     {
         byte[] rgba = Enumerable.Repeat(level, 16 * 16 * 4).ToArray();
         for (int o = 3; o < rgba.Length; o += 4)
-            rgba[o] = 255;
+            rgba[o] = alpha;
         return rgba;
     }
 
@@ -286,5 +351,29 @@ public sealed class WebPAnimEncoderTests
                     rows.Slice(r * stride, _rowBytes).CopyTo(_rgba.AsSpan((y + r) * _rowBytes, _rowBytes));
             }
         }
+    }
+
+    private sealed class ForwardOnlyStream(Stream inner) : Stream
+    {
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush() => inner.Flush();
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => inner.Write(buffer, offset, count);
     }
 }
