@@ -155,12 +155,18 @@ sample never prints the connection string (it holds a password).
    says what differs (required on `different`), or for `unsupported` the way around it when there is one. `supported`
    means same name, same arguments, same behaviour as far as the base scope goes; anything else is `different`. An
    attribute type's section holds one row whose `EF Core` cell is the attribute's short name in brackets (`[Key]`); a
-   `supported` attribute row's `Darkraise` cell is the literal `same attribute` (the module reads the BCL or EF Core
-   attribute itself), and a `different` one names a Darkraise member as any other row does.
+   `supported` attribute row's `Darkraise` cell is the literal `same attribute` (the module reads the BCL attribute
+   itself); a `different` row of an attribute the module reads keeps `same attribute` and says in its note what is not
+   read (`[Column]`'s `Order`); a `different` row of an attribute it does not read names the fluent member that
+   replaces it.
 4. **Darkraise only,** a `## Darkraise only` heading with one table of the same shape, status `darkraise-only` (valid
-   here and only here), `EF Core` cell `-`, for public members with no EF Core counterpart (`ManageDatabase`, the
-   execution strategy options, `DatabaseServerException.SqlState`, whose note names Npgsql's
-   `PostgresException.SqlState`).
+   here and only here), `EF Core` cell `-`, for public members with no counterpart among the inventory's members:
+   `DatabaseServerException.SqlState` (its note names Npgsql's `PostgresException.SqlState`), and any other driver
+   member the guide or the sample names. Members with an inventory counterpart are `different` rows there instead:
+   `UseAdminDatabase` → `PostgresContextOptionsBuilder.ManageDatabase` (also the opt-in without which the ensure
+   operations do not create or drop the database), `EnableRetryOnFailure` →
+   `DbContextOptionsBuilder<TContext>.EnableRetryOnFailure`, `UseLoggerFactory` →
+   `DbContextOptionsBuilder<TContext>.UseLogger`.
 
 ### 3.3 The EF Core inventory
 
@@ -210,8 +216,11 @@ through reflection over public types. It fails, naming every offender, when:
    has a row or the guide such a section that the inventory does not list (the `## Darkraise only` table is exempt);
 2. a status is not `supported`, `different` or `unsupported` under `## API tables` or not `darkraise-only` under
    `## Darkraise only`, a `different` row has an empty note, or a `supported`, `different` or `darkraise-only` row has
-   `-` in its Darkraise cell (`same attribute` is accepted on `supported` attribute rows only);
-3. a Darkraise cell names a type or member that is not public or protected (`protected internal` counts,
+   `-` in its Darkraise cell; `same attribute` is required on a `supported` row and accepted on a `different` row of
+   the `System.ComponentModel.DataAnnotations` and `.Schema` attribute sections, and rejected anywhere else; a
+   `darkraise-only` row whose `EF Core` cell is not `-`, or that names a member a `supported` or `different` row also
+   names, fails;
+3. a Darkraise cell other than `same attribute` names a type or member that is not public or protected (`protected internal` counts,
    `private protected` does not), as §3.3 defines a member and declared on the named type, in `Darkraise.Data`,
    `Darkraise.Data.ChangeTracking`, `Darkraise.Data.Metadata.Builders`, `Darkraise.Data.Drivers` or
    `Darkraise.Data.Drivers.Postgres` (so `DbContext.OnModelCreating`, protected on both sides, is a `supported` row);
@@ -227,9 +236,9 @@ through reflection over public types. It fails, naming every offender, when:
 `tests/Darkraise.Tests/Data/Porting/SampleUsageTests.cs` references the sample project
 (`ReferenceOutputAssembly="false"`), finds its build output as `PlatformFixture` finds its fixture, and reads the
 assembly with `System.Reflection.Metadata`; it fails, naming each, when the sample uses a member of a
-`Darkraise.Data*` type that no `supported`, `different` or `darkraise-only` row names, or puts on its types an
-attribute from `System.ComponentModel.DataAnnotations`, `.Schema` or `Microsoft.EntityFrameworkCore` whose row is not
-`supported` or `different`. A use is: a member reference whose parent is a
+`Darkraise.Data*` type that no `supported`, `different` or `darkraise-only` row names, or puts on its types or their
+members an attribute from `System.ComponentModel.DataAnnotations` or `.Schema` whose row is not `supported` or
+`different`, or that has no row. A use is: a member reference whose parent is a
 type reference, or a type specification decoded to its open generic type (`DbSet<Book>.Add` is `DbSet<TEntity>.Add`);
 an accessor reference counted as its property or event (`get_Database` is `Database`); a custom attribute's
 constructor counted as the attribute type; and each method definition that overrides a `Darkraise.Data*` member
@@ -371,10 +380,10 @@ A3. [test, high] In a `windows=true` dispatch, the win-x64 sample does the same 
 A4. [test, neg, high] The sample with no connection string exits 2 with usage on standard error and opens no connection; with a connection string to a closed port it exits 1 with a `FAIL schema:` line and no stack trace; neither run prints the connection string.
 A5. [test, neg, high] After a run that exits 0, the `darkraise_sample` database does not exist: the CI step's query of `pg_database` finds no row.
 A6. [test, neg, high] The guard fails, naming the member, when an inventory member, enum value or attribute type has no row under its type, or a section under `## API tables` has a row the inventory does not list; the `## Darkraise only` table is not held to the inventory.
-A7. [test, neg, high] The guard fails when a status is not valid for its table, a different row has no note, or a supported, different or darkraise-only row names no Darkraise member; `same attribute` passes on a supported attribute row and fails elsewhere.
+A7. [test, neg, high] The guard fails when a status is not valid for its table, a different row has no note, or a supported, different or darkraise-only row names no Darkraise member; `same attribute` passes on a supported or different row of a BCL attribute section and fails elsewhere; a darkraise-only row with an EF Core name, or naming a member a supported or different row names, fails.
 A8. [test, neg, high] The guard fails when a Darkraise cell names a type or member that is neither public nor protected in the allowed namespaces; the committed guide's `DbContext.OnModelCreating` row is `supported` and passes.
-A9. [test, neg, high] The guard fails when a public or protected member of `Darkraise.Data`, `.ChangeTracking` or `.Metadata.Builders` is named by no row.
-A10. [test, neg, high] The guard fails when the sample uses a `Darkraise.Data*` member that no supported, different or darkraise-only row names, whether through a member reference on a generic instantiation, a property accessor or an override, or puts on its types a data annotation whose row is unsupported.
+A9. [test, neg, high] The guard fails when a public or protected member of `Darkraise.Data`, `.ChangeTracking` or `.Metadata.Builders` is named by no `supported`, `different` or `darkraise-only` row.
+A10. [test, neg, high] The guard fails when the sample uses a `Darkraise.Data*` member that no supported, different or darkraise-only row names, whether through a member reference on a generic instantiation, a property accessor or an override, or puts on its types or their members a data annotation whose row is unsupported or missing.
 A11. [test, neg, high] The guard fails when the inventory's version line differs from the EF Core or Npgsql provider version either tool project references.
 A12. [test, high] On the dev host at the branch's final commit, `dotnet run --project tools/data/efcore-inventory -- --check tools/data/efcore-inventory.txt` exits 0, its output is quoted in the register row, and the inventory holds every type of §3.3's list.
 A13. [demo, high] The guide's "Moving an app" part covers each step of §3.2 item 1, including the `OnConfiguring` before and after and the zero-warning projection forms.
@@ -459,5 +468,11 @@ Blocker and 1 High (its own, closed by the attribute, Darkraise-only and driver-
   before the server and conditional Summary suites; the trust-line and certificate-reading differences in the riskiest
   assumption; A5 checked by a `pg_database` query; gate 4 after a fuzz-path fix; Npgsql model extensions named in the
   guide's first part.
+- Round 2 (`.dforge/spec-review-2026-12-06-data-base-exit-design-2-report.md`): 6 rulings, 0 undecided, open 0
+  Blocker and 0 High. Round 1's High is closed. `ManageDatabase`, `EnableRetryOnFailure` and `UseLogger` are
+  `different` rows of their Npgsql and EF Core counterparts, so the `## Darkraise only` table holds driver members;
+  rule 2 fails a darkraise-only row with an EF Core name or one a supported or different row also names; `same
+  attribute` is required on supported and accepted on different rows of the BCL attribute sections only; A9 and A10
+  and the usage test's attribute clause reworded to match rule 4 and the BCL-only scope.
 - Kept as written: `**Execution strategy:** sequential — inline execution` is the dforge plan form, one worktree and
   one task at a time.
