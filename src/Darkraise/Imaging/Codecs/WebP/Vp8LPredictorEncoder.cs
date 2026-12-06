@@ -410,7 +410,7 @@ internal static class Vp8LPredictorEncoder
 
     // GetBestPredictorForTile: modes[modeOffsets[subsamplingIndex]..] is the mode image of that subsampling.
     private static void GetBestPredictorForTile(
-        Span<uint> allArgb,
+        ReadOnlySpan<uint> allArgb,
         int subsamplingIndex,
         int tileX,
         int tileY,
