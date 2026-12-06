@@ -41,8 +41,10 @@ internal static class SaveExecutor
         context.Connection.Transaction?.ThrowIfFailed();
         StateManager manager = context.StateManager;
         manager.DetectChanges();
-        manager.PrepareAddedKeys();
+        // Re-keying Added entries changes no state, so the entries pending before it are the ones the save writes.
         IReadOnlyList<InternalEntry> pending = manager.Pending();
+        manager.Deletes.CheckBeforeSave(pending);
+        manager.PrepareAddedKeys();
         if (pending.Count == 0)
             return 0;
 

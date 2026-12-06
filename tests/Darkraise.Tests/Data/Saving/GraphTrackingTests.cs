@@ -99,7 +99,8 @@ public sealed class GraphTrackingTests
         context.Set<Rel.Customer>().Remove(customer);
 
         Assert.Equal(EntityState.Deleted, context.Entry(customer).State);
-        Assert.All(orders, order => Assert.Equal(EntityState.Unchanged, context.Entry(order).State));
+        // The required relationship cascades (spec A9: the graph is attached first, then the delete behaviours apply).
+        Assert.All(orders, order => Assert.Equal(EntityState.Deleted, context.Entry(order).State));
         Assert.All(orders, order => Assert.Same(customer, order.Customer));
         Assert.All(orders, order => Assert.Equal(1, order.CustomerId));
         Assert.Equal(3, context.StateManager.Entries.Count);
