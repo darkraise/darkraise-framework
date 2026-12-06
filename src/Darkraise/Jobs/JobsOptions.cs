@@ -72,11 +72,15 @@ public sealed class JobsOptions
     public TimeSpan MaintenanceInterval { get; set; } = TimeSpan.FromHours(1);
 
     /// <summary>
-    /// Gets or sets how long a job may stay in <see cref="JobState.Processing"/> before
+    /// Gets or sets how long a <see cref="JobState.Processing"/> job may go without a claim renewal before
     /// maintenance treats it as abandoned and re-enqueues it. A server that crashes mid-job,
     /// or one whose failure bookkeeping itself throws, would otherwise leave the job stuck
     /// forever. Default is 1 hour.
     /// </summary>
+    /// <remarks>
+    /// A running job's worker renews its claim every quarter of this value (at most every 49 days), so a job that runs
+    /// longer on a live server is not re-enqueued. A store without claims measures from the job's start instead.
+    /// </remarks>
     public TimeSpan AbandonedJobTimeout { get; set; } = TimeSpan.FromHours(1);
 
     /// <summary>

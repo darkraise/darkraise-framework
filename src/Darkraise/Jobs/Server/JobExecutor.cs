@@ -17,6 +17,7 @@ internal sealed class JobExecutor
     private readonly ISimpleLogger? _logger;
     private readonly JobRegistry _registry;
     private readonly IJobCancellationSignal? _cancellationSignal;
+    private static readonly TimeSpan MaxRenewalInterval = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
     private readonly TimeProvider _timeProvider;
 
     public JobExecutor(
@@ -224,7 +225,7 @@ internal sealed class JobExecutor
         CancellationToken renewalToken
     )
     {
-        var interval = _options.AbandonedJobTimeout / 4;
+        var interval = TimeSpan.FromTicks(Math.Min((_options.AbandonedJobTimeout / 4).Ticks, MaxRenewalInterval.Ticks));
         while (true)
         {
             try
