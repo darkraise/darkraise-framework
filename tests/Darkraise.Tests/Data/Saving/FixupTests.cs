@@ -197,7 +197,7 @@ public sealed class FixupTests
         InvalidOperationException changed = Assert.Throws<InvalidOperationException>(() => context.Set<Rel.Line>().Update(kept));
         Assert.StartsWith("Line.OrderId: a key property of a tracked entity changed", changed.Message, StringComparison.Ordinal);
         Assert.Equal(10, kept.OrderId);
-        Assert.Equal(EntityState.Unchanged, context.Entry(kept).State);
+        Assert.Equal(EntityState.Unchanged, context.StateManager.Find(kept)!.State);
     }
 
     [Theory]
