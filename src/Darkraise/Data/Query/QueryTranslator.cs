@@ -187,7 +187,7 @@ internal static class QueryTranslator
                 table = new SqlTable(entityType.ViewSchema, view);
             else
                 throw new InvalidOperationException(
-                    $"The entity type {entityType.ClrType.Name} has no table or view (ToView(null)); read it with FromSql or Database.SqlQuery."
+                    $"The entity type {entityType.DisplayName} has no table or view (ToView(null)); read it with FromSql or Database.SqlQuery."
                 );
             const string alias = "t0";
             source = new SqlTableSource(table, alias);
@@ -419,7 +419,7 @@ internal static class QueryTranslator
                 case EntityElement entity:
                     int[] ordinals = [.. Enumerable.Range(next, entity.Columns.Length)];
                     next += ordinals.Length;
-                    return new EntityProjection(entity.Type, ordinals, entity.Type.ClrType.Name);
+                    return new EntityProjection(entity.Type, ordinals, entity.Type.DisplayName);
                 case ScalarElement scalar:
                     return new ScalarProjection(scalar.Value.Sql.Kind, next++, scalar.ClrType, scalar.Source);
                 case NewElement creation:
@@ -597,7 +597,7 @@ internal static class QueryTranslator
                         throw Refused(node, "the property is not mapped.");
                     RuntimeProperty property = entity.Type.Properties[index];
                     Type clrType = Nullable.GetUnderlyingType(property.ClrType) ?? property.ClrType;
-                    string column = entity.Type.ClrType.Name + "." + property.Name;
+                    string column = entity.Type.DisplayName + "." + property.Name;
                     var mapped = new Mapped(entity.Columns[index], clrType.IsEnum ? clrType : null, column);
                     return new ScalarElement(mapped, property.ClrType, column);
                 case NewElement creation:

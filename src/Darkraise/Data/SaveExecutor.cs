@@ -151,7 +151,7 @@ internal static class SaveExecutor
         bool inUserTransaction
     )
     {
-        string types = string.Join(", ", failed.Select(f => f.Entry.EntityType.ClrType.Name).Distinct());
+        string types = string.Join(", ", failed.Select(f => f.Entry.EntityType.DisplayName).Distinct());
         return new DbUpdateException(
             (
                 inUserTransaction
@@ -459,7 +459,7 @@ internal static class SaveExecutor
                 if (values[j].IsNull && !property.IsNullable)
                 {
                     throw new InvalidOperationException(
-                        $"{type.ClrType.Name}.{property.Name}: the column read back holds NULL, but the property is not nullable."
+                        $"{type.DisplayName}.{property.Name}: the column read back holds NULL, but the property is not nullable."
                     );
                 }
             }
@@ -468,7 +468,7 @@ internal static class SaveExecutor
             {
                 throw EntryFailure(
                     manager,
-                    $"The value read back into {type.ClrType.Name}.{property.Name}{RefusedText(manager, reader, j, property)} "
+                    $"The value read back into {type.DisplayName}.{property.Name}{RefusedText(manager, reader, j, property)} "
                         + "does not fit it",
                     command.Entry,
                     exception
@@ -483,10 +483,10 @@ internal static class SaveExecutor
             {
                 throw EntryFailure(
                     manager,
-                    $"The key read back for {type.ClrType.Name} is taken",
+                    $"The key read back for {type.DisplayName} is taken",
                     command.Entry,
                     new InvalidOperationException(
-                        $"Another instance of {type.ClrType.Name} with the same key ({type.RequiredKey.Properties[0].Name}) is "
+                        $"Another instance of {type.DisplayName} with the same key ({type.RequiredKey.Properties[0].Name}) is "
                             + "already tracked."
                     )
                 );
@@ -529,7 +529,7 @@ internal static class SaveExecutor
             _ => "DELETE",
         };
         return new DbUpdateConcurrencyException(
-            $"The {verb} of {command.Entry.EntityType.ClrType.Name} affected {Math.Max(0, count)} rows where 1 was expected: "
+            $"The {verb} of {command.Entry.EntityType.DisplayName} affected {Math.Max(0, count)} rows where 1 was expected: "
                 + (
                     committed
                         ? "a trigger or rule changed what the statement wrote, and the save committed. The entry was "
@@ -570,7 +570,7 @@ internal static class SaveExecutor
         (bool IsTransient, bool OutcomeUnknown) outcome
     )
     {
-        string types = string.Join(", ", entries.Select(entry => entry.EntityType.ClrType.Name).Distinct());
+        string types = string.Join(", ", entries.Select(entry => entry.EntityType.DisplayName).Distinct());
         return new DbUpdateException(
             (
                 outcome.OutcomeUnknown

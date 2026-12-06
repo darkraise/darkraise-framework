@@ -156,6 +156,24 @@ internal abstract class SqlDialect
                 + " ("
                 + QuotedList(index.Columns)
                 + ")",
+            AddForeignKeyOperation key => "ALTER TABLE "
+                + Table(key.Dependent)
+                + " ADD CONSTRAINT "
+                + Quote(key.Name)
+                + " FOREIGN KEY ("
+                + QuotedList(key.Columns)
+                + ") REFERENCES "
+                + Table(key.Principal)
+                + " ("
+                + QuotedList(key.PrincipalColumns)
+                + ")"
+                + key.OnDelete switch
+                {
+                    ReferentialAction.Cascade => " ON DELETE CASCADE",
+                    ReferentialAction.SetNull => " ON DELETE SET NULL",
+                    ReferentialAction.Restrict => " ON DELETE RESTRICT",
+                    _ => "",
+                },
             DropTableOperation drop => "DROP TABLE IF EXISTS " + string.Join(", ", drop.Tables.Select(Table)),
             CreateDatabaseOperation database => "CREATE DATABASE " + Quote(database.Name),
             DropDatabaseOperation database => "DROP DATABASE " + Quote(database.Name),
