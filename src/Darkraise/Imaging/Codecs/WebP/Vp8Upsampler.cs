@@ -4,14 +4,19 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using Darkraise.Imaging.Pixels;
+
 namespace Darkraise.Imaging.Codecs.WebP;
 
 // libwebp's fancy upsampler (UPSAMPLE_FUNC with VP8YuvToRgba) and the fixed-point conversion of dsp/yuv.h, as
 // EmitFancyRGB drives them: row 0 alone with its chroma row mirrored, then row pairs (2k - 1, 2k) between chroma rows
 // k - 1 and k, then the last row of an even-height picture alone. Chroma samples are interpolated 9-3-3-1 with two
 // channels packed in one 32-bit word, as libwebp does.
-internal static class Vp8Upsampler
+internal static partial class Vp8Upsampler
 {
+    // UpsampleLinePair runs its 128-bit twin wherever 128-bit vectors are accelerated (Vp8Upsampler.Vector.cs).
+    private static readonly bool Vectors = SimdSupport.Detected != SimdWidth.Scalar;
+
     private const int YuvFix2 = 6;
     private const int YuvMask2 = (256 << YuvFix2) - 1;
 
@@ -37,7 +42,25 @@ internal static class Vp8Upsampler
         YuvToRgba(y, (int)(uv & 0xff), (int)(uv >> 16), dst.Slice(4 * x, 4));
 
     // UpsampleRgbaLinePair_C; bottomY empty means the top row alone.
-    private static void UpsampleLinePair(
+    internal static void UpsampleLinePair(
+        ReadOnlySpan<byte> topY,
+        ReadOnlySpan<byte> bottomY,
+        ReadOnlySpan<byte> topU,
+        ReadOnlySpan<byte> topV,
+        ReadOnlySpan<byte> curU,
+        ReadOnlySpan<byte> curV,
+        Span<byte> topDst,
+        Span<byte> bottomDst,
+        int len
+    )
+    {
+        if (Vectors)
+            UpsampleLinePairV128(topY, bottomY, topU, topV, curU, curV, topDst, bottomDst, len);
+        else
+            UpsampleLinePairScalar(topY, bottomY, topU, topV, curU, curV, topDst, bottomDst, len);
+    }
+
+    internal static void UpsampleLinePairScalar(
         ReadOnlySpan<byte> topY,
         ReadOnlySpan<byte> bottomY,
         ReadOnlySpan<byte> topU,

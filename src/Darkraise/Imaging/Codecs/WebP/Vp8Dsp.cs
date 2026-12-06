@@ -4,15 +4,21 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using Darkraise.Imaging.Pixels;
+
 namespace Darkraise.Imaging.Codecs.WebP;
 
 // libwebp's scalar decoding kernels (the _C functions of dsp/dec.c): inverse transforms, intra predictors and the
 // in-loop filters. A block is addressed as libwebp's pointer is, by an offset into a buffer: predictors and transforms
 // work in the BPS-stride scratch block, whose rows above and column to the left hold the neighbouring samples; filters
 // work in the row caches with the caller's stride. The clip tables (dec_clip_tables.c) are clamps over the same ranges.
-internal static class Vp8Dsp
+internal static partial class Vp8Dsp
 {
     internal const int Bps = 32;
+
+    // Each kernel with a 128-bit twin runs it wherever 128-bit vectors are accelerated; the twins equal the scalar
+    // bodies bit for bit (Vp8Dsp.Vector.cs).
+    private static readonly bool Vectors = SimdSupport.Detected != SimdWidth.Scalar;
 
     private const int TransformC1 = 20091;
     private const int TransformC2 = 35468;
@@ -37,6 +43,14 @@ internal static class Vp8Dsp
 
     // TransformOne_C (section 14.4): the inverse DCT of one 4x4 block added to the prediction at dst.
     internal static void Transform(ReadOnlySpan<short> input, Span<byte> buffer, int dst)
+    {
+        if (Vectors)
+            TransformV128(input, buffer, dst);
+        else
+            TransformScalar(input, buffer, dst);
+    }
+
+    internal static void TransformScalar(ReadOnlySpan<short> input, Span<byte> buffer, int dst)
     {
         Span<int> c = stackalloc int[16];
         for (int i = 0; i < 4; ++i)
@@ -608,6 +622,14 @@ internal static class Vp8Dsp
     // filter the three inner edges.
     internal static void SimpleVFilter16(Span<byte> p, int at, int stride, int thresh)
     {
+        if (Vectors)
+            SimpleVFilter16V128(p, at, stride, thresh);
+        else
+            SimpleVFilter16Scalar(p, at, stride, thresh);
+    }
+
+    internal static void SimpleVFilter16Scalar(Span<byte> p, int at, int stride, int thresh)
+    {
         int thresh2 = 2 * thresh + 1;
         for (int i = 0; i < 16; ++i)
             if (NeedsFilter(p, at + i, stride, thresh2))
@@ -640,8 +662,25 @@ internal static class Vp8Dsp
         }
     }
 
-    // Complex in-loop filter (section 15.3).
-    private static void FilterLoop26(
+    // Complex in-loop filter (section 15.3); a vertical edge (vstride 1) runs the 128-bit twin.
+    internal static void FilterLoop26(
+        Span<byte> p,
+        int at,
+        int hstride,
+        int vstride,
+        int size,
+        int thresh,
+        int ithresh,
+        int hevThresh
+    )
+    {
+        if (Vectors && vstride == 1)
+            FilterLoop26V128(p, at, hstride, size, thresh, ithresh, hevThresh);
+        else
+            FilterLoop26Scalar(p, at, hstride, vstride, size, thresh, ithresh, hevThresh);
+    }
+
+    internal static void FilterLoop26Scalar(
         Span<byte> p,
         int at,
         int hstride,
@@ -666,7 +705,24 @@ internal static class Vp8Dsp
         }
     }
 
-    private static void FilterLoop24(
+    internal static void FilterLoop24(
+        Span<byte> p,
+        int at,
+        int hstride,
+        int vstride,
+        int size,
+        int thresh,
+        int ithresh,
+        int hevThresh
+    )
+    {
+        if (Vectors && vstride == 1)
+            FilterLoop24V128(p, at, hstride, size, thresh, ithresh, hevThresh);
+        else
+            FilterLoop24Scalar(p, at, hstride, vstride, size, thresh, ithresh, hevThresh);
+    }
+
+    internal static void FilterLoop24Scalar(
         Span<byte> p,
         int at,
         int hstride,
