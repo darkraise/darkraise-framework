@@ -862,6 +862,33 @@ class EncodeTests(unittest.TestCase):
         self.assertEqual(code, 1, out + err)
         self.assertIn(f"differs: {changed['id']}/quality", out.splitlines())
 
+    def test_verify_strict_on_maths_log_and_simd_record(self):
+        out_dir, _ = self.generate_into("one")
+        copy = os.path.join(self.dir, "two")
+        shutil.copytree(out_dir, copy)
+        for root in (out_dir, copy):
+            with open(os.path.join(root, "maths.log"), "w", encoding="utf-8") as f:
+                f.write("log src/dsp/lossless_enc.c:280 40f0000000000000 40262e42fefa39ef\n")
+            with open(os.path.join(root, "source.json"), "w", encoding="utf-8") as f:
+                json.dump({"simdOnMatches": True, "simdOnChecked": "2026-12-05"}, f)
+        with open(os.path.join(copy, "source.json"), "w", encoding="utf-8") as f:
+            json.dump({"simdOnMatches": True, "simdOnChecked": "2026-12-07"}, f)
+        code, out, err = self.run_main("jpeg-encode", "--verify", out_dir, copy)
+        self.assertEqual(code, 0, out + err)
+
+        with open(os.path.join(copy, "maths.log"), "a", encoding="utf-8") as f:
+            f.write("pow src/enc/picture_csp_enc.c:113 0000000000000000 3fe999999999999a 00\n")
+        with open(os.path.join(copy, "source.json"), "w", encoding="utf-8") as f:
+            json.dump({"simdOnMatches": False}, f)
+        code, out, err = self.run_main("jpeg-encode", "--verify", out_dir, copy)
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("differs: maths.log", out.splitlines())
+        self.assertIn("differs: source.json/simdOnMatches", out.splitlines())
+
+        os.remove(os.path.join(copy, "maths.log"))
+        code, out, err = self.run_main("jpeg-encode", "--verify", out_dir, copy)
+        self.assertIn("differs: maths.log", out.splitlines())
+
     def test_case_matrix(self):
         out_dir, manifest = self.generate_into("out")
         plain, metadata = set(), []

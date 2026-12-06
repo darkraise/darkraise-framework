@@ -220,6 +220,15 @@ static double json_number(const Json *object, const char *key, double fallback)
     return value->number;
 }
 
+/* A case option the generator always writes: a missing or misspelled key must not encode at a default. */
+static double json_required_number(const Json *object, const char *key)
+{
+    const Json *value = json_get(object, key);
+    if (value == NULL || value->kind == J_NULL)
+        fail("case file: options lacks", key);
+    return json_number(object, key, 0);
+}
+
 /* ---- inputs ---- */
 
 static char *case_path(const char *case_file, const char *relative)
@@ -333,10 +342,10 @@ static int encode(const char *case_file, const char *output)
     WebPConfig config;
     if (!WebPConfigInit(&config))
         fail("WebPConfigInit failed", NULL);
-    config.quality = (float)json_number(options, "quality", 75);
-    config.method = (int)json_number(options, "effort", 4);
-    config.lossless = (int)json_number(options, "lossless", 0);
-    config.exact = (int)json_number(options, "exact", 0);
+    config.quality = (float)json_required_number(options, "quality");
+    config.method = (int)json_required_number(options, "effort");
+    config.lossless = (int)json_required_number(options, "lossless");
+    config.exact = (int)json_required_number(options, "exact");
     if (!WebPValidateConfig(&config))
         fail("the case's options give an invalid WebPConfig", NULL);
 
@@ -369,8 +378,8 @@ static int encode(const char *case_file, const char *output)
         WebPAnimEncoderOptions animation;
         if (!WebPAnimEncoderOptionsInit(&animation))
             fail("WebPAnimEncoderOptionsInit failed", NULL);
-        animation.anim_params.loop_count = (int)json_number(options, "loopCount", 0);
-        int distance = (int)json_number(options, "maxKeyframeDistance", 0);
+        animation.anim_params.loop_count = (int)json_required_number(options, "loopCount");
+        int distance = (int)json_required_number(options, "maxKeyframeDistance");
         if (distance == 1) {
             animation.kmax = 1;
         } else if (distance >= 2) {
