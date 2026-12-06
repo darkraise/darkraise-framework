@@ -466,7 +466,7 @@ use the names form ([`EntityTypeBuilder<TEntity>`](#microsoftentityframeworkcore
 | `ForEachAsync` | unsupported | - | `await foreach` over `AsAsyncEnumerable()` |
 | `IgnoreAutoIncludes` | unsupported | - | no navigations, owned or complex types in the base |
 | `IgnoreQueryFilters` | unsupported | - | there are no global query filters |
-| `Include` | unsupported | - | no navigations, owned or complex types in the base |
+| `Include` | different | `DataQueryableExtensions.Include` | the lambda overload only; no `Include(string)` overload, since a navigation path is part of the query's shape |
 | `LastAsync` | unsupported | - | reverse the ordering and use `FirstAsync` |
 | `LastOrDefaultAsync` | unsupported | - | reverse the ordering and use `FirstOrDefaultAsync` |
 | `Load` | unsupported | - | no navigations, owned or complex types in the base |
@@ -479,7 +479,7 @@ use the names form ([`EntityTypeBuilder<TEntity>`](#microsoftentityframeworkcore
 | `SumAsync` | supported | `DataQueryableExtensions.SumAsync` | |
 | `TagWith` | unsupported | - | |
 | `TagWithCallSite` | unsupported | - | |
-| `ThenInclude` | unsupported | - | no navigations, owned or complex types in the base |
+| `ThenInclude` | supported | `DataQueryableExtensions.ThenInclude` | |
 | `ToArrayAsync` | supported | `DataQueryableExtensions.ToArrayAsync` | |
 | `ToDictionaryAsync` | unsupported | - | `ToListAsync`, then `ToDictionary` |
 | `ToHashSetAsync` | unsupported | - | `ToListAsync`, then `ToHashSet` |
@@ -848,8 +848,8 @@ use the names form ([`EntityTypeBuilder<TEntity>`](#microsoftentityframeworkcore
 
 | EF Core | Status | Darkraise | Note |
 |---|---|---|---|
-| `AsSingleQuery` | unsupported | - | no navigations, owned or complex types in the base |
-| `AsSplitQuery` | unsupported | - | no navigations, owned or complex types in the base |
+| `AsSingleQuery` | supported | `DataQueryableExtensions.AsSingleQuery` | |
+| `AsSplitQuery` | supported | `DataQueryableExtensions.AsSplitQuery` | |
 | `CreateDbCommand` | unsupported | - | |
 | `FromSql` | different | `DataQueryableExtensions.FromSql` | a hole is never a `DbParameter` (pass the value); a `List<T>` hole is refused (pass `.ToArray()`); see Behaviour that differs |
 | `FromSqlInterpolated` | different | `DataQueryableExtensions.FromSql` | use `FromSql` |

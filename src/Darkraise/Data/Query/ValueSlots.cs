@@ -59,6 +59,9 @@ internal sealed class SlotWalker(bool templates) : ExpressionVisitor
 
     public bool Untracked { get; private set; }
 
+    // The splitting AsSplitQuery or AsSingleQuery sets; the walk meets the last one written first.
+    public bool? Split { get; private set; }
+
     public override Expression? Visit(Expression? node)
     {
         if (node is null)
@@ -99,6 +102,13 @@ internal sealed class SlotWalker(bool templates) : ExpressionVisitor
         )
         {
             Untracked = true;
+        }
+        if (
+            node is MethodCallExpression { Method.Name: "AsSplitQuery" or "AsSingleQuery" } splitting
+            && splitting.Method.DeclaringType?.FullName == ExtensionsType
+        )
+        {
+            Split ??= splitting.Method.Name == "AsSplitQuery";
         }
         return base.Visit(node);
     }

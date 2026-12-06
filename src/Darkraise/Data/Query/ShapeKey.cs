@@ -99,7 +99,8 @@ internal sealed class ShapeKey
         SlotExpression[] slots,
         Func<object?[], object?>[] evaluators,
         int hash,
-        bool tracking
+        bool tracking,
+        bool splitQuery
     )
     {
         Tree = tree;
@@ -108,6 +109,7 @@ internal sealed class ShapeKey
         this.evaluators = evaluators;
         Hash = hash;
         Tracking = tracking;
+        SplitQuery = splitQuery;
         Slots = [.. slots.Select(slot => new ValueSlot(slot.Index, slot, slot.ValueType))];
     }
 
@@ -122,6 +124,9 @@ internal sealed class ShapeKey
 
     /// <summary>Whether the query tracks the entities it returns: false under <c>AsNoTracking</c>.</summary>
     public bool Tracking { get; }
+
+    /// <summary>Whether the query loads its collection includes by one statement each: true under <c>AsSplitQuery</c>.</summary>
+    public bool SplitQuery { get; }
 
     /// <summary>The slots, each <see cref="ValueSlot.Subtree"/> a <see cref="SlotExpression"/>.</summary>
     public IReadOnlyList<ValueSlot> Slots { get; }
@@ -141,7 +146,8 @@ internal sealed class ShapeKey
             [.. walker.Templates],
             [.. walker.Found.Select(ParameterEvaluator.Build)],
             HashOf(tree, terminal),
-            !walker.Untracked
+            !walker.Untracked,
+            walker.Split ?? false
         );
     }
 
