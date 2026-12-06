@@ -1,6 +1,8 @@
+using Darkraise.AotTests;
 using Darkraise.Imaging.Tests.Codecs.WebP;
 using Darkraise.Imaging.Tests.Conformance;
 using Darkraise.Imaging.Tests.Fuzzing;
+using Darkraise.Tests.Aot;
 using Darkraise.Tests.Benchmarks;
 using Xunit;
 
@@ -242,8 +244,15 @@ public sealed class WebPCodecAcceptanceTests
     [Fact]
     public void A21_RewrittenBufferEncodesAsPulled() => new WebPAnimEncoderTests().Buffer_rewritten_between_frames();
 
-    [Fact(Skip = "Task 34")]
-    public void A22_EncodesHashAlikeOnEveryLeg() { }
+    // The other legs are the Task 36 dispatches: windows=true, macos=true and the aot=true NativeAOT runs.
+    [Fact]
+    public void A22_EncodesHashAlikeOnEveryLeg()
+    {
+        var conformance = new EncodeConformanceTests();
+        foreach (TheoryDataRow<string> row in EncodeConformanceTests.WebPCases())
+            conformance.WebP_encodes_to_its_recorded_hash(row.Data);
+        new CheckRegistryTests().Every_check_passes_under_the_jit("Imaging/Codecs/WebP", "WebP encodes give pinned hashes");
+    }
 
     [Fact]
     public void A23_ParallelDecodesAgree() => new WebPConformanceTests().Parallel_equals_serial();
@@ -271,8 +280,19 @@ public sealed class WebPCodecAcceptanceTests
     [Fact]
     public Task A25_BenchRowsRun() => new BenchRowsTests().WebP_rows_are_declared_and_run();
 
-    [Fact(Skip = "Task 34")]
-    public void A26_NativeAotChecksRun() { }
+    // The native half is darkraise-aot under --expect v128 and, at x86-64-v3, --expect v128,v256 (Task 36's CI).
+    [Fact]
+    public void A26_NativeAotChecksRun()
+    {
+        var registry = new CheckRegistryTests();
+        foreach (Check check in CheckRegistry.All.Where(c => c.Module == "Imaging/Codecs/WebP"))
+            registry.Every_check_passes_under_the_jit(check.Module, check.Name);
+        registry.The_module_checks_exist();
+        var modules = new ModuleGuardTests();
+        modules.Every_module_folder_has_a_check();
+        modules.Every_codec_in_core_is_checked();
+        new SimdGuardTests().Every_kernel_has_an_arm_path_two_widths_and_a_check();
+    }
 
     [Fact(Skip = "Task 35")]
     public void A27_NoProjectNoImportNoWarning() { }
