@@ -212,14 +212,18 @@ internal sealed class NavigationFixer(StateManager manager)
     public CompositeKey? Filed(InternalEntry dependent, RuntimeForeignKey foreignKey) => index.Filed(dependent, foreignKey);
 
     /// <summary>Whether <paramref name="dependent"/>'s <paramref name="foreignKey"/> waits for a principal's pending key.</summary>
-    public bool WaitsFor(InternalEntry dependent, RuntimeForeignKey foreignKey)
+    public bool WaitsFor(InternalEntry dependent, RuntimeForeignKey foreignKey) =>
+        WaitingPrincipal(dependent, foreignKey) is not null;
+
+    /// <summary>The principal whose pending key <paramref name="dependent"/>'s <paramref name="foreignKey"/> waits for.</summary>
+    public InternalEntry? WaitingPrincipal(InternalEntry dependent, RuntimeForeignKey foreignKey)
     {
-        foreach ((RuntimeForeignKey key, _) in waitingOn.GetValueOrDefault(dependent) ?? [])
+        foreach ((RuntimeForeignKey key, InternalEntry principal) in waitingOn.GetValueOrDefault(dependent) ?? [])
         {
             if (key == foreignKey)
-                return true;
+                return principal;
         }
-        return false;
+        return null;
     }
 
     /// <summary>
