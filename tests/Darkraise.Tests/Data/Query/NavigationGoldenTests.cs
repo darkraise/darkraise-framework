@@ -244,6 +244,15 @@ public sealed class NavigationGoldenTests
             missing.Message
         );
 
+        IQueryable<int> mistyped = shop.Set<Rel.Note>().Where(n => EF.Property<long>(n, "Id") > 0L).Select(n => n.Id);
+        NotSupportedException wrongType = await Assert.ThrowsAsync<NotSupportedException>(() => mistyped.ToListAsync());
+        Assert.Equal("EF.Property(n, <String>): the property's type is Int32, not Int64.", wrongType.Message);
+        IQueryable<int> wrongEntity = shop.Set<Rel.Note>()
+            .Where(n => EF.Property<Rel.Order>(n, "Customer") == null)
+            .Select(n => n.Id);
+        NotSupportedException entityType = await Assert.ThrowsAsync<NotSupportedException>(() => wrongEntity.ToListAsync());
+        Assert.Equal("EF.Property(n, <String>): the property's type is Customer, not Order.", entityType.Message);
+
         var note = new Rel.Note();
         InvalidOperationException outside = Assert.Throws<InvalidOperationException>(() => EF.Property<int>(note, "CustomerId"));
         Assert.Equal("EF.Property can only be used inside a LINQ query.", outside.Message);
