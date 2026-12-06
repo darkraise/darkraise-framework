@@ -589,10 +589,10 @@ use the names form ([`EntityTypeBuilder<TEntity>`](#microsoftentityframeworkcore
 | `HasDiscriminator` | unsupported | - | |
 | `HasIndex` | different | `EntityTypeBuilder<TEntity>.HasIndex` | no overloads naming the index (use `HasDatabaseName`); the anonymous-type lambda raises IL2026 under NativeAOT, use the names form |
 | `HasKey` | different | `EntityTypeBuilder<TEntity>.HasKey` | the anonymous-type lambda raises IL2026 under NativeAOT; use the names form for a composite key |
-| `HasMany` | unsupported | - | no navigations, owned or complex types in the base |
+| `HasMany` | different | `EntityTypeBuilder<TEntity>.HasMany` | the generic expression form only: no overload naming the navigation or the related type by string or `Type` |
 | `HasNoDiscriminator` | unsupported | - | |
 | `HasNoKey` | supported | `EntityTypeBuilder<TEntity>.HasNoKey` | |
-| `HasOne` | unsupported | - | no navigations, owned or complex types in the base |
+| `HasOne` | different | `EntityTypeBuilder<TEntity>.HasOne` | the generic expression form only: no overload naming the navigation or the related type by string or `Type` |
 | `HasQueryFilter` | unsupported | - | no global query filters: add the `Where` to each query |
 | `Ignore` | unsupported | - | put `[NotMapped]` on the property |
 | `Navigation` | unsupported | - | no navigations, owned or complex types in the base |
@@ -989,3 +989,16 @@ use the names form ([`EntityTypeBuilder<TEntity>`](#microsoftentityframeworkcore
 | - | darkraise-only | `DatabaseServerException.SqlState` | Npgsql's `PostgresException.SqlState` |
 | - | darkraise-only | `DatabaseException.IsTransient` | Npgsql's `NpgsqlException.IsTransient` |
 | - | darkraise-only | `PostgresSource..ctor` | Npgsql's `NpgsqlDataSource`; pass it to `UsePostgres(source)` |
+| - | darkraise-only | `CollectionCollectionBuilder<TLeft, TRight>.UsingEntity` | EF Core: `CollectionCollectionBuilder<TLeftEntity, TRightEntity>.UsingEntity`; `UsingEntity(string)` returns the `CollectionCollectionBuilder`, not an `EntityTypeBuilder`, and `UsingEntity<TJoin>()` returns `EntityTypeBuilder<TJoin>`; no overloads taking configuration actions, the join type's two relationships or a `Type` |
+| - | darkraise-only | `CollectionNavigationBuilder<TEntity, TRelated>.WithMany` | EF Core: `CollectionNavigationBuilder<TEntity, TRelatedEntity>.WithMany`; the expression form only, no overload taking the navigation's name as a string |
+| - | darkraise-only | `CollectionNavigationBuilder<TEntity, TRelated>.WithOne` | EF Core: `CollectionNavigationBuilder<TEntity, TRelatedEntity>.WithOne`; the expression form only, no overload taking the navigation's name as a string |
+| - | darkraise-only | `ReferenceCollectionBuilder<TPrincipal, TDependent>.HasConstraintName` | EF Core: `RelationalForeignKeyBuilderExtensions.HasConstraintName`, an extension method there |
+| - | darkraise-only | `ReferenceCollectionBuilder<TPrincipal, TDependent>.HasForeignKey` | EF Core: `ReferenceCollectionBuilder<TPrincipalEntity, TDependentEntity>.HasForeignKey`; no `HasPrincipalKey`: the principal key is always the principal's primary key |
+| - | darkraise-only | `ReferenceCollectionBuilder<TPrincipal, TDependent>.IsRequired` | EF Core: `ReferenceCollectionBuilder<TPrincipalEntity, TDependentEntity>.IsRequired` |
+| - | darkraise-only | `ReferenceCollectionBuilder<TPrincipal, TDependent>.OnDelete` | EF Core: `ReferenceCollectionBuilder<TPrincipalEntity, TDependentEntity>.OnDelete`; `DeleteBehavior` is `Darkraise.Data.Metadata.DeleteBehavior`, with EF Core's values in EF Core's order |
+| - | darkraise-only | `ReferenceNavigationBuilder<TEntity, TRelated>.WithMany` | EF Core: `ReferenceNavigationBuilder<TEntity, TRelatedEntity>.WithMany`; the expression form only, no overload taking the navigation's name as a string |
+| - | darkraise-only | `ReferenceNavigationBuilder<TEntity, TRelated>.WithOne` | EF Core: `ReferenceNavigationBuilder<TEntity, TRelatedEntity>.WithOne`; the expression form only, no overload taking the navigation's name as a string |
+| - | darkraise-only | `ReferenceReferenceBuilder<TEntity, TRelated>.HasConstraintName` | EF Core: `RelationalForeignKeyBuilderExtensions.HasConstraintName`, an extension method there |
+| - | darkraise-only | `ReferenceReferenceBuilder<TEntity, TRelated>.HasForeignKey` | EF Core: `ReferenceReferenceBuilder<TEntity, TRelatedEntity>.HasForeignKey`; the generic forms `HasForeignKey<TDependent>` only, no overload naming the dependent by `Type` or by name; no `HasPrincipalKey`: the principal key is always the principal's primary key |
+| - | darkraise-only | `ReferenceReferenceBuilder<TEntity, TRelated>.IsRequired` | EF Core: `ReferenceReferenceBuilder<TEntity, TRelatedEntity>.IsRequired` |
+| - | darkraise-only | `ReferenceReferenceBuilder<TEntity, TRelated>.OnDelete` | EF Core: `ReferenceReferenceBuilder<TEntity, TRelatedEntity>.OnDelete`; `DeleteBehavior` is `Darkraise.Data.Metadata.DeleteBehavior`, with EF Core's values in EF Core's order |
