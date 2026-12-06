@@ -102,6 +102,13 @@ internal sealed class Vp8Decoder
     // MAX_MB_SIZE (idec_dec.c): a cut one-partition frame whose macroblock ends its data with more than this many
     // bytes unread is refused, not suspended.
     private const int MaxMacroblockBytes = 4096;
+
+    // The most a macroblock row can consume of its token partition per macroblock: VP8DecodeMB reads at most 19 bools
+    // per coefficient (GetCoeffs' end-of-block and zero bits, the non-zero bit, GetLargeValue's 15 for a category-6
+    // value, the sign) for 400 coefficients, each bool at most 7 bits: 6,650 bytes. A window also keeps the bit
+    // reader's look-ahead.
+    private const long MaxTokenBytesPerMacroblock = 8192;
+    private const int TokenWindowSlack = 32;
     private const int NumSegments = 4;
 
     // sizeof(VP8MBData), sizeof(VP8TopSamples), YUV_SIZE and kFilterExtraRows, for the working-set charge.
@@ -112,6 +119,7 @@ internal sealed class Vp8Decoder
     private static readonly int[] FilterExtraRows = [0, 2, 8];
 
     private readonly ReadOnlyMemory<byte> _data;
+    private readonly ReadOnlyMemory<byte>[] _partitions;
     private readonly bool _cutOff;
     private readonly DecodeLimits _limits;
     private readonly long _chargedAtConstruction;
@@ -138,12 +146,37 @@ internal sealed class Vp8Decoder
     // constructor charges libwebp's single-threaded working set (AllocateMemory without the alpha plane, which ALPH
     // charges) into charged before it allocates.
     internal Vp8Decoder(ReadOnlyMemory<byte> data, bool cutOff, DecodeLimits limits, ref long charged)
+        : this(data, data.Length, null, cutOff, limits, ref charged) { }
+
+    // data holds the frame header and partition 0 at least; length is the payload's, past data's end when read is
+    // given, which reads count bytes at a payload offset for each token partition.
+    private Vp8Decoder(
+        ReadOnlyMemory<byte> data,
+        int length,
+        Func<int, int, byte[]>? read,
+        bool cutOff,
+        DecodeLimits limits,
+        ref long charged
+    )
     {
         ArgumentNullException.ThrowIfNull(limits);
         WebPCodec.BitstreamDecodersCreated++;
-        Header = ReadHeader(data.Span);
+        Header = ReadHeader(data.Span, length);
         _data = data;
         _cutOff = cutOff;
+        _partitions = new ReadOnlyMemory<byte>[Header.Partitions.Length];
+        for (int p = 0; p < _partitions.Length; p++)
+        {
+            (int offset, int partitionLength) = Header.Partitions[p];
+            if (read is null)
+            {
+                _partitions[p] = data.Slice(offset, partitionLength);
+                continue;
+            }
+            long rows = Math.Max(0, (Header.MacroblockHeight - p + _partitions.Length - 1) / _partitions.Length);
+            long window = rows * Header.MacroblockWidth * MaxTokenBytesPerMacroblock + TokenWindowSlack;
+            _partitions[p] = read(offset, (int)Math.Min(partitionLength, window));
+        }
         int mbWidth = Header.MacroblockWidth;
         Charge(WorkingBytes(mbWidth, Header.FilterType), limits, ref charged);
         _limits = limits;
@@ -154,7 +187,7 @@ internal sealed class Vp8Decoder
         _tokenEnds = new bool[Header.Partitions.Length];
         _tokenLastReadStarts = new long[Header.Partitions.Length];
         _tokenLastReadStarts.AsSpan().Fill(-1);
-        _unread = data.Length - (Header.FirstPartitionSize - Header.FirstPartitionLoaded);
+        _unread = length - (Header.FirstPartitionSize - Header.FirstPartitionLoaded);
         for (int p = 0; p < Header.Partitions.Length; p++)
         {
             var reader = new Vp8BitReader(Partition(p));
@@ -255,23 +288,41 @@ internal sealed class Vp8Decoder
         charged += bytes;
     }
 
-    private ReadOnlySpan<byte> Partition(int index)
+    // A complete still's decoder. libwebp's DecodeInto hands the VP8 decoder every byte from the payload to the end of
+    // the input, so its last token partition (and any partition a size past the chunk moves) runs on into the bytes
+    // after the chunk. length is that count and read(offset, count) reads part of it: only the frame header,
+    // partition 0 and each token partition's first bytes its macroblocks can consume are read, so the chunks after
+    // the image cost nothing.
+    internal static Vp8Decoder FromPayload(long length, Func<int, int, byte[]> read, DecodeLimits limits, ref long charged)
     {
-        (int offset, int length) = Header.Partitions[index];
-        return _data.Span.Slice(offset, length);
+        ArgumentNullException.ThrowIfNull(read);
+        // A partition starts at most 10 + 2^19 + 7 * (2^24 - 1) bytes in, so a length clipped to int.MaxValue moves no
+        // partition and leaves the last one longer than any macroblock row reads.
+        int clipped = (int)Math.Min(length, int.MaxValue);
+        int head = Math.Min(clipped, FrameHeaderSize);
+        byte[] header = read(0, head);
+        int firstPartitionSize = head < 3 ? 0 : (int)((uint)(header[0] | (header[1] << 8) | (header[2] << 16)) >> 5);
+        int prefix = (int)Math.Min(clipped, (long)FrameHeaderSize + firstPartitionSize + 3 * 7);
+        byte[] data = prefix == head ? header : read(0, prefix);
+        return new Vp8Decoder(data, clipped, read, cutOff: false, limits, ref charged);
     }
 
-    // VP8GetHeaders over a key frame's data (its frame header first). The frame tag is checked by the walker's
-    // ReadVp8Header, with the data's length as the chunk's. Partition 0 ending inside its headers is malformed: in the
-    // segment or filter header libwebp refuses it at once, past them its first macroblock row fails.
-    internal static Vp8FrameHeader ReadHeader(ReadOnlySpan<byte> data)
+    private ReadOnlySpan<byte> Partition(int index) => _partitions[index].Span;
+
+    internal static Vp8FrameHeader ReadHeader(ReadOnlySpan<byte> data) => ReadHeader(data, data.Length);
+
+    // VP8GetHeaders over a key frame's data (its frame header first) of length bytes, of which data holds partition 0
+    // and the token partitions' sizes at least. The frame tag is checked by the walker's ReadVp8Header, with length as
+    // the chunk's. Partition 0 ending inside its headers is malformed: in the segment or filter header libwebp refuses
+    // it at once, past them its first macroblock row fails.
+    private static Vp8FrameHeader ReadHeader(ReadOnlySpan<byte> data, int length)
     {
-        (int width, int height) = WebPChunkWalker.ReadVp8Header(data[..Math.Min(data.Length, FrameHeaderSize)], data.Length, 0);
+        (int width, int height) = WebPChunkWalker.ReadVp8Header(data[..Math.Min(data.Length, FrameHeaderSize)], length, 0);
         uint bits = (uint)(data[0] | (data[1] << 8) | (data[2] << 16));
         int firstPartitionSize = (int)(bits >> 5);
-        if (firstPartitionSize > data.Length - FrameHeaderSize)
+        if (firstPartitionSize > length - FrameHeaderSize)
             throw new MalformedFileException(
-                $"The VP8 first partition holds {firstPartitionSize} bytes; {data.Length - FrameHeaderSize} follow the frame header."
+                $"The VP8 first partition holds {firstPartitionSize} bytes; {length - FrameHeaderSize} follow the frame header."
             );
 
         var br = new Vp8BitReader(data.Slice(FrameHeaderSize, firstPartitionSize));
@@ -322,7 +373,7 @@ internal sealed class Vp8Decoder
         if (br.End)
             throw new MalformedFileException("The VP8 first partition ends inside its filter header.");
 
-        var partitions = ParsePartitions(ref br, data, FrameHeaderSize + firstPartitionSize);
+        var partitions = ParsePartitions(ref br, data, length, FrameHeaderSize + firstPartitionSize);
         var quantizerMatrices = ParseQuant(ref br, useSegment, absoluteDelta, quantizers);
 
         br.GetValue(1); // update_proba, ignored as libwebp ignores it.
@@ -371,11 +422,11 @@ internal sealed class Vp8Decoder
     // ParsePartitions (section 9.5): the token partitions follow partition 0, sizes of all but the last first. A size
     // past the data is clipped; libwebp refuses only data too short for the sizes and an empty last partition (both
     // whole and incremental decoding: the latter suspends before any output).
-    private static (int Offset, int Length)[] ParsePartitions(ref Vp8BitReader br, ReadOnlySpan<byte> data, int start)
+    private static (int Offset, int Length)[] ParsePartitions(ref Vp8BitReader br, ReadOnlySpan<byte> data, int length, int start)
     {
         int count = 1 << br.GetValue(2);
         int lastPart = count - 1;
-        int size = data.Length - start;
+        int size = length - start;
         if (size < 3 * lastPart)
             throw new MalformedFileException($"The VP8 data ends inside the sizes of its {count} token partitions.");
         var partitions = new (int Offset, int Length)[count];
