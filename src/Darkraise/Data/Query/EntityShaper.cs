@@ -125,8 +125,8 @@ internal sealed class EntityShaper<
         if (found)
             return tracked!;
 
-        TEntity entity = materializer.Materialize(reader, context.Sensitive);
-        manager.SetState(type, entity, EntityState.Unchanged);
-        return entity;
+        MaterializedRow<TEntity> row = materializer.MaterializeRow(reader, context.Sensitive);
+        manager.SetState(type, row.Entity, EntityState.Unchanged, row.Shadow);
+        return row.Entity;
     }
 }
