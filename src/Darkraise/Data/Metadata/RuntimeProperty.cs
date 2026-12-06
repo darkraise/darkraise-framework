@@ -16,7 +16,8 @@ internal sealed class RuntimeProperty(
     int? maxLength,
     bool enumAsString,
     ValueGeneration generated,
-    string? defaultValueSql
+    string? defaultValueSql,
+    bool isShadow = false
 )
 {
     public string Name { get; } = name;
@@ -33,13 +34,18 @@ internal sealed class RuntimeProperty(
     /// <summary>The kind written, as the property's binder writes it.</summary>
     public ScalarKind Kind { get; } = kind;
 
-    public bool IsNullable { get; } = isNullable;
+    /// <remarks>A required relationship over a nullable foreign key sets it false while the model is built.</remarks>
+    public bool IsNullable { get; internal set; } = isNullable;
 
     public int? MaxLength { get; } = maxLength;
 
     public bool EnumAsString { get; } = enumAsString;
 
-    public ValueGeneration Generated { get; } = generated;
+    /// <remarks>A key property inside a foreign key loses its conventional generation while the model is built.</remarks>
+    public ValueGeneration Generated { get; internal set; } = generated;
 
     public string? DefaultValueSql { get; } = defaultValueSql;
+
+    /// <summary>Whether the property has no CLR member: its value lives in the tracker, not in the entity.</summary>
+    public bool IsShadow { get; } = isShadow;
 }

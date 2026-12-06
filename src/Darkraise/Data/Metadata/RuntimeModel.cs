@@ -72,9 +72,23 @@ internal sealed class RuntimeModel
                     CultureInfo.InvariantCulture,
                     $"  Index {index.Name} ({Names(index.Properties)}){(index.IsUnique ? " unique" : "")}\n"
                 );
+            foreach (RuntimeForeignKey foreignKey in entity.ForeignKeys)
+                text.Append(
+                    CultureInfo.InvariantCulture,
+                    $"  ForeignKey {foreignKey.ConstraintName} ({Columns(foreignKey.Properties)}) principal {foreignKey.Principal.Name} ({Names(foreignKey.PrincipalKey.Properties)}){(foreignKey.IsUnique ? " unique" : "")} {(foreignKey.IsRequired ? "required" : "optional")} delete {foreignKey.DeleteBehavior} origin {foreignKey.Origin}\n"
+                );
+            foreach (RuntimeNavigation navigation in entity.Navigations)
+                text.Append(
+                    CultureInfo.InvariantCulture,
+                    $"  Navigation {navigation.Name} {(navigation.IsCollection ? "collection" : "reference")} {navigation.TargetType.Name} inverse {navigation.Inverse?.Name ?? "-"} foreign key {navigation.ForeignKey?.ConstraintName ?? "-"}\n"
+                );
         }
         return text.ToString();
     }
+
+    // Foreign-key columns, each shadow one marked.
+    private static string Columns(IReadOnlyList<RuntimeProperty> properties) =>
+        string.Join(", ", properties.Select(property => property.IsShadow ? property.Column + " shadow" : property.Column));
 
     private static string Names(IReadOnlyList<RuntimeProperty> properties) =>
         string.Join(", ", properties.Select(property => property.Name));

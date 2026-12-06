@@ -184,3 +184,49 @@ public sealed class ArticleLabel
 
     public DateTimeOffset AddedOn { get; set; }
 }
+
+/// <summary>The shop: one-to-many, identifying, one-to-one (key as foreign key, and own key), shadow and Guid keys.</summary>
+public sealed class ShopContext(DbContextOptions options) : DbContext(options)
+{
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Customer>();
+        modelBuilder.Entity<Order>();
+        modelBuilder.Entity<Line>().HasKey(l => new { l.OrderId, l.LineNo });
+        modelBuilder.Entity<Profile>().HasKey(p => p.CustomerId);
+        modelBuilder.Entity<Passport>();
+        modelBuilder.Entity<Note>();
+        modelBuilder.Entity<Item>().Property(i => i.Stamp).ValueGeneratedOnAdd().HasDefaultValueSql("now()");
+        modelBuilder.Entity<Badge>();
+        modelBuilder.Entity<Shipment>();
+        modelBuilder.Entity<Parcel>().HasKey(p => new { p.ShipmentId, p.ParcelNo });
+        modelBuilder.Entity<Manifest>().HasKey(m => m.ShipmentId);
+    }
+}
+
+/// <summary>Posts and tags: an implicit many-to-many.</summary>
+public sealed class BlogContext(DbContextOptions options) : DbContext(options)
+{
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Post>();
+        modelBuilder.Entity<Tag>();
+    }
+}
+
+/// <summary>Articles and labels: a many-to-many through the explicit join entity <see cref="ArticleLabel"/>.</summary>
+public sealed class TaggedContext(DbContextOptions options) : DbContext(options)
+{
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Article>().HasMany(a => a.Labels).WithMany(l => l.Articles).UsingEntity<ArticleLabel>();
+        modelBuilder.Entity<Label>();
+        modelBuilder.Entity<ArticleLabel>().HasKey(j => new { j.ArticleId, j.LabelId });
+    }
+}
+
+/// <summary>Folders: a self-referencing tree.</summary>
+public sealed class TreeContext(DbContextOptions options) : DbContext(options)
+{
+    protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.Entity<Folder>();
+}
