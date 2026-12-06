@@ -357,30 +357,32 @@ public sealed class WebPCodec : IImageCodec
         ImageMetadata? metadata = webp.Metadata;
         if (pulled.Count >= 2)
             throw Unported("animation", 28);
-        // An orientation other than 1 is written as the minimal EXIF ExifOrientation.Stamp makes, through the mux.
-        bool hasMetadata =
-            pulled[0].Orientation != 1
-            || (
-                metadata is not null && (metadata.IccProfile is not null || metadata.Exif is not null || metadata.Xmp is not null)
-            );
-        if (hasMetadata)
-            throw Unported("metadata", 27);
+        // Frame 0's orientation is written into the EXIF (ExifOrientation.Stamp, as PngCodec writes it); ICC, EXIF or
+        // XMP sends the still through libwebpmux's assembly, IPTC has no WebP chunk.
+        PulledFrame frame = pulled[0];
+        byte[]? exif = ExifOrientation.Stamp(metadata?.Exif, frame.Orientation) is { Length: > 0 } stamped ? stamped : null;
+        ImageMetadata? chunks =
+            metadata?.IccProfile is not null || metadata?.Xmp is not null || exif is not null
+                ? new ImageMetadata(metadata?.IccProfile, exif, metadata?.Xmp)
+                : null;
+        byte[] image;
+        byte[] alph = [];
         if (webp.Lossless)
         {
-            PulledFrame still = pulled[0];
-            byte[] payload = Vp8LEncoder.Encode(ToArgb(still.Rgba), still.Width, still.Height, webp, false, cancellationToken);
-            output.Write(WebPSimpleWriter.Write(payload, true, default, still.Width, still.Height));
-            return;
+            image = Vp8LEncoder.Encode(ToArgb(frame.Rgba), frame.Width, frame.Height, webp, false, cancellationToken);
         }
-        PulledFrame frame = pulled[0];
-        WebPPicture picture = WebPPicture.FromArgb(ToArgb(frame.Rgba), frame.Width, frame.Height, webp.Exact);
-        // VP8EncStartAlpha runs before the coding loops; has_alpha is WebPPictureHasTransparency of the YUVA picture.
-        byte[] alph =
-            picture.A is not null && picture.HasTransparency()
-                ? WebPAlphaEncoder.Encode(picture.A, frame.Width, frame.Height, webp, cancellationToken)
-                : [];
-        byte[] vp8 = Vp8Encoder.Encode(picture, webp, cancellationToken);
-        output.Write(WebPSimpleWriter.Write(vp8, false, alph, frame.Width, frame.Height));
+        else
+        {
+            WebPPicture picture = WebPPicture.FromArgb(ToArgb(frame.Rgba), frame.Width, frame.Height, webp.Exact);
+            // VP8EncStartAlpha runs before the coding loops; has_alpha is WebPPictureHasTransparency of the YUVA picture.
+            if (picture.A is not null && picture.HasTransparency())
+                alph = WebPAlphaEncoder.Encode(picture.A, frame.Width, frame.Height, webp, cancellationToken);
+            image = Vp8Encoder.Encode(picture, webp, cancellationToken);
+        }
+        if (chunks is null)
+            output.Write(WebPSimpleWriter.Write(image, webp.Lossless, alph, frame.Width, frame.Height));
+        else
+            WebPMuxWriter.WriteStill(output, image, webp.Lossless, alph, frame.Width, frame.Height, chunks);
     }
 
     // The largest side a VP8 or VP8L bitstream and a VP8X canvas share (14 bits), and the largest ANMF duration.

@@ -89,29 +89,6 @@ public sealed class WebPEncodeEntryTests
         }
     }
 
-    // Two or more frames, then metadata (lossless too); a still without metadata encodes.
-    [Theory]
-    [InlineData("metadata", false, 255, true, "WebP metadata encode lands in Task 27")]
-    [InlineData("lossless metadata", true, 255, true, "WebP metadata encode lands in Task 27")]
-    public void Dispatch_names_the_unported_path(string path, bool lossless, int alpha, bool metadata, string message)
-    {
-        List<EncodeFrame> frames = [Frame(3, 2, PixelFormat.Bgra8, lastAlpha: (byte)alpha)];
-        var options = new WebPEncoderOptions { Lossless = lossless, Metadata = metadata ? new ImageMetadata(Xmp: [0x3c]) : null };
-        try
-        {
-            using var output = new MemoryStream();
-            var thrown = Assert.Throws<NotSupportedException>(() =>
-                new WebPCodec().Encode(frames, output, options, CancellationToken.None)
-            );
-            Assert.Equal(message, thrown.Message);
-            _ = path;
-        }
-        finally
-        {
-            Dispose(frames);
-        }
-    }
-
     // A frame of one grey level, opaque except its last pixel's alpha.
     private static EncodeFrame Frame(
         int width,
