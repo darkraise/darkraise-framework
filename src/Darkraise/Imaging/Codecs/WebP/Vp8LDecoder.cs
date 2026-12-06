@@ -118,6 +118,47 @@ internal static class Vp8LDecoder
         output[(rowsDecoded * width)..].Clear();
     }
 
+    // AlphaGreen as libwebp decodes a cut frame's ALPH: lazily, only the rows the VP8 row loop asks for
+    // (VP8LDecodeAlphaImageStream up to last_row), so a failure in the pixel data spoils the rows from the one it lies
+    // in and no earlier one. Returns the rows before that row (every row when the stream decodes), emitted into argb,
+    // the rest zero; a failure before the pixel data (transforms, colour cache, codes) returns 0.
+    internal static int DecodeAlphaRows(
+        ReadOnlySpan<byte> data,
+        int width,
+        int height,
+        Span<uint> argb,
+        DecodeLimits limits,
+        ref long charged,
+        CancellationToken ct
+    )
+    {
+        ArgumentNullException.ThrowIfNull(limits);
+        ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
+        if (argb.Length < (long)width * height)
+            throw new ArgumentException(
+                $"The output holds {argb.Length} pixels; the image has {(long)width * height}.",
+                nameof(argb)
+            );
+
+        WebPCodec.BitstreamDecodersCreated++;
+        Span<uint> output = argb[..(width * height)];
+        var decoding = new Decoding(data, limits, ref charged, ct);
+        int rows;
+        try
+        {
+            decoding.DecodeLevel0(width, height, output, Vp8LDecodeMode.AlphaGreen, false);
+            rows = height;
+        }
+        catch (MalformedFileException)
+        {
+            rows = decoding.RowsBeforeFailure;
+            decoding.EmitRows(rows);
+        }
+        output[(rows * width)..].Clear();
+        return rows;
+    }
+
     private static int SubSampleSize(int size, int bits) => Vp8LTransforms.SubSampleSize(size, bits);
 
     // What an end of stream inside the pixel data does: fail the decode, stop it (a cut stream), or fail it only before
@@ -174,6 +215,10 @@ internal static class Vp8LDecoder
         private int _finalWidth;
         private int _lastRow;
 
+        // The level-0 pixel rows completed, once the pixel data has started (DecodeAlphaRows' failure row).
+        private bool _pixelsStarted;
+        private int _rowsCompleted;
+
         public Decoding(ReadOnlySpan<byte> data, DecodeLimits limits, ref long charged, CancellationToken ct)
         {
             _data = data;
@@ -184,6 +229,11 @@ internal static class Vp8LDecoder
             // libwebp's reader holds 64 bits: a stream shorter than 8 bytes reads zeros up to bit 64 without ending.
             _endSlack = Math.Max(0, 64 - 8L * data.Length);
         }
+
+        public readonly int RowsBeforeFailure => _pixelsStarted ? _rowsCompleted : 0;
+
+        // Emits the completed rows ProcessRows has not emitted yet, up to row.
+        public void EmitRows(int row) => ProcessRows(row);
 
         private readonly bool EndOfStream => _reader.OverrunBits > _endSlack;
 
@@ -537,6 +587,8 @@ internal static class Vp8LDecoder
             int col = 0;
             int row = 0;
             HuffmanGroup group = codes.GroupAt(0, 0);
+            if (level0)
+                _pixelsStarted = true;
             while (pos < end)
             {
                 if (rule == EndRule.AfterLastPixel && EndOfStream)
@@ -623,6 +675,8 @@ internal static class Vp8LDecoder
 
         private void EndRow(int row, bool level0)
         {
+            if (level0)
+                _rowsCompleted = row;
             if (row % RowsPerCheck == 0)
                 WebPCheckpoints.Check(WebPCheckpoint.Vp8LRows, row, _ct);
             if (level0 && row % RowsPerBatch == 0)

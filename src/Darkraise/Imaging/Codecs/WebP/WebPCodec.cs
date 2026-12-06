@@ -290,9 +290,14 @@ public sealed class WebPCodec : IImageCodec
             cancellationToken,
             out int alphaRows
         );
-        // A cut frame whose ALPH fails: libwebp fails the first alpha row the VP8 row loop asks for, so the frame is
-        // refused once any row was emitted. No RGBA row means no YUV row either (a cut frame emits none or 8 and up).
-        if (alphaRows == 0 && rows > 0)
+        // A cut frame's ALPH decodes lazily in libwebp: the VP8 row loop asks for alpha up to the YUV rows it emitted
+        // (one more than the RGBA rows of a cut frame, which emits none or 8 and up), so the frame is refused when
+        // those pass the rows its ALPH decodes.
+        int yuvRows =
+            rows >= frame.Height ? frame.Height
+            : rows > 0 ? rows + 1
+            : 0;
+        if (yuvRows > alphaRows)
             throw new MalformedFileException($"The ALPH chunk at byte {frame.AlphaOffset - 8} does not decode.");
         WebPAlphaDecoder.Merge(plane, frame.Width, Math.Min(rows, alphaRows), rgba, stride);
     }
