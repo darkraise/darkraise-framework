@@ -141,7 +141,9 @@ internal static class DurableJsonFile
         var copyPath = path + ".corrupted-" + Convert.ToHexStringLower(SHA256.HashData(bytes))[..16];
         if (!File.Exists(copyPath))
         {
-            await File.WriteAllBytesAsync(copyPath, bytes, cancellationToken);
+            var tempPath = copyPath + ".tmp";
+            await File.WriteAllBytesAsync(tempPath, bytes, cancellationToken);
+            File.Move(tempPath, copyPath);
         }
 
         return copyPath;
