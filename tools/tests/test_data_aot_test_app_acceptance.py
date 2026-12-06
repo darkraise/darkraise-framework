@@ -173,8 +173,10 @@ class PortableWorkflowTests(unittest.TestCase):
     def test_A9_publish_yml_portable_passes_database_true_and_no_workflow_sets_either_variable(self):
         publish = workflow("publish.yml")
         self.assertIs(True, publish["jobs"]["portable"]["with"]["database"])
-        for name in ("ci.yml", "publish.yml"):
-            text = workflow_text(name)
+        # ci.yml's windows job runs its own server since the data base exit spec (§3.6); A10 and that spec's tests pin it.
+        texts = {"publish.yml": workflow_text("publish.yml")}
+        texts.update({f"ci.yml {job}": step_text(body) for job, body in workflow("ci.yml")["jobs"].items() if job != "windows"})
+        for name, text in texts.items():
             self.assertNotIn(SERVERS_VARIABLE, text, name)
             self.assertNotIn(REQUIRE_VARIABLE, text, name)
 
@@ -210,13 +212,14 @@ class WindowsWorkflowTests(unittest.TestCase):
         self.assertIn("--results", str(self.aot["run"]))
 
     def test_A10_no_step_of_the_job_sets_either_variable(self):
-        text = step_text(self.job)
+        # Ruling "Windows steps": only the steps up to the server-less run; the later data steps run against a server.
+        text = step_text(self.steps[: index_of(self.steps, "Data test app (no server)") + 1])
         self.assertNotIn(SERVERS_VARIABLE, text)
         self.assertNotIn(REQUIRE_VARIABLE, text)
 
     def test_A10_the_summary_step_adds_the_suite(self):
         summary = self.steps[index_of(self.steps, "Summary")]
-        self.assertIn("--suite data-aot=", str(summary["run"]))
+        self.assertIn("--suite data-aot-no-server=", str(summary["run"]))
 
 
 class SameCountsTests(unittest.TestCase):

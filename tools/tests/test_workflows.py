@@ -86,6 +86,12 @@ def steps(body):
     return result
 
 
+def windows_server_steps():
+    """The Windows job's two suites run against its throwaway PostgreSQL cluster, so they alone there name its servers file."""
+    named = {step[0]: step for step in steps(jobs(read("ci.yml"))["windows"])}
+    return [named["      - name: Data tests"], named["      - name: Data tests (NativeAOT)"]]
+
+
 def step_script(step):
     """The dedented `run: |` script of a step."""
     for i, line in enumerate(step):
@@ -852,7 +858,7 @@ class DatabaseServersTests(unittest.TestCase):
             services = json.load(f)["services"]
         self.assertEqual(sorted(required[0].split(",")), sorted(services))
 
-        holders = (data_lines, linux["Data tests (NativeAOT)"][1])
+        holders = (data_lines, linux["Data tests (NativeAOT)"][1], *windows_server_steps())
         for name in ("portable-tests.yml", "ci.yml"):
             for body in jobs(read(name)).values():
                 for step in steps(body):
@@ -970,7 +976,7 @@ class DataAotStepsTests(unittest.TestCase):
         for name in ("portable-tests.yml", "ci.yml", "publish.yml"):
             for body in jobs(read(name)).values():
                 for other in steps(body):
-                    if other not in (data, step):
+                    if other not in (data, step, *windows_server_steps()):
                         self.assertNotIn("DARKRAISE_DATA_", "\n".join(other), name)
 
     def test_the_runs_are_compared_and_the_summary_follows_the_publish_step(self):
@@ -1015,7 +1021,9 @@ class DataAotStepsTests(unittest.TestCase):
         self.assertRegex(run_lines[0], r"--minimum-expected-tests 11(\s|'|$)")
         for step in steps(body):
             self.assertNotIn("DARKRAISE_DATA_", "\n".join(step))
-        self.assertIn('--suite data-aot="$GITHUB_WORKSPACE/test-results/data-aot"', "\n".join(windows["Summary"][1]))
+            if step[0] == "      - name: Data test app (no server)":
+                break
+        self.assertIn("--suite data-aot-no-server=", "\n".join(windows["Summary"][1]))
 
 
 class FrameworkTestsStepsTests(unittest.TestCase):

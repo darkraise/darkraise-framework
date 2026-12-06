@@ -103,11 +103,76 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj -c Release -r win-x64 -o "${{ runner.temp }}/data-aot"
 
-      # No database server is reachable from this job, so the app runs its 11 server-less rows and reports two skipped results.
+      # No database server is announced to this step, so the app runs its 11 server-less rows and reports two skipped results.
       - name: Data test app (no server)
         if: ${{ !cancelled() && steps.data-aot.outcome == 'success' }}
         timeout-minutes: 10
-        run: '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe" --results "${{ github.workspace }}/test-results/data-aot/data-aot.trx" --minimum-expected-tests 11'
+        run: '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe" --results "${{ github.workspace }}/test-results/data-aot-no-server/data-aot-no-server.trx" --minimum-expected-tests 11'
+
+      # The image's own PostgreSQL 17 stays as it was: the server the data steps use is a throwaway cluster built from its
+      # binaries (servers.py native-up), and this state is compared again after the cluster is gone.
+      - name: Installed server state
+        id: installed-server
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          function Get-InstalledServerState {
+            if (-not $env:PGDATA) { throw 'PGDATA is not set' }
+            $service = Get-Service -Name 'postgresql-x64-17'
+            $lines = @("service.Status=$($service.Status)", "service.StartType=$($service.StartType)")
+            $files = 'postgresql.conf', 'postgresql.auto.conf', 'pg_hba.conf', 'pg_ident.conf' | Where-Object { Test-Path (Join-Path $env:PGDATA $_) }
+            if (-not $files) { throw "no configuration file in $env:PGDATA" }
+            foreach ($file in $files) { $lines += "$file=$((Get-FileHash -Algorithm SHA256 (Join-Path $env:PGDATA $file)).Hash)" }
+            $lines
+          }
+          Get-InstalledServerState | Set-Content -Path "${{ runner.temp }}/installed-server.txt"
+          Get-Content "${{ runner.temp }}/installed-server.txt"
+
+      - name: Start database server
+        id: data-server
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 10
+        run: python tools/data/servers.py native-up --out "${{ runner.temp }}/data-servers.json"
+
+      - name: Data tests
+        if: ${{ !cancelled() && steps.data-server.outcome == 'success' }}
+        env:
+          DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json
+          DARKRAISE_DATA_REQUIRE: postgres-17
+        run: dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll --no-ansi --filter-trait "Category=Database" --minimum-expected-tests 12 --timeout 600s --report-trx --results-directory "${{ github.workspace }}/test-results/data"
+
+      # The same servers file and the same required id as the Data tests step, on purpose.
+      - name: Data tests (NativeAOT)
+        if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.data-aot.outcome == 'success' }}
+        timeout-minutes: 10
+        env:
+          DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json
+          DARKRAISE_DATA_REQUIRE: postgres-17
+        run: '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe" --results "${{ github.workspace }}/test-results/data-aot/data-aot.trx" --minimum-expected-tests 12'
+
+      - name: Data runs agree
+        if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.data-aot.outcome == 'success' }}
+        run: python tools/ci-summary.py --same-counts data=test-results/data data-aot=test-results/data-aot
+
+      - name: Stop database server
+        if: always()
+        run: python tools/data/servers.py native-down --out "${{ runner.temp }}/data-servers.json"
+
+      - name: Installed server unchanged
+        if: ${{ always() && steps.installed-server.outcome == 'success' }}
+        run: |
+          $before = Get-Content "${{ runner.temp }}/installed-server.txt"
+          $service = Get-Service -Name 'postgresql-x64-17'
+          $after = @("service.Status=$($service.Status)", "service.StartType=$($service.StartType)")
+          foreach ($file in 'postgresql.conf', 'postgresql.auto.conf', 'pg_hba.conf', 'pg_ident.conf') {
+            $path = Join-Path $env:PGDATA $file
+            if (Test-Path $path) { $after += "${file}=$((Get-FileHash -Algorithm SHA256 $path).Hash)" }
+          }
+          if (Compare-Object $before $after) {
+            Write-Output 'before:'; $before
+            Write-Output 'after:'; $after
+            throw 'the installed PostgreSQL server changed'
+          }
+          $after
 
       - name: Summary
         if: always()
@@ -115,12 +180,14 @@ jobs:
         shell: bash
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: >-
-          python tools/ci-summary.py
-          --suite core="$GITHUB_WORKSPACE/test-results/core"
-          --suite win32ui="$GITHUB_WORKSPACE/test-results/win32ui"
-          --suite editor="$GITHUB_WORKSPACE/test-results/editor"
-          --suite data-aot="$GITHUB_WORKSPACE/test-results/data-aot"
+        run: |
+          suites=(--suite core="$GITHUB_WORKSPACE/test-results/core")
+          suites+=(--suite win32ui="$GITHUB_WORKSPACE/test-results/win32ui")
+          suites+=(--suite editor="$GITHUB_WORKSPACE/test-results/editor")
+          if [ -d "$GITHUB_WORKSPACE/test-results/data-aot-no-server" ]; then suites+=(--suite data-aot-no-server="$GITHUB_WORKSPACE/test-results/data-aot-no-server"); fi
+          if [ -d "$GITHUB_WORKSPACE/test-results/data" ]; then suites+=(--suite data="$GITHUB_WORKSPACE/test-results/data"); fi
+          if [ -d "$GITHUB_WORKSPACE/test-results/data-aot" ]; then suites+=(--suite data-aot="$GITHUB_WORKSPACE/test-results/data-aot"); fi
+          python tools/ci-summary.py "${suites[@]}"
 
       - name: Upload test results
         # Only a failed run needs its results kept, and a full storage quota must not fail the run.

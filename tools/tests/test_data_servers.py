@@ -1,5 +1,7 @@
+import contextlib
 import copy
 import hashlib
+import io
 import importlib.util
 import json
 import os
@@ -820,6 +822,353 @@ class ProjectNameTests(FakeDockerTestCase):
         self.assertEqual(len(names), 2)
         for name in names:
             self.assertRegex(name, r"^darkraise-data-[0-9a-f]{8}$")
+
+
+# One script for every PostgreSQL tool native-up runs; it acts by its own name. Each call appends its argv, every PG*
+# variable of its environment and, for initdb, the password file's text to the log.
+FAKE_POSTGRES_TOOL = """#!{python}
+import json
+import os
+import sys
+
+name = os.path.basename(sys.argv[0])
+args = sys.argv[1:]
+entry = {{"tool": name, "args": args, "pg": {{key: value for key, value in os.environ.items() if key.upper().startswith("PG")}}}}
+if name == "initdb":
+    with open(args[args.index("--pwfile") + 1], encoding="utf-8") as f:
+        entry["password"] = f.read()
+with open(os.environ["FAKE_PG_LOG"], "a", encoding="utf-8") as f:
+    f.write(json.dumps(entry) + "\\n")
+
+
+def data_directory():
+    return args[args.index("-D") + 1]
+
+
+if name == "postgres" and args == ["--version"]:
+    print("postgres (PostgreSQL) 17.12")
+elif name == "initdb":
+    os.makedirs(data_directory())
+    with open(os.path.join(data_directory(), "postgresql.conf"), "w", encoding="utf-8") as f:
+        f.write("# the fake initdb's settings\\nshared_buffers = 128MB\\n")
+elif name == "pg_ctl" and args[0] == "start":
+    with open(os.path.join(data_directory(), "server.log"), "w", encoding="utf-8") as f:
+        f.writelines(f"server log line {{number}}\\n" for number in range(1, 61))
+elif name == "pg_isready":
+    sys.exit(int(os.environ.get("FAKE_PG_ISREADY_EXIT", "0")))
+elif name == "psql" and "show server_version" in args:
+    print(os.environ.get("FAKE_PG_SERVER_VERSION", "17.12"))
+"""
+NATIVE_TOOLS = ["initdb", "pg_ctl", "pg_isready", "psql", "postgres"]
+INSTALLED_SERVER_VARIABLES = {"PGDATA": "/installed/data", "PGHOST": "installed.example", "PGPORT": "6543", "PGUSER": "installed"}
+
+
+class NativeTestCase(unittest.TestCase):
+    def setUp(self):
+        self.dir = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.bin = os.path.join(self.dir, "bin")
+        os.mkdir(self.bin)
+        self.log = os.path.join(self.dir, "calls.log")
+        self.out = os.path.join(self.dir, "s.json")
+        self.cluster = self.out + ".cluster"
+        self.certificates = self.out + ".certs"
+        self.script = load_script()
+
+    def install(self, tools=NATIVE_TOOLS):
+        for name in tools:
+            path = os.path.join(self.bin, name)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(FAKE_POSTGRES_TOOL.format(python=sys.executable))
+            os.chmod(path, 0o755)
+
+    def main(self, *args, **values):
+        environment = {**INSTALLED_SERVER_VARIABLES, "FAKE_PG_LOG": self.log, **values}
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with mock.patch.dict(os.environ, environment), mock.patch("signal.signal"), contextlib.redirect_stdout(
+            stdout
+        ), contextlib.redirect_stderr(stderr):
+            code = self.script.main(list(args))
+        return code, stdout.getvalue(), stderr.getvalue()
+
+    def native_up(self, *args, **values):
+        return self.main("native-up", "--out", self.out, "--bin", self.bin, *args, **values)
+
+    def calls(self, tool=None):
+        if not os.path.exists(self.log):
+            return []
+        with open(self.log, encoding="utf-8") as f:
+            calls = [json.loads(line) for line in f]
+        return [call for call in calls if tool is None or call["tool"] == tool]
+
+    def assert_nothing_left(self):
+        for path in (self.out, self.cluster, self.certificates):
+            self.assertFalse(os.path.exists(path), path)
+
+
+class NativeServerTests(NativeTestCase):
+    def test_missing_binary_is_named_and_nothing_is_written(self):
+        self.install([name for name in NATIVE_TOOLS if name != "initdb"])
+
+        code, _, errors = self.native_up()
+
+        self.assertEqual(code, 1)
+        self.assertIn(f"servers: initdb not found in {self.bin}", errors)
+        self.assert_nothing_left()
+        self.assertEqual(self.calls(), [])
+
+    def test_existing_cluster_refuses_and_changes_nothing(self):
+        self.install()
+        os.makedirs(self.cluster)
+        marker = os.path.join(self.cluster, "marker")
+        with open(marker, "wb") as f:
+            f.write(b"installed bytes\n")
+
+        code, _, errors = self.native_up()
+
+        self.assertEqual(code, 1)
+        self.assertIn(f"servers: {self.out}.cluster exists; run servers.py native-down --out {self.out} first", errors)
+        with open(marker, "rb") as f:
+            self.assertEqual(f.read(), b"installed bytes\n")
+        self.assertFalse(os.path.exists(self.out))
+        self.assertFalse(os.path.exists(self.certificates))
+        self.assertEqual(self.calls(), [])
+
+    def test_native_down_with_nothing_is_success(self):
+        code, _, errors = self.main("native-down", "--out", self.out)
+
+        self.assertEqual(code, 0, errors)
+        self.assert_nothing_left()
+
+    def test_calls_name_their_target_and_carry_no_pg_variable(self):
+        self.install()
+
+        code, output, errors = self.native_up()
+
+        self.assertEqual(code, 0, errors)
+        calls = self.calls()
+        self.assertEqual({call["tool"] for call in calls}, set(NATIVE_TOOLS))
+        with open(self.out, encoding="utf-8") as f:
+            (entry,) = json.load(f)
+        port = entry["port"]
+        for call in calls:
+            args = call["args"]
+            if call["tool"] in ("initdb", "pg_ctl"):
+                self.assertEqual(args[args.index("-D") + 1], self.cluster, args)
+            if call["tool"] == "pg_isready":
+                for flag, value in (("-h", "127.0.0.1"), ("-p", str(port)), ("-U", "darkraise")):
+                    self.assertEqual(args[args.index(flag) + 1], value, args)
+            if call["tool"] == "psql":
+                database = re.search(r"dbname=(\S+)", args[args.index("-d") + 1]).group(1)
+                self.assertEqual(
+                    args[args.index("-d") + 1],
+                    f"host=127.0.0.1 port={port} user=darkraise dbname={database} sslmode=verify-full"
+                    f" sslrootcert={self.certificates}/ca.crt",
+                )
+                self.assertEqual(call["pg"], {"PGCLIENTENCODING": "UTF8"})
+            else:
+                self.assertEqual(call["pg"], {}, call["tool"])
+
+        (initdb,) = self.calls("initdb")
+        args = initdb["args"]
+        self.assertEqual(args[args.index("-E") + 1], "UTF8")
+        self.assertIn("--locale=C", args)
+        self.assertEqual(args[args.index("-U") + 1], "darkraise")
+        self.assertEqual(initdb["password"], "Darkraise_test_1")
+        self.assertFalse(os.path.exists(args[args.index("--pwfile") + 1]))
+
+        psql = [" ".join(call["args"]) for call in self.calls("psql")]
+        self.assertTrue(any("CREATE DATABASE darkraise_test ENCODING 'UTF8' TEMPLATE template0" in call for call in psql), psql)
+        roles = os.path.join(os.path.dirname(SCRIPT), "postgres", "darkraise-roles.sql")
+        self.assertTrue(any("dbname=darkraise_test" in call and f"-f {roles}" in call for call in psql), psql)
+
+        with open(os.path.join(self.cluster, "postgresql.conf"), encoding="utf-8") as f:
+            settings = [line.split("=", 1) for line in f.read().splitlines() if line and not line.startswith("#")]
+        settings = {name.strip(): value.strip() for name, value in settings}
+        expected = {
+            "port": str(port),
+            "listen_addresses": "'127.0.0.1'",
+            "ssl": "on",
+            "ssl_cert_file": f"'{self.certificates}/server.crt'",
+            "ssl_key_file": f"'{self.certificates}/server.key'",
+            "hba_file": f"'{self.certificates}/pg_hba.conf'",
+            "max_wal_size": "48MB",
+            "min_wal_size": "32MB",
+            "unix_socket_directories": f"'{self.cluster}'",
+        }
+        self.assertEqual({name: settings.get(name) for name in expected}, expected)
+        with open(os.path.join(self.cluster, "postgresql.conf"), encoding="utf-8") as f:
+            last = [line.split("=", 1)[0].strip() for line in f.read().splitlines()[-7:]]
+        self.assertEqual(last, ["port", "listen_addresses", "ssl", "ssl_cert_file", "ssl_key_file", "hba_file", "unix_socket_directories"])
+        with open(os.path.join(self.certificates, "pg_hba.conf"), "rb") as copied, open(
+            os.path.join(os.path.dirname(SCRIPT), "postgres", "pg_hba.conf"), "rb"
+        ) as original:
+            self.assertEqual(copied.read(), original.read())
+        for name in ("ca.crt", "server.crt", "server.key"):
+            self.assertTrue(os.path.isfile(os.path.join(self.certificates, name)), name)
+
+        self.assertEqual(
+            entry,
+            {
+                "id": "postgres-17",
+                "provider": "postgres",
+                "version": "17",
+                "host": "127.0.0.1",
+                "port": port,
+                "user": "darkraise",
+                "password": "Darkraise_test_1",
+                "database": "darkraise_test",
+                "ca": os.path.join(self.certificates, "ca.crt"),
+                "roles": self.script.ROLES,
+            },
+        )
+        lines = output.splitlines()
+        self.assertEqual(lines[0], self.out)
+        self.assertRegex(lines[1], rf"^postgres-17 127\.0\.0\.1:{port} version 17\.12 started in \d+\.\d s$")
+
+        code, _, errors = self.main("native-down", "--out", self.out)
+        self.assertEqual(code, 0, errors)
+        stops = [call["args"] for call in self.calls("pg_ctl") if call["args"][0] == "stop"]
+        self.assertEqual(stops, [["stop", "-D", self.cluster, "-m", "fast"]])
+        self.assertTrue(all(call["pg"] == {} for call in self.calls("pg_ctl")))
+        self.assert_nothing_left()
+
+    def test_a_failed_start_cleans_up_and_prints_the_log_tail(self):
+        self.install()
+
+        code, _, errors = self.native_up("--timeout", "1", FAKE_PG_ISREADY_EXIT="2")
+
+        self.assertEqual(code, 1)
+        self.assertIn("server log line 11\n", errors)
+        self.assertIn("server log line 60\n", errors)
+        self.assertNotIn("server log line 10\n", errors)
+        self.assertTrue([call for call in self.calls("pg_ctl") if call["args"][0] == "stop"])
+        self.assert_nothing_left()
+
+    def test_a_wrong_server_version_fails(self):
+        self.install()
+
+        code, _, errors = self.native_up(FAKE_PG_SERVER_VERSION="16.4")
+
+        self.assertEqual(code, 1)
+        self.assertRegex(errors, r"servers: .*16\.4.*17")
+        self.assertTrue([call for call in self.calls("pg_ctl") if call["args"][0] == "stop"])
+        self.assert_nothing_left()
+
+
+def installed_binaries():
+    if os.environ.get("PGBIN"):
+        return os.environ["PGBIN"]
+    candidates = [os.path.join("/usr/lib/postgresql", name, "bin") for name in os.listdir("/usr/lib/postgresql")] if os.path.isdir(
+        "/usr/lib/postgresql"
+    ) else []
+    candidates = [path for path in candidates if os.path.isfile(os.path.join(path, "initdb"))]
+    return max(candidates, key=lambda path: int(re.sub(r"\D", "", path.split(os.sep)[-2]) or 0), default=None)
+
+
+class NativeRoundTripTests(unittest.TestCase):
+    def test_round_trip_changes_nothing_outside_its_paths(self):
+        binaries = installed_binaries()
+        in_ci = os.environ.get("GITHUB_ACTIONS") == "true"
+        if binaries is None:
+            if in_ci:
+                self.fail("no PostgreSQL binaries: PGBIN is unset and /usr/lib/postgresql holds none")
+            self.skipTest("no PostgreSQL binaries: PGBIN is unset and /usr/lib/postgresql holds none")
+        if hasattr(os, "geteuid") and os.geteuid() == 0:
+            if in_ci:
+                self.fail("the tool tests run as root, which initdb refuses")
+            self.skipTest("running as root, which initdb refuses")
+
+        directory = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, directory, True)
+        keep = os.path.join(directory, "keep.txt")
+        with open(keep, "wb") as f:
+            f.write(b"not the cluster's\n")
+        kept = (os.stat(keep).st_mtime_ns, b"not the cluster's\n")
+        out = os.path.join(directory, "s.json")
+        script = load_script()
+        environment = {name: value for name, value in os.environ.items() if not name.upper().startswith("PG")}
+
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with mock.patch.dict(os.environ, environment, clear=True), mock.patch("signal.signal"), contextlib.redirect_stdout(
+            stdout
+        ), contextlib.redirect_stderr(stderr):
+            code = script.main(["native-up", "--out", out, "--bin", binaries])
+        self.addCleanup(script.main, ["native-down", "--out", out])
+        self.assertEqual(code, 0, stderr.getvalue())
+
+        with open(out, encoding="utf-8") as f:
+            (entry,) = json.load(f)
+        psql = os.path.join(binaries, "psql")
+
+        def query(sql):
+            target = (
+                f"host={entry['host']} port={entry['port']} user={entry['user']} dbname={entry['database']}"
+                f" sslmode=verify-full sslrootcert={entry['ca']}"
+            )
+            result = subprocess.run(
+                [psql, "-X", "-d", target, "-Atc", sql], capture_output=True, text=True, timeout=60, env=environment
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return result.stdout.strip()
+
+        self.assertEqual(query("show ssl"), "on")
+        self.assertEqual(query("select 1 from pg_roles where rolname = 'darkraise_md5'"), "1")
+        self.assertEqual(query("select 1 from pg_extension where extname = 'citext'"), "1")
+
+        with mock.patch.dict(os.environ, environment, clear=True), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(script.main(["native-down", "--out", out]), 0)
+        self.assertEqual(os.listdir(directory), ["keep.txt"])
+        with open(keep, "rb") as f:
+            self.assertEqual((os.stat(keep).st_mtime_ns, f.read()), kept)
+
+
+class ConnectionTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.out = os.path.join(self.dir, "s.json")
+        self.ca = os.path.join(self.dir, "s.json.certs", "ca.crt")
+        servers = [
+            {"id": "postgres-18", "provider": "postgres", "version": "18", "host": "127.0.0.1", "port": 54018, "user": "darkraise",
+             "password": "Darkraise_test_1", "database": "darkraise_test", "ca": self.ca, "roles": {}},
+            {"id": "mysql-8.4", "provider": "mysql", "version": "8.4", "host": "127.0.0.1", "port": 33084, "user": "darkraise",
+             "password": "Darkraise_test_1", "database": "darkraise_test", "ca": None, "roles": {}},
+        ]
+        with open(self.out, "w", encoding="utf-8") as f:
+            json.dump(servers, f)
+
+    def main(self, *args):
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            code = load_script().main(list(args))
+        return code, stdout.getvalue(), stderr.getvalue()
+
+    def test_prints_the_string_for_a_postgres_entry(self):
+        code, output, errors = self.main("connection", "--out", self.out, "--database", "darkraise_sample", "postgres-18")
+
+        self.assertEqual(code, 0, errors)
+        self.assertEqual(
+            output,
+            "Host=127.0.0.1;Port=54018;Username=darkraise;Password=Darkraise_test_1;Database=darkraise_sample;"
+            f"SSL Mode=VerifyFull;Root Certificate={self.ca}\n",
+        )
+
+        code, output, errors = self.main("connection", "--out", self.out, "postgres-18")
+
+        self.assertEqual(code, 0, errors)
+        self.assertIn(";Database=darkraise_test;", output)
+
+    def test_missing_and_non_postgres_entries_fail(self):
+        code, output, errors = self.main("connection", "--out", self.out, "postgres-99")
+        self.assertEqual(code, 1)
+        self.assertEqual(output, "")
+        self.assertIn(f"servers: no server postgres-99 in {self.out}", errors)
+
+        code, output, errors = self.main("connection", "--out", self.out, "mysql-8.4")
+        self.assertEqual(code, 1)
+        self.assertEqual(output, "")
+        self.assertIn("servers: mysql-8.4 is not a PostgreSQL server", errors)
 
 
 if __name__ == "__main__":
