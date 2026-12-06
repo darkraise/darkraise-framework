@@ -126,7 +126,13 @@ public sealed class Vp8LDecoderTests
     }
 
     public static TheoryData<string> InvalidStreams() =>
-        ["r17-m-vp8l-invalid-code", "r17-m-anim-vp8l-invalid", "halved lossless-cache4", "copy before the start"];
+        [
+            "r17-m-vp8l-invalid-code",
+            "r17-m-vp8l-short",
+            "r17-m-anim-vp8l-invalid",
+            "halved lossless-cache4",
+            "copy before the start",
+        ];
 
     private static (byte[], int, int) Halved((byte[] Payload, int Width, int Height) stream) =>
         (stream.Payload[..(stream.Payload.Length / 2)], stream.Width, stream.Height);
@@ -143,10 +149,10 @@ public sealed class Vp8LDecoderTests
     [MemberData(nameof(InvalidStreams))]
     public void Invalid_code_and_short_data(string name)
     {
-        // Row (m)'s r17-m-vp8l-short carries a transform bit, so its short data is reached only with transforms.
         (byte[] data, int width, int height, string cause) = name switch
         {
             "r17-m-vp8l-invalid-code" => (Bitstream(name), "Huffman code set is incomplete"),
+            "r17-m-vp8l-short" => (Bitstream(name), "The VP8L bitstream ends inside"),
             "r17-m-anim-vp8l-invalid" => (AnimationFrameOne(), "Huffman code set is incomplete"),
             "halved lossless-cache4" => (Halved(Bitstream("lossless-cache4")), "The VP8L bitstream ends inside"),
             _ => ((NarrowCopy(copyFirst: true), 1, 4), "A VP8L backward reference at pixel 0"),

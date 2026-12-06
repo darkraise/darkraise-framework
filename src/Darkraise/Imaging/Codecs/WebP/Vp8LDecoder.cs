@@ -18,9 +18,12 @@ internal enum Vp8LDecodeMode
     AlphaGreen,
 }
 
-// VP8L decoding as libwebp's non-incremental WebPDecode runs it. Reading past the data is end of stream once more than
-// max(64, 8 x length) bits are consumed (VP8LIsEndOfStream), and any end of stream fails the decode: every path of
-// vp8l_dec.c ends on an end-of-stream check, and the flag never clears.
+// VP8L decoding as libwebp runs it. Reading past the data is end of stream once more than max(64, 8 x length) bits are
+// consumed (VP8LIsEndOfStream). A complete stream decodes as non-incremental WebPDecode does: any end of stream fails
+// it. A cut stream decodes as WebPIDecode given the whole input once: its header (transforms, colour cache, Huffman
+// codes) is read non-incrementally, so an end there fails it; in the pixel data an end stops the decode, and the rows
+// reported are those ProcessRows emitted, in batches of 16. ALPH's 8-bit path (colour indexing alone, no colour cache,
+// single-symbol red, blue and alpha codes) fails only on an end before the last pixel (DecodeAlphaData).
 internal static class Vp8LDecoder
 {
     private const int NumLiteralCodes = 256;
@@ -35,7 +38,13 @@ internal static class Vp8LDecoder
     private const int DefaultCodeLength = 8;
     private const int MinHuffmanBits = 2;
     private const int NumHuffmanBits = 3;
+    private const int MinTransformBits = 2;
+    private const int NumTransformBits = 3;
+
+    // NUM_ARGB_CACHE_ROWS: ProcessRows inverts the transforms and emits rows in batches of at most this many.
+    private const int RowsPerBatch = 16;
     private const int RowsPerCheck = 16;
+    private const int MaxMappedGroups = 1000;
     private const int GroupsPerCheck = 256;
     private const uint HashMultiplier = 0x1e35a7bd;
 
@@ -73,9 +82,11 @@ internal static class Vp8LDecoder
         0x40, 0x72, 0x7e, 0x61, 0x6f, 0x50, 0x71, 0x7f, 0x60, 0x70,
     ];
 
-    // Decodes a VP8L bitstream of width x height pixels into argb (0xAARRGGBB). charged is the running total of the
-    // decode's buffers against limits.MaxDecompressedBytes; this adds the entropy image, the colour cache and the
-    // Huffman tables, each before it is built.
+    // Decodes a VP8L bitstream of width x height pixels into argb (0xAARRGGBB); rows from rowsDecoded on are zero.
+    // charged is the running total of the decode's buffers against limits.MaxDecompressedBytes; this adds the
+    // transform data, entropy image, colour cache, Huffman tables, pixel buffer and row cache, each before it is built.
+    // cutOff applies to Image only: ALPH's stream is never decoded incrementally by libwebp (WebPAlphaDecoder decides
+    // what a cut ALPH chunk yields).
     internal static void Decode(
         ReadOnlySpan<byte> data,
         int width,
@@ -97,17 +108,26 @@ internal static class Vp8LDecoder
                 $"The output holds {argb.Length} pixels; the image has {(long)width * height}.",
                 nameof(argb)
             );
-        _ = cutOff;
 
         WebPCodec.BitstreamDecodersCreated++;
         var decoding = new Decoding(data, limits, ref charged, ct);
         if (mode == Vp8LDecodeMode.Image)
             decoding.ReadImageHeader(width, height);
-        decoding.DecodeLevel0(width, height, argb);
-        rowsDecoded = height;
+        Span<uint> output = argb[..(width * height)];
+        rowsDecoded = decoding.DecodeLevel0(width, height, output, mode, cutOff && mode == Vp8LDecodeMode.Image);
+        output[(rowsDecoded * width)..].Clear();
     }
 
-    private static int SubSampleSize(int size, int bits) => (size + (1 << bits) - 1) >> bits;
+    private static int SubSampleSize(int size, int bits) => Vp8LTransforms.SubSampleSize(size, bits);
+
+    // What an end of stream inside the pixel data does: fail the decode, stop it (a cut stream), or fail it only before
+    // the last pixel (ALPH's 8-bit path).
+    private enum EndRule
+    {
+        Fail,
+        Stop,
+        AfterLastPixel,
+    }
 
     // The five codes of one Huffman group: green with the length prefixes and the colour cache keys, red, blue, alpha
     // and the distance prefixes.
@@ -121,12 +141,15 @@ internal static class Vp8LDecoder
     }
 
     // The groups an image stream decodes with, and the entropy image that picks one per tile (none: group 0 throughout).
-    private readonly struct HuffmanCodes(HuffmanGroup?[] groups, uint[]? image, int bits, int imageWidth)
+    // TrivialLiterals is Is8bOptimizable's test over the groups libwebp keeps: every red, blue and alpha code has one
+    // symbol.
+    private readonly struct HuffmanCodes(HuffmanGroup?[] groups, uint[]? image, int bits, int imageWidth, bool trivialLiterals)
     {
         public readonly HuffmanGroup?[] Groups = groups;
         public readonly uint[]? Image = image;
         public readonly int Bits = bits;
         public readonly int ImageWidth = imageWidth;
+        public readonly bool TrivialLiterals = trivialLiterals;
 
         public HuffmanGroup GroupAt(int x, int y) => Groups[Image is null ? 0 : Image[ImageWidth * (y >> Bits) + (x >> Bits)]]!;
     }
@@ -139,6 +162,17 @@ internal static class Vp8LDecoder
         private readonly ref long _charged;
         private readonly ReadOnlySpan<byte> _data;
         private LsbBitReader _reader;
+
+        // Level 0's row processing (ProcessRows): the transforms in reading order, the decoded pixels they apply to
+        // (none without transforms: the pixels are decoded straight into the output), the row cache (a scratch top row
+        // of the final width, then RowsPerBatch rows), and the first row not yet emitted.
+        private Span<uint> _output;
+        private Vp8LTransform[]? _transforms;
+        private uint[]? _pixels;
+        private uint[]? _rowCache;
+        private int _pixelWidth;
+        private int _finalWidth;
+        private int _lastRow;
 
         public Decoding(ReadOnlySpan<byte> data, DecodeLimits limits, ref long charged, CancellationToken ct)
         {
@@ -185,29 +219,139 @@ internal static class Vp8LDecoder
             _reader.Skip(8 * WebPChunkWalker.Vp8LHeaderSize);
         }
 
-        // DecodeImageStream at level 0: transforms (none yet), the colour cache, the Huffman codes with their entropy
-        // image, then the pixels straight into argb.
-        public void DecodeLevel0(int width, int height, Span<uint> argb)
+        // DecodeImageStream at level 0, then VP8LDecodeImage: the transforms, the colour cache, the Huffman codes with
+        // their entropy image, then the pixels, emitted through ProcessRows. Returns the rows emitted.
+        public int DecodeLevel0(int width, int height, Span<uint> output, Vp8LDecodeMode mode, bool cutOff)
         {
-            if (ReadBit())
-                throw new NotSupportedException("VP8L transforms land in Task 8.");
+            int pixelWidth = width;
+            var transforms = new List<Vp8LTransform>(4);
+            int seen = 0;
+            while (ReadBit())
+                transforms.Add(ReadTransform(ref pixelWidth, height, ref seen));
             int cacheBits = ReadColorCacheBits();
-            HuffmanCodes codes = ReadHuffmanCodes(width, height, cacheBits, allowRecursion: true);
+            HuffmanCodes codes = ReadHuffmanCodes(pixelWidth, height, cacheBits, allowRecursion: true);
             uint[]? cache = AllocateColorCache(cacheBits);
-            DecodeImageData(argb[..(width * height)], width, height, codes, cache, cacheBits);
+
+            _output = output;
+            _finalWidth = width;
+            _pixelWidth = pixelWidth;
+            Span<uint> pixels = output;
+            if (transforms.Count > 0)
+            {
+                _transforms = [.. transforms];
+                long count = (long)pixelWidth * height;
+                Charge(count * sizeof(uint), "pixel buffer");
+                _pixels = AllocationHook.Allocate<uint>(count);
+                long cacheCount = (long)width * (1 + RowsPerBatch);
+                Charge(cacheCount * sizeof(uint), "row cache");
+                _rowCache = AllocationHook.Allocate<uint>(cacheCount);
+                pixels = _pixels;
+            }
+
+            bool eightBit =
+                mode == Vp8LDecodeMode.AlphaGreen
+                && transforms.Count == 1
+                && transforms[0].Type == Vp8LTransformType.ColorIndexing
+                && cacheBits == 0
+                && codes.TrivialLiterals;
+            EndRule rule =
+                eightBit ? EndRule.AfterLastPixel
+                : cutOff ? EndRule.Stop
+                : EndRule.Fail;
+            DecodeImageData(pixels, pixelWidth, height, codes, cache, cacheBits, level0: true, rule);
+            return _lastRow;
         }
 
-        // DecodeImageStream below level 0: an entropy image, with no transform and no entropy image of its own.
-        private uint[] DecodeSubImage(int width, int height)
+        // ReadTransform: each type at most once; predictor and cross-colour carry a sub-image of tiles, colour indexing
+        // a delta-coded colour map and the width its bundling packs the image to.
+        private Vp8LTransform ReadTransform(ref int xSize, int ySize, ref int seen)
+        {
+            var type = (Vp8LTransformType)ReadBits(2);
+            if ((seen & (1 << (int)type)) != 0)
+                throw new MalformedFileException($"The VP8L image repeats its {type} transform.");
+            seen |= 1 << (int)type;
+
+            switch (type)
+            {
+                case Vp8LTransformType.Predictor:
+                case Vp8LTransformType.CrossColor:
+                {
+                    int bits = MinTransformBits + (int)ReadBits(NumTransformBits);
+                    uint[] data = DecodeSubImage(
+                        SubSampleSize(xSize, bits),
+                        SubSampleSize(ySize, bits),
+                        type == Vp8LTransformType.Predictor ? "predictor image" : "cross-colour image"
+                    );
+                    return new Vp8LTransform(type, xSize, ySize, bits, data);
+                }
+                case Vp8LTransformType.ColorIndexing:
+                {
+                    int colors = (int)ReadBits(8) + 1;
+                    int bits =
+                        colors > 16 ? 0
+                        : colors > 4 ? 1
+                        : colors > 2 ? 2
+                        : 3;
+                    int transformWidth = xSize;
+                    xSize = SubSampleSize(xSize, bits);
+                    uint[] palette = DecodeSubImage(colors, 1, "colour map");
+                    return new Vp8LTransform(type, transformWidth, ySize, bits, ExpandColorMap(palette, bits));
+                }
+                default:
+                    return new Vp8LTransform(type, xSize, ySize, 0, null);
+            }
+        }
+
+        // ExpandColorMap: the map spans every value a bundled index can take, the colours past the palette black (0),
+        // and each colour is the previous one plus its delta, channel by channel.
+        private readonly uint[] ExpandColorMap(uint[] palette, int bits)
+        {
+            int finalColors = 1 << (8 >> bits);
+            Charge((long)finalColors * sizeof(uint), "colour map");
+            uint[] map = AllocationHook.Allocate<uint>(finalColors);
+            map[0] = palette[0];
+            for (int i = 1; i < palette.Length; i++)
+            {
+                uint alphaAndGreen = (palette[i] & 0xff00ff00u) + (map[i - 1] & 0xff00ff00u);
+                uint redAndBlue = (palette[i] & 0x00ff00ffu) + (map[i - 1] & 0x00ff00ffu);
+                map[i] = (alphaAndGreen & 0xff00ff00u) | (redAndBlue & 0x00ff00ffu);
+            }
+            return map;
+        }
+
+        // DecodeImageStream below level 0: an entropy image, transform tiles or a colour map, with no transform and no
+        // entropy image of its own.
+        private uint[] DecodeSubImage(int width, int height, string what)
         {
             int cacheBits = ReadColorCacheBits();
             HuffmanCodes codes = ReadHuffmanCodes(width, height, cacheBits, allowRecursion: false);
             uint[]? cache = AllocateColorCache(cacheBits);
             long pixels = (long)width * height;
-            Charge(pixels * sizeof(uint), "entropy image");
+            Charge(pixels * sizeof(uint), what);
             uint[] data = AllocationHook.Allocate<uint>(pixels);
-            DecodeImageData(data, width, height, codes, cache, cacheBits);
+            DecodeImageData(data, width, height, codes, cache, cacheBits, level0: false, EndRule.Fail);
             return data;
+        }
+
+        // ProcessRows: inverts the transforms over the rows decoded since the last call and copies them to the output.
+        private void ProcessRows(int row)
+        {
+            int rows = row - _lastRow;
+            if (rows > 0 && _transforms is not null)
+            {
+                int end = _lastRow + rows;
+                uint[] input = _pixels!;
+                int inOffset = _pixelWidth * _lastRow;
+                for (int n = _transforms.Length - 1; n >= 0; n--)
+                {
+                    Vp8LTransforms.Inverse(_transforms[n], _lastRow, end, input, inOffset, _rowCache!, _finalWidth);
+                    input = _rowCache!;
+                    inOffset = _finalWidth;
+                    WebPCheckpoints.Check(WebPCheckpoint.Vp8LTransform, end, _ct);
+                }
+                _rowCache.AsSpan(_finalWidth, _finalWidth * rows).CopyTo(_output[(_finalWidth * _lastRow)..]);
+            }
+            _lastRow = row;
         }
 
         private int ReadColorCacheBits()
@@ -241,7 +385,7 @@ internal static class Vp8LDecoder
             {
                 bits = MinHuffmanBits + (int)ReadBits(NumHuffmanBits);
                 imageWidth = SubSampleSize(width, bits);
-                image = DecodeSubImage(imageWidth, SubSampleSize(height, bits));
+                image = DecodeSubImage(imageWidth, SubSampleSize(height, bits), "entropy image");
                 for (int i = 0; i < image.Length; i++)
                 {
                     // The group index is stored in the red and green bytes.
@@ -270,24 +414,31 @@ internal static class Vp8LDecoder
                 foreach (uint group in image)
                     used[group] = true;
 
+            // libwebp keeps only the used groups when it maps indices, and every declared group otherwise.
+            bool mapped = image is not null && (declared > MaxMappedGroups || declared > (long)width * height);
+            bool trivialLiterals = true;
             byte[] codeLengths = AllocationHook.Allocate<byte>(maxAlphabet);
             var groups = new HuffmanGroup?[declared];
             var tables = new HuffmanDecodeTable[AlphabetSizes.Length];
+            Span<bool> single = stackalloc bool[AlphabetSizes.Length];
             for (int g = 0; g < declared; g++)
             {
                 for (int j = 0; j < tables.Length; j++)
-                    tables[j] = ReadHuffmanCode(AlphabetSizes[j] + (j == 0 ? cacheSize : 0), codeLengths);
+                    tables[j] = ReadHuffmanCode(AlphabetSizes[j] + (j == 0 ? cacheSize : 0), codeLengths, out single[j]);
                 if (used[g])
                     groups[g] = new HuffmanGroup(tables);
+                if (used[g] || !mapped)
+                    trivialLiterals &= single[1] && single[2] && single[3];
                 if ((g + 1) % GroupsPerCheck == 0)
                     WebPCheckpoints.Check(WebPCheckpoint.Vp8LGroups, g + 1, _ct);
             }
-            return new HuffmanCodes(groups, image, bits, imageWidth);
+            return new HuffmanCodes(groups, image, bits, imageWidth, trivialLiterals);
         }
 
         // ReadHuffmanCode: a simple code of one or two literal symbols (a symbol past the alphabet is dropped, as
-        // BuildHuffmanTable reads only alphabet-size lengths), or code lengths coded with the code-length code.
-        private HuffmanDecodeTable ReadHuffmanCode(int alphabetSize, byte[] codeLengths)
+        // BuildHuffmanTable reads only alphabet-size lengths), or code lengths coded with the code-length code. single
+        // is BuildHuffmanTable's special case: one symbol, read with no bits.
+        private HuffmanDecodeTable ReadHuffmanCode(int alphabetSize, byte[] codeLengths, out bool single)
         {
             Span<byte> lengths = codeLengths.AsSpan(0, alphabetSize);
             lengths.Clear();
@@ -314,6 +465,7 @@ internal static class Vp8LDecoder
                 ReadHuffmanCodeLengths(codeLengthCodeLengths, lengths);
             }
             CheckEndOfStream("a Huffman code");
+            single = lengths.Count((byte)0) == lengths.Length - 1;
             return HuffmanDecodeTable.FromLengths(lengths, BitOrder.Lsb, MaxAllowedCodeLength, allowIncomplete: false);
         }
 
@@ -361,9 +513,20 @@ internal static class Vp8LDecoder
             }
         }
 
-        // DecodeImageData without incremental suspension. Each pixel enters the colour cache as it is produced: libwebp
-        // inserts in the same order, lazily, and always before a lookup, so the cache a lookup sees is the same.
-        private void DecodeImageData(Span<uint> data, int width, int height, HuffmanCodes codes, uint[]? cache, int cacheBits)
+        // DecodeImageData. Each pixel enters the colour cache as it is produced: libwebp inserts in the same order,
+        // lazily, and always before a lookup, so the cache a lookup sees is the same. At level 0 every completed batch of
+        // RowsPerBatch rows goes through ProcessRows; a stream that stops at its end (EndRule.Stop) emits no more, as
+        // libwebp's incremental decoder suspends there.
+        private void DecodeImageData(
+            Span<uint> data,
+            int width,
+            int height,
+            HuffmanCodes codes,
+            uint[]? cache,
+            int cacheBits,
+            bool level0,
+            EndRule rule
+        )
         {
             const int LengthCodeLimit = NumLiteralCodes + NumLengthCodes;
             int cacheLimit = LengthCodeLimit + (cache is null ? 0 : cache.Length);
@@ -376,16 +539,20 @@ internal static class Vp8LDecoder
             HuffmanGroup group = codes.GroupAt(0, 0);
             while (pos < end)
             {
+                if (rule == EndRule.AfterLastPixel && EndOfStream)
+                    throw new MalformedFileException("The VP8L bitstream ends inside the pixel data.");
                 if ((col & mask) == 0)
                     group = codes.GroupAt(col, row);
                 int code = group.Green.Decode(ref _reader);
-                CheckEndOfStream("the pixel data");
+                if (StopsAtEnd(rule))
+                    break;
                 if (code < NumLiteralCodes)
                 {
                     int red = group.Red.Decode(ref _reader);
                     int blue = group.Blue.Decode(ref _reader);
                     int alpha = group.Alpha.Decode(ref _reader);
-                    CheckEndOfStream("the pixel data");
+                    if (StopsAtEnd(rule))
+                        break;
                     data[pos] = ((uint)alpha << 24) | ((uint)red << 16) | ((uint)code << 8) | (uint)blue;
                 }
                 else if (code < LengthCodeLimit)
@@ -393,7 +560,8 @@ internal static class Vp8LDecoder
                     int length = CopyDistance(code - NumLiteralCodes);
                     int distanceSymbol = group.Distance.Decode(ref _reader);
                     int distance = PlaneCodeToDistance(width, CopyDistance(distanceSymbol));
-                    CheckEndOfStream("the pixel data");
+                    if (StopsAtEnd(rule))
+                        break;
                     if (pos < distance || end - pos < length)
                         throw new MalformedFileException(
                             $"A VP8L backward reference at pixel {pos} copies {length} pixels from {distance} back in a {end}-pixel image."
@@ -410,8 +578,7 @@ internal static class Vp8LDecoder
                     {
                         col -= width;
                         row++;
-                        if (row % RowsPerCheck == 0)
-                            WebPCheckpoints.Check(WebPCheckpoint.Vp8LRows, row, _ct);
+                        EndRow(row, level0);
                     }
                     if (pos < end)
                         group = codes.GroupAt(col, row);
@@ -433,11 +600,33 @@ internal static class Vp8LDecoder
                 {
                     col = 0;
                     row++;
-                    if (row % RowsPerCheck == 0)
-                        WebPCheckpoints.Check(WebPCheckpoint.Vp8LRows, row, _ct);
+                    EndRow(row, level0);
                 }
             }
-            CheckEndOfStream("the pixel data");
+            if (pos < end)
+                return;
+            if (rule == EndRule.Fail)
+                CheckEndOfStream("the pixel data");
+            if (level0)
+                ProcessRows(height);
+        }
+
+        // True when the stream has ended and the rule stops the decode there; throws when the rule fails it.
+        private readonly bool StopsAtEnd(EndRule rule)
+        {
+            if (rule == EndRule.AfterLastPixel || !EndOfStream)
+                return false;
+            if (rule == EndRule.Stop)
+                return true;
+            throw new MalformedFileException("The VP8L bitstream ends inside the pixel data.");
+        }
+
+        private void EndRow(int row, bool level0)
+        {
+            if (row % RowsPerCheck == 0)
+                WebPCheckpoints.Check(WebPCheckpoint.Vp8LRows, row, _ct);
+            if (level0 && row % RowsPerBatch == 0)
+                ProcessRows(row);
         }
 
         // GetCopyDistance, which GetCopyLength shares: a prefix symbol and its extra bits.
