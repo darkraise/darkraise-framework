@@ -94,7 +94,11 @@ internal static class QueryTranslator
     private abstract record Element;
 
     // Optional: read through a LEFT JOIN, so a row may hold no entity and every column may be NULL.
-    private sealed record EntityElement(RuntimeEntityType Type, SqlExpression[] Columns, bool Optional = false) : Element;
+    private sealed record EntityElement(RuntimeEntityType Type, SqlExpression[] Columns, bool Optional = false) : Element
+    {
+        // The navigations the query includes with this entity (spec §3.7); null when it includes none.
+        public IncludeNode? Includes { get; init; }
+    }
 
     private sealed record ScalarElement(Mapped Value, Type ClrType, string Source) : Element;
 
@@ -146,6 +150,14 @@ internal static class QueryTranslator
 
         private GroupElement? pendingGroup;
 
+        // The scalar terminals ignore includes (spec §3.7, A29): a Select may then drop an included entity.
+        private bool ignoreIncludes;
+
+        // The node the last Include or ThenInclude returned, from which a ThenInclude continues.
+        private IncludeNode? lastInclude;
+
+        private MethodCallExpression? firstInclude;
+
         // The join each reference navigation of an entity element added to the current select, by the element's columns.
         private Dictionary<(SqlExpression[] Owner, RuntimeNavigation Navigation), EntityElement> joins = [];
 
@@ -163,6 +175,16 @@ internal static class QueryTranslator
                 tree = where.Arguments[0];
             }
 
+            ignoreIncludes =
+                terminal
+                    is TerminalOperator.Any
+                        or TerminalOperator.All
+                        or TerminalOperator.Count
+                        or TerminalOperator.LongCount
+                        or TerminalOperator.Sum
+                        or TerminalOperator.Average
+                        or TerminalOperator.Min
+                        or TerminalOperator.Max;
             Apply(tree);
             if (pendingGroup is { } group)
                 throw Refused(group.Call, GroupJoinAlone);
@@ -191,8 +213,12 @@ internal static class QueryTranslator
                     break;
                 case SlotExpression slot when typeof(IQueryable).IsAssignableFrom(slot.ValueType):
                     throw Refused(slot, ExpressionTranslator.Subqueries);
-                case MethodCallExpression call when IsNoTracking(call):
+                case MethodCallExpression call when IsNoTracking(call) || IsSplitting(call):
                     Apply(call.Arguments[0]);
+                    break;
+                case MethodCallExpression call when IncludeTree.IsInclude(call):
+                    Apply(call.Arguments[0]);
+                    Include(call);
                     break;
                 case UnaryExpression cast when IsQueryCast(cast):
                     Apply(cast.Operand);
@@ -391,7 +417,10 @@ internal static class QueryTranslator
                     LambdaExpression selector = Lambda(call, 1);
                     if (distinct)
                         Wrap(keepOrderings: true);
-                    element = Selected(selector);
+                    Element selected = Selected(selector);
+                    if (!ignoreIncludes)
+                        KeepIncluded(element, selected);
+                    element = selected;
                     break;
                 case nameof(Queryable.Join) or nameof(Queryable.GroupJoin):
                     JoinOperator(call);
@@ -403,6 +432,47 @@ internal static class QueryTranslator
                     throw Refused(call, name + " is not supported by Darkraise.Data queries.");
             }
         }
+
+        // An include attaches its tree to the entity the query returns at that point; the tree is translated by the
+        // entity terminals and dropped by the scalar ones.
+        private void Include(MethodCallExpression call)
+        {
+            if (element is not EntityElement entity)
+                throw Refused(call, "Include applies to a query whose element is an entity.");
+            IncludeNode root = entity.Includes ?? IncludeNode.Root(entity.Type);
+            lastInclude = IncludeTree.Apply(root, lastInclude, call, sensitive);
+            firstInclude ??= call;
+            if (entity.Includes is null)
+                element = entity with { Includes = root };
+        }
+
+        // A Select keeps an included entity in its result, alone or inside a projection, or the include has nothing to
+        // load into (spec §3.7, decision 16).
+        private static void KeepIncluded(Element before, Element after)
+        {
+            List<IncludeNode> kept = [.. Entities(after).Select(entity => entity.Includes).OfType<IncludeNode>()];
+            foreach (EntityElement entity in Entities(before))
+            {
+                if (entity.Includes is { } tree && !kept.Any(node => ReferenceEquals(node, tree)))
+                {
+                    throw new NotSupportedException(
+                        "Include applies to the entity the query returns; the Select drops " + tree.Children[0].Path + "."
+                    );
+                }
+            }
+        }
+
+        private static IEnumerable<EntityElement> Entities(Element element) =>
+            element switch
+            {
+                EntityElement entity => [entity],
+                NewElement creation =>
+                [
+                    .. creation.Arguments.SelectMany(Entities),
+                    .. creation.Bindings.SelectMany(binding => Entities(binding.Value)),
+                ],
+                _ => [],
+            };
 
         // Join adds an INNER JOIN on the keys; GroupJoin keeps the same join as a group for the next SelectMany.
         private void JoinOperator(MethodCallExpression call)
@@ -651,6 +721,7 @@ internal static class QueryTranslator
         {
             var inner = new Translation(model, rowTypes, dialect, expressions, sensitive)
             {
+                ignoreIncludes = ignoreIncludes,
                 aliases = aliases + 1,
                 scope = new(scope),
                 setSlots = setSlots,
@@ -667,6 +738,7 @@ internal static class QueryTranslator
             }
             aliases = inner.aliases;
             pagingWarning ??= inner.pagingWarning;
+            firstInclude ??= inner.firstInclude;
             return new Inner(inner.source, inner.element, inner.predicate);
         }
 
@@ -757,6 +829,9 @@ internal static class QueryTranslator
 
         private TranslatedQuery Result()
         {
+            // The include tree is not translated into joins yet: an entity result refuses it rather than ignore it.
+            if (firstInclude is not null)
+                throw Refused(firstInclude, "Include is not supported by Darkraise.Data queries.");
             SqlExpression[] items = Expressions(element);
             int next = 0;
             ProjectionPlan plan = Plan(element, ref next);
@@ -1246,6 +1321,10 @@ internal static class QueryTranslator
 
         private static bool IsNoTracking(MethodCallExpression call) =>
             call.Method.Name == "AsNoTracking" && call.Method.DeclaringType?.FullName == ExtensionsType;
+
+        // The splitting behaviour is read into the shape (ShapeKey.SplitQuery); the operator adds nothing to the select.
+        private static bool IsSplitting(MethodCallExpression call) =>
+            call.Method.Name is "AsSplitQuery" or "AsSingleQuery" && call.Method.DeclaringType?.FullName == ExtensionsType;
 
         private static int IndexOf(RuntimeEntityType type, string member)
         {
