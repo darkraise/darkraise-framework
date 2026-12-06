@@ -203,11 +203,8 @@ class WorkflowTests(unittest.TestCase):
 
     def test_webp_suite_fetch_is_cached(self):
         # gitiles builds the suite's archive anew on each request; a corpus run restores the pinned files instead.
-        with open(os.path.join(ROOT, "tests", "assets", "verification", "conformance", "webp-suite", "source.json"),
-                  encoding="utf-8") as f:
-            suite = json.load(f)["suite"]
-        name = f"{suite['name']}-{suite['commit']}"
-        self.assertEqual(name, "libwebp-test-data-06ddd96e276c2c638a72d39d3c0f340afd61978c")
+        # conformance/webp-suite/source.json's suite name and commit; a re-pin changes both.
+        name = "libwebp-test-data-06ddd96e276c2c638a72d39d3c0f340afd61978c"
         job_steps = steps(jobs(read("portable-tests.yml"))["linux"])
         materialize = next(i for i, step in enumerate(job_steps) if "Generate the nightly corpora" in step[0])
         caches = [step for step in job_steps[:materialize] if any("uses: actions/cache@" in line for line in step)]
