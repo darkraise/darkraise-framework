@@ -2787,9 +2787,16 @@ public partial class Window : ContainerControl
 
     // ── Retained-mode paint ──
 
+    /// <summary>
+    /// Stage timing for this window's paint. Off by default: set <see cref="PaintTimingSource.Enabled"/> and
+    /// subscribe to <see cref="PaintTimingSource.Completed"/> to receive one record per Direct2D paint.
+    /// </summary>
+    public PaintTimingSource PaintTiming { get; } = new();
+
     private void HandleRetainedPaint()
     {
         FlushPendingLayoutBeforePaint();
+        PaintTiming.Begin();
 
         // BeginPaint consumes the system update region. Sample it first, only
         // for separated invalidations on a target with retained pixels.
@@ -2804,12 +2811,14 @@ public partial class Window : ContainerControl
             : default;
         NativeMethods.BeginPaint(Handle, out var ps);
         NativeMethods.GetClientRect(Handle, out var clientRect);
+        PaintTiming.Mark(PaintStage.BeginPaint);
         // Logical dimensions: the render target's DPI maps them back to physical pixels.
         int w = ToLogical(clientRect.Width),
             h = ToLogical(clientRect.Height);
 
         var (_, pendingWhole) = TakePendingInvalidation();
         bool timed = false;
+        bool drawn = false;
         bool isPartial = false;
 
         if (w > 0 && h > 0 && _d2dManager is not null && _d2dManager.IsCreated && _d2dContext is not null)
@@ -2821,6 +2830,7 @@ public partial class Window : ContainerControl
                 return;
             }
 
+            drawn = true;
             timed = _frameTimed is not null;
             bool split = SplitsPaint(pendingWhole, _d2dManager.ContentValid, region, ps.rcPaint);
             isPartial = split || kind == PaintKind.Partial;
@@ -2839,9 +2849,11 @@ public partial class Window : ContainerControl
                     RenderFrame(_d2dContext, w, h, PaintClipDip(ps.rcPaint, _dpiScale), CullSeedOf(ps.rcPaint, _dpiScale), null);
             }
 
+            PaintTiming.Mark(PaintStage.Render);
             if (timed)
                 FrameTimer.EndPaint();
             int hr = rt.EndDraw(out _, out _);
+            PaintTiming.Mark(PaintStage.EndDraw);
             if (timed)
                 FrameTimer.EndPresent();
             _d2dManager.ContentValid = ContentValidAfter(_d2dManager.ContentValid, D2DErrors.RenderFailed(hr), isPartial);
@@ -2855,9 +2867,12 @@ public partial class Window : ContainerControl
             }
         }
         NativeMethods.EndPaint(Handle, in ps);
+        PaintTiming.Mark(PaintStage.EndPaint);
         // After EndPaint, so a handler that throws leaves no update region unvalidated.
         if (timed)
             ReportFrame(isPartial);
+        if (drawn)
+            PaintTiming.Complete();
     }
 
     private void ReportFrame(bool isPartial)
@@ -2916,6 +2931,7 @@ public partial class Window : ContainerControl
         if (clipDip is { } clip)
             ctx.SetClip(clip.X, clip.Y, clip.Width, clip.Height, aliased: true);
         ctx.Clear(_chrome.ResolveBackground(Tokens));
+        PaintTiming.Mark(PaintStage.Clear);
 
         // Optional gradient wash painted under the visual tree when the
         // BackgroundStyle axis is set to Gradient — accent-tinted top
