@@ -52,6 +52,9 @@ internal sealed class StateManager
     /// </summary>
     public List<Action>? WalkLog { get; set; }
 
+    /// <summary>The loader of navigations the context handed over; null for a manager no context owns.</summary>
+    public INavigationLoader? Loader { get; set; }
+
     /// <summary>The context's concurrency detector, which its sets and entries enter too.</summary>
     public ConcurrencyDetector Detector { get; } = new();
 
