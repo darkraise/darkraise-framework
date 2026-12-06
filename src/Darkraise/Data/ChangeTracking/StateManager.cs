@@ -34,7 +34,11 @@ internal sealed class StateManager
     {
         Fixer = new NavigationFixer(this);
         Walker = new GraphWalker(this);
+        Deletes = new DeleteBehaviors(this);
     }
+
+    /// <summary>What deleting a principal and severing a relationship do to tracked dependents.</summary>
+    public DeleteBehaviors Deletes { get; }
 
     /// <summary>The fix-up of navigations by foreign key, and the dependents waiting for a principal's key.</summary>
     public NavigationFixer Fixer { get; }
@@ -605,17 +609,20 @@ internal sealed class StateManager
             map.Remove(entry);
         byEntity.Remove(entry.Entity);
         Fixer.Untracked(entry);
+        Deletes.Untracked(entry);
         entry.State = EntityState.Detached;
     }
 
     // A cell of the table: the state reached, whether every property written on update is marked, and whether a key
     // generated on add that still holds its CLR default gives Added instead (Attach and Update from Detached).
-    // Discovery's cell also gives Added to a key that is not generated (AddedUnlessGenerated).
+    // Discovery's cell also gives Added to a key that is not generated (AddedUnlessGenerated). Removing an Added entry
+    // detaches it as a deletion (Deleting), so its dependents take the delete behaviours first.
     private readonly record struct Target(
         EntityState State,
         bool All = false,
         bool AddedWhenUnassigned = false,
-        bool AddedUnlessGenerated = false
+        bool AddedUnlessGenerated = false,
+        bool Deleting = false
     );
 
     private static Target Cell(TrackOperation operation, EntityState start) =>
@@ -628,7 +635,7 @@ internal sealed class StateManager
             (TrackOperation.Update, EntityState.Detached) => new(EntityState.Modified, All: true, AddedWhenUnassigned: true),
             (TrackOperation.Update, EntityState.Added) => new(EntityState.Added),
             (TrackOperation.Update, _) => new(EntityState.Modified, All: true),
-            (TrackOperation.Remove, EntityState.Added) => new(EntityState.Detached),
+            (TrackOperation.Remove, EntityState.Added) => new(EntityState.Detached, Deleting: true),
             (TrackOperation.Remove, _) => new(EntityState.Deleted),
             (TrackOperation.Discover, EntityState.Detached) => new(
                 EntityState.Modified,
@@ -644,7 +651,7 @@ internal sealed class StateManager
         state switch
         {
             EntityState.Modified => new(EntityState.Modified, All: true),
-            EntityState.Deleted when start == EntityState.Added => new(EntityState.Detached),
+            EntityState.Deleted when start == EntityState.Added => new(EntityState.Detached, Deleting: true),
             _ => new(state),
         };
 
@@ -710,7 +717,12 @@ internal sealed class StateManager
             if (state == EntityState.Detached)
             {
                 if (entry is not null)
-                    Detach(entry);
+                {
+                    if (target.Deleting)
+                        Deletes.PrincipalRemoved(entry);
+                    if (Find(entity) == entry)
+                        Detach(entry);
+                }
                 return;
             }
 
@@ -815,6 +827,8 @@ internal sealed class StateManager
 
         if (isNew)
             entry.Navigations = NavigationSnapshot.Take(type, entity);
+        if (state == EntityState.Deleted && start != EntityState.Deleted)
+            Deletes.PrincipalRemoved(entry);
 
         if (WalkLog is not null && restore is not null)
         {

@@ -156,8 +156,10 @@ internal sealed class NavigationFixer(StateManager manager)
             }
             CompositeKey? value = ForeignKeyOf(entry, foreignKey);
             index.Set(foreignKey, entry, value);
+            // A Deleted entry is not connected by key: a severed orphan being deleted stays out of its old principal.
             if (
                 principal is null
+                && entry.State != EntityState.Deleted
                 && value is { } held
                 && foreignKey.DependentToPrincipal?.Accessor.Get(entry.Entity) is null
                 && manager.TryGetIndexed(foreignKey.Principal, held, out InternalEntry? byKey)
@@ -230,6 +232,7 @@ internal sealed class NavigationFixer(StateManager manager)
             value is { } held && manager.TryGetIndexed(foreignKey.Principal, held, out InternalEntry? found) ? found : null;
         Release(dependent, foreignKey, principal);
         index.Set(foreignKey, dependent, value);
+        manager.Deletes.Rejoined(dependent, foreignKey);
         if (principal is not null)
         {
             Displace(dependent, foreignKey, principal);
@@ -342,6 +345,7 @@ internal sealed class NavigationFixer(StateManager manager)
         Release(dependent, foreignKey, principal);
         Displace(dependent, foreignKey, principal);
         StopWaiting(dependent, foreignKey);
+        manager.Deletes.Rejoined(dependent, foreignKey);
         if (pending)
         {
             index.Set(foreignKey, dependent, null);
@@ -358,16 +362,25 @@ internal sealed class NavigationFixer(StateManager manager)
         Connect(dependent, foreignKey, principal);
     }
 
-    // The dependent lost its principal (spec §3.4 severing): its navigations let go, and an optional relationship's
-    // foreign key becomes null. A required one keeps its foreign key; Task 13's delete behaviours decide its fate.
-    private void Sever(InternalEntry dependent, RuntimeForeignKey foreignKey)
+    /// <summary>
+    /// <paramref name="dependent"/> lost its principal through <paramref name="foreignKey"/> (spec §3.4 severing): its
+    /// navigations let go, and the delete behaviours decide what happens to its foreign key or to the dependent.
+    /// </summary>
+    public void Sever(InternalEntry dependent, RuntimeForeignKey foreignKey)
     {
         Release(dependent, foreignKey, keep: null);
         if (foreignKey.DependentToPrincipal is { } toPrincipal)
             SetReference(toPrincipal.Accessor, dependent.Entity, null);
         StopWaiting(dependent, foreignKey);
-        if (foreignKey.IsRequired)
-            return;
+        manager.Deletes.Severed(dependent, foreignKey);
+    }
+
+    /// <summary>
+    /// Sets <paramref name="foreignKey"/>'s properties of <paramref name="dependent"/> to null and unfiles it; a settled
+    /// entry whose value changed has them marked to write.
+    /// </summary>
+    public void ClearForeignKey(InternalEntry dependent, RuntimeForeignKey foreignKey)
+    {
         EntityTracker tracker = manager.TrackerOf(dependent.EntityType);
         bool changed = false;
         foreach (RuntimeProperty property in foreignKey.Properties)
@@ -537,6 +550,29 @@ internal sealed class NavigationFixer(StateManager manager)
             }
         }
         return !KeyPending(principal) && ForeignKeyOf(row, foreignKey) is { } held && held == KeyOf(principal);
+    }
+
+    /// <summary>
+    /// The tracked dependents of <paramref name="principal"/> through <paramref name="foreignKey"/>: those waiting for its
+    /// key and those filed under it.
+    /// </summary>
+    public List<InternalEntry> DependentsOf(InternalEntry principal, RuntimeForeignKey foreignKey)
+    {
+        List<InternalEntry> dependents = [];
+        foreach ((InternalEntry dependent, RuntimeForeignKey key) in waitingFor.GetValueOrDefault(principal) ?? [])
+        {
+            if (key == foreignKey)
+                dependents.Add(dependent);
+        }
+        if (!KeyPending(principal))
+        {
+            foreach (InternalEntry dependent in index.Dependents(foreignKey, KeyOf(principal)))
+            {
+                if (!dependents.Contains(dependent))
+                    dependents.Add(dependent);
+            }
+        }
+        return dependents;
     }
 
     /// <summary>Whether <paramref name="principal"/> is Added with a key that is not known yet.</summary>
