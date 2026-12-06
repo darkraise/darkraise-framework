@@ -28,13 +28,15 @@ internal sealed class NavigationFixer(StateManager manager)
 
     /// <summary>
     /// The tracked principals the navigations of <paramref name="entity"/> name, per foreign key: its reference
-    /// navigation's target, else, with <paramref name="scanCollections"/>, the tracked principal whose navigation holds it.
-    /// A reference navigation to an untracked entity names none, and no scan replaces it.
+    /// navigation's target, else the principal <paramref name="named"/> gives (a graph walk's), else, with
+    /// <paramref name="scanCollections"/>, the tracked principal whose navigation holds it. A reference navigation to an
+    /// untracked entity names none, and nothing replaces it.
     /// </summary>
     public List<(RuntimeForeignKey Key, InternalEntry Principal)>? FindPrincipals(
         RuntimeEntityType type,
         object entity,
-        bool scanCollections
+        bool scanCollections,
+        IReadOnlyList<(RuntimeForeignKey Key, InternalEntry Principal)>? named = null
     )
     {
         List<(RuntimeForeignKey, InternalEntry)>? found = null;
@@ -42,8 +44,13 @@ internal sealed class NavigationFixer(StateManager manager)
         {
             if (foreignKey.DependentToPrincipal?.Accessor.Get(entity) is { } target)
             {
-                if (manager.Find(target) is { } named && named.EntityType == foreignKey.Principal)
-                    (found ??= []).Add((foreignKey, named));
+                if (manager.Find(target) is { } byNavigation && byNavigation.EntityType == foreignKey.Principal)
+                    (found ??= []).Add((foreignKey, byNavigation));
+                continue;
+            }
+            if (NamedFor(named, foreignKey) is { } given)
+            {
+                (found ??= []).Add((foreignKey, given));
                 continue;
             }
             if (
@@ -69,6 +76,19 @@ internal sealed class NavigationFixer(StateManager manager)
         return found;
     }
 
+    private static InternalEntry? NamedFor(
+        IReadOnlyList<(RuntimeForeignKey Key, InternalEntry Principal)>? named,
+        RuntimeForeignKey foreignKey
+    )
+    {
+        foreach ((RuntimeForeignKey key, InternalEntry principal) in named ?? [])
+        {
+            if (key == foreignKey)
+                return principal;
+        }
+        return null;
+    }
+
     /// <summary>Connects an entry that started being tracked, finding its principals by reference navigation and key.</summary>
     public void Tracked(InternalEntry entry) =>
         Tracked(entry, FindPrincipals(entry.EntityType, entry.Entity, scanCollections: false), isNew: true);
@@ -91,6 +111,7 @@ internal sealed class NavigationFixer(StateManager manager)
                 ConnectDependents(entry);
             if (JoinsOf(entry.EntityType).Length > 0)
                 ConnectJoinRow(entry);
+            manager.WalkLog?.AddRange(undo);
         }
         catch
         {
@@ -212,6 +233,43 @@ internal sealed class NavigationFixer(StateManager manager)
                 return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// Whether a tracked row of <paramref name="skip"/>'s join type joins <paramref name="from"/> (its declaring side) to
+    /// <paramref name="to"/>, by key or, for an end whose key is pending, through the waiting lists.
+    /// </summary>
+    public bool HasJoinRow(RuntimeSkipNavigation skip, InternalEntry from, InternalEntry to)
+    {
+        if (KeyPending(from))
+        {
+            foreach ((InternalEntry row, RuntimeForeignKey foreignKey) in waitingFor.GetValueOrDefault(from) ?? [])
+            {
+                if (foreignKey == skip.ForeignKey && Joins(row, skip.InverseForeignKey, to))
+                    return true;
+            }
+            return false;
+        }
+        foreach (InternalEntry row in index.Dependents(skip.ForeignKey, KeyOf(from)))
+        {
+            if (row.EntityType == skip.JoinType && Joins(row, skip.InverseForeignKey, to))
+                return true;
+        }
+        return false;
+    }
+
+    // Whether the row's foreign key reaches the principal: waiting for it, or holding its known key.
+    private bool Joins(InternalEntry row, RuntimeForeignKey foreignKey, InternalEntry principal)
+    {
+        if (waitingOn.TryGetValue(row, out List<(RuntimeForeignKey Key, InternalEntry Principal)>? on))
+        {
+            foreach ((RuntimeForeignKey key, InternalEntry waited) in on)
+            {
+                if (key == foreignKey)
+                    return waited == principal;
+            }
+        }
+        return !KeyPending(principal) && ForeignKeyOf(row, foreignKey) is { } held && held == KeyOf(principal);
     }
 
     /// <summary>Whether <paramref name="principal"/> is Added with a key that is not known yet.</summary>

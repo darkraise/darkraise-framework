@@ -115,7 +115,7 @@ public class DbContext : IDisposable, IAsyncDisposable
         return StateManager.Entry(type, entity);
     }
 
-    /// <summary>Tracks <paramref name="entity"/> as Added, as <see cref="DbSet{TEntity}.Add"/>.</summary>
+    /// <summary>Tracks <paramref name="entity"/> and its graph as Added, as <see cref="DbSet{TEntity}.Add"/>.</summary>
     /// <typeparam name="TEntity">The entity type.</typeparam>
     /// <param name="entity">The entity.</param>
     /// <returns>The entity's entry.</returns>
@@ -129,7 +129,7 @@ public class DbContext : IDisposable, IAsyncDisposable
     >(TEntity entity)
         where TEntity : class => Set<TEntity>().Add(entity);
 
-    /// <summary>Tracks <paramref name="entity"/> as Unchanged, as <see cref="DbSet{TEntity}.Attach"/>.</summary>
+    /// <summary>Tracks <paramref name="entity"/> and its graph as Unchanged, as <see cref="DbSet{TEntity}.Attach"/>.</summary>
     /// <typeparam name="TEntity">The entity type.</typeparam>
     /// <param name="entity">The entity.</param>
     /// <returns>The entity's entry.</returns>
@@ -143,7 +143,7 @@ public class DbContext : IDisposable, IAsyncDisposable
     >(TEntity entity)
         where TEntity : class => Set<TEntity>().Attach(entity);
 
-    /// <summary>Tracks <paramref name="entity"/> as Modified, as <see cref="DbSet{TEntity}.Update"/>.</summary>
+    /// <summary>Tracks <paramref name="entity"/> and its graph as Modified, as <see cref="DbSet{TEntity}.Update"/>.</summary>
     /// <typeparam name="TEntity">The entity type.</typeparam>
     /// <param name="entity">The entity.</param>
     /// <returns>The entity's entry.</returns>
@@ -157,7 +157,10 @@ public class DbContext : IDisposable, IAsyncDisposable
     >(TEntity entity)
         where TEntity : class => Set<TEntity>().Update(entity);
 
-    /// <summary>Marks <paramref name="entity"/> Deleted, as <see cref="DbSet{TEntity}.Remove"/>.</summary>
+    /// <summary>
+    /// Marks <paramref name="entity"/> Deleted, attaching an untracked entity's graph first, as
+    /// <see cref="DbSet{TEntity}.Remove"/>.
+    /// </summary>
     /// <typeparam name="TEntity">The entity type.</typeparam>
     /// <param name="entity">The entity.</param>
     /// <returns>The entity's entry.</returns>

@@ -41,7 +41,11 @@ public sealed class DbSet<
 
     IEnumerator IEnumerable.GetEnumerator() => throw ContextQueryProvider.EnumerationRefused();
 
-    /// <summary>Starts tracking <paramref name="entity"/> as Added, so the next save inserts it; EF Core's <c>Add</c>.</summary>
+    /// <summary>
+    /// Starts tracking <paramref name="entity"/> as Added, so the next save inserts it; EF Core's <c>Add</c>. An untracked
+    /// entity's graph is tracked with it: every untracked entity its navigations reach is Added too, a many-to-many pair
+    /// gets an Added join row, and an entity already tracked keeps its state. When any of them fails, none is tracked.
+    /// </summary>
     /// <param name="entity">The entity.</param>
     /// <returns>The entity's entry.</returns>
     /// <exception cref="InvalidOperationException">Another instance with the same key is tracked.</exception>
@@ -57,7 +61,8 @@ public sealed class DbSet<
 
     /// <summary>
     /// Starts tracking <paramref name="entity"/> as Unchanged, or Added when its key is generated on add and not assigned;
-    /// EF Core's <c>Attach</c>.
+    /// EF Core's <c>Attach</c>. An untracked entity's graph is tracked with it by the same rule, as <see cref="Add"/>
+    /// describes; a many-to-many pair gets an Unchanged join row.
     /// </summary>
     /// <param name="entity">The entity.</param>
     /// <returns>The entity's entry.</returns>
@@ -66,14 +71,18 @@ public sealed class DbSet<
 
     /// <summary>
     /// Tracks <paramref name="entity"/> as Modified with every written property marked, or Added when its key is generated
-    /// on add and not assigned; EF Core's <c>Update</c>.
+    /// on add and not assigned; EF Core's <c>Update</c>. An untracked entity's graph is tracked with it by the same rule, as
+    /// <see cref="Add"/> describes; a many-to-many pair gets an Unchanged join row.
     /// </summary>
     /// <param name="entity">The entity.</param>
     /// <returns>The entity's entry.</returns>
     /// <exception cref="InvalidOperationException">Another instance with the same key is tracked.</exception>
     public EntityEntry<TEntity> Update(TEntity entity) => Track(entity, TrackOperation.Update);
 
-    /// <summary>Marks <paramref name="entity"/> Deleted, or stops tracking it when it is Added; EF Core's <c>Remove</c>.</summary>
+    /// <summary>
+    /// Marks <paramref name="entity"/> Deleted, or stops tracking it when it is Added; EF Core's <c>Remove</c>. An untracked
+    /// entity's graph is first attached as <see cref="Attach"/> does, and then the entity alone is marked Deleted.
+    /// </summary>
     /// <param name="entity">The entity.</param>
     /// <returns>The entity's entry.</returns>
     /// <exception cref="InvalidOperationException">Another instance with the same key is tracked, or the key is not assigned.</exception>
