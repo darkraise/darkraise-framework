@@ -423,3 +423,33 @@ emoji, decoration, selection, and cursor fixtures at simulated 100–200% scalin
 2026-09-08. Its surface probe verified native text input, frame exchange, links,
 resize, hidden output, restoration, and budget release. Actual mixed-monitor changes
 and Asian IME candidate placement remain application qualification gates.
+## 2026-12-07 — Paint diagnostics
+
+`Window.PaintTiming` is a `PaintTimingSource` that times the stages of a window's
+Direct2D paint. It is off by default; while `Enabled` is `false` a paint costs one
+branch per stage and never reads the clock. Set `Enabled` and subscribe to
+`Completed` to receive one `PaintTiming` record per paint, raised on the UI thread
+after `EndPaint`. A paint that skips the Direct2D branch (an empty client area, or no
+render target yet) raises nothing. A subscriber's exception propagates out of the
+paint.
+
+The stages run in this order, and each one is the time since the previous mark:
+
+- `BeginPaint`: `BeginPaint` and reading the client rectangle.
+- `Clear`: `BeginDraw` and clearing the target to the window background.
+- `Render`: starting the frame, the optional gradient backdrop, and rendering the
+  visual tree.
+- `EndDraw`: the `EndDraw` call, which flushes the batch and presents it.
+- `EndPaint`: `EndPaint`, plus recreating the render target when the device was lost.
+
+`Total` runs from the start of the paint to the last mark. Changing `Enabled` during
+a paint drops that paint's record.
+
+Two environment variables change how a window's render target is created. Both are
+read once per process and take effect only when set to `1` or `true`:
+
+- `DRUI_SOFTWARE_RENDER` renders on the CPU (WARP), so the surface is deterministic
+  and readable by GDI capture.
+- `DRUI_PRESENT_IMMEDIATELY` presents without waiting for the display's vertical
+  sync. It exists to measure what presentation costs inside `EndDraw`; frames may
+  tear, so it is not a setting for normal use.

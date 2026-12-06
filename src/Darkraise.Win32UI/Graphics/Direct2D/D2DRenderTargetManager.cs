@@ -23,6 +23,16 @@ internal sealed class D2DRenderTargetManager : IDisposable
     // the software target renders deterministically and is GDI-capturable.
     private static readonly bool s_softwareRender = Environment.GetEnvironmentVariable("DRUI_SOFTWARE_RENDER") is "1" or "true";
 
+    // Present without waiting for the display's vertical sync via
+    // DRUI_PRESENT_IMMEDIATELY=1. A diagnostic for measuring what presentation
+    // costs inside a paint; frames may tear, so it is not a setting for normal use.
+    private static readonly D2D1_PRESENT_OPTIONS s_presentOptions = PresentOptionsFor(
+        Environment.GetEnvironmentVariable("DRUI_PRESENT_IMMEDIATELY")
+    );
+
+    internal static D2D1_PRESENT_OPTIONS PresentOptionsFor(string? value) =>
+        value is "1" or "true" ? D2D1_PRESENT_OPTIONS.Immediately : D2D1_PRESENT_OPTIONS.None;
+
     private readonly Func<float>? _scaleSource;
 
     /// <param name="scaleSource">The owner's UI scale. Null keeps the HWND's own monitor DPI.</param>
@@ -83,7 +93,7 @@ internal sealed class D2DRenderTargetManager : IDisposable
         {
             Hwnd = _hwnd,
             PixelSize = new D2D1_SIZE_U((uint)rect.Width, (uint)rect.Height),
-            PresentOptions = D2D1_PRESENT_OPTIONS.None,
+            PresentOptions = s_presentOptions,
         };
 
         int hr = D2DFactoryManager.D2DFactory.CreateHwndRenderTarget(in rtProps, in hwndProps, out var rt);
