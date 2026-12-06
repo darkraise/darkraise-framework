@@ -20,6 +20,9 @@ internal sealed class NavigationFixer(StateManager manager)
     private readonly Dictionary<RuntimeEntityType, HashSet<InternalEntry>> holders = [];
     private readonly Dictionary<RuntimeEntityType, RuntimeSkipNavigation[]> joins = [];
 
+    // While Tracked connects an entry, how to take back each navigation change made so far.
+    private List<Action>? undo;
+
     /// <summary>The dependents of every foreign key by value.</summary>
     public RelationshipIndex Index => index;
 
@@ -73,13 +76,49 @@ internal sealed class NavigationFixer(StateManager manager)
     /// <summary>
     /// Connects <paramref name="entry"/> both ways: as a dependent, to the principal its navigation names in
     /// <paramref name="found"/> or its foreign key holds; as a principal, to the tracked dependents filed under its key;
-    /// as a join row, its two ends to each other.
+    /// as a join row, its two ends to each other. When a navigation setter or a read-only collection throws, every
+    /// navigation change made so far is taken back before the exception leaves; the filing stays, for the caller to undo.
     /// </summary>
     public void Tracked(InternalEntry entry, List<(RuntimeForeignKey Key, InternalEntry Principal)>? found, bool isNew)
+    {
+        List<(RuntimeForeignKey Key, InternalEntry Principal)> principals = File(entry, found, isNew);
+        undo = [];
+        try
+        {
+            foreach ((RuntimeForeignKey foreignKey, InternalEntry principal) in principals)
+                Connect(entry, foreignKey, principal);
+            if (entry.InKeyIndex)
+                ConnectDependents(entry);
+            if (JoinsOf(entry.EntityType).Length > 0)
+                ConnectJoinRow(entry);
+        }
+        catch
+        {
+            for (int i = undo.Count - 1; i >= 0; i--)
+                undo[i]();
+            throw;
+        }
+        finally
+        {
+            undo = null;
+        }
+    }
+
+    /// <summary>
+    /// Files <paramref name="entry"/> as a dependent (the relationship index, or the waiting lists for a pending
+    /// principal) and as a holder for the collection scan, changing no navigation; returns the principals to connect it
+    /// to. Throws nothing a navigation could throw.
+    /// </summary>
+    public List<(RuntimeForeignKey Key, InternalEntry Principal)> File(
+        InternalEntry entry,
+        List<(RuntimeForeignKey Key, InternalEntry Principal)>? found,
+        bool isNew
+    )
     {
         RuntimeEntityType type = entry.EntityType;
         if (!isNew)
             ForgetDependent(entry);
+        List<(RuntimeForeignKey Key, InternalEntry Principal)> principals = [];
         foreach (RuntimeForeignKey foreignKey in type.ForeignKeys)
         {
             InternalEntry? principal = null;
@@ -91,7 +130,7 @@ internal sealed class NavigationFixer(StateManager manager)
             if (principal is not null && KeyPending(principal))
             {
                 Wait(entry, foreignKey, principal);
-                Connect(entry, foreignKey, principal);
+                principals.Add((foreignKey, principal));
                 continue;
             }
             CompositeKey? value = ForeignKeyOf(entry, foreignKey);
@@ -106,7 +145,7 @@ internal sealed class NavigationFixer(StateManager manager)
                 principal = byKey;
             }
             if (principal is not null)
-                Connect(entry, foreignKey, principal);
+                principals.Add((foreignKey, principal));
         }
 
         if (HoldsDependents(type))
@@ -118,10 +157,7 @@ internal sealed class NavigationFixer(StateManager manager)
             }
             set.Add(entry);
         }
-        if (entry.InKeyIndex)
-            ConnectDependents(entry);
-        if (JoinsOf(type).Length > 0)
-            ConnectJoinRow(entry);
+        return principals;
     }
 
     /// <summary>
@@ -292,21 +328,31 @@ internal sealed class NavigationFixer(StateManager manager)
         }
     }
 
-    private static void Connect(InternalEntry dependent, RuntimeForeignKey foreignKey, InternalEntry principal)
+    private void Connect(InternalEntry dependent, RuntimeForeignKey foreignKey, InternalEntry principal)
     {
-        if (
-            foreignKey.DependentToPrincipal is { } toPrincipal
-            && !ReferenceEquals(toPrincipal.Accessor.Get(dependent.Entity), principal.Entity)
-        )
-        {
-            toPrincipal.Accessor.Set(dependent.Entity, principal.Entity);
-        }
+        if (foreignKey.DependentToPrincipal is { } toPrincipal)
+            SetReference(toPrincipal.Accessor, dependent.Entity, principal.Entity);
         if (foreignKey.PrincipalToDependent is not { } toDependent)
             return;
         if (toDependent.Accessor is CollectionAccessor collection)
-            collection.Add(principal.Entity, dependent.Entity);
-        else if (!ReferenceEquals(toDependent.Accessor.Get(principal.Entity), dependent.Entity))
-            toDependent.Accessor.Set(principal.Entity, dependent.Entity);
+            AddMember(collection, principal.Entity, dependent.Entity);
+        else
+            SetReference(toDependent.Accessor, principal.Entity, dependent.Entity);
+    }
+
+    private void SetReference(NavigationAccessor accessor, object entity, object target)
+    {
+        object? old = accessor.Get(entity);
+        if (ReferenceEquals(old, target))
+            return;
+        accessor.Set(entity, target);
+        undo?.Add(() => accessor.Set(entity, old));
+    }
+
+    private void AddMember(CollectionAccessor collection, object entity, object member)
+    {
+        if (collection.Add(entity, member))
+            undo?.Add(() => collection.Remove(entity, member));
     }
 
     // A join row whose two ends are tracked puts each end in the other's skip collection (spec §3.3, R14).
@@ -321,7 +367,7 @@ internal sealed class NavigationFixer(StateManager manager)
                 && manager.TryGetIndexed(skip.TargetType, right, out InternalEntry? to)
             )
             {
-                skip.Accessor.Add(from.Entity, to.Entity);
+                AddMember(skip.Accessor, from.Entity, to.Entity);
             }
         }
     }

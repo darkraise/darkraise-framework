@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using Darkraise.Data;
 using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Metadata;
@@ -234,6 +235,41 @@ public sealed class FixupTests
 
         Assert.Same(label, Assert.Single(article.Labels));
         Assert.Same(article, Assert.Single(label.Articles));
+    }
+
+    [Fact]
+    public async Task Failed_fixup_leaves_nothing_tracked()
+    {
+        await using var context = new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(new ScriptedSource()));
+        var customer = new Rel.Customer { Id = 1, Orders = new ReadOnlyCollection<Rel.Order>([]) };
+        context.Set<Rel.Customer>().Attach(customer);
+        var order = new Rel.Order { Id = 10, CustomerId = 1 };
+
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() =>
+            context.Set<Rel.Order>().Attach(order)
+        );
+
+        Assert.Equal(
+            "The collection navigation Customer.Orders is read-only; give it a settable ICollection<T>.",
+            refused.Message
+        );
+        Assert.Null(context.StateManager.Find(order));
+        Assert.Null(order.Customer);
+        Assert.Equal(10, order.Id);
+
+        await using var later = new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(new ScriptedSource()));
+        var first = new Rel.Order { Id = 10, CustomerId = 1 };
+        later.Set<Rel.Order>().Attach(first);
+        var owner = new Rel.Customer { Id = 1, Orders = new ReadOnlyCollection<Rel.Order>([]) };
+
+        Assert.Throws<InvalidOperationException>(() => later.Set<Rel.Customer>().Attach(owner));
+
+        Assert.Null(later.StateManager.Find(owner));
+        Assert.Null(first.Customer);
+        Assert.Equal(EntityState.Unchanged, later.Entry(first).State);
+        var replacement = new Rel.Customer { Id = 1 };
+        later.Set<Rel.Customer>().Attach(replacement);
+        Assert.Same(replacement, first.Customer);
     }
 
     private static CompositeKey Key(int orderId, int lineNo) => new([ScalarValue.From(orderId), ScalarValue.From(lineNo)]);
