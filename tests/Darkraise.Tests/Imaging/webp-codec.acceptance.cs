@@ -122,8 +122,38 @@ public sealed class WebPCodecAcceptanceTests
     [Fact(Skip = "Task 28")]
     public void A19_SpriteAnimationEncodesSubRectangles() { }
 
-    [Fact(Skip = "Task 20")]
-    public void A20_EncoderOptionsRefuseOutOfRange() { }
+    [Fact]
+    public void A20_EncoderOptionsRefuseOutOfRange()
+    {
+        var options = new WebPEncoderOptionsTests();
+        foreach ((string property, int value) in OutOfRange)
+            options.Out_of_range_refused(property, value);
+        var entry = new WebPEncodeEntryTests();
+        foreach (string refusal in Refusals)
+            entry.Refusals_write_nothing(refusal);
+    }
+
+    private static readonly (string Property, int Value)[] OutOfRange =
+    [
+        ("Quality", -1),
+        ("Quality", 101),
+        ("Effort", -1),
+        ("Effort", 7),
+        ("LoopCount", -1),
+        ("LoopCount", 65_536),
+        ("MaxKeyframeDistance", -1),
+    ];
+
+    private static readonly string[] Refusals =
+    [
+        "an empty sequence",
+        "a second frame of another size",
+        "a second frame of another format",
+        "a Gray8 frame",
+        "a side of 16,384",
+        "a delay of -1 ms",
+        "a delay of 16,777,216 ms",
+    ];
 
     [Fact(Skip = "Task 28")]
     public void A21_RewrittenBufferEncodesAsPulled() { }

@@ -113,15 +113,16 @@ public sealed record WebPEncodeCorpus(int SchemaVersion, IReadOnlyList<string> F
                 Xmp: Block(directory, files.Xmp)
             );
 
-    /// <summary>
-    /// The case's options. <c>Effort</c>, <c>Exact</c>, <c>LoopCount</c> and <c>MaxKeyframeDistance</c> join the mapping
-    /// with Task 20, which adds them to <see cref="WebPEncoderOptions"/>; every case stays pending until then.
-    /// </summary>
+    /// <summary>The case's options, each mapped onto its <see cref="WebPEncoderOptions"/> property.</summary>
     public static WebPEncoderOptions Options(WebPEncodeCase row, ImageMetadata? metadata) =>
         new()
         {
             Lossless = row.Lossless,
             Quality = row.Quality,
+            Effort = row.Effort,
+            Exact = row.Exact,
+            LoopCount = row.LoopCount,
+            MaxKeyframeDistance = row.MaxKeyframeDistance,
             Metadata = metadata,
         };
 

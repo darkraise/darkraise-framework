@@ -32,10 +32,14 @@ public sealed class WebPCodec : IImageCodec
     public ImageFormatInfo Format => Info;
 
     /// <inheritdoc />
-    public CodecCapabilities Capabilities => CodecCapabilities.Decode | CodecCapabilities.MultiFrameDecode;
+    public CodecCapabilities Capabilities =>
+        CodecCapabilities.Decode
+        | CodecCapabilities.MultiFrameDecode
+        | CodecCapabilities.Encode
+        | CodecCapabilities.MultiFrameEncode;
 
     /// <inheritdoc />
-    public IReadOnlyList<PixelFormat> EncodeFormats => [];
+    public IReadOnlyList<PixelFormat> EncodeFormats => [PixelFormat.Bgra8, PixelFormat.Rgba8];
 
     /// <inheritdoc />
     public MetadataSupport MetadataSupport => MetadataSupport.IccProfile | MetadataSupport.Exif | MetadataSupport.Xmp;
@@ -327,11 +331,123 @@ public sealed class WebPCodec : IImageCodec
     }
 
     /// <inheritdoc />
-    /// <exception cref="NotSupportedException">Always: the codec does not encode yet.</exception>
+    /// <remarks>
+    /// Options of another type than <see cref="WebPEncoderOptions"/> encode lossy at quality 75 with their metadata.
+    /// Every frame is checked and copied before a byte is written; see <see cref="WebPEncoderOptions"/> for what the
+    /// encoder holds until the sequence ends.
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// The sequence is empty; a frame's size or format differs from the first frame's; a format is outside
+    /// <see cref="EncodeFormats"/>; a side is above 16,383 pixels; or a delay is negative or over 16,777,215 ms.
+    /// Nothing is written.
+    /// </exception>
+    /// <exception cref="NotSupportedException">The encode path the frames and options need is not ported yet.</exception>
     public void Encode(
         IEnumerable<EncodeFrame> frames,
         Stream output,
         EncoderOptions options,
         CancellationToken cancellationToken
-    ) => throw new NotSupportedException("WebP encode lands in Task 20.");
+    )
+    {
+        ArgumentNullException.ThrowIfNull(frames);
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(options);
+        WebPEncoderOptions webp = options as WebPEncoderOptions ?? new WebPEncoderOptions { Metadata = options.Metadata };
+        List<PulledFrame> pulled = Pull(frames, cancellationToken);
+        ImageMetadata? metadata = webp.Metadata;
+        if (pulled.Count >= 2)
+            throw Unported("animation", 28);
+        if (metadata is not null && (metadata.IccProfile is not null || metadata.Exif is not null || metadata.Xmp is not null))
+            throw Unported("metadata", 27);
+        if (webp.Lossless)
+            throw Unported("lossless", 23);
+        if (pulled[0].Translucent)
+            throw Unported("alpha", 26);
+        throw Unported("lossy", 25);
+    }
+
+    // The largest side a VP8 or VP8L bitstream and a VP8X canvas share (14 bits), and the largest ANMF duration.
+    private const int MaxEncodeSide = 16383;
+    private const long MaxDelayMs = 16_777_215;
+
+    // A pulled frame: an owned Rgba8 copy of its pixels, the format it came in, its delay, its orientation and whether
+    // any pixel's alpha is below 255.
+    private sealed record PulledFrame(
+        byte[] Rgba,
+        int Width,
+        int Height,
+        PixelFormat Source,
+        int DelayMs,
+        int Orientation,
+        bool Translucent
+    );
+
+    // Checks every frame against spec §5 Errors and copies it; the caller's buffer is never kept.
+    private static List<PulledFrame> Pull(IEnumerable<EncodeFrame> frames, CancellationToken ct)
+    {
+        var pulled = new List<PulledFrame>();
+        foreach (EncodeFrame frame in frames)
+        {
+            ct.ThrowIfCancellationRequested();
+            ArgumentNullException.ThrowIfNull(frame, nameof(frames));
+            PixelBuffer buffer = frame.Buffer;
+            PixelFormat format = buffer.Format;
+            if (format != PixelFormat.Rgba8 && format != PixelFormat.Bgra8)
+                throw new ArgumentException($"WebP encodes Bgra8 or Rgba8, not {format}.", nameof(frames));
+            int width = buffer.Width,
+                height = buffer.Height;
+            if (pulled.Count == 0)
+            {
+                if (width > MaxEncodeSide || height > MaxEncodeSide)
+                    throw new ArgumentException(
+                        $"A WebP side must be at most {MaxEncodeSide} pixels, not {width}x{height}.",
+                        nameof(frames)
+                    );
+            }
+            else if (width != pulled[0].Width || height != pulled[0].Height || format != pulled[0].Source)
+            {
+                throw new ArgumentException(
+                    $"Every frame must be {pulled[0].Width}x{pulled[0].Height} {pulled[0].Source}, not {width}x{height} {format}.",
+                    nameof(frames)
+                );
+            }
+
+            if (frame.Delay < TimeSpan.Zero || frame.Delay.Ticks / TimeSpan.TicksPerMillisecond > MaxDelayMs)
+                throw new ArgumentException(
+                    $"A WebP frame delay must be 0 to {MaxDelayMs} ms, not {frame.Delay.TotalMilliseconds} ms.",
+                    nameof(frames)
+                );
+            pulled.Add(Copy(buffer, (int)(frame.Delay.Ticks / TimeSpan.TicksPerMillisecond)));
+        }
+
+        if (pulled.Count == 0)
+            throw new ArgumentException("There is no frame to encode.", nameof(frames));
+        return pulled;
+    }
+
+    // Copies a frame into an owned Rgba8 buffer, swapping red and blue for Bgra8.
+    private static PulledFrame Copy(PixelBuffer buffer, int delayMs)
+    {
+        int width = buffer.Width,
+            height = buffer.Height;
+        bool bgra = buffer.Format == PixelFormat.Bgra8;
+        var rgba = new byte[(long)width * height * 4];
+        bool translucent = false;
+        for (int y = 0; y < height; y++)
+        {
+            ReadOnlySpan<byte> row = buffer.GetRow(0, y)[..(width * 4)];
+            Span<byte> target = rgba.AsSpan(y * width * 4, width * 4);
+            row.CopyTo(target);
+            for (int o = 0; o < target.Length; o += 4)
+            {
+                if (bgra)
+                    (target[o], target[o + 2]) = (target[o + 2], target[o]);
+                translucent |= target[o + 3] != 255;
+            }
+        }
+
+        return new PulledFrame(rgba, width, height, buffer.Format, delayMs, buffer.Orientation, translucent);
+    }
+
+    private static NotSupportedException Unported(string path, int task) => new($"WebP {path} encode lands in Task {task}");
 }

@@ -26,6 +26,11 @@ internal enum Vp8LDecodeMode
 // single-symbol red, blue and alpha codes) fails only on an end before the last pixel (DecodeAlphaData).
 internal static class Vp8LDecoder
 {
+    // Test seam: a level-0 decode on this thread reports its transforms (bit 1 << type: 1 predictor, 2 cross-colour,
+    // 4 subtract-green, 8 colour indexing), colour-cache bits and declared Huffman groups once its codes are read.
+    [ThreadStatic]
+    internal static Action<int, int, int>? StructureHook;
+
     private const int NumLiteralCodes = 256;
     private const int NumLengthCodes = 24;
     private const int NumDistanceCodes = 40;
@@ -219,6 +224,9 @@ internal static class Vp8LDecoder
         private bool _pixelsStarted;
         private int _rowsCompleted;
 
+        // The level-0 Huffman groups declared (the largest entropy-image index plus one), for StructureHook.
+        private int _declaredGroups;
+
         public Decoding(ReadOnlySpan<byte> data, DecodeLimits limits, ref long charged, CancellationToken ct)
         {
             _data = data;
@@ -280,6 +288,7 @@ internal static class Vp8LDecoder
                 transforms.Add(ReadTransform(ref pixelWidth, height, ref seen));
             int cacheBits = ReadColorCacheBits();
             HuffmanCodes codes = ReadHuffmanCodes(pixelWidth, height, cacheBits, allowRecursion: true);
+            StructureHook?.Invoke(seen, cacheBits, _declaredGroups);
             uint[]? cache = AllocateColorCache(cacheBits);
 
             _output = output;
@@ -445,6 +454,8 @@ internal static class Vp8LDecoder
                 }
             }
             CheckEndOfStream("the entropy image");
+            if (allowRecursion)
+                _declaredGroups = declared;
 
             int cacheSize = cacheBits > 0 ? 1 << cacheBits : 0;
             int maxAlphabet = AlphabetSizes[0] + cacheSize;
