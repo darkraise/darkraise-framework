@@ -887,6 +887,7 @@ class EncodeTests(unittest.TestCase):
 
         os.remove(os.path.join(copy, "maths.log"))
         code, out, err = self.run_main("jpeg-encode", "--verify", out_dir, copy)
+        self.assertEqual(code, 1, out + err)
         self.assertIn("differs: maths.log", out.splitlines())
 
     def test_case_matrix(self):
