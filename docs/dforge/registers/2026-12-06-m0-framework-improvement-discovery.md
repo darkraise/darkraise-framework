@@ -1,7 +1,7 @@
-# M0 ui-platform discovery — epics
+# M0 framework-improvement discovery — epics
 
 **Source:** roadmap
-**Covers:** docs/dforge/specs/2026-12-04-ui-platform-design.md
+**Covers:** docs/dforge/specs/2026-12-06-framework-improvement-design.md
 
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
