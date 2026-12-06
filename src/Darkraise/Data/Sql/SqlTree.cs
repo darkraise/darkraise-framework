@@ -212,7 +212,17 @@ internal sealed record SelectExpression(
 
 /// <summary>The source a select reads, under its alias.</summary>
 [Experimental("DRDATA001")]
-internal abstract record SqlSource(string Alias);
+internal abstract record SqlSource(string Alias)
+{
+    /// <summary>
+    /// Whether the source aliased <paramref name="alias"/> is read through the right side of a LEFT JOIN of this
+    /// source, so that every column read from it may be NULL.
+    /// </summary>
+    public virtual bool IsNullable(string alias) => false;
+
+    /// <summary>Whether this source is, or joins, the source aliased <paramref name="alias"/>.</summary>
+    public virtual bool Declares(string alias) => Alias == alias;
+}
 
 /// <summary>A table under an alias.</summary>
 [Experimental("DRDATA001")]
@@ -232,6 +242,40 @@ internal sealed record SqlDerivedSource(SelectExpression Select, string Alias) :
 [Experimental("DRDATA001")]
 internal sealed record SqlRawSource(IReadOnlyList<RawSegment> Segments, IReadOnlyList<SqlParameter> Holes, string Alias)
     : SqlSource(Alias);
+
+/// <summary>The kinds of join.</summary>
+[Experimental("DRDATA001")]
+internal enum SqlJoinKind
+{
+    Inner,
+    Left,
+    Cross,
+}
+
+/// <summary>
+/// <see cref="Left"/> joined with <see cref="Right"/>; the join's alias is its right side's. Every table and derived
+/// table of one select's sources keeps its own alias.
+/// </summary>
+/// <param name="Left">The left side, itself a join when joins are chained.</param>
+/// <param name="Right">The right side; a join here is written in parentheses.</param>
+/// <param name="Kind">The kind of join.</param>
+/// <param name="On">The join condition; null only for <see cref="SqlJoinKind.Cross"/>.</param>
+[Experimental("DRDATA001")]
+internal sealed record SqlJoinSource(SqlSource Left, SqlSource Right, SqlJoinKind Kind, SqlExpression? On)
+    : SqlSource(Right.Alias)
+{
+    /// <inheritdoc/>
+    public override bool IsNullable(string alias) =>
+        (Kind == SqlJoinKind.Left && Right.Declares(alias)) || Left.IsNullable(alias) || Right.IsNullable(alias);
+
+    /// <inheritdoc/>
+    public override bool Declares(string alias) => Left.Declares(alias) || Right.Declares(alias);
+}
+
+/// <summary><c>ROW_NUMBER() OVER (PARTITION BY … ORDER BY …)</c>, the one window function.</summary>
+[Experimental("DRDATA001")]
+internal sealed record SqlRowNumber(IReadOnlyList<SqlExpression> PartitionBy, IReadOnlyList<SqlOrdering> OrderBy)
+    : SqlExpression(ScalarKind.Int64, "bigint", false);
 
 /// <summary>One key of an <c>ORDER BY</c>.</summary>
 [Experimental("DRDATA001")]
