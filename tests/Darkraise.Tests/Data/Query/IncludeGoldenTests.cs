@@ -140,6 +140,109 @@ public sealed class IncludeGoldenTests
     }
 
     [Fact]
+    public void Filtered()
+    {
+        using Rel.ShopContext shop = Shop();
+        using Rel.BlogContext blog = Blog();
+        IQueryable<Rel.Customer> customers = shop.Set<Rel.Customer>();
+        decimal t = 5m;
+
+        // The dependents a filter keeps are a derived table t2 of the orders t1, numbered within each customer.
+        AssertGolden(
+            shop,
+            customers.Include(c => c.Orders.Where(o => o.Total > t).OrderBy(o => o.PlacedOn).Skip(1).Take(2)),
+            TerminalOperator.ToList,
+            "SELECT "
+                + Customer
+                + ", \"t2\".\"c0\", \"t2\".\"c1\", \"t2\".\"c2\", \"t2\".\"c3\" FROM \"Customer\" AS \"t0\" LEFT JOIN"
+                + " (SELECT \"t1\".\"Id\" AS \"c0\", \"t1\".\"CustomerId\" AS \"c1\", \"t1\".\"PlacedOn\" AS \"c2\","
+                + " \"t1\".\"Total\" AS \"c3\", ROW_NUMBER() OVER (PARTITION BY \"t1\".\"CustomerId\""
+                + " ORDER BY \"t1\".\"PlacedOn\", \"t1\".\"Id\") AS \"rn\" FROM \"Order\" AS \"t1\" WHERE \"t1\".\"Total\" > $1)"
+                + " AS \"t2\" ON \"t0\".\"Id\" = \"t2\".\"c1\" AND \"t2\".\"rn\" > $2 AND \"t2\".\"rn\" <= $2 + $3"
+                + " ORDER BY \"t0\".\"Id\", \"t2\".\"c2\", \"t2\".\"c0\"",
+            5m,
+            1L,
+            2L
+        );
+
+        // A filter that does not page needs no row number; a descending ordering and a Take alone, then a ThenInclude.
+        AssertGolden(
+            shop,
+            customers.Include(c => c.Orders.Where(o => o.Total > t)),
+            TerminalOperator.ToList,
+            "SELECT "
+                + Customer
+                + ", \"t2\".\"c0\", \"t2\".\"c1\", \"t2\".\"c2\", \"t2\".\"c3\" FROM \"Customer\" AS \"t0\" LEFT JOIN"
+                + " (SELECT \"t1\".\"Id\" AS \"c0\", \"t1\".\"CustomerId\" AS \"c1\", \"t1\".\"PlacedOn\" AS \"c2\","
+                + " \"t1\".\"Total\" AS \"c3\" FROM \"Order\" AS \"t1\" WHERE \"t1\".\"Total\" > $1)"
+                + " AS \"t2\" ON \"t0\".\"Id\" = \"t2\".\"c1\" ORDER BY \"t0\".\"Id\", \"t2\".\"c0\"",
+            5m
+        );
+        AssertGolden(
+            shop,
+            customers
+                .Include(c => c.Orders.OrderByDescending(o => o.Total).ThenBy(o => o.PlacedOn).Take(3))
+                    .ThenInclude(o => o.Lines),
+            TerminalOperator.ToList,
+            "SELECT "
+                + Customer
+                + ", \"t2\".\"c0\", \"t2\".\"c1\", \"t2\".\"c2\", \"t2\".\"c3\", \"t3\".\"OrderId\", \"t3\".\"LineNo\", \"t3\".\"Item\""
+                + " FROM \"Customer\" AS \"t0\" LEFT JOIN"
+                + " (SELECT \"t1\".\"Id\" AS \"c0\", \"t1\".\"CustomerId\" AS \"c1\", \"t1\".\"PlacedOn\" AS \"c2\","
+                + " \"t1\".\"Total\" AS \"c3\", ROW_NUMBER() OVER (PARTITION BY \"t1\".\"CustomerId\""
+                + " ORDER BY \"t1\".\"Total\" DESC, \"t1\".\"PlacedOn\", \"t1\".\"Id\") AS \"rn\" FROM \"Order\" AS \"t1\")"
+                + " AS \"t2\" ON \"t0\".\"Id\" = \"t2\".\"c1\" AND \"t2\".\"rn\" <= $1"
+                + " LEFT JOIN \"Line\" AS \"t3\" ON \"t2\".\"c0\" = \"t3\".\"OrderId\""
+                + " ORDER BY \"t0\".\"Id\", \"t2\".\"c3\" DESC, \"t2\".\"c2\", \"t2\".\"c0\", \"t3\".\"OrderId\", \"t3\".\"LineNo\"",
+            3L
+        );
+
+        // A skip navigation's derived table holds the join table and the target, numbered by the join row's key.
+        AssertGolden(
+            blog,
+            blog.Set<Rel.Post>().Include(p => p.Tags.Where(tag => tag.Label != "x").Skip(1)),
+            TerminalOperator.ToList,
+            "SELECT \"t0\".\"Id\", \"t0\".\"Title\", \"t3\".\"c0\", \"t3\".\"c1\", \"t3\".\"c2\", \"t3\".\"c3\""
+                + " FROM \"Post\" AS \"t0\" LEFT JOIN (SELECT \"t2\".\"Id\" AS \"c0\", \"t2\".\"Label\" AS \"c1\","
+                + " \"t1\".\"PostsId\" AS \"c2\", \"t1\".\"TagsId\" AS \"c3\", ROW_NUMBER() OVER (PARTITION BY \"t1\".\"PostsId\""
+                + " ORDER BY \"t2\".\"Id\") AS \"rn\" FROM \"PostTag\" AS \"t1\" INNER JOIN \"Tag\" AS \"t2\""
+                + " ON \"t1\".\"TagsId\" = \"t2\".\"Id\" WHERE \"t2\".\"Label\" <> $1)"
+                + " AS \"t3\" ON \"t0\".\"Id\" = \"t3\".\"c2\" AND \"t3\".\"rn\" > $2 ORDER BY \"t0\".\"Id\", \"t3\".\"c0\"",
+            "x",
+            1L
+        );
+    }
+
+    [Fact]
+    public async Task A_filter_out_of_order_is_refused()
+    {
+        using Rel.ShopContext shop = Shop();
+        IQueryable<Rel.Customer> customers = shop.Set<Rel.Customer>();
+        const string Order =
+            ": a filtered Include composes Where, then OrderBy or OrderByDescending with ThenBy or ThenByDescending, then"
+            + " Skip, then Take.";
+
+        NotSupportedException error = await Assert.ThrowsAsync<NotSupportedException>(() =>
+            customers.Include(c => c.Orders.Skip(1).Where(o => o.Total > 1m)).ToListAsync(TestContext.Current.CancellationToken)
+        );
+        Assert.EndsWith(Order, error.Message);
+        error = await Assert.ThrowsAsync<NotSupportedException>(() =>
+            customers.Include(c => c.Orders.Take(2).Skip(1)).ToListAsync(TestContext.Current.CancellationToken)
+        );
+        Assert.EndsWith(Order, error.Message);
+        error = await Assert.ThrowsAsync<NotSupportedException>(() =>
+            customers.Include(c => c.Orders.Skip(1).OrderBy(o => o.PlacedOn)).ToListAsync(TestContext.Current.CancellationToken)
+        );
+        Assert.EndsWith(Order, error.Message);
+        error = await Assert.ThrowsAsync<NotSupportedException>(() =>
+            customers
+                .Include(c => c.Orders.Where(o => o.Total > 1m).Take(1).Take(2))
+                .ToListAsync(TestContext.Current.CancellationToken)
+        );
+        Assert.EndsWith(Order, error.Message);
+    }
+
+    [Fact]
     public async Task A_join_that_drops_an_included_entity_is_refused()
     {
         using Rel.ShopContext shop = Shop();
