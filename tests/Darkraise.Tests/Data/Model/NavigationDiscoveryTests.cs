@@ -85,8 +85,6 @@ public sealed class NavigationDiscoveryTests
 
         Assert.Equal(["Id"], buyer.Properties.Select(property => property.Name));
         Assert.Equal(["Id", "BuyerId"], purchase.Properties.Select(property => property.Name));
-        Assert.Empty(buyer.ForeignKeys);
-        Assert.Empty(buyer.ReferencingForeignKeys);
         Assert.Empty(buyer.SkipNavigations);
     }
 

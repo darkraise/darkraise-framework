@@ -83,7 +83,8 @@ internal abstract class RuntimeEntityType
 
     public string? ViewSchema { get; }
 
-    public IReadOnlyList<RuntimeIndex> Indexes { get; }
+    /// <remarks>The relationship stage adds one per foreign key while the model is built.</remarks>
+    public IReadOnlyList<RuntimeIndex> Indexes { get; internal set; }
 
     /// <summary>The relationships in which this type is the dependent.</summary>
     public IReadOnlyList<RuntimeForeignKey> ForeignKeys { get; internal set; } = [];

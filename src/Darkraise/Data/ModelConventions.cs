@@ -54,10 +54,24 @@ internal static class ModelConventions
         Dictionary<(string?, string), Type> tables = [];
         List<RuntimeEntityType> built = [];
         List<NavigationCandidate> navigations = [];
+        Dictionary<Type, IReadOnlyList<ScannedProperty>> scanned = [];
+        HashSet<(Type, string)> fluentNames = [];
         foreach (EntityConfiguration entity in ordered)
-            if (BuildEntity(entity, failures, mapping, nullability, modelTypes, tables, navigations) is { } entityType)
+        foreach (RelationshipConfiguration relationship in entity.Relationships)
+        {
+            if (relationship.NavigationName is { } name)
+                fluentNames.Add((relationship.DeclaringType, name));
+            if (relationship.InverseName is { } inverse)
+                fluentNames.Add((relationship.InverseType, inverse));
+        }
+        foreach (EntityConfiguration entity in ordered)
+            if (
+                BuildEntity(entity, failures, mapping, nullability, modelTypes, tables, navigations, scanned, fluentNames) is
+                { } entityType
+            )
                 built.Add(entityType);
         BuildNavigations(built, navigations);
+        RelationshipConventions.Apply(built, ordered.ToDictionary(entity => entity.ClrType), scanned, failures, mapping);
         failures.ThrowIfAny(contextType);
         return new RuntimeModel(built);
     }
@@ -69,7 +83,9 @@ internal static class ModelConventions
         NullabilityReader nullability,
         HashSet<Type> modelTypes,
         Dictionary<(string?, string), Type> tables,
-        List<NavigationCandidate> navigations
+        List<NavigationCandidate> navigations,
+        Dictionary<Type, IReadOnlyList<ScannedProperty>> scannedByType,
+        HashSet<(Type, string)> fluentNames
     )
     {
         Type clrType = entity.ClrType;
@@ -80,6 +96,7 @@ internal static class ModelConventions
         string? schema = entity.SchemaSet ? entity.Schema : tableAnnotation?.Schema;
 
         IReadOnlyList<ScannedProperty> scanned = PropertyScanner.Scan(clrType, nullability);
+        scannedByType[clrType] = scanned;
         Dictionary<string, Candidate> candidates = new(StringComparer.Ordinal);
         foreach (ScannedProperty property in scanned)
         {
@@ -96,13 +113,17 @@ internal static class ModelConventions
         HashSet<string> navigationNames = new(StringComparer.Ordinal);
         foreach (ScannedProperty property in scanned)
         {
-            if (property.Shape is PropertyShape.NotMapped or PropertyShape.Computed)
+            // A getter with a body is a navigation only when HasOne/HasMany names it (spec §3.2, R16).
+            if (
+                property.Shape == PropertyShape.NotMapped
+                || (property.Shape == PropertyShape.Computed && !fluentNames.Contains((clrType, property.Name)))
+            )
                 continue;
             if (NavigationTarget(property.PropertyType, modelTypes) is not ({ } target, bool collection))
                 continue;
             navigationNames.Add(property.Name);
             // A collection the class creates needs no setter; a reference does (spec §3.2).
-            if (property.Shape == PropertyShape.GetOnlyAuto && !collection)
+            if (property.Shape is PropertyShape.GetOnlyAuto or PropertyShape.Computed && !collection)
                 failures.Add(
                     clrType,
                     property.Name,
