@@ -307,8 +307,8 @@
     },
     {
       "path": "src/utils/quant_levels_utils.c",
-      "port": "src/Darkraise/Imaging/Codecs/WebP/WebPAlphaEncoder.cs",
-      "reason": "QuantizeLevels of the alpha encoder"
+      "port": null,
+      "reason": "QuantizeLevels of the alpha encoder runs only when alpha_quality is below 100; WebPConfigInit leaves it 100 (config_enc.c), so EncodeAlpha's reduce_levels is 0"
     },
     {
       "path": "src/utils/random_utils.c",
