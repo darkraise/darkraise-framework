@@ -208,18 +208,26 @@ internal sealed class Vp8EncContext
     // DError per macroblock column: [x][u/v][top or left], null when error diffusion is off.
     public readonly sbyte[]? TopDerr;
 
+    // WebPConfigInit's filter_strength.
+    public const int DefaultFilterStrength = 60;
+
     public Vp8EncContext(WebPPicture picture, int quality, int method)
+        : this(picture, quality, method, DefaultFilterStrength) { }
+
+    public Vp8EncContext(WebPPicture picture, int quality, int method, int filterStrength)
     {
         ArgumentNullException.ThrowIfNull(picture);
         ArgumentOutOfRangeException.ThrowIfLessThan(quality, 0);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(quality, 100);
         ArgumentOutOfRangeException.ThrowIfLessThan(method, 0);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(method, 6);
+        ArgumentOutOfRangeException.ThrowIfLessThan(filterStrength, 0);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(filterStrength, 100);
         Picture = picture;
         ConfigQuality = quality;
         Method = method;
         SnsStrength = 50;
-        FilterStrength = 60;
+        FilterStrength = filterStrength;
         FilterSharpness = 0;
         FilterType = 1;
         ConfigSegments = 4;

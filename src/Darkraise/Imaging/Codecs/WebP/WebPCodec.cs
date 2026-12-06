@@ -341,7 +341,6 @@ public sealed class WebPCodec : IImageCodec
     /// <see cref="EncodeFormats"/>; a side is above 16,383 pixels; a delay is negative or over 16,777,215 ms; or a
     /// lossy picture's first partition passes the 524,287 bytes VP8 can hold. Nothing is written.
     /// </exception>
-    /// <exception cref="NotSupportedException">The encode path the frames and options need is not ported yet.</exception>
     public void Encode(
         IEnumerable<EncodeFrame> frames,
         Stream output,
@@ -354,17 +353,21 @@ public sealed class WebPCodec : IImageCodec
         ArgumentNullException.ThrowIfNull(options);
         WebPEncoderOptions webp = options as WebPEncoderOptions ?? new WebPEncoderOptions { Metadata = options.Metadata };
         List<PulledFrame> pulled = Pull(frames, cancellationToken);
-        ImageMetadata? metadata = webp.Metadata;
-        if (pulled.Count >= 2)
-            throw Unported("animation", 28);
         // Frame 0's orientation is written into the EXIF (ExifOrientation.Stamp, as PngCodec writes it); ICC, EXIF or
-        // XMP sends the still through libwebpmux's assembly, IPTC has no WebP chunk.
+        // XMP sends the file through libwebpmux's assembly, IPTC has no WebP chunk.
+        ImageMetadata? metadata = webp.Metadata;
         PulledFrame frame = pulled[0];
         byte[]? exif = ExifOrientation.Stamp(metadata?.Exif, frame.Orientation) is { Length: > 0 } stamped ? stamped : null;
         ImageMetadata? chunks =
             metadata?.IccProfile is not null || metadata?.Xmp is not null || exif is not null
                 ? new ImageMetadata(metadata?.IccProfile, exif, metadata?.Xmp)
                 : null;
+        if (pulled.Count >= 2)
+        {
+            EncodeAnimation(pulled, webp, output, chunks, cancellationToken);
+            return;
+        }
+
         byte[] image;
         byte[] alph = [];
         if (webp.Lossless)
@@ -383,6 +386,44 @@ public sealed class WebPCodec : IImageCodec
             output.Write(WebPSimpleWriter.Write(image, webp.Lossless, alph, frame.Width, frame.Height));
         else
             WebPMuxWriter.WriteStill(output, image, webp.Lossless, alph, frame.Width, frame.Height, chunks);
+    }
+
+    // The reference's animation: WebPAnimEncoder with WebPAnimEncoderOptionsInit's kmin and kmax (DisableKeyframes)
+    // unless MaxKeyframeDistance sets them, frame k added at the sum of the delays before it and the end at the sum
+    // of all of them, then WebPAnimEncoderAssemble and, with metadata, libwebpmux's reassembly.
+    private static void EncodeAnimation(
+        List<PulledFrame> pulled,
+        WebPEncoderOptions webp,
+        Stream output,
+        ImageMetadata? chunks,
+        CancellationToken cancellationToken
+    )
+    {
+        int kmax = int.MaxValue;
+        int kmin = kmax - 1;
+        int distance = webp.MaxKeyframeDistance;
+        if (distance == 1)
+        {
+            kmax = 1;
+        }
+        else if (distance >= 2)
+        {
+            kmax = distance;
+            kmin = distance - 1;
+        }
+
+        int width = pulled[0].Width,
+            height = pulled[0].Height;
+        var encoder = new WebPAnimEncoder(width, height, kmin, kmax);
+        int timestamp = 0;
+        foreach (PulledFrame frame in pulled)
+        {
+            encoder.Add(ToArgb(frame.Rgba), timestamp, webp, cancellationToken);
+            timestamp = unchecked(timestamp + frame.DelayMs);
+        }
+        encoder.AddEnd(timestamp);
+        IReadOnlyList<WebPEncodedFrame> encoded = encoder.Assemble(cancellationToken);
+        WebPMuxWriter.WriteAnimation(output, encoded, width, height, webp.LoopCount, chunks);
     }
 
     // The largest side a VP8 or VP8L bitstream and a VP8X canvas share (14 bits), and the largest ANMF duration.
@@ -468,6 +509,4 @@ public sealed class WebPCodec : IImageCodec
         }
         return argb;
     }
-
-    private static NotSupportedException Unported(string path, int task) => new($"WebP {path} encode lands in Task {task}");
 }

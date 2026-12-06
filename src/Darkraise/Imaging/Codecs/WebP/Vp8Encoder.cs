@@ -26,16 +26,23 @@ internal static class Vp8Encoder
 
     // The VP8 chunk's payload for the picture (its YUVA planes made with the options' Exact), coded at the options'
     // Quality and Effort.
-    internal static byte[] Encode(WebPPicture picture, WebPEncoderOptions options, CancellationToken ct)
+    internal static byte[] Encode(WebPPicture picture, WebPEncoderOptions options, CancellationToken ct) =>
+        Encode(picture, options, Vp8EncContext.DefaultFilterStrength, ct);
+
+    // The same at a config's filter_strength: anim_encode.c's EncodeCandidate sets 0 for a blended lossy candidate.
+    internal static byte[] Encode(WebPPicture picture, WebPEncoderOptions options, int filterStrength, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(options);
-        return Write(Code(picture, options.Quality, options.Effort, ct));
+        return Write(Code(picture, options.Quality, options.Effort, filterStrength, ct));
     }
 
     // InitVP8Encoder, VP8EncAnalyze and the coding loop: everything VP8EncWrite reads.
-    internal static Vp8EncContext Code(WebPPicture picture, int quality, int method, CancellationToken ct)
+    internal static Vp8EncContext Code(WebPPicture picture, int quality, int method, CancellationToken ct) =>
+        Code(picture, quality, method, Vp8EncContext.DefaultFilterStrength, ct);
+
+    internal static Vp8EncContext Code(WebPPicture picture, int quality, int method, int filterStrength, CancellationToken ct)
     {
-        var enc = new Vp8EncContext(picture, quality, method);
+        var enc = new Vp8EncContext(picture, quality, method, filterStrength);
         Vp8EncAnalysis.Analyze(enc, ct);
         if (!enc.UseTokens)
         {

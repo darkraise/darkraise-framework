@@ -7,8 +7,7 @@ using EnginePixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
 
 namespace Darkraise.Imaging.Tests.Codecs.WebP;
 
-// WebPCodec.Encode's entry: the checks of spec §5 Errors, made before a byte is written, and the dispatch to the
-// encode paths, each naming the task that ports it until it lands.
+// WebPCodec.Encode's entry: the checks of spec §5 Errors, made before a byte is written, and the capabilities.
 public sealed class WebPEncodeEntryTests
 {
     private const long MaxDelayMs = 16_777_215;
@@ -78,10 +77,10 @@ public sealed class WebPEncodeEntryTests
         try
         {
             using var output = new MemoryStream();
-            var thrown = Assert.Throws<NotSupportedException>(() =>
-                codec.Encode(frames, output, new WebPEncoderOptions(), CancellationToken.None)
-            );
-            Assert.Equal("WebP animation encode lands in Task 28", thrown.Message);
+            codec.Encode(frames, output, new WebPEncoderOptions { Lossless = true }, CancellationToken.None);
+            WebPListing listing = WebPTestReader.List(output.ToArray());
+            Assert.Equal(0, listing.LoopCount);
+            Assert.Equal(2, listing.Frames.Count);
         }
         finally
         {

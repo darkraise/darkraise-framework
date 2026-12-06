@@ -9,6 +9,15 @@ namespace Darkraise.Imaging.Tests.Conformance;
 public sealed class EncodeConformanceManifestTests
 {
     [Fact]
+    public void WebP_has_no_pending_case()
+    {
+        var corpus = WebPEncodeCorpus.Load(VerificationAssets.Path("conformance/webp-encode"));
+
+        Assert.NotEmpty(corpus.Cases);
+        Assert.Empty(corpus.Cases.Where(c => c.Pending is not null).Select(c => c.Id));
+    }
+
+    [Fact]
     public void Manifest_is_consistent()
     {
         string root = VerificationAssets.LocateRoot();
