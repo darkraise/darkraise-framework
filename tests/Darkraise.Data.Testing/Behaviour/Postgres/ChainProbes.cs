@@ -14,7 +14,7 @@ public static class ChainProbes
     {
         await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
         await scope
-            .ExecuteAsync("CREATE TABLE \"P\" (\"Id\" serial PRIMARY KEY, \"V\" int NOT NULL)", cancellation)
+            .ExecuteAsync($"CREATE TABLE {scope.Schema}.\"P\" (\"Id\" serial PRIMARY KEY, \"V\" int NOT NULL)", cancellation)
             .ConfigureAwait(false);
 
         long updated = await InRolledBackTransactionAsync(
@@ -42,7 +42,10 @@ public static class ChainProbes
     {
         await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
         await scope
-            .ExecuteAsync("CREATE TABLE \"U\" (\"Id\" int PRIMARY KEY, \"Code\" text NOT NULL UNIQUE)", cancellation)
+            .ExecuteAsync(
+                $"CREATE TABLE {scope.Schema}.\"U\" (\"Id\" int PRIMARY KEY, \"Code\" text NOT NULL UNIQUE)",
+                cancellation
+            )
             .ConfigureAwait(false);
         await scope.ExecuteAsync("INSERT INTO \"U\" VALUES (1, 'a')", cancellation).ConfigureAwait(false);
 
@@ -89,11 +92,11 @@ public static class ChainProbes
     {
         await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
         await scope
-            .ExecuteAsync("CREATE TABLE \"P\" (\"Id\" serial PRIMARY KEY, \"V\" int NOT NULL)", cancellation)
+            .ExecuteAsync($"CREATE TABLE {scope.Schema}.\"P\" (\"Id\" serial PRIMARY KEY, \"V\" int NOT NULL)", cancellation)
             .ConfigureAwait(false);
         await scope
             .ExecuteAsync(
-                "CREATE TABLE \"D\" (\"Id\" serial PRIMARY KEY, \"PId\" int NOT NULL REFERENCES \"P\" (\"Id\"))",
+                $"CREATE TABLE {scope.Schema}.\"D\" (\"Id\" serial PRIMARY KEY, \"PId\" int NOT NULL REFERENCES \"P\" (\"Id\"))",
                 cancellation
             )
             .ConfigureAwait(false);
@@ -149,7 +152,7 @@ public static class ChainProbes
     {
         await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
         await scope
-            .ExecuteAsync("CREATE TABLE \"P\" (\"Id\" serial PRIMARY KEY, \"V\" int NOT NULL)", cancellation)
+            .ExecuteAsync($"CREATE TABLE {scope.Schema}.\"P\" (\"Id\" serial PRIMARY KEY, \"V\" int NOT NULL)", cancellation)
             .ConfigureAwait(false);
 
         (long inserted, long updated) = await InRolledBackTransactionAsync(
