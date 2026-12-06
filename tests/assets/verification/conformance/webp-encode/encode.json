@@ -201,8 +201,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "b59e909c866882d50f1fc718708a394db995117b30e0402d16cdc051fdf1ea6d",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "b59e909c866882d50f1fc718708a394db995117b30e0402d16cdc051fdf1ea6d"
     },
     {
       "id": "alpha-lossless-q75-m0",
@@ -219,8 +218,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "1a96da5b61ae5132a3bc883bcb0f54d24d65aa8d1e172be29e559176f5e65c7e",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "1a96da5b61ae5132a3bc883bcb0f54d24d65aa8d1e172be29e559176f5e65c7e"
     },
     {
       "id": "alpha-lossless-q75-m4",
@@ -237,8 +235,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "3199008341847f3f49018d1fa790fc4dfe98590fa9d04a2af0d7f497daff23ba",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "3199008341847f3f49018d1fa790fc4dfe98590fa9d04a2af0d7f497daff23ba"
     },
     {
       "id": "alpha-lossless-q75-m6",
@@ -255,8 +252,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "657433b7c1000ee57830b1dc5bd85f4b947f17b53ec3acddb19ab332dcc0ca70",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "657433b7c1000ee57830b1dc5bd85f4b947f17b53ec3acddb19ab332dcc0ca70"
     },
     {
       "id": "alpha-lossy-q0-m4",
@@ -1673,8 +1669,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "b59e909c866882d50f1fc718708a394db995117b30e0402d16cdc051fdf1ea6d",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "b59e909c866882d50f1fc718708a394db995117b30e0402d16cdc051fdf1ea6d"
     },
     {
       "id": "exact-0-lossless-q75-m4",
@@ -1691,8 +1686,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "3199008341847f3f49018d1fa790fc4dfe98590fa9d04a2af0d7f497daff23ba",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "3199008341847f3f49018d1fa790fc4dfe98590fa9d04a2af0d7f497daff23ba"
     },
     {
       "id": "exact-0-lossy-q75-m4",
@@ -1727,8 +1721,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "3bcce58dcaec9361ef579ad917dd7f461f58f1f386044e5332e627c425580c2e",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "3bcce58dcaec9361ef579ad917dd7f461f58f1f386044e5332e627c425580c2e"
     },
     {
       "id": "exact-1-lossless-q75-m4",
@@ -1745,8 +1738,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "adc8319a2c416a0de7a9f57881d0fbb0fe12a1c69ea7f5ea2afba7575538e5a9",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "adc8319a2c416a0de7a9f57881d0fbb0fe12a1c69ea7f5ea2afba7575538e5a9"
     },
     {
       "id": "exact-1-lossy-q75-m4",
@@ -1953,8 +1945,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "67f709773a203956247f20fe93d73778a6e74502c2250dc3798d7231ad9d740c",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "67f709773a203956247f20fe93d73778a6e74502c2250dc3798d7231ad9d740c"
     },
     {
       "id": "pal2-lossless-q100-m6",
@@ -1971,8 +1962,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "1e115a64e57ea028ec57c25b32c1fae64d405aff5825156d63f473fa07712e04",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "1e115a64e57ea028ec57c25b32c1fae64d405aff5825156d63f473fa07712e04"
     },
     {
       "id": "pal2-lossless-q75-m4",
@@ -1989,8 +1979,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "1e115a64e57ea028ec57c25b32c1fae64d405aff5825156d63f473fa07712e04",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "1e115a64e57ea028ec57c25b32c1fae64d405aff5825156d63f473fa07712e04"
     },
     {
       "id": "pal2-lossy-q75-m4",
@@ -2025,8 +2014,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "f2599a8d98b0d7f40d01b08fc81686e1f447b3e28d3b22db4134591d606a280d",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "f2599a8d98b0d7f40d01b08fc81686e1f447b3e28d3b22db4134591d606a280d"
     },
     {
       "id": "pal256-lossless-q100-m6",
@@ -2043,8 +2031,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "fad592174092e2a9b34b4cd3a08725b6dfbe2c37a1bc42b29a2d00d8ae529782",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "fad592174092e2a9b34b4cd3a08725b6dfbe2c37a1bc42b29a2d00d8ae529782"
     },
     {
       "id": "pal256-lossless-q75-m4",
@@ -2061,8 +2048,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "9f5a2122e91029eb4875c90fe38fd9eabca0b12a938018f1fb506b0aebfd726a",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "9f5a2122e91029eb4875c90fe38fd9eabca0b12a938018f1fb506b0aebfd726a"
     },
     {
       "id": "pal256-lossy-q75-m4",
@@ -2097,8 +2083,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "e602758eaa5c1cd85f7e2544c2a2e92965922745becdb61d641a79772587cd65",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "e602758eaa5c1cd85f7e2544c2a2e92965922745becdb61d641a79772587cd65"
     },
     {
       "id": "photo-lossless-q0-m1",
@@ -2115,8 +2100,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "393ff26c324ce1a156f29503a9e60409952ce1aa42fdf390bc1016c34f6a10f0",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "393ff26c324ce1a156f29503a9e60409952ce1aa42fdf390bc1016c34f6a10f0"
     },
     {
       "id": "photo-lossless-q0-m2",
@@ -2133,8 +2117,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "c78bd8ed99bf7d7cc22a5d1661d3d6e4ce60e47a34e6e04146b09214b972a947",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "c78bd8ed99bf7d7cc22a5d1661d3d6e4ce60e47a34e6e04146b09214b972a947"
     },
     {
       "id": "photo-lossless-q0-m3",
@@ -2151,8 +2134,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "e89bf997c0e5bfd4695c91dcaa7826ba8204936bf5c7724a333fc53cf2ad8973",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "e89bf997c0e5bfd4695c91dcaa7826ba8204936bf5c7724a333fc53cf2ad8973"
     },
     {
       "id": "photo-lossless-q0-m4",
@@ -2169,8 +2151,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "b095c2c149804b74c7523eeb950b2aec05444d7c81ba01023c6220f3f15af2e9",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "b095c2c149804b74c7523eeb950b2aec05444d7c81ba01023c6220f3f15af2e9"
     },
     {
       "id": "photo-lossless-q0-m5",
@@ -2187,8 +2168,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "948ba436c6a6bf3b2dc9d62578066a52f34bb6e4d1c8c639c5d17c6e1fe51aee",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "948ba436c6a6bf3b2dc9d62578066a52f34bb6e4d1c8c639c5d17c6e1fe51aee"
     },
     {
       "id": "photo-lossless-q0-m6",
@@ -2205,8 +2185,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "948ba436c6a6bf3b2dc9d62578066a52f34bb6e4d1c8c639c5d17c6e1fe51aee",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "948ba436c6a6bf3b2dc9d62578066a52f34bb6e4d1c8c639c5d17c6e1fe51aee"
     },
     {
       "id": "photo-lossless-q100-m0",
@@ -2223,8 +2202,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "1e5a0684b9c822894cec8f7fa4a086349343ada5c40d7c1d98159c13db83c17c",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "1e5a0684b9c822894cec8f7fa4a086349343ada5c40d7c1d98159c13db83c17c"
     },
     {
       "id": "photo-lossless-q100-m1",
@@ -2241,8 +2219,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "09bf0960469917a6c47a71a8d40d1e0b8f36a88752e13d7dbf7418830cfa0ffe",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "09bf0960469917a6c47a71a8d40d1e0b8f36a88752e13d7dbf7418830cfa0ffe"
     },
     {
       "id": "photo-lossless-q100-m2",
@@ -2259,8 +2236,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "2e2368acf147c486bc79be667fbe61c4bb8b1c0ff1ae4f85d1841a4adf772478",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "2e2368acf147c486bc79be667fbe61c4bb8b1c0ff1ae4f85d1841a4adf772478"
     },
     {
       "id": "photo-lossless-q100-m3",
@@ -2277,8 +2253,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "6291ec195efe8fedb988d6b929ad6bb1560cb7cff30f6d19e5fc2533a6299695",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "6291ec195efe8fedb988d6b929ad6bb1560cb7cff30f6d19e5fc2533a6299695"
     },
     {
       "id": "photo-lossless-q100-m4",
@@ -2295,8 +2270,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "4716d00047b5181fce2bf1e909f4007e635da45340f699e4daec15f5fa57aa48",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "4716d00047b5181fce2bf1e909f4007e635da45340f699e4daec15f5fa57aa48"
     },
     {
       "id": "photo-lossless-q100-m5",
@@ -2313,8 +2287,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "c3e7046d1a26ce8b7602ce898fdb8757d71d17db45d33c427c2df7fcf82680a6",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "c3e7046d1a26ce8b7602ce898fdb8757d71d17db45d33c427c2df7fcf82680a6"
     },
     {
       "id": "photo-lossless-q100-m6",
@@ -2331,8 +2304,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "c3e7046d1a26ce8b7602ce898fdb8757d71d17db45d33c427c2df7fcf82680a6",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "c3e7046d1a26ce8b7602ce898fdb8757d71d17db45d33c427c2df7fcf82680a6"
     },
     {
       "id": "photo-lossless-q25-m0",
@@ -2349,8 +2321,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "b4100b28cd23d4927c97c9fa47fc8d8db9df361aa8334876583ce724bec04798",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "b4100b28cd23d4927c97c9fa47fc8d8db9df361aa8334876583ce724bec04798"
     },
     {
       "id": "photo-lossless-q25-m1",
@@ -2367,8 +2338,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "334ded13ded1bedb295e3f2d5542281047d4f5aa24903f37363562b1df35ff54",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "334ded13ded1bedb295e3f2d5542281047d4f5aa24903f37363562b1df35ff54"
     },
     {
       "id": "photo-lossless-q25-m2",
@@ -2385,8 +2355,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "ad0c8846daf88dd38344f1b03c702c29b79c8fd9e70010ccf6f2f45a8bca881b",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "ad0c8846daf88dd38344f1b03c702c29b79c8fd9e70010ccf6f2f45a8bca881b"
     },
     {
       "id": "photo-lossless-q25-m3",
@@ -2403,8 +2372,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "9f6d305c76e944f0f8ffe38b6e81f553a8246efffc6cdbed48b9515c8a779efa",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "9f6d305c76e944f0f8ffe38b6e81f553a8246efffc6cdbed48b9515c8a779efa"
     },
     {
       "id": "photo-lossless-q25-m4",
@@ -2421,8 +2389,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "4f6727788bf92378b842b3936c6a11aa49fd9bcec1f36de04a08aa81b35b0221",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "4f6727788bf92378b842b3936c6a11aa49fd9bcec1f36de04a08aa81b35b0221"
     },
     {
       "id": "photo-lossless-q25-m5",
@@ -2439,8 +2406,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "627530712c5847f3732036609a2d7244a8ffa5db38fb82ed2a0c5760c4189b0e",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "627530712c5847f3732036609a2d7244a8ffa5db38fb82ed2a0c5760c4189b0e"
     },
     {
       "id": "photo-lossless-q25-m6",
@@ -2457,8 +2423,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "627530712c5847f3732036609a2d7244a8ffa5db38fb82ed2a0c5760c4189b0e",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "627530712c5847f3732036609a2d7244a8ffa5db38fb82ed2a0c5760c4189b0e"
     },
     {
       "id": "photo-lossless-q50-m0",
@@ -2475,8 +2440,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "cc3f3bba80f3e560ae51f5b4a4f0e31cf5429dad29d8946ac2e524909156bcc4",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "cc3f3bba80f3e560ae51f5b4a4f0e31cf5429dad29d8946ac2e524909156bcc4"
     },
     {
       "id": "photo-lossless-q50-m1",
@@ -2493,8 +2457,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "2cea57e976e7d15cd2ca859f4b377647012090d7bdd5ee08c8ba27c0304cefab",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "2cea57e976e7d15cd2ca859f4b377647012090d7bdd5ee08c8ba27c0304cefab"
     },
     {
       "id": "photo-lossless-q50-m2",
@@ -2511,8 +2474,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "2b5b51d1aa30649899eabcc4f960ffe03048764c93dda0f771a417b7126d9217",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "2b5b51d1aa30649899eabcc4f960ffe03048764c93dda0f771a417b7126d9217"
     },
     {
       "id": "photo-lossless-q50-m3",
@@ -2529,8 +2491,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "a65eac3b7158fc4d6371b264d647dd5b3eb7f8123f192ab4a31e11db48845aa0",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "a65eac3b7158fc4d6371b264d647dd5b3eb7f8123f192ab4a31e11db48845aa0"
     },
     {
       "id": "photo-lossless-q50-m4",
@@ -2547,8 +2508,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "55a50860e0d672547a518783c839e110f12fecde2c7050493d20bf0996a21baa",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "55a50860e0d672547a518783c839e110f12fecde2c7050493d20bf0996a21baa"
     },
     {
       "id": "photo-lossless-q50-m5",
@@ -2565,8 +2525,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "9e49dee6a0d049c090229d2fb09add6f1595ed5bc4e7c3cb9fec8347120c3d37",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "9e49dee6a0d049c090229d2fb09add6f1595ed5bc4e7c3cb9fec8347120c3d37"
     },
     {
       "id": "photo-lossless-q50-m6",
@@ -2583,8 +2542,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "9e49dee6a0d049c090229d2fb09add6f1595ed5bc4e7c3cb9fec8347120c3d37",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "9e49dee6a0d049c090229d2fb09add6f1595ed5bc4e7c3cb9fec8347120c3d37"
     },
     {
       "id": "photo-lossless-q75-m0",
@@ -2601,8 +2559,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "d16f4abf8e0ea945b14f9fa1e9f8bf0d42600b073d9ce9690c03bfc0fb218a51",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "d16f4abf8e0ea945b14f9fa1e9f8bf0d42600b073d9ce9690c03bfc0fb218a51"
     },
     {
       "id": "photo-lossless-q75-m1",
@@ -2619,8 +2576,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "3f01db26604c645ffa53d3d4c8c695ff6b7b7eab7e7eea2c33e2256ff97b3065",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "3f01db26604c645ffa53d3d4c8c695ff6b7b7eab7e7eea2c33e2256ff97b3065"
     },
     {
       "id": "photo-lossless-q75-m2",
@@ -2637,8 +2593,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "aafa762b571b69d657901d035700f81264c93332db37db84578f93c2ea2309f9",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "aafa762b571b69d657901d035700f81264c93332db37db84578f93c2ea2309f9"
     },
     {
       "id": "photo-lossless-q75-m3",
@@ -2655,8 +2610,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "177262921d6350ff009a6be1893540dc0c010ede87ee8d573f88c2de0e789dc4",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "177262921d6350ff009a6be1893540dc0c010ede87ee8d573f88c2de0e789dc4"
     },
     {
       "id": "photo-lossless-q75-m4",
@@ -2673,8 +2627,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "be1052f3551e9caacd1cb7da71bc7531baa9fe9b9f8b6517764c2d03103e5475",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "be1052f3551e9caacd1cb7da71bc7531baa9fe9b9f8b6517764c2d03103e5475"
     },
     {
       "id": "photo-lossless-q75-m5",
@@ -2691,8 +2644,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "4bb870b745cc754386617d3dde309ccc7adbb20a7c5954d4d8fb47672a4eeaa9",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "4bb870b745cc754386617d3dde309ccc7adbb20a7c5954d4d8fb47672a4eeaa9"
     },
     {
       "id": "photo-lossless-q75-m6",
@@ -2709,8 +2661,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "4bb870b745cc754386617d3dde309ccc7adbb20a7c5954d4d8fb47672a4eeaa9",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "4bb870b745cc754386617d3dde309ccc7adbb20a7c5954d4d8fb47672a4eeaa9"
     },
     {
       "id": "photo-lossless-q90-m0",
@@ -2727,8 +2678,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "0c8feac5e40afcb9512339b71c4231b08dd62342b24a583990ba05d9443b8930",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "0c8feac5e40afcb9512339b71c4231b08dd62342b24a583990ba05d9443b8930"
     },
     {
       "id": "photo-lossless-q90-m1",
@@ -2745,8 +2695,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "6600516c13a4134024b9373b77ac218e9fbb716195559c5d6918ecdcad568cef",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "6600516c13a4134024b9373b77ac218e9fbb716195559c5d6918ecdcad568cef"
     },
     {
       "id": "photo-lossless-q90-m2",
@@ -2763,8 +2712,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "85175586c4519b6f47c667881100488add60fd59ec058c800bec60fab58f4260",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "85175586c4519b6f47c667881100488add60fd59ec058c800bec60fab58f4260"
     },
     {
       "id": "photo-lossless-q90-m3",
@@ -2781,8 +2729,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "2de3a7be954d69b9b1a9bf73c2c9acf192a0a71cb1b4bf26c0ae87082b1780bc",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "2de3a7be954d69b9b1a9bf73c2c9acf192a0a71cb1b4bf26c0ae87082b1780bc"
     },
     {
       "id": "photo-lossless-q90-m4",
@@ -2799,8 +2746,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "424f3dd8c2420bf3951cd5c10723ca1ae568ac1ab8f0102b2f3af96fc3b82530",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "424f3dd8c2420bf3951cd5c10723ca1ae568ac1ab8f0102b2f3af96fc3b82530"
     },
     {
       "id": "photo-lossless-q90-m5",
@@ -2817,8 +2763,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "8050725cf4bc036b05f9f6ff8e588d9f4bc3f2cdeeab04e047e3cade973f61db",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "8050725cf4bc036b05f9f6ff8e588d9f4bc3f2cdeeab04e047e3cade973f61db"
     },
     {
       "id": "photo-lossless-q90-m6",
@@ -2835,8 +2780,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "8050725cf4bc036b05f9f6ff8e588d9f4bc3f2cdeeab04e047e3cade973f61db",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "8050725cf4bc036b05f9f6ff8e588d9f4bc3f2cdeeab04e047e3cade973f61db"
     },
     {
       "id": "photo-lossy-q0-m0",
@@ -3753,8 +3697,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "b0ff5420a87b7117d944273dafe43684066c6cae95533df2fbada29cf1523a9f",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "b0ff5420a87b7117d944273dafe43684066c6cae95533df2fbada29cf1523a9f"
     },
     {
       "id": "size-1x1-lossless-q100-m6",
@@ -3771,8 +3714,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "997deda8a70954ebcf59fc5f00e794fdf97dccd1b7a11a7f0936e57589b1be5d",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "997deda8a70954ebcf59fc5f00e794fdf97dccd1b7a11a7f0936e57589b1be5d"
     },
     {
       "id": "size-1x1-lossless-q75-m4",
@@ -3789,8 +3731,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "b0ff5420a87b7117d944273dafe43684066c6cae95533df2fbada29cf1523a9f",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "b0ff5420a87b7117d944273dafe43684066c6cae95533df2fbada29cf1523a9f"
     },
     {
       "id": "size-1x1-lossy-q0-m0",
@@ -3861,8 +3802,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "f335f34e8ed34356872e370aa784b725f32fd827955c02fb66c60b962b5a2b2f",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "f335f34e8ed34356872e370aa784b725f32fd827955c02fb66c60b962b5a2b2f"
     },
     {
       "id": "size-256x256-lossy-q75-m4",
@@ -3897,8 +3837,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "65076217be0386150fe137705854f2dbaced71d11ed8b3cf93bb13d8a3ea6dbf",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "65076217be0386150fe137705854f2dbaced71d11ed8b3cf93bb13d8a3ea6dbf"
     },
     {
       "id": "size-33x65-lossless-q100-m6",
@@ -3915,8 +3854,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "51baf9abd25620588f35b8957df050b9633d229bb57ec2c281849f1d57b8de7d",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "51baf9abd25620588f35b8957df050b9633d229bb57ec2c281849f1d57b8de7d"
     },
     {
       "id": "size-33x65-lossless-q75-m4",
@@ -3933,8 +3871,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "62da776c3bb11b2fa1fb1cbff62bf035def85d5151194994fd503119f9767382",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "62da776c3bb11b2fa1fb1cbff62bf035def85d5151194994fd503119f9767382"
     },
     {
       "id": "size-33x65-lossy-q0-m0",
@@ -4005,8 +3942,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "466020b89367fdf20f5e6f1d617c05e96026dc4aec9b5dcb0cef441d05532f65",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "466020b89367fdf20f5e6f1d617c05e96026dc4aec9b5dcb0cef441d05532f65"
     },
     {
       "id": "size-7x3-lossless-q100-m6",
@@ -4023,8 +3959,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "7ce32b55e397cd1ebd7aa1d1c27715e747d8687eda2a660fbb57833b949b0ee7",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "7ce32b55e397cd1ebd7aa1d1c27715e747d8687eda2a660fbb57833b949b0ee7"
     },
     {
       "id": "size-7x3-lossless-q75-m4",
@@ -4041,8 +3976,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "7ce32b55e397cd1ebd7aa1d1c27715e747d8687eda2a660fbb57833b949b0ee7",
-      "pending": "webp-codec#2: Task 23"
+      "sha256": "7ce32b55e397cd1ebd7aa1d1c27715e747d8687eda2a660fbb57833b949b0ee7"
     },
     {
       "id": "size-7x3-lossy-q0-m0",

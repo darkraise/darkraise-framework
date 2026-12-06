@@ -113,8 +113,14 @@ public sealed class WebPCodecAcceptanceTests
     [Fact(Skip = "Task 28")]
     public void A16_AnimationsEncodeLikeLibwebp() { }
 
-    [Fact(Skip = "Task 23")]
-    public void A17_LosslessEncodeIsExact() { }
+    [Fact]
+    public void A17_LosslessEncodeIsExact()
+    {
+        var tests = new Vp8LEncoderTests();
+        foreach (TheoryDataRow<int, bool, string> row in Vp8LEncoderTests.RoundTripCases())
+            tests.Lossless_round_trip(row.Data.Item1, row.Data.Item2, row.Data.Item3);
+        tests.Corpus_uses_every_tool();
+    }
 
     [Fact(Skip = "Task 31")]
     public void A18_SizeTargetsOnBenchmarkCorpus() { }

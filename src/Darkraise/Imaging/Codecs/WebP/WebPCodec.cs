@@ -357,10 +357,21 @@ public sealed class WebPCodec : IImageCodec
         ImageMetadata? metadata = webp.Metadata;
         if (pulled.Count >= 2)
             throw Unported("animation", 28);
-        if (metadata is not null && (metadata.IccProfile is not null || metadata.Exif is not null || metadata.Xmp is not null))
+        // An orientation other than 1 is written as the minimal EXIF ExifOrientation.Stamp makes, through the mux.
+        bool hasMetadata =
+            pulled[0].Orientation != 1
+            || (
+                metadata is not null && (metadata.IccProfile is not null || metadata.Exif is not null || metadata.Xmp is not null)
+            );
+        if (hasMetadata)
             throw Unported("metadata", 27);
         if (webp.Lossless)
-            throw Unported("lossless", 23);
+        {
+            PulledFrame still = pulled[0];
+            byte[] payload = Vp8LEncoder.Encode(ToArgb(still.Rgba), still.Width, still.Height, webp, false, cancellationToken);
+            output.Write(WebPSimpleWriter.Write(payload, true, default, still.Width, still.Height));
+            return;
+        }
         if (pulled[0].Translucent)
             throw Unported("alpha", 26);
         throw Unported("lossy", 25);
@@ -447,6 +458,18 @@ public sealed class WebPCodec : IImageCodec
         }
 
         return new PulledFrame(rgba, width, height, buffer.Format, delayMs, buffer.Orientation, translucent);
+    }
+
+    // WebPPictureImportRGBA into use_argb: one 0xAARRGGBB word per pixel.
+    private static uint[] ToArgb(byte[] rgba)
+    {
+        var argb = new uint[rgba.Length / 4];
+        for (int i = 0; i < argb.Length; i++)
+        {
+            int o = 4 * i;
+            argb[i] = (uint)rgba[o + 3] << 24 | (uint)rgba[o] << 16 | (uint)rgba[o + 1] << 8 | rgba[o + 2];
+        }
+        return argb;
     }
 
     private static NotSupportedException Unported(string path, int task) => new($"WebP {path} encode lands in Task {task}");

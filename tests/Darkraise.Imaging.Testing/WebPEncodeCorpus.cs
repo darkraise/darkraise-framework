@@ -195,7 +195,7 @@ public sealed record WebPEncodeCorpus(int SchemaVersion, IReadOnlyList<string> F
         file is null ? null : File.ReadAllBytes(Path.Combine(directory, file));
 
     // The generator's PAMs: P7, RGB_ALPHA, MAXVAL 255; Bgra8 swaps red and blue.
-    private static EnginePixelBuffer ReadRgba8(string path, EnginePixelFormat format)
+    public static EnginePixelBuffer ReadRgba8(string path, EnginePixelFormat format)
     {
         byte[] bytes = File.ReadAllBytes(path);
         int end = bytes.AsSpan().IndexOf("ENDHDR\n"u8);
