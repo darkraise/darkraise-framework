@@ -14,6 +14,7 @@ internal abstract class EntityConfiguration(
     private readonly List<PropertyConfiguration> properties = [];
     private readonly List<IndexConfiguration> indexes = [];
     private readonly List<string> setNames = [];
+    private readonly List<RelationshipConfiguration> relationships = [];
 
     [DynamicallyAccessedMembers(
         DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
@@ -46,6 +47,9 @@ internal abstract class EntityConfiguration(
     /// <summary>The configured indexes, in the order first configured.</summary>
     public IReadOnlyList<IndexConfiguration> Indexes => indexes;
 
+    /// <summary>The relationships this type's builder started, in the order first configured.</summary>
+    public IReadOnlyList<RelationshipConfiguration> Relationships => relationships;
+
     /// <summary>The names of the context's set properties of this type, in the order discovered.</summary>
     public IReadOnlyList<string> SetNames => setNames;
 
@@ -65,6 +69,27 @@ internal abstract class EntityConfiguration(
             return found;
         PropertyConfiguration added = new(name);
         properties.Add(added);
+        return added;
+    }
+
+    /// <summary>
+    /// The relationship over this named navigation, added when there is none; a chain that names no navigation always
+    /// adds one.
+    /// </summary>
+    public RelationshipConfiguration GetOrAddRelationship(string? navigationName, bool isCollection, Type inverseType)
+    {
+        if (navigationName is not null)
+        {
+            foreach (RelationshipConfiguration relationship in relationships)
+                if (
+                    string.Equals(relationship.NavigationName, navigationName, StringComparison.Ordinal)
+                    && relationship.IsCollection == isCollection
+                    && relationship.InverseType == inverseType
+                )
+                    return relationship;
+        }
+        RelationshipConfiguration added = new(ClrType, navigationName, isCollection, inverseType);
+        relationships.Add(added);
         return added;
     }
 
@@ -127,4 +152,19 @@ internal sealed class EntityConfiguration<
         }
         return new RuntimeEntityType<TEntity>(table, schema, properties, key, indexes, binders, ViewSet, View, ViewSchema);
     }
+}
+
+/// <summary>The model's entity configurations, as the builders below <c>Darkraise.Data</c> reach them (G5).</summary>
+[Experimental("DRDATA001")]
+internal interface IModelConfiguration
+{
+    /// <summary>The configuration of <typeparamref name="TEntity"/>, added to the model when it has none.</summary>
+    /// <typeparam name="TEntity">The entity type.</typeparam>
+    EntityConfiguration<TEntity> GetOrAdd<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+        )]
+            TEntity
+    >()
+        where TEntity : class;
 }
