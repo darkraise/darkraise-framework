@@ -80,16 +80,19 @@ internal sealed class RelationshipConventions
         this.mapping = mapping;
     }
 
-    /// <summary>Builds the relationships of <paramref name="built"/>, adding a failure for each one that cannot be.</summary>
+    /// <summary>
+    /// Builds the relationships of <paramref name="built"/>, adding a failure for each one that cannot be, and adds each
+    /// implicit many-to-many join type to <paramref name="built"/>.
+    /// </summary>
     public static void Apply(
-        IReadOnlyList<RuntimeEntityType> built,
+        List<RuntimeEntityType> built,
         IReadOnlyDictionary<Type, EntityConfiguration> configurations,
         IReadOnlyDictionary<Type, IReadOnlyList<ScannedProperty>> scanned,
         ModelBuildFailures failures,
         StoreTypeMapping mapping
     ) => new RelationshipConventions(built, configurations, scanned, failures, mapping).Run(built);
 
-    private void Run(IReadOnlyList<RuntimeEntityType> built)
+    private void Run(List<RuntimeEntityType> built)
     {
         List<RuntimeNavigation> navigations = [];
         foreach (RuntimeEntityType entity in built)
@@ -133,6 +136,16 @@ internal sealed class RelationshipConventions
         foreach (Edge edge in edges)
             if (!edge.ManyToMany)
                 Build(edge);
+
+        // Join types come last: an explicit join entity's foreign keys are the ones the steps above built.
+        Dictionary<string, RuntimeEntityType> names = built.ToDictionary(entity => entity.Name, StringComparer.Ordinal);
+        Dictionary<(string?, string), RuntimeEntityType> tables = [];
+        foreach (RuntimeEntityType entity in built)
+            if (entity.HasTable)
+                tables.TryAdd((entity.Schema, entity.Table), entity);
+        foreach (Edge edge in edges)
+            if (edge.ManyToMany)
+                ManyToMany(edge, built, names, tables);
 
         foreach (RuntimeEntityType entity in built)
         {
@@ -362,6 +375,199 @@ internal sealed class RelationshipConventions
             toDependent.ForeignKey = foreignKey;
             toDependent.Inverse = toPrincipal;
         }
+    }
+
+    // §3.3: the join type, implicit or UsingEntity<TJoin>, and the two skip navigations over it. The left side is the one
+    // whose name sorts first (the side that started the edge, for a type with itself); the join's key leads with it.
+    private void ManyToMany(
+        Edge edge,
+        List<RuntimeEntityType> built,
+        Dictionary<string, RuntimeEntityType> names,
+        Dictionary<(string?, string), RuntimeEntityType> tables
+    )
+    {
+        bool firstIsLeft = string.CompareOrdinal(edge.First.DisplayName, edge.Second.DisplayName) <= 0;
+        RuntimeEntityType left = firstIsLeft ? edge.First : edge.Second;
+        RuntimeEntityType right = firstIsLeft ? edge.Second : edge.First;
+        RuntimeNavigation? fromLeft = firstIsLeft ? edge.FirstNavigation : edge.SecondNavigation;
+        RuntimeNavigation? fromRight = firstIsLeft ? edge.SecondNavigation : edge.FirstNavigation;
+        if (left.Key is null || right.Key is null)
+            return;
+
+        RuntimeEntityType join;
+        RuntimeForeignKey? toLeft;
+        RuntimeForeignKey? toRight;
+        if (edge.Facet(configured => configured.JoinEntityType) is { } joinType)
+        {
+            if (!byType.TryGetValue(joinType, out RuntimeEntityType? explicitJoin))
+                return;
+            join = explicitJoin;
+            if ((toLeft = JoinForeignKey(join, left, right, left, null)) is null)
+                return;
+            if ((toRight = JoinForeignKey(join, left, right, right, toLeft)) is null)
+                return;
+        }
+        else
+        {
+            string name = edge.Facet(configured => configured.JoinEntityName) ?? left.DisplayName + right.DisplayName;
+            RuntimeEntityType? other = names.GetValueOrDefault(name) ?? tables.GetValueOrDefault((null, name));
+            if (other is not null)
+            {
+                failures.Add(
+                    left.ClrType,
+                    fromLeft?.Name,
+                    $"the join entity {name} of the many-to-many relationship with {right.DisplayName} maps the table {name}, which {other.DisplayName} also maps.",
+                    "UsingEntity(\"Name\") on one of the relationships, giving its join entity its own name and table."
+                );
+                return;
+            }
+            List<RuntimeProperty> properties = [];
+            List<RuntimeProperty> leftProperties = JoinProperties(properties, left, fromRight);
+            List<RuntimeProperty> rightProperties = JoinProperties(properties, right, fromLeft);
+            RuntimeKey key = new(IdentifierNames.Shorten("PK_" + name, mapping.MaxIdentifierBytes), properties);
+            join = new RuntimeEntityType<JoinRow>(
+                name,
+                null,
+                properties,
+                key,
+                [],
+                [
+                    .. properties.Select(property =>
+                        (ColumnBinder<JoinRow>)ColumnBinders.JoinRow(name, property, properties.Count)
+                    ),
+                ],
+                name: name
+            );
+            toLeft = JoinForeignKey(join, left, leftProperties);
+            toRight = JoinForeignKey(join, right, rightProperties);
+            built.Add(join);
+            names.Add(name, join);
+            tables.Add((null, name), join);
+        }
+
+        RuntimeSkipNavigation? leftSkip = fromLeft is null ? null : Skip(fromLeft, join, toLeft, toRight);
+        RuntimeSkipNavigation? rightSkip = fromRight is null ? null : Skip(fromRight, join, toRight, toLeft);
+        if (leftSkip is not null && rightSkip is not null)
+        {
+            leftSkip.Inverse = rightSkip;
+            rightSkip.Inverse = leftSkip;
+        }
+    }
+
+    // One join property per key property of side, named after the navigation that leads to side (else side's name).
+    private static List<RuntimeProperty> JoinProperties(
+        List<RuntimeProperty> properties,
+        RuntimeEntityType side,
+        RuntimeNavigation? toSide
+    )
+    {
+        List<RuntimeProperty> added = [];
+        foreach (RuntimeProperty keyProperty in side.RequiredKey.Properties)
+        {
+            string name = (toSide?.Name ?? side.DisplayName) + keyProperty.Name;
+            string candidate = name;
+            for (int suffix = 1; properties.Any(property => property.Name == candidate); suffix++)
+                candidate = name + suffix.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            RuntimeProperty property = new(
+                candidate,
+                properties.Count,
+                keyProperty.ClrType,
+                candidate,
+                keyProperty.StoreType,
+                keyProperty.Kind,
+                false,
+                keyProperty.MaxLength,
+                keyProperty.EnumAsString,
+                ValueGeneration.Never,
+                null
+            );
+            properties.Add(property);
+            added.Add(property);
+        }
+        return added;
+    }
+
+    // An implicit join type's required, cascading foreign key to one side, indexed unless it leads the key.
+    private RuntimeForeignKey JoinForeignKey(
+        RuntimeEntityType join,
+        RuntimeEntityType principal,
+        List<RuntimeProperty> properties
+    )
+    {
+        AddIndex(join, properties, false);
+        string constraint = IdentifierNames.Shorten(
+            "FK_" + join.Table + "_" + principal.Table + "_" + string.Join("_", properties.Select(property => property.Column)),
+            mapping.MaxIdentifierBytes
+        );
+        RuntimeForeignKey foreignKey = new(
+            join,
+            principal,
+            properties,
+            principal.RequiredKey,
+            true,
+            false,
+            DeleteBehavior.Cascade,
+            constraint,
+            "many-to-many"
+        );
+        join.ForeignKeys = [.. join.ForeignKeys, foreignKey];
+        principal.ReferencingForeignKeys = [.. principal.ReferencingForeignKeys, foreignKey];
+        return foreignKey;
+    }
+
+    // UsingEntity<TJoin>: the one foreign key of TJoin to side, configured or found by the convention's name forms.
+    private RuntimeForeignKey? JoinForeignKey(
+        RuntimeEntityType join,
+        RuntimeEntityType left,
+        RuntimeEntityType right,
+        RuntimeEntityType side,
+        RuntimeForeignKey? taken
+    )
+    {
+        RuntimeForeignKey[] found = [.. join.ForeignKeys.Where(key => key.Principal == side && key != taken)];
+        if (found.Length == 0 && taken?.Principal != side && Conventional(join, side, null) is not null)
+        {
+            int before = failures.Count;
+            Build(new Edge(join, null, side) { FirstIsDependent = true });
+            if (failures.Count > before)
+                return null;
+            found = [.. join.ForeignKeys.Where(key => key.Principal == side && key != taken)];
+        }
+        if (found.Length == 1)
+            return found[0];
+        failures.Add(
+            join.ClrType,
+            null,
+            $"UsingEntity<{join.DisplayName}>() joins {left.DisplayName} and {right.DisplayName}, but {join.DisplayName} has {found.Length} foreign keys to {side.DisplayName}, and a join entity needs exactly one to each side.",
+            $"give {join.DisplayName} one foreign key to {side.DisplayName}: properties named {side.DisplayName} and the key's property names, or HasOne<{side.DisplayName}>() with HasForeignKey on it."
+        );
+        return null;
+    }
+
+    // Moves a collection navigation of a many-to-many relationship from the navigations to the skip navigations.
+    private static RuntimeSkipNavigation Skip(
+        RuntimeNavigation navigation,
+        RuntimeEntityType join,
+        RuntimeForeignKey foreignKey,
+        RuntimeForeignKey inverseForeignKey
+    )
+    {
+        RuntimeEntityType declaring = navigation.DeclaringType;
+        RuntimeSkipNavigation skip = new(
+            navigation.Name,
+            declaring,
+            navigation.TargetType,
+            join,
+            foreignKey,
+            inverseForeignKey,
+            (CollectionAccessor)navigation.Accessor
+        );
+        declaring.Navigations = [.. declaring.Navigations.Where(other => other != navigation)];
+        declaring.SkipNavigations =
+        [
+            .. declaring.SkipNavigations.Append(skip).OrderBy(other => other.Name, StringComparer.Ordinal),
+        ];
+        return skip;
     }
 
     // Step 4: the side HasForeignKey<TDependent> or [ForeignKey] names, else the one side with a conventional foreign key.

@@ -14,7 +14,8 @@ internal sealed class RuntimeModel
     public RuntimeModel(IEnumerable<RuntimeEntityType> entityTypes)
     {
         EntityTypes = [.. entityTypes.OrderBy(entity => entity.Name, StringComparer.Ordinal)];
-        byType = EntityTypes.ToDictionary(entity => entity.ClrType);
+        // Every implicit join type shares the class JoinRow, so only application types are found by CLR type.
+        byType = EntityTypes.Where(entity => entity.ClrType != typeof(JoinRow)).ToDictionary(entity => entity.ClrType);
         byName = EntityTypes.ToDictionary(entity => entity.Name, StringComparer.Ordinal);
     }
 
@@ -81,6 +82,11 @@ internal sealed class RuntimeModel
                 text.Append(
                     CultureInfo.InvariantCulture,
                     $"  Navigation {navigation.Name} {(navigation.IsCollection ? "collection" : "reference")} {navigation.TargetType.Name} inverse {navigation.Inverse?.Name ?? "-"} foreign key {navigation.ForeignKey?.ConstraintName ?? "-"}\n"
+                );
+            foreach (RuntimeSkipNavigation navigation in entity.SkipNavigations)
+                text.Append(
+                    CultureInfo.InvariantCulture,
+                    $"  SkipNavigation {navigation.Name} {navigation.TargetType.Name} join {navigation.JoinType.Name} inverse {navigation.Inverse?.Name ?? "-"}\n"
                 );
         }
         return text.ToString();

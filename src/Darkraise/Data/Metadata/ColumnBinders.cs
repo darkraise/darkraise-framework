@@ -85,6 +85,33 @@ internal static class ColumnBinders
     public static ShadowBinder<TEntity> Shadow<TEntity>(string entityName, RuntimeProperty property)
         where TEntity : class => new(entityName, property);
 
+    /// <summary>The binder of a property of an implicit join type, over the row's values.</summary>
+    /// <param name="entityName">The join type's name.</param>
+    /// <param name="property">The property.</param>
+    /// <param name="count">The join type's property count: the length of a row's values.</param>
+    public static JoinRowBinder JoinRow(string entityName, RuntimeProperty property, int count) =>
+        new(entityName, property, count);
+
+    /// <summary>The value of a property no value was given yet: the type's zero, or NULL for a kind with none.</summary>
+    internal static ScalarValue Zero(ScalarKind kind) =>
+        kind switch
+        {
+            ScalarKind.Boolean => ScalarValue.From(false),
+            ScalarKind.Int16 => ScalarValue.From((short)0),
+            ScalarKind.Int32 => ScalarValue.From(0),
+            ScalarKind.Int64 => ScalarValue.From(0L),
+            ScalarKind.Single => ScalarValue.From(0f),
+            ScalarKind.Double => ScalarValue.From(0d),
+            ScalarKind.Decimal => ScalarValue.From(0m),
+            ScalarKind.Guid => ScalarValue.From(Guid.Empty),
+            ScalarKind.DateOnly => ScalarValue.From(default(DateOnly)),
+            ScalarKind.TimeOnly => ScalarValue.From(default(TimeOnly)),
+            ScalarKind.DateTime => ScalarValue.From(default(DateTime)),
+            ScalarKind.DateTimeOffset => ScalarValue.From(default(DateTimeOffset)),
+            ScalarKind.TimeSpan => ScalarValue.From(default(TimeSpan)),
+            _ => ScalarValue.Null(kind),
+        };
+
     private static ColumnBinder<TEntity> Value<TEntity, T>(in BinderSource source, ScalarType scalar)
         where TEntity : class
         where T : struct =>
@@ -146,7 +173,7 @@ internal sealed class ShadowBinder<TEntity>(string entityName, RuntimeProperty p
     /// The value of an entity that has no shadow values yet: NULL for a nullable property or a reference type, else the
     /// type's zero.
     /// </summary>
-    public ScalarValue Default => Property.IsNullable || AcceptsNull ? ScalarValue.Null(Kind) : Zero(Kind);
+    public ScalarValue Default => Property.IsNullable || AcceptsNull ? ScalarValue.Null(Kind) : ColumnBinders.Zero(Kind);
 
     /// <summary>The property's value in <paramref name="shadow"/>; <see cref="Default"/> when it is null.</summary>
     public ScalarValue Get(ScalarValue[]? shadow) => shadow is null ? Default : shadow[Property.ShadowIndex];
@@ -198,23 +225,58 @@ internal sealed class ShadowBinder<TEntity>(string entityName, RuntimeProperty p
         result = default;
         return false;
     }
+}
 
-    private static ScalarValue Zero(ScalarKind kind) =>
-        kind switch
-        {
-            ScalarKind.Boolean => ScalarValue.From(false),
-            ScalarKind.Int16 => ScalarValue.From((short)0),
-            ScalarKind.Int32 => ScalarValue.From(0),
-            ScalarKind.Int64 => ScalarValue.From(0L),
-            ScalarKind.Single => ScalarValue.From(0f),
-            ScalarKind.Double => ScalarValue.From(0d),
-            ScalarKind.Decimal => ScalarValue.From(0m),
-            ScalarKind.Guid => ScalarValue.From(Guid.Empty),
-            ScalarKind.DateOnly => ScalarValue.From(default(DateOnly)),
-            ScalarKind.TimeOnly => ScalarValue.From(default(TimeOnly)),
-            ScalarKind.DateTime => ScalarValue.From(default(DateTime)),
-            ScalarKind.DateTimeOffset => ScalarValue.From(default(DateTimeOffset)),
-            ScalarKind.TimeSpan => ScalarValue.From(default(TimeSpan)),
-            _ => ScalarValue.Null(kind),
-        };
+/// <summary>
+/// The binder of a property of an implicit join type: it reads and writes the <see cref="JoinRow"/>'s own values at the
+/// property's index, since a join row has no CLR property to bind.
+/// </summary>
+[Experimental("DRDATA001")]
+internal sealed class JoinRowBinder(string entityName, RuntimeProperty property, int count)
+    : ColumnBinder<JoinRow>(entityName, property.Name, property.Kind, property.IsNullable)
+{
+    private readonly int index = property.Index;
+
+    /// <summary>The value of a row no value was given yet.</summary>
+    public ScalarValue Default => AcceptsNull ? ScalarValue.Null(Kind) : ColumnBinders.Zero(Kind);
+
+    public override void Read(RowReader reader, int ordinal, JoinRow entity)
+    {
+        ScalarValue value = ReadValue(reader, ordinal);
+        if (value.IsNull && !AcceptsNull)
+            throw NullIntoNonNullable(property.ClrType);
+        entity.ValuesFor(count)[index] = value;
+    }
+
+    public override void Write(JoinRow entity, ParameterWriter writer) => Get(entity).WriteTo(writer);
+
+    public override ScalarValue Snapshot(JoinRow entity)
+    {
+        ScalarValue value = Get(entity);
+        return value.Kind == ScalarKind.Bytes && !value.IsNull ? ScalarValue.From((byte[])value.AsBytes().Clone()) : value;
+    }
+
+    public override bool Matches(JoinRow entity, in ScalarValue value) => Get(entity).Equals(value);
+
+    public override ScalarValue ReadValue(RowReader reader, int ordinal) =>
+        reader.IsNull(ordinal) ? ScalarValue.Null(Kind) : ScalarValue.Read(reader, ordinal, Kind);
+
+    /// <exception cref="ArgumentException"><paramref name="value"/> is not of the property's kind.</exception>
+    public override void Set(JoinRow entity, in ScalarValue value)
+    {
+        if (value.Kind != Kind)
+            throw new ArgumentException($"{EntityName}.{PropertyName} holds {Kind} values, not {value.Kind}.", nameof(value));
+        if (value.IsNull && !AcceptsNull)
+            throw NullIntoNonNullable(property.ClrType);
+        entity.ValuesFor(count)[index] = value;
+    }
+
+    /// <remarks>A join type has no application type, so no caller finds a join row by a key value.</remarks>
+    public override bool TryConvertKey(object? value, out ScalarValue result)
+    {
+        result = default;
+        return false;
+    }
+
+    private ScalarValue Get(JoinRow entity) => entity.Values.Length == 0 ? Default : entity.Values[index];
 }
