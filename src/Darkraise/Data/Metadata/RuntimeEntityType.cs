@@ -16,10 +16,13 @@ internal abstract class RuntimeEntityType
         IReadOnlyList<RuntimeIndex> indexes,
         bool hasView,
         string? view,
-        string? viewSchema
+        string? viewSchema,
+        string? name
     )
     {
         ClrType = clrType;
+        Name = name ?? clrType.FullName ?? clrType.Name;
+        DisplayName = name ?? clrType.Name;
         Table = table;
         Schema = schema;
         Properties = properties;
@@ -31,6 +34,14 @@ internal abstract class RuntimeEntityType
     }
 
     public Type ClrType { get; }
+
+    /// <summary>
+    /// The name unique in the model, which orders and prints it: the CLR type's full name, or a join entity's own name.
+    /// </summary>
+    public string Name { get; }
+
+    /// <summary>The name messages print: the CLR type's short name, or a join entity's own name.</summary>
+    public string DisplayName { get; }
 
     public string Table { get; }
 
@@ -73,6 +84,27 @@ internal abstract class RuntimeEntityType
     public string? ViewSchema { get; }
 
     public IReadOnlyList<RuntimeIndex> Indexes { get; }
+
+    /// <summary>The relationships in which this type is the dependent.</summary>
+    public IReadOnlyList<RuntimeForeignKey> ForeignKeys { get; internal set; } = [];
+
+    /// <summary>The relationships in which this type is the principal.</summary>
+    public IReadOnlyList<RuntimeForeignKey> ReferencingForeignKeys { get; internal set; } = [];
+
+    /// <summary>The reference and collection navigations, ordinally by name.</summary>
+    public IReadOnlyList<RuntimeNavigation> Navigations { get; internal set; } = [];
+
+    /// <summary>The many-to-many navigations, ordinally by name.</summary>
+    public IReadOnlyList<RuntimeSkipNavigation> SkipNavigations { get; internal set; } = [];
+
+    /// <summary>The navigation named <paramref name="name"/>, compared ordinally; null when there is none.</summary>
+    public RuntimeNavigation? FindNavigation(string name)
+    {
+        foreach (RuntimeNavigation navigation in Navigations)
+            if (string.Equals(navigation.Name, name, StringComparison.Ordinal))
+                return navigation;
+        return null;
+    }
 
     /// <summary>Calls <paramref name="visitor"/> with this entity type as its typed <c>RuntimeEntityType&lt;TEntity&gt;</c>.</summary>
     public abstract void Accept(IEntityTypeVisitor visitor);
@@ -143,9 +175,10 @@ internal sealed class RuntimeEntityType<
         IReadOnlyList<ColumnBinder<TEntity>> binders,
         bool hasView = false,
         string? view = null,
-        string? viewSchema = null
+        string? viewSchema = null,
+        string? name = null
     )
-        : base(typeof(TEntity), table, schema, properties, key, indexes, hasView, view, viewSchema)
+        : base(typeof(TEntity), table, schema, properties, key, indexes, hasView, view, viewSchema, name)
     {
         if (binders.Count != properties.Count)
             throw new ArgumentException($"{typeof(TEntity).Name}: one binder per property is required.", nameof(binders));
