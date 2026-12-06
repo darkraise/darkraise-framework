@@ -21,6 +21,11 @@ public sealed class PortedFileHeaderTests
 
     private const string LibWebP = "https://github.com/webmproject/libwebp/blob/" + LibWebPTag + "/src/";
 
+    private const string OptimizedRoutinesTag = "v26.07";
+
+    private const string OptimizedRoutines =
+        "https://github.com/ARM-software/optimized-routines/blob/" + OptimizedRoutinesTag + "/math/";
+
     private const string WuQuantizer =
         "https://github.com/erich666/GraphicsGems/blob/aed3c42de96bb34c6ed5d517040a86c93ff9e5f1/gemsii/quantizer.c";
 
@@ -51,6 +56,8 @@ public sealed class PortedFileHeaderTests
         ("Imaging/Codecs/WebP/Vp8Upsampler.Vector.cs", LibWebP + "dsp/upsampling.c", "libwebp 1.6.0"),
         ("Imaging/Codecs/WebP/WebPAlphaDecoder.cs", LibWebP + "dec/alpha_dec.c", "libwebp 1.6.0"),
         ("Imaging/Codecs/WebP/WebPCompositor.cs", LibWebP + "demux/anim_decode.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/WebPMath.cs", OptimizedRoutines + "exp.c", "optimized-routines " + OptimizedRoutinesTag),
+        ("Imaging/Codecs/WebP/WebPMathData.cs", OptimizedRoutines + "exp_data.c", "optimized-routines " + OptimizedRoutinesTag),
     ];
 
     private const string OriginPrefix = "// Origin: ";
