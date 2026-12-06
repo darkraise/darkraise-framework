@@ -1,6 +1,7 @@
 /* Decodes one WebP with libwebp into composited canonical RGBA16 PAM frames, as libwebp's own tools show them.
  *
  *   webp_reference <in.webp> <out-prefix> [--incremental]
+ *   webp_reference --dump-mb0 <in.webp>
  *   webp_reference --version
  *
  * Exit 0: <out-prefix>-<k>.pam per frame (TUPLTYPE RGB_ALPHA, MAXVAL 65535, each sample v * 257) and one JSON line on
@@ -12,6 +13,13 @@
  *   below last_y are written and the rest are zero, and lastY is last_y.
  * Exit 2: libwebp refused the file: "libwebp: <VP8StatusCode name>" or "libwebp: demux failed" on stderr.
  *
+ * --dump-mb0 parses a VP8 still's headers and its first macroblock row as VP8Decode does (VP8GetHeaders,
+ *   VP8EnterCritical, VP8InitFrame, VP8ParseIntraModeRow, VP8DecodeMB over row 0) and prints one JSON line:
+ *   {"macroblocks": [{"ySegment", "isI4x4", "ymode", "imodes": [16]|null, "uvmode", "skip", "coeffs": [384]}]}, one
+ *   entry per macroblock of row 0 in order. ymode is B_PRED (10) for an intra-4x4 macroblock, whose sixteen modes are
+ *   imodes; skip is the parsed skip flag (0 without the skip probability); coeffs is VP8MBData.coeffs after
+ *   ParseResiduals (dequantised, the Y2 transform applied), in libwebp's storage order.
+ *
  * Run-time CPU dispatch is switched off before any decode (VP8GetCPUInfo = NULL, cwebp -noasm's mechanism), and the
  * library is built with no SIMD path, so the reference runs one deterministic scalar path.
  *
@@ -21,6 +29,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "src/dec/vp8i_dec.h"
+#include "src/dec/webpi_dec.h"
 #include "src/webp/decode.h"
 #include "src/webp/demux.h"
 
@@ -343,15 +353,88 @@ static int decode_animation(const uint8_t *data, size_t size, const char *prefix
     return result;
 }
 
+static int dump_mb0(const char *path)
+{
+    size_t size = 0;
+    uint8_t *data = read_file(path, &size);
+    if (data == NULL)
+        return 66;
+    WebPHeaderStructure headers;
+    memset(&headers, 0, sizeof headers);
+    headers.data = data;
+    headers.data_size = size;
+    headers.have_all_data = 1;
+    VP8StatusCode status = WebPParseHeaders(&headers);
+    if (status != VP8_STATUS_OK) {
+        fprintf(stderr, "libwebp: %s\n", status_name(status));
+        free(data);
+        return 2;
+    }
+    if (headers.is_lossless) {
+        fprintf(stderr, "--dump-mb0 needs a VP8 still\n");
+        free(data);
+        return 64;
+    }
+    VP8Io io;
+    VP8InitIo(&io);
+    /* As DecodeInto: the VP8 data runs from the payload to the end of the input. */
+    io.data = headers.data + headers.offset;
+    io.data_size = headers.data_size - headers.offset;
+    VP8Decoder *dec = VP8New();
+    if (dec == NULL) {
+        fprintf(stderr, "out of memory\n");
+        free(data);
+        return 70;
+    }
+    int ok = VP8GetHeaders(dec, &io) && VP8EnterCritical(dec, &io) == VP8_STATUS_OK;
+    ok = ok && VP8InitFrame(dec, &io) && VP8ParseIntraModeRow(&dec->br, dec);
+    for (dec->mb_y = 0, dec->mb_x = 0; ok && dec->mb_x < dec->mb_w; ++dec->mb_x)
+        ok = VP8DecodeMB(dec, &dec->parts[0]);
+    if (!ok) {
+        fprintf(stderr, "libwebp: %s\n", status_name(dec->status == VP8_STATUS_OK ? VP8_STATUS_NOT_ENOUGH_DATA : dec->status));
+        VP8Delete(dec);
+        free(data);
+        return 2;
+    }
+    printf("{\"macroblocks\": [");
+    for (int x = 0; x < dec->mb_w; x++) {
+        const VP8MBData *block = dec->mb_data + x;
+        printf("%s{\"ySegment\": %d, \"isI4x4\": %s, \"ymode\": %d, \"imodes\": ", x == 0 ? "" : ", ", block->segment,
+               block->is_i4x4 ? "true" : "false", block->is_i4x4 ? B_PRED : block->imodes[0]);
+        if (block->is_i4x4) {
+            printf("[");
+            for (int i = 0; i < 16; i++)
+                printf("%s%d", i == 0 ? "" : ", ", block->imodes[i]);
+            printf("]");
+        } else {
+            printf("null");
+        }
+        printf(", \"uvmode\": %d, \"skip\": %s, \"coeffs\": [", block->uvmode,
+               dec->use_skip_proba && block->skip ? "true" : "false");
+        for (int i = 0; i < 384; i++)
+            printf("%s%d", i == 0 ? "" : ", ", block->coeffs[i]);
+        printf("]}");
+    }
+    printf("]}\n");
+    VP8ExitCritical(dec, &io);
+    VP8Delete(dec);
+    free(data);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     if (argc == 2 && strcmp(argv[1], "--version") == 0) {
         printf("libwebp " LIBWEBP_VERSION "\n");
         return 0;
     }
+    if (argc == 3 && strcmp(argv[1], "--dump-mb0") == 0) {
+        VP8GetCPUInfo = NULL;
+        return dump_mb0(argv[2]);
+    }
     int incremental = argc == 4 && strcmp(argv[3], "--incremental") == 0;
     if (argc != 3 && !incremental) {
-        fprintf(stderr, "usage: webp_reference <in.webp> <out-prefix> [--incremental] | --version\n");
+        fprintf(stderr, "usage: webp_reference <in.webp> <out-prefix> [--incremental] | --dump-mb0 <in.webp> | --version\n");
         return 64;
     }
     VP8GetCPUInfo = NULL;
