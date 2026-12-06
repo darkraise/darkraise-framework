@@ -6,9 +6,10 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 
 /// <summary>
 /// The <c>webp-decode</c> target: a selector byte, then the file. An even selector decodes every frame; an odd one
-/// decodes frame <c>(selector / 2) % FrameCount</c> alone. A frame sink's contract violation, or a decode whose frame
-/// count, animation or pixel format differs from Identify's, ends the run with an
-/// <see cref="InvalidOperationException"/>, outside the expected set.
+/// decodes frame <c>(selector / 2) % FrameCount</c> alone. A frame sink's contract violation, a decode of every frame
+/// that delivers another number of frames than Identify reported, or a decode whose frame count, animation or pixel
+/// format differs from Identify's, ends the run with an <see cref="InvalidOperationException"/>, outside the expected
+/// set.
 /// </summary>
 /// <remarks>
 /// The walk refuses a canvas or frame of more than <see cref="DecodeLimits.MaxPixels"/> (4,194,304) and a file of more
@@ -23,9 +24,11 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 /// <item><c>BufferBudget</c>, 256 MiB: the requests are summed over the run, and a frame's working buffers are requested
 /// again for each frame. The canvas and the rectangles total at most 64 MiB, and a frame's working buffers at most 2.7
 /// times its rectangle (a lossy frame with ALPH: the YUV planes, 1.5 bytes a pixel, the ALPH plane, 1, and its VP8L
-/// pixels, 4, beside the rectangle's 4), so a run requests at most about 237 MiB.</item>
-/// <item><c>HeapCeiling</c>, 384 MiB: the requests, plus the chunk payload copies, the macroblock rows and the records
-/// and warnings no request covers.</item>
+/// pixels, 4, beside the rectangle's 4), so a run requests at most about 237 MiB. The bound counts the YUV planes,
+/// although <c>Vp8Decoder</c> allocates them with <c>new</c> and neither this budget nor <c>MaxRequest</c> sees them;
+/// it holds with them, and HeapCeiling covers them.</item>
+/// <item><c>HeapCeiling</c>, 384 MiB: the requests, plus the YUV planes, the chunk payload copies, the macroblock rows
+/// and the records and warnings no request covers.</item>
 /// </list>
 /// Measured in Release on 2026-12-06: <c>fuzz-worst.webp</c>, 16 full-canvas 924x924 lossy frames with alpha (the
 /// most frame data the 64 MiB charge admits on 16 frames with alpha), 350 to 430 ms for either selector, 111 MB
@@ -52,6 +55,7 @@ public static class WebPDecodeTarget
             [
                 "src/Darkraise/Imaging/Codecs/WebP",
                 "src/Darkraise/Imaging/Codecs/AnimationInfo.cs",
+                "src/Darkraise/Imaging/Codecs/CanvasDelivery.cs",
                 "src/Darkraise/Imaging/Codecs/CodecBuffers.cs",
                 "src/Darkraise/Imaging/Codecs/CodecCapabilities.cs",
                 "src/Darkraise/Imaging/Codecs/DecodeLimits.cs",
@@ -74,9 +78,11 @@ public static class WebPDecodeTarget
                 "src/Darkraise/Imaging/Pixels/PixelBuffer.cs",
                 "src/Darkraise/Imaging/Pixels/PixelFormat.cs",
                 "src/Darkraise/Imaging/Pixels/SampleDepth.cs",
+                "src/Darkraise/Imaging/Pixels/SimdSupport.cs",
                 "src/Darkraise/IO/ByteSource.cs",
                 "src/Darkraise/IO/IByteSource.cs",
                 "src/Darkraise/IO/AllocationHook.cs",
+                "src/Darkraise/IO/Bits/BitOrder.cs",
                 "src/Darkraise/IO/Bits/LsbBitReader.cs",
                 "src/Darkraise/IO/Compression/BoolDecoder.cs",
                 "src/Darkraise/IO/Compression/HuffmanDecodeTable.cs",
@@ -133,6 +139,7 @@ public static class WebPDecodeTarget
             {
                 frames.ThrowIfViolated();
             }
+            frames.ThrowIfCountDiffers(frameCount);
         }
         else
         {
@@ -185,6 +192,15 @@ public static class WebPDecodeTarget
             var sink = new ContractSink(chooseBgra: false);
             _later.Add((index, sink));
             return sink;
+        }
+
+        // Only after a decode that returned: a refused file may stop at any frame.
+        public void ThrowIfCountDiffers(int frameCount)
+        {
+            if (_begun != frameCount)
+                throw new InvalidOperationException(
+                    $"DecodeFrames delivered {_begun} frames where Identify reported {frameCount}."
+                );
         }
 
         public void ThrowIfViolated()
