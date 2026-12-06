@@ -386,20 +386,22 @@ internal sealed class JobExecutor
             // Schedule for retry with exponential backoff
             job.NextRetryAt = now + ComputeRetryDelay(job, job.RetryCount);
             job.State = JobState.Failed;
-
-            _logger?.Information(
-                $"Job {job.Id} failed, retry {job.RetryCount}/{job.MaxRetries} scheduled for {job.NextRetryAt:O}"
-            );
         }
         else
         {
             job.State = JobState.Failed;
             job.NextRetryAt = null;
-            _logger?.Warning($"Job {job.Id} permanently failed after {job.RetryCount} retries");
         }
 
         if (!await TryTransitionAsync(job, expectedState))
             return;
+
+        if (isPermanentFailure)
+            _logger?.Warning($"Job {job.Id} permanently failed after {job.RetryCount} retries");
+        else
+            _logger?.Information(
+                $"Job {job.Id} failed, retry {job.RetryCount}/{job.MaxRetries} scheduled for {job.NextRetryAt:O}"
+            );
 
         await _storage.AddHistoryEntryAsync(
             job.Id,
