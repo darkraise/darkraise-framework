@@ -15,6 +15,7 @@ run through `tools/bench-imaging.sh`. Nothing here changes it.
 | `tests/Darkraise.Benchmarks` (`darkraise-bench`) | the managed side of each row: `list`, and `run <row> --warmup <w> --passes <p> --options <json> <file>...`, printing one JSON object |
 | `tools/benchmarks/png_bench.c` (`png_bench`) | libpng's side: `<decode\|encode> --warmup <w> --passes <p> --options <json> <file>...`, printing the same timing, checksum and `bytesOut` keys plus the library and zlib versions (and the deflate settings for encode); built by `run.py` on the runner |
 | `tools/benchmarks/jpeg_bench.c` (`jpeg_bench`) | libjpeg-turbo's side of the JPEG rows: `<decode\|decode.progressive\|decode.scaled8\|encode\|encode.progressive> --warmup <w> --passes <p> --options {} <file>...`, printing the same keys plus the library version (and the quality, subsampling and progressive settings for encode); built by `run.py` on the runner |
+| `tools/benchmarks/webp_bench.c` (`webp_bench`) | libwebp's side of the WebP rows: `<decode.lossy\|decode.lossless\|decode.alpha\|decode.anim\|encode.lossy\|encode.lossless> --warmup <w> --passes <p> --options <json> <file>...`, printing the same keys plus the library version; built by `run.py` on the runner |
 | `tests/Darkraise.Benchmarks/rows.json` | the row table: each row's corpus, native tool, operation, compare mode, options, bar and `gated` flag, and each native tool's source, build recipe and required tools |
 | `tools/benchmarks/run.py` | the orchestrator: preflight, rounds, checks, statistics, report, job summary and ledger |
 | `tests/Darkraise.Benchmarks/results.jsonl` | the ledger of kept baselines, one compact JSON line per dispatch |
@@ -163,6 +164,39 @@ line fetches the two archives `conformance/gif/source.json` pins, checks their S
 photograph first reduced to 256 colours, and one generated 60-frame sprite animation with sub-region (disposal 1) and
 clearing (disposal 2) frames, all written with Wu at 256 colours and no dither, so every frame holds at most 256
 colours and both encoders write it exactly; its `source.json` names each file's `derivedFrom` and the encoder settings.
+
+## WebP rows
+
+Six rows time `WebPCodec` against libwebp 1.6.0 on `benchmark.webp`, all `exact`, bar 2.0, not gated:
+
+| Row | Work |
+|---|---|
+| `webp.decode.lossy` | decode the lossy stills (`VP8 `) to RGBA 8-bit; native `WebPDecodeRGBA` |
+| `webp.decode.lossless` | decode the lossless stills (`VP8L`) |
+| `webp.decode.alpha` | decode the lossy stills with alpha (`VP8X` with the alpha flag) |
+| `webp.decode.anim` | decode every composited frame of the animations (`VP8X` with the animation flag); native `WebPAnimDecoder` (`MODE_RGBA`, no threads) |
+| `webp.encode.lossy` | encode the lossless stills' pixels lossy at the row's `quality` 75 and `effort` 4 |
+| `webp.encode.lossless` | the same, lossless |
+
+Each side gets the files without names, so both pick by the first chunk and the `VP8X` flags. The encode rows decode
+their inputs (the photographs, exactly) before the timing, take `{"quality": 75, "effort": 4}` as their options, and
+encode with spec Ruling 12's configuration (`WebPConfigInit` defaults except quality, method and lossless, pictures
+imported with `WebPPictureImportRGBA` into `use_argb = 1`); an encode row's checksum is that of its output decoded.
+WebP encodes lossy, so `natives.webp` sets `lossy`.
+
+The native's `build` line fetches the libwebp and optimized-routines archives `conformance/webp-encode/source.json`
+pins, checks their SHA-256 with `sha256sum -c`, compiles libwebp with `-O2` and SIMD and run-time dispatch on (SSE2,
+SSE4.1 and AVX2, each intrinsics file with its own `-m` flag, no `-march` and none of `notes.simdOffFlags`), compiles
+optimized-routines' `exp`, `log` and `pow` with `-O2 -ffp-contract=off` and links them ahead of libm, as the
+conformance reference does. The encode rows use that native because `source.json`'s `simdOnMatches` is true: libwebp
+with SIMD on writes the same bytes as the SIMD-off reference the managed encoder matches (spec section 8). Were it
+false, the encode rows would name a `webp-simd-off` native built the same way plus `notes.simdOffFlags`.
+
+The corpus (`tools/benchmarks/webp_corpus.py`) is the 24 `benchmark.png` photographs encoded by that reference at
+quality 75 and effort 4 as `<name>-lossy.webp`, `<name>-lossless.webp` and `<name>-alpha.webp` (lossy under a
+generated elliptical alpha mask), three 8-frame lossy pans of a 384x384 window across a photograph's centre 512x512
+crop, and one 60-frame lossless sprite animation over a 192x128 crop with a transparent hole; its `source.json` names
+each file's `kind`, `derivedFrom` and options. `WebPSizeTargetTests` checks the spec's A18 size bars against it.
 
 ## Data rows
 

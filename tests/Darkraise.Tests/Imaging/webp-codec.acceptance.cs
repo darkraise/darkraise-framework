@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Tests.Codecs.WebP;
 using Darkraise.Imaging.Tests.Conformance;
+using Darkraise.Tests.Benchmarks;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests;
@@ -244,8 +245,8 @@ public sealed class WebPCodecAcceptanceTests
     [Fact(Skip = "Task 33")]
     public void A24_FuzzTargetRuns() { }
 
-    [Fact(Skip = "Task 32")]
-    public void A25_BenchRowsRun() { }
+    [Fact]
+    public Task A25_BenchRowsRun() => new BenchRowsTests().WebP_rows_are_declared_and_run();
 
     [Fact(Skip = "Task 34")]
     public void A26_NativeAotChecksRun() { }
