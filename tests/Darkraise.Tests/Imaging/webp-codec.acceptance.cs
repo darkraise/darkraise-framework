@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Tests.Codecs.WebP;
+using Darkraise.Imaging.Tests.Conformance;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests;
@@ -7,14 +8,36 @@ namespace Darkraise.Imaging.Tests;
 // (A<n> -> A<n>_...), each calling the tests that prove it; a fact whose task has not landed is skipped with its number.
 public sealed class WebPCodecAcceptanceTests
 {
-    [Fact(Skip = "Task 16")]
-    public void A1_CorpusDecodesLikeLibwebp() { }
+    [Fact]
+    public void A1_CorpusDecodesLikeLibwebp()
+    {
+        var guard = new WebPManifestGuardTests();
+        foreach (var row in WebPManifestGuardTests.GroupsAndRows())
+            guard.Every_group_has_a_case(row.Data);
+        guard.Damaged_cases_carry_only_decodable_warnings();
+        guard.Frames_rows_carry_delay_ticks();
+        new WebPConformanceTests().Manifest_has_no_pending_mark();
+        var conformance = new ConformanceTests();
+        foreach (var row in ConformanceTests.Cases())
+        {
+            var (format, id) = row.Data;
+            if (format == "webp")
+                conformance.Case(format, id);
+        }
+    }
 
-    [Fact(Skip = "Task 16")]
-    public void A2_SuiteDecodesLikeLibwebp() { }
+    // The local half; the corpus=true dispatch of Task 36 runs it on CI.
+    [Fact]
+    public void A2_SuiteDecodesLikeLibwebp() => new WebPConformanceTests().Suite_local_half();
 
-    [Fact(Skip = "Task 16")]
-    public void A3_IdentifyAgreesWithDecode() { }
+    [Fact]
+    public void A3_IdentifyAgreesWithDecode()
+    {
+        var tests = new WebPConformanceTests();
+        foreach (var row in WebPConformanceTests.DecodeCases())
+            tests.Identify_agrees_with_decode(row.Data);
+        new WebPChunkWalkerTests().Identify_reads_no_bitstream();
+    }
 
     [Fact]
     public void A4_FiltersAndCompositingHandComputed()
@@ -41,8 +64,22 @@ public sealed class WebPCodecAcceptanceTests
             decode.Refusals_and_frame_zero(row.Data);
     }
 
-    [Fact(Skip = "Task 16")]
-    public void A8_LimitsRefuseBeforeAllocation() { }
+    [Fact]
+    public void A8_LimitsRefuseBeforeAllocation()
+    {
+        var walker = new WebPChunkWalkerTests();
+        walker.Limits_before_allocation();
+        walker.Chunks_past_one_buffer_are_refused();
+        var metadata = new WebPMetadataTests();
+        metadata.Metadata_limit();
+        metadata.Duplicates_first_kept();
+        new Vp8LDecoderTests().Huffman_group_bound_before_building();
+        var decode = new WebPDecodeTests();
+        decode.Decode_buffers_charged();
+        decode.Full_canvas_frames_under_default_limits();
+        decode.Canvas_past_array_max_length();
+        new WebPConformanceTests().Unbounded_frame_limit_opens_every_case();
+    }
 
     [Fact(Skip = "Task 28")]
     public void A9_CancellationEndsEveryPass() { }
@@ -53,8 +90,16 @@ public sealed class WebPCodecAcceptanceTests
     [Fact]
     public void A11_FrameSelectionAndRegion() => new WebPDecodeTests().Frame_selection_and_region();
 
-    [Fact(Skip = "Task 16")]
-    public void A12_FramePastCountIsOutOfRange() { }
+    [Fact]
+    public void A12_FramePastCountIsOutOfRange()
+    {
+        var tests = new WebPConformanceTests();
+        foreach (var row in WebPConformanceTests.PastCount())
+        {
+            var (call, frame) = row.Data;
+            tests.Frame_out_of_range(call, frame);
+        }
+    }
 
     [Fact(Skip = "Task 28")]
     public void A13_LoopCountAndDelaysRoundTrip() { }
@@ -86,8 +131,8 @@ public sealed class WebPCodecAcceptanceTests
     [Fact(Skip = "Task 34")]
     public void A22_EncodesHashAlikeOnEveryLeg() { }
 
-    [Fact(Skip = "Task 16")]
-    public void A23_ParallelDecodesAgree() { }
+    [Fact]
+    public void A23_ParallelDecodesAgree() => new WebPConformanceTests().Parallel_equals_serial();
 
     [Fact(Skip = "Task 33")]
     public void A24_FuzzTargetRuns() { }
@@ -104,8 +149,8 @@ public sealed class WebPCodecAcceptanceTests
     [Fact(Skip = "Task 35")]
     public void A28_PublicApiDocumented() { }
 
-    [Fact(Skip = "Task 16")]
-    public void A29_DocumentManagerOpensWebP() { }
+    [Fact]
+    public Task A29_DocumentManagerOpensWebP() => new WebPConformanceTests().DocumentManager_opens_webp();
 
     [Fact(Skip = "Task 30")]
     public void A30_DefaultRegistryHandlesWebP() { }

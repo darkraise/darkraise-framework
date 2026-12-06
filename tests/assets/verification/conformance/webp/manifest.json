@@ -16,8 +16,7 @@
       "sha256": "480e902352894319f75a49f3aaa934542143fb77e52c588bdf9a51122a7a41c1",
       "outcome": "decode",
       "reference": "references/alpha-c0-fgrad-0.pam",
-      "referenceSha256": "6f110d550ea2b411c256e90fc13c3113553486919eb335bcdc8f8a5d59905dcf",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "6f110d550ea2b411c256e90fc13c3113553486919eb335bcdc8f8a5d59905dcf"
     },
     {
       "id": "alpha-c0-fh",
@@ -25,8 +24,7 @@
       "sha256": "36fc308a6d483c155a9eccd1726db9142197d583597f65d78fd75b3f4f5db51b",
       "outcome": "decode",
       "reference": "references/alpha-c0-fh-0.pam",
-      "referenceSha256": "6f110d550ea2b411c256e90fc13c3113553486919eb335bcdc8f8a5d59905dcf",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "6f110d550ea2b411c256e90fc13c3113553486919eb335bcdc8f8a5d59905dcf"
     },
     {
       "id": "alpha-c0-fnone",
@@ -34,8 +32,7 @@
       "sha256": "2769ffc401d75bca3619768a6880048eb0426f52fdbda4c09f9123af0440c924",
       "outcome": "decode",
       "reference": "references/alpha-c0-fnone-0.pam",
-      "referenceSha256": "6f110d550ea2b411c256e90fc13c3113553486919eb335bcdc8f8a5d59905dcf",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "6f110d550ea2b411c256e90fc13c3113553486919eb335bcdc8f8a5d59905dcf"
     },
     {
       "id": "alpha-c0-fv",
@@ -43,8 +40,7 @@
       "sha256": "65d7b1035ddce35cd66c72b299aea2d3cbf38c3adb6cc236183592b42a04e96d",
       "outcome": "decode",
       "reference": "references/alpha-c0-fv-0.pam",
-      "referenceSha256": "6f110d550ea2b411c256e90fc13c3113553486919eb335bcdc8f8a5d59905dcf",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "6f110d550ea2b411c256e90fc13c3113553486919eb335bcdc8f8a5d59905dcf"
     },
     {
       "id": "alpha-c1-fgrad",
@@ -52,8 +48,7 @@
       "sha256": "9464c948d1cba74234599162043a175833dc4d09c0e3dcd1d061b7be335320b0",
       "outcome": "decode",
       "reference": "references/alpha-c1-fgrad-0.pam",
-      "referenceSha256": "6f110d550ea2b411c256e90fc13c3113553486919eb335bcdc8f8a5d59905dcf",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "6f110d550ea2b411c256e90fc13c3113553486919eb335bcdc8f8a5d59905dcf"
     },
     {
       "id": "alpha-c1-fh",
@@ -61,8 +56,7 @@
       "sha256": "e8fcf2f9e12a9b5e8434a9a3e7c820b389f1bd1688eaef9ac68c3cafe0c70efd",
       "outcome": "decode",
       "reference": "references/alpha-c1-fh-0.pam",
-      "referenceSha256": "6f110d550ea2b411c256e90fc13c3113553486919eb335bcdc8f8a5d59905dcf",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "6f110d550ea2b411c256e90fc13c3113553486919eb335bcdc8f8a5d59905dcf"
     },
     {
       "id": "alpha-c1-fnone",
@@ -70,8 +64,7 @@
       "sha256": "37a758ea74157bdc90d3766b38a461d5b020cf72d54cce3329bee77b9cc94069",
       "outcome": "decode",
       "reference": "references/alpha-c1-fnone-0.pam",
-      "referenceSha256": "6f110d550ea2b411c256e90fc13c3113553486919eb335bcdc8f8a5d59905dcf",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "6f110d550ea2b411c256e90fc13c3113553486919eb335bcdc8f8a5d59905dcf"
     },
     {
       "id": "alpha-c1-fv",
@@ -79,8 +72,7 @@
       "sha256": "1e664c574a702cad4991908cd599a3dc3a38702405a4cc817acaa275d693bbab",
       "outcome": "decode",
       "reference": "references/alpha-c1-fv-0.pam",
-      "referenceSha256": "6f110d550ea2b411c256e90fc13c3113553486919eb335bcdc8f8a5d59905dcf",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "6f110d550ea2b411c256e90fc13c3113553486919eb335bcdc8f8a5d59905dcf"
     },
     {
       "id": "alpha-levels",
@@ -88,8 +80,7 @@
       "sha256": "b8ea6ee757cfbc93ce979e789345c341699f0d3b08718e09771c415b6e4410e5",
       "outcome": "decode",
       "reference": "references/alpha-levels-0.pam",
-      "referenceSha256": "113a8b485bf34981e488cd70c73ae7843c1075e8e25f063b83bb7a1180b7b3fa",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "113a8b485bf34981e488cd70c73ae7843c1075e8e25f063b83bb7a1180b7b3fa"
     },
     {
       "id": "anim-blend0-dispose0",
@@ -106,8 +97,7 @@
         500000,
         300000,
         800000
-      ],
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      ]
     },
     {
       "id": "anim-blend0-dispose1",
@@ -124,8 +114,7 @@
         500000,
         300000,
         800000
-      ],
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      ]
     },
     {
       "id": "anim-blend1-dispose0",
@@ -142,8 +131,7 @@
         500000,
         300000,
         800000
-      ],
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      ]
     },
     {
       "id": "anim-blend1-dispose1",
@@ -160,8 +148,7 @@
         500000,
         300000,
         800000
-      ],
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      ]
     },
     {
       "id": "anim-edge-corners",
@@ -178,8 +165,7 @@
         400000,
         400000,
         400000
-      ],
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      ]
     },
     {
       "id": "anim-edge-odd-canvas",
@@ -194,8 +180,7 @@
       "delayTicks": [
         200000,
         200000
-      ],
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      ]
     },
     {
       "id": "anim-identical",
@@ -212,8 +197,7 @@
         600000,
         600000,
         600000
-      ],
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      ]
     },
     {
       "id": "anim-keyframes",
@@ -236,8 +220,7 @@
         600000,
         700000,
         800000
-      ],
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      ]
     },
     {
       "id": "lossless-cache0",
@@ -245,8 +228,7 @@
       "sha256": "3f7c9fd6e3dd2670a158702a05cdf0aad5d2de3bab92b04cf421b2c1f7e38303",
       "outcome": "decode",
       "reference": "references/lossless-cache0-0.pam",
-      "referenceSha256": "82889412c21d4ecb14058ef88ef72366935655292df7899ddc3a135fac87a7a7",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "82889412c21d4ecb14058ef88ef72366935655292df7899ddc3a135fac87a7a7"
     },
     {
       "id": "lossless-cache10",
@@ -254,8 +236,7 @@
       "sha256": "6a5258f5dfe1cdc71b0435cc1ee985e76603cc58f816a56814a15547ad5ed35f",
       "outcome": "decode",
       "reference": "references/lossless-cache10-0.pam",
-      "referenceSha256": "0f4bac042b52810fbbdc129bfb8b87972443f581404f78e70e9bb806d9687b8b",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "0f4bac042b52810fbbdc129bfb8b87972443f581404f78e70e9bb806d9687b8b"
     },
     {
       "id": "lossless-cache4",
@@ -263,8 +244,7 @@
       "sha256": "a3f6f1a5ea2a4eeea747b3eb92cc0cd4ed598acf5022db3dca9875bc36723c59",
       "outcome": "decode",
       "reference": "references/lossless-cache4-0.pam",
-      "referenceSha256": "c884f236bc45fb8db5d833b52b58d19577b66885716b4cf3cdb710b31a300fa6",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "c884f236bc45fb8db5d833b52b58d19577b66885716b4cf3cdb710b31a300fa6"
     },
     {
       "id": "lossless-crosscolor",
@@ -272,8 +252,7 @@
       "sha256": "278ddf814706135284ae59854a434f7bea95451efb76d652bfc81c36ea5e28a4",
       "outcome": "decode",
       "reference": "references/lossless-crosscolor-0.pam",
-      "referenceSha256": "94505211b6dbff61a6a1d7c7d756409f7fe89ef09eb5102d581bd05e0e809393",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "94505211b6dbff61a6a1d7c7d756409f7fe89ef09eb5102d581bd05e0e809393"
     },
     {
       "id": "lossless-pal16",
@@ -281,8 +260,7 @@
       "sha256": "9c6460ba0b237ba12aaf40d80d9bbe61882ea665a21f0cbe004340c67cd1ec50",
       "outcome": "decode",
       "reference": "references/lossless-pal16-0.pam",
-      "referenceSha256": "550a0313c535e8cea810828e54f660670d4c7b1a55c4da4aca5628d589c8fd8d",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "550a0313c535e8cea810828e54f660670d4c7b1a55c4da4aca5628d589c8fd8d"
     },
     {
       "id": "lossless-pal2",
@@ -290,8 +268,7 @@
       "sha256": "7d99de9c3033b7677cd280cab4e3bb68d9d9d750d6bd70642e346522f4fe339e",
       "outcome": "decode",
       "reference": "references/lossless-pal2-0.pam",
-      "referenceSha256": "b417e7a9368f77a4a22677240cc473270ccbb809980fcbd7edc3b8cb18147ec4",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "b417e7a9368f77a4a22677240cc473270ccbb809980fcbd7edc3b8cb18147ec4"
     },
     {
       "id": "lossless-pal256",
@@ -299,8 +276,7 @@
       "sha256": "374b39b118667d8ec4d622acf66e38a311950834fd9c5a1450a14dc4f97d8a4a",
       "outcome": "decode",
       "reference": "references/lossless-pal256-0.pam",
-      "referenceSha256": "bd5847c0743100f50353911e6030884679b74bba3e7dc6b3c6673e72cba8c52f",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "bd5847c0743100f50353911e6030884679b74bba3e7dc6b3c6673e72cba8c52f"
     },
     {
       "id": "lossless-pal4",
@@ -308,8 +284,7 @@
       "sha256": "bd0366174328b71e670a8956f6d285f6b925c19302adc4ed7dac18f26a11b4c7",
       "outcome": "decode",
       "reference": "references/lossless-pal4-0.pam",
-      "referenceSha256": "3c6c5cb32148c7a5a3dffe9e2781a994614b3cd952eee222592530c0525326b8",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "3c6c5cb32148c7a5a3dffe9e2781a994614b3cd952eee222592530c0525326b8"
     },
     {
       "id": "lossless-palette",
@@ -317,8 +292,7 @@
       "sha256": "c5122668f995ae6c2f86808e8ca1a4e4100b91b6d5089ad35d7ccbbdc1ad17f0",
       "outcome": "decode",
       "reference": "references/lossless-palette-0.pam",
-      "referenceSha256": "c6bcd1471dbcc374a26db19bb1fdb82d4a565fe0beda5f49d4670757dbcf65b8",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "c6bcd1471dbcc374a26db19bb1fdb82d4a565fe0beda5f49d4670757dbcf65b8"
     },
     {
       "id": "lossless-predictor",
@@ -326,8 +300,7 @@
       "sha256": "278ddf814706135284ae59854a434f7bea95451efb76d652bfc81c36ea5e28a4",
       "outcome": "decode",
       "reference": "references/lossless-predictor-0.pam",
-      "referenceSha256": "94505211b6dbff61a6a1d7c7d756409f7fe89ef09eb5102d581bd05e0e809393",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "94505211b6dbff61a6a1d7c7d756409f7fe89ef09eb5102d581bd05e0e809393"
     },
     {
       "id": "lossless-subgreen",
@@ -335,8 +308,7 @@
       "sha256": "3f7c9fd6e3dd2670a158702a05cdf0aad5d2de3bab92b04cf421b2c1f7e38303",
       "outcome": "decode",
       "reference": "references/lossless-subgreen-0.pam",
-      "referenceSha256": "82889412c21d4ecb14058ef88ef72366935655292df7899ddc3a135fac87a7a7",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "82889412c21d4ecb14058ef88ef72366935655292df7899ddc3a135fac87a7a7"
     },
     {
       "id": "lossy-filter-simple-s0",
@@ -344,8 +316,7 @@
       "sha256": "45715db1d8aba47931da74107de8af45e0e6215da0e244394f930e318f7cb800",
       "outcome": "decode",
       "reference": "references/lossy-filter-simple-s0-0.pam",
-      "referenceSha256": "90fd7bf0bebcc7c34f306dc12dffbfcb585c5fe9c78407a6e6bac1364c7b9af7",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "90fd7bf0bebcc7c34f306dc12dffbfcb585c5fe9c78407a6e6bac1364c7b9af7"
     },
     {
       "id": "lossy-filter-simple-s1",
@@ -353,8 +324,7 @@
       "sha256": "a8c5afdcf057af9d39e348bb622f0c58f6bd89ed24eeb44d98f84c5fb6eae9a4",
       "outcome": "decode",
       "reference": "references/lossy-filter-simple-s1-0.pam",
-      "referenceSha256": "044f960e876e58eb86d9140bfe3ce25345ca8625308d7ab2c27b6c7ec322a53d",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "044f960e876e58eb86d9140bfe3ce25345ca8625308d7ab2c27b6c7ec322a53d"
     },
     {
       "id": "lossy-filter-simple-s2",
@@ -362,8 +332,7 @@
       "sha256": "277c40c6b6dead40585c846a11625ffdbd68dbdf15e33404dcd4b54d9664d0ce",
       "outcome": "decode",
       "reference": "references/lossy-filter-simple-s2-0.pam",
-      "referenceSha256": "044f960e876e58eb86d9140bfe3ce25345ca8625308d7ab2c27b6c7ec322a53d",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "044f960e876e58eb86d9140bfe3ce25345ca8625308d7ab2c27b6c7ec322a53d"
     },
     {
       "id": "lossy-filter-simple-s3",
@@ -371,8 +340,7 @@
       "sha256": "362aadbf0f688f15ceed35dd01db0b1df84b196f71a924af9cf89d285a178ca5",
       "outcome": "decode",
       "reference": "references/lossy-filter-simple-s3-0.pam",
-      "referenceSha256": "044f960e876e58eb86d9140bfe3ce25345ca8625308d7ab2c27b6c7ec322a53d",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "044f960e876e58eb86d9140bfe3ce25345ca8625308d7ab2c27b6c7ec322a53d"
     },
     {
       "id": "lossy-filter-simple-s4",
@@ -380,8 +348,7 @@
       "sha256": "43a10183f14133de05740a05662ea7a129bd614191c5baabe539759b31600e22",
       "outcome": "decode",
       "reference": "references/lossy-filter-simple-s4-0.pam",
-      "referenceSha256": "044f960e876e58eb86d9140bfe3ce25345ca8625308d7ab2c27b6c7ec322a53d",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "044f960e876e58eb86d9140bfe3ce25345ca8625308d7ab2c27b6c7ec322a53d"
     },
     {
       "id": "lossy-filter-simple-s5",
@@ -389,8 +356,7 @@
       "sha256": "5b0b18524d427607407f9b97b89bd5fb2cda8c305dfd6259a13f60c8cfb0a91a",
       "outcome": "decode",
       "reference": "references/lossy-filter-simple-s5-0.pam",
-      "referenceSha256": "805db2965c7114bc3b0c26af1491d66e90218dfcf771ce336fbc899a7f74a485",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "805db2965c7114bc3b0c26af1491d66e90218dfcf771ce336fbc899a7f74a485"
     },
     {
       "id": "lossy-filter-simple-s6",
@@ -398,8 +364,7 @@
       "sha256": "9251396e514029923d559b06fadec692f1e6384a5c2e580176d1aaca5b6996da",
       "outcome": "decode",
       "reference": "references/lossy-filter-simple-s6-0.pam",
-      "referenceSha256": "805db2965c7114bc3b0c26af1491d66e90218dfcf771ce336fbc899a7f74a485",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "805db2965c7114bc3b0c26af1491d66e90218dfcf771ce336fbc899a7f74a485"
     },
     {
       "id": "lossy-filter-simple-s7",
@@ -407,8 +372,7 @@
       "sha256": "7f0ed2ad35a37e559377f1e157063d63439f0dcfef06b427d28ba83c3c404add",
       "outcome": "decode",
       "reference": "references/lossy-filter-simple-s7-0.pam",
-      "referenceSha256": "805db2965c7114bc3b0c26af1491d66e90218dfcf771ce336fbc899a7f74a485",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "805db2965c7114bc3b0c26af1491d66e90218dfcf771ce336fbc899a7f74a485"
     },
     {
       "id": "lossy-filter-strong-s0",
@@ -416,8 +380,7 @@
       "sha256": "90f5b350cd8a8929bcf1eeb24e9b6cf36295dde84134f1b8b03b8c4fbfe2d45a",
       "outcome": "decode",
       "reference": "references/lossy-filter-strong-s0-0.pam",
-      "referenceSha256": "1583921a7a18eb739e2c84308000899f4e74943c9551ca44060fe8f75b0267f2",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "1583921a7a18eb739e2c84308000899f4e74943c9551ca44060fe8f75b0267f2"
     },
     {
       "id": "lossy-filter-strong-s1",
@@ -425,8 +388,7 @@
       "sha256": "a4143a0cd1552b35445f0371fa51a06168b19f2a55349dd3e13080dac42ff18c",
       "outcome": "decode",
       "reference": "references/lossy-filter-strong-s1-0.pam",
-      "referenceSha256": "276f02e4cb04e145fba2f809723f3a0463d2de298722f0e675cec1b4c28d8172",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "276f02e4cb04e145fba2f809723f3a0463d2de298722f0e675cec1b4c28d8172"
     },
     {
       "id": "lossy-filter-strong-s2",
@@ -434,8 +396,7 @@
       "sha256": "cf25ea9b09afb22837775ffd89a8db4b5eef98f7ddb5d0517c6977e618f51331",
       "outcome": "decode",
       "reference": "references/lossy-filter-strong-s2-0.pam",
-      "referenceSha256": "276f02e4cb04e145fba2f809723f3a0463d2de298722f0e675cec1b4c28d8172",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "276f02e4cb04e145fba2f809723f3a0463d2de298722f0e675cec1b4c28d8172"
     },
     {
       "id": "lossy-filter-strong-s3",
@@ -443,8 +404,7 @@
       "sha256": "76f54b05c6aacbf3e70c43a912531d426bf838a5ce904b781f32a541496cd240",
       "outcome": "decode",
       "reference": "references/lossy-filter-strong-s3-0.pam",
-      "referenceSha256": "276f02e4cb04e145fba2f809723f3a0463d2de298722f0e675cec1b4c28d8172",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "276f02e4cb04e145fba2f809723f3a0463d2de298722f0e675cec1b4c28d8172"
     },
     {
       "id": "lossy-filter-strong-s4",
@@ -452,8 +412,7 @@
       "sha256": "06e90f83efd7d377f88612c1ab1de7a522e3babd3c1de79878db9f22ea696eb2",
       "outcome": "decode",
       "reference": "references/lossy-filter-strong-s4-0.pam",
-      "referenceSha256": "276f02e4cb04e145fba2f809723f3a0463d2de298722f0e675cec1b4c28d8172",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "276f02e4cb04e145fba2f809723f3a0463d2de298722f0e675cec1b4c28d8172"
     },
     {
       "id": "lossy-filter-strong-s5",
@@ -461,8 +420,7 @@
       "sha256": "2817ea56da2ae10fe06850092d7b07d705273706f4fd16f48bd08e7dd6096e4c",
       "outcome": "decode",
       "reference": "references/lossy-filter-strong-s5-0.pam",
-      "referenceSha256": "cf94c34506fb25bd046b8e36485a9ada24e8a01190b9f1221b5f2d92c1078e22",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "cf94c34506fb25bd046b8e36485a9ada24e8a01190b9f1221b5f2d92c1078e22"
     },
     {
       "id": "lossy-filter-strong-s6",
@@ -470,8 +428,7 @@
       "sha256": "86d9cb563a28bbe1e2b814be3c12c32f8d18eacb65d5d825751b60f69f8053da",
       "outcome": "decode",
       "reference": "references/lossy-filter-strong-s6-0.pam",
-      "referenceSha256": "cf94c34506fb25bd046b8e36485a9ada24e8a01190b9f1221b5f2d92c1078e22",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "cf94c34506fb25bd046b8e36485a9ada24e8a01190b9f1221b5f2d92c1078e22"
     },
     {
       "id": "lossy-filter-strong-s7",
@@ -479,8 +436,7 @@
       "sha256": "ce22c7c52f2d12d67cfa9b79b45fde1f09361b503b4abeb0504924ac9ca11432",
       "outcome": "decode",
       "reference": "references/lossy-filter-strong-s7-0.pam",
-      "referenceSha256": "cf94c34506fb25bd046b8e36485a9ada24e8a01190b9f1221b5f2d92c1078e22",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "cf94c34506fb25bd046b8e36485a9ada24e8a01190b9f1221b5f2d92c1078e22"
     },
     {
       "id": "lossy-part1",
@@ -488,8 +444,7 @@
       "sha256": "f9e96056b20303a7b373e4ae49bbbdaf4043dbc897b319509b1058520de2e2ca",
       "outcome": "decode",
       "reference": "references/lossy-part1-0.pam",
-      "referenceSha256": "6a76428b679a0f1c56b41956c4dbb80aae1630f49f73b00bc835c110f6e743b1",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "6a76428b679a0f1c56b41956c4dbb80aae1630f49f73b00bc835c110f6e743b1"
     },
     {
       "id": "lossy-part2",
@@ -497,8 +452,7 @@
       "sha256": "6e5b2fb11ba5ac09149a8251fd41b0cb25f424914e0f5eb31f84f8c8265b1d2a",
       "outcome": "decode",
       "reference": "references/lossy-part2-0.pam",
-      "referenceSha256": "6a76428b679a0f1c56b41956c4dbb80aae1630f49f73b00bc835c110f6e743b1",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "6a76428b679a0f1c56b41956c4dbb80aae1630f49f73b00bc835c110f6e743b1"
     },
     {
       "id": "lossy-part4",
@@ -506,8 +460,7 @@
       "sha256": "173ee1f74f1a43bb1665ec82aa5b486b5485cfea7febb9427044aef3849148a4",
       "outcome": "decode",
       "reference": "references/lossy-part4-0.pam",
-      "referenceSha256": "6a76428b679a0f1c56b41956c4dbb80aae1630f49f73b00bc835c110f6e743b1",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "6a76428b679a0f1c56b41956c4dbb80aae1630f49f73b00bc835c110f6e743b1"
     },
     {
       "id": "lossy-part8",
@@ -515,8 +468,7 @@
       "sha256": "0d1aac7e6a0fa186cc9c275530f46441bce770d01bdf2de46d9b352a048c7172",
       "outcome": "decode",
       "reference": "references/lossy-part8-0.pam",
-      "referenceSha256": "6a76428b679a0f1c56b41956c4dbb80aae1630f49f73b00bc835c110f6e743b1",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "6a76428b679a0f1c56b41956c4dbb80aae1630f49f73b00bc835c110f6e743b1"
     },
     {
       "id": "lossy-q0-m0",
@@ -524,8 +476,7 @@
       "sha256": "fe39067ffa438bb603b88be18ad0849e2920fc66a702c0d425113135e4b67126",
       "outcome": "decode",
       "reference": "references/lossy-q0-m0-0.pam",
-      "referenceSha256": "51684d94d53a2affada017c252c9f2c3c04038e3c17082391bd7b0c17862eb96",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "51684d94d53a2affada017c252c9f2c3c04038e3c17082391bd7b0c17862eb96"
     },
     {
       "id": "lossy-q0-m1",
@@ -533,8 +484,7 @@
       "sha256": "6261bca53981e399849129bdeb1d6db7e0d8f23505f877c826c4fe85c779d3f6",
       "outcome": "decode",
       "reference": "references/lossy-q0-m1-0.pam",
-      "referenceSha256": "f2719192eec0571c7c92b8b29808b7bf5d6c5f2c93586d3021d4201a1c27e5a3",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "f2719192eec0571c7c92b8b29808b7bf5d6c5f2c93586d3021d4201a1c27e5a3"
     },
     {
       "id": "lossy-q0-m2",
@@ -542,8 +492,7 @@
       "sha256": "8a98ea5786050a515e6f906dc9970dc256406cdfb96e1d65241cef77f28d9aed",
       "outcome": "decode",
       "reference": "references/lossy-q0-m2-0.pam",
-      "referenceSha256": "caea5c8a019b377ba4d075080a16200fd208149bbb6a0c5d98bc0de64ea9ec84",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "caea5c8a019b377ba4d075080a16200fd208149bbb6a0c5d98bc0de64ea9ec84"
     },
     {
       "id": "lossy-q0-m3",
@@ -551,8 +500,7 @@
       "sha256": "2aeca0200141a8fce99c0e3eb6760ccc7b9cd3090d6b27e4c2ce6945c6539bfb",
       "outcome": "decode",
       "reference": "references/lossy-q0-m3-0.pam",
-      "referenceSha256": "c5c279ee1500ad997b08fc9ecf4b000fc0827a8467a8cdc3f146b24b2ead9c3a",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "c5c279ee1500ad997b08fc9ecf4b000fc0827a8467a8cdc3f146b24b2ead9c3a"
     },
     {
       "id": "lossy-q0-m4",
@@ -560,8 +508,7 @@
       "sha256": "df1224009491427ee8f1f082d0544d2e91f4632bbc1112e78019712ad8936f4e",
       "outcome": "decode",
       "reference": "references/lossy-q0-m4-0.pam",
-      "referenceSha256": "7bfc416364ef8fbf633fa0b58a1e430b21119c69ab125e187bceb18f540ccc00",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "7bfc416364ef8fbf633fa0b58a1e430b21119c69ab125e187bceb18f540ccc00"
     },
     {
       "id": "lossy-q0-m5",
@@ -569,8 +516,7 @@
       "sha256": "3e53cfafa627e0711468c45546558df08ce64ae37afed49465b594e3618908e0",
       "outcome": "decode",
       "reference": "references/lossy-q0-m5-0.pam",
-      "referenceSha256": "d9688660d57de0a0ebeb91ed6a8c9accc8e61d75f1751f5bd3e88a6ff6aab11f",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "d9688660d57de0a0ebeb91ed6a8c9accc8e61d75f1751f5bd3e88a6ff6aab11f"
     },
     {
       "id": "lossy-q0-m6",
@@ -578,8 +524,7 @@
       "sha256": "317f8cbb99f80e574f95b517443081f45ce61357ff9db2776a43ef2e7ab1c565",
       "outcome": "decode",
       "reference": "references/lossy-q0-m6-0.pam",
-      "referenceSha256": "292d35d66cc9277040ff3df7f4ae996fda62002f0cd1dfc38ee1c6346a62932e",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "292d35d66cc9277040ff3df7f4ae996fda62002f0cd1dfc38ee1c6346a62932e"
     },
     {
       "id": "lossy-q100-m0",
@@ -587,8 +532,7 @@
       "sha256": "23bd161605d21436eb30be57b5851e999f2c09cfc9551451fb7d92121270dd44",
       "outcome": "decode",
       "reference": "references/lossy-q100-m0-0.pam",
-      "referenceSha256": "9a584ee0d6c2f67627ddaa59fdcb940423f27f957ea6b909159c4c27483dc59b",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "9a584ee0d6c2f67627ddaa59fdcb940423f27f957ea6b909159c4c27483dc59b"
     },
     {
       "id": "lossy-q100-m1",
@@ -596,8 +540,7 @@
       "sha256": "dd962d6442333d7cc68ce7c513e01d7a168e77966f19418e64a19ec5f50371ac",
       "outcome": "decode",
       "reference": "references/lossy-q100-m1-0.pam",
-      "referenceSha256": "715bf27a710e6d56b07284240f589b818ab1c6f514a13e4441618e4dd30107d6",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "715bf27a710e6d56b07284240f589b818ab1c6f514a13e4441618e4dd30107d6"
     },
     {
       "id": "lossy-q100-m2",
@@ -605,8 +548,7 @@
       "sha256": "dd962d6442333d7cc68ce7c513e01d7a168e77966f19418e64a19ec5f50371ac",
       "outcome": "decode",
       "reference": "references/lossy-q100-m2-0.pam",
-      "referenceSha256": "715bf27a710e6d56b07284240f589b818ab1c6f514a13e4441618e4dd30107d6",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "715bf27a710e6d56b07284240f589b818ab1c6f514a13e4441618e4dd30107d6"
     },
     {
       "id": "lossy-q100-m3",
@@ -614,8 +556,7 @@
       "sha256": "26d04b8d96c18a6ea65d37c3e1590bce3a7eb98cb13a0fa2df1e7ed7df9167fd",
       "outcome": "decode",
       "reference": "references/lossy-q100-m3-0.pam",
-      "referenceSha256": "e89e82259dcdccf476c99f680c2ec19c0e2f8355413cefbf99cdac8dd736b585",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "e89e82259dcdccf476c99f680c2ec19c0e2f8355413cefbf99cdac8dd736b585"
     },
     {
       "id": "lossy-q100-m4",
@@ -623,8 +564,7 @@
       "sha256": "26d04b8d96c18a6ea65d37c3e1590bce3a7eb98cb13a0fa2df1e7ed7df9167fd",
       "outcome": "decode",
       "reference": "references/lossy-q100-m4-0.pam",
-      "referenceSha256": "e89e82259dcdccf476c99f680c2ec19c0e2f8355413cefbf99cdac8dd736b585",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "e89e82259dcdccf476c99f680c2ec19c0e2f8355413cefbf99cdac8dd736b585"
     },
     {
       "id": "lossy-q100-m5",
@@ -632,8 +572,7 @@
       "sha256": "4fcb757bbf4c14925c1d707d1f96fd41162e4e2e6229fe9cff19ba541099fe03",
       "outcome": "decode",
       "reference": "references/lossy-q100-m5-0.pam",
-      "referenceSha256": "18062a5ec222ff416653fb165e6ecf7a8a12462e74c011f20bf00a700d254931",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "18062a5ec222ff416653fb165e6ecf7a8a12462e74c011f20bf00a700d254931"
     },
     {
       "id": "lossy-q100-m6",
@@ -641,8 +580,7 @@
       "sha256": "d470dfef0f42b9bc656bcb33751c5a3d1eaecec8e1bc9025771babb7ce59b242",
       "outcome": "decode",
       "reference": "references/lossy-q100-m6-0.pam",
-      "referenceSha256": "35d50e3557871f1271ffe7e046e9ac8012bc67cd0d852cb33509103699f43df4",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "35d50e3557871f1271ffe7e046e9ac8012bc67cd0d852cb33509103699f43df4"
     },
     {
       "id": "lossy-q50-m0",
@@ -650,8 +588,7 @@
       "sha256": "47cf2ed93002abfa3e68a32ea458ad6804a6f4d29bd1bb3ef6aa0077ee901f92",
       "outcome": "decode",
       "reference": "references/lossy-q50-m0-0.pam",
-      "referenceSha256": "796912774d421ed63afd3cb2526fa0b88efbfca03a8cdfa6b0cd68f9563c0364",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "796912774d421ed63afd3cb2526fa0b88efbfca03a8cdfa6b0cd68f9563c0364"
     },
     {
       "id": "lossy-q50-m1",
@@ -659,8 +596,7 @@
       "sha256": "5807b8e54bcfa821b9768318d3c2b6fbf8798afa923218a42ac67f44191bff36",
       "outcome": "decode",
       "reference": "references/lossy-q50-m1-0.pam",
-      "referenceSha256": "110b9da5a1bcd455f51f53207ac74006d43487ecef94cb5e26706e805373a016",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "110b9da5a1bcd455f51f53207ac74006d43487ecef94cb5e26706e805373a016"
     },
     {
       "id": "lossy-q50-m2",
@@ -668,8 +604,7 @@
       "sha256": "7a4519d78a0f7b03202d20f7bc0165db96589ac3aad65f46fea72e822aa4d5fc",
       "outcome": "decode",
       "reference": "references/lossy-q50-m2-0.pam",
-      "referenceSha256": "f06688b4beca82f4fb4e886b101285454a64edb42f1a2c87fe77e2c5c18a652d",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "f06688b4beca82f4fb4e886b101285454a64edb42f1a2c87fe77e2c5c18a652d"
     },
     {
       "id": "lossy-q50-m3",
@@ -677,8 +612,7 @@
       "sha256": "526e288e8aedbeaa9c19a9b9ad3c8002750004ea7fcadb6b91ddd228b09e3222",
       "outcome": "decode",
       "reference": "references/lossy-q50-m3-0.pam",
-      "referenceSha256": "6b9b6511f6dac6ee04072ebd212ef3a96769bc13b3369390b0ee13e23b8d62e1",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "6b9b6511f6dac6ee04072ebd212ef3a96769bc13b3369390b0ee13e23b8d62e1"
     },
     {
       "id": "lossy-q50-m4",
@@ -686,8 +620,7 @@
       "sha256": "eb19da21b233731f680e5baba589ef157201fa2dca168836a05bbc8881edcaf7",
       "outcome": "decode",
       "reference": "references/lossy-q50-m4-0.pam",
-      "referenceSha256": "d00c9b467e77d701adfde9732a6a4ed5702b02327d77599126aa62a9bc937469",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "d00c9b467e77d701adfde9732a6a4ed5702b02327d77599126aa62a9bc937469"
     },
     {
       "id": "lossy-q50-m5",
@@ -695,8 +628,7 @@
       "sha256": "7073cd552faf4aa5d4c06e01f8bbc30a52ed8a829b59a132f6bad546ac9b71eb",
       "outcome": "decode",
       "reference": "references/lossy-q50-m5-0.pam",
-      "referenceSha256": "615fe089a223682b763f20e70e32c8f1ac5010437abe4fbe5e88c85e7bfc0e6c",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "615fe089a223682b763f20e70e32c8f1ac5010437abe4fbe5e88c85e7bfc0e6c"
     },
     {
       "id": "lossy-q50-m6",
@@ -704,8 +636,7 @@
       "sha256": "e12fe5e6683770e23c91e0637668241ad1ec659261bbc29b6552c86cc052b2d1",
       "outcome": "decode",
       "reference": "references/lossy-q50-m6-0.pam",
-      "referenceSha256": "c1c15814d60bf4125b2ae42de61534c452ffe9f18953cba7076d5d95a128357b",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "c1c15814d60bf4125b2ae42de61534c452ffe9f18953cba7076d5d95a128357b"
     },
     {
       "id": "lossy-seg1",
@@ -713,8 +644,7 @@
       "sha256": "2459fdd48373aaa8f60ad2ccaf93ee85d5e4dc06dbb153ccb502afbfd0f8a2c1",
       "outcome": "decode",
       "reference": "references/lossy-seg1-0.pam",
-      "referenceSha256": "0f20415182a336d8e5e13e5d1467ab04f86a1ede56023350c79ad3737f616e91",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "0f20415182a336d8e5e13e5d1467ab04f86a1ede56023350c79ad3737f616e91"
     },
     {
       "id": "lossy-seg2",
@@ -722,8 +652,7 @@
       "sha256": "2d259ffd4dfdaabe52d42822bc7fb5eaaf92296fb407032670bef7752359adc3",
       "outcome": "decode",
       "reference": "references/lossy-seg2-0.pam",
-      "referenceSha256": "cdf46111c7d850fdf8041478ad03ec27ad0880de5c92744f26a39ef8bf829aa9",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "cdf46111c7d850fdf8041478ad03ec27ad0880de5c92744f26a39ef8bf829aa9"
     },
     {
       "id": "lossy-seg3",
@@ -731,8 +660,7 @@
       "sha256": "81a46bb58d15bf50739b9fc6b828d85391f6e675c3007a72745e97f1cced4cdf",
       "outcome": "decode",
       "reference": "references/lossy-seg3-0.pam",
-      "referenceSha256": "1583921a7a18eb739e2c84308000899f4e74943c9551ca44060fe8f75b0267f2",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "1583921a7a18eb739e2c84308000899f4e74943c9551ca44060fe8f75b0267f2"
     },
     {
       "id": "lossy-seg4",
@@ -740,8 +668,7 @@
       "sha256": "90f5b350cd8a8929bcf1eeb24e9b6cf36295dde84134f1b8b03b8c4fbfe2d45a",
       "outcome": "decode",
       "reference": "references/lossy-seg4-0.pam",
-      "referenceSha256": "1583921a7a18eb739e2c84308000899f4e74943c9551ca44060fe8f75b0267f2",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "1583921a7a18eb739e2c84308000899f4e74943c9551ca44060fe8f75b0267f2"
     },
     {
       "id": "meta-all",
@@ -749,8 +676,7 @@
       "sha256": "71a99eaa05cc7ca930b566bc19a88c0b5dca3a1d18b824b18393fc9677539719",
       "outcome": "decode",
       "reference": "references/meta-all-0.pam",
-      "referenceSha256": "1583921a7a18eb739e2c84308000899f4e74943c9551ca44060fe8f75b0267f2",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "1583921a7a18eb739e2c84308000899f4e74943c9551ca44060fe8f75b0267f2"
     },
     {
       "id": "meta-exif",
@@ -758,8 +684,7 @@
       "sha256": "b13a7b642179a7ef338647e3ec6a47a3bfe25d4c6f433772d75019919f8f3d60",
       "outcome": "decode",
       "reference": "references/meta-exif-0.pam",
-      "referenceSha256": "1583921a7a18eb739e2c84308000899f4e74943c9551ca44060fe8f75b0267f2",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "1583921a7a18eb739e2c84308000899f4e74943c9551ca44060fe8f75b0267f2"
     },
     {
       "id": "meta-exif-prefix",
@@ -767,8 +692,7 @@
       "sha256": "4152ae7308a0e04aa69b89030555b74ff7b52ab4c79aae35a01ece8d3b2e81b2",
       "outcome": "decode",
       "reference": "references/meta-exif-prefix-0.pam",
-      "referenceSha256": "1583921a7a18eb739e2c84308000899f4e74943c9551ca44060fe8f75b0267f2",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "1583921a7a18eb739e2c84308000899f4e74943c9551ca44060fe8f75b0267f2"
     },
     {
       "id": "meta-icc",
@@ -776,8 +700,7 @@
       "sha256": "cc93c3fd102f999e1a78da0564b1efc67fa9f19b572ac4339e75e26fc637b1fe",
       "outcome": "decode",
       "reference": "references/meta-icc-0.pam",
-      "referenceSha256": "1583921a7a18eb739e2c84308000899f4e74943c9551ca44060fe8f75b0267f2",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "1583921a7a18eb739e2c84308000899f4e74943c9551ca44060fe8f75b0267f2"
     },
     {
       "id": "meta-xmp",
@@ -785,8 +708,7 @@
       "sha256": "0e1e81fd5e67fff696ba1ed6d00add1a3596162f8be7afbd9ab2cca7b2ed6be8",
       "outcome": "decode",
       "reference": "references/meta-xmp-0.pam",
-      "referenceSha256": "1583921a7a18eb739e2c84308000899f4e74943c9551ca44060fe8f75b0267f2",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "1583921a7a18eb739e2c84308000899f4e74943c9551ca44060fe8f75b0267f2"
     },
     {
       "id": "r17-a-anim-riff-smaller",
@@ -803,8 +725,7 @@
         400000,
         700000,
         1000000
-      ],
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      ]
     },
     {
       "id": "r17-a-riff-larger",
@@ -815,8 +736,7 @@
       "referenceSha256": "658c2eb11bd52d9be1452353d938fb80ecab055aad364294aabcb74545224df9",
       "warnings": [
         "webp.truncated"
-      ],
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      ]
     },
     {
       "id": "r17-a-riff-odd",
@@ -824,8 +744,7 @@
       "sha256": "fe51583b1d1fb06b2cd88253b4c78c44cb9bd3d1374aa699e1cc950c6547b23c",
       "outcome": "decode",
       "reference": "references/r17-a-riff-odd-0.pam",
-      "referenceSha256": "658c2eb11bd52d9be1452353d938fb80ecab055aad364294aabcb74545224df9",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "658c2eb11bd52d9be1452353d938fb80ecab055aad364294aabcb74545224df9"
     },
     {
       "id": "r17-a-riff-smaller",
@@ -833,8 +752,7 @@
       "sha256": "e032aa7e9316604c3b1b50ad9a6857bbedf9ff7c562d2d47db545664b3febd31",
       "outcome": "decode",
       "reference": "references/r17-a-riff-smaller-0.pam",
-      "referenceSha256": "658c2eb11bd52d9be1452353d938fb80ecab055aad364294aabcb74545224df9",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "658c2eb11bd52d9be1452353d938fb80ecab055aad364294aabcb74545224df9"
     },
     {
       "id": "r17-b-missing-final-pad",
@@ -842,8 +760,7 @@
       "sha256": "d7ab1e0e6ef11d0f2fb64570024fc2e46f7e40eb5e1395439c24a5df8e31430e",
       "outcome": "decode",
       "reference": "references/r17-b-missing-final-pad-0.pam",
-      "referenceSha256": "658c2eb11bd52d9be1452353d938fb80ecab055aad364294aabcb74545224df9",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "658c2eb11bd52d9be1452353d938fb80ecab055aad364294aabcb74545224df9"
     },
     {
       "id": "r17-b-odd-pad",
@@ -851,8 +768,7 @@
       "sha256": "c41644d7265a8df6882ae215d4c73d6fd10f190f2667bd1da74603b8c1f3b56b",
       "outcome": "decode",
       "reference": "references/r17-b-odd-pad-0.pam",
-      "referenceSha256": "658c2eb11bd52d9be1452353d938fb80ecab055aad364294aabcb74545224df9",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "658c2eb11bd52d9be1452353d938fb80ecab055aad364294aabcb74545224df9"
     },
     {
       "id": "r17-c-unknown-anmf-after",
@@ -869,8 +785,7 @@
         400000,
         700000,
         1000000
-      ],
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      ]
     },
     {
       "id": "r17-c-unknown-anmf-before",
@@ -885,8 +800,7 @@
       "sha256": "c242fda0ff9efb90d6aad8e0008e05ddc82207ee3d96bced12a02e09f41182b3",
       "outcome": "decode",
       "reference": "references/r17-c-unknown-top-0.pam",
-      "referenceSha256": "658c2eb11bd52d9be1452353d938fb80ecab055aad364294aabcb74545224df9",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "658c2eb11bd52d9be1452353d938fb80ecab055aad364294aabcb74545224df9"
     },
     {
       "id": "r17-d-alph-no-flag",
@@ -894,8 +808,7 @@
       "sha256": "cb8d3c4d15614cdd16dc9454c206f6b87a0eafccc9e945f566f19c4a31cf563f",
       "outcome": "decode",
       "reference": "references/r17-d-alph-no-flag-0.pam",
-      "referenceSha256": "0f309b4f8a0c533f15da5b961e0e9cb0f97ad8d3cf3fadd3c43372ba784c6b74",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "0f309b4f8a0c533f15da5b961e0e9cb0f97ad8d3cf3fadd3c43372ba784c6b74"
     },
     {
       "id": "r17-d-alpha-flag-no-alph",
@@ -903,8 +816,7 @@
       "sha256": "9f9719936228b00542a1e9dd88cccececba1f262d2754e1c5c46b0462a13b068",
       "outcome": "decode",
       "reference": "references/r17-d-alpha-flag-no-alph-0.pam",
-      "referenceSha256": "2061f8582755ebb84091b1382af82fabce9b6b8361cb395e57ad86bffe9a6343",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "2061f8582755ebb84091b1382af82fabce9b6b8361cb395e57ad86bffe9a6343"
     },
     {
       "id": "r17-d-anim-flag-no-anim",
@@ -926,8 +838,7 @@
       "sha256": "a36a37cbdb5684671ca76fd2da997bdf0371ec807091bdf4a62a41afe954c774",
       "outcome": "decode",
       "reference": "references/r17-d-icc-flag-no-iccp-0.pam",
-      "referenceSha256": "658c2eb11bd52d9be1452353d938fb80ecab055aad364294aabcb74545224df9",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "658c2eb11bd52d9be1452353d938fb80ecab055aad364294aabcb74545224df9"
     },
     {
       "id": "r17-e-canvas-mismatch",
@@ -984,8 +895,7 @@
       "sha256": "8bbd8460362ba158ca0439014c22b7fc561af414b032cfd1f2c18fddc5da2bbc",
       "outcome": "decode",
       "reference": "references/r17-g-alph-vp8l-0.pam",
-      "referenceSha256": "658c2eb11bd52d9be1452353d938fb80ecab055aad364294aabcb74545224df9",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "658c2eb11bd52d9be1452353d938fb80ecab055aad364294aabcb74545224df9"
     },
     {
       "id": "r17-h-vp8-inter",
@@ -1023,8 +933,7 @@
         400000,
         700000,
         1000000
-      ],
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      ]
     },
     {
       "id": "r17-i-dup-exif",
@@ -1032,8 +941,7 @@
       "sha256": "18ba214017253936787c5f8fb9031f63d943c72a9503f85aa331d3a5c465ff4e",
       "outcome": "decode",
       "reference": "references/r17-i-dup-exif-0.pam",
-      "referenceSha256": "658c2eb11bd52d9be1452353d938fb80ecab055aad364294aabcb74545224df9",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "658c2eb11bd52d9be1452353d938fb80ecab055aad364294aabcb74545224df9"
     },
     {
       "id": "r17-i-dup-iccp",
@@ -1041,8 +949,7 @@
       "sha256": "994fdcc0b13afcc5f0c9e90fd901e7388e50a57e3b211fc87691d7965ecdd73c",
       "outcome": "decode",
       "reference": "references/r17-i-dup-iccp-0.pam",
-      "referenceSha256": "658c2eb11bd52d9be1452353d938fb80ecab055aad364294aabcb74545224df9",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "658c2eb11bd52d9be1452353d938fb80ecab055aad364294aabcb74545224df9"
     },
     {
       "id": "r17-i-dup-xmp",
@@ -1050,8 +957,7 @@
       "sha256": "00a75c242853f110d4b0575618bd4b7f708ebad81bfb06b5fa4110ae55cee619",
       "outcome": "decode",
       "reference": "references/r17-i-dup-xmp-0.pam",
-      "referenceSha256": "658c2eb11bd52d9be1452353d938fb80ecab055aad364294aabcb74545224df9",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "658c2eb11bd52d9be1452353d938fb80ecab055aad364294aabcb74545224df9"
     },
     {
       "id": "r17-j-exif-prefix",
@@ -1059,8 +965,7 @@
       "sha256": "ab37693a017786e76c3364c2740bb5c0739d64417575e2fc7c3f5d28e2c2172b",
       "outcome": "decode",
       "reference": "references/r17-j-exif-prefix-0.pam",
-      "referenceSha256": "658c2eb11bd52d9be1452353d938fb80ecab055aad364294aabcb74545224df9",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "658c2eb11bd52d9be1452353d938fb80ecab055aad364294aabcb74545224df9"
     },
     {
       "id": "r17-k-first-blend-dispose",
@@ -1077,8 +982,7 @@
         400000,
         700000,
         1000000
-      ],
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      ]
     },
     {
       "id": "r17-k-zero-duration",
@@ -1095,8 +999,7 @@
         400000,
         0,
         1000000
-      ],
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      ]
     },
     {
       "id": "r17-l-still-alph",
@@ -1128,8 +1031,7 @@
       "referenceSha256": "7ac706a7be078a4f88ef6c2ae63d6207ea0eff50d61e57f431404a0577d6bbae",
       "warnings": [
         "webp.truncated"
-      ],
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      ]
     },
     {
       "id": "r17-l-still-vp8-header",
@@ -1147,8 +1049,7 @@
       "referenceSha256": "0f309b4f8a0c533f15da5b961e0e9cb0f97ad8d3cf3fadd3c43372ba784c6b74",
       "warnings": [
         "webp.truncated"
-      ],
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      ]
     },
     {
       "id": "r17-l-still-vp8-quarter",
@@ -1159,8 +1060,7 @@
       "referenceSha256": "f2d6ad7ca35b9066c936449188022c0cc85503e131c46df6f8b9de34bf036694",
       "warnings": [
         "webp.truncated"
-      ],
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      ]
     },
     {
       "id": "r17-l-still-vp8l-half",
@@ -1171,8 +1071,7 @@
       "referenceSha256": "0f6a5288f038a02b719fcc6bb3577a39b6ede391e43fa42c5740cc8c597f1302",
       "warnings": [
         "webp.truncated"
-      ],
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      ]
     },
     {
       "id": "r17-l-still-vp8l-last",
@@ -1183,8 +1082,7 @@
       "referenceSha256": "658c2eb11bd52d9be1452353d938fb80ecab055aad364294aabcb74545224df9",
       "warnings": [
         "webp.truncated"
-      ],
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      ]
     },
     {
       "id": "r17-l-still-vp8l-quarter",
@@ -1195,8 +1093,7 @@
       "referenceSha256": "f2d6ad7ca35b9066c936449188022c0cc85503e131c46df6f8b9de34bf036694",
       "warnings": [
         "webp.truncated"
-      ],
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      ]
     },
     {
       "id": "r17-l-still-vp8x",
@@ -1225,8 +1122,7 @@
       "sha256": "31bc7dadb80569ac10bb1821c7fc8517b9b2743ea974ab2ee3c7b00f365cc41f",
       "outcome": "decode",
       "reference": "references/r17-m-vp8-trim1-0.pam",
-      "referenceSha256": "2061f8582755ebb84091b1382af82fabce9b6b8361cb395e57ad86bffe9a6343",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "2061f8582755ebb84091b1382af82fabce9b6b8361cb395e57ad86bffe9a6343"
     },
     {
       "id": "r17-m-vp8-trim2",
@@ -1234,8 +1130,7 @@
       "sha256": "33cb28313b0a81daa09fd3613d8a98b3e46075928f5c04a9230e6f8962bd4349",
       "outcome": "decode",
       "reference": "references/r17-m-vp8-trim2-0.pam",
-      "referenceSha256": "2061f8582755ebb84091b1382af82fabce9b6b8361cb395e57ad86bffe9a6343",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "2061f8582755ebb84091b1382af82fabce9b6b8361cb395e57ad86bffe9a6343"
     },
     {
       "id": "r17-m-vp8-trim3",
@@ -1243,8 +1138,7 @@
       "sha256": "477fbc804c3560b557ec75fd70db194f147342f1d3d69e8e4d19fa902686fb7f",
       "outcome": "decode",
       "reference": "references/r17-m-vp8-trim3-0.pam",
-      "referenceSha256": "2061f8582755ebb84091b1382af82fabce9b6b8361cb395e57ad86bffe9a6343",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "2061f8582755ebb84091b1382af82fabce9b6b8361cb395e57ad86bffe9a6343"
     },
     {
       "id": "r17-m-vp8-trim4",
@@ -1301,8 +1195,7 @@
       "sha256": "f49205e6e1b902aeb7f8407a7ae5f4b40aad88adaac48dafed49ba17ea547243",
       "outcome": "decode",
       "reference": "references/r17-n-still-malformed-0.pam",
-      "referenceSha256": "2061f8582755ebb84091b1382af82fabce9b6b8361cb395e57ad86bffe9a6343",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "2061f8582755ebb84091b1382af82fabce9b6b8361cb395e57ad86bffe9a6343"
     },
     {
       "id": "r17-n-still-meta-kept",
@@ -1310,8 +1203,7 @@
       "sha256": "79567a8fe2b26184aec2af93db8ca7ab0e23d54ca1a4dd299621577d16ca6531",
       "outcome": "decode",
       "reference": "references/r17-n-still-meta-kept-0.pam",
-      "referenceSha256": "2061f8582755ebb84091b1382af82fabce9b6b8361cb395e57ad86bffe9a6343",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "2061f8582755ebb84091b1382af82fabce9b6b8361cb395e57ad86bffe9a6343"
     },
     {
       "id": "r17-n-still-overrun",
@@ -1319,8 +1211,7 @@
       "sha256": "cde9a54e709a9aa97f3ab51af7a5cabefd38fc3f2b08bfd36cd6f284e775b6c1",
       "outcome": "decode",
       "reference": "references/r17-n-still-overrun-0.pam",
-      "referenceSha256": "2061f8582755ebb84091b1382af82fabce9b6b8361cb395e57ad86bffe9a6343",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "2061f8582755ebb84091b1382af82fabce9b6b8361cb395e57ad86bffe9a6343"
     },
     {
       "id": "r17-n-still-stray",
@@ -1328,8 +1219,7 @@
       "sha256": "feddd7fe572a124deacda45047c5daca95b5fa9e6a063fd4404a8db6b76adb0f",
       "outcome": "decode",
       "reference": "references/r17-n-still-stray-0.pam",
-      "referenceSha256": "2061f8582755ebb84091b1382af82fabce9b6b8361cb395e57ad86bffe9a6343",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "2061f8582755ebb84091b1382af82fabce9b6b8361cb395e57ad86bffe9a6343"
     },
     {
       "id": "r17-o-header-bad",
@@ -1351,8 +1241,7 @@
       "delayTicks": [
         400000,
         1000000
-      ],
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      ]
     },
     {
       "id": "r17-o-short-payload",
@@ -1376,8 +1265,7 @@
         400000,
         700000,
         1000000
-      ],
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      ]
     },
     {
       "id": "r17-o-sub-overrun",
@@ -1392,8 +1280,7 @@
       "sha256": "7c70336c5e66b83b80d2b44603d1286dbf93a26362dbd80b30d02562a0d91728",
       "outcome": "decode",
       "reference": "references/r17-p-vp8l-16384-0.pam",
-      "referenceSha256": "016660956c4d54250fc00e839b9c315dc37b284db09a32b7643b2b6ed7cf418b",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "016660956c4d54250fc00e839b9c315dc37b284db09a32b7643b2b6ed7cf418b"
     },
     {
       "id": "size-10x10",
@@ -1401,8 +1288,7 @@
       "sha256": "94fbf61af66d5cf62d0ad8724e353d9dae138ddba26298cf68f2ebde2d35fab7",
       "outcome": "decode",
       "reference": "references/size-10x10-0.pam",
-      "referenceSha256": "188f0502886ce3a3f70922c6086b17deb916d821ee76de56105a556f2cb30ace",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "188f0502886ce3a3f70922c6086b17deb916d821ee76de56105a556f2cb30ace"
     },
     {
       "id": "size-10x8",
@@ -1410,8 +1296,7 @@
       "sha256": "3c037e3db5855426ab439ff0716dbe34cbeeef6e567ed9f50f8e06f1d3af9a59",
       "outcome": "decode",
       "reference": "references/size-10x8-0.pam",
-      "referenceSha256": "07a11d57473e8ecbd43cd2ffa7037ae4c9c8c8d89045ce1c6329704641d585a1",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "07a11d57473e8ecbd43cd2ffa7037ae4c9c8c8d89045ce1c6329704641d585a1"
     },
     {
       "id": "size-11x11",
@@ -1419,8 +1304,7 @@
       "sha256": "cb830b466da843f91b3b22450dfe16d846eb212ca651452b26b9af4e3bcab9d9",
       "outcome": "decode",
       "reference": "references/size-11x11-0.pam",
-      "referenceSha256": "11b053e7a2f6ead8b05b33228245d17c7a1279d365df9a9b48e7a7d25636248e",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "11b053e7a2f6ead8b05b33228245d17c7a1279d365df9a9b48e7a7d25636248e"
     },
     {
       "id": "size-11x7",
@@ -1428,8 +1312,7 @@
       "sha256": "aa5ae7cf76b8751ec055d351e0536fad9c2cf8890bca924e9dbe96b69971e895",
       "outcome": "decode",
       "reference": "references/size-11x7-0.pam",
-      "referenceSha256": "e68eb4fe9915c25d0c78493474b7b4390af117cbcac8b48e448f3cbdf4b3180e",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "e68eb4fe9915c25d0c78493474b7b4390af117cbcac8b48e448f3cbdf4b3180e"
     },
     {
       "id": "size-12x12",
@@ -1437,8 +1320,7 @@
       "sha256": "51261affebb3f545e7bb7f4822012eb83848e4bd8b7f3f7b5b34c496277cf2c1",
       "outcome": "decode",
       "reference": "references/size-12x12-0.pam",
-      "referenceSha256": "be13d6370b16233980ccb177d880d9a65ba0ef420c75d92d5287210d08814ace",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "be13d6370b16233980ccb177d880d9a65ba0ef420c75d92d5287210d08814ace"
     },
     {
       "id": "size-12x6",
@@ -1446,8 +1328,7 @@
       "sha256": "ade511a7585adc44d24e567cb1fb25bff675e14f22c26aed6aabdfff3814583f",
       "outcome": "decode",
       "reference": "references/size-12x6-0.pam",
-      "referenceSha256": "7884c5957140e59168b04244046c5541a29239fe527f4c92b5aaba1611d97c24",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "7884c5957140e59168b04244046c5541a29239fe527f4c92b5aaba1611d97c24"
     },
     {
       "id": "size-13x13",
@@ -1455,8 +1336,7 @@
       "sha256": "1de2761b27c3ff3a480ee4e2d6423e2ae8d01af06d46aefb70ffed590396d2be",
       "outcome": "decode",
       "reference": "references/size-13x13-0.pam",
-      "referenceSha256": "64a568e4581d2164955cb72e202ed6e62e7d22905859c53d7e35d0b673ab9db1",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "64a568e4581d2164955cb72e202ed6e62e7d22905859c53d7e35d0b673ab9db1"
     },
     {
       "id": "size-13x5",
@@ -1464,8 +1344,7 @@
       "sha256": "97ca99e74fce66f44b25154474816c5c98e4919083b42d53028733d33f2482c1",
       "outcome": "decode",
       "reference": "references/size-13x5-0.pam",
-      "referenceSha256": "76dff2f79761c8f487a3af0162514ec02d54b985f03cb4ae12e55814bef0c1c2",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "76dff2f79761c8f487a3af0162514ec02d54b985f03cb4ae12e55814bef0c1c2"
     },
     {
       "id": "size-14x14",
@@ -1473,8 +1352,7 @@
       "sha256": "ec3189bcc501168985669b562745c81d433cbcc3385ab3b1b10ad08f3b094b5b",
       "outcome": "decode",
       "reference": "references/size-14x14-0.pam",
-      "referenceSha256": "9151f5c848b8db391c8d1ab4aba1850f1bb04aa177acef3d4a6de614c29241cd",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "9151f5c848b8db391c8d1ab4aba1850f1bb04aa177acef3d4a6de614c29241cd"
     },
     {
       "id": "size-14x4",
@@ -1482,8 +1360,7 @@
       "sha256": "aa2f701d50e3f4fb99b5b4b2b6d658d7bfb957e4a1d8939e46cdeb49870a3b77",
       "outcome": "decode",
       "reference": "references/size-14x4-0.pam",
-      "referenceSha256": "62f8827503fe48129d94677c1ad32f25ec48afaab3195c7edd08df7d4b3d95f0",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "62f8827503fe48129d94677c1ad32f25ec48afaab3195c7edd08df7d4b3d95f0"
     },
     {
       "id": "size-15x15",
@@ -1491,8 +1368,7 @@
       "sha256": "48b8598ed2a262579dea6cb827f52daf0789c7df0f21b939949638afa31ac124",
       "outcome": "decode",
       "reference": "references/size-15x15-0.pam",
-      "referenceSha256": "3c4f29230a666fea744821cfabfa93f7e9fca8840ee0a7b0016960a8adf801cd",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "3c4f29230a666fea744821cfabfa93f7e9fca8840ee0a7b0016960a8adf801cd"
     },
     {
       "id": "size-15x3",
@@ -1500,8 +1376,7 @@
       "sha256": "ea96f424ac8a9c1a93ad26aa5342c45570d91eb9348f0c047e8739c03e791dfa",
       "outcome": "decode",
       "reference": "references/size-15x3-0.pam",
-      "referenceSha256": "17ad5086a79b595ca5432a1eb469120bbf77c17a997cd19d4fcfbf7c56290ba0",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "17ad5086a79b595ca5432a1eb469120bbf77c17a997cd19d4fcfbf7c56290ba0"
     },
     {
       "id": "size-16x16",
@@ -1509,8 +1384,7 @@
       "sha256": "2b877890dfac4ce11dd97a47f6f7cdd43600a9b3611fab3b151d8015f99b81ce",
       "outcome": "decode",
       "reference": "references/size-16x16-0.pam",
-      "referenceSha256": "f4e970139ac6108c5cbb713892c402234de0648d7ca13cdcf035cad19412804f",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "f4e970139ac6108c5cbb713892c402234de0648d7ca13cdcf035cad19412804f"
     },
     {
       "id": "size-16x2",
@@ -1518,8 +1392,7 @@
       "sha256": "fca37067a509ff1f71f97ddf8b3d7229b14a1a599e74e66e12940434685e225d",
       "outcome": "decode",
       "reference": "references/size-16x2-0.pam",
-      "referenceSha256": "91a6fd7052438fab7ce038ce136237b2315b4cc1b87873e89577026d49ec4937",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "91a6fd7052438fab7ce038ce136237b2315b4cc1b87873e89577026d49ec4937"
     },
     {
       "id": "size-17x1",
@@ -1527,8 +1400,7 @@
       "sha256": "db86302259d4e83f277c577618782dd72df94fbc6b229b6b19fb44f6196937d3",
       "outcome": "decode",
       "reference": "references/size-17x1-0.pam",
-      "referenceSha256": "51e06a88fb2dba843969ee1d4c97553081f865d6b61ead106f9673358a8e537e",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "51e06a88fb2dba843969ee1d4c97553081f865d6b61ead106f9673358a8e537e"
     },
     {
       "id": "size-17x17",
@@ -1536,8 +1408,7 @@
       "sha256": "16cd0c4977da0e1bb98472ca0a83e6219f8fa6867db46b189a6d4cfd11e3d0f9",
       "outcome": "decode",
       "reference": "references/size-17x17-0.pam",
-      "referenceSha256": "2ac05ecaf5dd6205b6bb10b469e8763616e3c5c2a93d67422b7662b6ce59a001",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "2ac05ecaf5dd6205b6bb10b469e8763616e3c5c2a93d67422b7662b6ce59a001"
     },
     {
       "id": "size-1x1",
@@ -1545,8 +1416,7 @@
       "sha256": "3c5cc75b1354caf9fb056d4d0bce58e14cf9f96648fc117819978d93f18eafad",
       "outcome": "decode",
       "reference": "references/size-1x1-0.pam",
-      "referenceSha256": "ed4883999613653a30535c4fcf31ffb139f96f012006f41ce305b18b4c65f3d4",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "ed4883999613653a30535c4fcf31ffb139f96f012006f41ce305b18b4c65f3d4"
     },
     {
       "id": "size-1x17",
@@ -1554,8 +1424,7 @@
       "sha256": "6ae244155e74e698fb78cc36cefc4626ebad78cb510660c0d33d2d436e5a5731",
       "outcome": "decode",
       "reference": "references/size-1x17-0.pam",
-      "referenceSha256": "df5bc7c091aaa54c8b9beec10bdd5d3dbbb9b483adb45b6d29a3ea9817b4ed1f",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "df5bc7c091aaa54c8b9beec10bdd5d3dbbb9b483adb45b6d29a3ea9817b4ed1f"
     },
     {
       "id": "size-2x16",
@@ -1563,8 +1432,7 @@
       "sha256": "adefedeb7361b2ab0ca259acfd9019d30718899918fdeb0457204d7a7c90740c",
       "outcome": "decode",
       "reference": "references/size-2x16-0.pam",
-      "referenceSha256": "cad74a3dbb98baffa6c1c3723462012bb5066c6c5339bce877614ed163904e2a",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "cad74a3dbb98baffa6c1c3723462012bb5066c6c5339bce877614ed163904e2a"
     },
     {
       "id": "size-2x2",
@@ -1572,8 +1440,7 @@
       "sha256": "80becc06a486bad2d629fb93344d6e69362b8ce06ecdd73aa4bd571c1503ab63",
       "outcome": "decode",
       "reference": "references/size-2x2-0.pam",
-      "referenceSha256": "6737b34de4f0c10e05f54e5694c7658fceabc614a67eb353c6549fea27e72656",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "6737b34de4f0c10e05f54e5694c7658fceabc614a67eb353c6549fea27e72656"
     },
     {
       "id": "size-3x15",
@@ -1581,8 +1448,7 @@
       "sha256": "5876e33c03e438b02d9637e599b3dc42ac40c2d9966a234dcdd5adbd4586dab9",
       "outcome": "decode",
       "reference": "references/size-3x15-0.pam",
-      "referenceSha256": "8cf3a47caf9b1997a39ceb7fd82d7f75406c91134ce1197d58b73c25797fdc61",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "8cf3a47caf9b1997a39ceb7fd82d7f75406c91134ce1197d58b73c25797fdc61"
     },
     {
       "id": "size-3x3",
@@ -1590,8 +1456,7 @@
       "sha256": "5d728d29679028d78c117321fd39a3e269733762fc661600a9011d9828d307c8",
       "outcome": "decode",
       "reference": "references/size-3x3-0.pam",
-      "referenceSha256": "5dbe53fcc6d240c7a8aa1db343d1fc5e2cd9f233ee89371f43323c7967e7e24d",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "5dbe53fcc6d240c7a8aa1db343d1fc5e2cd9f233ee89371f43323c7967e7e24d"
     },
     {
       "id": "size-4x14",
@@ -1599,8 +1464,7 @@
       "sha256": "263a9e38dd3aab8b6f3e31fe6955a2ff144ae487ad5d1706a1c66369ad025aeb",
       "outcome": "decode",
       "reference": "references/size-4x14-0.pam",
-      "referenceSha256": "c55834d80b80d5145a993964f37ef25098aff3daa9146d77c3d92ddfc4d9dd85",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "c55834d80b80d5145a993964f37ef25098aff3daa9146d77c3d92ddfc4d9dd85"
     },
     {
       "id": "size-4x4",
@@ -1608,8 +1472,7 @@
       "sha256": "8ee4566f1c444bf51d0693cfedd09fbe47856cc98779f9f55cba5ea22d2cd5df",
       "outcome": "decode",
       "reference": "references/size-4x4-0.pam",
-      "referenceSha256": "d6c56966c5a685455151e90aa8e9c76b115ac5595b042737566d2de60e4444f3",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "d6c56966c5a685455151e90aa8e9c76b115ac5595b042737566d2de60e4444f3"
     },
     {
       "id": "size-5x13",
@@ -1617,8 +1480,7 @@
       "sha256": "228d512ba5fdb721ca337e18c35c2b3ce7c005b6ad874bb0385b915eb76748cf",
       "outcome": "decode",
       "reference": "references/size-5x13-0.pam",
-      "referenceSha256": "95c1be7d69ea106a4103c9fc88e5433ab0efa77cc97f850b731a34c04eae285e",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "95c1be7d69ea106a4103c9fc88e5433ab0efa77cc97f850b731a34c04eae285e"
     },
     {
       "id": "size-5x5",
@@ -1626,8 +1488,7 @@
       "sha256": "dc0e584d5e8b20141dec9467bb5aaf14758245d338651297f62e230d27789538",
       "outcome": "decode",
       "reference": "references/size-5x5-0.pam",
-      "referenceSha256": "4a7c5fcb7a207c7852e9a9a5f0141cedecbb5a63c7b79336002c0a3281af4541",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "4a7c5fcb7a207c7852e9a9a5f0141cedecbb5a63c7b79336002c0a3281af4541"
     },
     {
       "id": "size-6x12",
@@ -1635,8 +1496,7 @@
       "sha256": "21eb9149105de4f315c2f7e3ae347dfc6e3c7582db566db4910dda295f0c2cbd",
       "outcome": "decode",
       "reference": "references/size-6x12-0.pam",
-      "referenceSha256": "1f37999fddafe79b7fc1305666ef0f2055bfa8543b791545fe62e1e827d5cee8",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "1f37999fddafe79b7fc1305666ef0f2055bfa8543b791545fe62e1e827d5cee8"
     },
     {
       "id": "size-6x6",
@@ -1644,8 +1504,7 @@
       "sha256": "0a459bc0f5958f02a379023c7b99ffbcfa73e0cb111af42d4d94c305615ca041",
       "outcome": "decode",
       "reference": "references/size-6x6-0.pam",
-      "referenceSha256": "3cae9d321a068ddc75c99572d1e4f0863fb73686b8bdbcf55249211f078fb5dc",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "3cae9d321a068ddc75c99572d1e4f0863fb73686b8bdbcf55249211f078fb5dc"
     },
     {
       "id": "size-7x11",
@@ -1653,8 +1512,7 @@
       "sha256": "d54d48320c213c323a4992e6ef08b9412a4b1a54b05079d7cfe2f2dc815308c7",
       "outcome": "decode",
       "reference": "references/size-7x11-0.pam",
-      "referenceSha256": "d63920e10c5d7e85f3d9257eae859444ddfef42c2d57f57b06651d5a79ebf59d",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "d63920e10c5d7e85f3d9257eae859444ddfef42c2d57f57b06651d5a79ebf59d"
     },
     {
       "id": "size-7x7",
@@ -1662,8 +1520,7 @@
       "sha256": "669741872e233bc12f59d7da98642979dc5a4d67dcfbe2c23b68869607ccaa1c",
       "outcome": "decode",
       "reference": "references/size-7x7-0.pam",
-      "referenceSha256": "c41c6eff5568d12bce5583c1cfcf233c736d8c7afaa933c935255733d6796486",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "c41c6eff5568d12bce5583c1cfcf233c736d8c7afaa933c935255733d6796486"
     },
     {
       "id": "size-8x10",
@@ -1671,8 +1528,7 @@
       "sha256": "4f8763f8c6f0ffa845fe222875ac34751e2b2d29567df190c07027313be28d1a",
       "outcome": "decode",
       "reference": "references/size-8x10-0.pam",
-      "referenceSha256": "2ba5cfec5b8d1d875bd22a2bac5fe5eecc2935735d89b8bd3fa708b8a5e64220",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "2ba5cfec5b8d1d875bd22a2bac5fe5eecc2935735d89b8bd3fa708b8a5e64220"
     },
     {
       "id": "size-8x8",
@@ -1680,8 +1536,7 @@
       "sha256": "b865ad885a4692fdc0747fb62ca0570eae046950840107b50b8dab3041d17a90",
       "outcome": "decode",
       "reference": "references/size-8x8-0.pam",
-      "referenceSha256": "63c27dab0acfc8b6be710022c88d30d3d1ed143297d50503dee10ea516f84d6a",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "63c27dab0acfc8b6be710022c88d30d3d1ed143297d50503dee10ea516f84d6a"
     },
     {
       "id": "size-9x9",
@@ -1689,8 +1544,7 @@
       "sha256": "e025c2279cf9fb41e72c50c6f6e6861009414b902959a79310b0e10c3152b088",
       "outcome": "decode",
       "reference": "references/size-9x9-0.pam",
-      "referenceSha256": "5bd41c7d36e367d12285a2ae7e47af7a69b03ec32cb72c0179ec6ba83cc30592",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "5bd41c7d36e367d12285a2ae7e47af7a69b03ec32cb72c0179ec6ba83cc30592"
     },
     {
       "id": "vp8x-lossless",
@@ -1698,8 +1552,7 @@
       "sha256": "c8a64d83b6a4a7e92d6704a2e10b6cd0d2af39b3e95d49f70297b3625a5326f4",
       "outcome": "decode",
       "reference": "references/vp8x-lossless-0.pam",
-      "referenceSha256": "0b51a658e80671f5690ee883f2580e681313d6d13a141e2c27bd194b533b51af",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "0b51a658e80671f5690ee883f2580e681313d6d13a141e2c27bd194b533b51af"
     },
     {
       "id": "vp8x-lossless-alpha",
@@ -1707,8 +1560,7 @@
       "sha256": "351718a9b1d94cd970da698e416abf5d3362076d6b51c29468b46970dd6aaa43",
       "outcome": "decode",
       "reference": "references/vp8x-lossless-alpha-0.pam",
-      "referenceSha256": "5fc87b13da26c7c5e99c5c440adc86ad2cb213f7c37d7b5da1aa727384f33db9",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "5fc87b13da26c7c5e99c5c440adc86ad2cb213f7c37d7b5da1aa727384f33db9"
     },
     {
       "id": "vp8x-lossy",
@@ -1716,8 +1568,7 @@
       "sha256": "eab1150cad32749a29a770452ce3f2c30277c59cd2b673681fccf1fca64ac9a5",
       "outcome": "decode",
       "reference": "references/vp8x-lossy-0.pam",
-      "referenceSha256": "1583921a7a18eb739e2c84308000899f4e74943c9551ca44060fe8f75b0267f2",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "1583921a7a18eb739e2c84308000899f4e74943c9551ca44060fe8f75b0267f2"
     },
     {
       "id": "vp8x-lossy-alpha",
@@ -1725,8 +1576,7 @@
       "sha256": "f12d284b69e57891237e3d07903b5d781411095ff6257f0694b78ba06c837a39",
       "outcome": "decode",
       "reference": "references/vp8x-lossy-alpha-0.pam",
-      "referenceSha256": "af9972fd598669436e3fbab2d66f27942ca1853a877b3ece33e0efd7937ef113",
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      "referenceSha256": "af9972fd598669436e3fbab2d66f27942ca1853a877b3ece33e0efd7937ef113"
     },
     {
       "id": "warn-truncated-alpha",
@@ -1737,8 +1587,7 @@
       "referenceSha256": "01199db3650439905941e98dfc8500816d30c7eb09d0372bb39fd22e8025d75b",
       "warnings": [
         "webp.truncated"
-      ],
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      ]
     },
     {
       "id": "warn-truncated-lossless",
@@ -1749,8 +1598,7 @@
       "referenceSha256": "cc93f6ae8e13a258d9411e76d494bfdc5f41afc8b4c252586b347aaa3dc5eba9",
       "warnings": [
         "webp.truncated"
-      ],
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      ]
     },
     {
       "id": "warn-truncated-lossy",
@@ -1761,8 +1609,7 @@
       "referenceSha256": "f33e227b638aae404554408cc775486bf56983c699f661a56978e37046f48ee0",
       "warnings": [
         "webp.truncated"
-      ],
-      "pending": "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+      ]
     }
   ]
 }

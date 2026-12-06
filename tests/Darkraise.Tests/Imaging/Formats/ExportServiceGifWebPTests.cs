@@ -30,7 +30,9 @@ public sealed class ExportServiceGifWebPTests
             {
                 WorkerThreads = 2,
                 Gpu = GpuMode.Off,
-                Codecs = holder?.Codec is { } codec ? CodecRegistry.CreateDefault().ToBuilder().Add(codec).Build() : null,
+                Codecs = holder?.Codec is { } codec
+                    ? CodecRegistry.CreateDefault().ToBuilder().Add(codec, CodecPriority.Default + 1).Build()
+                    : null,
                 WebPUnavailableNote = holder?.Note,
             }
         );

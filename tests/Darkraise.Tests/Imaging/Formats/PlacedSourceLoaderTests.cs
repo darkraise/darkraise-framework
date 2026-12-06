@@ -166,7 +166,11 @@ public sealed class PlacedSourceLoaderTests
     public async Task LoadAsync_WebP_GoesThroughTheSameLoader()
     {
         await using var engine = NewEngine(
-            global::Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault().ToBuilder().Add(new FixtureWebPCodec()).Build()
+            global::Darkraise
+                .Imaging.Codecs.CodecRegistry.CreateDefault()
+                .ToBuilder()
+                .Add(new FixtureWebPCodec(), global::Darkraise.Imaging.Codecs.CodecPriority.Default + 1)
+                .Build()
         );
         var size = new SizeI(40, 24);
         byte[] pixels = SyntheticImage.Gradient(size.Width, size.Height);
