@@ -107,8 +107,22 @@ public sealed class WebPCodecAcceptanceTests
     [Fact(Skip = "Task 30")]
     public void A14_MetadataRoundTrips() { }
 
-    [Fact(Skip = "Task 27")]
-    public void A15_StillsEncodeLikeLibwebp() { }
+    [Fact]
+    public void A15_StillsEncodeLikeLibwebp()
+    {
+        var conformance = new EncodeConformanceTests();
+        foreach (string id in WebPMuxWriterTests.StillCases())
+            conformance.WebP_encodes_to_its_recorded_hash(id);
+        var lossless = new Vp8LEncoderTests();
+        foreach (TheoryDataRow<string> row in Vp8LEncoderTests.StageCases())
+            lossless.Transform_stage_matches_libwebp(row.Data);
+        var lossy = new Vp8EncoderTests();
+        foreach (TheoryDataRow<string> row in Vp8EncoderTests.StageCases())
+            lossy.Final_stage_matches_libwebp(row.Data);
+        var alpha = new WebPAlphaEncoderTests();
+        foreach (TheoryDataRow<string> row in WebPAlphaEncoderTests.AlphaCases())
+            alpha.Payload_matches_libwebp(row.Data);
+    }
 
     [Fact(Skip = "Task 28")]
     public void A16_AnimationsEncodeLikeLibwebp() { }
@@ -197,8 +211,16 @@ public sealed class WebPCodecAcceptanceTests
     [Fact(Skip = "Task 35")]
     public void A32_PortedFilesCarryOriginHeaders() { }
 
-    [Fact(Skip = "Task 27")]
-    public void A33_Rgba8EncodesLikeBgra8() { }
+    [Fact]
+    public void A33_Rgba8EncodesLikeBgra8()
+    {
+        var tests = new WebPMuxWriterTests();
+        foreach (TheoryDataRow<bool, byte> row in WebPMuxWriterTests.Stills())
+            tests.Rgba_equals_bgra(row.Data.Item1, row.Data.Item2);
+        var conformance = new EncodeConformanceTests();
+        foreach (string id in WebPMuxWriterTests.StillCases().Where(id => id.StartsWith("rgba-bgra-", StringComparison.Ordinal)))
+            conformance.WebP_encodes_to_its_recorded_hash(id);
+    }
 
     [Fact(Skip = "Task 29")]
     public void A34_OldApiIsNotPublic() { }
