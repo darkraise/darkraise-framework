@@ -188,18 +188,22 @@ public sealed class ArticleLabel
 /// <summary>The shop: one-to-many, identifying, one-to-one (key as foreign key, and own key), shadow and Guid keys.</summary>
 public sealed class ShopContext(DbContextOptions options) : DbContext(options)
 {
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    protected override void OnModelCreating(ModelBuilder modelBuilder) => Configure(modelBuilder);
+
+    /// <summary>The shop's types and keys, for a context that changes one of its relationships.</summary>
+    public static void Configure(ModelBuilder modelBuilder)
     {
+        ArgumentNullException.ThrowIfNull(modelBuilder);
         modelBuilder.Entity<Customer>();
         modelBuilder.Entity<Order>();
-        modelBuilder.Entity<Line>().HasKey(l => new { l.OrderId, l.LineNo });
+        modelBuilder.Entity<Line>().HasKey(nameof(Line.OrderId), nameof(Line.LineNo));
         modelBuilder.Entity<Profile>().HasKey(p => p.CustomerId);
         modelBuilder.Entity<Passport>();
         modelBuilder.Entity<Note>();
         modelBuilder.Entity<Item>().Property(i => i.Stamp).ValueGeneratedOnAdd().HasDefaultValueSql("now()");
         modelBuilder.Entity<Badge>();
         modelBuilder.Entity<Shipment>();
-        modelBuilder.Entity<Parcel>().HasKey(p => new { p.ShipmentId, p.ParcelNo });
+        modelBuilder.Entity<Parcel>().HasKey(nameof(Parcel.ShipmentId), nameof(Parcel.ParcelNo));
         modelBuilder.Entity<Manifest>().HasKey(m => m.ShipmentId);
     }
 }
@@ -221,7 +225,7 @@ public sealed class TaggedContext(DbContextOptions options) : DbContext(options)
     {
         modelBuilder.Entity<Article>().HasMany(a => a.Labels).WithMany(l => l.Articles).UsingEntity<ArticleLabel>();
         modelBuilder.Entity<Label>();
-        modelBuilder.Entity<ArticleLabel>().HasKey(j => new { j.ArticleId, j.LabelId });
+        modelBuilder.Entity<ArticleLabel>().HasKey(nameof(ArticleLabel.ArticleId), nameof(ArticleLabel.LabelId));
     }
 }
 
