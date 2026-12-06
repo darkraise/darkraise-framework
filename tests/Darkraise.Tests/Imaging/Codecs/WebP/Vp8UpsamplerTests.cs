@@ -78,6 +78,8 @@ public sealed class Vp8UpsamplerTests
         return data;
     }
 
+    // The size-<w>x<h> rows (sides 1 to 17) hold the last column and row, where the upsampler mirrors or replicates
+    // chroma.
     [Theory]
     [MemberData(nameof(LossyCases))]
     public void Every_lossy_case_decodes(string id)
@@ -88,33 +90,6 @@ public sealed class Vp8UpsamplerTests
 
         Assert.Equal(height, rows);
         AssertImage(id, Reference(id), rgba, width);
-    }
-
-    public static TheoryData<string> OddSizeCases()
-    {
-        var data = new TheoryData<string>();
-        foreach (var row in Manifest.Value.Cases)
-            if (row.Id.StartsWith("size-", StringComparison.Ordinal) && IsPlainLossyStill(row.Input))
-                data.Add(row.Id);
-        return data;
-    }
-
-    // size-<w>x<h>, sides 1 to 17: the last column and the last row, where the upsampler mirrors or replicates chroma.
-    [Theory]
-    [MemberData(nameof(OddSizeCases))]
-    public void Odd_sizes(string id)
-    {
-        (byte[] data, int width, int height, _) = Bitstream(id);
-        byte[] expected = Reference(id);
-
-        byte[] rgba = Decode(data, width, height, cutOff: false, out _);
-
-        for (int y = 0; y < height; y++)
-            Assert.Equal(
-                expected.AsSpan(4 * (y * width + width - 1), 4).ToArray(),
-                rgba.AsSpan(4 * (y * width + width - 1), 4).ToArray()
-            );
-        Assert.Equal(expected.AsSpan(4 * (height - 1) * width).ToArray(), rgba.AsSpan(4 * (height - 1) * width).ToArray());
     }
 
     private static JsonElement RecordRow(string row)

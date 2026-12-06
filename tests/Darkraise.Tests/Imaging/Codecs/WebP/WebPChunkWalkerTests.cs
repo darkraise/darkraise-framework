@@ -283,17 +283,37 @@ public sealed class WebPChunkWalkerTests
         WebPStreamBuilder anim = new WebPStreamBuilder().Vp8X(8, 8, animation: true).Anim(0);
         for (int k = 0; k < 3; k++)
             anim.BeginAnmf(0, 0, 4, 4, 40).Vp8(4, 4).Unknown("UNKN", 20).EndAnmf();
-        byte[] file = name switch
+        (byte[] file, long offset) = name switch
         {
-            "still-meta-after" => still.Build(still.Find("EXIF").Data + 3),
-            "riff-larger" => new WebPStreamBuilder().Vp8(4, 4).RiffSize(4 + 8 + 26 + 100).Build(),
-            _ => anim.Build(anim.Find("UNKN", 2).Data + 5),
+            "still-meta-after" => (still.Build(still.Find("EXIF").Data + 3), still.Find("EXIF").Header),
+            "riff-larger" => (new WebPStreamBuilder().Vp8(4, 4).RiffSize(4 + 8 + 26 + 100).Build(), 0L),
+            _ => (anim.Build(anim.Find("UNKN", 2).Data + 5), anim.Find("UNKN", 2).Header),
         };
 
         WebPFile walked = Walk(file);
         Assert.Equal(frames, walked.Frames.Count);
         Assert.False(walked.Frames[^1].CutOff);
-        Assert.Equal($"the input ends at byte {file.Length} inside {fourCc}", Assert.Single(walked.Warnings).Message);
+        Assert.Equal(
+            $"the input ends at byte {file.Length} inside {fourCc} at byte {offset}",
+            Assert.Single(walked.Warnings).Message
+        );
+    }
+
+    // A later frame the input cuts does not exist (§3), so what would refuse it complete, a second ALPH, is not read:
+    // the earlier frames stay with one webp.truncated.
+    [Fact]
+    public void A_cut_later_frame_is_read_leniently()
+    {
+        WebPStreamBuilder anim = new WebPStreamBuilder().Vp8X(8, 8, animation: true, alpha: true).Anim(0);
+        for (int k = 0; k < 2; k++)
+            anim.BeginAnmf(0, 0, 4, 4, 40).Vp8(4, 4).EndAnmf();
+        anim.BeginAnmf(0, 0, 4, 4, 40).Alph(8).Alph(8).Vp8(4, 4, dataBytes: 32).EndAnmf();
+        Assert.Throws<MalformedFileException>(() => Walk(anim.Build()));
+
+        byte[] file = anim.Build(anim.Find("VP8 ", 2).Data + 10);
+        WebPFile walked = Walk(file);
+        Assert.Equal(2, walked.Frames.Count);
+        Assert.Equal("webp.truncated", Assert.Single(walked.Warnings).Code);
     }
 
     [Fact]

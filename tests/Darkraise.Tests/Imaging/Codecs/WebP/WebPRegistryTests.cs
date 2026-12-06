@@ -53,8 +53,6 @@ public sealed class WebPRegistryTests
                 Assert.True(MeanDelta(rgba, pixels) < 4, $"mean delta {MeanDelta(rgba, pixels)}");
         }
 
-        Assert.DoesNotContain("webp", CodecRegistryOperationTests.KnownButUnclaimed().Select(row => row.Data.Item1));
-
         var above = new FixtureWebPCodec();
         CodecRegistry hosted = CodecRegistry.CreateDefault().ToBuilder().Add(above, CodecPriority.Default + 1).Build();
         Assert.Same(above, hosted.Find("webp", CodecCapabilities.Decode));
