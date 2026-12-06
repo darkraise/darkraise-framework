@@ -2,6 +2,7 @@ using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Testing;
+using Darkraise.Imaging.Tests.Codecs.WebP;
 using Xunit;
 using EnginePixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
 
@@ -13,6 +14,7 @@ public sealed class EncodeConformanceTests
     private const string Format = "jpeg-encode";
     private const string PngFormat = "png-encode";
     private const string GifFormat = "gif-encode";
+    private const string WebPFormat = "webp-encode";
 
     private static readonly ConformanceGates Gates = ConformanceGates.Parse(
         Environment.GetEnvironmentVariable("DARKRAISE_CONFORMANCE_GATES")
@@ -32,6 +34,10 @@ public sealed class EncodeConformanceTests
         VerificationAssets.Path(Path.Combine("conformance", GifFormat))
     );
     private static readonly Lazy<GifEncodeCorpus> GifCorpus = new(() => GifEncodeCorpus.Load(GifDirectory.Value));
+    private static readonly Lazy<string> WebPDirectory = new(() =>
+        VerificationAssets.Path(Path.Combine("conformance", WebPFormat))
+    );
+    private static readonly Lazy<WebPEncodeCorpus> WebPCorpus = new(() => WebPEncodeCorpus.Load(WebPDirectory.Value));
     private static readonly CodecRegistry Registry = CodecRegistry.CreateDefault();
     private static ReadOnlySpan<byte> PointerPrefix => "version https://git-lfs.github.com/spec/v1"u8;
 
@@ -166,6 +172,86 @@ public sealed class EncodeConformanceTests
         }
         Assert.Fail($"{row.Id}: hash {hash}, recorded {row.Sha256}{detail}");
     }
+
+    public static IEnumerable<TheoryDataRow<string>> WebPCases() =>
+        WebPCorpus.Value.Cases.Select(c => new TheoryDataRow<string>(c.Id) { TestDisplayName = $"{WebPFormat}/{c.Id}" });
+
+    [Theory]
+    [MemberData(nameof(WebPCases))]
+    public void WebP_encodes_to_its_recorded_hash(string id)
+    {
+        var row = WebPCorpus.Value.Cases.First(c => c.Id == id);
+        if (row.Pending is { } pending)
+            Assert.Skip(pending);
+        string directory = WebPDirectory.Value;
+        var gate = Assets.Value.Register.ById($"conformance.{WebPFormat}").Gate;
+        if (PreCheck(gate, directory, [.. row.Files]) is { } verdict)
+        {
+            if (verdict is ConformanceVerdict.Skip skip)
+                Assert.Skip(skip.Reason);
+            Assert.Fail(((ConformanceVerdict.Fail)verdict).Message);
+        }
+
+        byte[] actual = WebPEncodeCorpus.Encode(directory, row, TestContext.Current.CancellationToken);
+
+        string hash = WebPEncodeCorpus.Hash(actual);
+        if (hash == row.Sha256)
+            return;
+        string recorded = Path.Combine(directory, row.Output);
+        string detail =
+            File.Exists(recorded) && !IsPointer(recorded)
+                ? $"; {WebPEncodeCorpus.MismatchReport(id, File.ReadAllBytes(recorded), actual, ArtifactDirectory())}"
+                : "";
+        Assert.Fail($"{row.Id}: hash {hash}, recorded {row.Sha256}{detail}");
+    }
+
+    [Fact]
+    public void WebP_mismatch_report()
+    {
+        var still = new WebPStreamBuilder().Vp8L(5, 3, dataBytes: 24);
+        byte[] expected = still.Build();
+        var chunk = still.Find("VP8L");
+        int changed = (int)chunk.Data + 9;
+        byte[] actual = (byte[])expected.Clone();
+        actual[changed] ^= 0x40;
+        string artifacts = Directory.CreateTempSubdirectory("darkraise-webp-report-").FullName;
+        try
+        {
+            string report = WebPEncodeCorpus.MismatchReport("still", expected, actual, artifacts);
+
+            Assert.Equal($"first difference at byte {changed} in chunk VP8L at {chunk.Header}", report);
+            Assert.Equal(actual, File.ReadAllBytes(Path.Combine(artifacts, "still.managed.webp")));
+            Assert.Equal(expected, File.ReadAllBytes(Path.Combine(artifacts, "still.expected.webp")));
+
+            var animation = new WebPStreamBuilder()
+                .Vp8X(5, 3, animation: true)
+                .Anim(0)
+                .BeginAnmf(0, 0, 5, 3, 100)
+                .Vp8L(5, 3, dataBytes: 24)
+                .EndAnmf();
+            byte[] animated = animation.Build();
+            var inner = animation.Find("VP8L");
+            byte[] shorter = animated[..(int)(inner.Data + 4)];
+            Assert.Equal(
+                $"first difference at byte {inner.Data + 4} in chunk VP8L at {inner.Header}",
+                WebPEncodeCorpus.MismatchReport("anim", animated, shorter, artifacts)
+            );
+            Assert.Equal(
+                "first difference at byte 4 in chunk RIFF at 0",
+                WebPEncodeCorpus.MismatchReport("header", expected, [.. expected[..4], 0xFF, .. expected[5..]], artifacts)
+            );
+        }
+        finally
+        {
+            Directory.Delete(artifacts, recursive: true);
+        }
+    }
+
+    // DARKRAISE_ENCODE_ARTIFACTS, or a new temporary directory, which the mismatch keeps for inspection.
+    private static string ArtifactDirectory() =>
+        Environment.GetEnvironmentVariable("DARKRAISE_ENCODE_ARTIFACTS") is { Length: > 0 } named
+            ? named
+            : Directory.CreateTempSubdirectory("darkraise-webp-encode-").FullName;
 
     [Fact]
     public void Png_inflated_hash_ignores_the_deflate_bytes()

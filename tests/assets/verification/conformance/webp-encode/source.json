@@ -1,6 +1,6 @@
 {
   "set": "commit",
-  "byteCap": 4194304,
+  "byteCap": 8388608,
   "excluded": [],
   "notes": {
     "simdOffFlags": [
@@ -32,6 +32,19 @@
       "tag": "v26.07",
       "origin": "ARM optimized-routines v26.07 (git tag v26.07 of https://github.com/ARM-software/optimized-routines.git, the newest release tag on 2026-12-06); only math/exp.c, log.c, pow.c, their data files and math_err.c are compiled, with a direct cc",
       "licence": "MIT"
+    },
+    {
+      "name": "photo",
+      "kind": "generator",
+      "url": "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.1.4.1/libjpeg-turbo-3.1.4.1.tar.gz",
+      "sha256": "ecae8008e2cc9ade2f2c1bb9d5e6d4fb73e7c433866a056bd82980741571a022",
+      "size": 2528617,
+      "version": "3.1.4.1",
+      "origin": "libjpeg-turbo 3.1.4.1 release source archive, testimages/testorig.ppm (227x149 colour photograph)",
+      "licence": "IJG License and Modified (3-clause) BSD License (libjpeg-turbo LICENSE.md)",
+      "member": "*/testimages/testorig.ppm"
     }
-  ]
+  ],
+  "simdOnMatches": true,
+  "simdOnChecked": "2026-12-06"
 }

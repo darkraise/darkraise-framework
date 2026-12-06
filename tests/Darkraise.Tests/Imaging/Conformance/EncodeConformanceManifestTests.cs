@@ -243,4 +243,96 @@ public sealed class EncodeConformanceManifestTests
         Assert.Equal(AssetGate.Commit, asset.Gate);
         Assert.Equal(AssetStorage.Lfs, asset.Storage);
     }
+
+    private static readonly Lazy<WebPEncodeCorpus> WebPCorpus = new(() =>
+        WebPEncodeCorpus.Load(Path.Combine(VerificationAssets.LocateRoot(), "conformance", "webp-encode"))
+    );
+
+    // Contracts' case groups of conformance/webp-encode, by id prefix.
+    public static TheoryData<string> WebPGroups()
+    {
+        var groups = new TheoryData<string>();
+        foreach (string size in new[] { "1x1", "7x3", "33x65" })
+            groups.Add($"size-{size}-");
+        foreach (string mode in new[] { "lossy", "lossless" })
+        foreach (int quality in new[] { 0, 25, 50, 75, 90, 100 })
+            groups.Add(string.Create(CultureInfo.InvariantCulture, $"photo-{mode}-q{quality}-m"));
+        groups.Add("pal2-");
+        groups.Add("pal256-");
+        groups.Add("alpha-");
+        groups.Add("exact-0-");
+        groups.Add("exact-1-");
+        foreach (string animation in new[] { "sprite", "pan", "clear", "identical", "allsame", "cropped-first" })
+        foreach (int distance in new[] { 0, 1, 3 })
+            groups.Add(string.Create(CultureInfo.InvariantCulture, $"anim-{animation}-k{distance}"));
+        groups.Add("meta-");
+        groups.Add("rgba-bgra-");
+        return groups;
+    }
+
+    [Theory]
+    [MemberData(nameof(WebPGroups))]
+    public void WebP_groups_have_cases(string prefix)
+    {
+        var corpus = WebPCorpus.Value;
+
+        Assert.Contains(corpus.Cases, c => c.Id.StartsWith(prefix, StringComparison.Ordinal));
+        foreach (var c in corpus.Cases)
+        {
+            if (c.Pending is { } pending)
+                Assert.Matches("^webp-codec#2: Task (23|25|26|27|28)$", pending);
+        }
+    }
+
+    [Fact]
+    public void WebP_encode_corpus_is_consistent()
+    {
+        string root = VerificationAssets.LocateRoot();
+        string directory = Path.Combine(root, "conformance", "webp-encode");
+        var corpus = WebPCorpus.Value;
+
+        Assert.Equal(1, corpus.SchemaVersion);
+        Assert.InRange(corpus.Cases.Count, 1, 600);
+        string[] ids = corpus.Cases.Select(c => c.Id).ToArray();
+        Assert.Equal(ids.Order(StringComparer.Ordinal), ids);
+        Assert.Equal(ids.Length, ids.Distinct(StringComparer.Ordinal).Count());
+        foreach (string mode in new[] { "lossy", "lossless" })
+        foreach (int effort in Enumerable.Range(0, 7))
+        {
+            string id = string.Create(CultureInfo.InvariantCulture, $"photo-{mode}-q75-m{effort}");
+            Assert.True(ids.Contains(id, StringComparer.Ordinal), $"no case {id}");
+        }
+        Assert.Contains("anim-allsame-k0", ids);
+        Assert.Contains("anim-cropped-first-k0", ids);
+
+        var named = new HashSet<string>(corpus.Files, StringComparer.Ordinal);
+        foreach (var c in corpus.Cases)
+        {
+            Assert.Matches("^[0-9a-f]{64}$", c.Sha256);
+            Assert.InRange(c.Orientation, 1, 8);
+            Assert.Contains(c.Format, new[] { "Rgba8", "Bgra8" });
+            Assert.Equal(c.Sources.Count > 1, c.DurationsMs is not null);
+            Assert.True(c.DurationsMs is null || c.DurationsMs.Count == c.Sources.Count, c.Id);
+            foreach (string file in c.Files)
+                Assert.True(named.Contains(file), $"{c.Id}: {file} is not in files");
+            named.Add(c.Output);
+        }
+        foreach (string file in named)
+            Assert.True(File.Exists(Path.Combine(directory, file)), $"missing file conformance/webp-encode/{file}");
+        long bytes = 0;
+        foreach (string sub in new[] { "sources", "references" })
+        {
+            foreach (string file in Directory.EnumerateFiles(Path.Combine(directory, sub), "*", SearchOption.AllDirectories))
+            {
+                string relative = Path.GetRelativePath(directory, file).Replace('\\', '/');
+                Assert.True(named.Contains(relative), $"unnamed file conformance/webp-encode/{relative}");
+                bytes += new FileInfo(file).Length;
+            }
+        }
+        Assert.InRange(bytes, 1, 8L * 1024 * 1024);
+
+        var asset = AssetRegister.Load(Path.Combine(root, "register.json")).ById("conformance.webp-encode");
+        Assert.Equal(AssetGate.Commit, asset.Gate);
+        Assert.Equal(AssetStorage.Lfs, asset.Storage);
+    }
 }

@@ -24,6 +24,7 @@
  *
  * Run-time CPU dispatch is switched off before any encode (VP8GetCPUInfo = NULL, cwebp -noasm's mechanism); the
  * recipe builds libwebp without SIMD and links the pinned optimized-routines exp, log and pow ahead of libm.
+ * The SIMD-on build of generate.py's check (spec section 8) defines WEBP_DISPATCH_ON and keeps the dispatch.
  */
 #include <ctype.h>
 #include <stdint.h>
@@ -401,7 +402,9 @@ static int encode(const char *case_file, const char *output)
 
 int main(int argc, char **argv)
 {
+#ifndef WEBP_DISPATCH_ON
     VP8GetCPUInfo = NULL;
+#endif
     if (argc == 2 && strcmp(argv[1], "--version") == 0) {
         int version = WebPGetEncoderVersion();
         printf("libwebp %d.%d.%d optimized-routines %s\n", version >> 16, (version >> 8) & 0xff, version & 0xff,
