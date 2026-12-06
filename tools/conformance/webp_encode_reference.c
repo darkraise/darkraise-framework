@@ -26,6 +26,9 @@
  *                                                   encode a lossy still case and write <out-prefix>.json: the
  *                                                   picture, analysis, first coding pass and final state of the VP8
  *                                                   encoder; see dump_vp8 below
+ *   webp_encode_reference --dump-alpha <case.json> <out-prefix>
+ *                                                   encode a lossy still case with alpha and write <out-prefix>.json:
+ *                                                   its ALPH chunk's method, filter and payload hash; see dump_alpha
  *
  * The case file is a JSON object; every path in it is relative to the case file's directory:
  *
@@ -1339,6 +1342,80 @@ static int dump_vp8(const char *case_file, const char *prefix)
     return 0;
 }
 
+/* --dump-alpha ------------------------------------------------------------------------------------------------------
+ * Encodes a lossy still case with WebPEncode and writes <out-prefix>.json: {"method", "filter", "payloadSha256"},
+ * the compression method and filter of the ALPH chunk WebPEncode wrote (its header byte's bits 0-1 and 2-3: the
+ * method after alpha_enc.c's fallback to no compression, the filter ApplyFiltersAndEncode kept) and the SHA-256 of the
+ * chunk's payload, header byte included.
+ */
+static int dump_alpha(const char *case_file, const char *prefix)
+{
+    size_t size;
+    char *text = (char *)read_file(case_file, &size);
+    Json root;
+    json_text = text;
+    json_value(&root);
+    const Json *options = json_get(&root, "options");
+    const Json *source = json_get(&root, "source");
+    const Json *format = json_get(&root, "format");
+    int bgra = format != NULL && format->kind == J_STRING && strcmp(format->string, "Bgra8") == 0;
+    if (root.kind != J_OBJECT || source == NULL || source->kind != J_STRING || json_number(options, "lossless", 0))
+        fail("--dump-alpha needs a lossy still case", case_file);
+
+    WebPConfig config;
+    if (!WebPConfigInit(&config))
+        fail("WebPConfigInit failed", NULL);
+    config.quality = (float)json_number(options, "quality", 75);
+    config.method = (int)json_number(options, "effort", 4);
+    config.lossless = 0;
+    config.exact = (int)json_number(options, "exact", 0);
+    if (!WebPValidateConfig(&config))
+        fail("the case's options give an invalid WebPConfig", NULL);
+    int width, height;
+    uint8_t *pixels = read_pam(case_path(case_file, source->string), bgra, &width, &height);
+
+    WebPPicture picture;
+    import_picture(&picture, pixels, width, height, bgra);
+    WebPMemoryWriter written;
+    WebPMemoryWriterInit(&written);
+    picture.writer = WebPMemoryWrite;
+    picture.custom_ptr = &written;
+    if (!WebPEncode(&config, &picture))
+        fail("WebPEncode failed", NULL);
+    WebPPictureFree(&picture);
+
+    size_t offset = 12, chunk = 0;
+    while (offset + 8 <= written.size) {
+        chunk = (size_t)written.mem[offset + 4] | (size_t)written.mem[offset + 5] << 8 |
+                (size_t)written.mem[offset + 6] << 16 | (size_t)written.mem[offset + 7] << 24;
+        if (memcmp(written.mem + offset, "ALPH", 4) == 0)
+            break;
+        offset += 8 + chunk + (chunk & 1);
+    }
+    if (offset + 8 > written.size || chunk == 0 || offset + 8 + chunk > written.size)
+        fail("--dump-alpha: WebPEncode wrote no ALPH chunk", case_file);
+    const uint8_t *payload = written.mem + offset + 8;
+    char sha[65];
+    sha256_hex_of(payload, chunk, sha);
+
+    size_t prefix_length = strlen(prefix);
+    char *path = malloc(prefix_length + 6);
+    sprintf(path, "%s.json", prefix);
+    FILE *out = fopen(path, "w");
+    if (out == NULL)
+        fail("cannot write", path);
+    fprintf(out, "{\"method\": %d, \"filter\": %d, \"payloadSha256\": \"%s\"}\n", payload[0] & 3, (payload[0] >> 2) & 3,
+            sha);
+    if (fclose(out) != 0)
+        fail("cannot write", path);
+
+    WebPMemoryWriterClear(&written);
+    free(path);
+    free(pixels);
+    free(text);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
 #ifndef WEBP_DISPATCH_ON
@@ -1367,10 +1444,13 @@ int main(int argc, char **argv)
         return dump_vp8l(argv[2], argv[3]);
     if (argc == 4 && strcmp(argv[1], "--dump-vp8") == 0)
         return dump_vp8(argv[2], argv[3]);
+    if (argc == 4 && strcmp(argv[1], "--dump-alpha") == 0)
+        return dump_alpha(argv[2], argv[3]);
     if (argc == 3)
         return encode(argv[1], argv[2]);
     fprintf(stderr, "usage: webp_encode_reference [--log-maths <file>] <case.json> <out.webp> | --version"
                     " | --selftest-bitwriter <seed> | --selftest-huffman <seed>"
-                    " | --dump-vp8l <case.json> <out-prefix> | --dump-vp8 <case.json> <out-prefix>\n");
+                    " | --dump-vp8l <case.json> <out-prefix> | --dump-vp8 <case.json> <out-prefix>"
+                    " | --dump-alpha <case.json> <out-prefix>\n");
     return 2;
 }

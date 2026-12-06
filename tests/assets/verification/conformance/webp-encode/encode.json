@@ -269,8 +269,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "d819da428d7dc579f3b0d9b84ad91d5679c51a3edbc86916b57a5e2dc2188682",
-      "pending": "webp-codec#2: Task 26"
+      "sha256": "d819da428d7dc579f3b0d9b84ad91d5679c51a3edbc86916b57a5e2dc2188682"
     },
     {
       "id": "alpha-lossy-q100-m4",
@@ -287,8 +286,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "c6f6805890b4654219971e1e57aca2cd5341dc6b0090bd3842ec6411963c1058",
-      "pending": "webp-codec#2: Task 26"
+      "sha256": "c6f6805890b4654219971e1e57aca2cd5341dc6b0090bd3842ec6411963c1058"
     },
     {
       "id": "alpha-lossy-q25-m4",
@@ -305,8 +303,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "9962435e25e9d2fb37b21063e1164aeb1811b15f74ae5e75f026d36fc8448568",
-      "pending": "webp-codec#2: Task 26"
+      "sha256": "9962435e25e9d2fb37b21063e1164aeb1811b15f74ae5e75f026d36fc8448568"
     },
     {
       "id": "alpha-lossy-q50-m4",
@@ -323,8 +320,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "047e84b9c82ac81f019f964677451ce099e6633796418d7070fc1fe300d11878",
-      "pending": "webp-codec#2: Task 26"
+      "sha256": "047e84b9c82ac81f019f964677451ce099e6633796418d7070fc1fe300d11878"
     },
     {
       "id": "alpha-lossy-q75-m0",
@@ -341,8 +337,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "25f958668aa6b62bb396eb72c87621782f4eea19812102ce3d34b208da0ae8a7",
-      "pending": "webp-codec#2: Task 26"
+      "sha256": "25f958668aa6b62bb396eb72c87621782f4eea19812102ce3d34b208da0ae8a7"
     },
     {
       "id": "alpha-lossy-q75-m4",
@@ -359,8 +354,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "0c29198fbda0d9510e1bb0c5aa32944aeba1038b9273b8b64990468fb37203e0",
-      "pending": "webp-codec#2: Task 26"
+      "sha256": "0c29198fbda0d9510e1bb0c5aa32944aeba1038b9273b8b64990468fb37203e0"
     },
     {
       "id": "alpha-lossy-q75-m6",
@@ -377,8 +371,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "12cc6d43633b7acdf51c8bd312ba82d9bdb4b03b2e95688c6cb1ce20f6ac9b30",
-      "pending": "webp-codec#2: Task 26"
+      "sha256": "12cc6d43633b7acdf51c8bd312ba82d9bdb4b03b2e95688c6cb1ce20f6ac9b30"
     },
     {
       "id": "alpha-lossy-q90-m4",
@@ -395,8 +388,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "610cc624ba05dad5af110108a72674a5969b57cb8b2ad0fa12153811be664bad",
-      "pending": "webp-codec#2: Task 26"
+      "sha256": "610cc624ba05dad5af110108a72674a5969b57cb8b2ad0fa12153811be664bad"
     },
     {
       "id": "anim-allsame-k0",
@@ -1703,8 +1695,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "0c29198fbda0d9510e1bb0c5aa32944aeba1038b9273b8b64990468fb37203e0",
-      "pending": "webp-codec#2: Task 26"
+      "sha256": "0c29198fbda0d9510e1bb0c5aa32944aeba1038b9273b8b64990468fb37203e0"
     },
     {
       "id": "exact-1-lossless-q100-m6",
@@ -1755,8 +1746,7 @@
       "metadata": null,
       "orientation": 1,
       "format": "Rgba8",
-      "sha256": "5ce9391c4916b18e0a7c262cf9c8c3c8cb8f357d2b7c686a879efb00c8ce6ce2",
-      "pending": "webp-codec#2: Task 26"
+      "sha256": "5ce9391c4916b18e0a7c262cf9c8c3c8cb8f357d2b7c686a879efb00c8ce6ce2"
     },
     {
       "id": "meta-all",

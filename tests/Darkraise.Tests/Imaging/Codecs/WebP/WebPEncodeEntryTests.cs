@@ -89,12 +89,10 @@ public sealed class WebPEncodeEntryTests
         }
     }
 
-    // Two or more frames, then metadata (lossless too), then lossy with alpha below 255; a still without metadata and,
-    // lossy, without alpha below 255 encodes.
+    // Two or more frames, then metadata (lossless too); a still without metadata encodes.
     [Theory]
     [InlineData("metadata", false, 255, true, "WebP metadata encode lands in Task 27")]
     [InlineData("lossless metadata", true, 255, true, "WebP metadata encode lands in Task 27")]
-    [InlineData("lossy translucent", false, 254, false, "WebP alpha encode lands in Task 26")]
     public void Dispatch_names_the_unported_path(string path, bool lossless, int alpha, bool metadata, string message)
     {
         List<EncodeFrame> frames = [Frame(3, 2, PixelFormat.Bgra8, lastAlpha: (byte)alpha)];

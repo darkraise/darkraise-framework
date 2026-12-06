@@ -372,29 +372,23 @@ public sealed class WebPCodec : IImageCodec
             output.Write(WebPSimpleWriter.Write(payload, true, default, still.Width, still.Height));
             return;
         }
-        if (pulled[0].Translucent)
-            throw Unported("alpha", 26);
         PulledFrame frame = pulled[0];
         WebPPicture picture = WebPPicture.FromArgb(ToArgb(frame.Rgba), frame.Width, frame.Height, webp.Exact);
+        // VP8EncStartAlpha runs before the coding loops; has_alpha is WebPPictureHasTransparency of the YUVA picture.
+        byte[] alph =
+            picture.A is not null && picture.HasTransparency()
+                ? WebPAlphaEncoder.Encode(picture.A, frame.Width, frame.Height, webp, cancellationToken)
+                : [];
         byte[] vp8 = Vp8Encoder.Encode(picture, webp, cancellationToken);
-        output.Write(WebPSimpleWriter.Write(vp8, false, default, frame.Width, frame.Height));
+        output.Write(WebPSimpleWriter.Write(vp8, false, alph, frame.Width, frame.Height));
     }
 
     // The largest side a VP8 or VP8L bitstream and a VP8X canvas share (14 bits), and the largest ANMF duration.
     private const int MaxEncodeSide = 16383;
     private const long MaxDelayMs = 16_777_215;
 
-    // A pulled frame: an owned Rgba8 copy of its pixels, the format it came in, its delay, its orientation and whether
-    // any pixel's alpha is below 255.
-    private sealed record PulledFrame(
-        byte[] Rgba,
-        int Width,
-        int Height,
-        PixelFormat Source,
-        int DelayMs,
-        int Orientation,
-        bool Translucent
-    );
+    // A pulled frame: an owned Rgba8 copy of its pixels, the format it came in, its delay and its orientation.
+    private sealed record PulledFrame(byte[] Rgba, int Width, int Height, PixelFormat Source, int DelayMs, int Orientation);
 
     // Checks every frame against spec §5 Errors and copies it; the caller's buffer is never kept.
     private static List<PulledFrame> Pull(IEnumerable<EncodeFrame> frames, CancellationToken ct)
@@ -446,21 +440,19 @@ public sealed class WebPCodec : IImageCodec
             height = buffer.Height;
         bool bgra = buffer.Format == PixelFormat.Bgra8;
         var rgba = new byte[(long)width * height * 4];
-        bool translucent = false;
         for (int y = 0; y < height; y++)
         {
             ReadOnlySpan<byte> row = buffer.GetRow(0, y)[..(width * 4)];
             Span<byte> target = rgba.AsSpan(y * width * 4, width * 4);
             row.CopyTo(target);
-            for (int o = 0; o < target.Length; o += 4)
+            if (bgra)
             {
-                if (bgra)
+                for (int o = 0; o < target.Length; o += 4)
                     (target[o], target[o + 2]) = (target[o + 2], target[o]);
-                translucent |= target[o + 3] != 255;
             }
         }
 
-        return new PulledFrame(rgba, width, height, buffer.Format, delayMs, buffer.Orientation, translucent);
+        return new PulledFrame(rgba, width, height, buffer.Format, delayMs, buffer.Orientation);
     }
 
     // WebPPictureImportRGBA into use_argb: one 0xAARRGGBB word per pixel.
