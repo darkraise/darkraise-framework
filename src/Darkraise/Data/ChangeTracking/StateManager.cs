@@ -13,6 +13,12 @@ internal enum TrackOperation
     Attach,
     Update,
     Remove,
+
+    /// <summary>
+    /// Change detection found the entity through a navigation (spec §3.4, R13): Added, or Modified when its generated key
+    /// already holds a value.
+    /// </summary>
+    Discover,
 }
 
 /// <summary>A context's tracked entities: their entries, the identity map and the state table of spec §3.3.</summary>
@@ -218,27 +224,47 @@ internal sealed class StateManager
         return entity is not null;
     }
 
-    /// <summary>Detects the changes of every tracked entry, as <see cref="DetectChanges(InternalEntry)"/>.</summary>
+    /// <summary>
+    /// Detects the changes of every tracked entry: first the navigations and foreign keys of all of them (spec §3.4 Change
+    /// detection), then each one's scalar values, as <see cref="DetectChanges(InternalEntry)"/>.
+    /// </summary>
     /// <exception cref="InvalidOperationException">A key property or a property generated on add or update changed.</exception>
     public void DetectChanges()
     {
+        List<InternalEntry>? related = null;
         foreach (InternalEntry entry in byEntity.Values)
-            DetectChanges(entry);
+        {
+            if (entry.Navigations is not null || entry.EntityType.ForeignKeys.Count > 0)
+                (related ??= []).Add(entry);
+        }
+        if (related is not null)
+            DetectRelationshipChanges(related);
+        foreach (InternalEntry entry in byEntity.Values)
+            DetectScalarChanges(entry);
     }
 
     /// <summary>
-    /// Compares an Unchanged or Modified entry's entity with its snapshot: changed properties are marked to write and an
-    /// Unchanged entry with any becomes Modified. A Modified entry whose comparison finds nothing keeps its marks.
+    /// Detects the changes of one entry: its navigations and foreign keys, which can track an entity they reach, move or
+    /// sever another entry and mark its foreign key; then, for an Unchanged or Modified entry, its scalar values: changed
+    /// properties are marked to write and an Unchanged entry with any becomes Modified. A Modified entry whose comparison
+    /// finds nothing keeps its marks.
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    /// A key property or a property generated on add or update changed; the entry is left as it was.
+    /// A key property or a property generated on add or update changed; the entry's values and marks are left as they were.
     /// </exception>
     public void DetectChanges(InternalEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        if (entry.State is not (EntityState.Unchanged or EntityState.Modified) || entry.Snapshot is null)
-            return;
         if (!byEntity.ContainsKey(entry.Entity))
+            return;
+        if (entry.Navigations is not null || entry.EntityType.ForeignKeys.Count > 0)
+            DetectRelationshipChanges([entry]);
+        DetectScalarChanges(entry);
+    }
+
+    private void DetectScalarChanges(InternalEntry entry)
+    {
+        if (entry.State is not (EntityState.Unchanged or EntityState.Modified) || entry.Snapshot is null)
             return;
 
         int words = entry.ToWrite.Length;
@@ -270,6 +296,231 @@ internal sealed class StateManager
         for (int word = 0; word < words; word++)
             entry.ToWrite[word] |= changed[word];
         entry.State = EntityState.Modified;
+    }
+
+    // One navigation of an entry that no longer holds what its snapshot recorded.
+    private readonly record struct NavigationChange(
+        InternalEntry Entry,
+        int Slot,
+        object? Old,
+        object? New,
+        List<object>? Added,
+        List<object>? Removed
+    );
+
+    // The entries' navigations and foreign keys against their snapshots and filed values, applied in an order that does
+    // not depend on the entries' order: changed foreign keys a navigation does not also claim, then what navigations
+    // gained (an untracked entity reached is tracked by Discover), then what they lost (severing). The navigation wins
+    // over a foreign key that disagrees with it. The snapshots of the entries that changed are taken again at the end.
+    private void DetectRelationshipChanges(IReadOnlyList<InternalEntry> entries)
+    {
+        List<NavigationChange> changes = [];
+        List<(InternalEntry Entry, RuntimeForeignKey Key)>? keyChanges = null;
+        HashSet<(object Entity, RuntimeForeignKey Key)>? claimed = null;
+        foreach (InternalEntry entry in entries)
+        {
+            if (entry.State is EntityState.Detached or EntityState.Deleted || Find(entry.Entity) != entry)
+                continue;
+            RuntimeEntityType type = entry.EntityType;
+            if (entry.Navigations is { } snapshot)
+                Diff(entry, snapshot, changes, ref claimed);
+            foreach (RuntimeForeignKey foreignKey in type.ForeignKeys)
+            {
+                if (!Fixer.WaitsFor(entry, foreignKey) && Fixer.Filed(entry, foreignKey) != ForeignKeyOf(entry, foreignKey))
+                    (keyChanges ??= []).Add((entry, foreignKey));
+            }
+        }
+        if (changes.Count == 0 && keyChanges is null)
+            return;
+
+        foreach ((InternalEntry entry, RuntimeForeignKey foreignKey) in keyChanges ?? [])
+        {
+            if (Find(entry.Entity) == entry && claimed?.Contains((entry.Entity, foreignKey)) != true)
+                Fixer.ForeignKeyChanged(entry, foreignKey);
+        }
+        foreach (NavigationChange change in changes)
+            Gained(change);
+        foreach (NavigationChange change in changes)
+            Lost(change);
+        foreach (NavigationChange change in changes)
+        {
+            if (Find(change.Entry.Entity) == change.Entry && change.Entry.Navigations is { } snapshot)
+            {
+                snapshot.Retake(
+                    change.Slot,
+                    NavigationSnapshot.AccessorOf(change.Entry.EntityType, change.Slot),
+                    change.Entry.Entity
+                );
+            }
+        }
+    }
+
+    private static void Diff(
+        InternalEntry entry,
+        NavigationSnapshot snapshot,
+        List<NavigationChange> changes,
+        ref HashSet<(object Entity, RuntimeForeignKey Key)>? claimed
+    )
+    {
+        RuntimeEntityType type = entry.EntityType;
+        int count = type.Navigations.Count + type.SkipNavigations.Count;
+        for (int slot = 0; slot < count; slot++)
+        {
+            RuntimeNavigation? navigation = slot < type.Navigations.Count ? type.Navigations[slot] : null;
+            NavigationAccessor accessor = NavigationSnapshot.AccessorOf(type, slot);
+            if (accessor is CollectionAccessor collection)
+            {
+                IReadOnlySet<object> before = snapshot.Members(slot);
+                List<object>? added = null;
+                int kept = 0;
+                foreach (object member in collection.Members(entry.Entity))
+                {
+                    if (before.Contains(member))
+                        kept++;
+                    else
+                        (added ??= []).Add(member);
+                }
+                List<object>? removed = null;
+                if (kept < before.Count)
+                {
+                    HashSet<object> now = new(collection.Members(entry.Entity), ReferenceEqualityComparer.Instance);
+                    foreach (object member in before)
+                    {
+                        if (!now.Contains(member))
+                            (removed ??= []).Add(member);
+                    }
+                }
+                if (added is null && removed is null)
+                    continue;
+                changes.Add(new NavigationChange(entry, slot, null, null, added, removed));
+                if (navigation?.ForeignKey is { } foreignKey)
+                {
+                    foreach (object member in added ?? [])
+                        (claimed ??= []).Add((member, foreignKey));
+                }
+            }
+            else
+            {
+                object? old = snapshot.Reference(slot);
+                object? current = accessor.Get(entry.Entity);
+                if (ReferenceEquals(old, current))
+                    continue;
+                changes.Add(new NavigationChange(entry, slot, old, current, null, null));
+                if (navigation?.ForeignKey is { } foreignKey)
+                {
+                    if (foreignKey.DependentToPrincipal == navigation)
+                        (claimed ??= []).Add((entry.Entity, foreignKey));
+                    else if (current is not null)
+                        (claimed ??= []).Add((current, foreignKey));
+                }
+            }
+        }
+    }
+
+    // What a navigation gained: an untracked entity reached is tracked first, then the fixer moves it.
+    private void Gained(NavigationChange change)
+    {
+        InternalEntry entry = change.Entry;
+        if (Find(entry.Entity) != entry)
+            return;
+        RuntimeEntityType type = entry.EntityType;
+        if (change.Slot >= type.Navigations.Count)
+        {
+            RuntimeSkipNavigation skip = type.SkipNavigations[change.Slot - type.Navigations.Count];
+            if (change.Added is not { } members)
+                return;
+            foreach (object member in members)
+                Discover(skip.TargetType, member, null);
+            Fixer.CollectionChanged(entry, skip, members, []);
+            return;
+        }
+
+        RuntimeNavigation navigation = type.Navigations[change.Slot];
+        RuntimeForeignKey? foreignKey = navigation.ForeignKey;
+        // On the principal's side, the walk names the entry as the reached dependent's principal.
+        IReadOnlyList<(RuntimeForeignKey Key, InternalEntry Principal)>? named =
+            foreignKey is not null && foreignKey.DependentToPrincipal != navigation ? [(foreignKey, entry)] : null;
+        if (change.Added is { } added)
+        {
+            foreach (object member in added)
+                Discover(navigation.TargetType, member, named);
+            Fixer.CollectionChanged(entry, navigation, added, []);
+        }
+        else if (!navigation.IsCollection && change.New is { } target)
+        {
+            Discover(navigation.TargetType, target, named);
+            Fixer.NavigationChanged(entry, navigation, change.Old, target);
+        }
+    }
+
+    // What a navigation lost: a removed member, or a reference set to null, is severed.
+    private void Lost(NavigationChange change)
+    {
+        InternalEntry entry = change.Entry;
+        if (Find(entry.Entity) != entry)
+            return;
+        RuntimeEntityType type = entry.EntityType;
+        if (change.Slot >= type.Navigations.Count)
+        {
+            if (change.Removed is { } removed)
+                Fixer.CollectionChanged(entry, type.SkipNavigations[change.Slot - type.Navigations.Count], [], removed);
+            return;
+        }
+        RuntimeNavigation navigation = type.Navigations[change.Slot];
+        if (change.Removed is { } members)
+            Fixer.CollectionChanged(entry, navigation, [], members);
+        else if (!navigation.IsCollection && change.New is null)
+            Fixer.NavigationChanged(entry, navigation, change.Old, null);
+    }
+
+    private void Discover(
+        RuntimeEntityType type,
+        object entity,
+        IReadOnlyList<(RuntimeForeignKey Key, InternalEntry Principal)>? named
+    )
+    {
+        if (Find(entity) is null)
+        {
+            type.ThrowIfKeyless();
+            Walker.Walk(type, entity, TrackOperation.Discover, named);
+        }
+    }
+
+    private CompositeKey? ForeignKeyOf(InternalEntry dependent, RuntimeForeignKey foreignKey)
+    {
+        EntityTracker tracker = TrackerOf(dependent.EntityType);
+        var values = new ScalarValue[foreignKey.Properties.Count];
+        for (int i = 0; i < values.Length; i++)
+        {
+            values[i] = tracker.Get(dependent, foreignKey.Properties[i].Index);
+            if (values[i].IsNull)
+                return null;
+        }
+        return new CompositeKey(values);
+    }
+
+    /// <summary>
+    /// Marks <paramref name="foreignKey"/>'s properties of a settled entry to write, after the fixer set them or made them
+    /// wait for a principal's key; an Unchanged entry becomes Modified.
+    /// </summary>
+    public static void MarkForeignKey(InternalEntry entry, RuntimeForeignKey foreignKey)
+    {
+        if (entry.State is not (EntityState.Unchanged or EntityState.Modified))
+            return;
+        foreach (RuntimeProperty property in foreignKey.Properties)
+            entry.ToWrite[property.Index >> 6] |= 1UL << (property.Index & 63);
+        entry.State = EntityState.Modified;
+    }
+
+    // An accepted entry's navigations are in step with the tracker again.
+    private static void RetakeNavigations(InternalEntry entry)
+    {
+        if (entry.Navigations is not { } snapshot)
+            return;
+        RuntimeEntityType type = entry.EntityType;
+        int count = type.Navigations.Count + type.SkipNavigations.Count;
+        for (int slot = 0; slot < count; slot++)
+            snapshot.Retake(slot, NavigationSnapshot.AccessorOf(type, slot), entry.Entity);
     }
 
     /// <summary>
@@ -359,7 +610,13 @@ internal sealed class StateManager
 
     // A cell of the table: the state reached, whether every property written on update is marked, and whether a key
     // generated on add that still holds its CLR default gives Added instead (Attach and Update from Detached).
-    private readonly record struct Target(EntityState State, bool All = false, bool AddedWhenUnassigned = false);
+    // Discovery's cell also gives Added to a key that is not generated (AddedUnlessGenerated).
+    private readonly record struct Target(
+        EntityState State,
+        bool All = false,
+        bool AddedWhenUnassigned = false,
+        bool AddedUnlessGenerated = false
+    );
 
     private static Target Cell(TrackOperation operation, EntityState start) =>
         (operation, start) switch
@@ -373,6 +630,13 @@ internal sealed class StateManager
             (TrackOperation.Update, _) => new(EntityState.Modified, All: true),
             (TrackOperation.Remove, EntityState.Added) => new(EntityState.Detached),
             (TrackOperation.Remove, _) => new(EntityState.Deleted),
+            (TrackOperation.Discover, EntityState.Detached) => new(
+                EntityState.Modified,
+                All: true,
+                AddedWhenUnassigned: true,
+                AddedUnlessGenerated: true
+            ),
+            (TrackOperation.Discover, _) => new(start),
             _ => throw new ArgumentOutOfRangeException(nameof(operation)),
         };
 
@@ -424,7 +688,10 @@ internal sealed class StateManager
         {
             pending = CopyForeignKeys(type, entity, values, entry, found, ref restore);
             bool unassigned = IsUnassigned(type, entity);
-            if ((unassigned || pending is not null) && target.AddedWhenUnassigned)
+            if (
+                ((unassigned || pending is not null) && target.AddedWhenUnassigned)
+                || (target.AddedUnlessGenerated && !KeyGenerated(type))
+            )
             {
                 state = EntityState.Added;
                 all = false;
@@ -545,6 +812,9 @@ internal sealed class StateManager
             }
             throw;
         }
+
+        if (isNew)
+            entry.Navigations = NavigationSnapshot.Take(type, entity);
 
         if (WalkLog is not null && restore is not null)
         {
@@ -699,6 +969,7 @@ internal sealed class StateManager
         entry.State = EntityState.Unchanged;
         if (entered)
             Fixer.KeysApplied(entry);
+        RetakeNavigations(entry);
     }
 
     /// <summary>Whether another entry than <paramref name="self"/> holds <paramref name="key"/> in the key index.</summary>
@@ -767,6 +1038,10 @@ internal sealed class StateManager
         }
     }
 
+    // A single key generated on add.
+    private static bool KeyGenerated(RuntimeEntityType type) =>
+        type.RequiredKey.Properties.Count == 1 && type.RequiredKey.Properties[0].Generated == ValueGeneration.OnAdd;
+
     // A single key generated on add that still holds its CLR default: 0 for an integer key, Guid.Empty for a Guid.
     internal static bool IsUnassigned<
         [DynamicallyAccessedMembers(
@@ -822,7 +1097,7 @@ internal sealed class StateManager
                 + "first."
         );
 
-    private static InvalidOperationException KeyChanged(RuntimeEntityType type, RuntimeProperty property) =>
+    internal static InvalidOperationException KeyChanged(RuntimeEntityType type, RuntimeProperty property) =>
         new(
             $"{type.DisplayName}.{property.Name}: a key property of a tracked entity changed, and a save cannot change a "
                 + "key. Restore its value, or delete and add the entity to give it a new key."

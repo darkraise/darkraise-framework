@@ -38,6 +38,9 @@ internal abstract class InternalEntry(
 
     public CompositeKey IndexedCompositeKey { get; set; }
 
+    /// <summary>What the navigations held when the entry was last in step with the tracker; null for a type without any.</summary>
+    public NavigationSnapshot? Navigations { get; set; }
+
     /// <summary>The public entry of the entity.</summary>
     public abstract EntityEntry ToEntityEntry();
 }

@@ -35,6 +35,13 @@ internal sealed class RelationshipIndex
         keys[foreignKey] = key;
     }
 
+    /// <summary>The value <paramref name="dependent"/> is filed under for <paramref name="foreignKey"/>; null when it is not filed.</summary>
+    public CompositeKey? Filed(InternalEntry dependent, RuntimeForeignKey foreignKey) =>
+        filed.TryGetValue(dependent, out Dictionary<RuntimeForeignKey, CompositeKey>? keys)
+        && keys.TryGetValue(foreignKey, out CompositeKey key)
+            ? key
+            : null;
+
     /// <summary>The tracked dependents whose foreign key holds <paramref name="value"/>, as a copy.</summary>
     public InternalEntry[] Dependents(RuntimeForeignKey foreignKey, in CompositeKey value) =>
         dependents.TryGetValue(foreignKey, out Dictionary<CompositeKey, List<InternalEntry>>? byValue)

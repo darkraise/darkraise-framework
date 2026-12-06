@@ -14,17 +14,25 @@ internal sealed class GraphWalker(StateManager manager)
     /// Tracks <paramref name="root"/> and every untracked entity it reaches by <paramref name="operation"/>'s cell; under
     /// Remove, the whole graph is attached by Attach's cell first, with its fix-up, and then the root alone takes Remove's
     /// (Deleted, or Detached when the attach gave Added: R12). An entity already tracked keeps its state and the walk does
-    /// not go through it. A skip navigation's pair without a tracked join row gets one: Added under Add,
+    /// not go through it. A skip navigation's pair without a tracked join row gets one: Added under Add and Discover,
     /// Unchanged (or Added, when an end's key is pending) otherwise. Principals are tracked before their dependents where
     /// no cycle prevents it. When any step throws, every change of the walk is taken back and nothing it reached stays
-    /// tracked.
+    /// tracked. <paramref name="rootPrincipals"/> names tracked principals of the root, per foreign key, that the caller
+    /// reached it from (change detection's collection).
     /// </summary>
     /// <returns>The entries the walk tracked, in tracking order.</returns>
-    public IReadOnlyList<InternalEntry> Walk(RuntimeEntityType type, object root, TrackOperation operation)
+    public IReadOnlyList<InternalEntry> Walk(
+        RuntimeEntityType type,
+        object root,
+        TrackOperation operation,
+        IReadOnlyList<(RuntimeForeignKey Key, InternalEntry Principal)>? rootPrincipals = null
+    )
     {
         List<Node> nodes = Collect(type, root, out List<(RuntimeSkipNavigation Skip, Node From, object To)> pairs);
         TrackOperation reached = operation == TrackOperation.Remove ? TrackOperation.Attach : operation;
-        TrackOperation joined = operation == TrackOperation.Add ? TrackOperation.Add : TrackOperation.Attach;
+        TrackOperation joined = operation is TrackOperation.Add or TrackOperation.Discover
+            ? TrackOperation.Add
+            : TrackOperation.Attach;
 
         List<InternalEntry> tracked = [];
         List<Action>? outer = manager.WalkLog;
@@ -35,7 +43,8 @@ internal sealed class GraphWalker(StateManager manager)
         {
             foreach (Node node in PrincipalsFirst(nodes))
             {
-                List<(RuntimeForeignKey Key, InternalEntry Principal)>? named = null;
+                List<(RuntimeForeignKey Key, InternalEntry Principal)>? named =
+                    node == nodes[0] && rootPrincipals is { Count: > 0 } ? [.. rootPrincipals] : null;
                 foreach ((RuntimeForeignKey foreignKey, Node principal) in node.Principals ?? [])
                 {
                     if (principal.Entry is { } entry)
@@ -52,14 +61,7 @@ internal sealed class GraphWalker(StateManager manager)
                     continue;
                 if (manager.Fixer.HasJoinRow(skip, left, right))
                     continue;
-                object row = step.Create(skip.JoinType);
-                InternalEntry? entry = step.Track(
-                    skip.JoinType,
-                    row,
-                    joined,
-                    [(skip.ForeignKey, left), (skip.InverseForeignKey, right)]
-                );
-                if (entry is not null)
+                if (Join(skip, left, right, joined, step) is { } entry)
                     tracked.Add(entry);
             }
 
@@ -85,6 +87,27 @@ internal sealed class GraphWalker(StateManager manager)
         tracked.RemoveAll(entry => manager.Find(entry.Entity) != entry);
         return tracked;
     }
+
+    /// <summary>
+    /// Tracks a new row of <paramref name="skip"/>'s join type joining <paramref name="left"/> (the skip's declaring side)
+    /// to <paramref name="right"/>, by <paramref name="operation"/>'s cell, with both ends as its principals.
+    /// </summary>
+    public InternalEntry? Join(RuntimeSkipNavigation skip, InternalEntry left, InternalEntry right, TrackOperation operation) =>
+        Join(skip, left, right, operation, new Step(manager));
+
+    private static InternalEntry? Join(
+        RuntimeSkipNavigation skip,
+        InternalEntry left,
+        InternalEntry right,
+        TrackOperation operation,
+        Step step
+    ) =>
+        step.Track(
+            skip.JoinType,
+            step.Create(skip.JoinType),
+            operation,
+            [(skip.ForeignKey, left), (skip.InverseForeignKey, right)]
+        );
 
     // Every untracked entity the root reaches, the root first, each with the walked principals whose navigation reached
     // it or that its own reference navigation names; and each skip navigation's (declaring entity, member) pair.
