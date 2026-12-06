@@ -17,7 +17,6 @@ public sealed class WebPCodec : IImageCodec
 
     internal const string CorruptFrameCode = "webp.corrupt-frame-data";
 
-    private const int BandRows = 256;
     private const uint AlphId = 0x48504c41; // "ALPH"
     private const uint Vp8Id = 0x20385056; // "VP8 "
     private const uint Vp8LId = 0x4c385056; // "VP8L"
@@ -201,7 +200,16 @@ public sealed class WebPCodec : IImageCodec
             if (drawn)
                 compositor.Draw(index, rgba);
             if (output is not null)
-                Deliver(file, compositor.Canvas, extent, output, cancellationToken);
+                CanvasDelivery.Deliver(
+                    compositor.Canvas,
+                    file.CanvasWidth,
+                    file.CanvasHeight,
+                    file.Orientation,
+                    file.Icc,
+                    extent,
+                    output,
+                    cancellationToken
+                );
         }
 
         ImageInfo info = Describe(file);
@@ -305,66 +313,6 @@ public sealed class WebPCodec : IImageCodec
         Span<byte> size = stackalloc byte[4];
         source.ReadAt(payloadOffset - 4, size);
         return BinaryPrimitives.ReadUInt32LittleEndian(size);
-    }
-
-    // The Rgba8 canvas, or its Bgra8 twin for a sink that chooses it, cropped to the extent in bands.
-    private static void Deliver(
-        WebPFile file,
-        byte[] canvas,
-        RectI extent,
-        IPixelSink output,
-        CancellationToken cancellationToken
-    )
-    {
-        PixelFormat format = PixelFormat.Rgba8;
-        if (
-            output is IFormatChoosingSink chooser
-            && chooser.ChooseFormat(format, [PixelFormat.Rgba8, PixelFormat.Bgra8]) == PixelFormat.Bgra8
-        )
-            format = PixelFormat.Bgra8;
-        output.Begin(new ImageHeader(new SizeI(file.CanvasWidth, file.CanvasHeight), format, file.Orientation, file.Icc, extent));
-
-        int stride = file.CanvasWidth * 4;
-        int rowBytes = extent.Width * 4;
-        int left = extent.X * 4;
-        if (format == PixelFormat.Rgba8)
-        {
-            for (int bandY = 0; bandY < extent.Height; bandY += BandRows)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                int count = Math.Min(BandRows, extent.Height - bandY);
-                int start = ((extent.Y + bandY) * stride) + left;
-                output.WriteRows(0, bandY, count, canvas.AsSpan(start, ((count - 1) * stride) + rowBytes), stride);
-            }
-            return;
-        }
-
-        byte[] band = CodecBuffers.Rent(rowBytes * Math.Min(BandRows, extent.Height));
-        try
-        {
-            for (int bandY = 0; bandY < extent.Height; bandY += BandRows)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                int count = Math.Min(BandRows, extent.Height - bandY);
-                for (int r = 0; r < count; r++)
-                {
-                    ReadOnlySpan<byte> from = canvas.AsSpan(((extent.Y + bandY + r) * stride) + left, rowBytes);
-                    Span<byte> to = band.AsSpan(r * rowBytes, rowBytes);
-                    for (int at = 0; at < rowBytes; at += 4)
-                    {
-                        to[at] = from[at + 2];
-                        to[at + 1] = from[at + 1];
-                        to[at + 2] = from[at];
-                        to[at + 3] = from[at + 3];
-                    }
-                }
-                output.WriteRows(0, bandY, count, band.AsSpan(0, count * rowBytes), rowBytes);
-            }
-        }
-        finally
-        {
-            CodecBuffers.Return(band);
-        }
     }
 
     // Decode delivers only the requested frame, the one frame the decoder begins.
