@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Writes tools/data/efcore-inventory.txt, the EF Core members the porting guide is held to. Not in the solution and
        not built by CI: run it by hand when the pinned versions move (src/Darkraise/Data/PORTING.md). The versions match
-       tools/benchmarks/efcore/EfCoreBench.csproj; Relational is direct so Npgsql's provider cannot pull in an older one. -->
+       the benchmark reference project under tools/benchmarks/efcore; Relational is direct so Npgsql's provider cannot
+       pull in an older one. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
