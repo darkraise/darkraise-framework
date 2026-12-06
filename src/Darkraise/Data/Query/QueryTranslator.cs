@@ -618,7 +618,7 @@ internal static class QueryTranslator
                         call,
                         $"the entity type {owner.Type.DisplayName} has no property or navigation of that name."
                     );
-                return reachedByName is ScalarElement scalar ? scalar with { ClrType = call.Type } : reachedByName;
+                return Typed(call, reachedByName);
             }
             if (node is not MemberExpression { Expression: { } path } member || Resolve(path, parameter) is not { } reached)
                 return null;
@@ -632,6 +632,28 @@ internal static class QueryTranslator
                     return null;
             }
         }
+
+        // EF.Property<T> reads a property as T: its own type or that type's Nullable<T>, or a type the navigation's
+        // target is.
+        private Element Typed(MethodCallExpression call, Element reached)
+        {
+            Type requested = call.Type;
+            switch (reached)
+            {
+                case ScalarElement scalar:
+                    Type own = Nullable.GetUnderlyingType(scalar.ClrType) ?? scalar.ClrType;
+                    if ((Nullable.GetUnderlyingType(requested) ?? requested) != own)
+                        throw Mistyped(call, scalar.ClrType);
+                    return scalar with { ClrType = requested };
+                case EntityElement entity when !requested.IsAssignableFrom(entity.Type.ClrType):
+                    throw Mistyped(call, entity.Type.ClrType);
+                default:
+                    return reached;
+            }
+        }
+
+        private NotSupportedException Mistyped(MethodCallExpression call, Type actual) =>
+            Refused(call, $"the property's type is {QueryPrinter.TypeName(actual)}, not {QueryPrinter.TypeName(call.Type)}.");
 
         // A property's column, or the entity a reference navigation joins; null for a name the type does not have.
         private Element? Member(EntityElement entity, string name, Expression node)
