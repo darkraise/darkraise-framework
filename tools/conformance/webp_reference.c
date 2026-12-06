@@ -2,6 +2,7 @@
  *
  *   webp_reference <in.webp> <out-prefix> [--incremental]
  *   webp_reference --dump-mb0 <in.webp>
+ *   webp_reference --dump-yuv <in.webp> <out-prefix>
  *   webp_reference --version
  *
  * Exit 0: <out-prefix>-<k>.pam per frame (TUPLTYPE RGB_ALPHA, MAXVAL 65535, each sample v * 257) and one JSON line on
@@ -19,6 +20,9 @@
  *   entry per macroblock of row 0 in order. ymode is B_PRED (10) for an intra-4x4 macroblock, whose sixteen modes are
  *   imodes; skip is the parsed skip flag (0 without the skip probability); coeffs is VP8MBData.coeffs after
  *   ParseResiduals (dequantised, the Y2 transform applied), in libwebp's storage order.
+ *
+ * --dump-yuv decodes a VP8 still with WebPDecodeYUV and writes <out-prefix>.y (width x height bytes), <out-prefix>.u
+ *   and <out-prefix>.v ((width + 1) / 2 x (height + 1) / 2 bytes each), rows packed without padding.
  *
  * Run-time CPU dispatch is switched off before any decode (VP8GetCPUInfo = NULL, cwebp -noasm's mechanism), and the
  * library is built with no SIMD path, so the reference runs one deterministic scalar path.
@@ -422,6 +426,59 @@ static int dump_mb0(const char *path)
     return 0;
 }
 
+static int write_plane(const char *prefix, const char *suffix, const uint8_t *plane, int stride, int width, int height)
+{
+    char path[4096];
+    snprintf(path, sizeof path, "%s.%s", prefix, suffix);
+    FILE *f = fopen(path, "wb");
+    if (f == NULL) {
+        fprintf(stderr, "cannot write %s\n", path);
+        return 73;
+    }
+    for (int y = 0; y < height; y++)
+        if (fwrite(plane + (size_t)y * stride, 1, (size_t)width, f) != (size_t)width) {
+            fclose(f);
+            fprintf(stderr, "cannot write %s\n", path);
+            return 74;
+        }
+    if (fclose(f) != 0) {
+        fprintf(stderr, "cannot write %s\n", path);
+        return 74;
+    }
+    return 0;
+}
+
+static int dump_yuv(const char *path, const char *prefix)
+{
+    size_t size = 0;
+    uint8_t *data = read_file(path, &size);
+    if (data == NULL)
+        return 66;
+    WebPBitstreamFeatures features;
+    VP8StatusCode status = WebPGetFeatures(data, size, &features);
+    if (status == VP8_STATUS_OK && (features.format != 1 || features.has_animation)) {
+        fprintf(stderr, "--dump-yuv needs a VP8 still\n");
+        free(data);
+        return 64;
+    }
+    int width = 0, height = 0, stride = 0, uv_stride = 0;
+    uint8_t *u = NULL, *v = NULL;
+    uint8_t *y = status == VP8_STATUS_OK ? WebPDecodeYUV(data, size, &width, &height, &u, &v, &stride, &uv_stride) : NULL;
+    if (y == NULL) {
+        fprintf(stderr, "libwebp: %s\n", status_name(status == VP8_STATUS_OK ? VP8_STATUS_BITSTREAM_ERROR : status));
+        free(data);
+        return 2;
+    }
+    int result = write_plane(prefix, "y", y, stride, width, height);
+    if (result == 0)
+        result = write_plane(prefix, "u", u, uv_stride, (width + 1) / 2, (height + 1) / 2);
+    if (result == 0)
+        result = write_plane(prefix, "v", v, uv_stride, (width + 1) / 2, (height + 1) / 2);
+    WebPFree(y);
+    free(data);
+    return result;
+}
+
 int main(int argc, char **argv)
 {
     if (argc == 2 && strcmp(argv[1], "--version") == 0) {
@@ -432,9 +489,13 @@ int main(int argc, char **argv)
         VP8GetCPUInfo = NULL;
         return dump_mb0(argv[2]);
     }
+    if (argc == 4 && strcmp(argv[1], "--dump-yuv") == 0) {
+        VP8GetCPUInfo = NULL;
+        return dump_yuv(argv[2], argv[3]);
+    }
     int incremental = argc == 4 && strcmp(argv[3], "--incremental") == 0;
     if (argc != 3 && !incremental) {
-        fprintf(stderr, "usage: webp_reference <in.webp> <out-prefix> [--incremental] | --dump-mb0 <in.webp> | --version\n");
+        fprintf(stderr, "usage: webp_reference <in.webp> <out-prefix> [--incremental] | --dump-mb0 <in.webp> | --dump-yuv <in.webp> <out-prefix> | --version\n");
         return 64;
     }
     VP8GetCPUInfo = NULL;

@@ -175,6 +175,26 @@ internal sealed class Vp8Decoder
     // Macroblock rows parsed so far.
     internal int RowsParsed { get; private set; }
 
+    // Luma rows valid after DecodeRows: the height for a complete frame, the rows libwebp's incremental decoder emits
+    // (its YUV last_y: the finished macroblock rows less the filter delay) for a cut one.
+    internal int RowsAvailable { get; private set; }
+
+    // ParseFrame's row loop: each macroblock row is parsed, reconstructed, filtered and emitted into full-size YUV 4:2:0
+    // planes (U and V (width + 1) / 2 by (height + 1) / 2) in libwebp's row order. A cut frame stops at the row its
+    // token partition ends in, with the rows emitted before it; rows past RowsAvailable are left as they were.
+    internal void DecodeRows(Span<byte> y, int yStride, Span<byte> u, Span<byte> v, int uvStride, CancellationToken ct)
+    {
+        var frame = new Vp8Frame(Header);
+        for (int mbY = 0; mbY < Header.MacroblockHeight; mbY++)
+        {
+            WebPCheckpoints.Check(WebPCheckpoint.Vp8Row, mbY, ct);
+            if (!ParseNextRow())
+                break;
+            frame.ProcessRow(mbY, this, y, yStride, u, v, uvStride);
+            RowsAvailable = frame.RowsEmitted;
+        }
+    }
+
     // libwebp's AllocateMemory sizes with one cache row (no threads) and no alpha plane.
     internal static long WorkingBytes(int mbWidth, int filterType)
     {
