@@ -330,6 +330,10 @@ internal sealed class ShapeKey
                     && Equal(k.Object, l.Object)
                     && All(k.Arguments, l.Arguments),
                 DefaultExpression => live is DefaultExpression,
+                // Every other constant is a slot: only EF.Property's name stays in the shape, compared by its text.
+                ConstantExpression k when live is ConstantExpression l => k.Value is string a
+                    && l.Value is string b
+                    && string.Equals(a, b, StringComparison.Ordinal),
                 RawQueryRootExpression k when live is RawQueryRootExpression l => k.EntityType == l.EntityType
                     && k.Origin == l.Origin
                     && string.Equals(k.Text, l.Text, StringComparison.Ordinal)

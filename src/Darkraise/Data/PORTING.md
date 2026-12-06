@@ -439,7 +439,7 @@ use the names form ([`EntityTypeBuilder<TEntity>`](#microsoftentityframeworkcore
 | `Functions` | unsupported | - | no database functions in the base |
 | `IsDesignTime` | unsupported | - | |
 | `Parameter` | unsupported | - | every value is already a parameter |
-| `Property` | unsupported | - | |
+| `Property` | different | `EF.Property` | the property name must be a constant: a variable or any other expression is refused before the query runs |
 
 ### `Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions`
 

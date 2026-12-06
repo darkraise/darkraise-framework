@@ -73,6 +73,7 @@ internal sealed class ExpressionTranslator
     private readonly bool sensitive;
     private readonly Dictionary<(ParameterKey, string), ParameterPlan> plans = [];
     private Func<Expression, Mapped?> bind = static _ => null;
+    private Func<Expression, bool, SqlExpression?> nullTest = static (_, _) => null;
 
     /// <summary>Creates a translator for one query.</summary>
     /// <param name="dialect">The provider's dialect.</param>
@@ -111,14 +112,23 @@ internal sealed class ExpressionTranslator
     /// <summary>Translates one part of an operator's lambda body, such as a member of a projection.</summary>
     /// <param name="body">The expression.</param>
     /// <param name="binder">Translates the lambda's parameter and the members read from it; null for any other node.</param>
+    /// <param name="entityNullTest">
+    /// The test that the entity a node reaches is absent (<c>true</c>, for <c>== null</c>) or present (<c>false</c>);
+    /// null when the node reaches no entity.
+    /// </param>
     /// <returns>The expression's SQL and mapping.</returns>
     /// <exception cref="NotSupportedException">The expression holds a form spec §3.6 does not translate.</exception>
-    public Mapped Translate(Expression body, Func<Expression, Mapped?> binder)
+    public Mapped Translate(
+        Expression body,
+        Func<Expression, Mapped?> binder,
+        Func<Expression, bool, SqlExpression?>? entityNullTest = null
+    )
     {
         ArgumentNullException.ThrowIfNull(body);
         ArgumentNullException.ThrowIfNull(binder);
         RefuseSubqueries(body);
         bind = binder;
+        nullTest = entityNullTest ?? (static (_, _) => null);
         try
         {
             return Visit(body, null);
@@ -126,6 +136,7 @@ internal sealed class ExpressionTranslator
         finally
         {
             bind = static _ => null;
+            nullTest = static (_, _) => null;
         }
     }
 
@@ -259,7 +270,10 @@ internal sealed class ExpressionTranslator
         bool equality = op is SqlOperator.Equal or SqlOperator.NotEqual;
         if (equality && (IsNullSlot(left) || IsNullSlot(right)))
         {
-            SqlExpression tested = Visit(IsNullSlot(right) ? left : right, null).Sql;
+            Expression operand = IsNullSlot(right) ? left : right;
+            if (nullTest(operand, op == SqlOperator.Equal) is { } entityTest)
+                return Mapped.Predicate(entityTest);
+            SqlExpression tested = Visit(operand, null).Sql;
             SqlUnaryOperator test = op == SqlOperator.Equal ? SqlUnaryOperator.IsNull : SqlUnaryOperator.IsNotNull;
             return Mapped.Predicate(new SqlUnary(test, tested, ScalarKind.Boolean, "boolean", false));
         }

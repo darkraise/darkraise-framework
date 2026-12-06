@@ -43,8 +43,10 @@ internal static class ValueSlots
 [Experimental("DRDATA001")]
 internal sealed class SlotWalker(bool templates) : ExpressionVisitor
 {
-    // DataQueryableExtensions lives in the root namespace, which the Query layer does not reference (G5).
+    // DataQueryableExtensions and EF live in the root namespace, which the Query layer does not reference (G5).
     private const string ExtensionsType = "Darkraise.Data.DataQueryableExtensions";
+
+    private const string FunctionsType = "Darkraise.Data.EF";
 
     private readonly Dictionary<Expression, Reach> reach = [];
     private readonly ChildCollector children = new();
@@ -70,6 +72,16 @@ internal sealed class SlotWalker(bool templates) : ExpressionVisitor
             var slot = new SlotExpression(index, node.Type, valueType, positions.Visit(node)!, positions.Count);
             Templates.Add(slot);
             return slot;
+        }
+
+        // EF.Property's constant name says which column the query reads: it is structure, part of the shape.
+        if (
+            node is MethodCallExpression { Method.Name: "Property", Arguments: [var entity, ConstantExpression name] } property
+            && property.Method.DeclaringType?.FullName == FunctionsType
+        )
+        {
+            Expression visited = Visit(entity)!;
+            return templates ? property.Update(null, [visited, name]) : node;
         }
 
         if (node is RawQueryRootExpression raw)
