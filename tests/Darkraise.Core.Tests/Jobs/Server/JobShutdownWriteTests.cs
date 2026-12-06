@@ -98,6 +98,14 @@ public sealed class JobShutdownWriteTests : IDisposable
             return job;
         }
 
+        public Task<bool> RenewClaimAsync(JobRecord job, DateTime now, CancellationToken cancellationToken = default) =>
+            inner.RenewClaimAsync(job, now, cancellationToken);
+
+        public Task<IReadOnlyList<JobRecord>> RequeueAbandonedJobsAsync(
+            DateTime abandonedBefore,
+            CancellationToken cancellationToken = default
+        ) => inner.RequeueAbandonedJobsAsync(abandonedBefore, cancellationToken);
+
         public Task CreateJobAsync(JobRecord job, CancellationToken cancellationToken = default) =>
             inner.CreateJobAsync(job, cancellationToken);
 

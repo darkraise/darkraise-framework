@@ -381,6 +381,14 @@ public sealed class JobServerRegistryTests : IDisposable
 
         public int RecurringReads => Volatile.Read(ref _recurringReads);
 
+        public Task<bool> RenewClaimAsync(JobRecord job, DateTime now, CancellationToken cancellationToken = default) =>
+            inner.RenewClaimAsync(job, now, cancellationToken);
+
+        public Task<IReadOnlyList<JobRecord>> RequeueAbandonedJobsAsync(
+            DateTime abandonedBefore,
+            CancellationToken cancellationToken = default
+        ) => inner.RequeueAbandonedJobsAsync(abandonedBefore, cancellationToken);
+
         public async Task<IReadOnlyList<JobRecord>> GetJobsByStateAsync(
             JobState state,
             int skip = 0,
