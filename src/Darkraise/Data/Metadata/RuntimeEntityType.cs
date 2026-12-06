@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
 
 namespace Darkraise.Data.Metadata;
 
@@ -75,6 +76,19 @@ internal abstract class RuntimeEntityType
 
     /// <summary>Calls <paramref name="visitor"/> with this entity type as its typed <c>RuntimeEntityType&lt;TEntity&gt;</c>.</summary>
     public abstract void Accept(IEntityTypeVisitor visitor);
+
+    /// <summary>
+    /// Calls <paramref name="visitor"/> with this entity type as its typed <c>RuntimeEntityType&lt;TRelated&gt;</c>, for
+    /// code that already holds the other type's argument.
+    /// </summary>
+    public abstract void AcceptRelated<TEntity>(IRelatedTypeVisitor<TEntity> visitor)
+        where TEntity : class;
+
+    /// <summary>The accessor of <paramref name="property"/>, a navigation of this type to <paramref name="target"/>.</summary>
+    /// <exception cref="ArgumentException">
+    /// The property is neither of the target's type nor a supported collection of it, or has no getter.
+    /// </exception>
+    public abstract NavigationAccessor CreateNavigationAccessor(PropertyInfo property, RuntimeEntityType target);
 }
 
 /// <summary>Code that needs an entity type's type argument, reached from a <see cref="RuntimeEntityType"/> by <c>Accept</c>.</summary>
@@ -88,6 +102,24 @@ internal interface IEntityTypeVisitor
             TEntity
     >(RuntimeEntityType<TEntity> type)
         where TEntity : class;
+}
+
+/// <summary>
+/// Code that needs the type arguments of two entity types: <typeparamref name="TEntity"/>, which it is generic over, and
+/// the one whose <see cref="RuntimeEntityType.AcceptRelated{TEntity}"/> calls it back.
+/// </summary>
+/// <typeparam name="TEntity">The entity type the visitor was made for.</typeparam>
+[Experimental("DRDATA001")]
+internal interface IRelatedTypeVisitor<TEntity>
+    where TEntity : class
+{
+    void Visit<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+        )]
+            TRelated
+    >(RuntimeEntityType<TRelated> related)
+        where TRelated : class;
 }
 
 /// <summary>A built entity type with its typed binders.</summary>
@@ -196,6 +228,17 @@ internal sealed class RuntimeEntityType<
     }
 
     public override void Accept(IEntityTypeVisitor visitor) => visitor.Visit(this);
+
+    public override void AcceptRelated<TOther>(IRelatedTypeVisitor<TOther> visitor) => visitor.Visit(this);
+
+    public override NavigationAccessor CreateNavigationAccessor(PropertyInfo property, RuntimeEntityType target)
+    {
+        ArgumentNullException.ThrowIfNull(property);
+        ArgumentNullException.ThrowIfNull(target);
+        NavigationAccessorBuilder<TEntity> builder = new(property);
+        target.AcceptRelated(builder);
+        return builder.Accessor!;
+    }
 
     /// <summary>The property indexes of the key, in key order.</summary>
     internal ReadOnlySpan<int> KeyIndexes => keyIndexes;
