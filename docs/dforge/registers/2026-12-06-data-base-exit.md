@@ -1,0 +1,15 @@
+# Data base exit: sample app and EF Core porting guide — requirements
+
+**Source:** data programme spec (docs/dforge/specs/2026-11-28-data-module-design.md), epic 15, R28 and stage D2's exit; programme register row 15 note (porting-guide rows of the LINQ queries and raw SQL epics); register 2026-12-02-data-entity-model row 13; register 2026-12-02-data-context-saving row 9; register 2026-11-29-data-benchmark-rows row 9
+**Covers:** docs/dforge/specs/2026-12-06-data-base-exit-design.md
+
+| # | Item | Assigned | Acceptance | State | Note |
+|---|---|---|---|---|---|
+| 1 | R28: A sample console app published with NativeAOT on win-x64 and linux-x64 runs create, read, update, delete and query scenarios against PostgreSQL in CI | - | - | open | - |
+| 2 | R28: An EF Core porting guide lists each EF Core API as supported, different or unsupported | - | - | open | - |
+| 3 | R28: R8's PostgreSQL rows are recorded | - | - | open | - |
+| 4 | Programme row 15 note: porting-guide rows from the LINQ queries epic (spec 2026-12-03 §3.12) and the raw SQL and schema epic (spec 2026-12-05 §3.13 and its rulings) | - | - | open | - |
+| 5 | Entity model row 13: Porting guide items: composite keys and indexes by anonymous-type lambda raise IL2026 (use the names form); [StringLength], [ForeignKey] and [InverseProperty] are not read; get-only auto-properties need private set | - | - | open | - |
+| 6 | Context saving row 9: OnConfiguring is not in the base; epic 15's porting guide shows the change | - | - | open | - |
+| 7 | Benchmark rows row 9: The Darkraise side of data.postgres.driver.* and data.postgres.orm.* recorded at epic 15 (R28) | - | - | open | - |
+| 8 | Programme spec 4.4 (architecture decision 3): the porting guide names constructor and record projections as the zero-warning form | - | - | open | - |
