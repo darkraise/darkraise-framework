@@ -93,6 +93,11 @@ Proposed by the author, each recorded where the design states it:
     constraints between them.
 21. **Include takes lambdas only** (§3.7). The string overload `Include("Orders.Lines")` is a candidate row: its
     text would become a query value slot (epic 13's slot rule), and a navigation path belongs to the query's shape.
+22. **The explicit join entity stays** (§3.3; Fable's undecided item). Asked: the scope answer named many-to-many
+    with an implicit join table, and the spec also builds `UsingEntity<TJoin>()` over an application join entity with
+    payload columns; keep it or make it a candidate row. Answer: **"Keep it (Recommended)"**.
+23. **Acceptance A29 and A30** were asked at the spec review: both answered **"Right"** (decision 16 stands).
+24. **Early CI** was asked at the spec review: **"No early run (Recommended)"**.
 
 Early CI: none
 
@@ -686,8 +691,8 @@ A25. [test, high] The NativeAOT data test app, published with zero warnings, run
 A26. [test, neg, high] For models without navigations, the golden SQL, save statements and DDL of epics 12 to 14 are byte-identical, and a save of unrelated rows keeps the order deletes, updates, inserts.
 A27. [test, high] A `null` navigation declared `ICollection<T>` is filled with a `HashSet<T>` using reference equality, one declared `List<T>` with a `List<T>`, a get-only initialised collection is filled in place, and a read-only collection object throws `InvalidOperationException` naming the navigation at the first add.
 A28. [test, high] The README samples `relationships`, `include` and `explicit-loading` equal their test bodies; every new public type carries `[Experimental("DRDATA001")]`; the porting guard tests pass with the rows of §3.12.
-A29. [test, medium] `query.Include(c => c.Orders).CountAsync()` (and the other scalar terminals) ignores the include and counts as without it. Q: should an Include before a terminal that returns no entity be ignored, as EF Core does (decision 16), or refused like an Include a `Select` drops?
-A30. [test, medium] `Include(c => c.Orders).Select(c => new { c.Name })` throws `NotSupportedException` before any I/O. Q: should an Include whose entity a `Select` drops be refused (decision 16), where EF Core ignores it?
+A29. [test, confirmed] `query.Include(c => c.Orders).CountAsync()` (and the other scalar terminals) ignores the include and counts as without it (decision 16; owner 2026-12-06: "Right").
+A30. [test, confirmed] `Include(c => c.Orders).Select(c => new { c.Name })` throws `NotSupportedException` before any I/O (decision 16; owner 2026-12-06: "Right").
 
 ## 5. Riskiest assumption
 
