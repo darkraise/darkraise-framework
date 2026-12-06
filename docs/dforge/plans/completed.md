@@ -66,3 +66,4 @@
 - 2026-12-03 `docs/dforge/plans/2026-12-02-data-context-saving.md` — merged into `master` at b635909
 - 2026-12-05 `docs/dforge/plans/2026-12-03-data-linq-queries.md` — merged into `feat/data-linq-queries` at 7241baea3
 - 2026-12-06 `docs/dforge/plans/2026-12-05-data-raw-sql-schema.md` — merged into `master` at 52de34b18
+- 2026-12-06 `docs/dforge/plans/2026-12-06-data-base-exit.md` — merged into `feat/data-base-exit` at d0d7f15ec
