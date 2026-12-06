@@ -5,14 +5,14 @@
 
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
-| 1 | R29: Relationships: one-to-many, many-to-one and one-to-one with foreign keys | - | - | open | - |
-| 2 | R29: navigation fix-up in a context | - | - | open | - |
-| 3 | R29: Include/ThenInclude | - | - | open | - |
-| 4 | R29: joins in LINQ | - | - | open | - |
-| 5 | Owner 2026-12-06: Many-to-many (skip navigations with an implicit join table) | - | - | open | - |
-| 6 | Owner 2026-12-06: Explicit loading (Entry(order).Reference(o => o.Customer).LoadAsync() and Entry(c).Collection(c => c.Orders).LoadAsync()) | - | - | open | - |
-| 7 | Owner 2026-12-06: Filtered Include (Include(c => c.Orders.Where(...).OrderBy(...).Take(n))) | - | - | open | - |
-| 8 | Owner 2026-12-06: Split queries (AsSplitQuery(): one statement per collection Include) | - | - | open | - |
-| 9 | Owner 2026-12-06: shadow foreign keys: Support them | - | - | open | - |
-| 10 | Owner 2026-12-06: Can we make the CTE way is default for postgres, and round trip is default for others? | - | - | open | - |
-| 11 | Architecture spec §12, not yet shown: an entity type reachable only through a navigation property, which must also be named by Entity<T>() or a set | - | - | open | - |
+| 1 | R29: Relationships: one-to-many, many-to-one and one-to-one with foreign keys | docs/dforge/plans/2026-12-06-data-relationships.md | A1-A4 (model, DDL) | planned | - |
+| 2 | R29: navigation fix-up in a context | docs/dforge/plans/2026-12-06-data-relationships.md | A6, A7 | planned | - |
+| 3 | R29: Include/ThenInclude | docs/dforge/plans/2026-12-06-data-relationships.md | A17, A18 | planned | - |
+| 4 | R29: joins in LINQ | docs/dforge/plans/2026-12-06-data-relationships.md | A15, A16 | planned | - |
+| 5 | Owner 2026-12-06: Many-to-many (skip navigations with an implicit join table) | docs/dforge/plans/2026-12-06-data-relationships.md | A13 | planned | - |
+| 6 | Owner 2026-12-06: Explicit loading (Entry(order).Reference(o => o.Customer).LoadAsync() and Entry(c).Collection(c => c.Orders).LoadAsync()) | docs/dforge/plans/2026-12-06-data-relationships.md | A21 | planned | - |
+| 7 | Owner 2026-12-06: Filtered Include (Include(c => c.Orders.Where(...).OrderBy(...).Take(n))) | docs/dforge/plans/2026-12-06-data-relationships.md | A19 | planned | - |
+| 8 | Owner 2026-12-06: Split queries (AsSplitQuery(): one statement per collection Include) | docs/dforge/plans/2026-12-06-data-relationships.md | A20 | planned | - |
+| 9 | Owner 2026-12-06: shadow foreign keys: Support them | docs/dforge/plans/2026-12-06-data-relationships.md | A2, A12 | planned | - |
+| 10 | Owner 2026-12-06: Can we make the CTE way is default for postgres, and round trip is default for others? | docs/dforge/plans/2026-12-06-data-relationships.md | A5, A22, A23 | planned | - |
+| 11 | Architecture spec §12, not yet shown: an entity type reachable only through a navigation property, which must also be named by Entity<T>() or a set | docs/dforge/plans/2026-12-06-data-relationships.md | A27, model failure of Task 4 | planned | - |
