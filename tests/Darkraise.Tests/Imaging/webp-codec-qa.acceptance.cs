@@ -2087,17 +2087,11 @@ public sealed partial class WebPCodecQaAcceptanceTests
         byte[] file = FourFrameAnimation(out _);
         Assert.Equal(4, WpQa.Identify(file).FrameCount);
         var wrong = new List<string>();
-        // The registry refuses a frame at or past MaxFrames (10,000 by default) as a limit before any codec runs, for
-        // every codec (CodecRegistryOperationTests' contract on master); below it the codec's ArgumentOutOfRange holds.
-        bool pastMaxFrames = frame >= DecodeLimits.Default.MaxFrames;
         void Open(string api, Action<IByteSource> action)
         {
             using var source = ByteSource.FromMemory(file);
             Exception? thrown = Record.Exception(() => action(source));
-            bool expected = pastMaxFrames && api.StartsWith("CodecRegistry", StringComparison.Ordinal)
-                ? thrown is ImageLimitExceededException
-                : thrown is ArgumentOutOfRangeException;
-            if (!expected)
+            if (thrown is not ArgumentOutOfRangeException)
                 wrong.Add($"{api}: {thrown?.GetType().Name ?? "no exception"}{(thrown is null ? "" : " (" + thrown.Message + ")")}");
         }
         Open("CodecRegistry.Decode", s => WpQa.Registry.Decode(s, new DecodeRequest { Frame = frame }, new Collector().BeginFrame(0, TimeSpan.Zero)!, null, Ct));
