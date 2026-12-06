@@ -15,6 +15,39 @@ internal sealed class DeleteBehaviors(StateManager manager)
     // relationships they lost: each fails the save until it takes a principal again or leaves the tracker.
     private readonly Dictionary<InternalEntry, List<RuntimeForeignKey>> severed = [];
 
+    // Behaviours a graph walk triggered: they run once the walk has tracked everything, and are dropped when it fails,
+    // so a failed walk leaves no dependent deleted or nulled.
+    private List<Action>? deferred;
+
+    /// <summary>Runs the behaviours deferred during a graph walk that succeeded.</summary>
+    public void RunDeferred()
+    {
+        try
+        {
+            while (deferred is { Count: > 0 } queue)
+            {
+                Action next = queue[0];
+                queue.RemoveAt(0);
+                next();
+            }
+        }
+        finally
+        {
+            deferred = null;
+        }
+    }
+
+    /// <summary>Drops the behaviours deferred during a graph walk that failed.</summary>
+    public void DropDeferred() => deferred = null;
+
+    private bool Defer(Action behaviour)
+    {
+        if (manager.WalkLog is null)
+            return false;
+        (deferred ??= []).Add(behaviour);
+        return true;
+    }
+
     /// <summary>
     /// <paramref name="principal"/> was deleted (or, when Added, detached by a removal): under <c>Cascade</c> and
     /// <c>ClientCascade</c> each tracked dependent is removed too, recursively; under the other behaviours but
@@ -23,6 +56,8 @@ internal sealed class DeleteBehaviors(StateManager manager)
     /// </summary>
     public void PrincipalRemoved(InternalEntry principal)
     {
+        if (Defer(() => PrincipalRemoved(principal)))
+            return;
         foreach (RuntimeForeignKey foreignKey in principal.EntityType.ReferencingForeignKeys)
         {
             DeleteBehavior behavior = foreignKey.DeleteBehavior;
@@ -48,6 +83,8 @@ internal sealed class DeleteBehaviors(StateManager manager)
     /// </summary>
     public void Severed(InternalEntry dependent, RuntimeForeignKey foreignKey)
     {
+        if (Defer(() => Severed(dependent, foreignKey)))
+            return;
         if (!foreignKey.IsRequired)
         {
             manager.Fixer.ClearForeignKey(dependent, foreignKey);
@@ -55,7 +92,17 @@ internal sealed class DeleteBehaviors(StateManager manager)
         }
         if (foreignKey.DeleteBehavior is DeleteBehavior.Cascade or DeleteBehavior.ClientCascade)
         {
-            Delete(dependent);
+            // The orphan's navigation was let go: its fix-up must not connect it again by the key it still holds.
+            manager.Fixer.Orphan = dependent;
+            try
+            {
+                if (Live(dependent))
+                    Delete(dependent);
+            }
+            finally
+            {
+                manager.Fixer.Orphan = null;
+            }
             return;
         }
         if (!severed.TryGetValue(dependent, out List<RuntimeForeignKey>? keys))

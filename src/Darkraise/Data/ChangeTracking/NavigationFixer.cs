@@ -23,6 +23,11 @@ internal sealed class NavigationFixer(StateManager manager)
     // While Tracked connects an entry, how to take back each navigation change made so far.
     private List<Action>? undo;
 
+    /// <summary>
+    /// A severed orphan being deleted: its fix-up does not connect it again to the principal its key still names.
+    /// </summary>
+    public InternalEntry? Orphan { get; set; }
+
     /// <summary>The dependents of every foreign key by value.</summary>
     public RelationshipIndex Index => index;
 
@@ -156,10 +161,9 @@ internal sealed class NavigationFixer(StateManager manager)
             }
             CompositeKey? value = ForeignKeyOf(entry, foreignKey);
             index.Set(foreignKey, entry, value);
-            // A Deleted entry is not connected by key: a severed orphan being deleted stays out of its old principal.
             if (
                 principal is null
-                && entry.State != EntityState.Deleted
+                && entry != Orphan
                 && value is { } held
                 && foreignKey.DependentToPrincipal?.Accessor.Get(entry.Entity) is null
                 && manager.TryGetIndexed(foreignKey.Principal, held, out InternalEntry? byKey)

@@ -124,7 +124,7 @@ internal sealed class StateManager
         ArgumentNullException.ThrowIfNull(entity);
         type.ThrowIfKeyless();
         if (Find(entity) is null && (type.Navigations.Count > 0 || type.SkipNavigations.Count > 0))
-            Walker.Walk(type, entity, operation);
+            Walk(type, entity, operation, named: null);
         else
             Transition(type, entity, Cell(operation, Find(entity)?.State ?? EntityState.Detached));
         return new EntityEntry<TEntity>(this, type, entity);
@@ -486,8 +486,29 @@ internal sealed class StateManager
         if (Find(entity) is null)
         {
             type.ThrowIfKeyless();
-            Walker.Walk(type, entity, TrackOperation.Discover, named);
+            Walk(type, entity, TrackOperation.Discover, named);
         }
+    }
+
+    // A graph walk, then the delete behaviours it deferred; a failed walk drops them with everything else it did.
+    private void Walk(
+        RuntimeEntityType type,
+        object entity,
+        TrackOperation operation,
+        IReadOnlyList<(RuntimeForeignKey Key, InternalEntry Principal)>? named
+    )
+    {
+        try
+        {
+            Walker.Walk(type, entity, operation, named);
+        }
+        catch
+        {
+            Deletes.DropDeferred();
+            throw;
+        }
+        if (WalkLog is null)
+            Deletes.RunDeferred();
     }
 
     private CompositeKey? ForeignKeyOf(InternalEntry dependent, RuntimeForeignKey foreignKey)
