@@ -239,8 +239,14 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
     /// </summary>
     protected virtual Control? GetInitialFocus()
     {
-        if (Content is { } body && Core.FocusManager.GetNextFocusable(body, null, false) is { } first)
-            return first;
+        if (Content is { } body)
+        {
+            // A long body hosts a ScrollViewer, whose viewport is a tab stop ahead of its own content once it
+            // overflows; opening on it would ring the whole body instead of reaching the first field.
+            var focusable = Core.FocusManager.GetFocusableControls(body);
+            if ((focusable.Find(control => control is not ScrollViewer) ?? focusable.FirstOrDefault()) is { } first)
+                return first;
+        }
         return DefaultButton is { Enabled: true, Visible: true } defaultButton ? defaultButton : null;
     }
 
