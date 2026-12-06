@@ -186,7 +186,7 @@ Modular .NET 10 framework. Zero third-party dependencies in core library, which 
 - **Telegram/** - Bot API client (zero deps, uses `IRestClient`): `ITelegramBotClient`, `TelegramBotClient`. Models, Keyboards (`InlineKeyboardBuilder`), Polling (`UpdatePoller`), Commands (`CommandDispatcher`, `ICommandHandler`). DI: `AddTelegramBot()`.
 - **Git/** - Engine: `GitRunner`/`GitProcess` (`Execution`), `RepositoryLocator`/`RepositoryLayout` (`Layout`), `RefStore` (`Refs`), `GitLog`/`GitCommitDetails` (`Log`), `LaneLayoutBuilder` (`Graph`); `GitConfigFile` reads a local config file. Host containment: `Darkraise.Win32UI.Git.WindowsJobContainment`.
 - **Settings/** - `SettingsStore` (one sectioned `settings.json`, AOT-safe), `IApplicationSettings<T>`. DI: `AddSettings()`, `AddSettingsSection<T>()`.
-- **Jobs/** - Background job system: `IJob`, `IJobClient` (`EnqueueAsync`/`ScheduleAsync`/`AddRecurringAsync`/`ContinueWithAsync`), `IJobServer`, `IJobMonitor`. Cron: `CronExpression`. Storage: `IJobStorage`, `FileJobStorage`. Builder: `AddJobs()`, then `AddJob<TJob>()`/`AddJob<TJob, TArgs>()` per job type.
+- **Jobs/** - Background job system: `IJob`, `IJobClient` (`EnqueueAsync`/`ScheduleAsync`/`AddRecurringAsync`/`ContinueWithAsync`), `IJobServer`, `IJobMonitor`. Cron: `CronExpression`. Storage: `IJobStorage`, `FileJobStorage` (backups, `JobStorageCorruptedException`). Shutdown: `JobsOptions.ShutdownTimeout`. Builder: `AddJobs()`, then `AddJob<TJob>()`/`AddJob<TJob, TArgs>()` per job type.
 - **Games/SpaceRanger/** - Mod management (scan, compare, export), DAT file encryption/decryption. DI: `AddSpaceRanger()`.
 - **Mvvm/** - Shared, UI-framework-agnostic MVVM layer consumed by both WpfEx and Win32UI: `DarkraiseScreen` (lifecycle + `Resolve<T>`/`Logger`/`Dialog`/`IsBusy`), `IScreen`, `IConductor`, `OneActiveConductor`, `IApplicationContext`, `IUIDispatcher`, `RelayCommand`. Attributes: `[RootViewModel]`, `[ViewModel]`.
 - **Modules/** - `IRegistrationModule` for self-contained, composable DI registration units.
@@ -421,6 +421,25 @@ fails without retry, so every server sharing a job store registers every job typ
 source-generated `JsonSerializerContext` listing the types they serialize; a `PublishAot` project must supply one even
 under the JIT, where reflection-based JSON is off too.
 
+- **Claims:** `FileJobStorage.FetchNextJobAsync` gives a job an internal claim (`ClaimId`, `HeartbeatAt`); its
+  worker renews it every `AbandonedJobTimeout / 4`. An update under another claim is refused, so a worker that lost its
+  claim writes no outcome, and the sweep re-enqueues only a job whose claim went unrenewed for `AbandonedJobTimeout`.
+  `EfCoreJobStorage` has neither claims nor heartbeats until the EF Core bridge epic (M14).
+- **A body that never returns** keeps its claim renewed, its job `Processing` and its worker busy until the process
+  ends; the sweep does not run it again while the process lives.
+- **A shared directory:** every process runs the same version (an older build drops every claim when it writes, so
+  the newer servers' running jobs are cancelled and run again), the same `AbandonedJobTimeout`, and clocks that
+  agree. Stop an older process before a newer one starts on the directory.
+- **Corrupt files:** every write keeps the previous content as `<file>.bak`. An unreadable `jobs.json` or
+  `recurring.json` is restored from it (the unreadable copy kept as `<file>.corrupted-<hash>`, a warning on the
+  `Jobs.Storage` logger), or every operation throws `JobStorageCorruptedException` until both files are repaired or
+  deleted; an unreadable history file with no readable backup restarts empty. Deleting `jobs.json` by hand restores
+  it from `jobs.json.bak`: delete both to empty the queue.
+- **Recurring jobs** advance with `TryAdvanceRecurringJobAsync` (compare-and-swap on `NextExecutionAt`), so an
+  occurrence fires once across servers sharing a store, and one removed while firing stays removed.
+- A store decorator forwards `RenewClaimAsync`, `RequeueAbandonedJobsAsync` and `TryAdvanceRecurringJobAsync`: their
+  default interface bodies have no claims and no compare-and-swap.
+
 ### Job cancellation
 
 - `IJobClient.CancelAsync(jobId)` is the only supported way to cancel a job.
@@ -430,6 +449,13 @@ under the JIT, where reflection-based JSON is off too.
 - `IJobCancellationSignal` is **process-local**. Cancelling a job running on another server records
   `CancellationRequestedAt` but does not interrupt it. Add a storage-polling signal when a
   multi-server deployment actually needs one.
+- `DeleteAsync` on a running job stops it on any server (file store): the next claim renewal finds the claim gone and
+  cancels the body.
+- A cancelled, deleted or permanently failed parent fails its **whole continuation chain** (`Failed`, reason
+  `Parent job '<id>' permanently failed`); `RequeueAsync` on the parent does not bring them back.
+- `JobsOptions.ShutdownTimeout` (default 30 s) bounds `StopAsync`. A job still running at the timeout is named in a
+  warning, loses its claim renewal and stays `Processing` until the sweep re-enqueues it after `AbandonedJobTimeout`;
+  its late outcome is refused. `Timeout.InfiniteTimeSpan` waits without a bound.
 
 ### Job timeouts and retries
 
@@ -440,7 +466,7 @@ under the JIT, where reflection-based JSON is off too.
 - `[JobRetry(maxRetries, RetryBaseDelaySeconds = n)]` sets the per-job backoff base. Omit it and
   `JobsOptions.RetryBaseDelay` applies.
 - Recovery of a job whose server died is bounded by `AbandonedJobSweepInterval` plus
-  `AbandonedJobTimeout`, not by `MaintenanceInterval`.
+  `AbandonedJobTimeout` after its last claim renewal, not by `MaintenanceInterval`.
 
 ### HTML Parsing + XPath
 

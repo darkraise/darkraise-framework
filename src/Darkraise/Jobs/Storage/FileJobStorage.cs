@@ -10,6 +10,12 @@ namespace Darkraise.Jobs.Storage;
 /// restored from its backup, or the operation throws <see cref="JobStorageCorruptedException"/>; it is never read
 /// as empty. A job's history file with no readable backup restarts empty.
 /// </summary>
+/// <remarks>
+/// <see cref="FetchNextJobAsync"/> gives the job a claim that its worker renews; an update or a renewal under another
+/// claim is refused, and the abandoned-job sweep re-enqueues only a job whose claim has gone unrenewed for
+/// <see cref="JobsOptions.AbandonedJobTimeout"/>. Every process sharing a directory runs a version with claims:
+/// an older one drops every claim when it writes, so the running jobs of the newer ones are cancelled and run again.
+/// </remarks>
 public sealed class FileJobStorage : IJobStorage, IDisposable
 {
     private readonly FileStorageOptions _options;

@@ -29,6 +29,10 @@ public interface IJobStorage
     /// <param name="job">The job record with updated values.</param>
     /// <param name="expectedState">The state the caller observed when it read the job.</param>
     /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <remarks>
+    /// A store that keeps claims (<see cref="FileJobStorage"/>) also refuses the update when the persisted job carries a
+    /// claim other than the one on <paramref name="job"/>, so a worker that lost its claim cannot complete the job.
+    /// </remarks>
     /// <returns>
     /// True if the update was applied; false if the job no longer exists or another writer
     /// already moved it out of <paramref name="expectedState"/>.
