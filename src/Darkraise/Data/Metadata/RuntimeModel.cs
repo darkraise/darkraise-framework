@@ -9,17 +9,23 @@ namespace Darkraise.Data.Metadata;
 internal sealed class RuntimeModel
 {
     private readonly Dictionary<Type, RuntimeEntityType> byType;
+    private readonly Dictionary<string, RuntimeEntityType> byName;
 
     public RuntimeModel(IEnumerable<RuntimeEntityType> entityTypes)
     {
-        EntityTypes = [.. entityTypes.OrderBy(entity => entity.ClrType.FullName, StringComparer.Ordinal)];
+        EntityTypes = [.. entityTypes.OrderBy(entity => entity.Name, StringComparer.Ordinal)];
         byType = EntityTypes.ToDictionary(entity => entity.ClrType);
+        byName = EntityTypes.ToDictionary(entity => entity.Name, StringComparer.Ordinal);
     }
 
-    /// <summary>The entity types, ordinally by <see cref="Type.FullName"/>.</summary>
+    /// <summary>The entity types, ordinally by <see cref="RuntimeEntityType.Name"/>.</summary>
     public IReadOnlyList<RuntimeEntityType> EntityTypes { get; }
 
+    /// <summary>The application entity type of <paramref name="clrType"/>; null when the model has none.</summary>
     public RuntimeEntityType? FindEntityType(Type clrType) => byType.GetValueOrDefault(clrType);
+
+    /// <summary>The entity type of <see cref="RuntimeEntityType.Name"/> <paramref name="name"/>; null when there is none.</summary>
+    public RuntimeEntityType? FindEntityType(string name) => byName.GetValueOrDefault(name);
 
     /// <summary>Every entity type with its facets, one per line, <c>\n</c> line ends and two-space indents.</summary>
     public string ToDebugString()
@@ -29,14 +35,14 @@ internal sealed class RuntimeModel
         {
             if (entity.HasView)
             {
-                text.Append(CultureInfo.InvariantCulture, $"Entity {entity.ClrType.FullName} view ");
+                text.Append(CultureInfo.InvariantCulture, $"Entity {entity.Name} view ");
                 if (entity.ViewSchema is not null)
                     text.Append(entity.ViewSchema).Append('.');
                 text.Append(entity.View ?? "(none)").Append('\n');
             }
             else
             {
-                text.Append(CultureInfo.InvariantCulture, $"Entity {entity.ClrType.FullName} table ");
+                text.Append(CultureInfo.InvariantCulture, $"Entity {entity.Name} table ");
                 if (entity.Schema is not null)
                     text.Append(entity.Schema).Append('.');
                 text.Append(entity.Table).Append('\n');

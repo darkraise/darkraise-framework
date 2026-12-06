@@ -18,6 +18,20 @@ internal static class ModelConventions
 {
     private sealed record Candidate(ScannedProperty Scanned, ScalarType Scalar, PropertyConfiguration? Configured);
 
+    private sealed record NavigationCandidate(Type DeclaringType, ScannedProperty Scanned, Type TargetType);
+
+    // The collection types a collection navigation may be declared as (spec §3.2), each over the target entity type.
+    private static readonly Type[] CollectionDefinitions =
+    [
+        typeof(ICollection<>),
+        typeof(ISet<>),
+        typeof(HashSet<>),
+        typeof(IList<>),
+        typeof(List<>),
+        typeof(IEnumerable<>),
+        typeof(IReadOnlyCollection<>),
+    ];
+
     private enum KeyProblem
     {
         None,
@@ -39,9 +53,11 @@ internal static class ModelConventions
         HashSet<Type> modelTypes = [.. ordered.Select(entity => entity.ClrType)];
         Dictionary<(string?, string), Type> tables = [];
         List<RuntimeEntityType> built = [];
+        List<NavigationCandidate> navigations = [];
         foreach (EntityConfiguration entity in ordered)
-            if (BuildEntity(entity, failures, mapping, nullability, modelTypes, tables) is { } entityType)
+            if (BuildEntity(entity, failures, mapping, nullability, modelTypes, tables, navigations) is { } entityType)
                 built.Add(entityType);
+        BuildNavigations(built, navigations);
         failures.ThrowIfAny(contextType);
         return new RuntimeModel(built);
     }
@@ -52,7 +68,8 @@ internal static class ModelConventions
         StoreTypeMapping mapping,
         NullabilityReader nullability,
         HashSet<Type> modelTypes,
-        Dictionary<(string?, string), Type> tables
+        Dictionary<(string?, string), Type> tables,
+        List<NavigationCandidate> navigations
     )
     {
         Type clrType = entity.ClrType;
@@ -76,9 +93,30 @@ internal static class ModelConventions
         }
         (IReadOnlyList<string>? keyNames, KeyProblem keyProblem) = KeyNames(entity, clrType, candidates);
 
+        HashSet<string> navigationNames = new(StringComparer.Ordinal);
+        foreach (ScannedProperty property in scanned)
+        {
+            if (property.Shape is PropertyShape.NotMapped or PropertyShape.Computed)
+                continue;
+            if (NavigationTarget(property.PropertyType, modelTypes) is not ({ } target, bool collection))
+                continue;
+            navigationNames.Add(property.Name);
+            // A collection the class creates needs no setter; a reference does (spec §3.2).
+            if (property.Shape == PropertyShape.GetOnlyAuto && !collection)
+                failures.Add(
+                    clrType,
+                    property.Name,
+                    "the property is get-only, so a row read cannot set it.",
+                    "add a setter (private set; is enough), or mark the property [NotMapped]."
+                );
+            else
+                navigations.Add(new NavigationCandidate(clrType, property, target));
+        }
+
         Dictionary<string, string> columns = new(StringComparer.Ordinal);
         foreach (ScannedProperty property in scanned)
-            PropertyFailures(clrType, property, candidates, keyNames, columns, failures);
+            if (!navigationNames.Contains(property.Name))
+                PropertyFailures(clrType, property, candidates, keyNames, columns, failures);
 
         foreach (PropertyConfiguration configured in entity.Properties)
             Unmapped(failures, clrType, candidates, configured.Name, "Property");
@@ -169,6 +207,45 @@ internal static class ModelConventions
         return entity.CreateEntityType(table, schema, properties, key, indexes, sources);
     }
 
+    // The second stage: every entity type exists, so each navigation's accessor can be typed over both of its types.
+    private static void BuildNavigations(List<RuntimeEntityType> built, List<NavigationCandidate> navigations)
+    {
+        Dictionary<Type, RuntimeEntityType> byType = built.ToDictionary(entity => entity.ClrType);
+        foreach (IGrouping<Type, NavigationCandidate> declared in navigations.GroupBy(candidate => candidate.DeclaringType))
+        {
+            if (!byType.TryGetValue(declared.Key, out RuntimeEntityType? declaring))
+                continue;
+            List<RuntimeNavigation> found = [];
+            foreach (
+                NavigationCandidate candidate in declared.OrderBy(candidate => candidate.Scanned.Name, StringComparer.Ordinal)
+            )
+                if (byType.TryGetValue(candidate.TargetType, out RuntimeEntityType? target))
+                    found.Add(
+                        new RuntimeNavigation(
+                            candidate.Scanned.Name,
+                            declaring,
+                            target,
+                            declaring.CreateNavigationAccessor(candidate.Scanned.Property, target)
+                        )
+                    );
+            declaring.Navigations = found;
+        }
+    }
+
+    // The entity type a property navigates to, and whether it is a collection of it; null when it is no navigation.
+    private static (Type Target, bool Collection)? NavigationTarget(Type type, HashSet<Type> modelTypes)
+    {
+        if (modelTypes.Contains(type))
+            return (type, false);
+        if (
+            type.IsGenericType
+            && Array.IndexOf(CollectionDefinitions, type.GetGenericTypeDefinition()) >= 0
+            && modelTypes.Contains(type.GenericTypeArguments[0])
+        )
+            return (type.GenericTypeArguments[0], true);
+        return null;
+    }
+
     private static (IReadOnlyList<string>? Names, KeyProblem Problem) KeyNames(
         EntityConfiguration entity,
         Type clrType,
@@ -217,7 +294,7 @@ internal static class ModelConventions
                 clrType,
                 name,
                 $"the type {TypeName(property.PropertyType)} is not a supported column type.",
-                "map a supported type, or mark the property [NotMapped]."
+                "map a supported type, or mark the property [NotMapped]; if it is a navigation, add a DbSet<T> property or call modelBuilder.Entity<T>()."
             );
             return;
         }
