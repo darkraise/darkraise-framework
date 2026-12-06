@@ -6,7 +6,7 @@
 
 | M | Name | Exit criteria | Register | State | Note |
 |---|---|---|---|---|---|
-| M0 | Discovery | brief, users, non-goals and requirement list approved | docs/dforge/registers/2026-12-06-m0-framework-improvement-discovery.md | open | - |
+| M0 | Discovery | brief, users, non-goals and requirement list approved | docs/dforge/registers/2026-12-06-m0-framework-improvement-discovery.md | closed | audit 2026-12-06 65b949d: 3 MET, 0 deferred; gates 1-2 checked, code gates n/a (documents only) |
 | M1 | Foundations | architecture recorded; counters, fixed scenes and the ratchet run in CI; Windows captures come from CI; budgets set; gates declared | docs/dforge/registers/2026-12-06-m1-framework-improvement-foundations.md | open | - |
 | M2 | Core defects | every confirmed core defect has a regression test that failed before its fix, or an owner ruling | docs/dforge/registers/2026-12-06-m2-framework-improvement-core-defects.md | open | - |
 | M3 | Windows frame pipeline | every fixed scene meets its budget on Windows through the scene pipeline; captures unchanged | docs/dforge/registers/2026-12-06-m3-framework-improvement-windows-frame-pipeline.md | open | - |
