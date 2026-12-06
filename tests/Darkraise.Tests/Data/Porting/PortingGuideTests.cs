@@ -94,6 +94,63 @@ public sealed class PortingGuideTests
         Assert.DoesNotContain(inventory, line => line.EndsWith("|value__", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void The_committed_guide_passes_every_rule()
+    {
+        IReadOnlyList<string> lines = PortingRules.Check(CommittedGuide(), CommittedInventory(), typeof(DbContext).Assembly);
+
+        Assert.True(lines.Count == 0, string.Join('\n', lines));
+    }
+
+    [Fact]
+    public void The_committed_guide_marks_the_named_rows()
+    {
+        PortingGuide guide = CommittedGuide();
+
+        AssertRow(guide, "Microsoft.EntityFrameworkCore.DbContext", "OnModelCreating", "supported", "DbContext.OnModelCreating");
+        const string Npgsql = "Npgsql.EntityFrameworkCore.PostgreSQL.Infrastructure.NpgsqlDbContextOptionsBuilder";
+        AssertRow(guide, Npgsql, "UseAdminDatabase", "different", "PostgresContextOptionsBuilder.ManageDatabase");
+        AssertRow(guide, Npgsql, "EnableRetryOnFailure", "different", "DbContextOptionsBuilder<TContext>.EnableRetryOnFailure");
+        AssertRow(
+            guide,
+            "Microsoft.EntityFrameworkCore.DbContextOptionsBuilder",
+            "UseLoggerFactory",
+            "different",
+            "DbContextOptionsBuilder<TContext>.UseLogger"
+        );
+        Assert.Contains(
+            guide.Rows,
+            row =>
+                row.Section is null
+                && row.Status == "darkraise-only"
+                && row.Darkraise.Contains("DatabaseServerException.SqlState")
+        );
+        foreach (
+            string attribute in new[] { "StringLengthAttribute", "Schema.ForeignKeyAttribute", "Schema.InversePropertyAttribute" }
+        )
+        {
+            GuideRow row = Assert.Single(guide.Rows, row => row.Section == "System.ComponentModel.DataAnnotations." + attribute);
+            Assert.NotEqual("supported", row.Status);
+        }
+    }
+
+    private static PortingGuide CommittedGuide() =>
+        PortingGuide.Parse(
+            File.ReadAllText(Path.Combine(CallSiteCensus.RepositoryRoot(), "src", "Darkraise", "Data", "PORTING.md"))
+        );
+
+    private static EfCoreInventory CommittedInventory() =>
+        EfCoreInventory.Parse(
+            File.ReadAllText(Path.Combine(CallSiteCensus.RepositoryRoot(), "tools", "data", "efcore-inventory.txt"))
+        );
+
+    private static void AssertRow(PortingGuide guide, string section, string efCore, string status, string darkraise)
+    {
+        GuideRow row = Assert.Single(guide.Rows, row => row.Section == section && row.EfCore == efCore);
+        Assert.Equal(status, row.Status);
+        Assert.Contains(darkraise, row.Darkraise);
+    }
+
     private const string BaseInventory = """
         # EF Core 10.0.15, Npgsql.EntityFrameworkCore.PostgreSQL 10.0.4
         Microsoft.EntityFrameworkCore.CommentAttribute
