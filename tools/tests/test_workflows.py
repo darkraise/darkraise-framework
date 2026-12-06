@@ -239,13 +239,14 @@ class WorkflowTests(unittest.TestCase):
                 self.assertIn(f'-f "$dir/{manifest}"', script, name)
 
     def test_references_sets_up_dotnet_for_the_encode_hosts(self):
-        # png-encode and gif-encode record the managed encoder's output, built by a .NET host.
+        # png-encode, gif-encode and webp-encode build a .NET host in their generators.
         job_steps = steps(jobs(read("ci.yml"))["references"])
         dotnet = next(step for step in job_steps if any("uses: ./.github/actions/setup-dotnet" in line for line in step))
         condition = next(line.strip() for line in dotnet if line.strip().startswith(("- if:", "if:")))
         self.assertEqual(
             condition,
-            "- if: steps.value.outputs.format == 'png-encode' || steps.value.outputs.format == 'gif-encode'",
+            "- if: steps.value.outputs.format == 'png-encode' || steps.value.outputs.format == 'gif-encode'"
+            " || steps.value.outputs.format == 'webp-encode'",
         )
 
     def test_references_uploads_before_it_verifies(self):
