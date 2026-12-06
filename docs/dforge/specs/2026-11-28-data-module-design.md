@@ -50,6 +50,9 @@ through reflection that NativeAOT supports.
   owner.
 - **Coverage of everyday use:** the EF Core porting guide (R28) lists every API in the base scope as supported, and
   the sample app uses only those.
+  Note, 2026-12-06 (owner, base exit spec docs/dforge/specs/2026-12-06-data-base-exit-design.md Decision 8):
+  "supported" here reads as offered, a `supported` or `different` row of the guide; the sample uses no `unsupported`
+  member.
 
 ## 4. Non-goals
 

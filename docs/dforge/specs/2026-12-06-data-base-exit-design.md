@@ -39,6 +39,21 @@ Every clarifying question and approach choice, with the owner's answer (2026-12-
    behaviour suite uses; "R8's PostgreSQL rows are recorded" means one `bench=true` dispatch of `data.postgres.*` on
    this branch whose ledger line is kept, with no gate (gating is epic 29, R42).
 
+8. **What "supported" means in programme §3** ("the sample app uses only those"). Asked at the spec review: read it
+   as offered (a `supported` or `different` row), one inventory line per overload, or `supported` with a
+   missing-overloads note. Answer: **"Supported or different (Recommended)"**: the sample may use members whose row is
+   `supported`, `different` or `darkraise-only`, never `unsupported`; recorded as a dated note under programme §3.
+9. **Pushes before the epic's end.** Asked at the spec review, against the standing rule that CI runs once per epic
+   at its end: push after the first task for the Windows verification dispatch and later the benchmark dispatch,
+   cancelling the push runs of intermediate commits; midway; or no early run. Answer: **"After the first task
+   (Recommended)"**.
+
+Early CI: first — consented 2026-12-06
+
+Finish: merge
+
+Worktree: in-place
+
 ## 1. Goal
 
 Close stage D2: an application built the way the programme intends (an entity model, a context registered with the
