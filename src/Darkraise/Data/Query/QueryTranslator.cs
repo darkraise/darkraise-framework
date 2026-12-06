@@ -917,16 +917,15 @@ internal static class QueryTranslator
             List<IncludedElement> included = [];
             foreach (IncludeNode child in node.Children)
             {
-                // Loading the whole collection in place of the filtered one would return rows the query excludes.
-                if (child.Filter.Count > 0)
-                {
-                    throw new NotSupportedException(
-                        child.Path + " is included with a filter; a filtered Include is not supported by Darkraise.Data queries."
-                    );
-                }
                 EntityElement target;
                 EntityElement? row = null;
-                if (child.SkipNavigation is { } skip)
+                if (child.Filter.Count > 0)
+                {
+                    Inner inner = Filtered(owner, child, keys, out row);
+                    source = new SqlJoinSource(source, inner.Source, SqlJoinKind.Left, inner.Predicate);
+                    target = (EntityElement)inner.Element;
+                }
+                else if (child.SkipNavigation is { } skip)
                 {
                     Inner inner = SkipInner(owner, skip, out EntityElement crossed);
                     source = new SqlJoinSource(source, inner.Source, SqlJoinKind.Left, inner.Predicate);
@@ -949,6 +948,124 @@ internal static class QueryTranslator
             }
             return owner with { Included = included };
         }
+
+        // A filtered collection is a derived table of its dependents holding the filter's Where; when the filter pages,
+        // each row is numbered within its owner by the filter's orderings, then the target's key, and the join keeps the
+        // page's numbers (spec §3.7, decision 14). The filter's orderings order the collection ahead of the key.
+        private Inner Filtered(EntityElement owner, IncludeNode child, List<SqlOrdering> keys, out EntityElement? row)
+        {
+            var inner = new Translation(model, rowTypes, dialect, expressions, sensitive)
+            {
+                ignoreIncludes = true,
+                aliases = aliases,
+                setSlots = setSlots,
+                rootType = child.Target.ClrType,
+                entityType = child.Target,
+            };
+            EntityElement? crossed = null;
+            IReadOnlyList<RuntimeProperty> ownerKey;
+            IReadOnlyList<RuntimeProperty> dependentKey;
+            if (child.SkipNavigation is { } skip)
+            {
+                Inner pair = inner.SkipInner(owner, skip, out EntityElement joinRow);
+                crossed = joinRow;
+                inner.source = pair.Source;
+                inner.element = pair.Element;
+                ownerKey = skip.ForeignKey.PrincipalKey.Properties;
+                dependentKey = skip.ForeignKey.Properties;
+            }
+            else
+            {
+                string table = "t" + ++inner.aliases;
+                inner.source = new SqlTableSource(TableOf(child.Target), table);
+                inner.element = TableElement(child.Target, table, optional: false);
+                ownerKey = child.Navigation!.ForeignKey!.PrincipalKey.Properties;
+                dependentKey = child.Navigation.ForeignKey.Properties;
+            }
+            var dependents = (EntityElement)inner.element;
+            EntityElement side = crossed ?? dependents;
+
+            foreach (MethodCallExpression step in child.Filter)
+            {
+                string name = step.Method.Name;
+                switch (name)
+                {
+                    case nameof(Enumerable.Where):
+                        inner.predicate = And(inner.predicate, inner.Predicate((LambdaExpression)StripQuotes(step.Arguments[1])));
+                        break;
+                    case nameof(Enumerable.OrderBy)
+                    or nameof(Enumerable.OrderByDescending)
+                    or nameof(Enumerable.ThenBy)
+                    or nameof(Enumerable.ThenByDescending):
+                        if (name.StartsWith("OrderBy", StringComparison.Ordinal))
+                            inner.orderings = [];
+                        SqlExpression by = inner.Body((LambdaExpression)StripQuotes(step.Arguments[1])).Sql;
+                        inner.orderings.Add(new SqlOrdering(by, name.EndsWith("Descending", StringComparison.Ordinal)));
+                        break;
+                    case nameof(Enumerable.Skip):
+                        inner.offset = inner.Count(step.Arguments[1]);
+                        break;
+                    default:
+                        inner.limit = inner.Count(step.Arguments[1]);
+                        break;
+                }
+            }
+
+            string alias = "t" + ++inner.aliases;
+            List<SqlProjection> projection = [];
+            Dictionary<SqlExpression, SqlColumnRef> columns = [];
+            SqlColumnRef Column(SqlExpression expression, string? name = null)
+            {
+                name ??= "c" + projection.Count;
+                projection.Add(new SqlProjection(expression, name));
+                var column = new SqlColumnRef(alias, name, expression.Kind, expression.StoreType, expression.MayBeNull);
+                columns.TryAdd(expression, column);
+                return column;
+            }
+
+            SqlExpression[] mapped =
+            [
+                .. dependents.Columns.Select(column => Column(column)),
+                .. (crossed?.Columns ?? []).Select(column => Column(column)),
+            ];
+            List<SqlOrdering> ordered = [];
+            foreach (SqlOrdering ordering in inner.orderings)
+            {
+                SqlColumnRef column = columns.TryGetValue(ordering.Expression, out SqlColumnRef? known)
+                    ? known
+                    : Column(ordering.Expression);
+                ordered.Add(new SqlOrdering(column, ordering.Descending));
+            }
+
+            SqlExpression? kept = null;
+            if (inner.limit is not null || inner.offset is not null)
+            {
+                SqlExpression[] partition = [.. dependentKey.Select(property => side.Columns[property.Index])];
+                SqlColumnRef number = Column(new SqlRowNumber(partition, [.. inner.orderings, .. KeyOrdering(dependents)]), "rn");
+                if (inner.offset is { } skipped)
+                    kept = Compare(SqlOperator.Greater, number, skipped);
+                if (inner.limit is { } taken)
+                {
+                    SqlExpression last = inner.offset is { } before
+                        ? new SqlBinary(SqlOperator.Add, before, taken, taken.Kind, taken.StoreType, false)
+                        : taken;
+                    kept = And(kept, Compare(SqlOperator.LessOrEqual, number, last));
+                }
+            }
+
+            var select = new SelectExpression(inner.source, inner.predicate, [], null, null, false, projection);
+            aliases = inner.aliases;
+            int next = 0;
+            var target = Absent((EntityElement)Remap(dependents, mapped, ref next));
+            row = crossed is null ? null : Absent((EntityElement)Remap(crossed, mapped, ref next));
+            SqlExpression on = KeyEquality(owner, ownerKey, row ?? target, dependentKey);
+            keys.AddRange(ordered);
+            keys.AddRange(KeyOrdering(target));
+            return new Inner(new SqlDerivedSource(select, alias), target, kept is null ? on : And(on, kept));
+        }
+
+        private static SqlBinary Compare(SqlOperator comparison, SqlExpression left, SqlExpression right) =>
+            new(comparison, left, right, ScalarKind.Boolean, "boolean", false);
 
         // A table read through a LEFT JOIN: a row may hold none of it.
         private static EntityElement Absent(EntityElement entity) =>

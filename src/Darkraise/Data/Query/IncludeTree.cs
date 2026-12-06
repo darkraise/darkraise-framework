@@ -196,6 +196,10 @@ internal static class IncludeTree
 
     private const string NotAPath = "Include takes a navigation of the entity, or a chain of navigations from it.";
 
+    private const string FilterOrder =
+        "a filtered Include composes Where, then OrderBy or OrderByDescending with ThenBy or ThenByDescending, then Skip,"
+        + " then Take.";
+
     private static readonly HashSet<string> FilterOperators =
     [
         nameof(Enumerable.Where),
@@ -243,6 +247,8 @@ internal static class IncludeTree
             filter.Insert(0, step);
             body = step.Arguments[0];
         }
+        if (!InOrder(filter))
+            throw QueryTranslator.Refused(lambda, FilterOrder, sensitive);
 
         List<string> names = [];
         while (body is MemberExpression { Expression: { } owner } member)
@@ -267,6 +273,36 @@ internal static class IncludeTree
             node = node.Child(navigation, skip, last ? filter : []);
         }
         return node;
+    }
+
+    // Where (any number), one OrderBy and its ThenBys, one Skip, one Take: the order spec §3.7 translates, each with its
+    // single-lambda or count overload.
+    private static bool InOrder(List<MethodCallExpression> filter)
+    {
+        int previous = -1;
+        foreach (MethodCallExpression step in filter)
+        {
+            int rank = step.Method.Name switch
+            {
+                nameof(Enumerable.Where) => 0,
+                nameof(Enumerable.OrderBy) or nameof(Enumerable.OrderByDescending) => 1,
+                nameof(Enumerable.ThenBy) or nameof(Enumerable.ThenByDescending) => 2,
+                nameof(Enumerable.Skip) => 3,
+                _ => 4,
+            };
+            bool overload =
+                step.Arguments.Count == 2
+                && (
+                    rank >= 3
+                        ? step.Arguments[1].Type == typeof(int)
+                        : StripQuotes(step.Arguments[1]) is LambdaExpression { Parameters.Count: 1 }
+                );
+            bool follows = rank > previous || (rank == previous && rank is 0 or 2);
+            if (!overload || !follows || (rank == 2 && previous is not (1 or 2)))
+                return false;
+            previous = rank;
+        }
+        return true;
     }
 
     private static Expression StripQuotes(Expression node) =>
