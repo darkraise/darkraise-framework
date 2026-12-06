@@ -80,6 +80,79 @@ public sealed class PostgresStatementTests
         Assert.Equal(expected, generate());
     }
 
+    [Fact]
+    public void Chain()
+    {
+        GeneratedQuery chain = PostgresSqlDialect.Instance.GenerateChain([
+            new ChainMember(
+                "INSERT INTO \"Customer\" (\"Name\") VALUES ($1) RETURNING \"Id\"",
+                [Parameter(0, ScalarKind.String, "text")],
+                [],
+                ["Id"],
+                IsInsert: true
+            ),
+            new ChainMember(
+                "INSERT INTO \"Order\" (\"Id\", \"CustomerId\") VALUES ($1, $2) RETURNING \"PlacedOn\"",
+                [Parameter(0, ScalarKind.Int32, "integer"), Parameter(1, ScalarKind.Int32, "integer")],
+                [(1, 0, 0)],
+                ["PlacedOn"],
+                IsInsert: true
+            ),
+            new ChainMember(
+                "UPDATE \"Order\" SET \"CustomerId\" = $1 WHERE \"Id\" = $2",
+                [Parameter(0, ScalarKind.Int32, "integer"), Parameter(1, ScalarKind.Int32, "integer")],
+                [(0, 0, 0)],
+                [],
+                IsInsert: false
+            ),
+        ]);
+
+        Assert.Equal(
+            """
+            WITH "c0" AS (INSERT INTO "Customer" ("Name") VALUES ($1) RETURNING "Id"),
+                 "c1" AS (INSERT INTO "Order" ("Id", "CustomerId") SELECT $2, "Id" FROM "c0" RETURNING "PlacedOn"),
+                 "c2" AS (UPDATE "Order" SET "CustomerId" = (SELECT "Id" FROM "c0") WHERE "Id" = $3 RETURNING 1)
+            SELECT (SELECT count(*) FROM "c0"), (SELECT "Id" FROM "c0"),
+                   (SELECT count(*) FROM "c1"), (SELECT "PlacedOn" FROM "c1"),
+                   (SELECT count(*) FROM "c2")
+            """,
+            chain.Sql
+        );
+        Assert.Equal([ScalarKind.String, ScalarKind.Int32, ScalarKind.Int32], chain.Placeholders.Select(p => p.Kind));
+    }
+
+    [Fact]
+    public void Chain_member_reading_two_members()
+    {
+        GeneratedQuery chain = PostgresSqlDialect.Instance.GenerateChain([
+            new ChainMember("INSERT INTO \"Post\" (\"Title\") VALUES ($1) RETURNING \"Id\"", [Parameter(0)], [], ["Id"], true),
+            new ChainMember("INSERT INTO \"Tag\" (\"Label\") VALUES ($1) RETURNING \"Id\"", [Parameter(0)], [], ["Id"], true),
+            new ChainMember(
+                "INSERT INTO \"Odd$1\" (\"PostsId\", \"TagsId\", \"Note\") VALUES ($1, $2, $3::jsonb)",
+                [Parameter(0, ScalarKind.Int32), Parameter(1, ScalarKind.Int32), Parameter(2)],
+                [(0, 0, 0), (1, 1, 0)],
+                [],
+                true
+            ),
+        ]);
+
+        Assert.Equal(
+            """
+            WITH "c0" AS (INSERT INTO "Post" ("Title") VALUES ($1) RETURNING "Id"),
+                 "c1" AS (INSERT INTO "Tag" ("Label") VALUES ($2) RETURNING "Id"),
+                 "c2" AS (INSERT INTO "Odd$1" ("PostsId", "TagsId", "Note") SELECT "c0"."Id", "c1"."Id", $3::jsonb FROM "c0", "c1" RETURNING 1)
+            SELECT (SELECT count(*) FROM "c0"), (SELECT "Id" FROM "c0"),
+                   (SELECT count(*) FROM "c1"), (SELECT "Id" FROM "c1"),
+                   (SELECT count(*) FROM "c2")
+            """,
+            chain.Sql
+        );
+        Assert.Equal(3, chain.Placeholders.Count);
+    }
+
+    private static SqlParameter Parameter(int index, ScalarKind kind = ScalarKind.String, string storeType = "text") =>
+        new(new ParameterKey(ParameterKey.ModuleSlot, index), kind, storeType, false);
+
     private static string Text(InsertStatement statement) => PostgresSqlDialect.Instance.Generate(statement);
 
     private static string Text(UpdateStatement statement) => PostgresSqlDialect.Instance.Generate(statement);

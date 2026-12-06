@@ -49,8 +49,16 @@ internal static class SaveExecutor
             return 0;
 
         List<SaveCommand> commands = SaveCommandBuilder.Build(context, pending);
-        // The provider-neutral path: a round trip per dependency level (spec §3.5).
-        List<int> ends = SaveLevels.Split(commands, BatchStatements, BatchBytes);
+        // PostgreSQL chains the commands connected by read-back values into one statement each; the rest, and every save
+        // with chaining off, takes the provider-neutral path: a round trip per dependency level (spec §3.5).
+        List<SaveChain> chains =
+            context.Options.ChainedSaves && context.Options.Provider!.Dialect is { SupportsChainedSaves: true } dialect
+                ? SaveChain.Build(commands, dialect, ChainLimits.Default)
+                : [];
+        List<int> ends = SaveLevels.Split(commands, BatchStatements, BatchBytes, chains);
+        var chainAt = new SaveChain?[commands.Count];
+        foreach (SaveChain chain in chains)
+            chainAt[chain.Start] = chain;
         var readBack = new ScalarValue[]?[commands.Count];
         var progress = new Progress();
         long written = 0;
@@ -77,6 +85,7 @@ internal static class SaveExecutor
                                     user,
                                     commands,
                                     ends,
+                                    chainAt,
                                     readBack,
                                     progress,
                                     cancellationToken
@@ -85,7 +94,16 @@ internal static class SaveExecutor
                         : commands.Count == 1
                             ? await RunAloneAsync(manager, connection, commands[0], readBack, cancellationToken)
                                 .ConfigureAwait(false)
-                        : await RunInTransactionAsync(manager, connection, commands, ends, readBack, progress, cancellationToken)
+                        : await RunInTransactionAsync(
+                                manager,
+                                connection,
+                                commands,
+                                ends,
+                                chainAt,
+                                readBack,
+                                progress,
+                                cancellationToken
+                            )
                             .ConfigureAwait(false);
                 }
                 finally
@@ -99,7 +117,7 @@ internal static class SaveExecutor
                 SavePhase phase =
                     progress.Phase == SavePhase.CommitAnswered && error.OutcomeUnknown ? SavePhase.CommitWritten : progress.Phase;
                 context.Connection.Log?.FailedOnce(error);
-                throw Failure(manager, error, EntriesOf(error, commands, progress), SaveOutcome.Classify(phase, error));
+                throw Failure(manager, error, EntriesOf(error, commands, chainAt, progress), SaveOutcome.Classify(phase, error));
             }
         }
 
@@ -254,6 +272,7 @@ internal static class SaveExecutor
         DatabaseConnection connection,
         List<SaveCommand> commands,
         IReadOnlyList<int> ends,
+        SaveChain?[] chainAt,
         ScalarValue[]?[] readBack,
         Progress progress,
         CancellationToken cancellationToken
@@ -266,7 +285,16 @@ internal static class SaveExecutor
         {
             try
             {
-                long written = await RunBatchesAsync(manager, connection, commands, ends, readBack, progress, cancellationToken)
+                long written = await RunBatchesAsync(
+                        manager,
+                        connection,
+                        commands,
+                        ends,
+                        chainAt,
+                        readBack,
+                        progress,
+                        cancellationToken
+                    )
                     .ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
                 progress.Phase = SavePhase.CommitAnswered;
@@ -290,6 +318,7 @@ internal static class SaveExecutor
         ContextTransaction user,
         List<SaveCommand> commands,
         IReadOnlyList<int> ends,
+        SaveChain?[] chainAt,
         ScalarValue[]?[] readBack,
         Progress progress,
         CancellationToken cancellationToken
@@ -304,6 +333,7 @@ internal static class SaveExecutor
                     connection,
                     commands,
                     ends,
+                    chainAt,
                     readBack,
                     progress,
                     cancellationToken,
@@ -354,6 +384,7 @@ internal static class SaveExecutor
         DatabaseConnection connection,
         List<SaveCommand> commands,
         IReadOnlyList<int> ends,
+        SaveChain?[] chainAt,
         ScalarValue[]?[] readBack,
         Progress progress,
         CancellationToken cancellationToken,
@@ -370,6 +401,7 @@ internal static class SaveExecutor
                     manager,
                     connection,
                     commands,
+                    chainAt,
                     start,
                     end,
                     readBack,
@@ -388,6 +420,7 @@ internal static class SaveExecutor
         StateManager manager,
         DatabaseConnection connection,
         List<SaveCommand> commands,
+        SaveChain?[] chainAt,
         int start,
         int end,
         ScalarValue[]?[] readBack,
@@ -399,8 +432,14 @@ internal static class SaveExecutor
         DatabaseBatch batch = connection.CreateBatch();
         if (savepoint is not null)
             batch.Add($"SAVEPOINT {savepoint}");
-        for (int i = start; i < end; i++)
-            commands[i].WriteParameters(batch.Add(commands[i].Sql), readBack);
+        int statements = 0;
+        for (int i = start; i < end; i = chainAt[i]?.End ?? i + 1, statements++)
+        {
+            if (chainAt[i] is { } chain)
+                chain.WriteParameters(commands, batch.Add(chain.Sql), readBack);
+            else
+                commands[i].WriteParameters(batch.Add(commands[i].Sql), readBack);
+        }
         if (savepoint is not null)
         {
             // The driver writes nothing for a token cancelled before its write, so the savepoint exists only past this check.
@@ -417,12 +456,14 @@ internal static class SaveExecutor
                     throw new DatabaseProtocolException("The batch answered its SAVEPOINT and none of its statements.");
             }
             long written = 0;
-            for (int i = start; i < end; i++)
+            int answered = 0;
+            for (int i = start; i < end; i = chainAt[i]?.End ?? i + 1, answered++)
             {
                 if (i > start && !await reader.NextResultAsync(cancellationToken).ConfigureAwait(false))
-                    throw new DatabaseProtocolException($"The batch answered {i - start} of its {end - start} statements.");
-                written += await ReadResultAsync(manager, reader, commands[i], readBack, i, cancellationToken)
-                    .ConfigureAwait(false);
+                    throw new DatabaseProtocolException($"The batch answered {answered} of its {statements} statements.");
+                written += chainAt[i] is { } chain
+                    ? await ReadChainAsync(manager, reader, commands, chain, readBack, cancellationToken).ConfigureAwait(false)
+                    : await ReadResultAsync(manager, reader, commands[i], readBack, i, cancellationToken).ConfigureAwait(false);
             }
             while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false)) { }
             return written;
@@ -449,7 +490,37 @@ internal static class SaveExecutor
         return count;
     }
 
-    private static ScalarValue[] ReadBack(StateManager manager, RowReader reader, SaveCommand command)
+    // Reads a chain's one row: for each member in order its count, which must be one, then its read-back values, each
+    // checked as a statement's are (spec §3.5, R1: every check before the COMMIT or the savepoint's release).
+    private static async Task<long> ReadChainAsync(
+        StateManager manager,
+        RowReader reader,
+        List<SaveCommand> commands,
+        SaveChain chain,
+        ScalarValue[]?[] readBack,
+        CancellationToken cancellationToken
+    )
+    {
+        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            throw new DatabaseProtocolException("The chained statement answered no row.");
+        long written = 0;
+        int ordinal = 0;
+        for (int i = chain.Start; i < chain.End; i++)
+        {
+            SaveCommand command = commands[i];
+            long count = reader.IsNull(ordinal) ? 0 : reader.GetInt64(ordinal);
+            if (count != 1)
+                throw ConcurrencyFailure(manager, command, count);
+            if (command.ReturningCount > 0)
+                readBack[i] = ReadBack(manager, reader, command, ordinal + 1);
+            ordinal += 1 + command.ReturningCount;
+            written += count;
+        }
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) { }
+        return written;
+    }
+
+    private static ScalarValue[] ReadBack(StateManager manager, RowReader reader, SaveCommand command, int first = 0)
     {
         RuntimeEntityType type = command.Entry.EntityType;
         var values = new ScalarValue[command.ReturningCount];
@@ -458,7 +529,7 @@ internal static class SaveExecutor
             RuntimeProperty property = type.Properties[command.Returning[j]];
             try
             {
-                values[j] = command.Tracker.Read(property.Index, reader, j);
+                values[j] = command.Tracker.Read(property.Index, reader, first + j);
                 if (values[j].IsNull && !property.IsNullable)
                 {
                     throw new InvalidOperationException(
@@ -471,7 +542,7 @@ internal static class SaveExecutor
             {
                 throw EntryFailure(
                     manager,
-                    $"The value read back into {type.DisplayName}.{property.Name}{RefusedText(manager, reader, j, property)} "
+                    $"The value read back into {type.DisplayName}.{property.Name}{RefusedText(manager, reader, first + j, property)} "
                         + "does not fit it",
                     command.Entry,
                     exception
@@ -551,17 +622,26 @@ internal static class SaveExecutor
         };
     }
 
-    // Spec §3.7: a statement's index, less the first batch's prefix (a pending RELEASE, the SAVEPOINT), maps to its entry;
-    // a lone command to its one entry; an index on the prefix, and anything else, to every entry.
-    private static List<InternalEntry> EntriesOf(DatabaseException error, List<SaveCommand> commands, Progress progress)
+    // Spec §3.7: a statement's index, less the first batch's prefix (a pending RELEASE, the SAVEPOINT), maps to its entry,
+    // or to every entry of a chain (spec §3.5); a lone command to its one entry; an index on the prefix, and anything else,
+    // to every entry.
+    private static List<InternalEntry> EntriesOf(
+        DatabaseException error,
+        List<SaveCommand> commands,
+        SaveChain?[] chainAt,
+        Progress progress
+    )
     {
         if (commands.Count == 1)
             return [commands[0].Entry];
         if (progress.InBatch && error is DatabaseServerException { StatementIndex: int index })
         {
             int statement = index - (progress.Start == 0 ? progress.Prefix : 0);
-            if (statement >= 0 && statement < progress.End - progress.Start)
-                return [commands[progress.Start + statement].Entry];
+            for (int i = progress.Start; statement >= 0 && i < progress.End; i = chainAt[i]?.End ?? i + 1, statement--)
+            {
+                if (statement == 0)
+                    return [.. commands[i..(chainAt[i]?.End ?? i + 1)].Select(command => command.Entry)];
+            }
         }
         return [.. commands.Select(command => command.Entry)];
     }

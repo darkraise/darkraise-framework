@@ -141,6 +141,18 @@ internal abstract class SqlDialect
         return AppendWhere(text, statement.Key, 0).ToString();
     }
 
+    /// <summary>Whether a save's inserts and foreign-key updates connected by read-back values may run as one statement.</summary>
+    public virtual bool SupportsChainedSaves => false;
+
+    /// <summary>
+    /// The text of one chained statement over <paramref name="members"/> (spec §3.5): a member's referenced parameters read
+    /// the earlier member's read-back value, and the statement's one result row holds, for each member in order, its
+    /// row count, then its read-back values. Placeholders are numbered in member order.
+    /// </summary>
+    /// <exception cref="NotSupportedException">The dialect does not chain saves.</exception>
+    public virtual GeneratedQuery GenerateChain(IReadOnlyList<ChainMember> members) =>
+        throw new NotSupportedException("This database does not run chained saves.");
+
     /// <summary>The text of a schema statement: every identifier quoted, a column's default SQL verbatim.</summary>
     public string Generate(DdlOperation operation)
     {
