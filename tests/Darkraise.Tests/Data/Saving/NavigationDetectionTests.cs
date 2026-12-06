@@ -106,6 +106,7 @@ public sealed class NavigationDetectionTests
             }
             default:
             {
+                // The provider-neutral path: the customer's insert alone, then the order's update with its read-back key.
                 var source = new ScriptedSource(
                     ScriptStep.Rows(
                         new StatementResult(
@@ -113,12 +114,12 @@ public sealed class NavigationDetectionTests
                             [
                                 [5],
                             ]
-                        ),
-                        new StatementResult(1)
+                        )
                     ),
+                    ScriptStep.Rows(new StatementResult(1)),
                     ScriptStep.Ok()
                 );
-                await using var context = new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(source));
+                await using var context = new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(source, chainedSaves: false));
                 var first = new Rel.Customer { Id = 1 };
                 var order = new Rel.Order { Id = 10, CustomerId = 1 };
                 context.Attach(first);
@@ -135,9 +136,13 @@ public sealed class NavigationDetectionTests
                 Assert.Empty(first.Orders);
 
                 Assert.Equal(2, await context.SaveChangesAsync());
-                Assert.Contains(UpdateOrder, source.Sent[0]);
-                Assert.Contains(source.Sent[0], sql => sql.StartsWith("INSERT INTO \"Customer\"", StringComparison.Ordinal));
+                Assert.Equal("BEGIN", source.Sent[0][0]);
+                Assert.StartsWith("INSERT INTO \"Customer\"", Assert.Single(source.Sent[0].Skip(1)), StringComparison.Ordinal);
+                Assert.Equal([UpdateOrder], source.Sent[1]);
+                Assert.Equal([(ScalarKind.Int32, (object?)5), (ScalarKind.Int32, 10)], source.Parameters[1]);
+                Assert.Equal(["COMMIT"], source.Sent[2]);
                 Assert.Equal((5, 5), (fresh.Id, order.CustomerId));
+                Assert.Equal(EntityState.Unchanged, context.Entry(fresh).State);
                 Assert.Equal(EntityState.Unchanged, context.Entry(order).State);
                 break;
             }

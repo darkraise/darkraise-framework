@@ -95,13 +95,12 @@ public sealed class FixupTests
                     [
                         [8],
                     ]
-                ),
-                new StatementResult(1),
-                new StatementResult(1)
+                )
             ),
+            ScriptStep.Rows(new StatementResult(1), new StatementResult(1)),
             ScriptStep.Ok()
         );
-        await using var context = new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(source));
+        await using var context = new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(source, chainedSaves: false));
         var first = new Rel.Order { PlacedOn = Placed };
         var second = new Rel.Order { PlacedOn = Placed };
         context.Set<Rel.Order>().Add(first);

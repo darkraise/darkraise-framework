@@ -10,6 +10,8 @@ public sealed class PostgresContextOptionsBuilder
 
     internal string? MaintenanceDatabase { get; private set; }
 
+    internal bool ChainedSaves { get; private set; } = true;
+
     /// <summary>
     /// Lets <c>EnsureCreatedAsync</c> create the connection string's database when it is missing, and
     /// <c>EnsureDeletedAsync</c> drop it, through a connection to <paramref name="maintenanceDatabase"/>.
@@ -21,6 +23,18 @@ public sealed class PostgresContextOptionsBuilder
     {
         ArgumentNullException.ThrowIfNull(maintenanceDatabase);
         MaintenanceDatabase = maintenanceDatabase;
+        return this;
+    }
+
+    /// <summary>
+    /// Sets whether a save sends the inserts and foreign-key updates that a key generated in the same save connects as
+    /// one statement per chain (the default), or as a round trip per dependency level, the path other providers take.
+    /// </summary>
+    /// <param name="enabled">True to chain such statements; false for a round trip per level.</param>
+    /// <returns>This builder.</returns>
+    public PostgresContextOptionsBuilder UseChainedSaves(bool enabled = true)
+    {
+        ChainedSaves = enabled;
         return this;
     }
 }
