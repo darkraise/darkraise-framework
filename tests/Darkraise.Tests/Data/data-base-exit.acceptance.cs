@@ -25,9 +25,11 @@ public sealed class DataBaseExitAcceptanceTests
     private static readonly string Root = CallSiteCensus.RepositoryRoot();
     private static readonly Assembly Darkraise = typeof(DbContext).Assembly;
 
-    private static string Guide { get; } = File.ReadAllText(Path.Combine(Root, "src", "Darkraise", "Data", "PORTING.md"));
+    private static string Guide { get; } =
+        File.ReadAllText(Path.Combine(Root, "src", "Darkraise", "Data", "PORTING.md")).ReplaceLineEndings("\n");
 
-    private static string Inventory { get; } = File.ReadAllText(Path.Combine(Root, "tools", "data", "efcore-inventory.txt"));
+    private static string Inventory { get; } =
+        File.ReadAllText(Path.Combine(Root, "tools", "data", "efcore-inventory.txt")).ReplaceLineEndings("\n");
 
     private static IReadOnlyList<string> Violations(string guide, string? inventory = null, bool everyMember = false) =>
         PortingRules.Check(PortingGuide.Parse(guide), EfCoreInventory.Parse(inventory ?? Inventory), Darkraise, everyMember);
