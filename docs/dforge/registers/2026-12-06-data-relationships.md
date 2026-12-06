@@ -16,3 +16,4 @@
 | 9 | Owner 2026-12-06: shadow foreign keys: Support them | docs/dforge/plans/2026-12-06-data-relationships.md | A2, A12 | doing | - |
 | 10 | Owner 2026-12-06: Can we make the CTE way is default for postgres, and round trip is default for others? | docs/dforge/plans/2026-12-06-data-relationships.md | A5, A22, A23 | doing | - |
 | 11 | Architecture spec §12, not yet shown: an entity type reachable only through a navigation property, which must also be named by Entity<T>() or a set | docs/dforge/plans/2026-12-06-data-relationships.md | A27, model failure of Task 4 | doing | - |
+| 12 | Task 2 ruling: R5, R6 and R25 follow EF Core 10 as probed; spec sections 3.2 step 5, 3.4, 3.5 and A2, A10 read as the notes file states | docs/dforge/plans/2026-12-06-data-relationships.md | A2, A10, A1 DDL | doing | docs/dforge/notes/2026-12-06-data-relationships-efcore.md |
