@@ -1,3 +1,4 @@
+using Darkraise.Imaging.Tests.Codecs.WebP;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests;
@@ -15,17 +16,30 @@ public sealed class WebPCodecAcceptanceTests
     [Fact(Skip = "Task 16")]
     public void A3_IdentifyAgreesWithDecode() { }
 
-    [Fact(Skip = "Task 15")]
-    public void A4_FiltersAndCompositingHandComputed() { }
+    [Fact]
+    public void A4_FiltersAndCompositingHandComputed()
+    {
+        var alpha = new WebPAlphaDecoderTests();
+        foreach (var row in WebPAlphaDecoderTests.Filters())
+            alpha.Each_filter_hand_computed(row.Data.Item1, row.Data.Item2);
+        var decode = new WebPDecodeTests();
+        foreach (var row in WebPDecodeTests.CompositingCases())
+            decode.Blend_and_dispose_pairs(row.Data);
+    }
 
-    [Fact(Skip = "Task 15")]
-    public void A5_CutInputKeepsDecodedRows() { }
+    [Fact]
+    public void A5_CutInputKeepsDecodedRows() => new WebPDecodeTests().Cut_still_and_animation();
 
-    [Fact(Skip = "Task 15")]
-    public void A6_CorruptFrameDeliversCanvas() { }
+    [Fact]
+    public void A6_CorruptFrameDeliversCanvas() => new WebPDecodeTests().Corrupt_later_frame_is_counted();
 
-    [Fact(Skip = "Task 15")]
-    public void A7_MalformedInputIsRefused() { }
+    [Fact]
+    public void A7_MalformedInputIsRefused()
+    {
+        var decode = new WebPDecodeTests();
+        foreach (var row in WebPDecodeTests.Sevens())
+            decode.Refusals_and_frame_zero(row.Data);
+    }
 
     [Fact(Skip = "Task 16")]
     public void A8_LimitsRefuseBeforeAllocation() { }
@@ -36,8 +50,8 @@ public sealed class WebPCodecAcceptanceTests
     [Fact(Skip = "Task 33")]
     public void A10_FailuresAreTyped() { }
 
-    [Fact(Skip = "Task 15")]
-    public void A11_FrameSelectionAndRegion() { }
+    [Fact]
+    public void A11_FrameSelectionAndRegion() => new WebPDecodeTests().Frame_selection_and_region();
 
     [Fact(Skip = "Task 16")]
     public void A12_FramePastCountIsOutOfRange() { }
@@ -108,8 +122,13 @@ public sealed class WebPCodecAcceptanceTests
     [Fact(Skip = "Task 29")]
     public void A34_OldApiIsNotPublic() { }
 
-    [Fact(Skip = "Task 15")]
-    public void A35_TruncationPointsMatchRecord() { }
+    [Fact]
+    public void A35_TruncationPointsMatchRecord()
+    {
+        var decode = new WebPDecodeTests();
+        foreach (var row in WebPDecodeTests.TruncationPoints())
+            decode.Truncation_points_end_to_end(row.Data);
+    }
 
     [Fact(Skip = "Task 25")]
     public void A36_EveryEffortDecodesLikeLibwebp() { }

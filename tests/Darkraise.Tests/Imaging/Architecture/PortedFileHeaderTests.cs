@@ -50,6 +50,7 @@ public sealed class PortedFileHeaderTests
         ("Imaging/Codecs/WebP/Vp8Upsampler.cs", LibWebP + "dsp/upsampling.c", "libwebp 1.6.0"),
         ("Imaging/Codecs/WebP/Vp8Upsampler.Vector.cs", LibWebP + "dsp/upsampling.c", "libwebp 1.6.0"),
         ("Imaging/Codecs/WebP/WebPAlphaDecoder.cs", LibWebP + "dec/alpha_dec.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/WebPCompositor.cs", LibWebP + "demux/anim_decode.c", "libwebp 1.6.0"),
     ];
 
     private const string OriginPrefix = "// Origin: ";
