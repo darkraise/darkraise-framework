@@ -315,9 +315,21 @@ public sealed class JobClient : IJobClient
             }
         );
 
-        recurring.LastJobId = id;
-        recurring.LastExecutedAt = now;
-        await _storage.UpsertRecurringJobAsync(recurring);
+        // A scheduler may have advanced the record since it was read: write only over the version in hand, so its
+        // NextExecutionAt is never moved back and a later LastExecutedAt never replaced by this earlier one.
+        while (true)
+        {
+            recurring.LastJobId = id;
+            recurring.LastExecutedAt = now;
+            if (await _storage.TryAdvanceRecurringJobAsync(recurring, recurring.NextExecutionAt))
+                break;
+
+            var fresh = await _storage.GetRecurringJobAsync(recurringJobId);
+            if (fresh is null || fresh.LastExecutedAt > now)
+                break;
+
+            recurring = fresh;
+        }
 
         return id;
     }

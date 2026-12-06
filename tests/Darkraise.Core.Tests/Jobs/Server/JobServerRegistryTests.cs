@@ -389,6 +389,12 @@ public sealed class JobServerRegistryTests : IDisposable
             CancellationToken cancellationToken = default
         ) => inner.RequeueAbandonedJobsAsync(abandonedBefore, cancellationToken);
 
+        public Task<bool> TryAdvanceRecurringJobAsync(
+            RecurringJobRecord recurringJob,
+            DateTime? expectedNextExecutionAt,
+            CancellationToken cancellationToken = default
+        ) => inner.TryAdvanceRecurringJobAsync(recurringJob, expectedNextExecutionAt, cancellationToken);
+
         public async Task<IReadOnlyList<JobRecord>> GetJobsByStateAsync(
             JobState state,
             int skip = 0,

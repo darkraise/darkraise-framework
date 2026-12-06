@@ -306,6 +306,23 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
         }
     }
 
+    /// <inheritdoc />
+    public async Task<bool> TryAdvanceRecurringJobAsync(
+        RecurringJobRecord recurringJob,
+        DateTime? expectedNextExecutionAt,
+        CancellationToken cancellationToken = default
+    )
+    {
+        using var lk = await StorageLock.AcquireAsync(_lock, LockFilePath, cancellationToken);
+        var recurring = await ReadRecurringAsync(cancellationToken);
+        if (!recurring.TryGetValue(recurringJob.Id, out var persisted) || persisted.NextExecutionAt != expectedNextExecutionAt)
+            return false;
+
+        recurring[recurringJob.Id] = recurringJob;
+        await WriteRecurringAsync(recurring, cancellationToken);
+        return true;
+    }
+
     // --- History ---
 
     /// <inheritdoc />
