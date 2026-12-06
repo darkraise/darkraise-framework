@@ -33,6 +33,14 @@ public abstract partial class Control : IDisposable
     /// </summary>
     public static event Action<Control>? ConstructedForHostTest;
 
+    /// <summary>
+    /// Test hook for hosts in other assemblies: from this call on, creating a real window handle throws instead, as it
+    /// does in this framework's own test suite. A host's test assembly calls it once, before any test builds a control,
+    /// so a test that would create an HWND on a worker thread with no message pump fails at that call. One-way: nothing
+    /// disarms the ban again.
+    /// </summary>
+    public static void DisallowHandleCreationForHostTest() => NativeWindow.DisallowHandleCreation = true;
+
     protected Control()
     {
         ConstructedForHostTest?.Invoke(this);
@@ -540,9 +548,11 @@ public abstract partial class Control : IDisposable
     /// BackgroundColor, a HostSurfaceOverride) — the <see cref="HostSurface"/> caches stamp
     /// against it, mirroring the <see cref="ThemeManager.Generation"/> staleness pattern.
     /// </summary>
-    internal static int HostSurfaceGeneration { get; private set; }
+    private static int _hostSurfaceGeneration;
 
-    internal static void InvalidateHostSurfaces() => HostSurfaceGeneration++;
+    internal static int HostSurfaceGeneration => Volatile.Read(ref _hostSurfaceGeneration);
+
+    internal static void InvalidateHostSurfaces() => Interlocked.Increment(ref _hostSurfaceGeneration);
 
     private SurfaceLevel _hostSurfaceCache;
     private int _hostSurfaceStamp = -1;
