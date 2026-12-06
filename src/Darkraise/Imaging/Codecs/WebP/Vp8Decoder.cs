@@ -53,6 +53,9 @@ internal sealed class Vp8FrameHeader
 
     public required BoolDecoderState ModeReader { get; init; }
 
+    // The bytes of partition 0 libwebp's VP8BitReader has loaded once the headers are read.
+    public required int FirstPartitionLoaded { get; init; }
+
     public int MacroblockWidth => (Width + 15) >> 4;
     public int MacroblockHeight => (Height + 15) >> 4;
 }
@@ -95,6 +98,10 @@ internal sealed class Vp8Decoder
     private const byte BHuPred = 9;
 
     private const int FrameHeaderSize = 10;
+
+    // MAX_MB_SIZE (idec_dec.c): a cut one-partition frame whose macroblock ends its data with more than this many
+    // bytes unread is refused, not suspended.
+    private const int MaxMacroblockBytes = 4096;
     private const int NumSegments = 4;
 
     // sizeof(VP8MBData), sizeof(VP8TopSamples), YUV_SIZE and kFilterExtraRows, for the working-set charge.
@@ -110,6 +117,12 @@ internal sealed class Vp8Decoder
     private bool _modeEnd;
     private readonly BoolDecoderState[] _tokenStates;
     private readonly bool[] _tokenEnds;
+    private readonly long[] _tokenLastReadStarts;
+
+    // idec's MemDataSize when a macroblock of a one-partition frame fails: the bytes past its token reader's load
+    // position after the last macroblock parsed; before the first, past partition 0's unread bytes from the payload
+    // start, as CopyParts0Data leaves mem->start.
+    private long _unread;
 
     // dec->intra_t, dec->intra_l and the nz/nz_dc bits of dec->mb_info (top per column, left for the row).
     private readonly byte[] _intraTop;
@@ -135,6 +148,9 @@ internal sealed class Vp8Decoder
         _modeState = Header.ModeReader;
         _tokenStates = new BoolDecoderState[Header.Partitions.Length];
         _tokenEnds = new bool[Header.Partitions.Length];
+        _tokenLastReadStarts = new long[Header.Partitions.Length];
+        _tokenLastReadStarts.AsSpan().Fill(-1);
+        _unread = data.Length - (Header.FirstPartitionSize - Header.FirstPartitionLoaded);
         for (int p = 0; p < Header.Partitions.Length; p++)
         {
             var reader = new Vp8BitReader(Partition(p));
@@ -291,6 +307,7 @@ internal sealed class Vp8Decoder
             UseSkipProbability = useSkipProbability,
             SkipProbability = skipProbability,
             ModeReader = br.Save().State,
+            FirstPartitionLoaded = LibWebPBytesLoaded(firstPartitionSize, br.LastReadStart),
         };
     }
 
@@ -368,6 +385,18 @@ internal sealed class Vp8Decoder
         return matrices;
     }
 
+    // VP8BitReader's load position after reads the last of which started with lastReadStart bits consumed (-1: no
+    // read since VP8InitBitReader's load): it loads only when a read needs bits, 7 bytes at a time while 8 or more are
+    // left (VP8LoadNewBytes), then one at a time up to the end (VP8LoadFinalBytes).
+    internal static int LibWebPBytesLoaded(int length, long lastReadStart)
+    {
+        if (length == 0)
+            return 0;
+        long needed = Math.Max(1, (lastReadStart + 15) >> 3);
+        long chunked = length >= 8 ? 7L * ((length - 8) / 7 + 1) : 0;
+        return needed <= chunked ? (int)((needed + 6) / 7 * 7) : (int)Math.Min(needed, length);
+    }
+
     private static int Clip(int v, int max) =>
         v < 0 ? 0
         : v > max ? max
@@ -408,18 +437,27 @@ internal sealed class Vp8Decoder
         (_modeState, _modeEnd) = modes.Save();
 
         int partition = row & (Header.Partitions.Length - 1);
-        var tokens = new Vp8BitReader(Partition(partition), _tokenStates[partition], _tokenEnds[partition]);
+        int partitionLength = Header.Partitions[partition].Length;
+        var tokens = new Vp8BitReader(
+            Partition(partition),
+            _tokenStates[partition],
+            _tokenEnds[partition],
+            _tokenLastReadStarts[partition]
+        );
         for (int x = 0; x < mbWidth; x++)
         {
             DecodeMacroblock(ref tokens, x);
             if (tokens.End)
             {
-                if (_cutOff)
+                if (_cutOff && (Header.Partitions.Length > 1 || _unread <= MaxMacroblockBytes))
                     return false;
                 throw new MalformedFileException($"VP8 token partition {partition} ends inside macroblock {x} of row {row}.");
             }
+            if (Header.Partitions.Length == 1)
+                _unread = partitionLength - LibWebPBytesLoaded(partitionLength, tokens.LastReadStart);
         }
         (_tokenStates[partition], _tokenEnds[partition]) = tokens.Save();
+        _tokenLastReadStarts[partition] = tokens.LastReadStart;
         RowsParsed++;
         return true;
     }
@@ -725,22 +763,28 @@ internal sealed class Vp8Decoder
             _decoder = new BoolDecoder(data);
             _limit = 8L * data.Length - 8;
             End = data.IsEmpty;
+            LastReadStart = -1;
         }
 
-        public Vp8BitReader(ReadOnlySpan<byte> data, BoolDecoderState state, bool end)
+        public Vp8BitReader(ReadOnlySpan<byte> data, BoolDecoderState state, bool end, long lastReadStart = -1)
         {
             _decoder = new BoolDecoder(data, state);
             _limit = 8L * data.Length - 8;
             End = end;
+            LastReadStart = lastReadStart;
         }
 
         public bool End { get; private set; }
+
+        // BitsConsumed when the last read started, -1 before any.
+        public long LastReadStart { get; private set; }
 
         public readonly (BoolDecoderState State, bool End) Save() => (_decoder.Save(), End);
 
         public bool GetBit(int probability)
         {
-            if (_decoder.BitsConsumed > _limit)
+            LastReadStart = _decoder.BitsConsumed;
+            if (LastReadStart > _limit)
                 End = true;
             return _decoder.ReadBool(probability);
         }
