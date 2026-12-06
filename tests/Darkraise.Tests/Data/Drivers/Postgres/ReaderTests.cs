@@ -307,7 +307,7 @@ public sealed class ReaderTests
         RowReader reader = await connection.CreateCommand("SELECT id FROM t").ExecuteReaderAsync();
         Assert.True(await reader.ReadAsync());
 
-        await reader.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+        await reader.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(60));
 
         // A failed read arms the cancel too, so a stream that gave up would hide a drain that never sent it.
         Assert.False(stream.GaveUp, "the drain sent no cancel before the stream gave up");
@@ -380,10 +380,14 @@ public sealed class ReaderTests
 
     // A result a server streams faster than the client reads: a prologue, then the same row without end, every read
     // completing synchronously, so the driver never waits. Answer ends the current row with 57014 and ReadyForQuery.
-    // Past blockAfter row bytes it holds back until the answer, and with no answer within 5 s it fails the read.
+    // Past blockAfter row bytes it holds back until the answer, and with no answer within GiveUpAfter of its creation it
+    // fails the read. The cancel is sent from the thread pool, so an asynchronous read waits without holding a pool
+    // thread, and the bound leaves room for a pool a loaded runner is slow to grow (5 s failed on windows-latest).
     private sealed class EndlessResultStream(byte[] prologue, byte[] row, long blockAfter) : Stream
     {
         public const int MaxRead = 4096;
+
+        private static readonly TimeSpan GiveUpAfter = TimeSpan.FromSeconds(30);
 
         private static readonly byte[] Cancelled = Backend.Join(
             Backend.Message('E', Backend.Fields(('S', "ERROR"), ('V', "ERROR"), ('C', "57014"), ('M', "canceling statement"))),
@@ -391,10 +395,11 @@ public sealed class ReaderTests
         );
 
         private readonly ManualResetEventSlim _answer = new();
+        private readonly TaskCompletionSource _answered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly Stopwatch _clock = Stopwatch.StartNew();
         private byte[] _current = prologue;
         private int _at;
-        private bool _answered;
+        private bool _answerServed;
 
         // Row bytes served after the prologue.
         public long Produced { get; private set; }
@@ -415,7 +420,11 @@ public sealed class ReaderTests
             set => throw new NotSupportedException();
         }
 
-        public void Answer() => _answer.Set();
+        public void Answer()
+        {
+            _answer.Set();
+            _answered.TrySetResult();
+        }
 
         public override int Read(Span<byte> buffer)
         {
@@ -425,7 +434,7 @@ public sealed class ReaderTests
             {
                 if (_at == _current.Length)
                 {
-                    if (_answered)
+                    if (_answerServed)
                     {
                         break;
                     }
@@ -433,9 +442,9 @@ public sealed class ReaderTests
                     if (_answer.IsSet)
                     {
                         _current = Cancelled;
-                        _answered = true;
+                        _answerServed = true;
                     }
-                    else if (_clock.Elapsed > TimeSpan.FromSeconds(5))
+                    else if (_clock.Elapsed > GiveUpAfter)
                     {
                         throw GiveUp();
                     }
@@ -446,7 +455,7 @@ public sealed class ReaderTests
                             break;
                         }
 
-                        if (!_answer.Wait(TimeSpan.FromSeconds(5)))
+                        if (!_answer.Wait(Remaining()))
                         {
                             throw GiveUp();
                         }
@@ -477,8 +486,28 @@ public sealed class ReaderTests
 
         public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
 
-        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
-            new(Read(buffer.Span));
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (_at == _current.Length && !_answerServed && !_answer.IsSet && Produced >= blockAfter)
+            {
+                try
+                {
+                    await _answered.Task.WaitAsync(Remaining(), cancellationToken).ConfigureAwait(false);
+                }
+                catch (TimeoutException)
+                {
+                    throw GiveUp();
+                }
+            }
+
+            return Read(buffer.Span);
+        }
+
+        private TimeSpan Remaining()
+        {
+            TimeSpan left = GiveUpAfter - _clock.Elapsed;
+            return left > TimeSpan.Zero ? left : TimeSpan.Zero;
+        }
 
         private IOException GiveUp()
         {
