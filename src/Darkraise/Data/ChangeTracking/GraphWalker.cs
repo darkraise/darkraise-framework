@@ -11,9 +11,10 @@ namespace Darkraise.Data.ChangeTracking;
 internal sealed class GraphWalker(StateManager manager)
 {
     /// <summary>
-    /// Tracks <paramref name="root"/> by <paramref name="operation"/>'s cell, and every untracked entity it reaches by the
-    /// same cell (Attach's under Remove, so the root alone is deleted); an entity already tracked keeps its state and the
-    /// walk does not go through it. A skip navigation's pair without a tracked join row gets one: Added under Add,
+    /// Tracks <paramref name="root"/> and every untracked entity it reaches by <paramref name="operation"/>'s cell; under
+    /// Remove, the whole graph is attached by Attach's cell first, with its fix-up, and then the root alone takes Remove's
+    /// (Deleted, or Detached when the attach gave Added: R12). An entity already tracked keeps its state and the walk does
+    /// not go through it. A skip navigation's pair without a tracked join row gets one: Added under Add,
     /// Unchanged (or Added, when an end's key is pending) otherwise. Principals are tracked before their dependents where
     /// no cycle prevents it. When any step throws, every change of the walk is taken back and nothing it reached stays
     /// tracked.
@@ -40,7 +41,7 @@ internal sealed class GraphWalker(StateManager manager)
                     if (principal.Entry is { } entry)
                         (named ??= []).Add((foreignKey, entry));
                 }
-                node.Entry = step.Track(node.Type, node.Entity, node == nodes[0] ? operation : reached, named);
+                node.Entry = step.Track(node.Type, node.Entity, reached, named);
                 if (node.Entry is not null)
                     tracked.Add(node.Entry);
             }
@@ -61,6 +62,9 @@ internal sealed class GraphWalker(StateManager manager)
                 if (entry is not null)
                     tracked.Add(entry);
             }
+
+            if (operation == TrackOperation.Remove)
+                step.Track(type, root, operation, null);
         }
         catch
         {
@@ -78,6 +82,7 @@ internal sealed class GraphWalker(StateManager manager)
             manager.WalkLog = outer;
         }
         outer?.AddRange(log);
+        tracked.RemoveAll(entry => manager.Find(entry.Entity) != entry);
         return tracked;
     }
 

@@ -103,6 +103,24 @@ public sealed class GraphTrackingTests
         Assert.All(orders, order => Assert.Same(customer, order.Customer));
         Assert.All(orders, order => Assert.Equal(1, order.CustomerId));
         Assert.Equal(3, context.StateManager.Entries.Count);
+
+        await using var other = new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(new ScriptedSource()));
+        var owner = new Rel.Customer { Id = 1 };
+        var removed = new Rel.Order { Id = 10, Customer = owner };
+
+        other.Set<Rel.Order>().Remove(removed);
+
+        Assert.Equal(EntityState.Deleted, other.Entry(removed).State);
+        Assert.Equal(EntityState.Unchanged, other.Entry(owner).State);
+        Assert.Equal(1, removed.CustomerId);
+        Assert.Same(removed, Assert.Single(owner.Orders));
+
+        var unsaved = new Rel.Order { Customer = owner };
+
+        other.Set<Rel.Order>().Remove(unsaved);
+
+        Assert.Equal(EntityState.Detached, other.Entry(unsaved).State);
+        Assert.Equal(2, other.StateManager.Entries.Count);
     }
 
     [Fact]
