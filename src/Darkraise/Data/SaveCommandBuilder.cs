@@ -67,16 +67,32 @@ internal sealed class SaveCommand(
     // Parameter positions sent as NULL: the foreign key of an insert whose cycle is broken there (spec §3.5 Cycles).
     private HashSet<int>? nulled;
 
-    /// <summary>Appends the statement's parameters in placeholder order: written or set columns, then key columns.</summary>
-    public void WriteParameters(ParameterWriter writer)
+    /// <summary>
+    /// Appends the statement's parameters in placeholder order: written or set columns, then key columns. A parameter
+    /// with a reference sends the value <paramref name="readBack"/> holds for its source (spec §3.5: references resolve
+    /// against the staged read-backs, which reach the entities only after the commit).
+    /// </summary>
+    public void WriteParameters(ParameterWriter writer, ScalarValue[]?[] readBack)
     {
         for (int i = 0; i < parameters.Length; i++)
         {
             if (nulled?.Contains(i) == true)
                 writer.AddNull(Entry.EntityType.Properties[parameters[i]].Kind);
+            else if (SourceOf(i) is { } source)
+                readBack[source.Command]![source.Column].WriteTo(writer);
             else
                 Tracker.Write(Entry, parameters[i], writer);
         }
+    }
+
+    private ReadBackReference? SourceOf(int parameter)
+    {
+        foreach ((int at, ReadBackReference source) in references)
+        {
+            if (at == parameter)
+                return source;
+        }
+        return null;
     }
 
     /// <summary>Records that parameter <paramref name="parameter"/> takes <paramref name="source"/>'s read-back value.</summary>

@@ -49,6 +49,8 @@ internal static class SaveExecutor
             return 0;
 
         List<SaveCommand> commands = SaveCommandBuilder.Build(context, pending);
+        // The provider-neutral path: a round trip per dependency level (spec §3.5).
+        List<int> ends = SaveLevels.Split(commands, BatchStatements, BatchBytes);
         var readBack = new ScalarValue[]?[commands.Count];
         var progress = new Progress();
         long written = 0;
@@ -74,6 +76,7 @@ internal static class SaveExecutor
                                     connection,
                                     user,
                                     commands,
+                                    ends,
                                     readBack,
                                     progress,
                                     cancellationToken
@@ -82,7 +85,7 @@ internal static class SaveExecutor
                         : commands.Count == 1
                             ? await RunAloneAsync(manager, connection, commands[0], readBack, cancellationToken)
                                 .ConfigureAwait(false)
-                        : await RunInTransactionAsync(manager, connection, commands, readBack, progress, cancellationToken)
+                        : await RunInTransactionAsync(manager, connection, commands, ends, readBack, progress, cancellationToken)
                             .ConfigureAwait(false);
                 }
                 finally
@@ -189,7 +192,7 @@ internal static class SaveExecutor
     )
     {
         DatabaseCommand databaseCommand = connection.CreateCommand(command.Sql);
-        command.WriteParameters(databaseCommand.Parameters);
+        command.WriteParameters(databaseCommand.Parameters, readBack);
         RowReader reader = await databaseCommand.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         await using (reader.ConfigureAwait(false))
         {
@@ -250,6 +253,7 @@ internal static class SaveExecutor
         StateManager manager,
         DatabaseConnection connection,
         List<SaveCommand> commands,
+        IReadOnlyList<int> ends,
         ScalarValue[]?[] readBack,
         Progress progress,
         CancellationToken cancellationToken
@@ -262,7 +266,7 @@ internal static class SaveExecutor
         {
             try
             {
-                long written = await RunBatchesAsync(manager, connection, commands, readBack, progress, cancellationToken)
+                long written = await RunBatchesAsync(manager, connection, commands, ends, readBack, progress, cancellationToken)
                     .ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
                 progress.Phase = SavePhase.CommitAnswered;
@@ -285,6 +289,7 @@ internal static class SaveExecutor
         DatabaseConnection connection,
         ContextTransaction user,
         List<SaveCommand> commands,
+        IReadOnlyList<int> ends,
         ScalarValue[]?[] readBack,
         Progress progress,
         CancellationToken cancellationToken
@@ -294,7 +299,16 @@ internal static class SaveExecutor
         progress.Prefix = user.PendingRelease is null ? 1 : 2;
         try
         {
-            long written = await RunBatchesAsync(manager, connection, commands, readBack, progress, cancellationToken, savepoint)
+            long written = await RunBatchesAsync(
+                    manager,
+                    connection,
+                    commands,
+                    ends,
+                    readBack,
+                    progress,
+                    cancellationToken,
+                    savepoint
+                )
                 .ConfigureAwait(false);
             user.PendingRelease = savepoint;
             user.RecordAcceptedSave();
@@ -339,6 +353,7 @@ internal static class SaveExecutor
         StateManager manager,
         DatabaseConnection connection,
         List<SaveCommand> commands,
+        IReadOnlyList<int> ends,
         ScalarValue[]?[] readBack,
         Progress progress,
         CancellationToken cancellationToken,
@@ -347,10 +362,9 @@ internal static class SaveExecutor
     {
         long written = 0;
         int start = 0;
-        while (start < commands.Count)
+        foreach (int end in ends)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            int end = BatchEnd(commands, start);
             progress.Batch(start, end);
             written += await RunBatchAsync(
                     manager,
@@ -370,19 +384,6 @@ internal static class SaveExecutor
         return written;
     }
 
-    // A batch closes at 1,000 statements or at the 8 MiB estimate; a single statement over the estimate goes alone.
-    private static int BatchEnd(List<SaveCommand> commands, int start)
-    {
-        long bytes = commands[start].EstimatedBytes;
-        int end = start + 1;
-        while (end < commands.Count && end - start < BatchStatements && bytes + commands[end].EstimatedBytes <= BatchBytes)
-        {
-            bytes += commands[end].EstimatedBytes;
-            end++;
-        }
-        return end;
-    }
-
     private static async Task<long> RunBatchAsync(
         StateManager manager,
         DatabaseConnection connection,
@@ -399,7 +400,7 @@ internal static class SaveExecutor
         if (savepoint is not null)
             batch.Add($"SAVEPOINT {savepoint}");
         for (int i = start; i < end; i++)
-            commands[i].WriteParameters(batch.Add(commands[i].Sql));
+            commands[i].WriteParameters(batch.Add(commands[i].Sql), readBack);
         if (savepoint is not null)
         {
             // The driver writes nothing for a token cancelled before its write, so the savepoint exists only past this check.

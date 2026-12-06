@@ -30,4 +30,10 @@ internal abstract class DatabaseProvider
     /// It is not part of <see cref="ModelKey"/>.
     /// </summary>
     public virtual string? MaintenanceDatabase => null;
+
+    /// <summary>
+    /// Whether a save may send a chain of statements connected by read-back values as one statement where the dialect
+    /// can (spec §3.5); false keeps the round trip per dependency level. It is not part of <see cref="ModelKey"/>.
+    /// </summary>
+    public virtual bool ChainedSaves => true;
 }
