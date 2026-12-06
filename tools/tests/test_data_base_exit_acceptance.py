@@ -48,8 +48,16 @@ def _merge_base():
     return result.stdout.strip()
 
 
+def _require_dotnet():
+    if not shutil.which("dotnet"):
+        # CI's Tool tests step runs before setup-dotnet; its later steps publish the sample, build the core and run
+        # the data suites, and the dev host runs these tests with dotnet.
+        raise unittest.SkipTest("dotnet is needed")
+
+
 def _publish_sample():
     """Publishes the sample once for linux-x64 with NativeAOT; returns (exit code, output, directory)."""
+    _require_dotnet()
     if "linux-x64" not in _published:
         # A newer source timestamp makes MSBuild recompile and run the IL compiler again, so its warnings are printed
         # instead of skipped as up to date.
@@ -378,6 +386,7 @@ class A21_NativeUpChangesOnlyItsThreePaths(unittest.TestCase):
 
 class A12_InventoryCheck(unittest.TestCase):
     def test_A12_the_inventory_check_exits_0(self):
+        _require_dotnet()
         result = subprocess.run(
             ["dotnet", "run", "--project", INVENTORY_PROJECT, "--", "--check", INVENTORY_FILE],
             capture_output=True,
@@ -389,6 +398,7 @@ class A12_InventoryCheck(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout[-2000:] + result.stderr[-2000:])
 
     def test_A12_the_inventory_check_exits_1_for_a_file_that_differs(self):
+        _require_dotnet()
         work = _tmp("qa-inventory-")
         self.addCleanup(shutil.rmtree, work, True)
         changed = os.path.join(work, "inventory.txt")
@@ -441,6 +451,7 @@ class A19_NoNewPackageReferences(unittest.TestCase):
         self.assertEqual(offenders, [])
 
     def test_A19_the_core_build_has_no_warning(self):
+        _require_dotnet()
         result = subprocess.run(
             ["dotnet", "build", os.path.join(ROOT, "src", "Darkraise", "Darkraise.csproj"), "-c", "Release", "-nologo",
              "-p:TreatWarningsAsErrors=false", "-m:2"],
