@@ -3027,6 +3027,10 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
                         || (
                             l.Contains("gif-decode", StringComparison.Ordinal)
                             && l.Contains("conformance/gif/cases", StringComparison.Ordinal)
+                        )
+                        || (
+                            l.Contains("webp-decode", StringComparison.Ordinal)
+                            && l.Contains("conformance/webp/cases", StringComparison.Ordinal)
                         ),
                     l
                 )
@@ -3036,6 +3040,7 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
         Assert.Contains("png-decode", pins, StringComparison.Ordinal);
         Assert.Contains("jpeg-decode", pins, StringComparison.Ordinal);
         Assert.Contains("gif-decode", pins, StringComparison.Ordinal);
+        Assert.Contains("webp-decode", pins, StringComparison.Ordinal);
 
         string peak = File.ReadAllText(
             Path.Combine(Acc.Repo(), "tests", "Darkraise.Tests", "Imaging", "Fuzzing", "ContainerTargetTests.cs")
