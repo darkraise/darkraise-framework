@@ -305,6 +305,83 @@ public sealed class WebPDecodeTests
         Assert.Equal("..BB ..BB", Grid(DecodeOne(Codec, file, 3).Frame));
     }
 
+    // A method-1 ALPH payload (no filter, no pre-processing) whose VP8L stream gives alpha 200 at one bit a pixel and
+    // ends after `bytes` bytes. Its codes take 38 bits (three absent flags, a two-symbol green code of 19 bits, four
+    // lone-symbol codes of 4), so the pixel data runs out at pixel 8 * bytes - 38.
+    private static byte[] AlphaRunningOut(int bytes)
+    {
+        Vp8LTestStream stream = new Vp8LTestStream()
+            .Bit(false)
+            .Bit(false)
+            .Bit(false)
+            .SimpleCode(200, 201)
+            .SimpleCode(0)
+            .SimpleCode(0)
+            .SimpleCode(0)
+            .SimpleCode(0);
+        while (stream.BitCount < 8 * bytes)
+            stream.Bit(false);
+        return [0x01, .. stream.ToArray()];
+    }
+
+    private static WebPFrameRecord FrameZero(byte[] file)
+    {
+        using IByteSource source = ByteSource.FromMemory(file);
+        return WebPChunkWalker.Walk(source, DecodeLimits.Default, Ct).Frames[0];
+    }
+
+    // The file with its ALPH chunk's payload replaced, the RIFF size moved by the difference.
+    private static byte[] WithAlph(byte[] file, byte[] alph)
+    {
+        WebPFrameRecord frame = FrameZero(file);
+        int header = (int)frame.AlphaOffset - 8;
+        int oldEnd = (int)frame.AlphaOffset + frame.AlphaSize + (frame.AlphaSize & 1);
+        byte[] chunk = new WebPStreamBuilder().Chunk("ALPH", alph).Build()[12..];
+        byte[] result = [.. file[..header], .. chunk, .. file[oldEnd..]];
+        uint riff = (uint)(BitConverter.ToUInt32(file, 4) + chunk.Length - (oldEnd - header));
+        BitConverter.TryWriteBytes(result.AsSpan(4), riff);
+        return result;
+    }
+
+    [Fact]
+    public void Cut_frame_with_failing_alph()
+    {
+        // 32x48, cut where libwebp emits 8 YUV rows (7 RGBA rows). libwebp decodes ALPH only as far as the VP8 row
+        // loop asks, so a stream running out at pixel 322 (row 10) keeps the rows; one running out at pixel 26 (row 0)
+        // fails the frame, as does a reserved bit in the ALPH header.
+        const string probe = "r17-l-still-vp8-half";
+        byte[] file = CorpusFile(probe);
+        int lastY = RecordRow("l").GetProperty("lastY").GetProperty(probe).GetInt32();
+
+        byte[] late = WithAlph(file, AlphaRunningOut(45));
+        (ImageInfo info, List<Cap> frames) = DecodeAll(Codec, late);
+        byte[] expected = References(probe)[0];
+        for (int i = 0; i < expected.Length; i += 4)
+            expected[i + 3] = i / 4 / 32 < lastY ? (byte)200 : (byte)0;
+        AssertPixels("late alpha failure", expected, Assert.Single(frames));
+        AssertOneWarning(info, WebPChunkWalker.TruncatedCode);
+
+        byte[] early = AlphaRunningOut(8);
+        Assert.Throws<MalformedFileException>(() => DecodeAll(Codec, WithAlph(file, early)));
+        byte[] reserved = AlphaRunningOut(45);
+        reserved[0] |= 0xc0;
+        Assert.Throws<MalformedFileException>(() => DecodeAll(Codec, WithAlph(file, reserved)));
+
+        // Frame 0 of an animation holding the same ALPH and cut VP8 data.
+        WebPFrameRecord still = FrameZero(file);
+        uint declared = BitConverter.ToUInt32(file, (int)still.ImageOffset - 4);
+        uint anmfSize = (uint)(16 + 8 + early.Length + (early.Length & 1) + 8 + declared + (declared & 1));
+        byte[] animation = Animation(32, 48)
+            .RiffSize((uint)(4 + (Animation(32, 48).Build().Length - 12) + 8 + anmfSize))
+            .BeginAnmf(0, 0, 32, 48, 100)
+            .Chunk("ALPH", early)
+            .Chunk("VP8 ", file.AsSpan((int)still.ImageOffset), pad: false, declaredSize: declared)
+            .EndAnmf(anmfSize)
+            .Build();
+        Assert.True(FrameZero(animation).CutOff);
+        Assert.Throws<MalformedFileException>(() => DecodeAll(Codec, animation));
+    }
+
     // ---- refusals and frame 0 (A7) --------------------------------------------------------------------------------
 
     // An animation whose frame 0 is a VP8L chunk holding only the first bytes of a corpus still's payload, declaring

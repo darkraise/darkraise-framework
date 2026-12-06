@@ -10,8 +10,8 @@ namespace Darkraise.Imaging.Codecs.WebP;
 
 // ALPH decoding as libwebp runs it: ALPHInit's one-byte header (method, filter, pre-processing, reserved bits), method
 // 0's raw plane or method 1's header-less VP8L stream (its green channel), then dsp/filters.c's unfilters row by row,
-// each row predicted from the one above. libwebp pulls alpha rows from the VP8 row loop, but never decodes ALPH
-// incrementally: any failure fails the frame. Pre-processing 1 (quantised levels) only allows dithering, which
+// each row predicted from the one above. libwebp pulls alpha rows from the VP8 row loop, decoding
+// only as far as it asks, and any failure there fails the frame. Pre-processing 1 (quantised levels) only allows dithering, which
 // WebPDecode leaves off (alpha_dithering_strength 0), so it changes no output.
 internal static class WebPAlphaDecoder
 {
@@ -22,9 +22,10 @@ internal static class WebPAlphaDecoder
     // Decodes the ALPH payload of a width x height frame into alphaPlane (width bytes per row; the caller sizes and
     // charges it). charged is the running total of the decode against limits.MaxDecompressedBytes; this adds method 1's
     // ARGB buffer and Vp8LDecoder adds its own. The ALPH chunk precedes the image, so a cut input never cuts it: the
-    // payload is decoded whole whatever cutOff says. With cutOff false a failure is MalformedFileException; with cutOff
-    // true it is no alpha row (rowsDecoded 0, the plane zero), as libwebp fails the first alpha row the VP8 row loop asks
-    // for, so the caller refuses a cut frame whose VP8 data emitted any row.
+    // payload is decoded whole. With cutOff false a failure is MalformedFileException. With cutOff true rowsDecoded is
+    // the rows before the failure (rows from it on are zero): libwebp decodes method 1 without pre-processing lazily, up
+    // to the rows the VP8 row loop asks for, so only those rows can fail; any other failure gives 0. The caller refuses
+    // a cut frame whose VP8 data emitted more rows than that.
     internal static void Decode(
         ReadOnlySpan<byte> alph,
         int width,
@@ -51,14 +52,13 @@ internal static class WebPAlphaDecoder
         Span<byte> plane = alphaPlane[..(int)size];
         try
         {
-            DecodePlane(alph, width, height, plane, limits, ref charged, ct);
-            rowsDecoded = height;
+            rowsDecoded = DecodePlane(alph, width, height, plane, cutOff, limits, ref charged, ct);
         }
         catch (MalformedFileException) when (cutOff)
         {
-            plane.Clear();
             rowsDecoded = 0;
         }
+        plane[(rowsDecoded * width)..].Clear();
     }
 
     // Writes rows [0, rows) of alphaPlane into the alpha bytes of rgba (Rgba8 rows of stride bytes), as EmitAlphaRGB
@@ -74,11 +74,15 @@ internal static class WebPAlphaDecoder
         }
     }
 
-    private static void DecodePlane(
+    // Returns the rows decoded: every row, or under cutOff the rows before a failure in method 1's pixel data, which
+    // libwebp decodes lazily; with pre-processing 1 libwebp decodes the whole plane at the first request, so any
+    // failure fails it.
+    private static int DecodePlane(
         ReadOnlySpan<byte> alph,
         int width,
         int height,
         Span<byte> plane,
+        bool cutOff,
         DecodeLimits limits,
         ref long charged,
         CancellationToken ct
@@ -105,7 +109,7 @@ internal static class WebPAlphaDecoder
                     $"The uncompressed ALPH data holds {data.Length} bytes; the {width}x{height} frame needs {plane.Length}."
                 );
             Unfilter(filter, data[..plane.Length], plane, width, height, ct);
-            return;
+            return height;
         }
 
         long bytes = (long)plane.Length * sizeof(uint);
@@ -117,11 +121,17 @@ internal static class WebPAlphaDecoder
             );
         charged += bytes;
         uint[] argb = AllocationHook.Allocate<uint>(plane.Length);
-        Vp8LDecoder.Decode(data, width, height, argb, Vp8LDecodeMode.AlphaGreen, false, limits, ref charged, ct, out _);
+        int rows = height;
+        if (cutOff && preProcessing == 0)
+            rows = Vp8LDecoder.DecodeAlphaRows(data, width, height, argb, limits, ref charged, ct);
+        else
+            Vp8LDecoder.Decode(data, width, height, argb, Vp8LDecodeMode.AlphaGreen, false, limits, ref charged, ct, out _);
         // WebPExtractGreen, then the unfilters in place, as ExtractAlphaRows and ExtractPalettedAlphaRows run them.
-        for (int i = 0; i < plane.Length; i++)
+        int count = rows * width;
+        for (int i = 0; i < count; i++)
             plane[i] = (byte)(argb[i] >> 8);
-        Unfilter(filter, plane, plane, width, height, ct);
+        Unfilter(filter, plane[..count], plane[..count], width, rows, ct);
+        return rows;
     }
 
     // WebPUnfilters[filter] over every row, the first with no row above. input may be output: each byte is read before
