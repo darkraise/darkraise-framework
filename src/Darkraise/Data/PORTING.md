@@ -223,7 +223,7 @@ use the names form ([`EntityTypeBuilder<TEntity>`](#microsoftentityframeworkcore
 | `Navigations` | unsupported | - | |
 | `OriginalValues` | unsupported | - | |
 | `Properties` | unsupported | - | |
-| `Property` | unsupported | - | |
+| `Property` | different | `EntityEntry.Property` | the overload taking the property's name only; reading or setting a value needs a tracked entity |
 | `Reference` | unsupported | - | |
 | `References` | unsupported | - | |
 | `Reload` | unsupported | - | detach the entity and `FindAsync` it again |
@@ -235,22 +235,22 @@ use the names form ([`EntityTypeBuilder<TEntity>`](#microsoftentityframeworkcore
 | EF Core | Status | Darkraise | Note |
 |---|---|---|---|
 | `.ctor` | unsupported | - | an entry comes from `DbContext.Entry` |
-| `Collection` | unsupported | - | |
+| `Collection` | different | `EntityEntry<TEntity>.Collection` | the expression form only, no overload taking the navigation's name; a skip navigation included |
 | `ComplexCollection` | unsupported | - | |
 | `ComplexProperty` | unsupported | - | |
 | `Entity` | supported | `EntityEntry<TEntity>.Entity` | |
 | `Property` | unsupported | - | |
-| `Reference` | unsupported | - | |
+| `Reference` | different | `EntityEntry<TEntity>.Reference` | the expression form only, no overload taking the navigation's name |
 
 ### `Microsoft.EntityFrameworkCore.ChangeTracking.PropertyEntry`
 
 | EF Core | Status | Darkraise | Note |
 |---|---|---|---|
-| `.ctor` | unsupported | - | no property entries in the base |
-| `IsModified` | unsupported | - | no property entries in the base |
-| `IsTemporary` | unsupported | - | no property entries in the base |
-| `Metadata` | unsupported | - | no property entries in the base |
-| `OriginalValue` | unsupported | - | no property entries in the base |
+| `.ctor` | unsupported | - | an entry comes from `EntityEntry.Property` |
+| `IsModified` | different | `PropertyEntry.IsModified` | read-only: a property is marked by changing its value |
+| `IsTemporary` | unsupported | - | no temporary values: an unassigned generated key holds its CLR default |
+| `Metadata` | unsupported | - | no public model API |
+| `OriginalValue` | different | `PropertyEntry.OriginalValue` | read-only |
 
 ### `Microsoft.EntityFrameworkCore.ChangeTracking.PropertyValues`
 
@@ -1006,3 +1006,10 @@ use the names form ([`EntityTypeBuilder<TEntity>`](#microsoftentityframeworkcore
 | - | darkraise-only | `PostgresContextOptionsBuilder.UseQuerySplittingBehavior` | EF Core: `RelationalDbContextOptionsBuilder<TBuilder, TExtension>.UseQuerySplittingBehavior`, which `NpgsqlDbContextOptionsBuilder` inherits |
 | - | darkraise-only | `QuerySplittingBehavior.SingleQuery` | EF Core: `Microsoft.EntityFrameworkCore.QuerySplittingBehavior.SingleQuery`, the default as there |
 | - | darkraise-only | `QuerySplittingBehavior.SplitQuery` | EF Core: `Microsoft.EntityFrameworkCore.QuerySplittingBehavior.SplitQuery`; the statements run one after another on one connection, each read to its end before the next is sent |
+| - | darkraise-only | `PropertyEntry.CurrentValue` | EF Core: `MemberEntry.CurrentValue`, which `PropertyEntry` inherits; setting it detects the entity's changes at once |
+| - | darkraise-only | `NavigationEntry.IsLoaded` | EF Core: `NavigationEntry.IsLoaded`; false for an entity the context does not track, and setting it on one throws |
+| - | darkraise-only | `NavigationEntry.LoadAsync` | EF Core: `NavigationEntry.LoadAsync`; no `Load`, and no overload taking `LoadOptions` |
+| - | darkraise-only | `ReferenceEntry<TEntity, TProperty>.CurrentValue` | EF Core: `ReferenceEntry<TEntity, TProperty>.CurrentValue` |
+| - | darkraise-only | `ReferenceEntry<TEntity, TProperty>.Query` | EF Core: `ReferenceEntry<TEntity, TProperty>.Query`; the dependent of a one-to-one is queried through the navigation from the principal's key |
+| - | darkraise-only | `CollectionEntry<TEntity, TProperty>.CurrentValue` | EF Core: `CollectionEntry<TEntity, TRelatedEntity>.CurrentValue` |
+| - | darkraise-only | `CollectionEntry<TEntity, TProperty>.Query` | EF Core: `CollectionEntry<TEntity, TRelatedEntity>.Query`; the collection is queried through the navigation from the owner's key |

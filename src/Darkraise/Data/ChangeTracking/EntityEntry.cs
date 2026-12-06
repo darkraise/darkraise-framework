@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using Darkraise.Data.Metadata;
 
 namespace Darkraise.Data.ChangeTracking;
 
@@ -35,7 +36,25 @@ public abstract class EntityEntry
         }
     }
 
+    /// <summary>The property named <paramref name="propertyName"/>, a shadow property included, to read or set its value.</summary>
+    /// <param name="propertyName">The property's name.</param>
+    /// <returns>The property's entry.</returns>
+    /// <exception cref="InvalidOperationException">The entity type has no property of that name.</exception>
+    public PropertyEntry Property(string propertyName)
+    {
+        ArgumentNullException.ThrowIfNull(propertyName);
+        RuntimeEntityType type = EntityType;
+        for (int i = 0; i < type.Properties.Count; i++)
+        {
+            if (string.Equals(type.Properties[i].Name, propertyName, StringComparison.Ordinal))
+                return new PropertyEntry(Manager, type, EntityObject, i);
+        }
+        throw new InvalidOperationException($"The entity type {type.DisplayName} has no property {propertyName}.");
+    }
+
     private protected abstract object EntityObject { get; }
+
+    private protected abstract RuntimeEntityType EntityType { get; }
 
     private protected abstract StateManager Manager { get; }
 

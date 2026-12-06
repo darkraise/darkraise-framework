@@ -33,6 +33,7 @@ public class DbContext : IDisposable, IAsyncDisposable
         Options = options;
         StateManager.AfterSynchronousLeave = ReleaseIfLeftToUs;
         StateManager.SensitiveDataLogging = options.SensitiveDataLogging;
+        StateManager.Loader = new NavigationLoader(this);
     }
 
     internal DbContextOptions Options { get; }
