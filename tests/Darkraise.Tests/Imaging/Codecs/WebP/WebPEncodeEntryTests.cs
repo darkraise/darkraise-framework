@@ -18,6 +18,7 @@ public sealed class WebPEncodeEntryTests
     [InlineData("a second frame of another format")]
     [InlineData("a Gray8 frame")]
     [InlineData("a side of 16,384")]
+    [InlineData("a height of 16,384")]
     [InlineData("a delay of -1 ms")]
     [InlineData("a delay of 16,777,216 ms")]
     public void Refusals_write_nothing(string refusal)
@@ -29,6 +30,7 @@ public sealed class WebPEncodeEntryTests
             "a second frame of another format" => [Frame(4, 4), Frame(4, 4, PixelFormat.Bgra8)],
             "a Gray8 frame" => [Frame(4, 4, PixelFormat.Gray8)],
             "a side of 16,384" => [Frame(16_384, 1)],
+            "a height of 16,384" => [Frame(1, 16_384)],
             "a delay of -1 ms" => [Frame(4, 4, delayMs: -1)],
             "a delay of 16,777,216 ms" => [Frame(4, 4, delayMs: MaxDelayMs + 1)],
             _ => throw new ArgumentOutOfRangeException(nameof(refusal), refusal, null),
@@ -57,6 +59,47 @@ public sealed class WebPEncodeEntryTests
             new WebPCodec().Encode(frames, output, new WebPEncoderOptions(), CancellationToken.None);
             WebPListing listing = WebPTestReader.List(output.ToArray());
             Assert.Equal((16_383, 1, "VP8 "), (listing.CanvasWidth, listing.CanvasHeight, listing.Chunks.Single().FourCc));
+        }
+        finally
+        {
+            Dispose(frames);
+        }
+    }
+
+    [Fact]
+    public void A_height_of_16_383_is_accepted()
+    {
+        List<EncodeFrame> frames = [Frame(1, 16_383)];
+        try
+        {
+            using var output = new MemoryStream();
+            new WebPCodec().Encode(frames, output, new WebPEncoderOptions(), CancellationToken.None);
+            WebPListing listing = WebPTestReader.List(output.ToArray());
+            Assert.Equal((1, 16_383), (listing.CanvasWidth, listing.CanvasHeight));
+        }
+        finally
+        {
+            Dispose(frames);
+        }
+    }
+
+    // The start times are summed in an int that wraps past 2^31 ms, as libwebp's are; WebPAnimEncoderAdd takes each
+    // duration as the unsigned difference, so 130 frames at the largest delay keep it.
+    [Fact]
+    public void Delays_summing_past_int_max_are_kept()
+    {
+        List<EncodeFrame> frames =
+        [
+            .. Enumerable.Range(0, 130).Select(k => Frame(1, 1, delayMs: MaxDelayMs, fill: (byte)(k % 2 * 100))),
+        ];
+        try
+        {
+            using var output = new MemoryStream();
+            new WebPCodec().Encode(frames, output, new WebPEncoderOptions { Lossless = true }, CancellationToken.None);
+            using var file = Darkraise.IO.ByteSource.FromMemory(output.ToArray());
+            ImageInfo info = new WebPCodec().Identify(file, DecodeLimits.Default, CancellationToken.None);
+            Assert.Equal(130, info.FrameCount);
+            Assert.All(info.Animation!.FrameDelays, d => Assert.Equal(MaxDelayMs, (long)d.TotalMilliseconds));
         }
         finally
         {

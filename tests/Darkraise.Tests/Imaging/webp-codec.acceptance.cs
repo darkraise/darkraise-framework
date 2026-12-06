@@ -281,7 +281,9 @@ public sealed class WebPCodecAcceptanceTests
     [Fact]
     public Task A25_BenchRowsRun() => new BenchRowsTests().WebP_rows_are_declared_and_run();
 
-    // The native half is darkraise-aot under --expect v128 and, at x86-64-v3, --expect v128,v256 (Task 36's CI).
+    // The native half is darkraise-aot under --expect v128 and, at x86-64-v3, --expect v128,v256 (Task 36's CI). No VP8
+    // kernel has a 256-bit twin (Task 14's ruling, register row 18), so the 256-bit clause holds vacuously: the
+    // v128,v256 legs run each kernel's 128-bit twin.
     [Fact]
     public void A26_NativeAotChecksRun()
     {

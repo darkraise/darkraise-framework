@@ -123,13 +123,16 @@ public sealed class WebPDecodeTargetTests(ITestOutputHelper output)
         string[] seeds = [.. Directory.EnumerateFiles(SeedPath("")).Select(Path.GetFileName).OfType<string>()];
         Assert.All(GeneratedSeeds, name => Assert.Contains(name, seeds));
         // Every conformance/webp case the input ceiling admits is a seed, byte for byte.
+        int compared = 0;
         foreach (ConformanceCase row in Manifest.Value.Cases)
         {
             byte[]? file = Read(row);
             if (file is null || file.Length > WebPDecodeTarget.MaxFileBytes)
                 continue;
             Assert.Equal(file, File.ReadAllBytes(SeedPath(Path.GetFileName(row.Input))));
+            compared++;
         }
+        Assert.SkipWhen(compared == 0, "no conformance/webp case is checked out (LFS pointers only)");
     }
 
     [Theory]
