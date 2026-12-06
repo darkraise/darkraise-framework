@@ -68,6 +68,18 @@ internal sealed class QueryExecutor(DbContext context)
             .GetOrAdd(tree, terminal, (key, pattern) => Translate<TElement, TResult>(key, pattern, terminal), out slots);
         foreach (ParameterPlan plan in text.Parameters)
             plan.Check(slots, context.Options.SensitiveDataLogging);
+        foreach (int slot in text.SetSlots)
+        {
+            // A cached text is shared by every context of the model; the set must be one this context owns.
+            var set = slots[slot] as IQueryable;
+            if (set is null || !ReferenceEquals(set.Provider, context.QueryProvider))
+            {
+                string name = set is null ? "DbSet that is null" : $"DbSet<{set.ElementType.Name}> of another context instance";
+                throw new InvalidOperationException(
+                    $"The query reads a {name}; a query reads only the sets of the context that runs it."
+                );
+            }
+        }
         if (context.Options.Logger is { } logger && text.ClaimPagingWarning())
             logger.Warning(text.PagingWarning!);
         return text;
@@ -196,6 +208,7 @@ internal sealed class QueryExecutor(DbContext context)
         )
         {
             Binder = uncomposedRaw ? Binder<TElement>(translated) : null,
+            SetSlots = translated.SetSlots,
         };
     }
 

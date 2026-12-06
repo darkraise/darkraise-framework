@@ -714,13 +714,16 @@ internal sealed class ExpressionTranslator
 
     private bool IsNullSlot(Expression node) => node is SlotExpression slot && nullSlots[slot.Index];
 
+    /// <summary>The refusal of a set or a captured query where it would be a subquery.</summary>
+    internal const string Subqueries = "a query reads one set; subqueries arrive with epic 17.";
+
     // A set or a captured query inside a lambda would be a subquery.
     private void RefuseSubqueries(Expression body)
     {
         var finder = new SubqueryFinder();
         finder.Visit(body);
         if (finder.Found is { } found)
-            throw Refused(found, "a query reads one set; subqueries arrive with epic 17.");
+            throw Refused(found, Subqueries);
     }
 
     private NotSupportedException Refused(Expression node, string reason) => QueryTranslator.Refused(node, reason, sensitive);

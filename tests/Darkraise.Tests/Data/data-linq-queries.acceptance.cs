@@ -913,11 +913,6 @@ public sealed class DataLinqQueriesRefusalAcceptance
                 (await Refused(source, shop.Patrons.GroupBy(p => p.Age))).Message,
                 StringComparison.Ordinal
             );
-            Assert.Contains(
-                "Join",
-                (await Refused(source, shop.Patrons.Join(shop.Visits, p => p.Id, v => v.PatronId, (p, v) => p.Id))).Message,
-                StringComparison.Ordinal
-            );
         }
     }
 

@@ -31,6 +31,9 @@ internal sealed class QueryText(string sql, IReadOnlyList<ParameterPlan> paramet
     /// <summary>For an uncomposed raw text, the binder whose shaper replaces <see cref="Shaper"/>'s for each reader.</summary>
     public RawBinder? Binder { get; init; }
 
+    /// <summary>The slots read as sets, each of which must be a set of the context that runs the text.</summary>
+    public IReadOnlyList<int> SetSlots { get; init; } = [];
+
     private int pagingWarned;
 
     /// <summary>True for the first caller only, and only when the text has a paging Warning: it is logged once per text.</summary>

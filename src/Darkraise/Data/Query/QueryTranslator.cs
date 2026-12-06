@@ -26,6 +26,9 @@ internal sealed record TranslatedQuery(
     bool Composed
 )
 {
+    /// <summary>The slots read as sets: each value must be a set of the context that runs the query (spec §3.6, R4).</summary>
+    public IReadOnlyList<int> SetSlots { get; init; } = [];
+
     /// <summary>The plans in the order of <paramref name="generated"/>'s placeholders.</summary>
     /// <param name="generated">The text generated from <see cref="Select"/>.</param>
     /// <returns>Plan <c>i</c> writes placeholder <c>$i+1</c>.</returns>
@@ -50,6 +53,8 @@ internal static class QueryTranslator
     private const string FunctionsType = "Darkraise.Data.EF";
 
     private const string CollectionsLater = "Collection navigations in queries arrive with epic 17.";
+
+    private const string GroupJoinAlone = "GroupJoin translates only when the next operator is a SelectMany over its groups.";
 
     /// <summary>Translates <paramref name="key"/>'s tree and terminal operator.</summary>
     /// <param name="key">The query's shape.</param>
@@ -93,6 +98,12 @@ internal static class QueryTranslator
 
     private sealed record ScalarElement(Mapped Value, Type ClrType, string Source) : Element;
 
+    // The groups of a GroupJoin, which the next SelectMany joins: the inner source, its element and the key condition.
+    private sealed record GroupElement(SqlSource Source, Element Inner, SqlExpression On, MethodCallExpression Call) : Element;
+
+    // An inner sequence of a join: its source, its element and the predicate its Where operators make.
+    private sealed record Inner(SqlSource Source, Element Element, SqlExpression? Predicate);
+
     // An anonymous type, a record or a DTO: constructor arguments, then member assignments, each an element.
     private sealed record NewElement(
         ConstructorInfo Constructor,
@@ -124,6 +135,17 @@ internal static class QueryTranslator
         private int aliases;
         private string? pagingWarning;
 
+        // The elements of lambda parameters other than an operator's own: a join's two sides, a correlated inner.
+        private Dictionary<ParameterExpression, Element> scope = [];
+
+        // The slots read as sets, shared with the translations of inner sequences.
+        private List<int> setSlots = [];
+
+        // Whether a set slot may be a root: only as the inner sequence of a SelectMany (spec §3.6, R4).
+        private bool setRoots;
+
+        private GroupElement? pendingGroup;
+
         // The join each reference navigation of an entity element added to the current select, by the element's columns.
         private Dictionary<(SqlExpression[] Owner, RuntimeNavigation Navigation), EntityElement> joins = [];
 
@@ -142,6 +164,8 @@ internal static class QueryTranslator
             }
 
             Apply(tree);
+            if (pendingGroup is { } group)
+                throw Refused(group.Call, GroupJoinAlone);
             composed |= terminal is not (TerminalOperator.ToList or TerminalOperator.ToArray or TerminalOperator.Stream);
             return terminal switch
             {
@@ -160,6 +184,13 @@ internal static class QueryTranslator
                 case QueryRootExpression root:
                     Start(root);
                     break;
+                case SlotExpression slot when setRoots && SlotWalker.SetEntityType(slot.ValueType) is { } set:
+                    setSlots.Add(slot.Index);
+                    rootType = set;
+                    Start(set);
+                    break;
+                case SlotExpression slot when typeof(IQueryable).IsAssignableFrom(slot.ValueType):
+                    throw Refused(slot, ExpressionTranslator.Subqueries);
                 case MethodCallExpression call when IsNoTracking(call):
                     Apply(call.Arguments[0]);
                     break;
@@ -185,23 +216,41 @@ internal static class QueryTranslator
                 StartRaw(raw);
                 return;
             }
-            entityType =
-                model.FindEntityType(root.EntityType)
-                ?? throw new InvalidOperationException($"The entity type {root.EntityType.Name} is not in the model.");
-            const string alias = "t0";
-            source = new SqlTableSource(TableOf(entityType), alias);
-            element = new EntityElement(
-                entityType,
-                [.. entityType.Properties.Select(p => new SqlColumnRef(alias, p.Column, p.Kind, p.StoreType, p.IsNullable))]
-            );
+            Start(root.EntityType);
         }
+
+        private void Start(Type type)
+        {
+            entityType =
+                model.FindEntityType(type)
+                ?? throw new InvalidOperationException($"The entity type {type.Name} is not in the model.");
+            string alias = "t" + aliases;
+            source = new SqlTableSource(TableOf(entityType), alias);
+            element = TableElement(entityType, alias, optional: false);
+        }
+
+        // A table's columns, every one of which may be NULL when the table is optional (read through a LEFT JOIN).
+        private static EntityElement TableElement(RuntimeEntityType type, string alias, bool optional) =>
+            new(
+                type,
+                [
+                    .. type.Properties.Select(p => new SqlColumnRef(
+                        alias,
+                        p.Column,
+                        p.Kind,
+                        p.StoreType,
+                        p.IsNullable || optional
+                    )),
+                ],
+                optional
+            );
 
         // The text is a derived table "t0" whose holes are parameters; its columns are read by name: an entity's mapped
         // columns, a scalar's "Value", or an ad hoc row type's properties. The text may return NULL in any column a
         // reference or nullable type can hold.
         private void StartRaw(RawQueryRootExpression raw)
         {
-            const string alias = "t0";
+            string alias = "t" + aliases;
             var holes = new SqlParameter[raw.Holes.Count];
             for (int i = 0; i < holes.Length; i++)
             {
@@ -288,6 +337,8 @@ internal static class QueryTranslator
         {
             composed = true;
             string name = call.Method.Name;
+            if (pendingGroup is { } group && name != nameof(Queryable.SelectMany))
+                throw Refused(group.Call, GroupJoinAlone);
             switch (name)
             {
                 case nameof(Queryable.Where):
@@ -342,8 +393,296 @@ internal static class QueryTranslator
                         Wrap(keepOrderings: true);
                     element = Selected(selector);
                     break;
+                case nameof(Queryable.Join) or nameof(Queryable.GroupJoin):
+                    JoinOperator(call);
+                    break;
+                case nameof(Queryable.SelectMany):
+                    SelectMany(call);
+                    break;
                 default:
                     throw Refused(call, name + " is not supported by Darkraise.Data queries.");
+            }
+        }
+
+        // Join adds an INNER JOIN on the keys; GroupJoin keeps the same join as a group for the next SelectMany.
+        private void JoinOperator(MethodCallExpression call)
+        {
+            if (call.Arguments.Count != 5)
+                throw Overload(call);
+            LambdaExpression outerKey = ArgumentLambda(call, 2, 1);
+            LambdaExpression innerKey = ArgumentLambda(call, 3, 1);
+            LambdaExpression result = ArgumentLambda(call, 4, 2);
+            if (Paged || distinct)
+                Wrap(keepOrderings: true);
+            Inner inner = InnerQuery(call.Arguments[1], correlated: false, setRoots);
+            SqlExpression on = KeyCondition(outerKey, innerKey, inner.Element);
+            if (inner.Predicate is { } filter)
+                on = And(on, filter);
+            if (call.Method.Name == nameof(Queryable.GroupJoin))
+            {
+                pendingGroup = new GroupElement(inner.Source, inner.Element, on, call);
+                element = Scoped(() => Selected(result), (result.Parameters[0], element), (result.Parameters[1], pendingGroup));
+                return;
+            }
+            source = new SqlJoinSource(source, inner.Source, SqlJoinKind.Inner, on);
+            element = Scoped(() => Selected(result), (result.Parameters[0], element), (result.Parameters[1], inner.Element));
+        }
+
+        // A single key compares with the server's equality, so NULL matches nothing as in LINQ; each member of an anonymous
+        // composite key compares with C# equality, NULL matching NULL (R15).
+        private SqlExpression KeyCondition(LambdaExpression outerKey, LambdaExpression innerKey, Element inner)
+        {
+            bool composite =
+                outerKey.Body is NewExpression { Members: not null } && innerKey.Body is NewExpression { Members: not null };
+            Expression[] outerParts = composite ? [.. ((NewExpression)outerKey.Body).Arguments] : [outerKey.Body];
+            Expression[] innerParts = composite ? [.. ((NewExpression)innerKey.Body).Arguments] : [innerKey.Body];
+            if (outerParts.Length != innerParts.Length)
+                throw Refused(innerKey, "the two keys of a join have different members.");
+            SqlExpression? on = null;
+            for (int i = 0; i < outerParts.Length; i++)
+            {
+                SqlExpression left = Scoped(
+                    () => Value(outerParts[i], outerKey.Parameters[0]),
+                    (outerKey.Parameters[0], element)
+                );
+                SqlExpression right = Scoped(() => Value(innerParts[i], innerKey.Parameters[0]), (innerKey.Parameters[0], inner));
+                if (!composite)
+                {
+                    left = left with { MayBeNull = false };
+                    right = right with { MayBeNull = false };
+                }
+                var equal = new SqlBinary(
+                    SqlOperator.Equal,
+                    left,
+                    right,
+                    ScalarKind.Boolean,
+                    "boolean",
+                    left.MayBeNull || right.MayBeNull
+                );
+                on = And(on, equal);
+            }
+            return on!;
+        }
+
+        // SelectMany joins the collection a navigation, a GroupJoin's groups or a set reaches: INNER, LEFT under
+        // DefaultIfEmpty, CROSS for a set with no condition (spec §3.6).
+        private void SelectMany(MethodCallExpression call)
+        {
+            if (call.Arguments.Count is not (2 or 3))
+                throw Overload(call);
+            LambdaExpression collection = ArgumentLambda(call, 1, 1);
+            LambdaExpression? result = call.Arguments.Count == 3 ? ArgumentLambda(call, 2, 2) : null;
+            if (Paged || distinct)
+                Wrap(keepOrderings: true);
+            Expression body = collection.Body;
+            bool left = false;
+            if (
+                body is MethodCallExpression { Method.Name: nameof(Queryable.DefaultIfEmpty), Arguments.Count: 1 } empty
+                && IsSequence(empty)
+            )
+            {
+                left = true;
+                body = empty.Arguments[0];
+            }
+            RefusePaging(body);
+            Inner inner = Collection(body, collection.Parameters[0]);
+            Element joined = inner.Element;
+            SqlExpression? on = inner.Predicate;
+            SqlJoinKind kind =
+                left ? SqlJoinKind.Left
+                : on is null ? SqlJoinKind.Cross
+                : SqlJoinKind.Inner;
+            if (left)
+            {
+                on ??= new SqlLiteral(SqlLiteralKind.True);
+                joined = joined is EntityElement entity
+                    ? entity with
+                    {
+                        Columns = [.. entity.Columns.Select(c => c with { MayBeNull = true })],
+                        Optional = true,
+                    }
+                    : throw Refused(body, "DefaultIfEmpty applies only to a sequence of entities.");
+            }
+            source = new SqlJoinSource(source, inner.Source, kind, on);
+            element = result is null
+                ? joined
+                : Scoped(() => Selected(result), (result.Parameters[0], element), (result.Parameters[1], joined));
+            if (pendingGroup is { } group)
+                throw Refused(group.Call, GroupJoinAlone);
+        }
+
+        // An inner sequence of a SelectMany never orders, skips or takes: a join would lose it.
+        private void RefusePaging(Expression body)
+        {
+            for (
+                Expression node = body;
+                node is MethodCallExpression { Arguments.Count: > 0 } call && IsSequence(call);
+                node = call.Arguments[0]
+            )
+            {
+                if (
+                    call.Method.Name
+                    is nameof(Queryable.OrderBy)
+                        or nameof(Queryable.OrderByDescending)
+                        or nameof(Queryable.ThenBy)
+                        or nameof(Queryable.ThenByDescending)
+                        or nameof(Queryable.Skip)
+                        or nameof(Queryable.Take)
+                        or nameof(Queryable.SkipWhile)
+                        or nameof(Queryable.TakeWhile)
+                )
+                {
+                    throw Refused(body, "the inner sequence of a SelectMany cannot order, skip or take.");
+                }
+            }
+        }
+
+        // The collection of a SelectMany: a collection or skip navigation of an entity, or a GroupJoin's groups, each
+        // filtered by Where only; otherwise a set slot composed with operators, read by a translation of its own.
+        private Inner Collection(Expression body, ParameterExpression owner)
+        {
+            Expression node = body;
+            List<LambdaExpression> filters = [];
+            while (
+                node is MethodCallExpression { Method.Name: nameof(Queryable.Where), Arguments.Count: 2 } where
+                && IsSequence(where)
+                && StripQuotes(where.Arguments[1]) is LambdaExpression { Parameters.Count: 1 } filter
+            )
+            {
+                filters.Insert(0, filter);
+                node = where.Arguments[0];
+            }
+            Expression root = body;
+            while (root is MethodCallExpression { Arguments.Count: > 0 } call && IsSequence(call))
+                root = call.Arguments[0];
+
+            Inner? reached = null;
+            if (root is MemberExpression { Expression: { } path } member && Resolve(path, owner) is EntityElement entity)
+            {
+                if (entity.Type.FindNavigation(member.Member.Name) is { IsCollection: true } navigation)
+                    reached = NavigationInner(entity, navigation);
+                else if (entity.Type.SkipNavigations.FirstOrDefault(skip => skip.Name == member.Member.Name) is { } skip)
+                    reached = SkipInner(entity, skip);
+            }
+            else if (Resolve(root, owner) is GroupElement group)
+            {
+                pendingGroup = null;
+                reached = new Inner(group.Source, group.Inner, group.On);
+            }
+
+            if (reached is null)
+            {
+                bool correlated = new ParameterFinder([owner, .. scope.Keys]).Finds(body);
+                return Scoped(() => InnerQuery(body, correlated, setRoot: true), (owner, element));
+            }
+            if (node != root)
+                throw Refused(body, "a SelectMany over a navigation composes only Where and DefaultIfEmpty.");
+            SqlExpression? on = reached.Predicate;
+            foreach (LambdaExpression filter in filters)
+                on = And(on, Scoped(() => Predicate(filter), (owner, element), (filter.Parameters[0], reached.Element)));
+            return reached with { Predicate = on };
+        }
+
+        // A collection navigation joins its target on the owner's key.
+        private Inner NavigationInner(EntityElement owner, RuntimeNavigation navigation)
+        {
+            RuntimeForeignKey key = navigation.ForeignKey!;
+            bool onDependent = ReferenceEquals(key.DependentToPrincipal, navigation);
+            string alias = "t" + ++aliases;
+            EntityElement target = TableElement(navigation.TargetType, alias, optional: false);
+            SqlExpression on = onDependent
+                ? KeyEquality(owner, key.Properties, target, key.PrincipalKey.Properties)
+                : KeyEquality(owner, key.PrincipalKey.Properties, target, key.Properties);
+            return new Inner(new SqlTableSource(TableOf(navigation.TargetType), alias), target, on);
+        }
+
+        // A skip navigation joins the join table and its target as one nested join, so a LEFT JOIN keeps a row with no
+        // target whole.
+        private Inner SkipInner(EntityElement owner, RuntimeSkipNavigation skip)
+        {
+            string rowAlias = "t" + ++aliases;
+            string targetAlias = "t" + ++aliases;
+            EntityElement row = TableElement(skip.JoinType, rowAlias, optional: false);
+            EntityElement target = TableElement(skip.TargetType, targetAlias, optional: false);
+            RuntimeForeignKey inverse = skip.InverseForeignKey;
+            var pair = new SqlJoinSource(
+                new SqlTableSource(TableOf(skip.JoinType), rowAlias),
+                new SqlTableSource(TableOf(skip.TargetType), targetAlias),
+                SqlJoinKind.Inner,
+                KeyEquality(row, inverse.Properties, target, inverse.PrincipalKey.Properties)
+            );
+            SqlExpression on = KeyEquality(owner, skip.ForeignKey.PrincipalKey.Properties, row, skip.ForeignKey.Properties);
+            return new Inner(pair, target, on);
+        }
+
+        // Equal keys match and NULL matches nothing: the server's plain equality.
+        private static SqlExpression KeyEquality(
+            EntityElement owner,
+            IReadOnlyList<RuntimeProperty> ownerKey,
+            EntityElement target,
+            IReadOnlyList<RuntimeProperty> targetKey
+        )
+        {
+            SqlExpression? on = null;
+            for (int i = 0; i < ownerKey.Count; i++)
+            {
+                var equal = new SqlBinary(
+                    SqlOperator.Equal,
+                    owner.Columns[ownerKey[i].Index] with
+                    {
+                        MayBeNull = false,
+                    },
+                    target.Columns[targetKey[i].Index] with
+                    {
+                        MayBeNull = false,
+                    },
+                    ScalarKind.Boolean,
+                    "boolean",
+                    false
+                );
+                on = And(on, equal);
+            }
+            return on!;
+        }
+
+        // An inner sequence read by a translation of its own, sharing the aliases, parameters and set slots: a table
+        // and its Where predicate, or a derived table when it pages or is distinct. A correlated inner cannot be one.
+        private Inner InnerQuery(Expression tree, bool correlated, bool setRoot)
+        {
+            var inner = new Translation(model, rowTypes, dialect, expressions, sensitive)
+            {
+                aliases = aliases + 1,
+                scope = new(scope),
+                setSlots = setSlots,
+                setRoots = setRoot,
+            };
+            inner.Apply(tree);
+            if (inner.pendingGroup is { } group)
+                throw Refused(group.Call, GroupJoinAlone);
+            if (inner.Paged || inner.distinct)
+            {
+                if (correlated)
+                    throw Refused(tree, "a correlated inner sequence composes only Where and Select.");
+                inner.Wrap(keepOrderings: false);
+            }
+            aliases = inner.aliases;
+            pagingWarning ??= inner.pagingWarning;
+            return new Inner(inner.source, inner.element, inner.predicate);
+        }
+
+        private T Scoped<T>(Func<T> body, params (ParameterExpression Parameter, Element Element)[] bindings)
+        {
+            Dictionary<ParameterExpression, Element> saved = scope;
+            scope = new(scope);
+            foreach ((ParameterExpression parameter, Element bound) in bindings)
+                scope[parameter] = bound;
+            try
+            {
+                return body();
+            }
+            finally
+            {
+                scope = saved;
             }
         }
 
@@ -409,6 +748,8 @@ internal static class QueryTranslator
                     for (int i = 0; i < bindings.Length; i++)
                         bindings[i] = (creation.Bindings[i].Property, Remap(creation.Bindings[i].Value, columns, ref next));
                     return creation with { Arguments = arguments, Bindings = bindings };
+                case GroupElement:
+                    return element;
                 default:
                     throw new UnreachableException();
             }
@@ -423,7 +764,7 @@ internal static class QueryTranslator
         }
 
         // The shaper reads by ordinal only: each element's plan names the columns it reads in the outermost select list.
-        private static ProjectionPlan Plan(Element element, ref int next)
+        private ProjectionPlan Plan(Element element, ref int next)
         {
             switch (element)
             {
@@ -441,6 +782,8 @@ internal static class QueryTranslator
                     for (int i = 0; i < bindings.Length; i++)
                         bindings[i] = (creation.Bindings[i].Property, Plan(creation.Bindings[i].Value, ref next));
                     return new NewProjection(creation.Constructor, arguments, bindings, creation.ClrType, creation.Source);
+                case GroupElement group:
+                    throw Refused(group.Call, "the groups of a GroupJoin cannot be part of a query's result.");
                 default:
                     throw new UnreachableException();
             }
@@ -539,7 +882,10 @@ internal static class QueryTranslator
             new(source, predicate, orderings, limit, offset, distinct, projection);
 
         private TranslatedQuery Done(SelectExpression select, ProjectionPlan projection) =>
-            new(NullSemantics.Rewrite(select), projection, [.. expressions.Plans], pagingWarning, composed);
+            new(NullSemantics.Rewrite(select), projection, [.. expressions.Plans], pagingWarning, composed)
+            {
+                SetSlots = setSlots,
+            };
 
         private void Warn(string op)
         {
@@ -604,6 +950,8 @@ internal static class QueryTranslator
         // earlier, an entity's column or the entity a reference navigation joins; null for any other node.
         private Element? Resolve(Expression node, ParameterExpression parameter)
         {
+            if (node is ParameterExpression bound && scope.TryGetValue(bound, out Element? scoped))
+                return scoped;
             if (node == parameter)
                 return element;
             if (IsPropertyCall(node, out MethodCallExpression? call))
@@ -688,44 +1036,10 @@ internal static class QueryTranslator
             bool optional = !(key.IsRequired && onDependent) || owner.Optional;
             RuntimeEntityType target = navigation.TargetType;
             string alias = "t" + ++aliases;
-
-            // Equal keys match, and NULL matches nothing: the condition is the server's plain equality.
-            SqlExpression? on = null;
-            for (int i = 0; i < ownerKey.Count; i++)
-            {
-                SqlExpression left = owner.Columns[ownerKey[i].Index] is SqlColumnRef column
-                    ? column with
-                    {
-                        MayBeNull = false,
-                    }
-                    : owner.Columns[ownerKey[i].Index];
-                RuntimeProperty right = targetKey[i];
-                var equal = new SqlBinary(
-                    SqlOperator.Equal,
-                    left,
-                    new SqlColumnRef(alias, right.Column, right.Kind, right.StoreType, false),
-                    ScalarKind.Boolean,
-                    "boolean",
-                    false
-                );
-                on = And(on, equal);
-            }
-
+            EntityElement joined = TableElement(target, alias, optional);
+            SqlExpression on = KeyEquality(owner, ownerKey, joined, targetKey);
             SqlJoinKind kind = optional ? SqlJoinKind.Left : SqlJoinKind.Inner;
             source = new SqlJoinSource(source, new SqlTableSource(TableOf(target), alias), kind, on);
-            var joined = new EntityElement(
-                target,
-                [
-                    .. target.Properties.Select(p => new SqlColumnRef(
-                        alias,
-                        p.Column,
-                        p.Kind,
-                        p.StoreType,
-                        p.IsNullable || optional
-                    )),
-                ],
-                optional
-            );
             joins[(owner.Columns, navigation)] = joined;
             return joined;
         }
@@ -845,6 +1159,15 @@ internal static class QueryTranslator
             );
         }
 
+        // One part of a lambda's body, such as a member of a composite key.
+        private SqlExpression Value(Expression body, ParameterExpression parameter)
+        {
+            RefuseCollections(body);
+            return expressions
+                .Translate(body, node => Bind(node, parameter), (node, absent) => EntityTest(node, parameter, absent))
+                .Sql;
+        }
+
         // The lambda's parameter is the current element: a scalar is its value; an entity or an object is read through
         // its members.
         private Mapped? Bind(Expression node, ParameterExpression parameter) =>
@@ -874,6 +1197,11 @@ internal static class QueryTranslator
             }
             return lambda;
         }
+
+        private LambdaExpression ArgumentLambda(MethodCallExpression call, int index, int parameters) =>
+            StripQuotes(call.Arguments[index]) is LambdaExpression lambda && lambda.Parameters.Count == parameters
+                ? lambda
+                : throw Overload(call);
 
         private Expression CountArgument(MethodCallExpression call) =>
             call.Arguments.Count == 2 && call.Arguments[1].Type == typeof(int) ? call.Arguments[1] : throw Overload(call);
@@ -912,6 +1240,10 @@ internal static class QueryTranslator
 
         private static bool IsQueryable(MethodCallExpression call) => call.Method.DeclaringType == typeof(Queryable);
 
+        // An operator over a set or over a navigation's collection.
+        private static bool IsSequence(MethodCallExpression call) =>
+            call.Method.DeclaringType == typeof(Queryable) || call.Method.DeclaringType == typeof(Enumerable);
+
         private static bool IsNoTracking(MethodCallExpression call) =>
             call.Method.Name == "AsNoTracking" && call.Method.DeclaringType?.FullName == ExtensionsType;
 
@@ -935,11 +1267,30 @@ internal static class QueryTranslator
                     .. creation.Arguments.SelectMany(Expressions),
                     .. creation.Bindings.SelectMany(binding => Expressions(binding.Value)),
                 ],
+                GroupElement => [],
                 _ => throw new UnreachableException(),
             };
 
         private static SqlExpression And(SqlExpression? left, SqlExpression right) =>
             left is null ? right : ExpressionTranslator.Logical(SqlOperator.And, left, right);
+    }
+
+    // Whether a tree reads one of the given lambda parameters.
+    private sealed class ParameterFinder(IReadOnlyCollection<ParameterExpression> parameters) : ExpressionVisitor
+    {
+        private bool found;
+
+        public bool Finds(Expression tree)
+        {
+            Visit(tree);
+            return found;
+        }
+
+        protected override Expression VisitParameter(ParameterExpression node)
+        {
+            found |= parameters.Contains(node);
+            return node;
+        }
     }
 
     private sealed class CollectionFinder(RuntimeModel model) : ExpressionVisitor
