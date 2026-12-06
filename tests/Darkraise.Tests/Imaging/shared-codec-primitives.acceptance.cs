@@ -825,6 +825,50 @@ public sealed class SharedCodecPrimitivesAcceptanceCompression
         }
     }
 
+    // Spec Ruling 21: libwebp-derived members live in their own .LibWebP.cs partials, never in the shared files.
+    [Fact]
+    public void a7_libwebp_writer_members_live_in_their_libwebp_partials()
+    {
+        const BindingFlags Any = BindingFlags.Public | BindingFlags.NonPublic;
+        Assert.NotNull(
+            typeof(BoolEncoder).GetMethod("WriteSignedLibWebP", Any | BindingFlags.Instance, [typeof(int), typeof(int)])
+        );
+        Assert.NotNull(typeof(BoolEncoder).GetMethod("FinishLibWebP", Any | BindingFlags.Instance, Type.EmptyTypes));
+        Assert.NotNull(
+            typeof(HuffmanCodeBuilder).GetMethod(
+                "BuildLibWebP",
+                Any | BindingFlags.Static,
+                [typeof(ReadOnlySpan<uint>), typeof(int), typeof(Span<byte>), typeof(Span<ushort>)]
+            )
+        );
+
+        string folder = Path.Combine(Acc.Repo(), "src", "Darkraise", "IO", "Compression");
+        (string File, string Origin, string[] Members)[] partials =
+        [
+            (
+                "BoolEncoder",
+                "src/utils/bit_writer_utils.c",
+                ["void WriteSignedLibWebP(int value, int bits)", "void FinishLibWebP()"]
+            ),
+            (
+                "HuffmanCodeBuilder",
+                "src/utils/huffman_encode_utils.c",
+                ["static void BuildLibWebP(ReadOnlySpan<uint> histogram, int maxLength, Span<byte> lengths, Span<ushort> codes)"]
+            ),
+        ];
+        foreach (var (file, origin, members) in partials)
+        {
+            string[] partial = File.ReadAllLines(Path.Combine(folder, file + ".LibWebP.cs"));
+            string shared = File.ReadAllText(Path.Combine(folder, file + ".cs"));
+            Assert.Equal("// Origin: https://github.com/webmproject/libwebp/blob/v1.6.0/" + origin, partial[0]);
+            foreach (string member in members)
+            {
+                Assert.Contains(partial, line => line.Contains(member, StringComparison.Ordinal));
+                Assert.DoesNotContain(member.Split('(')[0].Split(' ')[^1], shared, StringComparison.Ordinal);
+            }
+        }
+    }
+
     [Fact]
     public void a8_qm_decoder_keeps_decoding_truncated_or_marker_ended_input_without_throwing()
     {

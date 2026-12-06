@@ -43,6 +43,8 @@ public sealed class PortedFileHeaderTests
         ("Imaging/Pixels/JpegResample.Vector.cs", LibjpegTurbo + "jdsample.c", LibjpegTurboTag),
         ("IO/Compression/BoolDecoder.cs", Rfc6386, "RFC 6386 (November 2011)"),
         ("IO/Compression/BoolEncoder.cs", Rfc6386, "RFC 6386 (November 2011)"),
+        ("IO/Compression/BoolEncoder.LibWebP.cs", LibWebP + "utils/bit_writer_utils.c", "libwebp 1.6.0"),
+        ("IO/Compression/HuffmanCodeBuilder.LibWebP.cs", LibWebP + "utils/huffman_encode_utils.c", "libwebp 1.6.0"),
         ("Imaging/Codecs/Png/ApngCompositor.cs", Apngdis, "2.9"),
         ("Imaging/Codecs/Gif/GifWuQuantizer.cs", WuQuantizer, "Wu's quantizer v. 2 (Graphics Gems II, 1991)"),
         ("Imaging/Codecs/WebP/Vp8LDecoder.cs", LibWebP + "dec/vp8l_dec.c", "libwebp 1.6.0"),

@@ -5,6 +5,18 @@
  *   webp_encode_reference --log-maths <file> <case.json> <out.webp>
  *                                                   the same, appending one line per wrapped libm call to <file>
  *   webp_encode_reference --version                 print "libwebp 1.6.0 optimized-routines <tag>"
+ *   webp_encode_reference --selftest-bitwriter <seed>
+ *                                                   print {"seed", "ops", "bytes"}: a seeded random sequence of
+ *                                                   VP8PutBit ([0, bit, prob]), VP8PutBits ([1, value, bits]) and
+ *                                                   VP8PutSignedBits ([2, value, bits]) calls, and the bytes of the
+ *                                                   writer after VP8BitWriterFinish (lowercase hex); seeds 1, 2
+ *                                                   and 3 make 0, 1500 and 3000 calls, a larger seed that many
+ *   webp_encode_reference --selftest-huffman <seed>
+ *                                                   print {"seed", "cases": [{"limit", "histogram", "lengths",
+ *                                                   "codes"}]}: VP8LCreateHuffmanTree over seeded histograms (an
+ *                                                   all-zero one, a single symbol, one whose optimal code passes the
+ *                                                   limit, then random ones) at limits 15 and 7; "histogram" is the
+ *                                                   input before the call, which rewrites it
  *
  * The case file is a JSON object; every path in it is relative to the case file's directory:
  *
@@ -34,6 +46,8 @@
 
 #include "webp/encode.h"
 #include "webp/mux.h"
+#include "src/utils/bit_writer_utils.h"
+#include "src/utils/huffman_encode_utils.h"
 
 #ifndef WEBP_OPTROUTINES_TAG
 #error "the recipe defines WEBP_OPTROUTINES_TAG as the pinned optimized-routines tag"
@@ -400,6 +414,152 @@ static int encode(const char *case_file, const char *output)
     return 0;
 }
 
+/* xorshift32 over a seed-derived non-zero state: the self-tests print every value they draw, so no reader needs it. */
+static uint32_t selftest_state;
+
+static uint32_t selftest_next(void)
+{
+    uint32_t x = selftest_state;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    return selftest_state = x;
+}
+
+static uint32_t selftest_below(uint32_t n) { return selftest_next() % n; }
+
+static void selftest_seed(const char *text)
+{
+    char *end = NULL;
+    unsigned long seed = strtoul(text, &end, 10);
+    if (end == text || *end != '\0')
+        fail("the seed is not a number", text);
+    selftest_state = (uint32_t)seed * 2654435761u + 1u;
+    if (selftest_state == 0)
+        selftest_state = 1;
+    printf("{\"seed\": %lu", seed);
+}
+
+/* Probabilities lean to the ends of the range so runs of 0xff bytes and carries into them occur. */
+static int selftest_probability(void)
+{
+    switch (selftest_below(4)) {
+    case 0: return (int)selftest_below(8);
+    case 1: return 248 + (int)selftest_below(8);
+    default: return (int)selftest_below(256);
+    }
+}
+
+static int selftest_bitwriter(const char *seed_text)
+{
+    selftest_seed(seed_text);
+    uint32_t count = (uint32_t)strtoul(seed_text, NULL, 10);
+    count = count == 0 ? 0 : count <= 3 ? (count - 1) * 1500 : count;
+    VP8BitWriter writer;
+    if (!VP8BitWriterInit(&writer, 0))
+        fail("VP8BitWriterInit failed", NULL);
+    printf(", \"ops\": [");
+    for (uint32_t i = 0; i < count; i++) {
+        uint32_t kind = selftest_below(8);
+        if (kind < 5) {
+            int prob = selftest_probability();
+            int bit = (int)selftest_below(2);
+            VP8PutBit(&writer, bit, prob);
+            printf("%s[0, %d, %d]", i ? ", " : "", bit, prob);
+        } else if (kind < 7) {
+            int bits = 1 + (int)selftest_below(24);
+            uint32_t value = selftest_next() & ((1u << bits) - 1u);
+            VP8PutBits(&writer, value, bits);
+            printf("%s[1, %u, %d]", i ? ", " : "", value, bits);
+        } else {
+            int bits = 1 + (int)selftest_below(8);
+            int magnitude = (int)selftest_below(1u << bits);
+            int value = selftest_below(2) ? -magnitude : magnitude;
+            VP8PutSignedBits(&writer, value, bits);
+            printf("%s[2, %d, %d]", i ? ", " : "", value, bits);
+        }
+    }
+    const uint8_t *bytes = VP8BitWriterFinish(&writer);
+    if (writer.error)
+        fail("the bit writer failed", NULL);
+    printf("], \"bytes\": \"");
+    for (size_t i = 0; i < VP8BitWriterSize(&writer); i++)
+        printf("%02x", bytes[i]);
+    printf("\"}\n");
+    VP8BitWriterWipeOut(&writer);
+    return 0;
+}
+
+static void selftest_print_array(const char *name, const uint32_t *values, int count)
+{
+    printf(", \"%s\": [", name);
+    for (int i = 0; i < count; i++)
+        printf("%s%u", i ? ", " : "", values[i]);
+    printf("]");
+}
+
+/* Case 0 is all zeros, 1 a single symbol, 2 and 3 a code past the limit (Fibonacci counts at 15, powers of two at 7);
+   later cases mix runs of zeros, runs of one value and random counts, which OptimizeHuffmanForRle rewrites. */
+static void selftest_histogram(int index, uint32_t *histogram, int size, int limit)
+{
+    memset(histogram, 0, (size_t)size * sizeof(*histogram));
+    if (index == 0)
+        return;
+    if (index == 1) {
+        histogram[selftest_below((uint32_t)size)] = 1 + selftest_below(1000);
+        return;
+    }
+    if (index == 2 || index == 3) {
+        uint32_t a = 1, b = 1;
+        int symbols = limit == 7 ? size : 30;
+        for (int i = 0; i < symbols; i++) {
+            histogram[i] = limit == 7 ? 1u << i : a;
+            uint32_t next = a + b;
+            a = b;
+            b = next;
+        }
+        return;
+    }
+    int i = 0;
+    while (i < size) {
+        int run = 1 + (int)selftest_below(12);
+        uint32_t kind = selftest_below(4);
+        uint32_t value = kind == 0 ? 0 : kind == 1 ? 1 + selftest_below(8) : 1 + selftest_below(5000);
+        for (; run > 0 && i < size; run--, i++)
+            histogram[i] = kind == 3 ? selftest_below(2) ? 0 : 1 + selftest_below(300) : value;
+    }
+}
+
+static int selftest_huffman(const char *seed_text)
+{
+    static const int sizes[] = { 19, 40, 256, 280 };
+    selftest_seed(seed_text);
+    printf(", \"cases\": [");
+    for (int index = 0; index < 12; index++) {
+        int limit = index % 2 == 0 ? 15 : 7;
+        int size = limit == 7 ? 19 : sizes[1 + selftest_below(3)];
+        uint32_t histogram[280], input[280], symbols[280];
+        uint8_t lengths[280] = { 0 }, rle[280];
+        uint16_t codes[280] = { 0 };
+        HuffmanTree tree[3 * 280];
+        HuffmanTreeCode code = { size, lengths, codes };
+        selftest_histogram(index, histogram, size, limit);
+        memcpy(input, histogram, sizeof(input));
+        VP8LCreateHuffmanTree(histogram, limit, rle, tree, &code);
+        printf("%s{\"limit\": %d", index ? ", " : "", limit);
+        selftest_print_array("histogram", input, size);
+        for (int i = 0; i < size; i++)
+            symbols[i] = lengths[i];
+        selftest_print_array("lengths", symbols, size);
+        for (int i = 0; i < size; i++)
+            symbols[i] = codes[i];
+        selftest_print_array("codes", symbols, size);
+        printf("}");
+    }
+    printf("]}\n");
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
 #ifndef WEBP_DISPATCH_ON
@@ -420,8 +580,13 @@ int main(int argc, char **argv)
             fail("cannot write the maths log", argv[2]);
         return status;
     }
+    if (argc == 3 && strcmp(argv[1], "--selftest-bitwriter") == 0)
+        return selftest_bitwriter(argv[2]);
+    if (argc == 3 && strcmp(argv[1], "--selftest-huffman") == 0)
+        return selftest_huffman(argv[2]);
     if (argc == 3)
         return encode(argv[1], argv[2]);
-    fprintf(stderr, "usage: webp_encode_reference [--log-maths <file>] <case.json> <out.webp> | --version\n");
+    fprintf(stderr, "usage: webp_encode_reference [--log-maths <file>] <case.json> <out.webp> | --version"
+                    " | --selftest-bitwriter <seed> | --selftest-huffman <seed>\n");
     return 2;
 }
