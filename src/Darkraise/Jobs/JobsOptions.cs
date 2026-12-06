@@ -7,7 +7,9 @@ namespace Darkraise.Jobs;
 /// </summary>
 public sealed class JobsOptions
 {
+    private static readonly TimeSpan MaxShutdownTimeout = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
     private int _workerCount = 4;
+    private TimeSpan _shutdownTimeout = TimeSpan.FromSeconds(30);
 
     /// <summary>
     /// Gets or sets the number of concurrent workers. Must be at least 1. Default is 4.
@@ -92,6 +94,38 @@ public sealed class JobsOptions
     /// Gets or sets the ceiling for the exponential retry backoff. Default is 1 hour.
     /// </summary>
     public TimeSpan MaxRetryDelay { get; set; } = TimeSpan.FromHours(1);
+
+    /// <summary>
+    /// Gets or sets how long <see cref="Server.JobServer.StopAsync"/> waits for running jobs and the server's background
+    /// loops to end after it has cancelled them. Default is 30 seconds.
+    /// </summary>
+    /// <remarks>
+    /// A job still running when the time is up is left to finish on its own: the stop logs a warning naming it, stops
+    /// renewing its claim and returns, and the job stays <see cref="JobState.Processing"/> until the abandoned-job sweep
+    /// re-enqueues it after <see cref="AbandonedJobTimeout"/>; whatever outcome it writes after that is refused.
+    /// <see cref="TimeSpan.Zero"/> checks once whether everything has ended without waiting, and
+    /// <see cref="Timeout.InfiniteTimeSpan"/> waits without a bound, as the server did before this option existed.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when the value is negative other than <see cref="Timeout.InfiniteTimeSpan"/>, or longer than
+    /// 4,294,967,294 milliseconds.
+    /// </exception>
+    public TimeSpan ShutdownTimeout
+    {
+        get => _shutdownTimeout;
+        set
+        {
+            if (value != Timeout.InfiniteTimeSpan && (value < TimeSpan.Zero || value > MaxShutdownTimeout))
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(ShutdownTimeout),
+                    value,
+                    "ShutdownTimeout must be Timeout.InfiniteTimeSpan or between zero and 4294967294 milliseconds."
+                );
+            }
+            _shutdownTimeout = value;
+        }
+    }
 
     /// <summary>
     /// Gets or sets the JSON type metadata for job arguments, consulted before reflection. Under NativeAOT, where
