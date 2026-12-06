@@ -416,6 +416,7 @@ jobs:
           if [ "$FUZZ" = png-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.png)"; fi
           if [ "$FUZZ" = jpeg-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.jpeg)"; fi
           if [ "$FUZZ" = gif-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.gif)"; fi
+          if [ "$FUZZ" = webp-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.webp)"; fi
           if [ -n "$include" ]; then git lfs pull --include "$include"; fi
           after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           downloaded=$((after - before))
@@ -435,6 +436,7 @@ jobs:
           if [ "$FUZZ" = png-decode ]; then seeds=(--seeds tests/assets/verification/conformance/png/cases --seeds tests/assets/verification/fuzz/png-decode/seeds); fi
           if [ "$FUZZ" = jpeg-decode ]; then seeds=(--seeds tests/assets/verification/conformance/jpeg/cases); fi
           if [ "$FUZZ" = gif-decode ]; then seeds=(--seeds tests/assets/verification/conformance/gif/cases --seeds tests/assets/verification/fuzz/gif-decode/seeds); fi
+          if [ "$FUZZ" = webp-decode ]; then seeds=(--seeds tests/assets/verification/conformance/webp/cases --seeds tests/assets/verification/fuzz/webp-decode/seeds); fi
           python3 tools/fuzz/run.py --target "$FUZZ" --minutes "$FUZZ_MINUTES" --published "$RUNNER_TEMP/fuzz" \
             --sharpfuzz "$RUNNER_TEMP/tools/sharpfuzz" "${seeds[@]}" \
             --out "$RUNNER_TEMP/fuzz-out" --summary "$GITHUB_STEP_SUMMARY"

@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Tests.Codecs.WebP;
 using Darkraise.Imaging.Tests.Conformance;
+using Darkraise.Imaging.Tests.Fuzzing;
 using Darkraise.Tests.Benchmarks;
 using Xunit;
 
@@ -100,8 +101,13 @@ public sealed class WebPCodecAcceptanceTests
         new WebPAnimEncoderTests().Encoder_cancellation();
     }
 
-    [Fact(Skip = "Task 33")]
-    public void A10_FailuresAreTyped() { }
+    [Fact]
+    public void A10_FailuresAreTyped()
+    {
+        var tests = new WebPDecodeTargetTests(TestContext.Current.TestOutputHelper!);
+        foreach (TheoryDataRow<string> input in WebPDecodeTargetTests.SeedsAndDamagedCases())
+            tests.Seeds_and_damaged_cases_fail_only_as_expected(input.Data);
+    }
 
     [Fact]
     public void A11_FrameSelectionAndRegion() => new WebPDecodeTests().Frame_selection_and_region();
@@ -242,8 +248,23 @@ public sealed class WebPCodecAcceptanceTests
     [Fact]
     public void A23_ParallelDecodesAgree() => new WebPConformanceTests().Parallel_equals_serial();
 
-    [Fact(Skip = "Task 33")]
-    public void A24_FuzzTargetRuns() { }
+    [Fact]
+    public void A24_FuzzTargetRuns()
+    {
+        var tests = new WebPDecodeTargetTests(TestContext.Current.TestOutputHelper!);
+        tests.Selector_chooses_every_frame_or_one();
+        tests.Registered_with_its_store();
+        foreach (string row in new[] { "frame count", "animation", "format" })
+        {
+            tests.Disagreement_is_a_violation(row, 0);
+            tests.Disagreement_is_a_violation(row, 1);
+        }
+        tests.Disagreement_is_a_violation("frame order", 0);
+        tests.Disagreement_is_a_violation("later frame", 0);
+        // Last: in a Debug build the timing bound skips the fact.
+        foreach (TheoryDataRow<string> seed in WebPDecodeTargetTests.WorstSeeds())
+            tests.Worst_seed_runs_under_two_seconds(seed.Data);
+    }
 
     [Fact]
     public Task A25_BenchRowsRun() => new BenchRowsTests().WebP_rows_are_declared_and_run();

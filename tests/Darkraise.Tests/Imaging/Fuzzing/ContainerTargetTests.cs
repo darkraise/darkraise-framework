@@ -76,6 +76,7 @@ public sealed class ContainerTargetTests
     [InlineData("png-decode", "PngDecodeTarget.cs", "PngCrcRepair.cs")]
     [InlineData("jpeg-decode", "JpegDecodeTarget.cs")]
     [InlineData("gif-decode", "GifDecodeTarget.cs")]
+    [InlineData("webp-decode", "WebPDecodeTarget.cs")]
     [InlineData("tiff-ifd", "TiffIfdTarget.cs")]
     [InlineData("riff", "RiffTarget.cs")]
     [InlineData("isobmff", "IsoBmffTarget.cs")]
