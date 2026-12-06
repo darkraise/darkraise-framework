@@ -208,14 +208,13 @@ public sealed class JobServer : IJobServer
         }
         else
         {
-            try
-            {
-                await all.WaitAsync(timeout, _timeProvider);
-            }
-            catch (TimeoutException) when (!all.IsCompleted)
-            {
+            using var delayCts = new CancellationTokenSource();
+            await Task.WhenAny(all, Task.Delay(timeout, _timeProvider, delayCts.Token));
+            delayCts.Cancel();
+            if (all.IsCompleted)
+                await all;
+            else
                 ended = false;
-            }
         }
 
         if (ended)
