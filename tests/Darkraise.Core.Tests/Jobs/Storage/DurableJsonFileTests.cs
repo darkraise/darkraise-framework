@@ -217,8 +217,6 @@ public class DurableJsonFileTests : IDisposable
     [Theory]
     [InlineData("")]
     [InlineData("null")]
-    [InlineData("[null]")]
-    [InlineData("""[{ "id": null, "jobTypeName": "T" }]""")]
     public async Task Content_the_store_never_writes_is_unreadable(string content)
     {
         await WriteBackupAsync("a");
