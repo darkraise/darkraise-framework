@@ -17,6 +17,11 @@
  *                                                   all-zero one, a single symbol, one whose optimal code passes the
  *                                                   limit, then random ones) at limits 15 and 7; "histogram" is the
  *                                                   input before the call, which rewrites it
+ *   webp_encode_reference --dump-vp8l <case.json> <out-prefix>
+ *                                                   encode a lossless still case and write <out-prefix>.json, the
+ *                                                   entropy stage of the crunch configuration libwebp keeps, and
+ *                                                   <out-prefix>.argb, the image EncodeImageInternal receives
+ *                                                   (little-endian ARGB words); see dump_vp8l below
  *
  * The case file is a JSON object; every path in it is relative to the case file's directory:
  *
@@ -560,6 +565,468 @@ static int selftest_huffman(const char *seed_text)
     return 0;
 }
 
+/* --dump-vp8l -------------------------------------------------------------------------------------------------------
+ * A second copy of vp8l_enc.c is compiled into this file with its two public functions renamed, so WebPEncode keeps
+ * the library's copy (and the link map its member). Inside the copy, macros route the external calls of the entropy
+ * stage through recorders:
+ *   - VP8LHashChainInit after the first (EncoderInit's) starts an EncodeImageInternal call, and the next
+ *     VP8LHashChainFill passes that call's image;
+ *   - VP8LGetBackwardReferences on the call's refs_array[0] gives one sub-configuration (lz77 types, do_no_cache,
+ *     and the maximum cache bits, MAX_COLOR_CACHE_BITS when the call received 0);
+ *   - VP8LGetHistoImageSymbols starts one iteration: its refs, cache bits and histogram count, and the next 5 x count
+ *     VP8LCreateHuffmanTree calls at limit 15 are that iteration's GetHuffBitLengthsAndCodes;
+ *   - VP8LBitWriterSwap marks the crunch configuration (outside a call) or the iteration (inside one) that became
+ *     the best so far, except the closing swap of each loop, which keeps nothing new.
+ * The whole encode runs once through the copy (phase 1) to find the configuration EncodeStreamHook keeps, and its
+ * output must equal WebPEncode's. EncodeImageInternal then runs alone on that configuration's image and parameters
+ * into a fresh VP8LBitWriter (phase 2), which gives the kept iteration and entropySha256.
+ *
+ * <out-prefix>.json: {"width", "height", "quality", "method", "transforms": ["color-indexing", "subtract-green",
+ * "predictor", "cross-color" in the order they are applied], "paletteSize", "cacheBits" (the value
+ * EncodeImageInternal receives: 0 searches up to MAX_COLOR_CACHE_BITS, a palette sets it), "cacheBitsKept",
+ * "histoBits", "subConfigs": [[lz77 types, do_no_cache], ...], "groups", "transformBits" (predictor),
+ * "crossColorTransformBits", "refsSha256" ((kind, length, value) little-endian int32 triples of the kept refs),
+ * "codeLengthsSha256" (the kept iteration's five code lengths per group as GetHuffBitLengthsAndCodes builds them, a
+ * byte each), "entropySha256" (the bytes of the fresh writer after VP8LBitWriterFinish), "outputSha256" (WebPEncode's
+ * VP8L chunk payload)}.
+ */
+#include "src/dsp/lossless.h"
+#include "src/dsp/lossless_common.h"
+#include "src/enc/backward_references_enc.h"
+#include "src/enc/histogram_enc.h"
+#include "src/enc/vp8i_enc.h"
+#include "src/enc/vp8li_enc.h"
+#include "src/utils/palette.h"
+#include "src/utils/thread_utils.h"
+#include "src/utils/utils.h"
+#include "src/webp/format_constants.h"
+
+typedef struct {
+    uint32_t h[8];
+    uint8_t block[64];
+    size_t used;
+    uint64_t length;
+} Sha256;
+
+static const uint32_t sha256_k[64] = {
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98,
+    0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786,
+    0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8,
+    0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
+    0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819,
+    0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a,
+    0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+    0xc67178f2};
+
+static void sha256_init(Sha256 *s)
+{
+    static const uint32_t initial[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+                                        0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
+    memcpy(s->h, initial, sizeof(initial));
+    s->used = 0;
+    s->length = 0;
+}
+
+#define SHA256_ROTR(x, n) (((x) >> (n)) | ((x) << (32 - (n))))
+
+static void sha256_compress(Sha256 *s)
+{
+    uint32_t w[64], v[8];
+    for (int i = 0; i < 16; i++)
+        w[i] = (uint32_t)s->block[4 * i] << 24 | (uint32_t)s->block[4 * i + 1] << 16 |
+               (uint32_t)s->block[4 * i + 2] << 8 | s->block[4 * i + 3];
+    for (int i = 16; i < 64; i++) {
+        uint32_t s0 = SHA256_ROTR(w[i - 15], 7) ^ SHA256_ROTR(w[i - 15], 18) ^ (w[i - 15] >> 3);
+        uint32_t s1 = SHA256_ROTR(w[i - 2], 17) ^ SHA256_ROTR(w[i - 2], 19) ^ (w[i - 2] >> 10);
+        w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+    }
+    memcpy(v, s->h, sizeof(v));
+    for (int i = 0; i < 64; i++) {
+        uint32_t t1 = v[7] + (SHA256_ROTR(v[4], 6) ^ SHA256_ROTR(v[4], 11) ^ SHA256_ROTR(v[4], 25)) +
+                      ((v[4] & v[5]) ^ (~v[4] & v[6])) + sha256_k[i] + w[i];
+        uint32_t t2 = (SHA256_ROTR(v[0], 2) ^ SHA256_ROTR(v[0], 13) ^ SHA256_ROTR(v[0], 22)) +
+                      ((v[0] & v[1]) ^ (v[0] & v[2]) ^ (v[1] & v[2]));
+        memmove(v + 1, v, 7 * sizeof(uint32_t));
+        v[4] += t1;
+        v[0] = t1 + t2;
+    }
+    for (int i = 0; i < 8; i++)
+        s->h[i] += v[i];
+}
+
+static void sha256_update(Sha256 *s, const void *data, size_t size)
+{
+    const uint8_t *bytes = data;
+    s->length += size;
+    while (size-- > 0) {
+        s->block[s->used++] = *bytes++;
+        if (s->used == 64) {
+            sha256_compress(s);
+            s->used = 0;
+        }
+    }
+}
+
+static void sha256_hex(Sha256 *s, char out[65])
+{
+    uint64_t bits = s->length * 8;
+    uint8_t pad = 0x80, zero = 0, length[8];
+    sha256_update(s, &pad, 1);
+    while (s->used != 56)
+        sha256_update(s, &zero, 1);
+    for (int i = 0; i < 8; i++)
+        length[i] = (uint8_t)(bits >> (56 - 8 * i));
+    sha256_update(s, length, 8);
+    for (int i = 0; i < 8; i++)
+        sprintf(out + 8 * i, "%08x", s->h[i]);
+}
+
+static void sha256_hex_of(const void *data, size_t size, char out[65])
+{
+    Sha256 s;
+    sha256_init(&s);
+    sha256_update(&s, data, size);
+    sha256_hex(&s, out);
+}
+
+#define DUMP_MAX_CALLS 16
+#define DUMP_MAX_ITERATIONS 8
+#define DUMP_MAX_SWAPS 64
+
+typedef struct {
+    uint32_t *argb;
+    int width, height, quality, low_effort, cache_bits_max, histo_bits, sub_configs;
+    int lz77[2], do_no_cache[2];
+    const VP8LBackwardRefs *main_refs;
+} DumpCall;
+
+typedef struct {
+    int cache_bits, groups, lengths_left;
+    char refs[65];
+    Sha256 lengths;
+} DumpIteration;
+
+static struct {
+    int phase; /* 0 off, 1 the copy's whole encode, 2 EncodeImageInternal alone */
+    int hash_inits, in_call, await_fill;
+    int calls;
+    DumpCall call[DUMP_MAX_CALLS];
+    int iterations;
+    DumpIteration iteration[DUMP_MAX_ITERATIONS];
+    int swaps;
+    int swap_at[DUMP_MAX_SWAPS];
+} dump;
+
+static int dump_hash_chain_init(VP8LHashChain *const p, int size);
+static int dump_hash_chain_fill(VP8LHashChain *const p, int quality, const uint32_t *const argb, int xsize, int ysize,
+                                int low_effort, const WebPPicture *const pic, int percent_range, int *const percent);
+static void dump_hash_chain_clear(VP8LHashChain *const p);
+static int dump_get_backward_references(int width, int height, const uint32_t *const argb, int quality,
+                                        int low_effort, int lz77_types_to_try, int cache_bits_max, int do_no_cache,
+                                        const VP8LHashChain *const hash_chain, VP8LBackwardRefs *const refs,
+                                        int *const cache_bits_best, const WebPPicture *const pic, int percent_range,
+                                        int *const percent);
+static int dump_get_histo_image_symbols(int xsize, int ysize, const VP8LBackwardRefs *const refs, int quality,
+                                        int low_effort, int histogram_bits, int cache_bits,
+                                        VP8LHistogramSet *const image_histo, VP8LHistogram *const tmp_histo,
+                                        uint32_t *const histogram_symbols, const WebPPicture *const pic,
+                                        int percent_range, int *const percent);
+static void dump_create_huffman_tree(uint32_t *const histogram, int tree_depth_limit, uint8_t *const buf_rle,
+                                     HuffmanTree *const huff_tree, HuffmanTreeCode *const huff_code);
+static void dump_bit_writer_swap(VP8LBitWriter *const src, VP8LBitWriter *const dst);
+
+#define VP8LEncodeStream dump_VP8LEncodeStream
+#define VP8LEncodeImage dump_VP8LEncodeImage
+#define VP8LHashChainInit dump_hash_chain_init
+#define VP8LHashChainFill dump_hash_chain_fill
+#define VP8LHashChainClear dump_hash_chain_clear
+#define VP8LGetBackwardReferences dump_get_backward_references
+#define VP8LGetHistoImageSymbols dump_get_histo_image_symbols
+#define VP8LCreateHuffmanTree dump_create_huffman_tree
+#define VP8LBitWriterSwap dump_bit_writer_swap
+#include "src/enc/vp8l_enc.c"
+#undef VP8LEncodeStream
+#undef VP8LEncodeImage
+#undef VP8LHashChainInit
+#undef VP8LHashChainFill
+#undef VP8LHashChainClear
+#undef VP8LGetBackwardReferences
+#undef VP8LGetHistoImageSymbols
+#undef VP8LCreateHuffmanTree
+#undef VP8LBitWriterSwap
+
+static void dump_swap(void)
+{
+    if (dump.swaps == DUMP_MAX_SWAPS)
+        fail("--dump-vp8l: too many bit writer swaps", NULL);
+    dump.swap_at[dump.swaps++] = dump.phase == 1 ? dump.calls - 1 : dump.iterations - 1;
+}
+
+/* The last swap of a loop is its closing swap; the swap before it marks what the loop kept. */
+static int dump_kept(void)
+{
+    if (dump.swaps < 2)
+        fail("--dump-vp8l: no candidate was kept", NULL);
+    return dump.swap_at[dump.swaps - 2];
+}
+
+static int dump_hash_chain_init(VP8LHashChain *const p, int size)
+{
+    if (dump.phase == 1 && ++dump.hash_inits > 1) {
+        if (dump.calls == DUMP_MAX_CALLS)
+            fail("--dump-vp8l: too many crunch configurations", NULL);
+        memset(&dump.call[dump.calls++], 0, sizeof(DumpCall));
+        dump.in_call = 1;
+        dump.await_fill = 1;
+    }
+    return VP8LHashChainInit(p, size);
+}
+
+static int dump_hash_chain_fill(VP8LHashChain *const p, int quality, const uint32_t *const argb, int xsize, int ysize,
+                                int low_effort, const WebPPicture *const pic, int percent_range, int *const percent)
+{
+    if (dump.phase == 1 && dump.await_fill) {
+        DumpCall *call = &dump.call[dump.calls - 1];
+        call->argb = malloc((size_t)xsize * ysize * sizeof(uint32_t));
+        memcpy(call->argb, argb, (size_t)xsize * ysize * sizeof(uint32_t));
+        call->width = xsize;
+        call->height = ysize;
+        call->quality = quality;
+        call->low_effort = low_effort;
+        dump.await_fill = 0;
+    }
+    return VP8LHashChainFill(p, quality, argb, xsize, ysize, low_effort, pic, percent_range, percent);
+}
+
+static void dump_hash_chain_clear(VP8LHashChain *const p)
+{
+    if (dump.phase == 1)
+        dump.in_call = 0;
+    VP8LHashChainClear(p);
+}
+
+static int dump_get_backward_references(int width, int height, const uint32_t *const argb, int quality,
+                                        int low_effort, int lz77_types_to_try, int cache_bits_max, int do_no_cache,
+                                        const VP8LHashChain *const hash_chain, VP8LBackwardRefs *const refs,
+                                        int *const cache_bits_best, const WebPPicture *const pic, int percent_range,
+                                        int *const percent)
+{
+    if (dump.phase == 1 && dump.in_call) {
+        DumpCall *call = &dump.call[dump.calls - 1];
+        if (call->main_refs == NULL)
+            call->main_refs = refs;
+        if (refs == call->main_refs) {
+            if (call->sub_configs == 2)
+                fail("--dump-vp8l: more than two sub-configurations", NULL);
+            call->lz77[call->sub_configs] = lz77_types_to_try;
+            call->do_no_cache[call->sub_configs++] = do_no_cache;
+            call->cache_bits_max = cache_bits_max;
+        }
+    }
+    return VP8LGetBackwardReferences(width, height, argb, quality, low_effort, lz77_types_to_try, cache_bits_max,
+                                     do_no_cache, hash_chain, refs, cache_bits_best, pic, percent_range, percent);
+}
+
+static int dump_get_histo_image_symbols(int xsize, int ysize, const VP8LBackwardRefs *const refs, int quality,
+                                        int low_effort, int histogram_bits, int cache_bits,
+                                        VP8LHistogramSet *const image_histo, VP8LHistogram *const tmp_histo,
+                                        uint32_t *const histogram_symbols, const WebPPicture *const pic,
+                                        int percent_range, int *const percent)
+{
+    int ok = VP8LGetHistoImageSymbols(xsize, ysize, refs, quality, low_effort, histogram_bits, cache_bits,
+                                      image_histo, tmp_histo, histogram_symbols, pic, percent_range, percent);
+    if (dump.phase == 1 && dump.in_call)
+        dump.call[dump.calls - 1].histo_bits = histogram_bits;
+    if (dump.phase == 2) {
+        if (dump.iterations == DUMP_MAX_ITERATIONS)
+            fail("--dump-vp8l: too many iterations", NULL);
+        DumpIteration *iteration = &dump.iteration[dump.iterations++];
+        iteration->cache_bits = cache_bits;
+        iteration->groups = image_histo->size;
+        iteration->lengths_left = 5 * image_histo->size;
+        sha256_init(&iteration->lengths);
+        Sha256 hash;
+        sha256_init(&hash);
+        for (VP8LRefsCursor c = VP8LRefsCursorInit(refs); VP8LRefsCursorOk(&c); VP8LRefsCursorNext(&c)) {
+            const int32_t triple[3] = {c.cur_pos->mode, c.cur_pos->len, (int32_t)c.cur_pos->argb_or_distance};
+            uint8_t bytes[12];
+            for (int i = 0; i < 12; i++)
+                bytes[i] = (uint8_t)((uint32_t)triple[i / 4] >> (8 * (i % 4)));
+            sha256_update(&hash, bytes, sizeof(bytes));
+        }
+        sha256_hex(&hash, iteration->refs);
+    }
+    return ok;
+}
+
+static void dump_create_huffman_tree(uint32_t *const histogram, int tree_depth_limit, uint8_t *const buf_rle,
+                                     HuffmanTree *const huff_tree, HuffmanTreeCode *const huff_code)
+{
+    VP8LCreateHuffmanTree(histogram, tree_depth_limit, buf_rle, huff_tree, huff_code);
+    if (dump.phase == 2 && dump.iterations > 0 && tree_depth_limit == 15) {
+        DumpIteration *iteration = &dump.iteration[dump.iterations - 1];
+        if (iteration->lengths_left > 0) {
+            sha256_update(&iteration->lengths, huff_code->code_lengths, (size_t)huff_code->num_symbols);
+            iteration->lengths_left--;
+        }
+    }
+}
+
+static void dump_bit_writer_swap(VP8LBitWriter *const src, VP8LBitWriter *const dst)
+{
+    if (dump.phase == 2 || (dump.phase == 1 && !dump.in_call))
+        dump_swap();
+    VP8LBitWriterSwap(src, dst);
+}
+
+static int dump_vp8l(const char *case_file, const char *prefix)
+{
+    size_t size;
+    char *text = (char *)read_file(case_file, &size);
+    Json root;
+    json_text = text;
+    json_value(&root);
+    const Json *options = json_get(&root, "options");
+    const Json *source = json_get(&root, "source");
+    const Json *format = json_get(&root, "format");
+    int bgra = format != NULL && format->kind == J_STRING && strcmp(format->string, "Bgra8") == 0;
+    if (root.kind != J_OBJECT || source == NULL || source->kind != J_STRING || !json_number(options, "lossless", 0))
+        fail("--dump-vp8l needs a lossless still case", case_file);
+
+    WebPConfig config;
+    if (!WebPConfigInit(&config))
+        fail("WebPConfigInit failed", NULL);
+    config.quality = (float)json_number(options, "quality", 75);
+    config.method = (int)json_number(options, "effort", 4);
+    config.lossless = 1;
+    config.exact = (int)json_number(options, "exact", 0);
+    if (!WebPValidateConfig(&config))
+        fail("the case's options give an invalid WebPConfig", NULL);
+    int width, height;
+    uint8_t *pixels = read_pam(case_path(case_file, source->string), bgra, &width, &height);
+
+    WebPAuxStats stats;
+    WebPPicture library;
+    import_picture(&library, pixels, width, height, bgra);
+    WebPMemoryWriter expected;
+    WebPMemoryWriterInit(&expected);
+    library.writer = WebPMemoryWrite;
+    library.custom_ptr = &expected;
+    library.stats = &stats;
+    if (!WebPEncode(&config, &library))
+        fail("WebPEncode failed", NULL);
+    WebPPictureFree(&library);
+    if (expected.size < 20 || memcmp(expected.mem + 12, "VP8L", 4) != 0)
+        fail("--dump-vp8l: WebPEncode did not write a simple VP8L file", NULL);
+    size_t payload = (size_t)expected.mem[16] | (size_t)expected.mem[17] << 8 | (size_t)expected.mem[18] << 16 |
+                     (size_t)expected.mem[19] << 24;
+
+    WebPPicture copy;
+    import_picture(&copy, pixels, width, height, bgra);
+    if (!config.exact)
+        WebPReplaceTransparentPixels(&copy, 0x000000);
+    WebPMemoryWriter actual;
+    WebPMemoryWriterInit(&actual);
+    copy.writer = WebPMemoryWrite;
+    copy.custom_ptr = &actual;
+    memset(&dump, 0, sizeof(dump));
+    dump.phase = 1;
+    if (!dump_VP8LEncodeImage(&config, &copy))
+        fail("--dump-vp8l: the copy of vp8l_enc.c failed", NULL);
+    dump.phase = 0;
+    WebPPictureFree(&copy);
+    if (actual.size != expected.size || memcmp(actual.mem, expected.mem, actual.size) != 0)
+        fail("--dump-vp8l: the copy of vp8l_enc.c does not write WebPEncode's bytes", NULL);
+    const DumpCall *call = &dump.call[dump_kept()];
+
+    const int pixel_count = call->width * call->height;
+    VP8LHashChain chain;
+    VP8LBackwardRefs refs[4];
+    if (!VP8LHashChainInit(&chain, pixel_count))
+        fail("VP8LHashChainInit failed", NULL);
+    for (int i = 0; i < 4; i++)
+        VP8LBackwardRefsInit(&refs[i], (pixel_count - 1) / MAX_REFS_BLOCK_PER_IMAGE + 1);
+    CrunchConfig crunch;
+    memset(&crunch, 0, sizeof(crunch));
+    crunch.sub_configs_size = call->sub_configs;
+    for (int j = 0; j < call->sub_configs; j++) {
+        crunch.sub_configs[j].lz77 = call->lz77[j];
+        crunch.sub_configs[j].do_no_cache = call->do_no_cache[j];
+    }
+    const int cache_bits_in = call->cache_bits_max == MAX_COLOR_CACHE_BITS ? 0 : call->cache_bits_max;
+    int cache_bits = cache_bits_in, hdr_size = 0, data_size = 0, percent = 0;
+    VP8LBitWriter writer;
+    WebPPicture progress;
+    if (!VP8LBitWriterInit(&writer, 0) || !WebPPictureInit(&progress))
+        fail("--dump-vp8l: out of memory", NULL);
+    dump.phase = 2;
+    dump.swaps = 0;
+    if (!EncodeImageInternal(&writer, call->argb, &chain, refs, call->width, call->height, call->quality,
+                             call->low_effort, &crunch, &cache_bits, call->histo_bits, 0, &hdr_size, &data_size,
+                             &progress, 100, &percent))
+        fail("--dump-vp8l: EncodeImageInternal failed", NULL);
+    dump.phase = 0;
+    const DumpIteration *kept = &dump.iteration[dump_kept()];
+    if (kept->cache_bits != cache_bits || kept->lengths_left != 0)
+        fail("--dump-vp8l: the kept iteration does not match EncodeImageInternal's result", NULL);
+    uint8_t *entropy = VP8LBitWriterFinish(&writer);
+    char entropy_sha[65], output_sha[65], lengths_sha[65];
+    sha256_hex_of(entropy, VP8LBitWriterNumBytes(&writer), entropy_sha);
+    sha256_hex_of(expected.mem + 20, payload, output_sha);
+    Sha256 lengths = kept->lengths;
+    sha256_hex(&lengths, lengths_sha);
+
+    size_t prefix_length = strlen(prefix);
+    char *path = malloc(prefix_length + 6);
+    sprintf(path, "%s.argb", prefix);
+    FILE *out = fopen(path, "wb");
+    for (int i = 0; out != NULL && i < pixel_count; i++) {
+        const uint8_t word[4] = {(uint8_t)call->argb[i], (uint8_t)(call->argb[i] >> 8),
+                                 (uint8_t)(call->argb[i] >> 16), (uint8_t)(call->argb[i] >> 24)};
+        fwrite(word, 1, 4, out);
+    }
+    if (out == NULL || fclose(out) != 0)
+        fail("cannot write", path);
+    sprintf(path, "%s.json", prefix);
+    out = fopen(path, "w");
+    if (out == NULL)
+        fail("cannot write", path);
+    static const char *const names[] = {"color-indexing", "subtract-green", "predictor", "cross-color"};
+    static const int bits[] = {8, 4, 1, 2};
+    fprintf(out, "{\"width\": %d, \"height\": %d, \"quality\": %d, \"method\": %d, \"transforms\": [", call->width,
+            call->height, call->quality, config.method);
+    for (int i = 0, first = 1; i < 4; i++) {
+        if (stats.lossless_features & bits[i]) {
+            fprintf(out, "%s\"%s\"", first ? "" : ", ", names[i]);
+            first = 0;
+        }
+    }
+    fprintf(out, "], \"paletteSize\": %d, \"cacheBits\": %d, \"cacheBitsKept\": %d, \"histoBits\": %d, \"subConfigs\": [",
+            stats.palette_size, cache_bits_in, cache_bits, call->histo_bits);
+    for (int j = 0; j < call->sub_configs; j++)
+        fprintf(out, "%s[%d, %d]", j ? ", " : "", call->lz77[j], call->do_no_cache[j]);
+    fprintf(out,
+            "], \"groups\": %d, \"transformBits\": %d, \"crossColorTransformBits\": %d, \"refsSha256\": \"%s\", "
+            "\"codeLengthsSha256\": \"%s\", \"entropySha256\": \"%s\", \"outputSha256\": \"%s\"}\n",
+            kept->groups, stats.transform_bits, stats.cross_color_transform_bits, kept->refs, lengths_sha,
+            entropy_sha, output_sha);
+    if (fclose(out) != 0)
+        fail("cannot write", path);
+
+    VP8LBitWriterWipeOut(&writer);
+    VP8LHashChainClear(&chain);
+    for (int i = 0; i < 4; i++)
+        VP8LBackwardRefsClear(&refs[i]);
+    for (int i = 0; i < dump.calls; i++)
+        free(dump.call[i].argb);
+    WebPMemoryWriterClear(&expected);
+    WebPMemoryWriterClear(&actual);
+    free(path);
+    free(pixels);
+    free(text);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
 #ifndef WEBP_DISPATCH_ON
@@ -584,9 +1051,12 @@ int main(int argc, char **argv)
         return selftest_bitwriter(argv[2]);
     if (argc == 3 && strcmp(argv[1], "--selftest-huffman") == 0)
         return selftest_huffman(argv[2]);
+    if (argc == 4 && strcmp(argv[1], "--dump-vp8l") == 0)
+        return dump_vp8l(argv[2], argv[3]);
     if (argc == 3)
         return encode(argv[1], argv[2]);
     fprintf(stderr, "usage: webp_encode_reference [--log-maths <file>] <case.json> <out.webp> | --version"
-                    " | --selftest-bitwriter <seed> | --selftest-huffman <seed>\n");
+                    " | --selftest-bitwriter <seed> | --selftest-huffman <seed>"
+                    " | --dump-vp8l <case.json> <out-prefix>\n");
     return 2;
 }

@@ -260,4 +260,97 @@ internal static partial class HuffmanCodeBuilder
             codes[i] = (ushort)ReverseBits(codeLength, nextCode[codeLength]++);
         }
     }
+
+    // VP8LCreateCompressedHuffmanTree: the code lengths as tokens of the code-length alphabet (a length 0-15; 16
+    // repeats the previous non-zero length 3-6 times, 17 and 18 run 3-10 and 11-138 zeros), with extra bits per token.
+    // The previous length starts at 8. Returns the token count; codes and extraBits need lengths.Length entries.
+    public static int CompressLengthsLibWebP(ReadOnlySpan<byte> lengths, Span<byte> codes, Span<byte> extraBits)
+    {
+        int count = 0;
+        int previous = 8;
+        int i = 0;
+        while (i < lengths.Length)
+        {
+            int value = lengths[i];
+            int k = i + 1;
+            while (k < lengths.Length && lengths[k] == value)
+                ++k;
+            int runs = k - i;
+            if (value == 0)
+            {
+                CodeRepeatedZeros(runs, codes, extraBits, ref count);
+            }
+            else
+            {
+                CodeRepeatedValues(runs, codes, extraBits, ref count, value, previous);
+                previous = value;
+            }
+            i += runs;
+        }
+        return count;
+    }
+
+    private static void CodeRepeatedValues(
+        int repetitions,
+        Span<byte> codes,
+        Span<byte> extraBits,
+        ref int count,
+        int value,
+        int previous
+    )
+    {
+        if (value != previous)
+        {
+            AddToken(codes, extraBits, ref count, value, 0);
+            --repetitions;
+        }
+        while (repetitions >= 1)
+        {
+            if (repetitions < 3)
+            {
+                for (int i = 0; i < repetitions; ++i)
+                    AddToken(codes, extraBits, ref count, value, 0);
+                break;
+            }
+            if (repetitions < 7)
+            {
+                AddToken(codes, extraBits, ref count, 16, repetitions - 3);
+                break;
+            }
+            AddToken(codes, extraBits, ref count, 16, 3);
+            repetitions -= 6;
+        }
+    }
+
+    private static void CodeRepeatedZeros(int repetitions, Span<byte> codes, Span<byte> extraBits, ref int count)
+    {
+        while (repetitions >= 1)
+        {
+            if (repetitions < 3)
+            {
+                for (int i = 0; i < repetitions; ++i)
+                    AddToken(codes, extraBits, ref count, 0, 0);
+                break;
+            }
+            if (repetitions < 11)
+            {
+                AddToken(codes, extraBits, ref count, 17, repetitions - 3);
+                break;
+            }
+            if (repetitions < 139)
+            {
+                AddToken(codes, extraBits, ref count, 18, repetitions - 11);
+                break;
+            }
+            AddToken(codes, extraBits, ref count, 18, 0x7f);
+            repetitions -= 138;
+        }
+    }
+
+    private static void AddToken(Span<byte> codes, Span<byte> extraBits, ref int count, int code, int extra)
+    {
+        codes[count] = (byte)code;
+        extraBits[count] = (byte)extra;
+        ++count;
+    }
 }
