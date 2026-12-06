@@ -45,8 +45,10 @@ public sealed class PortedFileHeaderTests
         ("Imaging/Codecs/WebP/Vp8Decoder.cs", LibWebP + "dec/vp8_dec.c", "libwebp 1.6.0"),
         ("Imaging/Codecs/WebP/Vp8Tables.cs", LibWebP + "dec/tree_dec.c", "libwebp 1.6.0"),
         ("Imaging/Codecs/WebP/Vp8Dsp.cs", LibWebP + "dsp/dec.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/Vp8Dsp.Vector.cs", LibWebP + "dsp/dec.c", "libwebp 1.6.0"),
         ("Imaging/Codecs/WebP/Vp8Frame.cs", LibWebP + "dec/frame_dec.c", "libwebp 1.6.0"),
         ("Imaging/Codecs/WebP/Vp8Upsampler.cs", LibWebP + "dsp/upsampling.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/Vp8Upsampler.Vector.cs", LibWebP + "dsp/upsampling.c", "libwebp 1.6.0"),
         ("Imaging/Codecs/WebP/WebPAlphaDecoder.cs", LibWebP + "dec/alpha_dec.c", "libwebp 1.6.0"),
     ];
 
