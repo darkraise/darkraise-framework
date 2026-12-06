@@ -81,8 +81,23 @@ public sealed class WebPCodecAcceptanceTests
         new WebPConformanceTests().Unbounded_frame_limit_opens_every_case();
     }
 
-    [Fact(Skip = "Task 28")]
-    public void A9_CancellationEndsEveryPass() { }
+    [Fact]
+    public void A9_CancellationEndsEveryPass()
+    {
+        new WebPChunkWalkerTests().Walk_checks_cancellation();
+        new Vp8LDecoderTests().Checks_cancellation();
+        new Vp8LTransformTests().Transform_cancellation();
+        new Vp8ReconstructionTests().Macroblock_row_cancellation();
+        new WebPAlphaDecoderTests().Unfilter_cancellation();
+        new WebPDecodeTests().Composite_cancellation();
+        new Vp8LEncoderEntropyTests().Cancellation();
+        new Vp8LEncoderTests().Transform_search_cancellation();
+        new Vp8EncoderAnalysisTests().Cancellation_per_macroblock_row();
+        var coding = new Vp8EncoderTests();
+        foreach ((int effort, int passes) in (ReadOnlySpan<(int, int)>)[(0, 3), (2, 3), (4, 2), (6, 2)])
+            coding.Coding_pass_cancellation(effort, passes);
+        new WebPAnimEncoderTests().Encoder_cancellation();
+    }
 
     [Fact(Skip = "Task 33")]
     public void A10_FailuresAreTyped() { }
@@ -101,8 +116,17 @@ public sealed class WebPCodecAcceptanceTests
         }
     }
 
-    [Fact(Skip = "Task 28")]
-    public void A13_LoopCountAndDelaysRoundTrip() { }
+    [Fact]
+    public void A13_LoopCountAndDelaysRoundTrip()
+    {
+        var walker = new WebPChunkWalkerTests();
+        var encoder = new WebPAnimEncoderTests();
+        foreach ((int loopCount, int delayMs) in (ReadOnlySpan<(int, int)>)[(0, 0), (1, 1), (65_535, 16_777_215)])
+        {
+            walker.Identify_reports_animation_loop_and_still(loopCount);
+            encoder.Loop_and_delays_round_trip(loopCount, delayMs);
+        }
+    }
 
     [Fact(Skip = "Task 30")]
     public void A14_MetadataRoundTrips() { }
@@ -124,8 +148,19 @@ public sealed class WebPCodecAcceptanceTests
             alpha.Payload_matches_libwebp(row.Data);
     }
 
-    [Fact(Skip = "Task 28")]
-    public void A16_AnimationsEncodeLikeLibwebp() { }
+    [Fact]
+    public void A16_AnimationsEncodeLikeLibwebp()
+    {
+        var conformance = new EncodeConformanceTests();
+        var encoder = new WebPAnimEncoderTests();
+        foreach (TheoryDataRow<string> row in WebPAnimEncoderTests.AnimCases())
+        {
+            conformance.WebP_encodes_to_its_recorded_hash(row.Data);
+            encoder.Listing_matches_libwebp(row.Data);
+        }
+        encoder.All_identical_frames_become_a_still();
+        new EncodeConformanceManifestTests().WebP_has_no_pending_case();
+    }
 
     [Fact]
     public void A17_LosslessEncodeIsExact()
@@ -139,8 +174,8 @@ public sealed class WebPCodecAcceptanceTests
     [Fact(Skip = "Task 31")]
     public void A18_SizeTargetsOnBenchmarkCorpus() { }
 
-    [Fact(Skip = "Task 28")]
-    public void A19_SpriteAnimationEncodesSubRectangles() { }
+    [Fact]
+    public void A19_SpriteAnimationEncodesSubRectangles() => new WebPAnimEncoderTests().Sprite_animation();
 
     [Fact]
     public void A20_EncoderOptionsRefuseOutOfRange()
@@ -175,8 +210,8 @@ public sealed class WebPCodecAcceptanceTests
         "a delay of 16,777,216 ms",
     ];
 
-    [Fact(Skip = "Task 28")]
-    public void A21_RewrittenBufferEncodesAsPulled() { }
+    [Fact]
+    public void A21_RewrittenBufferEncodesAsPulled() => new WebPAnimEncoderTests().Buffer_rewritten_between_frames();
 
     [Fact(Skip = "Task 34")]
     public void A22_EncodesHashAlikeOnEveryLeg() { }
