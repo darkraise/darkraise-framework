@@ -1,7 +1,7 @@
-# M9 gpu-backends — epics
+# M11 framework-improvement gpu-backends — epics
 
 **Source:** roadmap
-**Covers:** docs/dforge/specs/2026-12-04-ui-platform-design.md
+**Covers:** docs/dforge/specs/2026-12-06-framework-improvement-design.md
 
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
