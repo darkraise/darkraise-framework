@@ -751,16 +751,28 @@ def native_up(args):
 
 
 def _native_remove(out, pg_ctl):
-    """Stops the cluster when pg_ctl is given, then deletes exactly the cluster and certificate directories."""
+    """Stops the cluster's server, then deletes exactly the cluster and certificate directories; returns the paths left.
+    While the cluster's postmaster.pid says its server may still run, nothing is deleted."""
     cluster = cluster_directory(out)
-    if pg_ctl:
-        code, output, errors = _native_capture([pg_ctl, "stop", "-D", cluster, "-m", "fast"], DOWN_SECONDS)
-        if code != 0:
-            print(output + errors, file=sys.stderr, end="")
-            print(f"servers: pg_ctl stop failed for {cluster} (exit {code})", file=sys.stderr)
+    certificates = certificate_directory(out)
+    pid = os.path.join(cluster, "postmaster.pid")
+    if os.path.exists(pid):
+        reason = f"{cluster} has a postmaster.pid"
+        if pg_ctl:
+            code, output, errors = _native_capture([pg_ctl, "stop", "-D", cluster, "-m", "fast"], DOWN_SECONDS)
+            reason = None if code == 0 or not os.path.exists(pid) else f"pg_ctl stop failed for {cluster} (exit {code})"
+            if reason:
+                print(output + errors, file=sys.stderr, end="")
+        if reason:
+            left = [path for path in (cluster, certificates, out) if os.path.lexists(path)]
+            print(f"servers: {reason}; kept {', '.join(left)}", file=sys.stderr)
+            return left
     shutil.rmtree(cluster, ignore_errors=True)
-    shutil.rmtree(certificate_directory(out), ignore_errors=True)
-    return [path for path in (cluster, certificate_directory(out)) if os.path.lexists(path)]
+    shutil.rmtree(certificates, ignore_errors=True)
+    left = [path for path in (cluster, certificates) if os.path.lexists(path)]
+    for path in left:
+        print(f"servers: cannot delete {path}", file=sys.stderr)
+    return left
 
 
 def native_down(args):
@@ -777,12 +789,11 @@ def native_down(args):
             pg_ctl = _native_tool(directory, "pg_ctl")
         else:
             print(f"servers: no pg_ctl to stop {cluster} with: {NATIVE_BIN_RECORD} and PGBIN name none", file=sys.stderr)
-    left = _native_remove(out, pg_ctl)
+    if _native_remove(out, pg_ctl):
+        return 1
     if os.path.exists(out):
         os.remove(out)
-    for path in left:
-        print(f"servers: cannot delete {path}", file=sys.stderr)
-    return 1 if left else 0
+    return 0
 
 
 def connection(args):
