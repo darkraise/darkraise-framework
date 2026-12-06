@@ -171,7 +171,7 @@ public static class Querying
         Check.Equal("Sequence contains more than one element", two.Message, "SingleAsync's message");
 
         // Tests and counts.
-        Check.Equal(Rows.Any(), await patrons.AnyAsync(cancellation).ConfigureAwait(false), "AnyAsync");
+        Check.Equal(Rows.Count > 0, await patrons.AnyAsync(cancellation).ConfigureAwait(false), "AnyAsync");
         Check.Equal(
             Rows.Any(p => p.Age > 60),
             await patrons.AnyAsync(p => p.Age > 60, cancellation).ConfigureAwait(false),

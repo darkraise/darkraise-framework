@@ -2,6 +2,8 @@
 
 The data module: an object-relational mapper with its own database drivers, in the core library, with no package reference and no native import. Today it holds the driver contract (`Darkraise.Data.Drivers`), the PostgreSQL driver (`Darkraise.Data.Drivers.Postgres`), and the entity model: the context, sets and options (`Darkraise.Data`), the runtime model and its builders (`Darkraise.Data.Metadata`, `.Metadata.Builders`), store-type mapping and the SQL tree (`Darkraise.Data.Sql`), LINQ queries (`Darkraise.Data.Query`, and the asynchronous extensions in `Darkraise.Data`) and the PostgreSQL provider (`Darkraise.Data.Providers`, `.Providers.Postgres`); every public type carries `[Experimental("DRDATA001")]`, so a consumer adds `DRDATA001` to its `NoWarn`.
 
+Porting from EF Core: [`PORTING.md`](PORTING.md) is the guide, with the steps for an EF Core 10 app on Npgsql, the behaviour that differs, and every member of the everyday EF Core types mapped to its counterpart here. [`samples/Darkraise.Data.Sample`](../../../samples/Darkraise.Data.Sample) is a complete NativeAOT app that uses the public API through `AddDbContext` and checks itself against PostgreSQL.
+
 ## Layers
 
 Everything is under `src/Darkraise/Data`, namespace by folder:
@@ -253,7 +255,7 @@ public static async Task OpenAsync(string connectionString)
 
 **Concurrency.** Concurrent first uses of one context type wait for one build, and `OnModelCreating` runs once. An operation that needs a model from inside `OnModelCreating` or a set getter of that model's build, in the same asynchronous flow, throws instead of waiting on itself. Two builds on different threads whose `OnModelCreating` each need the other's model deadlock: that is unsupported.
 
-**NativeAOT.** The anonymous-type form of `HasKey` and `HasIndex` (`HasKey(o => new { o.A, o.B })`) raises IL2026 at the application's call site, where the module cannot suppress it; the names form (`HasKey(nameof(Order.CustomerId), nameof(Order.Number))`) and a single-member lambda raise none. The get-only check tells an auto-property from a computed one by the `[CompilerGenerated]` attribute on its getter, which the trimmer keeps. Reference-type nullability is read through `NullabilityInfoContext`, which needs the default `NullabilityInfoContextSupport`; an application that turns that switch off gets a startup failure naming it, with `[Required]` or `IsRequired` as the fix, never a model that differs from the JIT's.
+**NativeAOT.** The anonymous-type form of `HasKey` and `HasIndex` (`HasKey(o => new { o.A, o.B })`) raises IL2026 at the application's call site, where the module cannot suppress it; the names form (`HasKey(nameof(Order.CustomerId), nameof(Order.Number))`) and a single-member lambda raise none. `[MaxLength]` raises IL2026 at the attribute, because the BCL marks its constructor `[RequiresUnreferencedCode]`; the fluent `HasMaxLength` is the zero-warning form, and the one `samples/Darkraise.Data.Sample` uses. The get-only check tells an auto-property from a computed one by the `[CompilerGenerated]` attribute on its getter, which the trimmer keeps. Reference-type nullability is read through `NullabilityInfoContext`, which needs the default `NullabilityInfoContextSupport`; an application that turns that switch off gets a startup failure naming it, with `[Required]` or `IsRequired` as the fix, never a model that differs from the JIT's.
 
 ## Saving
 

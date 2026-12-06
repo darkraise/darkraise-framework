@@ -227,6 +227,12 @@ jobs:
           python3 tools/data/map_check.py --default "$RUNNER_TEMP/data-aot.map.xml" --none "$RUNNER_TEMP/data-aot-none.map.xml"
           --default-binary "$RUNNER_TEMP/data-aot/darkraise-data-tests" --none-binary "$RUNNER_TEMP/data-aot-none/darkraise-data-tests"
 
+      # Before the servers start too, so the native compiler never holds memory beside them.
+      - name: Publish the data sample
+        id: data-sample
+        if: ${{ !cancelled() && inputs.database && steps.build.outcome == 'success' }}
+        run: dotnet publish samples/Darkraise.Data.Sample/Darkraise.Data.Sample.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/data-sample" -m:2
+
       # After both suites, so the servers never hold memory beside them. The script names a Compose project per run
       # and job, and the runner is discarded with the job, so a killed job leaves no server behind.
       - name: Start database servers
@@ -262,6 +268,38 @@ jobs:
       - name: Data runs agree
         if: ${{ !cancelled() && steps.data-servers.outcome == 'success' && steps.data-aot.outcome == 'success' }}
         run: python3 tools/ci-summary.py --same-counts data=test-results/data data-aot=test-results/data-aot
+
+      # The connection string reaches the sample through the environment, never its command line: it holds a password.
+      # Each run must end with every scenario passed and leave no darkraise_sample database behind.
+      - name: Data sample (linux-x64)
+        if: ${{ !cancelled() && steps.data-servers.outcome == 'success' && steps.data-sample.outcome == 'success' }}
+        timeout-minutes: 12
+        shell: bash
+        run: |
+          servers="$RUNNER_TEMP/data-servers.json"
+          status=0
+          for id in postgres-14 postgres-18; do
+            output="$RUNNER_TEMP/data-sample-$id.txt"
+            code=0
+            DARKRAISE_SAMPLE_CONNECTION="$(python3 tools/data/servers.py connection --out "$servers" --database darkraise_sample "$id")" \
+              timeout 300 "$RUNNER_TEMP/data-sample/darkraise-data-sample" > "$output" 2>&1 || code=$?
+            cat "$output"
+            { echo "### Data sample ($id)"; echo; echo '```'; grep -E '^(ok|FAIL) ' "$output" || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            if [ "$code" -ne 0 ] || [ "$(tail -n 1 "$output")" != "11 scenarios passed" ]; then
+              echo "::error::the data sample failed against $id (exit $code)"
+              status=1
+              continue
+            fi
+            read -r host port user password ca < <(python3 -c 'import json, sys; e = next(s for s in json.load(open(sys.argv[1])) if s["id"] == sys.argv[2]); print(e["host"], e["port"], e["user"], e["password"], e["ca"])' "$servers" "$id")
+            if ! left=$(PGPASSWORD="$password" psql -X -A -t -d "host=$host port=$port user=$user dbname=darkraise_test sslmode=verify-full sslrootcert=$ca" -c "select 1 from pg_database where datname = 'darkraise_sample'"); then
+              echo "::error::could not query pg_database on $id"
+              status=1
+            elif [ -n "$left" ]; then
+              echo "::error::the data sample left the darkraise_sample database on $id"
+              status=1
+            fi
+          done
+          exit "$status"
 
       - name: Stop database servers
         if: ${{ always() && inputs.database }}
