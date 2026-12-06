@@ -13,3 +13,4 @@
 | 6 | Context saving row 9: OnConfiguring is not in the base; epic 15's porting guide shows the change | docs/dforge/plans/2026-12-06-data-base-exit.md | A13, A14 | doing | - |
 | 7 | Benchmark rows row 9: The Darkraise side of data.postgres.driver.* and data.postgres.orm.* recorded at epic 15 (R28) | docs/dforge/plans/2026-12-06-data-base-exit.md | A18 | doing | - |
 | 8 | Programme spec 4.4 (architecture decision 3): the porting guide names constructor and record projections as the zero-warning form | docs/dforge/plans/2026-12-06-data-base-exit.md | A13 | doing | - |
+| 9 | Foreign (Windows only): Imaging GifCodecQaAcceptanceTests.a24 fails in the windows=true dispatch | - | - | open | core suite on windows-latest in dispatches 47620811421 and 47624184930; outside the data module (spec A20) |
