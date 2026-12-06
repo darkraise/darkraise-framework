@@ -113,6 +113,8 @@ internal sealed class Vp8Decoder
 
     private readonly ReadOnlyMemory<byte> _data;
     private readonly bool _cutOff;
+    private readonly DecodeLimits _limits;
+    private readonly long _chargedAtConstruction;
     private BoolDecoderState _modeState;
     private bool _modeEnd;
     private readonly BoolDecoderState[] _tokenStates;
@@ -144,6 +146,8 @@ internal sealed class Vp8Decoder
         _cutOff = cutOff;
         int mbWidth = Header.MacroblockWidth;
         Charge(WorkingBytes(mbWidth, Header.FilterType), limits, ref charged);
+        _limits = limits;
+        _chargedAtConstruction = charged;
 
         _modeState = Header.ModeReader;
         _tokenStates = new BoolDecoderState[Header.Partitions.Length];
@@ -193,6 +197,39 @@ internal sealed class Vp8Decoder
             frame.ProcessRow(mbY, this, y, yStride, u, v, uvStride);
             RowsAvailable = frame.RowsEmitted;
         }
+    }
+
+    // The full-size YUV planes DecodeRgba sizes: (width x height) luma, two (width + 1) / 2 x (height + 1) / 2 chroma.
+    internal long YuvPlaneBytes => (long)Header.Width * Header.Height + 2L * ((Header.Width + 1) / 2) * ((Header.Height + 1) / 2);
+
+    // DecodeRows into full-size planes, then Vp8Upsampler.ToRgba over the rows EmitFancyRGB would have finished: every
+    // row of a complete frame, one less than the luma rows emitted for a cut one (the upsampler's own delay). Afterwards
+    // RowsAvailable is that RGBA row count, libwebp's WebPIDecGetRGB last_y. The planes are checked against the limit
+    // with the total charged when the decoder was built; the caller adds YuvPlaneBytes to its running total.
+    internal void DecodeRgba(Span<byte> rgba, int stride, CancellationToken ct)
+    {
+        long planes = YuvPlaneBytes;
+        if (
+            _chargedAtConstruction + planes > _limits.MaxDecompressedBytes
+            || Header.Width * (long)Header.Height > Array.MaxLength
+        )
+            throw new ImageLimitExceededException(
+                $"The VP8 YUV planes need {planes} bytes beyond the {_chargedAtConstruction} already charged; the limit is {_limits.MaxDecompressedBytes}."
+            );
+        int width = Header.Width;
+        int height = Header.Height;
+        int uvWidth = (width + 1) / 2;
+        int uvHeight = (height + 1) / 2;
+        byte[] y = new byte[width * height];
+        byte[] u = new byte[uvWidth * uvHeight];
+        byte[] v = new byte[uvWidth * uvHeight];
+        DecodeRows(y, width, u, v, uvWidth, ct);
+        int rows =
+            RowsAvailable >= height ? height
+            : RowsAvailable > 0 ? RowsAvailable - 1
+            : 0;
+        Vp8Upsampler.ToRgba(y, width, u, v, uvWidth, width, height, rows, rgba, stride);
+        RowsAvailable = rows;
     }
 
     // libwebp's AllocateMemory sizes with one cache row (no threads) and no alpha plane.
