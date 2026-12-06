@@ -64,7 +64,7 @@ public sealed class JobShutdownWriteTests : IDisposable
         using var cts = new CancellationTokenSource();
         var worker = new JobWorker(0, new CancelAfterFetchStorage(_storage, cts), _executor, _options, null);
 
-        worker.Start(cts.Token);
+        worker.Start(cts.Token, CancellationToken.None);
         await worker.WaitAsync();
 
         var updated = await _storage.GetJobAsync("shutdown-2");
