@@ -422,8 +422,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - Metadata: a document carries its EXIF, XMP and IPTC-IIM blocks (`DocumentMetadata.IptcBlock` is new) and Preserve
     export writes them through the codec. A WIC-to-WIC export no longer copies maker-specific blocks outside EXIF;
     `export.metadata-not-carried` names each held block the target codec cannot write.
-  - `IRawDecoder.DecodeCameraSpace` takes an `IPixelSink`; `WicDecoder.DecodeToSink` writes to an `IPixelSink`. `ChromaSubsampling` is in `Darkraise.Imaging.Pixels` and `TiffCompression` in
-    `Darkraise.Imaging.Codecs.Tiff` (both were in `Darkraise.Imaging.Formats`).
+  - `IRawDecoder.DecodeCameraSpace` takes an `IPixelSink`; `WicDecoder.DecodeToSink` writes to an `IPixelSink`.
+    `ChromaSubsampling` is in `Darkraise.Imaging.Pixels` and `TiffCompression` in `Darkraise.Imaging.Codecs.Tiff` (both
+    were in `Darkraise.Imaging.Formats`).
   - `ExportSettings` refuses a `Format` its `Options` are not written for (`"png"` with `JpegOptions`), and
     `ExportPresetStore.Load` treats a preset file holding one as corrupt. A document's IPTC block is saved in
     `.dfp` as `metadata/iptc.bin`.
