@@ -185,6 +185,86 @@ public sealed class Vp8DecoderHeaderTests
         }
     }
 
+    // A 32x16 key frame, two 16x16 DC macroblocks, whose header sets every coefficient probability to 255, then
+    // tokenBytes bytes of 0xff: each coefficient reads its longest path, so a macroblock costs several kilobytes.
+    private static byte[] CostlyFrame(int tokenBytes)
+    {
+        var partition0 = new System.Buffers.ArrayBufferWriter<byte>();
+        var encoder = new Darkraise.IO.Compression.BoolEncoder(partition0);
+        encoder.WriteLiteral(0, 2); // colour space, clamp type
+        encoder.WriteLiteral(0, 1); // no segments
+        encoder.WriteLiteral(0, 1 + 6 + 3 + 1); // filter: complex, level 0, sharpness 0, no deltas
+        encoder.WriteLiteral(0, 2); // one token partition
+        encoder.WriteLiteral(10, 7); // base quantiser
+        encoder.WriteLiteral(0, 5); // no quantiser deltas
+        encoder.WriteLiteral(0, 1); // update_proba
+        ReadOnlySpan<byte> update = Vp8Tables.CoefficientUpdateProbabilities;
+        for (int i = 0; i < update.Length; i++)
+        {
+            encoder.WriteBool(true, update[i]);
+            encoder.WriteLiteral(255, 8);
+        }
+        encoder.WriteLiteral(0, 1); // no skip probability
+        for (int x = 0; x < 2; x++)
+        {
+            encoder.WriteBool(true, 145); // 16x16
+            encoder.WriteBool(false, 156);
+            encoder.WriteBool(false, 163); // DC_PRED
+            encoder.WriteBool(false, 142); // chroma DC_PRED
+        }
+        encoder.Flush();
+        int size = partition0.WrittenCount;
+        uint tag = ((uint)size << 5) | (1 << 4);
+        byte[] header = [(byte)tag, (byte)(tag >> 8), (byte)(tag >> 16), 0x9d, 0x01, 0x2a, 32, 0, 16, 0];
+        return [.. header, .. partition0.WrittenSpan, .. Enumerable.Repeat((byte)0xff, tokenBytes)];
+    }
+
+    // libwebp's verdict on each, from webp_reference --incremental of the frame in a RIFF whose chunk declares 5,000
+    // more bytes (checked for every size from 2,100 to 2,200 bytes): the first macroblock costs about 3.5 KB, so it
+    // ends the data. Until a macroblock is parsed, idec's unread count is the token bytes plus the frame header and
+    // the partition 0 bytes its reader loaded (CopyParts0Data): 2,121 bytes suspend, 2,122 pass MAX_MB_SIZE and are
+    // refused (BITSTREAM_ERROR). With 6,000 the first macroblock is parsed and the second ends the data with fewer
+    // than 4,096 bytes past the reader: libwebp suspends.
+    [Theory]
+    [InlineData(2121, false)]
+    [InlineData(2122, true)]
+    [InlineData(6000, false)]
+    public void Cut_one_partition_frame_past_max_macroblock_size(int tokenBytes, bool refused)
+    {
+        Vp8Decoder decoder = Open(CostlyFrame(tokenBytes), cutOff: true);
+        if (refused)
+            Assert.Throws<MalformedFileException>(() => decoder.ParseNextRow());
+        else
+            Assert.False(decoder.ParseNextRow());
+    }
+
+    // libwebp's load position (buf - start) after a number of probability-128 reads of a zero partition, measured with
+    // libwebp 1.6.0's VP8InitBitReader and VP8GetBit: chunks of 7 bytes while 8 are left, then single bytes.
+    [Theory]
+    [InlineData(1, 0, 1)]
+    [InlineData(1, 260, 1)]
+    [InlineData(5, 2, 1)]
+    [InlineData(5, 9, 2)]
+    [InlineData(5, 40, 5)]
+    [InlineData(8, 40, 7)]
+    [InlineData(8, 60, 8)]
+    [InlineData(9, 60, 9)]
+    [InlineData(15, 60, 14)]
+    [InlineData(15, 120, 15)]
+    [InlineData(16, 120, 16)]
+    [InlineData(22, 120, 21)]
+    [InlineData(22, 200, 22)]
+    [InlineData(30, 10, 7)]
+    [InlineData(30, 200, 28)]
+    [InlineData(30, 260, 30)]
+    public void Bytes_loaded_match_libwebp(int length, int reads, int loaded)
+    {
+        var reader = new Vp8Decoder.Vp8BitReader(new byte[length]);
+        for (int read = 0; read < reads; read++)
+            reader.GetBit(128);
+        Assert.Equal(loaded, Vp8Decoder.LibWebPBytesLoaded(length, reader.LastReadStart));
+    }
+
     [Fact]
     public void Refusals()
     {
