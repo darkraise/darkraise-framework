@@ -53,7 +53,7 @@ internal static class ShaperFactory
         return factory.Created!;
     }
 
-    private static IncludeChild[] Children(IReadOnlyList<IncludePlan> includes) =>
+    internal static IncludeChild[] Children(IReadOnlyList<IncludePlan> includes) =>
         [
             .. includes.Select(include => new IncludeChild(
                 include,
@@ -63,7 +63,7 @@ internal static class ShaperFactory
             )),
         ];
 
-    private static IEntityRowShaper RowShaper(EntityProjection plan)
+    internal static IEntityRowShaper RowShaper(EntityProjection plan)
     {
         RowFactory factory = new(plan.Ordinals, plan.Optional);
         plan.Type.Accept(factory);

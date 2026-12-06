@@ -35,7 +35,8 @@ public static class PostgresDbContextOptionsExtensions
             new PostgresProvider(
                 PostgresSources.GetOrCreate(connectionString),
                 postgres.MaintenanceDatabase,
-                postgres.ChainedSaves
+                postgres.ChainedSaves,
+                SplitQuery(postgres)
             )
         );
     }
@@ -59,8 +60,14 @@ public static class PostgresDbContextOptionsExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(source);
         PostgresContextOptionsBuilder postgres = Configure(configure);
-        return builder.UseProvider(new PostgresProvider(source, postgres.MaintenanceDatabase, postgres.ChainedSaves));
+        return builder.UseProvider(
+            new PostgresProvider(source, postgres.MaintenanceDatabase, postgres.ChainedSaves, SplitQuery(postgres))
+        );
     }
+
+    // The provider layer takes the behaviour as a value; the enum lives in the root namespace (R8).
+    private static bool? SplitQuery(PostgresContextOptionsBuilder postgres) =>
+        postgres.QuerySplitting is { } behavior ? behavior == QuerySplittingBehavior.SplitQuery : null;
 
     private static PostgresContextOptionsBuilder Configure(Action<PostgresContextOptionsBuilder>? configure)
     {

@@ -39,6 +39,9 @@ internal sealed class QueryText(string sql, IReadOnlyList<ParameterPlan> paramet
     /// </summary>
     public string? IncludeWarning { get; init; }
 
+    /// <summary>For a split query, the statements after this text's own and their shaper; null otherwise (spec §3.8).</summary>
+    public SplitText? Split { get; init; }
+
     private int pagingWarned;
 
     private int includeWarned;
@@ -106,21 +109,23 @@ internal sealed class QueryCache
     /// <param name="terminal">The operator that executes it.</param>
     /// <param name="translate">Translates a shape for a null pattern; called outside the cache's lock.</param>
     /// <param name="slotValues">The query's slot values, in slot order.</param>
+    /// <param name="splitDefault">The running context's splitting default, part of a shape that writes none.</param>
     /// <returns>The text.</returns>
     public QueryText GetOrAdd(
         Expression tree,
         TerminalOperator terminal,
         Func<ShapeKey, ulong[], QueryText> translate,
-        out object?[] slotValues
+        out object?[] slotValues,
+        bool? splitDefault = null
     )
     {
         ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(translate);
-        Shape? shape = Find(ShapeKey.HashOf(tree, terminal), tree, terminal, out slotValues);
+        Shape? shape = Find(ShapeKey.HashOf(tree, terminal), tree, terminal, splitDefault, out slotValues);
         if (shape is null)
         {
-            ShapeKey key = ShapeKey.Capture(tree, terminal);
-            if (!key.TryMatch(tree, terminal, out slotValues))
+            ShapeKey key = ShapeKey.Capture(tree, terminal, splitDefault);
+            if (!key.TryMatch(tree, terminal, out slotValues, splitDefault))
                 return Uncached(key, tree, translate, out slotValues);
             shape = new Shape(key);
         }
@@ -146,13 +151,13 @@ internal sealed class QueryCache
             return [.. shapes.Values.SelectMany(bucket => bucket).Select(shape => shape.Texts.Length)];
     }
 
-    private Shape? Find(int hash, Expression tree, TerminalOperator terminal, out object?[] slotValues)
+    private Shape? Find(int hash, Expression tree, TerminalOperator terminal, bool? splitDefault, out object?[] slotValues)
     {
         if (shapes.TryGetValue(hash, out Shape[]? bucket))
         {
             foreach (Shape shape in bucket)
             {
-                if (shape.Key.TryMatch(tree, terminal, out slotValues))
+                if (shape.Key.TryMatch(tree, terminal, out slotValues, splitDefault))
                     return shape;
             }
         }
@@ -199,7 +204,7 @@ internal sealed class QueryCache
         Shape[] bucket = shapes.TryGetValue(key.Hash, out Shape[]? found) ? found : [];
         foreach (Shape listed in bucket)
         {
-            if (listed.Key.Matches(tree, key.Terminal))
+            if (listed.Key.Matches(tree, key.Terminal, key.SplitDefault))
                 return listed;
         }
 

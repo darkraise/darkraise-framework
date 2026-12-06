@@ -34,6 +34,15 @@ internal sealed record EntityProjection(RuntimeEntityType Type, int[] Ordinals, 
 [Experimental("DRDATA001")]
 internal sealed record IncludePlan(IncludeNode Node, EntityProjection Target, EntityProjection? Row, int Slot);
 
+/// <summary>
+/// A statement of a split query after the first (spec §3.8): the rows of one collection include, each led by the key of
+/// the entity that owns it. <paramref name="Owner"/> is the include node whose entities own the collection, the tree's
+/// root for the query's own entities; <paramref name="OwnerKey"/> reads only the owner type's key, from the leading
+/// columns; <paramref name="Include"/>'s target carries its reference includes only.
+/// </summary>
+[Experimental("DRDATA001")]
+internal sealed record SplitPlan(IncludeNode Owner, EntityProjection OwnerKey, IncludePlan Include);
+
 /// <summary>A scalar read from the column at <see cref="Ordinal"/> as <see cref="ResultType"/>.</summary>
 [Experimental("DRDATA001")]
 internal sealed record ScalarProjection(ScalarKind Kind, int Ordinal, Type ResultType, string Source) : ProjectionPlan(Source);

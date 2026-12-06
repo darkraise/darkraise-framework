@@ -36,6 +36,12 @@ internal sealed record TranslatedQuery(
     /// </summary>
     public string? IncludeWarning { get; init; }
 
+    /// <summary>
+    /// For a split query (spec §3.8), its include tree and the statements after <see cref="Select"/>, one per collection
+    /// include in tree order; null for a query of one statement.
+    /// </summary>
+    public SplitTranslation? Split { get; init; }
+
     /// <summary>The plans in the order of <paramref name="generated"/>'s placeholders.</summary>
     /// <param name="generated">The text generated from <see cref="Select"/>.</param>
     /// <returns>Plan <c>i</c> writes placeholder <c>$i+1</c>.</returns>
@@ -46,6 +52,12 @@ internal sealed record TranslatedQuery(
         return [.. generated.Placeholders.Select(placeholder => byKey[(placeholder.Key, placeholder.StoreType)])];
     }
 }
+
+/// <summary>The statements of a split query after its first: each select with the plan its rows are shaped by.</summary>
+/// <param name="Root">The include tree of the entities the first statement returns.</param>
+/// <param name="Statements">One per collection include, in tree order.</param>
+[Experimental("DRDATA001")]
+internal sealed record SplitTranslation(IncludeNode Root, IReadOnlyList<(SelectExpression Select, SplitPlan Plan)> Statements);
 
 /// <summary>
 /// Translates a query's shape into one select (spec §3.5): the operators are applied from the root outwards, each
@@ -90,7 +102,11 @@ internal static class QueryTranslator
         ArgumentNullException.ThrowIfNull(rowTypes);
         ArgumentNullException.ThrowIfNull(dialect);
         var expressions = new ExpressionTranslator(dialect, key.Slots, nullPattern, sensitive);
-        return new Translation(model, rowTypes, dialect, expressions, sensitive).Run(key.Tree, key.Terminal);
+        return new Translation(model, rowTypes, dialect, expressions, sensitive)
+        {
+            SplitQuery = key.SplitQuery,
+            SplitDefaulted = key.SplitDefault is not null,
+        }.Run(key.Tree, key.Terminal);
     }
 
     /// <summary>A NotSupportedException naming <paramref name="node"/> and the reason.</summary>
@@ -173,6 +189,11 @@ internal static class QueryTranslator
         private bool splitSet;
 
         private string? includeWarning;
+
+        // The effective splitting behaviour, and whether the context sets a default: either way the Warning is not due.
+        internal bool SplitQuery { private get; init; }
+
+        internal bool SplitDefaulted { private get; init; }
 
         // The join each reference navigation of an entity element added to the current select, by the element's columns.
         private Dictionary<(SqlExpression[] Owner, RuntimeNavigation Navigation), EntityElement> joins = [];
@@ -861,13 +882,15 @@ internal static class QueryTranslator
 
         private TranslatedQuery Result()
         {
+            if (SplitQuery && element is EntityElement { Includes: { } split } entities && Collects(split))
+                return SplitResult(entities, split);
             // A root that pages or is distinct is a derived table before its collections join, so the page counts roots.
             if (element is EntityElement { Includes: { } tree } && Collects(tree) && (Paged || distinct))
                 Wrap(keepOrderings: true);
             List<SqlOrdering> keys = [];
             element = Included(element, keys, top: true);
             if (keys.Count > 0)
-                orderings = [.. orderings, .. keys];
+                orderings = Merged(orderings, keys);
             SqlExpression[] items = Expressions(element);
             int next = 0;
             ProjectionPlan plan = Plan(element, ref next);
@@ -893,7 +916,7 @@ internal static class QueryTranslator
                     }
                     if (collects)
                         keys.AddRange(KeyOrdering(entity));
-                    if (!splitSet)
+                    if (!splitSet && !SplitDefaulted)
                         includeWarning ??= MultipleCollections(tree);
                     return Joined(entity, tree, keys);
                 case NewElement creation:
@@ -912,41 +935,175 @@ internal static class QueryTranslator
 
         // The joins of a node's includes: a reference by the navigation-access join, a collection by a LEFT JOIN to its
         // dependents, a skip navigation by a LEFT JOIN to the nested join of the join table and the target.
-        private EntityElement Joined(EntityElement owner, IncludeNode node, List<SqlOrdering> keys)
+        // A split query's statements join the references only: each collection is a statement of its own.
+        private EntityElement Joined(EntityElement owner, IncludeNode node, List<SqlOrdering> keys, bool collections = true)
         {
             List<IncludedElement> included = [];
             foreach (IncludeNode child in node.Children)
             {
                 EntityElement target;
                 EntityElement? row = null;
-                if (child.Filter.Count > 0)
-                {
-                    Inner inner = Filtered(owner, child, keys, out row);
-                    source = new SqlJoinSource(source, inner.Source, SqlJoinKind.Left, inner.Predicate);
-                    target = (EntityElement)inner.Element;
-                }
-                else if (child.SkipNavigation is { } skip)
-                {
-                    Inner inner = SkipInner(owner, skip, out EntityElement crossed);
-                    source = new SqlJoinSource(source, inner.Source, SqlJoinKind.Left, inner.Predicate);
-                    target = Absent((EntityElement)inner.Element);
-                    row = Absent(crossed);
-                    keys.AddRange(KeyOrdering(target));
-                }
-                else if (child.IsCollection)
-                {
-                    Inner inner = NavigationInner(owner, child.Navigation!);
-                    source = new SqlJoinSource(source, inner.Source, SqlJoinKind.Left, inner.Predicate);
-                    target = Absent((EntityElement)inner.Element);
-                    keys.AddRange(KeyOrdering(target));
-                }
+                if (child.IsCollection && !collections)
+                    continue;
+                if (child.IsCollection)
+                    target = Collection(owner, child, keys, SqlJoinKind.Left, out row);
                 else
-                {
                     target = Join(owner, child.Navigation!);
-                }
-                included.Add(new IncludedElement(child, Joined(target, child, keys), row));
+                included.Add(new IncludedElement(child, Joined(target, child, keys, collections), row));
             }
             return owner with { Included = included };
+        }
+
+        // A collection's dependents joined to their owner, with the join row a skip navigation crosses; a LEFT JOIN keeps an
+        // owner with none. The collection's orderings, then its key, are added to the keys.
+        private EntityElement Collection(
+            EntityElement owner,
+            IncludeNode child,
+            List<SqlOrdering> keys,
+            SqlJoinKind kind,
+            out EntityElement? row
+        )
+        {
+            row = null;
+            Inner inner;
+            if (child.Filter.Count > 0)
+            {
+                inner = Filtered(owner, child, keys, out row);
+            }
+            else if (child.SkipNavigation is { } skip)
+            {
+                inner = SkipInner(owner, skip, out EntityElement crossed);
+                row = crossed;
+            }
+            else
+            {
+                inner = NavigationInner(owner, child.Navigation!);
+            }
+            source = new SqlJoinSource(source, inner.Source, kind, inner.Predicate);
+            var target = (EntityElement)inner.Element;
+            if (child.Filter.Count == 0)
+                keys.AddRange(KeyOrdering(target));
+            if (kind != SqlJoinKind.Left)
+                return target;
+            row = row is null ? null : Absent(row);
+            return Absent(target);
+        }
+
+        // The entities with their reference includes, then one statement per collection include in tree order: the root
+        // query (a derived table when it pages or is distinct) joined along the include path to the collection, each row
+        // led by its owner's key and ordered by the root key and each collection level's key (spec §3.8). A page is
+        // ordered by the root key last, so that every statement reads the same roots.
+        private TranslatedQuery SplitResult(EntityElement root, IncludeNode tree)
+        {
+            if (Paged)
+                orderings = Merged(orderings, [.. KeyOrdering(root)]);
+            State entities = Save();
+            List<SqlOrdering> keys = [.. KeyOrdering(root)];
+            EntityElement shaped = Joined(root, tree, keys, collections: false);
+            orderings = Merged(orderings, keys);
+            int next = 0;
+            ProjectionPlan plan = Plan(shaped, ref next);
+            SelectExpression first = Current([.. Expressions(shaped).Select(item => new SqlProjection(item, null))]);
+
+            Restore(entities);
+            if (Paged || distinct)
+                Wrap(keepOrderings: true);
+            var wrapped = (EntityElement)element;
+            State common = Save();
+            List<(SelectExpression, SplitPlan)> statements = [];
+            foreach ((IncludeNode owner, IReadOnlyList<IncludeNode> path) in SplitPaths(tree, []))
+            {
+                Restore(common);
+                statements.Add(SplitStatement(wrapped, owner, path));
+            }
+            return Done(first, plan) with { Split = new SplitTranslation(tree, statements) };
+        }
+
+        // The collection at the end of the path: the joins of the path's references and collections, the owner's key,
+        // then the collection's entity with its references and the join row a skip navigation crosses.
+        private (SelectExpression, SplitPlan) SplitStatement(
+            EntityElement root,
+            IncludeNode owner,
+            IReadOnlyList<IncludeNode> path
+        )
+        {
+            List<SqlOrdering> keys = [.. KeyOrdering(root)];
+            EntityElement current = root;
+            for (int i = 0; i < path.Count - 1; i++)
+            {
+                current = path[i].IsCollection
+                    ? Collection(current, path[i], keys, SqlJoinKind.Inner, out _)
+                    : Join(current, path[i].Navigation!);
+            }
+            IncludeNode node = path[^1];
+            SqlExpression[] ownerKey =
+            [
+                .. current.Type.RequiredKey.Properties.Select(property => current.Columns[property.Index]),
+            ];
+            EntityElement target = Collection(current, node, keys, SqlJoinKind.Inner, out EntityElement? row);
+            EntityElement shaped = Joined(target, node, keys, collections: false);
+            orderings = Merged(orderings, keys);
+            SqlExpression[] items = [.. ownerKey, .. Expressions(shaped), .. row?.Columns ?? []];
+            SelectExpression select = Current([.. items.Select(item => new SqlProjection(item, null))]);
+
+            int[] keyOrdinals = new int[current.Type.Properties.Count];
+            for (int i = 0; i < ownerKey.Length; i++)
+                keyOrdinals[current.Type.RequiredKey.Properties[i].Index] = i;
+            int next = ownerKey.Length;
+            EntityProjection targetPlan = EntityPlan(shaped, ref next);
+            EntityProjection? rowPlan = row is null
+                ? null
+                : new EntityProjection(row.Type, [.. Enumerable.Range(next, row.Columns.Length)], row.Type.DisplayName);
+            var include = new IncludePlan(node, targetPlan, rowPlan, InternalEntry.LoadedSlot(current.Type, node.Name));
+            var plan = new SplitPlan(owner, new EntityProjection(current.Type, keyOrdinals, current.Type.DisplayName), include);
+            return (NullSemantics.Rewrite(select), plan);
+        }
+
+        // Each collection include under node, in tree order, with the node whose entities own it and its path from the root.
+        private static IEnumerable<(IncludeNode Owner, IReadOnlyList<IncludeNode> Path)> SplitPaths(
+            IncludeNode node,
+            IReadOnlyList<IncludeNode> path
+        )
+        {
+            foreach (IncludeNode child in node.Children)
+            {
+                IReadOnlyList<IncludeNode> reached = [.. path, child];
+                if (child.IsCollection)
+                    yield return (node, reached);
+                foreach ((IncludeNode Owner, IReadOnlyList<IncludeNode> Path) nested in SplitPaths(child, reached))
+                    yield return nested;
+            }
+        }
+
+        // Orderings followed by keys, less any key the orderings already sort by.
+        private static List<SqlOrdering> Merged(List<SqlOrdering> orderings, List<SqlOrdering> keys) =>
+            [.. orderings, .. keys.Where(key => !orderings.Any(ordering => ordering.Expression.Equals(key.Expression)))];
+
+        private readonly record struct State(
+            SqlSource Source,
+            SqlExpression? Predicate,
+            List<SqlOrdering> Orderings,
+            SqlExpression? Limit,
+            SqlExpression? Offset,
+            bool Distinct,
+            Element Element,
+            Dictionary<(SqlExpression[] Owner, RuntimeNavigation Navigation), EntityElement> Joins,
+            int Aliases
+        );
+
+        private State Save() => new(source, predicate, [.. orderings], limit, offset, distinct, element, new(joins), aliases);
+
+        private void Restore(State state)
+        {
+            source = state.Source;
+            predicate = state.Predicate;
+            orderings = [.. state.Orderings];
+            limit = state.Limit;
+            offset = state.Offset;
+            distinct = state.Distinct;
+            element = state.Element;
+            joins = new(state.Joins);
+            aliases = state.Aliases;
         }
 
         // A filtered collection is a derived table of its dependents holding the filter's Where; when the filter pages,
@@ -1056,8 +1213,8 @@ internal static class QueryTranslator
             var select = new SelectExpression(inner.source, inner.predicate, [], null, null, false, projection);
             aliases = inner.aliases;
             int next = 0;
-            var target = Absent((EntityElement)Remap(dependents, mapped, ref next));
-            row = crossed is null ? null : Absent((EntityElement)Remap(crossed, mapped, ref next));
+            var target = (EntityElement)Remap(dependents, mapped, ref next);
+            row = crossed is null ? null : (EntityElement)Remap(crossed, mapped, ref next);
             SqlExpression on = KeyEquality(owner, ownerKey, row ?? target, dependentKey);
             keys.AddRange(ordered);
             keys.AddRange(KeyOrdering(target));

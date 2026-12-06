@@ -60,4 +60,12 @@ public abstract class DbContextOptions
     /// <c>UseChainedSaves(false)</c>. Not part of the model key.
     /// </summary>
     internal bool ChainedSaves => Provider?.ChainedSaves ?? true;
+
+    /// <summary>
+    /// How a query that writes neither <c>AsSplitQuery</c> nor <c>AsSingleQuery</c> loads its collection includes;
+    /// <see cref="QuerySplittingBehavior.SingleQuery"/> unless <c>UseQuerySplittingBehavior</c> says otherwise. Not part of
+    /// the model key.
+    /// </summary>
+    internal QuerySplittingBehavior QuerySplitting =>
+        Provider?.SplitQuery == true ? QuerySplittingBehavior.SplitQuery : QuerySplittingBehavior.SingleQuery;
 }

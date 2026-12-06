@@ -33,6 +33,10 @@ internal sealed class QueryStream<T>(DbContext context, Expression tree) : IAsyn
 
         // The results of the reader of the current attempt.
         private ElementReader<T>? elements;
+
+        // A split query's elements, read whole before the first is yielded (spec §3.8, decision 15), and the next one's index.
+        private List<T>? buffered;
+        private int next;
         private ShapingContext shaping;
 
         // The phase of the opening, which every later step keeps: no transaction can begin or end under the hold.
@@ -58,7 +62,10 @@ internal sealed class QueryStream<T>(DbContext context, Expression tree) : IAsyn
             try
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                bool row = reader is null ? await OpenAsync().ConfigureAwait(false) : await NextAsync().ConfigureAwait(false);
+                bool row =
+                    buffered is not null ? Buffered()
+                    : reader is null ? await OpenAsync().ConfigureAwait(false)
+                    : await NextAsync().ConfigureAwait(false);
                 if (!row)
                     await EndAsync().ConfigureAwait(false);
                 return row;
@@ -100,6 +107,11 @@ internal sealed class QueryStream<T>(DbContext context, Expression tree) : IAsyn
         private async Task<bool> OpenAsync()
         {
             QueryText text = executor.Prepare<T, T>(tree, TerminalOperator.Stream, out object?[] slots);
+            if (text.Split is not null)
+            {
+                buffered = await executor.BufferAsync<T>(text, slots, Operation, cancellationToken).ConfigureAwait(false);
+                return Buffered();
+            }
             (shaper, shaping) = executor.ShaperOf<T>(text);
             return context.OperationRetries is { } retrying
                 ? await retrying
@@ -144,6 +156,14 @@ internal sealed class QueryStream<T>(DbContext context, Expression tree) : IAsyn
                     throw wrapped;
                 throw;
             }
+        }
+
+        private bool Buffered()
+        {
+            if (next == buffered!.Count)
+                return false;
+            Current = buffered[next++];
+            return true;
         }
 
         private async Task<bool> NextAsync()
