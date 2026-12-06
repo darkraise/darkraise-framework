@@ -12,13 +12,13 @@ public sealed class Vp8LDecoderTests
 
     private static readonly Lazy<ConformanceManifest> Manifest = new(() => ConformanceManifest.Load(Corpus("manifest.json")));
 
-    // The VP8L payload of a corpus case's first frame and that frame's sides.
-    private static (byte[] Payload, int Width, int Height) Bitstream(string id)
+    // The VP8L payload of one frame of a corpus case and that frame's sides.
+    private static (byte[] Payload, int Width, int Height) Bitstream(string id, int index = 0)
     {
         byte[] file = File.ReadAllBytes(Corpus($"cases/{id}.webp"));
         using IByteSource source = ByteSource.FromMemory(file);
-        WebPFrameRecord frame = WebPChunkWalker.Walk(source, DecodeLimits.Default, CancellationToken.None).Frames[0];
-        Assert.True(frame.Lossless, $"{id} holds no VP8L bitstream");
+        WebPFrameRecord frame = WebPChunkWalker.Walk(source, DecodeLimits.Default, CancellationToken.None).Frames[index];
+        Assert.True(frame.Lossless, $"{id} frame {index} holds no VP8L bitstream");
         return (file.AsSpan((int)frame.ImageOffset, frame.ImageSize).ToArray(), frame.Width, frame.Height);
     }
 
@@ -126,23 +126,37 @@ public sealed class Vp8LDecoderTests
     }
 
     public static TheoryData<string> InvalidStreams() =>
-        ["r17-m-vp8l-invalid-code", "halved lossless-cache4", "copy before the start"];
+        ["r17-m-vp8l-invalid-code", "r17-m-anim-vp8l-invalid", "halved lossless-cache4", "copy before the start"];
 
     private static (byte[], int, int) Halved((byte[] Payload, int Width, int Height) stream) =>
         (stream.Payload[..(stream.Payload.Length / 2)], stream.Width, stream.Height);
+
+    // The probe is excluded from the corpus (Ruling 17 (n)); webp_generate.py builds its frame 1 as the
+    // r17-m-vp8l-invalid-code header followed by eight zero bytes.
+    private static (byte[], int, int) AnimationFrameOne()
+    {
+        (byte[] invalid, int width, int height) = Bitstream("r17-m-vp8l-invalid-code");
+        return ([.. invalid[..5], .. new byte[8]], width, height);
+    }
 
     [Theory]
     [MemberData(nameof(InvalidStreams))]
     public void Invalid_code_and_short_data(string name)
     {
-        (byte[] data, int width, int height) = name switch
+        // Row (m)'s r17-m-vp8l-short carries a transform bit, so its short data is reached only with transforms.
+        (byte[] data, int width, int height, string cause) = name switch
         {
-            "r17-m-vp8l-invalid-code" => Bitstream(name),
-            "halved lossless-cache4" => Halved(Bitstream("lossless-cache4")),
-            _ => (NarrowCopy(copyFirst: true), 1, 4),
-        };
+            "r17-m-vp8l-invalid-code" => (Bitstream(name), "Huffman code set is incomplete"),
+            "r17-m-anim-vp8l-invalid" => (AnimationFrameOne(), "Huffman code set is incomplete"),
+            "halved lossless-cache4" => (Halved(Bitstream("lossless-cache4")), "The VP8L bitstream ends inside"),
+            _ => ((NarrowCopy(copyFirst: true), 1, 4), "A VP8L backward reference at pixel 0"),
+        }
+            is var ((d, w, h), c)
+            ? (d, w, h, c)
+            : default;
 
-        Assert.Throws<MalformedFileException>(() => Decode(data, width, height));
+        var refusal = Assert.Throws<MalformedFileException>(() => Decode(data, width, height));
+        Assert.Contains(cause, refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]
