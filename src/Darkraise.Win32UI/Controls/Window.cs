@@ -2248,16 +2248,26 @@ public partial class Window : ContainerControl
 
     // ── Retained-mode paint ──
 
+    /// <summary>
+    /// Stage timing for this window's paint. Off by default: set <see cref="PaintTimingSource.Enabled"/> and
+    /// subscribe to <see cref="PaintTimingSource.Completed"/> to receive one record per Direct2D paint.
+    /// </summary>
+    public PaintTimingSource PaintTiming { get; } = new();
+
     private void HandleRetainedPaint()
     {
+        PaintTiming.Begin();
         NativeMethods.BeginPaint(Handle, out var ps);
         NativeMethods.GetClientRect(Handle, out var clientRect);
+        PaintTiming.Mark(PaintStage.BeginPaint);
         // Logical dimensions: the render target's DPI maps them back to physical pixels.
         int w = ToLogical(clientRect.Width),
             h = ToLogical(clientRect.Height);
 
+        bool drawn = false;
         if (w > 0 && h > 0 && _d2dManager is not null && _d2dManager.IsCreated && _d2dContext is not null)
         {
+            drawn = true;
             var rt = _d2dManager.RenderTarget;
             rt.BeginDraw();
 
@@ -2266,6 +2276,7 @@ public partial class Window : ContainerControl
             {
                 rt.Clear((IntPtr)(&bgColor));
             }
+            PaintTiming.Mark(PaintStage.Clear);
 
             _d2dContext.BeginFrame();
 
@@ -2277,8 +2288,10 @@ public partial class Window : ContainerControl
                 PaintGradientBackdrop(_d2dContext, w, h);
 
             VisualTreeRenderer.Render(this, _d2dContext, w, h);
+            PaintTiming.Mark(PaintStage.Render);
 
             int hr = rt.EndDraw(out _, out _);
+            PaintTiming.Mark(PaintStage.EndDraw);
             if (_d2dManager.CheckDeviceLost(hr))
             {
                 _d2dContext.Dispose();
@@ -2288,6 +2301,9 @@ public partial class Window : ContainerControl
             }
         }
         NativeMethods.EndPaint(Handle, in ps);
+        PaintTiming.Mark(PaintStage.EndPaint);
+        if (drawn)
+            PaintTiming.Complete();
     }
 
     /// <summary>Output pixels for a capture: the logical client size times the applied zoom. The monitor scale
