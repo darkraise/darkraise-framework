@@ -20,6 +20,7 @@ internal static class CheckRegistry
         ExtensionsChecks.Register(checks);
         BusinessChecks.Register(checks);
         JobsChecks.Register(checks);
+        RemoteChecks.Register(checks);
         return checks;
     }
 }
