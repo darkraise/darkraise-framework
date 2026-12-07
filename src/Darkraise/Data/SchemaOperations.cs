@@ -50,7 +50,8 @@ internal static class SchemaOperations
             CheckLength(problems, "table", type.Table, maxIdentifierBytes);
             CheckUnique(problems, relations, reported, "table", table.Schema, type.Table);
             List<DdlColumn> columns = [];
-            foreach (RuntimeProperty property in type.Properties)
+            // A row version is a system column of every table (xmin on PostgreSQL), never created.
+            foreach (RuntimeProperty property in type.Properties.Where(property => !property.IsRowVersion))
             {
                 CheckLength(problems, "column", property.Column, maxIdentifierBytes);
                 bool identity = IsIdentity(property);

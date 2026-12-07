@@ -155,6 +155,8 @@ internal static class ModelConventions
 
         Dictionary<string, string> columns = new(StringComparer.Ordinal);
         HashSet<string> refusedRowVersions = new(StringComparer.Ordinal);
+        List<string> rowVersions = [];
+        HashSet<string> indexed = [.. entity.Indexes.SelectMany(index => index.PropertyNames)];
         foreach (ScannedProperty property in scanned)
             if (!navigationNames.Contains(property.Name))
                 PropertyFailures(
@@ -163,13 +165,15 @@ internal static class ModelConventions
                     entity.FindProperty(property.Name),
                     candidates,
                     keyNames,
+                    indexed,
                     columns,
                     refusedRowVersions,
+                    rowVersions,
                     mapping,
                     failures
                 );
         foreach (PropertyConfiguration shadow in shadows.Values)
-            ShadowFailures(clrType, shadow, columns, failures);
+            ShadowFailures(clrType, shadow, columns, mapping, failures);
 
         foreach (PropertyConfiguration configured in entity.Properties)
             if (!shadows.ContainsKey(configured.Name) && !refusedRowVersions.Contains(configured.Name))
@@ -192,7 +196,7 @@ internal static class ModelConventions
 
         EntityFailures(clrType, keyNames, keyProblem, candidates, failures);
         if (entity.Keyless)
-            KeylessFailures(entity, clrType, candidates, failures);
+            KeylessFailures(entity, clrType, candidates, shadows, failures);
         else if (entity.ViewSet)
             failures.Add(
                 clrType,
@@ -352,8 +356,10 @@ internal static class ModelConventions
         PropertyConfiguration? configuredProperty,
         Dictionary<string, Candidate> candidates,
         IReadOnlyList<string>? keyNames,
+        HashSet<string> indexed,
         Dictionary<string, string> columns,
         HashSet<string> refusedRowVersions,
+        List<string> rowVersions,
         StoreTypeMapping mapping,
         ModelBuildFailures failures
     )
@@ -378,13 +384,25 @@ internal static class ModelConventions
                     "add a setter (private set; is enough), or mark the property [NotMapped]."
                 );
             }
-            else if (!columns.TryAdd(rowVersion.Column, name))
+            else if (rowVersions.Count > 0)
                 failures.Add(
                     clrType,
                     name,
-                    $"the column {rowVersion.Column} is also mapped by property {columns[rowVersion.Column]}.",
-                    "give each property its own column with HasColumnName or [Column]."
+                    "an entity type has at most one row version.",
+                    "keep one [Timestamp] or IsRowVersion() property."
                 );
+            else
+            {
+                rowVersions.Add(name);
+                RowVersionFailures(clrType, name, configuredProperty, keyNames, indexed, rowVersion, failures);
+                if (!columns.TryAdd(rowVersion.Column, name))
+                    failures.Add(
+                        clrType,
+                        name,
+                        $"the column {rowVersion.Column} is also mapped by property {columns[rowVersion.Column]}.",
+                        "give each property its own column with HasColumnName or [Column]."
+                    );
+            }
             return;
         }
         if (!ScalarTypes.TryClassify(property.PropertyType, out ScalarType scalar))
@@ -491,6 +509,14 @@ internal static class ModelConventions
                 "turn NullabilityInfoContextSupport back on, or set [Required] or IsRequired(...) on the property."
             );
 
+        if (!isKey && (configured?.ConcurrencyToken ?? Annotation<ConcurrencyCheckAttribute>(candidate) is not null))
+        {
+            string storeType =
+                ColumnRules.ConfiguredStoreType(property.Property, configured?.StoreType)
+                ?? mapping.StoreType(stored, ColumnRules.MaxLength(property.Property, configured?.MaxLength));
+            TokenComparison(clrType, name, storeType, mapping, failures);
+        }
+
         string column = ColumnRules.ColumnName(property.Property, configured?.Column);
         if (!columns.TryAdd(column, name))
             failures.Add(
@@ -498,6 +524,59 @@ internal static class ModelConventions
                 name,
                 $"the column {column} is also mapped by property {columns[column]}.",
                 "give each property its own column with HasColumnName or [Column]."
+            );
+    }
+
+    // A row version's column is the provider's system column, so it is never keyed, indexed or configured as a column.
+    private static void RowVersionFailures(
+        Type clrType,
+        string name,
+        PropertyConfiguration? configured,
+        IReadOnlyList<string>? keyNames,
+        HashSet<string> indexed,
+        RowVersionColumn rowVersion,
+        ModelBuildFailures failures
+    )
+    {
+        if (keyNames?.Contains(name) == true || indexed.Contains(name))
+            failures.Add(clrType, name, RowVersionInKey, "use another property there.");
+        if (configured is null)
+            return;
+        if (configured.Column is { } column && column != rowVersion.Column)
+            RowVersionCall(clrType, name, "HasColumnName", failures);
+        if (configured.StoreType is not null)
+            RowVersionCall(clrType, name, "HasColumnType", failures);
+        if (configured.DefaultValueSql is not null)
+            RowVersionCall(clrType, name, "HasDefaultValueSql", failures);
+        if (configured.MaxLength is not null)
+            RowVersionCall(clrType, name, "HasMaxLength", failures);
+        if (configured.Generated == ValueGeneration.Never)
+            RowVersionCall(clrType, name, "ValueGeneratedNever", failures);
+        else if (configured.Generated == ValueGeneration.OnAdd)
+            RowVersionCall(clrType, name, "ValueGeneratedOnAdd", failures);
+    }
+
+    /// <summary>The problem a row version in a key, a foreign key or an index fails with.</summary>
+    internal const string RowVersionInKey = "a row version cannot be part of a key, a foreign key or an index.";
+
+    private static void RowVersionCall(Type clrType, string name, string call, ModelBuildFailures failures) =>
+        failures.Add(clrType, name, $"a row version takes no {call}.", "remove the call: the column is xmin.");
+
+    // A token is compared with = in a save's WHERE clause, so its store type must have equality.
+    private static void TokenComparison(
+        Type clrType,
+        string name,
+        string storeType,
+        StoreTypeMapping mapping,
+        ModelBuildFailures failures
+    )
+    {
+        if (!mapping.ComparesForEquality(storeType, out string alternative))
+            failures.Add(
+                clrType,
+                name,
+                $"a concurrency token is compared with =, which {storeType} does not have.",
+                $"map the column as {alternative}."
             );
     }
 
@@ -564,6 +643,7 @@ internal static class ModelConventions
         EntityConfiguration entity,
         Type clrType,
         Dictionary<string, Candidate> candidates,
+        Dictionary<string, PropertyConfiguration> shadows,
         ModelBuildFailures failures
     )
     {
@@ -582,16 +662,41 @@ internal static class ModelConventions
                     "the property is generated by the database, but the entity type is keyless, so it is never saved.",
                     "remove ValueGeneratedOnAdd(), ValueGeneratedOnAddOrUpdate() or [DatabaseGenerated], or remove HasNoKey()."
                 );
+        IEnumerable<string> tokens = candidates
+            .Values.Where(candidate =>
+                IsRowVersion(candidate.Scanned, candidate.Configured)
+                || (candidate.Configured?.ConcurrencyToken ?? Annotation<ConcurrencyCheckAttribute>(candidate) is not null)
+            )
+            .Select(candidate => candidate.Scanned.Name)
+            .Concat(shadows.Values.Where(shadow => shadow.ConcurrencyToken == true).Select(shadow => shadow.Name));
+        foreach (string token in tokens.Order(StringComparer.Ordinal))
+            failures.Add(
+                clrType,
+                token,
+                "a keyless entity type is never saved, so it takes no concurrency token.",
+                "remove the token, or give the type a key."
+            );
     }
 
     private static void ShadowFailures(
         Type clrType,
         PropertyConfiguration shadow,
         Dictionary<string, string> columns,
+        StoreTypeMapping mapping,
         ModelBuildFailures failures
     )
     {
         string name = shadow.Name;
+        if (shadow.RowVersion)
+        {
+            failures.Add(
+                clrType,
+                name,
+                "a shadow property cannot be a row version.",
+                "declare the row version as a property of the class."
+            );
+            return;
+        }
         if (!ScalarTypes.TryClassify(shadow.DeclaredType!, out ScalarType scalar))
         {
             failures.Add(
@@ -609,6 +714,12 @@ internal static class ModelConventions
                 $"HasConversion<{conversion.Name}>() is not supported on this shadow property.",
                 "use HasConversion<string>() on an enum property, or remove the call."
             );
+        if (shadow.ConcurrencyToken == true)
+        {
+            ScalarKind kind =
+                scalar.EnumType is not null && shadow.Conversion == typeof(string) ? ScalarKind.String : scalar.Kind;
+            TokenComparison(clrType, name, shadow.StoreType ?? mapping.StoreType(kind, shadow.MaxLength), mapping, failures);
+        }
         string column = shadow.Column ?? name;
         if (!columns.TryAdd(column, name))
             failures.Add(
