@@ -1,8 +1,11 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json.Nodes;
 using Darkraise.Logging;
 using Darkraise.Settings;
 using Other = Darkraise.Tests.Settings.SettingsStoreTests.Other;
 using Prefs = Darkraise.Tests.Settings.SettingsStoreTests.Prefs;
+using WithEnum = Darkraise.Tests.Settings.SettingsStoreTests.WithEnum;
 
 namespace Darkraise.Tests.Settings;
 
@@ -310,5 +313,304 @@ public sealed class SettingsStoreDurabilityTests : IDisposable
         Assert.Empty(TemporaryFiles());
         Assert.Equal(0, moves);
         Assert.DoesNotContain(logger.Warnings, w => w.Contains("written in place", StringComparison.Ordinal));
+    }
+
+    private string CopyOf(byte[] bytes) => SettingsPath + ".corrupted-" + Convert.ToHexStringLower(SHA256.HashData(bytes))[..16];
+
+    private string[] Copies() => Directory.GetFiles(_dir, "*.corrupted-*", SearchOption.AllDirectories);
+
+    private string W2(string copy) =>
+        $"Settings file '{SettingsPath}' is unreadable and was kept as '{copy}'; settings run on defaults.";
+
+    private string E2 =>
+        $"A copy of the unreadable settings file '{SettingsPath}' could not be written, so the file is not replaced.";
+
+    [Theory]
+    [InlineData("{ this is not json ")]
+    [InlineData("")]
+    [InlineData("[1, 2]")]
+    [InlineData("\"text\"")]
+    [InlineData("null")]
+    public void An_unreadable_file_is_kept_as_a_copy_and_loads_defaults(string content)
+    {
+        var bytes = Encoding.UTF8.GetBytes(content);
+        File.WriteAllBytes(SettingsPath, bytes);
+        var logger = new RecordingLogger();
+        var store = NewStore(logger);
+
+        Assert.Equal("", store.Section<Prefs>().Settings.Name);
+        var copy = CopyOf(bytes);
+        Assert.Equal(bytes, File.ReadAllBytes(copy));
+        Assert.Equal([W2(copy)], logger.Warnings);
+
+        var failures = SaveFailures(store);
+        store.Section<Prefs>().Settings.Name = "new";
+        store.Save();
+
+        Assert.Empty(failures);
+        Assert.Equal("new", ReadName());
+        Assert.Equal(bytes, File.ReadAllBytes(copy));
+    }
+
+    [Fact]
+    public void Loading_the_same_unreadable_file_twice_leaves_one_copy()
+    {
+        File.WriteAllText(SettingsPath, "{ not json");
+
+        NewStore().Section<Prefs>();
+        NewStore().Section<Prefs>();
+
+        Assert.Single(Copies());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_readable_or_missing_file_leaves_no_copy(bool exists)
+    {
+        if (exists)
+            SaveName("before");
+        var store = NewStore();
+        store.Section<Prefs>().Settings.Name = "after";
+
+        store.Save();
+
+        Assert.Empty(Copies());
+    }
+
+    [Fact]
+    public void An_unreadable_old_file_beside_the_executable_is_left_alone()
+    {
+        var app = Path.Combine(_dir, "app");
+        Directory.CreateDirectory(app);
+        var old = Path.Combine(app, "settings.json");
+        File.WriteAllText(old, "{ not json");
+        var before = File.ReadAllBytes(old);
+        var store = new SettingsStore(
+            new SettingsOptions { UserFolderName = "DrSettingsProbe", TypeInfoResolver = SettingsStoreTestsJsonContext.Default }
+        )
+        {
+            BaseDirectoryForTest = app,
+            UserDataRootForTest = Path.Combine(_dir, "user"),
+        };
+
+        Assert.Equal("", store.Section<Prefs>().Settings.Name);
+        store.Save();
+
+        Assert.Empty(Copies());
+        Assert.Equal(before, File.ReadAllBytes(old));
+        Assert.True(File.Exists(Path.Combine(_dir, "user", "DrSettingsProbe", "settings.json")));
+    }
+
+    [Fact]
+    public void A_copy_that_cannot_be_written_refuses_saves_until_it_can()
+    {
+        var bad = Encoding.UTF8.GetBytes("{ not json");
+        File.WriteAllBytes(SettingsPath, bad);
+        var copy = CopyOf(bad);
+        Directory.CreateDirectory(copy);
+        File.WriteAllText(Path.Combine(copy, "inside.txt"), "x");
+        var logger = new RecordingLogger();
+        var store = NewStore(logger);
+        var failures = SaveFailures(store);
+
+        Assert.Equal("", store.Section<Prefs>().Settings.Name);
+        Assert.Equal(
+            [
+                $"Settings file '{SettingsPath}' is unreadable and its copy '{copy}' could not be kept; settings run on defaults and saves are refused until the copy is written.",
+            ],
+            logger.Warnings
+        );
+        Assert.Empty(TemporaryFiles());
+
+        store.Section<Prefs>().Settings.Name = "new";
+        store.Save();
+
+        Assert.Equal(bad, File.ReadAllBytes(SettingsPath));
+        var failure = Assert.Single(failures);
+        Assert.IsType<IOException>(failure.Exception);
+        Assert.Equal(E2, failure.Exception.Message);
+        Assert.Empty(TemporaryFiles());
+
+        Directory.Delete(copy, recursive: true);
+        store.Save();
+
+        Assert.Equal(bad, File.ReadAllBytes(copy));
+        Assert.Equal("new", ReadName());
+        Assert.Single(failures);
+    }
+
+    [Fact]
+    public void The_copy_of_an_owner_only_file_is_owner_only()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Unix file modes only");
+            return;
+        }
+
+        var bytes = Encoding.UTF8.GetBytes("{ not json");
+        File.WriteAllBytes(SettingsPath, bytes);
+        const UnixFileMode mode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        File.SetUnixFileMode(SettingsPath, mode);
+
+        NewStore().Section<Prefs>();
+
+        Assert.Equal(mode, File.GetUnixFileMode(CopyOf(bytes)));
+    }
+
+    private const string UnreadableEnumFile = """{"withEnum":{"mood":"Nope"},"prefs":{"name":"ok","count":5}}""";
+
+    [Theory]
+    [InlineData(UnreadableEnumFile, "withEnum")]
+    [InlineData("""{"prefs":{"name":"ok","count":"five"},"other":{"flag":true}}""", "prefs")]
+    public void A_file_with_an_unreadable_section_is_kept_as_a_copy(string content, string unreadable)
+    {
+        var file = Encoding.UTF8.GetBytes(content);
+        File.WriteAllBytes(SettingsPath, file);
+        var logger = new RecordingLogger();
+        var store = NewStore(logger);
+        var failures = SaveFailures(store);
+
+        if (unreadable == "withEnum")
+            Assert.Equal("ok", store.Section<Prefs>().Settings.Name);
+        else
+            Assert.True(store.Section<Other>().Settings.Flag);
+        Assert.Empty(Copies());
+
+        if (unreadable == "withEnum")
+            Assert.Equal(SettingsStoreTests.Mood.Calm, store.Section<WithEnum>().Settings.Mood);
+        else
+            Assert.Equal("", store.Section<Prefs>().Settings.Name);
+        var copy = CopyOf(file);
+        Assert.Equal(file, File.ReadAllBytes(copy));
+        Assert.Contains(
+            $"Settings section '{unreadable}' of '{SettingsPath}' is unreadable; the file was kept as '{copy}' and the section runs on defaults.",
+            logger.Warnings
+        );
+
+        store.Save();
+
+        Assert.Empty(failures);
+        var reloaded = NewStore();
+        if (unreadable == "withEnum")
+        {
+            Assert.Equal("ok", reloaded.Section<Prefs>().Settings.Name);
+            Assert.Equal(5, reloaded.Section<Prefs>().Settings.Count);
+        }
+        else
+        {
+            Assert.True(reloaded.Section<Other>().Settings.Flag);
+        }
+
+        Assert.Equal(file, File.ReadAllBytes(copy));
+    }
+
+    [Fact]
+    public void A_file_in_UTF16_with_a_byte_order_mark_still_loads()
+    {
+        File.WriteAllText(SettingsPath, """{"prefs":{"name":"wide","count":2}}""", Encoding.Unicode);
+
+        Assert.Equal("wide", ReadName());
+        Assert.Empty(Copies());
+    }
+
+    [Fact]
+    public void An_unreadable_section_whose_file_cannot_be_read_refuses_saves_until_it_can()
+    {
+        var file = Encoding.UTF8.GetBytes(UnreadableEnumFile);
+        File.WriteAllBytes(SettingsPath, file);
+        var logger = new RecordingLogger();
+        var store = NewStore(logger);
+        var failures = SaveFailures(store);
+        var reads = 0;
+        var locked = true;
+        store.ReadForTest = path => ++reads == 1 || !locked ? File.ReadAllBytes(path) : throw new IOException("locked");
+
+        Assert.Equal(SettingsStoreTests.Mood.Calm, store.Section<WithEnum>().Settings.Mood);
+        Assert.Empty(Copies());
+        Assert.Contains(
+            $"Settings section 'withEnum' of '{SettingsPath}' is unreadable and the file could not be kept as a copy; the section runs on defaults and saves are refused until the copy is written.",
+            logger.Warnings
+        );
+
+        store.Save();
+
+        Assert.Equal(file, File.ReadAllBytes(SettingsPath));
+        var failure = Assert.Single(failures);
+        Assert.IsType<IOException>(failure.Exception);
+        Assert.Equal(E2, failure.Exception.Message);
+
+        locked = false;
+        store.Section<Prefs>().Settings.Count = 6;
+        store.Save();
+
+        Assert.Single(failures);
+        Assert.Equal(file, File.ReadAllBytes(CopyOf(file)));
+        var reloaded = NewStore();
+        Assert.Equal("ok", reloaded.Section<Prefs>().Settings.Name);
+        Assert.Equal(6, reloaded.Section<Prefs>().Settings.Count);
+    }
+
+    [Theory]
+    [InlineData("io")]
+    [InlineData("access")]
+    public void A_file_that_cannot_be_read_is_never_replaced(string kind)
+    {
+        SaveName("before");
+        var before = File.ReadAllBytes(SettingsPath);
+        var logger = new RecordingLogger();
+        var store = NewStore(logger);
+        var failures = SaveFailures(store);
+        var reads = 0;
+        store.ReadForTest = _ =>
+        {
+            reads++;
+            throw kind == "io" ? new IOException("locked") : new UnauthorizedAccessException("denied");
+        };
+
+        Assert.Equal("", store.Section<Prefs>().Settings.Name);
+        Assert.Equal(3, reads);
+        Assert.Equal([$"Settings file unreadable ({SettingsPath}); using defaults."], logger.Warnings);
+
+        store.Section<Prefs>().Settings.Name = "after";
+        store.Save();
+        store.Save();
+
+        Assert.Equal(2, failures.Count);
+        Assert.All(
+            failures,
+            f =>
+            {
+                Assert.IsType<IOException>(f.Exception);
+                Assert.Equal(
+                    $"Settings file '{SettingsPath}' was not read when the store loaded, so it is not replaced.",
+                    f.Exception.Message
+                );
+            }
+        );
+        Assert.Equal(before, File.ReadAllBytes(SettingsPath));
+        Assert.Empty(Copies());
+        Assert.Empty(TemporaryFiles());
+    }
+
+    [Fact]
+    public void A_read_that_fails_once_loads_the_file()
+    {
+        SaveName("before");
+        var logger = new RecordingLogger();
+        var store = NewStore(logger);
+        var failures = SaveFailures(store);
+        var reads = 0;
+        store.ReadForTest = path => ++reads == 1 ? throw new IOException("locked") : File.ReadAllBytes(path);
+
+        Assert.Equal("before", store.Section<Prefs>().Settings.Name);
+        Assert.Empty(logger.Warnings);
+
+        store.Section<Prefs>().Settings.Name = "after";
+        store.Save();
+
+        Assert.Empty(failures);
+        Assert.Equal("after", ReadName());
     }
 }
