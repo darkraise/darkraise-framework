@@ -87,7 +87,22 @@ internal sealed class QueryExecutor(DbContext context)
                     : $"DbSet<{root.EntityType.Name}> of another context instance"
             );
         }
-        QueryText text = cache.GetOrAdd(match, final, (key, pattern) => Translate<TElement, TResult>(key, pattern, terminal));
+        // An entity value of another type fails before its text is cached (spec §3.10).
+        object?[] values = slots;
+        QueryText text = cache.GetOrAdd(
+            match,
+            final,
+            (key, pattern) =>
+            {
+                QueryText translated = Translate<TElement, TResult>(key, pattern, terminal);
+                foreach (ParameterPlan plan in translated.Parameters)
+                {
+                    if (plan.Entity is not null)
+                        plan.Check(values, context.Options.SensitiveDataLogging);
+                }
+                return translated;
+            }
+        );
         foreach (ParameterPlan plan in text.Parameters)
             plan.Check(slots, context.Options.SensitiveDataLogging);
         foreach ((_, IReadOnlyList<ParameterPlan> parameters) in text.Split?.Statements ?? [])

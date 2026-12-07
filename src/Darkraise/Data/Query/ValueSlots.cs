@@ -376,6 +376,15 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
     /// <summary>The <see cref="DateTimeKind"/> the compared column takes; null when the value is compared with no column.</summary>
     public DateTimeKind? ColumnKind { get; init; }
 
+    /// <summary>
+    /// The entity type whose key part the plan reads from the slot's entity value, through the property's getter when the
+    /// parameters are written (<see cref="ParameterKey.Part"/>); null for any other plan.
+    /// </summary>
+    public RuntimeEntityType? Entity { get; init; }
+
+    /// <summary>The index, among <see cref="Entity"/>'s properties, of the key property the plan reads.</summary>
+    public int Property { get; init; }
+
     /// <summary>The value of a <see cref="ParameterKey.ModuleSlot"/> parameter.</summary>
     public object? ModuleValue { get; init; }
 
@@ -443,11 +452,23 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
     /// A <see cref="DateTime"/> whose Kind the column does not take, a Local one compared with no column, or a raw hole's
     /// array mixing Kinds Utc and Unspecified.
     /// </exception>
-    /// <exception cref="InvalidOperationException">A null collection, or an enum value with no member name written as text.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// A null collection, an enum value with no member name written as text, or an entity value of another type than
+    /// <see cref="Entity"/>.
+    /// </exception>
     /// <exception cref="NotSupportedException">A raw hole's value that is not a scalar, an enum or an array of them.</exception>
     public void Check(ReadOnlySpan<object?> slotValues, bool sensitive)
     {
         object? value = ValueOf(slotValues);
+        if (Entity is { } entity)
+        {
+            // Names types only: the key is a value.
+            if (value is not null && !entity.IsInstance(value))
+                throw new InvalidOperationException(
+                    $"{Source}: the value is a {QueryPrinter.TypeName(value.GetType())}, not a {entity.DisplayName}, so it cannot be compared with one."
+                );
+            return;
+        }
         if (IsCollection)
         {
             bool utc = false;
@@ -483,7 +504,9 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
     {
         ArgumentNullException.ThrowIfNull(writer);
         object? value = ValueOf(slotValues);
-        if (IsCollection)
+        if (Entity is { } entity && value is not null)
+            entity.WriteProperty(value, Property, writer);
+        else if (IsCollection)
             WriteArray(writer, AsCollection(value), sensitive);
         else if (value is null && IsRawHole)
             writer.AddNull();

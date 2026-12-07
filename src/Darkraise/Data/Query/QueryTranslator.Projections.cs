@@ -265,7 +265,8 @@ internal static partial class QueryTranslator
         // its members.
         private Mapped? Bind(Expression node, ParameterExpression parameter) =>
             (
-                BindSequence(node, parameter)
+                EntityEquality(node, parameter)
+                ?? BindSequence(node, parameter)
                 ?? (node is MethodCallExpression call ? GroupRead(call, parameter) ?? Unbound(call) : null)
             )
                 is { } read
@@ -277,6 +278,133 @@ internal static partial class QueryTranslator
                     EntityElement => throw Refused(node, "an entity cannot be used as a value."),
                     _ => throw Refused(node, "an object cannot be used as a value."),
                 };
+
+        // Spec §3.10: ==, != and Equals with an operand of an entity type compare the entities' keys; null when the node
+        // compares no entity. A null value is the existing null test.
+        private Mapped? EntityEquality(Expression node, ParameterExpression parameter)
+        {
+            (Expression Left, Expression Right, bool Equal)? compared = node switch
+            {
+                BinaryExpression { NodeType: ExpressionType.Equal or ExpressionType.NotEqual } binary => (
+                    binary.Left,
+                    binary.Right,
+                    binary.NodeType == ExpressionType.Equal
+                ),
+                MethodCallExpression
+                {
+                    Method.Name: nameof(Equals),
+                    Method.IsStatic: false,
+                    Object: { } receiver,
+                    Arguments: [var argument],
+                } call when call.Type == typeof(bool) => (receiver, argument, true),
+                _ => null,
+            };
+            if (compared is not var (leftNode, rightNode, equal))
+                return null;
+            Expression left = Unboxed(leftNode);
+            Expression right = Unboxed(rightNode);
+            RuntimeEntityType? leftType = model.FindEntityType(StaticType(left));
+            RuntimeEntityType? rightType = model.FindEntityType(StaticType(right));
+            if (leftType is null && rightType is null)
+                return null;
+            RuntimeEntityType type = ComparedType(node, leftType ?? rightType!, leftType is null ? left : right);
+
+            if (left is SlotExpression nullLeft && expressions.IsNull(nullLeft))
+                return Mapped.Predicate(EntityTest(right, parameter, equal) ?? throw Refused(right, Uncomparable));
+            if (right is SlotExpression nullRight && expressions.IsNull(nullRight))
+                return Mapped.Predicate(EntityTest(left, parameter, equal) ?? throw Refused(left, Uncomparable));
+            return Mapped.Predicate(KeyComparison(KeyOf(left, type, parameter), KeyOf(right, type, parameter), equal));
+        }
+
+        private const string Uncomparable =
+            "only an entity of the query, a reference navigation or a captured entity is compared by key.";
+
+        // The entity type both operands must have: the other operand's static type is that type or object (a captured
+        // object is checked when its value is known); a keyless type has no key to compare.
+        private RuntimeEntityType ComparedType(Expression node, RuntimeEntityType type, Expression other)
+        {
+            Type otherType = StaticType(other);
+            RuntimeEntityType? otherEntity = model.FindEntityType(otherType);
+            if (
+                otherEntity is not null
+                    ? otherEntity != type
+                    : otherType != typeof(object) && !otherType.IsAssignableFrom(type.ClrType)
+            )
+                throw Refused(node, "operands of different entity types are never equal; compare entities of one type.");
+            if (type.Key is null)
+                throw Refused(node, $"the entity type {type.DisplayName} has no key, so its entities cannot be compared.");
+            return type;
+        }
+
+        // An entity's key parts: the columns of an entity of the query, a dependent's reference navigation read as its
+        // foreign-key columns with no join, or one parameter per key part read from a captured entity.
+        private SqlExpression[] KeyOf(Expression node, RuntimeEntityType type, ParameterExpression parameter)
+        {
+            IReadOnlyList<RuntimeProperty> key = type.Key!.Properties;
+            if (node is SlotExpression slot)
+            {
+                string source = QueryPrinter.Print(slot, sensitive);
+                var parts = new SqlExpression[key.Count];
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    RuntimeProperty property = key[i];
+                    var parameterKey = new ParameterKey(slot.Index, (int)ValueTransform.None, i + 1);
+                    expressions.Plan(
+                        new ParameterPlan(parameterKey, ValueTransform.None, property.Kind, property.StoreType, source)
+                        {
+                            Entity = type,
+                            Property = property.Index,
+                        }
+                    );
+                    parts[i] = new SqlParameter(parameterKey, property.Kind, property.StoreType, false);
+                }
+                return parts;
+            }
+            if (
+                node is MemberExpression { Expression: { } path } member
+                && Resolve(path, parameter) is EntityElement owner
+                && owner.Type.FindNavigation(member.Member.Name) is { IsCollection: false, ForeignKey: { } foreignKey } navigation
+                && ReferenceEquals(foreignKey.DependentToPrincipal, navigation)
+            )
+            {
+                return [.. foreignKey.Properties.Select(p => owner.Columns[p.Index])];
+            }
+            if (Resolve(node, parameter) is EntityElement entity)
+                return [.. key.Select(p => entity.Columns[p.Index])];
+            throw Refused(node, Uncomparable);
+        }
+
+        // Equal: every key part equal; not equal: some part differs. Null semantics make two absent entities equal.
+        private static SqlExpression KeyComparison(SqlExpression[] left, SqlExpression[] right, bool equal)
+        {
+            SqlExpression? test = null;
+            for (int i = 0; i < left.Length; i++)
+            {
+                var part = new SqlBinary(
+                    equal ? SqlOperator.Equal : SqlOperator.NotEqual,
+                    left[i],
+                    right[i],
+                    ScalarKind.Boolean,
+                    "boolean",
+                    left[i].MayBeNull || right[i].MayBeNull
+                );
+                test = test is null ? part : ExpressionTranslator.Logical(equal ? SqlOperator.And : SqlOperator.Or, test, part);
+            }
+            return test!;
+        }
+
+        // (object)x for an entity x, as C# writes a comparison of an entity with an object.
+        private static Expression Unboxed(Expression node) =>
+            node is UnaryExpression { NodeType: ExpressionType.Convert } convert && convert.Type == typeof(object)
+                ? convert.Operand
+                : node;
+
+        // A slot's type before a conversion to object it was captured with.
+        private static Type StaticType(Expression node) =>
+            node is SlotExpression { Template: UnaryExpression { NodeType: ExpressionType.Convert } convert }
+            && convert.Type == typeof(object)
+                ? convert.Operand.Type
+                : node.Type;
 
         private static SqlExpression[] Expressions(Element element) =>
             element switch
