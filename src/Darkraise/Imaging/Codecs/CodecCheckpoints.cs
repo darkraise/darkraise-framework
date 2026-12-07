@@ -23,6 +23,9 @@ internal static class CodecCheckpoints
     // The first pass over a bottom-up run-length file; its boundary is the end of a packet.
     internal const string TgaRleScan = "tga.rle-scan";
 
+    // The position is the count of rows written before the band, in the file's row order.
+    internal const string TgaEncodeBand = "tga.encode-band";
+
     // One check before the header is read; the position is 0.
     internal const string PnmHeader = "pnm.header";
 
