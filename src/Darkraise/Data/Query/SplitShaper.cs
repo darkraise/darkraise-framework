@@ -85,8 +85,11 @@ internal sealed class SplitAssembly(SplitShaper shaper, ShapingContext context)
         References(reader, entity, shaper.RootReferences);
     }
 
-    /// <summary>Starts collection statement <paramref name="statement"/>: every loaded owner's navigation is loaded, rows or none.</summary>
-    public void Begin(int statement)
+    /// <summary>
+    /// Ends collection statement <paramref name="statement"/>, whose rows were all read: every loaded owner's navigation
+    /// is loaded, rows or none. A statement that fails leaves the flags unset, so a later explicit load still queries.
+    /// </summary>
+    public void End(int statement)
     {
         SplitShaper.Level level = shaper.Levels[statement];
         if (!context.Tracking || !loaded.TryGetValue(level.Owner, out Dictionary<object, List<object>>? owners))
