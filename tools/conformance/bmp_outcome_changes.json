@@ -6,7 +6,7 @@
     "new": "decodes; pixel (0, 0) is (0, 0, 0, 16); 15 of 15 pixels change",
     "listRow": "B (b)",
     "libnsbmp": "agrees",
-    "ruling": null
+    "ruling": "new"
   },
   {
     "test": "Decode_32BitBitfields_WithOtherMasks_ReadsOpaque",
@@ -15,7 +15,7 @@
     "new": "decodes; pixel (0, 0) is (0, 0, 0, 16); 15 of 15 pixels change",
     "listRow": "B (b)",
     "libnsbmp": "agrees",
-    "ruling": null
+    "ruling": "new"
   },
   {
     "test": "Decode_32BitBitfields_WithOtherMasks_ReadsOpaque",
@@ -24,7 +24,7 @@
     "new": "decodes; pixel (0, 0) is (0, 0, 0, 32); 15 of 15 pixels change",
     "listRow": "B (b)",
     "libnsbmp": "agrees",
-    "ruling": null
+    "ruling": "new"
   },
   {
     "test": "Decode_32BitBitfields_WithOtherMasks_ReadsOpaque",
@@ -33,7 +33,7 @@
     "new": "decodes; pixel (0, 0) is (64, 0, 0, 0); 15 of 15 pixels change",
     "listRow": "B (b)",
     "libnsbmp": "agrees",
-    "ruling": null
+    "ruling": "new"
   },
   {
     "test": "Decode_16BitBitfields_4444_ReadsOpaque",
@@ -42,7 +42,7 @@
     "new": "decodes; pixel (0, 0) is (170, 85, 0, 51); 1 of 1 pixels change",
     "listRow": "B (b)",
     "libnsbmp": "differs",
-    "ruling": null
+    "ruling": "new"
   },
   {
     "test": "Decode_Rle8_PaintsRunsAbsoluteRunsAndJumps_AndLeavesTheRestBlack",
@@ -51,7 +51,7 @@
     "new": "decodes; pixel (0, 0) is (0, 0, 0, 0); 78 of 91 pixels change",
     "listRow": "B (c)",
     "libnsbmp": "agrees",
-    "ruling": null
+    "ruling": "new"
   },
   {
     "test": "Decode_Rle4_AlternatesNibbles",
@@ -60,7 +60,7 @@
     "new": "decodes; pixel (0, 0) is (0, 0, 0, 0); 77 of 91 pixels change",
     "listRow": "B (c)",
     "libnsbmp": "agrees",
-    "ruling": null
+    "ruling": "new"
   },
   {
     "test": "Decode_Rle8_DropsWritesPastTheRow_AndStopsWhereAStreamEnds",
@@ -69,7 +69,7 @@
     "new": "decodes; pixel (0, 0) is (0, 0, 0, 0); 4 of 8 pixels change",
     "listRow": "B (c)",
     "libnsbmp": "agrees",
-    "ruling": null
+    "ruling": "new"
   },
   {
     "test": "Decode_Rle8_DropsWritesPastTheRow_AndStopsWhereAStreamEnds",
@@ -78,7 +78,7 @@
     "new": "decodes; pixel (0, 0) is (0, 0, 0, 0); 6 of 8 pixels change; warning bmp.truncated",
     "listRow": "Decision 4",
     "libnsbmp": "differs",
-    "ruling": null
+    "ruling": "new"
   },
   {
     "test": "Decode_ATallRle8_WritesBandByBand",
@@ -87,7 +87,7 @@
     "new": "decodes; pixel (0, 1) is (0, 0, 0, 0); 1792 of 1800 pixels change",
     "listRow": "B (c)",
     "libnsbmp": "differs",
-    "ruling": null
+    "ruling": "new"
   },
   {
     "test": "Decode_AnUnsupportedOrTruncatedHeader_IsMalformed",
@@ -96,7 +96,7 @@
     "new": "decodes, 5 x 3",
     "listRow": "B (j)",
     "libnsbmp": "refuses",
-    "ruling": null
+    "ruling": "new"
   },
   {
     "test": "Decode_ABitCountTheCompressionCannotHave_IsMalformed",
@@ -105,7 +105,7 @@
     "new": "decodes, 5 x 3",
     "listRow": "B (j)",
     "libnsbmp": "refuses",
-    "ruling": null
+    "ruling": "new"
   },
   {
     "test": "Decode_ABitCountTheCompressionCannotHave_IsMalformed",
@@ -114,7 +114,7 @@
     "new": "decodes, 5 x 3",
     "listRow": "B (j)",
     "libnsbmp": "agrees",
-    "ruling": null
+    "ruling": "new"
   },
   {
     "test": "Decode_ABitCountTheCompressionCannotHave_IsMalformed",
@@ -123,7 +123,7 @@
     "new": "decodes, 5 x 3",
     "listRow": "B (j)",
     "libnsbmp": "refuses",
-    "ruling": null
+    "ruling": "new"
   },
   {
     "test": "Decode_ABitCountTheCompressionCannotHave_IsMalformed",
@@ -132,7 +132,7 @@
     "new": "MalformedFileException: the mask 0x5a010703 is not one run of bits of its own (the compression is now read)",
     "listRow": "B (j)",
     "libnsbmp": "agrees",
-    "ruling": null
+    "ruling": "new"
   },
   {
     "test": "Decode_TruncatedPixelsOrMasks_IsMalformed",
@@ -141,7 +141,7 @@
     "new": "decodes, 5 x 3; warning bmp.truncated",
     "listRow": "Decision 4",
     "libnsbmp": "differs",
-    "ruling": null
+    "ruling": "new"
   },
   {
     "test": "Identify_reports_the_stored_bit_depth",
@@ -150,7 +150,7 @@
     "new": "decodes; pixel (0, 0) is (0, 0, 0, 0); 15 of 15 pixels change",
     "listRow": "B (c)",
     "libnsbmp": "agrees",
-    "ruling": null
+    "ruling": "new"
   },
   {
     "test": "Identify_reports_the_stored_bit_depth",
@@ -159,7 +159,7 @@
     "new": "decodes; pixel (0, 0) is (0, 0, 0, 0); 15 of 15 pixels change",
     "listRow": "B (c)",
     "libnsbmp": "agrees",
-    "ruling": null
+    "ruling": "new"
   },
   {
     "test": "An_end_of_bitmap_RLE_stream_paints_the_whole_declared_size_black",
@@ -168,7 +168,7 @@
     "new": "decodes; pixel (0, 0) is (0, 0, 0, 0); 60000 of 60000 pixels change",
     "listRow": "B (c)",
     "libnsbmp": "agrees",
-    "ruling": null
+    "ruling": "new"
   },
   {
     "test": "EveryVariantWicAccepts_DecodesAsWicDecodesIt",
@@ -177,7 +177,7 @@
     "new": "decodes; pixel (0, 0) is (0, 0, 0, 0); 91 of 91 pixels change",
     "listRow": "B (b)",
     "libnsbmp": "differs",
-    "ruling": null
+    "ruling": "new"
   },
   {
     "test": "EveryVariantWicAccepts_DecodesAsWicDecodesIt",
@@ -186,7 +186,7 @@
     "new": "decodes; pixel (0, 0) is (0, 0, 0, 0); 90 of 91 pixels change",
     "listRow": "B (b)",
     "libnsbmp": "differs",
-    "ruling": null
+    "ruling": "new"
   },
   {
     "test": "EveryVariantWicAccepts_DecodesAsWicDecodesIt",
@@ -195,7 +195,7 @@
     "new": "decodes; pixel (0, 0) is (0, 0, 0, 16); 91 of 91 pixels change",
     "listRow": "B (b)",
     "libnsbmp": "agrees",
-    "ruling": null
+    "ruling": "new"
   },
   {
     "test": "EveryVariantWicAccepts_DecodesAsWicDecodesIt",
@@ -204,7 +204,7 @@
     "new": "decodes; pixel (0, 0) is (64, 0, 0, 0); 91 of 91 pixels change",
     "listRow": "B (b)",
     "libnsbmp": "differs",
-    "ruling": null
+    "ruling": "new"
   },
   {
     "test": "EveryVariantWicAccepts_DecodesAsWicDecodesIt",
@@ -213,7 +213,7 @@
     "new": "decodes; pixel (0, 0) is (16, 0, 0, 0); 91 of 91 pixels change",
     "listRow": "B (b)",
     "libnsbmp": "agrees",
-    "ruling": null
+    "ruling": "new"
   },
   {
     "test": "EveryVariantWicAccepts_DecodesAsWicDecodesIt",
@@ -222,7 +222,7 @@
     "new": "decodes; pixel (0, 0) is (0, 0, 0, 16); 91 of 91 pixels change",
     "listRow": "B (b)",
     "libnsbmp": "agrees",
-    "ruling": null
+    "ruling": "new"
   },
   {
     "test": "EveryVariantWicAccepts_DecodesAsWicDecodesIt",
@@ -231,7 +231,7 @@
     "new": "decodes; pixel (0, 0) is (0, 0, 0, 0); 87 of 91 pixels change",
     "listRow": "B (b)",
     "libnsbmp": "differs",
-    "ruling": null
+    "ruling": "new"
   },
   {
     "test": "EveryVariantWicAccepts_DecodesAsWicDecodesIt",
@@ -240,7 +240,7 @@
     "new": "decodes; pixel (0, 0) is (0, 0, 0, 32); 91 of 91 pixels change",
     "listRow": "B (b)",
     "libnsbmp": "differs",
-    "ruling": null
+    "ruling": "new"
   },
   {
     "test": "EveryVariantWicAccepts_DecodesAsWicDecodesIt",
@@ -249,7 +249,7 @@
     "new": "decodes; pixel (0, 0) is (0, 0, 0, 0); 78 of 91 pixels change",
     "listRow": "B (c)",
     "libnsbmp": "agrees",
-    "ruling": null
+    "ruling": "new"
   },
   {
     "test": "EveryVariantWicAccepts_DecodesAsWicDecodesIt",
@@ -258,6 +258,6 @@
     "new": "decodes; pixel (0, 0) is (0, 0, 0, 0); 77 of 91 pixels change",
     "listRow": "B (c)",
     "libnsbmp": "agrees",
-    "ruling": null
+    "ruling": "new"
   }
 ]
