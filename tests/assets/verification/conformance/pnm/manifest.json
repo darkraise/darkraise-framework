@@ -22,8 +22,7 @@
       "groups": [
         "list-n-a",
         "p1"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p1-1x1",
@@ -37,8 +36,7 @@
       "groups": [
         "list-n-a",
         "p1"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p1-no-final-newline",
@@ -52,8 +50,7 @@
       "groups": [
         "list-n-a",
         "p1"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p1-packed-digits",
@@ -67,8 +64,7 @@
       "groups": [
         "list-n-a",
         "p1"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p1-two-images",
@@ -82,8 +78,7 @@
       "groups": [
         "list-n-e",
         "p1"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p2-1x1",
@@ -97,8 +92,7 @@
       "groups": [
         "maxval-15",
         "p2"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p2-header-comment-after-size",
@@ -112,8 +106,7 @@
       "groups": [
         "maxval-15",
         "p2"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p2-maxval-1",
@@ -128,8 +121,7 @@
         "list-n-b",
         "maxval-1",
         "p2"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p2-maxval-1023",
@@ -144,8 +136,7 @@
         "list-n-b",
         "maxval-1023",
         "p2"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p2-maxval-15",
@@ -160,8 +151,7 @@
         "list-n-b",
         "maxval-15",
         "p2"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p2-maxval-255",
@@ -176,8 +166,7 @@
         "list-n-b",
         "maxval-255",
         "p2"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p2-maxval-65535",
@@ -192,8 +181,7 @@
         "list-n-b",
         "maxval-65535",
         "p2"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p2-no-final-newline",
@@ -208,8 +196,7 @@
         "maxval-15",
         "p2"
       ],
-      "oracle": "generator",
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      "oracle": "generator"
     },
     {
       "id": "p2-two-images",
@@ -224,8 +211,7 @@
         "list-n-e",
         "maxval-15",
         "p2"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p3-maxval-1",
@@ -240,8 +226,7 @@
         "list-n-b",
         "maxval-1",
         "p3"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p3-maxval-1023",
@@ -256,8 +241,7 @@
         "list-n-b",
         "maxval-1023",
         "p3"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p3-maxval-15",
@@ -272,8 +256,7 @@
         "list-n-b",
         "maxval-15",
         "p3"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p3-maxval-255",
@@ -288,8 +271,7 @@
         "list-n-b",
         "maxval-255",
         "p3"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p3-maxval-65535",
@@ -304,8 +286,7 @@
         "list-n-b",
         "maxval-65535",
         "p3"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p3-one-number-per-line",
@@ -319,8 +300,7 @@
       "groups": [
         "maxval-255",
         "p3"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p3-scale-1000",
@@ -334,8 +314,7 @@
       "groups": [
         "list-n-b",
         "p3"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p3-scale-256",
@@ -349,8 +328,7 @@
       "groups": [
         "list-n-b",
         "p3"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p3-scale-300",
@@ -364,8 +342,7 @@
       "groups": [
         "list-n-b",
         "p3"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p3-scale-4095",
@@ -379,8 +356,7 @@
       "groups": [
         "list-n-b",
         "p3"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p3-scale-65534",
@@ -394,8 +370,7 @@
       "groups": [
         "list-n-b",
         "p3"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p3-tabs-and-carriage-returns",
@@ -409,8 +384,7 @@
       "groups": [
         "maxval-255",
         "p3"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p4",
@@ -424,8 +398,7 @@
       "groups": [
         "list-n-a",
         "p4"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p4-16x3",
@@ -439,8 +412,7 @@
       "groups": [
         "list-n-a",
         "p4"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p4-1x1",
@@ -454,8 +426,7 @@
       "groups": [
         "list-n-a",
         "p4"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p4-padding-bits",
@@ -469,8 +440,7 @@
       "groups": [
         "list-n-a",
         "p4"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p4-trailing-bytes",
@@ -484,8 +454,7 @@
       "groups": [
         "list-n-e",
         "p4"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p5-header-one-line",
@@ -499,8 +468,7 @@
       "groups": [
         "maxval-255",
         "p5"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p5-maxval-1",
@@ -515,8 +483,7 @@
         "list-n-b",
         "maxval-1",
         "p5"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p5-maxval-1023",
@@ -531,8 +498,7 @@
         "list-n-b",
         "maxval-1023",
         "p5"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p5-maxval-15",
@@ -547,8 +513,7 @@
         "list-n-b",
         "maxval-15",
         "p5"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p5-maxval-255",
@@ -563,8 +528,7 @@
         "list-n-b",
         "maxval-255",
         "p5"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p5-maxval-65535",
@@ -579,8 +543,7 @@
         "list-n-b",
         "maxval-65535",
         "p5"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p5-scale-100",
@@ -594,8 +557,7 @@
       "groups": [
         "list-n-b",
         "p5"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p5-scale-1000",
@@ -609,8 +571,7 @@
       "groups": [
         "list-n-b",
         "p5"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p5-scale-2",
@@ -624,8 +585,7 @@
       "groups": [
         "list-n-b",
         "p5"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p5-scale-254",
@@ -639,8 +599,7 @@
       "groups": [
         "list-n-b",
         "p5"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p5-scale-256",
@@ -654,8 +613,7 @@
       "groups": [
         "list-n-b",
         "p5"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p5-scale-3",
@@ -669,8 +627,7 @@
       "groups": [
         "list-n-b",
         "p5"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p5-scale-300",
@@ -684,8 +641,7 @@
       "groups": [
         "list-n-b",
         "p5"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p5-scale-31",
@@ -699,8 +655,7 @@
       "groups": [
         "list-n-b",
         "p5"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p5-scale-4095",
@@ -714,8 +669,7 @@
       "groups": [
         "list-n-b",
         "p5"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p5-scale-65534",
@@ -729,8 +683,7 @@
       "groups": [
         "list-n-b",
         "p5"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p5-scale-7",
@@ -744,8 +697,7 @@
       "groups": [
         "list-n-b",
         "p5"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p6-1x1",
@@ -759,8 +711,7 @@
       "groups": [
         "maxval-255",
         "p6"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p6-header-comments",
@@ -774,8 +725,7 @@
       "groups": [
         "maxval-255",
         "p6"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p6-maxval-1",
@@ -790,8 +740,7 @@
         "list-n-b",
         "maxval-1",
         "p6"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p6-maxval-1023",
@@ -806,8 +755,7 @@
         "list-n-b",
         "maxval-1023",
         "p6"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p6-maxval-15",
@@ -822,8 +770,7 @@
         "list-n-b",
         "maxval-15",
         "p6"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p6-maxval-255",
@@ -838,8 +785,7 @@
         "list-n-b",
         "maxval-255",
         "p6"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p6-maxval-65535",
@@ -854,8 +800,7 @@
         "list-n-b",
         "maxval-65535",
         "p6"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p6-two-images",
@@ -870,8 +815,7 @@
         "list-n-e",
         "maxval-255",
         "p6"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p7-1x1",
@@ -886,8 +830,7 @@
         "maxval-255",
         "p7",
         "pam-d4"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p7-blackandwhite",
@@ -903,8 +846,7 @@
         "maxval-1",
         "p7",
         "pam-d1"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p7-blackandwhite-alpha",
@@ -920,8 +862,7 @@
         "maxval-1",
         "p7",
         "pam-d2"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p7-d1-maxval-15",
@@ -938,8 +879,7 @@
         "maxval-15",
         "p7",
         "pam-d1"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p7-d1-maxval-255",
@@ -955,8 +895,7 @@
         "maxval-255",
         "p7",
         "pam-d1"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p7-d1-maxval-65535",
@@ -972,8 +911,7 @@
         "maxval-65535",
         "p7",
         "pam-d1"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p7-d1-named-rgb",
@@ -990,8 +928,7 @@
         "p7",
         "pam-d1"
       ],
-      "oracle": "generator",
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      "oracle": "generator"
     },
     {
       "id": "p7-d2-maxval-1",
@@ -1008,8 +945,7 @@
         "maxval-1",
         "p7",
         "pam-d2"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p7-d2-maxval-1023",
@@ -1026,8 +962,7 @@
         "maxval-1023",
         "p7",
         "pam-d2"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p7-d2-maxval-255",
@@ -1043,8 +978,7 @@
         "maxval-255",
         "p7",
         "pam-d2"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p7-d2-maxval-65535",
@@ -1060,8 +994,7 @@
         "maxval-65535",
         "p7",
         "pam-d2"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p7-d2-named-grayscale",
@@ -1077,8 +1010,7 @@
         "maxval-255",
         "p7",
         "pam-d2"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p7-d3-maxval-15",
@@ -1095,8 +1027,7 @@
         "maxval-15",
         "p7",
         "pam-d3"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p7-d3-maxval-255",
@@ -1112,8 +1043,7 @@
         "maxval-255",
         "p7",
         "pam-d3"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p7-d3-maxval-65535",
@@ -1129,8 +1059,7 @@
         "maxval-65535",
         "p7",
         "pam-d3"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p7-d3-named-grayscale",
@@ -1146,8 +1075,7 @@
         "maxval-255",
         "p7",
         "pam-d3"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p7-d3-no-tuple-type",
@@ -1163,8 +1091,7 @@
         "maxval-255",
         "p7",
         "pam-d3"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p7-d3-unknown-tuple-type",
@@ -1180,8 +1107,7 @@
         "maxval-255",
         "p7",
         "pam-d3"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p7-d4-maxval-100",
@@ -1197,8 +1123,7 @@
         "list-n-c",
         "p7",
         "pam-d4"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p7-d4-maxval-1023",
@@ -1215,8 +1140,7 @@
         "maxval-1023",
         "p7",
         "pam-d4"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p7-d4-maxval-255",
@@ -1232,8 +1156,7 @@
         "maxval-255",
         "p7",
         "pam-d4"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p7-d4-maxval-65535",
@@ -1249,8 +1172,7 @@
         "maxval-65535",
         "p7",
         "pam-d4"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p7-header-reordered",
@@ -1265,8 +1187,7 @@
         "maxval-255",
         "p7",
         "pam-d4"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "p7-two-images",
@@ -1282,8 +1203,7 @@
         "maxval-255",
         "p7",
         "pam-d4"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      ]
     },
     {
       "id": "pf-color-1x1",
@@ -1302,8 +1222,7 @@
         "pf-color"
       ],
       "oracle": "generator",
-      "oracleCheck": "pfmtopam",
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      "oracleCheck": "pfmtopam"
     },
     {
       "id": "pf-color-big",
@@ -1322,8 +1241,7 @@
         "pf-color"
       ],
       "oracle": "generator",
-      "oracleCheck": "pfmtopam",
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      "oracleCheck": "pfmtopam"
     },
     {
       "id": "pf-color-little",
@@ -1342,8 +1260,7 @@
         "pf-color"
       ],
       "oracle": "generator",
-      "oracleCheck": "pfmtopam",
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      "oracleCheck": "pfmtopam"
     },
     {
       "id": "pf-gray-1x1",
@@ -1362,8 +1279,7 @@
         "pf-gray"
       ],
       "oracle": "generator",
-      "oracleCheck": "pfmtopam",
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      "oracleCheck": "pfmtopam"
     },
     {
       "id": "pf-gray-1x4",
@@ -1382,8 +1298,7 @@
         "pf-gray"
       ],
       "oracle": "generator",
-      "oracleCheck": "pfmtopam",
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      "oracleCheck": "pfmtopam"
     },
     {
       "id": "pf-gray-big",
@@ -1402,8 +1317,7 @@
         "pf-gray"
       ],
       "oracle": "generator",
-      "oracleCheck": "pfmtopam",
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      "oracleCheck": "pfmtopam"
     },
     {
       "id": "pf-gray-little",
@@ -1422,8 +1336,7 @@
         "pf-gray"
       ],
       "oracle": "generator",
-      "oracleCheck": "pfmtopam",
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      "oracleCheck": "pfmtopam"
     },
     {
       "id": "pf-two-images",
@@ -1442,8 +1355,7 @@
         "pf-color"
       ],
       "oracle": "generator",
-      "oracleCheck": "pfmtopam",
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#4"
+      "oracleCheck": "pfmtopam"
     },
     {
       "id": "refuse-cut-header",

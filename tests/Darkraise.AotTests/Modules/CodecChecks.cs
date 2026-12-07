@@ -9,6 +9,7 @@ using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Codecs.Ico;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
+using Darkraise.Imaging.Codecs.Pnm;
 using Darkraise.Imaging.Codecs.Tga;
 using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Pixels;
@@ -35,6 +36,7 @@ internal static class CodecChecks
         typeof(IcoCodec),
         typeof(CurCodec),
         typeof(TgaCodec),
+        typeof(PnmCodec),
     ];
 
     private static readonly (string Name, PixelFormat Format)[] PngFormats =
@@ -75,6 +77,7 @@ internal static class CodecChecks
         checks.Add(new("Imaging/Codecs/Bmp", "32-bit BI_BITFIELDS file decodes", c => Bmp(c, bitsPerPixel: 32)));
         checks.Add(new("Imaging/Codecs/Ico", "icon directory identifies", IconDirectoryIdentifies));
         checks.Add(new("Imaging/Codecs/Tga", "TGA decodes", TgaDecodes));
+        checks.Add(new("Imaging/Codecs/Pnm", "PNM decodes", PnmDecodes));
         checks.Add(new("Imaging/Codecs/Gif", "opaque palette image encodes", Gif));
         checks.Add(new("Imaging/Codecs/Gif", "GIF frames decode composited", GifFrames));
         checks.Add(new("Imaging/Codecs/Gif", "GIF encode round-trips every option", GifEncodeOptions));
@@ -255,6 +258,50 @@ internal static class CodecChecks
                 decoded.GetRow(0, y)[..8].SequenceEqual(rows[y]),
                 $"row {y} is {string.Join(",", decoded.GetRow(0, y)[..8].ToArray())}"
             );
+    }
+
+    private static void PnmDecodes(CheckContext context)
+    {
+        // A 2x1 PPM at maxval 15, whose samples scale by 17, and a 1x2 gray PFM, whose first stored float is the
+        // bottom row.
+        byte[] ppm = [.. "P6\n2 1\n15\n"u8, 0, 1, 2, 13, 14, 15];
+        using (IByteSource bytes = ByteSource.FromMemory(ppm))
+        using (BufferSink sink = new())
+        {
+            ImageInfo info = new PnmCodec().Decode(bytes, new DecodeRequest(), sink, CancellationToken.None);
+            context.Require(
+                info is { FormatId: "pnm", Width: 2, Height: 1, FrameCount: 1 } && info.Warnings.Count == 0,
+                $"the PPM decodes as {info.Width}x{info.Height} with {info.Warnings.Count} warnings"
+            );
+            using PixelBuffer decoded = sink.TakeBuffer();
+            context.Require(decoded.Format == PixelFormat.Rgb8, $"the PPM decodes as {decoded.Format}");
+            context.Require(
+                decoded.GetRow(0, 0)[..6].SequenceEqual<byte>([0, 17, 34, 221, 238, 255]),
+                $"the PPM's row is {string.Join(",", decoded.GetRow(0, 0)[..6].ToArray())}"
+            );
+        }
+
+        byte[] floats = new byte[8];
+        BinaryPrimitives.WriteSingleLittleEndian(floats, 0.25f);
+        BinaryPrimitives.WriteSingleLittleEndian(floats.AsSpan(4), 0.75f);
+        byte[] pfm = [.. "Pf\n1 2\n-1.0\n"u8, .. floats];
+        using (IByteSource bytes = ByteSource.FromMemory(pfm))
+        using (BufferSink sink = new())
+        {
+            ImageInfo info = new PnmCodec().Decode(bytes, new DecodeRequest(), sink, CancellationToken.None);
+            context.Require(
+                info is { Width: 1, Height: 2, BitsPerSample: 32 } && info.Warnings.Count == 0,
+                $"the PFM decodes as {info.Width}x{info.Height} with {info.Warnings.Count} warnings"
+            );
+            using PixelBuffer decoded = sink.TakeBuffer();
+            context.Require(
+                decoded.Format == new PixelFormat(ColorModel.Gray, SampleType.Float32),
+                $"the PFM decodes as {decoded.Format}"
+            );
+            float top = MemoryMarshal.Read<float>(decoded.GetRow(0, 0));
+            float bottom = MemoryMarshal.Read<float>(decoded.GetRow(0, 1));
+            context.Require(top == 0.75f && bottom == 0.25f, $"the PFM's rows are {top} and {bottom}");
+        }
     }
 
     private static void IconDirectoryIdentifies(CheckContext context)

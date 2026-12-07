@@ -17,6 +17,14 @@ internal static class CodecCheckpoints
     // The first pass over a bottom-up run-length file; its boundary is the end of a packet.
     internal const string TgaRleScan = "tga.rle-scan";
 
+    // One check before the header is read; the position is 0.
+    internal const string PnmHeader = "pnm.header";
+
+    internal const string PnmBand = "pnm.band";
+
+    // The tokens of a plain raster; every byte the tokenizer consumes is a boundary, whitespace and comments included.
+    internal const string PnmToken = "pnm.token";
+
     // Such a loop checks at the first command, packet or chunk boundary this many bytes past its last check.
     internal const int InputInterval = 1 << 20;
 
