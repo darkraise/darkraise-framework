@@ -31,31 +31,49 @@ Every clarifying question and approach choice, with the owner's answer (2026-12-
    - **the leave-out list** of §3.3;
    - **the process**: the full dforge flow, as a programme with an epic register.
 
-Proposed by the author, to be answered at the spec review:
+Proposed by the author and answered by the owner at the spec review (2026-12-07); each answer is the option the
+owner chose, quoted:
 
-3. **What this epic delivers** (§2): this document, `src/Darkraise/Remote/README.md`, and guard tests that enforce
-   R1, R2, R3 and parts of R4 and R5 from the first type on; no runtime type. This is what the owner chose for the data
-   module's architecture epic ("Spec plus guard tests", data architecture spec decision 2). Contracts are fixed here
-   as signatures and first compiled by the epic that implements them.
-4. **Failure model** (§4.8): one exception family, as the data module has (`DatabaseException`), not result types.
-5. **Where the connector lives** (§4.1): `Darkraise.Remote.Connections`, inside the module, and the existing
-   `src/Darkraise/Net` is not touched. The owner's request also says "network polishment"; that folder was listed
-   but not read on 2026-12-07, so register row 22 holds a review of it for the owner to confirm or drop.
+3. **What this epic delivers** (§2). Asked: the spec, the README and guard tests with no runtime type, or also the
+   shared contracts as code. Owner: **"Also compile the contracts"**, and of the three sets offered,
+   **"Endpoint, terminal, exceptions (Recommended)"**: `ITerminalChannel` with `TerminalSize` and `TerminalExit`,
+   `RemoteEndpoint`, and the six-type exception family, in the root namespace. `RemoteLimits` and the secret type
+   wait for rows 5 and 7. The guard tests enforce R1, R2, R3 and parts of R4 and R5 from these first types on.
+4. **Failure model** (§4.8): one exception family, as the data module has (`DatabaseException`), not result
+   types, although `CLAUDE.md` prefers results. Owner: **"Exception family (Recommended)"**.
+5. **Where the connector lives** (§4.1): `Darkraise.Remote.Connections`, inside the module; the existing
+   `src/Darkraise/Net` is not touched by it. The owner's request also says "network polishment". Owner:
+   **"In module; review Net later (Recommended)"**: register row 22 is a review epic of that folder at the end of
+   the programme (R28).
 6. **Algorithm profiles** (§4.4): `Modern` is the default: a subset of what current OpenSSH enables by default,
    holding nothing on the never-implemented list and leaving out what §4.4 names with a reason each; `Legacy` is
-   opt-in per connection.
+   opt-in per connection. Owner: **"Approve, add libssh.org name (Recommended)"**: `Modern` also offers
+   `curve25519-sha256@libssh.org`.
 7. **Performance budget** (R7): the three numbers of §3.1, measured against OpenSSH's own client. Each lands with
-   the epic that builds its path (rows 7, 8 and 9); the two timed ones are reported against their bars and not
-   gated, as every benchmark row is today; row 2's spike measures the cryptography's share first, against the pass
-   bar of the Riskiest assumption.
+   the epic that builds its path; the two timed ones are reported against their bars and not gated, as every
+   benchmark row is today. Owner: **"Accept, reported (Recommended)"**.
 8. **darkminal** (register row 24): adoption is darkminal's roadmap, not an epic here; the programme proves
-   consumption with a NativeAOT sample app (R25). When darkminal's framework branch (forked from `master` on
-   2026-10-01) is brought up to `master` was asked on 2026-12-07 and is unanswered.
+   consumption with a NativeAOT sample app (R25). Asked when darkminal's framework branch (forked from `master` on
+   2026-10-01) is brought up to `master`. Owner: **"Not in this programme (Recommended)"**.
 9. **How tasks are verified** (§4.13): as `CLAUDE.md` §CI says for every programme: filtered runs on the dev host,
-   one CI push at the end of the epic.
+   one CI push at the end of the epic. Asked whether CI also runs early on the pushed branch, Windows and macOS
+   being run only by dispatch. Owner: **"No early run (Recommended)"**.
+10. **The data module's guard files** (§4.11). The Remote guards reuse `GuardScanner`, which means editing
+    `GuardScanner.cs`, `LayerTable.cs`, `GuardRules.cs` and `GuardFixtures.cs` under
+    `tests/Darkraise.Tests/Data/Guards`, a folder the owner's rule of 2026-11-29 reserves for the worktree
+    `../darkraise-framework-ef`. Owner: **"Grant an exception (Recommended)"**: this epic edits those four files in
+    the Remote worktree, and no other file of the data module.
+11. **More evidence** (R7, Riskiest assumption). Three additions the spec review proposed. Owner: all three,
+    **"Transport zero-allocation test, Bar for the key-exchange spike, ML-KEM in the spike"**.
+12. **A guard for the forbidden .NET types** (RG6, A6). Owner: **"Guard test, allow list (Recommended)"**.
+13. **No dependency injection registration** (§3.3), which departs from `CLAUDE.md`'s rule that each feature has a
+    `*Registration.cs`. Owner: **"Keep the non-goal (Recommended)"**.
 
 Finish and worktree follow the repository's standing rules (`CLAUDE.md`: keep the branch at the end of a plan; the
-workspace is the worktree) and were not asked.
+workspace is the worktree) and were not asked. The execution strategy was not asked either: inline, as the owner's
+own instructions say.
+
+Early CI: none
 
 Finish: keep
 
@@ -67,18 +85,22 @@ Give the framework a Remote module: a BCL-only, NativeAOT-clean, asynchronous cl
 machines (SSH first, then SFTP, forwarding, Telnet and serial), with a public API a desktop app builds a remote
 client on. This document fixes, before any Remote code exists, what the programme must deliver (§3) and the
 structure every later epic builds inside (§4): where each kind of code lives and what it may reference, the
-contracts an application sees, the security and performance rules, and how failures surface. And it makes the rules
-that are cheapest to break silently fail a test from the first type added.
+contracts an application sees, the security and performance rules, and how failures surface. It compiles the
+contracts every protocol shares, and it makes the rules that are cheapest to break silently fail a test from those
+first types on.
 
 ## 2. Scope
 
-In: the programme's requirements, epics and non-goals (§3); the architecture (§4); `src/Darkraise/Remote/README.md`
-and `src/Darkraise/Remote/.editorconfig`; the guard tests of §4.11 with their fixtures; the `CLAUDE.md` entries for
-the module and its worktree rule.
+In: the programme's requirements, epics and non-goals (§3); the architecture (§4); the shared contracts of the root
+namespace as code (§4.3, §4.8): `ITerminalChannel`, `TerminalSize`, `TerminalExit`, `RemoteEndpoint` and the
+exception family, with their tests and the module's check in the NativeAOT check app;
+`src/Darkraise/Remote/README.md` with its first sample, and `src/Darkraise/Remote/.editorconfig`; the guard tests
+of §4.11 with their fixtures; the `CLAUDE.md` entries for the module and its worktree rule.
 
-Out: every runtime type of the module. No protocol, parser or cryptography code is written here (register rows 4 to
-21), nor the test servers and gates (row 3). Member lists of the contracts below are fixed by the epic that first
-compiles them, inside the rules given here.
+Out: every other runtime type of the module. No protocol, parser or cryptography code is written here (register
+rows 4 to 21), nor the test servers and gates (row 3), nor `RemoteLimits` (row 5) and the secret type (row 7).
+Member lists of the contracts this epic does not compile are fixed by the epic that first compiles them, inside the
+rules given here.
 
 ## 3. Programme
 
@@ -114,9 +136,11 @@ Rules that hold for every epic:
   nothing, change `GC.GetTotalAllocatedBytes(true)` by 0 in the best of five runs (the counter is process-wide, so
   a single run can include an allocation of the runtime's own). The test runs alone (`RunsAlone`). Under the JIT
   the same test runs and asserts nothing about the counter, so it is a passed test on both hosts and never a
-  skipped one.
+  skipped one. Row 5 adds the transport's share under the same rules: one packet each way through the transport
+  over the in-memory stream, framing and cipher included, changes the counter by 0.
   (c) Row 7, on the bench job against the server of (a): connecting and authenticating with an Ed25519 key, with
-  `curve25519-sha256` forced on both clients, takes at most 1.25 times the wall time of `ssh` in batch mode.
+  `curve25519-sha256` forced on both clients, takes at most 1.25 times the wall time of `ssh` in batch mode. A
+  second run with `mlkem768x25519-sha256` on both clients is reported beside it and has no bar.
   (a) and (c) are rows of `tests/Darkraise.Benchmarks` with these bars, reported and not gated, as every row there
   is today (the hosted runner is the only bench machine and its noise is not known for these rows); an epic whose
   row misses its bar says so when it closes, and the owner decides. (b) is a test and fails the run.
@@ -127,7 +151,7 @@ What the epics deliver:
 | R | Requirement | Register row |
 |---|---|---|
 | R9 | The cryptography .NET 10 lacks: X25519, Ed25519, ChaCha20 and Poly1305 in OpenSSH's construction, AES-CTR over the built-in AES, ML-KEM-768 where the runtime has none; each with published test vectors and a cross-check (§4.5) | 4 |
-| R10 | SSH transport: identification exchange, key exchange (`mlkem768x25519-sha256`, `curve25519-sha256`, NIST ECDH), strict key exchange, the ciphers of `Modern`, rekeying, keep-alive; host key parsing and signature verification for Ed25519, ECDSA and RSA-SHA2, and the verifier contract of §4.3 | 5 |
+| R10 | SSH transport: identification exchange, key exchange (`mlkem768x25519-sha256`, `curve25519-sha256` under both its names, NIST ECDH), strict key exchange, the ciphers of `Modern`, rekeying, keep-alive; host key parsing and signature verification for Ed25519, ECDSA and RSA-SHA2, and the verifier contract of §4.3 | 5 |
 | R11 | Host trust: `known_hosts` read and written, hashed entries and the `@revoked` and `@cert-authority` markers included; the built-in verifier | 6 |
 | R12 | Authentication: password, public key and keyboard-interactive; OpenSSH and PEM key files; a client for the OpenSSH agent | 7 |
 | R13 | Channels: shell, command and subsystem sessions with terminal request, resize, signals and environment; many channels on one connection; windows that grow; the terminal endpoint of §4.3 | 8 |
@@ -145,6 +169,7 @@ What the epics deliver:
 | R25 | A NativeAOT sample app that uses only the public API and checks itself against a server in CI | 20 |
 | R26 | The Remote gates declared in `docs/dforge/gates.md`: the client audit of `ssh-audit`, the Terrapin scanner, the fuzz floor for the module's targets; gate 7 amended to accept a `RemoteException` subclass from a Remote parser and gate 8 to name `src/Darkraise/Remote/README.md`; and one judgment gate, "Remote review", whose clauses are the cryptography review of §4.5 and the parts of R5 no guard reads (no secret as `string`, escaping before text is logged, no connect without a host key decision) | 3 |
 | R27 | Stable API: `[Experimental]` removed, the README complete | 21 |
+| R28 | A review of the existing `src/Darkraise/Net` folder (the owner's "network polishment"), its findings fixed or registered | 22 |
 
 ### 3.2 Why these and not more
 
@@ -241,7 +266,8 @@ core (`NamedPipeClientStream`).
 
 ### 4.3 Contracts
 
-Fixed here as shapes; the epic that first compiles one fixes its member list.
+The root namespace's contracts below are compiled by this epic, with exactly the members shown. The SSH contracts
+are fixed here as shapes; the epic that first compiles one fixes its member list.
 
 The terminal endpoint is what a terminal emulator drives, whatever is at the other end:
 
@@ -258,6 +284,13 @@ public interface ITerminalChannel : IAsyncDisposable
 }
 
 public readonly record struct TerminalSize(int Columns, int Rows, int PixelWidth = 0, int PixelHeight = 0);
+
+// How a session ended: an exit status, a signal name, or neither when the endpoint has no such notion.
+public readonly record struct TerminalExit(int? ExitCode = null, string? Signal = null);
+
+// A host, as a DNS name or an IP literal, and a port from 1 to 65535; the constructor throws ArgumentException
+// for an empty host or a port outside that range. ToString is "host:port", an IPv6 literal in brackets.
+public sealed record RemoteEndpoint(string Host, int Port);
 ```
 
 An SSH shell, a Telnet session, a raw TCP session and a serial port implement it. Reading into the caller's buffer
@@ -351,8 +384,8 @@ public enum HostKeyDecision { Reject, Accept }
 `SshAlgorithms` is two named profiles and a way to build a list from the algorithms the module implements; an
 algorithm is named by a member, never by a string the module might not know.
 
-- **`Modern`**, the default. Key exchange: `mlkem768x25519-sha256`, `curve25519-sha256`,
-  `ecdh-sha2-nistp256/384/521`. Host keys and signatures: `ssh-ed25519`, `ecdsa-sha2-nistp256/384/521`,
+- **`Modern`**, the default. Key exchange: `mlkem768x25519-sha256`, `curve25519-sha256` and its older
+  name `curve25519-sha256@libssh.org`, `ecdh-sha2-nistp256/384/521`. Host keys and signatures: `ssh-ed25519`, `ecdsa-sha2-nistp256/384/521`,
   `rsa-sha2-512`, `rsa-sha2-256`. Ciphers: `aes256-gcm@openssh.com`, `aes128-gcm@openssh.com`,
   `chacha20-poly1305@openssh.com`, then `aes256-ctr` and `aes128-ctr` with `hmac-sha2-512-etm@openssh.com` or
   `hmac-sha2-256-etm@openssh.com`. AES-GCM leads where the processor has AES instructions, ChaCha20 otherwise.
@@ -473,6 +506,14 @@ One exception family, as in the data module:
 A server that disconnects during authentication, as one does when an agent offers more keys than it allows, is an
 authentication failure with the attempts made so far, not a lost link.
 
+This epic compiles the six types in the root namespace, each with a message, an optional inner exception, the
+`RemoteEndpoint` it concerns when there is one, and `IsTransient`: fixed by the type for four of them as the
+table says, and given to the constructor of `RemoteException` and `RemoteConnectionException`, whose constructors
+are public because the Windows half throws them too. The root namespace may reference no protocol namespace, so
+what the table says a type carries beyond that (a disconnect's reason code and message, the attempts made, the
+host key's context, the phase) is added by the epic that first throws it, row 5 or row 7, as members of plain
+types or on a derived type in its own namespace.
+
 Protocol-specific types derive from these (an SFTP status, a refused channel). An answer that is part of normal use
 is a return value, never an exception: a refused authentication method moves on to the next, and "no such file" has
 a `Try` form. Cancellation surfaces as `OperationCanceledException`. Invalid options throw
@@ -510,7 +551,8 @@ a `Try` form. Cancellation surfaces as `OperationCanceledException`. Invalid opt
 ### 4.11 Guard tests
 
 `tests/Darkraise.Tests/Remote/Guards`, on xUnit, where the reflection guards live. They reuse the data module's
-`GuardScanner`, which stays where it is (`tests/Darkraise.Tests/Data/Guards`). The scanner is bound to the data
+`GuardScanner`, which stays where it is (`tests/Darkraise.Tests/Data/Guards`); editing it from this worktree is
+the exception of decision 10, and it covers four files only. The scanner is bound to the data
 module in more than its layer table, so the plan puts each of these behind the rules it is given, with the data
 module's values as they are today, and the data guard tests stay green unchanged:
 
@@ -525,12 +567,12 @@ module's values as they are today, and the data guard tests stay green unchanged
   no member may reference (RG6; today the scanner judges no type of another assembly).
 
 As for the data module, two sets of tests use each rule: over `Darkraise.dll` filtered to `Darkraise.Remote` and
-`Darkraise.Remote.*` (zero violations; vacuous today, binding for every later epic), and over fixture types that
+`Darkraise.Remote.*` (zero violations, binding from this epic's own types on), and over fixture types that
 each break one rule or come close without breaking it. The Remote fixtures live under a root of their own,
 `Darkraise.Tests.Remote.Guards.Fixtures`, never under the data fixtures' root, whose list of names a data test
-pins. Nothing pins the production filter while the module is
-empty: the epic that adds the module's first type adds the assertion that the scan saw it, as the data fuzz guard
-pins its first driver.
+pins. A typo in the production filter would pass forever, so the
+production scan asserts that it saw `Darkraise.Remote.RemoteException`, as the data fuzz guard pins its first
+driver.
 
 | Rule | Requirement |
 |---|---|
@@ -571,11 +613,11 @@ and the servers; row 5 adds both scripted peers.
   `tests/Darkraise.Fuzzing` runs; gate 4's floor then covers them. A target of a layer above the transport enters
   at the packet seam.
 - **Benchmarks** (R24) are rows of `tests/Darkraise.Benchmarks` with OpenSSH's client as the native reference.
-- **The NativeAOT check app** checks the kernels and nothing else of this module. `ModuleGuardTests` demands a
+- **The NativeAOT check app** checks the root namespace's types and the kernels, and nothing else of this module. `ModuleGuardTests` demands a
   check for every folder under a CS1591-error `.editorconfig` that holds a `.cs` file; a check covers its own
-  folder and the folders above it, which would be twelve checks for this module. The module's checks register
-  under `Remote/Cryptography`, added by row 4 with the folder's first `.cs` file; they cover that folder and
-  `Remote`. The other folders take allow-list entries that do not overlap it (`Remote/Connections`, `Remote/Ssh`,
+  folder and the folders above it, which would be twelve checks for this module. This epic adds one check, registered under `Remote`, that exercises the
+  root namespace's types natively; it covers that folder alone. The kernels' checks register under
+  `Remote/Cryptography`, added by row 4 with the folder's first `.cs` file. The other folders take allow-list entries that do not overlap it (`Remote/Connections`, `Remote/Ssh`,
   `Remote/Sftp`, `Remote/Telnet`), each added by the epic that adds the folder's first `.cs` file, because their
   tests run natively on every push in `darkraise-core-tests`. One entry `Remote` would not do: the guard reports
   a folder that is both allow-listed and covered.
@@ -587,50 +629,64 @@ and the servers; row 5 adds both scripted peers.
 
 One plan in the workspace `../darkraise-framework-remote`. It adds:
 
+- `src/Darkraise/Remote`: the root namespace's contracts of §4.3 and §4.8, one type per file, each public type
+  documented and marked `[Experimental("DRREMOTE001")]`;
 - `src/Darkraise/Remote/README.md`: the module's status, the layer table, the rules of §4.4 to §4.10, the guard
-  rules with their empty allow lists, and the path of this spec;
+  rules with their empty allow lists, the path of this spec, and one sample section, the loop that reads an
+  `ITerminalChannel` to its end under the rules of §4.3, equal to the body of a test as gate 8 asks;
 - `src/Darkraise/Remote/.editorconfig` making CS1591 an error;
-- `tests/Darkraise.Tests/Remote/Guards`: the layer table, the rules, their fixtures and the tests;
-- `CLAUDE.md`: the module under Project Architecture and Namespace Conventions (saying it holds no type yet), and
-  under Git Workflow the rule that Remote work has one worktree, `../darkraise-framework-remote`.
+- `tests/Darkraise.Core.Tests/Remote`: the tests of the contracts, on `Darkraise.Testing`, so they run under the
+  JIT and natively; the test projects that use the module silence `DRREMOTE001` as they do `DRDATA001`;
+- `tests/Darkraise.AotTests`: the `Remote` check of §4.12;
+- `tests/Darkraise.Tests/Remote`: the README sample's test and the test that holds the README to it, and under
+  `Guards` the layer table, the rules, their fixtures and the tests;
+- `tests/Darkraise.Tests/Data/Guards`: the four scanner files of decision 10;
+- `CLAUDE.md`: the module under Project Architecture and Namespace Conventions (saying which types it holds so
+  far), and under Git Workflow the rule that Remote work has one worktree, `../darkraise-framework-remote`.
 
 Each task is verified by a filtered `tools/test.sh --project core` run on the dev host, and the branch is pushed for
 CI once, at the end of the epic (`ALLOW_PUSH=1`, as the standing rule allows for a `feat/**` branch). The branch's
-last commit passes the push run on `ubuntu-24.04`. The tests read metadata and source files only and behave the same
-on every platform, so this epic needs no Windows or macOS dispatch.
+last commit passes the push run on `ubuntu-24.04`. The contracts are plain portable types and the guard tests read
+metadata and source files only, so this epic needs no Windows or macOS dispatch (decision 9).
 
 ### 4.14 Handed to later epics
 
-- Row 2 (the spike) answers the riskiest assumption before row 4's spec is written: the three measurements named
+- Row 2 (the spike) answers the riskiest assumption before row 4's spec is written: the four measurements named
   there.
 - Row 3 decides the trait and the count-agreement rule of the behaviour suite, the server images and their digests,
   and declares R26's gates and gate amendments before the first parser epic. No client of the module exists until
   row 5, so row 3 proves its servers with OpenSSH's own client and records what each offers (key exchange, host
   key, cipher and MAC lists), which row 5 fixes `Modern`'s order from.
-- Row 5 adds the root namespace's first types (the exception family of §4.8, `RemoteEndpoint`, `RemoteLimits`)
-  and `ConnectionRoute` with its direct route; R4 and R8 bind every row from row 5 on. It fixes `RemoteLimits`'
-  transport defaults and the final order of `Modern`.
+- Row 5 adds `RemoteLimits` with its transport defaults, `ConnectionRoute` with its direct route, and what the
+  connection and timeout exceptions carry beyond this epic's members (§4.8); R4 binds every row from row 5 on and
+  R8 from this epic on. It fixes the final order of `Modern` and adds the transport's zero-allocation test
+  (R7(b)).
 - Row 8 fixes what a peer's data beyond its window does to the connection, and what opening a channel does when
   the sum of windows is at its cap (§4.7).
-- Row 7 fixes the secret type of §4.10 and with it the callbacks of password and keyboard-interactive.
+- Row 7 fixes the secret type of §4.10 and with it the callbacks of password and keyboard-interactive, and what
+  the authentication exception carries (§4.8).
 - Row 9 fixes the remote file-system abstraction; whether Win32UI's file-dialog browsing logic can take it as a
   provider is checked there, not assumed here.
 - Row 18 begins with its own research: Windows credential storage was not covered on 2026-12-07.
 
 ## Acceptance
 
-A1. [test, high] Scanned with the filter `Darkraise.Remote` and `Darkraise.Remote.*`, `Darkraise.dll` has zero violations of rules RG1 to RG6.
+A1. [test, high] Scanned with the filter `Darkraise.Remote` and `Darkraise.Remote.*`, `Darkraise.dll` has zero violations of rules RG1 to RG6, and the scan saw `Darkraise.Remote.RemoteException`.
 A2. [test, neg, high] For each of RG1 to RG3, one fixture per member the rule names is reported with its type and the member's name, and fixtures that use near neighbours of the forbidden members are not reported; for RG2 and RG3, a fixture on the rule's allow list is not reported for the member the list allows.
 A3. [test, neg, high] With fixture namespaces standing for the rows of §4.1, every reference the table does not allow is reported when made by a call in a method body, and for one such pair the reference is reported in each metadata position RG4 lists.
 A4. [test, high] Fixtures for every reference §4.1 allows are not reported, a sub-namespace is checked as its parent's row, a reference to `Darkraise.Logging` is allowed from every fixture row but `Cryptography` and reported from that one, and a reference from any fixture row to another core namespace is reported.
 A5. [test, neg, high] A public fixture type without `[Experimental("DRREMOTE001")]`, one with a different diagnostic id, and a public type in the fixture `Cryptography` namespace, with the attribute and without it, are reported by RG5; a non-public type and a public nested type inside an attributed type are not.
-A6. [test, neg, medium] A fixture that references `MD5`, one that references `DSA`, and one that references `System.IO.Compression.ZLibStream` are each reported by RG6; a fixture that references `SHA256`, `Aes` and `HMACSHA1` is not; a fixture on RG6's allow list is not reported for the type the list allows. Q: Is a guard test that forbids these .NET types in the module (with an allow list an epic can extend) wanted, or should the never-implemented list be held by review only?
+A6. [test, neg, high] One fixture per type of RG6's list (`DSA`, `MD5`, `HMACMD5`, `TripleDES`, `DES`, `RC2`), one that references a subclass of `DSA`, and one that references `System.IO.Compression.ZLibStream` are each reported by RG6; a fixture that references `SHA256`, `Aes` and `HMACSHA1` is not; a fixture on RG6's allow list is not reported for the type the list allows.
 A7. [test, neg, high] A source file planted under a copy of the module folder that declares a namespace outside `Darkraise.Remote`, one that declares two namespaces, one that declares no namespace, and one that declares a block-scoped namespace are reported by RG7; `src/Darkraise/Remote` itself reports nothing.
 A8. [test, neg, high] Given namespace, target and asset lists, RG8 reports a parsing namespace (`Ssh.Authentication` and `Ssh.Forwarding` among them) that holds a type and has no target whose id carries its prefix, one whose target has no `fuzz.` asset, and one whose only target carries another namespace's prefix; it reports nothing for a namespace that has both or holds no type, nor for `Darkraise.Remote.Cryptography` or the root namespace. Run over the namespaces of `Darkraise.dll`, `FuzzTargets.All` and the verification register, RG8 reports nothing.
 A9. [test, high] After the scanner takes its experimental id, rule names and layer table from its rules, the data module's guard tests pass with no edit to a `*Tests.cs` or `*.acceptance.cs` file of `tests/Darkraise.Tests/Data/Guards`; only `GuardScanner.cs`, `LayerTable.cs`, `GuardRules.cs` and `GuardFixtures.cs` change.
 A10. [test, high] `CorePortabilityTests` passes and the core project builds with zero warnings on the push run.
-A11. [demo, high] `src/Darkraise/Remote/README.md` holds the module's status, the layer table of §4.1, the rules of §4.4 to §4.10, the guard rules with their empty allow lists and the path of this spec; `CLAUDE.md` lists the module and its namespaces, says the module holds no type yet, and states the one-worktree rule for Remote work.
+A11. [demo, high] `src/Darkraise/Remote/README.md` holds the module's status, the layer table of §4.1, the rules of §4.4 to §4.10, the guard rules with their empty allow lists and the path of this spec; `CLAUDE.md` lists the module and its namespaces, says which types the module holds so far, and states the one-worktree rule for Remote work.
 A12. [test, high] `src/Darkraise/Remote/.editorconfig` sets `dotnet_diagnostic.CS1591.severity = error`, read by a test with the rule `ModuleGuard` applies.
+A13. [test, neg, high] `new RemoteEndpoint(host, port)` throws `ArgumentException` for an empty host, for port 0 and for port 65536, and accepts ports 1 and 65535; `ToString` gives `example.org:22` for a name and `[::1]:22` for an IPv6 literal; two endpoints with the same host and port are equal.
+A14. [test, high] Each of the five derived exception types is a `RemoteException` and keeps its message, inner exception and endpoint; `IsTransient` is false for the protocol, host key and authentication types and true for the timeout type, and for `RemoteException` and `RemoteConnectionException` it is what the constructor was given.
+A15. [test, high] The README's sample section equals the body of its test, and that test, run against an in-test `ITerminalChannel`, reads every byte written before an orderly end and then 0, and for a channel that fails reads the bytes received before the failure and then sees the `RemoteException` that `Completion` faults with.
+A16. [test, high] `ModuleGuardTests` passes with a check registered under `Remote` in the NativeAOT check app and no allow-list entry for the folder, and the check constructs an endpoint and each exception type and verifies what A13 and A14 state for them.
 
 ## Riskiest assumption
 
@@ -647,19 +703,25 @@ real: the probe of §3.2, run on the dev host on 2026-12-07.
 Not yet shown, and not shown by this epic's plan, which builds guards only:
 
 - that the hand-written kernels are correct, constant-time in shape and fast enough. Register row 2 is a throwaway
-  spike that measures three things under the JIT and as a NativeAOT binary before row 4's spec is written, and row
+  spike that measures four things under the JIT and as a NativeAOT binary before row 4's spec is written, and row
   4 does not start without it: (1) X25519 against the RFC 7748 vectors, the code both compilers emit for its field
   arithmetic, and its cost per exchange; (2) the cost of one Ed25519 signature and one verification, which with
   (1) is the cryptography's share of R7(c); (3) the throughput of ChaCha20 and Poly1305 in OpenSSH's construction
   on 32 KiB packets, beside the platform's `ChaCha20Poly1305` and beside the rate OpenSSH's own `sftp` reaches
-  with that cipher on the same machine. (1) fails when a vector fails under either compiler, or when the code
+  with that cipher on the same machine; (4) managed ML-KEM-768 key generation and decapsulation against the
+  FIPS 203 vectors, with their cost and the code both compilers emit, where a division on a secret is the known
+  failure. (1) fails when a vector fails under either compiler, or when the code
   either compiler emits for the field multiplication, the squaring, the conditional swap or the ladder step holds
-  a conditional branch, a table index or a division whose operand derives from the scalar. (3) is measured on
+  a conditional branch, a table index or a division whose operand derives from the scalar; (4) fails the same way for a division or branch on a secret coefficient. (1) and (2)
+  together pass when one key generation, one agreement, one signature and one verification take at most 0.25
+  times the wall time `ssh` needs to connect and authenticate on the same machine, the whole headroom of R7(c).
+  (3) is measured on
   Linux x64 against the OpenSSH that R7(a) is measured against, and passes when the kernel alone runs at 1.5
   times that `sftp` rate or more, the margin the rest of the receive path needs to reach R7(a); below it, R7(a)
   is restated for ChaCha20 at the next spec review instead of being found missed at row 9.
-- that managed ML-KEM-768 interoperates with OpenSSH's `mlkem768x25519-sha256`. Row 4's first task checks it against
-  `MLKem` on a platform that has it, and row 5 against a real server.
+- that managed ML-KEM-768 interoperates with OpenSSH's `mlkem768x25519-sha256`. The spike measures its cost and
+  shape (4); row 4's first task checks it against `MLKem` on a platform that has it, and row 5 against a real
+  server.
 - R7's numbers. They are proposals until rows 7, 8 and 9 measure them; no published throughput figure for a managed
   SSH client against OpenSSH was found by the research.
 
@@ -713,8 +775,8 @@ Nit:
 - "As `LogText` does" means a second copy — fixed: said so (§4.10).
 - The Windows half's reference rule is checked by nothing — fixed: said to be held by review (§4.2).
 - Fuzz targets register in `tests/Darkraise.Imaging.Testing/Fuzzing/FuzzTargets.cs` — fixed: §4.12.
-- A6 carries its question inside the acceptance item — not changed: a statement rated below `high` keeps its `Q:`
-  until the spec review, which removes it; RG7's block-scoped case — fixed (§4.11, A7).
+- A6 carried its question inside the acceptance item — answered at the spec review: the owner kept the guard
+  (decision 12) and A6 lost its question; RG7's block-scoped case — fixed (§4.11, A7).
 
 ## Review rulings
 
@@ -725,7 +787,7 @@ The spec review (2026-12-07, one round; no Blocker or High finding left open). E
 - R7(b) — the test runs alone, and under the JIT it runs and asserts nothing about the counter, so both hosts count it as passed.
 - R7(c) — measured against the server of (a) with `curve25519-sha256` forced on both clients.
 - R10 and R11 — host key parsing, signature verification and the verifier contract move to row 5, which no key exchange completes without; row 6 keeps `known_hosts` and the built-in verifier.
-- R4 and R8, §4.14 — row 5 adds the root namespace's first types and the direct route; R4 and R8 bind every row from row 5 on.
+- R4 and R8, §4.14 — row 5 adds the root namespace's first types and the direct route; R4 and R8 bind every row from row 5 on. Superseded in part by decision 3: this epic adds the terminal endpoint, `RemoteEndpoint` and the exception family, and R8 binds from this epic on.
 - §4.1 and §4.4 — `SshAlgorithms` is declared in `Ssh.Transport`; a fourth flow covers the algorithm policy; the resolver in `Darkraise.Remote.Ssh`, not the parser, maps algorithm names to members.
 - §4.3, `OpenTcpAsync` — a local forward opens its channel through `Ssh.Channels`, not through the face.
 - §4.2 — row 18 fixes the namespace of the secret store interface; the Windows half's reference rule and `[Experimental]` marking are held by review.
@@ -741,7 +803,7 @@ The spec review (2026-12-07, one round; no Blocker or High finding left open). E
 - RG8 and §4.6 — `Ssh.Authentication` and `Ssh.Forwarding` are parsing namespaces; a type in a sub-namespace counts for its parent.
 - §4.7 — the cap on the sum of windows holds at a channel's opening; row 8 fixes what an open at the cap does.
 - §4.11 — the rule names are a mapping (G1 and G2 as RG1, and so on), and the Remote fixtures have a root of their own.
-- §4.12 NativeAOT check app — checks register under `Remote/Cryptography` and the other folders take allow-list entries that do not overlap it; one entry `Remote` would fail the guard.
+- §4.12 NativeAOT check app — checks register under `Remote/Cryptography` and the other folders take allow-list entries that do not overlap it; one entry `Remote` would fail the guard. Decision 3 adds a check under `Remote` itself in this epic.
 - §4.12 and register row 3 — row 3 creates the support project, the harness and the servers; row 5 adds both scripted peers.
 - A2 — the allow-list clause applies to RG2 and RG3 only; RG1 has no allow list.
 - A5 — a public type in the fixture `Cryptography` namespace is reported with the attribute and without it.
