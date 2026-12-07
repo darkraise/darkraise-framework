@@ -15,6 +15,13 @@ internal readonly record struct SqlColumn(string Name, string StoreType, ScalarK
 [Experimental("DRDATA001")]
 internal sealed record InsertStatement(SqlTable Table, IReadOnlyList<SqlColumn> Written, IReadOnlyList<SqlColumn> Returning);
 
+/// <summary>
+/// A concurrency token a save checks: <see cref="Nullable"/> compares with <c>IS NOT DISTINCT FROM</c>, so a NULL the
+/// entry read matches a NULL row.
+/// </summary>
+[Experimental("DRDATA001")]
+internal readonly record struct SqlTokenColumn(SqlColumn Column, bool Nullable);
+
 /// <summary>An update of <see cref="Set"/> on the row of <see cref="Key"/>, returning <see cref="Returning"/>.</summary>
 [Experimental("DRDATA001")]
 internal sealed record UpdateStatement(
@@ -22,11 +29,19 @@ internal sealed record UpdateStatement(
     IReadOnlyList<SqlColumn> Set,
     IReadOnlyList<SqlColumn> Key,
     IReadOnlyList<SqlColumn> Returning
-);
+)
+{
+    /// <summary>The tokens checked after the key, each with a parameter after the key's.</summary>
+    public IReadOnlyList<SqlTokenColumn> Tokens { get; init; } = [];
+}
 
 /// <summary>A delete of the row of <see cref="Key"/>.</summary>
 [Experimental("DRDATA001")]
-internal sealed record DeleteStatement(SqlTable Table, IReadOnlyList<SqlColumn> Key);
+internal sealed record DeleteStatement(SqlTable Table, IReadOnlyList<SqlColumn> Key)
+{
+    /// <summary>The tokens checked after the key, each with a parameter after the key's.</summary>
+    public IReadOnlyList<SqlTokenColumn> Tokens { get; init; } = [];
+}
 
 /// <summary>A select of <see cref="Columns"/> from the row of <see cref="Key"/>.</summary>
 [Experimental("DRDATA001")]
