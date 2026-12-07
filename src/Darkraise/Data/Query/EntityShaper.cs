@@ -48,7 +48,12 @@ internal static class ShaperFactory
 
     private static QueryShaper<T> CreateEntity<T>(EntityProjection plan)
     {
-        EntityFactory<T> factory = new(plan.Ordinals, plan.Optional, plan.Includes.Count == 0 ? null : Children(plan.Includes));
+        EntityFactory<T> factory = new(
+            plan.Ordinals,
+            plan.Optional,
+            plan.Includes.Count == 0 ? null : Children(plan.Includes),
+            plan.Occurrence
+        );
         plan.Type.Accept(factory);
         return factory.Created!;
     }
@@ -83,7 +88,8 @@ internal static class ShaperFactory
             where TEntity : class => Created = new EntityShaper<TEntity>(type, ordinals, optional);
     }
 
-    private sealed class EntityFactory<T>(int[] ordinals, bool optional, IncludeChild[]? includes) : IEntityTypeVisitor
+    private sealed class EntityFactory<T>(int[] ordinals, bool optional, IncludeChild[]? includes, int occurrence)
+        : IEntityTypeVisitor
     {
         public QueryShaper<T>? Created { get; private set; }
 
@@ -96,7 +102,7 @@ internal static class ShaperFactory
             where TEntity : class
         {
             EntityShaper<TEntity> entity = new(type, ordinals, optional);
-            QueryShaper<TEntity> shaper = includes is null ? entity : new IncludeShaper<TEntity>(entity, includes);
+            QueryShaper<TEntity> shaper = includes is null ? entity : new IncludeShaper<TEntity>(entity, includes, occurrence);
             if (shaper is QueryShaper<T> typed)
             {
                 Created = typed;
@@ -265,7 +271,7 @@ internal sealed class IncludeShaper<
         DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
     )]
         TEntity
->(EntityShaper<TEntity> root, IncludeChild[] includes) : QueryShaper<TEntity>, IGroupingShaper<TEntity>
+>(EntityShaper<TEntity> root, IncludeChild[] includes, int occurrence = -1) : QueryShaper<TEntity>, IGroupingShaper<TEntity>
     where TEntity : class
 {
     /// <inheritdoc />
@@ -282,7 +288,7 @@ internal sealed class IncludeShaper<
     public object Begin(RowReader reader, ShapingContext context, out TEntity result)
     {
         result = root.Shape(reader, context);
-        var graph = new Graph(result, result is null || !Groups ? null : root.KeyOf(reader));
+        var graph = new Graph(result, result is null || !Groups ? null : KeyOf(reader));
         if (result is not null)
             Add(reader, context, graph, result, includes);
         return graph;
@@ -292,13 +298,17 @@ internal sealed class IncludeShaper<
     public bool Continue(RowReader reader, ShapingContext context, object state)
     {
         var graph = (Graph)state;
-        if (graph.Root is null || root.IsAbsent(reader) || !graph.Key!.Equals(root.KeyOf(reader)))
+        if (graph.Root is null || root.IsAbsent(reader) || !graph.Key!.Equals(KeyOf(reader)))
             return false;
         Add(reader, context, graph, graph.Root, includes);
         return true;
     }
 
     private static bool Collects(IncludeChild child) => child.Plan.Node.IsCollection || child.Children.Any(Collects);
+
+    // The rows of one result: the root's key, and the occurrence's number when the query's joins repeat the root.
+    private object KeyOf(RowReader reader) =>
+        occurrence < 0 ? root.KeyOf(reader) : (root.KeyOf(reader), reader.GetInt64(occurrence));
 
     private static void Add(RowReader reader, ShapingContext context, Graph graph, object owner, IncludeChild[] children)
     {

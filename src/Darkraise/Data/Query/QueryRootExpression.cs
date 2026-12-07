@@ -16,11 +16,11 @@ internal abstract class QueryRootExpression : Expression
     /// The context whose set this root is, or null for a root no set made; a query runs only the roots of its own context.
     /// Weak, because the query cache keeps the roots of the trees it saw and must not keep their contexts alive.
     /// </summary>
-    public WeakReference<DbContext>? Owner { get; init; }
+    public WeakReference<object>? Owner { get; init; }
 
     /// <summary>Whether this root is a set of a context other than <paramref name="context"/>.</summary>
-    public bool IsForeign(DbContext context) =>
-        Owner is { } owner && !(owner.TryGetTarget(out DbContext? target) && ReferenceEquals(target, context));
+    public bool IsForeign(object context) =>
+        Owner is { } owner && !(owner.TryGetTarget(out object? target) && ReferenceEquals(target, context));
 
     /// <inheritdoc/>
     public sealed override ExpressionType NodeType => ExpressionType.Extension;

@@ -165,6 +165,7 @@ internal static class QueryTranslator
         private SqlExpression? limit;
         private SqlExpression? offset;
         private bool distinct;
+        private SqlColumnRef? occurrence;
         private int aliases;
         private string? pagingWarning;
 
@@ -814,7 +815,7 @@ internal static class QueryTranslator
         // The select built so far becomes a derived table read by a new, empty select. Its orderings stay inside when
         // it pages, and are repeated outside when keepOrderings says so; one not in the inner list becomes a hidden
         // column the outer select list does not read (R3).
-        private void Wrap(bool keepOrderings)
+        private void Wrap(bool keepOrderings, bool numbered = false)
         {
             SqlExpression[] items = Expressions(element);
             string alias = "t" + ++aliases;
@@ -842,6 +843,12 @@ internal static class QueryTranslator
                 }
             }
 
+            // Numbered rows tell apart the occurrences of an entity the joins repeat: each is one result of its own.
+            if (numbered)
+            {
+                occurrence = Column(new SqlRowNumber([], [.. orderings]));
+                outer.Add(new SqlOrdering(occurrence, Descending: false));
+            }
             var inner = new SelectExpression(source, predicate, Paged ? orderings : [], limit, offset, distinct, projection);
             source = new SqlDerivedSource(inner, alias);
             joins = [];
@@ -885,8 +892,12 @@ internal static class QueryTranslator
             if (SplitQuery && element is EntityElement { Includes: { } split } entities && Collects(split))
                 return SplitResult(entities, split);
             // A root that pages or is distinct is a derived table before its collections join, so the page counts roots.
-            if (element is EntityElement { Includes: { } tree } && Collects(tree) && (Paged || distinct))
-                Wrap(keepOrderings: true);
+            // A root the joins before it can repeat (a navigation's principal, a SelectMany, a Join) also numbers its
+            // rows there, so that its collection rows group per occurrence rather than per key.
+            bool collects = element is EntityElement { Includes: { } tree } && Collects(tree);
+            bool repeats = collects && !distinct && source is SqlJoinSource;
+            if (collects && (Paged || distinct || repeats))
+                Wrap(keepOrderings: true, numbered: repeats);
             List<SqlOrdering> keys = [];
             element = Included(element, keys, top: true);
             if (keys.Count > 0)
@@ -894,6 +905,11 @@ internal static class QueryTranslator
             SqlExpression[] items = Expressions(element);
             int next = 0;
             ProjectionPlan plan = Plan(element, ref next);
+            if (occurrence is not null)
+            {
+                plan = ((EntityProjection)plan) with { Occurrence = items.Length };
+                items = [.. items, occurrence];
+            }
             return Done(Current([.. items.Select(item => new SqlProjection(item, null))]), plan);
         }
 

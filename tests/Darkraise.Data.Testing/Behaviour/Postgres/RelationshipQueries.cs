@@ -345,6 +345,30 @@ public static class RelationshipQueries
 
         await using (Rel.ShopContext shop = oracle.Shop())
         {
+            // A customer repeats once per order; each occurrence is one result holding all of the customer's orders.
+            List<Rel.Customer> repeated = await shop.Set<Rel.Order>()
+                .OrderBy(o => o.Id)
+                .Select(o => o.Customer)
+                .Include(c => c.Orders)
+                .ToListAsync(cancellation)
+                .ConfigureAwait(false);
+            JoinOracle.SameOrder(
+                oracle.Orders.OrderBy(o => o.Id).Select(o => o.CustomerId),
+                repeated.Select(c => c.Id),
+                "one customer per order, in the orders' order"
+            );
+            foreach (Rel.Customer customer in repeated)
+            {
+                Check.Equal(
+                    oracle.Orders.Count(o => o.CustomerId == customer.Id),
+                    customer.Orders.Count,
+                    $"customer {customer.Id} holds all its orders"
+                );
+            }
+        }
+
+        await using (Rel.ShopContext shop = oracle.Shop())
+        {
             List<Rel.Order> orders = await shop.Set<Rel.Order>()
                 .Include(o => o.Customer)
                 .ToListAsync(cancellation)
