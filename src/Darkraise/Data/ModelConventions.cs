@@ -368,6 +368,16 @@ internal static class ModelConventions
                 refusedRowVersions.Add(name);
                 failures.Add(clrType, name, mapping.RowVersionRequirement, "declare the property as uint.");
             }
+            else if (property.Shape == PropertyShape.GetOnlyAuto)
+            {
+                refusedRowVersions.Add(name);
+                failures.Add(
+                    clrType,
+                    name,
+                    "the property is get-only, so a row read cannot set it.",
+                    "add a setter (private set; is enough), or mark the property [NotMapped]."
+                );
+            }
             else if (!columns.TryAdd(rowVersion.Column, name))
                 failures.Add(
                     clrType,
