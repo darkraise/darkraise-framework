@@ -39,7 +39,7 @@ Every clarifying question and approach choice, with the owner's answer (2026-12-
    - Two parser defects found while probing D15 are taken into this epic as register rows 7 and 8 (§3.3): a
      `script` element never ends at `</script>` and swallows the rest of the document, and a `<` inside raw text
      that does not start the element's end tag is rewritten as `</`. Without both fixed, no statement about
-     writing raw text back unchanged can hold. The spec review asks the owner to confirm this scope.
+     writing raw text back unchanged can hold. Fable confirmed the scope (review ruling 5).
    - `HtmlWriterOptions.EncodeEntities` is removed with the parser option (§3.2). With it off, a serialisation
      path would not escape, which R66 rules out, and its one coherent use was a tree parsed with decoding off.
    - `title` and `textarea` text is decoded by the parser and escaped on output (§3.3). Today the parser leaves
@@ -58,8 +58,10 @@ Every clarifying question and approach choice, with the owner's answer (2026-12-
      first byte), so they reveal nothing.
    - The new methods are named `DecryptUnauthenticated` and `MigrateUnauthenticated`, beside the existing
      `DecryptLegacy` and `MigrateLegacy`, which read the older TripleDES format and are not changed.
-   - `DecryptUnauthenticated` accepts a value that starts with the version byte (§3.1). One old value in 256 has
-     a random salt that starts with it, and those values must stay readable through the explicit method.
+   - `DecryptUnauthenticated` accepts a value that starts with the version byte unless that value authenticates
+     under the key (§3.1). One old value in 256 has a random salt that starts with it, and those values must
+     stay readable through the explicit method; a value that is in the authenticated format under the key is
+     refused, so R66's sentence holds for every public method (review ruling 6).
    - A single-step `@name` path returns a node-set like every other path (§3.4). `XPathEvaluator.Evaluate`
      therefore returns a node list for it, not a string, and an expression that compares a missing attribute
      follows XPath: it equals nothing, the empty string included.
@@ -81,8 +83,8 @@ Every clarifying question and approach choice, with the owner's answer (2026-12-
      around it; old values are chosen for migration by where they came from, never by a failure of `Decrypt`,
      and R66's sentence about the unauthenticated path is read as a statement about `Decrypt` (§3.1); the shared
      serialiser keeps the writer's limit of 1,024 levels and writes unrepresentable characters as numeric
-     references (§3.2); `OwnerDocument` becomes virtual and `Remove()` works on an attribute (§3.4). The spec
-     review asks the owner to confirm row 11's scope and the reading of R66.
+     references (§3.2); `OwnerDocument` becomes virtual and `Remove()` works on an attribute (§3.4). Fable
+     confirmed row 11's scope and ruled on the reading of R66 (`## Review rulings`).
    - CI early run: none. `CLAUDE.md` records the owner's rule of 2026-11-29, "CI runs once per epic, pushed at
      its end". Whether the run pushes at its end is asked at the spec review (§5).
 
@@ -139,7 +141,8 @@ What the probe printed for the text `a &amp; b &lt;i&gt; &amp;lt;` inside each e
 
 In scope: `src/Darkraise/Text/TextEncryptor.cs`; `src/Darkraise/Text/Html` (the tokenizer's decoding and raw-text
 states, the nodes' serialisation, `HtmlWriter`, the two options, `HtmlAttribute`, `HtmlNodeType`, the XPath
-evaluator); `src/Darkraise/Documents/Epub` (`EpubReader`, `EpubWriter`, `ZipArchiveExt`, `EpubArchive`); their
+evaluator); `src/Darkraise/Documents/Epub` (`EpubReader`, `EpubWriter`, `ZipArchiveExt`, `EpubArchive`, and
+`EpubPackage`'s constructor for the options check of §3.5); their
 tests in `tests/Darkraise.Core.Tests`; `CHANGELOG.md` and `CLAUDE.md`.
 
 Out of scope:
@@ -174,23 +177,32 @@ calls `EpubReader.Read(path)` and `EpubPackage.Open(path)`, and darkcloud `new E
 Two public methods are added, both `[Obsolete]` with a message that says when they may be used:
 
 - `DecryptUnauthenticated(value, key)` reads the old format `[salt 16][iv 16][ciphertext]` (AES-256-CBC, PKCS7,
-  the same key derivation). It is today's private `DecryptUnauthenticated` with the existing length check. Its
-  message says to call it only on values from a store the application controls, never on input an outside party
-  can submit, because its failures can reveal plaintext.
+  the same key derivation). It is today's private `DecryptUnauthenticated` with the existing length check, after
+  one new step: a value of at least 45 bytes that starts with the version byte is first tried as the
+  authenticated format, and when it authenticates the method throws `CryptographicException` saying the value is
+  in the authenticated format and is read with `Decrypt`. Its obsolete message says to call it only on values
+  from a store the application controls, never on input an outside party can submit, because its failures can
+  reveal plaintext.
 - `MigrateUnauthenticated(value, key)` returns the value unchanged when `Decrypt` reads it, so running a
-  migration twice is harmless; otherwise it returns `Encrypt(DecryptUnauthenticated(value, key), key)`.
+  migration twice is harmless; otherwise it returns `Encrypt(DecryptUnauthenticated(value, key), key)`. Only a
+  `CryptographicException` from `Decrypt` counts as "does not read it"; a `FormatException` for invalid Base64
+  propagates.
 
 Both decode the decrypted bytes as strict UTF-8 and throw `CryptographicException` when they are not valid: a
 wrong key that happens to pass the padding check then fails, where today it returns replacement characters that
-a migration would store over the real value.
+a migration would store over the real value. A padding failure and a UTF-8 failure throw a
+`CryptographicException` with the same message and no inner exception, so the method tells the two apart as
+little as it can.
 
 An old value cannot be told from an authenticated one by its bytes (one old value in 256 starts with the version
 byte). An application therefore picks the values to migrate by where they came from, such as a column written
 before the upgrade or a format marker of its own, and never by catching a failure of `Decrypt`: that would send a
 tampered or wrong-key authenticated value down the unauthenticated path, which is D14 again. The obsolete
 messages and the XML comments say so. R66's sentence, "a value in the authenticated format never reaches the
-unauthenticated path", is met by `Decrypt`, the only method a caller uses on values of unknown origin; the two
-obsolete methods are the unauthenticated path, entered by name (decision 3).
+unauthenticated path", holds for every public method for a value that is in the authenticated format under the
+key: `Decrypt` has no other path, and the two obsolete methods refuse or return such a value before the old
+path. What they cannot keep out is an altered or wrong-key value that starts with the version byte, because it
+is byte for byte what one old value in 256 looks like; decision 3 requires those to stay readable.
 
 `Encrypt` is unchanged. The class summary, which says old data "still decrypts", is rewritten.
 
@@ -203,9 +215,11 @@ Parser:
 
 - `HtmlParserOptions.DecodeEntities` is removed. The tokenizer always decodes character references in ordinary
   text and in attribute values (`HtmlTokenizer.cs:312,601,625,649`).
-- A named reference without its `;` is decoded only for the names the HTML standard allows without one (`amp`,
-  `lt`, `copy`, `nbsp` and the rest of that list), and in an attribute value not at all when the next character
-  is `=` or a letter or digit (register row 11). Today any name in the table is decoded with or without the `;`
+- A named reference's name is the whole run of ASCII letters and digits after `&`, as today
+  (`HtmlTokenizer.cs:1567-1572`); there is no prefix matching (register row 10). Without its `;` the reference is
+  decoded only when the name is one of the Latin-1 names of `HtmlConstants.cs:90-185` or `amp`, `lt`, `gt`,
+  `quot`, and in an attribute value not when the next character is `=` (register row 11). With whole-run names
+  the standard's "or a letter or digit" cannot occur. Today any name in the table is decoded with or without the `;`
   (`HtmlTokenizer.cs:1563-1585`), so `href="/s?q=x&lang=en"` parses to `/s?q=x〈=en`; `DecodeEntities = false`
   was the only way around it, and this epic removes that option.
 - `title` and `textarea` are escapable text: no tags are recognised inside them, as today, and character
@@ -238,12 +252,18 @@ Three properties of the shared serialiser, each decided here:
 - Whether a text node is raw is read from its real parent, also when the node itself is what is written
   (`HtmlWriter.Write(textNode)` starts today as if the parent were not raw, `HtmlWriter.cs:102,152`).
   `HtmlWriter.Write` of an attribute writes `name="value"`.
-- It keeps `HtmlWriter`'s limit of 1,024 nesting levels (`HtmlWriter.cs:326-331`) on every path and throws
-  `InvalidOperationException` beyond it. The node properties recurse without a limit today and overflow the
-  stack on a deep enough tree; a stated limit is the smaller change than an iterative writer.
-- The paths that write through an encoding (`Save` to a path, `HtmlWriter.WriteToStream`) write a character the
-  document's `Encoding` cannot represent as a numeric character reference. With decoding always on, a page in a
-  single-byte encoding that holds `&#x4E2D;` would otherwise be saved with `?` in its place.
+- It keeps `HtmlWriter`'s depth limit (`HtmlWriter.cs:326-331`) on every path: the node being written is at
+  depth 0 (for a document and for `InnerHtml`, each child written is at depth 0), a text node counts as a level,
+  and a node at a depth above 1,024 throws `InvalidOperationException`. The node properties recurse without a
+  limit today and overflow the stack on a deep enough tree; a stated limit is the smaller change than an
+  iterative writer.
+- The paths that write through an encoding (the four `Save` and `SaveAsync` overloads and
+  `HtmlWriter.WriteToStream`) write a character that the encoding actually used cannot represent (the one
+  passed, else the document's, else UTF-8, `HtmlWriter.cs:189`) as a numeric character reference, a surrogate
+  pair as one reference to its code point. This applies to escaped text and attribute values only: in `script`,
+  `style` and `xmp` text, a comment, a name or a doctype a reference would not be decoded on reading, so the
+  character is left to the encoder as today. With decoding always on, a page in a single-byte encoding that
+  holds `&#x4E2D;` would otherwise be saved with `?` in its place.
 
 Apart from escaping, each path writes the markup it writes today: the node properties stay compact (no
 indentation, no added line breaks), and `HtmlWriter` keeps its options. Comment data, doctype, element names and
@@ -271,7 +291,9 @@ Both raw states (`RawText` for `style`, `xmp`, `title`, `textarea`; `ScriptData`
   `</i>`, and a start tag with the element's own name is text.
 - In `title` and `textarea` a `&` starts a character reference, decoded as in ordinary text. In `script`, `style`
   and `xmp` it is a plain character.
-- At the end of input the text collected so far is the element's text, as today.
+- At the end of input the text collected so far is the element's text, as today, and a pending `<`, `</` or
+  partial end-tag name is part of it exactly as written (today a pending `<name` is written as `</name`,
+  `HtmlTokenizer.cs:1291-1300`).
 
 The script states get the `/` they lack, which is what ends the element (row 7). The escaped-script states of
 the HTML standard (`<!--` inside a script) are not added: register row 10.
@@ -318,7 +340,19 @@ node)` returns a node list; a comparison with a missing attribute is false (`[@t
 longer select an element without `title`); and an attribute with an empty value exists, so `//input[@disabled]`
 selects `<input disabled>` and `//input[not(@disabled)]` does not, where today it is the other way round.
 
-**Document order.** Every node-set a location path, a union or a filter expression returns is in document order
+`=` and `!=` with a node-set operand follow XPath 1.0 §3.4: each is true when some node of the set satisfies it,
+so both are false for an empty set. Today `!=` is computed as "not equal" (`BinaryExpression.cs:113`), which is
+true for an empty set and false for a set in which any node is equal; without this change `[@title!='x']` would
+still select an element without `title`.
+
+Details fixed here so that they are built one way: on every axis except `attribute`, `*` and a name test match
+elements only, as today (`LocationPath.cs:177-179`), so `self::*` and `ancestor-or-self::*` from an attribute do
+not include it; `name()` returns the attribute's `Name` as held; an attribute's `InnerHtml` uses the
+attribute-value escape with `"`; its `OuterHtml` and `ToString()` always quote with `"`, and
+`HtmlWriter.Write(attribute)` uses `AttributeQuoteChar`; setting `NodeValue` to `null` sets the empty string, as
+on a text node.
+
+**Document order.** Every node-set a location path or a union returns is in document order
 and holds each node once. Document order is the order of start tags; an attribute comes after its element and
 before the element's first child; one element's attributes keep the order `Attributes` enumerates them. Nodes of
 a second tree (a detached subtree reached through a union or `id()`) follow every node of the first, each tree
@@ -332,10 +366,16 @@ parenthesised expression, `(//a)[1]`, counts in document order.
 **Cost.** Order is computed inside one evaluation and nothing is stored on a node. A step taken from a single
 context node along a forward axis is already in order and costs nothing extra. A step with more than one context
 node, a reverse axis or a union gets its order from one numbering pass over the tree, made at most once per
-evaluation; a result the numbers show to be in order already is not sorted. The abbreviated step `//X` whose
-predicates use no position (`position()`, `last()`, a number) is evaluated as `descendant::X`, which from one
-context node is in order with nothing to number. The plan measures `//div` and `//a/@href` over a generated document of 50,000 elements before and
-after (median of 15 runs, Release) and records both in register row 3's note. If the forward-only path `//div`
+evaluation; a result the numbers show to be in order already is not sorted. The abbreviated step `//X` is
+evaluated as `descendant::X`, which from one context node is in order with nothing to number, only when every
+predicate of the step is, at its top level, statically a boolean or a node-set (a comparison, `and`, `or`,
+`not()`, `boolean()`, `true()`, `false()`, `contains()`, `starts-with()`, a location path, a union) and no
+predicate calls `position()` or `last()` at any depth. Anything else (a number literal, arithmetic, unary minus,
+a variable, any other function call) blocks the rewrite, because a numeric predicate result is a position
+whatever produced it. A path that continues after a parenthesised expression, `(expr)/step`, is not evaluated
+as a path today (`XPathParser.cs:387-393`) and stays so: register row 14. The plan measures `//div` and `//a/@href` over a generated document of 50,000 elements before and
+after (median of 15 runs after a warm-up, Release, `DOTNET_TieredCompilation=0` for both, the setting recorded
+with the figures) and records both in register row 3's note. If the forward-only path `//div`
 is more than 1.5 times slower afterwards, row 3 is left `doing` for the owner with the figures; the correctness
 statements do not depend on it.
 
@@ -361,6 +401,11 @@ entry, to a seekable and to a forward-only stream: method 0, an extra-field leng
 three constructors dispose the stream when `ZipArchive` refuses it, unless it is a caller's stream passed with
 `leaveOpen: true`, as `EpubPackage` does. `EpubArchive(byte[])` throws `ArgumentNullException` for `null`.
 
+**Options check.** `EpubPackage`'s constructor validates its options before the region that disposes the stream
+on failure (`EpubPackage.cs:18-31`), so invalid options leave the file open until the garbage collector runs,
+and the new `options` parameter of `EpubReader.Read` reaches that. The constructor disposes the stream on
+invalid options too, unless `leaveOpen` is set.
+
 ### 3.6 Public surface and compatibility
 
 Added: `TextEncryptor.DecryptUnauthenticated`, `TextEncryptor.MigrateUnauthenticated` (both obsolete);
@@ -381,9 +426,10 @@ Behaviour changes, each a `CHANGELOG.md` entry under `Changed`, the first marked
 4. Text in `title` and `textarea` is decoded when parsed.
 5. A `script` element ends at its end tag, so documents with scripts now have the content after them; a `<` in
    raw text is kept as written.
-6. `//a/@href` and every other attribute step return attribute nodes; `Evaluate("@name", node)` returns a node
-   list; a comparison with a missing attribute is false; `[@x]` and `not(@x)` see an attribute with an empty
-   value.
+6. `//a/@href` and every other attribute step of a location path return attribute nodes; `Evaluate("@name",
+   node)` returns a node list; a comparison with a missing attribute is false; `[@x]` and `not(@x)` see an
+   attribute with an empty value; `set != value` is true when any node of the set differs (today: when none is
+   equal).
 7. XPath node-sets are in document order, and `preceding::*[n]` counts from the nearest node. Code that relied
    on `ancestor::*` results coming nearest first reads them in the other order.
 8. `EpubReader.Read` refuses a package over the default limits; a caller passes `EpubPackageOptions` for a
@@ -393,9 +439,14 @@ Behaviour changes, each a `CHANGELOG.md` entry under `Changed`, the first marked
     an attribute value before `=`, a letter or a digit, so `&lang=` in a URL stays as written.
 11. `OuterHtml`, `InnerHtml`, `ToHtml`, `Save` and `ToString` throw `InvalidOperationException` for a tree nested
     deeper than 1,024 levels, as `HtmlWriter` does.
-12. `Save` to a path and `HtmlWriter.WriteToStream` write a character the document's encoding cannot represent as
-    a numeric character reference, not as `?`.
-13. `TextEncryptor.DecryptUnauthenticated` refuses bytes that are not valid UTF-8.
+12. The `Save` and `SaveAsync` overloads and `HtmlWriter.WriteToStream` write a character of text or of an
+    attribute value that the encoding cannot represent as a numeric character reference, not as `?`.
+13. `TextEncryptor.DecryptUnauthenticated` refuses bytes that are not valid UTF-8 and a value that authenticates.
+14. `HtmlWriter` writes `xmp` text verbatim (escaped today) and no longer escapes `title` and `textarea` text a
+    second time.
+15. `string()`, `name()` and `number()` of a node-set take its first node in document order, so
+    `name(ancestor::*)` is `html`.
+16. In raw text, a pending `<` or partial end-tag name at the end of input is kept as written.
 
 The two proxy providers are the framework's only callers of the parser, and they have no tests. Both select
 `//table//tr`, then `td` under each row, and read `InnerText` (`SslProxiesProvider.cs:45-59`,
@@ -407,7 +458,10 @@ depends on, and change 5 means a table that follows a script is now found. This 
 `CHANGELOG.md` gets the entries of §3.6. `CLAUDE.md`'s Text line names `TextEncryptor` without detail and needs
 no change unless a sentence there becomes wrong. The XML comments of `HtmlTextNode` (which describe `Text` as
 "raw" and say entities "must already be encoded"), `HtmlAttribute`, `TextEncryptor` and `EpubReader` are
-rewritten to say what the code now does.
+rewritten to say what the code now does. So are the comments that name the removed option as a `cref` and stop
+compiling (`HtmlTokenizer.cs:23`, `Parsing/Tokens/StartTagToken.cs:28`, `Parsing/Tokens/TextToken.cs:8`) and
+those that say "raw" or "no encoding" (`HtmlDocument.cs:179`, `Extensions/HtmlElementExtensions.cs:222-226`,
+`Serialization/HtmlWriterOptions.cs:10`, `LocationPath.cs:47-48,166-168`, `XPath/XPathConvert.cs:112`).
 
 ## 4. Testing
 
@@ -416,16 +470,22 @@ rewritten to say what the code now does.
   `Documents/Epub/`), so each runs under the JIT and in the NativeAOT host.
 - Each of D14 to D19 and rows 7 and 8 has at least one regression test that is run and seen to fail on the code
   before its fix (programme spec §5): A2 for D14, A6 and A7 for D15, A15, A16 and A17 for D16, A21 for D17, A23
-  for D18, A24 for D19, A11 for row 7, A12 for row 8.
+  for D18, A24 for D19, A11 for row 7, A12 for row 8, A30 for row 11.
 - A2 builds its old-format value in the test with AES-CBC and the same key derivation, choosing a salt whose
   first byte is the version byte, so the value is one today's `Decrypt` reads through the fall-through.
-- The serialisation statements name every path. One helper in the tests returns the markup from each of them for
-  a node, and the statements are checked against all of its results.
+- The serialisation paths are listed once, here: `OuterHtml`, `InnerHtml` and `ToString` of an element;
+  `OuterHtml`, `InnerHtml`, `ToHtml`, `ToString`, `Save` and `SaveAsync` (path and writer) of a document; the
+  `Html()` helpers of `HtmlElementExtensions` and `HtmlCollectionExtensions`; `HtmlWriter.Write`, `WriteTo`,
+  `WriteToStream` and their async overloads. One helper in the tests returns the markup from each of them for a
+  node, written three ways (the element, its text node, the document), and the statements are checked against
+  all of its results.
+- The XPath work begins by writing A18, A19 and A31 and running the existing XPath tests against a node-set
+  `@name`, before any ordering work: the list of results that change was short by one on reading alone.
 - The two existing tests that set `DecodeEntities` (`HtmlParserTests.cs:847,859`) are rewritten: the first drops
   the option, the second is replaced by a test of the decoded result. `Parse_DefaultOptions_DecodeEntitiesIsTrue`
-  (`HtmlParserTests.cs:871`) is deleted with the option. Existing tests that assert unescaped output
-  or a twice-decoded `InnerText` are corrected to the new behaviour and listed in the plan with the reason;
-  every other existing test passes unchanged.
+  (`HtmlParserTests.cs:871`) is deleted with the option. Existing tests that assert a behaviour §3.6 changes
+  (unescaped output, a twice-decoded `InnerText`, an empty attribute axis as in `XPathTests.cs:303-304`) are
+  corrected and listed in the plan, each with its §3.6 item; every other existing test passes unchanged.
 - D17's limits are tested with small `EpubPackageOptions` values for each limit, and the defaults by two cheap
   packages: one with 10,001 empty entries and one whose single entry is 1 MiB of zeros (a ratio over 200). No
   test writes hundreds of megabytes.
@@ -444,7 +504,8 @@ system: file sharing (D19, A24, A25), which Windows enforces natively and .NET e
 Whether the run pushes is the owner's choice at the spec review. If it does, the plan's last task pushes HEAD to
 `origin feat/text-document-defects` with an explicit refspec and no force, waits for the push run
 (`tools/ci-wait.sh --event push`), dispatches `ci.yml` once with `windows=true macos=true`
-(`tools/ci-dispatch.sh`), and reads the Text, Html and Epub tests in the core suite. That push also carries the
+(`tools/ci-dispatch.sh` with `CI_DISPATCH_BRANCH=feat/text-document-defects`, since the script otherwise
+dispatches the checked-out branch), and reads the Text, Html and Epub tests in the core suite. That push also carries the
 Settings epic's commits, so the same runs settle the CI its register row 11 records as owed. If it does not, the
 plan's last task records the CI as owed in a register row, as the Settings epic did. The failures the Jobs
 register records as foreign (rows 11, 12 and 16 of `docs/dforge/registers/2026-12-06-jobs-reliability.md`) are
@@ -463,13 +524,13 @@ A5. [test, high] `DecryptUnauthenticated` returns the text of an old-format valu
 
 HTML escaping (D15)
 
-A6. [test, neg, high] A document parsed from `<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>` and written through each serialisation path (`OuterHtml` of the node and of the document, `InnerHtml` of its parent, `ToHtml`, each `Save` overload, `ToString`, `HtmlWriter.Write`) gives markup that contains `&lt;script&gt;` and that, parsed again, has no `script` element.
+A6. [test, neg, high] A document parsed from `<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>` and written through each serialisation path of §3.2 (listed in §4) gives markup that contains `&lt;script&gt;` and that, parsed again, has no `script` element.
 A7. [test, high] For each text of `a & b`, `1 < 2 > 0`, `&amp;`, `&lt;b&gt;` and `"q" 'a'`: a `p`, a `pre`, a `title` and a `textarea` element given that text through the API, written through each serialisation path and parsed again, holds one text node with exactly that text.
 A8. [test, high] For each of those texts as an attribute value: the element written through each serialisation path, and through `HtmlWriter` with either quote character, parses back to the same value; `HtmlAttribute.ToString()` writes the value escaped.
-A9. [test, high] `InnerText` of the `p` parsed from `<p>&amp;lt;</p>` is `&lt;`; the text node of the `title` parsed from `<title>A &amp; B</title>` holds `A & B`, its `InnerText` is `A & B`, and it is written back as `<title>A &amp; B</title>`.
+A9. [test, high] `InnerText` of the `p` parsed from `<p>&amp;lt;</p>` is `&lt;`; the text node of the `title` parsed from `<title>A &amp; B</title>` holds `A & B`, its `InnerText` is `A & B`, and it is written back as `<title>A &amp; B</title>`; `HtmlTextNode.ToString()` returns the characters unescaped.
 A10. [test, high] The text of a `script`, `style` or `xmp` element parsed from source holding `if (a < b && c) x("<p>&amp;");` is exactly that text, and every serialisation path writes it unchanged.
 A13. [test, high] For each document of a fixed list (ordinary text, every text of A7, `title`, `textarea`, `script`, `style`, `xmp`, attributes in both quote styles, a comment, a doctype), `Parse(Parse(source).ToHtml()).ToHtml()` equals `Parse(source).ToHtml()`.
-A14. [test, neg, high] A document that has no `script` element, is nested no deeper than 1,024 levels, and whose text and attribute values hold none of `&`, `<`, `>` and `"` is written by every serialisation path exactly as before this change.
+A14. [test, neg, high] For each document of a fixed list whose source holds no `&`, no `script` element, no `<` inside `title`, `textarea`, `style` or `xmp`, no node deeper than the limit of §3.2 and only characters its encoding can represent, every serialisation path writes exactly the literal recorded from the code before the first fix.
 
 Raw text in the parser (rows 7 and 8)
 
@@ -482,7 +543,7 @@ A15. [test, high] `SelectNodes("//a/@href")` returns one `HtmlAttribute` for eac
 A16. [test, high] In `<div><a href='1'><b></b></a><c></c><a href='2'></a></div>`: `//c/ancestor-or-self::*` returns `html`, `body`, `div`, `c`; `//c | //a` returns `a`, `c`, `a`; `//a | //a/@href | //b` returns `a`, its `href`, `b`, `a`, its `href`; and `//b/ancestor::* | //c/ancestor::*` returns each ancestor once.
 A17. [test, high] In the same document `//c/preceding::*[1]` is `b`, `//c/ancestor::*[1]` is `div`, `//c/preceding-sibling::*[1]` is the first `a`, and `(//c/ancestor::*)[1]` is `html`.
 A18. [test, high] In the same document `//a[@href='1']`, `//a[contains(@href, '2')]`, `//a[@href]`, `//a[not(@title)]` and `EvaluateString("@href", a)` give the same results as before this change, `string(//a/@href)` is `1` and `count(//@href)` is 2.
-A19. [test, neg, high] `//a[@title='']` and `//a[@title!='x']` select no element that lacks `title`, and `Evaluate("@href", a)` returns a list holding the attribute node, not a string.
+A19. [test, neg, high] `//a[@title='']` and `//a[@title!='x']` select no element that lacks `title`, and `Evaluate("@href", a)` returns a list holding the attribute node, not a string; in A16's document `//div[a/@href != '1']` selects the `div` and `//a[@href != '1']` selects only the second `a`.
 A20. [test, neg, high] `AppendChild` on an attribute, and `AppendChild`, `InsertBefore` and `ReplaceChild` given an attribute, throw `HtmlDomException`; `child::node()`, `descendant::node()`, `ChildNodes` and `Descendants()` return no attribute.
 
 EPUB (D17, D18, D19)
@@ -495,18 +556,25 @@ A25. [test, neg, high] After `new EpubArchive(path)` throws for a file that is n
 
 Added after the critic
 
-A28. [test, neg, high] `MigrateUnauthenticated` returns a value `Decrypt` reads unchanged, and throws a `CryptographicException` for an authenticated value with one byte changed whose length is not a multiple of 16; it returns nothing for it.
+A28. [test, neg, high] `MigrateUnauthenticated` returns a value `Decrypt` reads unchanged, and throws a `CryptographicException` for an authenticated value with one byte changed whose decoded length is not a multiple of 16; it returns nothing for it.
 A29. [test, neg, high] `DecryptUnauthenticated` and `MigrateUnauthenticated` throw a `CryptographicException` for an old-format value whose decrypted bytes are not valid UTF-8.
-A30. [test, high] `<a href="?q=x&lang=en&copy=1&amp;z=2">` parses to the value `?q=x&lang=en&copy=1&z=2` and is written back as `?q=x&amp;lang=en&amp;copy=1&amp;z=2`; in text `&lang=en` stays as written, `&copy 2026` becomes `© 2026` and `&lang;` is decoded.
+A30. [test, high] `<a href="?q=x&lang=en&copy=1&amp;z=2">` parses to the value `?q=x&lang=en&copy=1&z=2` and is written back as `?q=x&amp;lang=en&amp;copy=1&amp;z=2`; in text `&lang=en` and `&copyright` stay as written, `&copy 2026` becomes `© 2026` and `&lang;` is decoded; `href="&amp=1"` keeps the value `&amp=1`.
 A31. [test, high] For `<input disabled>`, `//input[@disabled]` selects the element and `//input[not(@disabled)]` does not.
 A32. [test, high] Evaluated with an attribute as the context node, `/html/body` and `id('x')` return the same nodes as from its element, and `OwnerDocument` of the attribute is the document; `Remove()` on an attribute a query returned removes it from its element.
-A33. [test, high] A document whose `Encoding` is Latin-1 and whose text and one attribute value hold `中`, saved to a path and through `HtmlWriter.WriteToStream`, holds a numeric character reference in both places and no `?`, and parses back to the same characters.
-A34. [test, neg, high] A tree nested 1,025 levels deep makes every serialisation path throw `InvalidOperationException`; one nested 1,024 deep is written.
+A33. [test, high] A document whose `Encoding` is Latin-1 and whose text and one attribute value hold `中`, saved to a path, through `Save(Stream)` and through `HtmlWriter.WriteToStream`, holds a numeric character reference in both places and parses back to the same characters; a `script` holding `中` in the same document is written as today.
+A34. [test, neg, high] For a chain of nested elements with no text: `OuterHtml` of the outermost element, and `ToHtml` of a document whose only child it is, write a chain of 1,025 and throw `InvalidOperationException` for one of 1,026; `InnerHtml` of the outermost writes a chain of 1,026 and throws for one of 1,027.
+A35. [test, neg, high] `DecryptUnauthenticated(Encrypt(text, key), key)` throws a `CryptographicException` for texts of 0, 3 and 19 bytes.
+A36. [test, high] `//li[1]`, `//li[last()]`, `//li[position() = 2]` and `//li[count(a)]` return the same nodes as `/descendant-or-self::node()/child::li[…]` written out with the same predicate.
+A37. [test, neg, high] After `EpubReader.Read(path, options: new EpubPackageOptions(MaxEntries: 0))` throws `ArgumentOutOfRangeException`, the file can be opened with `FileShare.None`.
+A38. [test, high] In A16's document `name(//a/@href)` is `href` and `//@*[starts-with(name(), 'hr')]` returns both attributes.
+A39. [test, high] From the `href` of the first `a` in A16's document: `ancestor::*` is `html`, `body`, `div`, `a`; `following::*[1]` is `b`; `preceding::*` holds neither `a` nor an ancestor; `self::node()` is the attribute and `self::*` is empty.
+A40. [test, neg, high] `new EpubArchive(stream, leaveOpen: false)` on bytes that are not a ZIP archive disposes the stream; with `leaveOpen: true` it does not.
+A41. [demo, high] Register row 3's note holds the two medians before and after with the tiering setting, and row 4's note the number of `.epub` files read and the number refused by each limit.
 
 Whole epic
 
 A26. [test, high] The whole core suite passes apart from the foreign failures the Jobs and Settings registers record.
-A27. [demo, high] `CHANGELOG.md` holds the nine behaviour changes of §3.6, the first marked Breaking, and the added and removed members.
+A27. [demo, high] `CHANGELOG.md` holds every numbered behaviour change of §3.6, the first marked Breaking, and the added and removed members.
 
 ## Riskiest assumption
 
@@ -521,8 +589,9 @@ script states (`HtmlTokenizer.cs:1051-1107`). Attribute values already follow th
 region as one text token (`FinishRawRegion`, `HtmlTokenizer.cs:1183-1215`), so decoding inside `title` and
 `textarea` changes that token's content and nothing the tree builder sees.
 
-What reading cannot settle is whether the tree builder or a caller in the parser depends on the undecoded text
-of `title` and `textarea`, and whether the existing serialisation tests hide a case:
+Fable's review read further: `HtmlTreeBuilder.ProcessText` appends the token unread
+(`Parsing/HtmlTreeBuilder.cs:1031-1047`) and no other parser code reads `title` or `textarea` text. What reading
+cannot settle is whether the existing serialisation tests hide a case:
 unverified — the plan's first task verifies it. That task writes A7, A9, A10 and A13 for every element of §1's
 table, sees them fail before any fix, then makes them pass.
 
@@ -535,8 +604,8 @@ One `dforge:judge-opus` round on 2026-12-07 (`.dforge/critic-2026-12-07-text-doc
   longer tells an application to migrate what `Decrypt` refuses; values are chosen by where they came from;
   `MigrateUnauthenticated` returns an authenticating value unchanged; both new methods decode strict UTF-8 (A28,
   A29). Kept: `DecryptUnauthenticated` still accepts a value that starts with the version byte, because one old
-  value in 256 does, and R66's sentence is read as a statement about `Decrypt`. The spec review asks the owner
-  to confirm that reading.
+  value in 256 does. Fable tightened it (review ruling 6): a value that authenticates is refused (A35), so R66's
+  sentence holds for every public method for a value that is in the authenticated format under the key.
 - **High, forced decoding corrupts `&lang=` and similar in attribute values, and the workaround is removed.**
   Fixed: the standard's two rules for a reference without `;` are taken in as register row 11 (§3.2, A30).
 - Medium, `[@x]` and `not(@x)` flip for a valueless attribute: listed in §3.6 item 6, A31.
@@ -564,3 +633,36 @@ One `dforge:judge-opus` round on 2026-12-07 (`.dforge/critic-2026-12-07-text-doc
   register row 13.
 - Nit, in the tree builder's text mode any end tag closes `noscript`, `iframe`, `noframes` and `plaintext`: added
   to register row 10's note.
+
+## Review rulings
+
+One `dforge:judge-fable` round on 2026-12-07
+(`.dforge/spec-review-2026-12-07-text-document-defects-design-1-report.md`): 26 rulings, 1 undecided (the
+end-of-epic push, asked at the spec review), no Blocker or High left open. Each ruling is applied above.
+
+1. Decisions 2 to 5 are implemented as answered — confirmed.
+2. The critic's Blocker (migration recipe) is closed by §3.1, A28 and A29 — confirmed, with rulings 6 and 17.
+3. The critic's High (references without `;`) is closed — the name is the whole run of letters and digits, the names decoded without `;` are the Latin-1 names plus `amp`, `lt`, `gt`, `quot`, and the attribute rule is "next character is `=`"; A30 extended.
+4. Decision 6's bullets — confirmed as written, except the one ruling 6 changes.
+5. Register rows 7, 8 and 11 stay in this epic; the owner need not be asked — A10 and A13 cannot hold without rows 7 and 8, and decision 4 forces row 11.
+6. R66's sentence: `DecryptUnauthenticated` first tries the authenticated format and refuses a value that authenticates — A35 added; the reading stands for altered and wrong-key values.
+7. `=` and `!=` with a node-set operand follow XPath 1.0 §3.4 — §3.4, §3.6 item 6 and A19 changed (High, this review's own).
+8. The `//X` rewrite applies only under a static rule on the step's predicates — §3.4 changed, A36 added.
+9. A14 restated over a fixed list of documents and recorded literals.
+10. The depth limit's count is defined in §3.2 and A34 restated per path.
+11. Numeric references: all `Save` overloads, the encoding actually used, escaped text and attribute values only, one reference per surrogate pair — §3.2, §3.6 item 12 and A33 changed.
+12. A path after a parenthesised expression is register row 14, deferred — two sentences narrowed to "a step of a location path".
+13. `EpubPackage` disposes the stream on invalid options — §2, §3.5 and A37 added.
+14. §4: existing tests that assert a changed behaviour are corrected and listed; A30 added to the fail-before list.
+15. Acceptance added for promised behaviour: A38 (`name()`), A39 (axes from an attribute), A40 (`EpubArchive` stream), A41 (register notes).
+16. A27 covers every numbered change; §3.6 gains items 14 to 16.
+17. A28's wording, which exception `MigrateUnauthenticated` treats as "does not read it", and one message for padding and UTF-8 failures.
+18. A6 refers to the paths of §3.2, listed once in §4; A9 states `HtmlTextNode.ToString()`.
+19. §3.4 details two implementers could build differently are fixed (name tests, `name()`, escapes and quotes, `NodeValue = null`).
+20. §3.3: a pending `<` or partial end tag at the end of input is kept as written.
+21. §3.7 lists the comments that stop compiling or say "raw".
+22. The measurement runs after a warm-up with tiered compilation off.
+23. §5: the dispatch sets `CI_DISPATCH_BRANCH`.
+24. Register row 10's note gains the doctype identifier and `ParseFragment` facts.
+25. The `high` ratings are justified once rulings 7, 9, 10 and 16 are applied.
+26. The riskiest assumption is the right one and its evidence is real; the XPath work also starts from A18, A19 and A31 (§4).
