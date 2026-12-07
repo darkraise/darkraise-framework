@@ -170,6 +170,8 @@ alternate key. A keyless entity type takes no navigation, as principal or depend
 dependent; and a shadow property cannot be part of an application type's key ([`EntityTypeBuilder<TEntity>`](#microsoftentityframeworkcoremetadatabuildersentitytypebuildertentity)).
 As in EF Core, an untracked entity has no shadow values: `Update` or `Attach` of an entity read with `AsNoTracking`
 writes its shadow foreign key as NULL unless its navigation or `Property(...).CurrentValue` supplies the key.
+A property the convention's names find (`CustomerId`) whose type does not match the key fails the model build, where
+EF Core declares a shadow `CustomerId1` beside it and logs a warning.
 
 **Include and the result.** An `Include` whose entity a later `Select` removes from the result throws
 `NotSupportedException`, where EF Core ignores it; an `Include` before an aggregate (`CountAsync`, `AnyAsync`,
