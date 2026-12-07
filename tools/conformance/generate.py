@@ -23,6 +23,7 @@ import os
 import platform
 import shlex
 import shutil
+import struct
 import subprocess
 import sys
 import tarfile
@@ -100,7 +101,7 @@ SIMPLE_RECIPES = {
 }
 SIMPLE_BUILD_TIMEOUT_SECONDS = 900
 # The decode corpora generate_simple writes, each with the register row its pending marks name.
-SIMPLE_DECODE = {"bmp": 1, "ico": 2}
+SIMPLE_DECODE = {"bmp": 1, "ico": 2, "tga": 3, "pnm": 4, "qoi": 5}
 SIMPLE_REGISTER = "docs/dforge/registers/2026-12-07-simple-formats.md"
 # libnetpbm's objects as lib/Makefile lists them (LIBOBJECTS with libsystem, then LIBOBJECTS_X).
 NETPBM_LIB_SOURCES = (
@@ -714,8 +715,9 @@ def generate_simple(name, spec, source, tree, work, root, reference_tool, carrie
     refuse every case the generator expects refused; a case where it does not is listed in source.json, under
     generatorOracle when it stays in the manifest on the generator's answer (an undamaged case the reference
     refuses, or one an owner ruling decides against the reference) and under excluded when it is left out (a damaged
-    case the reference decodes to other pixels than the recovery rule). A case carried from a committed manifest
-    keeps that manifest's pending mark or lack of one; a new case is marked pending."""
+    case the reference decodes to other pixels than the recovery rule). A PFM case's pixels are raw float rows
+    (<id>.f32), which pfmtopam, built beside pnm_reference, checks. A case carried from a committed manifest keeps
+    that manifest's pending mark or lack of one; a new case is marked pending."""
     generated = os.path.join(work, "generated")
     run([sys.executable, os.path.join(HERE, f"{name}_generate.py"), "--out", generated],
         timeout=GENERATOR_TIMEOUT_SECONDS)
@@ -741,6 +743,11 @@ def generate_simple(name, spec, source, tree, work, root, reference_tool, carrie
         frames = simple_expected(name, entry, generated)
         state, message = simple_reference(name, tool, entry, input_path, frames, work)
         refuse = entry["outcome"] == "refuse"
+        if refuse and entry.get("oracleCheck") == "pfmtopam":
+            # pnm_reference refuses every PFM, so its refusal says nothing of this file: pfmtopam decides.
+            result = run_pfmtopam(case_id, os.path.join(os.path.dirname(tool), "pfmtopam"), input_path)
+            state, message = ("refuses", pfmtopam_message(result)) if result.returncode else (
+                "differs", "pfmtopam decodes the file")
         agrees = state == ("refuses" if refuse else "agrees")
         listed = excluded.get(case_id) or oracle.get(case_id)
         if listed is not None:
@@ -770,12 +777,14 @@ def generate_simple(name, spec, source, tree, work, root, reference_tool, carrie
                 case.update(frames=names, frameSizes=entry["frameSizes"])
             else:
                 case.update(reference=names[0], referenceSha256=file_sha256(frames[0]))
+            if frames[0].endswith(".f32"):
+                case.update(width=entry["width"], height=entry["height"], channels=entry["channels"])
             case.update(pixelFormat=entry["pixelFormat"], warnings=list(entry["warnings"]))
         elif state == "refuses":
             case["referenceMessage"] = message
         case["groups"] = entry["groups"]
         if not agrees:
-            problems += simple_oracle_problems(entry, oracle[case_id], state, message, input_path, frames, root)
+            problems += simple_oracle_problems(entry, oracle[case_id], state, message, input_path, frames, root, tool)
             case["oracle"] = "generator"
             if entry.get("oracleCheck"):
                 case["oracleCheck"] = entry["oracleCheck"]
@@ -808,7 +817,8 @@ def simple_expected(name, entry, generated):
         return []
     if "frameSizes" in entry:
         return [os.path.join(generated, "expected", f"{entry['id']}-{k}.pam") for k in range(len(entry["frameSizes"]))]
-    return [os.path.join(generated, "expected", f"{entry['id']}.pam")]
+    extension = "f32" if entry["pixelFormat"].endswith("Float32") else "pam"
+    return [os.path.join(generated, "expected", f"{entry['id']}.{extension}")]
 
 
 def simple_reference(name, tool, entry, input_path, frames, work):
@@ -848,10 +858,11 @@ def simple_reference(name, tool, entry, input_path, frames, work):
     return "agrees", ""
 
 
-def simple_oracle_problems(entry, listed, state, message, input_path, frames, root):
+def simple_oracle_problems(entry, listed, state, message, input_path, frames, root, tool):
     """What is wrong with the generatorOracle entry of a case the reference does not agree on. A reference refusal is
     quoted in "refusal"; a decode to another answer needs a "difference" (an owner ruling) and no damaged case;
-    "crossCheck" names the second decoder, whose committed reference of the payload must be the case's pixels."""
+    "crossCheck" names the second decoder: pfmtopam, run here on the case, or the library whose committed reference
+    of the payload must be the case's pixels."""
     case_id = entry["id"]
     problems = []
     if state == "refuses" and listed.get("refusal") != message:
@@ -861,7 +872,9 @@ def simple_oracle_problems(entry, listed, state, message, input_path, frames, ro
                         f"ruling) stays in the manifest")
     if listed.get("crossCheck") != entry.get("oracleCheck"):
         problems.append(f"{case_id}: generatorOracle crossCheck must be {json.dumps(entry.get('oracleCheck'))}")
-    if entry.get("oracleCheck"):
+    if entry.get("oracleCheck") == "pfmtopam":
+        problems += pfmtopam_problems(entry, os.path.join(os.path.dirname(tool), "pfmtopam"), input_path, frames[0])
+    elif entry.get("oracleCheck"):
         corpus = os.path.join(root, entry["payload"]["corpus"])
         row = next((c for c in load_manifest(corpus)["cases"] if c["id"] == entry["payload"]["case"]), None)
         with open(input_path, "rb") as f:
@@ -876,6 +889,44 @@ def simple_oracle_problems(entry, listed, state, message, input_path, frames, ro
             if read_pam16(os.path.join(corpus, row["reference"])) != read_pam16(frames[0]):
                 problems.append(f"{case_id}: its pixels are not the committed {row['reference']}")
     return problems
+
+
+def run_pfmtopam(case_id, pfmtopam, input_path):
+    """Runs pfmtopam on one PFM: exit 0 with a PAM on stdout, or exit 1 (libnetpbm's pm_error) for a file it refuses."""
+    try:
+        result = subprocess.run([pfmtopam, input_path], capture_output=True, timeout=CASE_TIMEOUT_SECONDS)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise GenerateError(f"::error::pfmtopam failed on {case_id}: {error}")
+    if result.returncode not in (0, 1):
+        raise GenerateError(f"::error::pfmtopam failed on {case_id}: exit {result.returncode}: {pfmtopam_message(result)}")
+    return result
+
+
+def pfmtopam_message(result):
+    return " | ".join(result.stderr.decode("utf-8", "replace").split("\n")).strip(" |")
+
+
+def pfmtopam_problems(entry, pfmtopam, input_path, expected):
+    """Checks a PFM case against Netpbm's pfmtopam at its default maxval of 255: its PAM must have the case's size and
+    depth, and each of its samples must be the case's float times 255, which the generator keeps a whole number.
+    (pfmtopam -maxval fails on a 64-bit build of Netpbm 10.86.51, so the 65,535 levels of a larger maxval are out
+    of reach.)"""
+    case_id = entry["id"]
+    result = run_pfmtopam(case_id, pfmtopam, input_path)
+    if result.returncode != 0:
+        return [f"{case_id}: pfmtopam refuses it ({pfmtopam_message(result)})"]
+    head, separator, body = result.stdout.partition(b"ENDHDR\n")
+    fields = dict(line.split(None, 1) for line in head.decode("ascii", "replace").splitlines()[1:] if " " in line)
+    size = (int(fields.get("WIDTH", 0)), int(fields.get("HEIGHT", 0)), int(fields.get("DEPTH", 0)))
+    if not separator or size != (entry["width"], entry["height"], entry["channels"]) or fields.get("MAXVAL") != "255":
+        return [f"{case_id}: pfmtopam reads it as {size[0]}x{size[1]} with {size[2]} planes"]
+    with open(expected, "rb") as f:
+        rows = f.read()
+    # A float32 of k / 255 times 255 is k to within its rounding.
+    if len(rows) != 4 * len(body) or any(abs(value * 255 - sample) > 1e-3
+                                        for value, sample in zip(struct.unpack(f"<{len(body)}f", rows), body)):
+        return [f"{case_id}: pfmtopam reads other samples than the generator wrote"]
+    return []
 
 
 def generate_webp(name, spec, source, tree, work, root, reference_tool, generator_tool):

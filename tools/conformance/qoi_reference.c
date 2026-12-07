@@ -4,8 +4,10 @@
  * qoi_reference --encode <in.pam> <channels> <out.qoi>
  * qoi_reference --version
  *
- * Decode, exit 0: the PAM is written (TUPLTYPE RGB_ALPHA, MAXVAL 65535, each sample v * 257) from qoi_decode with four
- *   requested channels. Exit 3: qoi_decode refused the file (it returns NULL without a reason), no output file.
+ * Decode, exit 0: the PAM is written (TUPLTYPE RGB_ALPHA, MAXVAL 65535, each sample v * 257) from qoi_decode with the
+ *   file's own channel count. A 3-channel file is written opaque: asked for four channels, qoi_decode would deliver
+ *   the alpha its QOI_OP_RGBA chunks set, which a 3-channel image does not have.
+ *   Exit 3: qoi_decode refused the file (it returns NULL without a reason), no output file.
  * Encode, exit 0: <out.qoi> holds qoi_encode's bytes for the PAM's pixels with <channels> (3 or 4) and the sRGB
  *   colorspace. The PAM must be the canonical RGBA16 form, every sample a multiple of 257. Exit 3: the PAM is not that
  *   form, or qoi_encode refused it.
@@ -156,7 +158,7 @@ int main(int argc, char **argv)
         return 70;
     }
     qoi_desc desc;
-    unsigned char *pixels = qoi_decode(data, (int)size, &desc, 4);
+    unsigned char *pixels = qoi_decode(data, (int)size, &desc, 0);
     free(data);
     if (pixels == NULL) {
         fprintf(stderr, "qoi_decode refused the file\n");
@@ -170,12 +172,14 @@ int main(int argc, char **argv)
     }
     fprintf(out, "P7\nWIDTH %u\nHEIGHT %u\nDEPTH 4\nMAXVAL 65535\nTUPLTYPE RGB_ALPHA\nENDHDR\n", desc.width,
             desc.height);
-    size_t count = (size_t)desc.width * desc.height * 4;
+    size_t count = (size_t)desc.width * desc.height;
     int failed = 0;
     for (size_t i = 0; i < count && !failed; i++) {
+        const unsigned char *pixel = pixels + i * desc.channels;
+        unsigned char alpha = desc.channels == 4 ? pixel[3] : 255;
         /* v * 257 widens 8 bits to 16 exactly; PAM samples are big-endian. */
-        unsigned char sample[2] = {pixels[i], pixels[i]};
-        failed = fwrite(sample, 1, 2, out) != 2;
+        unsigned char samples[8] = {pixel[0], pixel[0], pixel[1], pixel[1], pixel[2], pixel[2], alpha, alpha};
+        failed = fwrite(samples, 1, 8, out) != 8;
     }
     free(pixels);
     if (fclose(out) != 0 || failed) {
