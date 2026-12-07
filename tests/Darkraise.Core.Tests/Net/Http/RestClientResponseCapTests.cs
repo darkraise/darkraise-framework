@@ -69,10 +69,13 @@ public sealed class RestClientResponseCapTests
     }
 
     [Theory]
-    [InlineData("HEAD", HttpStatusCode.OK)]
-    [InlineData("GET", HttpStatusCode.NoContent)]
-    [InlineData("GET", HttpStatusCode.NotModified)]
-    public async Task A_response_without_a_body_is_exempt(string method, HttpStatusCode status)
+    [InlineData("HEAD", HttpStatusCode.OK, 4096L)]
+    [InlineData("GET", HttpStatusCode.NoContent, 4096L)]
+    [InlineData("GET", HttpStatusCode.NotModified, 4096L)]
+    [InlineData("HEAD", HttpStatusCode.OK, 3_000_000_000L)]
+    [InlineData("GET", HttpStatusCode.NoContent, 3_000_000_000L)]
+    [InlineData("GET", HttpStatusCode.NotModified, 3_000_000_000L)]
+    public async Task A_response_without_a_body_is_exempt(string method, HttpStatusCode status, long declaredLength)
     {
         var handler = new ScriptedHandler(
             Answer(
@@ -80,7 +83,7 @@ public sealed class RestClientResponseCapTests
                 () =>
                 {
                     var content = new ByteArrayContent([]);
-                    content.Headers.ContentLength = 4096;
+                    content.Headers.ContentLength = declaredLength;
                     return content;
                 }
             )
