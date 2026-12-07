@@ -19,8 +19,12 @@ namespace Darkraise.Imaging.Codecs.Qoi;
 // where its last eight bytes are the end marker and stand where a chunk is due with pixels still owed: a pixel whose
 // chunk the data does not hold whole is zero, as is every pixel after it, with one warning that names where the data
 // ends. What follows the last pixel is not read.
+//
+// The encoder is qoi_encode: the same chunks, chosen in the same order, so a frame's file is the one qoi.h writes for
+// the same pixels and channel count. The frame is read row by row, without its row padding, and the size is held to
+// one array of qoi_encode's worst case, not to QOI_PIXELS_MAX.
 /// <summary>
-/// The QOI codec: identifies and decodes Quite OK Image files. An image is delivered as the file stores it,
+/// The QOI codec: identifies, decodes and encodes Quite OK Image files. An image is delivered as the file stores it,
 /// <see cref="PixelFormat.Rgb8"/> for a file of 3 channels and <see cref="PixelFormat.Rgba8"/> for one of 4, the top
 /// row first.
 /// </summary>
@@ -47,7 +51,11 @@ public sealed class QoiCodec : IImageCodec
     private const int OpLuma = 0x80;
     private const int OpRgb = 0xFE;
     private const int OpRgba = 0xFF;
+    private const int OpRun = 0xC0;
     private const int Mask2 = 0xC0;
+
+    // The longest run one chunk holds: the tags of 63 and 64 copies are QOI_OP_RGB and QOI_OP_RGBA.
+    private const int MaxRun = 62;
 
     // qoi_padding: seven zero bytes and a 1.
     private static ReadOnlySpan<byte> EndMarker => [0, 0, 0, 0, 0, 0, 0, 1];
@@ -57,14 +65,16 @@ public sealed class QoiCodec : IImageCodec
 
     private static readonly ImageFormatInfo Info = new("qoi", "QOI", ["image/qoi"], [".qoi"]);
 
+    private static readonly PixelFormat[] Encoded = [PixelFormat.Rgb8, PixelFormat.Rgba8, PixelFormat.Bgra8];
+
     /// <inheritdoc />
     public ImageFormatInfo Format => Info;
 
     /// <inheritdoc />
-    public CodecCapabilities Capabilities => CodecCapabilities.Decode;
+    public CodecCapabilities Capabilities => CodecCapabilities.Decode | CodecCapabilities.Encode;
 
     /// <inheritdoc />
-    public IReadOnlyList<PixelFormat> EncodeFormats => [];
+    public IReadOnlyList<PixelFormat> EncodeFormats => Encoded;
 
     /// <inheritdoc />
     public MetadataSupport MetadataSupport => MetadataSupport.None;
@@ -129,13 +139,67 @@ public sealed class QoiCodec : IImageCodec
         );
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Writes one frame: the header, the chunks <c>qoi.h</c> chooses for the same pixels, and the end marker. An
+    /// <see cref="PixelFormat.Rgb8"/> frame is written with 3 channels and an <see cref="PixelFormat.Rgba8"/> or
+    /// <see cref="PixelFormat.Bgra8"/> frame with 4, red first, so the file decodes back to the frame's colours.
+    /// Metadata is not written.
+    /// </summary>
+    /// <remarks>
+    /// Options that are not <see cref="QoiEncoderOptions"/> encode with its defaults. The frame is read before a
+    /// second one is asked for, and nothing is written when the encode is refused or cancelled.
+    /// </remarks>
+    /// <param name="frames">The one image, in a format of <see cref="EncodeFormats"/>.</param>
+    /// <param name="output">Receives the file.</param>
+    /// <param name="options">A <see cref="QoiEncoderOptions"/>, or any other options.</param>
+    /// <param name="cancellationToken">Checked for each band of at most 256 rows.</param>
+    /// <exception cref="ArgumentException">
+    /// There is no frame or more than one, the frame is outside <see cref="EncodeFormats"/>, or the file could pass
+    /// 2 GiB.
+    /// </exception>
     public void Encode(
         IEnumerable<EncodeFrame> frames,
         Stream output,
         EncoderOptions options,
         CancellationToken cancellationToken
-    ) => throw new NotSupportedException("The QOI codec does not encode.");
+    )
+    {
+        ArgumentNullException.ThrowIfNull(frames);
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(options);
+        using IEnumerator<EncodeFrame> frame = frames.GetEnumerator();
+        if (!frame.MoveNext())
+            throw new ArgumentException("There is no frame to encode.", nameof(frames));
+        PixelBuffer buffer = frame.Current.Buffer;
+        PixelFormat input = buffer.Format;
+        if (Array.IndexOf(Encoded, input) < 0)
+            throw new ArgumentException($"QOI encodes {string.Join(", ", Encoded)}, not {input}.", nameof(frames));
+        int width = buffer.Width;
+        int height = buffer.Height;
+        int channels = input.ChannelCount;
+        // qoi_encode's size: no pixel takes more than its channels and a tag.
+        long most = HeaderBytes + ((long)width * height * (channels + 1)) + EndMarker.Length;
+        if (most > Array.MaxLength)
+            throw new ArgumentException($"An image of {width}x{height} pixels is too large for a QOI.", nameof(frames));
+
+        // The file is built before the enumerator advances and written after it, so a refused or cancelled encode
+        // writes nothing and the caller may reuse the frame's buffer as soon as a second frame is asked for.
+        var file = new byte[most];
+        "qoif"u8.CopyTo(file);
+        BinaryPrimitives.WriteUInt32BigEndian(file.AsSpan(4), (uint)width);
+        BinaryPrimitives.WriteUInt32BigEndian(file.AsSpan(8), (uint)height);
+        file[12] = (byte)channels;
+        file[13] = options is QoiEncoderOptions { LinearColorspace: true } ? (byte)1 : (byte)0;
+        int length = HeaderBytes + EncodeChunks(buffer, file.AsSpan(HeaderBytes), cancellationToken);
+        EndMarker.CopyTo(file.AsSpan(length));
+        length += EndMarker.Length;
+
+        if (frame.MoveNext())
+            throw new ArgumentException("QOI encodes a single frame.", nameof(frames));
+        // An image of one band has one check; a token cancelled after it still stops the encode here.
+        cancellationToken.ThrowIfCancellationRequested();
+        output.Write(file, 0, length);
+    }
 
     private readonly record struct Header(int Width, int Height, int Channels)
     {
@@ -225,6 +289,99 @@ public sealed class QoiCodec : IImageCodec
     // QOI_COLOR_HASH: where a pixel lies in the index.
     private static int Slot(uint pixel) =>
         (int)((((pixel & 0xFF) * 3) + (((pixel >> 8) & 0xFF) * 5) + (((pixel >> 16) & 0xFF) * 7) + ((pixel >> 24) * 11)) & 63);
+
+    // qoi_encode's loop. Returns the count of chunk bytes written. A run is written when it reaches 62 pixels, when
+    // another pixel follows it and after the last pixel; of the other chunks the first that holds the pixel is taken:
+    // the index entry, the difference from the pixel before, the green difference, the colour, the colour with alpha.
+    private static int EncodeChunks(PixelBuffer buffer, Span<byte> chunks, CancellationToken ct)
+    {
+        int channels = buffer.Format.ChannelCount;
+        int rowBytes = buffer.Width * channels;
+        bool blueFirst = buffer.Format == PixelFormat.Bgra8;
+        Span<uint> index = stackalloc uint[64];
+        index.Clear();
+        uint previous = StartPixel;
+        int run = 0;
+        int at = 0;
+        for (int y = 0; y < buffer.Height; y++)
+        {
+            if (y % BandRows == 0)
+                CodecCheckpoints.Check(CodecCheckpoints.QoiEncodeBand, y, ct);
+            ReadOnlySpan<byte> row = buffer.GetRow(0, y)[..rowBytes];
+            for (int x = 0; x < row.Length; x += channels)
+            {
+                // Red in the lowest byte and alpha in the highest, as the decoder holds a pixel.
+                uint pixel =
+                    channels == 4
+                        ? BinaryPrimitives.ReadUInt32LittleEndian(row[x..])
+                        : 0xFF00_0000 | row[x] | ((uint)row[x + 1] << 8) | ((uint)row[x + 2] << 16);
+                if (blueFirst)
+                    pixel = (pixel & 0xFF00_FF00) | ((pixel & 0xFF) << 16) | ((pixel >> 16) & 0xFF);
+
+                if (pixel == previous)
+                {
+                    if (++run == MaxRun)
+                    {
+                        chunks[at++] = OpRun | (MaxRun - 1);
+                        run = 0;
+                    }
+                    continue;
+                }
+
+                if (run > 0)
+                {
+                    chunks[at++] = (byte)(OpRun | (run - 1));
+                    run = 0;
+                }
+
+                int slot = Slot(pixel);
+                if (index[slot] == pixel)
+                {
+                    chunks[at++] = (byte)(OpIndex | slot);
+                }
+                else if (pixel >> 24 != previous >> 24)
+                {
+                    index[slot] = pixel;
+                    chunks[at] = OpRgba;
+                    BinaryPrimitives.WriteUInt32LittleEndian(chunks[(at + 1)..], pixel);
+                    at += 5;
+                }
+                else
+                {
+                    index[slot] = pixel;
+                    // Differences wrap around at 8 bits, as qoi_encode's signed chars do.
+                    int red = (sbyte)((byte)pixel - (byte)previous);
+                    int green = (sbyte)((byte)(pixel >> 8) - (byte)(previous >> 8));
+                    int blue = (sbyte)((byte)(pixel >> 16) - (byte)(previous >> 16));
+                    int redToGreen = (sbyte)(red - green);
+                    int blueToGreen = (sbyte)(blue - green);
+                    if (red is > -3 and < 2 && green is > -3 and < 2 && blue is > -3 and < 2)
+                    {
+                        chunks[at++] = (byte)(OpDiff | ((red + 2) << 4) | ((green + 2) << 2) | (blue + 2));
+                    }
+                    else if (redToGreen is > -9 and < 8 && green is > -33 and < 32 && blueToGreen is > -9 and < 8)
+                    {
+                        chunks[at++] = (byte)(OpLuma | (green + 32));
+                        chunks[at++] = (byte)(((redToGreen + 8) << 4) | (blueToGreen + 8));
+                    }
+                    else
+                    {
+                        chunks[at] = OpRgb;
+                        chunks[at + 1] = (byte)pixel;
+                        chunks[at + 2] = (byte)(pixel >> 8);
+                        chunks[at + 3] = (byte)(pixel >> 16);
+                        at += 4;
+                    }
+                }
+
+                previous = pixel;
+            }
+        }
+
+        if (run > 0)
+            chunks[at++] = (byte)(OpRun | (run - 1));
+        return at;
+    }
 
     // The state of qoi_decode's loop between two bands: the running pixel (red in the lowest byte, alpha in the
     // highest), the index of the pixels seen, the copies a run still owes, and the window the chunks are read through.
