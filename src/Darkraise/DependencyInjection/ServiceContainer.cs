@@ -559,7 +559,7 @@ internal sealed class ServiceScope : IServiceScope, IServiceResolver, IAsyncDisp
     private readonly ISimpleLogger? _logger;
     private readonly ConcurrentDictionary<ServiceKey, object> _scopedInstances = new();
     private readonly DisposableTracker _tracked = new();
-    private readonly object _lock = new();
+    private readonly ConcurrentDictionary<ServiceKey, object> _scopedLocks = new();
     private int _disposed;
 
     public ServiceScope(ServiceContainer container, ISimpleLogger? logger = null)
@@ -628,7 +628,9 @@ internal sealed class ServiceScope : IServiceScope, IServiceResolver, IAsyncDisp
             return cached;
         }
 
-        lock (_lock)
+        // Per service key, as for singletons: a constructor runs user code, and one scope-wide lock across it
+        // deadlocks a factory that waits for another thread resolving a different scoped service.
+        lock (_scopedLocks.GetOrAdd(svcKey, static _ => new object()))
         {
             if (_scopedInstances.TryGetValue(svcKey, out cached))
             {
@@ -658,6 +660,7 @@ internal sealed class ServiceScope : IServiceScope, IServiceResolver, IAsyncDisp
         _tracked.DisposeAll(ex => _logger?.Warning($"Error disposing scoped service: {ex.Message}"));
 
         _scopedInstances.Clear();
+        _scopedLocks.Clear();
     }
 
     public async ValueTask DisposeAsync()
@@ -670,5 +673,6 @@ internal sealed class ServiceScope : IServiceScope, IServiceResolver, IAsyncDisp
         await _tracked.DisposeAllAsync(ex => _logger?.Warning($"Error disposing scoped service: {ex.Message}"));
 
         _scopedInstances.Clear();
+        _scopedLocks.Clear();
     }
 }
