@@ -145,6 +145,29 @@ public sealed class PingWatcherTests
     }
 
     [Fact]
+    public async Task Dispose_does_not_throw_when_a_cancellation_callback_throws()
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var watcher = new PingWatcher(
+            new PingWatcherOptions { IntervalMs = 1, TimeoutMs = 50 },
+            async (_, token) =>
+            {
+                token.Register(() => throw new InvalidOperationException("callback"));
+                entered.TrySetResult();
+                await Task.Delay(Timeout.Infinite, token);
+                return Answer;
+            }
+        );
+        await watcher.StartAsync(Target);
+        await entered.Task.WaitAsync(Guard);
+        var task = watcher.WatchTask!;
+
+        await Task.Run(watcher.Dispose).WaitAsync(Guard);
+
+        await IgnoringCancellationAsync(task).WaitAsync(Guard);
+    }
+
+    [Fact]
     public async Task Dispose_is_bounded_when_the_ping_ignores_cancellation()
     {
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
