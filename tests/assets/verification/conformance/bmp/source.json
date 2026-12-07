@@ -1,8 +1,179 @@
 {
   "set": "commit",
   "byteCap": 2097152,
-  "excluded": [],
-  "generatorOracle": [],
+  "excluded": [
+    {
+      "id": "h40-d16",
+      "reason": "libnsbmp 0.1.7 widens a channel narrower than 8 bits by a shift, without replicating its bits (src/libnsbmp.c bmp_decode_rgb16); the decoder replicates them (list B (h), owner ruling 2026-12-07)",
+      "groups": [
+        "bottomup",
+        "d16",
+        "h40",
+        "list-b-h",
+        "rgb",
+        "size-odd"
+      ],
+      "register": 26
+    },
+    {
+      "id": "h40-d16-bitfields-565",
+      "reason": "libnsbmp 0.1.7 widens a channel narrower than 8 bits by a shift, without replicating its bits (src/libnsbmp.c bmp_decode_rgb16); the decoder replicates them (list B (h), owner ruling 2026-12-07)",
+      "groups": [
+        "bitfields",
+        "bottomup",
+        "d16",
+        "h40",
+        "list-b-h",
+        "size-odd"
+      ],
+      "register": 26
+    },
+    {
+      "id": "h56-d16-bitfields-4444",
+      "reason": "libnsbmp 0.1.7 widens a channel narrower than 8 bits by a shift, without replicating its bits (src/libnsbmp.c bmp_decode_rgb16); the decoder replicates them (list B (h), owner ruling 2026-12-07)",
+      "groups": [
+        "bitfields",
+        "bottomup",
+        "d16",
+        "h56",
+        "list-b-b",
+        "list-b-h",
+        "size-odd"
+      ],
+      "register": 26
+    },
+    {
+      "id": "refuse-offset-in-header",
+      "reason": "libnsbmp 0.1.7 decodes a file whose pixel offset lies inside the header or the masks, reading the pixels at that offset (src/libnsbmp.c bmp_info_header_parse moves only an offset inside a palette); the decoder refuses the file (list B (g), owner ruling 2026-12-07)",
+      "groups": [
+        "list-b-g",
+        "refuse"
+      ],
+      "register": 27
+    },
+    {
+      "id": "refuse-offset-in-masks",
+      "reason": "libnsbmp 0.1.7 decodes a file whose pixel offset lies inside the header or the masks, reading the pixels at that offset (src/libnsbmp.c bmp_info_header_parse moves only an offset inside a palette); the decoder refuses the file (list B (g), owner ruling 2026-12-07)",
+      "groups": [
+        "list-b-g",
+        "refuse"
+      ],
+      "register": 27
+    },
+    {
+      "id": "warn-truncated-pixel",
+      "reason": "libnsbmp 0.1.7 stops at the first row the file does not hold whole and keeps none of its pixels (src/libnsbmp.c bmp_decode_rgb24); the recovery rule keeps every pixel wholly present (spec Decision 4)",
+      "groups": [
+        "bottomup",
+        "d24",
+        "h40",
+        "rgb",
+        "size-odd",
+        "warn-truncated"
+      ],
+      "register": 28
+    },
+    {
+      "id": "warn-truncated-rle8-operand",
+      "reason": "libnsbmp 0.1.7 paints nothing of an absolute run whose bytes the file does not hold whole (src/libnsbmp.c bmp_decode_rle8); the recovery rule keeps the pixels present (spec Decision 4)",
+      "groups": [
+        "bottomup",
+        "d8",
+        "h40",
+        "rle8",
+        "warn-truncated"
+      ],
+      "register": 28
+    }
+  ],
+  "generatorOracle": [
+    {
+      "id": "h16-d24",
+      "refusal": "bmp_analyse: BMP_DATA_ERROR",
+      "crossCheck": null,
+      "register": 16
+    },
+    {
+      "id": "h16-d4",
+      "refusal": "bmp_analyse: BMP_DATA_ERROR",
+      "crossCheck": null,
+      "register": 16
+    },
+    {
+      "id": "h40-d16-alphabitfields",
+      "refusal": "bmp_analyse: BMP_DATA_ERROR",
+      "crossCheck": null,
+      "register": 19
+    },
+    {
+      "id": "h40-d2",
+      "refusal": "bmp_analyse: BMP_DATA_ERROR",
+      "crossCheck": null,
+      "register": 17
+    },
+    {
+      "id": "h40-d32-alphabitfields",
+      "refusal": "bmp_analyse: BMP_DATA_ERROR",
+      "crossCheck": null,
+      "register": 19
+    },
+    {
+      "id": "h40-d4-offset-in-palette",
+      "refusal": "bmp_analyse: BMP_INSUFFICIENT_DATA",
+      "crossCheck": null,
+      "note": "libnsbmp reads colorsUsed entries whatever the pixel offset and refuses a file that does not hold them all; the decoder keeps the entries before the offset (list B (f) and (g), owner ruling 2026-12-07)",
+      "register": 23
+    },
+    {
+      "id": "h40-d8-index-past-palette",
+      "crossCheck": null,
+      "difference": "libnsbmp 0.1.7 leaves a pixel whose index is past the palette transparent (src/libnsbmp.c bmp_decode_rgb); the decoder writes opaque black (list B (d), owner ruling 2026-12-07)",
+      "register": 24
+    },
+    {
+      "id": "h40-jpeg",
+      "refusal": "bmp_analyse: BMP_DATA_ERROR",
+      "crossCheck": "libjpeg-turbo",
+      "register": 22
+    },
+    {
+      "id": "h40-png",
+      "refusal": "bmp_analyse: BMP_DATA_ERROR",
+      "crossCheck": "libpng",
+      "register": 21
+    },
+    {
+      "id": "h40-rle24-absolute",
+      "refusal": "bmp_analyse: BMP_DATA_ERROR",
+      "crossCheck": null,
+      "register": 18
+    },
+    {
+      "id": "h52-d32-bitfields",
+      "refusal": "bmp_analyse: BMP_INSUFFICIENT_DATA",
+      "crossCheck": null,
+      "register": 20
+    },
+    {
+      "id": "h64-d2-topdown",
+      "refusal": "bmp_analyse: BMP_DATA_ERROR",
+      "crossCheck": null,
+      "register": 17
+    },
+    {
+      "id": "h64-rle24",
+      "refusal": "bmp_analyse: BMP_DATA_ERROR",
+      "crossCheck": null,
+      "register": 18
+    },
+    {
+      "id": "refuse-rle8-topdown",
+      "crossCheck": null,
+      "difference": "libnsbmp 0.1.7 decodes a top-down RLE file, its rows written from the top (src/libnsbmp.c bmp_decode_rle8); the decoder refuses it (list B (e), owner ruling 2026-12-07)",
+      "register": 25
+    }
+  ],
+  "generatorOracleRuling": "owner 2026-12-07: accepted (answering the Task 3 stop): the generator is the oracle of the 14 cases libnsbmp 0.1.7 refuses or contradicts, and the only one of the groups h16, d2, rle24, alphabitfields, list-b-d and list-b-e, which no pinned decoder reads; each group gets a hand-computed test in the decoder tasks",
   "sources": [
     {
       "name": "libnsbmp",
