@@ -20,7 +20,8 @@ internal sealed class RecordingDrawingContext : IDrawingContext
         float Radius = 0f,
         Color BorderColor = default,
         int Sequence = 0,
-        CornerRadius Corners = default
+        CornerRadius Corners = default,
+        (float X, float Y, float W, float H)? ActiveClip = null
     );
 
     internal readonly record struct RecordedShadow(
@@ -62,7 +63,8 @@ internal sealed class RecordingDrawingContext : IDrawingContext
         float H,
         int HAlign = 0,
         int VAlign = 0,
-        bool Trim = false
+        bool Trim = false,
+        int Sequence = 0
     );
 
     internal readonly record struct RecordedGradient(
@@ -99,6 +101,13 @@ internal sealed class RecordingDrawingContext : IDrawingContext
 
     public List<RecordedRect> Rects { get; } = [];
     public List<RecordedRect> Clips { get; } = [];
+
+    internal readonly record struct RecordedClip(float X, float Y, float W, float H, bool Aliased, int Sequence);
+
+    /// <summary>World-space clips set through the float overload that names its edge mode.</summary>
+    public List<RecordedClip> ClipsF { get; } = [];
+
+    public List<(Color Color, int Sequence)> Clears { get; } = [];
     public List<RecordedRect> RoundedClips { get; } = [];
 
     /// <summary>Paint-order sequence number recorded for each <see cref="ResetClip"/> call — lets
@@ -164,6 +173,8 @@ internal sealed class RecordingDrawingContext : IDrawingContext
         float y1 = MathF.Min(a.Y + a.H, b.Y + b.H);
         return (x0, y0, MathF.Max(0f, x1 - x0), MathF.Max(0f, y1 - y0));
     }
+
+    private (float X, float Y, float W, float H)? ActiveClip => _clipStack.Count > 0 ? _clipStack[^1] : null;
 
     private void PushClip(float x, float y, float w, float h) =>
         _clipStack.Add(_clipStack.Count > 0 ? Intersect(_clipStack[^1], (x, y, w, h)) : (x, y, w, h));
@@ -259,7 +270,8 @@ internal sealed class RecordingDrawingContext : IDrawingContext
                 thickness,
                 radius,
                 borderColor,
-                NextSequence()
+                NextSequence(),
+                ActiveClip: ActiveClip
             )
         );
     }
@@ -317,7 +329,9 @@ internal sealed class RecordingDrawingContext : IDrawingContext
     )
     {
         var (tx, ty) = TransformPoint(x, y);
-        Texts.Add(new RecordedText(text, fontFamily, fontSize, fontStyle, color, tx, ty, w, h, hAlign, vAlign, trim));
+        Texts.Add(
+            new RecordedText(text, fontFamily, fontSize, fontStyle, color, tx, ty, w, h, hAlign, vAlign, trim, NextSequence())
+        );
     }
 
     public (float Width, float Height) MeasureText(
@@ -358,7 +372,19 @@ internal sealed class RecordingDrawingContext : IDrawingContext
             maxX = MathF.Max(maxX, tx);
             maxY = MathF.Max(maxY, ty);
         }
-        Rects.Add(new RecordedRect(op, minX, minY, maxX - minX, maxY - minY, color, thickness, Sequence: NextSequence()));
+        Rects.Add(
+            new RecordedRect(
+                op,
+                minX,
+                minY,
+                maxX - minX,
+                maxY - minY,
+                color,
+                thickness,
+                Sequence: NextSequence(),
+                ActiveClip: ActiveClip
+            )
+        );
         PathPointCounts.Add(rp.Points.Count);
         PathPoints.Add(rp.Points.ToArray());
     }
@@ -373,6 +399,38 @@ internal sealed class RecordingDrawingContext : IDrawingContext
             rh = MathF.Abs(y1 - y0);
         Clips.Add(new RecordedRect("SetClip", rx, ry, rw, rh, default, Sequence: NextSequence()));
         PushClip(rx, ry, rw, rh);
+    }
+
+    public void SetClip(float x, float y, float w, float h, bool aliased)
+    {
+        var (x0, y0) = TransformPoint(x, y);
+        var (x1, y1) = TransformPoint(x + w, y + h);
+        ClipsF.Add(
+            new RecordedClip(
+                MathF.Min(x0, x1),
+                MathF.Min(y0, y1),
+                MathF.Abs(x1 - x0),
+                MathF.Abs(y1 - y0),
+                aliased,
+                NextSequence()
+            )
+        );
+        int ix = (int)MathF.Floor(x),
+            iy = (int)MathF.Floor(y);
+        var (px0, py0) = TransformPoint(ix, iy);
+        var (px1, py1) = TransformPoint((int)MathF.Ceiling(x + w), (int)MathF.Ceiling(y + h));
+        PushClip(MathF.Min(px0, px1), MathF.Min(py0, py1), MathF.Abs(px1 - px0), MathF.Abs(py1 - py0));
+    }
+
+    public void Clear(Color color) => Clears.Add((color, NextSequence()));
+
+    public int BackdropBlurCount { get; private set; }
+
+    // Records the interface default's tint fill too, so tests that read Rects see what they did before.
+    public void FillRoundedRectBackdropBlur(float x, float y, float w, float h, CornerRadius radius, float blurRadius, Color tint)
+    {
+        BackdropBlurCount++;
+        ((IDrawingContext)this).FillRoundedRect(x, y, w, h, radius, tint);
     }
 
     public void SetClipRoundedRect(float x, float y, float w, float h, CornerRadius radius)

@@ -16,4 +16,11 @@ public static class KeyExpressions
             return exception.Data["KeyName"] as string ?? exception.Message;
         }
     }
+
+    /// <summary>Whether any step of <paramref name="expression"/> holds the Win modifier.</summary>
+    /// <exception cref="ArgumentException">The expression is malformed.</exception>
+    public static bool UsesWinKey(string expression) => HoldsWin(KeyExpression.ParseSequence(expression));
+
+    internal static bool HoldsWin(IReadOnlyList<KeyAction> actions) =>
+        actions.Any(action => action is KeyComboAction { Modifiers: var modifiers } && modifiers.HasFlag(ModifierKeys.Win));
 }

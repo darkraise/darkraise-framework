@@ -13,8 +13,11 @@ using Darkraise.Win32UI.Graphics.Direct2D;
 /// </summary>
 internal static class ControlRasterizer
 {
-    internal static (byte[] Bgra, int Width, int Height)? Render(Control control, int size) =>
-        Render(size, size, (ctx, w, h) => VisualTreeRenderer.Render(control, ctx, w, h));
+    internal static (byte[] Bgra, int Width, int Height)? Render(Control control, int size)
+    {
+        using var scope = OffscreenRenderScope.Open(control);
+        return Render(size, size, (ctx, w, h) => VisualTreeRenderer.Render(control, ctx, w, h));
+    }
 
     /// <summary>
     /// The same offscreen surface at an arbitrary size, painted by <paramref name="paint"/>.

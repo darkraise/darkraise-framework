@@ -62,6 +62,7 @@ internal sealed class NavItem : Control
             BorderWidth = IsSelected ? 1f : 0f,
             Radius = new CornerRadius(Tokens.RadiusMd),
             ClipChildren = false,
+            FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
         };
 
     protected internal override void OnMouseEnter()

@@ -16,6 +16,16 @@ internal class InputSink
 {
     internal static InputSink Current { get; set; } = new();
 
+    /// <summary>
+    /// Throws while <see cref="AutomationSettings.RefuseRealInput"/> is in force. Callers run it before reaching
+    /// <see cref="Current"/>, so a replaced sink records nothing for a refused call.
+    /// </summary>
+    internal static void ThrowIfRefused()
+    {
+        if (AutomationSettings.RealInputRefusal is { } message)
+            throw new InvalidOperationException(message);
+    }
+
     public virtual void SendInput(INPUT[] inputs) =>
         _ = NativeMethods.SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
 

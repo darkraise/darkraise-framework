@@ -229,8 +229,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (`ViewSettings.Surround`, `CustomSurroundR`/`G`/`B`, `CheckerSize`, `PixelGrid`); `PanelLayoutSettings.ActiveTabs`;
   `EditorMetrics` and `EditorGlyphs`. The Win32UI Demo's "Image Editor: Surfaces" page shows each as a capture state.
 - `Darkraise.Win32UI`: `AnimationClock.Pin()` and `AnimationClock.Advance(window, duration)`, for a capture harness.
-  Once pinned, a frame-timer tick advances no animation, and time moves only through `Advance`, in whole 8 ms frames,
-  so two captures of the same state are identical.
+  Once pinned, a frame-timer tick advances no animation, and time moves only through `Advance`, in whole frames of
+  `FrameScheduler.FrameIntervalMs`, so two captures of the same state are identical.
+- `Darkraise.Win32UI`: `IDrawingContext.SetClip(x, y, w, h, aliased)`, `IDrawingContext.Clear(color)` (clears inside
+  the current clip) and `IDrawingContext.BackdropBlurCount`, each with a default implementation; and
+  `Control.LastInvalidationForHostTest`, the rectangle a control's last invalidation dirtied in window client
+  coordinates, for a host's own tests.
 - `Darkraise.Win32UI`: `DarkraiseApplication.SuspendThemePersistence()`, a scope during which theme changes are not
   saved. The Win32UI Demo's capture harness holds it for its whole run, so a run killed at its timeout no longer
   leaves the demo on the capture's mode or palette.
@@ -258,6 +262,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `WicGifCodec` on a builder from `CodecRegistry.CreateDefault()`, whose `GifCodec` now decodes too; a host adds
   `new WicGifCodec()` above `CodecPriority.Default` to keep WIC for GIF.
 
+- `Darkraise.Win32UI` windows repaint only what changed: `Invalidate()`, `InvalidateBoxStyle()` and `Enabled` on a
+  visual node dirty its box plus its shadow and focus-ring reach (at least 32 px), and the window paints that
+  rectangle on a `RetainContents` render target, skipping nodes outside it; geometry, visibility, tree, theme, zoom
+  and DPI changes, effects and backdrop blur still repaint the whole window. A control that paints beyond its box
+  overrides `Control.InvalidatesWholeWindow`. `FrameScheduler` invalidates each control whose tick changed its
+  visuals instead of the whole window, ticks every 15 ms without `timeBeginPeriod`, and stops its timer once nothing
+  is registered. Text measurements are cached in a 2048-entry least-recently-used cache. `DRUI_PARTIAL_REPAINT=0`
+  and `DRUI_PAINT_CULLING=0` switch the partial paint and the culling off; `DRUI_OUTLINE_DIRTY=1` outlines each dirty
+  rectangle.
 - `Control.ReleaseMouseCapture()` ends the armed press without a mouse-up or a click, as a real window already did
   through `WM_CAPTURECHANGED`; a second mouse button no longer replaces the first button's press; `DiffView` keeps
   the first hunk actions (Stage before Discard) when the header is too narrow for all of them.

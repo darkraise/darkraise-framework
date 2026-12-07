@@ -9,6 +9,10 @@ internal static partial class NativeMethods
     internal static unsafe partial bool GetKeyboardState(byte* state);
 
     [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static unsafe partial bool SetKeyboardState(byte* state);
+
+    [LibraryImport("user32.dll")]
     internal static partial IntPtr GetKeyboardLayout(uint thread);
 
     [LibraryImport("user32.dll")]

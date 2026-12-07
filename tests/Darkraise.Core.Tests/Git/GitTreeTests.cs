@@ -106,6 +106,48 @@ public sealed class GitTreeTests : IDisposable
         );
     }
 
+    private async Task<(RepositoryLayout Layout, byte[] Blob)> BigBlobAsync()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        var blob = new byte[300000];
+        new Random(11).NextBytes(blob);
+        await File.WriteAllBytesAsync(Path.Combine(repository, "big.bin"), blob);
+        await _environment.GitAsync(repository, "add", "--", "big.bin");
+        await _environment.GitAsync(repository, "commit", "-q", "-m", "big");
+        return (await LayoutAsync(repository), blob);
+    }
+
+    [Theory]
+    [InlineData(100L, null, 100, true)]
+    [InlineData(300000L, null, 300000, false)]
+    [InlineData(400000L, 300000L, 300000, false)]
+    public async Task A_preview_reads_at_most_the_cap(long cap, long? hint, int length, bool truncated)
+    {
+        var (layout, blob) = await BigBlobAsync();
+
+        var preview = await GitTree.ReadBlobPreviewAsync(_environment.Runner, layout, "HEAD", "big.bin", cap, hint);
+
+        Assert.Equal(blob[..length], preview.Bytes);
+        Assert.Equal(truncated, preview.IsTruncated);
+    }
+
+    [Fact]
+    public async Task The_hinted_overload_returns_the_whole_blob_and_previews_report_failures()
+    {
+        var (layout, blob) = await BigBlobAsync();
+        var runner = _environment.Runner;
+
+        Assert.Equal(blob, await GitTree.ReadBlobAsync(runner, layout, "HEAD", "big.bin", 1000L, CancellationToken.None));
+        Assert.Equal(blob, await GitTree.ReadBlobAsync(runner, layout, "HEAD", "big.bin", default));
+        var negative = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            GitTree.ReadBlobPreviewAsync(runner, layout, "HEAD", "big.bin", -1)
+        );
+        Assert.Equal("maxBytes", negative.ParamName);
+        await Assert.ThrowsAsync<GitCommandException>(() =>
+            GitTree.ReadBlobPreviewAsync(runner, layout, "HEAD", "missing.bin", 100)
+        );
+    }
+
     // git refuses ref names that start with '-', so only a caller's mistake gets here; git must still not take it for
     // an option (exit code 129 and a usage text).
     [Fact]

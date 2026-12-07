@@ -96,7 +96,8 @@ public sealed class OffscreenRenderer : IDisposable
         _rt!.BeginDraw();
         _rt.Clear(IntPtr.Zero);
         _ctx.BeginFrame();
-        VisualTreeRenderer.Render(root, _ctx, Width, Height);
+        using (OffscreenRenderScope.Open(root))
+            VisualTreeRenderer.Render(root, _ctx, Width, Height);
         int hr = _rt.EndDraw(out _, out _);
         LastRenderMilliseconds = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
         ImageBytesDrawnLastRender = _ctx.ImageBytesDrawnThisFrame;

@@ -264,6 +264,23 @@ public readonly partial struct WindowHandle
     /// <summary>Gets the DPI for this window.</summary>
     public uint Dpi => NativeMethods.GetDpiForWindow(_handle);
 
+    /// <summary>
+    /// True when Windows scales this window's pixels: its DPI differs from the effective DPI of the monitor it is on,
+    /// as for a DPI-unaware window on a monitor above 100 %.
+    /// </summary>
+    public bool IsDpiScaled
+    {
+        get
+        {
+            var monitor = NativeMethods.MonitorFromWindow(_handle, NativeConstants.MONITOR_DEFAULTTONEAREST);
+            if (NativeMethods.GetDpiForMonitor(monitor, NativeMethods.MDT_EFFECTIVE_DPI, out var monitorDpi, out _) != 0)
+                return false;
+            return IsScaledDpi((int)Dpi, (int)monitorDpi);
+        }
+    }
+
+    internal static bool IsScaledDpi(int windowDpi, int monitorDpi) => windowDpi != monitorDpi;
+
     /// <summary>Gets the DPI scale factor (1.0 = 96 DPI, 1.25 = 120 DPI, etc.).</summary>
     public double DpiScale => Dpi / 96.0;
 

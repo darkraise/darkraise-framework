@@ -27,7 +27,7 @@ public static class AnimationClock
 
     /// <summary>
     /// Advances every animation registered with <paramref name="window"/>'s frame scheduler by
-    /// <paramref name="duration"/>, synchronously, in frames of the scheduler's 8 ms interval; a partial frame counts
+    /// <paramref name="duration"/>, synchronously, in frames of the scheduler's frame interval; a partial frame counts
     /// as a whole one. Works whether or not the clock is pinned. Call it on the UI thread.
     /// </summary>
     public static void Advance(Window window, TimeSpan duration)

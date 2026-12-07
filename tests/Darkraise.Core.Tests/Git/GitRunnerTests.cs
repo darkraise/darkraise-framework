@@ -290,6 +290,149 @@ public sealed class GitRunnerTests : IDisposable
         Assert.Equal(1, containment.Disposed);
     }
 
+    private sealed class KillObservingContainment : IGitProcessContainment
+    {
+        public GitProcess? Process;
+        public int TreeKillsAtFirstTerminate = -1;
+
+        public IGitProcessScope Contain(Process process) => new Scope(this);
+
+        private sealed class Scope(KillObservingContainment owner) : IGitProcessScope
+        {
+            public void Terminate() =>
+                Interlocked.CompareExchange(ref owner.TreeKillsAtFirstTerminate, owner.Process?.TreeKillsForTest ?? -2, -1);
+
+            public void Dispose() { }
+        }
+    }
+
+    [Fact]
+    public async Task A19_an_unlaunched_runs_tree_kill_runs_on_the_pool_before_the_scope_terminates()
+    {
+        var repository = await NewRepositoryAsync();
+        var containment = new KillObservingContainment();
+        var runner = new GitRunner(
+            _runner.Git,
+            new GitRunnerOptions { Isolation = _runner.Options.Isolation, Containment = containment }
+        );
+        using var cancellation = new CancellationTokenSource();
+        await using var process = runner.Start(SlowAlias(repository), cancellation.Token);
+        containment.Process = process;
+        await WaitForReadyAsync(process);
+        var cancellingThreadId = 0;
+        var cancelling = new Thread(() =>
+        {
+            cancellingThreadId = Environment.CurrentManagedThreadId;
+            cancellation.Cancel();
+        });
+
+        cancelling.Start();
+        cancelling.Join();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => process.Completion.WaitAsync(TimeSpan.FromSeconds(10)));
+        await process.DisposeAsync();
+        Assert.True(process.TreeKillsForTest >= 1);
+        Assert.NotEqual(cancellingThreadId, process.TreeKillThreadIdForTest);
+        Assert.True(process.TreeKillOnThreadPoolForTest);
+        Assert.True(
+            containment.TreeKillsAtFirstTerminate >= 1,
+            $"tree kills at the first Terminate: {containment.TreeKillsAtFirstTerminate}"
+        );
+    }
+
+    private sealed class DisposeTrackingContainment : IGitProcessContainment
+    {
+        public int TerminatedBeforeDispose;
+        public int TerminatedAfterDispose;
+        private volatile bool _disposed;
+
+        public IGitProcessScope Contain(Process process) => new Scope(this);
+
+        private sealed class Scope(DisposeTrackingContainment owner) : IGitProcessScope
+        {
+            public void Terminate()
+            {
+                if (owner._disposed)
+                    Interlocked.Increment(ref owner.TerminatedAfterDispose);
+                else
+                    Interlocked.Increment(ref owner.TerminatedBeforeDispose);
+            }
+
+            public void Dispose() => owner._disposed = true;
+        }
+    }
+
+    // Ignores its token, as a synchronous source does. Fail completes the pending read inline, so the runner's handling
+    // of the failure has run by the time Fail returns.
+    private sealed class LateFailingInput : Stream
+    {
+        private readonly TaskCompletionSource<int> _read = new();
+
+        public TaskCompletionSource ReadStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public void Fail() => _read.TrySetException(new IOException("the source failed late"));
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            ReadStarted.TrySetResult();
+            return new ValueTask<int>(_read.Task);
+        }
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush() { }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task A19_a_late_input_failure_after_disposal_never_reaches_the_scope()
+    {
+        var repository = await NewRepositoryAsync();
+        var containment = new DisposeTrackingContainment();
+        var runner = new GitRunner(
+            _runner.Git,
+            new GitRunnerOptions { Isolation = _runner.Options.Isolation, Containment = containment }
+        );
+        var input = new LateFailingInput();
+        using var cancellation = new CancellationTokenSource();
+        var process = runner.Start(
+            new GitInvocation(repository, ["cat-file", "--batch"]) { StandardInputStream = input },
+            cancellation.Token
+        );
+        try
+        {
+            await input.ReadStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            cancellation.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => process.Completion.WaitAsync(TimeSpan.FromSeconds(10)));
+            await process.DisposeAsync();
+
+            input.Fail();
+
+            Assert.Equal(0, containment.TerminatedAfterDispose);
+            Assert.True(containment.TerminatedBeforeDispose >= 1);
+        }
+        finally
+        {
+            input.Fail();
+            await process.DisposeAsync();
+        }
+    }
+
     private sealed class ThrowingContainment : IGitProcessContainment
     {
         public IGitProcessScope Contain(Process process) => throw new InvalidOperationException("containment failed");

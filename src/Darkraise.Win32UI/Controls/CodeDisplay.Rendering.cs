@@ -1052,8 +1052,21 @@ public partial class CodeDisplay
         ctx.Translate(wx, wy);
     }
 
+    private bool _popupPaintedLastFrame;
+
+    private bool AnyPopupShown() =>
+        _diffPeekMotion.IsVisible
+        || _hoverMotion.IsVisible
+        || _signatureMotion.IsVisible
+        || _completionMotion.IsVisible
+        || _codeActionMotion.IsVisible
+        || _renameActive
+        || _symbolPickerMotion.IsVisible;
+
     protected internal override void OnPaintForeground(IDrawingContext ctx, Rectangle contentArea)
     {
+        if (!OffscreenRenderScope.IsGating)
+            _popupPaintedLastFrame = AnyPopupShown();
         if (_showMinimap)
             PaintMinimap(ctx);
         if (_vbar)

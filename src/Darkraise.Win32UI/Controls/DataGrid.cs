@@ -10,6 +10,8 @@ using Darkraise.Win32UI.Theming;
 
 public partial class DataGrid : Control, IScrollable, IFrameTickable
 {
+    internal override bool AllowsPaintCulling => false;
+
     public DataGrid()
     {
         Focusable = true;

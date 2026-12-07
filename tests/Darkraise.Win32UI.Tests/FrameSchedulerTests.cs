@@ -25,6 +25,53 @@ public class FrameSchedulerTests
     }
 
     [Fact]
+    public void A7_the_timer_asks_for_the_frame_interval_and_no_timer_period_import_exists()
+    {
+        var window = new Window { Width = 100, Height = 100 };
+        var scheduler = new FrameScheduler(window);
+
+        scheduler.RegisterContinuous(new TickProbe { OwnerWindow = window });
+
+        Assert.Equal([new FrameScheduler.TimerEventForTest(true, FrameScheduler.FrameIntervalMs)], scheduler.TimerEventsForTest);
+        Assert.Equal(15, FrameScheduler.FrameIntervalMs);
+        var periodImports = typeof(Control)
+            .Assembly.GetTypes()
+            .SelectMany(t =>
+                t.GetMethods(
+                    System.Reflection.BindingFlags.Public
+                        | System.Reflection.BindingFlags.NonPublic
+                        | System.Reflection.BindingFlags.Static
+                        | System.Reflection.BindingFlags.Instance
+                        | System.Reflection.BindingFlags.DeclaredOnly
+                )
+            )
+            .Where(m => m.Name is "timeBeginPeriod" or "timeEndPeriod");
+        Assert.Empty(periodImports);
+    }
+
+    [Fact]
+    public void A11_the_timer_stops_once_the_last_registration_is_gone()
+    {
+        var window = new Window { Width = 100, Height = 100 };
+        var scheduler = new FrameScheduler(window);
+        var first = new TickProbe { OwnerWindow = window };
+        var second = new TickProbe { OwnerWindow = window };
+
+        scheduler.RegisterContinuous(first);
+        bool runningAfterFirstRegistration = scheduler.IsTimerRunningForTest;
+        scheduler.Register(second);
+        scheduler.UnregisterContinuous(first);
+        bool runningAfterFirstUnregistration = scheduler.IsTimerRunningForTest;
+        scheduler.Unregister(second);
+
+        Assert.True(runningAfterFirstRegistration);
+        Assert.True(runningAfterFirstUnregistration);
+        Assert.Equal(new FrameScheduler.TimerEventForTest(false, 0), scheduler.TimerEventsForTest[^1]);
+        Assert.Single(scheduler.TimerEventsForTest, e => e.Started);
+        Assert.False(scheduler.IsTimerRunningForTest);
+    }
+
+    [Fact]
     public void Tick_TicksContinuousControlWithOwnerWindow()
     {
         var window = new Window { Width = 100, Height = 100 };
@@ -50,19 +97,31 @@ public class FrameSchedulerTests
         Assert.Equal(0, probe.Ticks);
     }
 
+    private static readonly Rectangle ProbeDirty = new(68, 68, 84, 84);
+
+    private static T Place<T>(Window window, T probe)
+        where T : Control
+    {
+        window.Add(probe);
+        (probe.X, probe.Y, probe.Width, probe.Height) = (100, 100, 20, 20);
+        return probe;
+    }
+
     [Fact]
     public void Tick_RepaintsOnTheFrameWhoseTickReleasesTheLastRegistration()
     {
-        var window = new Window { Width = 100, Height = 100 };
-        var scheduler = new FrameScheduler(window);
-        var probe = new SettlingProbe(scheduler) { OwnerWindow = window };
+        var window = WindowTreeFixture.Create(withScheduler: true);
+        var scheduler = window.FrameScheduler!;
+        var probe = Place(window, new SettlingProbe(scheduler));
 
         scheduler.RegisterContinuous(probe);
+        window.TakePendingInvalidation();
         scheduler.Tick();
 
         Assert.Equal(1, probe.Ticks);
         Assert.Equal(0, scheduler.ContinuousRegistrationCountForTest);
-        Assert.Equal(1, window.InvalidateVisualCountForTest);
+        Assert.Equal(ProbeDirty, window.PendingDirtyForTest);
+        Assert.False(window.PendingWholeWindowForTest);
     }
 
     private sealed class SettlingProbe(FrameScheduler scheduler) : Control, IFrameTickable
@@ -103,38 +162,156 @@ public class FrameSchedulerTests
     }
 
     [Theory]
-    [InlineData(false, false, false, 0)]
-    [InlineData(true, false, false, 1)]
-    [InlineData(false, true, false, 1)]
-    [InlineData(false, false, true, 1)]
+    [InlineData(false, false, false, false)]
+    [InlineData(true, false, false, true)]
+    [InlineData(false, true, false, true)]
+    [InlineData(false, false, true, true)]
     public void Step_InvalidatesOnlyWhenATickChangedVisuals(
         bool quietChanged,
         bool withPlainTickable,
         bool withBoxTransition,
-        int expectedInvalidations
+        bool expectsProbeDirty
     )
     {
-        var window = new Window { Width = 100, Height = 100 };
-        var scheduler = new FrameScheduler(window);
-        window.SetFrameSchedulerForTest(scheduler);
-        var quiet = new QuietProbe(quietChanged) { OwnerWindow = window };
+        var window = WindowTreeFixture.Create(withScheduler: true);
+        var scheduler = window.FrameScheduler!;
+        var quiet = Place(window, new QuietProbe(quietChanged));
         scheduler.RegisterContinuous(quiet);
-        var plain = new TickProbe { OwnerWindow = window };
+        var plain = Place(window, new TickProbe());
         if (withPlainTickable)
             scheduler.RegisterContinuous(plain);
         if (withBoxTransition)
         {
-            var transition = new TransitionProbe { OwnerWindow = window };
+            var transition = Place(window, new TransitionProbe());
             transition.Press();
             Assert.True(transition.BoxTransition is { IsAnimating: true });
         }
 
-        int before = window.InvalidateVisualCountForTest;
+        window.TakePendingInvalidation();
         scheduler.Step(8f);
 
-        Assert.Equal(expectedInvalidations, window.InvalidateVisualCountForTest - before);
+        Assert.Equal(expectsProbeDirty ? ProbeDirty : null, window.PendingDirtyForTest);
+        Assert.False(window.PendingWholeWindowForTest);
         Assert.Equal(1, quiet.Ticks);
         Assert.Equal(withPlainTickable ? 1 : 0, plain.Ticks);
+    }
+
+    private sealed class SelfInvalidatingProbe : Control, IFrameTickable
+    {
+        public int Ticks;
+
+        void IFrameTickable.OnFrameTick(float deltaMs)
+        {
+            Ticks++;
+            Invalidate();
+        }
+    }
+
+    private sealed class LayoutRequestingProbe : Control, IFrameTickable
+    {
+        public int Ticks;
+
+        void IFrameTickable.OnFrameTick(float deltaMs)
+        {
+            Ticks++;
+            RequestHostLayout();
+        }
+    }
+
+    [Fact]
+    public void A15_a_window_disabled_under_a_modal_freezes_tick_repaints()
+    {
+        var window = WindowTreeFixture.Create(withScheduler: true);
+        var scheduler = window.FrameScheduler!;
+        var self = Place(window, new SelfInvalidatingProbe());
+        var layout = Place(window, new LayoutRequestingProbe());
+        scheduler.RegisterContinuous(self);
+        scheduler.RegisterContinuous(layout);
+
+        window.HandleMessageForTest(NativeConstants.WM_ENABLE, IntPtr.Zero, IntPtr.Zero);
+        window.TakePendingInvalidation();
+        int before = window.InvalidateVisualCountForTest;
+        scheduler.Step(16f);
+
+        Assert.Equal(1, self.Ticks);
+        Assert.Equal(1, layout.Ticks);
+        Assert.Null(window.PendingDirtyForTest);
+        Assert.False(window.PendingWholeWindowForTest);
+        Assert.Equal(before, window.InvalidateVisualCountForTest);
+
+        window.HandleMessageForTest(NativeConstants.WM_ENABLE, 1, IntPtr.Zero);
+        Assert.True(window.PendingWholeWindowForTest);
+    }
+
+    private static Rectangle PaddingBoxInWindow(Control control)
+    {
+        var (x, y) = (0, 0);
+        for (Control? c = control; c is not null and not Window; c = c.Parent)
+            (x, y) = (x + (int)c.X, y + (int)c.Y);
+        return new Rectangle(x, y, (int)control.Width, (int)control.Height);
+    }
+
+    private static bool Contains(Rectangle outer, Rectangle inner) =>
+        inner.X >= outer.X
+        && inner.Y >= outer.Y
+        && inner.X + inner.Width <= outer.X + outer.Width
+        && inner.Y + inner.Height <= outer.Y + outer.Height;
+
+    [Theory]
+    [InlineData("carousel", false)]
+    [InlineData("cascade", false)]
+    [InlineData("codedisplay-find-bar", true)]
+    public void A2_silent_movers_are_covered_by_their_own_tick(string mover, bool paintsOutsideItsBox)
+    {
+        var window = WindowTreeFixture.Create(withScheduler: true);
+        Control control;
+        if (mover == "carousel")
+        {
+            var carousel = new Carousel();
+            window.Add(carousel);
+            carousel.Add(new Panel());
+            carousel.Add(new Panel());
+            (carousel.X, carousel.Y, carousel.Width, carousel.Height) = (100, 100, 300, 200);
+            carousel.Next();
+            control = carousel;
+        }
+        else if (mover == "codedisplay-find-bar")
+        {
+            var code = new CodeDisplay();
+            window.Add(code);
+            (code.X, code.Y, code.Width, code.Height) = (100, 100, 400, 200);
+            code.ShowFindBar();
+            Assert.True(code.FindBarMotionAnimatingForTest);
+            control = code;
+        }
+        else
+        {
+            var select = new CascadeSelect();
+            var branch = new CascadeNode("United States");
+            branch.Children.Add(new CascadeNode("New York"));
+            select.Roots.Add(branch);
+            var overlay = new CascadeOverlay(select);
+            window.Add(overlay);
+            (overlay.X, overlay.Y, overlay.Width, overlay.Height) = (100, 100, 220, 240);
+            overlay.SyncToSelection();
+            overlay.SimulateRowActivatedForTest(0, chevronZone: true);
+            Assert.True(overlay.IsAnimatingForTest);
+            control = overlay;
+        }
+
+        window.TakePendingInvalidation();
+        window.FrameScheduler!.Step(16f);
+
+        var box = PaddingBoxInWindow(control);
+        if (paintsOutsideItsBox)
+        {
+            Assert.True(window.PendingWholeWindowForTest, $"{mover}: pending {window.PendingDirtyForTest}");
+            return;
+        }
+        Assert.True(
+            window.PendingWholeWindowForTest || (window.PendingDirtyForTest is { } dirty && Contains(dirty, box)),
+            $"{mover}: pending {window.PendingDirtyForTest} does not cover {box}"
+        );
     }
 }
 
