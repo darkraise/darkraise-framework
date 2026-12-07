@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Tests.Codecs.Bmp;
+using Darkraise.Imaging.Tests.Codecs.Ico;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests;
@@ -53,11 +54,30 @@ public sealed class SimpleFormatsAcceptanceTests
         icc.A_profile_over_MaxMetadataBytes_throws_before_it_is_read();
     }
 
-    [Fact(Skip = "Task 13")]
-    public void A6_IconFramesDirectoryAndHotspots() { }
+    [Fact]
+    public void A6_IconFramesDirectoryAndHotspots()
+    {
+        new IcoDecodeTests().Frames_come_best_first_at_their_own_sizes();
+        var directory = new IconDirectoryTests();
+        directory.Entries_are_listed_in_file_order_with_best_first_frames();
+        directory.Cursor_entries_report_their_hotspots();
+        // Register row 31: entries that share one payload are capped by the file's length.
+        directory.Overlapping_entries_are_capped_by_the_file_length();
+    }
 
-    [Fact(Skip = "Task 13")]
-    public void A7_IconAlphaFromMaskOrStoredAlpha() { }
+    [Fact]
+    public void A7_IconAlphaFromMaskOrStoredAlpha()
+    {
+        var decode = new IcoDecodeTests();
+        foreach (int bits in new[] { 1, 2, 4, 8, 16, 24 })
+            decode.The_mask_gives_alpha_below_32_bits(bits);
+        // Register row 29: a 32-bit entry whose stored alpha is all zero takes the mask.
+        decode.Stored_alpha_wins_at_32_bits_unless_it_is_all_zero();
+        // Register row 30: a missing or short mask is opaque where it is missing.
+        decode.A_missing_mask_is_opaque();
+        decode.A_short_mask_is_opaque_where_it_is_missing();
+        decode.A_cut_entry_keeps_its_rows();
+    }
 
     [Fact(Skip = "Task 14")]
     public void A8_TgaVariantsHandComputed() { }
@@ -77,8 +97,14 @@ public sealed class SimpleFormatsAcceptanceTests
     [Fact(Skip = "Task 17")]
     public void A13_LimitsRefuseBeforeAllocation() { }
 
-    [Fact(Skip = "Task 13")]
-    public void A14_IconFramesAreOrderedBestFirst() { }
+    [Fact]
+    public void A14_IconFramesAreOrderedBestFirst()
+    {
+        var directory = new IconDirectoryTests();
+        directory.Entries_are_listed_in_file_order_with_best_first_frames();
+        directory.Equal_entries_keep_directory_order();
+        new IcoDecodeTests().Frames_come_best_first_at_their_own_sizes();
+    }
 
     [Fact(Skip = "Task 25")]
     public void A15_CancellationEndsEveryLoop() { }
@@ -146,9 +172,23 @@ public sealed class SimpleFormatsAcceptanceTests
     [Fact(Skip = "Task 25")]
     public void A36_EncodedBytesFollowTheRleAndFooterRules() { }
 
-    [Fact(Skip = "Task 13")]
-    public void A37_IconEntrySizesAndRegions() { }
+    [Fact]
+    public void A37_IconEntrySizesAndRegions()
+    {
+        var directory = new IconDirectoryTests();
+        directory.Sizes_come_from_the_payload("bitmap-16x16-over-24x48", 24, 24);
+        directory.Sizes_come_from_the_payload("bitmap-0x0-over-256x512", 256, 256);
+        directory.Sizes_come_from_the_payload("png-16x16-over-20x20", 20, 20);
+        new IcoDecodeTests().A_region_is_in_the_frames_coordinates();
+    }
 
-    [Fact(Skip = "Task 13")]
-    public void A38_NestedPayloadsAreChecked() { }
+    [Fact]
+    public void A38_NestedPayloadsAreChecked()
+    {
+        var nested = new BmpNestedTests();
+        nested.A_payload_of_another_size_is_malformed();
+        nested.The_request_does_not_reach_the_payload();
+        nested.A_cut_jpeg_payload_passes_its_warning_through();
+        new IcoDecodeTests().A_corrupt_png_entry_fails_its_own_frame();
+    }
 }

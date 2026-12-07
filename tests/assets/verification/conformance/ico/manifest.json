@@ -30,8 +30,7 @@
         "bmp-d1",
         "cur",
         "list-i-a"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#2"
+      ]
     },
     {
       "id": "cur-d32",
@@ -53,8 +52,7 @@
         "bmp-d32",
         "cur",
         "list-i-b"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#2"
+      ]
     },
     {
       "id": "cur-hotspot-outside",
@@ -76,8 +74,7 @@
         "bmp-d8",
         "cur",
         "list-i-f"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#2"
+      ]
     },
     {
       "id": "cur-png",
@@ -99,8 +96,7 @@
         "cur",
         "list-i-d",
         "png"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#2"
+      ]
     },
     {
       "id": "cur-set",
@@ -127,8 +123,7 @@
         "bmp-d32",
         "bmp-d8",
         "cur"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#2"
+      ]
     },
     {
       "id": "ico-d1",
@@ -150,8 +145,7 @@
         "bmp-d1",
         "ico",
         "list-i-a"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#2"
+      ]
     },
     {
       "id": "ico-d24",
@@ -173,8 +167,7 @@
         "bmp-d24",
         "ico",
         "list-i-a"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#2"
+      ]
     },
     {
       "id": "ico-d32",
@@ -196,8 +189,7 @@
         "bmp-d32",
         "ico",
         "list-i-b"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#2"
+      ]
     },
     {
       "id": "ico-d4",
@@ -219,8 +211,7 @@
         "bmp-d4",
         "ico",
         "list-i-a"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#2"
+      ]
     },
     {
       "id": "ico-d8",
@@ -242,8 +233,7 @@
         "bmp-d8",
         "ico",
         "list-i-a"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#2"
+      ]
     },
     {
       "id": "ico-directory-size-bmp",
@@ -265,8 +255,7 @@
         "bmp-d8",
         "ico",
         "list-i-c"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#2"
+      ]
     },
     {
       "id": "ico-directory-size-png",
@@ -288,8 +277,7 @@
         "ico",
         "list-i-g",
         "png"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#2"
+      ]
     },
     {
       "id": "ico-order",
@@ -338,8 +326,7 @@
         "bmp-d8",
         "ico",
         "png"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#2"
+      ]
     },
     {
       "id": "ico-png",
@@ -361,8 +348,7 @@
         "ico",
         "list-i-d",
         "png"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#2"
+      ]
     },
     {
       "id": "ico-set",
@@ -403,8 +389,7 @@
         "list-i-c",
         "png",
         "set-16-32-48-256"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#2"
+      ]
     },
     {
       "id": "refuse-corrupt-png",
@@ -509,8 +494,7 @@
         "bmp-d8",
         "ico",
         "warn-truncated"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#2"
+      ]
     },
     {
       "id": "warn-missing-mask-d32",
@@ -535,8 +519,7 @@
         "ico",
         "list-i-e",
         "warn-truncated"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#2"
+      ]
     },
     {
       "id": "warn-not-an-image",
@@ -560,8 +543,7 @@
         "bmp-d8",
         "ico",
         "warn-corrupt-entry"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#2"
+      ]
     },
     {
       "id": "warn-truncated-png",
@@ -585,8 +567,7 @@
         "bmp-d8",
         "ico",
         "warn-truncated"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#2"
+      ]
     },
     {
       "id": "warn-truncated-rows-d32",
@@ -610,8 +591,7 @@
         "bmp-d32",
         "ico",
         "warn-truncated"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#2"
+      ]
     }
   ]
 }
