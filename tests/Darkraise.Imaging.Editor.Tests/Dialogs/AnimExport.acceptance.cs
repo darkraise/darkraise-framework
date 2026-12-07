@@ -4,6 +4,7 @@ using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Testing;
+using Darkraise.Win32UI.Imaging;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests.Dialogs;
@@ -15,7 +16,14 @@ public sealed class AnimExportFormatRowsAcceptanceTests
     public async Task A27_a_host_with_no_webp_encoder_lists_webp_unsupported_gif_supported_and_keeps_jpeg_png_tiff()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var h = new EditorTestHost();
+        // The built-in codecs but WebP's, then the Windows ones: the host of WindowsTestBackends with no WebP encoder.
+        var builder = new global::Darkraise.Imaging.Codecs.CodecRegistryBuilder();
+        foreach (var codec in global::Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault().Codecs)
+        {
+            if (codec.Format.Id != "webp")
+                builder.Add(codec);
+        }
+        await using var h = new EditorTestHost(codecs: builder.AddWindowsCodecs().Build());
         var document = await h.OpenAsync(MinimalHostTests.Fixture());
         var rows = document.Surface.Export.Formats;
 

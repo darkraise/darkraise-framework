@@ -1,0 +1,1345 @@
+{
+  "schemaVersion": 1,
+  "origin": "Kodak Lossless True Color Image Suite (the benchmark.png photographs)",
+  "licence": "released by the Eastman Kodak Company for unrestricted usage",
+  "licenceSource": "secondary citation; https://r0k.us/graphics/kodak/ refused scripted reads on 2026-11-27",
+  "encoder": "libwebp 1.6.0 optimized-routines v26.07: webp_encode_reference (tools/conformance/webp_encode_reference.c, spec Ruling 12's configuration), quality 75 and effort 4",
+  "files": [
+    {
+      "name": "kodim01-alpha.webp",
+      "kind": "alpha",
+      "derivedFrom": "benchmark/png/images/kodim01.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "description": "the photograph under a generated alpha mask: opaque inside the ellipse of 0.8 times the half-sides, fading linearly in radius to transparent at the inscribed ellipse, transparent outside; encoded lossy",
+      "size": 70790,
+      "sha256": "5a5bf3fe70ca13d321722df382fd11932b9df5e67af235d39b61d89185514ac0"
+    },
+    {
+      "name": "kodim01-lossless.webp",
+      "kind": "lossless",
+      "derivedFrom": "benchmark/png/images/kodim01.png",
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 502480,
+      "sha256": "11287331b351958dff6cbbf0a2e94f99ffd387e5e7cac2b328e2f5900f625ebb"
+    },
+    {
+      "name": "kodim01-lossy.webp",
+      "kind": "lossy",
+      "derivedFrom": "benchmark/png/images/kodim01.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 77422,
+      "sha256": "a42658655b32d7f4504110984edbde1c112ec48a0834d6c2736a96e4f4a9c3bf"
+    },
+    {
+      "name": "kodim02-alpha.webp",
+      "kind": "alpha",
+      "derivedFrom": "benchmark/png/images/kodim02.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "description": "the photograph under a generated alpha mask: opaque inside the ellipse of 0.8 times the half-sides, fading linearly in radius to transparent at the inscribed ellipse, transparent outside; encoded lossy",
+      "size": 38786,
+      "sha256": "6a43a2903c7b4c98929dc5f6f1b3b498529e5e1c2eec3b03ec6a88f14a1b0712"
+    },
+    {
+      "name": "kodim02-lossless.webp",
+      "kind": "lossless",
+      "derivedFrom": "benchmark/png/images/kodim02.png",
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 453862,
+      "sha256": "84f270bb044d7b1d44bb6f3ec0b092108f7c915018ce1ea9c2265b67c3d878a2"
+    },
+    {
+      "name": "kodim02-lossy.webp",
+      "kind": "lossy",
+      "derivedFrom": "benchmark/png/images/kodim02.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 33988,
+      "sha256": "6943f9317ed2b08db144f111e682f2cb2c9b17978a1fe2662ea76e3fad43d7f9"
+    },
+    {
+      "name": "kodim03-alpha.webp",
+      "kind": "alpha",
+      "derivedFrom": "benchmark/png/images/kodim03.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "description": "the photograph under a generated alpha mask: opaque inside the ellipse of 0.8 times the half-sides, fading linearly in radius to transparent at the inscribed ellipse, transparent outside; encoded lossy",
+      "size": 30912,
+      "sha256": "9d52675ee1f0fc34df1d659a9d392322c1c7c9ac86b26bd26cf64c0e56db58fa"
+    },
+    {
+      "name": "kodim03-lossless.webp",
+      "kind": "lossless",
+      "derivedFrom": "benchmark/png/images/kodim03.png",
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 391288,
+      "sha256": "4589aaf83fae3ded9341942ccbc008f0a02c1a4a2923d500aa5206fae6311882"
+    },
+    {
+      "name": "kodim03-lossy.webp",
+      "kind": "lossy",
+      "derivedFrom": "benchmark/png/images/kodim03.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 25558,
+      "sha256": "7d7dc5d0130fdc568756e59ae8d7bad5d7c959a2b074cc683316ddbf1b97aa51"
+    },
+    {
+      "name": "kodim04-alpha.webp",
+      "kind": "alpha",
+      "derivedFrom": "benchmark/png/images/kodim04.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "description": "the photograph under a generated alpha mask: opaque inside the ellipse of 0.8 times the half-sides, fading linearly in radius to transparent at the inscribed ellipse, transparent outside; encoded lossy",
+      "size": 46072,
+      "sha256": "544de3d7dcedc589ed0930a4d31b95ff166af56fbaa7056c58a637228a244bcb"
+    },
+    {
+      "name": "kodim04-lossless.webp",
+      "kind": "lossless",
+      "derivedFrom": "benchmark/png/images/kodim04.png",
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 460112,
+      "sha256": "57222c3b1e411f484818ff5e2cebbd1c23feb2ea9f68d6d8a7d51f7fe77d4c29"
+    },
+    {
+      "name": "kodim04-lossy.webp",
+      "kind": "lossy",
+      "derivedFrom": "benchmark/png/images/kodim04.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 36742,
+      "sha256": "326692e51bdca87c7c39bcddf87617a7463173af8ba9e7f04806e9680d31c33a"
+    },
+    {
+      "name": "kodim05-alpha.webp",
+      "kind": "alpha",
+      "derivedFrom": "benchmark/png/images/kodim05.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "description": "the photograph under a generated alpha mask: opaque inside the ellipse of 0.8 times the half-sides, fading linearly in radius to transparent at the inscribed ellipse, transparent outside; encoded lossy",
+      "size": 75660,
+      "sha256": "794477cfd1c6149baf1a4861053fdcdccd12e5b562763154a9e7a7506f178e8b"
+    },
+    {
+      "name": "kodim05-lossless.webp",
+      "kind": "lossless",
+      "derivedFrom": "benchmark/png/images/kodim05.png",
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 570800,
+      "sha256": "a05254cdfe89c41c5b5fafd1c2caf0875556a250d4f4e720328f0655aabf2443"
+    },
+    {
+      "name": "kodim05-lossy.webp",
+      "kind": "lossy",
+      "derivedFrom": "benchmark/png/images/kodim05.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 80714,
+      "sha256": "fb04ac1048e607854f670ed0ee7c90870834f11068da95965fb8ab97183094f9"
+    },
+    {
+      "name": "kodim06-alpha.webp",
+      "kind": "alpha",
+      "derivedFrom": "benchmark/png/images/kodim06.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "description": "the photograph under a generated alpha mask: opaque inside the ellipse of 0.8 times the half-sides, fading linearly in radius to transparent at the inscribed ellipse, transparent outside; encoded lossy",
+      "size": 61260,
+      "sha256": "3fe47d3fb720d5bb76abae13025dca1470cd6e88f3019af47daa347c15e51625"
+    },
+    {
+      "name": "kodim06-lossless.webp",
+      "kind": "lossless",
+      "derivedFrom": "benchmark/png/images/kodim06.png",
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 465646,
+      "sha256": "ef298aa4108bd5896e081013dd1b69c6d1004d51a8540361b2696bc5443e6183"
+    },
+    {
+      "name": "kodim06-lossy.webp",
+      "kind": "lossy",
+      "derivedFrom": "benchmark/png/images/kodim06.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 58612,
+      "sha256": "44349f464d150494b01b9ba85f77ffedbcc09c0b0ee2a82cbd9b8e96f7375e8a"
+    },
+    {
+      "name": "kodim07-alpha.webp",
+      "kind": "alpha",
+      "derivedFrom": "benchmark/png/images/kodim07.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "description": "the photograph under a generated alpha mask: opaque inside the ellipse of 0.8 times the half-sides, fading linearly in radius to transparent at the inscribed ellipse, transparent outside; encoded lossy",
+      "size": 36480,
+      "sha256": "3a6530a73a14be5c78497f2ed806c6db57be38d4a0cc23949e84984efdce6fb0"
+    },
+    {
+      "name": "kodim07-lossless.webp",
+      "kind": "lossless",
+      "derivedFrom": "benchmark/png/images/kodim07.png",
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 421930,
+      "sha256": "aebadb44a3fbcb7173aa313ca1db4db6844ef36bdb708959d8f3779e4fe57c9c"
+    },
+    {
+      "name": "kodim07-lossy.webp",
+      "kind": "lossy",
+      "derivedFrom": "benchmark/png/images/kodim07.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 32518,
+      "sha256": "06c8c700384f630c94faddf8f70479419899a049f2120ec0e2f390ab4e35d3d7"
+    },
+    {
+      "name": "kodim08-alpha.webp",
+      "kind": "alpha",
+      "derivedFrom": "benchmark/png/images/kodim08.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "description": "the photograph under a generated alpha mask: opaque inside the ellipse of 0.8 times the half-sides, fading linearly in radius to transparent at the inscribed ellipse, transparent outside; encoded lossy",
+      "size": 77636,
+      "sha256": "225b6e9c765a2ca60952e3367a901022e6c0ab0c2caf04311bc1ef0e601a9dbf"
+    },
+    {
+      "name": "kodim08-lossless.webp",
+      "kind": "lossless",
+      "derivedFrom": "benchmark/png/images/kodim08.png",
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 552382,
+      "sha256": "54aeed5c3edff1aab033f1e2b3367d5eecb695ec66e8258ec5f5ae493fda0b4d"
+    },
+    {
+      "name": "kodim08-lossy.webp",
+      "kind": "lossy",
+      "derivedFrom": "benchmark/png/images/kodim08.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 84274,
+      "sha256": "c7d7d948229a30a166ce81f2a45fb571a87ebbfd6bd4d99afc3d11963c6665e6"
+    },
+    {
+      "name": "kodim09-alpha.webp",
+      "kind": "alpha",
+      "derivedFrom": "benchmark/png/images/kodim09.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "description": "the photograph under a generated alpha mask: opaque inside the ellipse of 0.8 times the half-sides, fading linearly in radius to transparent at the inscribed ellipse, transparent outside; encoded lossy",
+      "size": 35158,
+      "sha256": "c7f79b0c8ceae4596350d129a057a6712c74a84f46f1199463e6c199c69c459e"
+    },
+    {
+      "name": "kodim09-lossless.webp",
+      "kind": "lossless",
+      "derivedFrom": "benchmark/png/images/kodim09.png",
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 437252,
+      "sha256": "2d7eae937b8760d5334410393c51bfa47bbc89743a808ff607c30de828fdfc49"
+    },
+    {
+      "name": "kodim09-lossy.webp",
+      "kind": "lossy",
+      "derivedFrom": "benchmark/png/images/kodim09.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 26332,
+      "sha256": "a4eb54fc622d0c74f9c1c7cf7c6fbdc16bf8e075651cabb604d59a816d49f5f6"
+    },
+    {
+      "name": "kodim10-alpha.webp",
+      "kind": "alpha",
+      "derivedFrom": "benchmark/png/images/kodim10.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "description": "the photograph under a generated alpha mask: opaque inside the ellipse of 0.8 times the half-sides, fading linearly in radius to transparent at the inscribed ellipse, transparent outside; encoded lossy",
+      "size": 37878,
+      "sha256": "3978249e1d9d4eca0cca950f05d5c1e99c3d373697841b0fc14b814bf86b806d"
+    },
+    {
+      "name": "kodim10-lossless.webp",
+      "kind": "lossless",
+      "derivedFrom": "benchmark/png/images/kodim10.png",
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 442152,
+      "sha256": "44ddc3dfc4ba4bd714a116e51e835f31358e4bb7c877bfd80e44e2f85dedca1e"
+    },
+    {
+      "name": "kodim10-lossy.webp",
+      "kind": "lossy",
+      "derivedFrom": "benchmark/png/images/kodim10.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 30848,
+      "sha256": "03cff39c0f1e080dc7a86b32e71272e9ef7e794284c27be10cefbe1886b26b2e"
+    },
+    {
+      "name": "kodim11-alpha.webp",
+      "kind": "alpha",
+      "derivedFrom": "benchmark/png/images/kodim11.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "description": "the photograph under a generated alpha mask: opaque inside the ellipse of 0.8 times the half-sides, fading linearly in radius to transparent at the inscribed ellipse, transparent outside; encoded lossy",
+      "size": 53644,
+      "sha256": "5b756e770069c689e7bfdf7c3f65b29a34b03f090fc1629d21ec96d7cafb0694"
+    },
+    {
+      "name": "kodim11-lossless.webp",
+      "kind": "lossless",
+      "derivedFrom": "benchmark/png/images/kodim11.png",
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 449406,
+      "sha256": "65892dc54a3effcd77bf91bc691eaccc05fff245ec29dba0dac3277b4093eeb0"
+    },
+    {
+      "name": "kodim11-lossy.webp",
+      "kind": "lossy",
+      "derivedFrom": "benchmark/png/images/kodim11.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 51516,
+      "sha256": "4bb74755a12c0a2f1e761863422622463d0dd46dca3ad6013d44ff1b2e9ebd1d"
+    },
+    {
+      "name": "kodim12-alpha.webp",
+      "kind": "alpha",
+      "derivedFrom": "benchmark/png/images/kodim12.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "description": "the photograph under a generated alpha mask: opaque inside the ellipse of 0.8 times the half-sides, fading linearly in radius to transparent at the inscribed ellipse, transparent outside; encoded lossy",
+      "size": 36084,
+      "sha256": "bece1c8ba4db2934fc9b270c1ef8f53666e2f0664cdb286ab06ed576ae9ca00f"
+    },
+    {
+      "name": "kodim12-lossless.webp",
+      "kind": "lossless",
+      "derivedFrom": "benchmark/png/images/kodim12.png",
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 404720,
+      "sha256": "120690f6ea3afc56f3549bb623d333c9b3851c7edad7d14d14a8599f5cf569cb"
+    },
+    {
+      "name": "kodim12-lossy.webp",
+      "kind": "lossy",
+      "derivedFrom": "benchmark/png/images/kodim12.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 28976,
+      "sha256": "5824b2d78351341aa13dfe5f129f8c578746af2b7c6a5be439567db359e6797f"
+    },
+    {
+      "name": "kodim13-alpha.webp",
+      "kind": "alpha",
+      "derivedFrom": "benchmark/png/images/kodim13.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "description": "the photograph under a generated alpha mask: opaque inside the ellipse of 0.8 times the half-sides, fading linearly in radius to transparent at the inscribed ellipse, transparent outside; encoded lossy",
+      "size": 94968,
+      "sha256": "544e4f95b5b70790f451d6021fed0cb97eb88586db91e2d85c1dd5cb125249b4"
+    },
+    {
+      "name": "kodim13-lossless.webp",
+      "kind": "lossless",
+      "derivedFrom": "benchmark/png/images/kodim13.png",
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 606452,
+      "sha256": "141dca138c86420dc87da2581b3ef86c5864c603822fa54a240169aa2210a8d4"
+    },
+    {
+      "name": "kodim13-lossy.webp",
+      "kind": "lossy",
+      "derivedFrom": "benchmark/png/images/kodim13.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 107044,
+      "sha256": "ef6555cb5f84e08d959cd343bf29c5d2dc449a5ee974c8a437e92de8f71833e7"
+    },
+    {
+      "name": "kodim14-alpha.webp",
+      "kind": "alpha",
+      "derivedFrom": "benchmark/png/images/kodim14.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "description": "the photograph under a generated alpha mask: opaque inside the ellipse of 0.8 times the half-sides, fading linearly in radius to transparent at the inscribed ellipse, transparent outside; encoded lossy",
+      "size": 66162,
+      "sha256": "78efac870ce3a76d50f0320399fe554ff52ff4d9b4493fe59d8890befbc7ae68"
+    },
+    {
+      "name": "kodim14-lossless.webp",
+      "kind": "lossless",
+      "derivedFrom": "benchmark/png/images/kodim14.png",
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 518266,
+      "sha256": "f90bd04081ad33782374d25dd1105bdcae62840991ddadea35927b4e95d2bb73"
+    },
+    {
+      "name": "kodim14-lossy.webp",
+      "kind": "lossy",
+      "derivedFrom": "benchmark/png/images/kodim14.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 67054,
+      "sha256": "a08d09fbd66f269ef74e43336206e283a64c8b2129d5b9960242974d6a65ec28"
+    },
+    {
+      "name": "kodim15-alpha.webp",
+      "kind": "alpha",
+      "derivedFrom": "benchmark/png/images/kodim15.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "description": "the photograph under a generated alpha mask: opaque inside the ellipse of 0.8 times the half-sides, fading linearly in radius to transparent at the inscribed ellipse, transparent outside; encoded lossy",
+      "size": 38360,
+      "sha256": "0d5688009e4a374fa64e98384e21c90efc99cfe5f4c8e2e703102a727ab9f173"
+    },
+    {
+      "name": "kodim15-lossless.webp",
+      "kind": "lossless",
+      "derivedFrom": "benchmark/png/images/kodim15.png",
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 433394,
+      "sha256": "0089a735bf4c05845f64d9580d1672d3fc71d71b30619f7224764cfc69bbff2a"
+    },
+    {
+      "name": "kodim15-lossy.webp",
+      "kind": "lossy",
+      "derivedFrom": "benchmark/png/images/kodim15.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 32878,
+      "sha256": "f199ec442705e6db1ee15269ea269cccbf87d4153d49313453d0b2223dbc8595"
+    },
+    {
+      "name": "kodim16-alpha.webp",
+      "kind": "alpha",
+      "derivedFrom": "benchmark/png/images/kodim16.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "description": "the photograph under a generated alpha mask: opaque inside the ellipse of 0.8 times the half-sides, fading linearly in radius to transparent at the inscribed ellipse, transparent outside; encoded lossy",
+      "size": 43762,
+      "sha256": "cf7d526be205b3a29691a9c7fe8d5ad0cf67ef5989512e99ceb6c2c74ba57877"
+    },
+    {
+      "name": "kodim16-lossless.webp",
+      "kind": "lossless",
+      "derivedFrom": "benchmark/png/images/kodim16.png",
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 416240,
+      "sha256": "043fba352078fe517a30a999e8a16442e662d589598a7e407de59fa250b0811a"
+    },
+    {
+      "name": "kodim16-lossy.webp",
+      "kind": "lossy",
+      "derivedFrom": "benchmark/png/images/kodim16.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 39426,
+      "sha256": "80eb83a2be45760aedb366bfa07208a3ae84c0de34c8da329d540240ea1f5d4d"
+    },
+    {
+      "name": "kodim17-alpha.webp",
+      "kind": "alpha",
+      "derivedFrom": "benchmark/png/images/kodim17.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "description": "the photograph under a generated alpha mask: opaque inside the ellipse of 0.8 times the half-sides, fading linearly in radius to transparent at the inscribed ellipse, transparent outside; encoded lossy",
+      "size": 45320,
+      "sha256": "5055288262d408f73988b6244dd85123c193c216893d837f84ed55d9d6fe5183"
+    },
+    {
+      "name": "kodim17-lossless.webp",
+      "kind": "lossless",
+      "derivedFrom": "benchmark/png/images/kodim17.png",
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 447078,
+      "sha256": "2d049e05b364f5bd0b82747abb02dff30ae5980ed8bfa14ce10ab5df1d90f285"
+    },
+    {
+      "name": "kodim17-lossy.webp",
+      "kind": "lossy",
+      "derivedFrom": "benchmark/png/images/kodim17.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 35316,
+      "sha256": "0aa3532fe700725a77c87338723c6e15decc361957a6d23fe926a71398c8a86d"
+    },
+    {
+      "name": "kodim18-alpha.webp",
+      "kind": "alpha",
+      "derivedFrom": "benchmark/png/images/kodim18.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "description": "the photograph under a generated alpha mask: opaque inside the ellipse of 0.8 times the half-sides, fading linearly in radius to transparent at the inscribed ellipse, transparent outside; encoded lossy",
+      "size": 63824,
+      "sha256": "c01350acb4d8c4fb1b718789555a130a65786b01c83d43e4410fc046d2a58bf3"
+    },
+    {
+      "name": "kodim18-lossless.webp",
+      "kind": "lossless",
+      "derivedFrom": "benchmark/png/images/kodim18.png",
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 568328,
+      "sha256": "21262aaf9abd4012665415a6c927646609dcd6560b0db6c69b7dce1a362cce59"
+    },
+    {
+      "name": "kodim18-lossy.webp",
+      "kind": "lossy",
+      "derivedFrom": "benchmark/png/images/kodim18.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 67596,
+      "sha256": "f96f15c19eb7dce3f2ba0525712a9ec973ecaa2b24fdf7d4be0941ee5e174995"
+    },
+    {
+      "name": "kodim19-alpha.webp",
+      "kind": "alpha",
+      "derivedFrom": "benchmark/png/images/kodim19.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "description": "the photograph under a generated alpha mask: opaque inside the ellipse of 0.8 times the half-sides, fading linearly in radius to transparent at the inscribed ellipse, transparent outside; encoded lossy",
+      "size": 51018,
+      "sha256": "6d45558619a5a73cc42c3c4dc61f6c772e69f16b0ef09a8642b5baa5bfe49381"
+    },
+    {
+      "name": "kodim19-lossless.webp",
+      "kind": "lossless",
+      "derivedFrom": "benchmark/png/images/kodim19.png",
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 485934,
+      "sha256": "5470fd0004dd22b73cfd78e19be245bb7d3d923ec636fe0cc9d43fdb12d12924"
+    },
+    {
+      "name": "kodim19-lossy.webp",
+      "kind": "lossy",
+      "derivedFrom": "benchmark/png/images/kodim19.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 46574,
+      "sha256": "65f964fa80f1b1145f7fff48f8f79416d4f2a2878ee516e9972bb973342ac01b"
+    },
+    {
+      "name": "kodim20-alpha.webp",
+      "kind": "alpha",
+      "derivedFrom": "benchmark/png/images/kodim20.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "description": "the photograph under a generated alpha mask: opaque inside the ellipse of 0.8 times the half-sides, fading linearly in radius to transparent at the inscribed ellipse, transparent outside; encoded lossy",
+      "size": 31930,
+      "sha256": "e04e36031703293e45b19fe409f24da32e64241304cb6f1920d4f994a2f45362"
+    },
+    {
+      "name": "kodim20-lossless.webp",
+      "kind": "lossless",
+      "derivedFrom": "benchmark/png/images/kodim20.png",
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 369352,
+      "sha256": "36d3230ef9024125f03d9e36671f50876f04892f5de25f70df0b60214bc6ef9b"
+    },
+    {
+      "name": "kodim20-lossy.webp",
+      "kind": "lossy",
+      "derivedFrom": "benchmark/png/images/kodim20.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 28586,
+      "sha256": "5beed897d0c51885d9e86bcf65ac4191b7b86a9bd6a82426f522bc17637a01db"
+    },
+    {
+      "name": "kodim21-alpha.webp",
+      "kind": "alpha",
+      "derivedFrom": "benchmark/png/images/kodim21.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "description": "the photograph under a generated alpha mask: opaque inside the ellipse of 0.8 times the half-sides, fading linearly in radius to transparent at the inscribed ellipse, transparent outside; encoded lossy",
+      "size": 49986,
+      "sha256": "cf8fa95504d886fc6995eb42d66f85022e2aa9151b9fe80029c1c6e6b97e6874"
+    },
+    {
+      "name": "kodim21-lossless.webp",
+      "kind": "lossless",
+      "derivedFrom": "benchmark/png/images/kodim21.png",
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 491826,
+      "sha256": "025453955f0572400c63f4867cf53df08678b14c14394daeb822ed7c6fb95a66"
+    },
+    {
+      "name": "kodim21-lossy.webp",
+      "kind": "lossy",
+      "derivedFrom": "benchmark/png/images/kodim21.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 48128,
+      "sha256": "fc2c387df9c463aab2ba299f102e923dffcb0ceb7ff2420d28d095b33c4e86dc"
+    },
+    {
+      "name": "kodim22-alpha.webp",
+      "kind": "alpha",
+      "derivedFrom": "benchmark/png/images/kodim22.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "description": "the photograph under a generated alpha mask: opaque inside the ellipse of 0.8 times the half-sides, fading linearly in radius to transparent at the inscribed ellipse, transparent outside; encoded lossy",
+      "size": 50252,
+      "sha256": "523012e9e9cd06bf3c03ea55daca25138f8617196b79f788cba0ad1e79374e6a"
+    },
+    {
+      "name": "kodim22-lossless.webp",
+      "kind": "lossless",
+      "derivedFrom": "benchmark/png/images/kodim22.png",
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 525240,
+      "sha256": "3ffa2acc48330e6c83e721a6fde23a32d5912be20d0fb00971f8fc3a63d25e4a"
+    },
+    {
+      "name": "kodim22-lossy.webp",
+      "kind": "lossy",
+      "derivedFrom": "benchmark/png/images/kodim22.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 50246,
+      "sha256": "cb5b8d32a4d59e680ce754d689bc18ae8cbea7d93e561a4e53776d9a679b9ee2"
+    },
+    {
+      "name": "kodim23-alpha.webp",
+      "kind": "alpha",
+      "derivedFrom": "benchmark/png/images/kodim23.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "description": "the photograph under a generated alpha mask: opaque inside the ellipse of 0.8 times the half-sides, fading linearly in radius to transparent at the inscribed ellipse, transparent outside; encoded lossy",
+      "size": 31592,
+      "sha256": "3d5db49bec7a91ab96ecdc28f3a29bbec22a10caf96e7f0a977a1a05cab3466f"
+    },
+    {
+      "name": "kodim23-lossless.webp",
+      "kind": "lossless",
+      "derivedFrom": "benchmark/png/images/kodim23.png",
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 426338,
+      "sha256": "dfa3c0419a25a69ccc9a1a8b0803a0c2bf312d40c9ead7351bf7d347f784ed25"
+    },
+    {
+      "name": "kodim23-lossy.webp",
+      "kind": "lossy",
+      "derivedFrom": "benchmark/png/images/kodim23.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 23544,
+      "sha256": "7c472d913c8ebfbef69949776dafc0b4936090df97d18826d06d8cbb83165166"
+    },
+    {
+      "name": "kodim24-alpha.webp",
+      "kind": "alpha",
+      "derivedFrom": "benchmark/png/images/kodim24.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "description": "the photograph under a generated alpha mask: opaque inside the ellipse of 0.8 times the half-sides, fading linearly in radius to transparent at the inscribed ellipse, transparent outside; encoded lossy",
+      "size": 57484,
+      "sha256": "0989c49af54069e870030a4f48f551740fd2d0595c5dbdc7ecfdc7dede9d9d0c"
+    },
+    {
+      "name": "kodim24-lossless.webp",
+      "kind": "lossless",
+      "derivedFrom": "benchmark/png/images/kodim24.png",
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 495804,
+      "sha256": "c337509479b15b2f29167f09dac1d98a551685a64ce16cfff224a434c8777981"
+    },
+    {
+      "name": "kodim24-lossy.webp",
+      "kind": "lossy",
+      "derivedFrom": "benchmark/png/images/kodim24.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 1,
+      "size": 63854,
+      "sha256": "95261fe3093de4d6b1bc5f46907946c73102f941820638d248d25ea72a2778e3"
+    },
+    {
+      "name": "pan-kodim03.webp",
+      "kind": "pan",
+      "derivedFrom": "benchmark/png/images/kodim03.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 8,
+      "durationsMs": [
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100
+      ],
+      "description": "each frame a 384x384 window moving diagonally across the centre 512x512 crop of the photograph, offset (128 k) // 7 on both axes; 8 frames of 100 ms, looping; encoded lossy",
+      "size": 85534,
+      "sha256": "710716b3576fe44000b040da510d2bc821b6882352861a01fa89767a7dd6d21b"
+    },
+    {
+      "name": "pan-kodim13.webp",
+      "kind": "pan",
+      "derivedFrom": "benchmark/png/images/kodim13.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 8,
+      "durationsMs": [
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100
+      ],
+      "description": "each frame a 384x384 window moving diagonally across the centre 512x512 crop of the photograph, offset (128 k) // 7 on both axes; 8 frames of 100 ms, looping; encoded lossy",
+      "size": 344836,
+      "sha256": "206a73c3ace4bc2c11a4a365e8ddf813c62099c9e5c79330debc5d060d25d9b8"
+    },
+    {
+      "name": "pan-kodim23.webp",
+      "kind": "pan",
+      "derivedFrom": "benchmark/png/images/kodim23.png",
+      "options": {
+        "lossless": false,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 8,
+      "durationsMs": [
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100
+      ],
+      "description": "each frame a 384x384 window moving diagonally across the centre 512x512 crop of the photograph, offset (128 k) // 7 on both axes; 8 frames of 100 ms, looping; encoded lossy",
+      "size": 92096,
+      "sha256": "d86d965b9cd4f485067862ebf6005d8b9f7dc1dddf2726a8987fb7b072e07905"
+    },
+    {
+      "name": "sprite.webp",
+      "kind": "sprite",
+      "derivedFrom": "benchmark/png/images/kodim05.png",
+      "options": {
+        "lossless": true,
+        "quality": 75,
+        "effort": 4,
+        "exact": false,
+        "loopCount": 0,
+        "maxKeyframeDistance": 0
+      },
+      "frames": 60,
+      "durationsMs": [
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40
+      ],
+      "description": "a 16x16 sprite of 8 colours crossing the centre 192x128 crop of the photograph, which has a transparent 64x64 hole in its middle; the sprite's corner at ((176 k) // 59, (112 k) // 59); 60 frames of 40 ms, looping; encoded lossless",
+      "size": 49948,
+      "sha256": "90c866726213c831cac2d6a93fe6b142faffb92d4055698091e03320e8a3c348"
+    }
+  ]
+}

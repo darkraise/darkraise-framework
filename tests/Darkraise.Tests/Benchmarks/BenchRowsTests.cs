@@ -7,6 +7,7 @@ using Darkraise.Benchmarks.Data;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Codecs.Png;
+using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Pixels;
 using Darkraise.IO;
 using PngFixture = Darkraise.Imaging.Testing.PngFixture;
@@ -206,6 +207,136 @@ public sealed class BenchRowsTests
             foreach (PixelBuffer frame in frames)
                 frame.Dispose();
         }
+    }
+
+    [Fact]
+    public async Task WebP_rows_are_declared_and_run()
+    {
+        string[] ids =
+        [
+            "webp.decode.lossy",
+            "webp.decode.lossless",
+            "webp.decode.alpha",
+            "webp.decode.anim",
+            "webp.encode.lossy",
+            "webp.encode.lossless",
+        ];
+        using (JsonDocument table = JsonDocument.Parse(File.ReadAllBytes(RowsJsonPath())))
+        {
+            JsonElement[] rows = [.. table.RootElement.GetProperty("rows").EnumerateArray()];
+            foreach (string id in ids)
+            {
+                JsonElement row = Assert.Single(rows, r => r.GetProperty("id").GetString() == id);
+                Assert.Equal("benchmark.webp", row.GetProperty("corpus").GetString());
+                Assert.Equal("webp", row.GetProperty("native").GetString());
+                Assert.Equal(id[5..], row.GetProperty("operation").GetString());
+                Assert.Equal("exact", row.GetProperty("compare").GetString());
+                string[] options =
+                [
+                    .. row.GetProperty("options").EnumerateObject().Select(o => $"{o.Name}={o.Value.GetInt32()}"),
+                ];
+                string[] wanted = id.Contains(".encode.", StringComparison.Ordinal) ? ["quality=75", "effort=4"] : [];
+                Assert.Equal(wanted, options);
+                Assert.Equal(2.0, row.GetProperty("bar").GetDouble());
+                Assert.False(row.GetProperty("gated").GetBoolean());
+            }
+            JsonElement native = table.RootElement.GetProperty("natives").GetProperty("webp");
+            Assert.Equal("tools/benchmarks/webp_bench.c", native.GetProperty("source").GetString());
+            Assert.True(native.GetProperty("lossy").GetBoolean());
+        }
+
+        // One file of each kind; every row must read only its own.
+        using PixelBuffer opaque = WebPFrame(0, alpha: false);
+        using PixelBuffer translucent = WebPFrame(1, alpha: true);
+        using PixelBuffer second = WebPFrame(2, alpha: false);
+        byte[] lossy = WebPEncode([opaque], lossless: false);
+        byte[] lossless = WebPEncode([opaque], lossless: true);
+        byte[] alpha = WebPEncode([translucent], lossless: false);
+        byte[] anim = WebPEncode([opaque, second], lossless: true);
+        Assert.Equal(
+            [WebPInputKind.Lossy, WebPInputKind.Lossless, WebPInputKind.Alpha, WebPInputKind.Anim],
+            new[] { lossy, lossless, alpha, anim }.Select(WebPInputs.KindOf)
+        );
+        List<byte[]> inputs = [anim, alpha, lossless, lossy];
+
+        var registry = CodecRegistry.CreateDefault();
+        string Decoded(byte[] file)
+        {
+            using PixelBuffer buffer = registry.DecodeToBuffer(ByteSource.FromMemory(file), target: PixelFormat.Rgba8);
+            return Checksum.Of([buffer]);
+        }
+
+        string[] expected =
+        [
+            Decoded(lossy),
+            Checksum.Of([opaque]),
+            Decoded(alpha),
+            Checksum.Of([opaque, second]),
+            Decoded(lossy),
+            Checksum.Of([opaque]),
+        ];
+        Assert.Equal(Checksum.Of([opaque]), Decoded(lossless));
+        Assert.Equal(4, expected[..4].Distinct().Count());
+
+        for (int i = 0; i < ids.Length; i++)
+        {
+            BenchRow row = Assert.Single(BenchCommand.DefaultRows, r => r.Id == ids[i]);
+            bool encode = ids[i].Contains(".encode.", StringComparison.Ordinal);
+            Assert.Equal(encode, row.TakesOptions);
+            RowResult result = await row.RunAsync(inputs, encode ? """{"quality":75,"effort":4}""" : "{}", 0, 1, TextWriter.Null);
+            Assert.Single(result.PassesMs);
+            Assert.Equal(expected[i], result.Checksum);
+            if (encode)
+            {
+                Assert.NotNull(result.BytesOut);
+                Assert.Equal(
+                    [(long)(ids[i].EndsWith("lossy", StringComparison.Ordinal) ? lossy : lossless).Length],
+                    result.BytesOut
+                );
+            }
+            else
+            {
+                Assert.Null(result.BytesOut);
+            }
+        }
+
+        Assert.Throws<BenchUsageException>(() => WebPEncodeRow.Options("{}", lossless: false));
+        Assert.Throws<BenchUsageException>(() => WebPEncodeRow.Options("""{"quality":75,"effort":7}""", lossless: false));
+    }
+
+    // A 24x16 opaque gradient, or one with a transparent pixel; seed varies the colours.
+    private static PixelBuffer WebPFrame(int seed, bool alpha)
+    {
+        var frame = PixelBuffer.Allocate(24, 16, PixelFormat.Rgba8);
+        for (int y = 0; y < 16; y++)
+        {
+            Span<byte> line = frame.GetRow(0, y);
+            for (int x = 0; x < 24; x++)
+            {
+                line[x * 4] = (byte)((x * 10) + (seed * 40));
+                line[(x * 4) + 1] = (byte)(y * 15);
+                line[(x * 4) + 2] = (byte)((x + y) * 5);
+                line[(x * 4) + 3] = (byte)(alpha && x == 3 && y == 5 ? 0 : 255);
+            }
+        }
+        return frame;
+    }
+
+    private static byte[] WebPEncode(IEnumerable<PixelBuffer> frames, bool lossless)
+    {
+        using var stream = new MemoryStream();
+        new WebPCodec().Encode(
+            [.. frames.Select(f => new EncodeFrame(f, TimeSpan.FromMilliseconds(100)))],
+            stream,
+            new WebPEncoderOptions
+            {
+                Lossless = lossless,
+                Quality = 75,
+                Effort = 4,
+            },
+            CancellationToken.None
+        );
+        return stream.ToArray();
     }
 
     [Fact]

@@ -1490,7 +1490,7 @@ public sealed class CodecArchitectureAcceptanceTests
             {
                 WorkerThreads = 2,
                 Gpu = GpuMode.Off,
-                Codecs = CodecRegistry.CreateDefault().ToBuilder().Add(host).Build(),
+                Codecs = CodecRegistry.CreateDefault().ToBuilder().Add(host, CodecPriority.Default + 1).Build(),
             }
         );
     }
