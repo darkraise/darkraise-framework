@@ -42,6 +42,9 @@ internal static class CodecCheckpoints
     // The chunk stream; its boundary is the end of a chunk.
     internal const string QoiRun = "qoi.run";
 
+    // The position is the count of rows written before the band.
+    internal const string QoiEncodeBand = "qoi.encode-band";
+
     // Such a loop checks at the first command, packet or chunk boundary this many bytes past its last check.
     internal const int InputInterval = 1 << 20;
 
