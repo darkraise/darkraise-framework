@@ -94,7 +94,12 @@ internal static partial class QueryTranslator
             int inner = depth < 0 ? depth : depth + 1;
             string printed = QueryPrinter.Print(body, sensitive);
             if (Resolve(body, parameter) is { } reached)
+            {
+                // A further Select carries a collection on only as a direct member of its result, or as the result.
+                if (Carries(reached) && depth != 0 && !(depth == 1 && reached is CollectionElement))
+                    throw Refused(body, depth < 0 ? CollectionPosition : CollectionShape);
                 return reached is ScalarElement scalar ? scalar with { Source = printed } : reached;
+            }
             switch (body)
             {
                 case NewExpression creation:
@@ -165,6 +170,8 @@ internal static partial class QueryTranslator
                     return Part(creation, member.Member) ?? throw Refused(node, "the member is not set by the projection.");
                 case GroupingElement grouping when member.Member.Name == nameof(IGrouping<object, object>.Key):
                     return grouping.Key;
+                case CollectionElement:
+                    throw Refused(path, FilterBeforeSelect);
                 default:
                     return null;
             }
@@ -290,6 +297,7 @@ internal static partial class QueryTranslator
                     null => null,
                     ScalarElement scalar => scalar.Value,
                     EntityElement => throw Refused(node, "an entity cannot be used as a value."),
+                    CollectionElement => throw Refused(node, FilterBeforeSelect),
                     _ => throw Refused(node, "an object cannot be used as a value."),
                 };
 

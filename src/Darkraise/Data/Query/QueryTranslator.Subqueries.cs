@@ -124,8 +124,10 @@ internal static partial class QueryTranslator
             // Resolved before the nested translation copies the alias counter: a reference navigation on the path joins
             // into this select and takes an alias.
             Element? reached = at is MemberExpression { Expression: { } path } ? Resolve(path, parameter) : null;
-            GroupElement? group =
-                at is ParameterExpression || reached is NewElement ? Resolve(at, parameter) as GroupElement : null;
+            Element? started = at is ParameterExpression || reached is NewElement ? Resolve(at, parameter) : null;
+            if (started is CollectionElement)
+                throw Refused(at, FilterBeforeSelect);
+            var group = started as GroupElement;
             var nested = new Translation(model, rowTypes, dialect, expressions, sensitive)
             {
                 ignoreIncludes = true,

@@ -90,6 +90,13 @@ internal static partial class QueryTranslator
 
     private const string OrderAfterSelectMany = "order the result after the SelectMany.";
 
+    // A carried collection is joined only when the result is produced: nothing after its Select reads it as rows.
+    private const string FilterBeforeSelect = "filter on the navigation before the Select.";
+
+    private const string CarriedOperator = " cannot follow a Select whose result holds a collection or a joined element.";
+
+    private const string CarriedOperand = "an operand of a set operation cannot hold a collection or a joined element.";
+
     private const string NeedsLateral =
         "a paged sequence that reads the outer row needs LATERAL, which this module does not write.";
 
@@ -448,6 +455,18 @@ internal static partial class QueryTranslator
             )
             {
                 throw Refused(grouping.Source, GroupNeedsSelect);
+            }
+            if (
+                name
+                    is nameof(Queryable.Distinct)
+                        or nameof(Queryable.GroupBy)
+                        or nameof(Queryable.Join)
+                        or nameof(Queryable.GroupJoin)
+                        or nameof(Queryable.SelectMany)
+                && Carries(element)
+            )
+            {
+                throw Refused(call, name + CarriedOperator);
             }
             switch (name)
             {
