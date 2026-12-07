@@ -1,0 +1,54 @@
+using System.Diagnostics.CodeAnalysis;
+
+namespace Darkraise.Remote;
+
+/// <summary>
+/// A byte stream to and from a remote terminal. Every endpoint that can host a terminal (a shell over SSH, a Telnet
+/// session, a serial port) is used through this one interface.
+/// </summary>
+/// <remarks>
+/// Disposing the channel closes it. Cancellation is never a failure of the channel: a cancelled operation throws
+/// <see cref="OperationCanceledException"/>.
+/// </remarks>
+[Experimental("DRREMOTE001")]
+public interface ITerminalChannel : IAsyncDisposable
+{
+    /// <summary>Reads output the far end has sent.</summary>
+    /// <remarks>
+    /// <para>The result is 0 only at an orderly end of output.</para>
+    /// <para>
+    /// When the channel fails, output received before the failure is returned first. The call that finds no more of it
+    /// throws the <see cref="RemoteException"/> that <see cref="Completion"/> faults with, and so does every later
+    /// call.
+    /// </para>
+    /// <para>Output stays readable after <see cref="Completion"/> has completed.</para>
+    /// </remarks>
+    /// <param name="buffer">The buffer that receives the output.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The number of bytes written to <paramref name="buffer"/>, or 0 at an orderly end of output.</returns>
+    ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default);
+
+    /// <summary>Sends input to the far end.</summary>
+    /// <param name="data">The bytes to send.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <returns>A task that completes when the channel has accepted every byte.</returns>
+    ValueTask WriteAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default);
+
+    /// <summary>Tells the far end that the terminal has a new size.</summary>
+    /// <param name="size">The new size.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>A task that completes when the request has been sent.</returns>
+    ValueTask ResizeAsync(TerminalSize size, CancellationToken cancellationToken = default);
+
+    /// <summary>Asks the far end to signal a break.</summary>
+    /// <param name="duration">How long the break lasts, for an endpoint that takes a length.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>True when the break was sent, false when the endpoint has no break.</returns>
+    ValueTask<bool> SendBreakAsync(TimeSpan duration, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Completes when the channel has ended, with how the far end ended. It faults with a
+    /// <see cref="RemoteException"/> when the channel failed.
+    /// </summary>
+    Task<TerminalExit> Completion { get; }
+}
