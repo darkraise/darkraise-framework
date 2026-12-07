@@ -5,7 +5,9 @@ namespace Darkraise.Tests.Data.Guards;
 // What a scan enforces: the root namespace it reads, the two outside namespaces the layer table knows, and the allow
 // lists, each mapping a name to the reason it is excused. The properties are the values another module changes, each
 // defaulting to the data module's: the experimental diagnostic id a public type must carry, the names the scan
-// reports its rules under (a rule id without an entry is reported as it is), and the layer table.
+// reports its rules under (a rule id without an entry is reported as it is), the layer table, the namespaces below
+// the root that hold no public type, and the framework types and namespaces the module may not reference, with the
+// allow list that excuses one owner's reference to one of them ("<owner> -> <referenced type>").
 internal sealed record GuardRules(
     string Root,
     string Logging,
@@ -20,6 +22,14 @@ internal sealed record GuardRules(
     public IReadOnlyDictionary<string, string> RuleNames { get; init; } = ReadOnlyDictionary<string, string>.Empty;
 
     public ILayerTable Layers { get; init; } = LayerTable.Data;
+
+    public IReadOnlyList<string> NoPublicTypeNamespaces { get; init; } = [];
+
+    public IReadOnlyList<string> ForbiddenFrameworkTypes { get; init; } = [];
+
+    public IReadOnlyList<string> ForbiddenFrameworkNamespaces { get; init; } = [];
+
+    public IReadOnlyDictionary<string, string> FrameworkAllowed { get; init; } = ReadOnlyDictionary<string, string>.Empty;
 
     public static GuardRules Production { get; } =
         new(
