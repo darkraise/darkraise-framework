@@ -52,6 +52,16 @@ public sealed class PostgresCastTests
     }
 
     [Fact]
+    public void Xid_is_reached_through_text()
+    {
+        SqlColumn xmin = new("xmin", "xid", ScalarKind.Int64);
+
+        Assert.Equal("\"xmin\"::text::bigint", PostgresSqlDialect.Instance.SelectColumn(xmin));
+        Assert.Equal("::text::xid", PostgresSqlDialect.Instance.ParameterCast(xmin));
+        Assert.Equal("::text::xid", PostgresSqlDialect.Instance.ParameterCast(xmin with { StoreType = "XID" }));
+    }
+
+    [Fact]
     public void Quote_doubles_embedded_quotes()
     {
         PostgresSqlDialect dialect = PostgresSqlDialect.Instance;

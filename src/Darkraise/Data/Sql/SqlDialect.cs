@@ -40,6 +40,12 @@ internal abstract class SqlDialect
     /// <summary>The type a select-list value of <paramref name="kind"/> is cast to when the driver cannot read its store type.</summary>
     protected abstract string ReadType(ScalarKind kind);
 
+    /// <summary>
+    /// The type a value of <paramref name="storeType"/> is cast through on its way to or from any other type, or null when
+    /// it is cast directly.
+    /// </summary>
+    protected virtual string? CastThrough(string storeType) => null;
+
     /// <summary>A string method's text over its arguments' text.</summary>
     protected abstract string StringFunction(SqlStringOperation operation, IReadOnlyList<string> arguments);
 
@@ -597,17 +603,28 @@ internal abstract class SqlDialect
         private string ParameterCast(SqlParameter parameter) =>
             dialect.ParameterCast(new SqlColumn(string.Empty, parameter.StoreType, parameter.Kind));
 
+        // A two-step element cast (::text::xid) becomes an array cast at each step (::text[]::xid[]).
         private string ArrayCast(SqlParameter elements)
         {
             string cast = ParameterCast(elements);
-            return cast.Length == 0 ? cast : cast + "[]";
+            if (cast.Length == 0)
+                return cast;
+            if (
+                dialect.CastThrough(elements.StoreType) is { } via
+                && cast.StartsWith("::" + via + "::", StringComparison.Ordinal)
+            )
+                return "::" + via + "[]" + cast[(via.Length + 2)..] + "[]";
+            return cast + "[]";
         }
 
         // A column computed in its store type can differ from C#: a numeric-mapped int divided gives 2.5 where C# gives 2.
         private SqlExpression ArithmeticOperand(SqlExpression operand) =>
             operand is SqlColumnRef column && !dialect.IsWrittenType(column.Kind, column.StoreType)
-                ? new SqlCast(column, dialect.WrittenType(column.Kind), column.Kind)
+                ? new SqlCast(Through(column, column.StoreType), dialect.WrittenType(column.Kind), column.Kind)
                 : operand;
+
+        private SqlExpression Through(SqlExpression expression, string storeType) =>
+            dialect.CastThrough(storeType) is { } via ? new SqlCast(expression, via, ScalarKind.String) : expression;
 
         // A select-list value the driver cannot read in its derived store type is cast; COALESCE and CASE cast each branch.
         private SqlExpression ReadCast(SqlExpression expression) =>
@@ -620,7 +637,11 @@ internal abstract class SqlDialect
                     Else = ReadCast(sqlCase.Else),
                 },
                 _ when dialect.Reads(expression.Kind, DerivedType(expression)) => expression,
-                _ => new SqlCast(expression, dialect.ReadType(expression.Kind), expression.Kind),
+                _ => new SqlCast(
+                    Through(expression, DerivedType(expression)),
+                    dialect.ReadType(expression.Kind),
+                    expression.Kind
+                ),
             };
 
         // The store type the server gives an expression: a column's, parameter's or cast's own; MIN and MAX their
