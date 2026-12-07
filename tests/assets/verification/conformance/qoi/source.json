@@ -1,7 +1,50 @@
 {
   "set": "commit",
   "byteCap": 2097152,
-  "excluded": [],
+  "excluded": [
+    {
+      "id": "rgba-no-marker",
+      "reason": "qoi.h at ffb2d2c never reads a file's last 8 bytes as chunks and repeats the pixel before them; the decoder reads them when the end marker is missing (list Q (c), owner ruling 2026-12-07)",
+      "groups": [
+        "list-q-c",
+        "op-rgb",
+        "rgba"
+      ],
+      "register": 46
+    },
+    {
+      "id": "warn-truncated-header-only",
+      "reason": "qoi.h at ffb2d2c repeats the last pixel for the pixels a cut stream owes, and refuses a file under 22 bytes; the decoder zeroes them (spec Decision 12)",
+      "groups": [
+        "rgba",
+        "warn-truncated"
+      ],
+      "register": 41
+    },
+    {
+      "id": "warn-truncated-operand",
+      "reason": "qoi.h at ffb2d2c repeats the last pixel for the pixels a cut stream owes, and refuses a file under 22 bytes; the decoder zeroes them (spec Decision 12)",
+      "groups": [
+        "op-rgb",
+        "op-run",
+        "rgba",
+        "warn-truncated"
+      ],
+      "register": 41
+    },
+    {
+      "id": "warn-truncated-rgb",
+      "reason": "qoi.h at ffb2d2c repeats the last pixel for the pixels a cut stream owes, and refuses a file under 22 bytes; the decoder zeroes them (spec Decision 12)",
+      "groups": [
+        "op-luma",
+        "op-rgb",
+        "op-run",
+        "rgb",
+        "warn-truncated"
+      ],
+      "register": 41
+    }
+  ],
   "generatorOracle": [],
   "sources": [
     {

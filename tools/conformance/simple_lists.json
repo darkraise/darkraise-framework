@@ -156,5 +156,137 @@
     "reference": "libpng refuses the entry (its error message on stderr), ico_reference writes no PAM for it and goes on to the next entry; the tool exits 3 only when no entry decodes.",
     "quote": "tools/conformance/ico_reference.c (the PNG branch: the setjmp error path prints the entry's refusal and continues)",
     "verdict": "as expected"
+  },
+  {
+    "list": "T",
+    "row": "a",
+    "expected": "15 and 16-bit pixels are 5-5-5 and opaque, the top bit ignored.",
+    "reference": "A 15 or 16-bit true-colour pixel, and a 15 or 16-bit colour-map entry, is read as three 5-bit channels into an image with no alpha; bit 15 is never read. A 16-bit pixel of a gray image (types 3 and 11) is gray with alpha instead: byte 0 gray, byte 1 alpha.",
+    "quote": "stb_image.h (stb at 6b5799b) stbi__tga_get_comp, lines 5808-5812: `if (is_grey && bits_per_pixel == 16) return STBI_grey_alpha; if (bits_per_pixel == 15 || bits_per_pixel == 16) { if (is_rgb16) *is_rgb16 = 1; return STBI_rgb; }`; stbi__tga_read_rgb16, lines 5886-5888: `int r = (px >> 10) & fiveBitMask; int g = (px >> 5) & fiveBitMask; int b = px & fiveBitMask;`",
+    "verdict": "as expected"
+  },
+  {
+    "list": "T",
+    "row": "b",
+    "expected": "32-bit pixels keep their alpha unless the extension area's attributes type is 0, 1 or 2, which makes the image opaque; type 4 (premultiplied) is delivered with its stored samples and reported as straight alpha.",
+    "reference": "stb_image never reads the footer or the extension area, so a 32-bit pixel always keeps its stored alpha. Attributes types 3 and 4, and a file with no extension area, agree. Types 0, 1 and 2 give the stored alpha where the spec gives opaque: a difference the spec decided beforehand, so those cases are excluded (register row 32).",
+    "quote": "stb_image.h (stb at 6b5799b) stbi__tga_load, lines 5900-6096, reads the 18-byte header, the image id, the colour map and the pixel data and nothing after them; stbi__tga_get_comp, line 5817: `case 32: return STBI_rgb_alpha;`",
+    "verdict": "excluded"
+  },
+  {
+    "list": "T",
+    "row": "c",
+    "expected": "The right-to-left origin bit is honoured.",
+    "reference": "Descriptor bit 4 mirrors every row after decoding, and a clear bit 5 flips the image vertically, so each of the four origins is delivered top-left first.",
+    "quote": "stb_image.h (stb at 6b5799b) stbi__tga_load, line 6053: `if (tga_desc & 0x10) {` (the horizontal flip loop follows); line 6070: `if ((tga_desc & 0x20) == 0) stbi__vertical_flip(tga_data, tga_width, tga_height, tga_comp);`",
+    "verdict": "as expected"
+  },
+  {
+    "list": "T",
+    "row": "d",
+    "expected": "With a colour map whose first index is not 0, index i reads entry i - first, and an index outside the map is opaque black as list B (d).",
+    "reference": "The first-index field is used as a count of bytes to skip before the colour map, and the pixel's index is used unshifted: with a first index of f the entries are read f bytes late and index i reads entry i. An index at or past the map's length reads entry 0. Probe td-first.tga (first index 2, entries red, green, blue, indices 2, 3, 4) gave (255, 0, 255) three times where the spec gives red, green, blue; probe td-outside.tga (entries red, green, indices 0, 1, 5) gave red, green, red where the spec gives red, green, opaque black.",
+    "quote": "stb_image.h (stb at 6b5799b) stbi__tga_load, line 5907: `int tga_palette_start = stbi__get16le(s);`; line 5977: `stbi__skip(s, tga_palette_start);`; lines 6017-6021: `int pal_idx = (tga_bits_per_pixel == 8) ? stbi__get8(s) : stbi__get16le(s); if (pal_idx >= tga_palette_len) { // invalid index pal_idx = 0; }`",
+    "verdict": "owner",
+    "ruling": "owner 2026-12-07: keep the spec's answer; the cases stay in the manifest on the generator's pixels (source.json generatorOracle), because stb_image agrees with no such file"
+  },
+  {
+    "list": "T",
+    "row": "e",
+    "expected": "An RLE packet that crosses a row end continues on the next row.",
+    "reference": "The pixel data is decoded in one loop over width times height pixels, and a packet's remaining count carries over a row end.",
+    "quote": "stb_image.h (stb at 6b5799b) stbi__tga_load, lines 5997-6003: `for (i=0; i < tga_width * tga_height; ++i) { if (tga_is_RLE) { if (RLE_count == 0) { int RLE_cmd = stbi__get8(s); RLE_count = 1 + (RLE_cmd & 127);`",
+    "verdict": "as expected"
+  },
+  {
+    "list": "T",
+    "row": "f",
+    "expected": "Types 32 and 33 and non-zero interleave bits: UnsupportedFormatException.",
+    "reference": "Types 32 and 33 are refused (\"unknown image type\"): the type test admits only 1, 2, 3, 9, 10 and 11. The descriptor's interleave bits (6 and 7) are never tested, so such a file is decoded as if they were zero. Probe tf-interleave.tga (descriptor 0x60) decoded where the spec refuses.",
+    "quote": "stb_image.h (stb at 6b5799b) stbi__tga_info_impl, line 5831: `if (tga_image_type != 1 && tga_image_type != 9) return 0;`; line 5838: `if ((tga_image_type != 2) && (tga_image_type != 3) && (tga_image_type != 10) && (tga_image_type != 11)) { return 0;`; stbi__tga_load tests only `tga_desc & 0x10` (line 6053) and `tga_desc & 0x20` (line 6070)",
+    "verdict": "owner",
+    "ruling": "owner 2026-12-07: keep the spec's answer; a case the reference decodes differently goes to source.json excluded"
+  },
+  {
+    "list": "T",
+    "row": "g",
+    "expected": "A colour-mapped image with no colour map, type 0 and any other type: MalformedFileException.",
+    "reference": "All refused. A colour-map type of 0 with image type 1 or 9, image type 0 and every type outside 1, 2, 3, 9, 10 and 11 fail the TGA test (\"unknown image type\"); a colour-mapped image whose map has no entries fails with \"bad palette\".",
+    "quote": "stb_image.h (stb at 6b5799b) stbi__tga_info_impl, lines 5830-5839: `if (tga_colormap_type == 1) { if (tga_image_type != 1 && tga_image_type != 9) return 0; ... } else { if ((tga_image_type != 2) && (tga_image_type != 3) && (tga_image_type != 10) && (tga_image_type != 11)) { return 0;`; stbi__tga_load, lines 5972-5974: `if (tga_palette_len == 0) { STBI_FREE(tga_data); return stbi__errpuc(\"bad palette\", \"Corrupt TGA\");`",
+    "verdict": "as expected"
+  },
+  {
+    "list": "T",
+    "row": "h",
+    "expected": "A 5-bit channel widens to 8 bits as stb_image does: v * 255 / 31, truncating, which is not BMP's bit replication.",
+    "reference": "v * 255 / 31 in integer arithmetic: 4 gives 32 where bit replication gives 33, and 31 gives 255. Probe th.tga (0x0421, then 0xFFFF) gave (8, 8, 8) and opaque white.",
+    "quote": "stb_image.h (stb at 6b5799b) stbi__tga_read_rgb16, lines 5890-5892: `out[0] = (stbi_uc)((r * 255)/31); out[1] = (stbi_uc)((g * 255)/31); out[2] = (stbi_uc)((b * 255)/31);`",
+    "verdict": "as expected"
+  },
+  {
+    "list": "N",
+    "row": "a",
+    "expected": "PBM: 1 is black (0), 0 is white (255); plain PBM digits need no whitespace between them.",
+    "reference": "A plain PBM bit is one character, '0' or '1', read after skipping any spaces, tabs and line ends, so digits need no separator. libnetpbm delivers a 1 bit as PAM_PBM_BLACK (sample 0) and a 0 bit as PAM_PBM_WHITE (sample 1 at maxval 1), which scales to 255. Probe na-pbm.pbm (\"101\") gave black, white, black.",
+    "quote": "netpbm-10.86.51/lib/libpbm2.c getbit: `do { ch = pm_getc( file ); } while ( ch == ' ' || ch == '\\t' || ch == '\\n' || ch == '\\r' ); if ( ch != '0' && ch != '1' ) pm_error( \"junk in file where bits should be\" ); return ( ch == '1' ) ? 1 : 0;`; lib/pam.h: `#define PAM_PBM_BLACK PAM_BLACK`, `#define PAM_PBM_WHITE PAM_BW_WHITE`",
+    "verdict": "as expected"
+  },
+  {
+    "list": "N",
+    "row": "b",
+    "expected": "Samples scale to the full range of their 8 or 16-bit type by (v * full + maxval / 2) / maxval in integer arithmetic, which equals libnetpbm's scaling.",
+    "reference": "pnm_scalesample computes (source * newmaxval + oldmaxval / 2) / oldmaxval in integer arithmetic, the same formula; pnm_reference applies it to every sample before writing.",
+    "quote": "netpbm-10.86.51/lib/pam.h pnm_scalesample: `return (source * newmaxval + (oldmaxval/2)) / oldmaxval;`; tools/conformance/pnm_reference.c scale: `uint64_t scaled = ((uint64_t)v * full + maxval / 2) / maxval;`",
+    "verdict": "as expected"
+  },
+  {
+    "list": "N",
+    "row": "c",
+    "expected": "PAM: depth 1 gray, 2 gray with alpha, 3 RGB, 4 RGB with alpha, whatever TUPLTYPE says, and depth above 4 refused with UnsupportedFormatException; BLACKANDWHITE samples are 0 and maxval 1.",
+    "reference": "pnm_reference maps the depth alone (1 gray, 2 gray with alpha, 3 RGB, 4 RGB with alpha) and refuses any other depth. libnetpbm accepts a missing or unknown tuple type and one that needs fewer planes than DEPTH (probe nc-d3-gray.pam, depth 3 named GRAYSCALE, gave 10, 20, 30). It refuses a tuple type that needs more planes than DEPTH (GRAYSCALE_ALPHA under 2, RGB under 3, RGB_ALPHA under 4: probe nc-d1-rgb.pam, \"Depth 1 is insufficient for tuple type 'RGB'\") and BLACKANDWHITE with a maxval other than 1: a reference gap (register row 36).",
+    "quote": "netpbm-10.86.51/lib/libpam.c validateMinDepth: `if (pamP->depth < minDepth) pm_error(\"Depth %u is insufficient for tuple type '%s'.  \" \"Minimum depth is %u\", ...);`; interpretTupleType: `} else if (streq(tupleType, \"RGB\")) { ... validateMinDepth(pamP, 3);`; tools/conformance/pnm_reference.c: `if (pam.depth < 1 || pam.depth > 4) {`",
+    "verdict": "gap"
+  },
+  {
+    "list": "N",
+    "row": "d",
+    "expected": "PFM: rows stored bottom-up are delivered top-down, the scale's sign gives the byte order, samples are delivered as stored (not multiplied by the scale's magnitude), and a zero, infinite or NaN scale is refused.",
+    "reference": "pnm_reference does not read PFM; pfmtopam of the same pin does. It agrees on the row order (the first stored row is the bottom one), on the byte order (a positive scale is big-endian, a negative one little-endian) and on refusing a zero or NaN scale (\"Scale factor/endianness in PFM header is 0\"). It differs on the scale's magnitude: every sample is divided by it (probe nd-scale2.pfm, sample 100/255 with scale -2.0, gave 50 where the spec gives 100), and an infinite scale is accepted and makes every sample 0 (probe nd-inf.pfm) where the spec refuses.",
+    "quote": "netpbm-10.86.51/converter/other/pfmtopam.c readPfmHeader: `if (scaleFactorEndian > 0.0) { pfmHeaderP->endian = ENDIAN_BIG; pfmHeaderP->scaleFactor = scaleFactorEndian; } else if (scaleFactorEndian < 0.0) { pfmHeaderP->endian = ENDIAN_LITTLE; pfmHeaderP->scaleFactor = - scaleFactorEndian; } else pm_error(\"Scale factor/endianness in PFM header is 0\");`; makePamRow: `tuplenRow[col][plane] = val / scaleFactor;`; main: `/* PFMs are upside down like BMPs */`",
+    "verdict": "owner",
+    "ruling": "owner 2026-12-07: keep the spec's answer; a case the reference decodes differently goes to source.json excluded"
+  },
+  {
+    "list": "N",
+    "row": "e",
+    "expected": "Data after the first image is ignored.",
+    "reference": "pnm_reference reads one header and that image's rows, then stops; nothing after the first image is read. pfmtopam reads the header and height rows and stops as well.",
+    "quote": "tools/conformance/pnm_reference.c: `pnm_readpaminit(in, &pam, PAM_STRUCT_SIZE(tuple_type));` once, then `pnm_readpamrow(&pam, row);` per row, and no call of pnm_nextimage; netpbm-10.86.51/converter/other/pfmtopam.c main: `for (pfmRow = 0; pfmRow < pam.height; ++pfmRow) makePamRow(...);`",
+    "verdict": "as expected"
+  },
+  {
+    "list": "Q",
+    "row": "a",
+    "expected": "The index starts all zero and the previous pixel as (0, 0, 0, 255).",
+    "reference": "The 64-entry index is zeroed and the running pixel set to (0, 0, 0, 255) before the first chunk.",
+    "quote": "qoi.h (qoi at ffb2d2c) qoi_decode: `QOI_ZEROARR(index); px.rgba.r = 0; px.rgba.g = 0; px.rgba.b = 0; px.rgba.a = 255;`",
+    "verdict": "as expected"
+  },
+  {
+    "list": "Q",
+    "row": "b",
+    "expected": "With 3 channels alpha chunks still update the state but Rgb8 is delivered.",
+    "reference": "QOI_OP_RGBA sets the running pixel's alpha whatever the channel count, and the index hash includes it; with 3 channels only red, green and blue are written out. qoi_reference decodes with the file's own channel count and writes a 3-channel file opaque.",
+    "quote": "qoi.h (qoi at ffb2d2c) qoi_decode: `else if (b1 == QOI_OP_RGBA) { ... px.rgba.a = bytes[p++]; }`; `index[QOI_COLOR_HASH(px) & (64 - 1)] = px;`; `pixels[px_pos + 0] = px.rgba.r; pixels[px_pos + 1] = px.rgba.g; pixels[px_pos + 2] = px.rgba.b; if (channels == 4) { pixels[px_pos + 3] = px.rgba.a; }`",
+    "verdict": "as expected"
+  },
+  {
+    "list": "Q",
+    "row": "c",
+    "expected": "The 8-byte end marker is not required.",
+    "reference": "qoi_decode never checks the end marker, but it never reads the file's last 8 bytes as chunks either: it assumes they are the marker. A complete file written without the marker therefore loses the chunks stored in its last 8 bytes, and the pixels they hold repeat the pixel before them. Such a file agrees with the spec only when those 8 bytes are runs of the previous pixel (case rgba-no-marker-runs); case rgba-no-marker differs. A file under 22 bytes is refused.",
+    "quote": "qoi.h (qoi at ffb2d2c) qoi_decode: `size < QOI_HEADER_SIZE + (int)sizeof(qoi_padding)` (refused); `chunks_len = size - (int)sizeof(qoi_padding);`; `else if (p < chunks_len) { int b1 = bytes[p++];`",
+    "verdict": "owner",
+    "ruling": "owner 2026-12-07: keep the spec's answer; a case the reference decodes differently goes to source.json excluded"
   }
 ]

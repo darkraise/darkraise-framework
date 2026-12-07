@@ -15,8 +15,23 @@ GROUPS = {
             "list-b-h list-b-j list-b-k warn-truncated warn-corrupt-rle refuse").split(),
     "ico": ("ico cur bmp-d1 bmp-d4 bmp-d8 bmp-d24 bmp-d32 png set-16-32-48-256 list-i-a list-i-b list-i-c list-i-d "
             "list-i-e list-i-f list-i-g list-i-h warn-truncated warn-corrupt-entry refuse").split(),
+    "tga": ("type1 type2 type3 type9 type10 type11 d8 d15 d16 d24 d32 map15 map16 map24 map32 origin-bl origin-br "
+            "origin-tl origin-tr list-t-a list-t-b list-t-c list-t-d list-t-e list-t-f list-t-g list-t-h warn-truncated "
+            "warn-corrupt-rle refuse").split(),
+    "pnm": ("p1 p2 p3 p4 p5 p6 p7 pf-color pf-gray maxval-1 maxval-15 maxval-255 maxval-1023 maxval-65535 pam-d1 pam-d2 "
+            "pam-d3 pam-d4 list-n-a list-n-b list-n-c list-n-d list-n-e warn-truncated warn-corrupt-sample "
+            "refuse").split(),
+    "qoi": "rgb rgba op-rgb op-rgba op-index op-diff op-luma op-run list-q-a list-q-b list-q-c warn-truncated refuse".split(),
 }
-LIST_ROWS = {"B": "abcdefghijk", "I": "abcdefgh"}
+PIXEL_FORMATS = {
+    "bmp": ("Bgra8",),
+    "ico": ("Bgra8",),
+    "tga": ("Bgra8", "Gray8", "GrayAlpha8"),
+    "pnm": ("Gray8", "Gray16", "Rgb8", "Rgb16", "GrayAlpha8", "GrayAlpha16", "Rgba8", "Rgba16", "GrayFloat32",
+            "RgbFloat32"),
+    "qoi": ("Rgb8", "Rgba8"),
+}
+LIST_ROWS = {"B": "abcdefghijk", "I": "abcdefgh", "T": "abcdefgh", "N": "abcde", "Q": "abc"}
 VERDICTS = ("as expected", "gap", "excluded", "owner")
 
 
@@ -61,7 +76,7 @@ class GenerateTestsBase:
         for case in cases:
             self.assertIn(case["outcome"], ("decode", "refuse"), case["id"])
             self.assertTrue(os.path.isfile(os.path.join(out, f"{case['id']}.{case['extension']}")), case["id"])
-            self.assertEqual(case["pixelFormat"], "Bgra8", case["id"])
+            self.assertIn(case["pixelFormat"], PIXEL_FORMATS[self.fmt], case["id"])
             if case["outcome"] == "decode" and not case["warnings"]:
                 for name in self.expected_files(case):
                     self.assertTrue(os.path.isfile(os.path.join(out, "expected", name)), name)
@@ -97,12 +112,59 @@ class IcoGenerateTests(GenerateTestsBase, unittest.TestCase):
             self.assertTrue(case["frameSizes"], case["id"])
 
 
+class SingleFileGenerateTests(GenerateTestsBase):
+    def expected_files(self, case):
+        return [f"{case['id']}.f32" if case["pixelFormat"].endswith("Float32") else f"{case['id']}.pam"]
+
+    def generate_and_check(self):
+        out, cases = self.generate_twice()
+        self.check_covering(out, cases)
+        return out, cases
+
+
+class TgaGenerateTests(SingleFileGenerateTests, unittest.TestCase):
+    fmt = "tga"
+
+    def test_deterministic_and_covering(self):
+        self.generate_and_check()
+
+
+class PnmGenerateTests(SingleFileGenerateTests, unittest.TestCase):
+    fmt = "pnm"
+
+    def test_deterministic_and_covering(self):
+        out, cases = self.generate_and_check()
+        floats = [case for case in cases if case["pixelFormat"].endswith("Float32") and case["outcome"] == "decode"]
+        self.assertEqual({case["pixelFormat"] for case in floats}, {"GrayFloat32", "RgbFloat32"})
+        for case in floats:
+            # A float reference has no header: the case carries its size.
+            self.assertEqual(case["channels"], 1 if case["pixelFormat"] == "GrayFloat32" else 3, case["id"])
+            if not case["warnings"]:
+                size = os.path.getsize(os.path.join(out, "expected", f"{case['id']}.f32"))
+                self.assertEqual(size, 4 * case["width"] * case["height"] * case["channels"], case["id"])
+
+
+class QoiGenerateTests(SingleFileGenerateTests, unittest.TestCase):
+    fmt = "qoi"
+
+    def test_deterministic_and_covering(self):
+        self.generate_and_check()
+
+
 class ListTests(unittest.TestCase):
     def test_lists_b_and_i_are_recorded(self):
+        self.check_lists("BI")
+
+    def test_lists_t_n_and_q_are_recorded(self):
+        rows = self.check_lists("TNQ")
+        self.assertEqual(rows["T", "b"]["verdict"], "excluded")
+        self.assertRegex(rows["T", "h"]["quote"], r"stb_image\.h.*\blines? \d+")
+
+    def check_lists(self, names):
         with open(os.path.join(CONFORMANCE, "simple_lists.json"), encoding="utf-8") as f:
-            rows = json.load(f)
-        for name, letters in LIST_ROWS.items():
-            self.assertEqual(sorted(row["row"] for row in rows if row["list"] == name), list(letters), name)
+            rows = [row for row in json.load(f) if row["list"] in names]
+        for name in names:
+            self.assertEqual(sorted(row["row"] for row in rows if row["list"] == name), list(LIST_ROWS[name]), name)
         for row in rows:
             label = f"{row['list']} ({row['row']})"
             for field in ("expected", "reference", "quote"):
@@ -112,6 +174,7 @@ class ListTests(unittest.TestCase):
                 self.assertTrue(isinstance(row.get("ruling"), str) and row["ruling"].strip(), label)
             else:
                 self.assertNotIn("ruling", row, label)
+        return {(row["list"], row["row"]): row for row in rows}
 
 
 if __name__ == "__main__":
