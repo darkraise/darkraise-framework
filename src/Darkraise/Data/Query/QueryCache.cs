@@ -39,6 +39,12 @@ internal sealed class QueryText(string sql, IReadOnlyList<ParameterPlan> paramet
     /// </summary>
     public string? IncludeWarning { get; init; }
 
+    /// <summary>
+    /// The Warning logged when the text is first used because its projection joins several collections side by side, or
+    /// null.
+    /// </summary>
+    public string? CollectionWarning { get; init; }
+
     /// <summary>For a split query, the statements after this text's own and their shaper; null otherwise (spec §3.8).</summary>
     public SplitText? Split { get; init; }
 
@@ -46,11 +52,16 @@ internal sealed class QueryText(string sql, IReadOnlyList<ParameterPlan> paramet
 
     private int includeWarned;
 
+    private int collectionWarned;
+
     /// <summary>True for the first caller only, and only when the text has a paging Warning: it is logged once per text.</summary>
     public bool ClaimPagingWarning() => PagingWarning is not null && Interlocked.Exchange(ref pagingWarned, 1) == 0;
 
     /// <summary>True for the first caller only, and only when the text has an include Warning: it is logged once per text.</summary>
     public bool ClaimIncludeWarning() => IncludeWarning is not null && Interlocked.Exchange(ref includeWarned, 1) == 0;
+
+    /// <summary>True for the first caller only, and only when the text has a collection Warning: it is logged once per text.</summary>
+    public bool ClaimCollectionWarning() => CollectionWarning is not null && Interlocked.Exchange(ref collectionWarned, 1) == 0;
 }
 
 /// <summary>The slots of a splice shape that hold captured queries, each with the live subtree it matched (spec §3.7).</summary>

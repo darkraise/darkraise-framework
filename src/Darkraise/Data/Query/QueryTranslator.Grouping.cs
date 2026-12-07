@@ -50,7 +50,6 @@ internal static partial class QueryTranslator
             element = new GroupingElement(key, rows, call);
             if (resultSelector is not null)
             {
-                RefuseCollections(resultSelector.Body);
                 WrapForSubquery(resultSelector);
                 element = Scoped(
                     () => Build(resultSelector.Body, resultSelector.Parameters[1]),
@@ -287,7 +286,6 @@ internal static partial class QueryTranslator
         // The element a lambda over a group's rows builds, its parameter bound to the rows.
         private Element Over(LambdaExpression lambda, Element rows)
         {
-            RefuseCollections(lambda.Body);
             return Scoped(() => Build(lambda.Body, lambda.Parameters[0]), (lambda.Parameters[0], rows));
         }
 

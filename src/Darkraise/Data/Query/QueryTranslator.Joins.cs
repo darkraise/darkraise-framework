@@ -277,7 +277,15 @@ internal static partial class QueryTranslator
         // target whole.
         private Inner SkipInner(EntityElement owner, RuntimeSkipNavigation skip) => SkipInner(owner, skip, out _);
 
-        private Inner SkipInner(EntityElement owner, RuntimeSkipNavigation skip, out EntityElement row)
+        private Inner SkipInner(EntityElement owner, RuntimeSkipNavigation skip, out EntityElement row) =>
+            SkipInner(
+                [.. skip.ForeignKey.PrincipalKey.Properties.Select(property => owner.Columns[property.Index])],
+                skip,
+                out row
+            );
+
+        // The same join for an owner known by its key columns only.
+        private Inner SkipInner(SqlExpression[] owner, RuntimeSkipNavigation skip, out EntityElement row)
         {
             string rowAlias = "t" + ++aliases;
             string targetAlias = "t" + ++aliases;
@@ -290,7 +298,11 @@ internal static partial class QueryTranslator
                 SqlJoinKind.Inner,
                 KeyEquality(row, inverse.Properties, target, inverse.PrincipalKey.Properties)
             );
-            SqlExpression on = KeyEquality(owner, skip.ForeignKey.PrincipalKey.Properties, row, skip.ForeignKey.Properties);
+            EntityElement joinRow = row;
+            SqlExpression on = Equalities(
+                owner,
+                [.. skip.ForeignKey.Properties.Select(property => joinRow.Columns[property.Index])]
+            );
             return new Inner(pair, target, on);
         }
 
