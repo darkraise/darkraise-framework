@@ -630,12 +630,18 @@ internal static class SaveExecutor
         if (tokens.Count == 0 || command.Kind == SaveKind.Insert)
             return "";
         string text = $" Concurrency tokens checked: {string.Join(", ", tokens.Select(token => token.Name))}.";
-        if (!manager.SensitiveDataLogging)
+        // An Added entry's fix-up sends current or read-back values, which this message does not repeat.
+        string[] sent =
+        [
+            .. command
+                .Parameters.Where((_, j) => command.Sources[j] == ParameterSource.Original)
+                .Select(property =>
+                    $"{command.Entry.EntityType.Properties[property].Name}({command.Original(property).ToInvariantText()})"
+                ),
+        ];
+        if (!manager.SensitiveDataLogging || sent.Length == 0)
             return text;
-        return text
-            + " Token values sent: "
-            + string.Join(", ", tokens.Select(token => $"{token.Name}({command.Original(token.Index).ToInvariantText()})"))
-            + ".";
+        return text + " Token values sent: " + string.Join(", ", sent) + ".";
     }
 
     // Spec §3.7: a statement's index, less the first batch's prefix (a pending RELEASE, the SAVEPOINT), maps to its entry,

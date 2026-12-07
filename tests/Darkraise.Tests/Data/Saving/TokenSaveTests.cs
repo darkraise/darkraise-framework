@@ -332,6 +332,30 @@ public sealed class TokenSaveTests
         }
     }
 
+    [Fact]
+    public void An_added_rows_fix_up_checks_what_its_insert_wrote()
+    {
+        // Two new documents replacing each other: the cycle is broken by inserting one with a NULL key and updating it
+        // after the other's insert. That update's row is Added and has no original values.
+        using var context = Context(new ScriptedSource());
+        var first = new Bank.Document { Title = "a" };
+        var second = new Bank.Document { Title = "b", Replaces = first };
+        first.Replaces = second;
+        context.Add(first);
+        context.Add(second);
+
+        List<SaveCommand> commands = Commands(context);
+
+        SaveCommand fix = Assert.Single(commands, command => command.Kind == SaveKind.Update);
+        Assert.Equal(EntityState.Added, fix.Entry.State);
+        Assert.Contains("\"xmin\" = $3::text::xid AND \"Tag\" IS NOT DISTINCT FROM $4", fix.Sql, StringComparison.Ordinal);
+        Assert.All(fix.Sources, source => Assert.Equal(ParameterSource.Current, source));
+        ReadBackReference version = Assert.Single(fix.References, reference => reference.Parameter == 2).Source;
+        SaveCommand insert = commands[version.Command];
+        Assert.Equal((SaveKind.Insert, fix.Entry), (insert.Kind, insert.Entry));
+        Assert.Equal("Version", fix.Entry.EntityType.Properties[insert.Returning[version.Column]].Name);
+    }
+
     private static Bank.BankContext Context(ScriptedSource source, bool sensitiveDataLogging = false, bool chainedSaves = true) =>
         new(
             new DbContextOptionsBuilder<Bank.BankContext>()

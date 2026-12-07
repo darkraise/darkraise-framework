@@ -318,8 +318,11 @@ internal static class SaveCommandBuilder
             kind == SaveKind.Insert
                 ? [.. written]
                 : [.. written, .. Enumerable.Range(0, keys), .. tokens.Select(token => token.Index)];
+        // An Added entry's update is the fix-up after its own insert (a broken cycle): it has no original values, so its
+        // conditions send what the insert wrote, a generated token through the insert's read-back (Links.Refer).
         var sources = new ParameterSource[parameters.Length];
-        sources.AsSpan(parameters.Length - tokens.Count).Fill(ParameterSource.Original);
+        if (entry.Snapshot is not null)
+            sources.AsSpan(parameters.Length - tokens.Count).Fill(ParameterSource.Original);
         StatementForm form = kind switch
         {
             SaveKind.Insert => StatementForm.Insert,
@@ -340,7 +343,7 @@ internal static class SaveCommandBuilder
                 current = property;
                 if (sources[j] == ParameterSource.Original)
                 {
-                    ScalarValue original = (entry.Snapshot ?? throw new UnreachableException())[property];
+                    ScalarValue original = entry.Snapshot![property];
                     CheckDateTime(dialect, entry, properties[property], original);
                     original.WriteTo(sizer);
                 }
