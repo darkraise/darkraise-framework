@@ -84,27 +84,25 @@ public static class GroupingQueries
         LedgerOracle.SameRows(
             orders
                 .GroupBy(o => o.CustomerId)
-                .Select(g => new
-                {
+                .Select(g => new GroupTotals(
                     g.Key,
-                    N = g.Count(),
-                    Total = g.Sum(o => o.Total),
-                    Low = g.Min(o => o.Total),
-                    High = g.Max(o => o.Total),
-                    Mean = Near(g.Average(o => o.Total)),
-                }),
+                    g.Count(),
+                    g.Sum(o => o.Total),
+                    g.Min(o => o.Total),
+                    g.Max(o => o.Total),
+                    Near(g.Average(o => o.Total))
+                )),
             (
                 await ledger
                     .Orders.GroupBy(o => o.CustomerId)
-                    .Select(g => new
-                    {
+                    .Select(g => new GroupTotals(
                         g.Key,
-                        N = g.Count(),
-                        Total = g.Sum(o => o.Total),
-                        Low = g.Min(o => o.Total),
-                        High = g.Max(o => o.Total),
-                        Mean = g.Average(o => o.Total),
-                    })
+                        g.Count(),
+                        g.Sum(o => o.Total),
+                        g.Min(o => o.Total),
+                        g.Max(o => o.Total),
+                        g.Average(o => o.Total)
+                    ))
                     .ToListAsync(cancellation)
                     .ConfigureAwait(false)
             ).Select(x => x with { Mean = Near(x.Mean) }),
@@ -131,84 +129,64 @@ public static class GroupingQueries
 
         await Same(
                 orders
-                    .GroupBy(o => new { o.CustomerId, o.PlacedOn.Year })
-                    .Select(g => new
-                    {
-                        g.Key.CustomerId,
-                        g.Key.Year,
-                        N = g.Count(),
-                    }),
+                    .GroupBy(o => new CustomerYear(o.CustomerId, o.PlacedOn.Year))
+                    .Select(g => new CustomerYearCount(g.Key.CustomerId, g.Key.Year, g.Count())),
                 ledger
-                    .Orders.GroupBy(o => new { o.CustomerId, o.PlacedOn.Year })
-                    .Select(g => new
-                    {
-                        g.Key.CustomerId,
-                        g.Key.Year,
-                        N = g.Count(),
-                    }),
+                    .Orders.GroupBy(o => new CustomerYear(o.CustomerId, o.PlacedOn.Year))
+                    .Select(g => new CustomerYearCount(g.Key.CustomerId, g.Key.Year, g.Count())),
                 "a composite key of a column and a year",
                 cancellation
             )
             .ConfigureAwait(false);
         await Same(
                 orders
-                    .GroupBy(o => new { o.PlacedOn.Year, o.PlacedOn.Month })
-                    .Select(g => new
-                    {
-                        g.Key.Year,
-                        g.Key.Month,
-                        N = g.Count(),
-                    }),
+                    .GroupBy(o => new YearMonth(o.PlacedOn.Year, o.PlacedOn.Month))
+                    .Select(g => new YearMonthCount(g.Key.Year, g.Key.Month, g.Count())),
                 ledger
-                    .Orders.GroupBy(o => new { o.PlacedOn.Year, o.PlacedOn.Month })
-                    .Select(g => new
-                    {
-                        g.Key.Year,
-                        g.Key.Month,
-                        N = g.Count(),
-                    }),
+                    .Orders.GroupBy(o => new YearMonth(o.PlacedOn.Year, o.PlacedOn.Month))
+                    .Select(g => new YearMonthCount(g.Key.Year, g.Key.Month, g.Count())),
                 "a year-and-month key",
                 cancellation
             )
             .ConfigureAwait(false);
         await Same(
-                orders.GroupBy(o => o.Total > t).Select(g => new { g.Key, N = g.Count() }),
-                ledger.Orders.GroupBy(o => o.Total > t).Select(g => new { g.Key, N = g.Count() }),
+                orders.GroupBy(o => o.Total > t).Select(g => new Counted<bool>(g.Key, g.Count())),
+                ledger.Orders.GroupBy(o => o.Total > t).Select(g => new Counted<bool>(g.Key, g.Count())),
                 "a computed key",
                 cancellation
             )
             .ConfigureAwait(false);
         await Same(
-                orders.GroupBy(o => 1).Select(g => new { g.Key, N = g.Count() }),
-                ledger.Orders.GroupBy(o => 1).Select(g => new { g.Key, N = g.Count() }),
+                orders.GroupBy(o => 1).Select(g => new Counted<int>(g.Key, g.Count())),
+                ledger.Orders.GroupBy(o => 1).Select(g => new Counted<int>(g.Key, g.Count())),
                 "a constant key",
                 cancellation
             )
             .ConfigureAwait(false);
         await Same(
-                orders.GroupBy(o => o.CustomerId, o => o.Total).Select(g => new { g.Key, Sum = g.Sum() }),
-                ledger.Orders.GroupBy(o => o.CustomerId, o => o.Total).Select(g => new { g.Key, Sum = g.Sum() }),
+                orders.GroupBy(o => o.CustomerId, o => o.Total).Select(g => new KeySum(g.Key, g.Sum())),
+                ledger.Orders.GroupBy(o => o.CustomerId, o => o.Total).Select(g => new KeySum(g.Key, g.Sum())),
                 "an element selector",
                 cancellation
             )
             .ConfigureAwait(false);
         await Same(
-                orders.GroupBy(o => o.CustomerId, (k, g) => new { Key = k, N = g.Count() }),
-                ledger.Orders.GroupBy(o => o.CustomerId, (k, g) => new { Key = k, N = g.Count() }),
+                orders.GroupBy(o => o.CustomerId, (k, g) => new Counted<int?>(k, g.Count())),
+                ledger.Orders.GroupBy(o => o.CustomerId, (k, g) => new Counted<int?>(k, g.Count())),
                 "a result selector",
                 cancellation
             )
             .ConfigureAwait(false);
         await Same(
-                orders.GroupBy(o => o.CustomerId, o => o.Total, (k, totals) => new { Key = k, Sum = totals.Sum() }),
-                ledger.Orders.GroupBy(o => o.CustomerId, o => o.Total, (k, totals) => new { Key = k, Sum = totals.Sum() }),
+                orders.GroupBy(o => o.CustomerId, o => o.Total, (k, totals) => new KeySum(k, totals.Sum())),
+                ledger.Orders.GroupBy(o => o.CustomerId, o => o.Total, (k, totals) => new KeySum(k, totals.Sum())),
                 "an element and a result selector",
                 cancellation
             )
             .ConfigureAwait(false);
         await Same(
-                orders.GroupBy(o => o.Customer?.Name).Select(g => new { g.Key, N = g.Count() }),
-                ledger.Orders.GroupBy(o => (string?)o.Customer!.Name).Select(g => new { g.Key, N = g.Count() }),
+                orders.GroupBy(o => o.Customer?.Name).Select(g => new Counted<string?>(g.Key, g.Count())),
+                ledger.Orders.GroupBy(o => (string?)o.Customer!.Name).Select(g => new Counted<string?>(g.Key, g.Count())),
                 "a key read through an optional navigation",
                 cancellation
             )
@@ -294,22 +272,22 @@ public static class GroupingQueries
         IQueryable<IGrouping<int?, Led.Order>> groups = ledger.Orders.GroupBy(o => o.CustomerId);
 
         await Same(
-                memory.Where(g => g.Count() > n).Select(g => new { g.Key, Total = g.Sum(o => o.Total) }),
-                groups.Where(g => g.Count() > n).Select(g => new { g.Key, Total = g.Sum(o => o.Total) }),
+                memory.Where(g => g.Count() > n).Select(g => new KeyTotal(g.Key, g.Sum(o => o.Total))),
+                groups.Where(g => g.Count() > n).Select(g => new KeyTotal(g.Key, g.Sum(o => o.Total))),
                 "a Where over groups before the Select",
                 cancellation
             )
             .ConfigureAwait(false);
         await Same(
-                memory.Select(g => new { g.Key, Total = g.Sum(o => o.Total) }).Where(x => x.Total > t),
-                groups.Select(g => new { g.Key, Total = g.Sum(o => o.Total) }).Where(x => x.Total > t),
+                memory.Select(g => new KeyTotal(g.Key, g.Sum(o => o.Total))).Where(x => x.Total > t),
+                groups.Select(g => new KeyTotal(g.Key, g.Sum(o => o.Total))).Where(x => x.Total > t),
                 "a Where over the aggregate after the Select",
                 cancellation
             )
             .ConfigureAwait(false);
         await Same(
-                memory.Where(g => g.Count() > n).Select(g => new { g.Key, Total = g.Sum(o => o.Total) }).Where(x => x.Total > t),
-                groups.Where(g => g.Count() > n).Select(g => new { g.Key, Total = g.Sum(o => o.Total) }).Where(x => x.Total > t),
+                memory.Where(g => g.Count() > n).Select(g => new KeyTotal(g.Key, g.Sum(o => o.Total))).Where(x => x.Total > t),
+                groups.Where(g => g.Count() > n).Select(g => new KeyTotal(g.Key, g.Sum(o => o.Total))).Where(x => x.Total > t),
                 "a Where before and after the Select",
                 cancellation
             )
@@ -319,9 +297,9 @@ public static class GroupingQueries
         int b = 2;
         decimal low = 20m;
         LedgerOracle.SameOrder(
-            memory.Select(g => new { g.Key, Total = g.Sum(o => o.Total) }).OrderBy(x => x.Total).Skip(a).Take(b),
+            memory.Select(g => new KeyTotal(g.Key, g.Sum(o => o.Total))).OrderBy(x => x.Total).Skip(a).Take(b),
             await groups
-                .Select(g => new { g.Key, Total = g.Sum(o => o.Total) })
+                .Select(g => new KeyTotal(g.Key, g.Sum(o => o.Total)))
                 .OrderBy(x => x.Total)
                 .Skip(a)
                 .Take(b)
@@ -331,12 +309,12 @@ public static class GroupingQueries
         );
         await Same(
                 memory
-                    .Select(g => new { g.Key, Total = g.Sum(o => o.Total) })
+                    .Select(g => new KeyTotal(g.Key, g.Sum(o => o.Total)))
                     .OrderBy(x => x.Total)
                     .Take(b)
                     .Where(x => x.Total > low),
                 groups
-                    .Select(g => new { g.Key, Total = g.Sum(o => o.Total) })
+                    .Select(g => new KeyTotal(g.Key, g.Sum(o => o.Total)))
                     .OrderBy(x => x.Total)
                     .Take(b)
                     .Where(x => x.Total > low),
@@ -347,7 +325,7 @@ public static class GroupingQueries
 
         Check.Equal(
             memory.Count(),
-            await groups.Select(g => new { g.Key, N = g.Count() }).CountAsync(cancellation).ConfigureAwait(false),
+            await groups.Select(g => new Counted<int?>(g.Key, g.Count())).CountAsync(cancellation).ConfigureAwait(false),
             "Count over the projected groups"
         );
         Check.Equal(memory.Count(), await groups.CountAsync(cancellation).ConfigureAwait(false), "Count over groups");
@@ -386,18 +364,8 @@ public static class GroupingQueries
         int n = 2;
 
         await Same(
-                memory.Select(g => new
-                {
-                    g.Key,
-                    N = g.Count(),
-                    Others = orders.Count(o => o.PlacedOn.Year == g.Key),
-                }),
-                years.Select(g => new
-                {
-                    g.Key,
-                    N = g.Count(),
-                    Others = ledger.Orders.Count(o => o.PlacedOn.Year == g.Key),
-                }),
+                memory.Select(g => new YearCounts(g.Key, g.Count(), orders.Count(o => o.PlacedOn.Year == g.Key))),
+                years.Select(g => new YearCounts(g.Key, g.Count(), ledger.Orders.Count(o => o.PlacedOn.Year == g.Key))),
                 "a subquery beside the group's aggregate",
                 cancellation
             )
@@ -410,10 +378,12 @@ public static class GroupingQueries
             )
             .ConfigureAwait(false);
         await Same(
-                memory.Where(g => orders.Count(o => o.PlacedOn.Year == g.Key) > n).Select(g => new { g.Key, N = g.Count() }),
+                memory
+                    .Where(g => orders.Count(o => o.PlacedOn.Year == g.Key) > n)
+                    .Select(g => new Counted<int>(g.Key, g.Count())),
                 years
                     .Where(g => ledger.Orders.Count(o => o.PlacedOn.Year == g.Key) > n)
-                    .Select(g => new { g.Key, N = g.Count() }),
+                    .Select(g => new Counted<int>(g.Key, g.Count())),
                 "a later lambda over the same groups",
                 cancellation
             )
@@ -442,10 +412,10 @@ public static class GroupingQueries
             await Same(notesIn.Except(highIn), notes.Except(high), "Except of notes", cancellation).ConfigureAwait(false);
 
             await Same(
-                    customers.Select(c => new { c.Id, c.Name }).Union(orders.Select(o => new { o.Id, Name = o.Note! })),
+                    customers.Select(c => new IdName(c.Id, c.Name)).Union(orders.Select(o => new IdName(o.Id, o.Note!))),
                     ledger
-                        .Customers.Select(c => new { c.Id, c.Name })
-                        .Union(ledger.Orders.Select(o => new { o.Id, Name = o.Note! })),
+                        .Customers.Select(c => new IdName(c.Id, c.Name))
+                        .Union(ledger.Orders.Select(o => new IdName(o.Id, o.Note!))),
                     "Union of an anonymous type",
                     cancellation
                 )
@@ -598,30 +568,28 @@ public static class GroupingQueries
             )
             .ConfigureAwait(false);
         LedgerOracle.SameRows(
-            customers.Select(c => new
-            {
+            customers.Select(c => new CustomerAggregates(
                 c.Id,
-                N = c.Orders.Count,
-                L = (long)c.Orders.Count,
-                S = c.Orders.Sum(o => o.Total),
-                High = c.Orders.Max(o => (decimal?)o.Total),
-                Low = c.Orders.Min(o => (decimal?)o.Total),
-                Mean = Near(c.Orders.Average(o => (decimal?)o.Total)),
-                Over = c.Orders.Count(o => o.Total > t),
-            }),
+                c.Orders.Count,
+                (long)c.Orders.Count,
+                c.Orders.Sum(o => o.Total),
+                c.Orders.Max(o => (decimal?)o.Total),
+                c.Orders.Min(o => (decimal?)o.Total),
+                Near(c.Orders.Average(o => (decimal?)o.Total)),
+                c.Orders.Count(o => o.Total > t)
+            )),
             (
                 await ledger
-                    .Customers.Select(c => new
-                    {
+                    .Customers.Select(c => new CustomerAggregates(
                         c.Id,
-                        N = c.Orders.Count(),
-                        L = c.Orders.LongCount(),
-                        S = c.Orders.Sum(o => o.Total),
-                        High = c.Orders.Max(o => (decimal?)o.Total),
-                        Low = c.Orders.Min(o => (decimal?)o.Total),
-                        Mean = c.Orders.Average(o => (decimal?)o.Total),
-                        Over = c.Orders.Count(o => o.Total > t),
-                    })
+                        c.Orders.Count(),
+                        c.Orders.LongCount(),
+                        c.Orders.Sum(o => o.Total),
+                        c.Orders.Max(o => (decimal?)o.Total),
+                        c.Orders.Min(o => (decimal?)o.Total),
+                        c.Orders.Average(o => (decimal?)o.Total),
+                        c.Orders.Count(o => o.Total > t)
+                    ))
                     .ToListAsync(cancellation)
                     .ConfigureAwait(false)
             ).Select(x => x with { Mean = Near(x.Mean) }),
@@ -629,11 +597,14 @@ public static class GroupingQueries
         );
         InvalidOperationException noMaximum = await Check
             .ThrowsAsync<InvalidOperationException>(
-                () => ledger.Customers.Select(c => new { c.Id, High = c.Orders.Max(o => o.Total) }).ToListAsync(cancellation),
+                () =>
+                    ledger
+                        .Customers.Select(c => new IdValue<decimal>(c.Id, c.Orders.Max(o => o.Total)))
+                        .ToListAsync(cancellation),
                 "a maximum over no order read into a non-nullable member"
             )
             .ConfigureAwait(false);
-        Check.True(noMaximum.Message.Contains("High", StringComparison.Ordinal), "the failure names the member");
+        Check.True(noMaximum.Message.Contains("Value", StringComparison.Ordinal), "the failure names the member");
         await Same(
                 customers.Select(c => orders.Count(o => o.CustomerId == c.Id)),
                 ledger.Customers.Select(c => ledger.Orders.Where(o => o.CustomerId == c.Id).Count()),
@@ -664,41 +635,41 @@ public static class GroupingQueries
             .ConfigureAwait(false);
 
         await Same(
-                customers.Select(c => new { c.Id, S = c.Orders.OrderBy(o => o.PlacedOn).Skip(1).Take(2).Sum(o => o.Total) }),
-                ledger.Customers.Select(c => new
-                {
+                customers.Select(c => new IdValue<decimal>(
                     c.Id,
-                    S = c.Orders.OrderBy(o => o.PlacedOn).Skip(1).Take(2).Sum(o => o.Total),
-                }),
+                    c.Orders.OrderBy(o => o.PlacedOn).Skip(1).Take(2).Sum(o => o.Total)
+                )),
+                ledger.Customers.Select(c => new IdValue<decimal>(
+                    c.Id,
+                    c.Orders.OrderBy(o => o.PlacedOn).Skip(1).Take(2).Sum(o => o.Total)
+                )),
                 "the sum of a paged subquery",
                 cancellation
             )
             .ConfigureAwait(false);
         await Same(
-                customers.Select(c => new { c.Id, N = c.Orders.Select(o => o.Status).Distinct().Count() }),
-                ledger.Customers.Select(c => new { c.Id, N = c.Orders.Select(o => o.Status).Distinct().Count() }),
+                customers.Select(c => new IdValue<int>(c.Id, c.Orders.Select(o => o.Status).Distinct().Count())),
+                ledger.Customers.Select(c => new IdValue<int>(c.Id, c.Orders.Select(o => o.Status).Distinct().Count())),
                 "the count of distinct statuses",
                 cancellation
             )
             .ConfigureAwait(false);
         await Same(
-                customers.Select(c => new
-                {
+                customers.Select(c => new IdValue<int>(
                     c.Id,
-                    Q = c.Orders.Join(lines, o => o.Id, l => l.OrderId, (o, l) => l.Quantity).Sum(),
-                }),
-                ledger.Customers.Select(c => new
-                {
+                    c.Orders.Join(lines, o => o.Id, l => l.OrderId, (o, l) => l.Quantity).Sum()
+                )),
+                ledger.Customers.Select(c => new IdValue<int>(
                     c.Id,
-                    Q = c.Orders.Join(ledger.Lines, o => o.Id, l => l.OrderId, (o, l) => l.Quantity).Sum(),
-                }),
+                    c.Orders.Join(ledger.Lines, o => o.Id, l => l.OrderId, (o, l) => l.Quantity).Sum()
+                )),
                 "the sum over a joined subquery",
                 cancellation
             )
             .ConfigureAwait(false);
         await Same(
-                customers.Select(c => new { c.Id, N = c.Orders.GroupBy(o => o.Status).Count() }),
-                ledger.Customers.Select(c => new { c.Id, N = c.Orders.GroupBy(o => o.Status).Count() }),
+                customers.Select(c => new IdValue<int>(c.Id, c.Orders.GroupBy(o => o.Status).Count())),
+                ledger.Customers.Select(c => new IdValue<int>(c.Id, c.Orders.GroupBy(o => o.Status).Count())),
                 "the count of groups in a subquery",
                 cancellation
             )
@@ -709,49 +680,37 @@ public static class GroupingQueries
                     orders,
                     c => c.Id,
                     o => o.CustomerId,
-                    (c, g) =>
-                        new
-                        {
-                            c.Name,
-                            N = g.Count(),
-                            Total = g.Sum(o => o.Total),
-                        }
+                    (c, g) => new NameTotals(c.Name, g.Count(), g.Sum(o => o.Total))
                 ),
                 ledger.Customers.GroupJoin(
                     ledger.Orders,
                     c => c.Id,
                     o => o.CustomerId,
-                    (c, g) =>
-                        new
-                        {
-                            c.Name,
-                            N = g.Count(),
-                            Total = g.Sum(o => o.Total),
-                        }
+                    (c, g) => new NameTotals(c.Name, g.Count(), g.Sum(o => o.Total))
                 ),
                 "aggregates of GroupJoin groups",
                 cancellation
             )
             .ConfigureAwait(false);
-        var carriedIn = customers.GroupJoin(orders, c => c.Id, o => o.CustomerId, (c, g) => new { c, g });
-        var carried = ledger.Customers.GroupJoin(ledger.Orders, c => c.Id, o => o.CustomerId, (c, g) => new { c, g });
+        var carriedIn = customers.GroupJoin(orders, c => c.Id, o => o.CustomerId, (c, g) => new Carried(c, g));
+        var carried = ledger.Customers.GroupJoin(ledger.Orders, c => c.Id, o => o.CustomerId, (c, g) => new Carried(c, g));
         await Same(
-                carriedIn.Where(x => x.g.Any()).Select(x => x.c.Name),
-                carried.Where(x => x.g.Any()).Select(x => x.c.Name),
+                carriedIn.Where(x => x.G.Any()).Select(x => x.C.Name),
+                carried.Where(x => x.G.Any()).Select(x => x.C.Name),
                 "a carried group read by a later Where",
                 cancellation
             )
             .ConfigureAwait(false);
         await Same(
-                carriedIn.SelectMany(x => x.g.DefaultIfEmpty(), (x, o) => new { x.c.Name, Id = o == null ? null : (int?)o.Id }),
-                carried.SelectMany(x => x.g.DefaultIfEmpty(), (x, o) => new { x.c.Name, Id = (int?)o!.Id }),
+                carriedIn.SelectMany(x => x.G.DefaultIfEmpty(), (x, o) => new NameId(x.C.Name, o == null ? null : (int?)o.Id)),
+                carried.SelectMany(x => x.G.DefaultIfEmpty(), (x, o) => new NameId(x.C.Name, (int?)o!.Id)),
                 "a carried group flattened with DefaultIfEmpty",
                 cancellation
             )
             .ConfigureAwait(false);
         await Same(
-                carriedIn.SelectMany(x => x.c.Orders, (x, o) => o.Id),
-                carried.SelectMany(x => x.c.Orders, (x, o) => o.Id),
+                carriedIn.SelectMany(x => x.C.Orders, (x, o) => o.Id),
+                carried.SelectMany(x => x.C.Orders, (x, o) => o.Id),
                 "the navigation of a carried customer flattened",
                 cancellation
             )
@@ -768,16 +727,14 @@ public static class GroupingQueries
         decimal t = 20m;
 
         await Same(
-                customers.Select(c => new
-                {
+                customers.Select(c => new IdValue<decimal>(
                     c.Id,
-                    Last = c.Orders.OrderByDescending(o => o.PlacedOn).Select(o => o.Total).FirstOrDefault(),
-                }),
-                ledger.Customers.Select(c => new
-                {
+                    c.Orders.OrderByDescending(o => o.PlacedOn).Select(o => o.Total).FirstOrDefault()
+                )),
+                ledger.Customers.Select(c => new IdValue<decimal>(
                     c.Id,
-                    Last = c.Orders.OrderByDescending(o => o.PlacedOn).Select(o => o.Total).FirstOrDefault(),
-                }),
+                    c.Orders.OrderByDescending(o => o.PlacedOn).Select(o => o.Total).FirstOrDefault()
+                )),
                 "FirstOrDefault of a total, zero over no order",
                 cancellation
             )
@@ -785,10 +742,10 @@ public static class GroupingQueries
         await Same(
                 customers
                     .Where(c => c.Orders.Count != 0)
-                    .Select(c => new { c.Id, First = c.Orders.OrderBy(o => o.Id).First().Total }),
+                    .Select(c => new IdValue<decimal>(c.Id, c.Orders.OrderBy(o => o.Id).First().Total)),
                 ledger
                     .Customers.Where(c => c.Orders.Any())
-                    .Select(c => new { c.Id, First = c.Orders.OrderBy(o => o.Id).First().Total }),
+                    .Select(c => new IdValue<decimal>(c.Id, c.Orders.OrderBy(o => o.Id).First().Total)),
                 "a member of First",
                 cancellation
             )
@@ -797,40 +754,42 @@ public static class GroupingQueries
             .ThrowsAsync<InvalidOperationException>(
                 () =>
                     ledger
-                        .Customers.Select(c => new { c.Id, First = c.Orders.OrderBy(o => o.Id).First().Total })
+                        .Customers.Select(c => new IdValue<decimal>(c.Id, c.Orders.OrderBy(o => o.Id).First().Total))
                         .ToListAsync(cancellation),
                 "First over no order read into a non-nullable member"
             )
             .ConfigureAwait(false);
         await Same(
-                customers.Select(c => new
-                {
+                customers.Select(c => new IdValue<Guid?>(
                     c.Id,
-                    Reference = c.Orders.OrderBy(o => o.Id).Select(o => (Guid?)o.Reference).FirstOrDefault(),
-                }),
-                ledger.Customers.Select(c => new
-                {
+                    c.Orders.OrderBy(o => o.Id).Select(o => (Guid?)o.Reference).FirstOrDefault()
+                )),
+                ledger.Customers.Select(c => new IdValue<Guid?>(
                     c.Id,
-                    Reference = c.Orders.OrderBy(o => o.Id).Select(o => (Guid?)o.Reference).FirstOrDefault(),
-                }),
+                    c.Orders.OrderBy(o => o.Id).Select(o => (Guid?)o.Reference).FirstOrDefault()
+                )),
                 "FirstOrDefault of a nullable Guid",
                 cancellation
             )
             .ConfigureAwait(false);
         await Same(
-                customers.Select(c => new { c.Id, Over = c.Orders.OrderBy(o => o.Id).Select(o => o.Total > t).FirstOrDefault() }),
-                ledger.Customers.Select(c => new
-                {
+                customers.Select(c => new IdValue<bool>(
                     c.Id,
-                    Over = c.Orders.OrderBy(o => o.Id).Select(o => o.Total > t).FirstOrDefault(),
-                }),
+                    c.Orders.OrderBy(o => o.Id).Select(o => o.Total > t).FirstOrDefault()
+                )),
+                ledger.Customers.Select(c => new IdValue<bool>(
+                    c.Id,
+                    c.Orders.OrderBy(o => o.Id).Select(o => o.Total > t).FirstOrDefault()
+                )),
                 "FirstOrDefault of a comparison, false over no order",
                 cancellation
             )
             .ConfigureAwait(false);
         await Same(
-                customers.Where(c => c.Orders.Count != 0).Select(c => new { c.Id, c.Orders.First().Customer!.Name }),
-                ledger.Customers.Where(c => c.Orders.Any()).Select(c => new { c.Id, c.Orders.First().Customer!.Name }),
+                customers.Where(c => c.Orders.Count != 0).Select(c => new IdValue<string>(c.Id, c.Orders.First().Customer!.Name)),
+                ledger
+                    .Customers.Where(c => c.Orders.Any())
+                    .Select(c => new IdValue<string>(c.Id, c.Orders.First().Customer!.Name)),
                 "a navigation read from First",
                 cancellation
             )
@@ -838,10 +797,10 @@ public static class GroupingQueries
         await Same(
                 customers
                     .Where(c => c.Orders.Any(o => o.Total > t))
-                    .Select(c => new { c.Id, Over = c.Orders.OrderBy(o => o.Id).First(o => o.Total > t).Id }),
+                    .Select(c => new IdValue<int>(c.Id, c.Orders.OrderBy(o => o.Id).First(o => o.Total > t).Id)),
                 ledger
                     .Customers.Where(c => c.Orders.Any(o => o.Total > t))
-                    .Select(c => new { c.Id, Over = c.Orders.OrderBy(o => o.Id).First(o => o.Total > t).Id }),
+                    .Select(c => new IdValue<int>(c.Id, c.Orders.OrderBy(o => o.Id).First(o => o.Total > t).Id)),
                 "First with a predicate",
                 cancellation
             )
@@ -969,8 +928,7 @@ public static class GroupingQueries
 
         List<Led.Order> read = await ledger.Orders.AsNoTracking().ToListAsync(cancellation).ConfigureAwait(false);
         var placed = await Same(
-                read.Select(o => new
-                {
+                read.Select(o => new DateParts(
                     o.Id,
                     o.PlacedOn.Year,
                     o.PlacedOn.Month,
@@ -981,10 +939,9 @@ public static class GroupingQueries
                     o.PlacedOn.Minute,
                     o.PlacedOn.Second,
                     o.PlacedOn.Date,
-                    Only = DateOnly.FromDateTime(o.PlacedOn),
-                }),
-                ledger.Orders.Select(o => new
-                {
+                    DateOnly.FromDateTime(o.PlacedOn)
+                )),
+                ledger.Orders.Select(o => new DateParts(
                     o.Id,
                     o.PlacedOn.Year,
                     o.PlacedOn.Month,
@@ -995,8 +952,8 @@ public static class GroupingQueries
                     o.PlacedOn.Minute,
                     o.PlacedOn.Second,
                     o.PlacedOn.Date,
-                    Only = DateOnly.FromDateTime(o.PlacedOn),
-                }),
+                    DateOnly.FromDateTime(o.PlacedOn)
+                )),
                 "the members of a timestamp with time zone read as DateTime",
                 cancellation
             )
@@ -1004,8 +961,7 @@ public static class GroupingQueries
         Check.True(placed.All(x => x.Date.Kind == DateTimeKind.Utc), "PlacedOn.Date reads back as UTC");
         Check.True(placed.Any(x => x.DayOfWeek == DayOfWeek.Sunday), "DayOfWeek of the Sunday order is Sunday");
         await Same(
-                read.Select(o => new
-                {
+                read.Select(o => new DateParts(
                     o.Id,
                     o.LocalStamp.Year,
                     o.LocalStamp.Month,
@@ -1016,10 +972,9 @@ public static class GroupingQueries
                     o.LocalStamp.Minute,
                     o.LocalStamp.Second,
                     o.LocalStamp.Date,
-                    Only = DateOnly.FromDateTime(o.LocalStamp),
-                }),
-                ledger.Orders.Select(o => new
-                {
+                    DateOnly.FromDateTime(o.LocalStamp)
+                )),
+                ledger.Orders.Select(o => new DateParts(
                     o.Id,
                     o.LocalStamp.Year,
                     o.LocalStamp.Month,
@@ -1030,15 +985,14 @@ public static class GroupingQueries
                     o.LocalStamp.Minute,
                     o.LocalStamp.Second,
                     o.LocalStamp.Date,
-                    Only = DateOnly.FromDateTime(o.LocalStamp),
-                }),
+                    DateOnly.FromDateTime(o.LocalStamp)
+                )),
                 "the members of a timestamp",
                 cancellation
             )
             .ConfigureAwait(false);
         await Same(
-                read.Select(o => new
-                {
+                read.Select(o => new OffsetParts(
                     o.Id,
                     o.Stamped.Year,
                     o.Stamped.Month,
@@ -1048,10 +1002,9 @@ public static class GroupingQueries
                     o.Stamped.Hour,
                     o.Stamped.Minute,
                     o.Stamped.Second,
-                    o.Stamped.Date,
-                }),
-                ledger.Orders.Select(o => new
-                {
+                    o.Stamped.Date
+                )),
+                ledger.Orders.Select(o => new OffsetParts(
                     o.Id,
                     o.Stamped.Year,
                     o.Stamped.Month,
@@ -1061,50 +1014,29 @@ public static class GroupingQueries
                     o.Stamped.Hour,
                     o.Stamped.Minute,
                     o.Stamped.Second,
-                    o.Stamped.Date,
-                }),
+                    o.Stamped.Date
+                )),
                 "the members of a timestamp with time zone read as DateTimeOffset",
                 cancellation
             )
             .ConfigureAwait(false);
         await Same(
-                read.Select(o => new
-                {
+                read.Select(o => new DayParts(o.Id, o.Day.Year, o.Day.Month, o.Day.Day, o.Day.DayOfYear, o.Day.DayOfWeek)),
+                ledger.Orders.Select(o => new DayParts(
                     o.Id,
                     o.Day.Year,
                     o.Day.Month,
                     o.Day.Day,
                     o.Day.DayOfYear,
-                    o.Day.DayOfWeek,
-                }),
-                ledger.Orders.Select(o => new
-                {
-                    o.Id,
-                    o.Day.Year,
-                    o.Day.Month,
-                    o.Day.Day,
-                    o.Day.DayOfYear,
-                    o.Day.DayOfWeek,
-                }),
+                    o.Day.DayOfWeek
+                )),
                 "the members of a date",
                 cancellation
             )
             .ConfigureAwait(false);
         await Same(
-                read.Select(o => new
-                {
-                    o.Id,
-                    o.At.Hour,
-                    o.At.Minute,
-                    o.At.Second,
-                }),
-                ledger.Orders.Select(o => new
-                {
-                    o.Id,
-                    o.At.Hour,
-                    o.At.Minute,
-                    o.At.Second,
-                }),
+                read.Select(o => new TimeParts(o.Id, o.At.Hour, o.At.Minute, o.At.Second)),
+                ledger.Orders.Select(o => new TimeParts(o.Id, o.At.Hour, o.At.Minute, o.At.Second)),
                 "the members of a time",
                 cancellation
             )
@@ -1242,6 +1174,76 @@ public static class GroupingQueries
             .ConfigureAwait(false);
         Check.Equal("Asia/Ho_Chi_Minh", zone.Single(), $"the session time zone {when}");
     }
+
+    private sealed record Counted<TKey>(TKey Key, int N);
+
+    private sealed record KeySum(int? Key, decimal Sum);
+
+    private sealed record KeyTotal(int? Key, decimal Total);
+
+    private sealed record GroupTotals(int? Key, int N, decimal Total, decimal Low, decimal High, decimal Mean);
+
+    private sealed record CustomerYear(int? CustomerId, int Year);
+
+    private sealed record CustomerYearCount(int? CustomerId, int Year, int N);
+
+    private sealed record YearMonth(int Year, int Month);
+
+    private sealed record YearMonthCount(int Year, int Month, int N);
+
+    private sealed record YearCounts(int Key, int N, int Others);
+
+    private sealed record IdName(int Id, string? Name);
+
+    private sealed record IdValue<T>(int Id, T Value);
+
+    private sealed record CustomerAggregates(
+        int Id,
+        int N,
+        long L,
+        decimal S,
+        decimal? High,
+        decimal? Low,
+        decimal? Mean,
+        int Over
+    );
+
+    private sealed record NameTotals(string Name, int N, decimal Total);
+
+    private sealed record NameId(string Name, int? Id);
+
+    private sealed record Carried(Led.Customer C, IEnumerable<Led.Order> G);
+
+    private sealed record DateParts(
+        int Id,
+        int Year,
+        int Month,
+        int Day,
+        int DayOfYear,
+        DayOfWeek DayOfWeek,
+        int Hour,
+        int Minute,
+        int Second,
+        DateTime Date,
+        DateOnly Only
+    );
+
+    private sealed record OffsetParts(
+        int Id,
+        int Year,
+        int Month,
+        int Day,
+        int DayOfYear,
+        DayOfWeek DayOfWeek,
+        int Hour,
+        int Minute,
+        int Second,
+        DateTime Date
+    );
+
+    private sealed record DayParts(int Id, int Year, int Month, int Day, int DayOfYear, DayOfWeek DayOfWeek);
+
+    private sealed record TimeParts(int Id, int Hour, int Minute, int Second);
 
     private static string OrderText(Led.Order o) =>
         string.Join(
