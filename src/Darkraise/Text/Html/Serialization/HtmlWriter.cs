@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Darkraise.Text.Html.Core;
 
@@ -71,7 +72,7 @@ public sealed class HtmlWriter
 
         var sb = new StringBuilder(4096);
         using var writer = new StringWriter(sb);
-        WriteDocumentTo(doc, writer, resolvedOptions);
+        WriteDocumentTo(doc, writer, resolvedOptions, probe: null);
         return sb.ToString();
     }
 
@@ -93,7 +94,7 @@ public sealed class HtmlWriter
 
         var sb = new StringBuilder(512);
         using var writer = new StringWriter(sb);
-        WriteNodeTo(node, writer, resolvedOptions, depth: 0, ParentIsRaw(node));
+        WriteNodeTo(node, writer, resolvedOptions, depth: 0, ParentIsRaw(node), probe: null);
         return sb.ToString();
     }
 
@@ -120,7 +121,7 @@ public sealed class HtmlWriter
 
         var resolvedOptions = options ?? HtmlWriterOptions.Default;
         resolvedOptions.Validate();
-        WriteDocumentTo(doc, writer, resolvedOptions);
+        WriteDocumentTo(doc, writer, resolvedOptions, probe: null);
     }
 
     /// <summary>
@@ -143,7 +144,7 @@ public sealed class HtmlWriter
 
         var resolvedOptions = options ?? HtmlWriterOptions.Default;
         resolvedOptions.Validate();
-        WriteNodeTo(node, writer, resolvedOptions, depth: 0, ParentIsRaw(node));
+        WriteNodeTo(node, writer, resolvedOptions, depth: 0, ParentIsRaw(node), probe: null);
     }
 
     // -------------------------------------------------------------------------
@@ -159,6 +160,9 @@ public sealed class HtmlWriter
     /// The character encoding to use when writing to the stream.
     /// When <see langword="null"/>, the document's own <see cref="HtmlDocument.Encoding"/>
     /// is used; if that is also <see langword="null"/>, <see cref="Encoding.UTF8"/> is assumed.
+    /// A character of text or of an attribute value that this encoding cannot represent is written as a
+    /// numeric character reference (<c>&amp;#x4E2D;</c>); text inside <c>script</c>, <c>style</c> and
+    /// <c>xmp</c>, comments, names and the doctype are left to the encoding.
     /// </param>
     /// <param name="options">
     /// Serialization options, or <see langword="null"/> to use <see cref="HtmlWriterOptions.Default"/>.
@@ -182,7 +186,7 @@ public sealed class HtmlWriter
 
         var effectiveEncoding = encoding ?? doc.Encoding ?? Encoding.UTF8;
         using var textWriter = new StreamWriter(stream, effectiveEncoding, leaveOpen: true);
-        WriteDocumentTo(doc, textWriter, resolvedOptions);
+        WriteDocumentTo(doc, textWriter, resolvedOptions, RepresentabilityProbe.For(effectiveEncoding));
     }
 
     // -------------------------------------------------------------------------
@@ -297,13 +301,15 @@ public sealed class HtmlWriter
 
     /// <summary>
     /// Writes <paramref name="node"/> and its descendants with <see cref="HtmlWriterOptions.Default"/> at depth 0.
-    /// Text is escaped unless its parent element is a raw-text element.
+    /// Text is escaped unless its parent element is a raw-text element. With an <paramref name="encoding"/> that is
+    /// not a Unicode encoding, a character of escaped text or of an attribute value that it cannot represent is
+    /// written as a numeric character reference.
     /// </summary>
     /// <exception cref="InvalidOperationException">The tree is nested deeper than 1,024 levels.</exception>
-    internal static string OuterMarkup(HtmlNode node)
+    internal static string OuterMarkup(HtmlNode node, Encoding? encoding = null)
     {
         using var writer = new StringWriter();
-        WriteNodeTo(node, writer, HtmlWriterOptions.Default, depth: 0, ParentIsRaw(node));
+        WriteNodeTo(node, writer, HtmlWriterOptions.Default, depth: 0, ParentIsRaw(node), RepresentabilityProbe.For(encoding));
         return writer.ToString();
     }
 
@@ -323,7 +329,7 @@ public sealed class HtmlWriter
         using var writer = new StringWriter();
         for (var child = node.FirstChild; child is not null; child = child.NextSibling)
         {
-            WriteNodeTo(child, writer, HtmlWriterOptions.Default, depth: 0, isRaw);
+            WriteNodeTo(child, writer, HtmlWriterOptions.Default, depth: 0, isRaw, probe: null);
         }
 
         return writer.ToString();
@@ -336,7 +342,7 @@ public sealed class HtmlWriter
     internal static string EscapeAttributeValue(string value)
     {
         using var writer = new StringWriter();
-        WriteEncodedAttributeValue(value, writer, '"');
+        WriteEncodedAttributeValue(value, writer, '"', probe: null);
         return writer.ToString();
     }
 
@@ -347,7 +353,12 @@ public sealed class HtmlWriter
     // Core document serialization
     // -------------------------------------------------------------------------
 
-    private static void WriteDocumentTo(HtmlDocument doc, TextWriter writer, HtmlWriterOptions options)
+    private static void WriteDocumentTo(
+        HtmlDocument doc,
+        TextWriter writer,
+        HtmlWriterOptions options,
+        RepresentabilityProbe? probe
+    )
     {
         var node = doc.FirstChild;
         var first = true;
@@ -359,7 +370,7 @@ public sealed class HtmlWriter
                 writer.Write(options.NewLine);
             }
 
-            WriteNodeTo(node, writer, options, depth: 0, parentIsRaw: false);
+            WriteNodeTo(node, writer, options, depth: 0, parentIsRaw: false, probe);
             first = false;
             node = node.NextSibling;
         }
@@ -371,7 +382,14 @@ public sealed class HtmlWriter
 
     private const int MaxDepth = 1024;
 
-    private static void WriteNodeTo(HtmlNode node, TextWriter writer, HtmlWriterOptions options, int depth, bool parentIsRaw)
+    private static void WriteNodeTo(
+        HtmlNode node,
+        TextWriter writer,
+        HtmlWriterOptions options,
+        int depth,
+        bool parentIsRaw,
+        RepresentabilityProbe? probe
+    )
     {
         if (depth > MaxDepth)
             throw new InvalidOperationException($"HTML serialization exceeded maximum nesting depth of {MaxDepth}.");
@@ -379,7 +397,7 @@ public sealed class HtmlWriter
         switch (node.NodeType)
         {
             case HtmlNodeType.Document:
-                WriteDocumentTo((HtmlDocument)node, writer, options);
+                WriteDocumentTo((HtmlDocument)node, writer, options, probe);
                 break;
 
             case HtmlNodeType.DocumentType:
@@ -387,11 +405,11 @@ public sealed class HtmlWriter
                 break;
 
             case HtmlNodeType.Element:
-                WriteElement((HtmlElement)node, writer, options, depth, parentIsRaw);
+                WriteElement((HtmlElement)node, writer, options, depth, parentIsRaw, probe);
                 break;
 
             case HtmlNodeType.Text:
-                WriteTextNode((HtmlTextNode)node, writer, options, parentIsRaw);
+                WriteTextNode((HtmlTextNode)node, writer, parentIsRaw, probe);
                 break;
 
             case HtmlNodeType.Comment:
@@ -443,7 +461,8 @@ public sealed class HtmlWriter
         TextWriter writer,
         HtmlWriterOptions options,
         int depth,
-        bool parentIsRaw
+        bool parentIsRaw,
+        RepresentabilityProbe? probe
     )
     {
         var isRaw = HtmlConstants.IsRawTextElement(element.LocalName);
@@ -458,7 +477,7 @@ public sealed class HtmlWriter
         // Opening tag
         writer.Write('<');
         writer.Write(element.LocalName);
-        WriteAttributes(element, writer, options);
+        WriteAttributes(element, writer, options, probe);
 
         if (isVoid)
         {
@@ -471,7 +490,7 @@ public sealed class HtmlWriter
         // Children
         if (element.HasChildNodes)
         {
-            WriteChildren(element, writer, options, depth, isRaw);
+            WriteChildren(element, writer, options, depth, isRaw, probe);
         }
 
         // Closing tag — check optional-tag omission
@@ -495,7 +514,14 @@ public sealed class HtmlWriter
     // Children of an element
     // -------------------------------------------------------------------------
 
-    private static void WriteChildren(HtmlElement parent, TextWriter writer, HtmlWriterOptions options, int depth, bool isRaw)
+    private static void WriteChildren(
+        HtmlElement parent,
+        TextWriter writer,
+        HtmlWriterOptions options,
+        int depth,
+        bool isRaw,
+        RepresentabilityProbe? probe
+    )
     {
         var childDepth = depth + 1;
         var hasBlockChildren = !isRaw && HasBlockChildren(parent);
@@ -511,7 +537,7 @@ public sealed class HtmlWriter
                 writer.Write(options.NewLine);
             }
 
-            WriteNodeTo(child, writer, options, childDepth, parentIsRaw: isRaw);
+            WriteNodeTo(child, writer, options, childDepth, parentIsRaw: isRaw, probe);
 
             first = false;
             child = child.NextSibling;
@@ -527,7 +553,7 @@ public sealed class HtmlWriter
     // Text node
     // -------------------------------------------------------------------------
 
-    private static void WriteTextNode(HtmlTextNode textNode, TextWriter writer, HtmlWriterOptions options, bool parentIsRaw)
+    private static void WriteTextNode(HtmlTextNode textNode, TextWriter writer, bool parentIsRaw, RepresentabilityProbe? probe)
     {
         var text = textNode.Text;
 
@@ -543,7 +569,7 @@ public sealed class HtmlWriter
         }
         else
         {
-            WriteEncodedText(text, writer);
+            WriteEncodedText(text, writer, probe);
         }
     }
 
@@ -573,7 +599,12 @@ public sealed class HtmlWriter
     // Attributes
     // -------------------------------------------------------------------------
 
-    private static void WriteAttributes(HtmlElement element, TextWriter writer, HtmlWriterOptions options)
+    private static void WriteAttributes(
+        HtmlElement element,
+        TextWriter writer,
+        HtmlWriterOptions options,
+        RepresentabilityProbe? probe
+    )
     {
         IEnumerable<HtmlAttribute> attributes = element.Attributes;
 
@@ -596,7 +627,7 @@ public sealed class HtmlWriter
             writer.Write('=');
             writer.Write(options.AttributeQuoteChar);
 
-            WriteEncodedAttributeValue(attr.Value, writer, options.AttributeQuoteChar);
+            WriteEncodedAttributeValue(attr.Value, writer, options.AttributeQuoteChar, probe);
 
             writer.Write(options.AttributeQuoteChar);
         }
@@ -608,34 +639,37 @@ public sealed class HtmlWriter
 
     /// <summary>
     /// Encodes characters that are special in HTML text content:
-    /// <c>&amp;</c>, <c>&lt;</c>, and <c>&gt;</c>.
+    /// <c>&amp;</c>, <c>&lt;</c>, and <c>&gt;</c>, and each character <paramref name="probe"/> finds the target
+    /// encoding cannot represent.
     /// </summary>
-    private static void WriteEncodedText(ReadOnlySpan<char> text, TextWriter writer)
+    private static void WriteEncodedText(ReadOnlySpan<char> text, TextWriter writer, RepresentabilityProbe? probe)
     {
         var start = 0;
+        var i = 0;
 
-        for (var i = 0; i < text.Length; i++)
+        while (i < text.Length)
         {
+            var length = 1;
             var replacement = text[i] switch
             {
                 '&' => "&amp;",
                 '<' => "&lt;",
                 '>' => "&gt;",
-                _ => null,
+                _ => UnrepresentableReference(text, i, probe, out length),
             };
 
-            if (replacement is null)
+            if (replacement is not null)
             {
-                continue;
+                if (i > start)
+                {
+                    writer.Write(text[start..i]);
+                }
+
+                writer.Write(replacement);
+                start = i + length;
             }
 
-            if (i > start)
-            {
-                writer.Write(text[start..i]);
-            }
-
-            writer.Write(replacement);
-            start = i + 1;
+            i += length;
         }
 
         if (start < text.Length)
@@ -646,41 +680,158 @@ public sealed class HtmlWriter
 
     /// <summary>
     /// Encodes characters that are special inside an attribute value:
-    /// <c>&amp;</c>, <c>&lt;</c>, <c>&gt;</c>, and the chosen quote character.
+    /// <c>&amp;</c>, <c>&lt;</c>, <c>&gt;</c>, and the chosen quote character, and each character
+    /// <paramref name="probe"/> finds the target encoding cannot represent.
     /// </summary>
-    private static void WriteEncodedAttributeValue(ReadOnlySpan<char> value, TextWriter writer, char quoteChar)
+    private static void WriteEncodedAttributeValue(
+        ReadOnlySpan<char> value,
+        TextWriter writer,
+        char quoteChar,
+        RepresentabilityProbe? probe
+    )
     {
         var quoteEntity = quoteChar == '"' ? "&quot;" : "&#39;";
         var start = 0;
+        var i = 0;
 
-        for (var i = 0; i < value.Length; i++)
+        while (i < value.Length)
         {
+            var length = 1;
             string? replacement = value[i] switch
             {
                 '&' => "&amp;",
                 '<' => "&lt;",
                 '>' => "&gt;",
                 var c when c == quoteChar => quoteEntity,
-                _ => null,
+                _ => UnrepresentableReference(value, i, probe, out length),
             };
 
-            if (replacement is null)
+            if (replacement is not null)
             {
-                continue;
+                if (i > start)
+                {
+                    writer.Write(value[start..i]);
+                }
+
+                writer.Write(replacement);
+                start = i + length;
             }
 
-            if (i > start)
-            {
-                writer.Write(value[start..i]);
-            }
-
-            writer.Write(replacement);
-            start = i + 1;
+            i += length;
         }
 
         if (start < value.Length)
         {
             writer.Write(value[start..]);
+        }
+    }
+
+    /// <summary>
+    /// Returns <c>&amp;#x<i>hex</i>;</c> for the code point at <paramref name="index"/> when
+    /// <paramref name="probe"/> finds the target encoding cannot represent it, else <see langword="null"/>.
+    /// <paramref name="length"/> is the number of <see cref="char"/>s of the code point: 2 for a surrogate pair.
+    /// A lone surrogate is left to the encoder.
+    /// </summary>
+    private static string? UnrepresentableReference(
+        ReadOnlySpan<char> text,
+        int index,
+        RepresentabilityProbe? probe,
+        out int length
+    )
+    {
+        length = 1;
+        var c = text[index];
+        if (probe is null || c <= '\u007F')
+        {
+            return null;
+        }
+
+        int codePoint;
+        if (char.IsHighSurrogate(c) && index + 1 < text.Length && char.IsLowSurrogate(text[index + 1]))
+        {
+            length = 2;
+            codePoint = char.ConvertToUtf32(c, text[index + 1]);
+        }
+        else if (char.IsSurrogate(c))
+        {
+            return null;
+        }
+        else
+        {
+            codePoint = c;
+        }
+
+        return probe.CanRepresent(codePoint, text.Slice(index, length))
+            ? null
+            : "&#x" + codePoint.ToString("X", CultureInfo.InvariantCulture) + ";";
+    }
+
+    /// <summary>
+    /// Answers whether a target encoding can represent a code point, by encoding it once with a fallback that only
+    /// records that it was called; the answer is cached per code point. One probe serves one write.
+    /// </summary>
+    private sealed class RepresentabilityProbe
+    {
+        private readonly RecordingFallback _fallback = new();
+        private readonly Encoder _encoder;
+        private readonly byte[] _bytes;
+        private readonly Dictionary<int, bool> _answers = [];
+
+        private RepresentabilityProbe(Encoding encoding)
+        {
+            var clone = (Encoding)encoding.Clone();
+            clone.EncoderFallback = _fallback;
+            _encoder = clone.GetEncoder();
+            _bytes = new byte[clone.GetMaxByteCount(2)];
+        }
+
+        /// <summary>Returns a probe for <paramref name="encoding"/>, or <see langword="null"/> for none or a Unicode encoding.</summary>
+        internal static RepresentabilityProbe? For(Encoding? encoding) =>
+            encoding is null or UTF8Encoding or UnicodeEncoding or UTF32Encoding ? null : new RepresentabilityProbe(encoding);
+
+        internal bool CanRepresent(int codePoint, ReadOnlySpan<char> chars)
+        {
+            if (_answers.TryGetValue(codePoint, out var known))
+            {
+                return known;
+            }
+
+            _fallback.Called = false;
+            _encoder.Reset();
+            _encoder.GetBytes(chars, _bytes, flush: true);
+            var answer = !_fallback.Called;
+            _answers[codePoint] = answer;
+            return answer;
+        }
+    }
+
+    private sealed class RecordingFallback : EncoderFallback
+    {
+        internal bool Called { get; set; }
+
+        public override int MaxCharCount => 0;
+
+        public override EncoderFallbackBuffer CreateFallbackBuffer() => new Buffer(this);
+
+        private sealed class Buffer(RecordingFallback owner) : EncoderFallbackBuffer
+        {
+            public override int Remaining => 0;
+
+            public override bool Fallback(char charUnknown, int index)
+            {
+                owner.Called = true;
+                return false;
+            }
+
+            public override bool Fallback(char charUnknownHigh, char charUnknownLow, int index)
+            {
+                owner.Called = true;
+                return false;
+            }
+
+            public override char GetNextChar() => '\0';
+
+            public override bool MovePrevious() => false;
         }
     }
 
