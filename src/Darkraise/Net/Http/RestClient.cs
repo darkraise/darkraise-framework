@@ -112,18 +112,13 @@ public sealed class RestClient : IRestClient
                 catch when (failed) { }
             }
         }
-        catch (TaskCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
         {
-            return new RestResponse
-            {
-                StatusCode = HttpStatusCode.InternalServerError,
-                ErrorMessage = ex.Message,
-                ErrorException = ex,
-            };
+            return new RestResponse { ErrorMessage = ex.Message, ErrorException = ex };
         }
     }
 
