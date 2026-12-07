@@ -74,17 +74,21 @@ internal sealed class LocationPath(bool isAbsolute, IReadOnlyList<LocationStep> 
 
         foreach (var step in Steps)
         {
+            if (currentNodes.Count == 1)
+            {
+                currentNodes = EvaluateStep(step, context.WithNode(currentNodes[0], 1, 1));
+                continue;
+            }
+
             var nextNodes = new List<HtmlNode>();
 
             for (var i = 0; i < currentNodes.Count; i++)
             {
                 var stepContext = context.WithNode(currentNodes[i], i + 1, currentNodes.Count);
-                var stepNodes = EvaluateStep(step, stepContext);
-                nextNodes.AddRange(stepNodes);
+                nextNodes.AddRange(EvaluateStep(step, stepContext));
             }
 
-            // Deduplicate and preserve document order.
-            currentNodes = DeduplicateInDocumentOrder(nextNodes);
+            currentNodes = context.Order.Sort(nextNodes);
         }
 
         return currentNodes;
@@ -99,14 +103,22 @@ internal sealed class LocationPath(bool isAbsolute, IReadOnlyList<LocationStep> 
         var axisNodes = SelectAxis(step.Axis, context.ContextNode);
         var filtered = axisNodes.Where(n => MatchesNodeTest(step.Axis, step.NodeTest, n)).ToList();
 
-        // Apply predicates left-to-right.
+        // Apply predicates left-to-right, counting positions along the axis (nearest first on a reverse axis).
         foreach (var predicate in step.Predicates)
         {
             filtered = ApplyPredicate(predicate, filtered, context);
         }
 
+        if (IsReverseAxis(step.Axis))
+        {
+            filtered.Reverse();
+        }
+
         return filtered;
     }
+
+    private static bool IsReverseAxis(XPathAxis axis) =>
+        axis is XPathAxis.Ancestor or XPathAxis.AncestorOrSelf or XPathAxis.Preceding or XPathAxis.PrecedingSibling;
 
     private static IEnumerable<HtmlNode> SelectAxis(XPathAxis axis, HtmlNode contextNode)
     {
@@ -212,28 +224,6 @@ internal sealed class LocationPath(bool isAbsolute, IReadOnlyList<LocationStep> 
         return result;
     }
 
-    private static List<HtmlNode> DeduplicateInDocumentOrder(List<HtmlNode> nodes)
-    {
-        if (nodes.Count <= 1)
-        {
-            return nodes;
-        }
-
-        // Use identity equality; rely on the order already being roughly document order.
-        var seen = new HashSet<HtmlNode>(ReferenceEqualityComparer.Instance);
-        var result = new List<HtmlNode>(nodes.Count);
-
-        foreach (var node in nodes)
-        {
-            if (seen.Add(node))
-            {
-                result.Add(node);
-            }
-        }
-
-        return result;
-    }
-
     private static IEnumerable<HtmlNode> Prepend(HtmlNode first, IEnumerable<HtmlNode> rest)
     {
         yield return first;
@@ -286,14 +276,15 @@ internal sealed class LocationPath(bool isAbsolute, IReadOnlyList<LocationStep> 
 
     private static IEnumerable<HtmlNode> Preceding(HtmlNode node)
     {
-        // All nodes that come before in document order, excluding ancestors.
+        // All nodes that come before in document order, excluding ancestors, nearest first: each previous
+        // sibling's subtree in reverse document order, then the same from the parent.
         var current = node;
         while (current is not null)
         {
             var prev = current.PreviousSibling;
             while (prev is not null)
             {
-                foreach (var descendantOrSelf in Prepend(prev, prev.Descendants()))
+                foreach (var descendantOrSelf in ReverseSubtree(prev))
                 {
                     yield return descendantOrSelf;
                 }
@@ -303,6 +294,25 @@ internal sealed class LocationPath(bool isAbsolute, IReadOnlyList<LocationStep> 
 
             current = current.ParentNode;
         }
+    }
+
+    private static Stack<HtmlNode> ReverseSubtree(HtmlNode root)
+    {
+        // Reverse pre-order: last descendant first, the root last.
+        var stack = new Stack<HtmlNode>();
+        stack.Push(root);
+        var output = new Stack<HtmlNode>();
+        while (stack.Count > 0)
+        {
+            var current = stack.Pop();
+            output.Push(current);
+            for (var child = current.LastChild; child is not null; child = child.PreviousSibling)
+            {
+                stack.Push(child);
+            }
+        }
+
+        return output;
     }
 
     // -------------------------------------------------------------------------
