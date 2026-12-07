@@ -17,7 +17,7 @@ internal static partial class QueryTranslator
             LambdaExpression outerKey = ArgumentLambda(call, 2, 1);
             LambdaExpression innerKey = ArgumentLambda(call, 3, 1);
             LambdaExpression result = ArgumentLambda(call, 4, 2);
-            if (Paged || distinct)
+            if (Paged || distinct || Grouped)
                 Wrap(keepOrderings: true);
             Inner inner = InnerQuery(call.Arguments[1], correlated: false, setRoots);
             SqlExpression on = KeyCondition(outerKey, innerKey, inner.Element);
@@ -89,7 +89,7 @@ internal static partial class QueryTranslator
                 throw Overload(call);
             LambdaExpression collection = ArgumentLambda(call, 1, 1);
             LambdaExpression? result = call.Arguments.Count == 3 ? ArgumentLambda(call, 2, 2) : null;
-            if (Paged || distinct)
+            if (Paged || distinct || Grouped)
                 Wrap(keepOrderings: true);
             Expression body = collection.Body;
             bool left = false;
@@ -267,7 +267,8 @@ internal static partial class QueryTranslator
         }
 
         // An inner sequence read by a translation of its own, sharing the aliases, parameters and set slots: a table
-        // and its Where predicate, or a derived table when it pages or is distinct. A correlated inner cannot be one.
+        // and its Where predicate, or a derived table when it pages, is distinct or is grouped. A correlated inner
+        // cannot be one.
         private Inner InnerQuery(Expression tree, bool correlated, bool setRoot)
         {
             var inner = new Translation(model, rowTypes, dialect, expressions, sensitive)
@@ -281,7 +282,9 @@ internal static partial class QueryTranslator
             inner.Apply(tree);
             if (inner.pendingGroup is { } group)
                 throw Refused(group.Call, GroupJoinAlone);
-            if (inner.Paged || inner.distinct)
+            if (inner.element is GroupingElement grouping)
+                throw Refused(grouping.Source, GroupNeedsSelect);
+            if (inner.Paged || inner.distinct || inner.Grouped)
             {
                 if (correlated)
                     throw Refused(tree, "a correlated inner sequence composes only Where and Select.");

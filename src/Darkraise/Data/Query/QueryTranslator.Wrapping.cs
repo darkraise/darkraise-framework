@@ -164,11 +164,12 @@ internal static partial class QueryTranslator
             return Result();
         }
 
-        // Any and All test whether a row exists; neither needs the select's orderings.
-        private TranslatedQuery Test(LambdaExpression? all)
+        // Any and All test whether a row exists; neither needs the select's orderings. All's predicate is already in
+        // the select when tested says so.
+        private TranslatedQuery Test(LambdaExpression? all, bool tested)
         {
             Unordered();
-            if (all is not null)
+            if (all is not null && !tested)
                 predicate = And(predicate, ExpressionTranslator.Not(Predicate(all)));
             SqlExpression exists = new SqlExists(Current([new SqlProjection(new SqlLiteral(SqlLiteralKind.One), null)]));
             if (all is not null)
@@ -239,10 +240,10 @@ internal static partial class QueryTranslator
         }
 
         // An aggregate or test removes the select's orderings; a paged or distinct select keeps its own inside a
-        // derived table (R4).
+        // derived table (R4), and a grouped select is one so that the terminal reads its groups.
         private void Unordered()
         {
-            if (Paged || distinct)
+            if (Paged || distinct || Grouped)
                 Wrap(keepOrderings: false);
             else
                 orderings = [];

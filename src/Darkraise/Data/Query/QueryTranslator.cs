@@ -205,6 +205,8 @@ internal static partial class QueryTranslator
 
         private bool Paged => limit is not null || offset is not null;
 
+        private bool Grouped => groupBy.Count > 0;
+
         public TranslatedQuery Run(Expression tree, TerminalOperator terminal)
         {
             LambdaExpression? all = null;
@@ -230,15 +232,14 @@ internal static partial class QueryTranslator
             Apply(tree);
             if (pendingGroup is { } group)
                 throw Refused(group.Call, GroupJoinAlone);
-            if (element is GroupingElement grouping)
-                throw Refused(grouping.Source, GroupNeedsSelect);
+            bool tested = element is GroupingElement grouping && OverGroups(grouping, terminal, all);
             composed |= terminal is not (TerminalOperator.ToList or TerminalOperator.ToArray or TerminalOperator.Stream);
             return terminal switch
             {
                 TerminalOperator.ToList or TerminalOperator.ToArray or TerminalOperator.Stream => Result(),
                 TerminalOperator.First or TerminalOperator.FirstOrDefault => Limited(terminal, SqlLiteralKind.One),
                 TerminalOperator.Single or TerminalOperator.SingleOrDefault => Limited(terminal, SqlLiteralKind.Two),
-                TerminalOperator.Any or TerminalOperator.All => Test(all),
+                TerminalOperator.Any or TerminalOperator.All => Test(all, tested),
                 _ => Aggregate(tree, terminal),
             };
         }
@@ -410,15 +411,32 @@ internal static partial class QueryTranslator
             string name = call.Method.Name;
             if (pendingGroup is { } group && name != nameof(Queryable.SelectMany))
                 throw Refused(group.Call, GroupJoinAlone);
-            if (element is GroupingElement grouping && name != nameof(Queryable.Select))
+            if (
+                element is GroupingElement grouping
+                && name
+                    is not (
+                        nameof(Queryable.Where)
+                        or nameof(Queryable.OrderBy)
+                        or nameof(Queryable.OrderByDescending)
+                        or nameof(Queryable.ThenBy)
+                        or nameof(Queryable.ThenByDescending)
+                        or nameof(Queryable.Select)
+                    )
+            )
+            {
                 throw Refused(grouping.Source, GroupNeedsSelect);
+            }
             switch (name)
             {
                 case nameof(Queryable.Where):
                     LambdaExpression filter = Lambda(call, 1);
                     if (Paged || distinct)
                         Wrap(keepOrderings: true);
-                    predicate = And(predicate, Predicate(filter));
+                    // A grouped select filters its groups (spec §3.4 "After the GroupBy").
+                    if (Grouped)
+                        having = And(having, Predicate(filter));
+                    else
+                        predicate = And(predicate, Predicate(filter));
                     break;
                 case nameof(Queryable.OrderBy) or nameof(Queryable.OrderByDescending):
                     LambdaExpression first = Lambda(call, 1);
