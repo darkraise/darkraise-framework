@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Linq.Expressions;
+using System.Reflection;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Metadata;
 using Darkraise.Data.Sql;
@@ -27,23 +28,44 @@ internal static partial class QueryTranslator
                 or nameof(Enumerable.Sum)
                 or nameof(Enumerable.Min)
                 or nameof(Enumerable.Max)
-                or nameof(Enumerable.Average);
+                or nameof(Enumerable.Average)
+                or nameof(Enumerable.First)
+                or nameof(Enumerable.FirstOrDefault)
+                or nameof(Enumerable.Single)
+                or nameof(Enumerable.SingleOrDefault);
+
+    // First, FirstOrDefault, Single or SingleOrDefault: one element of the sequence, read as a value.
+    private static bool IsElement(MethodCallExpression call) =>
+        call.Method.Name
+            is nameof(Enumerable.First)
+                or nameof(Enumerable.FirstOrDefault)
+                or nameof(Enumerable.Single)
+                or nameof(Enumerable.SingleOrDefault);
 
     private sealed partial class Translation
     {
         // A call that reduces a sequence of this query to one value (spec §3.6 "Expression positions"): EXISTS, NOT
-        // EXISTS or a scalar subquery over a nested translation of the sequence. Null when the call reads no sequence
-        // of this query, such as Contains over an array value.
+        // EXISTS or a scalar subquery over a nested translation of the sequence; for one element, also the members read
+        // from it (s.First().Customer.Name). Null when the call reads no sequence of this query, such as Contains over an
+        // array value.
         private Mapped? BindSequence(Expression node, ParameterExpression parameter)
         {
-            if (node is not MethodCallExpression call || !IsReduction(call))
+            List<MemberInfo> members = [];
+            Expression at = node;
+            while (at is MemberExpression { Expression: { } owner } member)
+            {
+                members.Add(member.Member);
+                at = owner;
+            }
+            if (at is not MethodCallExpression call || !IsReduction(call) || (members.Count > 0 && !IsElement(call)))
                 return null;
             Translation? nested = Sequence(call.Arguments[0], parameter);
             if (nested is null)
                 return null;
+            members.Reverse();
             try
             {
-                return nested.Reduce(call, this, parameter);
+                return nested.Reduce(call, this, parameter, members);
             }
             finally
             {
@@ -173,7 +195,12 @@ internal static partial class QueryTranslator
             );
 
         // The value the reducing call makes of this nested translation's sequence; outer translates Contains' item.
-        private Mapped Reduce(MethodCallExpression call, Translation outer, ParameterExpression parameter)
+        private Mapped Reduce(
+            MethodCallExpression call,
+            Translation outer,
+            ParameterExpression parameter,
+            IReadOnlyList<MemberInfo> members
+        )
         {
             string name = call.Method.Name;
             LambdaExpression? argument = call.Arguments.Count switch
@@ -221,6 +248,13 @@ internal static partial class QueryTranslator
                         )
                     );
                     return new Mapped(Exists(), null, null);
+                case nameof(Enumerable.First)
+                or nameof(Enumerable.FirstOrDefault)
+                or nameof(Enumerable.Single)
+                or nameof(Enumerable.SingleOrDefault):
+                    if (argument is not null)
+                        Where(argument);
+                    return OneElement(call, members);
                 case nameof(Enumerable.Count) or nameof(Enumerable.LongCount):
                     if (argument is not null)
                         Where(argument);
@@ -255,6 +289,73 @@ internal static partial class QueryTranslator
                     SqlAggregate aggregate = Aggregated(terminal, (ScalarElement)element, call, out _);
                     return Subquery(aggregate, mayBeNull: terminal != TerminalOperator.Sum);
             }
+        }
+
+        // One element as a value (spec §3.6, decision 11): the members read from it are read inside the subquery, whose
+        // value must then be a scalar. First takes the first row in the sequence's order; Single has no LIMIT, so a second
+        // row fails the statement. An OrDefault of a non-nullable number or bool coalesces to its default, of another
+        // non-nullable value type is refused (M10).
+        private Mapped OneElement(MethodCallExpression call, IReadOnlyList<MemberInfo> members)
+        {
+            string name = call.Method.Name;
+            if (members.Count > 0)
+            {
+                if (distinct)
+                    Wrap(keepOrderings: true);
+                ParameterExpression read = Expression.Parameter(call.Type, "e");
+                Expression body = read;
+                foreach (MemberInfo member in members)
+                    body = Expression.MakeMemberAccess(body, member);
+                element = Build(body, read);
+            }
+            if (element is not ScalarElement)
+                throw Refused(call, name + " of an entity is read through one of its members, such as First().Total.");
+            if (name is nameof(Enumerable.Single) or nameof(Enumerable.SingleOrDefault))
+            {
+                if (Paged)
+                    Wrap(keepOrderings: false);
+                else
+                    orderings = [];
+            }
+            else
+            {
+                if (limit is not null)
+                    Wrap(keepOrderings: true);
+                limit = new SqlLiteral(SqlLiteralKind.One);
+            }
+            var item = (ScalarElement)element;
+            SqlExpression value = Subquery(item.Value.Sql, mayBeNull: true).Sql;
+            Type type = call.Type;
+            if (
+                members.Count == 0
+                && name is nameof(Enumerable.FirstOrDefault) or nameof(Enumerable.SingleOrDefault)
+                && type.IsValueType
+                && Nullable.GetUnderlyingType(type) is null
+            )
+            {
+                SqlLiteralKind fallback = item.Value.EnumType is null
+                    ? value.Kind switch
+                    {
+                        ScalarKind.Boolean => SqlLiteralKind.False,
+                        ScalarKind.Int16
+                        or ScalarKind.Int32
+                        or ScalarKind.Int64
+                        or ScalarKind.Single
+                        or ScalarKind.Double
+                        or ScalarKind.Decimal => SqlLiteralKind.Zero,
+                        _ => SqlLiteralKind.Null,
+                    }
+                    : SqlLiteralKind.Null;
+                if (fallback == SqlLiteralKind.Null)
+                {
+                    throw Refused(
+                        call,
+                        $"{name} of a non-nullable {QueryPrinter.TypeName(type)} has no SQL default; select its nullable form, for example (Guid?)o.Id."
+                    );
+                }
+                value = new SqlCoalesce([value, new SqlLiteral(fallback)], value.Kind, value.StoreType, false);
+            }
+            return item.Value with { Sql = value };
         }
 
         // A Where: a filter of the rows, or of the groups while the select is grouped, after wrapping a paged or
