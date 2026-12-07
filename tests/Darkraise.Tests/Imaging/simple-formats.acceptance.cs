@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Tests.Codecs.Bmp;
 using Darkraise.Imaging.Tests.Codecs.Ico;
+using Darkraise.Imaging.Tests.Codecs.Pnm;
 using Darkraise.Imaging.Tests.Codecs.Tga;
 using Xunit;
 
@@ -113,8 +114,72 @@ public sealed class SimpleFormatsAcceptanceTests
         decode.Refusals_are_typed("interleave-four-way", unsupported: true);
     }
 
-    [Fact(Skip = "Task 15")]
-    public void A9_PnmVariantsHandComputed() { }
+    [Fact]
+    public void A9_PnmVariantsHandComputed()
+    {
+        var decode = new PnmDecodeTests();
+        // P1 to P6, plain and raw, at 8 and 16 bits. Register row 35: "p1" and "p2" end with their last number.
+        foreach (string form in new[] { "p1", "p4", "p4-padding", "p2", "p5", "p5-1023", "p3", "p6", "p6-65535", "p3-65535" })
+            decode.Plain_and_raw_forms_decode(form);
+        foreach (
+            var (maxval, sample, result) in new[]
+            {
+                (1, 1, 255),
+                (15, 7, 119),
+                (255, 200, 200),
+                (1023, 512, 32800),
+                (65535, 40000, 40000),
+            }
+        )
+            decode.Maxvals_scale_by_the_formula(maxval, sample, result);
+        foreach (string depth in new[] { "d1", "d2", "d3", "d4", "d1-16", "d2-16", "d3-16", "d4-16", "blackandwhite" })
+            decode.Pam_depths_give_their_formats(depth);
+        // Register row 36: a tuple type that needs more planes than the depth, and BLACKANDWHITE at another maxval.
+        foreach (string named in new[] { "d1-named-rgb", "d2-named-rgb-alpha", "blackandwhite-maxval-255" })
+            decode.Pam_depths_give_their_formats(named);
+        // Register row 37: PF and Pf in both byte orders, the rows top-down.
+        foreach (string floats in new[] { "little", "big", "gray", "gray-big" })
+            decode.Pfm_rows_come_out_top_down_as_stored(floats);
+        decode.A_bottom_up_PFM_decodes_band_by_band();
+        // Register row 45: the size of the scale multiplies nothing, and an infinite scale is refused.
+        foreach (string scale in new[] { "scale-2.5", "scale-exponent", "scale-inf", "scale-negative-inf" })
+            decode.Pfm_rows_come_out_top_down_as_stored(scale);
+        // Register row 38: a header over 65,536 bytes.
+        decode.Headers_take_comments_and_any_whitespace("long-comment");
+        // Register row 39: rasters cut by the end of the file.
+        foreach (
+            string cut in new[]
+            {
+                "raw-p6",
+                "raw-p6-in-pixel",
+                "raw-p5-in-sample",
+                "raw-p4-in-row",
+                "raw-p7",
+                "raw-no-raster",
+                "plain-p2",
+                "plain-p3-in-pixel",
+                "plain-p1",
+                "pf",
+                "pf-in-row",
+                "pf-in-pixel",
+            }
+        )
+            decode.Cut_and_corrupt_samples_recover(cut);
+        // Register row 40: tokens that are no number, and samples above the maxval.
+        foreach (
+            string corrupt in new[]
+            {
+                "corrupt-p2",
+                "corrupt-p2-once",
+                "corrupt-p3-above",
+                "corrupt-p2-huge",
+                "corrupt-p5-above",
+                "corrupt-p5-wide-above",
+                "corrupt-p1",
+            }
+        )
+            decode.Cut_and_corrupt_samples_recover(corrupt);
+    }
 
     [Fact(Skip = "Task 16")]
     public void A10_QoiChunksHandComputed() { }
