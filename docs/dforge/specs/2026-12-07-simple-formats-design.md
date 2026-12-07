@@ -87,7 +87,8 @@ Rulings made while writing, not asked (the critic and Fable check them):
     answer stops the first task for the owner, and a row the reference refuses takes §6's fallback. A case where the decoder deliberately differs (an owner ruling, or a file the reference
     refuses and Decision 4 recovers) goes in `source.json` `excluded` with its reason, a hand-computed unit test and a
     register row, as the GIF and WebP epics did. For BMP the same task also lists every file of today's
-    `BmpCodecTests` and `BmpWicParityTests` whose expected pixels change, and always stops for the owner's ruling
+    `BmpCodecTests` and `BmpWicParityTests` whose expected outcome changes (pixels, or a refusal that becomes a
+    decode), and always stops for the owner's ruling
     on that list, whether or not libnsbmp matches the expected answers (Decision 3). One difference from a
     reference is decided by this spec, so approving the spec approves it and the first task does not stop on it:
     list T (b) honours the TGA extension area's attributes type, which stb_image does not read. A damaged case
@@ -234,8 +235,8 @@ reference image; each `q/` file decodes to it or is refused with `UnsupportedFor
 file is refused or recovered by the rule above, per file; `x/` files are refused; (j) a header of 16 to 64 bytes
 is read with one table for the compression field, whatever its size: 3 with 1 bit is OS/2 Huffman 1D
 (`UnsupportedFormatException`, Decision 15), 3 with 16 or 32 bits is `BI_BITFIELDS`, 4 with 24 bits is OS/2 RLE24, 4
-with 0 bits is `BI_JPEG`, 5 with 0 bits is `BI_PNG`, and any other pairing of the two fields is
-`MalformedFileException`; (k) an alpha channel that is zero in every pixel is kept as stored (a fully transparent
+with 0 bits is `BI_JPEG`, 5 with 0 bits is `BI_PNG`, 6 with 16 or 32 bits is `BI_ALPHABITFIELDS`, and any other
+pairing of compression 3 to 6 with a bit count is `MalformedFileException`; (k) an alpha channel that is zero in every pixel is kept as stored (a fully transparent
 image), with no fallback to opaque, so a fully transparent `Argb32` encode decodes back to itself; if the owner
 rules for opaque on the first task's record, an uncompressed file gets a first pass over its alpha bytes through
 `ReadAt`, and §5 and A18 take an exception for that image.
@@ -441,8 +442,8 @@ bits differs for a maxval that does not divide evenly), and `generate.py` gains 
 - `BmpCodec` gains `Encode`, an ICC profile and warnings; after the owner's ruling on the first task's list
   (Decision 12), `BmpCodecTests` changes where Decision 4 and list B change
   today's behaviour (truncated pixels now recover; `Decode_TruncatedPixelsOrMasks_IsMalformed` keeps its mask rows;
-  the row `(40, 24, 4)` of `Decode_ABitCountTheCompressionCannotHave_IsMalformed` becomes an RLE24 file by list B
-  (j)),
+  of `Decode_ABitCountTheCompressionCannotHave_IsMalformed`, the row `(40, 24, 4)` becomes an RLE24 file and
+  `(40, 32, 6)` a `BI_ALPHABITFIELDS` file by list B (j), and `(40, 2, BiRgb)` a 2-bit file §1 decodes),
   and `BmpWicParityTests` keeps the files on which WIC and the new rules agree, the others moving to a named list
   that asserts each side's own value (Decision 12).
 - If Decision 9 stands: `GifEncoderOptions`, `ExportService`'s GIF mapping, the GIF tests and the AOT GIF check take
@@ -547,7 +548,8 @@ reference images and hand-computed tests, and a second BMP reference may be need
 2026-12-07): libnsbmp is NetSurf's MIT decoder for BMP and ICO, packaged at 0.1.7; bmpsuite 2.8 sorts its files into
 `g/`, `q/`, `b/` and `x/`, its images are public domain, and Firefox's reftests pair its files with reference PNGs;
 `qoi.h` is QOI's MIT reference implementation. Whether each reference handles each row is unverified — the plan's
-first task verifies it, records every row and stops for the owner on any that differs, before a decoder is written.
+first task verifies it, records every row and stops for the owner on any that differs, and always on the list of
+BMP test files whose outcome changes (Decision 12), before a decoder is written.
 
 ## Critic findings
 
@@ -631,3 +633,7 @@ Fable's spec review (`dforge:judge-fable`, round 1, 2026-12-07): 33 rulings, non
 - 31. List B (k) — stands; an owner ruling for opaque would also need an exception in §5 and A18.
 - 32. TGA `ColorMapped8` dropping alpha when the colours do not fit — stands; A20 tests both paths and the XML doc says so.
 - 33. A1 to A38 — no further contradiction; A8, A14, A15, A18 and A19 reworded.
+
+Round 2 (2026-12-07) checked the answer to ruling 2 alone: closed, 0 Blocker and 0 High open. Its two nits are
+applied (Decision 12 says "expected outcome", the Riskiest assumption names both stops), and §7 names the rows
+`(40, 2, BiRgb)` and `(40, 32, 6)`, with list B (j) gaining compression 6.
