@@ -189,6 +189,72 @@ internal sealed class StateManager
 
     public InternalEntry? Find(object entity) => byEntity.GetValueOrDefault(entity);
 
+    /// <summary>The entry of <paramref name="entity"/>, read for property <paramref name="property"/> of it.</summary>
+    /// <exception cref="InvalidOperationException">The context does not track the entity.</exception>
+    public InternalEntry Tracked(RuntimeEntityType type, object entity, int property) =>
+        Find(entity)
+        ?? throw new InvalidOperationException(
+            $"{type.DisplayName}.{type.Properties[property].Name} has no tracked value: the context does not track the entity."
+        );
+
+    /// <summary>
+    /// Sets property <paramref name="property"/>'s current value and detects the entity's changes, as
+    /// <c>PropertyEntry.CurrentValue</c> does; a value the detection refuses is restored before the exception leaves.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The property is a key or generated on add or update and the value differs.</exception>
+    public void SetCurrentValue(InternalEntry entry, int property, in ScalarValue value)
+    {
+        EntityTracker tracker = TrackerOf(entry.EntityType);
+        ScalarValue old = tracker.Get(entry, property);
+        tracker.Set(entry, property, value);
+        try
+        {
+            DetectChanges(entry);
+        }
+        catch
+        {
+            // A refused value (a key, a generated property) must not stay in the entity, or every later save throws.
+            tracker.Set(entry, property, old);
+            throw;
+        }
+    }
+
+    /// <summary>The scalar value an original-value write of <paramref name="value"/> stores, checked before anything changes.</summary>
+    /// <exception cref="ArgumentException">The value is not of the property's type.</exception>
+    /// <exception cref="InvalidOperationException">The property is a key offered another value, or the entity is Added.</exception>
+    public ScalarValue CheckOriginalValue(InternalEntry entry, int property, object? value)
+    {
+        RuntimeEntityType type = entry.EntityType;
+        ScalarValue scalar = ScalarBoxing.ToScalar(value, type.Properties[property], type);
+        CheckKeyValue(entry, property, scalar);
+        return entry.State == EntityState.Added || entry.Snapshot is null
+            ? throw new InvalidOperationException($"{type.DisplayName} is Added and has no original values to set.")
+            : scalar;
+    }
+
+    /// <summary>
+    /// Replaces property <paramref name="property"/>'s original value; for a property generated on add or update the
+    /// current value too, so the next save checks the value set. The state is left to the next change detection.
+    /// </summary>
+    /// <exception cref="ArgumentException">The value is not of the property's type.</exception>
+    /// <exception cref="InvalidOperationException">The property is a key offered another value, or the entity is Added.</exception>
+    public void SetOriginalValue(InternalEntry entry, int property, object? value)
+    {
+        ScalarValue scalar = CheckOriginalValue(entry, property, value);
+        entry.Snapshot![property] = scalar;
+        if (entry.EntityType.Properties[property].Generated == ValueGeneration.OnAddOrUpdate)
+            TrackerOf(entry.EntityType).Set(entry, property, scalar);
+    }
+
+    /// <summary>Refuses a value of a key property other than its present one.</summary>
+    /// <exception cref="InvalidOperationException">The property is a key property and the value differs.</exception>
+    public void CheckKeyValue(InternalEntry entry, int property, in ScalarValue value)
+    {
+        RuntimeEntityType type = entry.EntityType;
+        if (property < type.RequiredKey.Properties.Count && value != TrackerOf(type).Get(entry, property))
+            throw KeyChanged(type, type.Properties[property]);
+    }
+
     /// <summary>Every tracked entry, in no particular order.</summary>
     public IReadOnlyCollection<InternalEntry> Entries => byEntity.Values;
 
