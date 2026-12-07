@@ -617,7 +617,9 @@ public sealed class DataRelationshipsAcceptanceModel
         });
     }
 
-    [Fact]
+    [Fact(
+        Skip = "Deferred: register docs/dforge/registers/2026-12-06-data-relationships.md row 19 (EF Core 10 behaviour, Task 2 ruling)"
+    )]
     public async Task a2_a_nullable_clr_key_under_a_non_nullable_navigation_is_required_with_a_not_null_column()
     {
         await RqDb.ForEachAsync(async server =>
@@ -1515,7 +1517,9 @@ public sealed class DataRelationshipsAcceptanceSaving
         });
     }
 
-    [Fact]
+    [Fact(
+        Skip = "Deferred: register docs/dforge/registers/2026-12-06-data-relationships.md row 20 (EF Core 10 behaviour, Task 2 ruling)"
+    )]
     public async Task a10_severing_an_optional_cascade_relationship_deletes_the_order()
     {
         await RqDb.ForEachAsync(async server =>
