@@ -35,7 +35,7 @@ internal static partial class QueryTranslator
                     resultSelector = ArgumentLambda(call, 3, 2);
             }
 
-            if (groupBy.Count > 0 || Paged || distinct)
+            if (Grouped || Paged || distinct)
                 Wrap(keepOrderings: false);
             else
                 orderings = [];
@@ -44,6 +44,8 @@ internal static partial class QueryTranslator
                 throw Refused(keySelector.Body, GroupKey);
             Element rows = elementSelector is null ? element : Selected(elementSelector);
             groupBy = [.. Expressions(key)];
+            if (groupBy.Count == 0)
+                throw Refused(keySelector.Body, GroupKey);
             element = new GroupingElement(key, rows, call);
             if (resultSelector is not null)
             {
@@ -53,6 +55,25 @@ internal static partial class QueryTranslator
                     (resultSelector.Parameters[0], key)
                 );
             }
+        }
+
+        // The scalar terminals directly over the groups read a derived table of their key columns (spec §3.4 "After the
+        // GroupBy"); All's predicate reads the groups, so its negation is the HAVING inside that table. A query that
+        // returns the groups themselves is refused (decision 6). True when All's predicate is applied.
+        private bool OverGroups(GroupingElement grouping, TerminalOperator terminal, LambdaExpression? all)
+        {
+            if (
+                terminal
+                is not (TerminalOperator.Count or TerminalOperator.LongCount or TerminalOperator.Any or TerminalOperator.All)
+            )
+            {
+                throw Refused(grouping.Source, GroupNeedsSelect);
+            }
+            if (all is not null)
+                having = And(having, ExpressionTranslator.Not(Predicate(all)));
+            element = grouping.Key;
+            Wrap(keepOrderings: false);
+            return all is not null;
         }
 
         private static bool HoldsEntity(Element element) =>

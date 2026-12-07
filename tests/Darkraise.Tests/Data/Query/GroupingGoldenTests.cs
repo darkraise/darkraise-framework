@@ -243,10 +243,183 @@ public sealed class GroupingGoldenTests
         );
     }
 
-    private static (string Sql, object?[] Values) Statement(Led.LedgerContext ledger, IQueryable query)
+    [Fact]
+    public void Having()
+    {
+        using Led.LedgerContext ledger = LedgerOracle.Offline();
+        int n = 1;
+        decimal t = 100m;
+        IQueryable<IGrouping<int?, Led.Order>> groups = ledger.Orders.GroupBy(o => o.CustomerId);
+        const string select = "SELECT \"t0\".\"CustomerId\", COALESCE(SUM(\"t0\".\"Total\"), 0)::numeric" + ByCustomer;
+
+        Writes(
+            (select + " HAVING COUNT(*)::integer > $1", [1]),
+            Statement(ledger, groups.Where(g => g.Count() > n).Select(g => new { g.Key, Total = g.Sum(o => o.Total) }))
+        );
+        Writes(
+            (select + " HAVING COALESCE(SUM(\"t0\".\"Total\"), 0)::numeric > $1", [100m]),
+            Statement(ledger, groups.Select(g => new { g.Key, Total = g.Sum(o => o.Total) }).Where(x => x.Total > t))
+        );
+        Writes(
+            (select + " HAVING COUNT(*)::integer > $1 AND COALESCE(SUM(\"t0\".\"Total\"), 0)::numeric > $2", [1, 100m]),
+            Statement(
+                ledger,
+                groups.Where(g => g.Count() > n).Select(g => new { g.Key, Total = g.Sum(o => o.Total) }).Where(x => x.Total > t)
+            )
+        );
+    }
+
+    [Fact]
+    public void Ordering_and_paging_groups()
+    {
+        using Led.LedgerContext ledger = LedgerOracle.Offline();
+        int a = 1;
+        int b = 2;
+        decimal t = 100m;
+        IQueryable<IGrouping<int?, Led.Order>> groups = ledger.Orders.GroupBy(o => o.CustomerId);
+        const string sum = "COALESCE(SUM(\"t0\".\"Total\"), 0)::numeric";
+
+        Writes(
+            ("SELECT \"t0\".\"CustomerId\", " + sum + ByCustomer + " ORDER BY " + sum + " LIMIT $1 OFFSET $2", [2L, 1L]),
+            Statement(
+                ledger,
+                groups.Select(g => new { g.Key, Total = g.Sum(o => o.Total) }).OrderBy(x => x.Total).Skip(a).Take(b)
+            )
+        );
+        Writes(
+            (
+                "SELECT \"t1\".\"c0\", \"t1\".\"c1\" FROM (SELECT \"t0\".\"CustomerId\" AS \"c0\", "
+                    + sum
+                    + " AS \"c1\""
+                    + ByCustomer
+                    + " ORDER BY "
+                    + sum
+                    + " LIMIT $1) AS \"t1\" WHERE \"t1\".\"c1\" > $2 ORDER BY \"t1\".\"c1\"",
+                [2L, 100m]
+            ),
+            Statement(
+                ledger,
+                groups
+                    .Select(g => new { g.Key, Total = g.Sum(o => o.Total) })
+                    .OrderBy(x => x.Total)
+                    .Take(b)
+                    .Where(x => x.Total > t)
+            )
+        );
+    }
+
+    [Fact]
+    public void Terminals_over_groups()
+    {
+        using Led.LedgerContext ledger = LedgerOracle.Offline();
+        int n = 1;
+        IQueryable<IGrouping<int?, Led.Order>> groups = ledger.Orders.GroupBy(o => o.CustomerId);
+        const string keys = "(SELECT \"t0\".\"CustomerId\" AS \"c0\"" + ByCustomer;
+
+        Writes(
+            (
+                "SELECT COUNT(*) FROM (SELECT \"t0\".\"CustomerId\" AS \"c0\", COUNT(*)::integer AS \"c1\""
+                    + ByCustomer
+                    + ") AS \"t1\"",
+                []
+            ),
+            Statement(ledger, groups.Select(g => new { g.Key, N = g.Count() }), TerminalOperator.Count)
+        );
+        Writes(("SELECT COUNT(*) FROM " + keys + ") AS \"t1\"", []), Statement(ledger, groups, TerminalOperator.Count));
+        Writes(("SELECT COUNT(*) FROM " + keys + ") AS \"t1\"", []), Statement(ledger, groups, TerminalOperator.LongCount));
+        Writes(("SELECT EXISTS (SELECT 1 FROM " + keys + ") AS \"t1\")", []), Statement(ledger, groups, TerminalOperator.Any));
+        Writes(
+            ("SELECT NOT EXISTS (SELECT 1 FROM " + keys + " HAVING NOT (COUNT(*)::integer > $1)) AS \"t1\")", [1]),
+            Statement(ledger, groups.Where(g => g.Count() > n), TerminalOperator.All)
+        );
+        Writes(
+            ("SELECT COUNT(*) FROM " + keys + " HAVING COUNT(*)::integer > $1) AS \"t1\"", [1]),
+            Statement(ledger, groups.Where(g => g.Count() > n), TerminalOperator.Count)
+        );
+    }
+
+    [Fact]
+    public void Wrapped_before_composition()
+    {
+        using Led.LedgerContext ledger = LedgerOracle.Offline();
+        IQueryable<IGrouping<int?, Led.Order>> groups = ledger.Orders.GroupBy(o => o.CustomerId);
+        const string counted =
+            "(SELECT \"t0\".\"CustomerId\" AS \"c0\", COUNT(*)::integer AS \"c1\"" + ByCustomer + ") AS \"t1\"";
+
+        Writes(
+            (
+                "SELECT \"t2\".\"Name\", \"t1\".\"c1\" FROM "
+                    + counted
+                    + " INNER JOIN \"Customer\" AS \"t2\" ON \"t1\".\"c0\" = \"t2\".\"Id\"",
+                []
+            ),
+            Statement(
+                ledger,
+                groups
+                    .Select(g => new { g.Key, N = g.Count() })
+                    .Join(ledger.Customers, x => x.Key, c => (int?)c.Id, (x, c) => new { c.Name, x.N })
+            )
+        );
+        Writes(
+            (
+                "SELECT \"t0\".\"Name\", \"t2\".\"c1\" FROM \"Customer\" AS \"t0\" INNER JOIN (SELECT \"t1\".\"CustomerId\" AS \"c0\","
+                    + " COUNT(*)::integer AS \"c1\" FROM \"Order\" AS \"t1\" GROUP BY \"t1\".\"CustomerId\") AS \"t2\""
+                    + " ON \"t0\".\"Id\" = \"t2\".\"c0\"",
+                []
+            ),
+            Statement(
+                ledger,
+                ledger.Customers.Join(
+                    groups.Select(g => new { g.Key, N = g.Count() }),
+                    c => (int?)c.Id,
+                    x => x.Key,
+                    (c, x) => new { c.Name, x.N }
+                )
+            )
+        );
+        Writes(
+            ("SELECT \"t1\".\"c1\", COUNT(*)::integer FROM " + counted + " GROUP BY \"t1\".\"c1\"", []),
+            Statement(
+                ledger,
+                groups.Select(g => new { g.Key, N = g.Count() }).GroupBy(x => x.N).Select(g => new { g.Key, C = g.Count() })
+            )
+        );
+        Writes(
+            (
+                "SELECT \"t2\".\"Name\", \"t1\".\"c1\" FROM "
+                    + counted
+                    + " INNER JOIN \"Customer\" AS \"t2\" ON \"t2\".\"Id\" = \"t1\".\"c0\"",
+                []
+            ),
+            Statement(
+                ledger,
+                groups
+                    .Select(g => new { g.Key, N = g.Count() })
+                    .SelectMany(x => ledger.Customers.Where(c => c.Id == x.Key), (x, c) => new { c.Name, x.N })
+            )
+        );
+    }
+
+    [Fact]
+    public void Final_groups_refused()
+    {
+        using Led.LedgerContext ledger = LedgerOracle.Offline();
+        IQueryable<IGrouping<int?, Led.Order>> groups = ledger.Orders.GroupBy(o => o.CustomerId);
+        const string reason = ": a GroupBy must be followed by a Select of each group's Key, aggregates or elements.";
+
+        foreach (TerminalOperator terminal in new[] { TerminalOperator.ToList, TerminalOperator.First, TerminalOperator.Stream })
+            Assert.EndsWith(reason, Refused(ledger, groups, terminal).Message, StringComparison.Ordinal);
+        Assert.EndsWith(reason, Refused(ledger, groups.Take(2).Select(g => g.Key)).Message, StringComparison.Ordinal);
+    }
+
+    private static (string Sql, object?[] Values) Statement(
+        Led.LedgerContext ledger,
+        IQueryable query,
+        TerminalOperator terminal = TerminalOperator.ToList
+    )
     {
         (string sql, IReadOnlyList<object?> values) = Assert.Single(
-            ledger.QueryProvider.StatementsForTest(query.Expression, TerminalOperator.ToList)
+            ledger.QueryProvider.StatementsForTest(query.Expression, terminal)
         );
         return (sql, [.. values]);
     }
@@ -258,8 +431,12 @@ public sealed class GroupingGoldenTests
         Assert.Equal(expected.Values, actual.Values);
     }
 
-    private static NotSupportedException Refused(Led.LedgerContext ledger, IQueryable query) =>
+    private static NotSupportedException Refused(
+        Led.LedgerContext ledger,
+        IQueryable query,
+        TerminalOperator terminal = TerminalOperator.ToList
+    ) =>
         Assert.Throws<NotSupportedException>(() =>
-            ledger.QueryProvider.Executor.Prepare<Led.Order, object>(query.Expression, TerminalOperator.ToList, out _)
+            ledger.QueryProvider.Executor.Prepare<Led.Order, object>(query.Expression, terminal, out _)
         );
 }
