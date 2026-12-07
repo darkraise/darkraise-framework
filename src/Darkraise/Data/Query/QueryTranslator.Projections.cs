@@ -121,7 +121,7 @@ internal static partial class QueryTranslator
 
         // The element a path from the lambda's parameter reaches: the current element, a part of a projection made
         // earlier, an entity's column or the entity a reference navigation joins; null for any other node.
-        private Element? Resolve(Expression node, ParameterExpression parameter)
+        private Element? Resolve(Expression node, ParameterExpression? parameter)
         {
             if (node is ParameterExpression bound && scope.TryGetValue(bound, out Element? scoped))
                 return scoped;

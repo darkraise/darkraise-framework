@@ -52,18 +52,30 @@ internal static partial class QueryTranslator
             }
         }
 
-        // A nested translation positioned on a sequence inside a lambda (spec §3.6 "Where a sequence starts"), with the
-        // operators composed on it applied; it shares the parameter plans, alias counter, scope and set slots, and its
-        // scope holds the lambda's parameter, so its own lambdas may read the outer row. Null when the sequence does not
-        // start at a collection or skip navigation of an entity in scope, or at a DbSet<T> slot.
-        private Translation? Sequence(Expression node, ParameterExpression parameter)
+        // A nested translation positioned on a sequence inside a lambda (spec §3.6 "Where a sequence starts"), or on the
+        // second operand of a set operation (spec §3.5), with the operators composed on it applied; it shares the
+        // parameter plans, alias counter, scope and set slots, and its scope holds the lambda's parameter, so its own
+        // lambdas may read the outer row. Null when the sequence does not start at a collection or skip navigation of an
+        // entity in scope, or at a set of this context.
+        private Translation? Sequence(Expression node, ParameterExpression? parameter, bool operand = false)
         {
             List<MethodCallExpression> steps = [];
             Expression at = node;
-            while (at is MethodCallExpression step && IsStep(step))
+            while (true)
             {
-                steps.Add(step);
-                at = step.Arguments[0];
+                if (at is MethodCallExpression step && IsStep(step))
+                {
+                    steps.Add(step);
+                    at = step.Arguments[0];
+                }
+                else if (at is UnaryExpression cast && IsQueryCast(cast))
+                {
+                    at = cast.Operand;
+                }
+                else
+                {
+                    break;
+                }
             }
 
             // Resolved before the nested translation copies the alias counter: a reference navigation on the path joins
@@ -76,8 +88,9 @@ internal static partial class QueryTranslator
                 scope = new(scope),
                 setSlots = setSlots,
                 rootType = rootType,
+                inLambda = inLambda || !operand,
             };
-            if (!scope.ContainsKey(parameter) && Resolve(parameter, parameter) is { } outer)
+            if (parameter is not null && !scope.ContainsKey(parameter) && Resolve(parameter, parameter) is { } outer)
                 nested.scope[parameter] = outer;
             switch (at)
             {
@@ -97,9 +110,10 @@ internal static partial class QueryTranslator
                     nested.entityType = target.Type;
                     nested.rootType = target.Type.ClrType;
                     break;
-                case RawQueryRootExpression:
+                case RawQueryRootExpression when nested.inLambda:
                     throw Refused(at, FromSqlInLambda);
-                case MethodCallExpression { Method.Name: "FromSql" or "FromSqlRaw" or "FromSqlInterpolated" } fromSql:
+                case MethodCallExpression { Method.Name: "FromSql" or "FromSqlRaw" or "FromSqlInterpolated" } fromSql
+                    when nested.inLambda:
                     throw Refused(fromSql, FromSqlInLambda);
                 case QueryRootExpression:
                 case SlotExpression slot when SlotWalker.SetEntityType(slot.ValueType) is not null:
