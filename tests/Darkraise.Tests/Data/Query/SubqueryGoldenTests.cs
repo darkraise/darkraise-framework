@@ -170,6 +170,89 @@ public sealed class SubqueryGoldenTests
     }
 
     [Fact]
+    public void First_as_a_value()
+    {
+        using Led.LedgerContext ledger = LedgerOracle.Offline();
+        decimal t = 100m;
+        static string Each(string value) => "SELECT " + value + " FROM \"Customer\" AS \"t0\"";
+
+        Writes(
+            (Each("COALESCE((SELECT \"t1\".\"Total\"" + Orders + " ORDER BY \"t1\".\"PlacedOn\" DESC LIMIT 1), 0)"), []),
+            Statement(
+                ledger,
+                ledger.Customers.Select(c => c.Orders.OrderByDescending(o => o.PlacedOn).Select(o => o.Total).FirstOrDefault())
+            )
+        );
+        Writes(
+            (Each("(SELECT \"t1\".\"Total\"" + Orders + " ORDER BY \"t1\".\"Id\" LIMIT 1)"), []),
+            Statement(ledger, ledger.Customers.Select(c => c.Orders.OrderBy(o => o.Id).First().Total))
+        );
+        Writes(
+            (Each("(SELECT \"t1\".\"Reference\"" + Orders + " LIMIT 1)"), []),
+            Statement(ledger, ledger.Customers.Select(c => c.Orders.Select(o => (Guid?)o.Reference).FirstOrDefault()))
+        );
+        Writes(
+            (Each("COALESCE((SELECT \"t1\".\"Total\" > $1" + Orders + " LIMIT 1), FALSE)"), [100m]),
+            Statement(ledger, ledger.Customers.Select(c => c.Orders.Select(o => o.Total > t).FirstOrDefault()))
+        );
+        Writes(
+            (
+                Each(
+                    "(SELECT \"t2\".\"Name\" FROM \"Order\" AS \"t1\" LEFT JOIN \"Customer\" AS \"t2\" ON \"t1\".\"CustomerId\" = \"t2\".\"Id\""
+                        + " WHERE \"t1\".\"CustomerId\" = \"t0\".\"Id\" LIMIT 1)"
+                ),
+                []
+            ),
+            Statement(ledger, ledger.Customers.Select(c => c.Orders.First().Customer!.Name))
+        );
+        Writes(
+            (Each("(SELECT \"t1\".\"Id\"" + Orders + " AND \"t1\".\"Total\" > $1 LIMIT 1)"), [100m]),
+            Statement(ledger, ledger.Customers.Select(c => c.Orders.First(o => o.Total > t).Id))
+        );
+    }
+
+    [Fact]
+    public void Single_as_a_value()
+    {
+        using Led.LedgerContext ledger = LedgerOracle.Offline();
+        const string Single = "(SELECT \"t1\".\"Total\"" + Orders + ")";
+
+        Writes(
+            ("SELECT " + Single + " FROM \"Customer\" AS \"t0\"", []),
+            Statement(ledger, ledger.Customers.Select(c => c.Orders.OrderBy(o => o.Id).Select(o => o.Total).Single()))
+        );
+        Writes(
+            ("SELECT COALESCE(" + Single + ", 0) FROM \"Customer\" AS \"t0\"", []),
+            Statement(ledger, ledger.Customers.Select(c => c.Orders.Select(o => o.Total).SingleOrDefault()))
+        );
+    }
+
+    [Fact]
+    public void First_refusals()
+    {
+        using Led.LedgerContext ledger = LedgerOracle.Offline();
+
+        static string Default(string call, string type) =>
+            $": {call} of a non-nullable {type} has no SQL default; select its nullable form, for example (Guid?)o.Id.";
+        Assert.EndsWith(
+            Default("FirstOrDefault", "Guid"),
+            Refused(ledger, ledger.Customers.Select(c => c.Orders.Select(o => o.Reference).FirstOrDefault())).Message,
+            StringComparison.Ordinal
+        );
+        Assert.EndsWith(
+            Default("FirstOrDefault", "DateTime"),
+            Refused(ledger, ledger.Customers.Select(c => c.Orders.Select(o => o.PlacedOn).FirstOrDefault())).Message,
+            StringComparison.Ordinal
+        );
+        Assert.EndsWith(
+            Default("SingleOrDefault", "OrderStatus"),
+            Refused(ledger, ledger.Customers.Select(c => c.Orders.Select(o => o.Status).SingleOrDefault())).Message,
+            StringComparison.Ordinal
+        );
+        Refused(ledger, ledger.Customers.Where(c => c.Orders.First() != null));
+    }
+
+    [Fact]
     public void Aliases_follow_outer_joins()
     {
         using Led.LedgerContext ledger = LedgerOracle.Offline();
@@ -219,6 +302,11 @@ public sealed class SubqueryGoldenTests
             StringComparison.Ordinal
         );
     }
+
+    private static NotSupportedException Refused(DbContext context, IQueryable query) =>
+        Assert.Throws<NotSupportedException>(() =>
+            context.QueryProvider.Executor.Prepare<object, object>(query.Expression, TerminalOperator.ToList, out _)
+        );
 
     private static (string Sql, object?[] Values) Statement(DbContext context, IQueryable query)
     {
