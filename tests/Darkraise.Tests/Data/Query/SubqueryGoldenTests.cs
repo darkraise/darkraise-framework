@@ -14,6 +14,25 @@ public sealed class SubqueryGoldenTests
 
     private const string Orders = " FROM \"Order\" AS \"t1\" WHERE \"t1\".\"CustomerId\" = \"t0\".\"Id\"";
 
+    private static readonly string PagedOrders = string.Join(
+        ", ",
+        new[]
+        {
+            "Id",
+            "At",
+            "BackupId",
+            "CustomerId",
+            "Day",
+            "LocalStamp",
+            "Note",
+            "PlacedOn",
+            "Reference",
+            "Stamped",
+            "Status",
+            "Total",
+        }.Select((column, i) => $"\"t1\".\"{column}\" AS \"c{i}\"")
+    );
+
     [Fact]
     public void Navigation_predicates()
     {
@@ -171,6 +190,93 @@ public sealed class SubqueryGoldenTests
                 []
             ),
             Statement(ledger, ledger.Customers.Select(c => c.Orders.GroupBy(o => o.Status).Count()))
+        );
+    }
+
+    // A sequence that pages or is distinct is a derived table before All, Any, Contains or a GroupJoin group reads it, so
+    // the test applies to the page, not to every row the page is cut from.
+    [Fact]
+    public void Wrapped_sequences()
+    {
+        using Led.LedgerContext ledger = LedgerOracle.Offline();
+        decimal t = 100m;
+        var order = new Led.Order { Id = 9 };
+        Led.OrderStatus s = Led.OrderStatus.Paid;
+        string page = " FROM (SELECT " + PagedOrders + Orders + " ORDER BY \"t1\".\"Id\" LIMIT $1) AS \"t2\"";
+
+        Writes(
+            (Customers + " WHERE NOT EXISTS (SELECT 1" + page + " WHERE NOT (\"t2\".\"c11\" > $2))", [1L, 100m]),
+            Statement(
+                ledger,
+                ledger.Customers.Where(c => c.Orders.OrderBy(o => o.Id).Take(1).All(o => o.Total > t)).Select(c => c.Id)
+            )
+        );
+        Writes(
+            (Customers + " WHERE EXISTS (SELECT 1" + page + " WHERE \"t2\".\"c11\" > $2)", [2L, 100m]),
+            Statement(
+                ledger,
+                ledger.Customers.Where(c => c.Orders.OrderBy(o => o.Id).Take(2).Any(o => o.Total > t)).Select(c => c.Id)
+            )
+        );
+        Writes(
+            (Customers + " WHERE EXISTS (SELECT 1" + page + " WHERE \"t2\".\"c0\" = $2)", [2L, 9]),
+            Statement(ledger, ledger.Customers.Where(c => c.Orders.OrderBy(o => o.Id).Take(2).Contains(order)).Select(c => c.Id))
+        );
+        Writes(
+            (
+                Customers
+                    + " WHERE EXISTS (SELECT 1 FROM (SELECT DISTINCT \"t1\".\"Status\" AS \"c0\""
+                    + Orders
+                    + ") AS \"t2\" WHERE \"t2\".\"c0\" = $1)",
+                [1]
+            ),
+            Statement(
+                ledger,
+                ledger.Customers.Where(c => c.Orders.Select(o => o.Status).Distinct().Contains(s)).Select(c => c.Id)
+            )
+        );
+        Writes(
+            (
+                "SELECT \"t0\".\"Id\" FROM \"Order\" AS \"t0\" WHERE EXISTS (SELECT 1 FROM (SELECT \"t1\".\"Id\" AS \"c0\""
+                    + " FROM \"Customer\" AS \"t1\" ORDER BY \"t1\".\"Id\" LIMIT $1) AS \"t2\" WHERE \"t2\".\"c0\" = \"t0\".\"CustomerId\")",
+                [2L]
+            ),
+            Statement(
+                ledger,
+                ledger
+                    .Orders.Where(o => ledger.Customers.OrderBy(c => c.Id).Take(2).Select(c => (int?)c.Id).Contains(o.CustomerId))
+                    .Select(o => o.Id)
+            )
+        );
+        Writes(
+            (
+                "SELECT \"t0\".\"Name\", (SELECT COUNT(*)::integer FROM (SELECT "
+                    + PagedOrders
+                    + " FROM \"Order\" AS \"t1\" ORDER BY \"t1\".\"Id\" LIMIT $1) AS \"t2\" WHERE \"t2\".\"c3\" = \"t0\".\"Id\")"
+                    + " FROM \"Customer\" AS \"t0\"",
+                [3L]
+            ),
+            Statement(
+                ledger,
+                ledger.Customers.GroupJoin(
+                    ledger.Orders.OrderBy(o => o.Id).Take(3),
+                    c => c.Id,
+                    o => o.CustomerId,
+                    (c, g) => new { c.Name, N = g.Count() }
+                )
+            )
+        );
+    }
+
+    [Fact]
+    public void Contains_null()
+    {
+        using Led.LedgerContext ledger = LedgerOracle.Offline();
+        Led.Order? none = null;
+
+        Writes(
+            (Customers + " WHERE EXISTS (SELECT 1" + Orders + " AND \"t1\".\"Id\" IS NULL)", []),
+            Statement(ledger, ledger.Customers.Where(c => c.Orders.Contains(none!)).Select(c => c.Id))
         );
     }
 
