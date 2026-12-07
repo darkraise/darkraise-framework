@@ -346,8 +346,9 @@ node)` returns a node list; a comparison with a missing attribute is false (`[@t
 longer select an element without `title`); and an attribute with an empty value exists, so `//input[@disabled]`
 selects `<input disabled>` and `//input[not(@disabled)]` does not, where today it is the other way round.
 
-`=` and `!=` with a node-set operand follow XPath 1.0 §3.4: each is true when some node of the set satisfies it,
-so both are false for an empty set. Today `!=` is computed as "not equal" (`BinaryExpression.cs:113`), which is
+`=` and `!=` with a node-set operand follow XPath 1.0 §3.4: against a string, a number or another node-set, each
+is true when some node of the set satisfies it, so both are false for an empty set; against a boolean, the set's
+boolean value is compared, so `[@x = false()]` selects an element without `x` and `[@x = true()]` one with it. Today `!=` is computed as "not equal" (`BinaryExpression.cs:113`), which is
 true for an empty set and false for a set in which any node is equal; without this change `[@title!='x']` would
 still select an element without `title`.
 
@@ -435,7 +436,7 @@ Behaviour changes, each a `CHANGELOG.md` entry under `Changed`, the first marked
 6. `//a/@href` and every other attribute step of a location path return attribute nodes; `Evaluate("@name",
    node)` returns a node list; a comparison with a missing attribute is false; `[@x]` and `not(@x)` see an
    attribute with an empty value; `set != value` is true when any node of the set differs (today: when none is
-   equal).
+   equal), except that a boolean is compared with whether the set is empty.
 7. XPath node-sets are in document order, and `preceding::*[n]` counts from the nearest node. Code that relied
    on `ancestor::*` results coming nearest first reads them in the other order.
 8. `EpubReader.Read` refuses a package over the default limits; a caller passes `EpubPackageOptions` for a

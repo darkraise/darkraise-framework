@@ -63,6 +63,20 @@ public class XPathAttributeTests
     }
 
     [Fact]
+    public void A_boolean_is_compared_with_whether_the_attribute_exists()
+    {
+        var doc = HtmlParser.Parse("<input disabled><input>");
+        var inputs = Elements(doc, "input");
+
+        AssertNodes(doc.SelectNodes("//input[@disabled = true()]"), inputs[0]);
+        AssertNodes(doc.SelectNodes("//input[true() = @disabled]"), inputs[0]);
+        AssertNodes(doc.SelectNodes("//input[@disabled != false()]"), inputs[0]);
+        AssertNodes(doc.SelectNodes("//input[@disabled = false()]"), inputs[1]);
+        AssertNodes(doc.SelectNodes("//input[false() = @disabled]"), inputs[1]);
+        AssertNodes(doc.SelectNodes("//input[@disabled != true()]"), inputs[1]);
+    }
+
+    [Fact]
     public void Attribute_steps_return_the_attribute_nodes()
     {
         var h1 = _a1.GetAttributeNode("href")!;
@@ -101,7 +115,7 @@ public class XPathAttributeTests
         var h = _a1.GetAttributeNode("href")!;
 
         AssertNodes(h.SelectNodes("self::node()"), h);
-        Assert.DoesNotContain(h.SelectNodes("self::*"), n => n is HtmlAttribute);
+        Assert.Empty(h.SelectNodes("self::*"));
         Assert.DoesNotContain(h.SelectNodes("ancestor-or-self::*[self::node() = '1' and not(self::a)]"), n => n is HtmlAttribute);
         AssertNodes(h.SelectNodes("parent::*"), _a1);
 

@@ -292,7 +292,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   is kept as written.
 - `//a/@href` and every other attribute step of a location path return attribute nodes; `Evaluate("@name", node)`
   returns a node list; a comparison with a missing attribute is false; `[@x]` and `not(@x)` see an attribute with an
-  empty value; `set != value` is true when any node of the set differs (before: when none was equal).
+  empty value; `set != value` is true when any node of the set differs (before: when none was equal), except that
+  a boolean is compared with whether the set is empty, so `[@x = false()]` selects an element without `x`.
 - XPath node-sets are in document order, and `preceding::*[n]` counts from the nearest node. Code that relied on
   `ancestor::*` results coming nearest first reads them in the other order.
 - `EpubReader.Read` refuses a package over the default limits (10,000 entries, 64 MiB an entry, 512 MiB expanded in
