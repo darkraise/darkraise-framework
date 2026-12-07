@@ -616,7 +616,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 114
+          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 115
           --results "$GITHUB_WORKSPACE/test-results/aot/${{ matrix.rid }}/aot.trx"
 
       # Runs whatever the first publish did, so one red leg does not hide the other's result.
@@ -632,7 +632,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 114
+          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 115
           --results "$GITHUB_WORKSPACE/test-results/aot/win-x64-v3/aot.trx"
 
       # Runs whatever the check app's publishes did, so a red check app does not hide the framework tests.

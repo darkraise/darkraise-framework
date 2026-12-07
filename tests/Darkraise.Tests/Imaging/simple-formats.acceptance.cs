@@ -1,6 +1,10 @@
+using System.Text.Json;
+using Darkraise.Imaging.Testing;
+using Darkraise.Imaging.Tests.Architecture;
 using Darkraise.Imaging.Tests.Codecs.Bmp;
 using Darkraise.Imaging.Tests.Codecs.Ico;
 using Darkraise.Imaging.Tests.Codecs.Pnm;
+using Darkraise.Imaging.Tests.Codecs.Qoi;
 using Darkraise.Imaging.Tests.Codecs.Tga;
 using Xunit;
 
@@ -181,8 +185,21 @@ public sealed class SimpleFormatsAcceptanceTests
             decode.Cut_and_corrupt_samples_recover(corrupt);
     }
 
-    [Fact(Skip = "Task 16")]
-    public void A10_QoiChunksHandComputed() { }
+    [Fact]
+    public void A10_QoiChunksHandComputed()
+    {
+        var decode = new QoiDecodeTests();
+        // Every chunk type as Rgba8, with and without the end marker. Register row 46: the file without it ends on
+        // chunks that hold colours, which qoi.h does not read.
+        decode.Every_chunk_type_decodes();
+        decode.Three_channels_deliver_Rgb8_and_still_track_alpha();
+        foreach (var (chunk, alpha) in new[] { (0xC0, 255), (0x6A, 255), (0x00, 0) })
+            decode.The_state_starts_as_qoi_h_starts_it(chunk, alpha);
+        decode.Differences_wrap_around();
+        // Register row 41: a stream that ends early leaves zeros where qoi.h repeats the last pixel.
+        foreach (string cut in new[] { "after-two-chunks", "inside-a-colour", "three-channels", "header-only" })
+            decode.A_cut_stream_keeps_its_pixels(cut);
+    }
 
     [Fact(Skip = "Task 17")]
     public void A11_DamagedInputRecoversWithWarnings() { }
@@ -256,8 +273,24 @@ public sealed class SimpleFormatsAcceptanceTests
     [Fact(Skip = "Task 30")]
     public void A32_Win32SuiteAndWicParity() { }
 
-    [Fact(Skip = "Task 16")]
-    public void A33_QoiPortCarriesItsOrigin() { }
+    [Fact]
+    public void A33_QoiPortCarriesItsOrigin()
+    {
+        const string Port = "Imaging/Codecs/Qoi/QoiCodec.cs";
+        using JsonDocument source = JsonDocument.Parse(File.ReadAllBytes(SimpleCorpus.Path("qoi", "source.json")));
+        JsonElement pin = Assert.Single(source.RootElement.GetProperty("sources").EnumerateArray());
+        string commit = pin.GetProperty("version").GetString()!;
+        Assert.Equal("qoi.h", pin.GetProperty("name").GetString());
+
+        var (_, origin, version) = Assert.Single(PortedFileHeaderTests.Ported, row => row.Path == Port);
+        Assert.Equal($"https://github.com/phoboslab/qoi/blob/{commit}/qoi.h", origin);
+        Assert.Equal(commit, version);
+        string repository = Path.GetFullPath(Path.Combine(VerificationAssets.Locate().Root, "..", "..", ".."));
+        Assert.Contains($"`src/Darkraise/{Port}`", File.ReadAllText(Path.Combine(repository, "THIRD-PARTY-NOTICES.md")));
+        var headers = new PortedFileHeaderTests();
+        headers.Every_ported_file_carries_its_origin();
+        headers.Every_origin_header_is_complete_and_noticed();
+    }
 
     [Fact(Skip = "Task 25")]
     public void A34_AFailedEncodeWritesNothing() { }

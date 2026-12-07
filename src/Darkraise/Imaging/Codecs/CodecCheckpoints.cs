@@ -25,6 +25,11 @@ internal static class CodecCheckpoints
     // The tokens of a plain raster; every byte the tokenizer consumes is a boundary, whitespace and comments included.
     internal const string PnmToken = "pnm.token";
 
+    internal const string QoiBand = "qoi.band";
+
+    // The chunk stream; its boundary is the end of a chunk.
+    internal const string QoiRun = "qoi.run";
+
     // Such a loop checks at the first command, packet or chunk boundary this many bytes past its last check.
     internal const int InputInterval = 1 << 20;
 

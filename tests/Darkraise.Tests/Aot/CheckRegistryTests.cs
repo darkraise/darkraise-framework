@@ -19,6 +19,7 @@ public sealed class CheckRegistryTests
         "Imaging/Codecs/Ico",
         "Imaging/Codecs/Jpeg",
         "Imaging/Codecs/Pnm",
+        "Imaging/Codecs/Qoi",
         "Imaging/Codecs/Tga",
         "Imaging/Pixels",
         "Imaging",

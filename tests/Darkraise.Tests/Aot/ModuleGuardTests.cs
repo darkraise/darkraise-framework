@@ -97,6 +97,7 @@ public sealed class ModuleGuardTests
             "Darkraise.Imaging.Codecs.Ico.CurCodec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.Ico.IcoCodec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.Pnm.PnmCodec: no codec check lists this codec",
+            "Darkraise.Imaging.Codecs.Qoi.QoiCodec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.Tga.TgaCodec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.WebP.WebPCodec: no codec check lists this codec",
         ];

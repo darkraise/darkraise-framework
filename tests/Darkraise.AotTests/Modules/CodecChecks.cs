@@ -10,6 +10,7 @@ using Darkraise.Imaging.Codecs.Ico;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Codecs.Pnm;
+using Darkraise.Imaging.Codecs.Qoi;
 using Darkraise.Imaging.Codecs.Tga;
 using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Pixels;
@@ -37,6 +38,7 @@ internal static class CodecChecks
         typeof(CurCodec),
         typeof(TgaCodec),
         typeof(PnmCodec),
+        typeof(QoiCodec),
     ];
 
     private static readonly (string Name, PixelFormat Format)[] PngFormats =
@@ -78,6 +80,7 @@ internal static class CodecChecks
         checks.Add(new("Imaging/Codecs/Ico", "icon directory identifies", IconDirectoryIdentifies));
         checks.Add(new("Imaging/Codecs/Tga", "TGA decodes", TgaDecodes));
         checks.Add(new("Imaging/Codecs/Pnm", "PNM decodes", PnmDecodes));
+        checks.Add(new("Imaging/Codecs/Qoi", "QOI decodes", QoiDecodes));
         checks.Add(new("Imaging/Codecs/Gif", "opaque palette image encodes", Gif));
         checks.Add(new("Imaging/Codecs/Gif", "GIF frames decode composited", GifFrames));
         checks.Add(new("Imaging/Codecs/Gif", "GIF encode round-trips every option", GifEncodeOptions));
@@ -302,6 +305,37 @@ internal static class CodecChecks
             float bottom = MemoryMarshal.Read<float>(decoded.GetRow(0, 1));
             context.Require(top == 0.75f && bottom == 0.25f, $"the PFM's rows are {top} and {bottom}");
         }
+    }
+
+    private static void QoiDecodes(CheckContext context)
+    {
+        // Every chunk type on one row of eight pixels: a colour, a colour with alpha, a difference, a luma
+        // difference, a run of two and the two index entries the colours were stored at.
+        byte[] qoi =
+        [
+            .. "qoif"u8,
+            .. new byte[] { 0, 0, 0, 8, 0, 0, 0, 1, 4, 0 },
+            .. new byte[] { 0xFE, 0x10, 0x20, 0x30, 0xFF, 0x01, 0x02, 0x03, 0x80, 0x79, 0xA5, 0x7A, 0xC1, 0x15, 0x22 },
+            .. new byte[] { 0, 0, 0, 0, 0, 0, 0, 1 },
+        ];
+        byte[] row =
+        [
+            .. new byte[] { 16, 32, 48, 255, 1, 2, 3, 128, 2, 2, 2, 128, 6, 7, 9, 128 },
+            .. new byte[] { 6, 7, 9, 128, 6, 7, 9, 128, 16, 32, 48, 255, 1, 2, 3, 128 },
+        ];
+        using IByteSource bytes = ByteSource.FromMemory(qoi);
+        using BufferSink sink = new();
+        ImageInfo info = new QoiCodec().Decode(bytes, new DecodeRequest(), sink, CancellationToken.None);
+        context.Require(
+            info is { FormatId: "qoi", Width: 8, Height: 1, FrameCount: 1 } && info.Warnings.Count == 0,
+            $"the QOI decodes as {info.Width}x{info.Height} with {info.Warnings.Count} warnings"
+        );
+        using PixelBuffer decoded = sink.TakeBuffer();
+        context.Require(decoded.Format == PixelFormat.Rgba8, $"the QOI decodes as {decoded.Format}");
+        context.Require(
+            decoded.GetRow(0, 0)[..32].SequenceEqual(row),
+            $"the QOI's row is {string.Join(",", decoded.GetRow(0, 0)[..32].ToArray())}"
+        );
     }
 
     private static void IconDirectoryIdentifies(CheckContext context)
