@@ -16,7 +16,8 @@ namespace Darkraise.Settings;
 /// A failed save is logged (when constructed with a logger) and reported through <see cref="SaveFailed"/>; it is
 /// never thrown. A save replaces the file through a temporary file and a rename, writes in place only where the system
 /// refuses that, and can leave a <c>settings.json.&lt;hex&gt;.tmp</c> beside the file when the process is killed during a
-/// save. An unreadable file, and a file with an unreadable section, is kept as <c>settings.json.corrupted-&lt;hash&gt;</c>
+/// save. On Linux and macOS the replaced file keeps its permission bits but belongs to the user and group of the process
+/// that saved it. An unreadable file, and a file with an unreadable section, is kept as <c>settings.json.corrupted-&lt;hash&gt;</c>
 /// beside it before anything replaces it; a save is refused through <see cref="SaveFailed"/> while that copy cannot be
 /// written, and for the whole life of a store whose first read of the file failed.
 /// </summary>
@@ -292,7 +293,11 @@ public sealed class SettingsStore
         FileStream? stream = null;
         try
         {
-            stream = CreateTemporaryFile(temporary, File.Exists(_resolvedPath) ? _resolvedPath : null);
+            stream = CreateTemporaryFile(
+                temporary,
+                File.Exists(_resolvedPath) ? _resolvedPath : null,
+                ownerOnlyWithoutSource: true
+            );
             stream.Write(bytes);
             stream.Flush(flushToDisk: true);
             stream.Dispose();
@@ -534,7 +539,7 @@ public sealed class SettingsStore
         }
     }
 
-    private static FileStream CreateTemporaryFile(string temporary, string? modeSource)
+    private static FileStream CreateTemporaryFile(string temporary, string? modeSource, bool ownerOnlyWithoutSource = false)
     {
         var options = new FileStreamOptions
         {
@@ -542,12 +547,13 @@ public sealed class SettingsStore
             Access = FileAccess.Write,
             Share = FileShare.None,
         };
-        if (OperatingSystem.IsWindows() || modeSource is null)
+        if (OperatingSystem.IsWindows() || (modeSource is null && !ownerOnlyWithoutSource))
         {
             return new FileStream(temporary, options);
         }
 
-        var mode = File.GetUnixFileMode(modeSource);
+        // A kept copy may hold secrets: with no file left to take the mode from, it is readable by its owner only.
+        var mode = modeSource is null ? UnixFileMode.UserRead | UnixFileMode.UserWrite : File.GetUnixFileMode(modeSource);
         options.UnixCreateMode = mode;
         var stream = new FileStream(temporary, options);
         try

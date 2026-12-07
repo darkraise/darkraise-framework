@@ -459,6 +459,32 @@ public sealed class SettingsStoreDurabilityTests : IDisposable
         Assert.Equal(mode, File.GetUnixFileMode(CopyOf(bytes)));
     }
 
+    [Fact]
+    public void An_owed_copy_written_after_the_file_is_gone_is_owner_only()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Unix file modes only");
+            return;
+        }
+
+        var bad = Encoding.UTF8.GetBytes("{ not json");
+        File.WriteAllBytes(SettingsPath, bad);
+        const UnixFileMode mode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        File.SetUnixFileMode(SettingsPath, mode);
+        var copy = CopyOf(bad);
+        Directory.CreateDirectory(copy);
+        var store = NewStore();
+        store.Section<Prefs>();
+        File.Delete(SettingsPath);
+        Directory.Delete(copy);
+
+        store.Save();
+
+        Assert.Equal(bad, File.ReadAllBytes(copy));
+        Assert.Equal(mode, File.GetUnixFileMode(copy));
+    }
+
     private const string UnreadableEnumFile = """{"withEnum":{"mood":"Nope"},"prefs":{"name":"ok","count":5}}""";
 
     [Theory]
