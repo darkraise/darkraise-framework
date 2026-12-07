@@ -524,7 +524,7 @@ Darkraise.Tests.Text.Html.HtmlElementTests.OuterHtml_IncludesOpeningAndClosingTa
 Darkraise.Tests.Text.Html.HtmlElementTests.OuterHtml_ForVoidElement_HasNoClosingTag
 Darkraise.Tests.Text.Html.HtmlElementTests.OuterHtml_IncludesAttributes
 Darkraise.Tests.Text.Html.HtmlElementTests.OuterHtml_AttributeWithEmptyValue_OmitsValuePart
-Darkraise.Tests.Text.Html.HtmlElementTests.InnerText_ReturnsDecodedTextContent
+Darkraise.Tests.Text.Html.HtmlElementTests.InnerText_ReturnsTheTextAsHeld
 Darkraise.Tests.Text.Html.HtmlElementTests.InnerText_AggregatesNestedText
 Darkraise.Tests.Text.Html.HtmlElementTests.InnerText_ExcludesCommentContent
 Darkraise.Tests.Text.Html.HtmlElementTests.FirstElementChild_ReturnsFirstChildElement
@@ -767,7 +767,7 @@ Darkraise.Tests.Text.Html.HtmlTextNodeTests.NodeName_IsHashText
 Darkraise.Tests.Text.Html.HtmlTextNodeTests.NodeValue_MapsToText
 Darkraise.Tests.Text.Html.HtmlTextNodeTests.NodeValue_SetNull_SetsEmptyString
 Darkraise.Tests.Text.Html.HtmlTextNodeTests.Text_SetterUpdatesValue
-Darkraise.Tests.Text.Html.HtmlTextNodeTests.InnerText_DecodesHtmlEntities
+Darkraise.Tests.Text.Html.HtmlTextNodeTests.InnerText_ReturnsTheTextAsHeld
 Darkraise.Tests.Text.Html.HtmlTextNodeTests.InnerText_ReturnsPlainText_WhenNoEntities
 Darkraise.Tests.Text.Html.HtmlTextNodeTests.OuterHtml_ReturnsRawText
 Darkraise.Tests.Text.Html.HtmlTextNodeTests.InnerHtml_EqualsRawText
