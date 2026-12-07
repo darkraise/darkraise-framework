@@ -1395,3 +1395,91 @@ public sealed class DataGroupingSubqueriesAcceptance
         Assert.Matches(@"= ""t\d+""\.""c\d+""", sql[..derived] + sql[close..]);
     }
 }
+
+// ---- A31: the golden texts of epics 13 to 16, copied from the tests of the merge base (c0ac0c1f6) ----
+
+public sealed class DataGroupingSubqueriesBaseline
+{
+    private const string Offline = "Host=localhost;Username=none;Database=none";
+
+    private static void Golden<T>(DbContext context, IQueryable<T> query, string sql, params object?[] values)
+    {
+        (string generated, IReadOnlyList<object?> written) = context.QueryProvider.TranslateForTest(
+            query.Expression,
+            TerminalOperator.ToList
+        );
+        Assert.Equal(sql, generated);
+        Assert.Equal(values, written);
+    }
+
+    [Fact]
+    public void a31_the_golden_texts_of_the_earlier_epics_are_unchanged()
+    {
+        using Rel.ShopContext shop = new(new DbContextOptionsBuilder<Rel.ShopContext>().UsePostgres(Offline).Options);
+        using Rel.BlogContext blog = new(new DbContextOptionsBuilder<Rel.BlogContext>().UsePostgres(Offline).Options);
+        using Rel.TreeContext tree = new(new DbContextOptionsBuilder<Rel.TreeContext>().UsePostgres(Offline).Options);
+        string name = "Ann";
+        int id = 3;
+
+        Golden(
+            shop,
+            shop.Set<Rel.Order>().Where(o => o.Customer.Name == name).Select(o => o.Id),
+            "SELECT \"t0\".\"Id\" FROM \"Order\" AS \"t0\" INNER JOIN \"Customer\" AS \"t1\" ON \"t0\".\"CustomerId\" = \"t1\".\"Id\""
+                + " WHERE \"t1\".\"Name\" = $1",
+            "Ann"
+        );
+        Golden(
+            shop,
+            shop.Set<Rel.Note>().Where(n => n.Customer!.Name == name).Select(n => n.Id),
+            "SELECT \"t0\".\"Id\" FROM \"Note\" AS \"t0\" LEFT JOIN \"Customer\" AS \"t1\" ON \"t0\".\"CustomerId\" = \"t1\".\"Id\""
+                + " WHERE \"t1\".\"Name\" = $1",
+            "Ann"
+        );
+        Golden(
+            shop,
+            shop.Set<Rel.Order>()
+                .Where(o => o.Customer.Name == name && o.Customer.Id > id)
+                .OrderBy(o => o.Customer.Name)
+                .Select(o => o.Customer.Name),
+            "SELECT \"t1\".\"Name\" FROM \"Order\" AS \"t0\" INNER JOIN \"Customer\" AS \"t1\" ON \"t0\".\"CustomerId\" = \"t1\".\"Id\""
+                + " WHERE \"t1\".\"Name\" = $1 AND \"t1\".\"Id\" > $2 ORDER BY \"t1\".\"Name\"",
+            "Ann",
+            3
+        );
+        Golden(
+            shop,
+            shop.Set<Rel.Line>().Where(l => l.Order.Customer.Name == name).Select(l => l.LineNo),
+            "SELECT \"t0\".\"LineNo\" FROM \"Line\" AS \"t0\" INNER JOIN \"Order\" AS \"t1\" ON \"t0\".\"OrderId\" = \"t1\".\"Id\""
+                + " INNER JOIN \"Customer\" AS \"t2\" ON \"t1\".\"CustomerId\" = \"t2\".\"Id\" WHERE \"t2\".\"Name\" = $1",
+            "Ann"
+        );
+        Golden(
+            shop,
+            shop.Set<Rel.Order>().Skip(1).Where(o => o.Customer.Name == name).Select(o => o.Id),
+            "SELECT \"t1\".\"c0\" FROM (SELECT \"t0\".\"Id\" AS \"c0\", \"t0\".\"CustomerId\" AS \"c1\", \"t0\".\"PlacedOn\" AS \"c2\","
+                + " \"t0\".\"Total\" AS \"c3\" FROM \"Order\" AS \"t0\" OFFSET $1) AS \"t1\""
+                + " INNER JOIN \"Customer\" AS \"t2\" ON \"t1\".\"c1\" = \"t2\".\"Id\" WHERE \"t2\".\"Name\" = $2",
+            1L,
+            "Ann"
+        );
+        Golden(
+            shop,
+            shop.Set<Rel.Order>().Include(o => o.Customer).Take(3),
+            "SELECT \"t0\".\"Id\", \"t0\".\"CustomerId\", \"t0\".\"PlacedOn\", \"t0\".\"Total\", \"t1\".\"Id\", \"t1\".\"Name\""
+                + " FROM \"Order\" AS \"t0\" INNER JOIN \"Customer\" AS \"t1\" ON \"t0\".\"CustomerId\" = \"t1\".\"Id\" LIMIT $1",
+            3L
+        );
+        Golden(
+            blog,
+            blog.Set<Rel.Post>().Include(p => p.Tags),
+            "SELECT \"t0\".\"Id\", \"t0\".\"Title\", \"t2\".\"Id\", \"t2\".\"Label\", \"t1\".\"PostsId\", \"t1\".\"TagsId\""
+                + " FROM \"Post\" AS \"t0\" LEFT JOIN (\"PostTag\" AS \"t1\" INNER JOIN \"Tag\" AS \"t2\" ON \"t1\".\"TagsId\" = \"t2\".\"Id\")"
+                + " ON \"t0\".\"Id\" = \"t1\".\"PostsId\" ORDER BY \"t0\".\"Id\", \"t2\".\"Id\""
+        );
+        Golden(
+            tree,
+            tree.Set<Rel.Folder>().Join(tree.Set<Rel.Folder>(), a => a.ParentId, b => (int?)b.Id, (a, b) => b.Id),
+            "SELECT \"t1\".\"Id\" FROM \"Folder\" AS \"t0\" INNER JOIN \"Folder\" AS \"t1\" ON \"t0\".\"ParentId\" = \"t1\".\"Id\""
+        );
+    }
+}
