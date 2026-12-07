@@ -132,12 +132,14 @@ public static class ConformanceRunner
         int? denominator = row.Decode is null ? null : Denominator(row);
 
         using var source = ByteSource.FromFile(Path.Combine(formatDirectory, row.Input));
+        // A TGA has no signature, so every registry call takes the row's extension as its hint.
+        string extension = Path.GetExtension(row.Input);
         EnginePixelBuffer? decoded = null;
         ImageInfo? info = null;
         FileFormatException? refusal = null;
         try
         {
-            (decoded, info) = DecodeRow(registry, source, denominator, native: cmyk || floatRow);
+            (decoded, info) = DecodeRow(registry, source, extension, denominator, native: cmyk || floatRow);
         }
         catch (FileFormatException ex) when (ex is not CodecFaultException)
         {
@@ -155,7 +157,7 @@ public static class ConformanceRunner
             return FormatDisagreement(row, info!)
                 ?? (floatRow ? CompareFloats(decoded!, floats!, row) : Compare(ToTesting(decoded!), reference!.Value, tolerance))
                 ?? WarningsDisagreement(row, info!)
-                ?? InfoDisagreement(registry, source, info!);
+                ?? InfoDisagreement(registry, source, extension, info!);
         }
     }
 
@@ -170,12 +172,13 @@ public static class ConformanceRunner
     )
     {
         var frames = new FrameCollector();
+        string extension = Path.GetExtension(row.Input);
         try
         {
             ImageInfo info;
             try
             {
-                info = registry.DecodeFrames(source, new DecodeRequest(), frames);
+                info = registry.DecodeFrames(source, new DecodeRequest(), frames, extension);
             }
             catch (FileFormatException ex) when (ex is not CodecFaultException)
             {
@@ -207,15 +210,19 @@ public static class ConformanceRunner
                 ImageInfo single = registry.Decode(
                     source,
                     new DecodeRequest { Frame = n },
-                    new ConvertingSink(buffer, PixelFormat.Rgba16)
+                    new ConvertingSink(buffer, PixelFormat.Rgba16),
+                    extension
                 );
                 using var decoded = buffer.TakeBuffer();
                 if (Compare(ToTesting(decoded), ToTesting(frames.Buffers[n]), tolerance) is { } singleDiff)
                     return $"Decode of frame {n} differs from DecodeFrames' frame {n}: {singleDiff}";
-                if (Agreement(registry.Identify(source), single, $"Decode of frame {n}") is { } decodeInfo)
+                if (
+                    Agreement(registry.Identify(source, extensionHint: extension), single, $"Decode of frame {n}") is
+                    { } decodeInfo
+                )
                     return decodeInfo;
             }
-            return Agreement(registry.Identify(source), info, "DecodeFrames");
+            return Agreement(registry.Identify(source, extensionHint: extension), info, "DecodeFrames");
         }
         finally
         {
@@ -244,13 +251,14 @@ public static class ConformanceRunner
     {
         if (row.FrameSizes is not { } expected)
             return null;
+        string extension = Path.GetExtension(row.Input);
         for (int i = 0; i < expected.Count; i++)
             if (decoded[i] != expected[i])
                 return string.Create(
                     CultureInfo.InvariantCulture,
                     $"frame {i}: expected {expected[i].Width}x{expected[i].Height}, decoded {decoded[i].Width}x{decoded[i].Height}"
                 );
-        ImageInfo identified = registry.Identify(source);
+        ImageInfo identified = registry.Identify(source, extensionHint: extension);
         return identified.Width == expected[0].Width && identified.Height == expected[0].Height
             ? null
             : string.Create(
@@ -300,11 +308,15 @@ public static class ConformanceRunner
 
     // A29: Identify, Decode and DecodeFrames describe the same frame count, animation and pixel format. A sink that
     // declines frame 0 makes DecodeFrames describe the file without decoding it again.
-    private static string? InfoDisagreement(CodecRegistry registry, IByteSource source, ImageInfo decoded)
+    private static string? InfoDisagreement(CodecRegistry registry, IByteSource source, string extension, ImageInfo decoded)
     {
-        ImageInfo identified = registry.Identify(source);
+        ImageInfo identified = registry.Identify(source, extensionHint: extension);
         return Agreement(identified, decoded, "Decode")
-            ?? Agreement(identified, registry.DecodeFrames(source, new DecodeRequest(), new DecliningFrames()), "DecodeFrames");
+            ?? Agreement(
+                identified,
+                registry.DecodeFrames(source, new DecodeRequest(), new DecliningFrames(), extension),
+                "DecodeFrames"
+            );
     }
 
     private static string? Agreement(ImageInfo identified, ImageInfo other, string call) =>
@@ -372,6 +384,7 @@ public static class ConformanceRunner
     private static (EnginePixelBuffer Buffer, ImageInfo Info) DecodeRow(
         CodecRegistry registry,
         IByteSource source,
+        string extension,
         int? denominator,
         bool native
     )
@@ -380,11 +393,16 @@ public static class ConformanceRunner
         var request = new DecodeRequest();
         if (denominator is { } d)
         {
-            ImageInfo identified = registry.Identify(source);
+            ImageInfo identified = registry.Identify(source, extensionHint: extension);
             request = new DecodeRequest { TargetSize = new SizeI(CeilDiv(identified.Width, d), CeilDiv(identified.Height, d)) };
         }
         using var buffer = new BufferSink();
-        ImageInfo info = registry.Decode(source, request, target is { } format ? new ConvertingSink(buffer, format) : buffer);
+        ImageInfo info = registry.Decode(
+            source,
+            request,
+            target is { } format ? new ConvertingSink(buffer, format) : buffer,
+            extension
+        );
         return (buffer.TakeBuffer(), info);
     }
 

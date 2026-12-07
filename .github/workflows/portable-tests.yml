@@ -142,7 +142,7 @@ jobs:
         if: ${{ !cancelled() && steps.aot.outcome == 'success' }}
         timeout-minutes: 10
         run: >-
-          "$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 112
+          "$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 113
           --results "$GITHUB_WORKSPACE/test-results/aot/aot.trx"
 
       # Gated on the build alone, not on the default publish, so one red leg does not hide the other.
@@ -158,7 +158,7 @@ jobs:
         if: ${{ !cancelled() && steps.aot-v3.outcome == 'success' }}
         timeout-minutes: 10
         run: >-
-          "$RUNNER_TEMP/aot-v3/darkraise-aot" --expect v128,v256 --minimum-expected-checks 112
+          "$RUNNER_TEMP/aot-v3/darkraise-aot" --expect v128,v256 --minimum-expected-checks 113
           --results "$GITHUB_WORKSPACE/test-results/aot-v3/aot.trx"
 
       - name: Build the framework tests

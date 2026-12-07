@@ -12,6 +12,11 @@ internal static class CodecCheckpoints
     // One check per directory entry; the position is the entry's index.
     internal const string IcoEntry = "ico.entry";
 
+    internal const string TgaBand = "tga.band";
+
+    // The first pass over a bottom-up run-length file; its boundary is the end of a packet.
+    internal const string TgaRleScan = "tga.rle-scan";
+
     // Such a loop checks at the first command, packet or chunk boundary this many bytes past its last check.
     internal const int InputInterval = 1 << 20;
 

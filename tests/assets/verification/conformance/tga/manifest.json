@@ -162,8 +162,7 @@
         "map15",
         "origin-bl",
         "type1"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type1-map16",
@@ -180,8 +179,7 @@
         "map16",
         "origin-bl",
         "type1"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type1-map24",
@@ -197,8 +195,7 @@
         "map24",
         "origin-bl",
         "type1"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type1-map24-256",
@@ -214,8 +211,7 @@
         "map24",
         "origin-tl",
         "type1"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type1-map24-first-2",
@@ -233,8 +229,7 @@
         "origin-tl",
         "type1"
       ],
-      "oracle": "generator",
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      "oracle": "generator"
     },
     {
       "id": "type1-map24-first-2-outside",
@@ -252,8 +247,7 @@
         "origin-tl",
         "type1"
       ],
-      "oracle": "generator",
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      "oracle": "generator"
     },
     {
       "id": "type1-map24-index-outside",
@@ -271,8 +265,7 @@
         "origin-tl",
         "type1"
       ],
-      "oracle": "generator",
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      "oracle": "generator"
     },
     {
       "id": "type1-map24-origin-bl",
@@ -288,8 +281,7 @@
         "map24",
         "origin-bl",
         "type1"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type1-map24-origin-br",
@@ -306,8 +298,7 @@
         "map24",
         "origin-br",
         "type1"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type1-map24-origin-tl",
@@ -323,8 +314,7 @@
         "map24",
         "origin-tl",
         "type1"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type1-map24-origin-tr",
@@ -341,8 +331,7 @@
         "map24",
         "origin-tr",
         "type1"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type1-map32",
@@ -358,8 +347,7 @@
         "map32",
         "origin-bl",
         "type1"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type1-map32-index-outside",
@@ -377,8 +365,7 @@
         "origin-bl",
         "type1"
       ],
-      "oracle": "generator",
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      "oracle": "generator"
     },
     {
       "id": "type10-d15",
@@ -395,8 +382,7 @@
         "list-t-h",
         "origin-bl",
         "type10"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type10-d16",
@@ -413,8 +399,7 @@
         "list-t-h",
         "origin-bl",
         "type10"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type10-d24",
@@ -429,8 +414,7 @@
         "d24",
         "origin-bl",
         "type10"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type10-d24-1x1",
@@ -445,8 +429,7 @@
         "d24",
         "origin-bl",
         "type10"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type10-d24-packet-crosses-rows",
@@ -462,8 +445,7 @@
         "list-t-e",
         "origin-tl",
         "type10"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type10-d24-raw-crosses-rows",
@@ -479,8 +461,7 @@
         "list-t-e",
         "origin-bl",
         "type10"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type10-d32",
@@ -495,8 +476,7 @@
         "d32",
         "origin-bl",
         "type10"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type10-d32-origin-bl",
@@ -511,8 +491,7 @@
         "d32",
         "origin-bl",
         "type10"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type10-d32-origin-br",
@@ -528,8 +507,7 @@
         "list-t-c",
         "origin-br",
         "type10"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type10-d32-origin-tl",
@@ -544,8 +522,7 @@
         "d32",
         "origin-tl",
         "type10"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type10-d32-origin-tr",
@@ -561,8 +538,7 @@
         "list-t-c",
         "origin-tr",
         "type10"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type10-d32-runs-cross-rows",
@@ -578,8 +554,7 @@
         "list-t-e",
         "origin-tl",
         "type10"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type11-d16",
@@ -594,8 +569,7 @@
         "d16",
         "origin-bl",
         "type11"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type11-d16-runs-cross-rows",
@@ -612,8 +586,7 @@
         "list-t-e",
         "origin-br",
         "type11"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type11-d8",
@@ -628,8 +601,7 @@
         "d8",
         "origin-bl",
         "type11"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type11-d8-origin-bl",
@@ -644,8 +616,7 @@
         "d8",
         "origin-bl",
         "type11"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type11-d8-origin-br",
@@ -661,8 +632,7 @@
         "list-t-c",
         "origin-br",
         "type11"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type11-d8-origin-tl",
@@ -677,8 +647,7 @@
         "d8",
         "origin-tl",
         "type11"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type11-d8-origin-tr",
@@ -694,8 +663,7 @@
         "list-t-c",
         "origin-tr",
         "type11"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type11-d8-packets-128",
@@ -710,8 +678,7 @@
         "d8",
         "origin-tl",
         "type11"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type2-d15",
@@ -728,8 +695,7 @@
         "list-t-h",
         "origin-bl",
         "type2"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type2-d15-widen",
@@ -746,8 +712,7 @@
         "list-t-h",
         "origin-tl",
         "type2"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type2-d16",
@@ -764,8 +729,7 @@
         "list-t-h",
         "origin-bl",
         "type2"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type2-d16-widen",
@@ -782,8 +746,7 @@
         "list-t-h",
         "origin-tl",
         "type2"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type2-d24",
@@ -798,8 +761,7 @@
         "d24",
         "origin-bl",
         "type2"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type2-d24-1x1",
@@ -814,8 +776,7 @@
         "d24",
         "origin-bl",
         "type2"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type2-d24-image-id",
@@ -830,8 +791,7 @@
         "d24",
         "origin-bl",
         "type2"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type2-d24-origin-bl",
@@ -846,8 +806,7 @@
         "d24",
         "origin-bl",
         "type2"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type2-d24-origin-br",
@@ -863,8 +822,7 @@
         "list-t-c",
         "origin-br",
         "type2"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type2-d24-origin-tl",
@@ -879,8 +837,7 @@
         "d24",
         "origin-tl",
         "type2"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type2-d24-origin-tr",
@@ -896,8 +853,7 @@
         "list-t-c",
         "origin-tr",
         "type2"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type2-d32",
@@ -913,8 +869,7 @@
         "list-t-b",
         "origin-bl",
         "type2"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type2-d32-attributes-3",
@@ -930,8 +885,7 @@
         "list-t-b",
         "origin-tl",
         "type2"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type2-d32-attributes-4",
@@ -947,8 +901,7 @@
         "list-t-b",
         "origin-tl",
         "type2"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type2-d32-footer",
@@ -964,8 +917,7 @@
         "list-t-b",
         "origin-bl",
         "type2"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type3-d16",
@@ -980,8 +932,7 @@
         "d16",
         "origin-bl",
         "type3"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type3-d8",
@@ -996,8 +947,7 @@
         "d8",
         "origin-bl",
         "type3"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type9-map15",
@@ -1014,8 +964,7 @@
         "map15",
         "origin-bl",
         "type9"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type9-map16",
@@ -1032,8 +981,7 @@
         "map16",
         "origin-bl",
         "type9"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type9-map16-first-2",
@@ -1052,8 +1000,7 @@
         "origin-bl",
         "type9"
       ],
-      "oracle": "generator",
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      "oracle": "generator"
     },
     {
       "id": "type9-map24",
@@ -1069,8 +1016,7 @@
         "map24",
         "origin-bl",
         "type9"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type9-map24-runs-cross-rows",
@@ -1088,8 +1034,7 @@
         "map24",
         "origin-tr",
         "type9"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "type9-map32",
@@ -1105,8 +1050,7 @@
         "map32",
         "origin-bl",
         "type9"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "warn-corrupt-rle-gray",
@@ -1124,8 +1068,7 @@
         "origin-tl",
         "type11",
         "warn-corrupt-rle"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "warn-corrupt-rle-raw",
@@ -1143,8 +1086,7 @@
         "origin-bl",
         "type10",
         "warn-corrupt-rle"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "warn-corrupt-rle-run",
@@ -1162,8 +1104,7 @@
         "origin-tl",
         "type10",
         "warn-corrupt-rle"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "warn-truncated-rle-d32",
@@ -1181,8 +1122,7 @@
         "origin-bl",
         "type10",
         "warn-truncated"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     },
     {
       "id": "warn-truncated-rle-gray",
@@ -1200,8 +1140,7 @@
         "origin-tl",
         "type11",
         "warn-truncated"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#3"
+      ]
     }
   ]
 }
