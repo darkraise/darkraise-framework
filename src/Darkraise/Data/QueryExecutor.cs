@@ -80,7 +80,13 @@ internal sealed class QueryExecutor(DbContext context)
         // A Join's inner set, and a set a captured query reads, is a root in the final tree itself, which the shape key
         // does not tell apart from this context's: walked on every execution.
         if (ForeignRoots.Find(final, context) is { } root)
-            throw ForeignSet($"DbSet<{root.EntityType.Name}> of another context instance");
+        {
+            throw ForeignSet(
+                root is RawQueryRootExpression raw
+                    ? $"{raw.Origin} query of another context instance"
+                    : $"DbSet<{root.EntityType.Name}> of another context instance"
+            );
+        }
         QueryText text = cache.GetOrAdd(match, final, (key, pattern) => Translate<TElement, TResult>(key, pattern, terminal));
         foreach (ParameterPlan plan in text.Parameters)
             plan.Check(slots, context.Options.SensitiveDataLogging);
