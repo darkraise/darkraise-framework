@@ -54,6 +54,9 @@ internal abstract class CollectionAccessor : NavigationAccessor
 
     /// <summary>Whether the collection holds <paramref name="member"/>, compared by reference.</summary>
     public abstract bool Contains(object entity, object member);
+
+    /// <summary>A new empty collection, the one <see cref="Add"/> creates for a null collection: an <see cref="ICollection{T}"/>.</summary>
+    public abstract object CreateCollection();
 }
 
 /// <summary>A reference navigation of <typeparamref name="TEntity"/> to <typeparamref name="TRelated"/>.</summary>
@@ -148,6 +151,8 @@ internal sealed class CollectionAccessor<TEntity, TRelated, TCollection>(
 
     public override bool Contains(object entity, object member) =>
         getter((TEntity)entity) is { } current && Holds(current, (TRelated)member);
+
+    public override object CreateCollection() => create();
 
     private ICollection<TRelated> Writable(TCollection current) =>
         current is ICollection<TRelated> { IsReadOnly: false } collection
