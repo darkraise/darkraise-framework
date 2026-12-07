@@ -111,6 +111,12 @@ internal static class ModelConventions
             PropertyConfiguration? configured = entity.FindProperty(property.Name);
             if (
                 property.Shape == PropertyShape.Settable
+                && IsRowVersion(property, configured)
+                && mapping.TryRowVersion(property.PropertyType, out RowVersionColumn rowVersion)
+            )
+                candidates.Add(property.Name, new Candidate(property, new ScalarType(rowVersion.Kind, false, null), configured));
+            else if (
+                property.Shape == PropertyShape.Settable
                 && ScalarTypes.TryClassify(property.PropertyType, out ScalarType scalar)
                 && !(scalar is { Nullable: true, EnumType: not null } && configured?.NamedBinder is null)
             )
@@ -148,14 +154,25 @@ internal static class ModelConventions
         }
 
         Dictionary<string, string> columns = new(StringComparer.Ordinal);
+        HashSet<string> refusedRowVersions = new(StringComparer.Ordinal);
         foreach (ScannedProperty property in scanned)
             if (!navigationNames.Contains(property.Name))
-                PropertyFailures(clrType, property, candidates, keyNames, columns, failures);
+                PropertyFailures(
+                    clrType,
+                    property,
+                    entity.FindProperty(property.Name),
+                    candidates,
+                    keyNames,
+                    columns,
+                    refusedRowVersions,
+                    mapping,
+                    failures
+                );
         foreach (PropertyConfiguration shadow in shadows.Values)
             ShadowFailures(clrType, shadow, columns, failures);
 
         foreach (PropertyConfiguration configured in entity.Properties)
-            if (!shadows.ContainsKey(configured.Name))
+            if (!shadows.ContainsKey(configured.Name) && !refusedRowVersions.Contains(configured.Name))
                 Unmapped(failures, clrType, candidates, configured.Name, "Property");
         if (keyNames is not null)
             foreach (string name in keyNames)
@@ -332,15 +349,34 @@ internal static class ModelConventions
     private static void PropertyFailures(
         Type clrType,
         ScannedProperty property,
+        PropertyConfiguration? configuredProperty,
         Dictionary<string, Candidate> candidates,
         IReadOnlyList<string>? keyNames,
         Dictionary<string, string> columns,
+        HashSet<string> refusedRowVersions,
+        StoreTypeMapping mapping,
         ModelBuildFailures failures
     )
     {
         string name = property.Name;
         if (property.Shape is PropertyShape.NotMapped or PropertyShape.Computed)
             return;
+        if (IsRowVersion(property, configuredProperty))
+        {
+            if (!mapping.TryRowVersion(property.PropertyType, out RowVersionColumn rowVersion))
+            {
+                refusedRowVersions.Add(name);
+                failures.Add(clrType, name, mapping.RowVersionRequirement, "declare the property as uint.");
+            }
+            else if (!columns.TryAdd(rowVersion.Column, name))
+                failures.Add(
+                    clrType,
+                    name,
+                    $"the column {rowVersion.Column} is also mapped by property {columns[rowVersion.Column]}.",
+                    "give each property its own column with HasColumnName or [Column]."
+                );
+            return;
+        }
         if (!ScalarTypes.TryClassify(property.PropertyType, out ScalarType scalar))
         {
             failures.Add(
@@ -374,13 +410,6 @@ internal static class ModelConventions
 
         PropertyConfiguration? configured = candidate.Configured;
         bool isKey = keyNames?.Contains(name) == true;
-        if (Annotation<ConcurrencyCheckAttribute>(candidate) is not null || Annotation<TimestampAttribute>(candidate) is not null)
-            failures.Add(
-                clrType,
-                name,
-                "[ConcurrencyCheck] and [Timestamp] are not supported yet.",
-                "remove the attribute, or mark the property [NotMapped]."
-            );
 
         bool enumAsString = false;
         if (configured?.Conversion is { } conversion)
@@ -599,7 +628,10 @@ internal static class ModelConventions
             shadow.Generated ?? ValueGeneration.Never,
             shadow.DefaultValueSql,
             isShadow: true
-        );
+        )
+        {
+            IsConcurrencyToken = shadow.ConcurrencyToken == true,
+        };
     }
 
     private static void Unmapped(
@@ -626,6 +658,24 @@ internal static class ModelConventions
     {
         ScannedProperty scanned = candidate.Scanned;
         PropertyConfiguration? configured = candidate.Configured;
+        if (IsRowVersion(scanned, configured) && mapping.TryRowVersion(scanned.PropertyType, out RowVersionColumn rowVersion))
+            return new RuntimeProperty(
+                scanned.Name,
+                index,
+                scanned.PropertyType,
+                rowVersion.Column,
+                rowVersion.StoreType,
+                rowVersion.Kind,
+                isNullable: false,
+                maxLength: null,
+                enumAsString: false,
+                ValueGeneration.OnAddOrUpdate,
+                defaultValueSql: null
+            )
+            {
+                IsConcurrencyToken = true,
+                IsRowVersion = true,
+            };
 
         bool enumAsString = candidate.Scalar.EnumType is not null && configured?.Conversion == typeof(string);
         ScalarKind kind = enumAsString ? ScalarKind.String : candidate.Scalar.Kind;
@@ -659,8 +709,16 @@ internal static class ModelConventions
             enumAsString,
             generated,
             configured?.DefaultValueSql
-        );
+        )
+        {
+            IsConcurrencyToken = configured?.ConcurrencyToken ?? Annotation<ConcurrencyCheckAttribute>(candidate) is not null,
+        };
     }
+
+    // Fluent IsRowVersion() or [Timestamp]; the provider decides which property types it accepts.
+    private static bool IsRowVersion(ScannedProperty property, PropertyConfiguration? configured) =>
+        configured?.RowVersion == true
+        || Attribute.GetCustomAttribute(property.Property, typeof(TimestampAttribute), inherit: true) is not null;
 
     private static ValueGeneration Generation(Candidate candidate, bool soleKey) =>
         candidate.Configured?.Generated

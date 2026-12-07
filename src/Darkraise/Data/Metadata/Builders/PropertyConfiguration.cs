@@ -25,6 +25,12 @@ internal sealed class PropertyConfiguration(string name)
 
     public ValueGeneration? Generated { get; set; }
 
+    /// <summary>Whether <c>IsConcurrencyToken</c> marked the property; null leaves it to <c>[ConcurrencyCheck]</c>.</summary>
+    public bool? ConcurrencyToken { get; set; }
+
+    /// <summary>Whether <c>IsRowVersion</c> marked the property.</summary>
+    public bool RowVersion { get; set; }
+
     /// <summary>The type <c>Property&lt;TProperty&gt;(string)</c> declared: the type of a shadow property.</summary>
     public Type? DeclaredType { get; set; }
 
