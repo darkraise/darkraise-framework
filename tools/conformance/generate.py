@@ -146,7 +146,7 @@ DERIVED_KINDS = (
 )
 HUFFMAN_SEQUENTIAL, HUFFMAN_PROGRESSIVE, ARITHMETIC_SEQUENTIAL, ARITHMETIC_PROGRESSIVE = (0xC0, 0xC1), (0xC2,), (0xC9,), (0xCA,)
 STRICT_CASE_FIELDS = ("id", "input", "sha256", "outcome", "reference", "referenceSha256", "decode", "frames", "loopCount",
-                      "delayTicks", "warnings")
+                      "delayTicks", "warnings", "pixelFormat", "frameSizes", "groups", "oracle", "oracleCheck")
 REFERENCE_FIELDS = ("library", "version", "compiler", "os", "canonical", "dotnet")
 ENCODE_SIZES = ((1, 1), (7, 3), (17, 9), (33, 65))
 ENCODE_PHOTO_MAX = 256

@@ -56,7 +56,15 @@ public sealed record ConformanceCaseRow(
     string[]? Frames = null,
     int? LoopCount = null,
     long[]? DelayTicks = null,
-    string[]? Warnings = null
+    string[]? Warnings = null,
+    string? PixelFormat = null,
+    int[][]? FrameSizes = null,
+    string[]? Groups = null,
+    string? Oracle = null,
+    string? OracleCheck = null,
+    int? Width = null,
+    int? Height = null,
+    int? Channels = null
 );
 
 public sealed record ConformanceDecodeRow(string? Scale);
