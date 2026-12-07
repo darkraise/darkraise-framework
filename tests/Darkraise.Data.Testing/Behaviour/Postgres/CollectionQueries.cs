@@ -316,6 +316,35 @@ public static class CollectionQueries
         Check.True(byCustomer.Any(x => x.Key is null), "the orders with no customer are one group");
 
         await Same(
+                orders.GroupBy(
+                    o => o.CustomerId,
+                    (k, g) =>
+                        new GroupTop<int?>(
+                            k,
+                            g.Count(),
+                            g.OrderByDescending(o => o.Total).Take(2).ToList(),
+                            g.OrderByDescending(o => o.Total).First(),
+                            g.OrderByDescending(o => o.Total).First().Total
+                        )
+                ),
+                ledger.Orders.GroupBy(
+                    o => o.CustomerId,
+                    (k, g) =>
+                        new GroupTop<int?>(
+                            k,
+                            g.Count(),
+                            g.OrderByDescending(o => o.Total).Take(2).ToList(),
+                            g.OrderByDescending(o => o.Total).First(),
+                            g.OrderByDescending(o => o.Total).First().Total
+                        )
+                ),
+                GroupText,
+                "the same groups through GroupBy's result selector",
+                cancellation
+            )
+            .ConfigureAwait(false);
+
+        await Same(
                 orders
                     .GroupBy(o => o.PlacedOn.Year)
                     .Select(g => new GroupTop<int>(

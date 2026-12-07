@@ -150,6 +150,50 @@ public sealed class GroupElementGoldenTests
         Assert.IsType<ScalarProjection>(array.Element);
     }
 
+    // A result selector reads a group's elements as a Select directly over the groups does (spec §3.8).
+    [Fact]
+    public void Result_selector()
+    {
+        using Led.LedgerContext ledger = LedgerOracle.Offline();
+
+        Writes(
+            Statement(
+                ledger,
+                ledger
+                    .Orders.GroupBy(o => o.CustomerId)
+                    .Select(g => new
+                    {
+                        g.Key,
+                        N = g.Count(),
+                        Items = g.OrderBy(o => o.Total).Take(2).ToList(),
+                    })
+            ),
+            Statement(
+                ledger,
+                ledger.Orders.GroupBy(
+                    o => o.CustomerId,
+                    (k, g) =>
+                        new
+                        {
+                            Key = k,
+                            N = g.Count(),
+                            Items = g.OrderBy(o => o.Total).Take(2).ToList(),
+                        }
+                )
+            )
+        );
+        Writes(
+            Statement(
+                ledger,
+                ledger.Orders.GroupBy(o => o.CustomerId, o => o.Total).Select(g => new { g.Key, Totals = g.ToArray() })
+            ),
+            Statement(
+                ledger,
+                ledger.Orders.GroupBy(o => o.CustomerId, o => o.Total, (k, g) => new { Key = k, Totals = g.ToArray() })
+            )
+        );
+    }
+
     [Fact]
     public void After_the_Select()
     {
