@@ -88,7 +88,7 @@ internal sealed class RqDb : IAsyncDisposable
     public static async Task ForEachAsync(Func<RqDb, Task> body)
     {
         DatabaseAnnouncement announcement = DatabaseServers.FromEnvironment();
-        Assert.True(announcement.Announced, "DARKRAISE_DATA_SERVERS is not set: the server tests of this file cannot run");
+        Assert.SkipUnless(announcement.Announced, DatabaseServers.NotAnnounced);
         Assert.Empty(announcement.Problems);
         DatabaseServer[] servers = [.. announcement.Servers.Where(s => s.Provider == "postgres")];
         Assert.True(servers.Length >= 2, "the servers file lists fewer than two PostgreSQL servers");
