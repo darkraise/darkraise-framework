@@ -742,6 +742,9 @@ public sealed class SharedCodecPrimitivesAcceptanceCompression
 
         private static byte Next(byte[] data, int i) => i < data.Length ? data[i] : (byte)0;
 
+        // A byte loaded past the end of the input is a zero and an overrun.
+        public bool Overrun => _position > input.Length;
+
         public bool ReadBool(int probability)
         {
             if (_position == 0)
@@ -797,6 +800,71 @@ public sealed class SharedCodecPrimitivesAcceptanceCompression
             {
                 int p = rng.Next(1, 256);
                 Assert.Equal(reference.ReadBool(p), decoder.ReadBool(p));
+            }
+        }
+    }
+
+    [Fact]
+    public void a7_bool_decoder_resumed_from_its_saved_state_reads_the_reference_decoders_booleans()
+    {
+        var rng = new Random(717);
+        for (int round = 0; round < 50; round++)
+        {
+            byte[] data = Acc.RandomBytes(round, 200);
+            data[0] &= 0x7F; // the RFC's encoder never produces a first value above range << 8
+            var reference = new RfcBoolDecoder(data);
+            var decoder = new BoolDecoder(data);
+            for (int i = 0; i < 1000; i++)
+            {
+                int p = rng.Next(1, 256);
+                Assert.Equal(reference.ReadBool(p), decoder.ReadBool(p));
+                if (i % 7 == 6)
+                    decoder = new BoolDecoder(data, decoder.Save());
+            }
+            Assert.Equal(reference.Overrun, decoder.Overrun);
+        }
+    }
+
+    // Spec Ruling 21: libwebp-derived members live in their own .LibWebP.cs partials, never in the shared files.
+    [Fact]
+    public void a7_libwebp_writer_members_live_in_their_libwebp_partials()
+    {
+        const BindingFlags Any = BindingFlags.Public | BindingFlags.NonPublic;
+        Assert.NotNull(
+            typeof(BoolEncoder).GetMethod("WriteSignedLibWebP", Any | BindingFlags.Instance, [typeof(int), typeof(int)])
+        );
+        Assert.NotNull(typeof(BoolEncoder).GetMethod("FinishLibWebP", Any | BindingFlags.Instance, Type.EmptyTypes));
+        Assert.NotNull(
+            typeof(HuffmanCodeBuilder).GetMethod(
+                "BuildLibWebP",
+                Any | BindingFlags.Static,
+                [typeof(ReadOnlySpan<uint>), typeof(int), typeof(Span<byte>), typeof(Span<ushort>)]
+            )
+        );
+
+        string folder = Path.Combine(Acc.Repo(), "src", "Darkraise", "IO", "Compression");
+        (string File, string Origin, string[] Members)[] partials =
+        [
+            (
+                "BoolEncoder",
+                "src/utils/bit_writer_utils.c",
+                ["void WriteSignedLibWebP(int value, int bits)", "void FinishLibWebP()"]
+            ),
+            (
+                "HuffmanCodeBuilder",
+                "src/utils/huffman_encode_utils.c",
+                ["static void BuildLibWebP(ReadOnlySpan<uint> histogram, int maxLength, Span<byte> lengths, Span<ushort> codes)"]
+            ),
+        ];
+        foreach (var (file, origin, members) in partials)
+        {
+            string[] partial = File.ReadAllLines(Path.Combine(folder, file + ".LibWebP.cs"));
+            string shared = File.ReadAllText(Path.Combine(folder, file + ".cs"));
+            Assert.Equal("// Origin: https://github.com/webmproject/libwebp/blob/v1.6.0/" + origin, partial[0]);
+            foreach (string member in members)
+            {
+                Assert.Contains(partial, line => line.Contains(member, StringComparison.Ordinal));
+                Assert.DoesNotContain(member.Split('(')[0].Split(' ')[^1], shared, StringComparison.Ordinal);
             }
         }
     }
@@ -2812,12 +2880,8 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
             IEnumerable<Type> referenced = WithNested(Named(name)).SelectMany(t => IlTypeReferences.Of(t));
             Assert.Contains(typeof(TiffReader), referenced);
         }
-        Type webp = Named("WebPContainer");
+        Type webp = Named("WebPChunkWalker");
         Assert.Contains(typeof(RiffReader), WithNested(webp).SelectMany(t => IlTypeReferences.Of(t)));
-        Assert.DoesNotContain(
-            webp.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static),
-            m => m.Name == "Walk"
-        );
         Assert.All(
             Acc.Core.GetTypes().Where(t => t.Name == "RiffChunk"),
             t => Assert.Equal("Darkraise.IO.Containers", t.Namespace)
@@ -2963,6 +3027,10 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
                         || (
                             l.Contains("gif-decode", StringComparison.Ordinal)
                             && l.Contains("conformance/gif/cases", StringComparison.Ordinal)
+                        )
+                        || (
+                            l.Contains("webp-decode", StringComparison.Ordinal)
+                            && l.Contains("conformance/webp/cases", StringComparison.Ordinal)
                         ),
                     l
                 )
@@ -2972,6 +3040,7 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
         Assert.Contains("png-decode", pins, StringComparison.Ordinal);
         Assert.Contains("jpeg-decode", pins, StringComparison.Ordinal);
         Assert.Contains("gif-decode", pins, StringComparison.Ordinal);
+        Assert.Contains("webp-decode", pins, StringComparison.Ordinal);
 
         string peak = File.ReadAllText(
             Path.Combine(Acc.Repo(), "tests", "Darkraise.Tests", "Imaging", "Fuzzing", "ContainerTargetTests.cs")

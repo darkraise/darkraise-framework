@@ -25,6 +25,7 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         "png-decode",
         "jpeg-decode",
         "gif-decode",
+        "webp-decode",
         "tiff-ifd",
         "riff",
         "isobmff",

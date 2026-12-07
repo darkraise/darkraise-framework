@@ -8,9 +8,10 @@ using Darkraise.IO;
 namespace Darkraise.Imaging.Testing;
 
 /// <summary>
-/// The <see cref="FixtureWebP"/> stand-in on the codec contract: decodes and encodes the envelope's exact BGRA8
-/// pixels, so portable tests exercise WebP routing without libwebp. Records each encode's options in
-/// <see cref="Calls"/>.
+/// A host-routing stand-in on the codec contract: decodes and encodes the <see cref="FixtureWebP"/> envelope's exact
+/// BGRA8 pixels, so tests can route WebP to a host codec registered above <see cref="CodecPriority.Default"/>, ahead
+/// of the built-in WebPCodec, or stand in for a host without a WebP encoder in a registry without it. Records each
+/// encode's options in <see cref="Calls"/>.
 /// </summary>
 public sealed class FixtureWebPCodec : IImageCodec
 {

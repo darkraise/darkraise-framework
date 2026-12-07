@@ -1392,12 +1392,7 @@ public sealed class AotMatrixAcceptanceTests
         IReadOnlyList<string> folders = ModuleGuard.Folders(source);
         foreach (string expected in new[] { "IO", "Imaging", "Imaging/Codecs", "Imaging/Pixels" })
             Assert.Contains(expected, folders);
-        Dictionary<string, string> allowlist = new()
-        {
-            ["Imaging/Codecs/Tiff"] = Reason,
-            ["Imaging/Codecs/WebP"] = Reason,
-            ["Data"] = "the data module's own app",
-        };
+        Dictionary<string, string> allowlist = new() { ["Imaging/Codecs/Tiff"] = Reason, ["Data"] = "the data module's own app" };
         IReadOnlyList<string> problems = ModuleGuard.Problems(
             folders,
             [.. CheckRegistry.All.Select(c => c.Module).Distinct()],

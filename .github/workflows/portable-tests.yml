@@ -77,6 +77,15 @@ jobs:
         id: build
         run: dotnet build tests/Darkraise.Tests/Darkraise.Tests.csproj -c Release -m:2
 
+      # gitiles builds the libwebp-test-data archive anew on each request; the pinned files of conformance/webp-suite's
+      # commit are kept here, where generate.py's fetch_suite reads them before it fetches.
+      - name: Cache the libwebp test data
+        if: ${{ inputs.corpus }}
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/darkraise-conformance/libwebp-test-data-06ddd96e276c2c638a72d39d3c0f340afd61978c
+          key: libwebp-test-data-06ddd96e276c2c638a72d39d3c0f340afd61978c
+
       # A generated corpus (register storage "generated") is not in LFS: it is rebuilt from its pinned sources into a
       # host cache keyed by its manifest's hash, checked against that manifest, and copied beside it.
       - name: Generate the nightly corpora
@@ -94,11 +103,23 @@ jobs:
       - name: Test
         env:
           DARKRAISE_CONFORMANCE_GATES: ${{ inputs.corpus && 'commit,nightly,milestone' || 'commit' }}
+          DARKRAISE_ENCODE_ARTIFACTS: ${{ runner.temp }}/encode-artifacts
         run: >-
           dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll
           --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus"
           ${{ inputs.database && '--filter-not-trait "Category=Database"' || '' }}
           --minimum-expected-tests 4000 --timeout 3600s --report-trx --results-directory "$GITHUB_WORKSPACE/test-results/core"
+
+      # A WebP encode case that differs writes the managed and expected files there.
+      - name: Upload encode differences
+        if: failure()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: encode-artifacts
+          path: ${{ runner.temp }}/encode-artifacts
+          if-no-files-found: ignore
+          retention-days: 7
 
       # Runs after a red core suite too, so one corpus dispatch reports every corpus class.
       - name: Corpus tests
@@ -121,7 +142,7 @@ jobs:
         if: ${{ !cancelled() && steps.aot.outcome == 'success' }}
         timeout-minutes: 10
         run: >-
-          "$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 103
+          "$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 111
           --results "$GITHUB_WORKSPACE/test-results/aot/aot.trx"
 
       # Gated on the build alone, not on the default publish, so one red leg does not hide the other.
@@ -137,7 +158,7 @@ jobs:
         if: ${{ !cancelled() && steps.aot-v3.outcome == 'success' }}
         timeout-minutes: 10
         run: >-
-          "$RUNNER_TEMP/aot-v3/darkraise-aot" --expect v128,v256 --minimum-expected-checks 103
+          "$RUNNER_TEMP/aot-v3/darkraise-aot" --expect v128,v256 --minimum-expected-checks 111
           --results "$GITHUB_WORKSPACE/test-results/aot-v3/aot.trx"
 
       - name: Build the framework tests
