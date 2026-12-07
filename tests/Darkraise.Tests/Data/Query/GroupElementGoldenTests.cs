@@ -247,6 +247,22 @@ public sealed class GroupElementGoldenTests
             ).Message,
             StringComparison.Ordinal
         );
+        foreach (
+            IQueryable paged in new IQueryable[]
+            {
+                ledger.Orders.Union(ledger.Orders.OrderBy(o => o.Id).Take(5)),
+                ledger.Orders.Where(o => o.Id > 0).Concat(ledger.Orders.Skip(1)),
+                ledger.Customers.Join(ledger.Orders.OrderBy(o => o.Id).Take(5), c => c.Id, o => o.CustomerId, (c, o) => o),
+            }
+        )
+        {
+            var source = (IQueryable<Led.Order>)paged;
+            Assert.EndsWith(
+                ": a GroupBy whose source pages cannot yield its groups' elements.",
+                Refused(ledger, source.GroupBy(o => o.CustomerId).Select(g => new { g.Key, Items = g.ToList() })).Message,
+                StringComparison.Ordinal
+            );
+        }
         Assert.Equal(
             "g: read the element in the Select, then filter.",
             Refused(ledger, groups.Where(g => g.First().Total > t).Select(g => g.Key)).Message
