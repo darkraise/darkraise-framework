@@ -176,13 +176,16 @@ EF Core declares a shadow `CustomerId1` beside it and logs a warning.
 **Include and the result.** An `Include` whose entity a later `Select` removes from the result throws
 `NotSupportedException`, where EF Core ignores it; an `Include` before an aggregate (`CountAsync`, `AnyAsync`,
 `SumAsync`, …) is ignored, as in EF Core. `Include` takes lambdas only: there is no `Include(string)`, since a
-navigation path is part of the query's shape. `AutoInclude` and `AsNoTrackingWithIdentityResolution` have no
+navigation path is part of the query's shape. Two filtered `Include` calls on one navigation must be the same filter
+with no value in it: an identical filter that holds a constant (`o.Total > 5` twice) is refused, where EF Core accepts
+it, since every value is a parameter. `AutoInclude` and `AsNoTrackingWithIdentityResolution` have no
 counterpart ([`EntityFrameworkQueryableExtensions`](#microsoftentityframeworkcoreentityframeworkqueryableextensions)).
 
 **Split queries buffer.** A split query reads each statement's rows to the end before it sends the next, because a
 PostgreSQL connection reads one result at a time, so `AsAsyncEnumerable` yields once every statement ran; EF Core
 streams split queries on servers that keep several results open. Outside a transaction, as in EF Core, rows may change
-between the statements ([`EntityFrameworkQueryableExtensions`](#microsoftentityframeworkcoreentityframeworkqueryableextensions)).
+between the statements. As in EF Core, the warning about a single query loading several collections is logged only
+when no splitting behaviour is configured: `UseQuerySplittingBehavior(SingleQuery)` silences it ([`EntityFrameworkQueryableExtensions`](#microsoftentityframeworkcoreentityframeworkqueryableextensions)).
 
 **Navigations in queries.** Reading through a missing optional principal (`o.Customer.Name` with no customer) yields
 `NULL` in a projection, as in EF Core, where LINQ to Objects throws. An entity compares only with `null`
@@ -1049,7 +1052,7 @@ are not offered; each is a candidate for a later release when an application nee
 | - | darkraise-only | `PostgresContextOptionsBuilder.UseQuerySplittingBehavior` | EF Core: `RelationalDbContextOptionsBuilder<TBuilder, TExtension>.UseQuerySplittingBehavior`, which `NpgsqlDbContextOptionsBuilder` inherits |
 | - | darkraise-only | `QuerySplittingBehavior.SingleQuery` | EF Core: `Microsoft.EntityFrameworkCore.QuerySplittingBehavior.SingleQuery`, the default as there |
 | - | darkraise-only | `QuerySplittingBehavior.SplitQuery` | EF Core: `Microsoft.EntityFrameworkCore.QuerySplittingBehavior.SplitQuery`; the statements run one after another on one connection, each read to its end before the next is sent |
-| - | darkraise-only | `PropertyEntry.CurrentValue` | EF Core: `MemberEntry.CurrentValue`, which `PropertyEntry` inherits; setting it detects the entity's changes at once |
+| - | darkraise-only | `PropertyEntry.CurrentValue` | EF Core: `MemberEntry.CurrentValue`, which `PropertyEntry` inherits; setting it detects the entity's changes at once; every member of a `PropertyEntry` throws for an entity the context does not track, where EF Core reads its CLR values |
 | - | darkraise-only | `NavigationEntry.IsLoaded` | EF Core: `NavigationEntry.IsLoaded`; false for an entity the context does not track, and setting it on one throws |
 | - | darkraise-only | `NavigationEntry.LoadAsync` | EF Core: `NavigationEntry.LoadAsync`; no `Load`, and no overload taking `LoadOptions` |
 | - | darkraise-only | `ReferenceEntry<TEntity, TProperty>.CurrentValue` | EF Core: `ReferenceEntry<TEntity, TProperty>.CurrentValue` |
