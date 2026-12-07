@@ -52,6 +52,30 @@ public abstract class EntityEntry
         throw new InvalidOperationException($"The entity type {type.DisplayName} has no property {propertyName}.");
     }
 
+    /// <summary>
+    /// The entity's current values, a live view: a read shows the value the entity holds now, and a write changes the
+    /// entity as setting <see cref="PropertyEntry.CurrentValue"/> does, except that a property the database generates on
+    /// add and update (the row version) is left as it is, so copying every property never moves the value the next save
+    /// checks.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// On a read or write: the context does not track the entity, a key property is offered another value, or another
+    /// operation is in progress.
+    /// </exception>
+    public PropertyValues CurrentValues => new EntryPropertyValues(Manager, EntityType, EntityObject, original: false);
+
+    /// <summary>
+    /// The entity's original values, a live view of the values the context believes the database holds (the current
+    /// values for an Added entity). A write replaces the value the next save's concurrency check sends, as setting
+    /// <see cref="PropertyEntry.OriginalValue"/> does: <c>OriginalValues.SetValues(databaseValues)</c> makes the next
+    /// save check the row as it is now.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// On a read or write: the context does not track the entity, a key property is offered another value, the entity is
+    /// Added (on a write), or another operation is in progress.
+    /// </exception>
+    public PropertyValues OriginalValues => new EntryPropertyValues(Manager, EntityType, EntityObject, original: true);
+
     private protected abstract object EntityObject { get; }
 
     private protected abstract RuntimeEntityType EntityType { get; }
