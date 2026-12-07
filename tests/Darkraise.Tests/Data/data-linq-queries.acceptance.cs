@@ -913,11 +913,6 @@ public sealed class DataLinqQueriesRefusalAcceptance
                 (await Refused(source, shop.Patrons.GroupBy(p => p.Age))).Message,
                 StringComparison.Ordinal
             );
-            Assert.Contains(
-                "Join",
-                (await Refused(source, shop.Patrons.Join(shop.Visits, p => p.Id, v => v.PatronId, (p, v) => p.Id))).Message,
-                StringComparison.Ordinal
-            );
         }
     }
 
@@ -2673,8 +2668,9 @@ public sealed class DataLinqQueriesRepositoryAcceptance
                 ),
         ];
 
+        // The relationship rows' anonymous composite join key and GroupJoin carrier are one more form.
         Assert.Equal(
-            ["Anonymous_key", "Anonymous_projections_match_linq", "Initializer_projections_match_linq"],
+            ["Anonymous_key", "Anonymous_projections_match_linq", "Initializer_projections_match_linq", "Query_graph_JoinForms"],
             suppressed.Order(StringComparer.Ordinal)
         );
         Assert.Single(suppressed, name => name.StartsWith("Anonymous_projections", StringComparison.Ordinal));

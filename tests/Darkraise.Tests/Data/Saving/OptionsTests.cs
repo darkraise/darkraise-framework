@@ -49,6 +49,23 @@ public sealed class OptionsTests
     }
 
     [Fact]
+    public void Chained_saves_option()
+    {
+        DbContextOptions<OptionsContext> Build(Action<PostgresContextOptionsBuilder>? configure) =>
+            new DbContextOptionsBuilder<OptionsContext>().UsePostgres(ConnectionString, configure).Options;
+
+        DbContextOptions<OptionsContext> unset = Build(null);
+        DbContextOptions<OptionsContext> on = Build(postgres => postgres.UseChainedSaves());
+        DbContextOptions<OptionsContext> off = Build(postgres => postgres.UseChainedSaves(false));
+
+        Assert.True(unset.ChainedSaves);
+        Assert.True(on.ChainedSaves);
+        Assert.False(off.ChainedSaves);
+        Assert.Equal(unset.Provider!.ModelKey, off.Provider!.ModelKey);
+        Assert.Equal(on.Provider!.ModelKey, off.Provider!.ModelKey);
+    }
+
+    [Fact]
     public void Retry_defaults()
     {
         var builder = new DbContextOptionsBuilder<OptionsContext>();

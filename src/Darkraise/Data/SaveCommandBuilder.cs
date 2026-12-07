@@ -43,38 +43,179 @@ internal sealed class SaveCommand(
 
     public EntityTracker Tracker { get; } = tracker;
 
-    /// <summary>Appends the statement's parameters in placeholder order: written or set columns, then key columns.</summary>
-    public void WriteParameters(ParameterWriter writer)
+    /// <summary>The property index of each parameter, in placeholder order.</summary>
+    public IReadOnlyList<int> Parameters => parameters;
+
+    /// <summary>
+    /// Parameters whose value is a read-back value of a command before this one (a principal key the same save
+    /// generates), by parameter position; the parameter's own value is not the one to send.
+    /// </summary>
+    public IReadOnlyList<(int Parameter, ReadBackReference Source)> References => references;
+
+    /// <summary>The commands that must run before this one, by position in the save's command list.</summary>
+    public IReadOnlyList<int> PrecedingCommands => preceding;
+
+    /// <summary>
+    /// For each of <see cref="PrecedingCommands"/>, the foreign key the edge follows, or null for a unique-index edge.
+    /// </summary>
+    public IReadOnlyList<RuntimeForeignKey?> PrecedingKeys => precedingKeys;
+
+    private List<(int Parameter, ReadBackReference Source)> references = [];
+    private List<int> preceding = [];
+    private List<RuntimeForeignKey?> precedingKeys = [];
+
+    // Parameter positions sent as NULL: the foreign key of an insert whose cycle is broken there (spec §3.5 Cycles).
+    private HashSet<int>? nulled;
+
+    /// <summary>
+    /// Appends the statement's parameters in placeholder order: written or set columns, then key columns. A parameter
+    /// with a reference sends the value <paramref name="readBack"/> holds for its source (spec §3.5: references resolve
+    /// against the staged read-backs, which reach the entities only after the commit).
+    /// </summary>
+    public void WriteParameters(ParameterWriter writer, ScalarValue[]?[] readBack) => WriteParameters(writer, readBack, 0, 0);
+
+    /// <summary>
+    /// As <see cref="WriteParameters(ParameterWriter, ScalarValue[][])"/>, but a parameter whose source is a command at a
+    /// position from <paramref name="inlinedFrom"/> to before <paramref name="inlinedTo"/> is not written: the chained
+    /// statement those commands form reads it itself (spec §3.5).
+    /// </summary>
+    public void WriteParameters(ParameterWriter writer, ScalarValue[]?[] readBack, int inlinedFrom, int inlinedTo)
     {
-        foreach (int property in parameters)
-            Tracker.Write(Entry, property, writer);
+        for (int i = 0; i < parameters.Length; i++)
+        {
+            if (nulled?.Contains(i) == true)
+            {
+                writer.AddNull(Entry.EntityType.Properties[parameters[i]].Kind);
+            }
+            else if (SourceOf(i) is { } source)
+            {
+                if (source.Command < inlinedFrom || source.Command >= inlinedTo)
+                    readBack[source.Command]![source.Column].WriteTo(writer);
+            }
+            else
+            {
+                Tracker.Write(Entry, parameters[i], writer);
+            }
+        }
+    }
+
+    private ReadBackReference? SourceOf(int parameter)
+    {
+        foreach ((int at, ReadBackReference source) in references)
+        {
+            if (at == parameter)
+                return source;
+        }
+        return null;
+    }
+
+    /// <summary>Records that parameter <paramref name="parameter"/> takes <paramref name="source"/>'s read-back value.</summary>
+    public void Refer(int parameter, ReadBackReference source)
+    {
+        if (!references.Contains((parameter, source)))
+            references.Add((parameter, source));
+    }
+
+    /// <summary>Records that command <paramref name="command"/> runs before this one, through <paramref name="key"/>.</summary>
+    public void Follow(int command, RuntimeForeignKey? key)
+    {
+        for (int i = 0; i < preceding.Count; i++)
+        {
+            if (preceding[i] == command && precedingKeys[i] == key)
+                return;
+        }
+        preceding.Add(command);
+        precedingKeys.Add(key);
+    }
+
+    /// <summary>Drops the edge from <paramref name="command"/> through <paramref name="key"/> (null: a unique-index edge).</summary>
+    public void Unfollow(int command, RuntimeForeignKey? key)
+    {
+        for (int i = 0; i < preceding.Count; i++)
+        {
+            if (preceding[i] == command && precedingKeys[i] == key)
+            {
+                preceding.RemoveAt(i);
+                precedingKeys.RemoveAt(i);
+                return;
+            }
+        }
+    }
+
+    /// <summary>Sends <paramref name="key"/>'s properties as NULL, and drops their references.</summary>
+    public void NullForeignKey(RuntimeForeignKey key)
+    {
+        for (int i = 0; i < parameters.Length; i++)
+        {
+            if (key.Properties.Any(property => property.Index == parameters[i]))
+            {
+                (nulled ??= []).Add(i);
+                references.RemoveAll(reference => reference.Parameter == i);
+            }
+        }
+    }
+
+    /// <summary>Whether parameter <paramref name="parameter"/> is sent as NULL.</summary>
+    public bool IsNulled(int parameter) => nulled?.Contains(parameter) == true;
+
+    /// <summary>Renumbers the command positions this command names after the save's commands were reordered.</summary>
+    public void Renumber(int[] position)
+    {
+        references = [.. references.Select(r => (r.Parameter, r.Source with { Command = position[r.Source.Command] }))];
+        preceding = [.. preceding.Select(command => position[command])];
     }
 }
+
+/// <summary>A value one command of a save reads back that a later command's parameter sends (spec §3.5).</summary>
+/// <param name="Command">The position of the reading command in the save's command list.</param>
+/// <param name="Column">The position of the value in that command's read-back list.</param>
+[Experimental("DRDATA001")]
+internal readonly record struct ReadBackReference(int Command, int Column);
 
 /// <summary>Turns a save's pending entries into statements per spec §3.5 and §3.6.</summary>
 [Experimental("DRDATA001")]
 internal static class SaveCommandBuilder
 {
     /// <summary>
-    /// One command per entry that writes, ordered deletes, updates, inserts, each in tracking order. A Modified entry with
-    /// nothing to set yields no command.
+    /// One command per entry that writes, in dependency order (spec §3.5): rows no edge orders keep today's order,
+    /// deletes, updates, inserts, each in tracking order. A parameter whose value a principal's insert generates refers to
+    /// that insert's read-back value. A Modified entry with nothing to set yields no command.
     /// </summary>
+    /// <exception cref="InvalidOperationException">The save holds a cycle of required foreign keys.</exception>
     public static List<SaveCommand> Build(DbContext context, IReadOnlyList<InternalEntry> pending)
     {
         SqlDialect dialect =
             context.Options.Provider?.Dialect
             ?? throw new InvalidOperationException("The context's options name no database provider; call UsePostgres.");
         StatementCache cache = context.GetStatements();
+        StateManager manager = context.StateManager;
         List<SaveCommand> commands = [];
         foreach (SaveKind kind in (ReadOnlySpan<SaveKind>)[SaveKind.Delete, SaveKind.Update, SaveKind.Insert])
         {
             foreach (InternalEntry entry in pending)
             {
-                if (KindOf(entry.State) == kind && Build(context.StateManager, cache, dialect, entry, kind) is { } command)
+                if (KindOf(entry.State) == kind && Build(manager, cache, dialect, entry, kind, null) is { } command)
                     commands.Add(command);
             }
         }
-        return commands;
+
+        var links = new Links(manager, commands);
+        links.Link();
+        return SaveGraph.Order(
+            commands,
+            (dependent, foreignKey) =>
+            {
+                // The update of the foreign key a broken cycle runs through, keyed by the dependent's row: it sets the key
+                // an insert sent as NULL, or sets it NULL before the principal's delete.
+                InternalEntry entry = dependent.Entry;
+                ulong[] only = new ulong[entry.ToWrite.Length];
+                foreach (RuntimeProperty property in foreignKey.Properties)
+                    only[property.Index >> 6] |= 1UL << (property.Index & 63);
+                SaveCommand fix = Build(manager, cache, dialect, entry, SaveKind.Update, only)!;
+                links.Refer(fix, -1);
+                return fix;
+            }
+        );
     }
 
     private static SaveKind KindOf(EntityState state) =>
@@ -91,10 +232,12 @@ internal static class SaveCommandBuilder
         StatementCache cache,
         SqlDialect dialect,
         InternalEntry entry,
-        SaveKind kind
+        SaveKind kind,
+        ulong[]? only
     )
     {
         RuntimeEntityType type = entry.EntityType;
+        ulong[] toWrite = only ?? entry.ToWrite;
         EntityTracker tracker = manager.TrackerOf(type);
         IReadOnlyList<RuntimeProperty> properties = type.Properties;
         int keys = type.RequiredKey.Properties.Count;
@@ -123,10 +266,7 @@ internal static class SaveCommandBuilder
             case SaveKind.Update:
                 for (int i = keys; i < properties.Count; i++)
                 {
-                    if (
-                        (entry.ToWrite[i >> 6] & (1UL << (i & 63))) != 0
-                        && properties[i].Generated != ValueGeneration.OnAddOrUpdate
-                    )
+                    if ((toWrite[i >> 6] & (1UL << (i & 63))) != 0 && properties[i].Generated != ValueGeneration.OnAddOrUpdate)
                         Mark(written, columns, i);
                     if (properties[i].Generated == ValueGeneration.OnAddOrUpdate)
                         returning.Add(i);
@@ -162,7 +302,7 @@ internal static class SaveCommandBuilder
         {
             throw SaveExecutor.EntryFailure(
                 manager,
-                $"The value of {type.ClrType.Name}.{properties[current].Name} cannot be written"
+                $"The value of {type.DisplayName}.{properties[current].Name} cannot be written"
                     + (
                         manager.SensitiveDataLogging && RefusedValues.TryGet(exception, out string? refused)
                             ? $" ({refused})"
@@ -188,7 +328,7 @@ internal static class SaveCommandBuilder
         if (kind == expected)
             return;
         throw new ArgumentException(
-            $"{entry.EntityType.ClrType.Name}.{property.Name}: a DateTime of Kind {kind} cannot be written to a column of type "
+            $"{entry.EntityType.DisplayName}.{property.Name}: a DateTime of Kind {kind} cannot be written to a column of type "
                 + $"{property.StoreType}, which takes Kind {expected}."
         );
     }
@@ -239,6 +379,214 @@ internal static class SaveCommandBuilder
             ScalarKind.TimeSpan => value.AsTimeSpan() == default,
             _ => false,
         };
+
+    // The edges and read-back references between a save's commands (spec §3.5 Order and Values generated in the same save).
+    private sealed class Links(StateManager manager, List<SaveCommand> commands)
+    {
+        private readonly Dictionary<InternalEntry, int> inserts = Positions(commands, SaveKind.Insert);
+        private readonly Dictionary<InternalEntry, int> deletes = Positions(commands, SaveKind.Delete);
+
+        public void Link()
+        {
+            for (int i = 0; i < commands.Count; i++)
+            {
+                SaveCommand command = commands[i];
+                InternalEntry entry = command.Entry;
+                foreach (RuntimeForeignKey foreignKey in entry.EntityType.ForeignKeys)
+                {
+                    bool writes =
+                        command.Kind == SaveKind.Insert
+                        || (command.Kind == SaveKind.Update && Writes(command, foreignKey.Properties));
+                    // A principal's insert precedes the insert or update that points a dependent at it.
+                    if (
+                        writes
+                        && CurrentPrincipal(entry, foreignKey) is { } principal
+                        && inserts.TryGetValue(principal, out int insert)
+                        && insert != i
+                    )
+                        command.Follow(insert, foreignKey);
+                    // A dependent's delete, or the update that moves or nulls its key, precedes its principal's delete.
+                    if (
+                        (command.Kind == SaveKind.Delete || (command.Kind == SaveKind.Update && writes))
+                        && OriginalPrincipal(entry, foreignKey) is { } original
+                        && deletes.TryGetValue(original, out int delete)
+                        && delete != i
+                    )
+                        commands[delete].Follow(i, foreignKey);
+                }
+                Refer(command, i);
+            }
+            LinkUniqueIndexes();
+        }
+
+        /// <summary>Records the read-back references of <paramref name="command"/>'s parameters.</summary>
+        public void Refer(SaveCommand command, int self)
+        {
+            for (int j = 0; j < command.Parameters.Count; j++)
+            {
+                if (ReferenceFor(command.Entry, command.Parameters[j], self, 0) is { } source)
+                    command.Refer(j, source);
+            }
+        }
+
+        // The value of `property` is read back by the entry's insert (for a command other than that insert), or is a
+        // foreign key waiting for a principal whose key the save generates, possibly through that principal's own key.
+        private ReadBackReference? ReferenceFor(InternalEntry entry, int property, int self, int depth)
+        {
+            if (inserts.TryGetValue(entry, out int insert) && insert != self)
+            {
+                int column = Array.IndexOf(commands[insert].Returning, property);
+                if (column >= 0)
+                    return new ReadBackReference(insert, column);
+            }
+            if (depth > commands.Count)
+                return null;
+            foreach (RuntimeForeignKey foreignKey in entry.EntityType.ForeignKeys)
+            {
+                int at = -1;
+                for (int k = 0; k < foreignKey.Properties.Count; k++)
+                {
+                    if (foreignKey.Properties[k].Index == property)
+                        at = k;
+                }
+                if (at < 0 || manager.Fixer.WaitingPrincipal(entry, foreignKey) is not { } principal)
+                    continue;
+                return ReferenceFor(principal, foreignKey.PrincipalKey.Properties[at].Index, -1, depth + 1);
+            }
+            return null;
+        }
+
+        // A unique index's value a delete or an update releases precedes the insert or update that takes it, when both
+        // values are known before the save (critic M1): a value still to be generated or copied adds no edge.
+        private void LinkUniqueIndexes()
+        {
+            Dictionary<(RuntimeIndex Index, CompositeKey Value), List<int>>? released = null;
+            for (int i = 0; i < commands.Count; i++)
+            {
+                SaveCommand command = commands[i];
+                if (command.Kind == SaveKind.Insert || command.Entry.Snapshot is not { } snapshot)
+                    continue;
+                foreach (RuntimeIndex index in command.Entry.EntityType.Indexes)
+                {
+                    if (!index.IsUnique || (command.Kind == SaveKind.Update && !Writes(command, index.Properties)))
+                        continue;
+                    if (Values(index, property => snapshot[property.Index]) is not { } value)
+                        continue;
+                    released ??= [];
+                    if (!released.TryGetValue((index, value), out List<int>? releasing))
+                        released.Add((index, value), releasing = []);
+                    releasing.Add(i);
+                }
+            }
+            if (released is null)
+                return;
+            for (int i = 0; i < commands.Count; i++)
+            {
+                SaveCommand command = commands[i];
+                if (command.Kind == SaveKind.Delete)
+                    continue;
+                InternalEntry entry = command.Entry;
+                EntityTracker tracker = manager.TrackerOf(entry.EntityType);
+                foreach (RuntimeIndex index in entry.EntityType.Indexes)
+                {
+                    if (!index.IsUnique || (command.Kind == SaveKind.Update && !Writes(command, index.Properties)))
+                        continue;
+                    if (!Known(command, index.Properties))
+                        continue;
+                    if (Values(index, property => tracker.Get(entry, property.Index)) is not { } value)
+                        continue;
+                    foreach (int release in released.GetValueOrDefault((index, value)) ?? [])
+                    {
+                        if (release != i)
+                            command.Follow(release, null);
+                    }
+                }
+            }
+        }
+
+        // A value no read-back and no waiting foreign key supplies.
+        private bool Known(SaveCommand command, IReadOnlyList<RuntimeProperty> properties)
+        {
+            foreach (RuntimeProperty property in properties)
+            {
+                if (Array.IndexOf(command.Returning, property.Index) >= 0)
+                    return false;
+                foreach (RuntimeForeignKey foreignKey in command.Entry.EntityType.ForeignKeys)
+                {
+                    if (foreignKey.Properties.Contains(property) && manager.Fixer.WaitsFor(command.Entry, foreignKey))
+                        return false;
+                }
+            }
+            return true;
+        }
+
+        // Null when a value is null: a unique index never conflicts on NULL.
+        private static CompositeKey? Values(RuntimeIndex index, Func<RuntimeProperty, ScalarValue> read)
+        {
+            var values = new ScalarValue[index.Properties.Count];
+            for (int i = 0; i < values.Length; i++)
+            {
+                values[i] = read(index.Properties[i]);
+                if (values[i].IsNull)
+                    return null;
+            }
+            return new CompositeKey(values);
+        }
+
+        // Whether an insert writes, or an update sets, one of `properties` (an update's key parameters only find its row).
+        private static bool Writes(SaveCommand command, IReadOnlyList<RuntimeProperty> properties)
+        {
+            int set =
+                command.Kind == SaveKind.Update
+                    ? command.Parameters.Count - command.Entry.EntityType.RequiredKey.Properties.Count
+                    : command.Parameters.Count;
+            for (int j = 0; j < set; j++)
+            {
+                foreach (RuntimeProperty property in properties)
+                {
+                    if (property.Index == command.Parameters[j])
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        private InternalEntry? CurrentPrincipal(InternalEntry entry, RuntimeForeignKey foreignKey)
+        {
+            if (manager.Fixer.WaitingPrincipal(entry, foreignKey) is { } waited)
+                return waited;
+            EntityTracker tracker = manager.TrackerOf(entry.EntityType);
+            return Indexed(foreignKey, property => tracker.Get(entry, property.Index));
+        }
+
+        private InternalEntry? OriginalPrincipal(InternalEntry entry, RuntimeForeignKey foreignKey) =>
+            entry.Snapshot is { } snapshot ? Indexed(foreignKey, property => snapshot[property.Index]) : null;
+
+        private InternalEntry? Indexed(RuntimeForeignKey foreignKey, Func<RuntimeProperty, ScalarValue> read)
+        {
+            var values = new ScalarValue[foreignKey.Properties.Count];
+            for (int i = 0; i < values.Length; i++)
+            {
+                values[i] = read(foreignKey.Properties[i]);
+                if (values[i].IsNull)
+                    return null;
+            }
+            return manager.TryGetIndexed(foreignKey.Principal, new CompositeKey(values), out InternalEntry? principal)
+                ? principal
+                : null;
+        }
+
+        private static Dictionary<InternalEntry, int> Positions(List<SaveCommand> commands, SaveKind kind)
+        {
+            Dictionary<InternalEntry, int> positions = [];
+            for (int i = 0; i < commands.Count; i++)
+            {
+                if (commands[i].Kind == kind)
+                    positions.TryAdd(commands[i].Entry, i);
+            }
+            return positions;
+        }
+    }
 
     // Spec §3.6: each value's encoded size, fixed per kind, a byte array's length, three bytes per char of a string;
     // the four bytes of each value's length prefix are counted too.

@@ -43,8 +43,12 @@ internal static class ValueSlots
 [Experimental("DRDATA001")]
 internal sealed class SlotWalker(bool templates) : ExpressionVisitor
 {
-    // DataQueryableExtensions lives in the root namespace, which the Query layer does not reference (G5).
+    // DataQueryableExtensions and EF live in the root namespace, which the Query layer does not reference (G5).
     private const string ExtensionsType = "Darkraise.Data.DataQueryableExtensions";
+
+    private const string FunctionsType = "Darkraise.Data.EF";
+
+    private const string SetType = "Darkraise.Data.DbSet`1";
 
     private readonly Dictionary<Expression, Reach> reach = [];
     private readonly ChildCollector children = new();
@@ -54,6 +58,9 @@ internal sealed class SlotWalker(bool templates) : ExpressionVisitor
     public List<SlotExpression> Templates { get; } = [];
 
     public bool Untracked { get; private set; }
+
+    // The splitting AsSplitQuery or AsSingleQuery sets; the walk meets the last one written first.
+    public bool? Split { get; private set; }
 
     public override Expression? Visit(Expression? node)
     {
@@ -72,6 +79,16 @@ internal sealed class SlotWalker(bool templates) : ExpressionVisitor
             return slot;
         }
 
+        // EF.Property's constant name says which column the query reads: it is structure, part of the shape.
+        if (
+            node is MethodCallExpression { Method.Name: "Property", Arguments: [var entity, ConstantExpression name] } property
+            && property.Method.DeclaringType?.FullName == FunctionsType
+        )
+        {
+            Expression visited = Visit(entity)!;
+            return templates ? property.Update(null, [visited, name]) : node;
+        }
+
         if (node is RawQueryRootExpression raw)
         {
             Expression[] holes = [.. raw.Holes.Select(hole => Visit(hole)!)];
@@ -85,6 +102,13 @@ internal sealed class SlotWalker(bool templates) : ExpressionVisitor
         )
         {
             Untracked = true;
+        }
+        if (
+            node is MethodCallExpression { Method.Name: "AsSplitQuery" or "AsSingleQuery" } splitting
+            && splitting.Method.DeclaringType?.FullName == ExtensionsType
+        )
+        {
+            Split ??= splitting.Method.Name == "AsSplitQuery";
         }
         return base.Visit(node);
     }
@@ -123,16 +147,30 @@ internal sealed class SlotWalker(bool templates) : ExpressionVisitor
             LambdaExpression lambda => Of(lambda.Body).Without(lambda.Parameters),
             _ => Reach.Merge(children.Of(node).Select(Of)),
         };
+        // A captured set is a value, but what is composed on it is structure: the translator reads the set as a root
+        // where it may (spec §3.6, R4) and refuses it elsewhere.
+        if (result.IsValue && IsSet(node.Type))
+            result = Reach.CapturedSet;
         reach[node] = result;
         return result;
     }
 
+    /// <summary>The entity type of a <c>DbSet&lt;T&gt;</c> type; null for any other type.</summary>
+    /// <param name="type">A slot's static type.</param>
+    /// <returns><c>T</c>, or null.</returns>
+    public static Type? SetEntityType(Type type) => IsSet(type) ? type.GetGenericArguments()[0] : null;
+
+    private static bool IsSet(Type type) => type.IsGenericType && type.GetGenericTypeDefinition().FullName == SetType;
+
     // What a subtree reaches: a query root (or another node that is never a value) and its free lambda parameters.
-    private sealed record Reach(bool Root, IReadOnlySet<ParameterExpression> Free)
+    // Captured: the subtree is a captured set, a value itself whose parents are structure.
+    private sealed record Reach(bool Root, IReadOnlySet<ParameterExpression> Free, bool Captured = false)
     {
         public static readonly Reach Value = new(false, new HashSet<ParameterExpression>());
 
         public static readonly Reach Structure = new(true, new HashSet<ParameterExpression>());
+
+        public static readonly Reach CapturedSet = new(false, new HashSet<ParameterExpression>(), Captured: true);
 
         public bool IsValue => !Root && Free.Count == 0;
 
@@ -142,7 +180,7 @@ internal sealed class SlotWalker(bool templates) : ExpressionVisitor
             HashSet<ParameterExpression>? free = null;
             foreach (Reach part in parts)
             {
-                root |= part.Root;
+                root |= part.Root || part.Captured;
                 if (part.Free.Count > 0)
                     (free ??= []).UnionWith(part.Free);
             }

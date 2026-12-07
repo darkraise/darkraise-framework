@@ -38,3 +38,34 @@ internal sealed record CreateDatabaseOperation(string Name) : DdlOperation;
 /// <summary>Drops the database <see cref="Name"/>.</summary>
 [Experimental("DRDATA001")]
 internal sealed record DropDatabaseOperation(string Name) : DdlOperation;
+
+/// <summary>What the database does to the dependent rows when a principal row is deleted.</summary>
+[Experimental("DRDATA001")]
+internal enum ReferentialAction
+{
+    /// <summary>No clause: the database refuses the delete at the statement's end while a dependent row refers to it.</summary>
+    NoAction,
+
+    /// <summary><c>ON DELETE CASCADE</c>: the dependent rows are deleted too.</summary>
+    Cascade,
+
+    /// <summary><c>ON DELETE SET NULL</c>: the dependent rows' foreign-key columns are set to NULL.</summary>
+    SetNull,
+
+    /// <summary><c>ON DELETE RESTRICT</c>: the database refuses the delete at once while a dependent row refers to it.</summary>
+    Restrict,
+}
+
+/// <summary>
+/// Adds the foreign key <see cref="Name"/> from <see cref="Dependent"/>'s <see cref="Columns"/> to
+/// <see cref="Principal"/>'s <see cref="PrincipalColumns"/>, in order.
+/// </summary>
+[Experimental("DRDATA001")]
+internal sealed record AddForeignKeyOperation(
+    SqlTable Dependent,
+    string Name,
+    IReadOnlyList<string> Columns,
+    SqlTable Principal,
+    IReadOnlyList<string> PrincipalColumns,
+    ReferentialAction OnDelete
+) : DdlOperation;

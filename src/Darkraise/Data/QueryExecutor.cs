@@ -65,11 +65,39 @@ internal sealed class QueryExecutor(DbContext context)
     {
         QueryText text = context
             .GetQueries()
-            .GetOrAdd(tree, terminal, (key, pattern) => Translate<TElement, TResult>(key, pattern, terminal), out slots);
+            .GetOrAdd(
+                tree,
+                terminal,
+                (key, pattern) => Translate<TElement, TResult>(key, pattern, terminal),
+                out slots,
+                context.Options.Provider?.SplitQuery
+            );
         foreach (ParameterPlan plan in text.Parameters)
             plan.Check(slots, context.Options.SensitiveDataLogging);
-        if (context.Options.Logger is { } logger && text.ClaimPagingWarning())
-            logger.Warning(text.PagingWarning!);
+        foreach ((_, IReadOnlyList<ParameterPlan> parameters) in text.Split?.Statements ?? [])
+        {
+            foreach (ParameterPlan plan in parameters)
+                plan.Check(slots, context.Options.SensitiveDataLogging);
+        }
+        foreach (int slot in text.SetSlots)
+        {
+            // A cached text is shared by every context of the model; the set must be one this context owns.
+            var set = slots[slot] as IQueryable;
+            if (set is null || !ReferenceEquals(set.Provider, context.QueryProvider))
+                throw ForeignSet(
+                    set is null ? "DbSet that is null" : $"DbSet<{set.ElementType.Name}> of another context instance"
+                );
+        }
+        // A Join's inner set is a root in the tree itself, which the shape key does not tell apart from this context's.
+        if (ForeignRoots.Find(tree, context) is { } root)
+            throw ForeignSet($"DbSet<{root.EntityType.Name}> of another context instance");
+        if (context.Options.Logger is { } logger)
+        {
+            if (text.ClaimPagingWarning())
+                logger.Warning(text.PagingWarning!);
+            if (text.ClaimIncludeWarning())
+                logger.Warning(text.IncludeWarning!);
+        }
         return text;
     }
 
@@ -131,6 +159,14 @@ internal sealed class QueryExecutor(DbContext context)
             phase = SentPhase(text, inUserTransaction);
             try
             {
+                if (text.Split is not null)
+                {
+                    var split = (CachedShaper)text.Shaper;
+                    List<object> roots = await SplitQueryExecutor
+                        .ReadAsync(context, connection, text, slots, Shaping(split), cancellationToken)
+                        .ConfigureAwait(false);
+                    return Reduce<TElement, TResult>(roots, terminal);
+                }
                 DatabaseCommand command = connection.CreateCommand(text.Sql);
                 foreach (ParameterPlan plan in text.Parameters)
                     plan.Write(command.Parameters, slots, context.Options.SensitiveDataLogging);
@@ -161,6 +197,41 @@ internal sealed class QueryExecutor(DbContext context)
         }
     }
 
+    /// <summary>
+    /// The elements of a split query, read as a list terminal reads them and retried as a whole (spec §3.8): a stream over
+    /// a split query yields once every statement has run.
+    /// </summary>
+    internal Task<List<T>> BufferAsync<T>(
+        QueryText text,
+        object?[] slots,
+        string operation,
+        CancellationToken cancellationToken
+    ) =>
+        context.OperationRetries is { } retrying
+            ? retrying.RetryOperationAsync(
+                token => RunAsync<T, List<T>>(text, slots, TerminalOperator.ToList, operation, token),
+                cancellationToken
+            )
+            : RunAsync<T, List<T>>(text, slots, TerminalOperator.ToList, operation, cancellationToken);
+
+    // A split query's entities reduced by the terminal operator, as the element reader's are.
+    private static TResult Reduce<TElement, TResult>(List<object> roots, TerminalOperator terminal)
+    {
+        switch (terminal)
+        {
+            case TerminalOperator.ToList or TerminalOperator.Stream:
+                return (TResult)(object)roots.ConvertAll(root => (TElement)root);
+            case TerminalOperator.ToArray:
+                return (TResult)(object)roots.Select(root => (TElement)root).ToArray();
+            case TerminalOperator.Single or TerminalOperator.SingleOrDefault when roots.Count > 1:
+                throw new InvalidOperationException("Sequence contains more than one element");
+            case TerminalOperator.First or TerminalOperator.Single when roots.Count == 0:
+                throw NoElements();
+            default:
+                return roots.Count == 0 ? default! : (TResult)roots[0];
+        }
+    }
+
     private ShapingContext Shaping(CachedShaper shaping) =>
         new(context.StateManager, shaping.Tracking, context.Options.SensitiveDataLogging);
 
@@ -176,6 +247,22 @@ internal sealed class QueryExecutor(DbContext context)
             context.Options.SensitiveDataLogging
         );
         GeneratedQuery generated = Generate(dialect, translated);
+        SplitText? split = null;
+        if (translated.Split is { } splitting)
+        {
+            List<(string, IReadOnlyList<ParameterPlan>)> statements = [];
+            foreach ((SelectExpression select, _) in splitting.Statements)
+            {
+                GeneratedQuery statement = dialect.Generate(select);
+                statements.Add((statement.Sql, translated.InPlaceholderOrder(statement)));
+            }
+            var splitShaper = new SplitShaper(
+                splitting.Root,
+                (EntityProjection)translated.Projection,
+                [.. splitting.Statements.Select(statement => statement.Plan)]
+            );
+            split = new SplitText(statements, splitShaper);
+        }
         bool uncomposedRaw = translated.Select.Source is SqlRawSource && !translated.Composed;
         object shaper = terminal switch
         {
@@ -196,6 +283,9 @@ internal sealed class QueryExecutor(DbContext context)
         )
         {
             Binder = uncomposedRaw ? Binder<TElement>(translated) : null,
+            SetSlots = translated.SetSlots,
+            IncludeWarning = translated.IncludeWarning,
+            Split = split,
         };
     }
 
@@ -245,21 +335,21 @@ internal sealed class QueryExecutor(DbContext context)
     {
         if (ReadsElements(terminal))
         {
-            var elements = (QueryShaper<TElement>)shaper;
+            var elements = new ElementReader<TElement>(reader, (QueryShaper<TElement>)shaper, context);
             if (terminal is TerminalOperator.ToList or TerminalOperator.ToArray)
             {
                 List<TElement> list = [];
-                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-                    list.Add(elements.Shape(reader, context));
+                while (await elements.MoveNextAsync(cancellationToken).ConfigureAwait(false))
+                    list.Add(elements.Current);
                 return terminal == TerminalOperator.ToArray ? (TResult)(object)list.ToArray() : (TResult)(object)list;
             }
 
-            if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            if (!await elements.MoveNextAsync(cancellationToken).ConfigureAwait(false))
                 return terminal is TerminalOperator.First or TerminalOperator.Single ? throw NoElements() : default!;
-            TElement first = elements.Shape(reader, context);
+            TElement first = elements.Current;
             if (
                 terminal is TerminalOperator.Single or TerminalOperator.SingleOrDefault
-                && await reader.ReadAsync(cancellationToken).ConfigureAwait(false)
+                && await elements.MoveNextAsync(cancellationToken).ConfigureAwait(false)
             )
                 throw new InvalidOperationException("Sequence contains more than one element");
             return (TResult)(object)first!;
@@ -310,4 +400,27 @@ internal sealed class QueryExecutor(DbContext context)
 
     // The shaper of a text and whether its shape tracks, both fixed by the shape.
     private sealed record CachedShaper(object Shaper, bool Tracking);
+
+    private static InvalidOperationException ForeignSet(string name) =>
+        new($"The query reads a {name}; a query reads only the sets of the context that runs it.");
+
+    // The first root of the tree whose set belongs to another context.
+    private sealed class ForeignRoots(DbContext context) : ExpressionVisitor
+    {
+        private QueryRootExpression? found;
+
+        public static QueryRootExpression? Find(Expression tree, DbContext context)
+        {
+            var walker = new ForeignRoots(context);
+            walker.Visit(tree);
+            return walker.found;
+        }
+
+        protected override Expression VisitExtension(Expression node)
+        {
+            if (node is QueryRootExpression root && root.IsForeign(context))
+                found ??= root;
+            return node;
+        }
+    }
 }

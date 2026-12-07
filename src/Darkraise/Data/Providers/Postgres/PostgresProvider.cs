@@ -7,7 +7,12 @@ namespace Darkraise.Data.Providers.Postgres;
 
 /// <summary>The PostgreSQL provider over one source.</summary>
 [Experimental("DRDATA001")]
-internal sealed class PostgresProvider(PostgresSource source, string? maintenanceDatabase = null) : DatabaseProvider
+internal sealed class PostgresProvider(
+    PostgresSource source,
+    string? maintenanceDatabase = null,
+    bool chainedSaves = true,
+    bool? splitQuery = null
+) : DatabaseProvider
 {
     /// <inheritdoc/>
     public override DatabaseSource Source { get; } = source;
@@ -27,4 +32,10 @@ internal sealed class PostgresProvider(PostgresSource source, string? maintenanc
 
     /// <inheritdoc/>
     public override string? MaintenanceDatabase { get; } = maintenanceDatabase;
+
+    /// <inheritdoc/>
+    public override bool ChainedSaves { get; } = chainedSaves;
+
+    /// <inheritdoc/>
+    public override bool? SplitQuery { get; } = splitQuery;
 }

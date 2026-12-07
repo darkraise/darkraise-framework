@@ -8,9 +8,13 @@ generate.py <format> <out-dir> [--carry-from <dir>] [--root <dir>] [--reference-
 generate.py <format> --verify <generated-dir> <committed-dir>
 generate.py <format> --materialize <dir> [--root <dir>] [--reference-tool <exe>] [--generator-tool <exe>]
 generate.py <format> --build-only [--root <dir>]
+
+webp-encode: --reference-tool is the encode reference and --check-tool its SIMD-on build when generating; under
+--verify, --reference-tool is webp_reference and --encoder-tool the webp-encode-host command.
 """
 
 import argparse
+import datetime
 import fnmatch
 import gzip
 import hashlib
@@ -51,16 +55,49 @@ FORMATS = {
     "png-encode": {"source": "apng_reference.c", "build": "libpng-apng", "tolerance": "conformance/png", "kind": "encode"},
     "gif": {"source": "gif_reference.c", "build": "libnsgif-giflib", "tolerance": "conformance/gif", "kind": "decode"},
     "gif-encode": {"source": "gif_reference.c", "build": "libnsgif-giflib", "tolerance": "conformance/gif", "kind": "encode"},
+    "webp": {"source": "webp_reference.c", "build": "libwebp", "tolerance": "conformance/webp", "kind": "decode"},
+    "webp-suite": {
+        "source": "webp_reference.c",
+        "build": "libwebp",
+        "tolerance": "conformance/webp",
+        "kind": "decode",
+        "suite": "libwebp-test-data",
+    },
+    "webp-encode": {
+        "source": "webp_encode_reference.c",
+        "build": "libwebp-optroutines",
+        "tolerance": "conformance/webp",
+        "kind": "encode",
+    },
 }
 CASE_TIMEOUT_SECONDS = 60
 LIBJPEG_TURBO_BUILD_TIMEOUT_SECONDS = 900
 LIBPNG_APNG_BUILD_TIMEOUT_SECONDS = 900
 LIBNSGIF_GIFLIB_BUILD_TIMEOUT_SECONDS = 900
+LIBWEBP_BUILD_TIMEOUT_SECONDS = 1800
 GIFLIB_SOURCES = ("dgif_lib.c", "egif_lib.c", "gifalloc.c", "gif_err.c", "gif_hash.c", "openbsd-reallocarray.c")
-BUILD_ONLY_RECIPES = ("libpng-apng", "libnsgif-giflib")
+BUILD_ONLY_RECIPES = ("libpng-apng", "libnsgif-giflib", "libwebp", "libwebp-optroutines")
+# The libwebp archive's library trees, archived into one libwebp.a, and the example and imageio sources of each tool.
+LIBWEBP_LIBRARY_DIRS = ("src/dec", "src/demux", "src/dsp", "src/utils", "src/enc", "src/mux", "sharpyuv")
+LIBWEBP_TOOL_SOURCES = {
+    "cwebp": ("examples/cwebp.c",),
+    "dwebp": ("examples/dwebp.c",),
+    "img2webp": ("examples/img2webp.c",),
+    "gif2webp": ("examples/gif2webp.c", "examples/gifdec.c"),
+}
+# libwebp's trees whose maths calls webp_maths_log.h wraps, and the optimized-routines files linked ahead of libm.
+LIBWEBP_LOGGED_DIRS = ("src/enc", "src/mux", "src/utils", "src/dsp")
+OPTROUTINES_SOURCES = ("exp.c", "log.c", "pow.c", "exp_data.c", "log_data.c", "pow_log_data.c", "math_err.c")
+LIBWEBP_EXAMPLE_SUPPORT = ("examples/example_util.c", "imageio/imageio_util.c", "imageio/image_dec.c",
+                           "imageio/image_enc.c", "imageio/jpegdec.c", "imageio/metadata.c", "imageio/pngdec.c",
+                           "imageio/pnmdec.c", "imageio/tiffdec.c", "imageio/webpdec.c", "imageio/wicdec.c")
 GIF_DECISION7 = os.path.join(HERE, "gif_decision7.json")
 GIF_PENDING = "docs/dforge/registers/2026-12-03-gif-codec.md#1"
 GIF_TICKS_PER_CS = 100_000
+WEBP_TICKS_PER_MS = 10_000
+WEBP_PENDING = "docs/dforge/registers/2026-12-05-webp-codec.md#1"
+WEBP_SUITE_PIXEL_BOUND = 16 * 1024 * 1024
+WEBP_SUITE_FETCH_SECONDS = 600
 ANIMATION_IGNORED = "png.animation-ignored"
 BOUND_EXCEEDED_EXIT = 3
 GENERATOR_TIMEOUT_SECONDS = 1800
@@ -86,7 +123,7 @@ ENCODE_MODES = ("baseline", "optimized", "progressive")
 ENCODE_METADATA_CASE = ("17x9", 75, "4:2:0", "baseline")
 ENCODE_METADATA_KINDS = ("exif", "xmp", "icc", "iptc")
 ENCODE_ICC_SIZE = 70_000
-ENCODE_CASE_CAPS = {"png-encode": 600, "gif-encode": 400}
+ENCODE_CASE_CAPS = {"png-encode": 600, "gif-encode": 400, "webp-encode": 600}
 PNG_ENCODE_FORMATS = ("Gray8", "Gray16", "GrayAlpha8", "GrayAlpha16", "Rgb8", "Rgb16", "Rgba8", "Rgba16", "Bgra8", "Bgra16")
 # The legal (colour type, depths) of spec section 5, in its tie order.
 PNG_LEGAL = (("Gray", (1, 2, 4, 8, 16)), ("Palette", (1, 2, 4, 8)), ("Rgb", (8, 16)), ("GrayAlpha", (8, 16)),
@@ -130,6 +167,21 @@ GIF_ENCODE_ANIMATIONS = {"anim-sprite": {}, "anim-exact-max": {"maxColors": 16},
 # Cases whose decode equals the thresholded source although the colour count rule below says otherwise: the changed
 # region holds exactly MaxColors colours, so its unchanged pixels are drawn instead of skipped (spec section 5).
 GIF_ENCODE_EXACT = ("anim-exact-max-",)
+WEBP_ENCODE_HOST = os.path.join(HERE, "webp-encode-host")
+WEBP_ENCODE_DEFAULTS = {"lossless": False, "quality": 75, "effort": 4, "exact": False, "loopCount": 0,
+                        "maxKeyframeDistance": 0}
+WEBP_ENCODE_QUALITIES = (0, 25, 50, 75, 90, 100)
+WEBP_ENCODE_EFFORTS = tuple(range(7))
+WEBP_ENCODE_KEYFRAMES = (0, 1, 3)
+WEBP_ENCODE_ANIMATIONS = ("sprite", "pan", "clear", "identical", "allsame", "cropped-first")
+WEBP_ENCODE_PENDING = "webp-codec#2: Task {}"
+WEBP_ENCODE_ORIENTATION = 6
+# Odd, so the ICCP chunk carries a pad byte.
+WEBP_ENCODE_ICC_SIZE = 1001
+# The SIMD-on build of the check of spec section 8, as CMake's WEBP_ENABLE_SIMD=ON makes it: config.h declares every
+# x86 instruction set, and only the files holding its intrinsics are compiled for it; run-time dispatch stays on.
+WEBP_SIMD_ON_CONFIG = "#define WEBP_HAVE_SSE2 1\n#define WEBP_HAVE_SSE41 1\n#define WEBP_HAVE_AVX2 1\n"
+WEBP_SIMD_ON_FILE_FLAGS = (("_sse41.c", "-msse4.1"), ("_avx2.c", "-mavx2"))
 
 
 class GenerateError(Exception):
@@ -171,7 +223,7 @@ def main(argv):
     if args.tools:
         if spec.get("build") == "libpng-apng":
             print("cc=gcc c++ python3 curl git-lfs patch")
-        elif spec.get("build") == "libnsgif-giflib":
+        elif spec.get("build") in ("libnsgif-giflib", "libwebp", "libwebp-optroutines"):
             print("cc=gcc python3 curl git-lfs")
         elif spec.get("build") == "libjpeg-turbo":
             print("cc=gcc cmake python3 curl git-lfs")
@@ -179,13 +231,21 @@ def main(argv):
             print(f"cc=gcc pkg-config=pkg-config pkg:{spec['pkg_config']}={spec['apt']} python3 curl git-lfs")
         return 0
     if args.build_only and spec.get("build") not in BUILD_ONLY_RECIPES:
-        print(f"generate.py: --build-only builds the libpng-apng or libnsgif-giflib recipe; {args.format} does not use it",
-              file=sys.stderr)
+        print(f"generate.py: --build-only builds the {', '.join(BUILD_ONLY_RECIPES[:-1])} or {BUILD_ONLY_RECIPES[-1]} "
+              f"recipe; {args.format} does not use it", file=sys.stderr)
         return 2
     try:
         if args.build_only:
             with open(os.path.join(args.root, args.format, "source.json"), encoding="utf-8") as f:
                 source = json.load(f)
+            if spec["build"] == "libwebp":
+                for name, path in build_libwebp(libwebp_pin(source, args.root)).items():
+                    print(f"{name}={path}")
+                return 0
+            if spec["build"] == "libwebp-optroutines":
+                print(f"webp_encode_reference={build_libwebp_optroutines(source)}")
+                print(f"webp_encode_reference_simd={build_libwebp_optroutines(source, simd_on=True)}")
+                return 0
             if spec["build"] == "libnsgif-giflib":
                 reference, check = build_libnsgif_giflib(source)
                 print(f"gif_reference={reference}")
@@ -196,7 +256,10 @@ def main(argv):
             print(f"apngdis={apngdis}")
             return 0
         if args.verify:
-            return verify(*args.verify)
+            status = verify(*args.verify)
+            if args.format == "webp-encode" and status == 0:
+                status = verify_webp_encode(args.verify[1], args.root, args.reference_tool, args.encoder_tool)
+            return status
         if args.materialize:
             materialize(args.format, spec, args.materialize, args.root, args.reference_tool, args.generator_tool)
             return 0
@@ -232,6 +295,10 @@ def generate(name, spec, out_dir, carry_from, root, reference_tool, generator_to
                                 generator_tool)
             os.replace(tree, out_dir)
             return
+        if encode and spec.get("build") == "libwebp-optroutines":
+            generate_webp_encode(name, source, tree, work, root, reference_tool, encoder_tool, check_tool, carry_from)
+            os.replace(tree, out_dir)
+            return
         if encode and spec.get("build") == "libpng-apng":
             generate_png_encode(name, source, tree, work, root, reference_tool, encoder_tool)
             os.replace(tree, out_dir)
@@ -246,6 +313,14 @@ def generate(name, spec, out_dir, carry_from, root, reference_tool, generator_to
             return
         if spec.get("build") == "libnsgif-giflib":
             generate_gif(name, spec, source, tree, work, root, reference_tool, generator_tool, check_tool)
+            os.replace(tree, out_dir)
+            return
+        if spec.get("suite") == "libwebp-test-data":
+            generate_webp_suite(name, spec, source, tree, work, root, reference_tool, check_tool)
+            os.replace(tree, out_dir)
+            return
+        if spec.get("build") == "libwebp" and "suite" not in spec:
+            generate_webp(name, spec, source, tree, work, root, reference_tool, generator_tool)
             os.replace(tree, out_dir)
             return
 
@@ -327,11 +402,14 @@ def materialize(name, spec, target, root, reference_tool, generator_tool=None):
         cases = json.load(f).get("cases", [])
     files = {}
     for case in cases:
-        if case.get("frames"):
+        frames = case.get("frames") or []
+        hashes = case.get("frameSha256") or []
+        if frames and len(hashes) != len(frames):
             raise GenerateError(
                 f"::error::case {case.get('id')} has frame references, which carry no hash to materialize them by; "
                 "store a multi-frame corpus in LFS")
-        for rel, digest in ((case.get("input"), case.get("sha256")), (case.get("reference"), case.get("referenceSha256"))):
+        for rel, digest in ((case.get("input"), case.get("sha256")), (case.get("reference"), case.get("referenceSha256")),
+                            *zip(frames, hashes)):
             if rel and digest and rel not in files:
                 files[rel] = digest
     for rel, digest in sorted(files.items()):
@@ -572,6 +650,280 @@ def generate_gif(name, spec, source, tree, work, root, reference_tool, generator
     }
     with open(os.path.join(tree, "manifest.json"), "w", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(manifest, indent=2) + "\n")
+
+
+def generate_webp(name, spec, source, tree, work, root, reference_tool, generator_tool):
+    """Writes the WebP corpus into tree: webp_generate.py's files in cases/, libwebp's composited frames in
+    references/ and manifest.json. A case listed in excluded is left out. libwebp must agree with the generator's
+    truth (the Ruling 17 record's answers) on the outcome, the frame count, the loop count and the durations; a case
+    marked incremental is decoded through WebPIDecode."""
+    tool = reference_tool or build_libwebp(source)["webp_reference"]
+    generated = os.path.join(work, "generated")
+    command = [generator_tool] if generator_tool else [sys.executable, os.path.join(HERE, "webp_generate.py")]
+    run(command + ["--out", generated, "--tools", os.path.dirname(tool)], timeout=GENERATOR_TIMEOUT_SECONDS)
+    with open(os.path.join(generated, "cases.json"), encoding="utf-8") as f:
+        entries = sorted(json.load(f), key=lambda e: e["id"])
+    version = run([tool, "--version"]).stdout.strip()
+    compiler = "n/a" if reference_tool else run(["cc", "--version"]).stdout.splitlines()[0].strip()
+    excluded = {entry["id"]: entry.get("reason", "") for entry in source.get("excluded", [])}
+    unknown = sorted(set(excluded) - {entry["id"] for entry in entries})
+    if unknown:
+        raise GenerateError(f"::error::source.json excludes cases the generator does not write: {', '.join(unknown)}")
+
+    cases = []
+    for entry in entries:
+        if entry["id"] in excluded:
+            print(f"::notice::{entry['id']} excluded: {excluded[entry['id']]}")
+            continue
+        cases.append(webp_case(tool, entry, os.path.join(generated, f"{entry['id']}.webp"), tree))
+    try:
+        check_caps(name, source, tree, len(cases), root)
+    except GenerateError as error:
+        raise GenerateError(f"::error::conformance/{name}: {str(error).removeprefix('::error::')}") from error
+    manifest = {
+        "schemaVersion": 1,
+        "format": name,
+        "toleranceId": spec["tolerance"],
+        "reference": {"library": spec["build"], "version": version, "compiler": compiler, "os": os_name(),
+                      "canonical": "rgba16"},
+        "cases": cases,
+    }
+    with open(os.path.join(tree, "manifest.json"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(manifest, indent=2) + "\n")
+
+
+def webp_case(tool, entry, input_path, tree):
+    """Runs libwebp on one case, checks it against the generator's truth and returns the case's manifest row. An
+    animation (its truth has a loop count) is a frames row even with one frame, so its loop count is compared."""
+    case_id = entry["id"]
+    case_input = f"cases/{case_id}.webp"
+    prefix = os.path.join(tree, "references", case_id)
+    args = [tool, input_path, prefix] + (["--incremental"] if entry["incremental"] else [])
+    try:
+        result = subprocess.run(args, capture_output=True, text=True, timeout=CASE_TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired:
+        raise GenerateError(f"::error::reference tool failed on {case_id}: timed out after {CASE_TIMEOUT_SECONDS} s")
+    if result.returncode not in (0, 2):
+        raise GenerateError(
+            f"::error::reference tool failed on {case_id}: exit {result.returncode}: {result.stderr.strip()}")
+    got = "refuse" if result.returncode == 2 else "decode"
+    expected = {"decode": "decode", "refuse": "refuse", "unsupported": "refuse"}
+    if entry["expect"] not in expected:
+        raise GenerateError(f"::error::{case_id}: the generator expects {entry['expect']!r}, not decode, refuse or "
+                            "unsupported")
+    want = expected[entry["expect"]]
+    if got != want:
+        raise GenerateError(f"::error::{case_id}: libwebp gives {got} ({result.stderr.strip() or 'decoded'}); the "
+                            f"generator expects {entry['expect']}")
+    shutil.copyfile(input_path, os.path.join(tree, case_input))
+    case = {"id": case_id, "input": case_input, "sha256": file_sha256(input_path)}
+    if got == "refuse":
+        # No pending mark: the runner fails a pending row that already agrees, and a registry without a WebP decoder
+        # refuses every file.
+        case.update(outcome="refuse", referenceMessage=result.stderr.strip())
+        return case
+    report = json.loads(result.stdout.strip().splitlines()[-1])
+    truth = (entry["frames"], entry["loopCount"], entry["durationsMs"])
+    seen = (report["frames"], report["loopCount"], report["durationsMs"])
+    if seen != truth:
+        raise GenerateError(f"::error::{case_id}: libwebp decodes (frames, loop count, durations) {seen}; the "
+                            f"generator wrote {truth}")
+    frames = [f"references/{case_id}-{k}.pam" for k in range(report["frames"])]
+    for rel in frames:
+        if not os.path.isfile(os.path.join(tree, rel)):
+            raise GenerateError(f"::error::reference tool wrote no {rel} for {case_id}")
+    case["outcome"] = "decode"
+    if entry["loopCount"] is not None:
+        case.update(frames=frames, loopCount=entry["loopCount"],
+                    delayTicks=[ms * WEBP_TICKS_PER_MS for ms in entry["durationsMs"]])
+    else:
+        case.update(reference=frames[0], referenceSha256=file_sha256(os.path.join(tree, frames[0])))
+    if entry["warnings"]:
+        case["warnings"] = list(entry["warnings"])
+    case["pending"] = WEBP_PENDING
+    return case
+
+
+def generate_webp_suite(name, spec, source, tree, work, root, reference_tool, check_tool):
+    """Writes the libwebp-test-data corpus into tree: the pinned files of the suite's commit in cases/, libwebp's
+    composited frames in references/ and manifest.json. dwebp of every file libwebp_tests.md5 lists must give that
+    sum in each of suite.md5Formats first, which checks the reference build independently. A file listed in excluded
+    is left out; any other whose frames hold more than 16 Mi pixels stops the generator."""
+    suite = source["suite"]
+    paths = fetch_suite(suite)
+    tools = None if reference_tool and check_tool else build_libwebp(libwebp_pin(source, root))
+    tool = reference_tool or tools["webp_reference"]
+    webp_suite_cross_check(check_tool or tools["dwebp"], paths, suite["md5Formats"], work)
+    version = run([tool, "--version"]).stdout.strip()
+    compiler = "n/a" if reference_tool else run(["cc", "--version"]).stdout.splitlines()[0].strip()
+    excluded = {entry["id"]: entry["reason"] for entry in source.get("excluded", [])}
+    case_ids = sorted(n.removesuffix(".webp") for n in suite["files"] if n.endswith(".webp"))
+    unknown = sorted(set(excluded) - set(case_ids))
+    if unknown:
+        raise GenerateError(f"::error::source.json excludes files the suite does not pin: {', '.join(unknown)}")
+
+    cases = []
+    for case_id in case_ids:
+        if case_id in excluded:
+            print(f"::notice::{case_id} excluded: {excluded[case_id]}")
+            continue
+        cases.append(webp_suite_case(tool, case_id, paths[f"{case_id}.webp"], tree))
+    try:
+        check_caps(name, source, tree, len(cases), root)
+    except GenerateError as error:
+        raise GenerateError(f"::error::conformance/{name}: {str(error).removeprefix('::error::')}") from error
+    manifest = {
+        "schemaVersion": 1,
+        "format": name,
+        "toleranceId": spec["tolerance"],
+        "reference": {"library": spec["build"], "version": version, "compiler": compiler, "os": os_name(),
+                      "canonical": "rgba16"},
+        "cases": cases,
+    }
+    with open(os.path.join(tree, "manifest.json"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(manifest, indent=2) + "\n")
+
+
+def webp_suite_case(tool, case_id, input_path, tree):
+    """Runs libwebp on one suite file and returns its manifest row: a refusal, a still's reference, or an animation's
+    frames with a hash each, which materialize checks them by."""
+    result = run_case_tool([tool, input_path, os.path.join(tree, "references", case_id)], case_id, "reference tool")
+    if result.returncode not in (0, 2):
+        raise GenerateError(
+            f"::error::reference tool failed on {case_id}: exit {result.returncode}: {result.stderr.strip()}")
+    case_input = f"cases/{case_id}.webp"
+    shutil.copyfile(input_path, os.path.join(tree, case_input))
+    case = {"id": case_id, "input": case_input, "sha256": file_sha256(input_path)}
+    if result.returncode == 2:
+        case.update(outcome="refuse", referenceMessage=result.stderr.strip())
+        return case
+    report = json.loads(result.stdout.strip().splitlines()[-1])
+    pixels = report["frames"] * report["width"] * report["height"]
+    if pixels > WEBP_SUITE_PIXEL_BOUND:
+        raise GenerateError(f"::error::{case_id}: libwebp decodes {report['frames']} frame(s) of {report['width']}x"
+                            f"{report['height']}, {pixels} pixels, over the 16 Mi pixels bound; list it in source.json "
+                            "excluded with a register row")
+    frames = [f"references/{case_id}-{k}.pam" for k in range(report["frames"])]
+    for rel in frames:
+        if not os.path.isfile(os.path.join(tree, rel)):
+            raise GenerateError(f"::error::reference tool wrote no {rel} for {case_id}")
+    case["outcome"] = "decode"
+    if report["loopCount"] is not None:
+        case.update(frames=frames, frameSha256=[file_sha256(os.path.join(tree, rel)) for rel in frames],
+                    loopCount=report["loopCount"],
+                    delayTicks=[ms * WEBP_TICKS_PER_MS for ms in report["durationsMs"]])
+    else:
+        case.update(reference=frames[0], referenceSha256=file_sha256(os.path.join(tree, frames[0])))
+    return case
+
+
+def webp_suite_cross_check(dwebp, paths, formats, work):
+    """Fails unless dwebp of every file libwebp_tests.md5 lists gives the listed md5 in each of formats."""
+    sums = {}
+    with open(paths["libwebp_tests.md5"], encoding="utf-8") as f:
+        for line in f:
+            if line.strip():
+                digest, listed = line.split()
+                sums[listed] = digest
+    out = os.path.join(work, "md5")
+    os.makedirs(out)
+    checked = 0
+    for listed in sorted(sums):
+        base, fmt = listed.rsplit(".", 1)
+        if fmt not in formats:
+            continue
+        if base not in paths:
+            raise GenerateError(f"::error::libwebp_tests.md5 lists {listed}, whose input {base} the suite does not pin")
+        target = os.path.join(out, listed)
+        run([dwebp, f"-{fmt}", "-o", target, paths[base]], timeout=CASE_TIMEOUT_SECONDS)
+        with open(target, "rb") as f:
+            got = hashlib.md5(f.read()).hexdigest()
+        os.remove(target)
+        if got != sums[listed]:
+            raise GenerateError(f"::error::libwebp_tests.md5: dwebp -{fmt} of {base} gives md5 {got}; the list says "
+                                f"{sums[listed]}")
+        checked += 1
+    if not checked:
+        raise GenerateError(f"::error::libwebp_tests.md5 lists no output in {', '.join(formats)}")
+    print(f"::notice::dwebp matches libwebp_tests.md5 for {checked} outputs ({', '.join(formats)})")
+
+
+def suite_content_sha256(files):
+    """The SHA-256 of a suite's pinned file list in sha256sum form ("<sha256>  <name>\\n", sorted by name): one digest
+    naming the whole of its content."""
+    return hashlib.sha256("".join(f"{files[name]}  {name}\n" for name in sorted(files)).encode()).hexdigest()
+
+
+def fetch_suite(suite):
+    """Returns {name: path} of a suite's pinned files from a cache directory keyed by its commit, fetching the commit's
+    archive (url, then mirror) when the cache lacks one. The archive's own bytes are not stable (gitiles compresses it
+    anew on each request), so each file is pinned by its SHA-256 instead of the archive. A fetch or hash failure is a
+    FetchError naming each URL and the expected content SHA-256."""
+    files = suite["files"]
+    expected = suite["contentSha256"]
+    if suite_content_sha256(files) != expected:
+        raise GenerateError(f"source.json suite.contentSha256 is {expected}; its files list hashes to "
+                            f"{suite_content_sha256(files)}")
+    root = os.environ.get("DARKRAISE_CONFORMANCE_CACHE") or os.path.expanduser("~/.cache/darkraise-conformance")
+    cache = os.path.join(root, f"{suite['name']}-{suite['commit']}")
+    paths = {name: os.path.join(cache, name) for name in files}
+    if all(os.path.isfile(path) and file_sha256(path) == files[name] for name, path in paths.items()):
+        return paths
+    failures = []
+    for url in [suite["url"], *([suite["mirror"]] if suite.get("mirror") else [])]:
+        try:
+            extract_suite(url, files, cache)
+            return paths
+        except FetchError as error:
+            failures.append(str(error))
+    raise FetchError(f"fetch of {suite['name']} at commit {suite['commit']} failed (expected content sha256 "
+                     f"{expected}): {'; '.join(failures)}")
+
+
+def extract_suite(url, files, cache):
+    """Downloads url, a tar archive holding the files at its root or under one top folder, and replaces cache with
+    exactly the pinned files, each checked against its SHA-256."""
+    os.makedirs(os.path.dirname(cache), exist_ok=True)
+    staging = tempfile.mkdtemp(dir=os.path.dirname(cache), prefix=".suite-")
+    try:
+        archive = os.path.join(staging, "suite.tar")
+        download(url, archive, max_time=WEBP_SUITE_FETCH_SECONDS)
+        found = os.path.join(staging, "files")
+        os.makedirs(found)
+        try:
+            with tarfile.open(archive) as tar:
+                for member in tar.getmembers():
+                    parts = [p for p in member.name.split("/") if p not in ("", ".")]
+                    if not member.isfile() or len(parts) > 2 or parts[-1] not in files:
+                        continue
+                    name = parts[-1]
+                    if os.path.exists(os.path.join(found, name)):
+                        raise FetchError(f"{url}: the archive holds {name} twice")
+                    with tar.extractfile(member) as data:
+                        content = data.read()
+                    got = hashlib.sha256(content).hexdigest()
+                    if got != files[name]:
+                        raise FetchError(f"{url}: {name} has sha256 {got}; expected {files[name]}")
+                    with open(os.path.join(found, name), "wb") as f:
+                        f.write(content)
+        except tarfile.TarError as error:
+            raise FetchError(f"{url}: not a tar archive: {error}") from error
+        missing = sorted(set(files) - set(os.listdir(found)))
+        if missing:
+            raise FetchError(f"{url}: the archive lacks {', '.join(missing)}")
+        if os.path.isdir(cache):
+            shutil.rmtree(cache)
+        os.replace(found, cache)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+
+def libwebp_pin(source, root):
+    """The source.json holding the libwebp and giflib pins: a corpus naming libwebpPin builds from that corpus's."""
+    if "libwebpPin" not in source:
+        return source
+    with open(os.path.join(root, source["libwebpPin"], "source.json"), encoding="utf-8") as f:
+        return json.load(f)
 
 
 def gif_loop_count(field):
@@ -1029,6 +1381,374 @@ def gif_encode_check(tool, check, host, case, entry, cases_dir, output, work, bl
         expected = file_sha256(path)
         if managed[f"{kind}Sha256"] != expected or checked[f"{kind}Sha256"] != expected:
             raise GenerateError(f"::error::{case_id} {kind} differs")
+
+
+def webp_encode_sources(photo):
+    """The sources of spec section 6: {name: (width, height, frames, durationsMs or None)}, each frame the bytes of
+    8-bit RGBA in raster order. photo is read_pnm's tuple of the png-encode photograph, used whole as its crop
+    (227x149, under 256 in both directions), under an alpha mask and as the pan's backdrop."""
+    pw, ph, depth, pixels = photo
+    if depth != 3:
+        raise GenerateError("the webp-encode photograph must be RGB")
+    state = [0x2545F491]
+
+    def random():
+        state[0] = (state[0] * 1_664_525 + 1_013_904_223) & 0xFFFFFFFF
+        return state[0] >> 8
+
+    def image(w, h, pixel):
+        return bytes(v for y in range(h) for x in range(w) for v in pixel(x, y))
+
+    def at(x, y):
+        i = (y * pw + x) * 3
+        return pixels[i], pixels[i + 1], pixels[i + 2]
+
+    def gradient(w, h, noise=0):
+        def pixel(x, y):
+            base = (x * 255 // max(w - 1, 1), y * 255 // max(h - 1, 1), (x + y) * 255 // max(w + h - 2, 1))
+            return (*(min(255, max(0, v + (random() % (2 * noise + 1)) - noise)) if noise else v for v in base), 255)
+        return image(w, h, pixel)
+
+    sources = {}
+    for w, h in ((1, 1), (7, 3), (33, 65)):
+        sources[f"size-{w}x{h}"] = (w, h, [gradient(w, h)], None)
+    # 65,536 noisy pixels: the lossless entropy estimates reach the log calls of lossless_enc.c, which need a
+    # histogram total of at least 65,536.
+    sources["size-256x256"] = (256, 256, [gradient(256, 256, noise=24)], None)
+    sources["photo"] = (pw, ph, [image(pw, ph, lambda x, y: (*at(x, y), 255))], None)
+    sources["pal2"] = (48, 32, [image(48, 32, lambda x, y: (200, 40, 40, 255) if (x // 4 + y // 3 + x * y // 64) % 2
+                                      else (20, 90, 220, 255))], None)
+    # 256 colours, one per 4x4 block: i -> i * 37 mod 256 (and 91, 173) is a bijection, so all differ.
+    sources["pal256"] = (64, 64, [image(64, 64, lambda x, y: ((y // 4 * 16 + x // 4) * 37 % 256,
+                                                              (y // 4 * 16 + x // 4) * 91 % 256,
+                                                              (y // 4 * 16 + x // 4) * 173 % 256, 255))], None)
+
+    def mask(x, y):
+        if x < pw // 4 or (x - 3 * pw // 4) ** 2 + (y - ph // 2) ** 2 < (ph // 5) ** 2:
+            return 0
+        if y < ph // 3:
+            return x * 255 // (pw - 1)
+        return 255
+
+    # Fully transparent regions keep the photograph's colours, so they vary under alpha 0 (Exact).
+    sources["alpha"] = (pw, ph, [image(pw, ph, lambda x, y: (*at(x, y), mask(x, y)))], None)
+
+    tiles = [(random() & 0xFF, random() & 0xFF, random() & 0xFF, 255) for _ in range(64)]
+    sprite = [(random() % 8 * 0x1F, random() % 8 * 0x1F, random() % 8 * 0x1F, 255) for _ in range(100)]
+
+    def sprite_frame(k):
+        sx, sy = 4 + k * 6, 20 + k * 3
+        return image(64, 64, lambda x, y: sprite[(y - sy) * 10 + x - sx] if sx <= x < sx + 10 and sy <= y < sy + 10
+                     else tiles[(y // 8) * 8 + x // 8])
+
+    sources["anim-sprite"] = (64, 64, [sprite_frame(k) for k in range(8)], [40, 40, 80, 40, 40, 120, 40, 40])
+    sources["anim-pan"] = (64, 48, [image(64, 48, lambda x, y, k=k: (*at(x + k * (pw - 64) // 7, y + k * (ph - 48) // 7),
+                                                                       255)) for k in range(8)], [100] * 8)
+
+    def disc(x, y):
+        return (x - 24) ** 2 + (y - 24) ** 2 < 16 ** 2
+
+    clear = [
+        image(48, 48, lambda x, y: (x * 5, y * 5, 128, 255)),
+        image(48, 48, lambda x, y: (x * 5, y * 5, 128, 255) if x >= 24 else (0, 0, 0, 0)),
+        image(48, 48, lambda x, y: (0, 0, 0, 0)),
+        image(48, 48, lambda x, y: (250, 200, 30, 255) if disc(x, y) else (0, 0, 0, 0)),
+    ]
+    sources["anim-clear"] = (48, 48, clear, [100, 0, 100, 50])
+    still = [image(32, 32, lambda x, y, k=k: ((x * 8 + k * 50) % 256, (y * 8 + k * 30) % 256, k * 60, 255))
+             for k in range(4)]
+    sources["anim-identical"] = (32, 32, [still[0], still[1], still[1], still[2], still[3]], [70] * 5)
+    sources["anim-allsame"] = (24, 24, [still[2][: 24 * 24 * 4]] * 4, [100, 200, 300, 400])
+
+    def bordered(x, y):
+        return (0, 0, 0, 0) if x < 4 or y < 4 or x >= 36 or y >= 36 else (x * 6, y * 6, 90, 255)
+
+    sources["anim-cropped-first"] = (40, 40, [image(40, 40, bordered)] + [
+        image(40, 40, lambda x, y, k=k: ((x * 6 + k * 40) % 256, y * 6, 90 + k * 20, 255)) for k in range(1, 4)],
+        [80] * 4)
+    return sources
+
+
+def webp_encode_case(case_id, source, files, durations, metadata=None, orientation=1, image_format="Rgba8", **options):
+    """One webp-encode case: the source's files (a list for an animation), Contracts' options over the defaults."""
+    unknown = set(options) - set(WEBP_ENCODE_DEFAULTS)
+    if unknown:
+        raise GenerateError(f"{case_id}: unknown options {sorted(unknown)}")
+    rels = files[source]
+    return {"id": case_id, "source": rels if len(rels) > 1 else rels[0], "durationsMs": durations,
+            "options": dict(WEBP_ENCODE_DEFAULTS, **options), "metadata": metadata, "orientation": orientation,
+            "format": image_format}
+
+
+def webp_encode_cases(sources, files, blocks):
+    """The webp-encode cases of spec section 6, sorted by id, each with its pending mark (webp_encode_pending).
+    sources are webp_encode_sources(); files maps a source to its PAM paths and blocks the metadata kinds to theirs."""
+    cases = []
+
+    def add(case_id, source, **fields):
+        case = webp_encode_case(case_id, source, files, sources[source][3], **fields)
+        transparent = any(frame[i] < 255 for frame in sources[source][2] for i in range(3, len(frame), 4))
+        case["pending"] = webp_encode_pending(case, transparent)
+        cases.append(case)
+
+    def mode(lossless):
+        return "lossless" if lossless else "lossy"
+
+    corners = ((False, 75, 4), (False, 0, 0), (False, 100, 6), (True, 75, 4), (True, 0, 0), (True, 100, 6))
+    for size in ("1x1", "7x3", "33x65"):
+        for lossless, quality, effort in corners:
+            add(f"size-{size}-{mode(lossless)}-q{quality}-m{effort}", f"size-{size}", lossless=lossless,
+                quality=quality, effort=effort)
+    for lossless in (False, True):
+        add(f"size-256x256-{mode(lossless)}-q75-m4", "size-256x256", lossless=lossless)
+        for quality in WEBP_ENCODE_QUALITIES:
+            for effort in WEBP_ENCODE_EFFORTS:
+                add(f"photo-{mode(lossless)}-q{quality}-m{effort}", "photo", lossless=lossless, quality=quality,
+                    effort=effort)
+    for colours in (2, 256):
+        for lossless, quality, effort in ((True, 75, 4), (True, 0, 0), (True, 100, 6), (False, 75, 4)):
+            add(f"pal{colours}-{mode(lossless)}-q{quality}-m{effort}", f"pal{colours}", lossless=lossless,
+                quality=quality, effort=effort)
+    alpha = [(False, quality, 4) for quality in WEBP_ENCODE_QUALITIES]
+    alpha += [(False, 75, 0), (False, 75, 6), (True, 75, 0), (True, 75, 4), (True, 75, 6), (True, 100, 6)]
+    for lossless, quality, effort in alpha:
+        add(f"alpha-{mode(lossless)}-q{quality}-m{effort}", "alpha", lossless=lossless, quality=quality,
+            effort=effort)
+    for exact in (False, True):
+        for lossless, quality, effort in ((True, 75, 4), (True, 100, 6), (False, 75, 4)):
+            add(f"exact-{int(exact)}-{mode(lossless)}-q{quality}-m{effort}", "alpha", lossless=lossless,
+                quality=quality, effort=effort, exact=exact)
+    for name in WEBP_ENCODE_ANIMATIONS:
+        for distance in WEBP_ENCODE_KEYFRAMES:
+            add(f"anim-{name}-k{distance}", f"anim-{name}", lossless=True, maxKeyframeDistance=distance)
+            add(f"anim-{name}-k{distance}-lossy", f"anim-{name}", maxKeyframeDistance=distance)
+    add("anim-sprite-k0-loop3", "anim-sprite", lossless=True, loopCount=3)
+    add("anim-pan-k0-lossy-q90-m6", "anim-pan", quality=90, effort=6)
+    add("anim-clear-k0-lossy-q25-m0", "anim-clear", quality=25, effort=0)
+    add("anim-sprite-k0-meta", "anim-sprite", lossless=True, orientation=WEBP_ENCODE_ORIENTATION,
+        metadata={"icc": blocks["icc"], "exif": blocks["exif"], "xmp": blocks["xmp"]})
+    every = {"icc": blocks["icc"], "exif": blocks["exif"], "xmp": blocks["xmp"]}
+    for suffix, metadata, orientation, lossless, source in (
+        ("icc", {"icc": blocks["icc"], "exif": None, "xmp": None}, 1, False, "size-33x65"),
+        ("xmp", {"icc": None, "exif": None, "xmp": blocks["xmp"]}, 1, False, "size-33x65"),
+        ("exif", {"icc": None, "exif": blocks["exif"], "xmp": None}, WEBP_ENCODE_ORIENTATION, False, "size-33x65"),
+        ("exif-orient1", {"icc": None, "exif": blocks["exif"], "xmp": None}, 1, False, "size-33x65"),
+        ("orient8-noexif", None, 8, False, "size-33x65"),
+        ("all", every, 8, False, "size-33x65"),
+        ("all-lossless", every, 8, True, "size-33x65"),
+        ("all-alpha", every, WEBP_ENCODE_ORIENTATION, False, "alpha"),
+    ):
+        add(f"meta-{suffix}", source, metadata=metadata, orientation=orientation, lossless=lossless)
+    for source in ("photo", "alpha"):
+        for lossless in (False, True):
+            for image_format in ("Rgba8", "Bgra8"):
+                add(f"rgba-bgra-{source}-{mode(lossless)}-{image_format.lower()}", source, lossless=lossless,
+                    image_format=image_format)
+    return sorted(cases, key=lambda c: c["id"])
+
+
+def webp_encode_pending(case, transparent):
+    """The pending mark of a case: the task of the plan that turns it green (Task 18, step 3)."""
+    if isinstance(case["source"], list):
+        task = 28
+    elif case["metadata"] or case["orientation"] != 1 or case["format"] != "Rgba8" or case["id"].startswith("rgba-bgra-"):
+        task = 27
+    elif case["options"]["lossless"]:
+        task = 23
+    else:
+        task = 26 if transparent else 25
+    return WEBP_ENCODE_PENDING.format(task)
+
+
+def webp_encode_case_file(path, case, directory, metadata=None):
+    """Writes the case file webp_encode_reference and webp-encode-host read: case's fields with every path relative to
+    the case file. directory holds the corpus paths; metadata, when given, replaces the case's metadata block (paths
+    already relative to the case file, or None)."""
+    base = os.path.dirname(path)
+
+    def rel(file):
+        return None if file is None else os.path.relpath(os.path.join(directory, file), base).replace(os.sep, "/")
+
+    source = case["source"]
+    document = {
+        "id": case["id"],
+        "source": [rel(f) for f in source] if isinstance(source, list) else rel(source),
+        "durationsMs": case["durationsMs"],
+        "options": case["options"],
+        "metadata": {kind: rel(file) for kind, file in case["metadata"].items()} if case["metadata"] else None,
+        "orientation": case["orientation"],
+        "format": case["format"],
+    }
+    if metadata is not None:
+        document["metadata"] = metadata or None
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(document, indent=2) + "\n")
+    return path
+
+
+def collect_maths_log(texts):
+    """The maths.log of the corpus: every line of the --log-maths outputs, sorted and unique."""
+    lines = sorted({line for text in texts for line in text.splitlines() if line.strip()})
+    return "".join(f"{line}\n" for line in lines)
+
+
+def run_case_tool(command, case_id, label):
+    """Runs a reference tool on one case; a run past CASE_TIMEOUT_SECONDS is a GenerateError, not a traceback."""
+    try:
+        return subprocess.run(command, capture_output=True, text=True, timeout=CASE_TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired:
+        raise GenerateError(f"::error::{case_id} {label}: timed out after {CASE_TIMEOUT_SECONDS} s")
+
+
+def webp_encode_run(command, case_id, label):
+    result = run_case_tool(command, case_id, label)
+    if result.returncode != 0:
+        raise GenerateError(f"::error::{case_id} {label} exited {result.returncode}: {result.stderr.strip()}")
+    return result
+
+
+def generate_webp_encode(name, source, tree, work, root, reference_tool, encoder_tool, simd_tool, carry_from=None):
+    """Writes the WebP encode corpus into tree: the sources and metadata blocks in sources/, libwebp's encode of every
+    case in references/<id>.webp (spec Ruling 12, EXIF stamped by webp-encode-host), encode.json with each case's
+    SHA-256 and pending mark, maths.log (every maths call the reference made) and source.json with the SIMD-on
+    check: the same reference built with libwebp's SIMD and dispatch on must give every case the same bytes."""
+    os.rmdir(os.path.join(tree, "cases"))
+    sources_dir = os.path.join(tree, "sources")
+    os.makedirs(sources_dir)
+    photos = [entry for entry in source.get("sources", []) if entry["kind"] == "generator"]
+    if len(photos) != 1:
+        raise GenerateError("webp-encode needs exactly one generator source, the photograph")
+    photo = os.path.join(work, "photo.pam")
+    generator_image(photos[0], work, photo)
+    images = webp_encode_sources(read_pnm(photo))
+    files = {}
+    for image_name, (width, height, frames, _) in sorted(images.items()):
+        files[image_name] = []
+        for k, frame in enumerate(frames):
+            rel = f"sources/{image_name}.pam" if len(frames) == 1 else f"sources/{image_name}-{k}.pam"
+            with open(os.path.join(tree, rel), "wb") as f:
+                f.write(f"P7\nWIDTH {width}\nHEIGHT {height}\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n".encode()
+                        + frame)
+            files[image_name].append(rel)
+    blocks = {"icc": ("sources/icc.icc", icc_block(WEBP_ENCODE_ICC_SIZE)),
+              "exif": ("sources/exif.bin", exif_block(WEBP_ENCODE_ORIENTATION)),
+              "xmp": ("sources/xmp.xml", XMP_BLOCK.replace(b"image/jpeg", b"image/webp"))}
+    for rel, data in blocks.values():
+        with open(os.path.join(tree, rel), "wb") as f:
+            f.write(data)
+    cases = webp_encode_cases(images, files, {kind: rel for kind, (rel, _) in blocks.items()})
+    carry_webp_encode_pending(cases, carry_from)
+    check_caps(name, {}, tree, len(cases), root)
+
+    tool = reference_tool or build_libwebp_optroutines(source)
+    simd = simd_tool or build_libwebp_optroutines(source, simd_on=True)
+    host = [encoder_tool] if encoder_tool else encode_host(work, "webp-encode-host", WEBP_ENCODE_HOST)
+    dotnet = run(host + ["--version"]).stdout.strip()
+    version = run([tool, "--version"]).stdout.strip()
+    compiler = "n/a" if reference_tool else run(["cc", "--version"]).stdout.splitlines()[0].strip()
+    case_dir, logs, simd_dir = (os.path.join(work, sub) for sub in ("cases", "maths", "simd"))
+    for directory in (case_dir, logs, simd_dir):
+        os.makedirs(directory)
+    simd_differs = []
+    for case in cases:
+        case_id = case["id"]
+        case_file = webp_encode_case_file(os.path.join(case_dir, f"{case_id}.json"), case, tree)
+        metadata = dict(case["metadata"] or {"icc": None, "exif": None, "xmp": None})
+        if metadata["exif"] or case["orientation"] != 1:
+            stamped = os.path.join(case_dir, f"{case_id}.exif")
+            webp_encode_run(host + ["stamp", case_file, stamped], case_id, "webp-encode-host stamp")
+            metadata["exif"] = stamped if os.path.isfile(stamped) else None
+        relative = {kind: None if file is None else
+                    os.path.relpath(file if os.path.isabs(file) else os.path.join(tree, file), case_dir)
+                    for kind, file in metadata.items()}
+        reference_file = webp_encode_case_file(os.path.join(case_dir, f"{case_id}.reference.json"), case, tree,
+                                               relative if any(relative.values()) else {})
+        output = os.path.join(tree, "references", f"{case_id}.webp")
+        webp_encode_run([tool, "--log-maths", os.path.join(logs, f"{case_id}.log"), reference_file, output], case_id,
+                        "webp_encode_reference")
+        case["sha256"] = file_sha256(output)
+        simd_output = os.path.join(simd_dir, f"{case_id}.webp")
+        webp_encode_run([simd, reference_file, simd_output], case_id, "webp_encode_reference (SIMD on)")
+        if file_sha256(simd_output) != case["sha256"]:
+            simd_differs.append(case_id)
+    texts = []
+    for log in sorted(os.listdir(logs)):
+        with open(os.path.join(logs, log), encoding="utf-8") as f:
+            texts.append(f.read())
+    with open(os.path.join(tree, "maths.log"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(collect_maths_log(texts))
+    if simd_differs:
+        print(f"::notice::the SIMD-on build differs on {len(simd_differs)} cases: {', '.join(simd_differs[:10])}")
+    check_caps(name, source, tree, len(cases), root)
+    corpus = {"schemaVersion": 1,
+              "reference": {"library": "libwebp-optroutines", "version": version, "compiler": compiler,
+                            "os": os_name(), "dotnet": dotnet},
+              "files": [{"file": f"sources/{n}", "sha256": file_sha256(os.path.join(sources_dir, n))}
+                        for n in sorted(os.listdir(sources_dir))],
+              "cases": [webp_encode_record(case) for case in cases]}
+    write_json(os.path.join(tree, "encode.json"), corpus)
+    recorded = dict(source, simdOnMatches=not simd_differs, simdOnChecked=datetime.date.today().isoformat())
+    write_json(os.path.join(tree, "source.json"), recorded)
+
+
+def carry_webp_encode_pending(cases, carry_from):
+    """Gives each case the committed corpus's pending mark, so a mark removed when its task landed stays removed on a
+    regeneration (references=webp-encode:verify passes --carry-from); a case the committed corpus lacks keeps its own
+    mark. Without a committed encode.json the marks are unchanged."""
+    if not carry_from or not os.path.isfile(os.path.join(carry_from, "encode.json")):
+        return
+    committed = {case["id"]: case.get("pending") for case in load_encode(carry_from)["cases"]}
+    for case in cases:
+        if case["id"] in committed:
+            case["pending"] = committed[case["id"]]
+
+
+def webp_encode_record(case):
+    """A case's encode.json entry; a case with no pending mark has no pending field."""
+    return {key: case[key] for key in ("id", "source", "durationsMs", "options", "metadata", "orientation", "format",
+                                       "sha256", "pending") if key != "pending" or case.get("pending")}
+
+
+def verify_webp_encode(committed, root, reference_tool=None, encoder_tool=None):
+    """The managed half of references=webp-encode:verify: every case without a pending mark is encoded by
+    webp-encode-host, decoded by webp_reference (libwebp) and by the managed decoder, and the two must give the same
+    frames. Returns the exit status."""
+    corpus = load_encode(committed)
+    ready = [case for case in corpus["cases"] if not case.get("pending")]
+    if not ready:
+        print("::notice::every webp-encode case is pending: no managed encode to check")
+        return 0
+    with open(os.path.join(root, "webp", "source.json"), encoding="utf-8") as f:
+        decode_source = json.load(f)
+    work = tempfile.mkdtemp(prefix=".verify-webp-encode-", dir=os.environ.get("TMPDIR"))
+    try:
+        tool = reference_tool or build_libwebp(libwebp_pin(decode_source, root))["webp_reference"]
+        host = [encoder_tool] if encoder_tool else encode_host(work, "webp-encode-host", WEBP_ENCODE_HOST)
+        failures = []
+        for case in ready:
+            case_id = case["id"]
+            case_file = webp_encode_case_file(os.path.join(work, f"{case_id}.json"), case, committed)
+            output = os.path.join(work, f"{case_id}.webp")
+            webp_encode_run(host + ["encode", case_file, output], case_id, "webp-encode-host encode")
+            libwebp = run_case_tool([tool, output, os.path.join(work, f"{case_id}-libwebp")], case_id, "libwebp decode")
+            if libwebp.returncode != 0:
+                failures.append(f"{case_id}: libwebp refuses the managed encode: {libwebp.stderr.strip()}")
+                continue
+            managed = json.loads(webp_encode_run(host + ["decode", output, os.path.join(work, f"{case_id}-managed")],
+                                                 case_id, "webp-encode-host decode").stdout.strip().splitlines()[-1])
+            frames = json.loads(libwebp.stdout.strip().splitlines()[-1])["frames"]
+            if frames != managed["frames"]:
+                failures.append(f"{case_id}: libwebp decodes {frames} frames, the managed decoder {managed['frames']}")
+                continue
+            for k in range(frames):
+                if (read_pam16(os.path.join(work, f"{case_id}-libwebp-{k}.pam")) !=
+                        read_pam16(os.path.join(work, f"{case_id}-managed-{k}.pam"))):
+                    failures.append(f"{case_id}: frame {k} differs between libwebp and the managed decoder")
+        for line in failures:
+            print(f"::error::{line}")
+        return 1 if failures else 0
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
 
 
 def png_encode_sources(photo):
@@ -1560,8 +2280,8 @@ def check_caps(name, source, tree, case_count, root):
     cap = source.get("byteCap")
     if cap is not None:
         size = sum(os.path.getsize(os.path.join(directory, entry))
-                   for directory in (os.path.join(tree, "cases"), os.path.join(tree, "references"))
-                   for entry in os.listdir(directory))
+                   for directory in (os.path.join(tree, sub) for sub in ("cases", "sources", "references"))
+                   if os.path.isdir(directory) for entry in os.listdir(directory))
         if size > cap:
             raise GenerateError(f"::error::generated directory is {size} bytes; byteCap is {cap}")
     if case_count > ENCODE_CASE_CAPS.get(name, case_count):
@@ -1632,24 +2352,7 @@ def fetch_url(source, url):
         os.remove(cached)
 
     partial = cached + ".partial"
-    try:
-        if url.startswith("file://"):
-            with urllib.request.urlopen(url) as response, open(partial, "wb") as f:
-                shutil.copyfileobj(response, f)
-        else:
-            result = subprocess.run(
-                ["curl", "--fail", "--silent", "--show-error", "--location", "--max-time", "120", "-o", partial, url],
-                capture_output=True,
-                text=True,
-            )
-            if result.returncode != 0:
-                raise FetchError(f"curl exit {result.returncode}: {result.stderr.strip()}")
-    except (OSError, FetchError) as error:
-        if os.path.exists(partial):
-            os.remove(partial)
-        if isinstance(error, FetchError):
-            raise
-        raise FetchError(f"{url}: {error}") from error
+    download(url, partial)
 
     got = file_sha256(partial)
     if got != want:
@@ -1663,12 +2366,37 @@ def fetch_url(source, url):
     return cached
 
 
+def download(url, partial, max_time=120):
+    """Writes url to partial (a file:// URL is copied); raises FetchError, leaving no partial file, when it fails."""
+    try:
+        if url.startswith("file://"):
+            with urllib.request.urlopen(url) as response, open(partial, "wb") as f:
+                shutil.copyfileobj(response, f)
+        else:
+            result = subprocess.run(
+                ["curl", "--fail", "--silent", "--show-error", "--location", "--max-time", str(max_time), "-o", partial,
+                 url],
+                capture_output=True,
+                text=True,
+            )
+            if result.returncode != 0:
+                raise FetchError(f"curl exit {result.returncode}: {result.stderr.strip()}")
+    except (OSError, FetchError) as error:
+        if os.path.exists(partial):
+            os.remove(partial)
+        if isinstance(error, FetchError):
+            raise
+        raise FetchError(f"{url}: {error}") from error
+
+
 def compile_tool(spec, source, work):
     tool = os.path.join(work, os.path.splitext(spec["source"])[0])
     if spec.get("build") == "libpng-apng":
         return build_libpng_apng(source)[0]
     if spec.get("build") == "libnsgif-giflib":
         return build_libnsgif_giflib(source)[0]
+    if spec.get("build") == "libwebp":
+        return build_libwebp(source)["webp_reference"]
     if spec.get("build") == "libjpeg-turbo":
         include, library = build_libjpeg_turbo(source, work)
         run(["cc", "-O2", "-o", tool, os.path.join(HERE, spec["source"]), *include, library, "-lm"])
@@ -1844,6 +2572,199 @@ def build_libnsgif_giflib(source):
     return tools
 
 
+def libwebp_compile_command(source, tree, out, simd_off_flags, extra=()):
+    """The one compile command of every libwebp recipe object: a direct cc for baseline x86-64 (no -march), with no
+    fused contraction and source.json's notes.simdOffFlags, which keep every SIMD path of src/dsp/cpu.h out."""
+    return ["cc", "-O2", "-ffp-contract=off", *simd_off_flags, *extra, f"-I{tree}", f"-I{os.path.join(tree, 'src')}",
+            "-c", source, "-o", out]
+
+
+def libwebp_sources(source):
+    """Fetches and hash-checks the libwebp archive and the giflib archive gif2webp links: {name: local path}."""
+    libraries = {entry["name"]: entry for entry in source.get("sources", []) if entry["kind"] == "library"}
+    if sorted(libraries) != ["giflib", "libwebp"]:
+        raise GenerateError("source.json must list exactly two library sources, libwebp and giflib")
+    paths = fetch_sources({"sources": [libraries["libwebp"], libraries["giflib"]]})
+    return {name: paths[name] for name in ("libwebp", "giflib")}
+
+
+def build_libwebp(source):
+    """Builds the pinned libwebp from its sources with no SIMD path into libwebp.a, then webp_reference,
+    webp_partitions, cwebp, dwebp, img2webp and gif2webp (against the pinned giflib) linked with it, into a cache
+    directory keyed by the pins, the flags and the sources of the two repository tools; returns {tool: path}."""
+    simd_off = source.get("notes", {}).get("simdOffFlags")
+    if not simd_off:
+        raise GenerateError("source.json notes.simdOffFlags must list the flags that keep libwebp's SIMD paths out")
+    reference_source = os.path.join(HERE, "webp_reference.c")
+    partitions_source = os.path.join(HERE, "webp_partitions.c")
+    libraries = {entry["name"]: entry for entry in source.get("sources", []) if entry["kind"] == "library"}
+    key = hashlib.sha256()
+    for name in ("libwebp", "giflib"):
+        if name not in libraries:
+            raise GenerateError("source.json must list exactly two library sources, libwebp and giflib")
+        key.update(libraries[name]["sha256"].encode() + b"\n")
+    key.update(json.dumps(simd_off).encode() + b"\n")
+    key.update(file_sha256(reference_source).encode())
+    key.update(file_sha256(partitions_source).encode())
+    cache = os.environ.get("DARKRAISE_CONFORMANCE_CACHE") or os.path.expanduser("~/.cache/darkraise-conformance")
+    target = os.path.join(cache, "build", f"libwebp-{key.hexdigest()[:16]}")
+    names = ("webp_reference", "webp_partitions", *LIBWEBP_TOOL_SOURCES)
+    tools = {name: os.path.join(target, name) for name in names}
+    if all(os.path.isfile(tool) for tool in tools.values()):
+        return tools
+
+    paths = libwebp_sources(source)
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    work = tempfile.mkdtemp(dir=os.path.dirname(target), prefix=".build-")
+    try:
+        timeout = LIBWEBP_BUILD_TIMEOUT_SECONDS
+        tree = unpack_library(paths["libwebp"], os.path.join(work, "libwebp"))
+        giflib = unpack_library(paths["giflib"], os.path.join(work, "giflib"))
+        # HAVE_CONFIG_H (a simdOffFlags entry) makes src/dsp/cpu.h define WEBP_USE_<simd> only where config.h defines
+        # WEBP_HAVE_<simd>; this config.h defines none, as CMake's WEBP_ENABLE_SIMD=OFF writes it.
+        with open(os.path.join(tree, "src", "webp", "config.h"), "w", encoding="utf-8") as f:
+            f.write("/* libwebp recipe of tools/conformance/generate.py: no SIMD, no threads, no image libraries. */\n")
+        objects = os.path.join(work, "obj")
+        os.makedirs(objects)
+
+        def compile_object(path, extra=()):
+            out = os.path.join(objects, f"{len(os.listdir(objects))}-{os.path.basename(path)}.o")
+            run(libwebp_compile_command(path, tree, out, simd_off, extra), timeout=timeout)
+            return out
+
+        library_objects = [compile_object(os.path.join(tree, directory, name))
+                           for directory in LIBWEBP_LIBRARY_DIRS
+                           for name in sorted(os.listdir(os.path.join(tree, directory))) if name.endswith(".c")]
+        library = os.path.join(work, "libwebp.a")
+        run(["ar", "rcs", library, *library_objects], timeout=timeout)
+        support = [compile_object(os.path.join(tree, path)) for path in LIBWEBP_EXAMPLE_SUPPORT]
+        gif = ("-DWEBP_HAVE_GIF", f"-I{giflib}")
+        giflib_objects = [compile_object(os.path.join(giflib, name)) for name in GIFLIB_SOURCES]
+
+        staged = os.path.join(work, "tools")
+        os.makedirs(staged)
+        reference_object = compile_object(reference_source)
+        run(["cc", "-o", os.path.join(staged, "webp_reference"), reference_object, library, "-lm"], timeout=timeout)
+        partitions_object = compile_object(partitions_source)
+        run(["cc", "-o", os.path.join(staged, "webp_partitions"), partitions_object, library, "-lm"], timeout=timeout)
+        for name, sources in LIBWEBP_TOOL_SOURCES.items():
+            extra = gif if name == "gif2webp" else ()
+            tool_objects = [compile_object(os.path.join(tree, path), extra) for path in sources]
+            run(["cc", "-o", os.path.join(staged, name), *tool_objects, *support,
+                 *(giflib_objects if name == "gif2webp" else ()), library, "-lm"], timeout=timeout)
+        if os.path.isdir(target):
+            shutil.rmtree(target)
+        os.replace(staged, target)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return tools
+
+
+def libwebp_optroutines_sources(source):
+    """Fetches and hash-checks the libwebp and optimized-routines archives of webp-encode: {name: local path}."""
+    libraries = {entry["name"]: entry for entry in source.get("sources", []) if entry["kind"] == "library"}
+    if sorted(libraries) != ["libwebp", "optimized-routines"]:
+        raise GenerateError("source.json must list exactly two library sources, libwebp and optimized-routines")
+    paths = fetch_sources({"sources": [libraries["libwebp"], libraries["optimized-routines"]]})
+    return {name: paths[name] for name in ("libwebp", "optimized-routines")}
+
+
+def libwebp_optroutines_commands(tree, routines, work, simd_off, tool, tag, simd_on=False):
+    """The commands of the libwebp-optroutines recipe, in order: every libwebp library object (the libwebp recipe's
+    flags, plus webp_maths_log.h forced into src/enc, src/mux, src/utils and src/dsp, with __FILE__ made relative to
+    the libwebp tree), their ar archive, the optimized-routines maths objects (no fused contraction, no
+    __FP_FAST_FMA), the tool's object and the link, which puts the maths objects ahead of libm and writes
+    <tool>.map. tree and routines are the unpacked archives; work holds the objects and libwebp.a; tag is the
+    optimized-routines tag the tool's --version prints. simd_on compiles each intrinsics file for its instruction set
+    (WEBP_SIMD_ON_FILE_FLAGS) and keeps the tool's run-time dispatch (WEBP_DISPATCH_ON); the caller's config.h then
+    declares them (WEBP_SIMD_ON_CONFIG)."""
+    header = os.path.join(HERE, "webp_maths_log.h")
+    objects = os.path.join(work, "obj")
+    commands, library_objects = [], []
+    for directory in LIBWEBP_LIBRARY_DIRS:
+        logged = directory in LIBWEBP_LOGGED_DIRS
+        for name in sorted(os.listdir(os.path.join(tree, directory))):
+            if not name.endswith(".c"):
+                continue
+            # The member name is the source path with '-' for '/', which no libwebp path holds: the link map's
+            # members map back to their sources.
+            out = os.path.join(objects, f"{directory.replace('/', '-')}-{name}.o")
+            extra = ("-include", header, f"-ffile-prefix-map={tree}/=") if logged else ()
+            if simd_on:
+                extra += tuple(flag for suffix, flag in WEBP_SIMD_ON_FILE_FLAGS if name.endswith(suffix))
+            commands.append(libwebp_compile_command(os.path.join(tree, directory, name), tree, out, simd_off, extra))
+            library_objects.append(out)
+    library = os.path.join(work, "libwebp.a")
+    commands.append(["ar", "rcs", library, *library_objects])
+    maths = os.path.join(routines, "math")
+    maths_objects = []
+    for name in OPTROUTINES_SOURCES:
+        out = os.path.join(objects, f"optroutines_{name}.o")
+        commands.append(["cc", "-O2", "-ffp-contract=off", "-U__FP_FAST_FMA", f"-I{maths}",
+                         f"-I{os.path.join(maths, 'include')}", "-c", os.path.join(maths, name), "-o", out])
+        maths_objects.append(out)
+    tool_object = os.path.join(objects, "webp_encode_reference.o")
+    commands.append(libwebp_compile_command(os.path.join(HERE, "webp_encode_reference.c"), tree, tool_object, simd_off,
+                                            ("-include", header, f'-DWEBP_OPTROUTINES_TAG="{tag}"',
+                                             *(("-DWEBP_DISPATCH_ON",) if simd_on else ()))))
+    commands.append(["cc", "-o", tool, tool_object, library, *maths_objects, f"-Wl,-Map,{tool}.map", "-lm"])
+    return commands
+
+
+def build_libwebp_optroutines(source, simd_on=False):
+    """Builds webp_encode_reference against its own libwebp.a (the libwebp recipe's flags plus the maths log) and the
+    pinned optimized-routines maths, into a cache directory keyed by the pins, the flags and the sources of the tool
+    and webp_maths_log.h; returns the executable, whose link map is <executable>.map. simd_on builds the SIMD-on
+    variant of spec section 8's check instead."""
+    simd_off = source.get("notes", {}).get("simdOffFlags")
+    if not simd_off:
+        raise GenerateError("source.json notes.simdOffFlags must list the flags that keep libwebp's SIMD paths out")
+    libraries = {entry["name"]: entry for entry in source.get("sources", []) if entry["kind"] == "library"}
+    key = hashlib.sha256()
+    for name in ("libwebp", "optimized-routines"):
+        if name not in libraries:
+            raise GenerateError("source.json must list exactly two library sources, libwebp and optimized-routines")
+        key.update(libraries[name]["sha256"].encode() + b"\n")
+    key.update(json.dumps(simd_off).encode() + b"\n")
+    for name in ("webp_encode_reference.c", "webp_maths_log.h"):
+        key.update(file_sha256(os.path.join(HERE, name)).encode())
+    if simd_on:
+        key.update(json.dumps([WEBP_SIMD_ON_CONFIG, WEBP_SIMD_ON_FILE_FLAGS]).encode())
+    cache = os.environ.get("DARKRAISE_CONFORMANCE_CACHE") or os.path.expanduser("~/.cache/darkraise-conformance")
+    variant = "libwebp-optroutines-simd" if simd_on else "libwebp-optroutines"
+    target = os.path.join(cache, "build", f"{variant}-{key.hexdigest()[:16]}")
+    tool = os.path.join(target, "webp_encode_reference")
+    if os.path.isfile(tool) and os.path.isfile(f"{tool}.map"):
+        return tool
+
+    paths = libwebp_optroutines_sources(source)
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    work = tempfile.mkdtemp(dir=os.path.dirname(target), prefix=".build-")
+    try:
+        tree = unpack_library(paths["libwebp"], os.path.join(work, "libwebp"))
+        routines = unpack_library(paths["optimized-routines"], os.path.join(work, "optimized-routines"))
+        with open(os.path.join(tree, "src", "webp", "config.h"), "w", encoding="utf-8") as f:
+            if simd_on:
+                f.write("/* libwebp-optroutines recipe of tools/conformance/generate.py: SIMD on, no threads. */\n"
+                        + WEBP_SIMD_ON_CONFIG)
+            else:
+                f.write("/* libwebp-optroutines recipe of tools/conformance/generate.py: no SIMD, no threads. */\n")
+        os.makedirs(os.path.join(work, "obj"))
+        staged = os.path.join(work, "tools")
+        os.makedirs(staged)
+        staged_tool = os.path.join(staged, "webp_encode_reference")
+        tag = libraries["optimized-routines"]["tag"]
+        for command in libwebp_optroutines_commands(tree, routines, work, simd_off, staged_tool, tag, simd_on):
+            run(command, timeout=LIBWEBP_BUILD_TIMEOUT_SECONDS)
+        # The map names the staged path; the cached tool keeps it, since only object names are read from it.
+        if os.path.isdir(target):
+            shutil.rmtree(target)
+        os.replace(staged, target)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return tool
+
+
 def delay_ticks(num, den):
     """An APNG frame delay in 100 ns ticks: delay_den 0 means 100; rounded half up (Contracts, the delay rule)."""
     den = den or 100
@@ -2009,11 +2930,21 @@ def ceil_div(a, b):
 
 def verify(generated, committed):
     strict = []
-    for sub in ("cases", "references"):
+    for sub in ("cases", "sources", "references"):
         a, b = list_files(generated, sub), list_files(committed, sub)
         for rel in sorted(a.keys() | b.keys()):
             if rel not in a or rel not in b or a[rel] != b[rel]:
                 strict.append(f"differs: {rel}")
+
+    # An encode corpus's maths.log (every maths call the reference made) and its SIMD-on record are part of what it
+    # proves: the benchmark labels its rows exact from the committed simdOnMatches.
+    for name in ("maths.log",):
+        a, b = (os.path.join(root, name) for root in (generated, committed))
+        if (os.path.isfile(a) or os.path.isfile(b)) and (
+                not os.path.isfile(a) or not os.path.isfile(b) or file_sha256(a) != file_sha256(b)):
+            strict.append(f"differs: {name}")
+    if read_source_field(generated, "simdOnMatches") != read_source_field(committed, "simdOnMatches"):
+        strict.append("differs: source.json/simdOnMatches")
 
     notices = []
     (first, encode), (second, committed_encode) = load_corpus(generated), load_corpus(committed)
@@ -2042,6 +2973,14 @@ def verify(generated, committed):
     for line in notices + strict:
         print(line)
     return 1 if strict else 0
+
+
+def read_source_field(root, field):
+    path = os.path.join(root, "source.json")
+    if not os.path.isfile(path):
+        return None
+    with open(path, encoding="utf-8") as f:
+        return json.load(f).get(field)
 
 
 def list_files(root, sub):

@@ -1,5 +1,6 @@
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Providers.Postgres;
+using Darkraise.Data.Query;
 using Darkraise.Data.Sql;
 
 namespace Darkraise.Tests.Data.Sql;
@@ -17,6 +18,21 @@ public sealed class SelectGenerationTests
     private static readonly SqlParameter First = Parameter(1, ScalarKind.Int32, "integer");
     private static readonly SqlParameter Second = Parameter(2, ScalarKind.Int32, "integer");
     private static readonly SqlParameter Text = Parameter(1, ScalarKind.String, "text");
+
+    private static readonly SqlTableSource Orders = new(new SqlTable(null, "Order"), "t0");
+    private static readonly SqlTableSource Customers = new(new SqlTable(null, "Customer"), "t1");
+    private static readonly SqlTableSource Lines = new(new SqlTable(null, "Line"), "t2");
+    private static readonly SqlColumnRef OrderId = new("t0", "Id", ScalarKind.Int32, "integer", false);
+    private static readonly SqlColumnRef OrderCustomerId = new("t0", "CustomerId", ScalarKind.Int32, "integer", false);
+    private static readonly SqlColumnRef OrderPlacedOn = new("t0", "PlacedOn", ScalarKind.DateTimeOffset, "timestamptz", false);
+    private static readonly SqlColumnRef CustomerId = new("t1", "Id", ScalarKind.Int32, "integer", false);
+    private static readonly SqlColumnRef CustomerNickname = new("t1", "Nickname", ScalarKind.String, "text", true);
+    private static readonly SqlColumnRef LineOrderId = new("t2", "OrderId", ScalarKind.Int32, "integer", false);
+    private static readonly SqlColumnRef LineNickname = new("t2", "Nickname", ScalarKind.String, "text", true);
+    private static readonly SqlBinary OrderToCustomer = Compare(SqlOperator.Equal, OrderCustomerId, CustomerId);
+    private static readonly SqlBinary OrderToLine = Compare(SqlOperator.Equal, LineOrderId, OrderId);
+    private const string OrderFrom = "SELECT \"t0\".\"Id\" FROM \"Order\" AS \"t0\"";
+    private const string JoinCustomer = " \"Customer\" AS \"t1\" ON \"t0\".\"CustomerId\" = \"t1\".\"Id\"";
 
     private static readonly Dictionary<string, (SelectExpression Select, string Sql)> Cases = new()
     {
@@ -171,6 +187,70 @@ public sealed class SelectGenerationTests
             ]),
             "SELECT (\"t0\".\"Age\" + $1) * $2, \"t0\".\"Age\" - ($1 - $2), \"t0\".\"Age\" - $1 - $2" + From
         ),
+        ["inner join"] = (
+            FromOrders(new SqlJoinSource(Orders, Customers, SqlJoinKind.Inner, OrderToCustomer)),
+            OrderFrom + " INNER JOIN" + JoinCustomer
+        ),
+        ["left join"] = (
+            FromOrders(new SqlJoinSource(Orders, Customers, SqlJoinKind.Left, OrderToCustomer)),
+            OrderFrom + " LEFT JOIN" + JoinCustomer
+        ),
+        ["cross join"] = (
+            FromOrders(new SqlJoinSource(Orders, Customers, SqlJoinKind.Cross, null)),
+            OrderFrom + " CROSS JOIN \"Customer\" AS \"t1\""
+        ),
+        ["joins nested on the left"] = (
+            FromOrders(
+                new SqlJoinSource(
+                    new SqlJoinSource(Orders, Customers, SqlJoinKind.Inner, OrderToCustomer),
+                    Lines,
+                    SqlJoinKind.Left,
+                    OrderToLine
+                )
+            ),
+            OrderFrom + " INNER JOIN" + JoinCustomer + " LEFT JOIN \"Line\" AS \"t2\" ON \"t2\".\"OrderId\" = \"t0\".\"Id\""
+        ),
+        ["joins nested on the right"] = (
+            FromOrders(
+                new SqlJoinSource(
+                    Orders,
+                    new SqlJoinSource(Customers, Lines, SqlJoinKind.Cross, null),
+                    SqlJoinKind.Left,
+                    OrderToCustomer
+                )
+            ),
+            OrderFrom
+                + " LEFT JOIN (\"Customer\" AS \"t1\" CROSS JOIN \"Line\" AS \"t2\") ON \"t0\".\"CustomerId\" = \"t1\".\"Id\""
+        ),
+        ["join of a derived table"] = (
+            FromOrders(
+                new SqlJoinSource(
+                    Orders,
+                    new SqlDerivedSource(
+                        new SelectExpression(Customers, null, [], First, null, false, [new(CustomerId, null)]),
+                        "t1"
+                    ),
+                    SqlJoinKind.Inner,
+                    OrderToCustomer
+                )
+            ),
+            OrderFrom
+                + " INNER JOIN (SELECT \"t1\".\"Id\" FROM \"Customer\" AS \"t1\" LIMIT $1) AS \"t1\" ON \"t0\".\"CustomerId\" = \"t1\".\"Id\""
+        ),
+        ["row number"] = (
+            FromOrders(Orders) with
+            {
+                Projection = [new(new SqlRowNumber([OrderCustomerId], [new(OrderPlacedOn, false), new(OrderId, true)]), "r")],
+            },
+            "SELECT ROW_NUMBER() OVER (PARTITION BY \"t0\".\"CustomerId\" ORDER BY \"t0\".\"PlacedOn\", \"t0\".\"Id\" DESC) AS \"r\" FROM \"Order\" AS \"t0\""
+        ),
+        ["row number of nullable orderings"] = (
+            FromOrders(Orders) with
+            {
+                Projection = [new(new SqlRowNumber([], [new(CustomerNickname, false), new(LineNickname, true)]), null)],
+            },
+            "SELECT ROW_NUMBER() OVER (ORDER BY \"t1\".\"Nickname\" NULLS FIRST, \"t2\".\"Nickname\" DESC NULLS LAST) FROM \"Order\" AS \"t0\""
+        ),
     };
 
     private static string Ids => "SELECT \"t0\".\"Id\"" + From;
@@ -219,6 +299,123 @@ public sealed class SelectGenerationTests
 
         Assert.Equal($"{kind} needs an operand: only COUNT(*) has none.", error.Message);
     }
+
+    [Fact]
+    public void Join_condition_is_rewritten_as_a_filter()
+    {
+        SqlBinary sameNickname = new(SqlOperator.Equal, CustomerNickname, LineNickname, ScalarKind.Boolean, "boolean", true);
+        SqlBinary otherNickname = new(SqlOperator.NotEqual, CustomerNickname, Text, ScalarKind.Boolean, "boolean", true);
+        SelectExpression inner = new(
+            Customers,
+            otherNickname,
+            [],
+            null,
+            null,
+            false,
+            [new(CustomerId, null), new(CustomerNickname, null)]
+        );
+        SelectExpression select = FromOrders(
+            new SqlJoinSource(
+                new SqlJoinSource(Orders, new SqlDerivedSource(inner, "t1"), SqlJoinKind.Left, OrderToCustomer),
+                Lines,
+                SqlJoinKind.Inner,
+                And(OrderToLine, sameNickname)
+            )
+        );
+
+        string sql = PostgresSqlDialect.Instance.Generate(NullSemantics.Rewrite(select)).Sql;
+
+        Assert.Equal(
+            OrderFrom
+                + " LEFT JOIN (SELECT \"t1\".\"Id\", \"t1\".\"Nickname\" FROM \"Customer\" AS \"t1\""
+                + " WHERE \"t1\".\"Nickname\" <> $1 OR \"t1\".\"Nickname\" IS NULL) AS \"t1\""
+                + " ON \"t0\".\"CustomerId\" = \"t1\".\"Id\""
+                + " INNER JOIN \"Line\" AS \"t2\" ON \"t2\".\"OrderId\" = \"t0\".\"Id\""
+                + " AND (\"t1\".\"Nickname\" = \"t2\".\"Nickname\" OR \"t1\".\"Nickname\" IS NULL AND \"t2\".\"Nickname\" IS NULL)",
+            sql
+        );
+    }
+
+    [Fact]
+    public void Row_number_orderings_are_values()
+    {
+        SqlBinary nullableTest = new(SqlOperator.Equal, CustomerNickname, LineNickname, ScalarKind.Boolean, "boolean", true);
+        SelectExpression select = FromOrders(Orders) with
+        {
+            Projection = [new(new SqlRowNumber([nullableTest], [new(nullableTest, false)]), null)],
+        };
+
+        string sql = PostgresSqlDialect.Instance.Generate(NullSemantics.Rewrite(select)).Sql;
+
+        const string twoValued =
+            "COALESCE(\"t1\".\"Nickname\" = \"t2\".\"Nickname\", FALSE) OR \"t1\".\"Nickname\" IS NULL AND \"t2\".\"Nickname\" IS NULL";
+        Assert.Equal(
+            "SELECT ROW_NUMBER() OVER (PARTITION BY " + twoValued + " ORDER BY " + twoValued + ") FROM \"Order\" AS \"t0\"",
+            sql
+        );
+    }
+
+    [Fact]
+    public void Right_side_of_a_left_join_may_be_null()
+    {
+        SqlTableSource profiles = new(new SqlTable(null, "Profile"), "t3");
+        SqlJoinSource source = new(
+            new SqlJoinSource(
+                Orders,
+                new SqlJoinSource(Customers, Lines, SqlJoinKind.Inner, OrderToLine),
+                SqlJoinKind.Left,
+                OrderToCustomer
+            ),
+            profiles,
+            SqlJoinKind.Inner,
+            OrderToCustomer
+        );
+
+        Assert.False(source.IsNullable("t0"));
+        Assert.True(source.IsNullable("t1"));
+        Assert.True(source.IsNullable("t2"));
+        Assert.False(source.IsNullable("t3"));
+        Assert.False(source.IsNullable("t9"));
+        Assert.False(Orders.IsNullable("t0"));
+        Assert.False(new SqlJoinSource(Orders, Customers, SqlJoinKind.Cross, null).IsNullable("t1"));
+        Assert.True(new SqlJoinSource(Orders, Customers, SqlJoinKind.Left, OrderToCustomer).IsNullable("t1"));
+        Assert.Equal("t3", source.Alias);
+    }
+
+    [Fact]
+    public void Aliases_are_unique_per_select()
+    {
+        SelectExpression select = FromOrders(new SqlJoinSource(Orders, Customers with { Alias = "t0" }, SqlJoinKind.Cross, null));
+
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
+            PostgresSqlDialect.Instance.Generate(select)
+        );
+
+        Assert.Equal("The alias t0 names two sources of one select.", error.Message);
+    }
+
+    [Fact]
+    public void Derived_table_keeps_its_own_aliases()
+    {
+        SelectExpression inner = new(Orders, null, [], null, null, false, [new(OrderId, "c0")]);
+        SelectExpression select = new(
+            new SqlJoinSource(new SqlDerivedSource(inner, "t1"), Lines with { Alias = "t0" }, SqlJoinKind.Cross, null),
+            null,
+            [],
+            null,
+            null,
+            false,
+            [new(new SqlColumnRef("t1", "c0", ScalarKind.Int32, "integer", false), null)]
+        );
+
+        Assert.Equal(
+            "SELECT \"t1\".\"c0\" FROM (SELECT \"t0\".\"Id\" AS \"c0\" FROM \"Order\" AS \"t0\") AS \"t1\" CROSS JOIN \"Line\" AS \"t0\"",
+            PostgresSqlDialect.Instance.Generate(select).Sql
+        );
+    }
+
+    private static SelectExpression FromOrders(SqlSource source) =>
+        new(source, null, [], null, null, false, [new SqlProjection(OrderId, null)]);
 
     private static SqlColumnRef Column(string name, ScalarKind kind, string storeType, bool nullable) =>
         new("t0", name, kind, storeType, nullable);

@@ -483,12 +483,6 @@ public sealed class OperatorGoldenTests
                 "Patron.GroupBy(p => p.Age)",
                 "GroupBy" + unsupported
             ),
-            ["join"] = new(
-                s => Patrons(s).Join(s.Visits, p => p.Id, v => v.PatronId, (p, v) => p).Expression,
-                TerminalOperator.ToList,
-                "Patron.Join(Visit, p => p.Id, v => v.PatronId, (p, v) => p)",
-                "Join" + unsupported
-            ),
             ["last"] = new(
                 s => Expression.Call(typeof(Queryable), nameof(Queryable.Last), [typeof(Patron)], Patrons(s).Expression),
                 TerminalOperator.ToList,
