@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `PauseToken.WaitForResumeAsync(CancellationToken)`: waits for the resume and is cancelled, with that token, when the
+  token is cancelled first; a cancelled token returns a cancelled task at once.
 - Jobs reliability (`Darkraise.Jobs`): `IJobStorage.RenewClaimAsync`, `RequeueAbandonedJobsAsync` and
   `TryAdvanceRecurringJobAsync`, and `IJobCancellationSignal.Unregister(string, CancellationTokenSource)`, all default
   interface methods, so an existing store or signal keeps compiling and behaves as before; a store decorator forwards
@@ -266,6 +268,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `SettingsStore`: `settings.json` is replaced, not rewritten. Its identity changes at every save: a file watcher sees
+  a rename, a hard link to it keeps the old content, and on Windows the new file takes the folder's inherited
+  permissions. A symbolic link is written through. A file whose access rules were set on the file itself, on Windows,
+  loses them to the folder's. Where the system refuses the rename (another handle on the file without delete
+  sharing, a folder that takes no new file), the store writes in place as before and says so once in the log.
+- `SettingsStore`: a save is refused, through `SaveFailed`, while a copy of an unreadable file cannot be written, and
+  for the whole run of a store whose first read of an existing `settings.json` failed with an I/O error. Before, the
+  save replaced the file with defaults.
+- `SettingsStore`: an unreadable `settings.json`, one whose root is not a JSON object, and one with a section that
+  cannot be read, is kept as `settings.json.corrupted-<hash>`. A process killed during a save can leave a
+  `settings.json.<hex>.tmp`. The store removes neither.
+- `SettingsStore`: a save flushes to disk, so it is slower (one save, median of 51 on a real disk: 86 µs without the
+  flush, 5155 µs with it). On the Win32UI marshal that time is spent on the UI thread.
+- `ServiceContainer`: a container no longer inherits another container's constructor choice, and a type resolved
+  again after a registration was added can be built through a different constructor than before it.
+- `ServiceContainer`: factories of different scoped services of one scope can run concurrently.
+- `DebounceDispatcher`: a call made while an action runs now runs its own action afterwards and returns its own task;
+  a call with a cancelled token is refused at once; callers that pass a cancellable token receive a task of their own.
+- `PauseTokenSource`: `PauseAsync` completes when the source is resumed before any worker paused. A worker cancelled
+  while paused is woken: `InterruptionToken.WaitForCancelOrPause` throws, `WaitForCancelOrPauseAsync` is cancelled,
+  `Wait` returns.
+- `PathHelper.CopyFileSafe` copies to a bare file name, and throws for a null, empty or root destination where it
+  returned silently, also when the source is missing.
 - `FileJobStorage` never reads an unreadable file as empty: it restores the file from its backup, or throws
   `JobStorageCorruptedException` (a job's history file restarts empty instead). Every write keeps the previous content
   as `<file>.bak` beside `jobs.json`, `recurring.json` and each history file, and an unreadable copy is kept as
