@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 1,
+  "format": "qoi-suite",
+  "toleranceId": "conformance/qoi",
+  "reference": {
+    "library": "qoi",
+    "version": "qoi.h ffb2d2cb74a1de60819b21b939f7209aa53e91c1",
+    "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+    "os": "Debian GNU/Linux 13 (trixie)",
+    "canonical": "rgba16"
+  },
+  "cases": [
+    {
+      "id": "dice",
+      "input": "cases/dice.qoi",
+      "sha256": "b05a622813eff15ce64f33ab76eee3f9d144f5cf24386e13ddf17c27f6310a01",
+      "outcome": "decode",
+      "reference": "references/dice.pam",
+      "referenceSha256": "d8448beccd5a0944b3bab2b4fdd505e33fef9a2b6947c92fcdc6c0b4c6398b34",
+      "pixelFormat": "Rgba8",
+      "warnings": [],
+      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#5"
+    },
+    {
+      "id": "edgecase",
+      "input": "cases/edgecase.qoi",
+      "sha256": "3cae50b533fbc796171a0763c29a576eaac475d04b6a95fe46b02d440f609e11",
+      "outcome": "decode",
+      "reference": "references/edgecase.pam",
+      "referenceSha256": "34f9f35e5f29b3a8cce46085e1a2df2f6c106cb05fab98a5e7a8e4c377740cee",
+      "pixelFormat": "Rgba8",
+      "warnings": [],
+      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#5"
+    },
+    {
+      "id": "kodim10",
+      "input": "cases/kodim10.qoi",
+      "sha256": "e330cc81299a2641386f32bdf4b7070b8d5f8f2f76d899ced389b5a1469e65b0",
+      "outcome": "decode",
+      "reference": "references/kodim10.pam",
+      "referenceSha256": "ec74354ab3e65d15850711996dd698aef5522daad9aa0dff075e93ade4446e1d",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#5"
+    },
+    {
+      "id": "kodim23",
+      "input": "cases/kodim23.qoi",
+      "sha256": "d225e987dc07262be2acee5dee164b5f48d3a49dd0e03f426b3111b52f265548",
+      "outcome": "decode",
+      "reference": "references/kodim23.pam",
+      "referenceSha256": "a14178006ab941d3871b426f3c4feb71bb975969e4544132c4ea11e1d502c643",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#5"
+    },
+    {
+      "id": "qoi_logo",
+      "input": "cases/qoi_logo.qoi",
+      "sha256": "e6519746939c2b6bc6776a65ce87b1dbd769069c2d2c11295453e9f35160ba57",
+      "outcome": "decode",
+      "reference": "references/qoi_logo.pam",
+      "referenceSha256": "7dfb591db4a76539c6e82f80a2956b25848b0ba8c98dda63a5bb515a407f59e6",
+      "pixelFormat": "Rgba8",
+      "warnings": [],
+      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#5"
+    },
+    {
+      "id": "testcard",
+      "input": "cases/testcard.qoi",
+      "sha256": "de309646439d2e49c51d9921eb1faff9af4cb33f0019a24ccb57dce1ef00dbab",
+      "outcome": "decode",
+      "reference": "references/testcard.pam",
+      "referenceSha256": "0e05b0861b15122825b70e4b96a2f04111ce3469d3b91d726dccecc0a519dad2",
+      "pixelFormat": "Rgba8",
+      "warnings": [],
+      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#5"
+    },
+    {
+      "id": "testcard_rgba",
+      "input": "cases/testcard_rgba.qoi",
+      "sha256": "b284ed810a892bca34e89a956b7f8bf21afae4826197a8f3eaef90e470e2149e",
+      "outcome": "decode",
+      "reference": "references/testcard_rgba.pam",
+      "referenceSha256": "d4bd7a9e10bfb3b1d98ef14d145ede44b21af05851dd6b508fb617e420901353",
+      "pixelFormat": "Rgba8",
+      "warnings": [],
+      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#5"
+    },
+    {
+      "id": "wikipedia_008",
+      "input": "cases/wikipedia_008.qoi",
+      "sha256": "a289c12cd96cc3ff65fcafa1a6d55c5cace0095a45bc570ca1a4d8b79a20b4df",
+      "outcome": "decode",
+      "reference": "references/wikipedia_008.pam",
+      "referenceSha256": "3a2d7ca255a6375a49892a38117791b50afb91441d8c370774db38478a5e0ddb",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#5"
+    }
+  ]
+}
