@@ -25,9 +25,13 @@ public sealed class DbSet<
     where TEntity : class
 {
     private readonly DbContext context;
-    private readonly QueryRootExpression<TEntity> root = new();
+    private readonly QueryRootExpression<TEntity> root;
 
-    internal DbSet(DbContext context) => this.context = context;
+    internal DbSet(DbContext context)
+    {
+        this.context = context;
+        root = new() { Owner = new(context) };
+    }
 
     void ISetRegistration.Register(ModelBuilder modelBuilder, string propertyName) => modelBuilder.AddSet<TEntity>(propertyName);
 

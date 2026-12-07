@@ -182,6 +182,19 @@ public sealed class JoinGoldenTests
             error.Message
         );
 
+        // A Join or GroupJoin whose inner set is another context's reads that set's root directly, not through a slot.
+        InvalidOperationException joined = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            shop.Set<Rel.Customer>().Join(foreign, c => c.Id, o => o.CustomerId, (c, o) => o.Id).ToListAsync()
+        );
+        Assert.Equal(error.Message, joined.Message);
+        InvalidOperationException grouped = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            shop.Set<Rel.Customer>()
+                .GroupJoin(foreign, c => c.Id, o => o.CustomerId, (c, g) => new { c, g })
+                .SelectMany(x => x.g.DefaultIfEmpty(), (x, o) => x.c.Id)
+                .ToListAsync()
+        );
+        Assert.Equal(error.Message, grouped.Message);
+
         IQueryable<Rel.Order> composed = orders.Where(o => o.Total > 0);
         IQueryable<Rel.Order> typed = orders;
         await Refused(shop.Set<Rel.Customer>().SelectMany(c => composed), "composed" + Subquery);

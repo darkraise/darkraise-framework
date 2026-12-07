@@ -84,13 +84,13 @@ internal sealed class QueryExecutor(DbContext context)
             // A cached text is shared by every context of the model; the set must be one this context owns.
             var set = slots[slot] as IQueryable;
             if (set is null || !ReferenceEquals(set.Provider, context.QueryProvider))
-            {
-                string name = set is null ? "DbSet that is null" : $"DbSet<{set.ElementType.Name}> of another context instance";
-                throw new InvalidOperationException(
-                    $"The query reads a {name}; a query reads only the sets of the context that runs it."
+                throw ForeignSet(
+                    set is null ? "DbSet that is null" : $"DbSet<{set.ElementType.Name}> of another context instance"
                 );
-            }
         }
+        // A Join's inner set is a root in the tree itself, which the shape key does not tell apart from this context's.
+        if (ForeignRoots.Find(tree, context) is { } root)
+            throw ForeignSet($"DbSet<{root.EntityType.Name}> of another context instance");
         if (context.Options.Logger is { } logger)
         {
             if (text.ClaimPagingWarning())
@@ -400,4 +400,27 @@ internal sealed class QueryExecutor(DbContext context)
 
     // The shaper of a text and whether its shape tracks, both fixed by the shape.
     private sealed record CachedShaper(object Shaper, bool Tracking);
+
+    private static InvalidOperationException ForeignSet(string name) =>
+        new($"The query reads a {name}; a query reads only the sets of the context that runs it.");
+
+    // The first root of the tree whose set belongs to another context.
+    private sealed class ForeignRoots(DbContext context) : ExpressionVisitor
+    {
+        private QueryRootExpression? found;
+
+        public static QueryRootExpression? Find(Expression tree, DbContext context)
+        {
+            var walker = new ForeignRoots(context);
+            walker.Visit(tree);
+            return walker.found;
+        }
+
+        protected override Expression VisitExtension(Expression node)
+        {
+            if (node is QueryRootExpression root && root.IsForeign(context))
+                found ??= root;
+            return node;
+        }
+    }
 }
