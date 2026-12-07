@@ -140,6 +140,7 @@ public class HtmlTextModelTests
     [Theory]
     [InlineData("</script>")]
     [InlineData("</SCRIPT >")]
+    [InlineData("</script/>")]
     public void A_script_ends_at_its_end_tag(string endTag)
     {
         var doc = HtmlParser.Parse($"<body><script>var x = 1;{endTag}<p>after</p></body>");
