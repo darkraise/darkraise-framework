@@ -1,5 +1,6 @@
 using Darkraise.Data;
 using Darkraise.Data.ChangeTracking;
+using Darkraise.Data.Drivers;
 using Darkraise.Data.Query;
 using Darkraise.Logging;
 using Darkraise.Tests.Data.Saving.Fakes;
@@ -240,6 +241,19 @@ public sealed class SplitQueryTests
             Assert.Equal(0, retried.Remaining);
             Assert.Equal(0, retried.InUse);
         }
+    }
+
+    [Fact]
+    public async Task A_failed_statement_leaves_collections_unloaded()
+    {
+        var source = new ScriptedSource(ScriptStep.Rows(new StatementResult(-1, RootRows)), ScriptStep.Fail(Errors.Broken()));
+        await using var shop = Split(source);
+
+        await Assert.ThrowsAnyAsync<DatabaseException>(() => Graph(shop).ToListAsync(Token));
+
+        List<Rel.Customer> customers = [.. shop.StateManager.Entries.Select(entry => entry.Entity).OfType<Rel.Customer>()];
+        Assert.Equal(3, customers.Count);
+        Assert.All(customers, customer => Assert.False(Loaded(shop, customer, nameof(Rel.Customer.Orders))));
     }
 
     [Fact]

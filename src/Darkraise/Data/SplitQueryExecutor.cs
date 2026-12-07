@@ -37,7 +37,6 @@ internal static class SplitQueryExecutor
         for (int i = 0; i < split.Statements.Count; i++)
         {
             int statement = i;
-            assembly.Begin(statement);
             (string sql, IReadOnlyList<ParameterPlan> parameters) = split.Statements[statement];
             await ReadAsync(
                     context,
@@ -49,6 +48,7 @@ internal static class SplitQueryExecutor
                     cancellationToken
                 )
                 .ConfigureAwait(false);
+            assembly.End(statement);
         }
         if (assembly.Orphans > 0 && context.Options.Logger is { } logger)
         {
