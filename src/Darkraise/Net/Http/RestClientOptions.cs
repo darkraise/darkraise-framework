@@ -33,4 +33,11 @@ public sealed class RestClientOptions
     /// <c>OpenResponseAsync</c> and <c>DownloadStreamAsync</c> are not capped.
     /// </summary>
     public long MaxResponseBytes { get; set; } = 67_108_864;
+
+    /// <summary>
+    /// How long a pooled connection is kept before it is closed when the request on it ends, so a long-lived
+    /// client follows DNS changes; two minutes by default. <see cref="System.Threading.Timeout.InfiniteTimeSpan"/>
+    /// keeps connections as long as the server allows.
+    /// </summary>
+    public TimeSpan PooledConnectionLifetime { get; set; } = NetConstants.DefaultPooledConnectionLifetime;
 }

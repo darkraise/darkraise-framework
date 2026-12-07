@@ -11,13 +11,17 @@ public abstract class HttpProxyProviderBase : IProxyProvider
 
     static HttpProxyProviderBase()
     {
-        var handler = new HttpClientHandler
+        var handler = new SocketsHttpHandler
         {
             UseProxy = false, // Don't use proxy for fetching proxy lists
+            PooledConnectionLifetime = NetConstants.DefaultPooledConnectionLifetime,
         };
+        SharedHandler = handler;
         _sharedClient = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
         _sharedClient.DefaultRequestHeaders.Add("User-Agent", NetConstants.BrowserUserAgent);
     }
+
+    internal static SocketsHttpHandler SharedHandler { get; }
 
     /// <inheritdoc />
     public abstract string Name { get; }
