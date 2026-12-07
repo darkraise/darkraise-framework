@@ -29,7 +29,7 @@ public sealed class FreeProxyListProvider : HttpProxyProviderBase
                 ? GetProxiesResult.Success(proxies)
                 : GetProxiesResult.Failed("No valid proxies found in HTML");
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return GetProxiesResult.Failed(ex.Message);
         }

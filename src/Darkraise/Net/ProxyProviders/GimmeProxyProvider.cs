@@ -35,7 +35,7 @@ public sealed class GimmeProxyProvider : HttpProxyProviderBase
 
             return GetProxiesResult.Success([new ProxyModel { Host = response.Ip, Port = port }]);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return GetProxiesResult.Failed(ex.Message);
         }
