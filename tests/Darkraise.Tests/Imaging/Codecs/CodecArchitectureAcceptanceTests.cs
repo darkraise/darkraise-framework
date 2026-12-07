@@ -1157,7 +1157,7 @@ public sealed class CodecArchitectureAcceptanceTests
             || ns.StartsWith("Darkraise.Imaging.Codecs.", StringComparison.Ordinal)
         )
             return false;
-        if (type == typeof(SizeI) || type == typeof(RectI))
+        if (type == typeof(SizeI) || type == typeof(RectI) || type == typeof(PointI))
             return false;
         return !typeof(FileFormatException).IsAssignableFrom(type);
     }
