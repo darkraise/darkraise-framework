@@ -126,7 +126,7 @@ internal abstract class SqlDialect
         return AppendReturning(text, statement.Returning).ToString();
     }
 
-    /// <summary>The text of an update; the set columns' parameters come first, then the key's.</summary>
+    /// <summary>The text of an update; the set columns' parameters come first, then the key's, then the tokens'.</summary>
     public string Generate(UpdateStatement statement)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -140,15 +140,17 @@ internal abstract class SqlDialect
         }
 
         AppendWhere(text, statement.Key, statement.Set.Count);
+        AppendTokens(text, statement.Tokens, statement.Set.Count + statement.Key.Count);
         return AppendReturning(text, statement.Returning).ToString();
     }
 
-    /// <summary>The text of a delete.</summary>
+    /// <summary>The text of a delete; the key's parameters come first, then the tokens'.</summary>
     public string Generate(DeleteStatement statement)
     {
         ArgumentNullException.ThrowIfNull(statement);
         var text = new StringBuilder("DELETE FROM ").Append(Table(statement.Table));
-        return AppendWhere(text, statement.Key, 0).ToString();
+        AppendWhere(text, statement.Key, 0);
+        return AppendTokens(text, statement.Tokens, statement.Key.Count).ToString();
     }
 
     /// <summary>The text of a select by key.</summary>
@@ -255,6 +257,19 @@ internal abstract class SqlDialect
                 .Append(Quote(key[i].Name))
                 .Append(" = ")
                 .Append(Parameter(key[i], parametersBefore + i + 1));
+        }
+
+        return text;
+    }
+
+    private StringBuilder AppendTokens(StringBuilder text, IReadOnlyList<SqlTokenColumn> tokens, int parametersBefore)
+    {
+        for (int i = 0; i < tokens.Count; i++)
+        {
+            text.Append(" AND ")
+                .Append(Quote(tokens[i].Column.Name))
+                .Append(tokens[i].Nullable ? " IS NOT DISTINCT FROM " : " = ")
+                .Append(Parameter(tokens[i].Column, parametersBefore + i + 1));
         }
 
         return text;
