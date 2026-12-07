@@ -881,7 +881,7 @@ class DatabaseServersTests(unittest.TestCase):
         self.assertGreater(data_at, linux["Start database servers"][0])
         self.assertLess(data_at, linux["Stop database servers"][0])
         self.assertIn('--filter-trait "Category=Database"', data)
-        self.assertRegex(data, r"--minimum-expected-tests 309\s")
+        self.assertRegex(data, r"--minimum-expected-tests 360\s")
         self.assertIn("--timeout 600s", data)
         self.assertIn('--results-directory "$GITHUB_WORKSPACE/test-results/data"', data)
         self.assertIn("          DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json", data_lines)
@@ -991,7 +991,7 @@ class DataAotStepsTests(unittest.TestCase):
         self.assertLess(at, linux["Stop database servers"][0])
         self.assertIn(f"        if: {self.AOT_IF}", step)
         self.assertIn("        timeout-minutes: 10", step)
-        self.assertRegex(text, r"--minimum-expected-tests 309(\s|$)")
+        self.assertRegex(text, r"--minimum-expected-tests 360(\s|$)")
         self.assertIn('--results "$GITHUB_WORKSPACE/test-results/data-aot/data-aot.trx"', text)
         for body in jobs(read("portable-tests.yml")).values():
             for other in steps(body):
