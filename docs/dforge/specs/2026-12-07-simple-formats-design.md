@@ -40,6 +40,14 @@ Finish: keep
 The `Finish:` line follows `CLAUDE.md`'s standing rule (end of a plan: commit locally, keep the branch), not a
 question.
 
+Early CI: none
+
+Worktree: in-place
+
+Answers of the spec review (2026-12-07): A14, **"Right: best first (Recommended)"**; A27, **"Right: shared enums
+(Recommended)"**; early CI, **"No early run (Recommended)"**; the worktree, **"Work in place (Recommended)"**; the
+spec, **"Approve and run unattended"**.
+
 Rulings made while writing, not asked (the critic and Fable check them):
 
 6. **Six codecs, five folders.** `BmpCodec` (extended in place), `IcoCodec` and `CurCodec` (one container, two format
@@ -60,13 +68,13 @@ Rulings made while writing, not asked (the critic and Fable check them):
    are frame 0's. Frames differ in size: each frame's `ImageHeader.Size` is its own. `Animation` is null and every
    delay is zero. `IconDirectory.Read` (§2) lists the entries in file order with the frame index and the decoded
    size of each, which is how a caller learns a frame's size before decoding it; a `Region` is in the coordinates
-   of the frame decoded (§3, Icon frames). The owner confirms the order at the spec review (A14).
+   of the frame decoded (§3, Icon frames). The owner confirmed the order at the spec review (A14).
 9. **Shared palette reduction.** The palette encoders of BMP, ICO and TGA use the GIF epic's quantizers (median cut,
    Wu) and dithers (none, Floyd–Steinberg, ordered) through one internal entry point; the public enums become
    `PaletteQuantizer` and `PaletteDither` in `Darkraise.Imaging.Codecs`, replacing `GifQuantizerKind` and `GifDither`
    with no shim (no released version holds either: tags `v1.0.0` and `v1.0.1` have no `GifEncoderOptions.cs`, GIF spec
-   Decision 11). The edit under `Codecs/Gif/` costs one more `gif-decode` campaign. The owner confirms this at the
-   spec review (A27); the alternative types the new options with the two GIF enums and leaves `Codecs/Gif/` alone.
+   Decision 11). The edit under `Codecs/Gif/` costs one more `gif-decode` campaign. The owner confirmed this at the
+   spec review (A27), over typing the new options with the two GIF enums and leaving `Codecs/Gif/` alone.
 10. **Metadata.** BMP reads an embedded ICC profile from a 124-byte header (`PROFILE_EMBEDDED`; a linked profile is
     ignored) and writes one, charged against `MaxMetadataBytes`; its `MetadataSupport` is `IccProfile`. ICO, CUR, TGA,
     PNM and QOI report `None`: a PNG entry's metadata, TGA's extension-area text and PNM comments are skipped.
@@ -338,7 +346,7 @@ warnings.
   its `RunHook` seam and fails unless every one reaches a decode. Its oracle fails an input whose decode disagrees with `Identify` on size, format, frame count
   or structural warnings, or whose sink sees a contract violation. The plan finds each target's slowest admitted
   input by measurement and lowers the limits until an instrumented run takes under 2 seconds. Gate 4 needs one
-  61-minute campaign per target on the final code: five, plus `gif-decode` when A27 stands. `bmp-decode` lists
+  61-minute campaign per target on the final code: five, plus `gif-decode` for A27's rename. `bmp-decode` lists
   `Codecs/Bmp/`, `Codecs/Png/` and `Codecs/Jpeg/`; `ico-decode` lists `Codecs/Ico/`, `Codecs/Bmp/` and
   `Codecs/Png/`, all of which they reach. `IImageCodec.cs`, `ImageInfo.cs`,
   `DecodeLimits.cs`, `DecodeLimitsExtensions.cs`, `CodecBuffers.cs`, `Codecs/Png/`, `Codecs/Jpeg/` and
@@ -446,16 +454,15 @@ bits differs for a maxval that does not divide evenly), and `generate.py` gains 
   `(40, 32, 6)` a `BI_ALPHABITFIELDS` file by list B (j), and `(40, 2, BiRgb)` a 2-bit file §1 decodes),
   and `BmpWicParityTests` keeps the files on which WIC and the new rules agree, the others moving to a named list
   that asserts each side's own value (Decision 12).
-- If Decision 9 stands: `GifEncoderOptions`, `ExportService`'s GIF mapping, the GIF tests and the AOT GIF check take
-  the renamed enums.
+- By Decision 9, `GifEncoderOptions`, `ExportService`'s GIF mapping, the GIF tests and the AOT GIF check take the
+  renamed enums.
 - The plan's first code task opens with an inventory of every test in `Darkraise.Tests`, `Darkraise.Win32UI.Tests`
   and `Darkraise.AotTests` that mentions BMP, ICO, TGA, PNM, PAM or QOI or asserts that one of them cannot be
   decoded or encoded; a test outside the imaging folders that needs a change is a finding for the owner, not an
   edit.
 - `CHANGELOG.md`: the new codecs; under Changed, BMP's recovery of truncated files and, after the owner's ruling
   on the first task's list, pixels no RLE command paints becoming transparent (list B (c)) and alpha honoured for
-  more mask layouts (list B (b)); and, if Decision 9
-  stands, the renamed GIF enums under Breaking.
+  more mask layouts (list B (b)); and the renamed GIF enums under Breaking.
 
 ## 8. Benchmarks, NativeAOT, documentation
 
@@ -511,7 +518,7 @@ A10. [test, high] A QOI file using every chunk type decodes to hand-computed pix
 A11. [test, high] A file of each format cut off inside its pixel data decodes with the pixels before the cut kept, every later sample zero and one `<format>.truncated` warning; a BMP whose RLE stream holds a run after its cursor has moved above the top row gives `bmp.corrupt-rle`, and a TGA whose RLE packet holds more pixels than the image has left gives `tga.corrupt-rle` with the pixels that fit kept; a plain PNM with a non-numeric token gives `pnm.corrupt-sample` and decodes on; an icon whose only BMP entry is cut inside its rows decodes with the rows before the cut kept and `ico.truncated`, and an icon with one entry whose header lies outside the file decodes its other entries with `ico.truncated`; each warning's message names a byte offset and, for an icon, the entry's index.
 A12. [test, neg, high] A file of each format with a cut header, palette or directory, a zero size, or a header field outside its values fails with `MalformedFileException`; the three inputs Decision 15 refuses, a TGA with non-zero interleave bits and a PAM of depth above 4 fail with `UnsupportedFormatException`; each pairing of BMP compression and bit count outside list B (j) fails with `MalformedFileException`; an icon with no usable entry, and one whose only entry is a truncated PNG, fail with `MalformedFileException`.
 A13. [test, neg, high] For each codec, a declared size past `MaxWidth`, `MaxHeight` or `MaxPixels`, delivered bytes past `MaxDecompressedBytes` and, for icons, an entry count past `MaxFrames` throw `ImageLimitExceededException` before any allocation sized by the offending value (`AllocationHook`); an icon of 1,000 entries that all point at one PNG payload keeps only the entries whose byte lengths sum to at most the file's length, drops the rest with `ico.corrupt-entry`, and its `Identify` reads at most 33 bytes of each entry (the read-offset seam).
-A14. [test, medium] An icon's frames are ordered best first: most pixels, then the higher bit depth, then directory order (Decision 8); A6, A19, A31 and §8's README sentence follow this answer. Q: should an icon's frame 0 be its best image (so a default decode shows what a viewer shows), or should frames follow the file's directory order?
+A14. [test, confirmed] An icon's frames are ordered best first: most pixels, then the higher bit depth, then directory order (Decision 8); A6, A19, A31 and §8's README sentence follow this answer.
 A15. [test, neg, high] A token cancelled in each loop §4 names, each encoder's per-band check included, ends the operation with `OperationCanceledException` before the next check point, including `BmpCodec`'s RLE first pass and per-band re-walk on a stream of 4 MiB that paints no row.
 A16. [test, neg, high] Every fuzz seed and every damaged conformance case fails, if it fails, only with `MalformedFileException`, `UnsupportedFormatException` or `ImageLimitExceededException`.
 A17. [test, high] `CodecRegistry.CreateDefault()` detects each format from content, TGA from content plus one of its extensions, and a TGA with no hint is not detected; a type-2 TGA with a zero colour-map specification is not detected as a cursor.
@@ -524,7 +531,7 @@ A23. [test, neg, high] Each options record refuses an undefined enum value and a
 A24. [test, high] One instance of each codec decoding 8 different corpus files on parallel threads returns the same pixels as decoding them one by one.
 A25. [test, high] Fuzz targets `bmp-decode`, `ico-decode`, `tga-decode`, `pnm-decode` and `qoi-decode` are registered, each seeded from its corpus plus its measured worst-case seed, whose instrumented run takes under 2 seconds; a test replays every undamaged seed of each target and fails unless it reaches a decode (`tga-decode` through `SniffWithHint`); the ledger holds a clean campaign of at least 61 minutes per target on the epic's final code, and `tools/gates/fuzz_floor.py` prints `fuzz floor: met`.
 A26. [test, high] The eight bench rows of Decision 13 run in a `bench=true` dispatch against their natives with `compare` `exact`, and the existing rows still run.
-A27. [test, medium] `GifQuantizerKind` and `GifDither` are replaced by `PaletteQuantizer` and `PaletteDither` in `Darkraise.Imaging.Codecs`, which the GIF, BMP, ICO, CUR and TGA options all use; a GIF encode gives the same bytes before and after (the `conformance/gif-encode` hashes are unchanged). Q: replace the two GIF enums with shared ones (one more `gif-decode` campaign and a rename in an API no release holds), or keep them and type the new options with the GIF enums?
+A27. [test, confirmed] `GifQuantizerKind` and `GifDither` are replaced by `PaletteQuantizer` and `PaletteDither` in `Darkraise.Imaging.Codecs`, which the GIF, BMP, ICO, CUR and TGA options all use; a GIF encode gives the same bytes before and after (the `conformance/gif-encode` hashes are unchanged).
 A28. [test, high] `darkraise-aot` runs the five new codec checks under `--expect v128` and `--expect v128,v256` with `--minimum-expected-checks 116`, and `ModuleGuardTests` passes.
 A29. [test, neg, high] The change adds no project (gate 2) and no native import (`CorePortabilityTests`), and the core builds with zero warnings at `latest-recommended`.
 A30. [test, high] Every new public type and member is XML-documented with CS1591 an error, and the five README sections of §8 each hold a sample equal to a test's body (gate 8).
