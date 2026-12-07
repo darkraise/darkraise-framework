@@ -177,6 +177,38 @@ internal sealed record SqlExists(SelectExpression Select) : SqlExpression(Scalar
 internal sealed record SqlCast(SqlExpression Operand, string TargetType, ScalarKind Kind)
     : SqlExpression(Kind, TargetType, Operand.MayBeNull);
 
+/// <summary>The date and time fields <see cref="SqlDatePart"/> extracts.</summary>
+[Experimental("DRDATA001")]
+internal enum SqlDateField
+{
+    Year,
+    Month,
+    Day,
+    DayOfYear,
+    DayOfWeek,
+    Hour,
+    Minute,
+    Second,
+}
+
+/// <summary>A date or time field of <c>Operand</c> as an integer; the second is truncated, as C#'s is.</summary>
+[Experimental("DRDATA001")]
+internal sealed record SqlDatePart(SqlDateField Field, SqlExpression Operand)
+    : SqlExpression(ScalarKind.Int32, "integer", Operand.MayBeNull);
+
+/// <summary>
+/// <c>Operand</c> truncated to the day, in its own type; with <c>Utc</c>, a <c>timestamp with time zone</c> truncated at
+/// UTC's midnight rather than the session's.
+/// </summary>
+[Experimental("DRDATA001")]
+internal sealed record SqlDateTruncate(SqlExpression Operand, bool Utc)
+    : SqlExpression(Operand.Kind, Operand.StoreType, Operand.MayBeNull);
+
+/// <summary>A <c>timestamp with time zone</c> as UTC's wall-clock <c>timestamp</c>.</summary>
+[Experimental("DRDATA001")]
+internal sealed record SqlAtUtc(SqlExpression Operand)
+    : SqlExpression(ScalarKind.DateTime, "timestamp without time zone", Operand.MayBeNull);
+
 /// <summary>The aggregates a query translates.</summary>
 [Experimental("DRDATA001")]
 internal enum SqlAggregateKind

@@ -55,6 +55,15 @@ internal abstract class SqlDialect
     /// <summary>The text of a cast of <paramref name="operand"/>, already parenthesised as needed, to <paramref name="targetType"/>.</summary>
     protected abstract string Cast(string operand, string targetType);
 
+    /// <summary>The text of <paramref name="field"/> of <paramref name="operand"/>, as an integer.</summary>
+    protected abstract string DatePart(SqlDateField field, string operand);
+
+    /// <summary>The text of <paramref name="operand"/> truncated to the day, at UTC's midnight when <paramref name="utc"/>.</summary>
+    protected abstract string DateTruncate(string operand, bool utc);
+
+    /// <summary>The text of a <c>timestamp with time zone</c> <paramref name="operand"/> as UTC's wall-clock time.</summary>
+    protected abstract string AtUtc(string operand);
+
     /// <summary>The paging clause, with its leading space: empty when neither is set.</summary>
     protected abstract string Paging(string? limit, string? offset);
 
@@ -259,6 +268,7 @@ internal abstract class SqlDialect
         Other,
         Additive,
         Multiplicative,
+        At,
         Unary,
         Cast,
         Primary,
@@ -440,6 +450,14 @@ internal abstract class SqlDialect
                     return dialect.Cast(Operand(cast.Operand, Precedence.Cast), cast.TargetType);
                 case SqlAggregate aggregate:
                     return Aggregate(aggregate, out precedence);
+                case SqlDatePart part:
+                    precedence = Precedence.Cast;
+                    return dialect.DatePart(part.Field, Operand(part.Operand, Precedence.None));
+                case SqlDateTruncate truncate:
+                    return dialect.DateTruncate(Operand(truncate.Operand, Precedence.None), truncate.Utc);
+                case SqlAtUtc utc:
+                    precedence = Precedence.At;
+                    return dialect.AtUtc(Operand(utc.Operand, Precedence.At + 1));
                 case SqlRowNumber rowNumber:
                 {
                     var text = new StringBuilder("ROW_NUMBER() OVER (");
@@ -577,7 +595,7 @@ internal abstract class SqlDialect
         private string DerivedType(SqlExpression expression) =>
             expression switch
             {
-                SqlColumnRef or SqlParameter or SqlLiteral or SqlCast => expression.StoreType,
+                SqlColumnRef or SqlParameter or SqlLiteral or SqlCast or SqlDateTruncate or SqlAtUtc => expression.StoreType,
                 SqlAggregate { Aggregate: SqlAggregateKind.Min or SqlAggregateKind.Max, Operand: { } operand } => DerivedType(
                     operand
                 ),
