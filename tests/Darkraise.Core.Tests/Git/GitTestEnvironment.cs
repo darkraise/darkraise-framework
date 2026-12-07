@@ -27,7 +27,10 @@ internal sealed class GitTestEnvironment : IDisposable
         Home = Path.Combine(Root, "home");
         Directory.CreateDirectory(Home);
         File.WriteAllText(Path.Combine(Home, ".gitconfig"), string.Empty);
-        Runner = new GitRunner(Git.Value, new GitRunnerOptions { Isolation = new GitIsolation(Home) });
+        Runner = new GitRunner(
+            Git.Value,
+            new GitRunnerOptions { Isolation = new GitIsolation(Home), Scheduler = new GitProcessScheduler() }
+        );
     }
 
     public string Root { get; }

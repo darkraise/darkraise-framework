@@ -149,4 +149,18 @@ public class BoxModelRendererTests
 
         Assert.Single(ctx.Shadows);
     }
+
+    // A control declared in another assembly opts in from its own constructor, as the ones here do.
+    [Fact]
+    public void UsesBoxModel_CanBeSetByASubclassInAnotherAssembly()
+    {
+        var property = typeof(Control).GetProperty(
+            nameof(Control.UsesBoxModel),
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic
+        );
+
+        Assert.NotNull(property);
+        Assert.True(property.GetMethod!.IsFamilyOrAssembly, "the getter is not protected internal");
+        Assert.True(property.SetMethod!.IsFamilyOrAssembly, "the setter is not protected internal");
+    }
 }

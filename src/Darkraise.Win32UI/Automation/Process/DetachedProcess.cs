@@ -25,7 +25,7 @@ public static class DetachedProcess
         ArgumentException.ThrowIfNullOrEmpty(fileName);
         ArgumentNullException.ThrowIfNull(arguments);
 
-        var info = Create(fileName, arguments, workingDirectory, CreationFlags(showWindow: false));
+        var info = Create(fileName, arguments, workingDirectory, CreationFlags(showWindow: false), ProcessShow.Default);
         NativeMethods.CloseHandle(info.Thread);
         NativeMethods.CloseHandle(info.Process);
         return (int)info.ProcessId;
@@ -48,14 +48,49 @@ public static class DetachedProcess
         IReadOnlyList<string> arguments,
         string? workingDirectory = null,
         bool showWindow = false
+    ) => StartTracked(fileName, arguments, workingDirectory, showWindow, ProcessShow.Default);
+
+    /// <summary>
+    /// Starts a program the way <see cref="StartTracked(string, IReadOnlyList{string}, string, bool)"/> does, and asks
+    /// it to show its first window the way <paramref name="show"/> says.
+    /// </summary>
+    /// <param name="fileName">The program's full path; <c>PATH</c> is not searched and no extension is added.</param>
+    /// <param name="arguments">The arguments, each quoted as needed.</param>
+    /// <param name="workingDirectory">The program's working directory; null for this process's.</param>
+    /// <param name="showWindow">
+    /// True gives a console program a console window of its own; false starts it with none. A program with its own
+    /// windows shows them either way.
+    /// </param>
+    /// <param name="show">
+    /// How the program is asked to show its first window. The program reads the request when it first shows a window,
+    /// and a program may ignore it.
+    /// </param>
+    /// <exception cref="Win32Exception">The program could not be started.</exception>
+    public static StartedProcess StartTracked(
+        string fileName,
+        IReadOnlyList<string> arguments,
+        string? workingDirectory,
+        bool showWindow,
+        ProcessShow show
     )
     {
         ArgumentException.ThrowIfNullOrEmpty(fileName);
         ArgumentNullException.ThrowIfNull(arguments);
 
-        var info = Create(fileName, arguments, workingDirectory, CreationFlags(showWindow));
+        var info = Create(fileName, arguments, workingDirectory, CreationFlags(showWindow), show);
         NativeMethods.CloseHandle(info.Thread);
         return new StartedProcess(info.Process, (int)info.ProcessId);
+    }
+
+    internal static STARTUPINFOW StartupInfo(ProcessShow show)
+    {
+        var startup = new STARTUPINFOW { Cb = (uint)Marshal.SizeOf<STARTUPINFOW>() };
+        if (show == ProcessShow.NoActivate)
+        {
+            startup.Flags = NativeMethods.STARTF_USESHOWWINDOW;
+            startup.ShowWindow = NativeConstants.SW_SHOWNOACTIVATE;
+        }
+        return startup;
     }
 
     // Without CREATE_NO_WINDOW a console child would share its starter's console, which has no window when the
@@ -106,7 +141,13 @@ public static class DetachedProcess
         builder.Append('"');
     }
 
-    static PROCESS_INFORMATION Create(string fileName, IReadOnlyList<string> arguments, string? workingDirectory, uint flags)
+    static PROCESS_INFORMATION Create(
+        string fileName,
+        IReadOnlyList<string> arguments,
+        string? workingDirectory,
+        uint flags,
+        ProcessShow show
+    )
     {
         var commandLine = CommandLine(fileName, arguments);
         if (
@@ -115,6 +156,7 @@ public static class DetachedProcess
                 commandLine,
                 workingDirectory,
                 flags | NativeMethods.CREATE_BREAKAWAY_FROM_JOB,
+                show,
                 out var info,
                 out var error
             )
@@ -123,7 +165,7 @@ public static class DetachedProcess
         // A job without breakaway permission refuses the flag; the child then stays in the caller's job.
         if (
             error == NativeMethods.ERROR_ACCESS_DENIED
-            && TryCreate(fileName, commandLine, workingDirectory, flags, out info, out error)
+            && TryCreate(fileName, commandLine, workingDirectory, flags, show, out info, out error)
         )
             return info;
         throw new Win32Exception(error, $"Could not start '{fileName}'.");
@@ -134,11 +176,12 @@ public static class DetachedProcess
         string commandLine,
         string? workingDirectory,
         uint flags,
+        ProcessShow show,
         out PROCESS_INFORMATION info,
         out int error
     )
     {
-        var startup = new STARTUPINFOW { Cb = (uint)Marshal.SizeOf<STARTUPINFOW>() };
+        var startup = StartupInfo(show);
         // CreateProcessW may write into the command-line buffer, so it must be a fresh, terminated array.
         var buffer = (commandLine + '\0').ToCharArray();
         if (NativeMethods.CreateProcessW(fileName, buffer, 0, 0, false, flags, 0, workingDirectory, ref startup, out info))
@@ -152,8 +195,18 @@ public static class DetachedProcess
     }
 }
 
+/// <summary>How a started program is asked to show its first window.</summary>
+public enum ProcessShow
+{
+    /// <summary>The program shows its window as it chooses; a new window usually comes to the front.</summary>
+    Default,
+
+    /// <summary>Asks the program to show its first window without activating it; the foreground stays where it is.</summary>
+    NoActivate,
+}
+
 /// <summary>
-/// A program started by <see cref="DetachedProcess.StartTracked"/>. It holds the process handle, so no other process
+/// A program started by <c>DetachedProcess.StartTracked</c>. It holds the process handle, so no other process
 /// can take the id while this object lives, and the exit code stays readable after the program exits. Disposing it
 /// closes the handle and leaves the program running.
 /// </summary>

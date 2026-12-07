@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Darkraise.Git.Credentials;
 using Darkraise.Git.Execution;
 
@@ -7,7 +6,8 @@ namespace Darkraise.Git.Editing;
 // Listens on a named pipe for EditorClient helpers that git starts as GIT_EDITOR / GIT_SEQUENCE_EDITOR, and hands
 // each file to the host's IGitEditor. It shares AskpassServer's listener (HelperPipeServer): one task per connection,
 // current user only, and the request strings use AskpassProtocol's framing. The reply is one status byte (Answered
-// or Cancelled).
+// or Cancelled). An editor that runs git uses a runner with Scheduler = null, since the requesting git holds its
+// scheduler slot while it waits.
 public sealed class EditorServer : IAsyncDisposable
 {
     private readonly IGitEditor _editor;
@@ -64,7 +64,7 @@ public sealed class EditorServer : IAsyncDisposable
             // Timeout, shutdown, a helper that went away or a failing editor all mean git is told to abort. Only the
             // last is a host bug, and the helper's exit code carries no reason, so that one is traced.
             if (!(exception is OperationCanceledException && timeout.IsCancellationRequested))
-                Trace.TraceWarning(
+                GitTrace.Warning(
                     $"EditorServer: the host's IGitEditor failed on {request.FilePath} (operation {request.OperationId}): {exception}"
                 );
             accepted = false;

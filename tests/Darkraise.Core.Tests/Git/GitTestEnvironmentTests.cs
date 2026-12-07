@@ -5,6 +5,22 @@ namespace Darkraise.Tests.Git;
 public sealed class GitTestEnvironmentTests
 {
     [Fact]
+    public void Runners_use_the_shared_scheduler_unless_told_otherwise_and_the_environment_has_its_own()
+    {
+        Assert.Same(GitProcessScheduler.Shared, new GitRunnerOptions().Scheduler);
+        Assert.Null(new GitRunnerOptions { Scheduler = null }.Scheduler);
+        using var first = new GitTestEnvironment();
+        using var second = new GitTestEnvironment();
+
+        var scheduler = first.Runner.Options.Scheduler;
+
+        Assert.NotNull(scheduler);
+        Assert.NotSame(GitProcessScheduler.Shared, scheduler);
+        Assert.Equal((8, 4), (scheduler.GlobalLimit, scheduler.RepositoryLimit));
+        Assert.NotSame(scheduler, second.Runner.Options.Scheduler);
+    }
+
+    [Fact]
     public async Task CommitFileAsync_returns_the_new_head_with_the_isolated_identity()
     {
         using var environment = new GitTestEnvironment();
