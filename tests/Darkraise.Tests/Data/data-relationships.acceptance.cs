@@ -94,24 +94,35 @@ internal sealed class RqDb : IAsyncDisposable
         Assert.True(servers.Length >= 2, "the servers file lists fewer than two PostgreSQL servers");
         foreach (DatabaseServer server in servers)
         {
-            string name = "rq_" + Guid.NewGuid().ToString("N")[..16];
-            PostgresSourceOptions options = PostgresServers.Options(server);
-            PostgresSource admin = new(options);
-            await using (DatabaseConnection c = await admin.OpenConnectionAsync(TestContext.Current.CancellationToken))
-                await c.CreateCommand($"CREATE DATABASE \"{name}\"").ExecuteAsync(TestContext.Current.CancellationToken);
-            PostgresSourceOptions own = PostgresServers.Options(server);
-            own.Database = name;
-            RqDb db = new(admin, new PostgresSource(own), name, server.Id);
+            // postgres-18's data directory is a small tmpfs: each throwaway database costs several MB, so few exist at once
+            await Gate.WaitAsync(TestContext.Current.CancellationToken);
             try
             {
-                await body(db);
+                string name = "rq_" + Guid.NewGuid().ToString("N")[..16];
+                PostgresSourceOptions options = PostgresServers.Options(server);
+                PostgresSource admin = new(options);
+                await using (DatabaseConnection c = await admin.OpenConnectionAsync(TestContext.Current.CancellationToken))
+                    await c.CreateCommand($"CREATE DATABASE \"{name}\"").ExecuteAsync(TestContext.Current.CancellationToken);
+                PostgresSourceOptions own = PostgresServers.Options(server);
+                own.Database = name;
+                RqDb db = new(admin, new PostgresSource(own), name, server.Id);
+                try
+                {
+                    await body(db);
+                }
+                finally
+                {
+                    await db.DisposeAsync();
+                }
             }
             finally
             {
-                await db.DisposeAsync();
+                Gate.Release();
             }
         }
     }
+
+    private static readonly SemaphoreSlim Gate = new(2);
 
     public T Open<T>(
         Func<DbContextOptions<T>, T> make,
@@ -1831,6 +1842,1005 @@ public sealed class DataRelationshipsAcceptanceAccessors
                 db.Set<RqAccessors.RoItem>().ToListAsync(Ct)
             );
             Assert.Contains("Items", error.Message, StringComparison.Ordinal);
+        });
+    }
+}
+
+public sealed class DataRelationshipsAcceptanceQueries
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private static async Task<List<RqShop.Customer>> SeedBigAsync(RqDb server)
+    {
+        RqShop.Db seed = server.Open<RqShop.Db>(o => new RqShop.Db(o));
+        await seed.Database.EnsureCreatedAsync(Ct);
+        List<RqShop.Customer> customers =
+        [
+            RqShop.NewCustomer("C1", (10, 2), (20, 2), (30, 2)),
+            RqShop.NewCustomer("C2", (40, 2)),
+            RqShop.NewCustomer("C3", (5, 2), (15, 2), (25, 2), (35, 2)),
+            RqShop.NewCustomer("C4"),
+            RqShop.NewCustomer("C5", (50, 2), (60, 2)),
+        ];
+        customers[0].Profile = new RqShop.Profile { Bio = "p1" };
+        customers[1].Profile = new RqShop.Profile { Bio = "p2" };
+        seed.AddRange(customers);
+        await seed.SaveChangesAsync(Ct);
+        server.Log.Clear();
+        return customers;
+    }
+
+    private static RqShop.Db Shop(RqDb server, Action<PostgresContextOptionsBuilder>? configure = null) =>
+        server.Open<RqShop.Db>(o => new RqShop.Db(o), configure);
+
+    // A14 ------------------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task a14_navigation_access_joins_inner_for_required_and_left_for_optional()
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            await SeedBigAsync(server);
+            RqShop.Db db = Shop(server);
+            List<RqShop.Order> found = await db.Set<RqShop.Order>().Where(o => o.Customer.Name == "C1").ToListAsync(Ct);
+            Assert.Equal(3, found.Count);
+            string required = server.Log.Trips()[^1];
+            Assert.Contains("INNER JOIN", required, StringComparison.Ordinal);
+
+            RqModelDb<RqOpt.SetNull> optional = server.Model<RqOpt.SetNull>();
+            await optional.Database.EnsureCreatedAsync(Ct);
+            optional.Add(new RqOpt.OCustomer { Name = "Ada", Orders = { new RqOpt.OOrder() } });
+            optional.Add(new RqOpt.OOrder());
+            await optional.SaveChangesAsync(Ct);
+
+            RqModelDb<RqOpt.SetNull> db2 = server.Model<RqOpt.SetNull>();
+            server.Log.Clear();
+            Assert.Single(await db2.Set<RqOpt.OOrder>().Where(o => o.Customer!.Name == "Ada").ToListAsync(Ct));
+            Assert.Contains("LEFT JOIN", server.Log.Trips()[^1], StringComparison.Ordinal);
+
+            List<string> names = await db2.Set<RqOpt.OOrder>().OrderBy(o => o.Id).Select(o => o.Customer!.Name).ToListAsync(Ct);
+            Assert.Equal(2, names.Count);
+            Assert.Equal("Ada", names[0]);
+            Assert.Null(names[1]);
+
+            List<RqOpt.OCustomer?> customers = await db2.Set<RqOpt.OOrder>()
+                .OrderBy(o => o.Id)
+                .Select(o => o.Customer)
+                .ToListAsync(Ct);
+            Assert.Equal(2, customers.Count);
+            Assert.NotNull(customers[0]);
+            Assert.Null(customers[1]);
+            Assert.Equal(EntityState.Unchanged, db2.Entry(customers[0]!).State);
+        });
+    }
+
+    // A16 ------------------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task a16_unsupported_forms_throw_not_supported_before_a_connection_is_rented()
+    {
+        await using PostgresSource dead = RqNoIo.Dead();
+        RqShop.Db db = RqNoIo.Open<RqShop.Db>(dead, o => new RqShop.Db(o));
+        IQueryable<RqShop.Order> composed = db.Set<RqShop.Order>().Where(o => o.Total > 1);
+        RqShop.Customer someone = new();
+        Func<Task>[] forms =
+        [
+            () =>
+                db.Set<RqShop.Customer>()
+                    .GroupJoin(db.Set<RqShop.Order>(), c => c.Id, o => o.CustomerId, (c, os) => new { c, os })
+                    .ToListAsync(Ct),
+            () => db.Set<RqShop.Customer>().Where(c => c.Orders.Any()).ToListAsync(Ct),
+            () => db.Set<RqShop.Customer>().Where(c => c.Orders.Count() > 1).ToListAsync(Ct),
+            () => db.Set<RqShop.Customer>().Select(c => c.Orders).ToListAsync(Ct),
+            () => db.Set<RqShop.Customer>().SelectMany(c => c.Orders.OrderBy(o => o.Id).Take(1)).ToListAsync(Ct),
+            () =>
+                db.Set<RqShop.Customer>()
+                    .Include(c => c.Orders.Where(o => o.Total > 1))
+                    .Include(c => c.Orders.Where(o => o.Total > 2))
+                    .ToListAsync(Ct),
+            () => db.Set<RqShop.Customer>().Include(c => c.Orders).Select(c => new { c.Name }).ToListAsync(Ct),
+            () => db.Set<RqShop.Order>().Include(o => o.Total).ToListAsync(Ct),
+            () =>
+                db.Set<RqShop.Customer>()
+                    .Join(db.Set<RqShop.Order>(), c => c.Id, o => o.CustomerId, (c, o) => new { c, o })
+                    .Include(x => x.c)
+                    .ToListAsync(Ct),
+            () => db.Set<RqShop.Customer>().SelectMany(c => composed.Where(o => o.CustomerId == c.Id)).ToListAsync(Ct),
+            () => db.Set<RqShop.Order>().Where(o => o.Customer == someone).ToListAsync(Ct),
+        ];
+        for (int i = 0; i < forms.Length; i++)
+        {
+            Exception error = await RqNoIo.FailsBeforeIo(forms[i]);
+            Assert.True(error is NotSupportedException, $"form {i}: {error.GetType().Name}: {error.Message}");
+            if (i is >= 1 and <= 3)
+                Assert.Contains("epic 17", error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    // A17 to A20 -----------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task a17_include_sends_one_ordered_statement_and_loads_each_collection_once()
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            List<RqShop.Customer> seeded = await SeedBigAsync(server);
+            RqShop.Db db = Shop(server);
+            server.Log.Clear();
+            List<RqShop.Customer> loaded = await db.Set<RqShop.Customer>()
+                .Include(c => c.Orders)
+                    .ThenInclude(o => o.Lines)
+                .Include(c => c.Profile)
+                .ToListAsync(Ct);
+            string sql = Assert.Single(server.Log.Trips());
+            Match order = Regex.Match(sql, "ORDER BY (.*)$");
+            Assert.True(order.Success, sql);
+            Assert.Equal(3, order.Groups[1].Value.Split(',').Length);
+            Assert.Equal(5, loaded.Count);
+            foreach (RqShop.Customer customer in loaded)
+            {
+                RqShop.Customer expected = seeded.Single(c => c.Id == customer.Id);
+                Assert.Equal([.. expected.Orders.Select(o => o.Id).Order()], [.. customer.Orders.Select(o => o.Id).Order()]);
+                Assert.True(db.Entry(customer).Collection(c => c.Orders).IsLoaded);
+                Assert.All(customer.Orders, o => Assert.Equal(2, o.Lines.Count));
+            }
+            Assert.NotNull(loaded.Single(c => c.Name == "C1").Profile);
+
+            RqShop.Db paged = Shop(server);
+            string[] plain =
+            [
+                .. (await paged.Set<RqShop.Customer>().OrderBy(c => c.Name).Skip(2).Take(3).ToListAsync(Ct)).Select(c => c.Name),
+            ];
+            RqShop.Db pagedInclude = Shop(server);
+            List<RqShop.Customer> withInclude = await pagedInclude
+                .Set<RqShop.Customer>()
+                .Include(c => c.Orders)
+                .OrderBy(c => c.Name)
+                .Skip(2)
+                .Take(3)
+                .ToListAsync(Ct);
+            SameShape(plain, [.. withInclude.Select(c => c.Name)]);
+            RqShop.Customer first = await Shop(server)
+                .Set<RqShop.Customer>()
+                .Include(c => c.Orders)
+                .OrderBy(c => c.Name)
+                .FirstAsync(Ct);
+            Assert.Equal("C1", first.Name);
+            Assert.Equal(3, first.Orders.Count);
+        });
+    }
+
+    [Fact]
+    public async Task a18_tracking_resolves_one_object_per_key_and_no_tracking_tracks_nothing()
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            await SeedBigAsync(server);
+            RqShop.Db db = Shop(server);
+            List<RqShop.Order> orders = await db.Set<RqShop.Order>().Include(o => o.Customer).ToListAsync(Ct);
+            foreach (IGrouping<int, RqShop.Order> group in orders.GroupBy(o => o.CustomerId))
+                Assert.Single(group.Select(o => o.Customer).Distinct());
+
+            RqShop.Db plain = Shop(server);
+            List<RqShop.Customer> loaded = await plain
+                .Set<RqShop.Customer>()
+                .AsNoTracking()
+                .Include(c => c.Orders)
+                    .ThenInclude(o => o.Lines)
+                .ToListAsync(Ct);
+            Assert.All(loaded, c => Assert.Equal(c.Orders.Count, c.Orders.Select(o => o.Id).Distinct().Count()));
+            Assert.All(loaded, c => Assert.Equal(EntityState.Detached, plain.Entry(c).State));
+            Assert.All(loaded.SelectMany(c => c.Orders), o => Assert.Equal(EntityState.Detached, plain.Entry(o).State));
+        });
+    }
+
+    [Fact]
+    public async Task a19_filtered_include_loads_what_linq_to_objects_selects_with_parameters()
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            List<RqShop.Customer> seeded = await SeedBigAsync(server);
+            RqShop.Db db = Shop(server);
+            decimal t = 12;
+            int skip = 1;
+            int take = 2;
+            List<RqShop.Customer> loaded = await db.Set<RqShop.Customer>()
+                .Include(c => c.Orders.Where(o => o.Total > t).OrderBy(o => o.PlacedOn).Skip(skip).Take(take))
+                .ToListAsync(Ct);
+            foreach (RqShop.Customer customer in loaded)
+            {
+                RqShop.Customer expected = seeded.Single(c => c.Id == customer.Id);
+                Assert.Equal(
+                    [.. expected.Orders.Where(o => o.Total > t).OrderBy(o => o.PlacedOn).Skip(skip).Take(take).Select(o => o.Id)],
+                    [.. customer.Orders.OrderBy(o => o.PlacedOn).Select(o => o.Id)]
+                );
+            }
+            string sql = server.Log.Trips()[^1];
+            Assert.Contains("ROW_NUMBER()", sql, StringComparison.Ordinal);
+            Assert.True(Regex.Matches(sql, @"\[Parameters: ([^\]]*)\]").Single().Groups[1].Value.Split(',').Length >= 3, sql);
+            Assert.DoesNotContain("12", sql, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public async Task a20_split_queries_send_a_statement_per_collection_and_return_the_same_graph()
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            await SeedBigAsync(server);
+            RqShop.Db single = Shop(server);
+            List<RqShop.Customer> expected = await single
+                .Set<RqShop.Customer>()
+                .Include(c => c.Orders)
+                    .ThenInclude(o => o.Lines)
+                .OrderBy(c => c.Id)
+                .ToListAsync(Ct);
+            static string[] Shape(IEnumerable<RqShop.Customer> customers) =>
+                [
+                    .. customers.Select(c =>
+                        $"{c.Id}:" + string.Join(",", c.Orders.OrderBy(o => o.Id).Select(o => $"{o.Id}({o.Lines.Count})"))
+                    ),
+                ];
+
+            RqShop.Db split = Shop(server);
+            server.Log.Clear();
+            List<RqShop.Customer> viaSplit = await split
+                .Set<RqShop.Customer>()
+                .AsSplitQuery()
+                .Include(c => c.Orders)
+                    .ThenInclude(o => o.Lines)
+                .OrderBy(c => c.Id)
+                .ToListAsync(Ct);
+            Assert.Equal(3, server.Log.Trips().Length);
+            SameShape(Shape(expected), Shape(viaSplit));
+
+            RqShop.Db byDefault = Shop(server, pg => pg.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery));
+            server.Log.Clear();
+            List<RqShop.Customer> viaDefault = await byDefault
+                .Set<RqShop.Customer>()
+                .Include(c => c.Orders)
+                    .ThenInclude(o => o.Lines)
+                .OrderBy(c => c.Id)
+                .ToListAsync(Ct);
+            Assert.Equal(3, server.Log.Trips().Length);
+            SameShape(Shape(expected), Shape(viaDefault));
+
+            server.Log.Clear();
+            List<RqShop.Customer> overridden = await Shop(
+                    server,
+                    pg => pg.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)
+                )
+                .Set<RqShop.Customer>()
+                .AsSingleQuery()
+                .Include(c => c.Orders)
+                    .ThenInclude(o => o.Lines)
+                .OrderBy(c => c.Id)
+                .ToListAsync(Ct);
+            Assert.Single(server.Log.Trips());
+            SameShape(Shape(expected), Shape(overridden));
+
+            List<RqShop.Customer> streamed = [];
+            await foreach (
+                RqShop.Customer c in Shop(server)
+                    .Set<RqShop.Customer>()
+                    .AsSplitQuery()
+                    .Include(c => c.Orders)
+                        .ThenInclude(o => o.Lines)
+                    .OrderBy(c => c.Id)
+                    .AsAsyncEnumerable()
+            )
+                streamed.Add(c);
+            SameShape(Shape(expected), Shape(streamed));
+        });
+    }
+
+    private static void SameShape(string[] expected, string[] actual) =>
+        Assert.True(expected.SequenceEqual(actual), string.Join("|", expected) + " != " + string.Join("|", actual));
+
+    // A24 and A29 ----------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task a24_no_generated_statement_carries_an_application_value_in_its_text()
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            RqShop.Db db = Shop(server);
+            await db.Database.EnsureCreatedAsync(Ct);
+            RqShop.Customer customer = RqShop.NewCustomer("qzSENTINELzq", (7654321, 1), (7654322, 1));
+            db.Add(customer);
+            await db.SaveChangesAsync(Ct);
+            server.Log.Clear();
+
+            RqShop.Db q = Shop(server, pg => pg.UseChainedSaves(false));
+            const string name = "qzSENTINELzq";
+            decimal t = 7654320;
+            await q.Set<RqShop.Order>().Where(o => o.Customer.Name == name && o.Total > t).ToListAsync(Ct);
+            await q.Set<RqShop.Customer>()
+                .Join(q.Set<RqShop.Order>(), c => c.Id, o => o.CustomerId, (c, o) => new { c.Name, o.Total })
+                .Where(x => x.Name == name)
+                .ToListAsync(Ct);
+            await q.Set<RqShop.Customer>()
+                .Include(c => c.Orders.Where(o => o.Total > t).OrderBy(o => o.PlacedOn).Skip(7654323).Take(7654324))
+                .Where(c => c.Name == name)
+                .ToListAsync(Ct);
+            await q.Set<RqShop.Customer>()
+                .AsSplitQuery()
+                .Include(c => c.Orders)
+                    .ThenInclude(o => o.Lines)
+                .Where(c => c.Name == name)
+                .ToListAsync(Ct);
+            RqShop.Customer tracked = (await q.Set<RqShop.Customer>().ToListAsync(Ct)).Single();
+            await q.Entry(tracked).Collection(c => c.Orders).LoadAsync(Ct);
+            RqShop.Customer another = RqShop.NewCustomer("qzOTHERzq", (7654325, 1));
+            q.Add(another);
+            await q.SaveChangesAsync(Ct);
+            RqShop.Db chained = Shop(server);
+            chained.Add(RqShop.NewCustomer("qzCHAINEDzq", (7654326, 1)));
+            await chained.SaveChangesAsync(Ct);
+
+            string all = string.Join("\n", server.Log.Sent());
+            foreach (string text in new[] { "qzSENTINELzq", "qzOTHERzq", "qzCHAINEDzq", "76543" })
+                Assert.DoesNotContain(text, all, StringComparison.Ordinal);
+            Assert.Contains("WITH", all, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public async Task a29_include_before_a_scalar_terminal_is_ignored()
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            await SeedBigAsync(server);
+            RqShop.Db db = Shop(server);
+            Assert.Equal(
+                await db.Set<RqShop.Customer>().CountAsync(Ct),
+                await db.Set<RqShop.Customer>().Include(c => c.Orders).CountAsync(Ct)
+            );
+            Assert.Equal(
+                await db.Set<RqShop.Customer>().LongCountAsync(Ct),
+                await db.Set<RqShop.Customer>().Include(c => c.Orders).LongCountAsync(Ct)
+            );
+            Assert.True(await db.Set<RqShop.Customer>().Include(c => c.Orders).AnyAsync(Ct));
+            server.Log.Clear();
+            Assert.Equal(10, await db.Set<RqShop.Customer>().Include(c => c.Orders).SelectMany(c => c.Orders).CountAsync(Ct));
+            Assert.Equal(5, await db.Set<RqShop.Customer>().Include(c => c.Orders).CountAsync(Ct));
+            Assert.DoesNotContain("JOIN", server.Log.Trips()[^1], StringComparison.Ordinal);
+            Assert.Equal(60m, await db.Set<RqShop.Order>().Include(o => o.Customer).Select(o => o.Total).MaxAsync(Ct));
+            Assert.Equal(5m, await db.Set<RqShop.Order>().Include(o => o.Customer).Select(o => o.Total).MinAsync(Ct));
+            Assert.Equal(290m, await db.Set<RqShop.Order>().Include(o => o.Customer).Select(o => o.Total).SumAsync(Ct));
+        });
+    }
+
+    [Fact]
+    public async Task a30_include_with_a_projection_that_drops_it_throws_before_any_io()
+    {
+        await using PostgresSource dead = RqNoIo.Dead();
+        RqShop.Db db = RqNoIo.Open<RqShop.Db>(dead, o => new RqShop.Db(o));
+        Exception error = await RqNoIo.FailsBeforeIo(() =>
+            db.Set<RqShop.Customer>().Include(c => c.Orders).Select(c => new { c.Name }).ToListAsync(Ct)
+        );
+        Assert.IsAssignableFrom<NotSupportedException>(error);
+    }
+
+    // A21 ------------------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task a21_explicit_loading_loads_tracks_fixes_up_and_sets_is_loaded()
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            await SeedBigAsync(server);
+            RqShop.Db db = Shop(server);
+            RqShop.Order order = await db.Set<RqShop.Order>().OrderBy(o => o.Id).FirstAsync(Ct);
+            Assert.Null(db.Entry(order).Reference(o => o.Customer).CurrentValue);
+            await db.Entry(order).Reference(o => o.Customer).LoadAsync(Ct);
+            Assert.True(db.Entry(order).Reference(o => o.Customer).IsLoaded);
+            Assert.Equal("C1", order.Customer.Name);
+            Assert.Contains(order, order.Customer.Orders);
+
+            server.Log.Clear();
+            await db.Entry(order).Reference(o => o.Customer).LoadAsync(Ct);
+            Assert.Empty(server.Log.Trips());
+
+            RqShop.Customer c3 = await db.Set<RqShop.Customer>().SingleAsync(c => c.Name == "C3", Ct);
+            await db.Entry(c3).Collection(c => c.Orders).LoadAsync(Ct);
+            Assert.Equal(4, c3.Orders.Count);
+            Assert.True(db.Entry(c3).Collection(c => c.Orders).IsLoaded);
+            List<RqShop.Order> big = await db.Entry(c3)
+                .Collection(c => c.Orders)
+                .Query()
+                .Where(o => o.Total > 20)
+                .ToListAsync(Ct);
+            Assert.Equal(2, big.Count);
+
+            RqShop.Customer detached = new() { Name = "nobody" };
+            await Assert.ThrowsAsync<InvalidOperationException>(() => db.Entry(detached).Collection(c => c.Orders).LoadAsync(Ct));
+
+            RqShop.Customer c1 = await db.Set<RqShop.Customer>().SingleAsync(c => c.Name == "C1", Ct);
+            RqShop.Order added = new() { CustomerId = c1.Id };
+            db.Add(added);
+            await db.Entry(added).Reference(o => o.Customer).LoadAsync(Ct);
+            Assert.Same(c1, added.Customer);
+        });
+    }
+
+    [Fact]
+    public async Task a21_an_added_order_with_a_null_foreign_key_sends_nothing()
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            RqModelDb<RqOpt.SetNull> db = server.Model<RqOpt.SetNull>();
+            await db.Database.EnsureCreatedAsync(Ct);
+            RqOpt.OOrder order = new();
+            db.Add(order);
+            server.Log.Clear();
+            await db.Entry(order).Reference(o => o.Customer).LoadAsync(Ct);
+            Assert.Empty(server.Log.Trips());
+            Assert.True(db.Entry(order).Reference(o => o.Customer).IsLoaded);
+        });
+    }
+
+    // A22 ------------------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task a22_the_chained_save_is_one_with_statement_and_a_failed_member_rolls_everything_back()
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            RqShop.Db db = Shop(server);
+            await db.Database.EnsureCreatedAsync(Ct);
+            RqShop.Customer ada = RqShop.NewCustomer("Ada", (10, 0), (20, 0));
+            db.Add(ada);
+            server.Log.Clear();
+            await db.SaveChangesAsync(Ct);
+            string statement = server.Log.Trips()[0];
+            Assert.StartsWith(
+                "WITH \"c0\" AS (INSERT INTO \"Customer\" (\"Name\") VALUES ($1) RETURNING \"Id\")",
+                statement,
+                StringComparison.Ordinal
+            );
+            Assert.Contains("\"c1\"", statement, StringComparison.Ordinal);
+            Assert.Contains("\"c2\"", statement, StringComparison.Ordinal);
+            Assert.Contains("FROM \"c0\"", statement, StringComparison.Ordinal);
+
+            RqShop.Db moving = Shop(server);
+            RqShop.Order existing = await moving.Set<RqShop.Order>().OrderBy(o => o.Id).FirstAsync(Ct);
+            RqShop.Customer fresh = new() { Name = "Bo" };
+            moving.Add(fresh);
+            fresh.Orders.Add(existing);
+            await server.ExecAsync($"DELETE FROM \"Order\" WHERE \"Id\" = {existing.Id}");
+            int before = existing.CustomerId;
+
+            DbUpdateConcurrencyException error = await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() =>
+                moving.SaveChangesAsync(Ct)
+            );
+            Assert.Contains(error.Entries, e => ReferenceEquals(e.Entity, existing));
+            Assert.Equal(0, fresh.Id);
+            Assert.Equal(EntityState.Added, moving.Entry(fresh).State);
+            Assert.Equal("1", await server.TextAsync("SELECT count(*) FROM \"Customer\""));
+
+            await server.ExecAsync(
+                $"INSERT INTO \"Order\" (\"Id\", \"CustomerId\", \"Total\", \"PlacedOn\") VALUES ({existing.Id}, {before}, 1, now())"
+            );
+            await moving.SaveChangesAsync(Ct);
+            Assert.Equal(fresh.Id, existing.CustomerId);
+            Assert.Equal("2", await server.TextAsync("SELECT count(*) FROM \"Customer\""));
+        });
+    }
+}
+
+public static class RqShadow
+{
+    public sealed class Customer
+    {
+        public int Id { get; set; }
+
+        public ICollection<Order> Orders { get; set; } = new List<Order>();
+    }
+
+    public sealed class Order
+    {
+        public int Id { get; set; }
+
+        public Customer? Customer { get; set; }
+    }
+
+    public sealed class Note
+    {
+        public int Id { get; set; }
+    }
+
+    public sealed class Keyed
+    {
+        public int Id { get; set; }
+    }
+
+    public sealed class Fk : IRqModel
+    {
+        public static void Configure(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Customer>();
+            modelBuilder.Entity<Order>();
+        }
+    }
+
+    public sealed class Plain : IRqModel
+    {
+        public static void Configure(ModelBuilder modelBuilder) => modelBuilder.Entity<Note>().Property<string>("Tag");
+    }
+
+    public sealed class InKey : IRqModel
+    {
+        public static void Configure(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Keyed>().Property<int>("Sk");
+            modelBuilder.Entity<Keyed>().HasKey("Sk");
+        }
+    }
+}
+
+public sealed class DataRelationshipsAcceptanceShadow
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task a12_a_shadow_foreign_key_round_trips()
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            RqModelDb<RqShadow.Fk> db = server.Model<RqShadow.Fk>();
+            await db.Database.EnsureCreatedAsync(Ct);
+            RqShadow.Customer ada = new();
+            RqShadow.Order order = new() { Customer = ada };
+            db.Add(order);
+            await db.SaveChangesAsync(Ct);
+            Assert.Equal(ada.Id.ToString(), await server.TextAsync("SELECT \"CustomerId\" FROM \"Order\""));
+
+            RqModelDb<RqShadow.Fk> read = server.Model<RqShadow.Fk>();
+            int id = ada.Id;
+            server.Log.Clear();
+            RqShadow.Order tracked = (await read.Set<RqShadow.Order>().Include(o => o.Customer).ToListAsync(Ct)).Single();
+            Assert.NotNull(tracked.Customer);
+            Assert.Equal(id, tracked.Customer.Id);
+            Assert.Equal(id, read.Entry(tracked).Property("CustomerId").CurrentValue);
+
+            List<RqShadow.Order> byShadow = await read.Set<RqShadow.Order>()
+                .Where(o => EF.Property<int?>(o, "CustomerId") == id)
+                .ToListAsync(Ct);
+            Assert.Single(byShadow);
+            string withCustomerId = server.Log.Trips()[^1];
+            Assert.Contains("\"CustomerId\"", withCustomerId, StringComparison.Ordinal);
+            await read.Set<RqShadow.Order>().Where(o => EF.Property<int?>(o, "Id") == id).ToListAsync(Ct);
+            Assert.NotEqual(withCustomerId, server.Log.Trips()[^1]);
+
+            read.Entry(tracked).Property("CustomerId").CurrentValue = null;
+            Assert.True(read.Entry(tracked).Property("CustomerId").IsModified);
+            await read.SaveChangesAsync(Ct);
+            Assert.Null(await server.TextAsync("SELECT \"CustomerId\" FROM \"Order\""));
+
+            Assert.Throws<InvalidOperationException>(() => EF.Property<int?>(tracked, "CustomerId"));
+        });
+    }
+
+    [Fact]
+    public async Task a12_a_non_constant_property_name_throws_not_supported_before_io()
+    {
+        await using PostgresSource dead = RqNoIo.Dead();
+        RqModelDb<RqShadow.Fk> db = RqNoIo.Open<RqModelDb<RqShadow.Fk>>(dead, o => new RqModelDb<RqShadow.Fk>(o));
+        string name = "CustomerId";
+        Exception error = await RqNoIo.FailsBeforeIo(() =>
+            db.Set<RqShadow.Order>().Where(o => EF.Property<int?>(o, name) == 1).ToListAsync(Ct)
+        );
+        Assert.IsAssignableFrom<NotSupportedException>(error);
+    }
+
+    [Fact]
+    public async Task a12_a_shadow_property_that_is_not_a_key_round_trips_through_insert_query_find_and_update()
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            RqModelDb<RqShadow.Plain> db = server.Model<RqShadow.Plain>();
+            await db.Database.EnsureCreatedAsync(Ct);
+            RqShadow.Note note = new();
+            db.Add(note);
+            db.Entry(note).Property("Tag").CurrentValue = "x";
+            await db.SaveChangesAsync(Ct);
+            Assert.Equal("x", await server.TextAsync("SELECT \"Tag\" FROM \"Note\""));
+
+            RqModelDb<RqShadow.Plain> read = server.Model<RqShadow.Plain>();
+            RqShadow.Note queried = await read.Set<RqShadow.Note>().SingleAsync(Ct);
+            Assert.Equal("x", read.Entry(queried).Property("Tag").CurrentValue);
+
+            RqModelDb<RqShadow.Plain> find = server.Model<RqShadow.Plain>();
+            RqShadow.Note? found = await find.FindAsync<RqShadow.Note>(note.Id);
+            Assert.NotNull(found);
+            Assert.Equal("x", find.Entry(found).Property("Tag").CurrentValue);
+            find.Entry(found).Property("Tag").CurrentValue = "y";
+            await find.SaveChangesAsync(Ct);
+            Assert.Equal("y", await server.TextAsync("SELECT \"Tag\" FROM \"Note\""));
+        });
+    }
+
+    [Fact]
+    public async Task a12_a_shadow_property_in_an_application_key_fails_the_model_build()
+    {
+        Exception error = await RqModels.BuildFailureAsync<RqShadow.InKey>();
+        Assert.IsType<InvalidOperationException>(error);
+    }
+}
+
+public static class RqMtm
+{
+    public sealed class Post
+    {
+        public int Id { get; set; }
+
+        public string Title { get; set; } = "";
+
+        public ICollection<Tag> Tags { get; set; } = new List<Tag>();
+    }
+
+    public sealed class Tag
+    {
+        public int Id { get; set; }
+
+        public string Name { get; set; } = "";
+
+        public ICollection<Post> Posts { get; set; } = new List<Post>();
+    }
+
+    public sealed class Implicit : IRqModel
+    {
+        public static void Configure(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Post>();
+            modelBuilder.Entity<Tag>();
+        }
+    }
+
+    public sealed class Renamed : IRqModel
+    {
+        public static void Configure(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Post>().HasMany(p => p.Tags).WithMany(t => t.Posts).UsingEntity("PostTags");
+            modelBuilder.Entity<Tag>();
+        }
+    }
+}
+
+public sealed class DataRelationshipsAcceptanceManyToMany
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task a13_an_implicit_join_table_has_its_columns_key_foreign_keys_and_index_and_saves_join_rows()
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            RqModelDb<RqMtm.Implicit> db = server.Model<RqMtm.Implicit>();
+            await db.Database.EnsureCreatedAsync(Ct);
+            Assert.Equal("PostsId:NO,TagsId:NO", await server.ColumnsAsync("PostTag"));
+            Assert.Equal("FK_PostTag_Post_PostsId:c,FK_PostTag_Tag_TagsId:c", await server.ForeignKeysAsync());
+            Assert.Equal(
+                "PostsId,TagsId",
+                await server.TextAsync(
+                    "SELECT string_agg(a.attname, ',' ORDER BY a.attnum) FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey) WHERE i.indisprimary AND i.indrelid = '\"PostTag\"'::regclass"
+                )
+            );
+            Assert.NotNull(await server.TextAsync("SELECT indexname FROM pg_indexes WHERE indexname = 'IX_PostTag_TagsId'"));
+
+            RqMtm.Post post = new()
+            {
+                Title = "p",
+                Tags =
+                {
+                    new RqMtm.Tag { Name = "a" },
+                    new RqMtm.Tag { Name = "b" },
+                },
+            };
+            db.Add(post);
+            await db.SaveChangesAsync(Ct);
+            Assert.Equal("2", await server.TextAsync("SELECT count(*) FROM \"PostTag\" WHERE \"PostsId\" = " + post.Id));
+            Assert.Equal(
+                string.Join(",", post.Tags.Select(t => t.Id).Order()),
+                await server.TextAsync("SELECT string_agg(\"TagsId\"::text, ',' ORDER BY \"TagsId\") FROM \"PostTag\"")
+            );
+
+            RqModelDb<RqMtm.Implicit> edit = server.Model<RqMtm.Implicit>();
+            RqMtm.Post loaded = (await edit.Set<RqMtm.Post>().Include(p => p.Tags).ToListAsync(Ct)).Single();
+            RqMtm.Tag removed = loaded.Tags.First();
+            loaded.Tags.Remove(removed);
+            RqMtm.Tag third = new() { Name = "c" };
+            loaded.Tags.Add(third);
+            await edit.SaveChangesAsync(Ct);
+            Assert.Equal(
+                string.Join(",", loaded.Tags.Select(t => t.Id).Order()),
+                await server.TextAsync("SELECT string_agg(\"TagsId\"::text, ',' ORDER BY \"TagsId\") FROM \"PostTag\"")
+            );
+
+            RqModelDb<RqMtm.Implicit> del = server.Model<RqMtm.Implicit>();
+            await del.Set<RqMtm.Tag>().ToListAsync(Ct);
+            RqMtm.Post only = await del.Set<RqMtm.Post>().SingleAsync(Ct);
+            del.Remove(only);
+            await del.SaveChangesAsync(Ct);
+            Assert.Equal("0", await server.TextAsync("SELECT count(*) FROM \"PostTag\""));
+        });
+    }
+
+    [Fact]
+    public async Task a13_using_entity_renames_the_join_table()
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            RqModelDb<RqMtm.Renamed> db = server.Model<RqMtm.Renamed>();
+            await db.Database.EnsureCreatedAsync(Ct);
+            Assert.Equal(
+                "PostTags",
+                await server.TextAsync(
+                    "SELECT table_name FROM information_schema.tables WHERE table_name LIKE 'Post%' AND table_name <> 'Post'"
+                )
+            );
+        });
+    }
+}
+
+public sealed class DataRelationshipsAcceptanceJoins
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task a15_join_forms_return_what_linq_to_objects_returns_null_keys_included()
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            RqModelDb<RqOpt.SetNull> create = server.Model<RqOpt.SetNull>();
+            await create.Database.EnsureCreatedAsync(Ct);
+            RqOpt.OCustomer ada = new() { Name = "Ada", Orders = { new RqOpt.OOrder(), new RqOpt.OOrder() } };
+            RqOpt.OCustomer bo = new() { Name = "Bo", Orders = { new RqOpt.OOrder() } };
+            RqOpt.OCustomer cy = new() { Name = "Cy" };
+            create.AddRange(ada, bo, cy, new RqOpt.OOrder(), new RqOpt.OOrder());
+            await create.SaveChangesAsync(Ct);
+
+            RqModelDb<RqOpt.SetNull> db = server.Model<RqOpt.SetNull>();
+            List<RqOpt.OCustomer> customers = await db.Set<RqOpt.OCustomer>().ToListAsync(Ct);
+            List<RqOpt.OOrder> orders = await db.Set<RqOpt.OOrder>().ToListAsync(Ct);
+            DbSet<RqOpt.OOrder> orderSet = db.Set<RqOpt.OOrder>();
+
+            static string[] Sorted(IEnumerable<string> rows) => [.. rows.Order(StringComparer.Ordinal)];
+            void Same(string[] expected, string[] actual, string join)
+            {
+                Assert.True(expected.SequenceEqual(actual), string.Join("|", expected) + " != " + string.Join("|", actual));
+                Assert.Contains(join, server.Log.Trips()[^1], StringComparison.Ordinal);
+            }
+
+            // Join: a NULL key matches nothing
+            string[] expectedInner = Sorted(
+                customers.Join(orders, c => (int?)c.Id, o => o.CustomerId, (c, o) => $"{c.Name}/{o.Id}")
+            );
+            string[] inner = Sorted(
+                (
+                    await db.Set<RqOpt.OCustomer>()
+                        .Join(orderSet, c => (int?)c.Id, o => o.CustomerId, (c, o) => new { c.Name, o.Id })
+                        .ToListAsync(Ct)
+                ).Select(x => $"{x.Name}/{x.Id}")
+            );
+            Same(expectedInner, inner, "INNER JOIN");
+
+            // GroupJoin + SelectMany + DefaultIfEmpty: LEFT JOIN
+            string[] expectedLeft = Sorted(
+                customers
+                    .GroupJoin(orders, c => (int?)c.Id, o => o.CustomerId, (c, os) => new { c, os })
+                    .SelectMany(x => x.os.DefaultIfEmpty(), (x, o) => $"{x.c.Name}/{o?.Id}")
+            );
+            string[] left = Sorted(
+                (
+                    await db.Set<RqOpt.OCustomer>()
+                        .GroupJoin(orderSet, c => (int?)c.Id, o => o.CustomerId, (c, os) => new { c, os })
+                        .SelectMany(
+                            x => x.os.DefaultIfEmpty(),
+                            (x, o) => new { x.c.Name, OrderId = o == null ? (int?)null : o.Id }
+                        )
+                        .ToListAsync(Ct)
+                ).Select(x => $"{x.Name}/{x.OrderId}")
+            );
+            Same(expectedLeft, left, "LEFT JOIN");
+
+            // SelectMany over a collection navigation: INNER JOIN
+            string[] expectedNav = Sorted(customers.SelectMany(c => c.Orders, (c, o) => $"{c.Name}/{o.Id}"));
+            string[] nav = Sorted(
+                (
+                    await db.Set<RqOpt.OCustomer>().SelectMany(c => c.Orders, (c, o) => new { c.Name, o.Id }).ToListAsync(Ct)
+                ).Select(x => $"{x.Name}/{x.Id}")
+            );
+            Same(expectedNav, nav, "INNER JOIN");
+
+            // uncorrelated SelectMany: CROSS JOIN
+            string[] expectedCross = Sorted(customers.SelectMany(c => orders, (c, o) => $"{c.Name}/{o.Id}"));
+            string[] cross = Sorted(
+                (
+                    await db.Set<RqOpt.OCustomer>().SelectMany(c => orderSet, (c, o) => new { c.Name, o.Id }).ToListAsync(Ct)
+                ).Select(x => $"{x.Name}/{x.Id}")
+            );
+            Same(expectedCross, cross, "CROSS JOIN");
+        });
+    }
+}
+
+public static class RqPlain
+{
+    public sealed class Patron
+    {
+        public int Id { get; set; }
+
+        public int Age { get; set; }
+
+        public string Name { get; set; } = "";
+    }
+
+    public sealed class Model : IRqModel
+    {
+        public static void Configure(ModelBuilder modelBuilder) => modelBuilder.Entity<Patron>().ToTable("Patrons");
+    }
+}
+
+public sealed class DataRelationshipsAcceptanceUnchanged
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task a26_a_model_without_navigations_keeps_its_sql_ddl_and_save_order()
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            RqModelDb<RqPlain.Model> db = server.Model<RqPlain.Model>();
+            await db.Database.EnsureCreatedAsync(Ct);
+            Assert.DoesNotContain(
+                server.Log.Sent(),
+                l => l.Contains("FOREIGN KEY", StringComparison.Ordinal) || l.Contains("CREATE INDEX", StringComparison.Ordinal)
+            );
+
+            db.AddRange(
+                new RqPlain.Patron { Name = "a", Age = 1 },
+                new RqPlain.Patron { Name = "b", Age = 2 },
+                new RqPlain.Patron { Name = "c", Age = 3 }
+            );
+            await db.SaveChangesAsync(Ct);
+            RqModelDb<RqPlain.Model> work = server.Model<RqPlain.Model>();
+            List<RqPlain.Patron> all = await work.Set<RqPlain.Patron>().OrderBy(p => p.Id).ToListAsync(Ct);
+            work.Remove(all[0]);
+            all[1].Name = "changed";
+            work.Add(new RqPlain.Patron { Name = "new", Age = 9 });
+            server.Log.Clear();
+            await work.SaveChangesAsync(Ct);
+            string sql = string.Join("\n", server.Log.Trips());
+            int delete = sql.IndexOf("DELETE FROM \"Patrons\"", StringComparison.Ordinal);
+            int update = sql.IndexOf("UPDATE \"Patrons\"", StringComparison.Ordinal);
+            int insert = sql.IndexOf("INSERT INTO \"Patrons\"", StringComparison.Ordinal);
+            Assert.True(delete >= 0 && delete < update && update < insert, sql);
+
+            int age = 18;
+            server.Log.Clear();
+            await work.Set<RqPlain.Patron>().Where(p => p.Age > age).Select(p => p.Id).ToListAsync(Ct);
+            Assert.Equal(
+                "SELECT \"t0\".\"Id\" FROM \"Patrons\" AS \"t0\" WHERE \"t0\".\"Age\" > $1 [Parameters: ?]",
+                server.Log.Trips()[^1]
+            );
+            await work.Set<RqPlain.Patron>().OrderBy(p => p.Id).Skip(age).Take(5).Select(p => p.Name).ToListAsync(Ct);
+            Assert.Equal(
+                "SELECT \"t0\".\"Name\" FROM \"Patrons\" AS \"t0\" ORDER BY \"t0\".\"Id\" LIMIT $1 OFFSET $2 [Parameters: ?, ?]",
+                server.Log.Trips()[^1]
+            );
+        });
+    }
+}
+
+public sealed class DataRelationshipsAcceptanceSurface
+{
+    [Fact]
+    public void a28_every_public_data_type_is_experimental_drdata001()
+    {
+        Type[] unmarked =
+        [
+            .. typeof(DbContext)
+                .Assembly.GetExportedTypes()
+                .Where(t =>
+                    t.Namespace is { } n && (n == "Darkraise.Data" || n.StartsWith("Darkraise.Data.", StringComparison.Ordinal))
+                )
+                .Where(t => t.IsPublic)
+                .Where(t =>
+                    !t.CustomAttributes.Any(a =>
+                        a.AttributeType == typeof(System.Diagnostics.CodeAnalysis.ExperimentalAttribute)
+                        && a.ConstructorArguments.Count == 1
+                        && (string?)a.ConstructorArguments[0].Value == "DRDATA001"
+                    )
+                ),
+        ];
+        Assert.True(unmarked.Length == 0, string.Join(", ", unmarked.Select(t => t.FullName)));
+        foreach (
+            Type expected in new[]
+            {
+                typeof(DeleteBehavior),
+                typeof(QuerySplittingBehavior),
+                typeof(EF),
+                typeof(NavigationEntry),
+                typeof(PropertyEntry),
+                typeof(Darkraise.Data.Query.IIncludableQueryable<,>),
+            }
+        )
+            Assert.Contains(
+                expected.CustomAttributes,
+                a => a.AttributeType == typeof(System.Diagnostics.CodeAnalysis.ExperimentalAttribute)
+            );
+    }
+}
+
+public sealed class DataRelationshipsAcceptanceRoundTripPath
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task a23_the_save_behaviours_hold_with_chained_saves_off()
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            static void Off(PostgresContextOptionsBuilder pg) => pg.UseChainedSaves(false);
+
+            RqModelDb<RqCycles.Tree> tree = server.Open<RqModelDb<RqCycles.Tree>>(o => new RqModelDb<RqCycles.Tree>(o), Off);
+            await tree.Database.EnsureCreatedAsync(Ct);
+            RqCycles.Node grandchild = new();
+            RqCycles.Node child = new() { Children = { grandchild } };
+            RqCycles.Node root = new() { Children = { child } };
+            tree.Add(root);
+            server.Log.Clear();
+            await tree.SaveChangesAsync(Ct);
+            Assert.DoesNotContain(server.Log.Trips(), t => t.StartsWith("WITH", StringComparison.Ordinal));
+            Assert.Equal(root.Id, child.ParentId);
+            Assert.Equal(child.Id, grandchild.ParentId);
+
+            RqModelDb<RqCycles.Optional> cycle = server.Open<RqModelDb<RqCycles.Optional>>(
+                o => new RqModelDb<RqCycles.Optional>(o),
+                Off
+            );
+            await cycle.Database.EnsureCreatedAsync(Ct);
+            RqCycles.OptA a = new();
+            RqCycles.OptB b = new() { A = a };
+            a.B = b;
+            cycle.Add(a);
+            await cycle.SaveChangesAsync(Ct);
+            Assert.Equal(b.Id, a.BId);
+            Assert.Equal(a.Id, b.AId);
+
+            RqModelDb<RqMtm.Implicit> mtm = server.Open<RqModelDb<RqMtm.Implicit>>(o => new RqModelDb<RqMtm.Implicit>(o), Off);
+            await mtm.Database.EnsureCreatedAsync(Ct);
+            RqMtm.Post post = new()
+            {
+                Title = "p",
+                Tags =
+                {
+                    new RqMtm.Tag { Name = "a" },
+                    new RqMtm.Tag { Name = "b" },
+                },
+            };
+            mtm.Add(post);
+            await mtm.SaveChangesAsync(Ct);
+            Assert.Equal("2", await server.TextAsync("SELECT count(*) FROM \"PostTag\" WHERE \"PostsId\" = " + post.Id));
+
+            RqShop.Db shop = server.Open<RqShop.Db>(o => new RqShop.Db(o), Off);
+            await shop.Database.EnsureCreatedAsync(Ct);
+            RqShop.Customer ada = RqShop.NewCustomer("Ada", (10, 2), (20, 2));
+            shop.Add(ada);
+            await shop.SaveChangesAsync(Ct);
+            Assert.All(ada.Orders, o => Assert.Equal(ada.Id, o.CustomerId));
+            Assert.All(ada.Orders.SelectMany(o => o.Lines), l => Assert.NotEqual(0, l.OrderId));
+
+            RqShop.Customer moving = ada;
+            RqShop.Db del = server.Open<RqShop.Db>(o => new RqShop.Db(o), Off);
+            await del.Set<RqShop.Order>().ToListAsync(Ct);
+            RqShop.Customer loaded = await del.Set<RqShop.Customer>().SingleAsync(Ct);
+            del.Remove(loaded);
+            await del.SaveChangesAsync(Ct);
+            Assert.Equal("0", await server.TextAsync("SELECT count(*) FROM \"Order\""));
+            _ = moving;
         });
     }
 }
