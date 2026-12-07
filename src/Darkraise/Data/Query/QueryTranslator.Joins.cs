@@ -194,6 +194,8 @@ internal static partial class QueryTranslator
                 {
                     if (ReadsOuter(steps, outer))
                         throw Refused(body, NeedsLateral);
+                    if (steps.Selector is not null)
+                        throw Refused(body, "a paged SelectMany inner selects its element in the SelectMany's result selector.");
                     return NavigationNumbered(entity, navigation, skip, steps, [], out _);
                 }
             }
