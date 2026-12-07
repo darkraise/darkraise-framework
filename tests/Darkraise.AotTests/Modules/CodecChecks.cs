@@ -247,10 +247,36 @@ internal static class CodecChecks
         using IByteSource cursorBytes = ByteSource.FromMemory(Icon(cursor: true, 4, 8));
         ImageInfo cursor = new CurCodec().Identify(cursorBytes, DecodeLimits.Default, CancellationToken.None);
         context.Require(cursor is { FormatId: "cur", FrameCount: 2, Width: 8 }, "the cursor identifies as another image");
+
+        using FrameCollector frames = new();
+        ImageInfo decoded = new IcoCodec().DecodeFrames(bytes, new DecodeRequest(), frames, CancellationToken.None);
+        context.Require(
+            decoded.FrameCount == 2 && frames.Sinks.Count == 2,
+            $"{frames.Sinks.Count} frames of {decoded.FrameCount}"
+        );
+        context.Require(frames.Delays.All(delay => delay == TimeSpan.Zero), "an icon frame has a delay");
+        int[] sizes = [8, 4];
+        for (int i = 0; i < 2; i++)
+        {
+            int size = sizes[i];
+            using PixelBuffer frame = frames.Sinks[i].TakeBuffer();
+            context.Require(
+                frame.Format == PixelFormat.Bgra8 && frame.Width == size && frame.Height == size,
+                $"frame {i} header"
+            );
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                ReadOnlySpan<byte> pixel = frame.GetRow(0, y).Slice(x * 4, 4);
+                byte[] want = [(byte)(x * 16), (byte)(y * 16), (byte)size, (byte)(255 - x)];
+                context.Require(pixel.SequenceEqual(want), $"frame {i} pixel ({x},{y}) is {string.Join(",", pixel.ToArray())}");
+            }
+        }
     }
 
     // An icon or cursor of square 32-bit bitmap entries: each a 40-byte header whose height counts the colour rows
-    // and the mask rows, the colour rows and the 1-bit mask rows.
+    // and the mask rows, the colour rows, stored bottom-up, and the 1-bit mask rows. Pixel (x, y) holds the bytes
+    // 16x, 16y, the size and 255 - x.
     private static byte[] Icon(bool cursor, params int[] sizes)
     {
         using MemoryStream file = new();
@@ -267,6 +293,15 @@ internal static class CodecChecks
             BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(8), size * 2);
             BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(12), 1);
             BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(14), 32);
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                Span<byte> pixel = payload.AsSpan(40 + ((((size - 1 - y) * size) + x) * 4), 4);
+                pixel[0] = (byte)(x * 16);
+                pixel[1] = (byte)(y * 16);
+                pixel[2] = (byte)size;
+                pixel[3] = (byte)(255 - x);
+            }
             entry.Clear();
             entry[0] = (byte)size;
             entry[1] = (byte)size;

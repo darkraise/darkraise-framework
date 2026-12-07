@@ -1,4 +1,6 @@
 using System.Buffers.Binary;
+using Darkraise.Imaging.Codecs.Bmp;
+using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.IO;
@@ -26,6 +28,13 @@ internal readonly record struct IconImage(IconEntry Entry, long Offset, long Len
 // is kept, with ico.truncated. A file with no entry left is refused.
 //
 // The kept entries are the frames, best first: the most pixels, then the higher bit depth, then directory order.
+//
+// A decode walks the file as Identify does and then reads each frame it delivers through the view of that entry's
+// byte range, as Bgra8 at the frame's own size. A bitmap entry is its palette, its colour rows and its 1-bit mask
+// rows, both bottom-up. Below 32 bits a set mask bit makes the pixel transparent and leaves its colour; at 32 bits
+// the stored alpha is delivered, unless every alpha byte the entry holds is 0, when the mask decides as it does
+// below 32 bits. A pixel whose bytes the range does not hold whole is all zero, and a pixel it holds whose mask bit
+// it does not hold is opaque: the walk has already warned of such an entry. A PNG entry is decoded by PngCodec.
 internal sealed class IconFile
 {
     internal const int SniffLength = 22;
@@ -36,6 +45,25 @@ internal sealed class IconFile
     private const int EntryBytes = 16;
     private const int BitmapHeaderBytes = 40;
     private const int PngHeadBytes = 33;
+    private const int BandRows = 256;
+    private const uint OpaqueBlack = 0xFF000000u;
+
+    private static readonly PngCodec PngPayloads = new();
+
+    // An icon's 16-bit pixels are 5-5-5, and its 32-bit pixels blue, green, red and alpha bytes.
+    private static readonly Masks Rgb555 = new(
+        new MaskChannel(0x7C00),
+        new MaskChannel(0x03E0),
+        new MaskChannel(0x001F),
+        MaskChannel.Empty
+    );
+
+    private static readonly Masks Argb8888 = new(
+        new MaskChannel(0x00FF0000),
+        new MaskChannel(0x0000FF00),
+        new MaskChannel(0x000000FF),
+        new MaskChannel(0xFF000000)
+    );
 
     private readonly IconImage[] _images;
     private readonly int[] _frames;
@@ -158,6 +186,270 @@ internal sealed class IconFile
         };
     }
 
+    // The one frame the request names.
+    internal static ImageInfo Decode(
+        IByteSource source,
+        bool cursor,
+        string formatId,
+        DecodeRequest request,
+        IPixelSink sink,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(sink);
+        return Deliver(source, cursor, formatId, request, new OneFrameSink(sink), all: false, cancellationToken);
+    }
+
+    // Every frame from the one the request names on, best first.
+    internal static ImageInfo DecodeFrames(
+        IByteSource source,
+        bool cursor,
+        string formatId,
+        DecodeRequest request,
+        IFrameSink sink,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(sink);
+        return Deliver(source, cursor, formatId, request, sink, all: true, cancellationToken);
+    }
+
+    // The region is in the coordinates of each frame decoded. A frame's four bytes per pixel are charged, on top of
+    // the frames this call delivered before it, before its sink is asked for; the region does not lower the charge.
+    private static ImageInfo Deliver(
+        IByteSource source,
+        bool cursor,
+        string formatId,
+        DecodeRequest request,
+        IFrameSink sink,
+        bool all,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentOutOfRangeException.ThrowIfNegative(request.Frame, nameof(request));
+        IconFile icon = Read(source, request.Limits, cursor, cancellationToken);
+        int count = icon._frames.Length;
+        if (request.Frame >= count)
+            throw new ArgumentOutOfRangeException(
+                nameof(request),
+                request.Frame,
+                $"The icon has {count} frame(s); frame {request.Frame} does not exist."
+            );
+
+        long limit = request.Limits.MaxDecompressedBytes;
+        long charged = 0;
+        List<DecodeWarning>? payloadWarnings = null;
+        int last = all ? count - 1 : request.Frame;
+        for (int index = request.Frame; index <= last; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            IconImage image = icon._images[icon._frames[index]];
+            int width = image.Entry.Width;
+            int height = image.Entry.Height;
+            var whole = new RectI(0, 0, width, height);
+            RectI extent = request.Region is { } region ? RectI.Intersect(region, whole) : whole;
+            if (extent.IsEmpty)
+                throw new ArgumentOutOfRangeException(
+                    nameof(request),
+                    $"The region {request.Region} misses frame {index} of the icon, which is {width}x{height}."
+                );
+            long pixels = (long)width * height;
+            if (pixels > (limit - charged) / 4)
+                throw new ImageLimitExceededException(
+                    $"Frame {index} of the icon decodes to four bytes for each of its {width}x{height} pixels, after "
+                        + $"{charged} bytes of the frames before it; the limit is {limit} bytes."
+                );
+            charged += pixels * 4;
+            long bandBytes = (long)width * 4 * Math.Min(BandRows, height);
+            if (bandBytes > Array.MaxLength)
+                throw new ImageLimitExceededException(
+                    $"A band of frame {index} of the icon needs {bandBytes} bytes, more than one buffer can hold."
+                );
+
+            IPixelSink? output = sink.BeginFrame(index, TimeSpan.Zero);
+            if (output is null)
+                break;
+            var header = new ImageHeader(new SizeI(width, height), PixelFormat.Bgra8, 1, null, whole);
+            IPixelSink target = extent == whole ? output : new ExtentSink(output, extent);
+            using var range = new SliceSource(source, image.Offset, image.Length);
+            if (!image.Entry.IsPng)
+            {
+                DecodeBitmap(range, image, header, target, cancellationToken);
+                continue;
+            }
+
+            // The payload is decoded under the caller's limits alone, and neither the frame nor the region of the
+            // request reaches it. Its warnings and its exceptions pass through.
+            var payload = new DecodeRequest { Limits = request.Limits };
+            ImageInfo decoded = PngPayloads.Decode(range, payload, new BmpCodec.PayloadSink(target, header), cancellationToken);
+            if (decoded.Warnings.Count > 0)
+                (payloadWarnings ??= []).AddRange(decoded.Warnings);
+        }
+
+        ImageInfo info = icon.Describe(formatId);
+        return payloadWarnings is null ? info : info with { Warnings = [.. icon._warnings, .. payloadWarnings] };
+    }
+
+    // One bitmap entry in bands of at most BandRows rows. Rows are stored bottom-up, so a band's colour rows are
+    // one block of the entry and its mask rows another.
+    private static void DecodeBitmap(
+        SliceSource range,
+        in IconImage image,
+        ImageHeader header,
+        IPixelSink sink,
+        CancellationToken cancellationToken
+    )
+    {
+        int width = image.Entry.Width;
+        int height = image.Entry.Height;
+        int bits = image.Entry.BitsPerPixel;
+        // Neither stride passes four bytes a pixel, which the caller has held to one buffer for a band.
+        int stride = (int)((((long)width * bits) + 31) / 32 * 4);
+        int maskStride = (int)(((long)width + 31) / 32 * 4);
+        int outStride = width * 4;
+        long pixelOffset = BitmapHeaderBytes + (4L * image.PaletteColors);
+        long maskOffset = pixelOffset + ((long)stride * height);
+        var bmp = new BmpHeader(
+            width,
+            height,
+            bits,
+            TopDown: false,
+            BmpEncoding.Uncompressed,
+            pixelOffset,
+            ReadPalette(range, image.PaletteColors),
+            bits == 16 ? Rgb555 : Argb8888,
+            ProfileOffset: 0,
+            ProfileLength: 0,
+            PayloadLength: 0
+        );
+
+        int bandRows = Math.Min(BandRows, height);
+        byte[] colour = CodecBuffers.Rent(stride * bandRows);
+        byte[] mask = CodecBuffers.Rent(maskStride * bandRows);
+        byte[] band = CodecBuffers.Rent(outStride * bandRows);
+        try
+        {
+            bool masked =
+                bits < 32 || HoldsNoAlpha(range, pixelOffset, maskOffset, colour.AsSpan(0, stride * bandRows), cancellationToken);
+            sink.Begin(header);
+            int rows;
+            for (int bandY = 0; bandY < height; bandY += rows)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                rows = Math.Min(BandRows, height - bandY);
+                long firstStored = height - bandY - rows;
+                int held = ReadHeld(range, pixelOffset + (firstStored * stride), colour.AsSpan(0, rows * stride));
+                int heldMask = masked
+                    ? ReadHeld(range, maskOffset + (firstStored * maskStride), mask.AsSpan(0, rows * maskStride))
+                    : 0;
+                for (int r = 0; r < rows; r++)
+                {
+                    int stored = rows - 1 - r;
+                    int rowBytes = Math.Clamp(held - (stored * stride), 0, stride);
+                    Span<byte> pixels = band.AsSpan(r * outStride, outStride);
+                    int whole = (int)Math.Min(width, (long)rowBytes * 8 / bits);
+                    // Zeros are written: the pooled buffer holds whatever its last user left.
+                    if (whole < width)
+                        pixels.Clear();
+                    if (whole == 0)
+                        continue;
+                    BmpHeader part = whole == width ? bmp : bmp with { Width = whole };
+                    BmpRows.DecodeRow(colour.AsSpan(stored * stride, rowBytes), pixels, in part);
+                    if (!masked)
+                        continue;
+                    int maskBytes = Math.Clamp(heldMask - (stored * maskStride), 0, maskStride);
+                    ReadOnlySpan<byte> maskRow = mask.AsSpan(stored * maskStride, maskBytes);
+                    for (int x = 0; x < whole; x++)
+                    {
+                        bool hidden = x >> 3 < maskBytes && (maskRow[x >> 3] & (0x80 >> (x & 7))) != 0;
+                        pixels[(x * 4) + 3] = hidden ? (byte)0 : (byte)255;
+                    }
+                }
+                sink.WriteRows(0, bandY, rows, band.AsSpan(0, rows * outStride), outStride);
+            }
+        }
+        finally
+        {
+            CodecBuffers.Return(colour);
+            CodecBuffers.Return(mask);
+            CodecBuffers.Return(band);
+        }
+    }
+
+    // Whether every alpha byte of the 32-bit pixels the entry holds whole, from offset up to end, is 0.
+    private static bool HoldsNoAlpha(SliceSource range, long offset, long end, Span<byte> buffer, CancellationToken ct)
+    {
+        long whole = (Math.Min(end, range.Length) - offset) / 4 * 4;
+        int chunk = buffer.Length / 4 * 4;
+        for (long done = 0; done < whole; done += chunk)
+        {
+            ct.ThrowIfCancellationRequested();
+            Span<byte> pixels = buffer[..(int)Math.Min(chunk, whole - done)];
+            ReadHeld(range, offset + done, pixels);
+            for (int i = 3; i < pixels.Length; i += 4)
+            {
+                if (pixels[i] != 0)
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    // Reads what the entry holds of destination's bytes at offset, and returns their count.
+    private static int ReadHeld(SliceSource range, long offset, Span<byte> destination)
+    {
+        int count = (int)Math.Clamp(range.Length - offset, 0, destination.Length);
+        if (count > 0 && range.ReadAt(offset, destination[..count]) < count)
+            throw new MalformedFileException("The source ended before the length it reports.");
+        return count;
+    }
+
+    // The walk kept the entry only with its whole palette inside its range. The reserved byte of an entry is not
+    // its alpha, and an index past the stored colours reads opaque black, as in a BMP file.
+    private static uint[] ReadPalette(SliceSource range, int colors)
+    {
+        if (colors == 0)
+            return [];
+        Span<byte> stored = stackalloc byte[4 * 256];
+        stored = stored[..(4 * colors)];
+        if (range.ReadAt(BitmapHeaderBytes, stored) < stored.Length)
+            throw new MalformedFileException("The source ended before the length it reports.");
+        var palette = new uint[256];
+        Array.Fill(palette, OpaqueBlack);
+        for (int i = 0; i < colors; i++)
+            palette[i] = BinaryPrimitives.ReadUInt32LittleEndian(stored[(i * 4)..]) | OpaqueBlack;
+        return palette;
+    }
+
+    // Decode delivers only the requested frame, the one frame the decoder begins.
+    private sealed class OneFrameSink(IPixelSink sink) : IFrameSink
+    {
+        public IPixelSink BeginFrame(int index, TimeSpan delay) => sink;
+    }
+
+    // Hands on the part of a frame's rows that the extent holds, under a header that names the extent.
+    private sealed class ExtentSink(IPixelSink inner, RectI extent) : IPixelSink
+    {
+        public void Begin(ImageHeader header) => inner.Begin(header with { Extent = extent });
+
+        public void WriteRows(int plane, int y, int rowCount, ReadOnlySpan<byte> rows, int stride)
+        {
+            int first = Math.Max(y, extent.Y);
+            int end = Math.Min(y + rowCount, extent.Bottom);
+            if (end <= first)
+                return;
+            int length = ((end - first - 1) * stride) + (extent.Width * 4);
+            inner.WriteRows(
+                plane,
+                first - extent.Y,
+                end - first,
+                rows.Slice(((first - y) * stride) + (extent.X * 4), length),
+                stride
+            );
+        }
+    }
+
     private static int BestFirst(IconEntry a, int indexA, IconEntry b, int indexB)
     {
         int order = ((long)b.Width * b.Height).CompareTo((long)a.Width * a.Height);
@@ -231,10 +523,7 @@ internal sealed class IconFile
         }
 
         if (code is null && keptBytes + range.Length > source.Length)
-            (code, problem) = (
-                CorruptEntryCode,
-                "its bytes would take the kept entries past the length of the file"
-            );
+            (code, problem) = (CorruptEntryCode, "its bytes would take the kept entries past the length of the file");
 
         if (code is not null)
         {
