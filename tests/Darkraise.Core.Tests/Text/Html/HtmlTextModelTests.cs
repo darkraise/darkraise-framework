@@ -183,7 +183,7 @@ public class HtmlTextModelTests
         Assert.Equal("A & B", text.Text);
         Assert.Equal("A & B", element.InnerText);
         Assert.Equal("A & B", text.ToString());
-        foreach (var result in HtmlSerialisationPaths.Writer(element))
+        foreach (var result in HtmlSerialisationPaths.All(element))
         {
             if (result.Kind == MarkupKind.Document)
             {
@@ -211,7 +211,7 @@ public class HtmlTextModelTests
             {
                 var element = HostElement(name);
                 SingleText(element).Text = text;
-                foreach (var result in HtmlSerialisationPaths.Writer(element))
+                foreach (var result in HtmlSerialisationPaths.All(element))
                 {
                     var reparsed = HtmlSerialisationPaths.Reparse(result, name);
                     var children = reparsed.ChildNodes.ToList();
@@ -236,9 +236,16 @@ public class HtmlTextModelTests
 
             Assert.Equal(RawSource, SingleText(element).Text);
             Assert.Equal("after", doc.GetElementsByTagName("p")[0].InnerText);
-            foreach (var result in HtmlSerialisationPaths.Writer(element))
+            foreach (var result in HtmlSerialisationPaths.All(element))
             {
-                Assert.Contains($"<{name}>{RawSource}</{name}>", result.Markup);
+                if (result.Kind is MarkupKind.Document or MarkupKind.Element)
+                {
+                    Assert.Contains($"<{name}>{RawSource}</{name}>", result.Markup);
+                }
+                else
+                {
+                    Assert.Equal(RawSource, result.Markup);
+                }
             }
         }
     }
@@ -246,12 +253,100 @@ public class HtmlTextModelTests
     [Fact]
     public void Reserialising_a_parsed_document_is_stable()
     {
-        foreach (var source in StableDocuments())
+        Func<HtmlDocument, string>[] writers = [doc => HtmlWriter.Write(doc), doc => doc.ToHtml(), doc => doc.OuterHtml];
+        foreach (var write in writers)
         {
-            var once = HtmlWriter.Write(HtmlParser.Parse(source));
-            var twice = HtmlWriter.Write(HtmlParser.Parse(once));
+            foreach (var source in StableDocuments())
+            {
+                var once = write(HtmlParser.Parse(source));
+                var twice = write(HtmlParser.Parse(once));
 
-            Assert.Equal(once, twice);
+                Assert.Equal(once, twice);
+            }
         }
+    }
+
+    [Fact]
+    public void Escaped_markup_in_text_is_never_written_as_markup()
+    {
+        var p = FirstElement("<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>", "p");
+        var failures = new List<string>();
+        foreach (var result in HtmlSerialisationPaths.All(p))
+        {
+            var reparsed = HtmlSerialisationPaths.Reparse(result, "p");
+            if (!result.Markup.Contains("&lt;script&gt;") || reparsed.OwnerDocument!.GetElementsByTagName("script").Count != 0)
+            {
+                failures.Add($"{result.Path}: {result.Markup}");
+            }
+        }
+
+        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
+    }
+
+    [Fact]
+    public void Attribute_values_survive_writing_and_parsing()
+    {
+        var failures = new List<string>();
+        foreach (var text in Texts)
+        {
+            var element = HostElement("p");
+            element.SetAttribute("data-v", text);
+            var results = HtmlSerialisationPaths
+                .All(element)
+                .Where(r => r.Kind is MarkupKind.Document or MarkupKind.Element)
+                .Append(
+                    new PathResult(
+                        "HtmlWriter.Write(element, single quotes)",
+                        MarkupKind.Element,
+                        HtmlWriter.Write(element, new HtmlWriterOptions { AttributeQuoteChar = '\'' })
+                    )
+                );
+            foreach (var result in results)
+            {
+                var value = HtmlSerialisationPaths.Reparse(result, "p").GetAttribute("data-v");
+                if (value != text)
+                {
+                    failures.Add($"{text}, {result.Path}: {value}");
+                }
+            }
+
+            var escaped = Escape(text).Replace("\"", "&quot;");
+            Assert.Equal($"data-v=\"{escaped}\"", element.GetAttributeNode("data-v")!.ToString());
+        }
+
+        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
+        Assert.Equal("hidden=\"\"", new HtmlAttribute("hidden").ToString());
+    }
+
+    private static HtmlElement DivChain(int count)
+    {
+        var outer = new HtmlElement("div");
+        var current = outer;
+        for (var i = 1; i < count; i++)
+        {
+            var child = new HtmlElement("div");
+            current.AppendChild(child);
+            current = child;
+        }
+
+        return outer;
+    }
+
+    private static HtmlDocument DocumentOf(HtmlElement element)
+    {
+        var doc = new HtmlDocument();
+        doc.AppendChild(element);
+        return doc;
+    }
+
+    [Fact]
+    public void Nesting_deeper_than_the_limit_throws()
+    {
+        Assert.NotEmpty(DivChain(1025).OuterHtml);
+        Assert.Throws<InvalidOperationException>(() => DivChain(1026).OuterHtml);
+        Assert.NotEmpty(DocumentOf(DivChain(1025)).ToHtml());
+        Assert.Throws<InvalidOperationException>(() => DocumentOf(DivChain(1026)).ToHtml());
+        Assert.NotEmpty(DivChain(1026).InnerHtml);
+        Assert.Throws<InvalidOperationException>(() => DivChain(1027).InnerHtml);
     }
 }

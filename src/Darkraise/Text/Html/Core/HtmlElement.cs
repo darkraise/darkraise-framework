@@ -1,4 +1,5 @@
 using System.Text;
+using Darkraise.Text.Html.Serialization;
 
 namespace Darkraise.Text.Html.Core;
 
@@ -341,57 +342,10 @@ public class HtmlElement : HtmlNode
     }
 
     /// <inheritdoc/>
-    public override string InnerHtml
-    {
-        get
-        {
-            var sb = new StringBuilder();
-            var node = _firstChild;
-            while (node is not null)
-            {
-                sb.Append(node.OuterHtml);
-                node = node._nextSibling;
-            }
-
-            return sb.ToString();
-        }
-    }
+    public override string InnerHtml => HtmlWriter.InnerMarkup(this);
 
     /// <inheritdoc/>
-    public override string OuterHtml
-    {
-        get
-        {
-            var sb = new StringBuilder();
-            sb.Append('<');
-            sb.Append(LocalName);
-
-            foreach (var attr in _attributes.Values)
-            {
-                sb.Append(' ');
-                sb.Append(attr.Name);
-                if (attr.Value.Length > 0)
-                {
-                    sb.Append("=\"");
-                    sb.Append(EncodeAttributeValue(attr.Value));
-                    sb.Append('"');
-                }
-            }
-
-            if (IsVoidElement)
-            {
-                sb.Append('>');
-                return sb.ToString();
-            }
-
-            sb.Append('>');
-            sb.Append(InnerHtml);
-            sb.Append("</");
-            sb.Append(LocalName);
-            sb.Append('>');
-            return sb.ToString();
-        }
-    }
+    public override string OuterHtml => HtmlWriter.OuterMarkup(this);
 
     // -------------------------------------------------------------------------
     // Construction
@@ -481,46 +435,4 @@ public class HtmlElement : HtmlNode
     // -------------------------------------------------------------------------
     // Encoding helpers
     // -------------------------------------------------------------------------
-
-    /// <summary>
-    /// Encodes characters that are special inside a double-quoted attribute value:
-    /// <c>&amp;</c>, <c>&quot;</c>, <c>&lt;</c>, and <c>&gt;</c>.
-    /// This mirrors the logic in <c>HtmlWriter.WriteEncodedAttributeValue</c> and
-    /// avoids any dependency on <c>System.Web.HttpUtility</c>.
-    /// </summary>
-    private static string EncodeAttributeValue(string value)
-    {
-        // Fast path: nothing to encode.
-        var needsEncoding = false;
-        foreach (var ch in value)
-        {
-            if (ch is '&' or '"' or '<' or '>')
-            {
-                needsEncoding = true;
-                break;
-            }
-        }
-
-        if (!needsEncoding)
-        {
-            return value;
-        }
-
-        var sb = new StringBuilder(value.Length + 8);
-        foreach (var ch in value)
-        {
-            sb.Append(
-                ch switch
-                {
-                    '&' => "&amp;",
-                    '"' => "&quot;",
-                    '<' => "&lt;",
-                    '>' => "&gt;",
-                    _ => null,
-                } ?? ch.ToString()
-            );
-        }
-
-        return sb.ToString();
-    }
 }

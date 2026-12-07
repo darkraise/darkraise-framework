@@ -1,3 +1,5 @@
+using Darkraise.Text.Html.Serialization;
+
 namespace Darkraise.Text.Html.Core;
 
 /// <summary>
@@ -27,10 +29,10 @@ public sealed class HtmlTextNode : HtmlNode
     public override string InnerText => Text;
 
     /// <inheritdoc/>
-    public override string InnerHtml => Text;
+    public override string InnerHtml => HtmlWriter.OuterMarkup(this);
 
     /// <inheritdoc/>
-    public override string OuterHtml => Text;
+    public override string OuterHtml => HtmlWriter.OuterMarkup(this);
 
     /// <summary>
     /// Initializes a new <see cref="HtmlTextNode"/> with the given characters.
@@ -44,6 +46,6 @@ public sealed class HtmlTextNode : HtmlNode
     /// <inheritdoc/>
     public override HtmlNode Clone(bool deep = true) => new HtmlTextNode(Text);
 
-    /// <summary>Returns the raw text content of this node.</summary>
+    /// <summary>Returns the characters of this node, not escaped: the same string as <see cref="Text"/>.</summary>
     public override string ToString() => Text;
 }
