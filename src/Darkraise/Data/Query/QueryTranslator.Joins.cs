@@ -346,7 +346,6 @@ internal static partial class QueryTranslator
                 ignoreIncludes = ignoreIncludes,
                 aliases = aliases + 1,
                 scope = new(scope),
-                setSlots = setSlots,
             };
             inner.Apply(tree);
             if (inner.element is GroupingElement grouping)

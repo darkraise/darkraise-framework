@@ -1,6 +1,4 @@
-using System.Linq.Expressions;
 using Darkraise.Data;
-using Darkraise.Data.Providers.Postgres;
 using Darkraise.Data.Query;
 using Darkraise.Data.Testing.Query;
 using Led = Darkraise.Data.Testing.Model.Grouping;
@@ -95,7 +93,14 @@ public sealed class SubqueryGoldenTests
 
         IQueryable<int> counted = ledger.Customers.Select(c => ledger.Orders.Where(o => o.CustomerId == c.Id).Count());
         Writes(("SELECT (SELECT COUNT(*)::integer" + Orders + ") FROM \"Customer\" AS \"t0\"", []), Statement(ledger, counted));
-        Assert.Single(Translate(ledger, counted.Expression).SetSlots);
+        QuerySplicer.Splice(
+            counted.Expression,
+            TerminalOperator.ToList,
+            ledger.GetQueries(),
+            ledger.QueryProvider,
+            out QueryCache.ShapeMatch match
+        );
+        Assert.Single(match.SetSlots);
     }
 
     [Fact]
@@ -388,19 +393,5 @@ public sealed class SubqueryGoldenTests
     {
         Assert.Equal(expected.Sql, actual.Sql);
         Assert.Equal(expected.Values, actual.Values);
-    }
-
-    private static TranslatedQuery Translate(DbContext context, Expression tree)
-    {
-        ShapeKey key = ShapeKey.Capture(tree, TerminalOperator.ToList);
-        Assert.True(key.TryMatch(tree, TerminalOperator.ToList, out object?[] values));
-        return QueryTranslator.Translate(
-            key,
-            NullPattern.Of(key.Slots, values),
-            context.GetModel(),
-            context.GetRowTypes(),
-            PostgresSqlDialect.Instance,
-            sensitive: false
-        );
     }
 }

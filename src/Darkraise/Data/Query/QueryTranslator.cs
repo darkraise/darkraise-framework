@@ -25,9 +25,6 @@ internal sealed record TranslatedQuery(
     bool Composed
 )
 {
-    /// <summary>The slots read as sets: each value must be a set of the context that runs the query (spec §3.6, R4).</summary>
-    public IReadOnlyList<int> SetSlots { get; init; } = [];
-
     /// <summary>
     /// The Warning logged when one level of the includes holds several collections and no split behaviour is set, whose
     /// rows repeat for each combination (spec §3.7); otherwise null.
@@ -209,9 +206,6 @@ internal static partial class QueryTranslator
         // The elements of lambda parameters other than an operator's own: a join's two sides, a correlated inner.
         private Dictionary<ParameterExpression, Element> scope = [];
 
-        // The slots read as sets, shared with the translations of inner sequences.
-        private List<int> setSlots = [];
-
         // The scalar terminals ignore includes (spec §3.7, A29): a Select may then drop an included entity.
         private bool ignoreIncludes;
 
@@ -285,7 +279,6 @@ internal static partial class QueryTranslator
                     Start(root);
                     break;
                 case SlotExpression slot when SlotWalker.SetEntityType(slot.ValueType) is { } set:
-                    setSlots.Add(slot.Index);
                     rootType = set;
                     Start(set);
                     break;

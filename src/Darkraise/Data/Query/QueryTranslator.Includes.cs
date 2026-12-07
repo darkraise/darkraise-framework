@@ -334,7 +334,6 @@ internal static partial class QueryTranslator
             {
                 ignoreIncludes = true,
                 aliases = aliases,
-                setSlots = setSlots,
             };
             (Element dependents, EntityElement? crossed) = start(inner);
             inner.element = dependents;

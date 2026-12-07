@@ -67,8 +67,8 @@ public sealed class CapturedQueryTests
         IQueryable<int> viaVariable = ledger.Customers.Where(c => all.Any(o => o.CustomerId == c.Id)).Select(c => c.Id);
         IQueryable<int> inline = ledger.Customers.Where(c => ledger.Orders.Any(o => o.CustomerId == c.Id)).Select(c => c.Id);
         Assert.Equal(Statement(ledger, inline).Sql, Statement(ledger, viaVariable).Sql);
-        Assert.Empty(Prepare(ledger, viaVariable, out _).SetSlots);
-        Assert.Single(Prepare(ledger, inline, out _).SetSlots);
+        Assert.Empty(SetSlots(ledger, viaVariable));
+        Assert.Single(SetSlots(ledger, inline));
 
         // A captured query as SelectMany's collection.
         IQueryable<Led.Order> composed = ledger.Orders.Where(o => o.Total > t);
@@ -377,6 +377,19 @@ public sealed class CapturedQueryTests
 
     private static QueryText Prepare<T>(DbContext context, IQueryable<T> query, out object?[] values) =>
         context.QueryProvider.Executor.Prepare<T, List<T>>(query.Expression, TerminalOperator.ToList, out values);
+
+    // The slots the foreign-set check reads: those of the final tree, once the captured queries are spliced.
+    private static IReadOnlyList<int> SetSlots(DbContext context, IQueryable query)
+    {
+        _ = QuerySplicer.Splice(
+            query.Expression,
+            TerminalOperator.ToList,
+            context.GetQueries(),
+            context.QueryProvider,
+            out QueryCache.ShapeMatch match
+        );
+        return match.SetSlots;
+    }
 
     private static T Fails<T>(DbContext context, IQueryable query)
         where T : Exception
