@@ -473,7 +473,6 @@ public sealed class OperatorGoldenTests
     {
         const string unsupported = " is not supported by Darkraise.Data queries.";
         const string overload = "the overload taking an index, a comparer or a Range is not supported.";
-        const string subquery = "a captured query cannot be read as a subquery.";
         IQueryable<Patron> Patrons(QueryShop s) => s.Patrons;
         return new()
         {
@@ -532,16 +531,6 @@ public sealed class OperatorGoldenTests
                 TerminalOperator.ToList,
                 "((IOrderedQueryable<Patron>)Patron.OrderBy(p => p.Id).Take(<Int32>)).ThenBy(p => p.Name)",
                 "ThenBy applies only directly after OrderBy, OrderByDescending, ThenBy or ThenByDescending."
-            ),
-            ["captured-queryable"] = new(
-                s =>
-                {
-                    IQueryable<Visit> visits = s.Visits.Where(v => v.Id > 0);
-                    return Patrons(s).Where(p => visits.Any(v => v.PatronId == p.Id)).Expression;
-                },
-                TerminalOperator.ToList,
-                "visits",
-                subquery
             ),
         };
     }

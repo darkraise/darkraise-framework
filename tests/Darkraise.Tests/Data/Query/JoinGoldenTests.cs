@@ -10,8 +10,6 @@ public sealed class JoinGoldenTests
 {
     private const string Offline = "Host=localhost;Username=none;Database=none";
 
-    private const string Subquery = ": a captured query cannot be read as a subquery.";
-
     private const string OrderCustomer =
         " FROM \"Order\" AS \"t0\" INNER JOIN \"Customer\" AS \"t1\" ON \"t0\".\"CustomerId\" = \"t1\".\"Id\"";
 
@@ -194,11 +192,6 @@ public sealed class JoinGoldenTests
                 .ToListAsync()
         );
         Assert.Equal(error.Message, grouped.Message);
-
-        IQueryable<Rel.Order> composed = orders.Where(o => o.Total > 0);
-        IQueryable<Rel.Order> typed = orders;
-        await Refused(shop.Set<Rel.Customer>().SelectMany(c => composed), "composed" + Subquery);
-        await Refused(shop.Set<Rel.Customer>().SelectMany(c => typed.Where(o => o.CustomerId == c.Id)), "typed" + Subquery);
 
         // The set's type is structure: two captured sets of different types never share a shape or a text.
         DbSet<Rel.Passport> passports = shop.Set<Rel.Passport>();

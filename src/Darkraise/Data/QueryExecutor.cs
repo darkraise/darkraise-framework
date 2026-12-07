@@ -59,19 +59,29 @@ internal sealed class QueryExecutor(DbContext context)
     /// The text of <paramref name="tree"/>, found or translated, with its slot values: every value is checked and the
     /// paging Warning logged once per text, by the first context with a logger that runs it, before any connection is
     /// rented. The text is shared by every context of the model, so what differs between contexts (sensitive data
-    /// logging, the logger) is read from this one, never from the text.
+    /// logging, the logger) is read from this one, never from the text. The tree's captured queries are spliced first, and
+    /// the text is the final tree's (spec §3.7).
     /// </summary>
     internal QueryText Prepare<TElement, TResult>(Expression tree, TerminalOperator terminal, out object?[] slots)
     {
-        QueryText text = context
-            .GetQueries()
-            .GetOrAdd(
-                tree,
-                terminal,
-                (key, pattern) => Translate<TElement, TResult>(key, pattern, terminal),
-                out slots,
-                context.Options.Provider?.SplitQuery
-            );
+        QueryCache cache = context.GetQueries();
+        Expression final = QuerySplicer.Splice(tree, terminal, cache, context.QueryProvider, out QueryCache.ShapeMatch match);
+        slots = match.SlotValues;
+        // A cached text is shared by every context of the model; each set must be one this context owns. Checked before
+        // the text is found, so a query that fails here caches no text.
+        foreach (int slot in match.SetSlots)
+        {
+            var set = slots[slot] as IQueryable;
+            if (set is null || !ReferenceEquals(set.Provider, context.QueryProvider))
+                throw ForeignSet(
+                    set is null ? "DbSet that is null" : $"DbSet<{set.ElementType.Name}> of another context instance"
+                );
+        }
+        // A Join's inner set, and a set a captured query reads, is a root in the final tree itself, which the shape key
+        // does not tell apart from this context's: walked on every execution.
+        if (ForeignRoots.Find(final, context) is { } root)
+            throw ForeignSet($"DbSet<{root.EntityType.Name}> of another context instance");
+        QueryText text = cache.GetOrAdd(match, final, (key, pattern) => Translate<TElement, TResult>(key, pattern, terminal));
         foreach (ParameterPlan plan in text.Parameters)
             plan.Check(slots, context.Options.SensitiveDataLogging);
         foreach ((_, IReadOnlyList<ParameterPlan> parameters) in text.Split?.Statements ?? [])
@@ -79,18 +89,6 @@ internal sealed class QueryExecutor(DbContext context)
             foreach (ParameterPlan plan in parameters)
                 plan.Check(slots, context.Options.SensitiveDataLogging);
         }
-        foreach (int slot in text.SetSlots)
-        {
-            // A cached text is shared by every context of the model; the set must be one this context owns.
-            var set = slots[slot] as IQueryable;
-            if (set is null || !ReferenceEquals(set.Provider, context.QueryProvider))
-                throw ForeignSet(
-                    set is null ? "DbSet that is null" : $"DbSet<{set.ElementType.Name}> of another context instance"
-                );
-        }
-        // A Join's inner set is a root in the tree itself, which the shape key does not tell apart from this context's.
-        if (ForeignRoots.Find(tree, context) is { } root)
-            throw ForeignSet($"DbSet<{root.EntityType.Name}> of another context instance");
         if (context.Options.Logger is { } logger)
         {
             if (text.ClaimPagingWarning())
@@ -382,7 +380,8 @@ internal sealed class QueryExecutor(DbContext context)
     // The shaper of a text and whether its shape tracks, both fixed by the shape.
     private sealed record CachedShaper(object Shaper, bool Tracking);
 
-    private static InvalidOperationException ForeignSet(string name) =>
+    /// <summary>The refusal of a query that reads <paramref name="name"/>, a set or query of another context.</summary>
+    internal static InvalidOperationException ForeignSet(string name) =>
         new($"The query reads a {name}; a query reads only the sets of the context that runs it.");
 
     // The first root of the tree whose set belongs to another context.

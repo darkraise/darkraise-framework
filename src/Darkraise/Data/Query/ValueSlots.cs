@@ -151,9 +151,17 @@ internal sealed class SlotWalker(bool templates) : ExpressionVisitor
         // where it may (spec §3.6, R4) and refuses it elsewhere.
         if (result.IsValue && IsSet(node.Type))
             result = Reach.CapturedSet;
+        // A captured query is a value together with the operators composed on it, which the splice replaces by its
+        // expression (spec §3.7); a parent that reduces it (Any, Count) is structure, never evaluated, which would run it.
+        else if (result.IsValue && IsQuery(node.Type))
+            result = Reach.CapturedQuery;
+        else if (result.IsValue && result.HoldsQuery)
+            result = Reach.Structure;
         reach[node] = result;
         return result;
     }
+
+    private static bool IsQuery(Type type) => typeof(IQueryable).IsAssignableFrom(type) && !IsSet(type);
 
     /// <summary>The entity type of a <c>DbSet&lt;T&gt;</c> type; null for any other type.</summary>
     /// <param name="type">A slot's static type.</param>
@@ -163,8 +171,9 @@ internal sealed class SlotWalker(bool templates) : ExpressionVisitor
     private static bool IsSet(Type type) => type.IsGenericType && type.GetGenericTypeDefinition().FullName == SetType;
 
     // What a subtree reaches: a query root (or another node that is never a value) and its free lambda parameters.
-    // Captured: the subtree is a captured set, a value itself whose parents are structure.
-    private sealed record Reach(bool Root, IReadOnlySet<ParameterExpression> Free, bool Captured = false)
+    // Captured: the subtree is a captured set, a value itself whose parents are structure. HoldsQuery: the value holds a
+    // captured query, so only a parent that is itself a query stays a value.
+    private sealed record Reach(bool Root, IReadOnlySet<ParameterExpression> Free, bool Captured = false, bool HoldsQuery = false)
     {
         public static readonly Reach Value = new(false, new HashSet<ParameterExpression>());
 
@@ -172,19 +181,29 @@ internal sealed class SlotWalker(bool templates) : ExpressionVisitor
 
         public static readonly Reach CapturedSet = new(false, new HashSet<ParameterExpression>(), Captured: true);
 
+        public static readonly Reach CapturedQuery = new(false, new HashSet<ParameterExpression>(), HoldsQuery: true);
+
         public bool IsValue => !Root && Free.Count == 0;
 
         public static Reach Merge(IEnumerable<Reach> parts)
         {
             bool root = false;
+            bool query = false;
             HashSet<ParameterExpression>? free = null;
             foreach (Reach part in parts)
             {
                 root |= part.Root || part.Captured;
+                query |= part.HoldsQuery;
                 if (part.Free.Count > 0)
                     (free ??= []).UnionWith(part.Free);
             }
-            return free is null ? (root ? Structure : Value) : new Reach(root, free);
+            return free is null
+                ? (
+                    root ? Structure
+                    : query ? CapturedQuery
+                    : Value
+                )
+                : new Reach(root, free, HoldsQuery: query);
         }
 
         public Reach Without(IReadOnlyList<ParameterExpression> bound)
@@ -193,7 +212,7 @@ internal sealed class SlotWalker(bool templates) : ExpressionVisitor
                 return this;
             var free = new HashSet<ParameterExpression>(Free);
             free.ExceptWith(bound);
-            return new Reach(Root, free);
+            return new Reach(Root, free, Captured, HoldsQuery);
         }
     }
 
