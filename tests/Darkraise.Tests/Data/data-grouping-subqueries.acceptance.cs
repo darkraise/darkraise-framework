@@ -594,6 +594,48 @@ public sealed class DataGroupingSubqueriesAcceptance
         Assert.Contains(99m, Statement(db, query).Values);
     }
 
+    [Fact]
+    public void a14_a_splice_shape_counts_against_the_capacity_and_is_evicted_by_the_sweep()
+    {
+        using GsLedger db = GsLedger.Offline();
+        var cache = new QueryCache("gs-eviction", capacity: 4);
+        decimal t = 1m;
+        IQueryable<Led.Order> held = db.Orders.Where(o => o.Total > t);
+        Expression outer = db.Customers.Where(c => held.Any(o => o.CustomerId == c.Id)).Select(c => c.Id).Expression;
+        Expression final = QuerySplicer.Splice(outer, TerminalOperator.ToList, cache, db.QueryProvider);
+        Assert.NotSame(outer, final);
+        Assert.NotNull(cache.FindSplice(outer, TerminalOperator.ToList, out _));
+        Assert.Contains(0, cache.TextsPerShape());
+        int shapes = cache.ShapeCount;
+
+        foreach (
+            TerminalOperator terminal in new[]
+            {
+                TerminalOperator.ToArray,
+                TerminalOperator.First,
+                TerminalOperator.Single,
+                TerminalOperator.FirstOrDefault,
+                TerminalOperator.SingleOrDefault,
+                TerminalOperator.Any,
+            }
+        )
+        {
+            _ = cache.GetOrAdd(
+                db.Orders.Where(o => o.Total > t).Expression,
+                terminal,
+                (key, pattern) => new QueryText("q", [], new object(), null),
+                out _
+            );
+        }
+        Assert.True(cache.Evictions > 0, "the cache evicted entries past its capacity");
+        Assert.True(cache.ShapeCount <= 4, "the shapes, splice shapes included, stay within the capacity");
+        Assert.DoesNotContain(0, cache.TextsPerShape());
+        // Evicted, the splice shape is captured again by the next execution.
+        Assert.NotNull(cache.FindSplice(outer, TerminalOperator.ToList, out _));
+        Assert.Contains(0, cache.TextsPerShape());
+        Assert.True(shapes >= 1);
+    }
+
     // ---- A15 ----
 
     [Fact]
