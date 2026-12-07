@@ -186,6 +186,41 @@ internal static partial class QueryTranslator
                 _ => [],
             };
 
+        // A scalar terminal reads no member of the result (spec §3.8): its carried elements are dropped, keeping no
+        // hidden column, so a derived table the terminal wraps does not list them.
+        private static Element Uncarried(Element result) =>
+            result switch
+            {
+                CollectionElement collection => Dropped(collection),
+                NewElement creation when Carries(creation) => creation with
+                {
+                    Arguments =
+                    [
+                        .. creation.Arguments.Select(argument =>
+                            argument is CollectionElement collection ? Dropped(collection) : argument
+                        ),
+                    ],
+                    Bindings =
+                    [
+                        .. creation.Bindings.Select(binding =>
+                            (
+                                binding.Property,
+                                binding.Value is CollectionElement collection ? Dropped(collection) : binding.Value
+                            )
+                        ),
+                    ],
+                },
+                _ => result,
+            };
+
+        private static CollectionElement Dropped(CollectionElement collection) =>
+            collection with
+            {
+                Owner = [],
+                Identity = null,
+                Outer = null,
+            };
+
         // The result with its carried elements joined (spec §3.8): a root that pages is a derived table first, so the
         // page counts results; a result with no key to tell it apart is numbered; each carried element is a LEFT JOIN,
         // ordered after the query's orderings and the result's identity by its own orderings and key.

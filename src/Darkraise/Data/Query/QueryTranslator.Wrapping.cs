@@ -247,10 +247,12 @@ internal static partial class QueryTranslator
             }
         }
 
-        // An aggregate or test removes the select's orderings; a paged or distinct select keeps its own inside a
-        // derived table (R4), and a grouped select is one so that the terminal reads its groups.
+        // An aggregate or test removes the select's orderings and drops the carried collections; a paged or distinct
+        // select keeps its own orderings inside a derived table (R4), and a grouped select is one so that the terminal
+        // reads its groups.
         private void Unordered()
         {
+            element = Uncarried(element);
             if (Paged || distinct || Grouped)
                 Wrap(keepOrderings: false);
             else

@@ -1,3 +1,4 @@
+#pragma warning disable CA1304, CA1311 // the expression trees under test call the culture-sensitive string members on purpose
 using System.Linq.Expressions;
 using Darkraise.Data;
 using Darkraise.Data.Drivers;
@@ -15,6 +16,10 @@ public sealed class CollectionProjectionGoldenTests
 
     private const string Shape =
         ": a collection in a projection holds entities or scalars, and is a direct member of the result.";
+
+    private const string Carried = " cannot follow a Select whose result holds a collection or a joined element.";
+
+    private const string Operand = ": an operand of a set operation cannot hold a collection or a joined element.";
 
     private static readonly string[] OrderColumns =
     [
@@ -340,6 +345,125 @@ public sealed class CollectionProjectionGoldenTests
 
         Assert.Equal(before, cache.TextsPerShape());
     }
+
+    [Fact]
+    public void Operators_after_the_Select()
+    {
+        using Led.LedgerContext ledger = LedgerOracle.Offline();
+        string n = "Ada";
+        IQueryable query = ledger
+            .Customers.Select(c => new { c.Name, Orders = c.Orders.OrderBy(o => o.Id).ToList() })
+            .Where(x => x.Name != n)
+            .OrderBy(x => x.Name)
+            .Skip(1)
+            .Take(2)
+            .Select(x => new { x.Orders, Upper = x.Name.ToUpper() });
+
+        Writes(
+            (
+                "SELECT "
+                    + Columns("t3", 12)
+                    + ", \"t1\".\"c1\", \"t1\".\"c0\" FROM (SELECT \"t0\".\"Id\" AS \"c0\", upper(\"t0\".\"Name\") AS \"c1\","
+                    + " \"t0\".\"Name\" AS \"c2\" FROM \"Customer\" AS \"t0\" WHERE \"t0\".\"Name\" <> $1 ORDER BY \"t0\".\"Name\""
+                    + " LIMIT $2 OFFSET $3) AS \"t1\" LEFT JOIN (SELECT "
+                    + Aliased("t2")
+                    + " FROM \"Order\" AS \"t2\") AS \"t3\" ON \"t1\".\"c0\" = \"t3\".\"c3\""
+                    + " ORDER BY \"t1\".\"c2\", \"t1\".\"c0\", \"t3\".\"c0\"",
+                [n, 2L, 1L]
+            ),
+            Statement(ledger, query)
+        );
+
+        NewProjection result = Assert.IsType<NewProjection>(Translate(ledger, query.Expression).Projection);
+        Assert.IsType<CollectionProjection>(result.Arguments[0]);
+        Assert.IsType<ScalarProjection>(result.Arguments[1]);
+        Assert.NotNull(result.Identity);
+    }
+
+    [Fact]
+    public void Dropped_collections()
+    {
+        using Led.LedgerContext ledger = LedgerOracle.Offline();
+        var selected = ledger.Customers.Select(c => new { c.Name, Orders = c.Orders.OrderBy(o => o.Id).ToList() });
+
+        string count = Single(ledger, selected, TerminalOperator.Count);
+        string paged = Single(ledger, selected.OrderBy(x => x.Name).Skip(1), TerminalOperator.Count);
+        string any = Single(ledger, selected.Where(x => x.Name != ""), TerminalOperator.Any);
+        string name = Single(ledger, selected.Select(x => x.Name), TerminalOperator.ToList);
+        Assert.Equal("SELECT COUNT(*) FROM \"Customer\" AS \"t0\"", count);
+        Assert.Equal(
+            "SELECT COUNT(*) FROM (SELECT \"t0\".\"Name\" AS \"c0\" FROM \"Customer\" AS \"t0\" ORDER BY \"t0\".\"Name\" OFFSET $1)"
+                + " AS \"t1\"",
+            paged
+        );
+        Assert.Equal("SELECT EXISTS (SELECT 1 FROM \"Customer\" AS \"t0\" WHERE \"t0\".\"Name\" <> $1)", any);
+        Assert.Equal("SELECT \"t0\".\"Name\" FROM \"Customer\" AS \"t0\"", name);
+        Assert.IsType<ScalarProjection>(Translate(ledger, selected.Select(x => x.Name).Expression).Projection);
+    }
+
+    [Fact]
+    public void Tracking_after_the_Select()
+    {
+        using Led.LedgerContext ledger = LedgerOracle.Offline();
+        var selected = ledger.Customers.Select(c => new { c.Name, Orders = c.Orders.ToList() });
+        IQueryable untracked = selected.AsNoTracking();
+
+        Writes(Statement(ledger, selected), Statement(ledger, untracked));
+        Assert.True(ShapeKey.Capture(selected.Expression, TerminalOperator.ToList).Tracking);
+        Assert.False(ShapeKey.Capture(untracked.Expression, TerminalOperator.ToList).Tracking);
+    }
+
+    [Fact]
+    public void Refused_after_the_Select()
+    {
+        using Led.LedgerContext ledger = LedgerOracle.Offline();
+        QueryCache cache = ledger.GetQueries();
+        IReadOnlyList<int> before = cache.TextsPerShape();
+        var selected = ledger.Customers.Select(c => new { c.Name, Orders = c.Orders.ToList() });
+
+        IQueryable[] refused =
+        [
+            selected.Distinct(),
+            selected.GroupBy(x => x.Name),
+            selected.Join(ledger.Orders, x => x.Name, o => o.Note, (x, o) => o.Id),
+            selected.GroupJoin(ledger.Orders, x => x.Name, o => o.Note, (x, g) => g.Count()),
+            selected.SelectMany(x => x.Orders),
+            selected.Union(selected),
+        ];
+        foreach (IQueryable query in refused)
+        {
+            string name = query.Expression is MethodCallExpression call ? call.Method.Name : "";
+            Assert.EndsWith(
+                name == nameof(Queryable.Union) ? Operand : $": {name}{Carried}",
+                Refused(ledger, query).Message,
+                StringComparison.Ordinal
+            );
+        }
+        Assert.Equal(
+            "x.Orders: filter on the navigation before the Select.",
+            Refused(ledger, selected.Where(x => x.Orders.Any())).Message
+        );
+        Assert.Equal(
+            "x.Orders: filter on the navigation before the Select.",
+            Refused(ledger, selected.Where(x => x.Orders.Count > 1)).Message
+        );
+
+        Assert.Equal("x.Orders" + Shape, Refused(ledger, selected.Select(x => new { x.Name, Inner = new { x.Orders } })).Message);
+        Assert.Equal("x" + Shape, Refused(ledger, selected.Select(x => new { x.Name, Inner = x })).Message);
+
+        var plain = ledger.Orders.Select(o => new { Name = o.Note!, Last = o });
+        var joined = ledger.Customers.Select(c => new { c.Name, Last = c.Orders.OrderBy(o => o.Id).FirstOrDefault()! });
+        Assert.Equal(
+            "Customer.Select(c => new { Name = c.Name, Last = c.Orders.OrderBy(o => o.Id).FirstOrDefault() })" + Operand,
+            Refused(ledger, plain.Union(joined)).Message
+        );
+        Assert.EndsWith(Operand, Refused(ledger, joined.Union(plain)).Message, StringComparison.Ordinal);
+
+        Assert.Equal(before, cache.TextsPerShape());
+    }
+
+    private static string Single(DbContext context, IQueryable query, TerminalOperator terminal) =>
+        Assert.Single(context.QueryProvider.StatementsForTest(query.Expression, terminal)).Item1;
 
     // A RowIdentity compares its arrays by reference: one Int32 key column at the ordinal.
     private static void Identifies(int ordinal, RowIdentity? identity)

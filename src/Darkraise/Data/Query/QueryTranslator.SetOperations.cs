@@ -20,6 +20,8 @@ internal static partial class QueryTranslator
                 throw Overload(call);
             if ((IncludeIn(call.Arguments[0]) ?? IncludeIn(call.Arguments[1])) is { } include)
                 throw Refused(include, IncludeBeforeSet);
+            if (Carries(element))
+                throw Refused(call.Arguments[0], CarriedOperand);
 
             Translation right =
                 Sequence(call.Arguments[1], null, operand: true)
@@ -29,6 +31,8 @@ internal static partial class QueryTranslator
             untracked |= right.untracked;
             if (right.element is GroupingElement grouping)
                 throw Refused(grouping.Source, GroupNeedsSelect);
+            if (Carries(right.element))
+                throw Refused(call.Arguments[1], CarriedOperand);
 
             List<SqlExpression> lefts = [];
             List<SqlExpression> rights = [];
