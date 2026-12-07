@@ -7,7 +7,7 @@ namespace Darkraise.Text.Html.Serialization;
 /// <summary>
 /// Serializes an <see cref="HtmlDocument"/> or individual <see cref="HtmlNode"/> to
 /// HTML markup. Supports both compact (minified) and indented output, configurable
-/// attribute quoting, entity encoding, and optional-tag omission.
+/// attribute quoting, and optional-tag omission; text and attribute values are always escaped.
 /// </summary>
 /// <remarks>
 /// <para>

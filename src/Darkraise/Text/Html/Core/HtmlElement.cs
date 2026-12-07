@@ -431,8 +431,4 @@ public class HtmlElement : HtmlNode
 
     /// <summary>Returns the outer HTML markup of this element.</summary>
     public override string ToString() => OuterHtml;
-
-    // -------------------------------------------------------------------------
-    // Encoding helpers
-    // -------------------------------------------------------------------------
 }
