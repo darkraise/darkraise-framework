@@ -1931,7 +1931,6 @@ public sealed class DataRelationshipsAcceptanceQueries
                 db.Set<RqShop.Customer>()
                     .GroupJoin(db.Set<RqShop.Order>(), c => c.Id, o => o.CustomerId, (c, os) => new { c, os })
                     .ToListAsync(Ct),
-            () => db.Set<RqShop.Customer>().Select(c => c.Orders).ToListAsync(Ct),
             () =>
                 db.Set<RqShop.Customer>()
                     .Include(c => c.Orders.Where(o => o.Total > 1))
@@ -1949,8 +1948,6 @@ public sealed class DataRelationshipsAcceptanceQueries
         {
             Exception error = await RqNoIo.FailsBeforeIo(forms[i]);
             Assert.True(error is NotSupportedException, $"form {i}: {error.GetType().Name}: {error.Message}");
-            if (i == 1)
-                Assert.Contains("epic 17", error.Message, StringComparison.Ordinal);
         }
     }
 

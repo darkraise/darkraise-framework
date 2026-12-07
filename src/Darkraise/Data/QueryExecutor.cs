@@ -116,6 +116,8 @@ internal sealed class QueryExecutor(DbContext context)
                 logger.Warning(text.PagingWarning!);
             if (text.ClaimIncludeWarning())
                 logger.Warning(text.IncludeWarning!);
+            if (text.ClaimCollectionWarning())
+                logger.Warning(text.CollectionWarning!);
         }
         return text;
     }
@@ -304,6 +306,7 @@ internal sealed class QueryExecutor(DbContext context)
             Binder = uncomposedRaw ? Binder<TElement>(translated) : null,
             SetSlots = translated.SetSlots,
             IncludeWarning = translated.IncludeWarning,
+            CollectionWarning = translated.CollectionWarning,
             Split = split,
         };
     }

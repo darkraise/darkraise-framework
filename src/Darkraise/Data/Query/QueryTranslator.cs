@@ -35,6 +35,12 @@ internal sealed record TranslatedQuery(
     public string? IncludeWarning { get; init; }
 
     /// <summary>
+    /// The Warning logged when the projection joins two or more collections side by side, whose rows multiply (spec
+    /// §3.8); otherwise null. A query may carry it beside <see cref="IncludeWarning"/>.
+    /// </summary>
+    public string? CollectionWarning { get; init; }
+
+    /// <summary>
     /// For a split query (spec §3.8), its include tree and the statements after <see cref="Select"/>, one per collection
     /// include in tree order; null for a query of one statement.
     /// </summary>
@@ -75,7 +81,12 @@ internal static partial class QueryTranslator
 
     private const string FunctionsType = "Darkraise.Data.EF";
 
-    private const string CollectionsLater = "Collection navigations in queries arrive with epic 17.";
+    // A collection navigation read where neither a reduction nor a projection's member takes it.
+    private const string CollectionPosition =
+        "a collection navigation is read as a sequence reduced to a value, or as a member of a Select's result.";
+
+    private const string CollectionShape =
+        "a collection in a projection holds entities or scalars, and is a direct member of the result.";
 
     private const string OrderAfterSelectMany = "order the result after the SelectMany.";
 
@@ -204,6 +215,7 @@ internal static partial class QueryTranslator
         private bool splitSet;
 
         private string? includeWarning;
+        private string? collectionWarning;
 
         // Whether this translation reads a sequence inside a lambda, where a raw SQL root is refused (M8).
         private bool inLambda;
@@ -489,7 +501,7 @@ internal static partial class QueryTranslator
                     if (distinct)
                         Wrap(keepOrderings: true);
                     WrapForSubquery(selector);
-                    Element selected = Selected(selector);
+                    Element selected = Selected(selector, result: true);
                     KeepIncluded([element], selected, name);
                     element = selected;
                     break;
@@ -538,15 +550,6 @@ internal static partial class QueryTranslator
             }
         }
 
-        // A collection or many-to-many navigation anywhere in a lambda's body is refused before it is translated.
-        private void RefuseCollections(Expression body)
-        {
-            var finder = new CollectionFinder(model);
-            finder.Visit(body);
-            if (finder.Found is { } found)
-                throw Refused(found, CollectionsLater);
-        }
-
         private static bool IsPropertyCall(Expression node, [NotNullWhen(true)] out MethodCallExpression? call)
         {
             call = node as MethodCallExpression;
@@ -581,7 +584,6 @@ internal static partial class QueryTranslator
         private Mapped Body(LambdaExpression lambda)
         {
             ParameterExpression parameter = lambda.Parameters[0];
-            RefuseCollections(lambda.Body);
             return expressions.Translate(
                 lambda.Body,
                 node => Bind(node, parameter),
@@ -592,7 +594,6 @@ internal static partial class QueryTranslator
         // One part of a lambda's body, such as a member of a composite key.
         private SqlExpression Value(Expression body, ParameterExpression parameter)
         {
-            RefuseCollections(body);
             return expressions
                 .Translate(body, node => Bind(node, parameter), (node, absent) => EntityTest(node, parameter, absent))
                 .Sql;
@@ -699,33 +700,6 @@ internal static partial class QueryTranslator
         {
             found |= parameters.Contains(node);
             return node;
-        }
-    }
-
-    private sealed class CollectionFinder(RuntimeModel model) : ExpressionVisitor
-    {
-        public Expression? Found { get; private set; }
-
-        public override Expression? Visit(Expression? node)
-        {
-            if (Found is not null || node is null)
-                return node;
-            // A sequence reduced to a value is a subquery, whose own lambdas are checked when it is translated.
-            if (node is MethodCallExpression call && (IsReduction(call) || IsOwnContains(call)))
-                return node;
-            if (
-                node is MemberExpression { Expression: { } owner } member
-                && model.FindEntityType(owner.Type) is { } type
-                && (
-                    type.FindNavigation(member.Member.Name) is { IsCollection: true }
-                    || type.SkipNavigations.Any(skip => skip.Name == member.Member.Name)
-                )
-            )
-            {
-                Found = node;
-                return node;
-            }
-            return base.Visit(node);
         }
     }
 }

@@ -31,6 +31,8 @@ internal static partial class QueryTranslator
                     return new NewProjection(creation.Constructor, arguments, bindings, creation.ClrType, creation.Source);
                 case GroupElement group:
                     throw Refused(group.Call, "the groups of a GroupJoin cannot be part of a query's result.");
+                case CollectionElement collection:
+                    return CarriedPlan(collection, ref next);
                 default:
                     throw new UnreachableException();
             }
@@ -69,32 +71,43 @@ internal static partial class QueryTranslator
             };
         }
 
-        private Element Selected(LambdaExpression selector)
+        // A Select's result may carry collections (spec §3.8), told apart by the key of the one keyed entity it reads
+        // when no join repeats that entity; any other selector reads none.
+        private Element Selected(LambdaExpression selector, bool result = false)
         {
-            RefuseCollections(selector.Body);
-            return Build(selector.Body, selector.Parameters[0]);
+            if (!result)
+                return Build(selector.Body, selector.Parameters[0]);
+            selectIdentity =
+                element is EntityElement { Type.Key: { } key } entity && source is not SqlJoinSource
+                    ? [.. key.Properties.Select(property => entity.Columns[property.Index])]
+                    : null;
+            return Build(selector.Body, selector.Parameters[0], depth: 0);
         }
 
         // A selector's body becomes the new element: an object creation keeps its parts, a path into the current
-        // element keeps what it reaches, and anything else is one translated value.
-        private Element Build(Expression body, ParameterExpression parameter)
+        // element keeps what it reaches, and anything else is one translated value. Depth: 0 for a Select's whole
+        // result, 1 for its direct member, deeper inside a nested object; negative where no collection is carried.
+        private Element Build(Expression body, ParameterExpression parameter, int depth = -1)
         {
+            if (depth >= 0 && Carried(body, parameter, depth) is { } carried)
+                return carried;
+            int inner = depth < 0 ? depth : depth + 1;
             string printed = QueryPrinter.Print(body, sensitive);
             if (Resolve(body, parameter) is { } reached)
                 return reached is ScalarElement scalar ? scalar with { Source = printed } : reached;
             switch (body)
             {
                 case NewExpression creation:
-                    return New(creation, [], parameter, printed);
+                    return New(creation, [], parameter, printed, inner);
                 case MemberInitExpression init:
                     var bindings = new (PropertyInfo, Element)[init.Bindings.Count];
                     for (int i = 0; i < bindings.Length; i++)
                     {
                         if (init.Bindings[i] is not MemberAssignment { Member: PropertyInfo property } assignment)
                             throw Refused(init, "an initializer translates only property assignments.");
-                        bindings[i] = (property, Build(assignment.Expression, parameter));
+                        bindings[i] = (property, Build(assignment.Expression, parameter, inner));
                     }
-                    return New(init.NewExpression, bindings, parameter, printed);
+                    return New(init.NewExpression, bindings, parameter, printed, inner);
                 default:
                     Mapped value = expressions.Translate(
                         body,
@@ -109,13 +122,14 @@ internal static partial class QueryTranslator
             NewExpression creation,
             (PropertyInfo, Element)[] bindings,
             ParameterExpression parameter,
-            string printed
+            string printed,
+            int depth
         )
         {
             ConstructorInfo constructor =
                 creation.Constructor
                 ?? throw Refused(creation, "a value type created without a constructor cannot be projected.");
-            Element[] arguments = [.. creation.Arguments.Select(argument => Build(argument, parameter))];
+            Element[] arguments = [.. creation.Arguments.Select(argument => Build(argument, parameter, depth))];
             return new NewElement(constructor, arguments, creation.Members, bindings, creation.Type, printed);
         }
 
@@ -191,9 +205,9 @@ internal static partial class QueryTranslator
                 return new ScalarElement(mapped, property.ClrType, column);
             }
             if (entity.Type.FindNavigation(name) is { } navigation)
-                return navigation.IsCollection ? throw Refused(node, CollectionsLater) : Join(entity, navigation);
+                return navigation.IsCollection ? throw Refused(node, CollectionPosition) : Join(entity, navigation);
             if (entity.Type.SkipNavigations.Any(skip => skip.Name == name))
-                throw Refused(node, CollectionsLater);
+                throw Refused(node, CollectionPosition);
             return null;
         }
 
@@ -424,6 +438,7 @@ internal static partial class QueryTranslator
                     .. creation.Bindings.SelectMany(binding => Expressions(binding.Value)),
                 ],
                 GroupElement group => group.OuterKey,
+                CollectionElement collection => CarriedExpressions(collection),
                 _ => throw new UnreachableException(),
             };
     }

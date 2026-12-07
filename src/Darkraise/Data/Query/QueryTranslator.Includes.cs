@@ -253,20 +253,36 @@ internal static partial class QueryTranslator
             out EntityElement? row
         )
         {
+            IReadOnlyList<RuntimeProperty> ownerKey =
+                skip?.ForeignKey.PrincipalKey.Properties ?? navigation!.ForeignKey!.PrincipalKey.Properties;
+            return NavigationNumbered(
+                [.. ownerKey.Select(property => owner.Columns[property.Index])],
+                navigation,
+                skip,
+                steps,
+                keys,
+                out row,
+                out _,
+                single: false
+            );
+        }
+
+        // The same table for an owner known by its key columns; identity receives the columns that tell the table's
+        // rows apart within one owner, and single numbers it for the one element First reads.
+        private Inner NavigationNumbered(
+            SqlExpression[] owner,
+            RuntimeNavigation? navigation,
+            RuntimeSkipNavigation? skip,
+            SequenceSteps steps,
+            List<SqlOrdering> keys,
+            out EntityElement? row,
+            out SqlExpression[] identity,
+            bool single
+        )
+        {
             RuntimeEntityType targetType = skip?.TargetType ?? navigation!.TargetType;
-            IReadOnlyList<RuntimeProperty> ownerKey;
-            IReadOnlyList<RuntimeProperty> dependentKey;
+            IReadOnlyList<RuntimeProperty> dependentKey = skip?.ForeignKey.Properties ?? navigation!.ForeignKey!.Properties;
             EntityElement? crossed = null;
-            if (skip is not null)
-            {
-                ownerKey = skip.ForeignKey.PrincipalKey.Properties;
-                dependentKey = skip.ForeignKey.Properties;
-            }
-            else
-            {
-                ownerKey = navigation!.ForeignKey!.PrincipalKey.Properties;
-                dependentKey = navigation.ForeignKey.Properties;
-            }
             Inner numbered = Numbered(
                 steps,
                 inner =>
@@ -287,9 +303,12 @@ internal static partial class QueryTranslator
                 dependents =>
                     [.. dependentKey.Select(property => (crossed ?? (EntityElement)dependents).Columns[property.Index])],
                 keys,
-                out row
+                out row,
+                out SqlExpression[] partitioned,
+                out identity,
+                single
             );
-            SqlExpression on = KeyEquality(owner, ownerKey, row ?? (EntityElement)numbered.Element, dependentKey);
+            SqlExpression on = Equalities(owner, partitioned);
             return numbered with { Predicate = numbered.Predicate is { } kept ? And(on, kept) : on };
         }
 
@@ -303,7 +322,10 @@ internal static partial class QueryTranslator
             Func<Translation, (Element Element, EntityElement? Row)> start,
             Func<Element, IReadOnlyList<SqlExpression>> partition,
             List<SqlOrdering> keys,
-            out EntityElement? row
+            out EntityElement? row,
+            out SqlExpression[] partitioned,
+            out SqlExpression[] identity,
+            bool single = false
         )
         {
             var inner = new Translation(model, rowTypes, dialect, expressions, sensitive)
@@ -356,8 +378,12 @@ internal static partial class QueryTranslator
                         .. KeyOrdering(dependents)
                             .Select(ordering => new SqlOrdering(Known(ordering.Expression), ordering.Descending)),
                     ];
+            partitioned = [.. partition(dependents).Select(Known)];
 
             SqlExpression? kept = null;
+            bool limited = inner.limit is not null;
+            if (single && !limited)
+                inner.limit = new SqlLiteral(SqlLiteralKind.One);
             if (inner.limit is not null || inner.offset is not null)
             {
                 SqlColumnRef number = Column(
@@ -373,6 +399,14 @@ internal static partial class QueryTranslator
                         : taken;
                     kept = And(kept, Compare(SqlOperator.LessOrEqual, number, last));
                 }
+                if (single && limited)
+                {
+                    SqlExpression one = new SqlLiteral(SqlLiteralKind.One);
+                    SqlExpression last = inner.offset is { } before
+                        ? new SqlBinary(SqlOperator.Add, before, one, before.Kind, before.StoreType, false)
+                        : one;
+                    kept = And(kept, Compare(SqlOperator.LessOrEqual, number, last));
+                }
             }
 
             var select = new SelectExpression(inner.source, inner.predicate, [], null, null, false, projection);
@@ -380,6 +414,10 @@ internal static partial class QueryTranslator
             int next = 0;
             Element target = Remap(shaped, mapped, ref next);
             row = crossed is null ? null : (EntityElement)Remap(crossed, mapped, ref next);
+            identity =
+            [
+                .. (shaped == dependents ? KeyOrdering((EntityElement)target) : byKey).Select(ordering => ordering.Expression),
+            ];
             keys.AddRange(ordered);
             keys.AddRange(shaped == dependents ? KeyOrdering((EntityElement)target) : byKey);
             return new Inner(new SqlDerivedSource(select, alias), target, kept);

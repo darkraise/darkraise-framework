@@ -89,6 +89,10 @@ internal static partial class QueryTranslator
                     SqlExpression[] key = columns[next..(next + group.OuterKey.Length)];
                     next += key.Length;
                     return group with { OuterKey = key };
+                case CollectionElement collection:
+                    // Typed Element: returned directly, CA1859 asks Remap to return CollectionElement.
+                    Element carried = RemapCarried(collection, columns, ref next);
+                    return carried;
                 default:
                     throw new UnreachableException();
             }
@@ -96,6 +100,8 @@ internal static partial class QueryTranslator
 
         private TranslatedQuery Result()
         {
+            if (Carries(element))
+                return CarriedResult();
             if (SplitQuery && element is EntityElement { Includes: { } split } entities && Collects(split))
                 return SplitResult(entities, split);
             // A root that pages or is distinct is a derived table before its collections join, so the page counts roots.
@@ -259,6 +265,7 @@ internal static partial class QueryTranslator
             {
                 SetSlots = setSlots,
                 IncludeWarning = includeWarning,
+                CollectionWarning = collectionWarning,
                 Untracked = untracked,
             };
     }

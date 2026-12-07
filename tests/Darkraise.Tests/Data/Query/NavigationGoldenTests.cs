@@ -12,8 +12,6 @@ public sealed class NavigationGoldenTests
 {
     private const string Offline = "Host=localhost;Username=none;Database=none";
 
-    private const string Later = ": Collection navigations in queries arrive with epic 17.";
-
     public sealed class Address
     {
         public int Id { get; set; }
@@ -256,22 +254,6 @@ public sealed class NavigationGoldenTests
         var note = new Rel.Note();
         InvalidOperationException outside = Assert.Throws<InvalidOperationException>(() => EF.Property<int>(note, "CustomerId"));
         Assert.Equal("EF.Property can only be used inside a LINQ query.", outside.Message);
-    }
-
-    [Fact]
-    public async Task Refusals()
-    {
-        using Rel.ShopContext shop = Shop();
-        using var blog = new Rel.BlogContext(new DbContextOptionsBuilder<Rel.BlogContext>().UsePostgres(Offline).Options);
-        await Refused(shop.Set<Rel.Customer>().Select(c => c.Orders), "c.Orders" + Later);
-        await Refused(shop.Set<Rel.Order>().Select(o => o.Customer.Orders), "o.Customer.Orders" + Later);
-        await Refused(blog.Set<Rel.Post>().Select(p => p.Tags), "p.Tags" + Later);
-    }
-
-    private static async Task Refused<T>(IQueryable<T> query, string message)
-    {
-        NotSupportedException error = await Assert.ThrowsAsync<NotSupportedException>(() => query.ToListAsync());
-        Assert.Equal(message, error.Message);
     }
 
     private static Rel.ShopContext Shop() => new(new DbContextOptionsBuilder<Rel.ShopContext>().UsePostgres(Offline).Options);
