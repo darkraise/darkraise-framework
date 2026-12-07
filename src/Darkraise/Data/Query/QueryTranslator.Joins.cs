@@ -19,7 +19,7 @@ internal static partial class QueryTranslator
             LambdaExpression result = ArgumentLambda(call, 4, 2);
             if (Paged || distinct || Grouped)
                 Wrap(keepOrderings: true);
-            Inner inner = InnerQuery(call.Arguments[1], correlated: false, setRoots);
+            Inner inner = InnerQuery(call.Arguments[1], correlated: false);
             SqlExpression on = KeyCondition(outerKey, innerKey, inner.Element);
             if (inner.Predicate is { } filter)
                 on = And(on, filter);
@@ -192,7 +192,7 @@ internal static partial class QueryTranslator
             if (reached is null)
             {
                 bool correlated = new ParameterFinder([owner, .. scope.Keys]).Finds(body);
-                return Scoped(() => InnerQuery(body, correlated, setRoot: true), (owner, element));
+                return Scoped(() => InnerQuery(body, correlated), (owner, element));
             }
             if (node != root)
                 throw Refused(body, "a SelectMany over a navigation composes only Where and DefaultIfEmpty.");
@@ -269,7 +269,7 @@ internal static partial class QueryTranslator
         // An inner sequence read by a translation of its own, sharing the aliases, parameters and set slots: a table
         // and its Where predicate, or a derived table when it pages, is distinct or is grouped. A correlated inner
         // cannot be one.
-        private Inner InnerQuery(Expression tree, bool correlated, bool setRoot)
+        private Inner InnerQuery(Expression tree, bool correlated)
         {
             var inner = new Translation(model, rowTypes, dialect, expressions, sensitive)
             {
@@ -277,7 +277,6 @@ internal static partial class QueryTranslator
                 aliases = aliases + 1,
                 scope = new(scope),
                 setSlots = setSlots,
-                setRoots = setRoot,
             };
             inner.Apply(tree);
             if (inner.pendingGroup is { } group)

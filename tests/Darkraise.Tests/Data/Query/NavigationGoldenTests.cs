@@ -265,8 +265,6 @@ public sealed class NavigationGoldenTests
         using var blog = new Rel.BlogContext(new DbContextOptionsBuilder<Rel.BlogContext>().UsePostgres(Offline).Options);
         var customer = new Rel.Customer { Id = 1 };
 
-        await Refused(shop.Set<Rel.Customer>().Where(c => c.Orders.Any()), "c.Orders" + Later);
-        await Refused(shop.Set<Rel.Customer>().Select(c => c.Orders.Count()), "c.Orders" + Later);
         await Refused(shop.Set<Rel.Customer>().Select(c => c.Orders), "c.Orders" + Later);
         await Refused(shop.Set<Rel.Order>().Select(o => o.Customer.Orders), "o.Customer.Orders" + Later);
         await Refused(blog.Set<Rel.Post>().Select(p => p.Tags), "p.Tags" + Later);

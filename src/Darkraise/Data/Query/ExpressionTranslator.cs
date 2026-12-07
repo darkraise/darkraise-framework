@@ -126,7 +126,6 @@ internal sealed class ExpressionTranslator
     {
         ArgumentNullException.ThrowIfNull(body);
         ArgumentNullException.ThrowIfNull(binder);
-        RefuseSubqueries(body);
         // A binder may translate a nested lambda through this translator, so the binder and null test found on entry are
         // restored on exit.
         Func<Expression, Mapped?> outerBind = bind;
@@ -777,18 +776,6 @@ internal sealed class ExpressionTranslator
 
     private bool IsNullSlot(Expression node) => node is SlotExpression slot && nullSlots[slot.Index];
 
-    /// <summary>The refusal of a set or a captured query where it would be a subquery.</summary>
-    internal const string Subqueries = "a query reads one set; subqueries arrive with epic 17.";
-
-    // A set or a captured query inside a lambda would be a subquery.
-    private void RefuseSubqueries(Expression body)
-    {
-        var finder = new SubqueryFinder();
-        finder.Visit(body);
-        if (finder.Found is { } found)
-            throw Refused(found, Subqueries);
-    }
-
     private NotSupportedException Refused(Expression node, string reason) => QueryTranslator.Refused(node, reason, sensitive);
 
     /// <summary>A two-valued AND or OR of two predicates.</summary>
@@ -810,22 +797,5 @@ internal sealed class ExpressionTranslator
     {
         ArgumentNullException.ThrowIfNull(operand);
         return new SqlUnary(SqlUnaryOperator.Not, operand, ScalarKind.Boolean, "boolean", operand.MayBeNull);
-    }
-
-    private sealed class SubqueryFinder : ExpressionVisitor
-    {
-        public Expression? Found { get; private set; }
-
-        public override Expression? Visit(Expression? node)
-        {
-            if (Found is not null || node is null)
-                return node;
-            if (node is QueryRootExpression || node is SlotExpression slot && typeof(IQueryable).IsAssignableFrom(slot.ValueType))
-            {
-                Found = node;
-                return node;
-            }
-            return base.Visit(node);
-        }
     }
 }

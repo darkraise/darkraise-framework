@@ -1,0 +1,226 @@
+using System.Linq.Expressions;
+using Darkraise.Data;
+using Darkraise.Data.Providers.Postgres;
+using Darkraise.Data.Query;
+using Darkraise.Data.Testing.Query;
+using Led = Darkraise.Data.Testing.Model.Grouping;
+using Rel = Darkraise.Data.Testing.Model.Relationships;
+
+namespace Darkraise.Tests.Data.Query;
+
+public sealed class SubqueryGoldenTests
+{
+    private const string Offline = "Host=localhost;Username=none;Database=none";
+
+    private const string Customers = "SELECT \"t0\".\"Id\" FROM \"Customer\" AS \"t0\"";
+
+    private const string Orders = " FROM \"Order\" AS \"t1\" WHERE \"t1\".\"CustomerId\" = \"t0\".\"Id\"";
+
+    [Fact]
+    public void Navigation_predicates()
+    {
+        using Led.LedgerContext ledger = LedgerOracle.Offline();
+        decimal t = 100m;
+
+        Writes(
+            (Customers + " WHERE EXISTS (SELECT 1" + Orders + " AND \"t1\".\"Total\" > $1)", [100m]),
+            Statement(ledger, ledger.Customers.Where(c => c.Orders.Any(o => o.Total > t)).Select(c => c.Id))
+        );
+        Writes(
+            (Customers + " WHERE EXISTS (SELECT 1" + Orders + ")", []),
+            Statement(ledger, ledger.Customers.Where(c => c.Orders.Any()).Select(c => c.Id))
+        );
+        Writes(
+            (Customers + " WHERE NOT EXISTS (SELECT 1" + Orders + " AND NOT (\"t1\".\"Total\" > $1))", [100m]),
+            Statement(ledger, ledger.Customers.Where(c => c.Orders.All(o => o.Total > t)).Select(c => c.Id))
+        );
+
+        using var blog = new Rel.BlogContext(new DbContextOptionsBuilder<Rel.BlogContext>().UsePostgres(Offline).Options);
+        string l = "news";
+        (string tagged, object?[] values) = Statement(
+            blog,
+            blog.Set<Rel.Post>().Where(p => p.Tags.Any(tag => tag.Label == l)).Select(p => p.Id)
+        );
+        Assert.StartsWith("SELECT \"t0\".\"Id\" FROM \"Post\" AS \"t0\" WHERE EXISTS (SELECT 1 FROM \"", tagged);
+        Assert.Contains(" INNER JOIN \"Tag\" AS \"t2\" ON ", tagged);
+        Assert.EndsWith(" AND \"t2\".\"Label\" = $1)", tagged);
+        Assert.Equal(["news"], values);
+    }
+
+    [Fact]
+    public void Scalar_aggregates()
+    {
+        using Led.LedgerContext ledger = LedgerOracle.Offline();
+        int n = 1;
+        decimal t = 100m;
+
+        Writes(
+            (Customers + " WHERE (SELECT COUNT(*)::integer" + Orders + ") > $1", [1]),
+            Statement(ledger, ledger.Customers.Where(c => c.Orders.Count() > n).Select(c => c.Id))
+        );
+
+        static string Over(int alias, string value) =>
+            $"(SELECT {value} FROM \"Order\" AS \"t{alias}\" WHERE \"t{alias}\".\"CustomerId\" = \"t0\".\"Id\")";
+        Writes(
+            (
+                "SELECT "
+                    + string.Join(
+                        ", ",
+                        Over(1, "COUNT(*)::integer"),
+                        Over(2, "COUNT(*)"),
+                        Over(3, "COALESCE(SUM(\"t3\".\"Total\"), 0)::numeric"),
+                        Over(4, "MAX(\"t4\".\"Total\")"),
+                        Over(5, "MIN(\"t5\".\"Total\")"),
+                        Over(6, "AVG(\"t6\".\"Total\")::numeric"),
+                        "(SELECT COUNT(*)::integer FROM \"Order\" AS \"t7\" WHERE \"t7\".\"CustomerId\" = \"t0\".\"Id\""
+                            + " AND \"t7\".\"Total\" > $1)"
+                    )
+                    + " FROM \"Customer\" AS \"t0\"",
+                [100m]
+            ),
+            Statement(
+                ledger,
+                ledger.Customers.Select(c => new
+                {
+                    N = c.Orders.Count(),
+                    L = c.Orders.LongCount(),
+                    S = c.Orders.Sum(o => o.Total),
+                    High = c.Orders.Max(o => o.Total),
+                    Low = c.Orders.Min(o => o.Total),
+                    Mean = c.Orders.Average(o => o.Total),
+                    Over = c.Orders.Count(o => o.Total > t),
+                })
+            )
+        );
+
+        IQueryable<int> counted = ledger.Customers.Select(c => ledger.Orders.Where(o => o.CustomerId == c.Id).Count());
+        Writes(("SELECT (SELECT COUNT(*)::integer" + Orders + ") FROM \"Customer\" AS \"t0\"", []), Statement(ledger, counted));
+        Assert.Single(Translate(ledger, counted.Expression).SetSlots);
+    }
+
+    [Fact]
+    public void Contains_over_a_subquery()
+    {
+        using Led.LedgerContext ledger = LedgerOracle.Offline();
+        decimal m = 50m;
+
+        Writes(
+            (
+                "SELECT \"t0\".\"Id\" FROM \"Order\" AS \"t0\" WHERE EXISTS (SELECT 1 FROM \"Customer\" AS \"t1\""
+                    + " WHERE \"t1\".\"MinTotal\" > $1 AND \"t1\".\"Id\" = \"t0\".\"CustomerId\")",
+                [50m]
+            ),
+            Statement(
+                ledger,
+                ledger
+                    .Orders.Where(o => ledger.Customers.Where(c => c.MinTotal > m).Select(c => (int?)c.Id).Contains(o.CustomerId))
+                    .Select(o => o.Id)
+            )
+        );
+
+        int?[] ids = [1, 2];
+        (string array, _) = Statement(ledger, ledger.Orders.Where(o => ids.Contains(o.CustomerId)).Select(o => o.Id));
+        Assert.Contains("= ANY($1)", array, StringComparison.Ordinal);
+        Assert.DoesNotContain("EXISTS", array, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Composed_subqueries()
+    {
+        using Led.LedgerContext ledger = LedgerOracle.Offline();
+
+        Writes(
+            (
+                "SELECT (SELECT COALESCE(SUM(\"t2\".\"c0\"), 0)::numeric FROM (SELECT \"t1\".\"Total\" AS \"c0\""
+                    + Orders
+                    + " ORDER BY \"t1\".\"PlacedOn\" LIMIT $1 OFFSET $2) AS \"t2\") FROM \"Customer\" AS \"t0\"",
+                [2L, 1L]
+            ),
+            Statement(ledger, ledger.Customers.Select(c => c.Orders.OrderBy(o => o.PlacedOn).Skip(1).Take(2).Sum(o => o.Total)))
+        );
+        Writes(
+            (
+                "SELECT (SELECT COUNT(*)::integer FROM (SELECT DISTINCT \"t1\".\"Status\" AS \"c0\""
+                    + Orders
+                    + ") AS \"t2\") FROM \"Customer\" AS \"t0\"",
+                []
+            ),
+            Statement(ledger, ledger.Customers.Select(c => c.Orders.Select(o => o.Status).Distinct().Count()))
+        );
+        Writes(
+            (
+                "SELECT (SELECT COALESCE(SUM(\"t2\".\"Quantity\"), 0)::integer FROM \"Order\" AS \"t1\" INNER JOIN \"Line\" AS \"t2\""
+                    + " ON \"t1\".\"Id\" = \"t2\".\"OrderId\" WHERE \"t1\".\"CustomerId\" = \"t0\".\"Id\") FROM \"Customer\" AS \"t0\"",
+                []
+            ),
+            Statement(
+                ledger,
+                ledger.Customers.Select(c => c.Orders.Join(ledger.Lines, o => o.Id, l => l.OrderId, (o, l) => l.Quantity).Sum())
+            )
+        );
+        Writes(
+            (
+                "SELECT (SELECT COUNT(*)::integer FROM (SELECT \"t1\".\"Status\" AS \"c0\""
+                    + Orders
+                    + " GROUP BY \"t1\".\"Status\") AS \"t2\") FROM \"Customer\" AS \"t0\"",
+                []
+            ),
+            Statement(ledger, ledger.Customers.Select(c => c.Orders.GroupBy(o => o.Status).Count()))
+        );
+    }
+
+    [Fact]
+    public void Refusals()
+    {
+        using Led.LedgerContext ledger = LedgerOracle.Offline();
+
+        Writes(
+            ("SELECT (SELECT COUNT(*)::integer" + Orders + ") FROM \"Customer\" AS \"t0\"", []),
+            Statement(ledger, ledger.Customers.Select(c => c.Orders.AsQueryable().Include(o => o.Lines).Count()))
+        );
+
+        NotSupportedException fromSql = Assert.Throws<NotSupportedException>(() =>
+            ledger.QueryProvider.Executor.Prepare<Led.Customer, Led.Customer>(
+                ledger
+                    .Customers.Where(c => ledger.Orders.FromSql($"SELECT * FROM \"Order\"").Any(o => o.CustomerId == c.Id))
+                    .Expression,
+                TerminalOperator.ToList,
+                out _
+            )
+        );
+        Assert.EndsWith(
+            ": build the FromSql query outside the lambda and capture it.",
+            fromSql.Message,
+            StringComparison.Ordinal
+        );
+    }
+
+    private static (string Sql, object?[] Values) Statement(DbContext context, IQueryable query)
+    {
+        (string sql, IReadOnlyList<object?> values) = Assert.Single(
+            context.QueryProvider.StatementsForTest(query.Expression, TerminalOperator.ToList)
+        );
+        return (sql, [.. values]);
+    }
+
+    // A tuple compares its object?[] by reference, so the text and the values are asserted apart.
+    private static void Writes((string Sql, object?[] Values) expected, (string Sql, object?[] Values) actual)
+    {
+        Assert.Equal(expected.Sql, actual.Sql);
+        Assert.Equal(expected.Values, actual.Values);
+    }
+
+    private static TranslatedQuery Translate(DbContext context, Expression tree)
+    {
+        ShapeKey key = ShapeKey.Capture(tree, TerminalOperator.ToList);
+        Assert.True(key.TryMatch(tree, TerminalOperator.ToList, out object?[] values));
+        return QueryTranslator.Translate(
+            key,
+            NullPattern.Of(key.Slots, values),
+            context.GetModel(),
+            context.GetRowTypes(),
+            PostgresSqlDialect.Instance,
+            sensitive: false
+        );
+    }
+}
