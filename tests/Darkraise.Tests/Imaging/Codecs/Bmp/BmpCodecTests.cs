@@ -15,8 +15,10 @@ using SizeI = Darkraise.Imaging.Primitives.SizeI;
 namespace Darkraise.Imaging.Tests.Codecs.Bmp;
 
 // Expected pixels are worked out by hand from the BMP layout and the channel rules the reader pins (a narrow
-// channel widens by bit replication, alpha counts only for 32-bit B-G-R-A bitfields with a V4 or V5 header,
-// an unpainted pixel is opaque black). The Windows suite compares the same files with WIC.
+// channel widens by bit replication, alpha counts for BI_BITFIELDS with an alpha mask in a 56, 108 or 124-byte
+// header, an unpainted pixel is opaque black). The Windows suite compares the same files with WIC. A test name
+// that tools/conformance/bmp_outcome_changes.json records stays as it was when the list was ruled, also where
+// its expected pixels changed with the ruling.
 public sealed class BmpCodecTests
 {
     private const int W = 5;
@@ -148,7 +150,7 @@ public sealed class BmpCodecTests
     [Theory]
     [InlineData(108, true)]
     [InlineData(124, true)]
-    [InlineData(56, false)]
+    [InlineData(56, true)]
     [InlineData(52, false)]
     [InlineData(40, false)]
     public void Decode_32BitBitfields_HonoursAlphaOnlyWithAV4OrV5Header(int headerSize, bool alphaCounts)
@@ -169,8 +171,8 @@ public sealed class BmpCodecTests
         );
     }
 
-    // Alpha counts for the exact B-G-R-A 8-8-8-8 layout only; any other mask set reads opaque while its
-    // colour masks still apply.
+    // The alpha mask of a 108-byte header counts whatever its layout: beside swapped colours, as seven bits
+    // (replicated to eight) and as the two bits above 10-10-10 colours (repeated four times).
     [Fact]
     public void Decode_32BitBitfields_WithOtherMasks_ReadsOpaque()
     {
@@ -192,7 +194,7 @@ public sealed class BmpCodecTests
                 (x, y) =>
                 {
                     uint v = Colour32(x, y);
-                    return ((byte)(v >> 16), (byte)(v >> 8), (byte)v, 255);
+                    return ((byte)(v >> 16), (byte)(v >> 8), (byte)v, (byte)(v >> 24));
                 }
             ),
             Decode(swapped).Pixels
@@ -201,7 +203,14 @@ public sealed class BmpCodecTests
         byte[] narrowAlpha = Decode(
             BmpFixture.Build(108, W, H, 32, BiBitfields, rows, masks: [0x00FF0000, 0x0000FF00, 0x000000FF, 0x7F000000])
         ).Pixels;
-        Assert.All(Enumerable.Range(0, W * H), i => Assert.Equal(255, narrowAlpha[(i * 4) + 3]));
+        Assert.All(
+            Enumerable.Range(0, W * H),
+            i =>
+            {
+                uint seven = (Colour32(i % W, i / W) >> 24) & 0x7F;
+                Assert.Equal((byte)((seven << 1) | (seven >> 6)), narrowAlpha[(i * 4) + 3]);
+            }
+        );
 
         byte[] tenBit = BmpFixture.Build(
             108,
@@ -219,7 +228,12 @@ public sealed class BmpCodecTests
                 (x, y) =>
                 {
                     uint v = Colour32(x, y);
-                    return ((byte)((v & 0x3FF) >> 2), (byte)(((v >> 10) & 0x3FF) >> 2), (byte)(((v >> 20) & 0x3FF) >> 2), 255);
+                    return (
+                        (byte)((v & 0x3FF) >> 2),
+                        (byte)(((v >> 10) & 0x3FF) >> 2),
+                        (byte)(((v >> 20) & 0x3FF) >> 2),
+                        (byte)((v >> 30) * 85)
+                    );
                 }
             ),
             Decode(tenBit).Pixels
@@ -267,7 +281,7 @@ public sealed class BmpCodecTests
             masks: [0x0F00, 0x00F0, 0x000F, 0xF000]
         );
 
-        Assert.Equal(new byte[] { 0x00, 0x55, 0xAA, 255 }, Decode(file).Pixels);
+        Assert.Equal(new byte[] { 0x00, 0x55, 0xAA, 0x33 }, Decode(file).Pixels);
     }
 
     [Theory]
@@ -474,7 +488,7 @@ public sealed class BmpCodecTests
     {
         byte[] valid = BmpFixture.Build(40, W, H, 24, BiRgb, BmpFixture.Rows(W, H, 24, Colour24));
 
-        AssertMalformed(Patched(valid, 14, 16));
+        AssertMalformed(Patched(valid, 14, 13));
         AssertMalformed(Patched(valid, 14, 64));
         AssertMalformed(Patched(BmpFixture.Build(40, 1, 1, 24, BiRgb, new byte[4]), 14, 124));
     }
@@ -491,15 +505,12 @@ public sealed class BmpCodecTests
     }
 
     [Theory]
-    [InlineData(40, 2, BiRgb)]
     [InlineData(40, 48, BiRgb)]
-    [InlineData(12, 16, BiRgb)]
     [InlineData(40, 24, BiBitfields)]
     [InlineData(40, 8, BiBitfields)]
     [InlineData(40, 4, BiRle8)]
     [InlineData(40, 8, BiRle4)]
     [InlineData(40, 24, 4)]
-    [InlineData(40, 32, 6)]
     public void Decode_ABitCountTheCompressionCannotHave_IsMalformed(int headerSize, int bitCount, int compression) =>
         AssertMalformed(BmpFixture.Build(headerSize, W, H, bitCount, compression, new byte[4096], BmpFixture.Palette(16, 4)));
 
@@ -527,7 +538,13 @@ public sealed class BmpCodecTests
         // Limits lifted as the editor lifts them, so the tile sink's own check is the one that refuses.
         var request = new DecodeRequest
         {
-            Limits = DecodeLimits.Default with { MaxWidth = int.MaxValue, MaxHeight = int.MaxValue, MaxPixels = long.MaxValue },
+            Limits = DecodeLimits.Default with
+            {
+                MaxWidth = int.MaxValue,
+                MaxHeight = int.MaxValue,
+                MaxPixels = long.MaxValue,
+                MaxDecompressedBytes = long.MaxValue,
+            },
         };
         var ex = Assert.Throws<MalformedFileException>(() =>
             Codec.Decode(ByteSource.FromMemory(file), request, sink.AsCodecSink(), CancellationToken.None)

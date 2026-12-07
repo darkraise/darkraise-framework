@@ -230,8 +230,7 @@
         "rgb",
         "size-odd"
       ],
-      "oracle": "generator",
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      "oracle": "generator"
     },
     {
       "id": "h16-d4",
@@ -249,8 +248,7 @@
         "rgb",
         "size-odd"
       ],
-      "oracle": "generator",
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      "oracle": "generator"
     },
     {
       "id": "h40-d1",
@@ -304,8 +302,7 @@
         "list-b-j",
         "size-odd"
       ],
-      "oracle": "generator",
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      "oracle": "generator"
     },
     {
       "id": "h40-d16-bitfields-555-low",
@@ -376,8 +373,7 @@
         "rgb",
         "size-odd"
       ],
-      "oracle": "generator",
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      "oracle": "generator"
     },
     {
       "id": "h40-d24",
@@ -464,8 +460,7 @@
         "list-b-b",
         "list-b-j"
       ],
-      "oracle": "generator",
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      "oracle": "generator"
     },
     {
       "id": "h40-d32-bitfields",
@@ -913,8 +908,7 @@
         "bottomup",
         "d8",
         "rgb"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      ]
     },
     {
       "id": "h52-d24",
@@ -982,8 +976,7 @@
         "d32",
         "h56",
         "list-b-b"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      ]
     },
     {
       "id": "h56-d32-bitfields-zero-alpha",
@@ -1001,8 +994,7 @@
         "h56",
         "list-b-b",
         "list-b-k"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      ]
     },
     {
       "id": "h64-d2-topdown",
@@ -1019,8 +1011,7 @@
         "rgb",
         "topdown"
       ],
-      "oracle": "generator",
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      "oracle": "generator"
     },
     {
       "id": "h64-d24",
@@ -1037,8 +1028,7 @@
         "h64",
         "rgb",
         "size-odd"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      ]
     },
     {
       "id": "h64-d8",
@@ -1055,8 +1045,7 @@
         "h64",
         "rgb",
         "size-odd"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      ]
     },
     {
       "id": "h64-rle24",
@@ -1092,8 +1081,7 @@
         "d8",
         "h64",
         "rle8"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      ]
     },
     {
       "id": "refuse-c3-d0",
