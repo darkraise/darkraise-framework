@@ -15,11 +15,12 @@ internal abstract record SqlExpression(ScalarKind Kind, string StoreType, bool M
 internal sealed record SqlColumnRef(string Table, string Name, ScalarKind Kind, string StoreType, bool MayBeNull)
     : SqlExpression(Kind, StoreType, MayBeNull);
 
-/// <summary>Identifies a parameter's value: the shape's value slot and the transform applied to it.</summary>
+/// <summary>Identifies a parameter's value: the shape's value slot, the transform applied to it and the key part read.</summary>
 /// <param name="Slot">The value slot; <see cref="ModuleSlot"/> for a value the module supplies itself.</param>
 /// <param name="Variant">The transform applied to the slot's value.</param>
+/// <param name="Part">The 1-based index of the key part read from an entity value; 0 for any other parameter.</param>
 [Experimental("DRDATA001")]
-internal readonly record struct ParameterKey(int Slot, int Variant)
+internal readonly record struct ParameterKey(int Slot, int Variant, int Part = 0)
 {
     /// <summary>The slot of a parameter whose value the module supplies, not the query.</summary>
     public const int ModuleSlot = -1;

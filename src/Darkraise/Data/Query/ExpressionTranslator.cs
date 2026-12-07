@@ -776,6 +776,15 @@ internal sealed class ExpressionTranslator
 
     private bool IsNullSlot(Expression node) => node is SlotExpression slot && nullSlots[slot.Index];
 
+    /// <summary>Whether <paramref name="slot"/> holds null in the query being translated.</summary>
+    /// <param name="slot">A value slot of the query.</param>
+    /// <returns>Its bit of the null pattern.</returns>
+    public bool IsNull(SlotExpression slot)
+    {
+        ArgumentNullException.ThrowIfNull(slot);
+        return nullSlots[slot.Index];
+    }
+
     private NotSupportedException Refused(Expression node, string reason) => QueryTranslator.Refused(node, reason, sensitive);
 
     /// <summary>A two-valued AND or OR of two predicates.</summary>

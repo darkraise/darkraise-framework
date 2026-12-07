@@ -32,6 +32,12 @@ internal static partial class QueryTranslator
                 or nameof(Enumerable.Single)
                 or nameof(Enumerable.SingleOrDefault);
 
+    // A collection's own Contains (List<T>.Contains on a collection navigation), read as Enumerable.Contains.
+    private static bool IsOwnContains(MethodCallExpression call) =>
+        call is { Method: { Name: nameof(Enumerable.Contains), IsStatic: false }, Object: { } receiver, Arguments.Count: 1 }
+        && receiver.Type != typeof(string)
+        && typeof(IEnumerable).IsAssignableFrom(receiver.Type);
+
     // First, FirstOrDefault, Single or SingleOrDefault: one element of the sequence, read as a value.
     private static bool IsElement(MethodCallExpression call) =>
         call.Method.Name
@@ -48,6 +54,23 @@ internal static partial class QueryTranslator
         // array value.
         private Mapped? BindSequence(Expression node, ParameterExpression parameter)
         {
+            // A collection navigation's own Contains (List<T>.Contains) reads the sequence as Enumerable.Contains does.
+            if (
+                node is MethodCallExpression { Object: { } receiver, Arguments: [var item] } own
+                && IsOwnContains(own)
+                && Sequence(receiver, parameter) is { } collection
+            )
+            {
+                try
+                {
+                    return collection.Contains(own, item, this, parameter);
+                }
+                finally
+                {
+                    aliases = collection.aliases;
+                    pagingWarning ??= collection.pagingWarning;
+                }
+            }
             List<MemberInfo> members = [];
             Expression at = node;
             while (at is MemberExpression { Expression: { } owner } member)
@@ -210,6 +233,47 @@ internal static partial class QueryTranslator
                 || IsSplitting(call)
             );
 
+        // Contains: EXISTS of an element equal to the item, which the outer select reads (and may join for: the two share
+        // one alias counter); an entity element is compared by key (spec §3.10).
+        private Mapped Contains(MethodCallExpression call, Expression item, Translation outer, ParameterExpression parameter)
+        {
+            if (element is EntityElement)
+            {
+                Expression value = Unboxed(item);
+                RuntimeEntityType type = outer.ComparedType(call, ((EntityElement)element).Type, value);
+                outer.aliases = aliases;
+                SqlExpression[]? itemKey =
+                    value is SlotExpression slot && expressions.IsNull(slot) ? null : outer.KeyOf(value, type, parameter);
+                aliases = outer.aliases;
+                if (Paged || distinct)
+                    Wrap(keepOrderings: true);
+                SqlExpression[] key = [.. type.Key!.Properties.Select(p => ((EntityElement)element).Columns[p.Index])];
+                Filter(itemKey is null ? NullTest(key, absent: true) : KeyComparison(key, itemKey, equal: true));
+                return new Mapped(Exists(), null, null);
+            }
+            if (element is not ScalarElement scalar)
+                throw Refused(call, "Contains over a sequence reads a sequence of scalars: select one first.");
+            outer.aliases = aliases;
+            SqlExpression read = outer.Value(item, parameter);
+            aliases = outer.aliases;
+            if (Paged || distinct)
+            {
+                Wrap(keepOrderings: true);
+                scalar = (ScalarElement)element;
+            }
+            Filter(
+                new SqlBinary(
+                    SqlOperator.Equal,
+                    scalar.Value.Sql,
+                    read,
+                    ScalarKind.Boolean,
+                    "boolean",
+                    scalar.Value.Sql.MayBeNull || read.MayBeNull
+                )
+            );
+            return new Mapped(Exists(), null, null);
+        }
+
         // The value the reducing call makes of this nested translation's sequence; outer translates Contains' item.
         private Mapped Reduce(
             MethodCallExpression call,
@@ -242,28 +306,7 @@ internal static partial class QueryTranslator
                     Filter(ExpressionTranslator.Not(Predicate(argument)));
                     return new Mapped(ExpressionTranslator.Not(Exists()), null, null);
                 case nameof(Enumerable.Contains):
-                    if (element is not ScalarElement item)
-                        throw Refused(call, "Contains over a sequence reads a sequence of scalars: select one first.");
-                    // The item is read by the outer select, which may join for it: the two share one alias counter.
-                    outer.aliases = aliases;
-                    SqlExpression value = outer.Value(call.Arguments[1], parameter);
-                    aliases = outer.aliases;
-                    if (Paged || distinct)
-                    {
-                        Wrap(keepOrderings: true);
-                        item = (ScalarElement)element;
-                    }
-                    Filter(
-                        new SqlBinary(
-                            SqlOperator.Equal,
-                            item.Value.Sql,
-                            value,
-                            ScalarKind.Boolean,
-                            "boolean",
-                            item.Value.Sql.MayBeNull || value.MayBeNull
-                        )
-                    );
-                    return new Mapped(Exists(), null, null);
+                    return Contains(call, call.Arguments[1], outer, parameter);
                 case nameof(Enumerable.First)
                 or nameof(Enumerable.FirstOrDefault)
                 or nameof(Enumerable.Single)

@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using Darkraise.Data.Drivers;
 
 namespace Darkraise.Data.Metadata;
 
@@ -143,6 +144,15 @@ internal abstract class RuntimeEntityType
     /// The property is neither of the target's type nor a supported collection of it, or has no getter.
     /// </exception>
     public abstract NavigationAccessor CreateNavigationAccessor(PropertyInfo property, RuntimeEntityType target);
+
+    /// <summary>Whether <paramref name="value"/> is an entity of this type.</summary>
+    public abstract bool IsInstance(object value);
+
+    /// <summary>Writes the value of the property at <paramref name="index"/> of <paramref name="entity"/> as a parameter.</summary>
+    /// <param name="entity">An entity of this type (<see cref="IsInstance"/>).</param>
+    /// <param name="index">The index of a property that is not a shadow property.</param>
+    /// <param name="writer">The command's parameter writer.</param>
+    public abstract void WriteProperty(object entity, int index, ParameterWriter writer);
 }
 
 /// <summary>Code that needs an entity type's type argument, reached from a <see cref="RuntimeEntityType"/> by <c>Accept</c>.</summary>
@@ -367,6 +377,11 @@ internal sealed class RuntimeEntityType<
     public override void Accept(IEntityTypeVisitor visitor) => visitor.Visit(this);
 
     public override void AcceptRelated<TOther>(IRelatedTypeVisitor<TOther> visitor) => visitor.Visit(this);
+
+    public override bool IsInstance(object value) => value is TEntity;
+
+    public override void WriteProperty(object entity, int index, ParameterWriter writer) =>
+        binderArray[index].Write((TEntity)entity, writer);
 
     public override NavigationAccessor CreateNavigationAccessor(PropertyInfo property, RuntimeEntityType target)
     {

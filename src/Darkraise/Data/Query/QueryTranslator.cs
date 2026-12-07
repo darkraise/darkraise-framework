@@ -706,7 +706,7 @@ internal static partial class QueryTranslator
             if (Found is not null || node is null)
                 return node;
             // A sequence reduced to a value is a subquery, whose own lambdas are checked when it is translated.
-            if (node is MethodCallExpression call && IsReduction(call))
+            if (node is MethodCallExpression call && (IsReduction(call) || IsOwnContains(call)))
                 return node;
             if (
                 node is MemberExpression { Expression: { } owner } member
