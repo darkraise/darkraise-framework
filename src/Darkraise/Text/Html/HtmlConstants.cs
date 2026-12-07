@@ -355,6 +355,19 @@ public static class HtmlConstants
     };
 
     /// <summary>
+    /// The names of <see cref="NamedEntities"/> that are decoded without a trailing <c>;</c>, as HTML decodes them:
+    /// every name whose value is one character from U+00A0 to U+00FF, plus <c>amp</c>, <c>lt</c>, <c>gt</c> and
+    /// <c>quot</c>.
+    /// </summary>
+    internal static readonly IReadOnlySet<string> NamesDecodedWithoutSemicolon = new HashSet<string>(
+        NamedEntities
+            .Where(entry => entry.Value.Length == 1 && entry.Value[0] is >= '\u00A0' and <= '\u00FF')
+            .Select(entry => entry.Key)
+            .Concat(["amp", "lt", "gt", "quot"]),
+        StringComparer.Ordinal
+    );
+
+    /// <summary>
     /// Returns whether <paramref name="name"/> names an element whose text is raw: <c>script</c>, <c>style</c> or
     /// <c>xmp</c>. Such text is read and written verbatim, with no character references. The comparison ignores case.
     /// </summary>

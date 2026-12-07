@@ -536,8 +536,8 @@ public sealed class HtmlWriter
             return;
         }
 
-        // Raw-text elements (script, style) must not have their content encoded.
-        if (parentIsRaw || !options.EncodeEntities)
+        // Raw-text elements (script, style, xmp) must not have their content encoded.
+        if (parentIsRaw)
         {
             writer.Write(text);
         }
@@ -596,14 +596,7 @@ public sealed class HtmlWriter
             writer.Write('=');
             writer.Write(options.AttributeQuoteChar);
 
-            if (options.EncodeEntities)
-            {
-                WriteEncodedAttributeValue(attr.Value, writer, options.AttributeQuoteChar);
-            }
-            else
-            {
-                writer.Write(attr.Value);
-            }
+            WriteEncodedAttributeValue(attr.Value, writer, options.AttributeQuoteChar);
 
             writer.Write(options.AttributeQuoteChar);
         }
