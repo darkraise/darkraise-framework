@@ -12,8 +12,9 @@
     <AnalysisLevel>latest-recommended</AnalysisLevel>
     <IsAotCompatible>true</IsAotCompatible>
     <PublishAot>true</PublishAot>
-    <!-- CA1707: Method_Scenario_Result names; CA1861: literal arrays in assertions. -->
-    <NoWarn>$(NoWarn);CA1707;CA1861</NoWarn>
+    <!-- CA1707: Method_Scenario_Result names; CA1861: literal arrays in assertions; DRREMOTE001: the Remote module's
+         types are experimental. -->
+    <NoWarn>$(NoWarn);CA1707;CA1861;DRREMOTE001</NoWarn>
     <IsTestingPlatformApplication>true</IsTestingPlatformApplication>
     <!-- The test registry's generator writes Main; the platform's own entry point would leave it none. -->
     <GenerateTestingPlatformEntryPoint>false</GenerateTestingPlatformEntryPoint>
