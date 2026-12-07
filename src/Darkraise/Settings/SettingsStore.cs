@@ -13,7 +13,9 @@ namespace Darkraise.Settings;
 /// A single JSON file holding many independent, strongly-typed sections, each vended as
 /// <see cref="IApplicationSettings{T}"/>. Self-marshals its writes (via <see cref="SettingsOptions.Marshal"/>).
 /// A failed save is logged (when constructed with a logger) and reported through <see cref="SaveFailed"/>; it is
-/// never thrown.
+/// never thrown. A save replaces the file through a temporary file and a rename, writes in place only where the system
+/// refuses that, and can leave a <c>settings.json.&lt;hex&gt;.tmp</c> beside the file when the process is killed during a
+/// save.
 /// </summary>
 /// <remarks>
 /// Serialization goes through a <see cref="JsonTypeInfo{T}"/> obtained from the configured
@@ -223,29 +225,157 @@ public sealed class SettingsStore
         return new T();
     }
 
-    private const int SaveAttempts = 3;
+    private const int MoveAttempts = 3;
 
-    /// <summary>Test seam: called with the attempt number after a write the file share refused, before the wait.</summary>
+    private bool _wroteInPlace;
+
+    /// <summary>Test seam: called with the attempt number after a refused move of the settings file, before the wait.</summary>
     internal Action<int>? SaveRefusedForTest { get; set; }
 
-    // A reader (a second instance, an editor, a suite polling the file) holding settings.json makes the write's open fail
-    // with a sharing violation; swallowed, that save is lost until the next one. A read holds the file for moments. The
-    // waits stay short (75 ms in all) because the Win32UI marshal runs saves on the UI thread.
-    private void WriteWithRetry(string path, string text)
+    /// <summary>Test seam: replaces the move of the temporary file over the settings file.</summary>
+    internal Action<string, string>? MoveForTest { get; set; }
+
+    /// <summary>Test seam: replaces the creation of the settings file's temporary file.</summary>
+    internal Func<string, FileStream>? CreateTemporaryForTest { get; set; }
+
+    /// <summary>Test seam: replaces the write and the flush of the settings file's temporary file.</summary>
+    internal Action<FileStream, byte[]>? WriteTemporaryForTest { get; set; }
+
+    // A reader holding settings.json without delete sharing (a second instance, an editor, a suite polling the file)
+    // refuses the move on Windows for moments; the waits stay short (75 ms in all) because the Win32UI marshal runs saves
+    // on the UI thread. Both exception types are retried because which one Windows raises for a held file is not known
+    // on the build host.
+    private void Replace(string path, byte[] bytes)
     {
+        var target = new FileInfo(path).LinkTarget is null
+            ? path
+            : File.ResolveLinkTarget(path, returnFinalTarget: true)!.FullName;
+        var exists = File.Exists(target);
+        if (!OperatingSystem.IsWindows() && exists)
+        {
+            new FileStream(target, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete).Dispose();
+        }
+
+        var temporary = $"{target}.{Guid.NewGuid():N}.tmp";
+        FileStream stream;
+        try
+        {
+            stream = CreateTemporary(temporary, target, exists);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            WriteInPlace(target, bytes, ex);
+            return;
+        }
+
+        try
+        {
+            using (stream)
+            {
+                if (WriteTemporaryForTest is { } write)
+                {
+                    write(stream, bytes);
+                }
+                else
+                {
+                    stream.Write(bytes);
+                    stream.Flush(flushToDisk: true);
+                }
+            }
+        }
+        catch
+        {
+            DeleteQuietly(temporary);
+            throw;
+        }
+
         for (int attempt = 1; ; attempt++)
         {
             try
             {
-                File.WriteAllText(path, text, Encoding.UTF8);
+                if (MoveForTest is { } move)
+                {
+                    move(temporary, target);
+                }
+                else
+                {
+                    File.Move(temporary, target, overwrite: true);
+                }
+
                 return;
             }
-            catch (IOException ex) when (attempt < SaveAttempts && (ex.HResult & 0xFFFF) is 32 or 33)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                SaveRefusedForTest?.Invoke(attempt);
-                Thread.Sleep(25 * attempt);
+                if (attempt < MoveAttempts)
+                {
+                    SaveRefusedForTest?.Invoke(attempt);
+                    Thread.Sleep(25 * attempt);
+                    continue;
+                }
+
+                DeleteQuietly(temporary);
+                WriteInPlace(target, bytes, ex);
+                return;
             }
         }
+    }
+
+    private FileStream CreateTemporary(string temporary, string target, bool targetExists)
+    {
+        if (CreateTemporaryForTest is { } create)
+        {
+            return create(temporary);
+        }
+
+        var options = new FileStreamOptions
+        {
+            Mode = FileMode.CreateNew,
+            Access = FileAccess.Write,
+            Share = FileShare.None,
+        };
+        if (OperatingSystem.IsWindows() || !targetExists)
+        {
+            return new FileStream(temporary, options);
+        }
+
+        var mode = File.GetUnixFileMode(target);
+        options.UnixCreateMode = mode;
+        var stream = new FileStream(temporary, options);
+        try
+        {
+            // UnixCreateMode is masked by the umask; the handle gets the target's exact bits before the first byte.
+            File.SetUnixFileMode(stream.SafeFileHandle, mode);
+            return stream;
+        }
+        catch
+        {
+            stream.Dispose();
+            DeleteQuietly(temporary);
+            throw;
+        }
+    }
+
+    private void WriteInPlace(string target, byte[] bytes, Exception refusal)
+    {
+        if (!_wroteInPlace)
+        {
+            _wroteInPlace = true;
+            _logger?.Warning(
+                $"Settings file '{target}' could not be replaced through a temporary file and was written in place: {refusal.Message}",
+                refusal
+            );
+        }
+
+        File.WriteAllBytes(target, bytes);
+    }
+
+    private static void DeleteQuietly(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     private void SaveCore()
@@ -271,7 +401,7 @@ public sealed class SettingsStore
                 Directory.CreateDirectory(directory);
             }
 
-            WriteWithRetry(_resolvedPath!, _document!.ToJsonString(_json));
+            Replace(_resolvedPath!, [.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(_document!.ToJsonString(_json))]);
         }
         catch (Exception ex)
             when (ex
