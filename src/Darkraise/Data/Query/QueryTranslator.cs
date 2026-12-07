@@ -179,9 +179,6 @@ internal static partial class QueryTranslator
         // The slots read as sets, shared with the translations of inner sequences.
         private List<int> setSlots = [];
 
-        // Whether a set slot may be a root: only as the inner sequence of a SelectMany (spec §3.6, R4).
-        private bool setRoots;
-
         private GroupElement? pendingGroup;
 
         // The scalar terminals ignore includes (spec §3.7, A29): a Select may then drop an included entity.
@@ -251,13 +248,13 @@ internal static partial class QueryTranslator
                 case QueryRootExpression root:
                     Start(root);
                     break;
-                case SlotExpression slot when setRoots && SlotWalker.SetEntityType(slot.ValueType) is { } set:
+                case SlotExpression slot when SlotWalker.SetEntityType(slot.ValueType) is { } set:
                     setSlots.Add(slot.Index);
                     rootType = set;
                     Start(set);
                     break;
                 case SlotExpression slot when typeof(IQueryable).IsAssignableFrom(slot.ValueType):
-                    throw Refused(slot, ExpressionTranslator.Subqueries);
+                    throw Refused(slot, CapturedQuery);
                 case MethodCallExpression call when IsNoTracking(call) || IsSplitting(call):
                     splitSet |= IsSplitting(call);
                     Apply(call.Arguments[0]);
@@ -429,14 +426,7 @@ internal static partial class QueryTranslator
             switch (name)
             {
                 case nameof(Queryable.Where):
-                    LambdaExpression filter = Lambda(call, 1);
-                    if (Paged || distinct)
-                        Wrap(keepOrderings: true);
-                    // A grouped select filters its groups (spec §3.4 "After the GroupBy").
-                    if (Grouped)
-                        having = And(having, Predicate(filter));
-                    else
-                        predicate = And(predicate, Predicate(filter));
+                    Where(Lambda(call, 1));
                     break;
                 case nameof(Queryable.OrderBy) or nameof(Queryable.OrderByDescending):
                     LambdaExpression first = Lambda(call, 1);
@@ -696,6 +686,9 @@ internal static partial class QueryTranslator
         public override Expression? Visit(Expression? node)
         {
             if (Found is not null || node is null)
+                return node;
+            // A sequence reduced to a value is a subquery, whose own lambdas are checked when it is translated.
+            if (node is MethodCallExpression call && IsReduction(call))
                 return node;
             if (
                 node is MemberExpression { Expression: { } owner } member

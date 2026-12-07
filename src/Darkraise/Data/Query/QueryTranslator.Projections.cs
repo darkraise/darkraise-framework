@@ -264,7 +264,8 @@ internal static partial class QueryTranslator
         // The lambda's parameter is the current element: a scalar is its value; an entity or an object is read through
         // its members.
         private Mapped? Bind(Expression node, ParameterExpression parameter) =>
-            node is MethodCallExpression call && GroupRead(call, parameter) is { } read
+            node is MethodCallExpression call
+            && (BindSequence(call, parameter) ?? GroupRead(call, parameter) ?? Unbound(call)) is { } read
                 ? read
                 : Resolve(node, parameter) switch
                 {

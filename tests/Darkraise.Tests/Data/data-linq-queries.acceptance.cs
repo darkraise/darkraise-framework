@@ -934,13 +934,6 @@ public sealed class DataLinqQueriesRefusalAcceptance
             );
             Assert.Contains("Reverse", lastAsTree.Message, StringComparison.Ordinal);
 
-            NotSupportedException second = await Refused(
-                source,
-                shop.Patrons.Where(p => shop.Visits.Any(v => v.PatronId == p.Id))
-            );
-            Assert.Contains("17", second.Message, StringComparison.Ordinal);
-            Assert.Contains("subquer", second.Message, StringComparison.OrdinalIgnoreCase);
-
             IQueryable<Visit> captured = shop.Visits;
             NotSupportedException capturedSet = await Refused(
                 source,

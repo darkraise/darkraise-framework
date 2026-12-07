@@ -1933,8 +1933,6 @@ public sealed class DataRelationshipsAcceptanceQueries
                 db.Set<RqShop.Customer>()
                     .GroupJoin(db.Set<RqShop.Order>(), c => c.Id, o => o.CustomerId, (c, os) => new { c, os })
                     .ToListAsync(Ct),
-            () => db.Set<RqShop.Customer>().Where(c => c.Orders.Any()).ToListAsync(Ct),
-            () => db.Set<RqShop.Customer>().Where(c => c.Orders.Count() > 1).ToListAsync(Ct),
             () => db.Set<RqShop.Customer>().Select(c => c.Orders).ToListAsync(Ct),
             () => db.Set<RqShop.Customer>().SelectMany(c => c.Orders.OrderBy(o => o.Id).Take(1)).ToListAsync(Ct),
             () =>
@@ -1956,7 +1954,7 @@ public sealed class DataRelationshipsAcceptanceQueries
         {
             Exception error = await RqNoIo.FailsBeforeIo(forms[i]);
             Assert.True(error is NotSupportedException, $"form {i}: {error.GetType().Name}: {error.Message}");
-            if (i is >= 1 and <= 3)
+            if (i == 1)
                 Assert.Contains("epic 17", error.Message, StringComparison.Ordinal);
         }
     }
