@@ -234,6 +234,10 @@ public sealed class PingWatcher : IDisposable
         {
             // A concurrent StopAsync or Dispose released this run first.
         }
+        catch (AggregateException)
+        {
+            // A callback registered on the run's token threw. Every callback has run, so the loop is cancelled.
+        }
     }
 
     private static void Release(Task ended, CancellationTokenSource source, Ping? ping)
