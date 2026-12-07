@@ -36,6 +36,15 @@ internal sealed class LocationPath(bool isAbsolute, IReadOnlyList<LocationStep> 
     /// </summary>
     internal IReadOnlyList<LocationStep> Steps { get; } = steps;
 
+    private readonly List<LocationStep> _evaluationSteps = JoinDescendantSteps(steps);
+
+    /// <summary>
+    /// Gets the number of steps evaluated: <see cref="Steps"/> with each <c>descendant-or-self::node()</c> step that
+    /// has no predicate and is followed by a <c>child</c> step with only position-free predicates joined with that
+    /// step into one <c>descendant</c> step.
+    /// </summary>
+    internal int EvaluationStepCount => _evaluationSteps.Count;
+
     // -------------------------------------------------------------------------
     // Evaluation
     // -------------------------------------------------------------------------
@@ -72,7 +81,7 @@ internal sealed class LocationPath(bool isAbsolute, IReadOnlyList<LocationStep> 
 
         List<HtmlNode> currentNodes = [startNode];
 
-        foreach (var step in Steps)
+        foreach (var step in _evaluationSteps)
         {
             if (currentNodes.Count == 1)
             {
@@ -97,6 +106,69 @@ internal sealed class LocationPath(bool isAbsolute, IReadOnlyList<LocationStep> 
     // -------------------------------------------------------------------------
     // Private helpers
     // -------------------------------------------------------------------------
+
+    private static List<LocationStep> JoinDescendantSteps(IReadOnlyList<LocationStep> steps)
+    {
+        var joined = new List<LocationStep>(steps.Count);
+        for (var i = 0; i < steps.Count; i++)
+        {
+            var step = steps[i];
+            if (
+                i + 1 < steps.Count
+                && step is { Axis: XPathAxis.DescendantOrSelf, NodeTest.Kind: NodeTestKind.Node, Predicates.Count: 0 }
+                && steps[i + 1] is { Axis: XPathAxis.Child } child
+                && child.Predicates.All(IsPositionFree)
+            )
+            {
+                joined.Add(new LocationStep(XPathAxis.Descendant, child.NodeTest, child.Predicates));
+                i++;
+                continue;
+            }
+
+            joined.Add(step);
+        }
+
+        return joined;
+    }
+
+    // A predicate is position-free when it is statically a boolean or a node-set, so it never compares with the
+    // position, and reads neither position() nor last(): its result is then the same along the child and the
+    // descendant axis.
+    private static bool IsPositionFree(XPathExpression predicate) =>
+        predicate switch
+        {
+            BinaryExpression binary => binary.Operator
+                is BinaryOperator.Equal
+                    or BinaryOperator.NotEqual
+                    or BinaryOperator.LessThan
+                    or BinaryOperator.LessThanOrEqual
+                    or BinaryOperator.GreaterThan
+                    or BinaryOperator.GreaterThanOrEqual
+                    or BinaryOperator.And
+                    or BinaryOperator.Or,
+            FunctionCallExpression function => function.FunctionName
+                is "not"
+                    or "boolean"
+                    or "true"
+                    or "false"
+                    or "contains"
+                    or "starts-with",
+            LocationPath or UnionExpression => true,
+            _ => false,
+        } && !ReadsPosition(predicate);
+
+    private static bool ReadsPosition(XPathExpression expression) =>
+        expression switch
+        {
+            FunctionCallExpression function => function.FunctionName is "position" or "last"
+                || function.Arguments.Any(ReadsPosition),
+            BinaryExpression binary => ReadsPosition(binary.Left) || ReadsPosition(binary.Right),
+            UnionExpression union => ReadsPosition(union.Left) || ReadsPosition(union.Right),
+            UnaryExpression unary => ReadsPosition(unary.Operand),
+            LocationPath path => path.Steps.Any(step => step.Predicates.Any(ReadsPosition)),
+            PathExpression path => ReadsPosition(path.FilterExpression) || path.Predicates.Any(ReadsPosition),
+            _ => false,
+        };
 
     private static List<HtmlNode> EvaluateStep(LocationStep step, XPathEvaluationContext context)
     {
