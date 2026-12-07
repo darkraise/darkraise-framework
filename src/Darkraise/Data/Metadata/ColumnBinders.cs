@@ -81,6 +81,19 @@ internal static class ColumnBinders
         };
     }
 
+    /// <summary>The binder of a <see langword="uint"/> property that is the row version, written and read as Int64.</summary>
+    /// <exception cref="ArgumentException">The property's type is not <see langword="uint"/>.</exception>
+    public static ColumnBinder<TEntity> RowVersion<TEntity>(in BinderSource source)
+        where TEntity : class
+    {
+        if (source.PropertyType != typeof(uint))
+            throw new ArgumentException(
+                $"{source.EntityName}.{source.PropertyName} is of type {source.PropertyType.Name}, not UInt32.",
+                nameof(source)
+            );
+        return new RowVersionBinder<TEntity>(source);
+    }
+
     /// <summary>The binder of a shadow property, over the entity's shadow values.</summary>
     public static ShadowBinder<TEntity> Shadow<TEntity>(string entityName, RuntimeProperty property)
         where TEntity : class => new(entityName, property);
@@ -149,6 +162,57 @@ internal static class ColumnBinders
         source.EnumAsString
             ? new NamedNullableEnumTextBinder<TEntity, TProperty, TUnderlying>(source, enumType)
             : new NamedNullableEnumBinder<TEntity, TProperty, TUnderlying>(source, kind, enumType);
+}
+
+/// <summary>
+/// The binder of a row version: a <see langword="uint"/> property the provider stores in a column it reads as Int64.
+/// A value outside <see langword="uint"/>'s range throws without the value.
+/// </summary>
+[Experimental("DRDATA001")]
+internal sealed class RowVersionBinder<TEntity>(in BinderSource source)
+    : ColumnBinder<TEntity>(source.EntityName, source.PropertyName, ScalarKind.Int64, acceptsNull: false)
+    where TEntity : class
+{
+    private readonly Func<TEntity, uint> get = source.Getter.CreateDelegate<Func<TEntity, uint>>();
+    private readonly Action<TEntity, uint> set = source.Setter.CreateDelegate<Action<TEntity, uint>>();
+
+    public override void Read(RowReader reader, int ordinal, TEntity entity) => set(entity, ReadVersion(reader, ordinal));
+
+    public override void Write(TEntity entity, ParameterWriter writer) => writer.Add((long)get(entity));
+
+    public override ScalarValue Snapshot(TEntity entity) => ScalarValue.From((long)get(entity));
+
+    public override bool Matches(TEntity entity, in ScalarValue value) => Snapshot(entity).Equals(value);
+
+    public override ScalarValue ReadValue(RowReader reader, int ordinal) => ScalarValue.From((long)ReadVersion(reader, ordinal));
+
+    public override void Set(TEntity entity, in ScalarValue value)
+    {
+        if (value.IsNull)
+            throw NullIntoNonNullable(typeof(uint));
+        set(entity, ToVersion(value.AsInt64()));
+    }
+
+    /// <remarks>A row version is never part of a key (a model failure), so no key value converts.</remarks>
+    public override bool TryConvertKey(object? value, out ScalarValue result)
+    {
+        result = default;
+        return false;
+    }
+
+    private uint ReadVersion(RowReader reader, int ordinal)
+    {
+        if (reader.IsNull(ordinal))
+            throw NullIntoNonNullable(typeof(uint));
+        return ToVersion(reader.GetInt64(ordinal));
+    }
+
+    private uint ToVersion(long value) =>
+        value is >= 0 and <= uint.MaxValue
+            ? (uint)value
+            : throw new InvalidOperationException(
+                $"{EntityName}.{PropertyName}: the row version read is outside the range of uint."
+            );
 }
 
 /// <summary>
