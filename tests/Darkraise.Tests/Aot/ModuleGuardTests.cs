@@ -94,6 +94,8 @@ public sealed class ModuleGuardTests
         string[] expected =
         [
             "Darkraise.Imaging.Codecs.Gif.GifCodec: no codec check lists this codec",
+            "Darkraise.Imaging.Codecs.Ico.CurCodec: no codec check lists this codec",
+            "Darkraise.Imaging.Codecs.Ico.IcoCodec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.WebP.WebPCodec: no codec check lists this codec",
         ];
         Assert.Equal(

@@ -6,6 +6,7 @@ using System.Text;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Bmp;
 using Darkraise.Imaging.Codecs.Gif;
+using Darkraise.Imaging.Codecs.Ico;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Codecs.WebP;
@@ -24,7 +25,15 @@ internal static class CodecChecks
     private static readonly RectI Region = new(5, 3, 17, 11);
 
     internal static IReadOnlyList<Type> Codecs { get; } =
-    [typeof(PngCodec), typeof(BmpCodec), typeof(GifCodec), typeof(JpegCodec), typeof(WebPCodec)];
+    [
+        typeof(PngCodec),
+        typeof(BmpCodec),
+        typeof(GifCodec),
+        typeof(JpegCodec),
+        typeof(WebPCodec),
+        typeof(IcoCodec),
+        typeof(CurCodec),
+    ];
 
     private static readonly (string Name, PixelFormat Format)[] PngFormats =
     [
@@ -62,6 +71,7 @@ internal static class CodecChecks
         checks.Add(new("Imaging/Codecs/Png", "PNG encode hashes match the corpus", EncodeHashes));
         checks.Add(new("Imaging/Codecs/Bmp", "24-bit file decodes", c => Bmp(c, bitsPerPixel: 24)));
         checks.Add(new("Imaging/Codecs/Bmp", "32-bit BI_BITFIELDS file decodes", c => Bmp(c, bitsPerPixel: 32)));
+        checks.Add(new("Imaging/Codecs/Ico", "icon directory identifies", IconDirectoryIdentifies));
         checks.Add(new("Imaging/Codecs/Gif", "opaque palette image encodes", Gif));
         checks.Add(new("Imaging/Codecs/Gif", "GIF frames decode composited", GifFrames));
         checks.Add(new("Imaging/Codecs/Gif", "GIF encode round-trips every option", GifEncodeOptions));
@@ -215,6 +225,60 @@ internal static class CodecChecks
         using PixelBuffer full = registry.DecodeToBuffer(bytes);
         using PixelBuffer region = registry.DecodeRegion(bytes, 0, Region);
         RequireRegion(context, full, region);
+    }
+
+    private static void IconDirectoryIdentifies(CheckContext context)
+    {
+        // Two 32-bit bitmap entries, 4x4 then 8x8: the larger one is frame 0.
+        byte[] icon = Icon(cursor: false, 4, 8);
+        using IByteSource bytes = ByteSource.FromMemory(icon);
+        ImageInfo info = new IcoCodec().Identify(bytes, DecodeLimits.Default, CancellationToken.None);
+        context.Require(
+            info is { FormatId: "ico", FrameCount: 2, Width: 8, Height: 8 } && info.Warnings.Count == 0,
+            $"the icon identifies as {info.FrameCount} frames, the first {info.Width}x{info.Height}"
+        );
+
+        IconDirectory directory = IconDirectory.Read(bytes, DecodeLimits.Default, CancellationToken.None);
+        context.Require(
+            directory is { IsCursor: false, Entries: [{ Width: 4, Frame: 1 }, { Width: 8, Frame: 0 }] },
+            "the directory lists other entries than the file holds"
+        );
+
+        using IByteSource cursorBytes = ByteSource.FromMemory(Icon(cursor: true, 4, 8));
+        ImageInfo cursor = new CurCodec().Identify(cursorBytes, DecodeLimits.Default, CancellationToken.None);
+        context.Require(cursor is { FormatId: "cur", FrameCount: 2, Width: 8 }, "the cursor identifies as another image");
+    }
+
+    // An icon or cursor of square 32-bit bitmap entries: each a 40-byte header whose height counts the colour rows
+    // and the mask rows, the colour rows and the 1-bit mask rows.
+    private static byte[] Icon(bool cursor, params int[] sizes)
+    {
+        using MemoryStream file = new();
+        using MemoryStream payloads = new();
+        Span<byte> entry = stackalloc byte[16];
+        BinaryPrimitives.WriteUInt16LittleEndian(entry[2..], (ushort)(cursor ? 2 : 1));
+        BinaryPrimitives.WriteUInt16LittleEndian(entry[4..], (ushort)sizes.Length);
+        file.Write(entry[..6]);
+        foreach (int size in sizes)
+        {
+            byte[] payload = new byte[40 + (size * size * 4) + (size * 4)];
+            BinaryPrimitives.WriteInt32LittleEndian(payload, 40);
+            BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(4), size);
+            BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(8), size * 2);
+            BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(12), 1);
+            BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(14), 32);
+            entry.Clear();
+            entry[0] = (byte)size;
+            entry[1] = (byte)size;
+            BinaryPrimitives.WriteUInt16LittleEndian(entry[4..], 1);
+            BinaryPrimitives.WriteUInt16LittleEndian(entry[6..], 32);
+            BinaryPrimitives.WriteUInt32LittleEndian(entry[8..], (uint)payload.Length);
+            BinaryPrimitives.WriteUInt32LittleEndian(entry[12..], (uint)(6 + (16 * sizes.Length) + payloads.Length));
+            file.Write(entry);
+            payloads.Write(payload);
+        }
+        payloads.WriteTo(file);
+        return file.ToArray();
     }
 
     private static void Gif(CheckContext context)

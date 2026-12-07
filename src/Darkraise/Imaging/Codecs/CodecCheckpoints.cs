@@ -9,6 +9,9 @@ internal static class CodecCheckpoints
     internal const string BmpRleScan = "bmp.rle-scan";
     internal const string BmpRleBand = "bmp.rle-band";
 
+    // One check per directory entry; the position is the entry's index.
+    internal const string IcoEntry = "ico.entry";
+
     // Such a loop checks at the first command, packet or chunk boundary this many bytes past its last check.
     internal const int InputInterval = 1 << 20;
 
