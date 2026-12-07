@@ -1,0 +1,160 @@
+[
+  {
+    "list": "B",
+    "row": "a",
+    "expected": "32-bit BI_RGB: the fourth byte is ignored and every pixel is opaque.",
+    "reference": "A file with no alpha mask is flagged opaque, and the 32-bit BI_RGB loop then sets alpha 255 instead of reading the fourth byte.",
+    "quote": "libnsbmp-0.1.7/src/libnsbmp.c bmp_info_header_parse: `if ((!bmp->ico) && (bmp->mask[3] == 0)) { flags |= BMP_OPAQUE; bmp->opaque = true; }`; bmp_decode_rgb32: `if (bmp->opaque) { scanline[x] |= ((unsigned)0xff << 24); } else { scanline[x] |= (unsigned)data[3] << 24; }`",
+    "verdict": "as expected"
+  },
+  {
+    "list": "B",
+    "row": "b",
+    "expected": "Alpha is honoured for BI_BITFIELDS with an alpha mask in a 56, 108 or 124-byte header and for BI_ALPHABITFIELDS.",
+    "reference": "BI_BITFIELDS in a header of 56 bytes or more reads four masks and the alpha mask's bits become the pixel's alpha; a 40-byte header reads three masks (opaque). BI_ALPHABITFIELDS (6) is refused with BMP_DATA_ERROR (a reference gap), and BI_BITFIELDS in a 52-byte header with BMP_INSUFFICIENT_DATA.",
+    "quote": "libnsbmp-0.1.7/src/libnsbmp.c bmp_info_header_parse: `if (header_size == 40) { header_size += 12; ... for (i = 0; i < 3; i++) bmp->mask[i] = read_uint32(data, 40 + (i << 2)); } else { if (header_size < 56) return BMP_INSUFFICIENT_DATA; for (i = 0; i < 4; i++) bmp->mask[i] = read_uint32(data, 40 + (i << 2)); }`; the encoding switch ends `default: return BMP_DATA_ERROR;`",
+    "verdict": "as expected"
+  },
+  {
+    "list": "B",
+    "row": "c",
+    "expected": "A pixel no RLE command paints is transparent (all samples zero).",
+    "reference": "The bitmap is created cleared and the RLE decoders write only the pixels a command paints, so an unpainted pixel stays 0, 0, 0, 0.",
+    "quote": "libnsbmp-0.1.7/src/libnsbmp.c bmp_info_header_parse: `flags |= BMP_NEW | BMP_CLEAR_MEMORY; bmp->bitmap = bmp->bitmap_callbacks.bitmap_create(bmp->width, bmp->height, flags);`; tools/conformance/bmp_reference.c allocates the bitmap with calloc",
+    "verdict": "as expected"
+  },
+  {
+    "list": "B",
+    "row": "d",
+    "expected": "An index past the palette is opaque black.",
+    "reference": "Uncompressed: the pixel is not written and stays transparent (0, 0, 0, 0). RLE4 and RLE8: decoding stops with BMP_DATA_ERROR at the first such index. Probe bd.bmp (8-bit, colorsUsed 1, indices 0 and 1) gave (255, 0, 0, 255), (0, 0, 0, 0).",
+    "quote": "libnsbmp-0.1.7/src/libnsbmp.c bmp_decode_rgb: `if (idx < bmp->colours) { /* ensure colour table index is in bounds */ scanline[x] = bmp->colour_table[idx]; ... }`; bmp_decode_rle8: `if (idx >= bmp->colours) return BMP_DATA_ERROR;`",
+    "verdict": "owner",
+    "ruling": "owner 2026-12-07: keep the spec's answer; a case libnsbmp decodes differently goes to source.json excluded"
+  },
+  {
+    "list": "B",
+    "row": "e",
+    "expected": "RLE in a top-down file is refused (MalformedFileException).",
+    "reference": "A top-down RLE4 or RLE8 file is decoded, its rows written from the top. Probe be.bmp (top-down RLE8, 1x1) decoded with exit 0.",
+    "quote": "libnsbmp-0.1.7/src/libnsbmp.c bmp_decode_rle8: `if (bmp->reversed) { pixels_left = (bmp->height - y) * bmp->width - x; scanline = (void *)(top + (y * swidth)); } else { ... }`",
+    "verdict": "owner",
+    "ruling": "owner 2026-12-07: keep the spec's answer; a case libnsbmp decodes differently goes to source.json excluded"
+  },
+  {
+    "list": "B",
+    "row": "f",
+    "expected": "colorsUsed 0 or above 2^bits reads 2^bits entries; entries past the pixel offset are not read; an entry not read is opaque black; extra entries are ignored.",
+    "reference": "colorsUsed 0 reads 2^bits entries; any other value reads that many entries, however large, and the file is refused with BMP_INSUFFICIENT_DATA when it does not hold them all. The palette is read past the pixel offset (see row g).",
+    "quote": "libnsbmp-0.1.7/src/libnsbmp.c bmp_info_header_parse: `bmp->colours = read_uint32(data, 32); if (bmp->colours == 0 && bmp->bpp < 16) bmp->colours = (1 << bmp->bpp);` and `if (bmp->buffer_size < (14 + header_size + ((uint64_t)4 * bmp->colours))) return BMP_INSUFFICIENT_DATA;`",
+    "verdict": "owner",
+    "ruling": "owner 2026-12-07: keep the spec's answer; a case libnsbmp decodes differently goes to source.json excluded"
+  },
+  {
+    "list": "B",
+    "row": "g",
+    "expected": "A pixel offset past the end or inside the header or masks is MalformedFileException; one inside the palette keeps the entries before it, and the pixels are read at the offset.",
+    "reference": "An offset at or past the end is refused (BMP_INSUFFICIENT_DATA). An offset before the end of the palette is moved to the first byte after the palette when any data follows it, so the whole palette is read and the pixels come from after it. Probe bg.bmp (4-bit, offset after two entries, indices 0 and 1) gave red, red where the spec gives red, green.",
+    "quote": "libnsbmp-0.1.7/src/libnsbmp.c bmp_file_header_parse: `if (bmp->bitmap_offset >= bmp->buffer_size) { return BMP_INSUFFICIENT_DATA; }`; bmp_info_header_parse: `if ((bmp->bitmap_offset < (uint32_t)(data - bmp->bmp_data)) && ((bmp->buffer_size - (data - bmp->bmp_data)) > 0)) { bmp->bitmap_offset = data - bmp->bmp_data; }`",
+    "verdict": "owner",
+    "ruling": "owner 2026-12-07: keep the spec's answer; a case libnsbmp decodes differently goes to source.json excluded"
+  },
+  {
+    "list": "B",
+    "row": "h",
+    "expected": "Channel widening: bit replication for a channel narrower than 8 bits, the top 8 bits for a wider one.",
+    "reference": "A wider channel keeps its top 8 bits. A narrower channel is shifted to the top of the byte with zero low bits, no replication: a 5-bit 31 gives 248. Probe bh.bmp (16-bit BI_RGB, 0x7FFF and 0x0421) gave (248, 248, 248, 255), (8, 8, 8, 255).",
+    "quote": "libnsbmp-0.1.7/src/libnsbmp.c bmp_decode_rgb16: `/* 16-bit RGB defaults to RGB555 */ scanline[x] = ((word & (31 << 0)) << 19) | ((word & (31 << 5)) << 6) | ((word & (31 << 10)) >> 7);`; bmp_info_header_parse (masks): `if ((j - 7) > 0) bmp->mask[i] &= (unsigned)0xff << (j - 7); else bmp->mask[i] &= 0xff >> (-(j - 7)); bmp->shift[i] = (i << 3) - (j - 7);`",
+    "verdict": "owner",
+    "ruling": "owner 2026-12-07: keep the spec's answer; a case libnsbmp decodes differently goes to source.json excluded"
+  },
+  {
+    "list": "B",
+    "row": "i",
+    "expected": "Every g/ file of bmpsuite decodes to the suite's reference image; each q/ file decodes to it or is refused with UnsupportedFormatException, per file; each b/ file is refused or recovered, per file; x/ files are refused.",
+    "reference": "Recorded per file when the bmp-suite corpus is generated: libnsbmp is run on every bmpsuite 2.8 file and its pixels are compared with the suite's reference image (conformance/bmp-suite/source.json).",
+    "quote": "tests/assets/verification/conformance/bmp-suite/source.json (the per-file record); libnsbmp-0.1.7/src/libnsbmp.c bmp_analyse and bmp_decode",
+    "verdict": "as expected"
+  },
+  {
+    "list": "B",
+    "row": "j",
+    "expected": "A header of 16 to 64 bytes is read with one table for the compression field: 3 with 1 bit is OS/2 Huffman 1D (unsupported), 3 with 16 or 32 bits BI_BITFIELDS, 4 with 24 bits OS/2 RLE24, 4 with 0 bits BI_JPEG, 5 with 0 bits BI_PNG, 6 with 16 or 32 bits BI_ALPHABITFIELDS; any other pairing of compression 3 to 6 with a bit count is MalformedFileException.",
+    "reference": "A header of 13 to 39 bytes is refused (BMP_DATA_ERROR). A header of 40 bytes or more is read as a Windows header whose compression must be 0 (1, 4, 8, 16, 24 or 32 bits), 1 (8 bits), 2 (4 bits) or 3 (16 or 32 bits): Huffman 1D, RLE24, BI_JPEG, BI_PNG, BI_ALPHABITFIELDS and 2 bits are all refused with BMP_DATA_ERROR, and a bit count of 0 is read as 8. Every pairing the spec decodes beyond BI_BITFIELDS is a reference gap; every pairing the spec refuses is refused.",
+    "quote": "libnsbmp-0.1.7/src/libnsbmp.c bmp_info_header_parse: `} else if (header_size < 40) { return BMP_DATA_ERROR; }`; `switch (bmp->encoding) { case BMP_ENCODING_RGB: ... case BMP_ENCODING_RLE8: if (bmp->bpp != 8) return BMP_DATA_ERROR; ... case BMP_ENCODING_BITFIELDS: if ((bmp->bpp != 16) && (bmp->bpp != 32)) return BMP_DATA_ERROR; break; default: return BMP_DATA_ERROR; }`",
+    "verdict": "gap"
+  },
+  {
+    "list": "B",
+    "row": "k",
+    "expected": "An alpha channel that is zero in every pixel is kept as stored (a fully transparent image).",
+    "reference": "With an alpha mask the stored alpha is always used; there is no pass over the alpha values and no fallback to opaque.",
+    "quote": "libnsbmp-0.1.7/src/libnsbmp.c bmp_decode_rgb32: `for (i = 0; i < 4; i++) if (bmp->shift[i] > 0) scanline[x] |= ((word & bmp->mask[i]) << bmp->shift[i]); else scanline[x] |= ((word & bmp->mask[i]) >> (-bmp->shift[i])); /* 32-bit BMPs have alpha masks, but sometimes they're not utilized */ if (bmp->opaque) scanline[x] |= ((unsigned)0xff << 24);`",
+    "verdict": "as expected"
+  },
+  {
+    "list": "I",
+    "row": "a",
+    "expected": "Below 32 bits the AND mask gives alpha 0 or 255.",
+    "reference": "After the XOR rows of an entry below 32 bits the 1-bit mask is read: a clear bit sets alpha 255, a set bit alpha 0 with the colour kept.",
+    "quote": "libnsbmp-0.1.7/src/libnsbmp.c bmp_decode: `if ((result == BMP_OK) && (bmp->ico) && (bmp->bpp != 32)) { ... result = bmp_decode_mask(bmp, data, bytes); }`; bmp_decode_mask: `if ((cur_byte & 128) == 0) { scanline[x] |= ((unsigned)0xff << 24); } else { scanline[x] &= 0xffffff; }`",
+    "verdict": "as expected"
+  },
+  {
+    "list": "I",
+    "row": "b",
+    "expected": "At 32 bits the stored alpha is used, and when every stored alpha is 0 the AND mask is used instead.",
+    "reference": "At 32 bits the stored alpha is used and the AND mask is never read, so an entry whose alpha is all zero stays fully transparent. Probe ib.ico (1x1, alpha 0, mask bit clear) gave (30, 20, 10, 0).",
+    "quote": "libnsbmp-0.1.7/src/libnsbmp.c bmp_decode: `/* icons with less than 32bpp have a 1bpp alpha mask */ if ((result == BMP_OK) && (bmp->ico) && (bmp->bpp != 32))`",
+    "verdict": "owner",
+    "ruling": "owner 2026-12-07: keep the spec's answer; a case libnsbmp decodes differently goes to source.json excluded"
+  },
+  {
+    "list": "I",
+    "row": "c",
+    "expected": "An entry's directory size of 0 means 256; the bitmap header's size wins over the directory's when they differ.",
+    "reference": "A directory byte of 0 is read as 256, and the bitmap header then overwrites both sizes (the height halved). libnsbmp refuses a header wider than 256 or taller than 512.",
+    "quote": "libnsbmp-0.1.7/src/libnsbmp.c ico_header_parse: `image->bmp.width = read_uint8(data, 0); if (image->bmp.width == 0) image->bmp.width = 256;`; bmp_info_header_parse: `if (bmp->ico) { if ((width > 256) || (height > 512)) { return BMP_DATA_ERROR; } else { bmp->width = width; bmp->height = height / 2; } }`",
+    "verdict": "as expected"
+  },
+  {
+    "list": "I",
+    "row": "d",
+    "expected": "A PNG entry is decoded by PngCodec and converted to Bgra8.",
+    "reference": "libnsbmp has no PNG reader: it reads the PNG signature as a header size and refuses the icon. ico_reference therefore walks the directory itself and decodes a PNG entry's bytes with libpng, which is the reference for these entries.",
+    "quote": "libnsbmp-0.1.7/src/libnsbmp.c bmp_info_header_parse: `header_size = read_uint32(data, 0); if ((bmp->buffer_size - BMP_FILE_HEADER_SIZE) < header_size) { return BMP_INSUFFICIENT_DATA; }`; tools/conformance/ico_reference.c (the PNG branch, libpng from memory)",
+    "verdict": "as expected"
+  },
+  {
+    "list": "I",
+    "row": "e",
+    "expected": "An entry with a missing or short AND mask is opaque where the mask is missing.",
+    "reference": "The mask loop stops with BMP_INSUFFICIENT_DATA at the first row it cannot read; the rows it did not reach keep alpha 0, so they are transparent, and the tool writes that partial image. A damaged case decoded to other pixels than the recovery rule: excluded.",
+    "quote": "libnsbmp-0.1.7/src/libnsbmp.c bmp_decode_mask: `for (y = 0; y < bmp->height; y++) { if ((data + (bmp->width >> 3)) > end) return BMP_INSUFFICIENT_DATA; ...`",
+    "verdict": "excluded"
+  },
+  {
+    "list": "I",
+    "row": "f",
+    "expected": "A CUR's hotspot outside its image is kept as stored.",
+    "reference": "libnsbmp refuses a type-2 file. ico_reference reads the directory itself, hands each BMP entry to libnsbmp as a one-entry type-1 icon and prints the hotspot words as stored, with no range check.",
+    "quote": "libnsbmp-0.1.7/src/libnsbmp.c ico_header_parse: `if (read_uint16(data, 2) != 0x0001) return BMP_DATA_ERROR;`; tools/conformance/ico_reference.c (the directory walk prints `<hx> <hy>` from the entry's planes and bit-count words)",
+    "verdict": "as expected"
+  },
+  {
+    "list": "I",
+    "row": "g",
+    "expected": "A PNG entry's size is its IHDR's, whatever the directory says.",
+    "reference": "ico_reference reports the width and height libpng reads from the entry's IHDR; the directory bytes are not used for a PNG entry.",
+    "quote": "tools/conformance/ico_reference.c (the PNG branch: png_get_image_width and png_get_image_height after png_read_info)",
+    "verdict": "as expected"
+  },
+  {
+    "list": "I",
+    "row": "h",
+    "expected": "A PNG entry whose IHDR reads but whose decode PngCodec refuses makes the decode of that frame fail with PngCodec's exception.",
+    "reference": "libpng refuses the entry (its error message on stderr), ico_reference writes no PAM for it and goes on to the next entry; the tool exits 3 only when no entry decodes.",
+    "quote": "tools/conformance/ico_reference.c (the PNG branch: the setjmp error path prints the entry's refusal and continues)",
+    "verdict": "as expected"
+  }
+]

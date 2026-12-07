@@ -1,7 +1,49 @@
 {
   "set": "commit",
   "byteCap": 2097152,
-  "excluded": [],
+  "excluded": [
+    {
+      "id": "ico-d32-zero-alpha",
+      "reason": "libnsbmp 0.1.7 never reads the AND mask of a 32-bit entry, so an entry whose stored alpha is all zero stays transparent (src/libnsbmp.c bmp_decode); the decoder then takes the alpha from the AND mask (list I (b), owner ruling 2026-12-07)",
+      "groups": [
+        "bmp-d32",
+        "ico",
+        "list-i-b"
+      ],
+      "register": 29
+    },
+    {
+      "id": "warn-short-mask-d8",
+      "reason": "libnsbmp 0.1.7 leaves the rows of an entry below 32 bits transparent where it reads no AND mask row (src/libnsbmp.c bmp_decode_mask); the decoder makes them opaque (list I (e))",
+      "groups": [
+        "bmp-d8",
+        "ico",
+        "list-i-e",
+        "warn-truncated"
+      ],
+      "register": 30
+    },
+    {
+      "id": "warn-thousand-entries",
+      "reason": "ico_reference decodes every entry of 1,000 on one payload; the decoder drops each entry that would take the kept entries' byte lengths past the file's length (spec section 4)",
+      "groups": [
+        "ico",
+        "png",
+        "warn-corrupt-entry"
+      ],
+      "register": 31
+    },
+    {
+      "id": "warn-truncated-rows-d8",
+      "reason": "libnsbmp 0.1.7 leaves the rows of an entry below 32 bits transparent where it reads no AND mask row (src/libnsbmp.c bmp_decode_mask); the decoder makes them opaque (list I (e))",
+      "groups": [
+        "bmp-d8",
+        "ico",
+        "warn-truncated"
+      ],
+      "register": 30
+    }
+  ],
   "generatorOracle": [],
   "sources": [
     {

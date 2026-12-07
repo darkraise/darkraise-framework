@@ -99,6 +99,9 @@ SIMPLE_RECIPES = {
     "qoi": (("qoi.h",), ("qoi_reference",)),
 }
 SIMPLE_BUILD_TIMEOUT_SECONDS = 900
+# The decode corpora generate_simple writes, each with the register row its pending marks name.
+SIMPLE_DECODE = {"bmp": 1, "ico": 2}
+SIMPLE_REGISTER = "docs/dforge/registers/2026-12-07-simple-formats.md"
 # libnetpbm's objects as lib/Makefile lists them (LIBOBJECTS with libsystem, then LIBOBJECTS_X).
 NETPBM_LIB_SOURCES = (
     "libpm.c", "pmfileio.c", "fileio.c", "colorname.c", "libpamd.c", "libpbm1.c", "libpbm2.c", "libpbm3.c",
@@ -313,11 +316,16 @@ def main(argv):
 def generate(name, spec, out_dir, carry_from, root, reference_tool, generator_tool=None, apngdis_tool=None,
              encoder_tool=None, check_tool=None):
     out_dir = os.path.abspath(out_dir)
-    if os.path.lexists(out_dir):
+    encode = spec.get("kind") == "encode"
+    # A simple-formats decode corpus may be regenerated in its own directory, beside its source.json.
+    in_place = (name in SIMPLE_DECODE and os.path.isdir(out_dir)
+                and os.path.samefile(out_dir, os.path.join(root, name)))
+    if os.path.lexists(out_dir) and not in_place:
         raise GenerateError(f"out-dir exists: {out_dir}")
     with open(os.path.join(root, name, "source.json"), encoding="utf-8") as f:
         source = json.load(f)
-    encode = spec.get("kind") == "encode"
+    if in_place and not carry_from and os.path.isfile(os.path.join(out_dir, "manifest.json")):
+        carry_from = out_dir
     carried = load_manifest(carry_from) if carry_from and not encode else None
 
     parent = os.path.dirname(out_dir)
@@ -352,6 +360,16 @@ def generate(name, spec, out_dir, carry_from, root, reference_tool, generator_to
         if spec.get("build") == "libnsgif-giflib":
             generate_gif(name, spec, source, tree, work, root, reference_tool, generator_tool, check_tool)
             os.replace(tree, out_dir)
+            return
+        if name in SIMPLE_DECODE:
+            generate_simple(name, spec, source, tree, work, root, reference_tool, carried)
+            for item in ("cases", "references", "manifest.json") if in_place else ():
+                target = os.path.join(out_dir, item)
+                if os.path.isdir(target):
+                    shutil.rmtree(target)
+                os.replace(os.path.join(tree, item), target)
+            if not in_place:
+                os.replace(tree, out_dir)
             return
         if spec.get("suite") == "libwebp-test-data":
             generate_webp_suite(name, spec, source, tree, work, root, reference_tool, check_tool)
@@ -688,6 +706,176 @@ def generate_gif(name, spec, source, tree, work, root, reference_tool, generator
     }
     with open(os.path.join(tree, "manifest.json"), "w", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(manifest, indent=2) + "\n")
+
+
+def generate_simple(name, spec, source, tree, work, root, reference_tool, carried):
+    """Writes a simple-formats decode corpus into tree: <name>_generate.py's files in cases/, the pixels in
+    references/ and manifest.json. The reference must decode every case to the generator's pixels (expected/) and
+    refuse every case the generator expects refused; a case where it does not is listed in source.json, under
+    generatorOracle when it stays in the manifest on the generator's answer (an undamaged case the reference
+    refuses, or one an owner ruling decides against the reference) and under excluded when it is left out (a damaged
+    case the reference decodes to other pixels than the recovery rule). A case carried from a committed manifest
+    keeps that manifest's pending mark or lack of one; a new case is marked pending."""
+    generated = os.path.join(work, "generated")
+    run([sys.executable, os.path.join(HERE, f"{name}_generate.py"), "--out", generated],
+        timeout=GENERATOR_TIMEOUT_SECONDS)
+    with open(os.path.join(generated, "cases.json"), encoding="utf-8") as f:
+        entries = sorted(json.load(f), key=lambda e: e["id"])
+    tool = reference_tool or build_simple_reference(spec["build"], source)[os.path.splitext(spec["source"])[0]]
+    version = run([tool, "--version"]).stdout.strip()
+    compiler = "n/a" if reference_tool else run(["cc", "--version"]).stdout.splitlines()[0].strip()
+    excluded = {entry["id"]: entry for entry in source.get("excluded", [])}
+    oracle = {entry["id"]: entry for entry in source.get("generatorOracle", [])}
+    carried_marks = None if carried is None else {case["id"]: case.get("pending") for case in carried["cases"]}
+    mark = f"{SIMPLE_REGISTER}#{SIMPLE_DECODE[name]}"
+    ids = {entry["id"] for entry in entries}
+    problems = [f"source.json {key} lists {case_id}, which the generator does not write"
+                for key, listed in (("excluded", excluded), ("generatorOracle", oracle)) for case_id in listed
+                if case_id not in ids]
+    problems += [f"{case_id} is in both excluded and generatorOracle" for case_id in sorted(excluded.keys() & oracle.keys())]
+
+    cases = []
+    for entry in entries:
+        case_id = entry["id"]
+        input_path = os.path.join(generated, f"{case_id}.{entry['extension']}")
+        frames = simple_expected(name, entry, generated)
+        state, message = simple_reference(name, tool, entry, input_path, frames, work)
+        refuse = entry["outcome"] == "refuse"
+        agrees = state == ("refuses" if refuse else "agrees")
+        listed = excluded.get(case_id) or oracle.get(case_id)
+        if listed is not None:
+            if agrees:
+                problems.append(f"{case_id}: the reference agrees with the generator; remove it from source.json")
+            if case_id in excluded and listed.get("groups") != entry["groups"]:
+                problems.append(f"{case_id}: excluded must carry the groups {json.dumps(entry['groups'])}")
+            if not isinstance(listed.get("register"), int):
+                problems.append(f"{case_id}: its source.json entry needs a register row number")
+        if case_id in excluded:
+            print(f"::notice::{case_id} excluded: {excluded[case_id].get('reason', '')}")
+            continue
+        if not agrees and case_id not in oracle:
+            answer = f"refuses it ({message})" if state == "refuses" else f"decodes it differently ({message})"
+            where = ("excluded (a damaged case)" if entry["warnings"] else
+                     "generatorOracle, or stop for the owner when it decodes an undamaged case differently")
+            problems.append(f"{case_id}: the reference {answer}; list it in source.json {where}")
+            continue
+        case = {"id": case_id, "input": f"cases/{os.path.basename(input_path)}", "sha256": file_sha256(input_path),
+                "outcome": entry["outcome"]}
+        shutil.copyfile(input_path, os.path.join(tree, case["input"]))
+        if not refuse:
+            names = [f"references/{os.path.basename(frame)}" for frame in frames]
+            for frame, reference in zip(frames, names):
+                shutil.copyfile(frame, os.path.join(tree, reference))
+            if "frameSizes" in entry:
+                case.update(frames=names, frameSizes=entry["frameSizes"])
+            else:
+                case.update(reference=names[0], referenceSha256=file_sha256(frames[0]))
+            case.update(pixelFormat=entry["pixelFormat"], warnings=list(entry["warnings"]))
+        elif state == "refuses":
+            case["referenceMessage"] = message
+        case["groups"] = entry["groups"]
+        if not agrees:
+            problems += simple_oracle_problems(entry, oracle[case_id], state, message, input_path, frames, root)
+            case["oracle"] = "generator"
+            if entry.get("oracleCheck"):
+                case["oracleCheck"] = entry["oracleCheck"]
+        if carried_marks is None or case_id not in carried_marks:
+            case["pending"] = mark
+        elif carried_marks[case_id]:
+            case["pending"] = carried_marks[case_id]
+        cases.append(case)
+    if problems:
+        raise GenerateError("::error::conformance/" + name + ": " + "; ".join(problems))
+    try:
+        check_caps(name, source, tree, len(cases), root)
+    except GenerateError as error:
+        raise GenerateError(f"::error::conformance/{name}: {str(error).removeprefix('::error::')}") from error
+    manifest = {
+        "schemaVersion": 1,
+        "format": name,
+        "toleranceId": spec["tolerance"],
+        "reference": {"library": spec["build"], "version": version, "compiler": compiler, "os": os_name(),
+                      "canonical": "rgba16"},
+        "cases": cases,
+    }
+    with open(os.path.join(tree, "manifest.json"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(manifest, indent=2) + "\n")
+
+
+def simple_expected(name, entry, generated):
+    """The generator's expected PAMs of a decode case, in frame order (one for a format without frames)."""
+    if entry["outcome"] == "refuse":
+        return []
+    if "frameSizes" in entry:
+        return [os.path.join(generated, "expected", f"{entry['id']}-{k}.pam") for k in range(len(entry["frameSizes"]))]
+    return [os.path.join(generated, "expected", f"{entry['id']}.pam")]
+
+
+def simple_reference(name, tool, entry, input_path, frames, work):
+    """Runs the reference tool on one case: ("refuses", its message), ("agrees", "") when it decodes exactly the
+    generator's pixels (for an icon: the kept entries and no other, each with the generator's size, depth, kind and
+    hotspot), or ("differs", what differs). A decode the tool calls partial counts by its pixels."""
+    out = os.path.join(work, "reference")
+    shutil.rmtree(out, ignore_errors=True)
+    os.makedirs(out)
+    target = os.path.join(out, "frame" if "frameSizes" in entry or name == "ico" else "frame.pam")
+    try:
+        result = subprocess.run([tool, input_path, target], capture_output=True, text=True, timeout=CASE_TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired:
+        raise GenerateError(f"::error::reference tool failed on {entry['id']}: timed out after {CASE_TIMEOUT_SECONDS} s")
+    message = " | ".join(result.stderr.split("\n")).strip(" |")
+    if result.returncode == 3:
+        return "refuses", message
+    if result.returncode != 0:
+        raise GenerateError(f"::error::reference tool failed on {entry['id']}: exit {result.returncode}: {message}")
+    if entry["outcome"] == "refuse":
+        return "differs", "it decodes the file"
+    if "frameSizes" not in entry:
+        equal = read_pam16(target) == read_pam16(frames[0])
+        return ("agrees", "") if equal else ("differs", "other pixels" + (f": {message}" if message else ""))
+    lines = [line.split() for line in result.stdout.splitlines()]
+    decoded = [int(line[0]) for line in lines]
+    if decoded != sorted(entry["frameEntries"]):
+        return "differs", f"it decodes {len(decoded)} entries where the decoder keeps {len(frames)}"
+    for line in lines:
+        listed = entry["entries"][int(line[0])]
+        if ([int(line[1]), int(line[2])], int(line[3]), line[4], [int(line[5]), int(line[6])]) != (
+                listed["size"], listed["bits"], listed["kind"], listed["hotspot"]):
+            return "differs", f"entry {line[0]} reads as {' '.join(line[1:])}"
+    for frame, index in zip(frames, entry["frameEntries"]):
+        if read_pam16(f"{target}-{index}.pam") != read_pam16(frame):
+            return "differs", f"other pixels in entry {index}" + (f": {message}" if message else "")
+    return "agrees", ""
+
+
+def simple_oracle_problems(entry, listed, state, message, input_path, frames, root):
+    """What is wrong with the generatorOracle entry of a case the reference does not agree on. A reference refusal is
+    quoted in "refusal"; a decode to another answer needs a "difference" (an owner ruling) and no damaged case;
+    "crossCheck" names the second decoder, whose committed reference of the payload must be the case's pixels."""
+    case_id = entry["id"]
+    problems = []
+    if state == "refuses" and listed.get("refusal") != message:
+        problems.append(f"{case_id}: generatorOracle refusal must be {json.dumps(message)}")
+    if state != "refuses" and (not listed.get("difference") or entry["warnings"]):
+        problems.append(f"{case_id}: the reference {message}; only an undamaged case with a difference (the owner's "
+                        f"ruling) stays in the manifest")
+    if listed.get("crossCheck") != entry.get("oracleCheck"):
+        problems.append(f"{case_id}: generatorOracle crossCheck must be {json.dumps(entry.get('oracleCheck'))}")
+    if entry.get("oracleCheck"):
+        corpus = os.path.join(root, entry["payload"]["corpus"])
+        row = next((c for c in load_manifest(corpus)["cases"] if c["id"] == entry["payload"]["case"]), None)
+        with open(input_path, "rb") as f:
+            data = f.read()
+        if row is None or row.get("outcome") != "decode" or "reference" not in row:
+            problems.append(f"{case_id}: its payload names no decoded case of conformance/{entry['payload']['corpus']}")
+        else:
+            with open(os.path.join(corpus, row["input"]), "rb") as f:
+                payload = f.read()
+            if hashlib.sha256(payload).hexdigest() != row["sha256"] or not data.endswith(payload):
+                problems.append(f"{case_id}: its payload is not the committed {row['input']}")
+            if read_pam16(os.path.join(corpus, row["reference"])) != read_pam16(frames[0]):
+                problems.append(f"{case_id}: its pixels are not the committed {row['reference']}")
+    return problems
 
 
 def generate_webp(name, spec, source, tree, work, root, reference_tool, generator_tool):
