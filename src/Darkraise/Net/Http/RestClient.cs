@@ -59,9 +59,9 @@ public sealed class RestClient : IRestClient
         _retryPolicy = Options.Retry is not null ? new RetryPolicy(Options.Retry) : null;
     }
 
-    private static HttpClientHandler CreateHandler(RestClientOptions options)
+    internal static SocketsHttpHandler CreateHandler(RestClientOptions options)
     {
-        var handler = new HttpClientHandler();
+        var handler = new SocketsHttpHandler { PooledConnectionLifetime = options.PooledConnectionLifetime };
 
         if (options.Proxy is not null)
             handler.Proxy = options.Proxy;
