@@ -71,8 +71,7 @@
       "sha256": "536bdf4c6db6f1067343aaeef4e6322417cf152551c3a901257390a78a5cc78f",
       "outcome": "refuse",
       "exception": "MalformedFileException",
-      "referenceMessage": "bmp_analyse: BMP_DATA_ERROR",
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      "referenceMessage": "bmp_analyse: BMP_DATA_ERROR"
     },
     {
       "id": "b-badwidth",
@@ -365,8 +364,7 @@
       "referenceSha256": "11ef2af6b55f56e0151ef1f2dff0b76c97c52749901c0638818d48f32543c806",
       "pixelFormat": "Bgra8",
       "warnings": [],
-      "referenceMessage": "bmp_analyse: BMP_DATA_ERROR",
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      "referenceMessage": "bmp_analyse: BMP_DATA_ERROR"
     },
     {
       "id": "q-pal2color",
@@ -378,8 +376,7 @@
       "referenceSha256": "31f5f8fbf96e314602dac808c9815738508e58c3e4acb7fc48c36f082a53cab5",
       "pixelFormat": "Bgra8",
       "warnings": [],
-      "referenceMessage": "bmp_analyse: BMP_DATA_ERROR",
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      "referenceMessage": "bmp_analyse: BMP_DATA_ERROR"
     },
     {
       "id": "q-pal4rlecut",
@@ -454,8 +451,7 @@
       "referenceSha256": "e2b1d1c8e3d3a60312bdb18098c3c40e229ba8a17b0bb262b3b2f95bce8a2ee0",
       "pixelFormat": "Bgra8",
       "warnings": [],
-      "referenceMessage": "bmp_analyse: BMP_DATA_ERROR",
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      "referenceMessage": "bmp_analyse: BMP_DATA_ERROR"
     },
     {
       "id": "q-pal8os2v2-40sz",
@@ -475,8 +471,7 @@
       "reference": "references/q-pal8os2v2-sz.pam",
       "referenceSha256": "e2b1d1c8e3d3a60312bdb18098c3c40e229ba8a17b0bb262b3b2f95bce8a2ee0",
       "pixelFormat": "Bgra8",
-      "warnings": [],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      "warnings": []
     },
     {
       "id": "q-pal8os2v2",
@@ -486,8 +481,7 @@
       "reference": "references/q-pal8os2v2.pam",
       "referenceSha256": "e2b1d1c8e3d3a60312bdb18098c3c40e229ba8a17b0bb262b3b2f95bce8a2ee0",
       "pixelFormat": "Bgra8",
-      "warnings": [],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      "warnings": []
     },
     {
       "id": "q-pal8oversizepal",
@@ -638,8 +632,7 @@
       "reference": "references/q-rgba32-2.pam",
       "referenceSha256": "ba98b3d1c537bad9e4404b08ded8e84866d495893bb60b283a100e2de62dc325",
       "pixelFormat": "Bgra8",
-      "warnings": [],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      "warnings": []
     },
     {
       "id": "q-rgba32h56",
@@ -649,8 +642,7 @@
       "reference": "references/q-rgba32h56.pam",
       "referenceSha256": "ba98b3d1c537bad9e4404b08ded8e84866d495893bb60b283a100e2de62dc325",
       "pixelFormat": "Bgra8",
-      "warnings": [],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      "warnings": []
     },
     {
       "id": "q-rgba64",

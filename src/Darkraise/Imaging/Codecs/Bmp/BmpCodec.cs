@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Numerics;
 using System.Runtime.InteropServices;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
@@ -7,22 +6,15 @@ using Darkraise.IO;
 
 namespace Darkraise.Imaging.Codecs.Bmp;
 
-// The channel rules follow what WIC does with the same files: a channel narrower than 8 bits widens by bit
-// replication, 32-bit BI_RGB ignores the fourth byte, alpha counts only for the 32-bit BI_BITFIELDS B-G-R-A 8-8-8-8
-// layout with a 108 or 124-byte header, and a pixel nothing paints (an index past the palette, an RLE gap) is opaque
-// black.
+// The channel rules: a channel narrower than 8 bits widens by bit replication and a wider one keeps its top 8 bits,
+// 32-bit BI_RGB ignores the fourth byte, alpha counts for BI_ALPHABITFIELDS and for BI_BITFIELDS with an alpha mask in
+// a 56, 108 or 124-byte header, and a pixel nothing paints (an index past the palette, an RLE gap) is opaque black.
 /// <summary>The BMP codec: identifies and decodes BMP images as straight <see cref="PixelFormat.Bgra8"/>.</summary>
 public sealed class BmpCodec : IImageCodec
 {
     /// <summary>Creates the codec; it holds no state.</summary>
     public BmpCodec() { }
 
-    private const int FileHeaderBytes = 14;
-    private const int MaskOffset = FileHeaderBytes + 40;
-    private const uint BiRgb = 0;
-    private const uint BiRle8 = 1;
-    private const uint BiRle4 = 2;
-    private const uint BiBitfields = 3;
     private const int BandRows = 256;
     private const uint OpaqueBlack = 0xFF000000u;
 
@@ -30,7 +22,7 @@ public sealed class BmpCodec : IImageCodec
     // prefix this long answers each of them, and each truncation check, exactly as the whole file would.
     private const int HeadBytes = 2048;
 
-    private static readonly ImageFormatInfo Info = new("bmp", "BMP", ["image/bmp"], [".bmp"]);
+    private static readonly ImageFormatInfo Info = new("bmp", "BMP", ["image/bmp"], [".bmp", ".dib"]);
 
     /// <inheritdoc />
     public ImageFormatInfo Format => Info;
@@ -68,8 +60,14 @@ public sealed class BmpCodec : IImageCodec
         ArgumentOutOfRangeException.ThrowIfNotEqual(request.Frame, 0);
         cancellationToken.ThrowIfCancellationRequested();
         BmpHeader bmp = ReadHeader(source, request.Limits);
-        if (bmp.PixelOffset > source.Length)
-            throw new MalformedFileException("The BMP pixel data starts past the end of the file.");
+        long limit = request.Limits.MaxDecompressedBytes;
+        if ((long)bmp.Width * bmp.Height > limit / 4)
+            throw new ImageLimitExceededException(
+                $"The BMP decodes to four bytes for each of its {bmp.Width}x{bmp.Height} pixels; the limit is {limit} bytes."
+            );
+        long bandBytes = (long)bmp.Width * 4 * Math.Min(BandRows, bmp.Height);
+        if (bandBytes > Array.MaxLength)
+            throw new ImageLimitExceededException($"A band of the BMP needs {bandBytes} bytes, more than one buffer can hold.");
         long available = source.Length - bmp.PixelOffset;
         var header = new ImageHeader(
             new SizeI(bmp.Width, bmp.Height),
@@ -79,7 +77,7 @@ public sealed class BmpCodec : IImageCodec
             new RectI(0, 0, bmp.Width, bmp.Height)
         );
 
-        if (bmp.Compression is BiRle8 or BiRle4)
+        if (bmp.Encoding is BmpEncoding.Rle8 or BmpEncoding.Rle4)
         {
             sink.Begin(header);
             DecodeRle(source, bmp, (int)Math.Min(available, Array.MaxLength), sink, cancellationToken);
@@ -97,8 +95,12 @@ public sealed class BmpCodec : IImageCodec
     }
 
     /// <inheritdoc />
-    public void Encode(IEnumerable<EncodeFrame> frames, Stream output, EncoderOptions options, CancellationToken cancellationToken) =>
-        throw new NotSupportedException("The BMP codec does not encode.");
+    public void Encode(
+        IEnumerable<EncodeFrame> frames,
+        Stream output,
+        EncoderOptions options,
+        CancellationToken cancellationToken
+    ) => throw new NotSupportedException("The BMP codec does not encode.");
 
     private static ImageInfo Describe(BmpHeader bmp) =>
         new()
@@ -126,120 +128,12 @@ public sealed class BmpCodec : IImageCodec
         try
         {
             int read = source.ReadAt(0, buffer.AsSpan(0, (int)Math.Min(source.Length, HeadBytes)));
-            return ParseHeader(buffer.AsSpan(0, read), limits);
+            return BmpHeaderReader.Parse(buffer.AsSpan(0, read), source.Length, limits);
         }
         finally
         {
             CodecBuffers.Return(buffer);
         }
-    }
-
-    // file is the first HeadBytes of the file, or all of it when shorter.
-    private static BmpHeader ParseHeader(ReadOnlySpan<byte> file, DecodeLimits limits)
-    {
-        if (file.Length < FileHeaderBytes + 12 || file[0] != (byte)'B' || file[1] != (byte)'M')
-            throw new MalformedFileException("Not a BMP file: the BM signature is missing.");
-        uint pixelOffset = ReadU32(file, 10);
-        uint headerSize = ReadU32(file, FileHeaderBytes);
-        if (headerSize is not (12 or 40 or 52 or 56 or 108 or 124))
-            throw new MalformedFileException($"The BMP header size {headerSize} is not supported.");
-        if (file.Length < FileHeaderBytes + headerSize)
-            throw new MalformedFileException("The BMP header is truncated.");
-
-        const int h = FileHeaderBytes;
-        int width;
-        int height;
-        int bitCount;
-        bool topDown = false;
-        uint compression = BiRgb;
-        uint colorsUsed = 0;
-        if (headerSize == 12)
-        {
-            width = BinaryPrimitives.ReadUInt16LittleEndian(file[(h + 4)..]);
-            height = BinaryPrimitives.ReadUInt16LittleEndian(file[(h + 6)..]);
-            bitCount = BinaryPrimitives.ReadUInt16LittleEndian(file[(h + 10)..]);
-            if (bitCount is not (1 or 4 or 8 or 24))
-                throw new MalformedFileException($"A BMP core header cannot have {bitCount} bits per pixel.");
-        }
-        else
-        {
-            width = BinaryPrimitives.ReadInt32LittleEndian(file[(h + 4)..]);
-            int rawHeight = BinaryPrimitives.ReadInt32LittleEndian(file[(h + 8)..]);
-            if (rawHeight == int.MinValue)
-                throw new MalformedFileException("The BMP declares an invalid height.");
-            topDown = rawHeight < 0;
-            height = Math.Abs(rawHeight);
-            bitCount = BinaryPrimitives.ReadUInt16LittleEndian(file[(h + 14)..]);
-            compression = ReadU32(file, h + 16);
-            colorsUsed = ReadU32(file, h + 32);
-        }
-        if (width <= 0 || height <= 0)
-            throw new MalformedFileException($"The BMP declares an invalid size {width}x{height}.");
-        limits.CheckImage(width, height);
-
-        bool valid = compression switch
-        {
-            BiRgb => bitCount is 1 or 4 or 8 or 16 or 24 or 32,
-            BiRle8 => bitCount == 8 && !topDown,
-            BiRle4 => bitCount == 4 && !topDown,
-            BiBitfields => bitCount is 16 or 32,
-            _ => false,
-        };
-        if (!valid)
-            throw new MalformedFileException(
-                $"The BMP combination of compression {compression} and {bitCount} bits is not supported."
-            );
-
-        uint redMask;
-        uint greenMask;
-        uint blueMask;
-        uint alphaMask = 0;
-        if (compression == BiBitfields)
-        {
-            if (file.Length < MaskOffset + 12)
-                throw new MalformedFileException("The BMP colour masks are truncated.");
-            redMask = ReadU32(file, MaskOffset);
-            greenMask = ReadU32(file, MaskOffset + 4);
-            blueMask = ReadU32(file, MaskOffset + 8);
-            if (
-                headerSize >= 108
-                && bitCount == 32
-                && (redMask, greenMask, blueMask) == (0xFF0000u, 0x00FF00u, 0x0000FFu)
-                && ReadU32(file, MaskOffset + 12) == 0xFF000000u
-            )
-                alphaMask = 0xFF000000u;
-        }
-        else if (bitCount == 16)
-        {
-            (redMask, greenMask, blueMask) = (0x7C00, 0x03E0, 0x001F);
-        }
-        else
-        {
-            (redMask, greenMask, blueMask) = (0xFF0000, 0x00FF00, 0x0000FF);
-        }
-
-        uint[] palette = bitCount <= 8 ? ReadPalette(file, (int)headerSize, bitCount, colorsUsed, pixelOffset) : [];
-        var masks = new Masks(new MaskChannel(redMask), new MaskChannel(greenMask), new MaskChannel(blueMask), new MaskChannel(alphaMask));
-        return new BmpHeader(width, height, bitCount, topDown, compression, pixelOffset, palette, masks);
-    }
-
-    private static uint[] ReadPalette(ReadOnlySpan<byte> file, int headerSize, int bitCount, uint colorsUsed, uint pixelOffset)
-    {
-        int entrySize = headerSize == 12 ? 3 : 4;
-        int start = FileHeaderBytes + headerSize;
-        long end = Math.Min(pixelOffset, (uint)file.Length);
-        int fits = end > start ? (int)((end - start) / entrySize) : 0;
-        int full = 1 << bitCount;
-        int declared = colorsUsed == 0 || colorsUsed > full ? full : (int)colorsUsed;
-        int count = Math.Min(declared, fits);
-        var palette = new uint[256];
-        Array.Fill(palette, OpaqueBlack);
-        for (int i = 0; i < count; i++)
-        {
-            int o = start + (i * entrySize);
-            palette[i] = file[o] | ((uint)file[o + 1] << 8) | ((uint)file[o + 2] << 16) | OpaqueBlack;
-        }
-        return palette;
     }
 
     // Bottom-up files store the image's last row first, so each band's rows are one contiguous block read backwards.
@@ -268,7 +162,7 @@ public sealed class BmpCodec : IImageCodec
                     int y = bandY + r;
                     int sourceRow = (bmp.TopDown ? y : height - 1 - y) - firstSourceRow;
                     var row = input.AsSpan(sourceRow * stride, Math.Min(stride, length - (sourceRow * stride)));
-                    DecodeRow(row, width, bmp.BitCount, bmp.Palette, bmp.Masks, band.AsSpan(r * outStride, outStride));
+                    BmpRows.DecodeRow(row, band.AsSpan(r * outStride, outStride), in bmp);
                 }
                 sink.WriteRows(0, bandY, rows, band.AsSpan(0, rows * outStride), outStride);
             }
@@ -277,55 +171,6 @@ public sealed class BmpCodec : IImageCodec
         {
             CodecBuffers.Return(input);
             CodecBuffers.Return(band);
-        }
-    }
-
-    private static void DecodeRow(
-        ReadOnlySpan<byte> source,
-        int width,
-        int bitCount,
-        uint[] palette,
-        Masks masks,
-        Span<byte> destination
-    )
-    {
-        switch (bitCount)
-        {
-            case 1:
-            case 4:
-            case 8:
-                int perByte = 8 / bitCount;
-                int mask = (1 << bitCount) - 1;
-                for (int x = 0; x < width; x++)
-                {
-                    int shift = 8 - (bitCount * ((x % perByte) + 1));
-                    int index = (source[x / perByte] >> shift) & mask;
-                    BinaryPrimitives.WriteUInt32LittleEndian(destination[(x * 4)..], palette[index]);
-                }
-                break;
-            case 24:
-                for (int x = 0; x < width; x++)
-                {
-                    destination[x * 4] = source[x * 3];
-                    destination[(x * 4) + 1] = source[(x * 3) + 1];
-                    destination[(x * 4) + 2] = source[(x * 3) + 2];
-                    destination[(x * 4) + 3] = 255;
-                }
-                break;
-            default:
-                int bytes = bitCount / 8;
-                for (int x = 0; x < width; x++)
-                {
-                    uint value =
-                        bytes == 2
-                            ? BinaryPrimitives.ReadUInt16LittleEndian(source[(x * 2)..])
-                            : BinaryPrimitives.ReadUInt32LittleEndian(source[(x * 4)..]);
-                    destination[x * 4] = masks.Blue.Extract(value);
-                    destination[(x * 4) + 1] = masks.Green.Extract(value);
-                    destination[(x * 4) + 2] = masks.Red.Extract(value);
-                    destination[(x * 4) + 3] = masks.Alpha.IsEmpty ? (byte)255 : masks.Alpha.Extract(value);
-                }
-                break;
         }
     }
 
@@ -341,7 +186,7 @@ public sealed class BmpCodec : IImageCodec
         try
         {
             int read = source.ReadAt(bmp.PixelOffset, stream.AsSpan(0, length));
-            DecodeRle(stream.AsSpan(0, read), bmp.Width, bmp.Height, bmp.Compression == BiRle4, bmp.Palette, sink, ct);
+            DecodeRle(stream.AsSpan(0, read), bmp.Width, bmp.Height, bmp.Encoding == BmpEncoding.Rle4, bmp.Palette, sink, ct);
         }
         finally
         {
@@ -479,74 +324,10 @@ public sealed class BmpCodec : IImageCodec
         BinaryPrimitives.WriteUInt32LittleEndian(band[((((top - 1 - y) * width) + x) * 4)..], color);
     }
 
-    private static uint ReadU32(ReadOnlySpan<byte> file, int offset) => BinaryPrimitives.ReadUInt32LittleEndian(file[offset..]);
-
-    private sealed record BmpHeader(
-        int Width,
-        int Height,
-        int BitCount,
-        bool TopDown,
-        uint Compression,
-        uint PixelOffset,
-        uint[] Palette,
-        Masks Masks
-    );
-
     private struct RleCursor
     {
         public int Pos;
         public int X;
         public int Y;
-    }
-
-    private readonly record struct Masks(MaskChannel Red, MaskChannel Green, MaskChannel Blue, MaskChannel Alpha);
-
-    // One colour mask: a channel narrower than 8 bits widens by bit replication through a table, a wider one
-    // keeps its top 8 bits.
-    private sealed class MaskChannel
-    {
-        private readonly int _shift;
-        private readonly int _bits;
-        private readonly uint _valueMask;
-        private readonly byte[]? _widen;
-
-        public MaskChannel(uint mask)
-        {
-            if (mask == 0)
-                return;
-            _shift = BitOperations.TrailingZeroCount(mask);
-            _bits = 32 - BitOperations.LeadingZeroCount(mask >> _shift);
-            _valueMask = _bits >= 32 ? uint.MaxValue : (1u << _bits) - 1;
-            if (_bits < 8)
-            {
-                _widen = new byte[1 << _bits];
-                for (int v = 0; v < _widen.Length; v++)
-                    _widen[v] = Replicate(v, _bits);
-            }
-        }
-
-        public bool IsEmpty => _bits == 0;
-
-        public int Bits => _bits;
-
-        public byte Extract(uint value)
-        {
-            if (_bits == 0)
-                return 0;
-            uint v = (value >> _shift) & _valueMask;
-            return _widen is { } table ? table[v] : (byte)(v >> (_bits - 8));
-        }
-
-        private static byte Replicate(int value, int bits)
-        {
-            int result = 0;
-            int filled = 0;
-            while (filled < 8)
-            {
-                result = (result << bits) | value;
-                filled += bits;
-            }
-            return (byte)(result >> (filled - 8));
-        }
     }
 }
