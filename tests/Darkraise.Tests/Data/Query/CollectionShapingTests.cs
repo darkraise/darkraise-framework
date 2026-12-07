@@ -32,6 +32,13 @@ public sealed class CollectionShapingTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
+    public void An_identity_has_one_kind_per_column()
+    {
+        Assert.Throws<ArgumentException>(() => new RowIdentity([0, 1], [ScalarKind.Int32]));
+        Assert.Throws<ArgumentException>(() => new RowIdentity([], []));
+    }
+
+    [Fact]
     public async Task Completes_a_list_member()
     {
         var shape = new { Name = "", Orders = new List<Rel.Order>() };
