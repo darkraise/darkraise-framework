@@ -180,10 +180,22 @@ public sealed class GroupingGoldenTests
             paged.Message,
             StringComparison.Ordinal
         );
-        Refused(ledger, groups.Select(g => g.Select(o => new { o.Id, o.Total }).Distinct().Count()));
-        Refused(ledger, ledger.Orders.GroupBy(o => o.Note, StringComparer.Ordinal).Select(g => g.Count()));
-        Refused(ledger, ledger.Orders.GroupBy(o => o.Customer).Select(g => g.Count()));
-        Refused(ledger, groups.Select(g => g.Min(o => o.Status)));
+        Assert.Equal(
+            "g.Select(o => new { Id = o.Id, Total = o.Total }).Distinct().Count(): Distinct().Count() of a group counts one scalar: select it first.",
+            Refused(ledger, groups.Select(g => g.Select(o => new { o.Id, o.Total }).Distinct().Count())).Message
+        );
+        Assert.Equal(
+            "Order.GroupBy(o => o.Note, <IEqualityComparer<String>>): the overload taking an index, a comparer or a Range is not supported.",
+            Refused(ledger, ledger.Orders.GroupBy(o => o.Note, StringComparer.Ordinal).Select(g => g.Count())).Message
+        );
+        Assert.Equal(
+            "o.Customer: a GroupBy key is a scalar or an object of scalars; group by the entity's key instead.",
+            Refused(ledger, ledger.Orders.GroupBy(o => o.Customer).Select(g => g.Count())).Message
+        );
+        Assert.Equal(
+            "g.Min(o => o.Status): Min of an enum is not supported.",
+            Refused(ledger, groups.Select(g => g.Min(o => o.Status))).Message
+        );
 
         Assert.Equal(before, cache.TextsPerShape());
     }

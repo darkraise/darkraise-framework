@@ -210,15 +210,30 @@ public sealed class SetOperationGoldenTests
             enums.Message,
             StringComparison.Ordinal
         );
-        Refused(ledger, ledger.Customers.Cast<object>().Union(ledger.Orders));
-        Refused(ledger, ledger.Customers.Union(ledger.Customers.Select(c => new Led.Customer { Id = c.Id })));
+        Assert.Equal(
+            "Customer.Cast(): Cast is not supported by Darkraise.Data queries.",
+            Refused(ledger, ledger.Customers.Cast<object>().Union(ledger.Orders)).Message
+        );
+        Assert.Equal(
+            "Customer.Union(Customer.Select(c => new Customer() { Id = c.Id })): the operands of Union differ: an entity Customer and new Customer() { Id = c.Id }.",
+            Refused(ledger, ledger.Customers.Union(ledger.Customers.Select(c => new Led.Customer { Id = c.Id }))).Message
+        );
         NotSupportedException members = Refused(
             ledger,
             ledger.Customers.Select(c => new Named { Id = c.Id }).Union(ledger.Customers.Select(c => new Named { Name = c.Name }))
         );
         Assert.Contains("sets Id", members.Message, StringComparison.Ordinal);
-        Refused(ledger, ledger.Customers.Select(c => c.Name).Union(ledger.Customers.Select(c => c.Name), StringComparer.Ordinal));
-        Refused(ledger, ledger.Customers.Select(c => c.Name).Union(new List<string> { "Ann" }));
+        Assert.Equal(
+            "Customer.Select(c => c.Name).Union(Customer.Select(c => c.Name), <IEqualityComparer<String>>): the overload taking an index, a comparer or a Range is not supported.",
+            Refused(
+                ledger,
+                ledger.Customers.Select(c => c.Name).Union(ledger.Customers.Select(c => c.Name), StringComparer.Ordinal)
+            ).Message
+        );
+        Assert.Equal(
+            "<IEnumerable<String>>: the second operand of Union must be a query of this context.",
+            Refused(ledger, ledger.Customers.Select(c => c.Name).Union(new List<string> { "Ann" })).Message
+        );
         NotSupportedException include = Refused(ledger, ledger.Customers.Include(c => c.Orders).Union(ledger.Customers));
         Assert.EndsWith(": Include applies after the set operation.", include.Message, StringComparison.Ordinal);
         NotSupportedException right = Refused(ledger, ledger.Customers.Union(ledger.Customers.Include(c => c.Orders)));

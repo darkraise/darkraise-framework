@@ -107,9 +107,11 @@ public sealed class DateMemberGoldenTests
             // A translation that throws caches no text, so the second attempt translates, and throws, again.
             for (int attempt = 0; attempt < 2; attempt++)
             {
-                Assert.Throws<NotSupportedException>(() =>
+                NotSupportedException refusal = Assert.Throws<NotSupportedException>(() =>
                     ledger.QueryProvider.Executor.Prepare<Led.Order, object>(tree, TerminalOperator.ToList, out _)
                 );
+                Assert.StartsWith("o.PlacedOn.", refusal.Message, StringComparison.Ordinal);
+                Assert.EndsWith(": the expression cannot be translated to SQL.", refusal.Message, StringComparison.Ordinal);
             }
         }
 
