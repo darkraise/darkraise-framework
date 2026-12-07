@@ -92,6 +92,22 @@ public class PaintTimingSourceTests
         Assert.Equal([new PaintTiming(Ms(10), TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero, Ms(15), Ms(25))], records);
     }
 
+    [Fact]
+    public void StageSkippedByALaterPaintReportsZero()
+    {
+        var source = new PaintTimingSource(new ScriptedClock(0, 10, 30, 60, 100, 150, 200, 210, 225).Read, 1000) { Enabled = true };
+        var records = new List<PaintTiming>();
+        source.Completed += records.Add;
+
+        Paint(source);
+        source.Begin();
+        source.Mark(PaintStage.BeginPaint);
+        source.Mark(PaintStage.EndPaint);
+        source.Complete();
+
+        Assert.Equal([TenToFifty, new PaintTiming(Ms(10), TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero, Ms(15), Ms(25))], records);
+    }
+
     private static void Paint(PaintTimingSource source)
     {
         source.Begin();
