@@ -2,66 +2,92 @@ using Darkraise.Telegram.Models;
 
 namespace Darkraise.Telegram.Polling;
 
+/// <summary>
+/// Reads updates with long polling and passes each one to an <see cref="IUpdateHandler"/>. An update whose handler
+/// throws is passed to <see cref="IUpdateHandler.HandleErrorAsync"/> once; the poller then moves past it and does
+/// not deliver it again. This covers every exception, a cancellation included, unless the poller's own token is
+/// cancelled. The offset reaches Telegram only with the next <c>getUpdates</c> call, so updates of the last batch
+/// handled before the poller stops can be delivered again when a new poller starts.
+/// </summary>
 public sealed class UpdatePoller(ITelegramBotClient client, IUpdateHandler handler, PollingOptions? options = null)
 {
     private readonly PollingOptions _options = options ?? new PollingOptions();
     private int _offset;
 
+    /// <summary>
+    /// Polls until <paramref name="cancellationToken"/> is cancelled, then returns without throwing. A failed
+    /// <c>getUpdates</c> call is passed to <see cref="IUpdateHandler.HandleErrorAsync"/> and repeated after
+    /// <see cref="PollingOptions.ErrorRetryDelay"/>. A failed update is reported once and skipped, as the class
+    /// summary says. When the token is cancelled while an update is being handled or its failure reported, that
+    /// update is not reported and not skipped: the next call on this poller asks for it again.
+    /// </summary>
     public async Task StartPollingAsync(CancellationToken cancellationToken = default)
     {
         while (!cancellationToken.IsCancellationRequested)
         {
+            Update[] updates;
             try
             {
-                var updates = await client.GetUpdatesAsync(
+                updates = await client.GetUpdatesAsync(
                     offset: _offset,
                     limit: _options.Limit,
                     timeout: _options.Timeout,
                     allowedUpdates: _options.AllowedUpdates,
                     cancellationToken: cancellationToken
                 );
-
-                foreach (var update in updates)
-                {
-                    try
-                    {
-                        await handler.HandleUpdateAsync(client, update, cancellationToken);
-                    }
-                    catch (Exception ex) when (ex is not OperationCanceledException)
-                    {
-                        // The offset below must advance regardless of this outcome,
-                        // otherwise a throwing error handler poisons the poll loop.
-                        try
-                        {
-                            await handler.HandleErrorAsync(client, ex, cancellationToken);
-                        }
-                        catch (Exception handlerEx) when (handlerEx is not OperationCanceledException)
-                        {
-                            System.Diagnostics.Debug.WriteLine($"Error handler failed: {handlerEx}");
-                        }
-                    }
-
-                    _offset = update.UpdateId + 1;
-                }
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                break;
             }
             catch (Exception ex)
             {
+                if (cancellationToken.IsCancellationRequested)
+                    return;
+
+                await TryReportAsync(ex, cancellationToken);
+
                 try
                 {
-                    await handler.HandleErrorAsync(client, ex, cancellationToken);
+                    await Task.Delay(_options.ErrorRetryDelay, cancellationToken);
                 }
-                catch (Exception handlerEx)
+                catch (OperationCanceledException)
                 {
-                    // Prevent error handler from crashing the loop
-                    System.Diagnostics.Debug.WriteLine($"Error handler failed: {handlerEx}");
+                    return;
                 }
 
-                await Task.Delay(_options.ErrorRetryDelay, cancellationToken);
+                continue;
             }
+
+            foreach (var update in updates)
+            {
+                try
+                {
+                    await handler.HandleUpdateAsync(client, update, cancellationToken);
+                }
+                catch (Exception ex)
+                {
+                    // A failed update is reported once and skipped: see the class summary.
+                    if (cancellationToken.IsCancellationRequested)
+                        return;
+
+                    if (!await TryReportAsync(ex, cancellationToken) && cancellationToken.IsCancellationRequested)
+                        return;
+                }
+
+                _offset = update.UpdateId + 1;
+            }
+        }
+    }
+
+    private async Task<bool> TryReportAsync(Exception exception, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await handler.HandleErrorAsync(client, exception, cancellationToken);
+            return true;
+        }
+        catch (Exception handlerEx)
+        {
+            // Prevent error handler from crashing the loop
+            System.Diagnostics.Debug.WriteLine($"Error handler failed: {handlerEx}");
+            return false;
         }
     }
 }
