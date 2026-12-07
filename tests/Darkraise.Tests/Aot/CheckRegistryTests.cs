@@ -26,6 +26,7 @@ public sealed class CheckRegistryTests
         "Business/Cqrs",
         "Business/Actions",
         "Jobs",
+        "Remote",
     ];
 
     private static readonly (string Module, string Name)[] PrimitiveSimdChecks =

@@ -37,6 +37,7 @@ public sealed class ModuleGuardTests
             "Imaging/Codecs/Png",
             "Imaging/Pixels",
             "Imaging",
+            "Remote",
         ];
         Assert.All(expected, folder => Assert.Contains(folder, folders));
     }
