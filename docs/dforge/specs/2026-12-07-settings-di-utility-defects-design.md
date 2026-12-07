@@ -99,6 +99,12 @@ Every clarifying question and approach choice, with the owner's answer (2026-12-
      throws even when the source is missing.
    - CI runs once, at the epic's end: one push, with the Windows and macOS dispatch (§5). `CLAUDE.md` records the
      owner's rule of 2026-11-29, "CI runs once per epic, pushed at its end", so no early run was offered.
+7. **A3, a rename the system refuses.** Asked at the spec review: write in place, fail the save, or fall back only
+   when the folder takes no new file. Answer: **"Write in place (Recommended)"**. As offered: the store falls back
+   to today's in-place write and logs it once; no save fails where it succeeds today, and R65's "replaced
+   atomically" holds for the normal path only (§3.1 step 5).
+8. **Spec review.** Answer: **"Approve and run unattended"**. The session had reached its context budget, so the
+   run is started and the plan written in the next session, after a handoff.
 
 Early CI: none
 
@@ -174,7 +180,7 @@ Out:
 4. The temporary file is moved over the target with `File.Move(temp, target, overwrite: true)`. When the move
    throws an `IOException` or an `UnauthorizedAccessException`, it is tried again after 25 ms and after 50 ms more,
    as today's retry waits, and `SaveRefusedForTest` is called before each wait.
-5. **Fallback** (A3 asks the owner). When the third move is refused too, or step 3 could not create the temporary
+5. **Fallback** (decision 7). When the third move is refused too, or step 3 could not create the temporary
    file, the same bytes are written in place with one `File.WriteAllBytes(target, bytes)`, which is what the store
    does today. The first time a store falls back it logs a warning that says why.
 6. A failure while writing or flushing the temporary file (a full disk, a quota, an I/O error) fails the save and
@@ -420,7 +426,7 @@ Settings (D8)
 
 A1. [test, high] After `Save`, `settings.json` holds every saved section, starts with the UTF-8 byte order mark as before, and its folder holds no `settings.json.*.tmp` file.
 A2. [test, neg, high] On Linux and macOS, a handle opened on `settings.json` before a save still reads the complete previous content after the save: the existing file is never truncated or rewritten.
-A3. [test, medium] When the move over `settings.json` fails once and then succeeds, with an `IOException` or with an `UnauthorizedAccessException`, the save lands; when it fails on every attempt, or the temporary file cannot be created, the store writes the file in place: the new content lands, no temporary file is left, `SaveFailed` is not raised and one warning says the file was written in place; when the in-place write fails as well, or the temporary file was created and writing it fails, `Save` does not throw, `SaveFailed` is raised once, no temporary file is left, and in the second case `settings.json` keeps its bytes. Q: When the system refuses the rename, should the store fall back to today's in-place write (a save then never fails where it succeeds today, but that one write is not atomic), or fail the save and keep the old file?
+A3. [test, confirmed] When the move over `settings.json` fails once and then succeeds, with an `IOException` or with an `UnauthorizedAccessException`, the save lands; when it fails on every attempt, or the temporary file cannot be created, the store writes the file in place: the new content lands, no temporary file is left, `SaveFailed` is not raised and one warning says the file was written in place; when the in-place write fails as well, or the temporary file was created and writing it fails, `Save` does not throw, `SaveFailed` is raised once, no temporary file is left, and in the second case `settings.json` keeps its bytes.
 A4. [test, high] On Windows, a save made while a reader holds `settings.json` (read access, read sharing) lands once the reader closes within the retries (the existing test, unchanged).
 A5. [test, high] On Linux and macOS, when `settings.json` is a symbolic link, after a save it is still a link and the file it points to holds the new content.
 A6. [test, high] On Linux and macOS, a `settings.json` readable and writable by its owner only has the same permission bits after a save, and the copy kept of such a file when it is unreadable has those bits too.
@@ -565,4 +571,5 @@ Fable, spec review round 1, 2026-12-07
 - Acceptance statements — each can be a deterministic test; A4 runs only in the Windows dispatch, and A13 cannot
   fail on every run of wrong code, which is acceptable beside A12.
 
-Undecided, asked at the spec review: A3, whether the store writes in place when the rename is refused.
+Undecided, asked at the spec review: A3, whether the store writes in place when the rename is refused. The owner
+answered "Write in place" (decision 7).
