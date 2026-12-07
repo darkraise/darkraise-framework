@@ -122,9 +122,6 @@ public static class TextEncryptor
         if (IsAuthenticatedFormat(combined) && TryDecryptAuthenticated(combined, key, out _))
             throw new CryptographicException(AuthenticatedMessage);
 
-        if (combined.Length < SaltSizeBytes + IvSizeBytes)
-            throw new CryptographicException("Invalid ciphertext: too short.");
-
         return DecryptCbc(combined, key);
     }
 
@@ -145,15 +142,12 @@ public static class TextEncryptor
     )]
     public static string MigrateUnauthenticated(string value, string key)
     {
-        try
-        {
-            _ = Decrypt(value, key);
+        byte[] combined = Convert.FromBase64String(value);
+
+        if (IsAuthenticatedFormat(combined) && TryDecryptAuthenticated(combined, key, out _))
             return value;
-        }
-        catch (CryptographicException)
-        {
-            return Encrypt(DecryptUnauthenticated(value, key), key);
-        }
+
+        return Encrypt(DecryptCbc(combined, key), key);
     }
 
     private static bool IsAuthenticatedFormat(byte[] combined) =>
@@ -200,11 +194,15 @@ public static class TextEncryptor
 
     private static string DecryptCbc(byte[] combined, string key)
     {
+        if (combined.Length < SaltSizeBytes + IvSizeBytes)
+            throw new CryptographicException("Invalid ciphertext: too short.");
+
         byte[] salt = combined[..SaltSizeBytes];
         byte[] iv = combined[SaltSizeBytes..(SaltSizeBytes + IvSizeBytes)];
         byte[] ciphertext = combined[(SaltSizeBytes + IvSizeBytes)..];
 
-        if (ciphertext.Length % IvSizeBytes != 0)
+        // PKCS7 padding is at least one byte, so an empty ciphertext is never a valid value.
+        if (ciphertext.Length == 0 || ciphertext.Length % IvSizeBytes != 0)
             throw new CryptographicException(CouldNotDecryptMessage);
 
         byte[] keyBytes = DeriveKey(key, salt);

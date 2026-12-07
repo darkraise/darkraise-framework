@@ -7,6 +7,9 @@ namespace Darkraise.Tests.Text;
 public class TextEncryptorTests
 {
     private const string Key = "test-key-123";
+    private const string M1 = "The value is not in the authenticated format.";
+    private const string M2 = "The value is in the authenticated format; read it with Decrypt.";
+    private const string M3 = "The value could not be decrypted.";
 
     [Fact]
     public void Decrypt_CiphertextWrittenBeforePbkdf2Change_StillDecrypts()
@@ -103,8 +106,6 @@ public class TextEncryptorTests
         }
     }
 
-    private const string M1 = "The value is not in the authenticated format.";
-
     [Fact]
     public void Decrypt_refuses_an_old_format_value_that_starts_with_the_version_byte()
     {
@@ -141,9 +142,6 @@ public class TextEncryptorTests
             Assert.Throws<CryptographicException>(() => TextEncryptor.Decrypt(Convert.ToBase64String(shortValue), Key)).Message
         );
     }
-
-    private const string M2 = "The value is in the authenticated format; read it with Decrypt.";
-    private const string M3 = "The value could not be decrypted.";
 
     [Theory]
     [InlineData(7)]
@@ -183,6 +181,7 @@ public class TextEncryptorTests
     {
         var notText = OldFormat(new byte[] { 0xFF, 0xFE, 0xFD }, Key);
         var badPadding = OldFormatRaw(new byte[16], Key);
+        var noCiphertext = Convert.ToBase64String(new byte[32]);
 
 #pragma warning disable CS0618
         Func<string, string>[] readers =
@@ -194,16 +193,13 @@ public class TextEncryptorTests
 
         foreach (var read in readers)
         {
-            var refused = Assert.Throws<CryptographicException>(() => read(notText));
-            Assert.Equal(M3, refused.Message);
-            Assert.Null(refused.InnerException);
+            foreach (var value in new[] { notText, badPadding, noCiphertext })
+            {
+                var refused = Assert.Throws<CryptographicException>(() => read(value));
+                Assert.Equal(M3, refused.Message);
+                Assert.Null(refused.InnerException);
+            }
         }
-
-#pragma warning disable CS0618
-        var padding = Assert.Throws<CryptographicException>(() => TextEncryptor.DecryptUnauthenticated(badPadding, Key));
-#pragma warning restore CS0618
-        Assert.Equal(M3, padding.Message);
-        Assert.Null(padding.InnerException);
     }
 
     [Theory]
