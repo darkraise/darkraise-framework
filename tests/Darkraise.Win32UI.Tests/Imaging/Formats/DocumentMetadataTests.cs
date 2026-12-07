@@ -93,7 +93,12 @@ public sealed class DocumentMetadataTests
     [Fact]
     public async Task OpenAsync_OfAWebP_ReportsUpright_BecauseTheFormatCarriesNoOrientationTag()
     {
-        await using var engine = NewEngine(TestEngines.Registry.ToBuilder().Add(new FixtureWebPCodec()).Build());
+        await using var engine = NewEngine(
+            TestEngines
+                .Registry.ToBuilder()
+                .Add(new FixtureWebPCodec(), global::Darkraise.Imaging.Codecs.CodecPriority.Default + 1)
+                .Build()
+        );
         var size = new SizeI(16, 16);
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.webp");
         await File.WriteAllBytesAsync(path, FixtureWebP.Encode(SyntheticImage.Gradient(size.Width, size.Height), size), Ct);

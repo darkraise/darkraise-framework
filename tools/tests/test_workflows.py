@@ -201,6 +201,34 @@ class WorkflowTests(unittest.TestCase):
                     self.assertEqual(written, "")
                     self.assertIn(message, result.stdout)
 
+    def test_webp_suite_fetch_is_cached(self):
+        # gitiles builds the suite's archive anew on each request; a corpus run restores the pinned files instead.
+        # conformance/webp-suite/source.json's suite name and commit; a re-pin changes both.
+        name = "libwebp-test-data-06ddd96e276c2c638a72d39d3c0f340afd61978c"
+        job_steps = steps(jobs(read("portable-tests.yml"))["linux"])
+        materialize = next(i for i, step in enumerate(job_steps) if "Generate the nightly corpora" in step[0])
+        caches = [step for step in job_steps[:materialize] if any("uses: actions/cache@" in line for line in step)]
+        self.assertEqual(len(caches), 1, "no actions/cache step precedes the materialize step")
+        text = "\n".join(caches[0])
+        self.assertRegex(text, rf"(?m)^\s+key: {re.escape(name)}$")
+        self.assertRegex(text, rf"(?m)^\s+path: ~/\.cache/darkraise-conformance/{re.escape(name)}$")
+        self.assertRegex(text, r"(?m)^\s+(- )?if: \$\{\{ inputs\.corpus \}\}$")
+
+    def test_encode_artifacts_uploaded(self):
+        job_steps = steps(jobs(read("portable-tests.yml"))["linux"])
+        test = next(i for i, step in enumerate(job_steps) if re.match(r"^\s+- name: Test$", step[0]))
+        exported = [m.group(1) for line in job_steps[test] if (m := re.match(r"^\s+DARKRAISE_ENCODE_ARTIFACTS: (.+)$", line))]
+        self.assertEqual(len(exported), 1, "the Test step does not export DARKRAISE_ENCODE_ARTIFACTS")
+        uploads = [
+            "\n".join(step) for step in job_steps[test + 1 :]
+            if any("uses: actions/upload-artifact@" in line for line in step)
+            and any(re.match(r"^\s+(- )?if: failure\(\)$", line) for line in step)
+        ]
+        self.assertTrue(
+            any(re.search(rf"(?m)^\s+path: {re.escape(exported[0])}$", text) for text in uploads),
+            f"no later if: failure() step uploads {exported[0]}",
+        )
+
     def test_references_job_accepts_encode_json(self):
         # An encode corpus's manifest is encode.json, never manifest.json; each step that looks for a committed corpus
         # must find either.
@@ -211,13 +239,14 @@ class WorkflowTests(unittest.TestCase):
                 self.assertIn(f'-f "$dir/{manifest}"', script, name)
 
     def test_references_sets_up_dotnet_for_the_encode_hosts(self):
-        # png-encode and gif-encode record the managed encoder's output, built by a .NET host.
+        # png-encode, gif-encode and webp-encode build a .NET host in their generators.
         job_steps = steps(jobs(read("ci.yml"))["references"])
         dotnet = next(step for step in job_steps if any("uses: ./.github/actions/setup-dotnet" in line for line in step))
         condition = next(line.strip() for line in dotnet if line.strip().startswith(("- if:", "if:")))
         self.assertEqual(
             condition,
-            "- if: steps.value.outputs.format == 'png-encode' || steps.value.outputs.format == 'gif-encode'",
+            "- if: steps.value.outputs.format == 'png-encode' || steps.value.outputs.format == 'gif-encode'"
+            " || steps.value.outputs.format == 'webp-encode'",
         )
 
     def test_references_uploads_before_it_verifies(self):
@@ -757,12 +786,16 @@ class FuzzJobTests(unittest.TestCase):
         self.assertIn(
             'if [ "$FUZZ" = gif-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.gif)"; fi', fetch
         )
+        self.assertIn(
+            'if [ "$FUZZ" = webp-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.webp)"; fi', fetch
+        )
         self.assertNotIn('\n          include="$(python3 tools/lfs-include.py', fetch)
         campaign = texts[positions[5]]
         seeds = [
             'if [ "$FUZZ" = png-decode ]; then seeds=(--seeds tests/assets/verification/conformance/png/cases --seeds tests/assets/verification/fuzz/png-decode/seeds); fi',
             'if [ "$FUZZ" = jpeg-decode ]; then seeds=(--seeds tests/assets/verification/conformance/jpeg/cases); fi',
             'if [ "$FUZZ" = gif-decode ]; then seeds=(--seeds tests/assets/verification/conformance/gif/cases --seeds tests/assets/verification/fuzz/gif-decode/seeds); fi',
+            'if [ "$FUZZ" = webp-decode ]; then seeds=(--seeds tests/assets/verification/conformance/webp/cases --seeds tests/assets/verification/fuzz/webp-decode/seeds); fi',
         ]
         for line in seeds:
             self.assertIn(line, campaign)
