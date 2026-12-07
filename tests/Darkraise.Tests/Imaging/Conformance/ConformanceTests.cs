@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Ico;
+using Darkraise.Imaging.Codecs.Tga;
 using Darkraise.Imaging.Testing;
 using Xunit;
 
@@ -20,6 +21,7 @@ public sealed class ConformanceTests
         .ToBuilder()
         .Add(new IcoCodec())
         .Add(new CurCodec())
+        .Add(new TgaCodec())
         .Build();
 
     public static IEnumerable<TheoryDataRow<string, string>> Cases() =>

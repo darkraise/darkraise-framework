@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Tests.Codecs.Bmp;
 using Darkraise.Imaging.Tests.Codecs.Ico;
+using Darkraise.Imaging.Tests.Codecs.Tga;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests;
@@ -79,8 +80,38 @@ public sealed class SimpleFormatsAcceptanceTests
         decode.A_cut_entry_keeps_its_rows();
     }
 
-    [Fact(Skip = "Task 14")]
-    public void A8_TgaVariantsHandComputed() { }
+    [Fact]
+    public void A8_TgaVariantsHandComputed()
+    {
+        var decode = new TgaDecodeTests();
+        // Each type with its run-length twin, at each depth and colour-map entry size.
+        foreach (var (type, bits, mapBits) in new[] { (2, 15, 0), (2, 16, 0), (2, 24, 0), (2, 32, 0), (3, 8, 0), (3, 16, 0) })
+            decode.Types_and_depths_decode_to_their_formats(type, bits, mapBits);
+        foreach (int mapBits in new[] { 15, 16, 24, 32 })
+            decode.Types_and_depths_decode_to_their_formats(1, 8, mapBits);
+        foreach (bool runLength in new[] { false, true })
+        {
+            decode.The_four_origins_are_honoured(TgaFiles.BottomLeft, runLength, [3, 4, 1, 2]);
+            decode.The_four_origins_are_honoured(TgaFiles.BottomRight, runLength, [4, 3, 2, 1]);
+            decode.The_four_origins_are_honoured(TgaFiles.TopLeft, runLength, [1, 2, 3, 4]);
+            decode.The_four_origins_are_honoured(TgaFiles.TopRight, runLength, [2, 1, 4, 3]);
+        }
+        decode.A_packet_crosses_a_row_end();
+        // Register row 32: the attributes types stb_image does not read.
+        foreach (
+            var (attributes, alpha) in new (int?, byte)[] { (0, 0xFF), (1, 0xFF), (2, 0xFF), (3, 0x80), (4, 0x80), (null, 0x80) }
+        )
+            decode.The_attributes_type_decides_alpha(attributes, alpha);
+        // Register rows 42 and 43: a colour map whose first index is not 0, and indices outside the map.
+        decode.A_colour_map_may_start_past_zero();
+        // Register rows 33 and 34: pixel data cut at a pixel's end, inside a pixel, inside a 16-bit packet and in a
+        // colour-mapped row.
+        foreach (string cut in new[] { "raw-cut", "raw-cut-in-a-pixel", "packet-cut", "packet-cut-at-16-bits", "raw-mapped-cut" })
+            decode.Cut_and_corrupt_pixel_data_recover(cut);
+        // Register row 44: interleaved rows are refused.
+        decode.Refusals_are_typed("interleave-two-way", unsupported: true);
+        decode.Refusals_are_typed("interleave-four-way", unsupported: true);
+    }
 
     [Fact(Skip = "Task 15")]
     public void A9_PnmVariantsHandComputed() { }

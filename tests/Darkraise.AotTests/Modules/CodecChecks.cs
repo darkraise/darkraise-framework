@@ -9,6 +9,7 @@ using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Codecs.Ico;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
+using Darkraise.Imaging.Codecs.Tga;
 using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
@@ -33,6 +34,7 @@ internal static class CodecChecks
         typeof(WebPCodec),
         typeof(IcoCodec),
         typeof(CurCodec),
+        typeof(TgaCodec),
     ];
 
     private static readonly (string Name, PixelFormat Format)[] PngFormats =
@@ -72,6 +74,7 @@ internal static class CodecChecks
         checks.Add(new("Imaging/Codecs/Bmp", "24-bit file decodes", c => Bmp(c, bitsPerPixel: 24)));
         checks.Add(new("Imaging/Codecs/Bmp", "32-bit BI_BITFIELDS file decodes", c => Bmp(c, bitsPerPixel: 32)));
         checks.Add(new("Imaging/Codecs/Ico", "icon directory identifies", IconDirectoryIdentifies));
+        checks.Add(new("Imaging/Codecs/Tga", "TGA decodes", TgaDecodes));
         checks.Add(new("Imaging/Codecs/Gif", "opaque palette image encodes", Gif));
         checks.Add(new("Imaging/Codecs/Gif", "GIF frames decode composited", GifFrames));
         checks.Add(new("Imaging/Codecs/Gif", "GIF encode round-trips every option", GifEncodeOptions));
@@ -225,6 +228,33 @@ internal static class CodecChecks
         using PixelBuffer full = registry.DecodeToBuffer(bytes);
         using PixelBuffer region = registry.DecodeRegion(bytes, 0, Region);
         RequireRegion(context, full, region);
+    }
+
+    private static void TgaDecodes(CheckContext context)
+    {
+        // A 2x2 run-length true-colour file stored bottom-up: a run of three pixels that crosses the row end, then
+        // one raw pixel, which is the top row's second.
+        byte[] file = [0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 2, 0, 24, 0, 0x82, 1, 2, 3, 0x00, 4, 5, 6];
+        using IByteSource bytes = ByteSource.FromMemory(file);
+        using BufferSink sink = new();
+        ImageInfo info = new TgaCodec().Decode(bytes, new DecodeRequest(), sink, CancellationToken.None);
+        context.Require(
+            info is { FormatId: "tga", Width: 2, Height: 2, FrameCount: 1 } && info.Warnings.Count == 0,
+            $"the TGA decodes as {info.Width}x{info.Height} with {info.Warnings.Count} warnings"
+        );
+
+        using PixelBuffer decoded = sink.TakeBuffer();
+        context.Require(decoded.Format == PixelFormat.Bgra8, $"the TGA decodes as {decoded.Format}");
+        byte[][] rows =
+        [
+            [1, 2, 3, 255, 4, 5, 6, 255],
+            [1, 2, 3, 255, 1, 2, 3, 255],
+        ];
+        for (int y = 0; y < 2; y++)
+            context.Require(
+                decoded.GetRow(0, y)[..8].SequenceEqual(rows[y]),
+                $"row {y} is {string.Join(",", decoded.GetRow(0, y)[..8].ToArray())}"
+            );
     }
 
     private static void IconDirectoryIdentifies(CheckContext context)
