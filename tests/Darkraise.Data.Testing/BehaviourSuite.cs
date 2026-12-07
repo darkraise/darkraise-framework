@@ -164,6 +164,8 @@ public static class BehaviourSuite
         Test(QueryingProjections.Anonymous_projections_match_linq, "postgres"),
         Test(QueryingProjections.Initializer_projections_match_linq, "postgres"),
         Test(ReadmeQueries.Query_sample, "postgres"),
+        Test(ReadmeQueries.Grouping, "postgres"),
+        Test(ReadmeQueries.Subqueries, "postgres"),
         Test(LinqQueriesServerAcceptance.a2_every_operator_group_returns_what_linq_to_objects_returns, "postgres"),
         Test(LinqQueriesServerAcceptance.a3_null_semantics_follow_linq_to_objects, "postgres"),
         Test(

@@ -1,4 +1,5 @@
 #if DATA_DRIVER_POSTGRES
+using System.Globalization;
 using Darkraise.Data.ChangeTracking;
 
 namespace Darkraise.Data.Testing.Behaviour.Postgres;
@@ -102,5 +103,209 @@ public static class ReadmeQueries
     }
 
     private static string Text(Listing listing) => $"Listing({listing.Title}, {listing.Year})";
+
+    // README:grouping
+    public sealed class Sale
+    {
+        public int Id { get; set; }
+
+        public string Region { get; set; } = "";
+
+        public DateTime SoldOn { get; set; } // timestamp with time zone: a UTC instant
+
+        public decimal Amount { get; set; }
+    }
+
+    public sealed class Sales(DbContextOptions<Sales> options) : DbContext(options)
+    {
+        public DbSet<Sale> Rows => Set<Sale>();
+    }
+
+    public sealed record Month(int Year, int Number);
+
+    public sealed record MonthTotal(int Year, int Month, decimal Total);
+
+    public sealed record RegionTop(string Region, List<Sale> Top);
+
+    public static async Task<(List<MonthTotal> Months, List<RegionTop> Tops)> GroupingSampleAsync(
+        DbContextOptions<Sales> options,
+        CancellationToken cancellation
+    )
+    {
+        await using var db = new Sales(options);
+        db.Rows.AddRange(
+            new Sale
+            {
+                Region = "North",
+                SoldOn = new DateTime(2026, 1, 5, 9, 0, 0, DateTimeKind.Utc),
+                Amount = 40m,
+            },
+            new Sale
+            {
+                Region = "North",
+                SoldOn = new DateTime(2026, 1, 20, 9, 0, 0, DateTimeKind.Utc),
+                Amount = 70m,
+            },
+            new Sale
+            {
+                Region = "South",
+                SoldOn = new DateTime(2026, 2, 3, 9, 0, 0, DateTimeKind.Utc),
+                Amount = 30m,
+            },
+            new Sale
+            {
+                Region = "South",
+                SoldOn = new DateTime(2026, 2, 9, 9, 0, 0, DateTimeKind.Utc),
+                Amount = 90m,
+            },
+            new Sale
+            {
+                Region = "South",
+                SoldOn = new DateTime(2026, 3, 1, 9, 0, 0, DateTimeKind.Utc),
+                Amount = 15m,
+            }
+        );
+        await db.SaveChangesAsync(cancellation);
+
+        decimal floor = 100m;
+        List<MonthTotal> months = await db
+            .Rows.GroupBy(s => new Month(s.SoldOn.Year, s.SoldOn.Month)) // the year and month in UTC
+            .Where(g => g.Sum(s => s.Amount) >= floor) // HAVING SUM("Amount") >= $1
+            .Select(g => new MonthTotal(g.Key.Year, g.Key.Number, g.Sum(s => s.Amount)))
+            .OrderBy(m => m.Month)
+            .ToListAsync(cancellation); // [MonthTotal(2026, 1, 110), MonthTotal(2026, 2, 120)]
+
+        List<RegionTop> tops = await db
+            .Rows.GroupBy(s => s.Region)
+            .Select(g => new RegionTop(g.Key, g.OrderByDescending(s => s.Amount).Take(2).ToList())) // ROW_NUMBER() per region
+            .ToListAsync(cancellation); // North: 70, 40; South: 90, 30
+        return (months, tops);
+    }
+
+    // README:end
+
+    // README:subqueries
+    public sealed class Author
+    {
+        public int Id { get; set; }
+
+        public string Name { get; set; } = "";
+
+        public List<Novel> Novels { get; set; } = [];
+    }
+
+    public sealed class Novel
+    {
+        public int Id { get; set; }
+
+        public string Title { get; set; } = "";
+
+        public int Year { get; set; }
+
+        public int AuthorId { get; set; }
+
+        public Author Author { get; set; } = null!;
+    }
+
+    public sealed class Shelf(DbContextOptions<Shelf> options) : DbContext(options)
+    {
+        public DbSet<Author> Authors => Set<Author>();
+
+        public DbSet<Novel> Novels => Set<Novel>();
+    }
+
+    public sealed record AuthorTitles(string Name, int Count, List<string> Titles);
+
+    public static async Task<(List<string> Recent, List<AuthorTitles> Listed, List<string> Earlier)> SubqueriesSampleAsync(
+        DbContextOptions<Shelf> options,
+        CancellationToken cancellation
+    )
+    {
+        await using var db = new Shelf(options);
+        db.Authors.AddRange(
+            new Author
+            {
+                Name = "Le Guin",
+                Novels =
+                [
+                    new() { Title = "The Dispossessed", Year = 1974 },
+                    new() { Title = "The Lathe of Heaven", Year = 1971 },
+                ],
+            },
+            new Author { Name = "Gibson", Novels = [new() { Title = "Neuromancer", Year = 1984 }] },
+            new Author { Name = "Banks" }
+        );
+        await db.SaveChangesAsync(cancellation);
+
+        int after = 1980;
+        List<string> recent = await db
+            .Authors.Where(a => a.Novels.Any(n => n.Year > after)) // WHERE EXISTS (SELECT 1 FROM "Novel" ...)
+            .Select(a => a.Name)
+            .ToListAsync(cancellation); // [Gibson]
+
+        List<AuthorTitles> listed = await db
+            .Authors.OrderBy(a => a.Name)
+            .Select(a => new AuthorTitles(
+                a.Name,
+                a.Novels.Count(), // a scalar subquery
+                a.Novels.OrderBy(n => n.Year).Select(n => n.Title).ToList() // a LEFT JOIN in the same statement
+            ))
+            .ToListAsync(cancellation); // Banks 0 []; Gibson 1 [Neuromancer]; Le Guin 2 [The Lathe of Heaven, The Dispossessed]
+
+        IQueryable<Novel> early = db.Novels.Where(n => n.Year < after); // captured: spliced into the statement below
+        List<string> earlier = await db
+            .Authors.Where(a => early.Any(n => n.AuthorId == a.Id))
+            .Select(a => a.Name)
+            .ToListAsync(cancellation); // [Le Guin]
+        return (recent, listed, earlier);
+    }
+
+    // README:end
+
+    public static async Task Grouping(DatabaseServer server, CancellationToken cancellation)
+    {
+        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        DbContextOptions<Sales> options = scope.Options<Sales>();
+        await using (var db = new Sales(options))
+            await db.Database.EnsureCreatedAsync(cancellation).ConfigureAwait(false);
+
+        (List<MonthTotal> months, List<RegionTop> tops) = await GroupingSampleAsync(options, cancellation).ConfigureAwait(false);
+        Check.True(
+            months.SequenceEqual([new MonthTotal(2026, 1, 110m), new MonthTotal(2026, 2, 120m)]),
+            "the months whose total reaches the floor, in month order"
+        );
+        Check.Equal(
+            "North: 70, 40; South: 90, 30",
+            string.Join(
+                "; ",
+                tops.OrderBy(t => t.Region, StringComparer.Ordinal)
+                    .Select(t =>
+                        $"{t.Region}: {string.Join(", ", t.Top.Select(s => s.Amount.ToString("0.##", CultureInfo.InvariantCulture)))}"
+                    )
+            ),
+            "each region's two largest sales"
+        );
+    }
+
+    public static async Task Subqueries(DatabaseServer server, CancellationToken cancellation)
+    {
+        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        DbContextOptions<Shelf> options = scope.Options<Shelf>();
+        await using (var db = new Shelf(options))
+            await db.Database.EnsureCreatedAsync(cancellation).ConfigureAwait(false);
+
+        (List<string> recent, List<AuthorTitles> listed, List<string> earlier) = await SubqueriesSampleAsync(
+                options,
+                cancellation
+            )
+            .ConfigureAwait(false);
+        Check.Equal("Gibson", string.Join(", ", recent), "the authors with a novel after 1980");
+        Check.Equal(
+            "Banks 0 []; Gibson 1 [Neuromancer]; Le Guin 2 [The Lathe of Heaven, The Dispossessed]",
+            string.Join("; ", listed.Select(a => $"{a.Name} {a.Count} [{string.Join(", ", a.Titles)}]")),
+            "each author's count and titles in year order"
+        );
+        Check.Equal("Le Guin", string.Join(", ", earlier), "the authors with a novel before 1980");
+    }
 }
 #endif
