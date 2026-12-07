@@ -42,6 +42,7 @@ internal static class ShaperFactory
                 creation,
                 typedSetters: typeof(T) == creation.ResultType && !typeof(T).IsValueType
             ),
+            CollectionProjection collection => new CollectionShaper<T>(collection),
             _ => throw new ArgumentOutOfRangeException(nameof(plan), plan.GetType().Name, "No shaper builds this projection."),
         };
     }
@@ -131,10 +132,15 @@ internal static class ShaperFactory
 
         public bool Continue(RowReader reader, ShapingContext context, object state) =>
             ((IGroupingShaper<TEntity>)inner).Continue(reader, context, state);
+
+        public T Complete(object state) => (T)(object)((IGroupingShaper<TEntity>)inner).Complete(state);
     }
 }
 
-/// <summary>A shaper one of whose results may span consecutive rows: an entity with a collection include.</summary>
+/// <summary>
+/// A shaper one of whose results may span consecutive rows: an entity with a collection include, or a result that holds a
+/// collection.
+/// </summary>
 /// <typeparam name="T">The result type.</typeparam>
 [Experimental("DRDATA001")]
 internal interface IGroupingShaper<T>
@@ -143,12 +149,18 @@ internal interface IGroupingShaper<T>
     bool Groups { get; }
 
     /// <summary>Starts a result at the reader's row.</summary>
-    /// <returns>What the result's following rows add to, for <see cref="Continue"/>.</returns>
+    /// <param name="reader">The reader, on the result's first row.</param>
+    /// <param name="context">The execution's shaping context.</param>
+    /// <param name="result">The result when it is built at once; <c>default</c> when the shaper builds it in <see cref="Complete"/>.</param>
+    /// <returns>What the result's following rows add to, for <see cref="Continue"/> and <see cref="Complete"/>.</returns>
     object Begin(RowReader reader, ShapingContext context, out T result);
 
     /// <summary>Adds the reader's row to the result <paramref name="state"/> holds.</summary>
-    /// <returns>False, having read nothing, when the row starts another result.</returns>
+    /// <returns>False, having read nothing but the result's identity, when the row starts another result.</returns>
     bool Continue(RowReader reader, ShapingContext context, object state);
+
+    /// <summary>The result <paramref name="state"/> holds, once its last row has been added.</summary>
+    T Complete(object state);
 }
 
 /// <summary>
@@ -186,7 +198,7 @@ internal sealed class ElementReader<T>(RowReader reader, QueryShaper<T> shaper, 
             return true;
         }
 
-        object state = grouping.Begin(reader, context, out T result);
+        object state = grouping.Begin(reader, context, out _);
         while (true)
         {
             if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
@@ -200,7 +212,7 @@ internal sealed class ElementReader<T>(RowReader reader, QueryShaper<T> shaper, 
                 break;
             }
         }
-        Current = result;
+        Current = grouping.Complete(state);
         return true;
     }
 }
@@ -303,6 +315,9 @@ internal sealed class IncludeShaper<
         Add(reader, context, graph, graph.Root, includes);
         return true;
     }
+
+    /// <inheritdoc />
+    public TEntity Complete(object state) => ((Graph)state).Root!;
 
     private static bool Collects(IncludeChild child) => child.Plan.Node.IsCollection || child.Children.Any(Collects);
 
