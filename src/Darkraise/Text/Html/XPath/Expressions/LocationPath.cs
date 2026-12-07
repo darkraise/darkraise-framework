@@ -43,20 +43,11 @@ internal sealed class LocationPath(bool isAbsolute, IReadOnlyList<LocationStep> 
     /// <inheritdoc/>
     /// <returns>
     /// An <see cref="IReadOnlyList{T}"/> of <see cref="HtmlNode"/> representing
-    /// the node-set produced by evaluating each step in sequence.
-    /// For a single-step attribute path (e.g., <c>@id</c>), returns the attribute
-    /// value as a <see cref="string"/> or an empty string if not found.
+    /// the node-set produced by evaluating each step in sequence; an attribute step
+    /// (e.g., <c>@id</c>) contributes <see cref="HtmlAttribute"/> nodes.
     /// </returns>
     internal override object Evaluate(XPathEvaluationContext context)
     {
-        // Special case: single-step relative attribute path like @id or @class
-        // Return the attribute value as a string instead of a node set.
-        if (!IsAbsolute && Steps.Count == 1 && Steps[0].Axis == XPathAxis.Attribute)
-        {
-            var attrValue = EvaluateAttributeStep(Steps[0], context.ContextNode);
-            return attrValue ?? string.Empty;
-        }
-
         // Start from the document root for absolute paths; from the context node otherwise.
         HtmlNode startNode;
         if (IsAbsolute)
@@ -68,8 +59,8 @@ internal sealed class LocationPath(bool isAbsolute, IReadOnlyList<LocationStep> 
             }
             else
             {
-                // Detached element: walk up to the root of its subtree.
-                startNode = context.ContextNode;
+                // Detached element: walk up to the root of its subtree (from an attribute, its element's).
+                startNode = context.ContextNode is HtmlAttribute { OwnerElement: { } owner } ? owner : context.ContextNode;
                 while (startNode.ParentNode is not null)
                     startNode = startNode.ParentNode;
             }
@@ -106,7 +97,7 @@ internal sealed class LocationPath(bool isAbsolute, IReadOnlyList<LocationStep> 
     private static List<HtmlNode> EvaluateStep(LocationStep step, XPathEvaluationContext context)
     {
         var axisNodes = SelectAxis(step.Axis, context.ContextNode);
-        var filtered = axisNodes.Where(n => MatchesNodeTest(step.NodeTest, n)).ToList();
+        var filtered = axisNodes.Where(n => MatchesNodeTest(step.Axis, step.NodeTest, n)).ToList();
 
         // Apply predicates left-to-right.
         foreach (var predicate in step.Predicates)
@@ -117,39 +108,13 @@ internal sealed class LocationPath(bool isAbsolute, IReadOnlyList<LocationStep> 
         return filtered;
     }
 
-    /// <summary>
-    /// Evaluates a single attribute step (e.g., @id, @class) and returns the attribute value
-    /// as a string. Returns null if the attribute doesn't exist or context is not an element.
-    /// </summary>
-    internal static string? EvaluateAttributeStep(LocationStep step, HtmlNode contextNode)
-    {
-        if (step.Axis != XPathAxis.Attribute)
-        {
-            return null;
-        }
-
-        if (contextNode is not HtmlElement element)
-        {
-            return null;
-        }
-
-        // For wildcard (@*), return null - not supported for string access
-        if (step.NodeTest.Kind == NodeTestKind.Wildcard)
-        {
-            return null;
-        }
-
-        // For named attribute (@name), return the value if it exists
-        if (step.NodeTest.Kind == NodeTestKind.Name && step.NodeTest.Name is not null)
-        {
-            return element.GetAttributeValue(step.NodeTest.Name);
-        }
-
-        return null;
-    }
-
     private static IEnumerable<HtmlNode> SelectAxis(XPathAxis axis, HtmlNode contextNode)
     {
+        if (contextNode is HtmlAttribute attribute)
+        {
+            return SelectAxisFromAttribute(axis, attribute);
+        }
+
         return axis switch
         {
             XPathAxis.Child => contextNode.ChildNodes,
@@ -163,15 +128,45 @@ internal sealed class LocationPath(bool isAbsolute, IReadOnlyList<LocationStep> 
             XPathAxis.PrecedingSibling => PrecedingSiblings(contextNode),
             XPathAxis.Following => Following(contextNode),
             XPathAxis.Preceding => Preceding(contextNode),
-            // HtmlAttribute is not an HtmlNode subclass; the attribute axis returns no
-            // nodes within this node-set model.  Attribute values are accessed via
-            // EvaluateAttributeStep for direct attribute access in expressions.
-            XPathAxis.Attribute or XPathAxis.Namespace or _ => [],
+            // An element's attributes, in the order Attributes enumerates them; no other node has any.
+            XPathAxis.Attribute => contextNode is HtmlElement element ? element.Attributes : [],
+            XPathAxis.Namespace or _ => [],
         };
     }
 
-    private static bool MatchesNodeTest(NodeTest nodeTest, HtmlNode node)
+    private static IEnumerable<HtmlNode> SelectAxisFromAttribute(XPathAxis axis, HtmlAttribute attribute)
     {
+        var owner = attribute.OwnerElement;
+        if (owner is null)
+        {
+            return axis is XPathAxis.Self or XPathAxis.DescendantOrSelf or XPathAxis.AncestorOrSelf ? [attribute] : [];
+        }
+
+        return axis switch
+        {
+            XPathAxis.Self or XPathAxis.DescendantOrSelf => [attribute],
+            XPathAxis.Parent => [owner],
+            XPathAxis.Ancestor => Prepend(owner, owner.Ancestors()),
+            XPathAxis.AncestorOrSelf => Prepend(attribute, Prepend(owner, owner.Ancestors())),
+            XPathAxis.Following => owner.Descendants().Concat(Following(owner)),
+            XPathAxis.Preceding => Preceding(owner),
+            _ => [],
+        };
+    }
+
+    private static bool MatchesNodeTest(XPathAxis axis, NodeTest nodeTest, HtmlNode node)
+    {
+        if (axis == XPathAxis.Attribute)
+        {
+            return nodeTest.Kind switch
+            {
+                NodeTestKind.Wildcard or NodeTestKind.Node => node is HtmlAttribute,
+                NodeTestKind.Name => node is HtmlAttribute attribute
+                    && string.Equals(attribute.Name, nodeTest.Name, StringComparison.OrdinalIgnoreCase),
+                _ => false,
+            };
+        }
+
         return nodeTest.Kind switch
         {
             NodeTestKind.Wildcard => node is HtmlElement,
