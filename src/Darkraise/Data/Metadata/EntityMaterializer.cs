@@ -3,6 +3,13 @@ using Darkraise.Data.Drivers;
 
 namespace Darkraise.Data.Metadata;
 
+/// <summary>A materialized entity with the values of its shadow properties.</summary>
+/// <param name="Entity">The entity.</param>
+/// <param name="Shadow">One value per shadow property, at its shadow index; empty for a type with none.</param>
+[Experimental("DRDATA001")]
+internal readonly record struct MaterializedRow<TEntity>(TEntity Entity, ScalarValue[] Shadow)
+    where TEntity : class;
+
 /// <summary>Creates entities of one type from the rows of one result, each column's ordinal looked up once.</summary>
 /// <typeparam name="TEntity">The entity type.</typeparam>
 [Experimental("DRDATA001")]
@@ -16,6 +23,7 @@ internal sealed class EntityMaterializer<
 {
     private readonly RuntimeEntityType<TEntity> entityType;
     private readonly ColumnBinder<TEntity>[] binders;
+    private readonly ShadowBinder<TEntity>?[] shadowBinders;
     private readonly bool[] required;
     private readonly int[] ordinals;
 
@@ -24,6 +32,7 @@ internal sealed class EntityMaterializer<
         this.entityType = entityType;
         this.ordinals = ordinals;
         binders = [.. entityType.Binders];
+        shadowBinders = [.. binders.Select(binder => binder as ShadowBinder<TEntity>)];
         required = [.. entityType.Properties.Select(property => !property.IsNullable)];
     }
 
@@ -79,13 +88,43 @@ internal sealed class EntityMaterializer<
     public TEntity Materialize(RowReader reader, bool sensitive = false)
     {
         TEntity entity = entityType.Create();
+        Fill(reader, entity, null, sensitive);
+        return entity;
+    }
+
+    /// <summary>Creates an entity from the reader's current row, with the values of its shadow columns.</summary>
+    /// <param name="reader">The reader the materializer was made for, on a row.</param>
+    /// <param name="sensitive">Whether a binder's failure may quote the column's value (sensitive data logging).</param>
+    /// <returns>The entity and its shadow values.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// A column holds NULL for a property the model holds as not nullable, or the reader cannot read a column as its
+    /// property's type.
+    /// </exception>
+    /// <exception cref="DatabaseException">The reader's own failure, unchanged.</exception>
+    public MaterializedRow<TEntity> MaterializeRow(RowReader reader, bool sensitive = false)
+    {
+        TEntity entity = entityType.Create();
+        ScalarValue[] shadow = entityType.CreateShadow();
+        Fill(reader, entity, shadow, sensitive);
+        return new MaterializedRow<TEntity>(entity, shadow);
+    }
+
+    // A null shadow skips the shadow columns: Materialize has nowhere to keep their values.
+    private void Fill(RowReader reader, TEntity entity, ScalarValue[]? shadow, bool sensitive)
+    {
         for (int i = 0; i < ordinals.Length; i++)
         {
+            ShadowBinder<TEntity>? shadowBinder = shadowBinders[i];
+            if (shadowBinder is not null && shadow is null)
+                continue;
             int ordinal = ordinals[i];
             try
             {
                 CheckNull(reader, i, ordinal);
-                binders[i].Read(reader, ordinal, entity);
+                if (shadowBinder is not null)
+                    shadowBinder.Read(reader, ordinal, shadow!);
+                else
+                    binders[i].Read(reader, ordinal, entity);
             }
             catch (Exception exception) when (exception is InvalidCastException or IndexOutOfRangeException)
             {
@@ -96,7 +135,6 @@ internal sealed class EntityMaterializer<
                 throw new InvalidOperationException($"{exception.Message} The column holds {text}.", exception);
             }
         }
-        return entity;
     }
 
     /// <summary>The single key of the reader's current row, equal to the key of an entity holding the same values.</summary>

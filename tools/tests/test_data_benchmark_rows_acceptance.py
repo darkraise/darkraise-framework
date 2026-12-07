@@ -36,6 +36,8 @@ MANAGED_ROWS = (
     *(f"data.postgres.orm.{op}" for op in ("coldstart", "bykey", "list", "list-tracked", "page", "projection", "insert")),
 )
 JPEG_ROWS = ("jpeg.decode", "jpeg.decode.progressive", "jpeg.decode.scaled8", "jpeg.encode", "jpeg.encode.progressive")
+WEBP_ROWS = ("webp.decode.lossy", "webp.decode.lossless", "webp.decode.alpha", "webp.decode.anim", "webp.encode.lossy",
+             "webp.encode.lossless")
 SERVER_PROVIDERS = ("postgres", "mysql", "sqlserver")
 SERVICES = {"postgres": "postgres-18", "mysql": "mysql-8.4", "sqlserver": "sqlserver-2022"}
 OPERATIONS = [
@@ -311,7 +313,8 @@ class RowTable(unittest.TestCase):
         for provider in PROVIDERS:
             self.assertEqual(sum(row["provider"] == provider for row in data), 10)
         self.assertEqual([row["id"] for row in table["rows"] if not row["id"].startswith("data.")],
-                         ["png.decode", "png.encode", *JPEG_ROWS, "png.encode.auto", "gif.decode", "gif.encode"])
+                         ["png.decode", "png.encode", *JPEG_ROWS, "png.encode.auto", "gif.decode", "gif.encode",
+                          *WEBP_ROWS])
         self.assertEqual(set(table["servers"]), set(SERVER_PROVIDERS))
         compose = json.loads(read("tools/data/compose.yml"))["services"]
         for provider, service in table["servers"].items():
@@ -331,7 +334,9 @@ class Selection(unittest.TestCase):
         box.table["servers"] = real["servers"]
         box.table["natives"]["jpeg"] = dict(box.table["natives"]["png"])
         box.table["natives"]["gif"] = dict(box.table["natives"]["png"])
-        box.config["list"] = ["png.decode", "png.encode", *JPEG_ROWS, "png.encode.auto", "gif.decode", "gif.encode", *MANAGED_ROWS]
+        box.table["natives"]["webp"] = dict(box.table["natives"]["png"])
+        box.config["list"] = ["png.decode", "png.encode", *JPEG_ROWS, "png.encode.auto", "gif.decode", "gif.encode",
+                              *WEBP_ROWS, *MANAGED_ROWS]
 
     def test_A10_prefix_selects_exactly_the_ten_postgres_rows(self):
         box = Sandbox(self)
@@ -372,7 +377,7 @@ class Selection(unittest.TestCase):
         everything = self.plan()
         self.assertEqual(
             (everything.returncode, everything.stdout),
-            (0, "corpora: benchmark.gif benchmark.jpeg benchmark.png\nservices: mysql-8.4 postgres-18 sqlserver-2022\n"))
+            (0, "corpora: benchmark.gif benchmark.jpeg benchmark.png benchmark.webp\nservices: mysql-8.4 postgres-18 sqlserver-2022\n"))
 
 
 class PngRowsUnchanged(unittest.TestCase):

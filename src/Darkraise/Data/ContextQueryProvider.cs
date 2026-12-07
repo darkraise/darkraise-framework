@@ -84,10 +84,21 @@ internal sealed class ContextQueryProvider : IQueryProvider
     /// Test seam: the SQL text of <paramref name="tree"/> executed by <paramref name="terminal"/>, and the values its
     /// placeholders take, in placeholder order after their transforms. Nothing is cached and no connection is opened.
     /// </summary>
-    internal (string Sql, IReadOnlyList<object?> Values) TranslateForTest(Expression tree, TerminalOperator terminal)
+    internal (string Sql, IReadOnlyList<object?> Values) TranslateForTest(Expression tree, TerminalOperator terminal) =>
+        StatementsForTest(tree, terminal)[0];
+
+    /// <summary>
+    /// Test seam: as <see cref="TranslateForTest"/>, every statement of <paramref name="tree"/>: one, or a split query's
+    /// first statement followed by one per collection include.
+    /// </summary>
+    internal IReadOnlyList<(string Sql, IReadOnlyList<object?> Values)> StatementsForTest(
+        Expression tree,
+        TerminalOperator terminal
+    )
     {
-        ShapeKey key = ShapeKey.Capture(tree, terminal);
-        if (!key.TryMatch(tree, terminal, out object?[] slotValues))
+        bool? splitDefault = Context.Options.Provider?.SplitQuery;
+        ShapeKey key = ShapeKey.Capture(tree, terminal, splitDefault);
+        if (!key.TryMatch(tree, terminal, out object?[] slotValues, splitDefault))
             throw new InvalidOperationException("A tree does not match its own shape.");
         SqlDialect dialect = Context.Options.Provider!.Dialect;
         TranslatedQuery translated = QueryTranslator.Translate(
@@ -98,14 +109,21 @@ internal sealed class ContextQueryProvider : IQueryProvider
             dialect,
             Context.Options.SensitiveDataLogging
         );
-        GeneratedQuery generated = QueryExecutor.Generate(dialect, translated);
-        var writer = new RecordingWriter();
-        foreach (ParameterPlan plan in translated.InPlaceholderOrder(generated))
+        List<GeneratedQuery> statements = [QueryExecutor.Generate(dialect, translated)];
+        foreach ((SelectExpression select, _) in translated.Split?.Statements ?? [])
+            statements.Add(dialect.Generate(select));
+        List<(string, IReadOnlyList<object?>)> written = [];
+        foreach (GeneratedQuery generated in statements)
         {
-            plan.Check(slotValues, Context.Options.SensitiveDataLogging);
-            plan.Write(writer, slotValues, Context.Options.SensitiveDataLogging);
+            var writer = new RecordingWriter();
+            foreach (ParameterPlan plan in translated.InPlaceholderOrder(generated))
+            {
+                plan.Check(slotValues, Context.Options.SensitiveDataLogging);
+                plan.Write(writer, slotValues, Context.Options.SensitiveDataLogging);
+            }
+            written.Add((generated.Sql, writer.Values));
         }
-        return (generated.Sql, writer.Values);
+        return written;
     }
 
     /// <summary>The refusal of enumerating a query.</summary>

@@ -30,8 +30,15 @@ public static class PostgresDbContextOptionsExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(connectionString);
-        string? maintenanceDatabase = Configure(configure);
-        return builder.UseProvider(new PostgresProvider(PostgresSources.GetOrCreate(connectionString), maintenanceDatabase));
+        PostgresContextOptionsBuilder postgres = Configure(configure);
+        return builder.UseProvider(
+            new PostgresProvider(
+                PostgresSources.GetOrCreate(connectionString),
+                postgres.MaintenanceDatabase,
+                postgres.ChainedSaves,
+                SplitQuery(postgres)
+            )
+        );
     }
 
     /// <summary>Uses PostgreSQL through the application's own source; the application disposes it.</summary>
@@ -52,16 +59,20 @@ public static class PostgresDbContextOptionsExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(source);
-        string? maintenanceDatabase = Configure(configure);
-        return builder.UseProvider(new PostgresProvider(source, maintenanceDatabase));
+        PostgresContextOptionsBuilder postgres = Configure(configure);
+        return builder.UseProvider(
+            new PostgresProvider(source, postgres.MaintenanceDatabase, postgres.ChainedSaves, SplitQuery(postgres))
+        );
     }
 
-    private static string? Configure(Action<PostgresContextOptionsBuilder>? configure)
+    // The provider layer takes the behaviour as a value; the enum lives in the root namespace (R8).
+    private static bool? SplitQuery(PostgresContextOptionsBuilder postgres) =>
+        postgres.QuerySplitting is { } behavior ? behavior == QuerySplittingBehavior.SplitQuery : null;
+
+    private static PostgresContextOptionsBuilder Configure(Action<PostgresContextOptionsBuilder>? configure)
     {
-        if (configure is null)
-            return null;
         var postgres = new PostgresContextOptionsBuilder();
-        configure(postgres);
-        return postgres.MaintenanceDatabase;
+        configure?.Invoke(postgres);
+        return postgres;
     }
 }

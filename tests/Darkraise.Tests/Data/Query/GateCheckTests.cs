@@ -10,6 +10,7 @@ using Darkraise.Data.Query;
 using Darkraise.Data.Testing.Query;
 using Darkraise.Tests.Data.Saving.Fakes;
 using Xunit;
+using Rel = Darkraise.Data.Testing.Model.Relationships;
 
 namespace Darkraise.Tests.Data.Query;
 
@@ -21,14 +22,310 @@ internal sealed record GoldenQuery(Func<QueryShop, Expression> Tree, TerminalOpe
 // identifier but the model's tables and columns and the module's aliases.
 public sealed partial class GateCheckTests
 {
-    private static readonly Dictionary<string, GoldenQuery> Cases = new(
+    private const string Offline = "Host=localhost;Username=none;Database=none";
+
+    private static readonly Dictionary<string, GateCase> Cases = new(
         OperatorGoldenTests
             .GateQueries.Concat(ExpressionGoldenTests.GateQueries)
             .Concat(StringCollectionGoldenTests.GateQueries)
             .Concat(NullSemanticsGoldenTests.GateQueries)
             .Concat(ProjectionGoldenTests.GateQueries)
             .Concat(RawQueries)
+            .Select(c => new KeyValuePair<string, GateCase>(
+                c.Key,
+                new GateCase(QueryShop.Offline, context => c.Value.Tree((QueryShop)context), c.Value.Terminal)
+            ))
+            .Concat(RelationshipQueries)
     );
+
+    // Every statement form of relationships: navigation access, LINQ joins, single, filtered and split includes, and the
+    // queries of explicit loads, each with values of the application where the form takes them.
+    private static IEnumerable<KeyValuePair<string, GateCase>> RelationshipQueries
+    {
+        get
+        {
+            string name = "Ann";
+            string label = "x";
+            int id = 3;
+            int? customer = 5;
+            int skip = 1;
+            int take = 2;
+            decimal total = 5m;
+            DateTimeOffset since = new(2020, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+            static IQueryable<Rel.Customer> Graph(DbContext c) =>
+                c.Set<Rel.Customer>().Include(x => x.Orders).ThenInclude(o => o.Lines).Include(x => x.Profile);
+
+            (string Name, Func<DbContext> Open, Func<DbContext, IQueryable> Query, TerminalOperator Terminal)[] cases =
+            [
+                (
+                    "Navigations/reference",
+                    Shop,
+                    c =>
+                        c.Set<Rel.Order>()
+                            .Where(o => o.Customer.Name == name && o.Customer.Id > id && o.PlacedOn > since)
+                            .OrderBy(o => o.Customer.Name)
+                            .Select(o => o.Customer.Name),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Navigations/chain",
+                    Shop,
+                    c => c.Set<Rel.Line>().Where(l => l.Order.Customer.Name == name).Select(l => l.LineNo),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Navigations/one-to-one",
+                    Shop,
+                    c => c.Set<Rel.Customer>().Where(x => x.Profile!.Bio == name || x.Passport != null).Select(x => x.Id),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Navigations/paged",
+                    Shop,
+                    c => c.Set<Rel.Order>().Skip(skip).Where(o => o.Customer.Name == name).Select(o => o.Id),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Navigations/element",
+                    Shop,
+                    c => c.Set<Rel.Note>().Select(n => n.Customer).Where(x => x != null && x.Name != name),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Navigations/shadow",
+                    Shop,
+                    c => c.Set<Rel.Note>().Where(n => EF.Property<int?>(n, "CustomerId") == customer).Select(n => n.Id),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Joins/inner",
+                    Shop,
+                    c =>
+                        c.Set<Rel.Order>()
+                            .Join(c.Set<Rel.Customer>(), o => o.CustomerId, x => x.Id, (o, x) => new { o, x })
+                            .Where(p => p.x.Name == name && p.o.Total > total)
+                            .OrderBy(p => p.o.Total)
+                            .Select(p => new { p.o.Id, p.x.Name })
+                            .Skip(skip)
+                            .Take(take),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Joins/inner-count",
+                    Shop,
+                    c =>
+                        c.Set<Rel.Order>()
+                            .Join(c.Set<Rel.Customer>().Where(x => x.Name == name), o => o.CustomerId, x => x.Id, (o, x) => o)
+                            .Where(o => o.Total > total),
+                    TerminalOperator.Count
+                ),
+                (
+                    "Joins/paged-outer",
+                    Shop,
+                    c =>
+                        c.Set<Rel.Order>()
+                            .Where(o => o.Total > total)
+                            .OrderBy(o => o.Id)
+                            .Take(take)
+                            .Join(c.Set<Rel.Customer>(), o => o.CustomerId, x => x.Id, (o, x) => x.Name),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Joins/paged-inner",
+                    Shop,
+                    c =>
+                        c.Set<Rel.Order>()
+                            .Join(
+                                c.Set<Rel.Customer>().Where(x => x.Name != name).OrderBy(x => x.Name).Skip(skip).Take(take),
+                                o => o.CustomerId,
+                                x => x.Id,
+                                (o, x) => x.Name
+                            ),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Joins/left",
+                    Shop,
+                    c =>
+                        c.Set<Rel.Customer>()
+                            .GroupJoin(c.Set<Rel.Order>(), x => x.Id, o => o.CustomerId, (x, g) => new { x, g })
+                            .SelectMany(p => p.g.DefaultIfEmpty(), (p, o) => new { p.x.Name, o!.Id })
+                            .Where(p => p.Name != name),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Joins/collection",
+                    Shop,
+                    c =>
+                        c.Set<Rel.Customer>()
+                            .SelectMany(x => x.Orders.Where(o => o.Total > total), (x, o) => new { x.Name, o.Id })
+                            .Where(p => p.Name != name),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Joins/collection-left",
+                    Shop,
+                    c =>
+                        c.Set<Rel.Customer>()
+                            .SelectMany(
+                                x => x.Orders.Where(o => o.Total > total).DefaultIfEmpty(),
+                                (x, o) => new { x.Name, o!.Id }
+                            ),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Joins/skip",
+                    Blog,
+                    c =>
+                        c.Set<Rel.Post>()
+                            .SelectMany(p => p.Tags.DefaultIfEmpty(), (p, t) => new { p.Title, t!.Label })
+                            .Where(p => p.Label != label),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Joins/captured",
+                    Shop,
+                    c =>
+                    {
+                        DbSet<Rel.Order> orders = c.Set<Rel.Order>();
+                        return c.Set<Rel.Customer>()
+                            .SelectMany(
+                                x => orders.Where(o => o.CustomerId == x.Id && o.Total > total).DefaultIfEmpty(),
+                                (x, o) => new { x.Name, o!.Id }
+                            );
+                    },
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Joins/cross",
+                    Shop,
+                    c =>
+                    {
+                        DbSet<Rel.Order> orders = c.Set<Rel.Order>();
+                        return c.Set<Rel.Customer>()
+                            .SelectMany(x => orders, (x, o) => new { x.Name, o.Total })
+                            .Where(p => p.Total > total);
+                    },
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Joins/composite",
+                    Tree,
+                    c =>
+                        c.Set<Rel.Folder>()
+                            .Join(
+                                c.Set<Rel.Folder>(),
+                                a => new { P = a.ParentId, a.Id },
+                                b => new { P = b.ParentId, b.Id },
+                                (a, b) => b.Id
+                            )
+                            .Where(x => x > id),
+                    TerminalOperator.ToList
+                ),
+                ("Includes/graph", Shop, c => Graph(c).Where(x => x.Name != name).OrderBy(x => x.Name), TerminalOperator.ToList),
+                (
+                    "Includes/reference",
+                    Shop,
+                    c => c.Set<Rel.Order>().Include(o => o.Customer).Where(o => o.Total > total).Take(take),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Includes/skip",
+                    Blog,
+                    c => c.Set<Rel.Post>().Include(p => p.Tags).Where(p => p.Title != label),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Includes/paged",
+                    Shop,
+                    c =>
+                        c.Set<Rel.Customer>()
+                            .Include(x => x.Orders)
+                            .Where(x => x.Name != name)
+                            .OrderBy(x => x.Name)
+                            .Skip(skip)
+                            .Take(take),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Includes/first",
+                    Shop,
+                    c => c.Set<Rel.Customer>().Include(x => x.Orders).Where(x => x.Name == name),
+                    TerminalOperator.First
+                ),
+                (
+                    "Includes/filtered",
+                    Shop,
+                    c =>
+                        c.Set<Rel.Customer>()
+                            .Include(x => x.Orders.Where(o => o.Total > total).OrderBy(o => o.PlacedOn).Skip(skip).Take(take))
+                                .ThenInclude(o => o.Lines),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Includes/filtered-skip",
+                    Blog,
+                    c => c.Set<Rel.Post>().Include(p => p.Tags.Where(t => t.Label != label).Skip(skip)),
+                    TerminalOperator.ToList
+                ),
+                ("Splits/graph", Shop, c => Graph(c).Where(x => x.Name != name).AsSplitQuery(), TerminalOperator.ToList),
+                (
+                    "Splits/paged",
+                    Shop,
+                    c =>
+                        c.Set<Rel.Customer>()
+                            .Include(x => x.Orders)
+                            .Where(x => x.Name != name)
+                            .OrderBy(x => x.Name)
+                            .Skip(skip)
+                            .Take(take)
+                            .AsSplitQuery(),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Splits/filtered",
+                    Shop,
+                    c => c.Set<Rel.Customer>().Include(x => x.Orders.Where(o => o.Total > total).Take(take)).AsSplitQuery(),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Splits/skip",
+                    Blog,
+                    c => c.Set<Rel.Post>().Include(p => p.Tags).Where(p => p.Title != label).AsSplitQuery(),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Loads/reference",
+                    Shop,
+                    c => c.Attach(new Rel.Order { Id = 10, CustomerId = 7 }).Reference(o => o.Customer).Query(),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Loads/one-to-one",
+                    Shop,
+                    c => c.Attach(new Rel.Customer { Id = 7 }).Reference(x => x.Profile).Query(),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Loads/collection",
+                    Shop,
+                    c => c.Attach(new Rel.Customer { Id = 7 }).Collection(x => x.Orders).Query().Where(o => o.Total > total),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Loads/skip",
+                    Blog,
+                    c => c.Attach(new Rel.Post { Id = 7 }).Collection(p => p.Tags).Query(),
+                    TerminalOperator.ToList
+                ),
+            ];
+            return cases.Select(c => new KeyValuePair<string, GateCase>(
+                c.Name,
+                new GateCase(c.Open, context => c.Query(context).Expression, c.Terminal)
+            ));
+        }
+    }
 
     // Every raw query API, uncomposed and composed, with a hole of each kind a raw text takes (A3); the caller's text
     // holds no literal and quotes only model names and the scalar column "Value".
@@ -97,6 +394,8 @@ public sealed partial class GateCheckTests
 
     public static TheoryData<string> CaseNames => [.. Cases.Keys];
 
+    private sealed record GateCase(Func<DbContext> Open, Func<DbContext, Expression> Tree, TerminalOperator Terminal);
+
     [Fact]
     public void Every_golden_family_is_enumerated()
     {
@@ -110,11 +409,16 @@ public sealed partial class GateCheckTests
                 "Enums",
                 "Extras",
                 "Forms",
+                "Includes",
+                "Joins",
+                "Loads",
+                "Navigations",
                 "Operators",
                 "Orderings",
                 "Raw",
                 "Rewrites",
                 "Selects",
+                "Splits",
                 "Strings",
                 "Wrapping",
             ],
@@ -126,30 +430,75 @@ public sealed partial class GateCheckTests
     [MemberData(nameof(CaseNames))]
     public void Every_value_is_a_parameter(string name)
     {
-        GoldenQuery golden = Cases[name];
-        using QueryShop shop = QueryShop.Offline();
-        Expression tree = golden.Tree(shop);
+        GateCase golden = Cases[name];
+        using DbContext context = golden.Open();
+        Expression tree = golden.Tree(context);
 
         Substitution substitution = Substitute(tree, golden.Terminal, namedEnums: false);
-        (string sql, IReadOnlyList<object?> values) translated;
+        IReadOnlyList<(string Sql, IReadOnlyList<object?> Values)> statements;
         try
         {
-            translated = shop.QueryProvider.TranslateForTest(substitution.Tree, golden.Terminal);
+            statements = context.QueryProvider.StatementsForTest(substitution.Tree, golden.Terminal);
         }
         catch (InvalidOperationException refused) when (refused.Message.Contains("has no member name", StringComparison.Ordinal))
         {
             // An enum stored by name refuses a value with no member name: the text enum's sentinel is a named member.
             substitution = Substitute(tree, golden.Terminal, namedEnums: true);
-            translated = shop.QueryProvider.TranslateForTest(substitution.Tree, golden.Terminal);
+            statements = context.QueryProvider.StatementsForTest(substitution.Tree, golden.Terminal);
         }
-        string sql = translated.sql;
-
-        foreach (string sentinel in substitution.Sentinels)
-            Assert.False(sql.Contains(sentinel, StringComparison.Ordinal), $"{name}: the text holds the value {sentinel}: {sql}");
         Assert.True(
-            translated.values.Count(value => value is bool) >= substitution.Booleans,
-            $"{name}: a bool value is not a placeholder: {sql}"
+            statements[0].Values.Count(value => value is bool) >= substitution.Booleans,
+            $"{name}: a bool value is not a placeholder: {statements[0].Sql}"
         );
+
+        HashSet<string> known = Identifiers(context);
+        // SqlQuery<T> of a scalar reads the column "Value" (spec §3.6), which only a raw case's text names.
+        if (name.StartsWith("Raw/", StringComparison.Ordinal))
+            known.Add("Value");
+        foreach ((string sql, _) in statements)
+            AssertText(name, sql, substitution.Sentinels, known);
+    }
+
+    // The chained save (spec §3.5): its text is the module's, every value of the graph a placeholder, and each member's
+    // read-back reached by name.
+    [Fact]
+    public async Task Chained_save_values_are_parameters()
+    {
+        var source = new ScriptedSource(
+            ScriptStep.Rows(
+                new StatementResult(
+                    1,
+                    [
+                        [1L, 5, 1L, 10, 1L],
+                    ]
+                )
+            ),
+            ScriptStep.Ok()
+        );
+        await using var shop = new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(source));
+        var line = new Rel.Line { LineNo = 7_777_001, Item = "Z9q-1" };
+        var order = new Rel.Order
+        {
+            Total = 7777.5m,
+            PlacedOn = new DateTimeOffset(2099, 7, 7, 0, 0, 0, TimeSpan.Zero),
+            Lines = [line],
+        };
+        shop.Add(new Rel.Customer { Name = "Z9q-0", Orders = [order] });
+
+        Assert.Equal(3, await shop.SaveChangesAsync(TestContext.Current.CancellationToken));
+
+        string chain = Assert.Single(source.Sent[0].Skip(1));
+        Assert.StartsWith("WITH ", chain, StringComparison.Ordinal);
+        Assert.Equal(["BEGIN"], source.Sent[0].Take(1));
+        AssertText("chain", chain, ["Z9q-0", "Z9q-1", "7777001", "7777.5", "2099"], Identifiers(shop));
+        Assert.Contains(source.Parameters[0], written => written.Value is "Z9q-0");
+        Assert.Contains(source.Parameters[0], written => written.Value is 7_777_001);
+    }
+
+    private static void AssertText(string name, string sql, IEnumerable<string> sentinels, HashSet<string> known)
+    {
+        foreach (string sentinel in sentinels)
+            Assert.False(sql.Contains(sentinel, StringComparison.Ordinal), $"{name}: the text holds the value {sentinel}: {sql}");
 
         string unquoted = QuotedIdentifier().Replace(sql, " ");
         foreach (Match literal in StringLiteral().Matches(unquoted))
@@ -157,10 +506,6 @@ public sealed partial class GateCheckTests
         foreach (Match number in NumberLiteral().Matches(StringLiteral().Replace(unquoted, " ")))
             Assert.True(number.Value is "0" or "1" or "2", $"{name}: the text holds the number {number.Value}: {sql}");
 
-        HashSet<string> known = Identifiers(shop);
-        // SqlQuery<T> of a scalar reads the column "Value" (spec §3.6), which only a raw case's text names.
-        if (name.StartsWith("Raw/", StringComparison.Ordinal))
-            known.Add("Value");
         foreach (Match identifier in QuotedIdentifier().Matches(sql))
         {
             string inner = identifier.Groups["name"].Value;
@@ -223,12 +568,17 @@ public sealed partial class GateCheckTests
         Assert.Equal([9, 4], source.Parameters.Select(written => written.Count));
     }
 
-    private static HashSet<string> Identifiers(QueryShop shop)
+    private static Rel.ShopContext Shop() => new(new DbContextOptionsBuilder<Rel.ShopContext>().UsePostgres(Offline).Options);
+
+    private static Rel.BlogContext Blog() => new(new DbContextOptionsBuilder<Rel.BlogContext>().UsePostgres(Offline).Options);
+
+    private static Rel.TreeContext Tree() => new(new DbContextOptionsBuilder<Rel.TreeContext>().UsePostgres(Offline).Options);
+
+    private static HashSet<string> Identifiers(DbContext context)
     {
         HashSet<string> names = [];
-        foreach (Type type in (Type[])[typeof(Patron), typeof(Visit)])
+        foreach (RuntimeEntityType entity in context.GetModel().EntityTypes)
         {
-            RuntimeEntityType entity = shop.GetModel().FindEntityType(type)!;
             names.Add(entity.Table);
             foreach (RuntimeProperty property in entity.Properties)
                 names.Add(property.Column);
@@ -295,7 +645,8 @@ public sealed partial class GateCheckTests
     [GeneratedRegex(@"(?<![\w$.])\d+(?:\.\d+)?(?![\w.])")]
     private static partial Regex NumberLiteral();
 
-    [GeneratedRegex("^[tc][0-9]+$")]
+    // Table and column aliases, and the row number of a filtered include.
+    [GeneratedRegex("^(?:[tc][0-9]+|rn)$")]
     private static partial Regex ModuleAlias();
 
     private sealed class Replacer(Dictionary<Expression, Expression> replacements) : ExpressionVisitor
@@ -328,6 +679,9 @@ public sealed partial class GateCheckTests
                 Booleans++;
                 return value;
             }
+            // A captured set is a source of the query, not a value of the application.
+            if (value is IQueryable)
+                return value;
             if (value is not string && value is IEnumerable elements)
                 return Collection(type, elements);
             return Scalar(Nullable.GetUnderlyingType(type) ?? type, value);
@@ -397,6 +751,10 @@ public sealed partial class GateCheckTests
                     break;
                 case DateTime original:
                     sentinel = DateTime.SpecifyKind(new DateTime(2099, 7, 7).AddDays(n), original.Kind);
+                    text = "2099";
+                    break;
+                case DateTimeOffset original:
+                    sentinel = new DateTimeOffset(2099, 7, 7, 0, 0, 0, original.Offset).AddDays(n);
                     text = "2099";
                     break;
                 case Enum when namedEnums:

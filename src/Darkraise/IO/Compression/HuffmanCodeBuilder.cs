@@ -2,7 +2,7 @@ using Darkraise.IO.Bits;
 
 namespace Darkraise.IO.Compression;
 
-internal static class HuffmanCodeBuilder
+internal static partial class HuffmanCodeBuilder
 {
     private const int MaxSupportedLength = 16;
 

@@ -24,6 +24,120 @@ public static class DataQueryableExtensions
     }
 
     /// <summary>
+    /// The query, loading with each entity it returns the navigation <paramref name="navigationPropertyPath"/> names; EF
+    /// Core's <c>Include</c>. The lambda is a navigation, or a chain of reference navigations ending at any navigation; a
+    /// collection at its end may compose <c>Where</c>, <c>OrderBy</c>/<c>ThenBy</c>, <c>Skip</c> and <c>Take</c>.
+    /// </summary>
+    /// <typeparam name="TEntity">The entity type the query returns.</typeparam>
+    /// <typeparam name="TProperty">The navigation's type.</typeparam>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <param name="navigationPropertyPath">The navigation to load.</param>
+    /// <returns>The query, which a <c>ThenInclude</c> may continue.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static IIncludableQueryable<TEntity, TProperty> Include<TEntity, TProperty>(
+        this IQueryable<TEntity> source,
+        Expression<Func<TEntity, TProperty>> navigationPropertyPath
+    )
+        where TEntity : class
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(navigationPropertyPath);
+        ContextQueryProvider provider = ProviderOf(source, nameof(Include));
+        Func<IQueryable<TEntity>, Expression<Func<TEntity, TProperty>>, IIncludableQueryable<TEntity, TProperty>> self = Include;
+        return Includable<TEntity, TProperty>(provider, self.Method, source, navigationPropertyPath);
+    }
+
+    /// <summary>
+    /// The query, loading also the navigation <paramref name="navigationPropertyPath"/> names on each entity of the
+    /// collection the previous <c>Include</c> or <c>ThenInclude</c> loaded; EF Core's <c>ThenInclude</c>.
+    /// </summary>
+    /// <typeparam name="TEntity">The entity type the query returns.</typeparam>
+    /// <typeparam name="TPreviousProperty">The element type of the collection included before.</typeparam>
+    /// <typeparam name="TProperty">The navigation's type.</typeparam>
+    /// <param name="source">A query whose last operator is <c>Include</c> or <c>ThenInclude</c>.</param>
+    /// <param name="navigationPropertyPath">The navigation to load.</param>
+    /// <returns>The query, which a <c>ThenInclude</c> may continue.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static IIncludableQueryable<TEntity, TProperty> ThenInclude<TEntity, TPreviousProperty, TProperty>(
+        this IIncludableQueryable<TEntity, IEnumerable<TPreviousProperty>> source,
+        Expression<Func<TPreviousProperty, TProperty>> navigationPropertyPath
+    )
+        where TEntity : class
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(navigationPropertyPath);
+        ContextQueryProvider provider = ProviderOf(source, nameof(ThenInclude));
+        Func<
+            IIncludableQueryable<TEntity, IEnumerable<TPreviousProperty>>,
+            Expression<Func<TPreviousProperty, TProperty>>,
+            IIncludableQueryable<TEntity, TProperty>
+        > self = ThenInclude;
+        return Includable<TEntity, TProperty>(provider, self.Method, source, navigationPropertyPath);
+    }
+
+    /// <summary>
+    /// The query, loading also the navigation <paramref name="navigationPropertyPath"/> names on the entity the previous
+    /// <c>Include</c> or <c>ThenInclude</c> loaded; EF Core's <c>ThenInclude</c>.
+    /// </summary>
+    /// <typeparam name="TEntity">The entity type the query returns.</typeparam>
+    /// <typeparam name="TPreviousProperty">The type of the reference included before.</typeparam>
+    /// <typeparam name="TProperty">The navigation's type.</typeparam>
+    /// <param name="source">A query whose last operator is <c>Include</c> or <c>ThenInclude</c>.</param>
+    /// <param name="navigationPropertyPath">The navigation to load.</param>
+    /// <returns>The query, which a <c>ThenInclude</c> may continue.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static IIncludableQueryable<TEntity, TProperty> ThenInclude<TEntity, TPreviousProperty, TProperty>(
+        this IIncludableQueryable<TEntity, TPreviousProperty> source,
+        Expression<Func<TPreviousProperty, TProperty>> navigationPropertyPath
+    )
+        where TEntity : class
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(navigationPropertyPath);
+        ContextQueryProvider provider = ProviderOf(source, nameof(ThenInclude));
+        Func<
+            IIncludableQueryable<TEntity, TPreviousProperty>,
+            Expression<Func<TPreviousProperty, TProperty>>,
+            IIncludableQueryable<TEntity, TProperty>
+        > self = ThenInclude;
+        return Includable<TEntity, TProperty>(provider, self.Method, source, navigationPropertyPath);
+    }
+
+    /// <summary>
+    /// The query, its collection includes loaded by one statement each after the root's; it applies to the whole query,
+    /// wherever it appears, and the last of <c>AsSplitQuery</c> and <c>AsSingleQuery</c> written wins.
+    /// </summary>
+    /// <typeparam name="TEntity">The entity type.</typeparam>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <returns>The query.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static IQueryable<TEntity> AsSplitQuery<TEntity>(this IQueryable<TEntity> source)
+        where TEntity : class
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ContextQueryProvider provider = ProviderOf(source, nameof(AsSplitQuery));
+        Func<IQueryable<TEntity>, IQueryable<TEntity>> self = AsSplitQuery;
+        return provider.CreateQuery<TEntity>(Expression.Call(null, self.Method, source.Expression));
+    }
+
+    /// <summary>
+    /// The query, its includes loaded by one statement; it applies to the whole query, wherever it appears, and the last
+    /// of <c>AsSplitQuery</c> and <c>AsSingleQuery</c> written wins.
+    /// </summary>
+    /// <typeparam name="TEntity">The entity type.</typeparam>
+    /// <param name="source">A set, or a query composed from one.</param>
+    /// <returns>The query.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    public static IQueryable<TEntity> AsSingleQuery<TEntity>(this IQueryable<TEntity> source)
+        where TEntity : class
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ContextQueryProvider provider = ProviderOf(source, nameof(AsSingleQuery));
+        Func<IQueryable<TEntity>, IQueryable<TEntity>> self = AsSingleQuery;
+        return provider.CreateQuery<TEntity>(Expression.Call(null, self.Method, source.Expression));
+    }
+
+    /// <summary>
     /// A query over the rows of a SQL text instead of the set's table; operators composed on it wrap the text as a derived
     /// table. Each interpolated value is sent as a parameter, never written into the text; EF Core's <c>FromSql</c>.
     /// </summary>
@@ -1022,6 +1136,18 @@ public static class DataQueryableExtensions
         var provider = (ContextQueryProvider)((IQueryable)source).Provider;
         return provider.CreateQuery<TEntity>(RawQueryRootExpression.Create<TEntity>(format, arguments, RawOrigin.FromSql));
     }
+
+    private static IncludableQueryable<TEntity, TProperty> Includable<TEntity, TProperty>(
+        ContextQueryProvider provider,
+        System.Reflection.MethodInfo method,
+        IQueryable source,
+        LambdaExpression navigationPropertyPath
+    ) =>
+        new IncludableQueryable<TEntity, TProperty>(
+            provider.CreateQuery<TEntity>(
+                Expression.Call(null, method, source.Expression, Expression.Quote(navigationPropertyPath))
+            )
+        );
 
     private static ContextQueryProvider ProviderOf(IQueryable source, string method) =>
         (source ?? throw new ArgumentNullException(nameof(source))).Provider as ContextQueryProvider

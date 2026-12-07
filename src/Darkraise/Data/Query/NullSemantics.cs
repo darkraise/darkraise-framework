@@ -14,7 +14,7 @@ internal static class NullSemantics
 {
     private static readonly SqlLiteral False = new(SqlLiteralKind.False);
 
-    /// <summary>Rewrites <paramref name="select"/>, its derived tables and its EXISTS subqueries.</summary>
+    /// <summary>Rewrites <paramref name="select"/>, its derived tables, its join conditions and its EXISTS subqueries.</summary>
     /// <param name="select">A translated select.</param>
     /// <returns>The select with C#'s null semantics.</returns>
     public static SelectExpression Rewrite(SelectExpression select)
@@ -22,17 +22,26 @@ internal static class NullSemantics
         ArgumentNullException.ThrowIfNull(select);
         return select with
         {
-            Source = select.Source is SqlDerivedSource derived
-                ? derived with
-                {
-                    Select = Rewrite(derived.Select),
-                }
-                : select.Source,
+            Source = select.Source is { } source ? Source(source) : null,
             Predicate = select.Predicate is { } predicate ? Filter(predicate) : null,
             Orderings = [.. select.Orderings.Select(ordering => ordering with { Expression = Value(ordering.Expression) })],
             Projection = [.. select.Projection.Select(item => item with { Expression = Value(item.Expression) })],
         };
     }
+
+    // An ON condition is a filter: NULL matches no row, as FALSE does, for an inner and a left join alike.
+    private static SqlSource Source(SqlSource source) =>
+        source switch
+        {
+            SqlDerivedSource derived => derived with { Select = Rewrite(derived.Select) },
+            SqlJoinSource join => join with
+            {
+                Left = Source(join.Left),
+                Right = Source(join.Right),
+                On = join.On is { } on ? Filter(on) : null,
+            },
+            _ => source,
+        };
 
     // A WHERE predicate: NULL filters the row as FALSE would, so only == of two nullable operands and != need terms.
     private static SqlExpression Filter(SqlExpression node) =>
@@ -129,6 +138,10 @@ internal static class NullSemantics
             SqlCast cast => cast with { Operand = Value(cast.Operand) },
             SqlAggregate { Operand: { } operand } aggregate => aggregate with { Operand = Value(operand) },
             SqlExists exists => new SqlExists(Rewrite(exists.Select)),
+            SqlRowNumber rowNumber => new SqlRowNumber(
+                [.. rowNumber.PartitionBy.Select(Value)],
+                [.. rowNumber.OrderBy.Select(ordering => ordering with { Expression = Value(ordering.Expression) })]
+            ),
             _ => node,
         };
 

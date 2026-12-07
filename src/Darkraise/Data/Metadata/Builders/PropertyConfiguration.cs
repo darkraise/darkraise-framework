@@ -25,6 +25,9 @@ internal sealed class PropertyConfiguration(string name)
 
     public ValueGeneration? Generated { get; set; }
 
+    /// <summary>The type <c>Property&lt;TProperty&gt;(string)</c> declared: the type of a shadow property.</summary>
+    public Type? DeclaredType { get; set; }
+
     /// <summary>
     /// A <c>Func&lt;BinderSource, ColumnBinder&lt;TEntity&gt;&gt;</c> over <see cref="ColumnBinders.CreateNamed{TEntity, TProperty}"/>,
     /// set by every <c>Property</c> call: it reaches the binder of a nullable enum through the builder's own type argument.
