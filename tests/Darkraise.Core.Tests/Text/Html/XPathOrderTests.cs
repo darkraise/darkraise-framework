@@ -78,7 +78,8 @@ public class XPathOrderTests
     public void The_first_node_of_a_set_is_the_first_in_document_order()
     {
         Assert.Equal("html", XPathEvaluator.Default.EvaluateString("name(ancestor::*)", _c));
-        Assert.Equal("1", XPathEvaluator.Default.EvaluateString("string(//a/@href | //c/preceding::a/@href)", _doc));
+        Assert.Equal("1", XPathEvaluator.Default.EvaluateString("string(//a[@href='2']/@href | //a[@href='1']/@href)", _doc));
+        Assert.Equal(1, XPathEvaluator.Default.EvaluateNumber("number(//a[@href='2']/@href | //a[@href='1']/@href)", _doc));
     }
 
     [Fact]

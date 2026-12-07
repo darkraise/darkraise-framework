@@ -853,6 +853,16 @@ public sealed class HtmlParserTests
     }
 
     [Fact]
+    public void Parse_NamedEntity_IsDecodedInTheTextNode()
+    {
+        var doc = HtmlParser.Parse("<p>&amp;</p>");
+        var p = doc.Body!.FirstElementChild!;
+
+        var text = Assert.IsType<HtmlTextNode>(Assert.Single(p.ChildNodes));
+        Assert.Equal("&", text.Text);
+    }
+
+    [Fact]
     public void Parse_DefaultOptions_FixNestedTagsIsTrue()
     {
         Assert.True(HtmlParser.DefaultOptions.FixNestedTags);
