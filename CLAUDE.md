@@ -499,7 +499,8 @@ settings.Save();
 ```
 
 A save replaces `settings.json` through a flushed temporary file and a rename (a symbolic link is written through),
-and writes in place only where the system refuses the rename, logged once. An unreadable file, a non-object root or an
+and writes in place only where the system refuses the rename, logged once; on Linux and macOS the new file keeps the
+mode bits but takes the saving process's user and group. An unreadable file, a non-object root or an
 unreadable section is kept as `settings.json.corrupted-<hash>` before anything replaces it; a save is refused through
 `SaveFailed` while that copy cannot be written, and for the whole run when the first read failed with an I/O error. A
 process killed mid-save can leave a `settings.json.<hex>.tmp`; the store never removes it or a kept copy.

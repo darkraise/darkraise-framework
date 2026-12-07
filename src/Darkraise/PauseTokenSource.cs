@@ -67,7 +67,8 @@ public class PauseTokenSource
 
     /// <summary>
     /// Pauses the source. The returned task completes when a worker reaches a wait for the resume or the source is
-    /// resumed, whichever is first; while the source stays paused, every call returns the same pause.
+    /// resumed, whichever is first. While the source stays paused, a later call returns that same task until a worker has
+    /// reached a wait, and an already completed task after that.
     /// </summary>
     public Task PauseAsync()
     {

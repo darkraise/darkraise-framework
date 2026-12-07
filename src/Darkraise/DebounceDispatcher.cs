@@ -268,7 +268,9 @@ public class DebounceDispatcher : DebounceDispatcher<bool>
 
     /// <summary>
     /// Debounces <paramref name="action"/>, run on the thread pool, without returning a task; a failure of the action
-    /// is written to the debug output.
+    /// is written to the debug output. Unlike a function passed to <see cref="DebounceDispatcher{T}.DebounceAsync"/>,
+    /// the action is skipped when <paramref name="cancellationToken"/> is cancelled after its cycle has started but
+    /// before the thread pool runs it.
     /// </summary>
     public void Debounce(Action action, CancellationToken cancellationToken = default(CancellationToken))
     {

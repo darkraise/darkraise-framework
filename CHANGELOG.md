@@ -271,7 +271,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `SettingsStore`: `settings.json` is replaced, not rewritten. Its identity changes at every save: a file watcher sees
   a rename, a hard link to it keeps the old content, and on Windows the new file takes the folder's inherited
   permissions. A symbolic link is written through. A file whose access rules were set on the file itself, on Windows,
-  loses them to the folder's. Where the system refuses the rename (another handle on the file without delete
+  loses them to the folder's. On Linux and macOS the new file keeps the old one's permission bits but belongs to the
+  user and group of the process that saved it. Where the system refuses the rename (another handle on the file without delete
   sharing, a folder that takes no new file), the store writes in place as before and says so once in the log.
 - `SettingsStore`: a save is refused, through `SaveFailed`, while a copy of an unreadable file cannot be written, and
   for the whole run of a store whose first read of an existing `settings.json` failed with an I/O error. Before, the
