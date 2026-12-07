@@ -413,7 +413,7 @@ public sealed class TelegramBotClient : ITelegramBotClient
 
     private async Task<T> RequestAsync<T>(string method, CancellationToken cancellationToken)
     {
-        var response = await _client.Post(method).AcceptJson().ExecuteAsync(cancellationToken);
+        var response = await CreateRequest(method).ExecuteAsync(cancellationToken);
 
         return HandleResponse<T>(response);
     }
@@ -425,13 +425,15 @@ public sealed class TelegramBotClient : ITelegramBotClient
     )
     {
         var body = JsonSerializer.Serialize(parameters, typeof(Dictionary<string, object>), TelegramJsonContext.Default);
-        var response = await _client
-            .Post(method)
-            .AcceptJson()
-            .WithStringBody(body, ContentType.Json)
-            .ExecuteAsync(cancellationToken);
+        var response = await CreateRequest(method).WithStringBody(body, ContentType.Json).ExecuteAsync(cancellationToken);
 
         return HandleResponse<T>(response);
+    }
+
+    private RestRequestBuilder CreateRequest(string method)
+    {
+        var request = _client.Post(method).AcceptJson();
+        return method.StartsWith("get", StringComparison.Ordinal) ? request.WithSafeToRetry() : request;
     }
 
     private static T HandleResponse<T>(RestResponse response)
