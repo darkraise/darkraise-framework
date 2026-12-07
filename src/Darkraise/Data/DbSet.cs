@@ -30,7 +30,7 @@ public sealed class DbSet<
     internal DbSet(DbContext context)
     {
         this.context = context;
-        root = new() { Owner = new(context) };
+        root = new() { Owner = new WeakReference<object>(context) };
     }
 
     void ISetRegistration.Register(ModelBuilder modelBuilder, string propertyName) => modelBuilder.AddSet<TEntity>(propertyName);

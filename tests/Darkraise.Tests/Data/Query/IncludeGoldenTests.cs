@@ -133,9 +133,22 @@ public sealed class IncludeGoldenTests
             shop,
             shop.Set<Rel.Customer>().SelectMany(c => c.Orders).Include(o => o.Lines),
             TerminalOperator.ToList,
-            "SELECT \"t1\".\"Id\", \"t1\".\"CustomerId\", \"t1\".\"PlacedOn\", \"t1\".\"Total\", \"t2\".\"OrderId\", \"t2\".\"LineNo\","
-                + " \"t2\".\"Item\" FROM \"Customer\" AS \"t0\" INNER JOIN \"Order\" AS \"t1\" ON \"t0\".\"Id\" = \"t1\".\"CustomerId\""
-                + " LEFT JOIN \"Line\" AS \"t2\" ON \"t1\".\"Id\" = \"t2\".\"OrderId\" ORDER BY \"t1\".\"Id\", \"t2\".\"OrderId\", \"t2\".\"LineNo\""
+            "SELECT \"t2\".\"c0\", \"t2\".\"c1\", \"t2\".\"c2\", \"t2\".\"c3\", \"t3\".\"OrderId\", \"t3\".\"LineNo\", \"t3\".\"Item\","
+                + " \"t2\".\"c4\" FROM (SELECT \"t1\".\"Id\" AS \"c0\", \"t1\".\"CustomerId\" AS \"c1\", \"t1\".\"PlacedOn\" AS \"c2\","
+                + " \"t1\".\"Total\" AS \"c3\", ROW_NUMBER() OVER () AS \"c4\" FROM \"Customer\" AS \"t0\" INNER JOIN \"Order\" AS \"t1\""
+                + " ON \"t0\".\"Id\" = \"t1\".\"CustomerId\") AS \"t2\" LEFT JOIN \"Line\" AS \"t3\" ON \"t2\".\"c0\" = \"t3\".\"OrderId\""
+                + " ORDER BY \"t2\".\"c4\", \"t2\".\"c0\", \"t3\".\"OrderId\", \"t3\".\"LineNo\""
+        );
+        // The customer of each order repeats once per order: each occurrence is numbered and groups its own rows.
+        AssertGolden(
+            shop,
+            shop.Set<Rel.Order>().OrderBy(o => o.Id).Select(o => o.Customer).Include(c => c.Orders),
+            TerminalOperator.ToList,
+            "SELECT \"t2\".\"c0\", \"t2\".\"c1\", \"t3\".\"Id\", \"t3\".\"CustomerId\", \"t3\".\"PlacedOn\", \"t3\".\"Total\","
+                + " \"t2\".\"c3\" FROM (SELECT \"t1\".\"Id\" AS \"c0\", \"t1\".\"Name\" AS \"c1\", \"t0\".\"Id\" AS \"c2\","
+                + " ROW_NUMBER() OVER (ORDER BY \"t0\".\"Id\") AS \"c3\" FROM \"Order\" AS \"t0\" INNER JOIN \"Customer\" AS \"t1\""
+                + " ON \"t0\".\"CustomerId\" = \"t1\".\"Id\") AS \"t2\" LEFT JOIN \"Order\" AS \"t3\" ON \"t2\".\"c0\" = \"t3\".\"CustomerId\""
+                + " ORDER BY \"t2\".\"c2\", \"t2\".\"c3\", \"t2\".\"c0\", \"t3\".\"Id\""
         );
     }
 

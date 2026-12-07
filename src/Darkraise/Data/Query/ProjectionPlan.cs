@@ -21,6 +21,12 @@ internal sealed record EntityProjection(RuntimeEntityType Type, int[] Ordinals, 
     public IReadOnlyList<IncludePlan> Includes { get; init; } = [];
 
     /// <summary>
+    /// The ordinal of the row number that tells apart the occurrences of an entity the query's joins repeat, each a result
+    /// of its own; -1 when the entity occurs once.
+    /// </summary>
+    public int Occurrence { get; init; } = -1;
+
+    /// <summary>
     /// Whether the includes hold a collection: one entity then spans the consecutive rows that repeat its key, which are
     /// ordered so.
     /// </summary>
