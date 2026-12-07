@@ -1,3 +1,4 @@
+using Darkraise.Imaging.Tests.Codecs.Bmp;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests;
@@ -20,7 +21,12 @@ public sealed class SimpleFormatsAcceptanceTests
     public void A4_BmpVariantsHandComputed() { }
 
     [Fact(Skip = "Task 20")]
-    public void A5_BmpIccProfileRoundTrips() { }
+    public void A5_BmpIccProfileRoundTrips()
+    {
+        var icc = new BmpIccTests();
+        icc.An_embedded_profile_is_reported_by_Identify_and_Decode();
+        icc.A_profile_over_MaxMetadataBytes_throws_before_it_is_read();
+    }
 
     [Fact(Skip = "Task 13")]
     public void A6_IconFramesDirectoryAndHotspots() { }

@@ -427,9 +427,16 @@ public sealed class BmpCodecTests
         byte[] overrun = Decode(BmpFixture.Build(40, 4, 2, 8, BiRle8, [9, 1, 0, 1], palette)).Pixels;
         Assert.Equal(Painted(4, 2, palette, (0, 0, 1), (1, 0, 1), (2, 0, 1), (3, 0, 1)), overrun);
 
-        // An absolute run of four with one byte left.
-        byte[] cut = Decode(BmpFixture.Build(40, 4, 2, 8, BiRle8, [2, 7, 0, 4, 9], palette)).Pixels;
-        Assert.Equal(Painted(4, 2, palette, (0, 0, 7), (1, 0, 7)), cut);
+        // An absolute run of four with one byte left: its one whole pixel is kept.
+        var sink = new MemoryPixelSink();
+        ImageInfo info = Codec.Decode(
+            ByteSource.FromMemory(BmpFixture.Build(40, 4, 2, 8, BiRle8, [2, 7, 0, 4, 9], palette)),
+            new DecodeRequest(),
+            sink,
+            default
+        );
+        Assert.Equal(Painted(4, 2, palette, (0, 0, 7), (1, 0, 7), (2, 0, 9)), sink.Pixels);
+        Assert.Equal("bmp.truncated", Assert.Single(info.Warnings).Code);
     }
 
     [Fact]
@@ -524,7 +531,6 @@ public sealed class BmpCodecTests
         byte[] valid = BmpFixture.Build(40, W, H, 24, BiRgb, BmpFixture.Rows(W, H, 24, Colour24));
         byte[] bitfields = BmpFixture.Build(40, 1, 1, 32, BiBitfields, new byte[4], masks: [0x00FF0000, 0x0000FF00, 0x000000FF]);
 
-        AssertMalformed(valid[..^2]);
         AssertMalformed(Patched(valid, 10, valid.Length + 1));
         AssertMalformed(bitfields[..60]);
     }

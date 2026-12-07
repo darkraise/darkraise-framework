@@ -8,7 +8,8 @@ namespace Darkraise.Imaging.Codecs.Bmp;
 // first pass over the stream records where each band's commands start, and each band is then decoded alone: a
 // stream of a few bytes may legally cover the whole declared size, whose pixels are never buffered whole (the
 // compressed stream is, bounded by the input limit). A band starts zeroed, so a pixel no command paints is
-// transparent. A write past the right edge is dropped, and a stream that ends early stops where it ends.
+// transparent. A write past the right edge is dropped. A stream that stops inside a command, or between two commands
+// before the top row's last pixel, is truncated: what it painted is kept, with the whole pixels of a cut absolute run.
 internal static class BmpRle
 {
     internal const string CorruptCode = "bmp.corrupt-rle";
@@ -20,6 +21,7 @@ internal static class BmpRle
     {
         Next,
         End,
+        Cut,
         Corrupt,
     }
 
@@ -40,13 +42,7 @@ internal static class BmpRle
         try
         {
             int read = source.ReadAt(bmp.PixelOffset, stream.AsSpan(0, length));
-            int corruptAt = Decode(stream.AsSpan(0, read), in bmp, sink, ct);
-            return corruptAt < 0
-                ? null
-                : new DecodeWarning(
-                    CorruptCode,
-                    $"a run or a delta above the top row ends the run-length data at byte {bmp.PixelOffset + corruptAt}"
-                );
+            return Decode(stream.AsSpan(0, read), in bmp, sink, ct);
         }
         finally
         {
@@ -54,15 +50,14 @@ internal static class BmpRle
         }
     }
 
-    // Returns the stream offset of the run or delta met above the top row, or -1 when there is none.
-    private static int Decode(ReadOnlySpan<byte> data, in BmpHeader bmp, IPixelSink sink, CancellationToken ct)
+    private static DecodeWarning? Decode(ReadOnlySpan<byte> data, in BmpHeader bmp, IPixelSink sink, CancellationToken ct)
     {
         int height = bmp.Height;
         int bands = (int)(((long)height + BandRows - 1) / BandRows);
         var starts = new Cursor[bands];
         var cursor = default(Cursor);
         int next = bands - 1;
-        int corruptAt = -1;
+        DecodeWarning? damage;
         int checkedAt = 0;
         while (true)
         {
@@ -71,8 +66,7 @@ internal static class BmpRle
             Step step = Run(data, ref cursor, in bmp, [], 0, 0);
             if (step != Step.Next)
             {
-                if (step == Step.Corrupt)
-                    corruptAt = cursor.Pos;
+                damage = Damage(step, cursor, data.Length, in bmp);
                 break;
             }
             if (cursor.Pos - checkedAt >= CodecCheckpoints.InputInterval)
@@ -116,20 +110,34 @@ internal static class BmpRle
         {
             CodecBuffers.Return(band);
         }
-        return corruptAt;
+        return damage;
+    }
+
+    // The warning of the step that ended the stream. A stream that stops between two commands is whole once the top
+    // row's last pixel is painted or passed, whatever end codes are missing. The cursor is past the end when the
+    // padding byte of the last absolute run is missing, which is a stop between two commands too.
+    private static DecodeWarning? Damage(Step step, Cursor c, int streamLength, in BmpHeader bmp)
+    {
+        long at = bmp.PixelOffset + Math.Min(c.Pos, streamLength);
+        if (step == Step.Corrupt)
+            return new DecodeWarning(CorruptCode, $"a run or a delta above the top row ends the run-length data at byte {at}");
+        bool whole = c.Pos >= streamLength && (c.Y >= bmp.Height || (c.Y == bmp.Height - 1 && c.X == bmp.Width));
+        return step == Step.Cut && !whole
+            ? new DecodeWarning(BmpCodec.TruncatedCode, $"the run-length data stops before the end of the bitmap at byte {at}")
+            : null;
     }
 
     // The lowest RLE row of the band that holds image rows [k * BandRows, k * BandRows + BandRows).
     private static int BandBottom(int k, int height) => height - (int)Math.Min((k + 1L) * BandRows, height);
 
     // Runs the command at the cursor, painting only RLE rows [bottom, top) into band. End: the end-of-bitmap
-    // command, or the stream holds no further whole command. Corrupt: a run or a delta above the top row. Either
-    // leaves the cursor at that command.
+    // command. Cut: the stream holds no further whole command; of a cut absolute run the pixels whose bytes are all
+    // there are painted. Corrupt: a run or a delta above the top row. Each leaves the cursor at that command.
     private static Step Run(ReadOnlySpan<byte> data, ref Cursor c, in BmpHeader bmp, Span<byte> band, int bottom, int top)
     {
         int left = data.Length - c.Pos;
         if (left < 2)
-            return Step.End;
+            return Step.Cut;
         int count = data[c.Pos];
         int value = data[c.Pos + 1];
         int width = bmp.Width;
@@ -144,7 +152,7 @@ internal static class BmpRle
                 return Step.Corrupt;
             int size = encoding == BmpEncoding.Rle24 ? 4 : 2;
             if (left < size)
-                return Step.End;
+                return Step.Cut;
             int painted = Math.Min(count, room);
             if (encoding == BmpEncoding.Rle24)
             {
@@ -180,7 +188,7 @@ internal static class BmpRle
                 if (aboveTheTop)
                     return Step.Corrupt;
                 if (left < 4)
-                    return Step.End;
+                    return Step.Cut;
                 c.X += Math.Min(data[c.Pos + 2], width - c.X);
                 c.Y += Math.Min(data[c.Pos + 3], bmp.Height - c.Y);
                 c.Pos += 4;
@@ -194,10 +202,17 @@ internal static class BmpRle
                     BmpEncoding.Rle4 => (value + 1) / 2,
                     _ => value,
                 };
-                if (left - 2 < bytes)
-                    return Step.End;
-                ReadOnlySpan<byte> literal = data.Slice(c.Pos + 2, bytes);
-                int shown = Math.Min(value, room);
+                ReadOnlySpan<byte> literal = data.Slice(c.Pos + 2, Math.Min(bytes, left - 2));
+                // Every byte a cut RLE4 run holds gives two pixels: only the run's last byte can give one, and a
+                // cut run does not hold it.
+                int held = encoding switch
+                {
+                    _ when literal.Length == bytes => value,
+                    BmpEncoding.Rle24 => literal.Length / 3,
+                    BmpEncoding.Rle4 => literal.Length * 2,
+                    _ => literal.Length,
+                };
+                int shown = Math.Min(held, room);
                 for (int i = 0; i < shown; i++)
                 {
                     uint color = encoding switch
@@ -211,6 +226,8 @@ internal static class BmpRle
                     };
                     Put(row, c.X + i, color);
                 }
+                if (literal.Length < bytes)
+                    return Step.Cut;
                 c.X += Math.Min(value, width - c.X);
                 // An absolute run is padded to an even count of bytes.
                 c.Pos += 2 + bytes + (bytes & 1);

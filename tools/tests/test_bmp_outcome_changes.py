@@ -74,6 +74,16 @@ class BmpOutcomeChangesTests(unittest.TestCase):
         self.assertIn(("Decode_TruncatedPixelsOrMasks_IsMalformed", "valid[..^2]"), listed)
         self.assertIn(("Decode_Rle8_PaintsRunsAbsoluteRunsAndJumps_AndLeavesTheRestTransparent", None), listed)
 
+    def test_parity_list_matches_the_ruling(self):
+        block = re.search(r"\bDiffersFromWic =[^{;]*\{(.*?)\n    \};", read(WIC_TESTS), re.S)
+        self.assertIsNotNone(block, "BmpWicParityTests has no DiffersFromWic list")
+        listed = re.findall(r'^\s*\["([^"]+)"\] =', block.group(1), re.M)
+        ruled = [entry["variant"] for entry in json.loads(read(CHANGES))
+                 if entry["test"] == "EveryVariantWicAccepts_DecodesAsWicDecodesIt" and entry["ruling"] == "new"]
+        self.assertGreater(len(ruled), 0)
+        self.assertEqual(len(set(listed)), len(listed))
+        self.assertEqual(sorted(listed), sorted(ruled))
+
 
 if __name__ == "__main__":
     unittest.main()
