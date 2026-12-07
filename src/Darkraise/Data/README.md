@@ -236,7 +236,7 @@ public static async Task OpenAsync(string connectionString)
 | Default | none | none | `HasDefaultValueSql` |
 | Index | none | none | `HasIndex`, `IsUnique`, `HasDatabaseName`; name `IX_<table>_<column>_…` |
 
-`[StringLength]`, `[ForeignKey]` and `[InverseProperty]` are not read. A store type configured with `HasColumnType` or `[Column(TypeName =)]` is kept verbatim; otherwise PostgreSQL's is:
+`[StringLength]` is not read; `[ForeignKey]`, `[InverseProperty]` and `[Required]` on a navigation are read as §Relationships says. A store type configured with `HasColumnType` or `[Column(TypeName =)]` is kept verbatim; otherwise PostgreSQL's is:
 
 | Kind | Store type | Kind | Store type |
 |---|---|---|---|
@@ -335,7 +335,7 @@ Changes are detected for every entry when a save starts and for one entry when i
 
 A column whose default differs from its property's CLR default cannot be inserted holding that CLR default: a `bool` column defaulting to `true` cannot be inserted as `false`, which is omitted and reads back `true`. EF Core has the same rule. Read-back values reach the entities only after the save has committed.
 
-**Round trips.** A save sends deletes, then updates, then inserts, each in the order its entries began tracking. One statement is sent alone, with no `BEGIN`: one round trip, atomic on its own. Two or more run in a transaction whose `BEGIN` travels with the first batch and whose `COMMIT` follows the last: two round trips up to 1,000 statements. A batch closes at 1,000 statements or when its parameters reach an estimated 8 MiB; a larger single statement goes alone. A save with nothing to write rents no connection and returns 0. An `UPDATE` sets only the changed columns.
+**Round trips.** A save sends deletes, then updates, then inserts, each in the order its entries began tracking; with relationships, statements are ordered per row by their dependencies (§Relationships). One statement is sent alone, with no `BEGIN`: one round trip, atomic on its own. Two or more run in a transaction whose `BEGIN` travels with the first batch and whose `COMMIT` follows the last: two round trips up to 1,000 statements. A batch closes at 1,000 statements or when its parameters reach an estimated 8 MiB; a larger single statement goes alone. A save with nothing to write rents no connection and returns 0. An `UPDATE` sets only the changed columns.
 
 **A failed save** throws `DbUpdateException` (its inner exception is the cause), or `DbUpdateConcurrencyException` when an `UPDATE`, a `DELETE` or an `INSERT` affected a row count other than 1 (a row deleted meanwhile; a `BEFORE INSERT` trigger returning null). The save is rolled back, every entry keeps its state, snapshot and changes, no entity receives a value read back by the failed save, and the `Guid` keys assigned on tracking stay, so the same save can run again. `Entries` names:
 
@@ -386,6 +386,98 @@ Create and dispose the context inside the delegate. A save inside a transaction 
 **Registration.** `AddDbContext<TContext>(configure, lifetime = Scoped)` registers `DbContextOptions<TContext>`, built per resolution, and `TContext`, constructed by the container; a second registration of the same context throws. When the options set no logger, a registered `ISimpleLoggerFactory` supplies one for category `Darkraise.Data.DbContext`.
 
 **Logging and sensitive data.** With a logger (`UseLogger`), the context logs each command and batch at `Information` (its `BEGIN`, `COMMIT`, `ROLLBACK` and savepoints included), a failed command at `Error`, a failed save at `Warning` with its outcome and flags, and the model at `Debug`. Parameter, row and key values appear in its log lines and exception messages only with `EnableSensitiveDataLogging()`, and a quoted string value is escaped and cut at 256 characters there too. Without a logger, a failed clean-up (the `ROLLBACK` after a failed save, the rollback of the open transaction when the context is disposed, the rollback of a transaction disposed under a stream when the stream ends, ending a stream after its failure) is reported nowhere: the save's or the stream's own failure is still the one thrown, and neither the context's disposal nor a stream's end throws for a failed rollback. The source's own `Include Error Detail` and `Log Parameters` settings are separate: they still govern the driver's log lines and exceptions, an inner exception's message included.
+
+## Relationships
+
+Navigations and foreign keys relate entity types as in EF Core 10: one-to-many, one-to-one and many-to-many, with each foreign key a constraint in the schema. Every entity type of a relationship is named by the application, through a `DbSet<T>` property, `ModelBuilder.Entity<T>()`, or the generic `HasOne<T>`, `HasMany<T>` and `UsingEntity<T>`; a navigation to any other class fails the model build, because the module cannot reach a type's members from a runtime `Type` under NativeAOT (§How entity types reach the module):
+
+```csharp
+public sealed class Author
+{
+    public int Id { get; set; }
+
+    public string Name { get; set; } = "";
+
+    public List<Novel> Novels { get; set; } = []; // one-to-many: the inverse of Novel.Author
+}
+
+public sealed class Novel
+{
+    public int Id { get; set; }
+
+    public string Title { get; set; } = "";
+
+    public int AuthorId { get; set; } // the foreign key, found by its name
+
+    public Author Author { get; set; } = null!; // not nullable: the relationship is required, so deletes cascade
+
+    public List<Genre> Genres { get; set; } = []; // many-to-many: a join table "GenreNovel"
+}
+
+public sealed class Genre
+{
+    public int Id { get; set; }
+
+    public string Name { get; set; } = "";
+
+    public List<Novel> Novels { get; set; } = [];
+}
+
+public sealed class Shelf(DbContextOptions<Shelf> options) : DbContext(options)
+{
+    public DbSet<Author> Authors => Set<Author>();
+
+    public DbSet<Novel> Novels => Set<Novel>();
+
+    public DbSet<Genre> Genres => Set<Genre>();
+}
+
+public static async Task<(int Saved, bool FixedUp, int Left)> RelationshipsAsync(
+    DbContextOptions<Shelf> options,
+    CancellationToken cancellation
+)
+{
+    await using var db = new Shelf(options);
+    await db.Database.EnsureCreatedAsync(cancellation); // the tables, then their foreign keys and indexes
+
+    var scifi = new Genre { Name = "Science fiction" };
+    var herbert = new Author
+    {
+        Name = "Frank Herbert",
+        Novels = [new Novel { Title = "Dune", Genres = [scifi] }, new Novel { Title = "Dune Messiah", Genres = [scifi] }],
+    };
+    db.Authors.Add(herbert); // Add walks the graph: the novels, the genre and the two join rows are Added too
+    int saved = await db.SaveChangesAsync(cancellation); // 6: each generated key reaches its dependents in this save
+
+    var children = new Novel { Title = "Children of Dune", AuthorId = herbert.Id };
+    db.Novels.Add(children); // fix-up: the foreign key finds the tracked author
+    bool fixedUp = children.Author == herbert && herbert.Novels.Contains(children); // true
+    await db.SaveChangesAsync(cancellation);
+
+    db.Authors.Remove(herbert); // Cascade: the three novels and their join rows are Deleted too
+    await db.SaveChangesAsync(cancellation);
+    int left = await db.Novels.CountAsync(cancellation); // 0
+    return (saved, fixedUp, left);
+}
+```
+
+**Navigations.** A reference navigation is a public property whose type is an entity type of the model, with a setter (public, private or `init`). A collection navigation is an `ICollection<T>`, `ISet<T>`, `HashSet<T>`, `IList<T>`, `List<T>`, `IEnumerable<T>` or `IReadOnlyCollection<T>` of one, with a setter or a collection the class creates; a missing collection is created at its first add, a `List<T>` for `IList<T>` and `List<T>` and a `HashSet<T>` by reference otherwise, and a read-only one throws `InvalidOperationException` naming the navigation. A property whose getter has a body is a navigation only when `HasOne` or `HasMany` names it.
+
+**Conventions.** EF Core 10's, in its order. Two navigations between two types pair when each is the only candidate on its side; otherwise `[InverseProperty]` or the fluent API pairs them, and the build fails naming the candidates. A reference with a collection, or a lone navigation, is one-to-many; two references are one-to-one; two collections are many-to-many. The foreign key is the dependent's first property named `<navigation><key>`, `<navigation>Id`, `<principal type><key>` or `<principal type>Id` (case ignored), or the one `[ForeignKey]` names; with none, a shadow property `<navigation><key>` is declared. A one-to-one's dependent is the side holding the foreign key, or the one `HasForeignKey<TDependent>` or `[ForeignKey]` names, and its foreign key is unique. A relationship is required when its foreign-key properties are non-nullable, or by `[Required]` on the dependent's navigation or `IsRequired()`; a nullable foreign key under a non-nullable navigation stays optional, as in EF Core 10. Each foreign key gets an index `IX_<table>_<columns>`, unless its columns lead the primary key or another index, and a constraint `FK_<dependent table>_<principal table>_<columns>`, both shortened past 63 bytes as key names are.
+
+**Fluent API.** `HasOne` and `HasMany` on `EntityTypeBuilder<TEntity>`, then `WithOne` or `WithMany`, then `HasForeignKey` (an expression, property names, or `HasForeignKey<TDependent>` for a one-to-one), `IsRequired`, `OnDelete` and `HasConstraintName`; `HasMany(…).WithMany(…)` takes `UsingEntity<TJoin>()` or `UsingEntity("Name")`. The fluent API wins over attributes, and attributes over conventions. The anonymous-type form of `HasForeignKey` raises IL2026 under NativeAOT, as `HasKey`'s does; the names form raises none.
+
+**Many-to-many.** Two collections paired with each other make a join table named `<Left><Right>`, the two type names in ordinal order (`GenreNovel` above), with one column per side named `<navigation on the other side><key>` (`GenresId`, `NovelsId`), a primary key of both, two foreign keys with `Cascade` and an index on the second column. `UsingEntity("Name")` renames it; `UsingEntity<TJoin>()` maps an entity type of the model instead, whose rows are then ordinary entities. Adding an entity to either collection adds the pair's join row, and removing it deletes the row; a query, `Include` or load that fills a collection tracks the join rows it read.
+
+**Shadow properties.** A foreign key with no CLR property lives in the tracker: read or set it with `db.Entry(note).Property("CustomerId").CurrentValue`, and query it with `EF.Property<int?>(n, "CustomerId")`, whose name must be a constant. A shadow property in an application type's key is not supported.
+
+**Delete behaviours.** `OnDelete` takes `Darkraise.Data.Metadata.DeleteBehavior`, with EF Core's seven values; the default is `Cascade` for a required relationship and `ClientSetNull` for an optional one. On tracked entities they act as in EF Core: removing a principal removes its tracked dependents under `Cascade` and `ClientCascade`, and under the others but `ClientNoAction` sets an optional dependent's foreign key and navigation to null. Severing a relationship (setting the navigation to null, or removing the dependent from its principal's collection) sets an optional foreign key to null, and deletes a required relationship's orphan under `Cascade` and `ClientCascade`. Both happen at once, as EF Core's default `Immediate` timings do. A save that still holds a required dependent without its principal throws `InvalidOperationException` before any statement ("The association between {Principal} and {Dependent} through {Navigation} has been severed, and the relationship is required."). In the schema, `Cascade` writes `ON DELETE CASCADE`, `SetNull` `ON DELETE SET NULL`, `Restrict` `ON DELETE RESTRICT`, and the four others no clause (`NO ACTION`), as EF Core with Npgsql's provider does.
+
+**Fix-up and graphs.** The context keeps navigations and foreign keys in step for the entities it tracks: tracking an entity, a query or a load connects it to the tracked entities its foreign keys name and that name it; setting a navigation or a foreign key, or changing a collection, is seen by the next change detection, which updates the other side. `Add`, `Attach` and `Update` walk the graph a root reaches and track every entity in it (`Add` as `Added`; `Attach` and `Update` by whether the key is set), all or nothing.
+
+**Saving order.** A save orders its statements per row: a principal's insert before its dependents', a dependent's delete or move before its principal's delete, a join row after both sides' inserts and before either side's delete, and the release of a unique value before the statement that takes it; rows that do not depend on each other keep the order of §Saving. A cycle through an optional foreign key is broken as EF Core breaks it, by inserting that dependent with the key `NULL` and setting it with one more update; a cycle of required foreign keys throws `InvalidOperationException` before any statement, naming its path.
+
+**Generated keys.** A dependent's insert may need its principal's key, which the database generates in the same save. On PostgreSQL each chain of such inserts and foreign-key updates is one statement of data-modifying CTEs (`WITH "c0" AS (INSERT … RETURNING …), …`), sent in the save's transaction with its `BEGIN`, whose one result row holds each member's row count and read-back values. A member that affects no row (an insert a trigger suppressed, an update that matched nothing) fails the save with `DbUpdateConcurrencyException` naming its entry, and the whole save rolls back. `UsePostgres(…, postgres => postgres.UseChainedSaves(false))` takes the provider-neutral path instead, one round trip per dependency level, each level's statements carrying the keys the previous levels read back. Either way, generated values reach the entities only after the commit.
 
 ## Queries
 
@@ -506,6 +598,81 @@ Anything else throws `NotSupportedException` naming the subexpression and the re
 - A query's server error inside a user transaction aborts that transaction (SQLSTATE 25P02 until it rolls back), since no savepoint is taken for a query.
 - Because every constant is a parameter, a statement the driver prepares may get PostgreSQL's generic plan after five executions, which cannot use a partial index whose predicate names a constant (`WHERE NOT "IsDeleted"`) and estimates `LIMIT $n` without its value; `plan_cache_mode = force_custom_plan` on the server or the role restores plans per value.
 
+### Navigations, joins and Include
+
+A reference navigation reads its principal through a join, and `SelectMany`, `Join` and `GroupJoin` join sets as EF Core translates them; `Include` and `ThenInclude` load related entities with the ones the query returns:
+
+```csharp
+public sealed record Pairing(string Title, string Name);
+
+public static async Task<(
+    List<string> First,
+    List<Pairing> Genres,
+    List<Pairing> Written,
+    List<Novel> Split,
+    int Fixed
+)> IncludeAsync(DbContextOptions<Shelf> options, CancellationToken cancellation)
+{
+    await using var db = new Shelf(options);
+    List<Author> authors = await db
+        .Authors.Include(a => a.Novels.OrderBy(n => n.Title).Take(1)) // each author's first novel by title
+            .ThenInclude(n => n.Genres)
+        .OrderBy(a => a.Name)
+        .ToListAsync(cancellation); // one statement: authors, novels and genres joined
+    List<string> first = [.. authors.Select(a => a.Novels.Single().Title)]; // Dune, The Dispossessed
+
+    List<Pairing> genres = await db
+        .Novels.Where(n => n.Author.Name == "Frank Herbert") // a reference navigation becomes a join
+        .SelectMany(n => n.Genres, (n, g) => new Pairing(n.Title, g.Name)) // through the join table
+        .ToListAsync(cancellation);
+
+    List<Pairing> written = await db
+        .Novels.Join(db.Authors, n => n.AuthorId, a => a.Id, (n, a) => new Pairing(n.Title, a.Name))
+        .ToListAsync(cancellation); // INNER JOIN
+
+    List<Novel> split = await db.Novels.Include(n => n.Genres).AsSplitQuery().ToListAsync(cancellation); // two statements
+    int fixedUp = authors.Sum(a => a.Novels.Count); // 4: fix-up adds every novel the context now tracks
+    return (first, genres, written, split, fixedUp);
+}
+```
+
+**Navigation access.** `o.Author.Name` in `Where`, `OrderBy`, `Select` or a join key adds one join per navigation path: `INNER JOIN` for a required navigation on the dependent, `LEFT JOIN` otherwise. Reading through a missing optional principal yields `NULL`, where C# would throw. An entity compares only with `null` (`n.Customer == null`), which tests the foreign key. A reference navigation projected as an element (`Select(o => o.Customer)`) is shaped and tracked like any entity, and is `null` when the principal is missing. A collection navigation is a join source in `SelectMany` and in `Include`, never inside a predicate or a projection (`c.Orders.Any()`, `c.Orders.Count()`), which throws `NotSupportedException` before any I/O: those arrive with the subqueries of a later epic.
+
+**Joins.** `Join` with a single key or an anonymous composite key (each member compared with C#'s equality; the anonymous type raises IL2026 under NativeAOT) is an `INNER JOIN`; `GroupJoin` followed by `SelectMany(g => g.DefaultIfEmpty(), …)` is a `LEFT JOIN`, and any other use of `GroupJoin` is refused. `SelectMany` over a collection navigation (two joins through a many-to-many's join table), optionally filtered by `Where` and ended by `DefaultIfEmpty()`, is an `INNER` or `LEFT JOIN`, and over a set of the same context captured in the lambda it is a join on the lambda's predicate, or a `CROSS JOIN` with none; an inner sequence that orders or pages is refused. An inner sequence composed with operators other than `Where` becomes a derived table. The operators after a join work over its rows, and entities in a joined row are shaped and tracked one by one.
+
+**Include.** The include tree of a query (every `Include` and `ThenInclude`, a path named twice counted once) loads in the same statement by default: a reference include adds the navigation's join, a collection include a `LEFT JOIN` to the dependents, ordered after the query's own orderings by the root key and each collection level's key. A root that pages or is distinct is paged first, as a derived table, so the page holds the same roots as without the include, and `FirstAsync` or `SingleAsync` limits roots, not rows. When one level holds two or more collection includes, the rows multiply, and the context log writes one warning per query shape suggesting `AsSplitQuery`. A `Select` that drops an included entity throws `NotSupportedException`; `CountAsync`, `AnyAsync`, `SumAsync` and the other aggregates ignore includes, so paging code can count the query it lists. `Include` takes lambdas only, not navigation paths as strings.
+
+**Filtered Include.** The included collection may be followed by `Where`, `OrderBy`/`ThenBy` (or `…Descending`), `Skip` and `Take`, in that order; `Skip` and `Take` number each owner's dependents with `ROW_NUMBER()`, their values parameters like any other. Including one navigation twice with different filters throws `NotSupportedException`. Under tracking, a collection also holds dependents the context tracked before, or tracks later, that the filter would exclude, as EF Core documents: the sample's `fixedUp` is 4, the two novels the filter kept and the two the later queries tracked.
+
+**Split queries.** `AsSplitQuery()`, or `postgres.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)` for every query of the context unless `AsSingleQuery()` overrides it, runs one statement for the roots and their reference includes, then one per collection include, each repeating the root's filter, ordering and page. Each statement's rows are read to the end before the next is sent, so a split query buffers: `AsAsyncEnumerable` yields once every statement ran. Outside a transaction the statements see the database at different moments, so rows may change between them; a collection row whose owner was not loaded is discarded. Run a split query in a `RepeatableRead` or `Serializable` transaction when the graph must be consistent. A query with no collection include is one statement either way.
+
+### Explicit loading
+
+`Entry(entity).Reference(…)` and `Entry(entity).Collection(…)` load one navigation of a tracked entity on demand:
+
+```csharp
+public static async Task<(bool Before, int Loaded, int Matching, List<string> Genres)> ExplicitLoadingAsync(
+    DbContextOptions<Shelf> options,
+    CancellationToken cancellation
+)
+{
+    await using var db = new Shelf(options);
+    Author herbert = await db.Authors.SingleAsync(a => a.Name == "Frank Herbert", cancellation); // no novels yet
+
+    CollectionEntry<Author, Novel> novels = db.Entry(herbert).Collection(a => a.Novels);
+    bool before = novels.IsLoaded; // false
+    await novels.LoadAsync(cancellation); // herbert.Novels now holds both novels, and IsLoaded is true
+
+    int matching = await novels.Query().CountAsync(n => n.Title.StartsWith("Dune M"), cancellation); // 1, loads nothing
+
+    Novel dune = herbert.Novels.Single(n => n.Title == "Dune");
+    await db.Entry(dune).Collection(n => n.Genres).LoadAsync(cancellation); // through the join table
+    return (before, herbert.Novels.Count, matching, [.. dune.Genres.Select(g => g.Name)]);
+}
+```
+
+`LoadAsync` queries the principal by the foreign key, the dependent of a one-to-one by the entity's key, or the dependents of a collection (through the join table of a many-to-many); the results are tracked and fixed up, and `IsLoaded` becomes true. It does nothing when `IsLoaded` is already true, and sends nothing when the value it loads by is missing (a `null` foreign key, a key still to be generated). `Query()` returns the load's query, uncomposed and unexecuted, to compose and run like any query. Both throw `InvalidOperationException` on an entity the context does not track. There is no lazy loading.
+
 ## Raw SQL
 
 SQL text enters through EF Core's names. On a set, `FromSql` and `FromSqlRaw` return its entities, tracked as a set's query is (`AsNoTracking` turns that off). `Database.SqlQuery<T>` and `SqlQueryRaw<T>` return any `T`, never tracked: a keyed or keyless entity type of the model, a class with a public parameterless constructor and settable properties (no positional records), or a scalar, read from the column `"Value"`. `Database.ExecuteSqlAsync` and `ExecuteSqlRawAsync` run text that returns no rows the caller reads and return the rows affected. The sample runs over the Queries section's `Library`:
@@ -561,7 +728,7 @@ bool deleted = await db.Database.EnsureDeletedAsync(cancellation); // true: the 
 bool gone = await db.Database.EnsureDeletedAsync(cancellation); // false: nothing to drop
 ```
 
-**EnsureCreatedAsync.** When none of the model's tables exists, it creates every entity type's table (keyless ones with a table included, `ToView` types never) with its columns, store types, nullability, identity, default SQL, primary key and indexes, after `CREATE SCHEMA IF NOT EXISTS` for each schema the model names, and returns `true`. When every table exists it returns `false` and runs no DDL. When only some exist it throws `InvalidOperationException` naming the existing and the missing tables (`Existing: "Loan". Missing: "Note", "Shelf".`, in model order) and creates nothing. A view, index or sequence with a table's name counts as existing (PostgreSQL's `to_regclass` finds it). An identity integer, an `OnAdd` property of `short`, `int` or `long` with no default SQL, becomes `GENERATED BY DEFAULT AS IDENTITY`; any other generated property needs `HasDefaultValueSql` (`gen_random_uuid()` for a `Guid` that is not the sole key), or the call fails before any statement, since saving would insert NULL into it. An `OnAddOrUpdate` property's default SQL sets its value on insert only: computed columns are not created.
+**EnsureCreatedAsync.** When none of the model's tables exists, it creates every entity type's table (keyless ones with a table included, `ToView` types never) with its columns, store types, nullability, identity, default SQL, primary key and indexes (join tables, shadow columns and foreign-key indexes included), after `CREATE SCHEMA IF NOT EXISTS` for each schema the model names, then adds each foreign key with `ALTER TABLE … ADD CONSTRAINT … FOREIGN KEY … REFERENCES`, and returns `true`. When every table exists it returns `false` and runs no DDL, so a database created before its model gained relationships keeps its tables without the new columns and constraints: drop it and create it again until migrations arrive. When only some exist it throws `InvalidOperationException` naming the existing and the missing tables (`Existing: "Loan". Missing: "Note", "Shelf".`, in model order) and creates nothing. A view, index or sequence with a table's name counts as existing (PostgreSQL's `to_regclass` finds it). An identity integer, an `OnAdd` property of `short`, `int` or `long` with no default SQL, becomes `GENERATED BY DEFAULT AS IDENTITY`; any other generated property needs `HasDefaultValueSql` (`gen_random_uuid()` for a `Guid` that is not the sole key), or the call fails before any statement, since saving would insert NULL into it. An `OnAddOrUpdate` property's default SQL sets its value on insert only: computed columns are not created.
 
 **EnsureDeletedAsync.** It drops exactly the model's tables in one `DROP TABLE IF EXISTS`, without `CASCADE`, and returns `true` when any of them existed, `false` otherwise. It never drops a schema, and it never forces: a view or a foreign key the model does not own that depends on a table makes it fail with nothing dropped. So does a view, index or sequence with a table's name, which `DROP TABLE` refuses as not a table.
 
