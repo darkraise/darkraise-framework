@@ -611,7 +611,8 @@ internal static class SaveExecutor
                         : "the row was changed or deleted since it was read, or a trigger or rule stopped the write. Nothing "
                             + "of the save was written."
                 )
-                + manager.KeysOf([command.Entry]),
+                + manager.KeysOf([command.Entry])
+                + TokensChecked(manager, command),
             [command.Entry.ToEntityEntry()],
             false,
             false,
@@ -620,6 +621,21 @@ internal static class SaveExecutor
         {
             Outcome = committed ? SaveFailureOutcome.Committed : SaveFailureOutcome.RolledBack,
         };
+    }
+
+    // Spec §3.5: an update or a delete names the tokens it checked; their values follow only under sensitive data logging.
+    private static string TokensChecked(StateManager manager, SaveCommand command)
+    {
+        IReadOnlyList<RuntimeProperty> tokens = SaveCommandBuilder.Checked(command.Entry.EntityType);
+        if (tokens.Count == 0 || command.Kind == SaveKind.Insert)
+            return "";
+        string text = $" Concurrency tokens checked: {string.Join(", ", tokens.Select(token => token.Name))}.";
+        if (!manager.SensitiveDataLogging)
+            return text;
+        return text
+            + " Token values sent: "
+            + string.Join(", ", tokens.Select(token => $"{token.Name}({command.Original(token.Index).ToInvariantText()})"))
+            + ".";
     }
 
     // Spec §3.7: a statement's index, less the first batch's prefix (a pending RELEASE, the SAVEPOINT), maps to its entry,
