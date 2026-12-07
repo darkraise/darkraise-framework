@@ -265,7 +265,7 @@ public sealed class QoiDecodeTests
     }
 
     // A pixel whose chunk the file does not hold whole is zero, and so is every pixel after it; qoi.h repeats the
-    // last pixel there instead. The warning names the file's end, and only a decode finds it.
+    // last pixel there instead. The warning names the file's end, where the chunks stop, and only a decode finds it.
     [Theory]
     [InlineData("after-two-chunks")]
     [InlineData("inside-a-colour")]
@@ -323,18 +323,40 @@ public sealed class QoiDecodeTests
         Assert.Empty(identified.Warnings);
     }
 
-    // The end marker is no chunk of its own: before the last pixel its seven zero bytes read as index 0 and its 1 as
-    // index 1, both still empty here, as qoi.h reads any byte before a file's last eight. The file then ends with
-    // three pixels owed.
-    [Fact]
-    public void An_end_marker_before_the_last_pixel_is_read_as_chunks()
+    // The chunks of a file that ends with its marker stop at the marker: the pixels still owed are zero, and the
+    // warning names the marker's first byte. Read as chunks the marker would be index 0 seven times and index 1
+    // once; in the second file index 0 holds (64, 0, 0, 0), which would fill the row without a warning.
+    [Theory]
+    [InlineData("empty-index")]
+    [InlineData("index-0-holds-a-colour")]
+    [InlineData("no-chunk")]
+    public void An_end_marker_before_the_last_pixel_ends_the_data(string name)
     {
-        byte[] file = QoiFiles.File(12, 1, 4, QoiFiles.Rgb(1, 2, 3));
+        (byte[] file, byte[] pixels) = name switch
+        {
+            "empty-index" => (QoiFiles.File(12, 1, 4, QoiFiles.Rgb(1, 2, 3)), (byte[])[1, 2, 3, 255, .. new byte[44]]),
+            "index-0-holds-a-colour" => (QoiFiles.File(3, 1, 4, QoiFiles.Rgba(64, 0, 0, 0)), [64, 0, 0, 0, .. new byte[8]]),
+            "no-chunk" => (QoiFiles.File(2, 1, 3), new byte[6]),
+            _ => throw new ArgumentOutOfRangeException(nameof(name)),
+        };
 
         var (info, sink) = Decode(file);
 
-        Assert.Equal([1, 2, 3, 255, .. new byte[44]], sink.Pixels);
-        Assert.EndsWith("at byte 26", Assert.Single(info.Warnings).Message, StringComparison.Ordinal);
+        Assert.Equal(pixels, sink.Pixels);
+        DecodeWarning warning = Assert.Single(info.Warnings);
+        Assert.Equal(Truncated, warning.Code);
+        Assert.EndsWith($"at byte {file.Length - 8}", warning.Message, StringComparison.Ordinal);
+        Assert.Empty(Identify(file).Warnings);
+    }
+
+    // Only a file's last eight bytes are its marker. Before a colour the same bytes are chunks: index 0 seven times
+    // and index 1, all empty, then the colour over the transparent pixel they left.
+    [Fact]
+    public void Marker_bytes_before_the_end_of_the_file_are_chunks()
+    {
+        byte[] file = QoiFiles.Open(9, 1, 4, [.. QoiFiles.End, .. QoiFiles.Rgb(5, 6, 7)]);
+
+        Decodes(file, PixelFormat.Rgba8, 9, 1, [.. new byte[32], 5, 6, 7, 0]);
     }
 
     // A size the limits refuse is refused from the header alone. The largest buffer either call may take is the

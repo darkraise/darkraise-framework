@@ -15,9 +15,10 @@ namespace Darkraise.Imaging.Codecs.Qoi;
 // delivered in bands, so neither the file nor the image is held whole. The size is held to the request's limits, not
 // to QOI_PIXELS_MAX. qoi_decode takes a file's last eight bytes for the end marker without reading them, and repeats
 // the last pixel for every pixel the chunks before them do not give; here every byte after the header is chunk data
-// until the last pixel is decoded, so a file may end with its last chunk, and a pixel whose chunk the file does not
-// hold whole is zero, as is every pixel after it, with one warning that names where the file ends. What follows the
-// last pixel is not read.
+// until the last pixel is decoded, so a file may end with its last chunk. The data ends early where the file ends, or
+// where its last eight bytes are the end marker and stand where a chunk is due with pixels still owed: a pixel whose
+// chunk the data does not hold whole is zero, as is every pixel after it, with one warning that names where the data
+// ends. What follows the last pixel is not read.
 /// <summary>
 /// The QOI codec: identifies and decodes Quite OK Image files. An image is delivered as the file stores it,
 /// <see cref="PixelFormat.Rgb8"/> for a file of 3 channels and <see cref="PixelFormat.Rgba8"/> for one of 4, the top
@@ -47,6 +48,9 @@ public sealed class QoiCodec : IImageCodec
     private const int OpRgb = 0xFE;
     private const int OpRgba = 0xFF;
     private const int Mask2 = 0xC0;
+
+    // qoi_padding: seven zero bytes and a 1.
+    private static ReadOnlySpan<byte> EndMarker => [0, 0, 0, 0, 0, 0, 0, 1];
 
     // The pixel before the first: (0, 0, 0, 255), red in the lowest byte.
     private const uint StartPixel = 0xFF00_0000;
@@ -90,8 +94,9 @@ public sealed class QoiCodec : IImageCodec
     }
 
     /// <summary>
-    /// Decodes the image into <paramref name="sink"/> in bands of at most 256 rows. A file that ends before its last
-    /// pixel keeps the pixels whose chunks it holds whole, zeroes the rest and adds a <c>qoi.truncated</c> warning.
+    /// Decodes the image into <paramref name="sink"/> in bands of at most 256 rows. A file whose chunks end before
+    /// its last pixel, at the end of the file or at its end marker, keeps the pixels whose chunks it holds whole,
+    /// zeroes the rest and adds a <c>qoi.truncated</c> warning.
     /// </summary>
     /// <param name="source">The encoded image.</param>
     /// <param name="request">The limits; the frame must be 0, and the region and the target size are not used.</param>
@@ -117,10 +122,10 @@ public sealed class QoiCodec : IImageCodec
         sink.Begin(
             new ImageHeader(new SizeI(qoi.Width, qoi.Height), qoi.Format, 1, null, new RectI(0, 0, qoi.Width, qoi.Height))
         );
-        bool whole = DecodeChunks(source, in qoi, sink, cancellationToken);
+        long end = DecodeChunks(source, in qoi, sink, cancellationToken);
         return Describe(
             in qoi,
-            whole ? [] : [new DecodeWarning(TruncatedCode, $"the file ends inside the pixel data at byte {source.Length}")]
+            end < 0 ? [] : [new DecodeWarning(TruncatedCode, $"the pixel data ends before the last pixel at byte {end}")]
         );
     }
 
@@ -181,13 +186,14 @@ public sealed class QoiCodec : IImageCodec
         return new Header((int)width, (int)height, channels);
     }
 
-    // The chunks are one stream that all the bands share. False when the file ends before the last pixel: the band
-    // the end falls in is zero from that pixel on, and every later band is zero.
-    private static bool DecodeChunks(IByteSource source, in Header qoi, IPixelSink sink, CancellationToken ct)
+    // The chunks are one stream that all the bands share. Returns -1, or the offset in the file at which the chunks
+    // end before the last pixel: the band the end falls in is zero from that pixel on, and every later band is zero.
+    private static long DecodeChunks(IByteSource source, in Header qoi, IPixelSink sink, CancellationToken ct)
     {
         int height = qoi.Height;
         int stride = qoi.Width * qoi.Channels;
         bool whole = true;
+        long end;
         byte[] buffer = CodecBuffers.Rent(InputBytes);
         byte[] band = CodecBuffers.Rent(stride * Math.Min(BandRows, height));
         try
@@ -206,13 +212,14 @@ public sealed class QoiCodec : IImageCodec
                     pixels.Clear();
                 sink.WriteRows(0, y, rows, pixels, stride);
             }
+            end = whole ? -1 : chunks.End;
         }
         finally
         {
             CodecBuffers.Return(buffer);
             CodecBuffers.Return(band);
         }
-        return whole;
+        return end;
     }
 
     // QOI_COLOR_HASH: where a pixel lies in the index.
@@ -240,8 +247,11 @@ public sealed class QoiCodec : IImageCodec
         private uint _pixel = StartPixel;
         private int _run;
 
-        // Decodes the next pixels.Length / channels pixels. False when the file ends first: the pixel whose chunk
-        // it does not hold whole and every pixel after it are zero.
+        // The offset in the file at which the chunks ended, once Fill has returned false.
+        public long End { get; private set; }
+
+        // Decodes the next pixels.Length / channels pixels. False when the chunks end first: the pixel whose chunk
+        // they do not hold whole and every pixel after it are zero.
         public bool Fill(Span<byte> pixels, int channels)
         {
             byte[] buffer = _buffer;
@@ -265,8 +275,10 @@ public sealed class QoiCodec : IImageCodec
                         first >= OpRgb ? first - OpRgb + 4
                         : (first & Mask2) == OpLuma ? 2
                         : 1;
-                    if (available < length)
+                    bool marker = first == OpIndex && available == EndMarker.Length && AtEndMarker(at);
+                    if (available < length || marker)
                     {
+                        End = marker ? _length - EndMarker.Length : _length;
                         // Zeros are written: the pooled buffer holds whatever its last user left.
                         pixels[done..].Clear();
                         return false;
@@ -324,6 +336,12 @@ public sealed class QoiCodec : IImageCodec
             | (byte)(pixel + red)
             | ((uint)(byte)((pixel >> 8) + green) << 8)
             | ((uint)(byte)((pixel >> 16) + blue) << 16);
+
+        // Whether the eight bytes left in the window are the file's last and hold the end marker. A chunk is due
+        // here, so a file that ends with chunks of this shape is read as one that ends with its marker; qoi_decode
+        // reads no file's last eight bytes.
+        private readonly bool AtEndMarker(int at) =>
+            HeaderBytes + _windowAt + _held == _length && _buffer.AsSpan(at, EndMarker.Length).SequenceEqual(EndMarker);
 
         // Moves the window to the next chunk. The bytes it then holds, which are fewer than the longest chunk only
         // where the file ends.
