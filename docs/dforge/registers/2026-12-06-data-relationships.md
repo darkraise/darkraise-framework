@@ -5,18 +5,18 @@
 
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
-| 1 | R29: Relationships: one-to-many, many-to-one and one-to-one with foreign keys | docs/dforge/plans/2026-12-06-data-relationships.md | A1-A4 (model, DDL) | doing | - |
-| 2 | R29: navigation fix-up in a context | docs/dforge/plans/2026-12-06-data-relationships.md | A6, A7 | doing | - |
-| 3 | R29: Include/ThenInclude | docs/dforge/plans/2026-12-06-data-relationships.md | A17, A18 | doing | - |
-| 4 | R29: joins in LINQ | docs/dforge/plans/2026-12-06-data-relationships.md | A15, A16 | doing | - |
-| 5 | Owner 2026-12-06: Many-to-many (skip navigations with an implicit join table) | docs/dforge/plans/2026-12-06-data-relationships.md | A13 | doing | - |
-| 6 | Owner 2026-12-06: Explicit loading (Entry(order).Reference(o => o.Customer).LoadAsync() and Entry(c).Collection(c => c.Orders).LoadAsync()) | docs/dforge/plans/2026-12-06-data-relationships.md | A21 | doing | - |
-| 7 | Owner 2026-12-06: Filtered Include (Include(c => c.Orders.Where(...).OrderBy(...).Take(n))) | docs/dforge/plans/2026-12-06-data-relationships.md | A19 | doing | - |
-| 8 | Owner 2026-12-06: Split queries (AsSplitQuery(): one statement per collection Include) | docs/dforge/plans/2026-12-06-data-relationships.md | A20 | doing | - |
-| 9 | Owner 2026-12-06: shadow foreign keys: Support them | docs/dforge/plans/2026-12-06-data-relationships.md | A2, A12 | doing | - |
-| 10 | Owner 2026-12-06: Can we make the CTE way is default for postgres, and round trip is default for others? | docs/dforge/plans/2026-12-06-data-relationships.md | A5, A22, A23 | doing | - |
-| 11 | Architecture spec §12, not yet shown: an entity type reachable only through a navigation property, which must also be named by Entity<T>() or a set | docs/dforge/plans/2026-12-06-data-relationships.md | A27, model failure of Task 4 | doing | - |
-| 12 | Task 2 ruling: R5, R6 and R25 follow EF Core 10 as probed; spec sections 3.2 step 5, 3.4, 3.5 and A2, A10 read as the notes file states | docs/dforge/plans/2026-12-06-data-relationships.md | A2, A10, A1 DDL | doing | docs/dforge/notes/2026-12-06-data-relationships-efcore.md |
+| 1 | R29: Relationships: one-to-many, many-to-one and one-to-one with foreign keys | docs/dforge/plans/2026-12-06-data-relationships.md | A1-A4 (model, DDL) | done | - |
+| 2 | R29: navigation fix-up in a context | docs/dforge/plans/2026-12-06-data-relationships.md | A6, A7 | done | - |
+| 3 | R29: Include/ThenInclude | docs/dforge/plans/2026-12-06-data-relationships.md | A17, A18 | done | - |
+| 4 | R29: joins in LINQ | docs/dforge/plans/2026-12-06-data-relationships.md | A15, A16 | done | - |
+| 5 | Owner 2026-12-06: Many-to-many (skip navigations with an implicit join table) | docs/dforge/plans/2026-12-06-data-relationships.md | A13 | done | - |
+| 6 | Owner 2026-12-06: Explicit loading (Entry(order).Reference(o => o.Customer).LoadAsync() and Entry(c).Collection(c => c.Orders).LoadAsync()) | docs/dforge/plans/2026-12-06-data-relationships.md | A21 | done | - |
+| 7 | Owner 2026-12-06: Filtered Include (Include(c => c.Orders.Where(...).OrderBy(...).Take(n))) | docs/dforge/plans/2026-12-06-data-relationships.md | A19 | done | - |
+| 8 | Owner 2026-12-06: Split queries (AsSplitQuery(): one statement per collection Include) | docs/dforge/plans/2026-12-06-data-relationships.md | A20 | done | - |
+| 9 | Owner 2026-12-06: shadow foreign keys: Support them | docs/dforge/plans/2026-12-06-data-relationships.md | A2, A12 | done | - |
+| 10 | Owner 2026-12-06: Can we make the CTE way is default for postgres, and round trip is default for others? | docs/dforge/plans/2026-12-06-data-relationships.md | A5, A22, A23 | done | - |
+| 11 | Architecture spec §12, not yet shown: an entity type reachable only through a navigation property, which must also be named by Entity<T>() or a set | docs/dforge/plans/2026-12-06-data-relationships.md | A27, model failure of Task 4 | done | - |
+| 12 | Task 2 ruling: R5, R6 and R25 follow EF Core 10 as probed; spec sections 3.2 step 5, 3.4, 3.5 and A2, A10 read as the notes file states | docs/dforge/plans/2026-12-06-data-relationships.md | A2, A10, A1 DDL | done | docs/dforge/notes/2026-12-06-data-relationships-efcore.md |
 | 13 | Final review [ci] A18: tools/tests/test_data_base_exit_acceptance.py:420 checks a branch-relative ledger and fails on every branch since before this epic | - | - | deferred | pre-existing, ruled foreign throughout the run |
 | 14 | Final review Minor: AddRange rescans the collections of entities already tracked in the range (quadratic in the range size) | - | - | deferred | Task 10 deferred minor; no consumer adds thousands yet |
 | 15 | Final review Minor: no server row saves a multi-level graph inside a user transaction with UseChainedSaves(false) (the savepoint path) and fails at level 2 | - | - | deferred | Task 15 deferred minor |
@@ -28,3 +28,56 @@
 | 21 | Re-review Minor: the foreign-context check sees only DbSet roots; a FromSql root (RawQueryRootExpression.Create) carries no owner, so ctxA.Customers.Join(ctxB.Orders.FromSql(...)) runs unchecked | - | - | deferred | final review residual; give raw roots the owner and add a Captured_sets row |
 | 22 | Re-review Minor: any join source numbers a collecting Include's element (derived table, ROW_NUMBER, row-number-first ORDER BY) even when the join cannot repeat the root, a costlier plan for many-to-one joins | - | - | deferred | final review residual; correct results, plan cost only |
 | 23 | Re-review Minor (out of scope): the server-backed acceptance tests skip in CI, whose data step runs only Category=Database, so their A-statements have no CI evidence | - | - | deferred | the behaviour rows in BehaviourSuite carry CI's server evidence |
+| 24 | Task 1 minor: CLAUDE.md said darkraise-data-tests reports 11 passed server-less rows | - | - | deferred | closed by Task 28, which changed CLAUDE.md to 12 |
+| 25 | Task 3 minor: tools/tests test_data_base_exit_acceptance A18 is branch-relative and red on every later branch | - | - | deferred | covered by row 13 |
+| 26 | Task 5 minor: a24 (AOT publish acceptance) can fail when another publish holds src/Darkraise/obj/Release Darkraise.pdb in the same run | - | - | deferred | same race class as row 17 |
+| 27 | Task 8 minor: RuntimeEntityType<TEntity> messages (binder count, CompositeMismatch, CheckShadow, ReadOnly) name typeof(TEntity).Name, which reads JoinRow for an implicit join type where spec 3.2 asks for DisplayName | - | - | open | not triaged at the merge 2026-12-07 |
+| 28 | Task 10 minor: NavigationFixer's collection scan is linear in the tracked principals per added dependent without a reference navigation, so AddRange is quadratic | - | - | deferred | covered by row 14 |
+| 29 | Task 10 minor: NavigationFixer's key-based connection ignores the Deleted state | - | - | open | not triaged at the merge 2026-12-07 |
+| 30 | Task 10 minor: NavigationFixer.Untracked on a pending principal silently releases its waiting dependents with their default foreign key | - | - | open | not triaged at the merge 2026-12-07 |
+| 31 | Task 10 minor: a22 failed once inside the full Darkraise.Tests.Data run (nested build lacked 0 Warning(s)) and passed alone | - | - | deferred | same race class as row 17 |
+| 32 | Task 10 minor: StateManager's restore branch for an already-tracked entry after a failed fix-up has no test; Failed_fixup_leaves_nothing_tracked reaches only the new-entry Detach branch | - | - | open | not triaged at the merge 2026-12-07 |
+| 33 | Task 10 minor: NavigationAccessors' undo of a collection add leaves the empty collection that Add created for a null navigation | - | - | open | not triaged at the merge 2026-12-07 |
+| 34 | Task 11 minor: StateManager's Guid-key reset on a failed transition also changes behaviour outside walks | - | - | open | not triaged at the merge 2026-12-07 |
+| 35 | Task 11 minor: GraphTrackingTests' Update case of the theory never checks R14's Unchanged join rows | - | - | open | not triaged at the merge 2026-12-07 |
+| 36 | Task 11 minor: StateManager.Entries exists only for tests | - | - | open | not triaged at the merge 2026-12-07 |
+| 37 | Task 11 minor: ServerProbeTests.A_mysql_peer_that_is_not_a_handshake_is_named_by_what_it_sent and BatchTests.A_server_that_never_reads_times_out failed once in the full Data run under load and passed alone | - | - | open | not triaged at the merge 2026-12-07 |
+| 38 | Task 12 minor: StateManager's navigation detection result depends on entry order when two navigations conflict | - | - | open | not triaged at the merge 2026-12-07 |
+| 39 | Task 12 minor: StateManager takes the navigation snapshot only for a new entry, while the scalar snapshot is retaken on any transition into Unchanged | - | - | open | not triaged at the merge 2026-12-07 |
+| 40 | Task 12 minor: StateManager.ForeignKeyOf allocates a ScalarValue[] for every foreign key of every tracked entry on every DetectChanges | - | - | open | not triaged at the merge 2026-12-07 |
+| 41 | Task 13 minor: NavigationFixer.ForeignKeyChanged clears a severing even when the new foreign-key value is null | - | - | open | not triaged at the merge 2026-12-07 |
+| 42 | Task 13 minor: GraphTrackingTests.cs was a sixth file outside the brief's list, where an existing test's expected value changed from Unchanged to Deleted | - | - | deferred | process record; ruled at Task 13 (spec A9: Remove of an untracked graph attaches it first) |
+| 43 | Task 13 minor: DeleteBehaviorTests checks the ClientNoAction sent-as-tracked exception only through a direct CheckBeforeSave call, not through a save | - | - | open | not triaged at the merge 2026-12-07 |
+| 44 | Task 13 minor: Failed_walk_leaves_no_deletion and Failed_remove_walk_cascades_nothing pass with the deferral switched off, so they do not pin it | - | - | deferred | covered by row 16 |
+| 45 | Task 13 minor: DeleteBehaviors.Severed's finally sets Fixer.Orphan to null rather than restoring the prior value | - | - | deferred | covered by row 16 |
+| 46 | Task 14 minor: an entity already tracked alone and reached through a newly tracked principal's collection is not moved to that principal | - | - | deferred | closed by Task 25's GraphWalker fix (858ea4226) and GraphTrackingTests.A_tracked_dependent_moves_to_the_walked_principal_holding_it |
+| 47 | Task 14 minor: a parameter with a ReadBackReference was sent with the entity's stale value until references were resolved | - | - | deferred | intermediate state closed by Task 15, which resolves references before a batch is sent |
+| 48 | Task 14 minor: SaveGraph prints the cycle path in reverse on delete edges | - | - | open | not triaged at the merge 2026-12-07 |
+| 49 | Task 14 minor: any cycle that holds a unique-index edge drops that edge, despite the comment's unique-index edges alone | - | - | deferred | ruled at Task 14: behaviour kept, the server decides; tests for a swap and a mixed cycle added and the comment corrected |
+| 50 | Task 14 minor: SaveOrderTests' theory over both tracking orders does not cover a new Passport taking the old customer, as the brief asked | - | - | open | not triaged at the merge 2026-12-07 |
+| 51 | Task 14 minor: a cycle fix-up update that modifies a row a sibling chain member inserts must cut the chain (R2), and the chained-save tests do not cover it | - | - | open | not triaged at the merge 2026-12-07 |
+| 52 | Task 14 minor: SaveGraph's fix-up ordering edges carry a null key, the unique-index marker, so a later cycle could drop one as a unique edge; unreachable today | - | - | open | not triaged at the merge 2026-12-07 |
+| 53 | Task 14 minor: SaveOrderTests has no test of the update-and-delete cycle variant (the dependent's update moving its key); only the delete-delete cycle is pinned | - | - | open | not triaged at the merge 2026-12-07 |
+| 54 | Task 14 minor: SaveGraph.CycleFailure's key-list reversal is unverified for a cycle of three or more types | - | - | deferred | covered by row 16 (the untested 3-cycle message) |
+| 55 | Task 15 minor: SaveLevelTests has no test of a multi-level save inside a user transaction (the savepoint path) | - | - | deferred | covered by row 15 |
+| 56 | Task 15 minor: PORTING.md places the UseChainedSaves row after the relationship-builder rows | - | - | open | not triaged at the merge 2026-12-07 |
+| 57 | Task 15 minor: the Chained_saves_option test was never observed failing | - | - | deferred | process record only; the test exists and passes |
+| 58 | Task 16 minor: SaveChain's placeholder list is thrown away and nothing checks it against the parameters written | - | - | deferred | rejected at the final review: PostgresStatementTests.Chain and Chain_member_reading_two_members pin the text and the placeholder list |
+| 59 | Task 16 minor: ChainedSaveTests checks the chain text the real save path builds for A5 only with StartsWith | - | - | open | not triaged at the merge 2026-12-07 |
+| 60 | Task 16 minor: the commit touches files outside the brief's file list | - | - | deferred | process record; ruled at Task 16 (files beyond the list) |
+| 61 | Task 19 minor: a top-level Join with a set of another context instance ran against this context unchecked | - | - | deferred | fixed in the final fix wave (cde59a270); the FromSql residual is row 21 |
+| 62 | Task 20 minor: a Join or SelectMany whose result drops an included entity was refused with Include is not supported | - | - | deferred | closed by Task 21: decision 16's refusal with the operator's name |
+| 63 | Tasks 25 and 26 minor: a24 failed with CS0006 while another publishing acceptance test built the same Release output; passed alone | - | - | deferred | covered by row 17 |
+| 64 | Task 14 parked preflight-17: Step 3.3 (dependents' foreign keys applied with the keys) restates what Task 10 builds and tests | - | - | deferred | parked ruling: met by Task 10; no change |
+| 65 | Task 2 parked preflight-36: ChainProbes.UniqueReleaseAndTakeInOneStatement asserted 23505 although PostgreSQL leaves the order of data-modifying CTE members unpredictable | - | - | deferred | superseded by Task 2's ruling and amendment A30: the row asserts both halves |
+| 66 | Task 21 parked preflight-56: spec 3.7 accepts Include on an entity reached by SelectMany, and no test exercises it | - | - | open | not triaged at the merge 2026-12-07 |
+| 67 | Parked preflight-65: the plan header names feat/data-relationships while the work ran on auto/data-relationships, and ci.yml runs pushes to feat/** only | - | - | deferred | met at finishing: 16e44a91a was pushed as origin feat/data-relationships for gates 5 and 6 |
+| 68 | Task 12 parked cannot-verify: the baseline RED filter passed at f5d0e2889 | - | - | deferred | parked ruling: RED requirement met; no change |
+| 69 | Task 3 discovered: Task 2's ChainProbes failed the isolation scan | - | - | deferred | fixed in 9a88ccc36 |
+| 70 | Task 11 discovered: a removed root's join rows stayed Unchanged | - | - | deferred | intermediate state closed by Task 13's cascade |
+| 71 | Task 12 discovered: the new-principal UPDATE wrote the stale CustomerId | - | - | deferred | moved to Task 15 by amendment A38 and closed there (read-back references) |
+| 72 | Task 28 discovered: the Python workflow tests echo the CI floors | - | - | deferred | amended in (A42, A43): the pins moved with the floors |
+| 73 | Finish: gate 5 (push run 47737300451) and gate 6 (corpus dispatch 47741063672) at 16e44a91a are red only on master's own failures: Git Ep04 A12 (Test through tooling a10, Framework tests (JIT), Framework coverage) and PngApngQa a27 x2; every data step and the Corpus tests step succeeded | - | - | deferred | owner 2026-12-07: merge with gate 5 red on master's own failures; the failures are the open row 80 of docs/dforge/registers/2026-12-05-webp-codec.md |
+| 74 | Finish: the merge of master (16e44a91a) reformatted five imaging files with csharpier because tools/git-guard.sh refused the commit, so PngApngQa a27 now also names src/Darkraise/Imaging/Formats/Export/ExportSettings.cs (public string Format moved to its own line) and a later imaging branch editing those lines gets a layout-only conflict | - | - | deferred | owner 2026-12-07: merged as is, not reverted first; the a27 entry goes when that test's base moves past 16e44a91a |
+| 75 | Finish, owner: one of those five files is tests/Darkraise.Tests/Imaging/webp-codec-qa.acceptance.cs (about 1,000 lines re-laid, layout only; its tests pass in CI), although row 85 of docs/dforge/registers/2026-12-05-webp-codec.md says the owner forbids csharpier on that QA file; restoring its old layout cannot be committed while tools/git-guard.sh refuses unformatted staged C# | - | - | open | found after the fast-forward 2026-12-07; needs the owner's ruling: keep the formatted file (which also settles that row 85) or restore it by hand |
+| 76 | Finish: merged-result integration check on master at 16e44a91a (log .dforge/suites/1796616185-4142918.log) failed core 3 of 26875 (PngApngQa a27 x2, WebPCodecQa a24 at 5.7 s under load and 2057 ms alone in Debug) and framework host 1 of 4445 (Git Ep04 A12) | - | - | deferred | master's own failures: rows 80 and 83 of docs/dforge/registers/2026-12-05-webp-codec.md; a24 passed in both CI runs of this commit (Release) |
