@@ -25,6 +25,9 @@ internal static partial class QueryTranslator
 
         public RuntimeSkipNavigation? Skip { get; init; }
 
+        // Or the groups of a GroupBy, whose source each read translates again (spec §3.8 "Per-group elements").
+        public GroupingElement? Grouping { get; init; }
+
         // The result's identity when it is the key of the one keyed entity the Select read; null when the result is
         // numbered instead. Hidden columns, as the owner's key.
         public SqlExpression[]? Identity { get; init; }
@@ -95,19 +98,36 @@ internal static partial class QueryTranslator
             Expression start = sequence;
             while (start is MethodCallExpression { Arguments.Count: > 0 } call && IsSequence(call))
                 start = call.Arguments[0];
-            if (
-                start is not MemberExpression { Expression: { } path } member
-                || Resolve(path, parameter) is not EntityElement owner
-            )
-                return null;
-            RuntimeNavigation? navigation = owner.Type.FindNavigation(member.Member.Name) is { IsCollection: true } found
-                ? found
-                : null;
-            RuntimeSkipNavigation? skip = navigation is null
-                ? owner.Type.SkipNavigations.FirstOrDefault(candidate => candidate.Name == member.Member.Name)
-                : null;
-            if (navigation is null && skip is null)
-                return null;
+            GroupingElement? grouping =
+                start is ParameterExpression
+                || (start is MemberExpression { Expression: { } holder } && Resolve(holder, parameter) is NewElement)
+                    ? Resolve(start, parameter) as GroupingElement
+                    : null;
+            RuntimeNavigation? navigation = null;
+            RuntimeSkipNavigation? skip = null;
+            SqlExpression[] owner;
+            if (grouping is not null)
+            {
+                ReadGroup(grouping, body);
+                owner = Expressions(grouping.Key);
+            }
+            else
+            {
+                if (
+                    start is not MemberExpression { Expression: { } path } member
+                    || Resolve(path, parameter) is not EntityElement entity
+                )
+                    return null;
+                navigation = entity.Type.FindNavigation(member.Member.Name) is { IsCollection: true } found ? found : null;
+                skip = navigation is null
+                    ? entity.Type.SkipNavigations.FirstOrDefault(candidate => candidate.Name == member.Member.Name)
+                    : null;
+                if (navigation is null && skip is null)
+                    return null;
+                IReadOnlyList<RuntimeProperty> principal =
+                    skip?.ForeignKey.PrincipalKey.Properties ?? navigation!.ForeignKey!.PrincipalKey.Properties;
+                owner = [.. principal.Select(property => entity.Columns[property.Index])];
+            }
             if (depth > 1)
                 throw Refused(body, CollectionShape);
 
@@ -135,6 +155,8 @@ internal static partial class QueryTranslator
             {
                 if (steps.Pages || single)
                     throw Refused(body, NeedsLateral);
+                if (grouping is not null)
+                    throw Refused(body, GroupFilterReadsGroup);
                 on = [.. steps.Filters.Where(filter => new ParameterFinder([parameter, .. scope.Keys]).Finds(filter.Body))];
                 steps = steps with { Filters = [.. steps.Filters.Except(on)] };
             }
@@ -150,19 +172,15 @@ internal static partial class QueryTranslator
 
             if (bare && navigation is not null)
                 kind = CollectionKind.Navigation;
-            IReadOnlyList<RuntimeProperty> principal =
-                skip?.ForeignKey.PrincipalKey.Properties ?? navigation!.ForeignKey!.PrincipalKey.Properties;
-            return new CollectionElement(
-                [.. principal.Select(property => owner.Columns[property.Index])],
-                steps,
-                kind,
-                body.Type,
-                single
-            )
+            if (bare && grouping is not null)
+                throw Refused(body, GroupElementForms);
+            return new CollectionElement(owner, steps, kind, body.Type, single)
             {
                 Navigation = navigation,
                 Skip = skip,
-                Identity = selectIdentity,
+                Grouping = grouping,
+                // A grouped result is told apart by its key, NULL equal to NULL.
+                Identity = grouping is not null ? owner : selectIdentity,
                 On = on,
                 OuterParameter = on.Count > 0 ? parameter : null,
                 Outer = on.Count > 0 ? Resolve(parameter, parameter) : null,
@@ -331,14 +349,15 @@ internal static partial class QueryTranslator
         // element; an unpaged Where that reads the outer row is in the ON.
         private CollectionElement Joined(CollectionElement collection, List<SqlOrdering> keys)
         {
-            RuntimeEntityType targetType = collection.Skip?.TargetType ?? collection.Navigation!.TargetType;
-            IReadOnlyList<RuntimeProperty> dependentKey =
-                collection.Skip?.ForeignKey.Properties ?? collection.Navigation!.ForeignKey!.Properties;
             List<SqlOrdering> own = [];
             Inner inner;
             SqlExpression[] identity;
             bool composed = collection.Single || !Empty(collection.Steps);
-            if (!composed && collection.Skip is { } skip)
+            if (collection.Grouping is { } grouping)
+            {
+                inner = Replayed(collection.Owner, grouping, collection.Steps, own, out identity, collection.Single);
+            }
+            else if (!composed && collection.Skip is { } skip)
             {
                 inner = SkipInner(collection.Owner, skip, out _);
                 identity = [.. KeyOrdering((EntityElement)inner.Element).Select(ordering => ordering.Expression)];
@@ -346,6 +365,8 @@ internal static partial class QueryTranslator
             }
             else if (!composed)
             {
+                RuntimeEntityType targetType = collection.Navigation!.TargetType;
+                IReadOnlyList<RuntimeProperty> dependentKey = collection.Navigation.ForeignKey!.Properties;
                 string alias = "t" + ++aliases;
                 EntityElement table = TableElement(targetType, alias, optional: false);
                 inner = new Inner(

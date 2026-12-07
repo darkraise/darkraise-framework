@@ -128,6 +128,9 @@ internal static partial class QueryTranslator
             if (started is CollectionElement)
                 throw Refused(at, FilterBeforeSelect);
             var group = started as GroupElement;
+            var grouping = started as GroupingElement;
+            if (grouping is not null)
+                ReadGroup(grouping, at);
             var nested = new Translation(model, rowTypes, dialect, expressions, sensitive)
             {
                 ignoreIncludes = true,
@@ -144,6 +147,10 @@ internal static partial class QueryTranslator
                 case not null when group is not null:
                     nested.aliases = aliases + 1;
                     nested.GroupStart(group);
+                    break;
+                case not null when grouping is not null:
+                    nested.aliases = aliases + 1;
+                    nested.GroupingStart(grouping);
                     break;
                 case MemberExpression member when reached is EntityElement owner:
                     Inner? inner =

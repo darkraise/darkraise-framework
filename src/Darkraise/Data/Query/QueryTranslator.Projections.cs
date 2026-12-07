@@ -287,6 +287,14 @@ internal static partial class QueryTranslator
         private Mapped? Bind(Expression node, ParameterExpression parameter) =>
             (
                 EntityEquality(node, parameter)
+                // g.Count() is the group's aggregate, not a subquery over the group's replayed rows.
+                ?? (
+                    node is MethodCallExpression aggregate
+                    && IsAggregate(aggregate)
+                    && ChainStart(aggregate) is ParameterExpression
+                        ? GroupRead(aggregate, parameter)
+                        : null
+                )
                 ?? BindSequence(node, parameter)
                 ?? (node is MethodCallExpression call ? GroupRead(call, parameter) ?? Unbound(call) : null)
             )
