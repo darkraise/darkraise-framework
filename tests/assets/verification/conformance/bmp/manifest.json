@@ -1565,8 +1565,7 @@
         "h40",
         "rle4",
         "warn-truncated"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      ]
     },
     {
       "id": "warn-truncated-rle8",
@@ -1585,8 +1584,7 @@
         "h40",
         "rle8",
         "warn-truncated"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      ]
     },
     {
       "id": "warn-truncated-rows",
@@ -1606,8 +1604,7 @@
         "rgb",
         "size-odd",
         "warn-truncated"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      ]
     },
     {
       "id": "warn-truncated-topdown",
@@ -1626,8 +1623,7 @@
         "rgb",
         "topdown",
         "warn-truncated"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      ]
     }
   ]
 }

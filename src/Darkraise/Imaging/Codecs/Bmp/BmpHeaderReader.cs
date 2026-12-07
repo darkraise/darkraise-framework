@@ -12,6 +12,7 @@ internal enum BmpEncoding
 }
 
 // Palette holds 256 entries as B | G << 8 | R << 16 | A << 24 for an image of 8 bits or fewer, and is empty otherwise.
+// ProfileOffset and ProfileLength are the file range of an embedded ICC profile, wholly inside the file, or 0 and 0.
 internal readonly record struct BmpHeader(
     int Width,
     int Height,
@@ -20,7 +21,9 @@ internal readonly record struct BmpHeader(
     BmpEncoding Encoding,
     long PixelOffset,
     uint[] Palette,
-    Masks Masks
+    Masks Masks,
+    long ProfileOffset,
+    long ProfileLength
 );
 
 internal readonly record struct Masks(MaskChannel Red, MaskChannel Green, MaskChannel Blue, MaskChannel Alpha);
@@ -88,6 +91,7 @@ internal static class BmpHeaderReader
     private const uint Os2Rle24 = 4;
     private const uint BiAlphaBitfields = 6;
     private const uint OpaqueBlack = 0xFF000000u;
+    private const uint ProfileEmbedded = 0x4D424544;
 
     // file is the start of the file: everything up to the end of the palette, or all of it when shorter.
     // sourceLength is the whole file's length.
@@ -148,7 +152,30 @@ internal static class BmpHeaderReader
             throw new MalformedFileException("The BMP pixel data starts past the end of the file.");
         uint[] palette =
             bitCount <= 8 ? ReadPalette(file, pixelArea, headerSize == 12 ? 3 : 4, bitCount, colorsUsed, pixelOffset) : [];
-        return new BmpHeader(width, height, bitCount, topDown, encoding, pixelOffset, palette, masks);
+        (long profileOffset, long profileLength) = headerSize == 124 ? EmbeddedProfile(info, sourceLength) : default;
+        return new BmpHeader(
+            width,
+            height,
+            bitCount,
+            topDown,
+            encoding,
+            pixelOffset,
+            palette,
+            masks,
+            profileOffset,
+            profileLength
+        );
+    }
+
+    // bV5ProfileData counts from the start of the info header. A linked profile, an empty one and one whose bytes
+    // are not all inside the file are not reported.
+    private static (long Offset, long Length) EmbeddedProfile(ReadOnlySpan<byte> info, long sourceLength)
+    {
+        if (ReadU32(info, 56) != ProfileEmbedded)
+            return default;
+        long offset = FileHeaderBytes + (long)ReadU32(info, 112);
+        long length = ReadU32(info, 116);
+        return length == 0 || offset + length > sourceLength ? default : (offset, length);
     }
 
     // One table for every header size. storedMasks is the count of masks the compression stores: 3 for
