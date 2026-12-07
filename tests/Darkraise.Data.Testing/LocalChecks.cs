@@ -31,6 +31,7 @@ public static class LocalChecks
 #endif
         BehaviourSuite.Test(ModelChecks.Scalar_values),
         BehaviourSuite.Test(Navigation_accessors),
+        BehaviourSuite.Test(CollectionChecks.Collections_build_without_runtime_generics),
     ];
 
     /// <summary>A reference and the created collections through the typed accessors, natively under NativeAOT too.</summary>
