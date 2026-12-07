@@ -1,6 +1,7 @@
 using Darkraise.Text.Html.Core;
 using Darkraise.Text.Html.Parsing;
 using Darkraise.Text.Html.XPath;
+using Darkraise.Text.Html.XPath.Expressions;
 
 namespace Darkraise.Tests.Text.Html;
 
@@ -91,6 +92,69 @@ public class XPathOrderTests
 
         AssertNodes(sorted, _a1, href, _b, _a2, x, y);
     }
+
+    [Fact]
+    public void Positional_predicates_after_a_double_slash_count_per_parent()
+    {
+        var doc = HtmlParser.Parse("<ul><li><a></a></li><li></li><li><a></a><a></a></li></ul><ul><li></li><li><a></a></li></ul>");
+        var li = Elements(doc, "li");
+
+        (string Predicate, HtmlNode[] Expected)[] cases =
+        [
+            ("[1]", [li[0], li[3]]),
+            ("[last()]", [li[2], li[4]]),
+            ("[position() = 2]", [li[1], li[4]]),
+            ("[count(a)]", [li[0]]),
+            ("[a]", [li[0], li[2], li[4]]),
+            ("[not(a)]", [li[1], li[3]]),
+        ];
+
+        foreach (var (predicate, expected) in cases)
+        {
+            AssertNodes(doc.SelectNodes("//li" + predicate), expected);
+            AssertNodes(doc.SelectNodes("/descendant-or-self::node()/child::li" + predicate), expected);
+        }
+    }
+
+    [Fact]
+    public void The_shortcut_is_taken_only_for_position_free_predicates()
+    {
+        string[] joined =
+        [
+            "//div",
+            "//div[@id]",
+            "//div[@id='x' and not(a)]",
+            "//div[contains(@class, 'c')]",
+            "//div[a | b]",
+            "//div[(a)]",
+        ];
+        string[] kept =
+        [
+            "//div[1]",
+            "//div[last()]",
+            "//div[position() = 2]",
+            "//div[count(a)]",
+            "//div[@n + 1]",
+            "//div[-1]",
+            "//div[string-length(@id)]",
+            "//div[a[position() = 1]]",
+            "//div[(a)[1]]",
+            "//a/@href",
+        ];
+
+        foreach (var xpath in joined)
+        {
+            Assert.Equal(1, EvaluationStepCount(xpath));
+        }
+
+        foreach (var xpath in kept)
+        {
+            Assert.Equal(2, EvaluationStepCount(xpath));
+        }
+    }
+
+    private static int EvaluationStepCount(string xpath) =>
+        Assert.IsType<LocationPath>(XPathParser.Parse(xpath)).EvaluationStepCount;
 
     private static List<HtmlElement> Elements(HtmlDocument doc, string name) =>
         doc.DocumentElement!.DescendantElements().Where(e => e.LocalName == name).ToList();
