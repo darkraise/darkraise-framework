@@ -113,6 +113,9 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable, IAutomatio
         }
     }
 
+    /// <summary>Give this grid keyboard focus.</summary>
+    public void Focus() => (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.SetFocus(this, focusVisible: true);
+
     public int SelectedIndex
     {
         get => _selectedIndex;
