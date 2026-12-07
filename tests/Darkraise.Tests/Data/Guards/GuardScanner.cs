@@ -13,7 +13,6 @@ internal static class GuardScanner
     private const string EmitNamespace = "System.Reflection.Emit";
     private const string SuppressAttribute = "System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessageAttribute";
     private const string ExperimentalAttribute = "System.Diagnostics.CodeAnalysis.ExperimentalAttribute";
-    private const string ExperimentalId = "DRDATA001";
 
     private static readonly HashSet<string> CompileMembers =
     [
@@ -40,12 +39,8 @@ internal static class GuardScanner
     public static IReadOnlyList<GuardViolation> Scan(Assembly assembly, GuardRules rules)
     {
         var found = new HashSet<GuardViolation>();
-        foreach (Type type in assembly.GetTypes())
-        {
-            Type outermost = Outermost(type);
-            if (InRoot(outermost.Namespace, rules.Root))
-                new TypeScan(type, outermost.FullName!, rules, found).Run();
-        }
+        foreach ((Type type, Type outermost) in Selected(assembly, rules))
+            new TypeScan(type, outermost.FullName!, rules, found).Run();
         GlobalSuppressions(assembly, rules, found);
 
         return
@@ -58,6 +53,24 @@ internal static class GuardScanner
                 .ThenBy(violation => violation.Target, StringComparer.Ordinal),
         ];
     }
+
+    // The outermost types a scan reads: a module's test compares them with the types it expects under its root.
+    public static IReadOnlyList<string> Scanned(Assembly assembly, GuardRules rules) =>
+        [
+            .. Selected(assembly, rules)
+                .Select(selected => selected.Outermost.FullName!)
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal),
+        ];
+
+    private static IEnumerable<(Type Type, Type Outermost)> Selected(Assembly assembly, GuardRules rules) =>
+        from type in assembly.GetTypes()
+        let outermost = Outermost(type)
+        where InRoot(outermost.Namespace, rules.Root)
+        select (type, outermost);
+
+    // A module reports the scanner's rules under its own names.
+    private static string Name(GuardRules rules, string rule) => rules.RuleNames.GetValueOrDefault(rule, rule);
 
     // Rule G7: an assembly the shared framework directory does not hold is a dependency the core must not have.
     public static IReadOnlyList<GuardViolation> AssemblyReferences(IEnumerable<string> referencedAssemblyNames)
@@ -94,7 +107,7 @@ internal static class GuardScanner
             string id = target.TrimStart('~');
             string named = id.Length > 1 && id[1] == ':' ? id[2..] : id;
             if ((named.Length == 0 || InRoot(named, rules.Root)) && !rules.SuppressAllowed.ContainsKey(target))
-                found.Add(new GuardViolation("G4", string.Empty, string.Empty, "attribute", CheckId(attribute)));
+                found.Add(new GuardViolation(Name(rules, "G4"), string.Empty, string.Empty, "attribute", CheckId(attribute)));
         }
     }
 
@@ -185,8 +198,8 @@ internal static class GuardScanner
             CustomAttributeData? marking = type.GetCustomAttributesData()
                 .FirstOrDefault(attribute => attribute.AttributeType.FullName == ExperimentalAttribute);
             string id = marking?.ConstructorArguments is [{ Value: string declared }, ..] ? declared : string.Empty;
-            if (id != ExperimentalId)
-                found.Add(new GuardViolation("G6", type.FullName!, string.Empty, string.Empty, id));
+            if (id != rules.ExperimentalId)
+                found.Add(new GuardViolation(Name(rules, "G6"), type.FullName!, string.Empty, string.Empty, id));
         }
 
         private void Signature(MethodBase method)
@@ -226,7 +239,7 @@ internal static class GuardScanner
                 foreach (Type? named in Named(member))
                     Reference(named, method.Name, "body");
                 if (member is MethodBase called && ForbiddenCall(called, owner, rules) is var (rule, target))
-                    found.Add(new GuardViolation(rule, owner, method.Name, "body", target));
+                    found.Add(new GuardViolation(Name(rules, rule), owner, method.Name, "body", target));
             }
         }
 
@@ -282,8 +295,8 @@ internal static class GuardScanner
                 case Type named:
                     Reference(named, member, "attribute");
                     break;
-                case string name when !LayerTable.AllowsName(rules, type, name):
-                    found.Add(new GuardViolation("G5", owner, member, "attribute", name));
+                case string name when !rules.Layers.AllowsName(rules, type, name):
+                    found.Add(new GuardViolation(Name(rules, "G5"), owner, member, "attribute", name));
                     break;
                 case IEnumerable<CustomAttributeTypedArgument> elements:
                     foreach (CustomAttributeTypedArgument element in elements)
@@ -296,7 +309,7 @@ internal static class GuardScanner
         {
             if (rules.SuppressAllowed.ContainsKey(member.Length == 0 ? owner : $"{owner}.{member}"))
                 return;
-            found.Add(new GuardViolation("G4", owner, member, "attribute", CheckId(attribute)));
+            found.Add(new GuardViolation(Name(rules, "G4"), owner, member, "attribute", CheckId(attribute)));
         }
 
         // The element-type and generic-argument unwrap is IlTypeReferences.Add's: a generic argument, array element or
@@ -318,9 +331,9 @@ internal static class GuardScanner
 
                 string name = target.FullName ?? target.Name;
                 if (target.Namespace == EmitNamespace)
-                    found.Add(new GuardViolation("G1", owner, member, position, name));
-                if (!LayerTable.Allows(rules, type, target))
-                    found.Add(new GuardViolation("G5", owner, member, position, name));
+                    found.Add(new GuardViolation(Name(rules, "G1"), owner, member, position, name));
+                if (!rules.Layers.Allows(rules, type, target))
+                    found.Add(new GuardViolation(Name(rules, "G5"), owner, member, position, name));
             }
         }
     }

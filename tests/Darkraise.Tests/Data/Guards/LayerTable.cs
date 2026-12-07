@@ -2,6 +2,15 @@ using System.Runtime.CompilerServices;
 
 namespace Darkraise.Tests.Data.Guards;
 
+// A module's layer table, as the scanner asks it: whether a type may reference another type, and whether it may name
+// one by a string.
+internal interface ILayerTable
+{
+    bool Allows(GuardRules rules, Type source, Type target);
+
+    bool AllowsName(GuardRules rules, Type source, string typeName);
+}
+
 // The data module's layer table: which namespace, relative to the root, may reference which. A namespace takes the row
 // with the longest prefix on a dot boundary, and the root namespace is the row "".
 internal static class LayerTable
@@ -13,6 +22,8 @@ internal static class LayerTable
     private static readonly string[] Providers = ["Postgres", "MySql", "SqlServer", "Sqlite"];
 
     private static readonly Dictionary<string, string[]> Rows = BuildRows();
+
+    public static ILayerTable Data { get; } = new DataTable();
 
     // Whether a type of the scanned assembly may reference another type. A target in another assembly, and a type the
     // compiler emitted on its own, is never a layer reference. A source is never excused: the compiler emits none of
@@ -97,7 +108,7 @@ internal static class LayerTable
     // The compiler's own types sit outside the root: in the global namespace under a name starting with '<' or with
     // [CompilerGenerated] (the data of a literal, a synthesized collection, an anonymous type), or in the two namespaces
     // of its embedded attributes.
-    private static bool IsCompilerOwn(GuardRules rules, Type target)
+    internal static bool IsCompilerOwn(GuardRules rules, Type target)
     {
         Type outermost = GuardScanner.Outermost(target);
         string @namespace = outermost.Namespace ?? string.Empty;
@@ -106,5 +117,12 @@ internal static class LayerTable
         return @namespace.Length == 0
             ? outermost.Name.StartsWith('<') || outermost.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false)
             : @namespace is "System.Runtime.CompilerServices" or "Microsoft.CodeAnalysis";
+    }
+
+    private sealed class DataTable : ILayerTable
+    {
+        public bool Allows(GuardRules rules, Type source, Type target) => LayerTable.Allows(rules, source, target);
+
+        public bool AllowsName(GuardRules rules, Type source, string typeName) => LayerTable.AllowsName(rules, source, typeName);
     }
 }
