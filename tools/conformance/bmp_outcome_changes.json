@@ -1,0 +1,263 @@
+[
+  {
+    "test": "Decode_32BitBitfields_HonoursAlphaOnlyWithAV4OrV5Header",
+    "variant": "(56, false)",
+    "today": "decodes; pixel (0, 0) is (0, 0, 0, 255)",
+    "new": "decodes; pixel (0, 0) is (0, 0, 0, 16); 15 of 15 pixels change",
+    "listRow": "B (b)",
+    "libnsbmp": "agrees",
+    "ruling": null
+  },
+  {
+    "test": "Decode_32BitBitfields_WithOtherMasks_ReadsOpaque",
+    "variant": "swapped",
+    "today": "decodes; pixel (0, 0) is (0, 0, 0, 255)",
+    "new": "decodes; pixel (0, 0) is (0, 0, 0, 16); 15 of 15 pixels change",
+    "listRow": "B (b)",
+    "libnsbmp": "agrees",
+    "ruling": null
+  },
+  {
+    "test": "Decode_32BitBitfields_WithOtherMasks_ReadsOpaque",
+    "variant": "narrowAlpha",
+    "today": "decodes; pixel (0, 0) is (0, 0, 0, 255)",
+    "new": "decodes; pixel (0, 0) is (0, 0, 0, 32); 15 of 15 pixels change",
+    "listRow": "B (b)",
+    "libnsbmp": "agrees",
+    "ruling": null
+  },
+  {
+    "test": "Decode_32BitBitfields_WithOtherMasks_ReadsOpaque",
+    "variant": "tenBit",
+    "today": "decodes; pixel (0, 0) is (64, 0, 0, 255)",
+    "new": "decodes; pixel (0, 0) is (64, 0, 0, 0); 15 of 15 pixels change",
+    "listRow": "B (b)",
+    "libnsbmp": "agrees",
+    "ruling": null
+  },
+  {
+    "test": "Decode_16BitBitfields_4444_ReadsOpaque",
+    "variant": null,
+    "today": "decodes; pixel (0, 0) is (170, 85, 0, 255)",
+    "new": "decodes; pixel (0, 0) is (170, 85, 0, 51); 1 of 1 pixels change",
+    "listRow": "B (b)",
+    "libnsbmp": "differs",
+    "ruling": null
+  },
+  {
+    "test": "Decode_Rle8_PaintsRunsAbsoluteRunsAndJumps_AndLeavesTheRestBlack",
+    "variant": null,
+    "today": "decodes; pixel (0, 0) is (0, 0, 0, 255)",
+    "new": "decodes; pixel (0, 0) is (0, 0, 0, 0); 78 of 91 pixels change",
+    "listRow": "B (c)",
+    "libnsbmp": "agrees",
+    "ruling": null
+  },
+  {
+    "test": "Decode_Rle4_AlternatesNibbles",
+    "variant": null,
+    "today": "decodes; pixel (0, 0) is (0, 0, 0, 255)",
+    "new": "decodes; pixel (0, 0) is (0, 0, 0, 0); 77 of 91 pixels change",
+    "listRow": "B (c)",
+    "libnsbmp": "agrees",
+    "ruling": null
+  },
+  {
+    "test": "Decode_Rle8_DropsWritesPastTheRow_AndStopsWhereAStreamEnds",
+    "variant": "overrun",
+    "today": "decodes; pixel (0, 0) is (0, 0, 0, 255)",
+    "new": "decodes; pixel (0, 0) is (0, 0, 0, 0); 4 of 8 pixels change",
+    "listRow": "B (c)",
+    "libnsbmp": "agrees",
+    "ruling": null
+  },
+  {
+    "test": "Decode_Rle8_DropsWritesPastTheRow_AndStopsWhereAStreamEnds",
+    "variant": "cut",
+    "today": "decodes; pixel (0, 0) is (0, 0, 0, 255)",
+    "new": "decodes; pixel (0, 0) is (0, 0, 0, 0); 6 of 8 pixels change; warning bmp.truncated",
+    "listRow": "Decision 4",
+    "libnsbmp": "differs",
+    "ruling": null
+  },
+  {
+    "test": "Decode_ATallRle8_WritesBandByBand",
+    "variant": null,
+    "today": "decodes; pixel (0, 1) is (0, 0, 0, 255)",
+    "new": "decodes; pixel (0, 1) is (0, 0, 0, 0); 1792 of 1800 pixels change",
+    "listRow": "B (c)",
+    "libnsbmp": "differs",
+    "ruling": null
+  },
+  {
+    "test": "Decode_AnUnsupportedOrTruncatedHeader_IsMalformed",
+    "variant": "header size 16",
+    "today": "MalformedFileException: The BMP header size 16 is not supported.",
+    "new": "decodes, 5 x 3",
+    "listRow": "B (j)",
+    "libnsbmp": "refuses",
+    "ruling": null
+  },
+  {
+    "test": "Decode_ABitCountTheCompressionCannotHave_IsMalformed",
+    "variant": "(40, 2, BiRgb)",
+    "today": "MalformedFileException: The BMP combination of compression 0 and 2 bits is not supported.",
+    "new": "decodes, 5 x 3",
+    "listRow": "B (j)",
+    "libnsbmp": "refuses",
+    "ruling": null
+  },
+  {
+    "test": "Decode_ABitCountTheCompressionCannotHave_IsMalformed",
+    "variant": "(12, 16, BiRgb)",
+    "today": "MalformedFileException: A BMP core header cannot have 16 bits per pixel.",
+    "new": "decodes, 5 x 3",
+    "listRow": "B (j)",
+    "libnsbmp": "agrees",
+    "ruling": null
+  },
+  {
+    "test": "Decode_ABitCountTheCompressionCannotHave_IsMalformed",
+    "variant": "(40, 24, 4)",
+    "today": "MalformedFileException: The BMP combination of compression 4 and 24 bits is not supported.",
+    "new": "decodes, 5 x 3",
+    "listRow": "B (j)",
+    "libnsbmp": "refuses",
+    "ruling": null
+  },
+  {
+    "test": "Decode_ABitCountTheCompressionCannotHave_IsMalformed",
+    "variant": "(40, 32, 6)",
+    "today": "MalformedFileException: The BMP combination of compression 6 and 32 bits is not supported.",
+    "new": "MalformedFileException: the mask 0x5a010703 is not one run of bits of its own (the compression is now read)",
+    "listRow": "B (j)",
+    "libnsbmp": "agrees",
+    "ruling": null
+  },
+  {
+    "test": "Decode_TruncatedPixelsOrMasks_IsMalformed",
+    "variant": "valid[..^2]",
+    "today": "MalformedFileException: The BMP pixel data is truncated.",
+    "new": "decodes, 5 x 3; warning bmp.truncated",
+    "listRow": "Decision 4",
+    "libnsbmp": "differs",
+    "ruling": null
+  },
+  {
+    "test": "Identify_reports_the_stored_bit_depth",
+    "variant": "RLE4",
+    "today": "decodes; pixel (0, 0) is (0, 0, 0, 255)",
+    "new": "decodes; pixel (0, 0) is (0, 0, 0, 0); 15 of 15 pixels change",
+    "listRow": "B (c)",
+    "libnsbmp": "agrees",
+    "ruling": null
+  },
+  {
+    "test": "Identify_reports_the_stored_bit_depth",
+    "variant": "RLE8",
+    "today": "decodes; pixel (0, 0) is (0, 0, 0, 255)",
+    "new": "decodes; pixel (0, 0) is (0, 0, 0, 0); 15 of 15 pixels change",
+    "listRow": "B (c)",
+    "libnsbmp": "agrees",
+    "ruling": null
+  },
+  {
+    "test": "An_end_of_bitmap_RLE_stream_paints_the_whole_declared_size_black",
+    "variant": null,
+    "today": "decodes; pixel (0, 0) is (0, 0, 0, 255)",
+    "new": "decodes; pixel (0, 0) is (0, 0, 0, 0); 60000 of 60000 pixels change",
+    "listRow": "B (c)",
+    "libnsbmp": "agrees",
+    "ruling": null
+  },
+  {
+    "test": "EveryVariantWicAccepts_DecodesAsWicDecodesIt",
+    "variant": "16-bit 4444",
+    "today": "decodes; pixel (0, 0) is (0, 0, 0, 255)",
+    "new": "decodes; pixel (0, 0) is (0, 0, 0, 0); 91 of 91 pixels change",
+    "listRow": "B (b)",
+    "libnsbmp": "differs",
+    "ruling": null
+  },
+  {
+    "test": "EveryVariantWicAccepts_DecodesAsWicDecodesIt",
+    "variant": "16-bit 1555",
+    "today": "decodes; pixel (0, 0) is (0, 0, 0, 255)",
+    "new": "decodes; pixel (0, 0) is (0, 0, 0, 0); 90 of 91 pixels change",
+    "listRow": "B (b)",
+    "libnsbmp": "differs",
+    "ruling": null
+  },
+  {
+    "test": "EveryVariantWicAccepts_DecodesAsWicDecodesIt",
+    "variant": "32-bit bitfields V3 alpha",
+    "today": "decodes; pixel (0, 0) is (0, 0, 0, 255)",
+    "new": "decodes; pixel (0, 0) is (0, 0, 0, 16); 91 of 91 pixels change",
+    "listRow": "B (b)",
+    "libnsbmp": "agrees",
+    "ruling": null
+  },
+  {
+    "test": "EveryVariantWicAccepts_DecodesAsWicDecodesIt",
+    "variant": "32-bit bitfields 10-10-10-2",
+    "today": "decodes; pixel (0, 0) is (64, 0, 0, 255)",
+    "new": "decodes; pixel (0, 0) is (64, 0, 0, 0); 91 of 91 pixels change",
+    "listRow": "B (b)",
+    "libnsbmp": "differs",
+    "ruling": null
+  },
+  {
+    "test": "EveryVariantWicAccepts_DecodesAsWicDecodesIt",
+    "variant": "32-bit bitfields alpha in the low byte",
+    "today": "decodes; pixel (0, 0) is (16, 0, 0, 255)",
+    "new": "decodes; pixel (0, 0) is (16, 0, 0, 0); 91 of 91 pixels change",
+    "listRow": "B (b)",
+    "libnsbmp": "agrees",
+    "ruling": null
+  },
+  {
+    "test": "EveryVariantWicAccepts_DecodesAsWicDecodesIt",
+    "variant": "32-bit bitfields swapped colours",
+    "today": "decodes; pixel (0, 0) is (0, 0, 0, 255)",
+    "new": "decodes; pixel (0, 0) is (0, 0, 0, 16); 91 of 91 pixels change",
+    "listRow": "B (b)",
+    "libnsbmp": "agrees",
+    "ruling": null
+  },
+  {
+    "test": "EveryVariantWicAccepts_DecodesAsWicDecodesIt",
+    "variant": "32-bit bitfields 4-bit alpha",
+    "today": "decodes; pixel (0, 0) is (0, 0, 0, 255)",
+    "new": "decodes; pixel (0, 0) is (0, 0, 0, 0); 87 of 91 pixels change",
+    "listRow": "B (b)",
+    "libnsbmp": "differs",
+    "ruling": null
+  },
+  {
+    "test": "EveryVariantWicAccepts_DecodesAsWicDecodesIt",
+    "variant": "32-bit bitfields 7-bit alpha",
+    "today": "decodes; pixel (0, 0) is (0, 0, 0, 255)",
+    "new": "decodes; pixel (0, 0) is (0, 0, 0, 32); 91 of 91 pixels change",
+    "listRow": "B (b)",
+    "libnsbmp": "differs",
+    "ruling": null
+  },
+  {
+    "test": "EveryVariantWicAccepts_DecodesAsWicDecodesIt",
+    "variant": "RLE8",
+    "today": "decodes; pixel (0, 0) is (0, 0, 0, 255)",
+    "new": "decodes; pixel (0, 0) is (0, 0, 0, 0); 78 of 91 pixels change",
+    "listRow": "B (c)",
+    "libnsbmp": "agrees",
+    "ruling": null
+  },
+  {
+    "test": "EveryVariantWicAccepts_DecodesAsWicDecodesIt",
+    "variant": "RLE4",
+    "today": "decodes; pixel (0, 0) is (0, 0, 0, 255)",
+    "new": "decodes; pixel (0, 0) is (0, 0, 0, 0); 77 of 91 pixels change",
+    "listRow": "B (c)",
+    "libnsbmp": "agrees",
+    "ruling": null
+  }
+]
