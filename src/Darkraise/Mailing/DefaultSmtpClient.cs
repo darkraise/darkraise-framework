@@ -110,7 +110,7 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
                 if (reader.HasBufferedData)
                     return Failure("STARTTLS failed: the server sent data after its reply");
 
-                // Fix #9: upgrade to TLS before disposing the old reader/writer.
+                // Fix #9: upgrade to TLS before disposing the old writer.
                 // If the upgrade throws we can still use the old pair to send QUIT gracefully.
                 Stream tlsStream;
                 try

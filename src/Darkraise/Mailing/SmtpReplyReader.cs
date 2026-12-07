@@ -45,7 +45,8 @@ internal sealed class SmtpReplyReader(Stream stream)
             }
 
             // One byte past the limit may still be the CR of the line end.
-            if (_end - _start > MaxLineBytes + 1)
+            var pending = _end - _start;
+            if (pending > MaxLineBytes + 1 || (pending == MaxLineBytes + 1 && _buffer[_end - 1] != (byte)'\r'))
                 throw new InvalidOperationException(LineTooLong);
 
             if (_start > 0)

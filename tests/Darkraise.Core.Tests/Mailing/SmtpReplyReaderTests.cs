@@ -74,6 +74,32 @@ public sealed class SmtpReplyReaderTests
     }
 
     [Fact]
+    public async Task A_line_past_the_limit_throws_without_another_read()
+    {
+        var reads = 0;
+        var stalled = new ScriptedStream(
+            (buffer, _) =>
+            {
+                if (++reads > 1)
+                    throw new IOException("The reader asked for more after 4,097 bytes without a line end.");
+
+                buffer.Span[..4097].Fill((byte)'a');
+                return ValueTask.FromResult(4097);
+            }
+        );
+        var reader = new SmtpReplyReader(stalled);
+
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            reader.ReadLineAsync(CancellationToken.None).AsTask()
+        );
+
+        Assert.Equal(LineTooLong, thrown.Message);
+
+        var carriageReturnLast = new SmtpReplyReader(Chunked(new string('a', 4096) + "\r\n", 4097));
+        Assert.Equal(new string('a', 4096), await carriageReturnLast.ReadLineAsync(CancellationToken.None));
+    }
+
+    [Fact]
     public async Task An_endless_line_throws_after_at_most_8192_bytes()
     {
         var endless = new ScriptedStream(
