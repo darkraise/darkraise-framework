@@ -9,7 +9,8 @@ internal static partial class QueryTranslator
 {
     private sealed partial class Translation
     {
-        // Join adds an INNER JOIN on the keys; GroupJoin keeps the same join as a group for the next SelectMany.
+        // Join adds an INNER JOIN on the keys. GroupJoin reads its outer key now and translates its inner sequence at each
+        // read of a group: a subquery under the key condition, or the join of a SelectMany over the groups (spec §3.6).
         private void JoinOperator(MethodCallExpression call)
         {
             if (call.Arguments.Count != 5)
@@ -19,22 +20,20 @@ internal static partial class QueryTranslator
             LambdaExpression result = ArgumentLambda(call, 4, 2);
             if (Paged || distinct || Grouped)
                 Wrap(keepOrderings: true);
+            if (call.Method.Name == nameof(Queryable.GroupJoin))
+            {
+                (Expression[] outerParts, _, bool composite) = KeyParts(outerKey, innerKey);
+                SqlExpression[] key = [.. outerParts.Select(part => KeyValue(part, outerKey, element, composite))];
+                var group = new GroupElement(call, key);
+                Element grouped = Scoped(() => Selected(result), (result.Parameters[0], element), (result.Parameters[1], group));
+                KeepIncluded([element], grouped, call.Method.Name);
+                element = grouped;
+                return;
+            }
             Inner inner = InnerQuery(call.Arguments[1], correlated: false);
             SqlExpression on = KeyCondition(outerKey, innerKey, inner.Element);
             if (inner.Predicate is { } filter)
                 on = And(on, filter);
-            if (call.Method.Name == nameof(Queryable.GroupJoin))
-            {
-                pendingGroup = new GroupElement(inner.Source, inner.Element, on, call);
-                Element grouped = Scoped(
-                    () => Selected(result),
-                    (result.Parameters[0], element),
-                    (result.Parameters[1], pendingGroup)
-                );
-                KeepIncluded([element, inner.Element], grouped, call.Method.Name);
-                element = grouped;
-                return;
-            }
             source = new SqlJoinSource(source, inner.Source, SqlJoinKind.Inner, on);
             Element joined = Scoped(
                 () => Selected(result),
@@ -49,37 +48,52 @@ internal static partial class QueryTranslator
         // composite key compares with C# equality, NULL matching NULL (R15).
         private SqlExpression KeyCondition(LambdaExpression outerKey, LambdaExpression innerKey, Element inner)
         {
+            (Expression[] outerParts, Expression[] innerParts, bool composite) = KeyParts(outerKey, innerKey);
+            SqlExpression? on = null;
+            for (int i = 0; i < outerParts.Length; i++)
+            {
+                SqlExpression left = KeyValue(outerParts[i], outerKey, element, composite);
+                SqlExpression right = KeyValue(innerParts[i], innerKey, inner, composite);
+                on = And(on, KeyEqual(left, right));
+            }
+            return on!;
+        }
+
+        // The key condition of a GroupJoin's group: its outer key, read when the GroupJoin was applied, equal to the inner
+        // key read from the inner sequence's element.
+        private SqlExpression GroupCondition(GroupElement group, Element inner)
+        {
+            LambdaExpression outerKey = ArgumentLambda(group.Call, 2, 1);
+            LambdaExpression innerKey = ArgumentLambda(group.Call, 3, 1);
+            (_, Expression[] innerParts, bool composite) = KeyParts(outerKey, innerKey);
+            SqlExpression? on = null;
+            for (int i = 0; i < innerParts.Length; i++)
+                on = And(on, KeyEqual(group.OuterKey[i], KeyValue(innerParts[i], innerKey, inner, composite)));
+            return on!;
+        }
+
+        private (Expression[] Outer, Expression[] Inner, bool Composite) KeyParts(
+            LambdaExpression outerKey,
+            LambdaExpression innerKey
+        )
+        {
             bool composite =
                 outerKey.Body is NewExpression { Members: not null } && innerKey.Body is NewExpression { Members: not null };
             Expression[] outerParts = composite ? [.. ((NewExpression)outerKey.Body).Arguments] : [outerKey.Body];
             Expression[] innerParts = composite ? [.. ((NewExpression)innerKey.Body).Arguments] : [innerKey.Body];
             if (outerParts.Length != innerParts.Length)
                 throw Refused(innerKey, "the two keys of a join have different members.");
-            SqlExpression? on = null;
-            for (int i = 0; i < outerParts.Length; i++)
-            {
-                SqlExpression left = Scoped(
-                    () => Value(outerParts[i], outerKey.Parameters[0]),
-                    (outerKey.Parameters[0], element)
-                );
-                SqlExpression right = Scoped(() => Value(innerParts[i], innerKey.Parameters[0]), (innerKey.Parameters[0], inner));
-                if (!composite)
-                {
-                    left = left with { MayBeNull = false };
-                    right = right with { MayBeNull = false };
-                }
-                var equal = new SqlBinary(
-                    SqlOperator.Equal,
-                    left,
-                    right,
-                    ScalarKind.Boolean,
-                    "boolean",
-                    left.MayBeNull || right.MayBeNull
-                );
-                on = And(on, equal);
-            }
-            return on!;
+            return (outerParts, innerParts, composite);
         }
+
+        private SqlExpression KeyValue(Expression part, LambdaExpression key, Element side, bool composite)
+        {
+            SqlExpression value = Scoped(() => Value(part, key.Parameters[0]), (key.Parameters[0], side));
+            return composite ? value : value with { MayBeNull = false };
+        }
+
+        private static SqlBinary KeyEqual(SqlExpression left, SqlExpression right) =>
+            new(SqlOperator.Equal, left, right, ScalarKind.Boolean, "boolean", left.MayBeNull || right.MayBeNull);
 
         // SelectMany joins the collection a navigation, a GroupJoin's groups or a set reaches: INNER, LEFT under
         // DefaultIfEmpty, CROSS for a set with no condition (spec §3.6).
@@ -126,8 +140,6 @@ internal static partial class QueryTranslator
                 : Scoped(() => Selected(result), (result.Parameters[0], element), (result.Parameters[1], joined));
             KeepIncluded([element, joined], selected, call.Method.Name);
             element = selected;
-            if (pendingGroup is { } group)
-                throw Refused(group.Call, GroupJoinAlone);
         }
 
         // An inner sequence of a SelectMany never orders, skips or takes: a join would lose it.
@@ -185,8 +197,11 @@ internal static partial class QueryTranslator
             }
             else if (Resolve(root, owner) is GroupElement group)
             {
-                pendingGroup = null;
-                reached = new Inner(group.Source, group.Inner, group.On);
+                Inner inner = InnerQuery(group.Call.Arguments[1], correlated: false);
+                SqlExpression condition = GroupCondition(group, inner.Element);
+                if (inner.Predicate is { } filter)
+                    condition = And(condition, filter);
+                reached = inner with { Predicate = condition };
             }
 
             if (reached is null)
@@ -279,8 +294,6 @@ internal static partial class QueryTranslator
                 setSlots = setSlots,
             };
             inner.Apply(tree);
-            if (inner.pendingGroup is { } group)
-                throw Refused(group.Call, GroupJoinAlone);
             if (inner.element is GroupingElement grouping)
                 throw Refused(grouping.Source, GroupNeedsSelect);
             if (inner.Paged || inner.distinct || inner.Grouped)

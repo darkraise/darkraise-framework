@@ -103,6 +103,8 @@ internal static partial class QueryTranslator
             // Resolved before the nested translation copies the alias counter: a reference navigation on the path joins
             // into this select and takes an alias.
             Element? reached = at is MemberExpression { Expression: { } path } ? Resolve(path, parameter) : null;
+            GroupElement? group =
+                at is ParameterExpression || reached is NewElement ? Resolve(at, parameter) as GroupElement : null;
             var nested = new Translation(model, rowTypes, dialect, expressions, sensitive)
             {
                 ignoreIncludes = true,
@@ -116,6 +118,10 @@ internal static partial class QueryTranslator
                 nested.scope[parameter] = outer;
             switch (at)
             {
+                case not null when group is not null:
+                    nested.aliases = aliases + 1;
+                    nested.GroupStart(group);
+                    break;
                 case MemberExpression member when reached is EntityElement owner:
                     Inner? inner =
                         owner.Type.FindNavigation(member.Member.Name) is { IsCollection: true } navigation
@@ -158,6 +164,20 @@ internal static partial class QueryTranslator
                 nested.Operator(step);
             }
             return nested;
+        }
+
+        // A GroupJoin's group (spec §3.6 "A standalone GroupJoin"): its inner sequence translated again, under aliases of
+        // its own, and filtered by the key condition, which the subquery writes with its own column first.
+        private void GroupStart(GroupElement group)
+        {
+            Apply(group.Call.Arguments[1]);
+            if (Paged || distinct)
+                Wrap(keepOrderings: true);
+            SqlExpression on = Correlation(GroupCondition(group, element));
+            if (Grouped)
+                having = And(having, on);
+            else
+                predicate = predicate is null ? on : And(on, predicate);
         }
 
         // A reducing call over a sequence that neither binder reads, and that is not a value (a value has become a slot):
@@ -364,6 +384,7 @@ internal static partial class QueryTranslator
         {
             if (Paged || distinct)
                 Wrap(keepOrderings: true);
+            WrapForSubquery(filter);
             Filter(Predicate(filter));
         }
 

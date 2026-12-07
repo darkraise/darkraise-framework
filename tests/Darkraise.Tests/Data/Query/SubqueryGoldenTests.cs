@@ -278,6 +278,73 @@ public sealed class SubqueryGoldenTests
     }
 
     [Fact]
+    public void GroupJoin_groups()
+    {
+        using Led.LedgerContext ledger = LedgerOracle.Offline();
+
+        static string Over(int alias, string value) =>
+            $"(SELECT {value} FROM \"Order\" AS \"t{alias}\" WHERE \"t{alias}\".\"CustomerId\" = \"t0\".\"Id\")";
+        Writes(
+            (
+                "SELECT \"t0\".\"Name\", "
+                    + Over(1, "COUNT(*)::integer")
+                    + ", "
+                    + Over(2, "COALESCE(SUM(\"t2\".\"Total\"), 0)::numeric")
+                    + " FROM \"Customer\" AS \"t0\"",
+                []
+            ),
+            Statement(
+                ledger,
+                ledger.Customers.GroupJoin(
+                    ledger.Orders,
+                    c => c.Id,
+                    o => o.CustomerId,
+                    (c, g) =>
+                        new
+                        {
+                            c.Name,
+                            N = g.Count(),
+                            Total = g.Sum(o => o.Total),
+                        }
+                )
+            )
+        );
+
+        var carried = ledger.Customers.GroupJoin(ledger.Orders, c => c.Id, o => o.CustomerId, (c, g) => new { c, g });
+        Writes(
+            ("SELECT \"t0\".\"Name\" FROM \"Customer\" AS \"t0\" WHERE EXISTS (SELECT 1" + Orders + ")", []),
+            Statement(ledger, carried.Where(x => x.g.Any()).Select(x => x.c.Name))
+        );
+        Writes(
+            (
+                "SELECT \"t0\".\"Name\", \"t1\".\"Id\" FROM \"Customer\" AS \"t0\""
+                    + " LEFT JOIN \"Order\" AS \"t1\" ON \"t0\".\"Id\" = \"t1\".\"CustomerId\"",
+                []
+            ),
+            Statement(ledger, carried.SelectMany(x => x.g.DefaultIfEmpty(), (x, o) => new { x.c.Name, o!.Id }))
+        );
+        Writes(
+            (
+                "SELECT \"t1\".\"Id\" FROM \"Customer\" AS \"t0\""
+                    + " INNER JOIN \"Order\" AS \"t1\" ON \"t0\".\"Id\" = \"t1\".\"CustomerId\"",
+                []
+            ),
+            Statement(ledger, carried.SelectMany(x => x.c.Orders, (x, o) => o.Id))
+        );
+
+        Assert.EndsWith(
+            ": the groups of a GroupJoin cannot be part of a query's result.",
+            Refused(ledger, carried).Message,
+            StringComparison.Ordinal
+        );
+        Assert.EndsWith(
+            ": the groups of a GroupJoin cannot be part of a query's result.",
+            Refused(ledger, carried.Where(x => x.c.Id > 0)).Message,
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
     public void Refusals()
     {
         using Led.LedgerContext ledger = LedgerOracle.Offline();

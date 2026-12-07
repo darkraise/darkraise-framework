@@ -85,8 +85,10 @@ internal static partial class QueryTranslator
                     for (int i = 0; i < bindings.Length; i++)
                         bindings[i] = (creation.Bindings[i].Property, Remap(creation.Bindings[i].Value, columns, ref next));
                     return creation with { Arguments = arguments, Bindings = bindings };
-                case GroupElement:
-                    return element;
+                case GroupElement group:
+                    SqlExpression[] key = columns[next..(next + group.OuterKey.Length)];
+                    next += key.Length;
+                    return group with { OuterKey = key };
                 default:
                     throw new UnreachableException();
             }

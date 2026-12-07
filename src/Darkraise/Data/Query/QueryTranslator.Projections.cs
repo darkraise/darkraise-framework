@@ -295,7 +295,7 @@ internal static partial class QueryTranslator
                     .. creation.Arguments.SelectMany(Expressions),
                     .. creation.Bindings.SelectMany(binding => Expressions(binding.Value)),
                 ],
-                GroupElement => [],
+                GroupElement group => group.OuterKey,
                 _ => throw new UnreachableException(),
             };
     }

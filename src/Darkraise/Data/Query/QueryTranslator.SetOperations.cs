@@ -27,8 +27,6 @@ internal static partial class QueryTranslator
             aliases = right.aliases;
             pagingWarning ??= right.pagingWarning;
             untracked |= right.untracked;
-            if (right.pendingGroup is { } group)
-                throw Refused(group.Call, GroupJoinAlone);
             if (right.element is GroupingElement grouping)
                 throw Refused(grouping.Source, GroupNeedsSelect);
 

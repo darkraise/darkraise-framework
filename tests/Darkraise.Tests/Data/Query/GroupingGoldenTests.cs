@@ -401,6 +401,75 @@ public sealed class GroupingGoldenTests
     }
 
     [Fact]
+    public void Subquery_over_groups()
+    {
+        using Led.LedgerContext ledger = LedgerOracle.Offline();
+        IQueryable<IGrouping<int, Led.Order>> years = ledger.Orders.GroupBy(o => o.PlacedOn.Year);
+        int n = 2;
+        const string others =
+            "(SELECT COUNT(*)::integer FROM \"Order\" AS \"t2\""
+            + " WHERE EXTRACT(YEAR FROM \"t2\".\"PlacedOn\" AT TIME ZONE 'UTC')::integer = \"t1\".\"c0\")";
+
+        Writes(
+            (
+                "SELECT \"t1\".\"c0\", \"t1\".\"c1\", "
+                    + others
+                    + " FROM (SELECT "
+                    + Year
+                    + " AS \"c0\", COUNT(*)::integer AS \"c1\""
+                    + From
+                    + " GROUP BY "
+                    + Year
+                    + ") AS \"t1\"",
+                []
+            ),
+            Statement(
+                ledger,
+                years.Select(g => new
+                {
+                    g.Key,
+                    N = g.Count(),
+                    Others = ledger.Orders.Count(o => o.PlacedOn.Year == g.Key),
+                })
+            )
+        );
+        Writes(
+            (
+                "SELECT \"t1\".\"c0\" FROM (SELECT "
+                    + Year
+                    + " AS \"c0\""
+                    + From
+                    + " GROUP BY "
+                    + Year
+                    + ") AS \"t1\" WHERE "
+                    + others
+                    + " > $1",
+                [2]
+            ),
+            Statement(ledger, years.Where(g => ledger.Orders.Count(o => o.PlacedOn.Year == g.Key) > n).Select(g => g.Key))
+        );
+        // A later lambda over the same groups adds its aggregates to the derived table.
+        Writes(
+            (
+                "SELECT \"t1\".\"c0\", \"t1\".\"c1\" FROM (SELECT "
+                    + Year
+                    + " AS \"c0\", COUNT(*)::integer AS \"c1\""
+                    + From
+                    + " GROUP BY "
+                    + Year
+                    + ") AS \"t1\" WHERE "
+                    + others
+                    + " > $1",
+                [2]
+            ),
+            Statement(
+                ledger,
+                years.Where(g => ledger.Orders.Count(o => o.PlacedOn.Year == g.Key) > n).Select(g => new { g.Key, N = g.Count() })
+            )
+        );
+    }
+
+    [Fact]
     public void Final_groups_refused()
     {
         using Led.LedgerContext ledger = LedgerOracle.Offline();
