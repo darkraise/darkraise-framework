@@ -49,6 +49,46 @@ public sealed class UpdatePollerTests
         Assert.Equal(client.Offsets.Count, client.Offsets.Distinct().Count());
     }
 
+    [Fact]
+    public async Task Polling_goes_on_after_a_failed_getUpdates_call()
+    {
+        var failure = new InvalidOperationException("getUpdates");
+        var client = new FakeClient(_ => throw failure, Batch());
+        var handler = new RecordingHandler();
+
+        await PollUntilCallAsync(client, handler, 3);
+
+        Assert.Same(failure, Assert.Single(handler.Errors));
+        Assert.Equal([1, 2, 3], handler.Handled);
+        Assert.Equal(0, client.Offsets[1]);
+        Assert.Equal(4, client.Offsets[2]);
+    }
+
+    [Fact]
+    public async Task A_cancelled_poller_hands_the_rest_of_the_batch_to_no_handler()
+    {
+        var client = new FakeClient(Batch());
+        using var stop = new CancellationTokenSource();
+        var handler = new RecordingHandler
+        {
+            OnUpdate = (update, _) => update.UpdateId == 1 ? stop.CancelAsync() : Task.CompletedTask,
+        };
+        var poller = new UpdatePoller(client, handler, Options());
+
+        await poller.StartPollingAsync(stop.Token).WaitAsync(Guard);
+
+        Assert.Equal([1], handler.Handled);
+        Assert.Empty(handler.Errors);
+
+        using var secondStop = new CancellationTokenSource();
+        var again = poller.StartPollingAsync(secondStop.Token);
+        await client.Call(2).WaitAsync(Guard);
+        await secondStop.CancelAsync();
+        await again.WaitAsync(Guard);
+
+        Assert.Equal(2, client.Offsets[1]);
+    }
+
     [Theory]
     [InlineData("while-getting-updates")]
     [InlineData("while-handling-an-update")]
