@@ -66,6 +66,9 @@ internal static partial class QueryTranslator
                 at = step.Arguments[0];
             }
 
+            // Resolved before the nested translation copies the alias counter: a reference navigation on the path joins
+            // into this select and takes an alias.
+            Element? reached = at is MemberExpression { Expression: { } path } ? Resolve(path, parameter) : null;
             var nested = new Translation(model, rowTypes, dialect, expressions, sensitive)
             {
                 ignoreIncludes = true,
@@ -78,7 +81,7 @@ internal static partial class QueryTranslator
                 nested.scope[parameter] = outer;
             switch (at)
             {
-                case MemberExpression { Expression: { } path } member when Resolve(path, parameter) is EntityElement owner:
+                case MemberExpression member when reached is EntityElement owner:
                     Inner? inner =
                         owner.Type.FindNavigation(member.Member.Name) is { IsCollection: true } navigation
                             ? nested.NavigationInner(owner, navigation)
@@ -184,7 +187,10 @@ internal static partial class QueryTranslator
                 case nameof(Enumerable.Contains):
                     if (element is not ScalarElement item)
                         throw Refused(call, "Contains over a sequence reads a sequence of scalars: select one first.");
+                    // The item is read by the outer select, which may join for it: the two share one alias counter.
+                    outer.aliases = aliases;
                     SqlExpression value = outer.Value(call.Arguments[1], parameter);
+                    aliases = outer.aliases;
                     if (Paged || distinct)
                     {
                         Wrap(keepOrderings: true);

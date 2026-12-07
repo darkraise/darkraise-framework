@@ -170,6 +170,31 @@ public sealed class SubqueryGoldenTests
     }
 
     [Fact]
+    public void Aliases_follow_outer_joins()
+    {
+        using Led.LedgerContext ledger = LedgerOracle.Offline();
+        decimal t = 100m;
+        static string Joined(int alias) =>
+            $"SELECT \"t0\".\"Id\" FROM \"Order\" AS \"t0\" LEFT JOIN \"Customer\" AS \"t{alias}\" ON \"t0\".\"CustomerId\" = \"t{alias}\".\"Id\"";
+
+        Writes(
+            (
+                Joined(1)
+                    + " WHERE EXISTS (SELECT 1 FROM \"Order\" AS \"t2\" WHERE \"t2\".\"CustomerId\" = \"t1\".\"Id\" AND \"t2\".\"Total\" > $1)",
+                [100m]
+            ),
+            Statement(ledger, ledger.Orders.Where(o => o.Customer!.Orders.Any(x => x.Total > t)).Select(o => o.Id))
+        );
+        Writes(
+            (Joined(2) + " WHERE EXISTS (SELECT 1 FROM \"Customer\" AS \"t1\" WHERE \"t1\".\"Name\" = \"t2\".\"Name\")", []),
+            Statement(
+                ledger,
+                ledger.Orders.Where(o => ledger.Customers.Select(c => c.Name).Contains(o.Customer!.Name)).Select(o => o.Id)
+            )
+        );
+    }
+
+    [Fact]
     public void Refusals()
     {
         using Led.LedgerContext ledger = LedgerOracle.Offline();
