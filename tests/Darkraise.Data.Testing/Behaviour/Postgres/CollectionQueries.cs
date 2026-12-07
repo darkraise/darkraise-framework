@@ -495,6 +495,14 @@ public static class CollectionQueries
                 cancellation
             )
             .ConfigureAwait(false);
+        await Same(
+                customers.Select(c => c.Orders.Where(o => o.Total > c.MinTotal).Select(o => o.Backup?.Name)),
+                ledger.Customers.Select(c => c.Orders.Where(o => o.Total > c.MinTotal).Select(o => o.Backup!.Name)),
+                ValuesText,
+                "a filter reading the customer, then a selection through the backup",
+                cancellation
+            )
+            .ConfigureAwait(false);
     }
 
     // A19: the result's identity after a join, through an object holding the entity, over a distinct root, under a
