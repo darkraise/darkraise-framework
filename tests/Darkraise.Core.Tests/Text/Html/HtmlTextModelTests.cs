@@ -1,4 +1,5 @@
 using System.Globalization;
+using Darkraise.Text.Html;
 using Darkraise.Text.Html.Core;
 using Darkraise.Text.Html.Parsing;
 using Darkraise.Text.Html.Serialization;
@@ -348,5 +349,35 @@ public class HtmlTextModelTests
         Assert.Throws<InvalidOperationException>(() => DocumentOf(DivChain(1026)).ToHtml());
         Assert.NotEmpty(DivChain(1026).InnerHtml);
         Assert.Throws<InvalidOperationException>(() => DivChain(1027).InnerHtml);
+    }
+
+    [Fact]
+    public void References_without_a_semicolon_follow_the_html_rule()
+    {
+        var link = FirstElement("<a href=\"?q=x&lang=en&copy=1&amp;z=2\">l</a>", "a");
+        Assert.Equal("?q=x&lang=en&copy=1&z=2", link.GetAttribute("href"));
+        Assert.Contains("href=\"?q=x&amp;lang=en&amp;copy=1&amp;z=2\"", link.OuterHtml);
+
+        Assert.Equal("&lang=en", FirstElement("<p>&lang=en</p>", "p").InnerText);
+        Assert.Equal("&copyright", FirstElement("<p>&copyright</p>", "p").InnerText);
+        Assert.Equal("© 2026", FirstElement("<p>&copy 2026</p>", "p").InnerText);
+        Assert.Equal("〈", FirstElement("<p>&lang;</p>", "p").InnerText);
+        Assert.Equal("&amp=1", FirstElement("<a href=\"&amp=1\">l</a>", "a").GetAttribute("href"));
+        Assert.Equal("©=1", FirstElement("<a href=\"&copy;=1\">l</a>", "a").GetAttribute("href"));
+        Assert.Equal("© 2026 &lang=en", FirstElement("<title>&copy 2026 &lang=en</title>", "title").InnerText);
+    }
+
+    [Fact]
+    public void A_hundred_names_are_decoded_without_a_semicolon()
+    {
+        var names = HtmlConstants.NamesDecodedWithoutSemicolon;
+        Assert.Equal(100, names.Count);
+        foreach (var name in new[] { "amp", "lt", "gt", "quot", "nbsp", "copy", "yuml" })
+        {
+            Assert.Contains(name, names);
+        }
+
+        Assert.DoesNotContain("lang", names);
+        Assert.DoesNotContain("apos", names);
     }
 }

@@ -19,8 +19,8 @@ namespace Darkraise.Text.Html.Parsing;
 /// and continues in an appropriate recovery state.
 /// </para>
 /// <para>
-/// Entity decoding (named and numeric character references) is performed inline during
-/// tokenization and is controlled by <see cref="HtmlParserOptions.DecodeEntities"/>. Line and
+/// Character references (named and numeric) are always decoded inline during tokenization, in text
+/// and attribute values, except inside <c>script</c>, <c>style</c> and <c>xmp</c>. Line and
 /// column positions (1-based) are tracked and stamped on every emitted token.
 /// </para>
 /// </remarks>
@@ -284,12 +284,12 @@ internal sealed class HtmlTokenizer
             return null;
         }
 
-        if (c == '&' && _options.DecodeEntities)
+        if (c == '&')
         {
             int tl = _line,
                 tc = _column;
             Advance(); // consume '&'
-            var decoded = ConsumeCharacterReference();
+            var decoded = ConsumeCharacterReference(inAttributeValue: false);
             return new TextToken(decoded) { Line = tl, Column = tc };
         }
 
@@ -573,10 +573,10 @@ internal sealed class HtmlTokenizer
             return null;
         }
 
-        if (c == '&' && _options.DecodeEntities)
+        if (c == '&')
         {
             Advance(); // consume '&'
-            _attrValueBuffer.Append(ConsumeCharacterReference());
+            _attrValueBuffer.Append(ConsumeCharacterReference(inAttributeValue: true));
             return null;
         }
 
@@ -597,10 +597,10 @@ internal sealed class HtmlTokenizer
             return null;
         }
 
-        if (c == '&' && _options.DecodeEntities)
+        if (c == '&')
         {
             Advance(); // consume '&'
-            _attrValueBuffer.Append(ConsumeCharacterReference());
+            _attrValueBuffer.Append(ConsumeCharacterReference(inAttributeValue: true));
             return null;
         }
 
@@ -621,10 +621,10 @@ internal sealed class HtmlTokenizer
             return null;
         }
 
-        if (c == '&' && _options.DecodeEntities)
+        if (c == '&')
         {
             Advance(); // consume '&'
-            _attrValueBuffer.Append(ConsumeCharacterReference());
+            _attrValueBuffer.Append(ConsumeCharacterReference(inAttributeValue: true));
             return null;
         }
 
@@ -1037,10 +1037,10 @@ internal sealed class HtmlTokenizer
             return FinishRawRegion(_rawEndTagName);
         }
 
-        if (c == '&' && _options.DecodeEntities && HtmlConstants.IsEscapableTextElement(_rawEndTagName))
+        if (c == '&' && HtmlConstants.IsEscapableTextElement(_rawEndTagName))
         {
             Advance();
-            _rawBuffer.Append(ConsumeCharacterReference());
+            _rawBuffer.Append(ConsumeCharacterReference(inAttributeValue: false));
             return null;
         }
 
@@ -1423,9 +1423,12 @@ internal sealed class HtmlTokenizer
 
     /// <summary>
     /// Consumes a character reference starting immediately after the already-consumed <c>&amp;</c>.
-    /// Returns the decoded replacement string, or a literal <c>&amp;</c> on failure.
+    /// Returns the decoded replacement string, or a literal <c>&amp;</c> on failure. A named reference
+    /// without its <c>;</c> is decoded only for the names of
+    /// <see cref="HtmlConstants.NamesDecodedWithoutSemicolon"/>, and in an attribute value not when an
+    /// <c>=</c> follows it.
     /// </summary>
-    private string ConsumeCharacterReference()
+    private string ConsumeCharacterReference(bool inAttributeValue)
     {
         if (_position >= _source.Length)
         {
@@ -1451,17 +1454,21 @@ internal sealed class HtmlTokenizer
             _column++;
         }
 
-        bool hasSemicolon = _position < _source.Length && _source[_position] == ';';
-        if (hasSemicolon)
-        {
-            _position++;
-            _column++;
-        }
-
         var nameStr = name.ToString();
         if (nameStr.Length > 0 && HtmlConstants.NamedEntities.TryGetValue(nameStr, out var replacement))
         {
-            return replacement;
+            if (_position < _source.Length && _source[_position] == ';')
+            {
+                _position++;
+                _column++;
+                return replacement;
+            }
+
+            bool equalsFollows = _position < _source.Length && _source[_position] == '=';
+            if (HtmlConstants.NamesDecodedWithoutSemicolon.Contains(nameStr) && !(inAttributeValue && equalsFollows))
+            {
+                return replacement;
+            }
         }
 
         // Unrecognised — rewind and return the literal '&'.

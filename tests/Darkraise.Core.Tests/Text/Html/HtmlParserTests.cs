@@ -844,33 +844,12 @@ public sealed class HtmlParserTests
     public void Parse_WithDecodeEntitiesEnabled_NamedEntityDecodedInTextNode()
     {
         const string html = "<html><body><p>&amp;</p></body></html>";
-        var options = new HtmlParserOptions { DecodeEntities = true };
+        var options = new HtmlParserOptions();
 
         var doc = HtmlParser.Parse(html, options);
         var p = doc.Body!.FirstElementChild!;
 
         Assert.Equal("&", p.InnerText);
-    }
-
-    [Fact]
-    public void Parse_WithDecodeEntitiesDisabled_EntitySequencePreservedRaw()
-    {
-        const string html = "<html><body><p>&amp;</p></body></html>";
-        var options = new HtmlParserOptions { DecodeEntities = false };
-
-        var doc = HtmlParser.Parse(html, options);
-        var p = doc.Body!.FirstElementChild!;
-        var textNode = p.FirstChild as HtmlTextNode;
-
-        Assert.NotNull(textNode);
-        // With decoding off, the raw entity text should remain unchanged.
-        Assert.Equal("&amp;", textNode!.Text);
-    }
-
-    [Fact]
-    public void Parse_DefaultOptions_DecodeEntitiesIsTrue()
-    {
-        Assert.True(HtmlParser.DefaultOptions.DecodeEntities);
     }
 
     [Fact]
