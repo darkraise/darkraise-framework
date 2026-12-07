@@ -132,6 +132,10 @@ internal static partial class QueryTranslator
     // The groups of a GroupJoin, which the next SelectMany joins: the inner source, its element and the key condition.
     private sealed record GroupElement(SqlSource Source, Element Inner, SqlExpression On, MethodCallExpression Call) : Element;
 
+    // The groups of a GroupBy (spec §3.2): the key's element, whose expressions are the select's GROUP BY, the element
+    // of each group's rows, and the GroupBy call.
+    private sealed record GroupingElement(Element Key, Element Rows, MethodCallExpression Source) : Element;
+
     // An inner sequence of a join: its source, its element and the predicate its Where operators make.
     private sealed record Inner(SqlSource Source, Element Element, SqlExpression? Predicate);
 
@@ -163,6 +167,8 @@ internal static partial class QueryTranslator
         private SqlExpression? limit;
         private SqlExpression? offset;
         private bool distinct;
+        private List<SqlExpression> groupBy = [];
+        private SqlExpression? having;
         private SqlColumnRef? occurrence;
         private int aliases;
         private string? pagingWarning;
@@ -224,6 +230,8 @@ internal static partial class QueryTranslator
             Apply(tree);
             if (pendingGroup is { } group)
                 throw Refused(group.Call, GroupJoinAlone);
+            if (element is GroupingElement grouping)
+                throw Refused(grouping.Source, GroupNeedsSelect);
             composed |= terminal is not (TerminalOperator.ToList or TerminalOperator.ToArray or TerminalOperator.Stream);
             return terminal switch
             {
@@ -402,6 +410,8 @@ internal static partial class QueryTranslator
             string name = call.Method.Name;
             if (pendingGroup is { } group && name != nameof(Queryable.SelectMany))
                 throw Refused(group.Call, GroupJoinAlone);
+            if (element is GroupingElement grouping && name != nameof(Queryable.Select))
+                throw Refused(grouping.Source, GroupNeedsSelect);
             switch (name)
             {
                 case nameof(Queryable.Where):
@@ -463,6 +473,9 @@ internal static partial class QueryTranslator
                     break;
                 case nameof(Queryable.SelectMany):
                     SelectMany(call);
+                    break;
+                case nameof(Queryable.GroupBy):
+                    GroupBy(call);
                     break;
                 default:
                     throw Refused(call, name + " is not supported by Darkraise.Data queries.");

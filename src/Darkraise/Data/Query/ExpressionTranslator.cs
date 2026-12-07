@@ -127,6 +127,10 @@ internal sealed class ExpressionTranslator
         ArgumentNullException.ThrowIfNull(body);
         ArgumentNullException.ThrowIfNull(binder);
         RefuseSubqueries(body);
+        // A binder may translate a nested lambda through this translator, so the binder and null test found on entry are
+        // restored on exit.
+        Func<Expression, Mapped?> outerBind = bind;
+        Func<Expression, bool, SqlExpression?> outerNullTest = nullTest;
         bind = binder;
         nullTest = entityNullTest ?? (static (_, _) => null);
         try
@@ -135,8 +139,8 @@ internal sealed class ExpressionTranslator
         }
         finally
         {
-            bind = static _ => null;
-            nullTest = static (_, _) => null;
+            bind = outerBind;
+            nullTest = outerNullTest;
         }
     }
 

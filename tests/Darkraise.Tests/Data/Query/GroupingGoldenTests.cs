@@ -1,0 +1,265 @@
+using System.Linq.Expressions;
+using Darkraise.Data;
+using Darkraise.Data.Query;
+using Darkraise.Data.Testing.Query;
+using Led = Darkraise.Data.Testing.Model.Grouping;
+
+namespace Darkraise.Tests.Data.Query;
+
+public sealed class GroupingGoldenTests
+{
+    private const string From = " FROM \"Order\" AS \"t0\"";
+
+    private const string ByCustomer = From + " GROUP BY \"t0\".\"CustomerId\"";
+
+    private const string Year = "EXTRACT(YEAR FROM \"t0\".\"PlacedOn\" AT TIME ZONE 'UTC')::integer";
+
+    [Fact]
+    public void Aggregates()
+    {
+        using Led.LedgerContext ledger = LedgerOracle.Offline();
+
+        Writes(
+            (
+                "SELECT \"t0\".\"CustomerId\", COUNT(*)::integer, COALESCE(SUM(\"t0\".\"Total\"), 0)::numeric,"
+                    + " MIN(\"t0\".\"Total\"), MAX(\"t0\".\"Total\"), AVG(\"t0\".\"Total\")::numeric"
+                    + ByCustomer,
+                []
+            ),
+            Statement(
+                ledger,
+                ledger
+                    .Orders.GroupBy(o => o.CustomerId)
+                    .Select(g => new
+                    {
+                        g.Key,
+                        N = g.Count(),
+                        Total = g.Sum(o => o.Total),
+                        Low = g.Min(o => o.Total),
+                        High = g.Max(o => o.Total),
+                        Mean = g.Average(o => o.Total),
+                    })
+            )
+        );
+        Writes(
+            ("SELECT COUNT(*)" + ByCustomer, []),
+            Statement(ledger, ledger.Orders.GroupBy(o => o.CustomerId).Select(g => g.LongCount()))
+        );
+        Writes(
+            ("SELECT AVG(\"t0\".\"Quantity\"::double precision) FROM \"Line\" AS \"t0\" GROUP BY \"t0\".\"OrderId\"", []),
+            Statement(ledger, ledger.Lines.GroupBy(l => l.OrderId).Select(g => g.Average(l => l.Quantity)))
+        );
+    }
+
+    [Fact]
+    public void Keys()
+    {
+        using Led.LedgerContext ledger = LedgerOracle.Offline();
+        decimal t = 100m;
+        const string counted = "SELECT \"t0\".\"CustomerId\", COUNT(*)::integer" + ByCustomer;
+
+        Writes(
+            (
+                "SELECT \"t0\".\"CustomerId\", "
+                    + Year
+                    + ", COUNT(*)::integer"
+                    + From
+                    + " GROUP BY \"t0\".\"CustomerId\", "
+                    + Year,
+                []
+            ),
+            Statement(
+                ledger,
+                ledger
+                    .Orders.GroupBy(o => new { o.CustomerId, o.PlacedOn.Year })
+                    .Select(g => new
+                    {
+                        g.Key.CustomerId,
+                        g.Key.Year,
+                        N = g.Count(),
+                    })
+            )
+        );
+        Writes(
+            ("SELECT \"t0\".\"Total\" > $1, COUNT(*)::integer" + From + " GROUP BY \"t0\".\"Total\" > $1", [100m]),
+            Statement(ledger, ledger.Orders.GroupBy(o => o.Total > t).Select(g => new { g.Key, N = g.Count() }))
+        );
+        Writes(
+            ("SELECT $1, COUNT(*)::integer" + From + " GROUP BY $1", [1]),
+            Statement(ledger, ledger.Orders.GroupBy(o => 1).Select(g => new { g.Key, N = g.Count() }))
+        );
+        Writes(
+            ("SELECT \"t0\".\"CustomerId\", COALESCE(SUM(\"t0\".\"Total\"), 0)::numeric" + ByCustomer, []),
+            Statement(ledger, ledger.Orders.GroupBy(o => o.CustomerId, o => o.Total).Select(g => new { g.Key, Sum = g.Sum() }))
+        );
+        Writes(
+            (counted, []),
+            Statement(ledger, ledger.Orders.GroupBy(o => o.CustomerId).Select(g => new { g.Key, N = g.Count() }))
+        );
+        Writes(
+            (counted, []),
+            Statement(ledger, ledger.Orders.GroupBy(o => o.CustomerId, (k, g) => new { Key = k, N = g.Count() }))
+        );
+        Writes(
+            ("SELECT \"t0\".\"CustomerId\", COALESCE(SUM(\"t0\".\"Total\"), 0)::numeric" + ByCustomer, []),
+            Statement(
+                ledger,
+                ledger.Orders.GroupBy(o => o.CustomerId, o => o.Total, (k, totals) => new { Key = k, Sum = totals.Sum() })
+            )
+        );
+        Writes(
+            (
+                "SELECT \"t1\".\"Name\", COUNT(*)::integer"
+                    + From
+                    + " LEFT JOIN \"Customer\" AS \"t1\" ON \"t0\".\"CustomerId\" = \"t1\".\"Id\" GROUP BY \"t1\".\"Name\"",
+                []
+            ),
+            Statement(ledger, ledger.Orders.GroupBy(o => o.Customer!.Name).Select(g => new { g.Key, N = g.Count() }))
+        );
+        const string day = "date_trunc('day', \"t0\".\"PlacedOn\", 'UTC')";
+        Writes(
+            ("SELECT " + day + ", COUNT(*)::integer" + From + " GROUP BY " + day, []),
+            Statement(ledger, ledger.Orders.GroupBy(o => o.PlacedOn.Date).Select(g => new { g.Key, N = g.Count() }))
+        );
+    }
+
+    [Fact]
+    public void Filtered_and_distinct()
+    {
+        using Led.LedgerContext ledger = LedgerOracle.Offline();
+        decimal t = 100m;
+        IQueryable<IGrouping<int?, Led.Order>> groups = ledger.Orders.GroupBy(o => o.CustomerId);
+        const string countOver = "SELECT COUNT(CASE WHEN \"t0\".\"Total\" > $1 THEN 1 END)::integer" + ByCustomer;
+        (string Sql, object?[] Values)[] written =
+        [
+            Statement(ledger, groups.Select(g => g.Count(o => o.Total > t))),
+            Statement(ledger, groups.Select(g => g.Where(o => o.Total > t).Count())),
+            Statement(ledger, groups.Select(g => g.Where(o => o.Total > t).Sum(o => o.Total))),
+            Statement(ledger, groups.Select(g => g.Select(o => o.Note).Distinct().Count())),
+            Statement(ledger, groups.Select(g => g.Select(o => o.Total).Distinct().Count())),
+            Statement(ledger, groups.Select(g => g.Select(o => o.Total).Distinct().Sum())),
+            Statement(ledger, groups.Select(g => g.Select(o => o.Total).Distinct().Max())),
+            Statement(ledger, groups.Select(g => g.Where(o => o.Total > t).Where(o => o.Note != null).Count())),
+        ];
+
+        (string Sql, object?[] Values)[] expected =
+        [
+            (countOver, [100m]),
+            (countOver, [100m]),
+            ("SELECT COALESCE(SUM(CASE WHEN \"t0\".\"Total\" > $1 THEN \"t0\".\"Total\" END), 0)::numeric" + ByCustomer, [100m]),
+            (
+                "SELECT (COUNT(DISTINCT \"t0\".\"Note\") + COALESCE(MAX(CASE WHEN \"t0\".\"Note\" IS NULL THEN 1 ELSE 0 END), 0))::integer"
+                    + ByCustomer,
+                []
+            ),
+            ("SELECT COUNT(DISTINCT \"t0\".\"Total\")::integer" + ByCustomer, []),
+            ("SELECT COALESCE(SUM(DISTINCT \"t0\".\"Total\"), 0)::numeric" + ByCustomer, []),
+            ("SELECT MAX(\"t0\".\"Total\")" + ByCustomer, []),
+            (
+                "SELECT COUNT(CASE WHEN \"t0\".\"Total\" > $1 AND \"t0\".\"Note\" IS NOT NULL THEN 1 END)::integer" + ByCustomer,
+                [100m]
+            ),
+        ];
+        Assert.Equal(expected.Length, written.Length);
+        for (int i = 0; i < expected.Length; i++)
+            Writes(expected[i], written[i]);
+        Assert.All(written, statement => Assert.DoesNotContain("FILTER", statement.Sql, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Refused_group_reads()
+    {
+        using Led.LedgerContext ledger = LedgerOracle.Offline();
+        IQueryable<IGrouping<int?, Led.Order>> groups = ledger.Orders.GroupBy(o => o.CustomerId);
+        QueryCache cache = ledger.GetQueries();
+        IReadOnlyList<int> before = cache.TextsPerShape();
+
+        NotSupportedException paged = Refused(ledger, groups.Select(g => g.OrderBy(o => o.Total).Take(2).Sum(o => o.Total)));
+        Assert.EndsWith(
+            ": between a group and its aggregate only Where, Select and Distinct translate, in that order.",
+            paged.Message,
+            StringComparison.Ordinal
+        );
+        Refused(ledger, groups.Select(g => g.Select(o => new { o.Id, o.Total }).Distinct().Count()));
+        Refused(ledger, ledger.Orders.GroupBy(o => o.Note, StringComparer.Ordinal).Select(g => g.Count()));
+        Refused(ledger, ledger.Orders.GroupBy(o => o.Customer).Select(g => g.Count()));
+        Refused(ledger, groups.Select(g => g.Min(o => o.Status)));
+
+        Assert.Equal(before, cache.TextsPerShape());
+    }
+
+    [Fact]
+    public void A_query_returning_groups_is_refused()
+    {
+        using Led.LedgerContext ledger = LedgerOracle.Offline();
+
+        NotSupportedException error = Refused(ledger, ledger.Orders.GroupBy(o => o.CustomerId));
+
+        Assert.Equal(
+            "Order.GroupBy(o => o.CustomerId): a GroupBy must be followed by a Select of each group's Key, aggregates or elements.",
+            error.Message
+        );
+    }
+
+    [Fact]
+    public void Grouping_a_paged_select()
+    {
+        using Led.LedgerContext ledger = LedgerOracle.Offline();
+        int n = 5;
+
+        Writes(
+            (
+                "SELECT \"t1\".\"c3\", COUNT(*)::integer FROM (SELECT \"t0\".\"Id\" AS \"c0\", \"t0\".\"At\" AS \"c1\","
+                    + " \"t0\".\"BackupId\" AS \"c2\", \"t0\".\"CustomerId\" AS \"c3\", \"t0\".\"Day\" AS \"c4\","
+                    + " \"t0\".\"LocalStamp\" AS \"c5\", \"t0\".\"Note\" AS \"c6\", \"t0\".\"PlacedOn\" AS \"c7\","
+                    + " \"t0\".\"Reference\" AS \"c8\", \"t0\".\"Stamped\" AS \"c9\", \"t0\".\"Status\" AS \"c10\","
+                    + " \"t0\".\"Total\" AS \"c11\""
+                    + From
+                    + " ORDER BY \"t0\".\"Id\" LIMIT $1) AS \"t1\" GROUP BY \"t1\".\"c3\"",
+                [5L]
+            ),
+            Statement(
+                ledger,
+                ledger.Orders.OrderBy(o => o.Id).Take(n).GroupBy(o => o.CustomerId).Select(g => new { g.Key, N = g.Count() })
+            )
+        );
+
+        Writes(
+            (
+                "SELECT \"t1\".\"c0\", COALESCE(SUM(\"t1\".\"c1\"), 0)::numeric FROM (SELECT DISTINCT \"t0\".\"CustomerId\" AS \"c0\","
+                    + " \"t0\".\"Total\" AS \"c1\""
+                    + From
+                    + ") AS \"t1\" GROUP BY \"t1\".\"c0\"",
+                []
+            ),
+            Statement(
+                ledger,
+                ledger
+                    .Orders.Select(o => new { o.CustomerId, o.Total })
+                    .Distinct()
+                    .GroupBy(x => x.CustomerId)
+                    .Select(g => new { g.Key, Sum = g.Sum(x => x.Total) })
+            )
+        );
+    }
+
+    private static (string Sql, object?[] Values) Statement(Led.LedgerContext ledger, IQueryable query)
+    {
+        (string sql, IReadOnlyList<object?> values) = Assert.Single(
+            ledger.QueryProvider.StatementsForTest(query.Expression, TerminalOperator.ToList)
+        );
+        return (sql, [.. values]);
+    }
+
+    // A tuple compares its object?[] by reference, so the text and the values are asserted apart.
+    private static void Writes((string Sql, object?[] Values) expected, (string Sql, object?[] Values) actual)
+    {
+        Assert.Equal(expected.Sql, actual.Sql);
+        Assert.Equal(expected.Values, actual.Values);
+    }
+
+    private static NotSupportedException Refused(Led.LedgerContext ledger, IQueryable query) =>
+        Assert.Throws<NotSupportedException>(() =>
+            ledger.QueryProvider.Executor.Prepare<Led.Order, object>(query.Expression, TerminalOperator.ToList, out _)
+        );
+}

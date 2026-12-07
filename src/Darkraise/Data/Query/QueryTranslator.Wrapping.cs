@@ -48,10 +48,16 @@ internal static partial class QueryTranslator
                 occurrence = Column(new SqlRowNumber([], [.. orderings]));
                 outer.Add(new SqlOrdering(occurrence, Descending: false));
             }
-            var inner = new SelectExpression(source, predicate, Paged ? orderings : [], limit, offset, distinct, projection);
+            var inner = new SelectExpression(source, predicate, Paged ? orderings : [], limit, offset, distinct, projection)
+            {
+                GroupBy = groupBy,
+                Having = having,
+            };
             source = new SqlDerivedSource(inner, alias);
             joins = [];
             predicate = null;
+            groupBy = [];
+            having = null;
             orderings = outer;
             limit = null;
             offset = null;
@@ -123,12 +129,15 @@ internal static partial class QueryTranslator
             SqlExpression? Limit,
             SqlExpression? Offset,
             bool Distinct,
+            List<SqlExpression> GroupBy,
+            SqlExpression? Having,
             Element Element,
             Dictionary<(SqlExpression[] Owner, RuntimeNavigation Navigation), EntityElement> Joins,
             int Aliases
         );
 
-        private State Save() => new(source, predicate, [.. orderings], limit, offset, distinct, element, new(joins), aliases);
+        private State Save() =>
+            new(source, predicate, [.. orderings], limit, offset, distinct, [.. groupBy], having, element, new(joins), aliases);
 
         private void Restore(State state)
         {
@@ -138,6 +147,8 @@ internal static partial class QueryTranslator
             limit = state.Limit;
             offset = state.Offset;
             distinct = state.Distinct;
+            groupBy = [.. state.GroupBy];
+            having = state.Having;
             element = state.Element;
             joins = new(state.Joins);
             aliases = state.Aliases;
@@ -188,38 +199,43 @@ internal static partial class QueryTranslator
             {
                 if (element is not ScalarElement scalar)
                     throw Refused(tree, name + " needs a scalar: select one first.");
-                if (terminal is TerminalOperator.Min or TerminalOperator.Max && scalar.Value.EnumType is not null)
-                    throw Refused(tree, name + " of an enum is not supported.");
-                SqlExpression operand = scalar.Value.Sql;
-                result = scalar.ClrType;
-                switch (terminal)
-                {
-                    case TerminalOperator.Sum:
-                        aggregate = new SqlAggregate(
-                            SqlAggregateKind.Sum,
-                            operand,
-                            operand.Kind,
-                            dialect.WrittenType(operand.Kind),
-                            false
-                        );
-                        break;
-                    case TerminalOperator.Average:
-                        Type underlying = Nullable.GetUnderlyingType(result) ?? result;
-                        bool integer = underlying == typeof(int) || underlying == typeof(long);
-                        ScalarKind kind = integer ? ScalarKind.Double : operand.Kind;
-                        if (integer)
-                            result = underlying == result ? typeof(double) : typeof(double?);
-                        aggregate = new SqlAggregate(SqlAggregateKind.Average, operand, kind, dialect.WrittenType(kind), true);
-                        break;
-                    default:
-                        SqlAggregateKind extreme = terminal == TerminalOperator.Min ? SqlAggregateKind.Min : SqlAggregateKind.Max;
-                        aggregate = new SqlAggregate(extreme, operand, operand.Kind, operand.StoreType, true);
-                        break;
-                }
+                aggregate = Aggregated(terminal, scalar, tree, out result);
             }
 
             SelectExpression select = Current([new SqlProjection(aggregate, null)]);
             return Done(select, new ScalarProjection(aggregate.Kind, 0, result, name));
+        }
+
+        // The aggregate of a scalar terminal, or of a group read (spec §3.4), typed as C# types it: SUM in its operand's
+        // kind, AVG of an integer in double, MIN and MAX in the operand's store type.
+        private SqlAggregate Aggregated(TerminalOperator terminal, ScalarElement scalar, Expression node, out Type result)
+        {
+            string name = terminal.ToString();
+            if (terminal is TerminalOperator.Min or TerminalOperator.Max && scalar.Value.EnumType is not null)
+                throw Refused(node, name + " of an enum is not supported.");
+            SqlExpression operand = scalar.Value.Sql;
+            result = scalar.ClrType;
+            switch (terminal)
+            {
+                case TerminalOperator.Sum:
+                    return new SqlAggregate(
+                        SqlAggregateKind.Sum,
+                        operand,
+                        operand.Kind,
+                        dialect.WrittenType(operand.Kind),
+                        false
+                    );
+                case TerminalOperator.Average:
+                    Type underlying = Nullable.GetUnderlyingType(result) ?? result;
+                    bool integer = underlying == typeof(int) || underlying == typeof(long);
+                    ScalarKind kind = integer ? ScalarKind.Double : operand.Kind;
+                    if (integer)
+                        result = underlying == result ? typeof(double) : typeof(double?);
+                    return new SqlAggregate(SqlAggregateKind.Average, operand, kind, dialect.WrittenType(kind), true);
+                default:
+                    SqlAggregateKind extreme = terminal == TerminalOperator.Min ? SqlAggregateKind.Min : SqlAggregateKind.Max;
+                    return new SqlAggregate(extreme, operand, operand.Kind, operand.StoreType, true);
+            }
         }
 
         // An aggregate or test removes the select's orderings; a paged or distinct select keeps its own inside a
@@ -233,7 +249,7 @@ internal static partial class QueryTranslator
         }
 
         private SelectExpression Current(IReadOnlyList<SqlProjection> projection) =>
-            new(source, predicate, orderings, limit, offset, distinct, projection);
+            new(source, predicate, orderings, limit, offset, distinct, projection) { GroupBy = [.. groupBy], Having = having };
 
         private TranslatedQuery Done(SelectExpression select, ProjectionPlan projection) =>
             new(NullSemantics.Rewrite(select), projection, [.. expressions.Plans], pagingWarning, composed)

@@ -481,7 +481,7 @@ public sealed class OperatorGoldenTests
                 s => Patrons(s).GroupBy(p => p.Age).Expression,
                 TerminalOperator.ToList,
                 "Patron.GroupBy(p => p.Age)",
-                "GroupBy" + unsupported
+                "a GroupBy must be followed by a Select of each group's Key, aggregates or elements."
             ),
             ["last"] = new(
                 s => Expression.Call(typeof(Queryable), nameof(Queryable.Last), [typeof(Patron)], Patrons(s).Expression),
