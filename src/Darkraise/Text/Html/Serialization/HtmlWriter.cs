@@ -415,7 +415,25 @@ public sealed class HtmlWriter
             case HtmlNodeType.Comment:
                 WriteComment((HtmlComment)node, writer, options, depth, parentIsRaw);
                 break;
+
+            case HtmlNodeType.Attribute:
+                WriteAttributeNode((HtmlAttribute)node, writer, options, probe);
+                break;
         }
+    }
+
+    private static void WriteAttributeNode(
+        HtmlAttribute attribute,
+        TextWriter writer,
+        HtmlWriterOptions options,
+        RepresentabilityProbe? probe
+    )
+    {
+        writer.Write(attribute.Name);
+        writer.Write('=');
+        writer.Write(options.AttributeQuoteChar);
+        WriteEncodedAttributeValue(attribute.Value, writer, options.AttributeQuoteChar, probe);
+        writer.Write(options.AttributeQuoteChar);
     }
 
     // -------------------------------------------------------------------------
