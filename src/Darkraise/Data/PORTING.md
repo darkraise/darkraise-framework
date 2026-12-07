@@ -302,7 +302,7 @@ members; `ExecuteUpdateAsync`, `ExecuteDeleteAsync` and concurrency tokens (a la
 | `ComplexProperties` | unsupported | - | |
 | `ComplexProperty` | unsupported | - | |
 | `Context` | unsupported | - | |
-| `CurrentValues` | unsupported | - | |
+| `CurrentValues` | supported | `EntityEntry.CurrentValues` | |
 | `DebugView` | unsupported | - | |
 | `DetectChanges` | unsupported | - | |
 | `Entity` | supported | `EntityEntry.Entity` | |
@@ -315,7 +315,7 @@ members; `ExecuteUpdateAsync`, `ExecuteDeleteAsync` and concurrency tokens (a la
 | `Metadata` | unsupported | - | |
 | `Navigation` | unsupported | - | |
 | `Navigations` | unsupported | - | |
-| `OriginalValues` | unsupported | - | |
+| `OriginalValues` | supported | `EntityEntry.OriginalValues` | |
 | `Properties` | unsupported | - | |
 | `Property` | different | `EntityEntry.Property` | the overload taking the property's name only; reading or setting a value needs a tracked entity |
 | `Reference` | unsupported | - | |
@@ -344,7 +344,7 @@ members; `ExecuteUpdateAsync`, `ExecuteDeleteAsync` and concurrency tokens (a la
 | `IsModified` | different | `PropertyEntry.IsModified` | read-only: a property is marked by changing its value |
 | `IsTemporary` | unsupported | - | no temporary values: an unassigned generated key holds its CLR default |
 | `Metadata` | unsupported | - | no public model API |
-| `OriginalValue` | different | `PropertyEntry.OriginalValue` | read-only |
+| `OriginalValue` | supported | `PropertyEntry.OriginalValue` | |
 
 ### `Microsoft.EntityFrameworkCore.ChangeTracking.PropertyValues`
 
