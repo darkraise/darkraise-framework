@@ -113,6 +113,9 @@ public class XPathAttributeTests
             Assert.Contains(ancestors, n => ReferenceEquals(n, expected));
         }
 
+        AssertNodes(ancestors, expectedAncestors);
+        Assert.Same(h, h.SelectNodes("ancestor-or-self::node()")[^1]);
+
         Assert.Empty(h.SelectNodes("child::node()"));
         Assert.Empty(h.SelectNodes("descendant::node()"));
         Assert.Empty(h.SelectNodes("following-sibling::node()"));
