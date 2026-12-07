@@ -1,3 +1,4 @@
+using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Primitives;
 using Xunit;
@@ -48,7 +49,7 @@ public sealed class GifQuantizerTests
             }
         );
 
-        var q = GifPaletteBuilderTests.BuildWhole(source, size, GifDither.None);
+        var q = GifPaletteBuilderTests.BuildWhole(source, size, PaletteDither.None);
 
         Assert.Equal(101, q.TableEntries);
         Assert.Equal(100, q.TransparentIndex);
@@ -74,7 +75,7 @@ public sealed class GifQuantizerTests
     {
         byte[] source = Bgra(4, 4, (x, y) => Colour((y * 4) + x));
 
-        var q = GifPaletteBuilderTests.BuildWhole(source, new SizeI(4, 4), GifDither.None);
+        var q = GifPaletteBuilderTests.BuildWhole(source, new SizeI(4, 4), PaletteDither.None);
 
         Assert.Equal(-1, q.TransparentIndex);
         Assert.Equal(16, q.TableEntries);
@@ -85,7 +86,7 @@ public sealed class GifQuantizerTests
     {
         byte[] source = Bgra(3, 2, (_, _) => Colour(7, 0));
 
-        var q = GifPaletteBuilderTests.BuildWhole(source, new SizeI(3, 2), GifDither.None);
+        var q = GifPaletteBuilderTests.BuildWhole(source, new SizeI(3, 2), PaletteDither.None);
 
         Assert.Equal(1, q.TableEntries);
         Assert.Equal(0, q.TransparentIndex);
@@ -101,7 +102,7 @@ public sealed class GifQuantizerTests
             (x, _) => x == 0 ? ((byte)40, (byte)50, (byte)60, (byte)127) : ((byte)40, (byte)50, (byte)60, (byte)128)
         );
 
-        var q = GifPaletteBuilderTests.BuildWhole(source, new SizeI(2, 1), GifDither.None);
+        var q = GifPaletteBuilderTests.BuildWhole(source, new SizeI(2, 1), PaletteDither.None);
 
         Assert.True(q.TransparentIndex >= 0);
         Assert.Equal(q.TransparentIndex, q.Indices[0]);
@@ -124,7 +125,7 @@ public sealed class GifQuantizerTests
             }
         );
 
-        var q = GifPaletteBuilderTests.BuildWhole(source, new SizeI(40, 25), GifDither.None);
+        var q = GifPaletteBuilderTests.BuildWhole(source, new SizeI(40, 25), PaletteDither.None);
 
         Assert.True(q.TableEntries <= 256);
         Assert.Equal(-1, q.TransparentIndex);
@@ -140,7 +141,7 @@ public sealed class GifQuantizerTests
 
         // An opaque image of exactly 256 colours is kept exactly.
         byte[] exact = Bgra(16, 16, (x, y) => ((byte)x, (byte)y, (byte)(x * y), 255));
-        var kept = GifPaletteBuilderTests.BuildWhole(exact, new SizeI(16, 16), GifDither.None);
+        var kept = GifPaletteBuilderTests.BuildWhole(exact, new SizeI(16, 16), PaletteDither.None);
         Assert.True(kept.Exact);
         Assert.Equal(256, kept.TableEntries);
         for (int i = 0; i < 256; i++)
@@ -160,9 +161,9 @@ public sealed class GifQuantizerTests
         );
         var size = new SizeI(64, 64);
 
-        var plain = GifPaletteBuilderTests.BuildWhole(source, size, GifDither.None);
-        var dithered = GifPaletteBuilderTests.BuildWhole(source, size, GifDither.FloydSteinberg);
-        var again = GifPaletteBuilderTests.BuildWhole(source, size, GifDither.FloydSteinberg);
+        var plain = GifPaletteBuilderTests.BuildWhole(source, size, PaletteDither.None);
+        var dithered = GifPaletteBuilderTests.BuildWhole(source, size, PaletteDither.FloydSteinberg);
+        var again = GifPaletteBuilderTests.BuildWhole(source, size, PaletteDither.FloydSteinberg);
 
         Assert.NotEqual(plain.Indices, dithered.Indices);
         Assert.Equal(dithered.Indices, again.Indices);
@@ -179,8 +180,8 @@ public sealed class GifQuantizerTests
         byte[] source = Bgra(10, 10, (x, y) => Colour((y * 10) + x));
         var size = new SizeI(10, 10);
 
-        var plain = GifPaletteBuilderTests.BuildWhole(source, size, GifDither.None);
-        var dithered = GifPaletteBuilderTests.BuildWhole(source, size, GifDither.FloydSteinberg);
+        var plain = GifPaletteBuilderTests.BuildWhole(source, size, PaletteDither.None);
+        var dithered = GifPaletteBuilderTests.BuildWhole(source, size, PaletteDither.FloydSteinberg);
 
         Assert.Equal(plain.Indices, dithered.Indices);
         Assert.Equal(plain.Table, dithered.Table);

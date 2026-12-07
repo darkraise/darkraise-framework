@@ -202,7 +202,7 @@ public sealed class ExportService
             TiffOptions t => (new TiffEncoderOptions { Compression = t.Compression }, t.Depth == PixelDepthOption.Bpc16),
             WebPOptions w => (new WebPEncoderOptions { Lossless = w.Lossless, Quality = w.Quality }, false),
             GifOptions g => (
-                new GifEncoderOptions { Dither = g.Dither ? GifDither.FloydSteinberg : GifDither.None, LoopCount = 1 },
+                new GifEncoderOptions { Dither = g.Dither ? PaletteDither.FloydSteinberg : PaletteDither.None, LoopCount = 1 },
                 false
             ),
             _ => throw new CodecUnavailableException($"{formatId} export is not implemented in this stage."),
