@@ -1,7 +1,11 @@
+using System.Collections.ObjectModel;
+
 namespace Darkraise.Tests.Data.Guards;
 
 // What a scan enforces: the root namespace it reads, the two outside namespaces the layer table knows, and the allow
-// lists, each mapping a name to the reason it is excused.
+// lists, each mapping a name to the reason it is excused. The properties are the values another module changes, each
+// defaulting to the data module's: the experimental diagnostic id a public type must carry, the names the scan
+// reports its rules under (a rule id without an entry is reported as it is), and the layer table.
 internal sealed record GuardRules(
     string Root,
     string Logging,
@@ -11,6 +15,12 @@ internal sealed record GuardRules(
     IReadOnlyDictionary<string, string> SuppressAllowed
 )
 {
+    public string ExperimentalId { get; init; } = "DRDATA001";
+
+    public IReadOnlyDictionary<string, string> RuleNames { get; init; } = ReadOnlyDictionary<string, string>.Empty;
+
+    public ILayerTable Layers { get; init; } = LayerTable.Data;
+
     public static GuardRules Production { get; } =
         new(
             "Darkraise.Data",
