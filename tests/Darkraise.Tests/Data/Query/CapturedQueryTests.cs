@@ -232,6 +232,53 @@ public sealed class CapturedQueryTests
     }
 
     [Fact]
+    public void Raw_roots_of_another_context()
+    {
+        using SpliceLedger ledger = SpliceLedger.Offline();
+        using SpliceLedger other = SpliceLedger.Offline();
+        const string FromSqlSubject = "The query reads a FromSql query of another context instance" + Foreign;
+        const string SqlQuerySubject = "The query reads a SqlQuery query of another context instance" + Foreign;
+
+        IQueryable<int> Joined(SpliceLedger owner) =>
+            ledger.Customers.Join(
+                owner.Orders.FromSql($"select * from \"Order\""),
+                c => (int?)c.Id,
+                o => o.CustomerId,
+                (c, o) => c.Id
+            );
+        IQueryable<int> JoinedRaw(SpliceLedger owner) =>
+            ledger.Customers.Join(
+                owner.Orders.FromSqlRaw("select * from \"Order\""),
+                c => (int?)c.Id,
+                o => o.CustomerId,
+                (c, o) => c.Id
+            );
+        IQueryable<int> United(SpliceLedger owner) =>
+            ledger.Customers.Select(c => c.Id).Union(owner.Database.SqlQuery<int>($"select \"Id\" as \"Value\" from \"Order\""));
+        IQueryable<Led.Customer> Captured(SpliceLedger owner)
+        {
+            IQueryable<Led.Order> raw = ledger.Orders.Join(
+                owner.Orders.FromSql($"select * from \"Order\""),
+                o => o.Id,
+                r => r.Id,
+                (o, r) => o
+            );
+            return ledger.Customers.Where(c => raw.Any(o => o.CustomerId == c.Id));
+        }
+
+        Assert.Equal(FromSqlSubject, Fails<InvalidOperationException>(ledger, Joined(other)).Message);
+        Assert.Equal(FromSqlSubject, Fails<InvalidOperationException>(ledger, JoinedRaw(other)).Message);
+        Assert.Equal(SqlQuerySubject, Fails<InvalidOperationException>(ledger, United(other)).Message);
+        Assert.Equal(FromSqlSubject, Fails<InvalidOperationException>(ledger, Captured(other)).Message);
+
+        // The same queries over the context that runs them translate.
+        Assert.NotEmpty(Prepare(ledger, Joined(ledger), out _).Sql);
+        Assert.NotEmpty(Prepare(ledger, JoinedRaw(ledger), out _).Sql);
+        Assert.NotEmpty(Prepare(ledger, United(ledger), out _).Sql);
+        Assert.NotEmpty(Prepare(ledger, Captured(ledger), out _).Sql);
+    }
+
+    [Fact]
     public void Tracking_is_query_wide()
     {
         using SpliceLedger ledger = SpliceLedger.Offline();

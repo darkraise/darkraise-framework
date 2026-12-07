@@ -47,6 +47,7 @@ internal abstract class RawQueryRootExpression : QueryRootExpression
     /// <param name="format">The text, with <c>{n}</c> holes.</param>
     /// <param name="arguments">The arguments, one per hole number.</param>
     /// <param name="origin">The operator the root comes from.</param>
+    /// <param name="owner">The context whose query the root starts.</param>
     /// <returns>The root.</returns>
     /// <exception cref="ArgumentException">The text and the arguments do not match (<see cref="RawSqlText.Parse"/>).</exception>
     public static RawQueryRootExpression<T> Create<
@@ -54,14 +55,14 @@ internal abstract class RawQueryRootExpression : QueryRootExpression
             DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
         )]
             T
-    >(string format, object?[] arguments, RawOrigin origin)
+    >(string format, object?[] arguments, RawOrigin origin, object owner)
     {
         RawSqlText.Parse(format, arguments.Length);
         Expression[] holes = [.. arguments.Select(value => Constant(value, value?.GetType() ?? typeof(object)))];
-        return new RawQueryRootExpression<T>(format, holes, origin);
+        return new RawQueryRootExpression<T>(format, holes, origin) { Owner = new WeakReference<object>(owner) };
     }
 
-    /// <summary>The same root over other hole nodes.</summary>
+    /// <summary>The same root, with its owner, over other hole nodes.</summary>
     /// <param name="holes">The holes, one per argument.</param>
     /// <returns>The new root.</returns>
     public abstract RawQueryRootExpression WithHoles(IReadOnlyList<Expression> holes);
@@ -91,7 +92,7 @@ internal sealed class RawQueryRootExpression<
 
     /// <inheritdoc/>
     public override RawQueryRootExpression WithHoles(IReadOnlyList<Expression> holes) =>
-        new RawQueryRootExpression<T>(Text, holes, Origin);
+        new RawQueryRootExpression<T>(Text, holes, Origin) { Owner = Owner };
 
     /// <inheritdoc/>
     public override NewProjection RowType(RowTypes rowTypes) => rowTypes.For<T>(0);

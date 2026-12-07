@@ -13,7 +13,8 @@ internal abstract class QueryRootExpression : Expression
     public abstract Type EntityType { get; }
 
     /// <summary>
-    /// The context whose set this root is, or null for a root no set made; a query runs only the roots of its own context.
+    /// The context whose set or raw SQL query this root is, or null for a root no context made; a query runs only the roots
+    /// of its own context.
     /// Weak, because the query cache keeps the roots of the trees it saw and must not keep their contexts alive.
     /// </summary>
     public WeakReference<object>? Owner { get; init; }
