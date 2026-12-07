@@ -77,9 +77,11 @@ internal static partial class QueryTranslator
             if (resultSelector is not null)
             {
                 WrapForSubquery(resultSelector);
+                // The result selector is a Select directly over the groups (spec §3.8): it may read their elements.
+                selectIdentity = null;
                 element = ReadingGroups(() =>
                     Scoped(
-                        () => Build(resultSelector.Body, resultSelector.Parameters[1]),
+                        () => Build(resultSelector.Body, resultSelector.Parameters[1], depth: 0),
                         (resultSelector.Parameters[0], ((GroupingElement)element).Key)
                     )
                 );
