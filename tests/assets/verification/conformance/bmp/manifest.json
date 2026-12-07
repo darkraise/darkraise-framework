@@ -701,8 +701,7 @@
         "list-b-j"
       ],
       "oracle": "generator",
-      "oracleCheck": "libjpeg-turbo",
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      "oracleCheck": "libjpeg-turbo"
     },
     {
       "id": "h40-png",
@@ -719,8 +718,7 @@
         "png"
       ],
       "oracle": "generator",
-      "oracleCheck": "libpng",
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      "oracleCheck": "libpng"
     },
     {
       "id": "h40-rle24-absolute",

@@ -1,3 +1,5 @@
+using Darkraise.Imaging.Codecs.Jpeg;
+using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.IO;
@@ -8,7 +10,8 @@ namespace Darkraise.Imaging.Codecs.Bmp;
 // 32-bit BI_RGB ignores the fourth byte, alpha counts for BI_ALPHABITFIELDS and for BI_BITFIELDS with an alpha mask in
 // a 56, 108 or 124-byte header, an index past the palette is opaque black, and a pixel no run-length command paints is
 // transparent. A file that ends inside its pixel data keeps the pixels it holds whole; every later pixel is zero and
-// one warning names where the data stops.
+// one warning names where the data stops. A BI_PNG or BI_JPEG file holds a whole PNG or JPEG file as its pixel data:
+// that codec decodes it, and its rows are delivered as Bgra8.
 /// <summary>The BMP codec: identifies and decodes BMP images as straight <see cref="PixelFormat.Bgra8"/>.</summary>
 public sealed class BmpCodec : IImageCodec
 {
@@ -23,6 +26,8 @@ public sealed class BmpCodec : IImageCodec
     private const int HeadBytes = 2048;
 
     private static readonly ImageFormatInfo Info = new("bmp", "BMP", ["image/bmp"], [".bmp", ".dib"]);
+    private static readonly PngCodec PngPayloads = new();
+    private static readonly JpegCodec JpegPayloads = new();
 
     /// <inheritdoc />
     public ImageFormatInfo Format => Info;
@@ -49,7 +54,12 @@ public sealed class BmpCodec : IImageCodec
         ArgumentNullException.ThrowIfNull(limits);
         cancellationToken.ThrowIfCancellationRequested();
         BmpHeader bmp = ReadHeader(source, limits);
-        return Describe(bmp, ReadProfile(source, bmp, limits), Truncation(bmp, source.Length));
+        byte[]? profile = ReadProfile(source, bmp, limits);
+        if (!bmp.HoldsPayload)
+            return Describe(bmp, profile, Truncation(bmp, source.Length));
+        using var payload = new SliceSource(source, bmp.PixelOffset, bmp.PayloadLength);
+        ImageInfo stored = IdentifyPayload(PayloadCodec(bmp), payload, bmp, limits, cancellationToken);
+        return Describe(bmp, profile, null) with { BitsPerSample = stored.BitsPerSample };
     }
 
     /// <inheritdoc />
@@ -77,6 +87,9 @@ public sealed class BmpCodec : IImageCodec
             profile,
             new RectI(0, 0, bmp.Width, bmp.Height)
         );
+
+        if (bmp.HoldsPayload)
+            return DecodePayload(source, bmp, header, request.Limits, sink, cancellationToken);
 
         sink.Begin(header);
         if (bmp.Encoding != BmpEncoding.Uncompressed)
@@ -106,6 +119,90 @@ public sealed class BmpCodec : IImageCodec
             IccProfile = profile,
             Warnings = damage is null ? [] : [damage],
         };
+
+    private static IImageCodec PayloadCodec(BmpHeader bmp) => bmp.Encoding == BmpEncoding.Png ? PngPayloads : JpegPayloads;
+
+    // Identify and Decode both start here, so they agree on a payload of another size.
+    private static ImageInfo IdentifyPayload(
+        IImageCodec codec,
+        IByteSource payload,
+        BmpHeader bmp,
+        DecodeLimits limits,
+        CancellationToken ct
+    )
+    {
+        ImageInfo stored = codec.Identify(payload, limits, ct);
+        if (stored.Width != bmp.Width || stored.Height != bmp.Height)
+            throw new MalformedFileException(
+                $"The BMP declares {bmp.Width}x{bmp.Height} pixels and its {codec.Format.DisplayName} payload {stored.Width}x{stored.Height}."
+            );
+        return stored;
+    }
+
+    // The payload is decoded under the caller's limits alone: the request's target size and region never reach
+    // it. Its warnings and its exceptions pass through; its profile, metadata and orientation are not reported.
+    private static ImageInfo DecodePayload(
+        IByteSource source,
+        BmpHeader bmp,
+        ImageHeader header,
+        DecodeLimits limits,
+        IPixelSink sink,
+        CancellationToken ct
+    )
+    {
+        IImageCodec codec = PayloadCodec(bmp);
+        using var payload = new SliceSource(source, bmp.PixelOffset, bmp.PayloadLength);
+        ImageInfo stored = IdentifyPayload(codec, payload, bmp, limits, ct);
+        ImageInfo decoded = codec.Decode(payload, new DecodeRequest { Limits = limits }, new PayloadSink(sink, header), ct);
+        return Describe(bmp, header.IccProfile, null) with { BitsPerSample = stored.BitsPerSample, Warnings = decoded.Warnings };
+    }
+
+    // Hands the payload codec's rows on as Bgra8 under the BMP's own header; rows of another format are converted
+    // in bands of at most BandRows rows, however many the payload codec writes at once.
+    internal sealed class PayloadSink(IPixelSink inner, ImageHeader header) : IFormatChoosingSink
+    {
+        private PixelFormat _format;
+
+        public PixelFormat ChooseFormat(PixelFormat native, IReadOnlyList<PixelFormat> available) =>
+            available.Contains(PixelFormat.Bgra8) ? PixelFormat.Bgra8 : native;
+
+        public void Begin(ImageHeader payload)
+        {
+            if (payload.Size != header.Size || payload.Extent != header.Extent)
+                throw new MalformedFileException("The BMP payload does not decode to the size its header declares.");
+            if (payload.Format != PixelFormat.Bgra8 && !PixelConverter.CanConvert(payload.Format, PixelFormat.Bgra8))
+                throw new UnsupportedFormatException($"A BMP payload of {payload.Format} pixels is not supported.");
+            _format = payload.Format;
+            inner.Begin(header);
+        }
+
+        public void WriteRows(int plane, int y, int rowCount, ReadOnlySpan<byte> rows, int stride)
+        {
+            if (_format == PixelFormat.Bgra8)
+            {
+                inner.WriteRows(plane, y, rowCount, rows, stride);
+                return;
+            }
+
+            int width = header.Size.Width;
+            int outStride = width * 4;
+            byte[] band = CodecBuffers.Rent(outStride * Math.Min(BandRows, rowCount));
+            try
+            {
+                for (int first = 0; first < rowCount; first += BandRows)
+                {
+                    int count = Math.Min(BandRows, rowCount - first);
+                    ReadOnlySpan<byte> source = rows[(first * stride)..];
+                    PixelConverter.ConvertRows(_format, source, stride, PixelFormat.Bgra8, band, outStride, width, count);
+                    inner.WriteRows(plane, y + first, count, band.AsSpan(0, count * outStride), outStride);
+                }
+            }
+            finally
+            {
+                CodecBuffers.Return(band);
+            }
+        }
+    }
 
     private static long Stride(BmpHeader bmp) => (((long)bmp.Width * bmp.BitCount) + 31) / 32 * 4;
 

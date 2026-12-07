@@ -17,8 +17,33 @@ public sealed class SimpleFormatsAcceptanceTests
     [Fact(Skip = "Task 17")]
     public void A3_IdentifyAgreesWithDecode() { }
 
-    [Fact(Skip = "Task 11")]
-    public void A4_BmpVariantsHandComputed() { }
+    [Fact]
+    public void A4_BmpVariantsHandComputed()
+    {
+        var headers = new BmpHeaderTests();
+        foreach (int headerSize in new[] { 12, 16, 40, 52, 56, 64, 108, 124 })
+            headers.Header_sizes_decode_the_same_pixels(headerSize);
+        headers.Two_bit_files_decode();
+        headers.A_core_header_reads_sixteen_and_thirty_two_bits(16, 0x7FFF, 255);
+        headers.A_core_header_reads_sixteen_and_thirty_two_bits(32, 0x80FFFFFF, 255);
+        headers.Compression_pairings_follow_list_B_j(40);
+        headers.Compression_pairings_follow_list_B_j(64);
+
+        var codec = new BmpCodecTests();
+        foreach (int bits in new[] { 1, 4, 8 })
+            codec.Decode_Indexed_LooksUpThePalette(bits, 40);
+        codec.Decode_16BitRgb_Is555_WidenedByBitReplication();
+        codec.Decode_24Bit_ReadsRowsInEitherOrder(40, topDown: false);
+        codec.Decode_24Bit_ReadsRowsInEitherOrder(40, topDown: true);
+        codec.Decode_32BitRgb_IgnoresTheFourthByte(40);
+        codec.Decode_Rle8_PaintsRunsAbsoluteRunsAndJumps_AndLeavesTheRestTransparent();
+        codec.Decode_Rle4_AlternatesNibbles();
+        new BmpRleTests().Rle24_decodes_runs_and_absolute_runs();
+
+        var nested = new BmpNestedTests();
+        nested.Png_and_jpeg_payloads_decode_as_their_codecs_do(5);
+        nested.Png_and_jpeg_payloads_decode_as_their_codecs_do(4);
+    }
 
     [Fact(Skip = "Task 20")]
     public void A5_BmpIccProfileRoundTrips()
