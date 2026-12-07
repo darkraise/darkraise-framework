@@ -521,7 +521,7 @@ A32. [test, high] In the Development environment with default options both paths
 
 Whole epic
 
-A33. [test, high] The whole core suite passes apart from the foreign failures the Jobs, Settings and Text registers record.
+A33. [test, high] One run of `tools/test.sh --project core --exclude-trait Category=Corpus` on Linux, with no other core suite running, ends with a summary for both hosts (the xUnit host with at least 26,000 tests, `darkraise-core-tests` with at least 4,900), and every line of its log that starts with `failed ` names a test in one of four foreign groups: a name starting with `Darkraise.Imaging.`; a conformance row named `<directory>/<id>` (for example `png/basn3p08` or `png-apng/plays-3`); a test of `Darkraise.Tests.Acceptance.TestingPlatformToolingAcceptance`; or the Git test `A12:` or `A7:`. No `failed ` line names a test under `Darkraise.Tests.Net.`, `Darkraise.Tests.Mailing`, `Darkraise.Tests.RateLimitation`, `Darkraise.Tests.Telegram`, `Darkraise.Tests.Api` or `Darkraise.Tests.Crawling`, or a `NetMailingApiDefectsAcceptance` test.
 A34. [demo, high] `CHANGELOG.md` holds every numbered item of §3.10, items 1, 2, 3, 4, 6, 7 and 8 marked Breaking, and the four added members.
 
 Added after the critic
