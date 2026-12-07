@@ -30,8 +30,8 @@ public sealed record PngOptions(PixelDepthOption Depth, bool Alpha) : FormatOpti
 
 public sealed record TiffOptions(TiffCompression Compression, PixelDepthOption Depth) : FormatOptions;
 
-// The engine ships no WebP codec: the host registers one in EngineOptions.Codecs, and without it
-// ExportService refuses a WebP export.
+// The default registry's WebPCodec encodes it (WebPEncoderOptions { Lossless, Quality }); a host whose
+// EngineOptions.Codecs holds no codec that encodes webp has ExportService refuse a WebP export.
 public sealed record WebPOptions(bool Lossless, int Quality) : FormatOptions;
 
 public sealed record GifOptions(bool Dither) : FormatOptions;

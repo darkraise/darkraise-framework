@@ -359,7 +359,7 @@ class SelectionTests(unittest.TestCase):
         proc = self.plan()
         self.assertEqual(
             (proc.returncode, proc.stdout),
-            (0, "corpora: benchmark.gif benchmark.jpeg benchmark.png\nservices: mysql-8.4 postgres-18 sqlserver-2022\n"),
+            (0, "corpora: benchmark.gif benchmark.jpeg benchmark.png benchmark.webp\nservices: mysql-8.4 postgres-18 sqlserver-2022\n"),
             proc.stderr,
         )
 
@@ -377,6 +377,68 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(proc.stdout.split().count("cc=gcc"), 1, proc.stdout)
         self.assertIn("make", proc.stdout.split())
+
+
+WEBP_ROWS = ["webp.decode.lossy", "webp.decode.lossless", "webp.decode.alpha", "webp.decode.anim", "webp.encode.lossy",
+             "webp.encode.lossless"]
+WEBP_ENCODE_SOURCE = os.path.join(ROOT, "tests", "assets", "verification", "conformance", "webp-encode", "source.json")
+BENCH_README = os.path.join(ROOT, "tests", "Darkraise.Benchmarks", "README.md")
+
+
+class WebPBenchTests(unittest.TestCase):
+    @staticmethod
+    def load():
+        with open(REAL_TABLE, encoding="utf-8") as f:
+            table = json.load(f)
+        with open(WEBP_ENCODE_SOURCE, encoding="utf-8") as f:
+            source = json.load(f)
+        return table, source
+
+    @staticmethod
+    def encode_native(source):
+        return "webp" if source["simdOnMatches"] else "webp-simd-off"
+
+    def test_webp_native_build(self):
+        table, source = self.load()
+        native = table["natives"]["webp"]
+        self.assertEqual(native["source"], "tools/benchmarks/webp_bench.c")
+        build = native["build"]
+        libraries = {entry["name"]: entry for entry in source["sources"] if entry["kind"] == "library"}
+        for name in ("libwebp", "optimized-routines"):
+            with self.subTest(name):
+                self.assertIn(libraries[name]["url"], build)
+                self.assertRegex(build, re.escape(libraries[name]["sha256"]) + r'  [^|]*\| sha256sum -c')
+        for flag in source["notes"]["simdOffFlags"]:
+            self.assertNotIn(flag, build)
+        self.assertNotIn("-march", build)
+        maths = [part for part in re.split(r"&&|;", build) if '"$m/$f"' in part]
+        self.assertEqual(len(maths), 1, build)
+        self.assertIn("-ffp-contract=off", maths[0])
+        self.assertIn("{source}", build)
+        self.assertIn("{out}", build)
+        with open(BENCH_README, encoding="utf-8") as f:
+            readme = f.read()
+        self.assertIn("simdOnMatches", readme)
+        encodes = [row for row in table["rows"] if row["id"].startswith("webp.encode.")]
+        self.assertEqual({row["native"] for row in encodes}, {self.encode_native(source)})
+        if not source["simdOnMatches"]:
+            off = table["natives"]["webp-simd-off"]["build"]
+            for flag in source["notes"]["simdOffFlags"]:
+                self.assertIn(flag, off)
+            self.assertIn("webp-simd-off", readme)
+
+    def test_webp_rows_plan(self):
+        table, source = self.load()
+        module = load_run_module()
+        ids = [row["id"] for row in table["rows"]]
+        self.assertEqual(module.select_rows(ids, "webp.*"), WEBP_ROWS)
+        for row in table["rows"]:
+            if row["id"] in WEBP_ROWS:
+                encode = row["id"].startswith("webp.encode.")
+                self.assertEqual(row["native"], self.encode_native(source) if encode else "webp")
+        proc = subprocess.run([sys.executable, RUN, "--plan", "--rows", "webp.*"], capture_output=True, text=True,
+                              timeout=120)
+        self.assertEqual((proc.returncode, proc.stdout), (0, "corpora: benchmark.webp\nservices: \n"), proc.stderr)
 
 
 class PreflightTests(unittest.TestCase):

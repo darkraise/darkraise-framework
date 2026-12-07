@@ -43,6 +43,7 @@ public static class GifDecodeTarget
             [
                 "src/Darkraise/Imaging/Codecs/Gif",
                 "src/Darkraise/Imaging/Codecs/AnimationInfo.cs",
+                "src/Darkraise/Imaging/Codecs/CanvasDelivery.cs",
                 "src/Darkraise/Imaging/Codecs/CodecBuffers.cs",
                 "src/Darkraise/Imaging/Codecs/CodecCapabilities.cs",
                 "src/Darkraise/Imaging/Codecs/DecodeLimits.cs",

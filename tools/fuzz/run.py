@@ -32,9 +32,9 @@ HEAP_LIMIT = "0x40000000"
 MAX_LEN = 1_048_576
 TIMEOUT_SECONDS = 10
 SELECTORS = (3, 4, 5)
-# The targets whose first input byte is a selector (PngDecodeTarget, GifDecodeTarget); every other target reads the
-# whole input as the file, so its seeds are written unchanged.
-SELECTOR_TARGETS = ("png-decode", "gif-decode")
+# The targets whose first input byte is a selector (PngDecodeTarget, GifDecodeTarget, WebPDecodeTarget); every other
+# target reads the whole input as the file, so its seeds are written unchanged.
+SELECTOR_TARGETS = ("png-decode", "gif-decode", "webp-decode")
 SHARPFUZZ_VERSION = "2.3.0"
 REPLAY_TIMEOUT = 30
 MERGE_TIMEOUT = 30 * 60
