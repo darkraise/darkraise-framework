@@ -93,7 +93,7 @@ public sealed class HtmlWriter
 
         var sb = new StringBuilder(512);
         using var writer = new StringWriter(sb);
-        WriteNodeTo(node, writer, resolvedOptions, depth: 0, parentIsRaw: false);
+        WriteNodeTo(node, writer, resolvedOptions, depth: 0, ParentIsRaw(node));
         return sb.ToString();
     }
 
@@ -143,7 +143,7 @@ public sealed class HtmlWriter
 
         var resolvedOptions = options ?? HtmlWriterOptions.Default;
         resolvedOptions.Validate();
-        WriteNodeTo(node, writer, resolvedOptions, depth: 0, parentIsRaw: false);
+        WriteNodeTo(node, writer, resolvedOptions, depth: 0, ParentIsRaw(node));
     }
 
     // -------------------------------------------------------------------------
@@ -290,6 +290,58 @@ public sealed class HtmlWriter
         var html = Write(node, options);
         await writer.WriteAsync(html.AsMemory(), cancellationToken).ConfigureAwait(false);
     }
+
+    // -------------------------------------------------------------------------
+    // Markup of the node properties
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// Writes <paramref name="node"/> and its descendants with <see cref="HtmlWriterOptions.Default"/> at depth 0.
+    /// Text is escaped unless its parent element is a raw-text element.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The tree is nested deeper than 1,024 levels.</exception>
+    internal static string OuterMarkup(HtmlNode node)
+    {
+        using var writer = new StringWriter();
+        WriteNodeTo(node, writer, HtmlWriterOptions.Default, depth: 0, ParentIsRaw(node));
+        return writer.ToString();
+    }
+
+    /// <summary>
+    /// Writes each child of <paramref name="node"/> with <see cref="HtmlWriterOptions.Default"/> at depth 0; for a
+    /// text node, the same as <see cref="OuterMarkup"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The tree is nested deeper than 1,024 levels.</exception>
+    internal static string InnerMarkup(HtmlNode node)
+    {
+        if (node is HtmlTextNode)
+        {
+            return OuterMarkup(node);
+        }
+
+        var isRaw = node is HtmlElement element && HtmlConstants.IsRawTextElement(element.LocalName);
+        using var writer = new StringWriter();
+        for (var child = node.FirstChild; child is not null; child = child.NextSibling)
+        {
+            WriteNodeTo(child, writer, HtmlWriterOptions.Default, depth: 0, isRaw);
+        }
+
+        return writer.ToString();
+    }
+
+    /// <summary>
+    /// Returns <paramref name="value"/> escaped for an attribute value quoted with <c>"</c>: <c>&amp;</c>,
+    /// <c>&lt;</c>, <c>&gt;</c> and <c>"</c>.
+    /// </summary>
+    internal static string EscapeAttributeValue(string value)
+    {
+        using var writer = new StringWriter();
+        WriteEncodedAttributeValue(value, writer, '"');
+        return writer.ToString();
+    }
+
+    private static bool ParentIsRaw(HtmlNode node) =>
+        node.ParentNode is HtmlElement parent && HtmlConstants.IsRawTextElement(parent.LocalName);
 
     // -------------------------------------------------------------------------
     // Core document serialization

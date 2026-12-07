@@ -769,7 +769,7 @@ Darkraise.Tests.Text.Html.HtmlTextNodeTests.NodeValue_SetNull_SetsEmptyString
 Darkraise.Tests.Text.Html.HtmlTextNodeTests.Text_SetterUpdatesValue
 Darkraise.Tests.Text.Html.HtmlTextNodeTests.InnerText_ReturnsTheTextAsHeld
 Darkraise.Tests.Text.Html.HtmlTextNodeTests.InnerText_ReturnsPlainText_WhenNoEntities
-Darkraise.Tests.Text.Html.HtmlTextNodeTests.OuterHtml_ReturnsRawText
+Darkraise.Tests.Text.Html.HtmlTextNodeTests.OuterHtml_EscapesTheText
 Darkraise.Tests.Text.Html.HtmlTextNodeTests.InnerHtml_EqualsRawText
 Darkraise.Tests.Text.Html.HtmlTextNodeTests.Clone_ProducesIndependentCopy
 Darkraise.Tests.Text.Html.HtmlTextNodeTests.Clone_WithDeepFalse_BehavesSameAsDeep

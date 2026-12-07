@@ -121,13 +121,17 @@ public abstract class HtmlNode
 
     /// <summary>
     /// Gets the HTML markup representing the content of this node (its children),
-    /// not including the node's own opening and closing tags.
+    /// not including the node's own opening and closing tags. Text and attribute values are escaped, except text
+    /// inside <c>script</c>, <c>style</c> and <c>xmp</c>; a tree nested deeper than 1,024 levels throws
+    /// <see cref="InvalidOperationException"/>.
     /// </summary>
     public abstract string InnerHtml { get; }
 
     /// <summary>
     /// Gets the full HTML markup representing this node and all its descendants,
-    /// including its own opening and closing tags.
+    /// including its own opening and closing tags. Text and attribute values are escaped, except text inside
+    /// <c>script</c>, <c>style</c> and <c>xmp</c>; a tree nested deeper than 1,024 levels throws
+    /// <see cref="InvalidOperationException"/>.
     /// </summary>
     public abstract string OuterHtml { get; }
 

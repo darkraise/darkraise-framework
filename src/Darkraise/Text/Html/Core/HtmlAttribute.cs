@@ -1,3 +1,5 @@
+using Darkraise.Text.Html.Serialization;
+
 namespace Darkraise.Text.Html.Core;
 
 /// <summary>
@@ -35,7 +37,8 @@ public sealed class HtmlAttribute
     }
 
     /// <summary>
-    /// Returns a string representation in the form <c>name="value"</c>.
+    /// Returns the attribute as markup, <c>name="value"</c>, with the value escaped and quoted with <c>"</c> even
+    /// when it is empty.
     /// </summary>
-    public override string ToString() => $"{Name}=\"{Value}\"";
+    public override string ToString() => $"{Name}=\"{HtmlWriter.EscapeAttributeValue(Value)}\"";
 }

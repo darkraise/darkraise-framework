@@ -1480,11 +1480,11 @@ public class HtmlTextNodeTests
     }
 
     [Fact]
-    public void OuterHtml_ReturnsRawText()
+    public void OuterHtml_EscapesTheText()
     {
         var node = new HtmlTextNode("raw &amp; text");
 
-        Assert.Equal("raw &amp; text", node.OuterHtml);
+        Assert.Equal("raw &amp;amp; text", node.OuterHtml);
     }
 
     [Fact]
