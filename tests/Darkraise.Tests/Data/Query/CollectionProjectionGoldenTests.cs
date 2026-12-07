@@ -90,6 +90,10 @@ public sealed class CollectionProjectionGoldenTests
         Assert.Equal(warning, Translate(ledger, split.Expression).CollectionWarning);
         Assert.Single(ledger.QueryProvider.StatementsForTest(split.Expression, TerminalOperator.ToList));
         Assert.Null(Translate(ledger, ledger.Customers.Select(c => new { c.Name, c.Orders }).Expression).CollectionWarning);
+        Assert.Equal(
+            "AsSplitQuery does not split the projected collection Orders: it loads in the same statement.",
+            Translate(ledger, ledger.Customers.AsSplitQuery().Select(c => new { c.Name, c.Orders }).Expression).CollectionWarning
+        );
     }
 
     [Fact]
