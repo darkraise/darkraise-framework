@@ -350,19 +350,19 @@ members; `ExecuteUpdateAsync`, `ExecuteDeleteAsync` and concurrency tokens (a la
 
 | EF Core | Status | Darkraise | Note |
 |---|---|---|---|
-| `.ctor` | unsupported | - | no property values in the base |
-| `Clone` | unsupported | - | no property values in the base |
-| `ComplexCollectionProperties` | unsupported | - | no property values in the base |
-| `GetValue` | unsupported | - | no property values in the base |
-| `InternalEntry` | unsupported | - | no property values in the base |
-| `IsNullableComplexPropertyNull` | unsupported | - | no property values in the base |
-| `Item` | unsupported | - | no property values in the base |
-| `NullableComplexProperties` | unsupported | - | no property values in the base |
-| `Properties` | unsupported | - | no property values in the base |
-| `SetValues` | unsupported | - | no property values in the base |
-| `StructuralType` | unsupported | - | no property values in the base |
-| `ToObject` | unsupported | - | no property values in the base |
-| `TryGetValue` | unsupported | - | no property values in the base |
+| `.ctor` | unsupported | - | values come from an entry's views or from `PropertyValues.Clone` |
+| `Clone` | supported | `PropertyValues.Clone` | |
+| `ComplexCollectionProperties` | unsupported | - | no complex types |
+| `GetValue` | different | `PropertyValues.GetValue` | the overload taking the property's name only |
+| `InternalEntry` | unsupported | - | no public model API |
+| `IsNullableComplexPropertyNull` | unsupported | - | no complex types |
+| `Item` | different | `PropertyValues.Item` | the indexer taking the property's name only |
+| `NullableComplexProperties` | unsupported | - | no complex types |
+| `Properties` | different | `PropertyValues.Properties` | the properties' names, not their metadata |
+| `SetValues` | different | `PropertyValues.SetValues` | from an instance of the entity type, values of the same type or a dictionary; any other object, a DTO included, is refused: copy it through a dictionary |
+| `StructuralType` | unsupported | - | no public model API |
+| `ToObject` | supported | `PropertyValues.ToObject` | |
+| `TryGetValue` | different | `PropertyValues.TryGetValue` | the overload taking the property's name only |
 
 ### `Microsoft.EntityFrameworkCore.CommentAttribute`
 
