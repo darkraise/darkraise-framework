@@ -93,7 +93,7 @@ public sealed class BmpEncoderTests
     private static int U16(byte[] file, int offset) => BinaryPrimitives.ReadUInt16LittleEndian(file.AsSpan(offset));
 
     // The image the shared reducer gives for these pixels, as opaque Bgra8.
-    private static byte[] Reduced(
+    internal static byte[] Reduced(
         byte[] bgra,
         int width,
         int height,
