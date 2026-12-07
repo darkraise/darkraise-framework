@@ -109,7 +109,7 @@ internal static class XPathConvert
     /// </summary>
     /// <remarks>
     /// <list type="bullet">
-    ///   <item><description>For text nodes the string-value is the raw character data.</description></item>
+    ///   <item><description>For text nodes the string-value is the node's text, with character references already decoded.</description></item>
     ///   <item><description>For comment nodes the string-value is the comment content.</description></item>
     ///   <item><description>For attribute nodes the string-value is the attribute value.</description></item>
     ///   <item><description>For element and document nodes the string-value is the concatenation of all descendant text nodes in document order.</description></item>
