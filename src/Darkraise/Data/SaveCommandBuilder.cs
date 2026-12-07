@@ -64,7 +64,8 @@ internal sealed class SaveCommand(
 
     /// <summary>
     /// Parameters whose value is a read-back value of a command before this one (a principal key the same save
-    /// generates), by parameter position; the parameter's own value is not the one to send.
+    /// generates, or a token an earlier insert or update of the same row read back), by parameter position; the
+    /// parameter's own value is not the one to send.
     /// </summary>
     public IReadOnlyList<(int Parameter, ReadBackReference Source)> References => references;
 
@@ -76,9 +77,19 @@ internal sealed class SaveCommand(
     /// </summary>
     public IReadOnlyList<RuntimeForeignKey?> PrecedingKeys => precedingKeys;
 
+    /// <summary>
+    /// Token parameters that send the value parameter <c>SourceParameter</c> of the earlier command <c>Command</c> (by
+    /// position in the save's command list) sent: a column an earlier command for the same row wrote (spec §3.5).
+    /// </summary>
+    public IReadOnlyList<(int Parameter, int Command, int SourceParameter)> Carried => carried;
+
     private List<(int Parameter, ReadBackReference Source)> references = [];
     private List<int> preceding = [];
     private List<RuntimeForeignKey?> precedingKeys = [];
+    private List<(int Parameter, int Command, int SourceParameter)> carried = [];
+
+    // The commands of `carried`, in the same order: their values are read when this command is sent.
+    private readonly List<SaveCommand> carriedFrom = [];
 
     // Parameter positions sent as NULL: the foreign key of an insert whose cycle is broken there (spec §3.5 Cycles).
     private HashSet<int>? nulled;
@@ -100,29 +111,68 @@ internal sealed class SaveCommand(
     {
         for (int i = 0; i < parameters.Length; i++)
         {
-            if (sources[i] == ParameterSource.Original)
-            {
-                Original(parameters[i]).WriteTo(writer);
-            }
-            else if (nulled?.Contains(i) == true)
-            {
-                writer.AddNull(Entry.EntityType.Properties[parameters[i]].Kind);
-            }
-            else if (SourceOf(i) is { } source)
-            {
-                if (source.Command < inlinedFrom || source.Command >= inlinedTo)
-                    readBack[source.Command]![source.Column].WriteTo(writer);
-            }
-            else
-            {
+            if (SourceOf(i) is { } source && source.Command >= inlinedFrom && source.Command < inlinedTo)
+                continue;
+            if (sources[i] == ParameterSource.Current && !IsNulled(i) && SourceOf(i) is null && CarriedAt(i) < 0)
                 Tracker.Write(Entry, parameters[i], writer);
-            }
+            else
+                Sent(i, readBack).WriteTo(writer);
         }
+    }
+
+    /// <summary>
+    /// The value parameter <paramref name="parameter"/> sends: a carried value is the one its earlier command sends, a
+    /// reference the value <paramref name="readBack"/> holds for its source, read when this command is sent.
+    /// </summary>
+    public ScalarValue Sent(int parameter, ScalarValue[]?[] readBack)
+    {
+        if (CarriedAt(parameter) is >= 0 and int at)
+            return carriedFrom[at].Sent(carried[at].SourceParameter, readBack);
+        if (sources[parameter] == ParameterSource.Original)
+            return Original(parameters[parameter]);
+        if (IsNulled(parameter))
+            return ScalarValue.Null(Entry.EntityType.Properties[parameters[parameter]].Kind);
+        if (SourceOf(parameter) is { } source)
+            return readBack[source.Command]![source.Column];
+        return Tracker.Get(Entry, parameters[parameter]);
     }
 
     /// <summary>The value property <paramref name="property"/> held when the entry was read or last saved.</summary>
     public ScalarValue Original(int property) =>
         (Entry.Snapshot ?? throw new UnreachableException("An entry with a token condition always has a snapshot."))[property];
+
+    /// <summary>
+    /// Makes token parameter <paramref name="parameter"/> send the value parameter <paramref name="sourceParameter"/> of
+    /// <paramref name="source"/>, the command at <paramref name="command"/>, sends.
+    /// </summary>
+    public void Carry(int parameter, int command, SaveCommand source, int sourceParameter)
+    {
+        Unassign(parameter);
+        carried.Add((parameter, command, sourceParameter));
+        carriedFrom.Add(source);
+    }
+
+    /// <summary>Makes token parameter <paramref name="parameter"/> send <paramref name="source"/>'s read-back value.</summary>
+    public void ReferTo(int parameter, ReadBackReference source)
+    {
+        Unassign(parameter);
+        references.Add((parameter, source));
+    }
+
+    // Drops every source the parameter had: what it sends is assigned anew.
+    private void Unassign(int parameter)
+    {
+        sources[parameter] = ParameterSource.Current;
+        nulled?.Remove(parameter);
+        references.RemoveAll(reference => reference.Parameter == parameter);
+        if (CarriedAt(parameter) is >= 0 and int at)
+        {
+            carried.RemoveAt(at);
+            carriedFrom.RemoveAt(at);
+        }
+    }
+
+    private int CarriedAt(int parameter) => carried.FindIndex(entry => entry.Parameter == parameter);
 
     private ReadBackReference? SourceOf(int parameter)
     {
@@ -190,6 +240,7 @@ internal sealed class SaveCommand(
     {
         references = [.. references.Select(r => (r.Parameter, r.Source with { Command = position[r.Source.Command] }))];
         preceding = [.. preceding.Select(command => position[command])];
+        carried = [.. carried.Select(c => (c.Parameter, position[c.Command], c.SourceParameter))];
     }
 }
 
@@ -228,7 +279,7 @@ internal static class SaveCommandBuilder
 
         var links = new Links(manager, commands);
         links.Link();
-        return SaveGraph.Order(
+        List<SaveCommand> ordered = SaveGraph.Order(
             commands,
             (dependent, foreignKey) =>
             {
@@ -243,7 +294,81 @@ internal static class SaveCommandBuilder
                 return fix;
             }
         );
+        AssignTokenSources(ordered);
+        return ordered;
     }
+
+    /// <summary>
+    /// Has each later command for a row check the row as the commands before it left it (spec §3.5 "Several commands
+    /// for one row"): for each token, the value the latest earlier command for the row set, when one wrote that column; else
+    /// that command's read-back value, when it read the column back; else the original value. Each later command also
+    /// follows the row's command before it, which keeps the two in order and out of one chain. Runs on the final order:
+    /// the graph fixes no order between two fix-ups of one row.
+    /// </summary>
+    public static void AssignTokenSources(IReadOnlyList<SaveCommand> ordered)
+    {
+        Dictionary<InternalEntry, List<int>>? rows = null;
+        for (int i = 0; i < ordered.Count; i++)
+        {
+            if (ordered[i].Entry.EntityType.Tokens.Count == 0)
+                continue;
+            rows ??= [];
+            if (!rows.TryGetValue(ordered[i].Entry, out List<int>? row))
+                rows.Add(ordered[i].Entry, row = []);
+            row.Add(i);
+        }
+        foreach (List<int> row in rows?.Values ?? Enumerable.Empty<List<int>>())
+        {
+            for (int k = 1; k < row.Count; k++)
+            {
+                SaveCommand command = ordered[row[k]];
+                command.Follow(row[k - 1], null);
+                if (command.Kind == SaveKind.Insert)
+                    continue;
+                int tokens = Checked(command.Entry.EntityType).Count;
+                for (int j = command.Parameters.Count - tokens; j < command.Parameters.Count; j++)
+                    AssignTokenSource(ordered, row, k, j);
+            }
+        }
+    }
+
+    // The latest earlier command for the row that wrote or read back the token decides what parameter `j` sends.
+    private static void AssignTokenSource(IReadOnlyList<SaveCommand> ordered, List<int> row, int k, int j)
+    {
+        SaveCommand command = ordered[row[k]];
+        int property = command.Parameters[j];
+        for (int e = k - 1; e >= 0; e--)
+        {
+            SaveCommand earlier = ordered[row[e]];
+            int set = SetCount(earlier);
+            for (int p = 0; p < set; p++)
+            {
+                if (earlier.Parameters[p] == property)
+                {
+                    command.Carry(j, row[e], earlier, p);
+                    return;
+                }
+            }
+            int column = Array.IndexOf(earlier.Returning, property);
+            if (column >= 0)
+            {
+                command.ReferTo(j, new ReadBackReference(row[e], column));
+                return;
+            }
+        }
+    }
+
+    // How many of a command's leading parameters set columns: an insert's all, an update's before its key and tokens, a
+    // delete's none.
+    private static int SetCount(SaveCommand command) =>
+        command.Kind switch
+        {
+            SaveKind.Insert => command.Parameters.Count,
+            SaveKind.Update => command.Parameters.Count
+                - command.Entry.EntityType.RequiredKey.Properties.Count
+                - command.Entry.EntityType.Tokens.Count,
+            _ => 0,
+        };
 
     /// <summary>
     /// The tokens an update or a delete of <paramref name="type"/> checks, in condition order: the row version first, then
@@ -605,12 +730,7 @@ internal static class SaveCommandBuilder
         // its row).
         private static bool Writes(SaveCommand command, IReadOnlyList<RuntimeProperty> properties)
         {
-            int set =
-                command.Kind == SaveKind.Update
-                    ? command.Parameters.Count
-                        - command.Entry.EntityType.RequiredKey.Properties.Count
-                        - command.Entry.EntityType.Tokens.Count
-                    : command.Parameters.Count;
+            int set = SetCount(command);
             for (int j = 0; j < set; j++)
             {
                 foreach (RuntimeProperty property in properties)
