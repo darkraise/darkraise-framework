@@ -149,6 +149,8 @@ internal static partial class QueryTranslator
                     return Member(entity, member.Member.Name, node) ?? throw Refused(node, "the property is not mapped.");
                 case NewElement creation:
                     return Part(creation, member.Member) ?? throw Refused(node, "the member is not set by the projection.");
+                case GroupingElement grouping when member.Member.Name == nameof(IGrouping<object, object>.Key):
+                    return grouping.Key;
                 default:
                     return null;
             }
@@ -262,13 +264,15 @@ internal static partial class QueryTranslator
         // The lambda's parameter is the current element: a scalar is its value; an entity or an object is read through
         // its members.
         private Mapped? Bind(Expression node, ParameterExpression parameter) =>
-            Resolve(node, parameter) switch
-            {
-                null => null,
-                ScalarElement scalar => scalar.Value,
-                EntityElement => throw Refused(node, "an entity cannot be used as a value."),
-                _ => throw Refused(node, "an object cannot be used as a value."),
-            };
+            node is MethodCallExpression call && GroupRead(call, parameter) is { } read
+                ? read
+                : Resolve(node, parameter) switch
+                {
+                    null => null,
+                    ScalarElement scalar => scalar.Value,
+                    EntityElement => throw Refused(node, "an entity cannot be used as a value."),
+                    _ => throw Refused(node, "an object cannot be used as a value."),
+                };
 
         private static SqlExpression[] Expressions(Element element) =>
             element switch
