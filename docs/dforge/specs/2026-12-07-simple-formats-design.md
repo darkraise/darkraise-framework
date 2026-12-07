@@ -58,8 +58,9 @@ Rulings made while writing, not asked (the critic and Fable check them):
    bit depth, then by directory order; the other images follow in the same order. So `Decode` with the default
    request, `DocumentManager` and a thumbnailer get the image a viewer would show, and `ImageInfo.Width` and `Height`
    are frame 0's. Frames differ in size: each frame's `ImageHeader.Size` is its own. `Animation` is null and every
-   delay is zero. `IconDirectory.Read` (§2) lists the entries in file order with the frame index of each. The owner
-   confirms this at the spec review (A14).
+   delay is zero. `IconDirectory.Read` (§2) lists the entries in file order with the frame index and the decoded
+   size of each, which is how a caller learns a frame's size before decoding it; a `Region` is in the coordinates
+   of the frame decoded (§3, Icon frames). The owner confirms the order at the spec review (A14).
 9. **Shared palette reduction.** The palette encoders of BMP, ICO and TGA use the GIF epic's quantizers (median cut,
    Wu) and dithers (none, Floyd–Steinberg, ordered) through one internal entry point; the public enums become
    `PaletteQuantizer` and `PaletteDither` in `Darkraise.Imaging.Codecs`, replacing `GifQuantizerKind` and `GifDither`
@@ -68,16 +69,21 @@ Rulings made while writing, not asked (the critic and Fable check them):
    spec review (A27); the alternative types the new options with the two GIF enums and leaves `Codecs/Gif/` alone.
 10. **Metadata.** BMP reads an embedded ICC profile from a 124-byte header (`PROFILE_EMBEDDED`; a linked profile is
     ignored) and writes one, charged against `MaxMetadataBytes`; its `MetadataSupport` is `IccProfile`. ICO, CUR, TGA,
-    PNM and QOI report `None`: a PNG entry's metadata, TGA's extension-area text and PNM comments are skipped. An
-    export with `MetadataPolicy.Preserve` gets the existing not-carried warning for what a format cannot hold.
-11. **No UI part.** The editor's Export As dialog gains no pane for these formats (a deferred register row, as the
-    GIF and WebP epics deferred theirs). `DocumentManager` opens each format through the registry on every platform:
+    PNM and QOI report `None`: a PNG entry's metadata, TGA's extension-area text and PNM comments are skipped.
+    `Identify` reads the BMP profile at its offset too, so `Identify` and `Decode` report the same profile.
+11. **No UI part and no engine export.** The editor's Export As dialog gains no pane for these formats (a deferred
+    register row, as the GIF and WebP epics deferred theirs), and `ExportService` gains no `FormatOptions` record or
+    mapping for them: `GifOptions` and `WebPOptions` existed before their epics, these formats have none, and the
+    engine's export of every format through the managed codecs is R56, M5 register #4 ("Engine on managed codecs"),
+    named by a deferred row here. Until then an export to one of them fails as today
+    (`ExportService.cs:191-209`), and the encoders are reached through `CodecRegistry.Encode`.
+    `DocumentManager` opens each format through the registry on every platform:
     frame 0, with the existing `FirstFrameOnly` warning for an icon of several images and one `RecoveredCorruptData`
     per decode warning.
 12. **The references decide the edge cases.** Each decoder follows its reference on a closed list (§3), and the plan's
     first task records the reference's behaviour for every row in the corpus README, from its source and from probes,
-    before any decoder C# is written. Each row has an expected answer; a row where the reference differs stops the
-    first task for the owner. A case where the decoder deliberately differs (an owner ruling, or a file the reference
+    before any decoder C# is written. Each row has an expected answer; a row the reference decodes to a different
+    answer stops the first task for the owner, and a row the reference refuses takes §6's fallback. A case where the decoder deliberately differs (an owner ruling, or a file the reference
     refuses and Decision 4 recovers) goes in `source.json` `excluded` with its reason, a hand-computed unit test and a
     register row, as the GIF and WebP epics did. For BMP the same task also lists every file of today's
     `BmpCodecTests` and `BmpWicParityTests` whose expected pixels change under libnsbmp (Decision 3).
@@ -92,8 +98,11 @@ Rulings made while writing, not asked (the critic and Fable check them):
     pinned commit and the owner's attestation, and `THIRD-PARTY-NOTICES.md` gains the entry (R6). BMP, ICO, TGA and
     PNM are written from their specifications. The reference tools are not listed in the notices (libpng is not).
 15. **Out of this epic, each a deferred register row:** BMP OS/2 Huffman 1D compression (it needs M4's CCITT decoder,
-    R23); 64-bit BMP; TGA image types 32 and 33; the editor's export panes (Decision 11); writing PNM with a maxval
-    other than 255 or 65,535. Each of the three refused inputs fails with `UnsupportedFormatException`.
+    R23); 64-bit BMP; TGA image types 32 and 33; the editor's export panes and the engine's export mapping
+    (Decision 11); writing PNM with a maxval other than 255 or 65,535; a per-frame size in
+    `CodecRegistry.DecodeRegion`'s bounds check (§3, Icon frames); the stale sentence of `ImageInfo.Warnings`' XML
+    doc ("`Identify` returns none", `ImageInfo.cs:50`, already untrue for GIF and WebP; the file is frozen by §4).
+    Each of the three refused inputs fails with `UnsupportedFormatException`.
 
 ## 1. Scope
 
@@ -137,7 +146,7 @@ All codecs are stateless and safe to call concurrently. `Format` values:
   map type 0 or 1, an image type of §1, a pixel depth of 8, 15, 16, 24 or 32, non-zero width and height). A TGA whose
   first bytes also pass the CUR test is read as a cursor, since a content match outranks a hint
   (`CodecRegistry.cs:59-60`); the XML doc of `TgaCodec` says so. `KnownSignatures.cs` is unchanged.
-- **`EncodeFormats`.** BMP, ICO, CUR, TGA: `Bgra8`, `Rgba8`. PNM: `Gray8`, `Gray16`, `GrayAlpha8`, `GrayAlpha16`,
+- **`EncodeFormats`.** BMP, ICO, CUR: `Bgra8`, `Rgba8`. TGA: `Bgra8`, `Rgba8`, `Gray8`, `GrayAlpha8`. PNM: `Gray8`, `Gray16`, `GrayAlpha8`, `GrayAlpha16`,
   `Rgb8`, `Rgb16`, `Rgba8`, `Rgba16`, `Bgra8` and the two float formats of Decision 7. QOI: `Rgb8`, `Rgba8`, `Bgra8`.
 - **Options** (records with `init` properties; an out-of-range or undefined value throws
   `ArgumentOutOfRangeException` from the accessor):
@@ -145,8 +154,8 @@ All codecs are stateless and safe to call concurrently. `Format` values:
     `Rgb24`, `Argb32`), `Rle` (bool, default false), `Quantizer`, `Dither` (Decision 9), and the base `Metadata`
     (its ICC profile).
   - `IcoEncoderOptions`: `Depth` (`IconDepth`: `Argb32` 0, `Rgb24`, `Indexed8`, `Indexed4`, `Indexed1`),
-    `PngThreshold` (int, 1 to 257, default 256: a frame with a side of at least this many pixels is written as a PNG
-    entry; 257 means never), `Quantizer`, `Dither`. `CurEncoderOptions` adds `Hotspots` (`IReadOnlyList<PointI>`, one
+    `PngThreshold` (`int?`, 1 to 256, default 256: a frame with a side of at least this many pixels is written as a
+    PNG entry; null writes no PNG entry), `Quantizer`, `Dither`. `CurEncoderOptions` adds `Hotspots` (`IReadOnlyList<PointI>`, one
     per frame in the order given, empty meaning (0, 0) for each).
   - `TgaEncoderOptions`: `Kind` (`TgaKind`: `Auto` 0, `TrueColor16`, `TrueColor24`, `TrueColor32`, `Gray8`,
     `GrayAlpha16`, `ColorMapped8`), `Rle` (bool, default false), `BottomUp` (bool, default false), `Quantizer`,
@@ -156,11 +165,14 @@ All codecs are stateless and safe to call concurrently. `Format` values:
   - `QoiEncoderOptions`: `LinearColorspace` (bool, default false: the header's colourspace byte).
 - **`IconDirectory`** (public, `Codecs/Ico/`): `static IconDirectory Read(IByteSource source, DecodeLimits limits,
   CancellationToken cancellationToken)` with `IsCursor` and `Entries` (`IconEntry`: `Width`, `Height`,
-  `BitsPerPixel`, `IsPng`, `Hotspot`, `Frame`, in file order; `Frame` is -1 for an entry the walk dropped).
+  `BitsPerPixel`, `IsPng`, `Hotspot`, `Frame`, in file order; `Width` and `Height` are the decoded size, read from
+  the entry's bitmap header or PNG `IHDR` and not from the directory bytes (list I (c)); `Frame` is -1 for an entry
+  the walk dropped, whose size is the directory's).
 - **Warning codes** (Decision 4): `bmp.truncated`, `bmp.corrupt-rle`, `ico.truncated`, `ico.corrupt-entry`,
   `tga.truncated`, `tga.corrupt-rle`, `pnm.truncated`, `pnm.corrupt-sample`, `qoi.truncated`. A warning that the
   header and the source length alone establish is structural and `Identify` reports it too (uncompressed BMP and TGA,
-  raw PNM, PFM, and both ICO warnings); the others are found only by a decode.
+  raw PNM, PFM, and both ICO warnings); the others are found only by a decode. Each warning's message names the
+  byte offset of the damage and, for an icon, the directory entry's index.
 
 ## 3. Decoders
 
@@ -177,9 +189,16 @@ packet or escape that cannot be followed (the decode stops there); `pnm.corrupt-
 that is not a number or a sample above maxval (a non-numeric token reads as zero and a sample above maxval is clamped to maxval, and decoding goes
 on). An input that ends after its last pixel is complete whatever trailer is missing (a QOI end marker, a TGA
 footer). Refused with `MalformedFileException`: a missing or cut header, palette or directory; a zero or negative
-size; a header field outside its format's values. An icon entry whose bytes are not wholly inside the file is
-dropped with `ico.truncated`, and one whose payload starts with neither the PNG signature nor a usable 40-byte
-bitmap header is dropped with `ico.corrupt-entry`; an icon with no entry left is refused.
+size; a header field outside its format's values.
+
+Icon entries: a BMP entry whose 40-byte header and palette are inside the file but whose rows or AND mask run past
+its end is decoded by the rule above (rows kept, the rest zero, list I (e) for the mask) with `ico.truncated`, so a
+one-image icon cut inside its pixels still opens. An entry is dropped, also with `ico.truncated`, when its bitmap
+header or palette is not wholly inside the file, or when it is a PNG entry whose bytes are not wholly inside the
+file (`PngCodec` refuses a truncated PNG, and `Codecs/Png/` is frozen by §4). An entry whose payload starts with
+neither a PNG signature and a readable `IHDR` nor a usable 40-byte bitmap header is dropped with
+`ico.corrupt-entry`, and so is an entry that would take the sum of the kept entries' byte lengths (each clipped
+to the file), in directory order, past the source's length (§4). An icon with no entry left is refused.
 
 **BMP.** `ParseHeader` grows to the header sizes, depths and compressions of §1. Masks may be any contiguous bit
 runs; a non-contiguous or overlapping mask is refused. `BI_PNG` and `BI_JPEG` payloads are decoded by `PngCodec` and
@@ -191,7 +210,21 @@ top-down file: refused, as today; (f) a palette shorter or longer than `2^bits`,
 offset inside the header or palette, or past the end; (h) channel widening: bit replication for a channel narrower
 than 8 bits, the top 8 bits for a wider one (today's rule); (i) every `g/` file of bmpsuite decodes to the suite's
 reference image; each `q/` file decodes to it or is refused with `UnsupportedFormatException`, per file; each `b/`
-file is refused or recovered by the rule above, per file; `x/` files are refused.
+file is refused or recovered by the rule above, per file; `x/` files are refused; (j) a header of 16 to 64 bytes
+is read with one table for the compression field, whatever its size: 3 with 1 bit is OS/2 Huffman 1D
+(`UnsupportedFormatException`, Decision 15), 3 with 16 or 32 bits is `BI_BITFIELDS`, 4 with 24 bits is OS/2 RLE24, 4
+with 0 bits is `BI_JPEG`, 5 with 0 bits is `BI_PNG`, and any other pairing of the two fields is
+`MalformedFileException`; (k) an alpha channel that is zero in every pixel is kept as stored (a fully transparent
+image), with no fallback to opaque; if the owner rules for opaque on the first task's record, an uncompressed file
+gets a first pass over its alpha bytes through `ReadAt`.
+
+Nested payloads. A `BI_PNG` or `BI_JPEG` payload is read through an internal slice view of the source (a new
+internal type in `Codecs/`; `Darkraise.IO` is unchanged) with a request that carries only `Limits`: never the
+caller's `TargetSize` or `Region`. The payload's own size must equal the BMP header's, or the file is
+`MalformedFileException`; `Identify` runs the payload codec's `Identify` on the slice to check it, so `Identify`
+and `Decode` agree. The payload's warnings pass through under their own codes (`jpeg.truncated`,
+`jpeg.corrupt-data`) and are decode-only; its pixel bytes are charged once; an exception of the payload's codec
+propagates unchanged.
 
 **ICO and CUR.** `IconFile` reads the 6-byte header and the 16-byte entries, drops entries by the recovery rule and
 orders the rest (Decision 8). A BMP entry is a 40-byte header whose height counts the XOR image and the AND mask
@@ -200,12 +233,28 @@ List I: (a) below 32 bits the AND mask gives alpha 0 or 255; (b) at 32 bits the 
 stored alpha is 0 the AND mask is used instead; (c) an entry's directory size of 0 means 256; the bitmap header's
 size wins over the directory's when they differ; (d) a PNG entry is decoded by `PngCodec` and converted to `Bgra8`;
 (e) an entry with a missing or short AND mask: opaque where missing; (f) a CUR's hotspot outside its image: kept as
-stored.
+stored; (g) a PNG entry's size is its `IHDR`'s, whatever the directory says, and the walk reads only the entry's
+first 33 bytes (the signature and `IHDR`), never `PngCodec.Identify`, whose chunk walk would make overlapping
+entries quadratic; (h) a PNG entry whose `IHDR` reads but whose decode `PngCodec` refuses makes the decode of that
+frame fail with `PngCodec`'s exception (`DecodeFrames` has then delivered the frames before it); its warnings
+pass through under their own codes.
+
+Icon frames. Frames differ in size, which no earlier codec's do. `DecodeRequest.Region` is in the coordinates of
+the frame decoded: `Decode` and `DecodeFrames` deliver each frame's intersection with the region and throw
+`ArgumentOutOfRangeException` for a frame the region misses, as `GifCodec` does for its canvas
+(`GifCodec.cs:123-128`). `CodecRegistry.DecodeRegion` checks a region against `Identify`'s size, which is frame
+0's (`CodecRegistry.cs:250-259`), so for another frame of an icon it can refuse a region that fits that frame or
+pass one that does not (the second surfaces as `CodecFaultException` around `RegionSink`'s
+`ArgumentOutOfRangeException`). No caller decodes a region of a later icon frame today; a caller that will reads
+the frame's size from `IconDirectory` and calls the codec's own `DecodeRegion`. The registry's check gets a
+per-frame size when a second format needs one (TIFF pages, M5): a deferred register row (Decision 15).
 
 **TGA.** The 18-byte header, the image id (skipped), the colour map, then pixel data, raw or RLE; the 26-byte footer
 and extension area are read only to honour the attributes type. List T: (a) 15 and 16-bit pixels are 5-5-5 and
 opaque, the top bit ignored; (b) 32-bit pixels keep their alpha unless the extension area's attributes type is 0, 1
-or 2, which makes the image opaque; type 4 (premultiplied) is delivered with its stored samples and reported as straight alpha; (c) the right-to-left
+or 2, which makes the image opaque; type 4 (premultiplied) is delivered with its stored samples and reported as
+straight alpha (stb_image does not read the extension area, inference, so (b)'s attributes cases are expected to
+differ from it and go to `excluded` with hand-computed tests, §6); (c) the right-to-left
 origin bit is honoured; (d) a colour map whose first index is not 0; (e) an RLE packet that crosses a row end
 continues on the next row; (f) types 32 and 33 and non-zero interleave bits: `UnsupportedFormatException`; (g) a
 colour-mapped image with no colour map, type 0 and any other type: `MalformedFileException`.
@@ -225,8 +274,9 @@ as `qoi.h` refuses them), then the chunk stream decoded pixel by pixel with the 
 index starts all zero and the previous pixel as (0, 0, 0, 255); (b) with 3 channels alpha chunks still update the
 state but `Rgb8` is delivered; (c) the 8-byte end marker is not required.
 
-**Identify.** BMP: the first 2,048 bytes, as today. ICO and CUR: the directory and each entry's first bytes (a PNG
-entry through `PngCodec.Identify`). TGA: the header, colour-map size and footer. PNM: the header. QOI: 14 bytes.
+**Identify.** BMP: the first 2,048 bytes, as today, plus the ICC profile at its offset and, for `BI_PNG` and
+`BI_JPEG`, the payload codec's `Identify` on the slice. ICO and CUR: the directory and each entry's first 40 bytes
+(a PNG entry's first 33). TGA: the header, colour-map size and footer. PNM: the header. QOI: 14 bytes.
 `FrameCount` is always set. `Identify` and every decode report the same size, format, frame count and structural
 warnings.
 
@@ -235,7 +285,9 @@ warnings.
 - **Caps before allocation.** Every declared size goes through `DecodeLimits.CheckImage` before a buffer is sized
   from it, including an icon entry's bitmap header. The delivered pixel bytes of a decode (width × height × bytes
   per pixel, per frame, cumulatively over the frames a call decodes) are charged against `MaxDecompressedBytes`
-  before decoding. An icon's entry count is checked against `MaxFrames` before the entry list is allocated. The BMP
+  before decoding. An icon's entry count is checked against `MaxFrames` before the entry list is allocated, and the
+  kept entries' byte lengths sum to at most the source's length (§3), so entries that overlap cannot make one call
+  read or decode the same bytes more often than the file is long. The BMP
   ICC profile is charged against `MaxMetadataBytes` before it is read. The only buffers sized by the file are one
   band, one input band, a palette of 256 entries, the per-band cursor table (one entry per 256 rows) and, for BMP
   RLE as today, the compressed stream, which the registry's `MaxInputBytes` bounds. Nested PNG and JPEG decodes run
@@ -248,13 +300,17 @@ warnings.
   `ImageLimitExceededException`.
 - **Fuzz targets** (`tests/Darkraise.Imaging.Testing/Fuzzing/`, registered in `FuzzTargets.cs`, assets
   `fuzz.<id>`): `bmp-decode`, `ico-decode` (ICO and CUR, by what the input sniffs as), `tga-decode`, `pnm-decode`,
-  `qoi-decode`. Each runs `Identify`, then a decode (`ico-decode`: by a selector byte, `DecodeFrames` over every
-  frame or `Decode` of one), under limits of the `png-decode` target's size (`PngDecodeTarget.cs`), seeded from its
-  conformance cases. Its oracle fails an input whose decode disagrees with `Identify` on size, format, frame count
+  `qoi-decode`. Each returns early on an input its codec's `Sniff` refuses, except `tga-decode`, which asks
+  `SniffWithHint(header, ".tga")` because `TgaCodec.Sniff` is always false. Each then runs `Identify` and a decode
+  (`ico-decode`: by a selector byte, `DecodeFrames` over every frame, `Decode` of one, or `Decode` of one with a
+  `Region` inside that frame's size from `IconDirectory`), under limits of the `png-decode` target's size
+  (`PngDecodeTarget.cs`), seeded from its conformance cases. A test replays each target's undamaged seeds through
+  its `RunHook` seam and fails unless every one reaches a decode. Its oracle fails an input whose decode disagrees with `Identify` on size, format, frame count
   or structural warnings, or whose sink sees a contract violation. The plan finds each target's slowest admitted
   input by measurement and lowers the limits until an instrumented run takes under 2 seconds. Gate 4 needs one
-  61-minute campaign per target on the final code: five, plus `gif-decode` when A27 stands. `ico-decode` and
-  `bmp-decode` list `Codecs/Png/` and `Codecs/Jpeg/`, which they reach. `IImageCodec.cs`, `ImageInfo.cs`,
+  61-minute campaign per target on the final code: five, plus `gif-decode` when A27 stands. `bmp-decode` lists
+  `Codecs/Bmp/`, `Codecs/Png/` and `Codecs/Jpeg/`; `ico-decode` lists `Codecs/Ico/`, `Codecs/Bmp/` and
+  `Codecs/Png/`, all of which they reach. `IImageCodec.cs`, `ImageInfo.cs`,
   `DecodeLimits.cs`, `DecodeLimitsExtensions.cs`, `CodecBuffers.cs`, `Codecs/Png/`, `Codecs/Jpeg/` and
   `Codecs/WebP/` stay unchanged; if the plan must change a file another target lists, it counts and runs a campaign
   for each such target.
@@ -270,16 +326,23 @@ sequence is `ArgumentException`. Lossless paths decode back to the input exactly
   bytes with `BI_BITFIELDS` masks for `Rgb565`; 108 bytes with `BI_BITFIELDS` and an alpha mask for `Argb32`; 124
   bytes with `PROFILE_EMBEDDED` whenever an ICC profile is written. Rows are bottom-up. An indexed depth takes the
   exact palette when the image's colours fit, in order of first appearance, and otherwise reduces with `Quantizer`
-  and `Dither`. `Rle` is valid with `Indexed4` and `Indexed8` only (`ArgumentException` otherwise) and writes
+  and `Dither`. The shared entry point (Decision 9) takes opaque RGB pixels and a colour count and returns a
+  palette and indices with no slot reserved for transparency (GIF's caller keeps reserving its own); BMP, ICO and
+  CUR compare RGB alone for the exact palette, their alpha being dropped or carried by the AND mask. `Rle` is valid with `Indexed4` and `Indexed8` only (`ArgumentException` otherwise) and writes
   absolute and encoded runs with end-of-line and end-of-bitmap codes, never a delta.
 - **ICO and CUR.** One entry per frame, in the order given; a frame with a side over 256 is refused. A frame at or
-  over `PngThreshold` is a PNG entry written by `PngCodec` with default options; otherwise a BMP entry at `Depth`
+  over `PngThreshold` is a PNG entry written by `PngCodec` with default options; otherwise, and always when
+  `PngThreshold` is null, a BMP entry at `Depth`
   with its AND mask (alpha below 128 sets the mask bit below 32 bits; at 32 bits the mask mirrors alpha 0). `CurCodec`
   writes type 2 and each frame's hotspot, refusing a hotspot outside its frame or a `Hotspots` list of the wrong
   length.
-- **TGA.** `Auto` writes `TrueColor24` without alpha and `TrueColor32` with it. `Rle` writes run and raw packets of
-  at most 128 pixels that never cross a row. Origin top-left unless `BottomUp`. `ColorMapped8` takes the exact
-  palette or reduces as BMP does, with 24-bit entries (32-bit when the image has alpha). A TGA 2.0 footer is always
+- **TGA.** `Auto` writes `TrueColor24` without alpha and `TrueColor32` with it, `Gray8` for `Gray8` input and
+  `GrayAlpha16` for `GrayAlpha8` input. A gray kind takes only its gray input and a colour kind only `Bgra8` or
+  `Rgba8` (`ArgumentException` otherwise), so no encoder converts colour to gray. `Rle` writes run and raw packets
+  of at most 128 pixels that never cross a row. Origin top-left unless `BottomUp`. `ColorMapped8` takes the exact
+  palette over RGBA, with 32-bit entries when a pixel has alpha below 255 and 24-bit entries otherwise; when the
+  colours do not fit it reduces RGB as BMP does and writes 24-bit entries, dropping alpha as BMP's indexed depths
+  do. A TGA 2.0 footer is always
   written; an extension area is written only for `TrueColor32` and `GrayAlpha16`, to state attributes type 3.
 - **PNM.** `Auto` writes PGM for gray, PPM for RGB, PAM when the input has alpha and PFM for float input; a
   `Format` the input cannot fill is refused (alpha to PGM or PPM, non-float to PFM, float to anything else, and to
@@ -303,8 +366,17 @@ release tarball (only `libnetpbm` is built), bmpsuite 2.8. Each reference tool i
   2 MiB each): files written by deterministic Python writers (`tools/conformance/<format>_generate.py`), independent
   of the C# encoders, covering every header, depth, compression, origin and variant of §1, sizes 1×1 and odd widths
   that exercise row padding, every row of that format's list in §3, and one case per warning the reference decodes.
-  The generator stops unless the reference's pixels equal the pixels it wrote, for every case that is not damaged. A
-  manifest guard fails unless each group has a case.
+  The generator stops unless the reference's pixels equal the pixels it wrote, for every case that is not damaged
+  and that the reference decodes. A non-damaged case the reference refuses (the likely ones, all unverified: OS/2
+  2.x headers, RLE24, 2-bit, `BI_PNG` and `BI_JPEG` in libnsbmp, type-2 cursors, TGA attributes in stb_image) keeps
+  the generator's own pixels as its expected pixels, cross-checked against a second decoder where the repository
+  already pins one (libpng for a PNG payload, the suite's reference image for a bmpsuite twin); its manifest entry
+  says `reference: generator`, and it is listed in `source.json` `excluded` with the reference's refusal, a
+  hand-computed unit test and a register row, as Decision 12 lists a deliberate difference. The first task stops
+  for the owner only when such cases are more than a quarter of a corpus, which is the second-reference question
+  of the Riskiest assumption. An icon's PNG entry is always checked by libpng on the extracted payload. PFM is
+  read by whichever Netpbm source reads it (libnetpbm or the `pfmtopam` converter; unverified), built from the
+  same tarball. A manifest guard fails unless each group has a case.
 - **Public suites** (`storage: generated`, only `manifest.json` and `source.json` committed, fetched by
   `generate.py <name> --materialize`, as `webp-suite` is): `conformance/bmp-suite` (bmpsuite 2.8; the expected
   pixels of a file are libnsbmp's where it decodes the file and they equal the suite's own reference image, and the
@@ -326,7 +398,9 @@ release tarball (only `libnetpbm` is built), bmpsuite 2.8. Each reference tool i
 - `CodecRegistry.CreateDefault()` adds the five new codecs (Decision 6); its XML doc, `CodecRegistryResolutionTests`
   and the AOT registry check list them. `AddWindowsCodecs` is unchanged.
 - `BmpCodec` gains `Encode`, an ICC profile and warnings; `BmpCodecTests` changes where Decision 4 and list B change
-  today's behaviour (truncated pixels now recover; `Decode_TruncatedPixelsOrMasks_IsMalformed` keeps its mask rows),
+  today's behaviour (truncated pixels now recover; `Decode_TruncatedPixelsOrMasks_IsMalformed` keeps its mask rows;
+  the row `(40, 24, 4)` of `Decode_ABitCountTheCompressionCannotHave_IsMalformed` becomes an RLE24 file by list B
+  (j)),
   and `BmpWicParityTests` keeps the files on which WIC and the new rules agree, the others moving to a named list
   that asserts each side's own value (Decision 12).
 - If Decision 9 stands: `GifEncoderOptions`, `ExportService`'s GIF mapping, the GIF tests and the AOT GIF check take
@@ -335,8 +409,9 @@ release tarball (only `libnetpbm` is built), bmpsuite 2.8. Each reference tool i
   and `Darkraise.AotTests` that mentions BMP, ICO, TGA, PNM, PAM or QOI or asserts that one of them cannot be
   decoded or encoded; a test outside the imaging folders that needs a change is a finding for the owner, not an
   edit.
-- `CHANGELOG.md`: the new codecs, BMP's recovery of truncated files (a behaviour change) and, if Decision 9 stands,
-  the renamed GIF enums under Breaking.
+- `CHANGELOG.md`: the new codecs; under Changed, BMP's recovery of truncated files, pixels no RLE command paints
+  becoming transparent (list B (c)) and alpha honoured for more mask layouts (list B (b)); and, if Decision 9
+  stands, the renamed GIF enums under Breaking.
 
 ## 8. Benchmarks, NativeAOT, documentation
 
@@ -349,7 +424,9 @@ release tarball (only `libnetpbm` is built), bmpsuite 2.8. Each reference tool i
   The epic adds no SIMD kernel.
 - **Documentation:** XML docs on every new public member (CS1591 is an error in `Codecs/`); sections `## BMP`,
   `## ICO and CUR`, `## TGA`, `## PNM` and `## QOI` in `src/Darkraise/Imaging/README.md`, each with a sample held by
-  `CodecDocumentationTests` (gate 8); the README's codec table, `CLAUDE.md` principle 1a and its Imaging entry name
+  `CodecDocumentationTests` (gate 8), the ICO and CUR section saying that a decode orders frames best first while
+  an encode writes them as given, with a sample that re-encodes a cursor with its hotspots mapped through
+  `IconEntry.Frame`; the README's codec table, `CLAUDE.md` principle 1a and its Imaging entry name
   the new codecs.
 
 ## 9. Testing
@@ -376,7 +453,7 @@ A statement that names no entry point is tested on the codec's own members.
 
 A1. [test, high] Every case of `conformance/bmp`, `ico`, `tga`, `pnm` and `qoi` decodes through `CodecRegistry.Decode` (icons through `DecodeFrames`) to pixels equal to its reference at zero tolerance, with the case's `pixelFormat`, frame sizes and warnings; each manifest guard of §6 passes and no manifest has a `pending` mark.
 A2. [test, high] Every file of `conformance/bmp-suite` and `conformance/qoi-suite` gives the outcome its manifest records (pixels at zero tolerance, or the named exception) in the `corpus=true` dispatch.
-A3. [test, high] On every decode case, `Identify`'s size, pixel format, `FrameCount` and structural warnings equal those `Decode` returns, and `Identify` reads no pixel data (a read-offset seam shows no read past the headers of §3).
+A3. [test, high] On every decode case, `Identify`'s size, pixel format, `FrameCount` and structural warnings equal those `Decode` returns, and `Identify` reads only the byte ranges §3's Identify paragraph lists per format (a read-offset seam).
 A4. [test, high] BMP files with header sizes 12, 16, 64, 40, 52, 56, 108 and 124, depths 1, 2, 4, 8, 16, 24 and 32, top-down and bottom-up, RLE4, RLE8, RLE24, `BI_BITFIELDS` and `BI_ALPHABITFIELDS` decode to hand-computed pixels; `BI_PNG` and `BI_JPEG` payloads decode to the pixels `PngCodec` and `JpegCodec` give for the payload alone.
 A5. [test, high] A BMP with a 124-byte header and an embedded ICC profile reports the profile's bytes exactly; encoding with a profile and decoding returns it byte-identical; a profile over `MaxMetadataBytes` throws `ImageLimitExceededException`.
 A6. [test, high] An ICO holding 16, 32, 48 and 256-pixel images, the last a PNG entry, reports `FrameCount` 4 with frame 0 the 256-pixel image, each frame at its own size, `Animation` null and zero delays; `IconDirectory.Read` lists the four entries in file order with their frame indices; a CUR reports each entry's hotspot.
@@ -384,21 +461,21 @@ A7. [test, high] Icon BMP entries of 1, 4, 8 and 24 bits take alpha 0 or 255 fro
 A8. [test, high] TGA types 1, 2, 3, 9, 10 and 11 at each depth of §1, with each of the four origins and with RLE packets that cross a row end, decode to hand-computed pixels in the pixel format of Decision 7.
 A9. [test, high] PNM `P1` to `P6`, PAM of depth 1 to 4 and PFM `PF` and `Pf` of both byte orders decode to hand-computed samples in the formats of Decision 7; maxvals 1, 15, 255, 1,023 and 65,535 scale by §3's formula; a PFM's rows come out top-down with their stored float bits.
 A10. [test, high] A QOI file using every chunk type decodes to hand-computed pixels as `Rgb8` or `Rgba8` by its channel byte, with or without the end marker.
-A11. [test, high] A file of each format cut off inside its pixel data decodes with the pixels before the cut kept, every later sample zero and one `<format>.truncated` warning; a BMP and a TGA with an RLE packet that cannot be followed give `bmp.corrupt-rle` and `tga.corrupt-rle`; a plain PNM with a non-numeric token gives `pnm.corrupt-sample` and decodes on; an icon with one entry outside the file decodes its other entries with `ico.truncated`.
-A12. [test, neg, high] A file of each format with a cut header, palette or directory, a zero size, or a header field outside its values fails with `MalformedFileException`; the three inputs Decision 15 refuses fail with `UnsupportedFormatException`; an icon with no usable entry fails with `MalformedFileException`.
-A13. [test, neg, high] For each codec, a declared size past `MaxWidth`, `MaxHeight` or `MaxPixels`, delivered bytes past `MaxDecompressedBytes` and, for icons, an entry count past `MaxFrames` throw `ImageLimitExceededException` before any allocation sized by the offending value (`AllocationHook`).
+A11. [test, high] A file of each format cut off inside its pixel data decodes with the pixels before the cut kept, every later sample zero and one `<format>.truncated` warning; a BMP and a TGA with an RLE packet that cannot be followed give `bmp.corrupt-rle` and `tga.corrupt-rle`; a plain PNM with a non-numeric token gives `pnm.corrupt-sample` and decodes on; an icon whose only BMP entry is cut inside its rows decodes with the rows before the cut kept and `ico.truncated`, and an icon with one entry whose header lies outside the file decodes its other entries with `ico.truncated`; each warning's message names a byte offset and, for an icon, the entry's index.
+A12. [test, neg, high] A file of each format with a cut header, palette or directory, a zero size, or a header field outside its values fails with `MalformedFileException`; the three inputs Decision 15 refuses, a TGA with non-zero interleave bits and a PAM of depth above 4 fail with `UnsupportedFormatException`; each pairing of BMP compression and bit count outside list B (j) fails with `MalformedFileException`; an icon with no usable entry, and one whose only entry is a truncated PNG, fail with `MalformedFileException`.
+A13. [test, neg, high] For each codec, a declared size past `MaxWidth`, `MaxHeight` or `MaxPixels`, delivered bytes past `MaxDecompressedBytes` and, for icons, an entry count past `MaxFrames` throw `ImageLimitExceededException` before any allocation sized by the offending value (`AllocationHook`); an icon of 1,000 entries that all point at one PNG payload keeps only the entries whose byte lengths sum to at most the file's length, drops the rest with `ico.corrupt-entry`, and its `Identify` reads at most 33 bytes of each entry (the read-offset seam).
 A14. [test, medium] An icon's frames are ordered best first: most pixels, then the higher bit depth, then directory order (Decision 8). Q: should an icon's frame 0 be its best image (so a default decode shows what a viewer shows), or should frames follow the file's directory order?
 A15. [test, neg, high] A token cancelled in each loop §4 names ends the operation with `OperationCanceledException` before the next check point, including `BmpCodec`'s RLE first pass and per-band re-walk on a stream of 4 MiB that paints no row.
 A16. [test, neg, high] Every fuzz seed and every damaged conformance case fails, if it fails, only with `MalformedFileException`, `UnsupportedFormatException` or `ImageLimitExceededException`.
 A17. [test, high] `CodecRegistry.CreateDefault()` detects each format from content, TGA from content plus one of its extensions, and a TGA with no hint is not detected; a type-2 TGA with a zero colour-map specification is not detected as a cursor.
 A18. [test, high] BMP encodes at each `Depth` and with `Rle` at `Indexed4` and `Indexed8` decode back through `BmpCodec` to the input, exactly for `Rgb24` and `Argb32` and for an indexed depth whose colours fit, and to the reduced image otherwise; `Auto` writes `Rgb24` for an opaque image and `Argb32` otherwise; the header sizes are those of §5.
-A19. [test, high] An ICO encode of four frames writes four entries in the order given, PNG entries at and over `PngThreshold` and BMP entries with AND masks below it, and decodes back to the frames; a CUR encode writes each hotspot.
-A20. [test, high] TGA encodes at each `Kind`, with and without `Rle` and `BottomUp`, and PNM encodes at each `Format`, plain and raw, at 8 and 16 bits and float, decode back to the input exactly on every lossless path; a plain PNM has no line over 70 characters.
+A19. [test, high] An ICO encode of four frames writes four entries in the order given, PNG entries at and over `PngThreshold` and BMP entries with AND masks below it (BMP entries only when `PngThreshold` is null), and decodes back to the frames; a CUR encode writes each hotspot.
+A20. [test, high] TGA encodes at each `Kind` from the input that kind takes (§5), with and without `Rle` and `BottomUp`, and PNM encodes at each `Format`, plain and raw, at 8 and 16 bits and float, decode back to the input exactly on every lossless path; a plain PNM has no line over 70 characters.
 A21. [test, high] A QOI encode equals `qoi.h`'s `qoi_encode` byte for byte on every case of `conformance/qoi-encode`, and decodes back to the input.
 A22. [test, high] Every case of the five encode corpora encodes to its recorded SHA-256 on every leg that runs it, and each `references=<format>-encode` dispatch passes the checks of §6.
-A23. [test, neg, high] Each options record refuses an undefined enum value and an out-of-range number with `ArgumentOutOfRangeException`; each `Encode` refuses a frame outside `EncodeFormats`, an empty sequence, `Rle` with a depth that has none, a `Format` the input cannot fill, an icon frame with a side over 256, a hotspot outside its frame and several frames to a single-frame codec with `ArgumentException`, and writes nothing.
+A23. [test, neg, high] Each options record refuses an undefined enum value and an out-of-range number with `ArgumentOutOfRangeException`; each `Encode` refuses a frame outside `EncodeFormats`, an empty sequence, `Rle` with a depth that has none, a `Format` the input cannot fill, a TGA gray kind given colour input or a colour kind given gray input, an icon frame with a side over 256, a hotspot outside its frame and several frames to a single-frame codec with `ArgumentException`, and writes nothing.
 A24. [test, high] One instance of each codec decoding 8 different corpus files on parallel threads returns the same pixels as decoding them one by one.
-A25. [test, high] Fuzz targets `bmp-decode`, `ico-decode`, `tga-decode`, `pnm-decode` and `qoi-decode` are registered, each seeded from its corpus plus its measured worst-case seed, whose instrumented run takes under 2 seconds; the ledger holds a clean campaign of at least 61 minutes per target on the epic's final code, and `tools/gates/fuzz_floor.py` prints `fuzz floor: met`.
+A25. [test, high] Fuzz targets `bmp-decode`, `ico-decode`, `tga-decode`, `pnm-decode` and `qoi-decode` are registered, each seeded from its corpus plus its measured worst-case seed, whose instrumented run takes under 2 seconds; a test replays every undamaged seed of each target and fails unless it reaches a decode (`tga-decode` through `SniffWithHint`); the ledger holds a clean campaign of at least 61 minutes per target on the epic's final code, and `tools/gates/fuzz_floor.py` prints `fuzz floor: met`.
 A26. [test, high] The eight bench rows of Decision 13 run in a `bench=true` dispatch against their natives with `compare` `exact`, and the existing rows still run.
 A27. [test, medium] `GifQuantizerKind` and `GifDither` are replaced by `PaletteQuantizer` and `PaletteDither` in `Darkraise.Imaging.Codecs`, which the GIF, BMP, ICO, CUR and TGA options all use; a GIF encode gives the same bytes before and after (the `conformance/gif-encode` hashes are unchanged). Q: replace the two GIF enums with shared ones (one more `gif-decode` campaign and a rename in an API no release holds), or keep them and type the new options with the GIF enums?
 A28. [test, high] `darkraise-aot` runs the five new codec checks under `--expect v128` and `--expect v128,v256` with `--minimum-expected-checks 116`, and `ModuleGuardTests` passes.
@@ -408,6 +485,10 @@ A31. [test, high] On Linux, `DocumentManager` opens a file of each format, a fou
 A32. [test, high] On a `windows=true` dispatch, the Win32UI suite passes with only the tests §7 names changed, and `BmpWicParityTests` holds every file on which WIC and the new rules agree plus the named list of those on which they differ.
 A33. [test, high] The file holding the QOI port carries an origin header naming `qoi.h`, its pinned commit and the owner's attestation, `THIRD-PARTY-NOTICES.md` lists it, and `PortedFileHeaderTests` passes.
 A34. [test, neg, high] An encode that throws for an invalid option or frame leaves its output stream empty, for every codec.
+A35. [test, high] Each codec's `Format` holds the id, extensions and MIME types of §2's table, and `CodecRegistry.CreateDefault()` finds each codec by its id and by each of its extensions.
+A36. [test, high] Read as bytes, a BMP RLE encode holds no delta escape and ends each row with an end-of-line code and the image with an end-of-bitmap code; a TGA RLE encode holds no packet that crosses a row end or exceeds 128 pixels; every TGA encode ends with a TGA 2.0 footer, and a `TrueColor32` or `GrayAlpha16` encode holds an extension area whose attributes type is 3.
+A37. [test, high] `IconDirectory.Read` reports each entry's decoded size (the bitmap header's or the `IHDR`'s when the directory's bytes differ); `Decode` of a smaller icon frame with a `Region` inside that frame delivers the region's pixels, and with a region that misses the frame throws `ArgumentOutOfRangeException`.
+A38. [test, neg, high] A `BI_PNG` or `BI_JPEG` BMP whose payload size differs from its header's fails with `MalformedFileException` from both `Identify` and `Decode`; a caller's `TargetSize` does not reach a JPEG payload (the decode delivers the header's size); a truncated JPEG payload decodes with `jpeg.truncated`, which `Identify` does not report; an icon PNG entry whose `IHDR` reads but whose data is corrupt fails that frame's decode with `PngCodec`'s exception after `DecodeFrames` delivered the frames before it.
 
 ## Riskiest assumption
 
@@ -421,3 +502,47 @@ reference images and hand-computed tests, and a second BMP reference may be need
 `g/`, `q/`, `b/` and `x/`, its images are public domain, and Firefox's reftests pair its files with reference PNGs;
 `qoi.h` is QOI's MIT reference implementation. Whether each reference handles each row is unverified — the plan's
 first task verifies it, records every row and stops for the owner on any that differs, before a decoder is written.
+
+## Critic findings
+
+The architecture critic (`dforge:judge-opus`, 2026-12-07): 0 Blocker, 7 High, 6 Medium, 7 Nit.
+
+- **High, answered: icon frames of different sizes and `Region`.** The contract is now stated (Decision 8, §2
+  `IconEntry`'s decoded size, §3 Icon frames, A37, the `ico-decode` region mode): a region is in the frame's own
+  coordinates and the codec treats a miss as `GifCodec` does. The design stands on one point:
+  `CodecRegistry.DecodeRegion` keeps checking against frame 0's size. No caller decodes a region of a later icon
+  frame, the fix is a per-frame size the registry cannot get from the frozen `ImageInfo`, and TIFF pages (M5) need
+  the same thing, so it is a deferred register row and not a one-format interface now.
+- **High, fixed: a truncated one-image icon was refused.** A BMP entry cut inside its rows or mask is recovered
+  (§3 Icon entries, A11). A truncated PNG entry is still dropped, because `PngCodec` refuses a truncated PNG and
+  `Codecs/Png/` is frozen (A12).
+- **High, answered: no engine export for the new formats.** Decision 11 now says so and why: the two earlier
+  epics mapped options records that already existed, these formats have none, and the engine's export of every
+  format is R56 in M5 (register #4). A deferred row names it; Decision 10's unreachable `Preserve` sentence is
+  gone.
+- **High, fixed: `tga-decode` would return before decoding.** It asks `SniffWithHint`, and a seed-replay test
+  fails unless every undamaged seed of each target reaches a decode (§4, A25).
+- **High, fixed: icon `Identify` quadratic on overlapping PNG entries.** The walk reads 33 bytes of a PNG entry
+  and never `PngCodec.Identify`; the kept entries' byte lengths sum to at most the file's length (§3 list I (g),
+  §4, A13).
+- **High, fixed: nested PNG and JPEG payloads undefined.** §3 Nested payloads and list I (g) and (h) give the size
+  rule, the request, the warnings and the failure outcome (A38).
+- **High, fixed: an undamaged case the reference refuses.** §6 decides it now: the generator's pixels, a second
+  pinned decoder where there is one, `reference: generator`, an `excluded` entry, a unit test and a register row;
+  the first task stops only past a quarter of a corpus. List T (b) is expected to differ from stb_image.
+- Medium, fixed: the OS/2 and Windows compression values are told apart by list B (j), and §7 names the test row
+  that changes.
+- Medium, fixed: an all-zero BMP alpha channel has an expected answer (list B (k)).
+- Medium, fixed: the shared palette entry point's inputs, the transparent slot and each format's exact-palette
+  comparison are stated (§5).
+- Medium, fixed: TGA's gray kinds take gray input only (§2 `EncodeFormats`, §5, A20, A23).
+- Medium, fixed: `ico-decode` lists `Codecs/Ico/` and `Codecs/Bmp/` (§4).
+- Medium, fixed: A3, A11 and A12 reworded; A35 (format table) and A36 (encoder bytes) added. The CHANGELOG has no
+  statement: a test of it would only pin wording.
+- Nit, kept: a premultiplied TGA (attributes type 4) is reported as straight alpha.
+- Nit, fixed: `PngThreshold` is `int?`, null for no PNG entry.
+- Nit, fixed: the README says a decode and re-encode reorders an icon's entries (§8).
+- Nit, fixed: BMP `Identify` reads the ICC profile (Decision 10).
+- Nit, fixed: the CHANGELOG lists list B (b) and (c) under Changed (§7).
+- Nit, fixed: warning messages name the byte offset and the icon entry (§2, A11).
+- Nit, deferred: `ImageInfo.Warnings`' stale XML doc (Decision 15).
