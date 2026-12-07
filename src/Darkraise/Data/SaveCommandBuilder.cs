@@ -172,6 +172,9 @@ internal sealed class SaveCommand(
         }
     }
 
+    /// <summary>The read-back value parameter <paramref name="parameter"/> sends, if it sends one.</summary>
+    public ReadBackReference? ReferenceOf(int parameter) => SourceOf(parameter);
+
     private int CarriedAt(int parameter) => carried.FindIndex(entry => entry.Parameter == parameter);
 
     private ReadBackReference? SourceOf(int parameter)
@@ -345,7 +348,12 @@ internal static class SaveCommandBuilder
             {
                 if (earlier.Parameters[p] == property)
                 {
-                    command.Carry(j, row[e], earlier, p);
+                    // A value the earlier command sends from a read-back is that read-back: referring to it, not carrying
+                    // it, puts this command in a round trip after the one that reads it.
+                    if (earlier.ReferenceOf(p) is { } source)
+                        command.ReferTo(j, source);
+                    else
+                        command.Carry(j, row[e], earlier, p);
                     return;
                 }
             }
