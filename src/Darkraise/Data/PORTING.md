@@ -736,9 +736,9 @@ members; `ExecuteUpdateAsync`, `ExecuteDeleteAsync` and concurrency tokens (a la
 | `HasSentinel` | unsupported | - | |
 | `HasValueGenerator` | unsupported | - | |
 | `HasValueGeneratorFactory` | unsupported | - | |
-| `IsConcurrencyToken` | unsupported | - | optimistic concurrency is not offered |
+| `IsConcurrencyToken` | different | `PropertyBuilder<TProperty>.IsConcurrencyToken` | only on `PropertyBuilder<TProperty>`, from `Property(e => e.X)` |
 | `IsRequired` | different | `PropertyBuilder<TProperty>.IsRequired` | only on `PropertyBuilder<TProperty>`, from `Property(e => e.X)` |
-| `IsRowVersion` | unsupported | - | optimistic concurrency is not offered |
+| `IsRowVersion` | different | `PropertyBuilder<TProperty>.IsRowVersion` | only on `PropertyBuilder<TProperty>`, from `Property(e => e.X)` |
 | `IsUnicode` | unsupported | - | PostgreSQL text is Unicode in a UTF-8 database |
 | `Metadata` | unsupported | - | |
 | `UsePropertyAccessMode` | unsupported | - | |
@@ -761,9 +761,9 @@ members; `ExecuteUpdateAsync`, `ExecuteDeleteAsync` and concurrency tokens (a la
 | `HasSentinel` | unsupported | - | |
 | `HasValueGenerator` | unsupported | - | |
 | `HasValueGeneratorFactory` | unsupported | - | |
-| `IsConcurrencyToken` | unsupported | - | optimistic concurrency is not offered |
+| `IsConcurrencyToken` | supported | `PropertyBuilder<TProperty>.IsConcurrencyToken` | |
 | `IsRequired` | supported | `PropertyBuilder<TProperty>.IsRequired` | |
-| `IsRowVersion` | unsupported | - | optimistic concurrency is not offered |
+| `IsRowVersion` | different | `PropertyBuilder<TProperty>.IsRowVersion` | only on a `uint` property, mapped to PostgreSQL's `xmin` |
 | `IsUnicode` | unsupported | - | PostgreSQL text is Unicode in a UTF-8 database |
 | `UsePropertyAccessMode` | unsupported | - | |
 | `ValueGeneratedNever` | supported | `PropertyBuilder<TProperty>.ValueGeneratedNever` | |
