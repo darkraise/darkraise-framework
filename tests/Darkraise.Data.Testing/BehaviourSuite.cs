@@ -39,6 +39,7 @@ public static class BehaviourSuite
         Test(GroupingProbes.Set_operations, "postgres"),
         Test(GroupingProbes.Numbered_joins, "postgres"),
         Test(GroupingProbes.Date_parts, "postgres"),
+        Test(GroupingQueries.Ledger_seed_round_trips, "postgres"),
         Test(Relationships.Save_graph_GraphInsert, "postgres"),
         Test(Relationships.Save_graph_GraphInsert_round_trip, "postgres"),
         Test(Relationships.Save_graph_Fixup, "postgres"),
