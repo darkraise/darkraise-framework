@@ -1,11 +1,14 @@
 using System.Text.Json;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tests.Architecture;
+using Darkraise.Imaging.Tests.Codecs;
 using Darkraise.Imaging.Tests.Codecs.Bmp;
 using Darkraise.Imaging.Tests.Codecs.Ico;
 using Darkraise.Imaging.Tests.Codecs.Pnm;
 using Darkraise.Imaging.Tests.Codecs.Qoi;
 using Darkraise.Imaging.Tests.Codecs.Tga;
+using Darkraise.Imaging.Tests.Conformance;
+using Darkraise.Imaging.Tests.Formats;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests;
@@ -15,14 +18,34 @@ namespace Darkraise.Imaging.Tests;
 // its number.
 public sealed class SimpleFormatsAcceptanceTests
 {
-    [Fact(Skip = "Task 17")]
-    public void A1_CorporaDecodeLikeTheirReferences() { }
+    [Fact]
+    public void A1_CorporaDecodeLikeTheirReferences()
+    {
+        var conformance = new ConformanceTests();
+        foreach (var row in ConformanceTests.Cases().Where(row => SimpleCorpus.Formats.Contains(row.Data.Item1)))
+            conformance.Case(row.Data.Item1, row.Data.Item2);
+
+        var guards = new SimpleManifestGuardTests();
+        foreach (var row in SimpleManifestGuardTests.Groups())
+            guards.Every_group_has_a_case(row.Data.Item1, row.Data.Item2);
+        foreach (string format in SimpleCorpus.Formats)
+        {
+            guards.Generator_only_cases_are_bounded(format);
+            guards.Damaged_cases_decode_with_warnings(format);
+            Assert.DoesNotContain(SimpleCorpus.LoadManifest(format).Cases, row => row.Pending is not null);
+        }
+    }
 
     [Fact(Skip = "Task 30")]
     public void A2_SuitesGiveTheirRecordedOutcomes() { }
 
-    [Fact(Skip = "Task 17")]
-    public void A3_IdentifyAgreesWithDecode() { }
+    [Fact]
+    public void A3_IdentifyAgreesWithDecode()
+    {
+        var cross = new SimpleFormatsCrossTests();
+        foreach (var row in SimpleFormatsCrossTests.DecodeCases())
+            cross.Identify_agrees_with_decode_on_every_case(row.Data.Item1, row.Data.Item2);
+    }
 
     [Fact]
     public void A4_BmpVariantsHandComputed()
@@ -201,14 +224,158 @@ public sealed class SimpleFormatsAcceptanceTests
             decode.A_cut_stream_keeps_its_pixels(cut);
     }
 
-    [Fact(Skip = "Task 17")]
-    public void A11_DamagedInputRecoversWithWarnings() { }
+    [Fact]
+    public void A11_DamagedInputRecoversWithWarnings()
+    {
+        var bmp = new BmpRecoveryTests();
+        bmp.A_cut_uncompressed_file_keeps_the_pixels_before_the_cut();
+        bmp.A_cut_RLE_stream_keeps_what_it_painted();
+        new BmpRleTests().A_run_above_the_top_row_is_corrupt();
 
-    [Fact(Skip = "Task 17")]
-    public void A12_MalformedInputIsRefused() { }
+        var tga = new TgaDecodeTests();
+        foreach (string damage in new[] { "raw-cut", "packet-cut", "run-too-long", "raw-too-long" })
+            tga.Cut_and_corrupt_pixel_data_recover(damage);
 
-    [Fact(Skip = "Task 17")]
-    public void A13_LimitsRefuseBeforeAllocation() { }
+        var pnm = new PnmDecodeTests();
+        foreach (string damage in new[] { "raw-p6", "plain-p2", "pf", "corrupt-p2" })
+            pnm.Cut_and_corrupt_samples_recover(damage);
+
+        var qoi = new QoiDecodeTests();
+        qoi.A_cut_stream_keeps_its_pixels("after-two-chunks");
+        qoi.An_end_marker_before_the_last_pixel_ends_the_data("no-chunk");
+
+        // An icon whose only entry is cut inside its rows, and one with an entry whose header lies outside the file.
+        new IcoDecodeTests().A_cut_entry_keeps_its_rows();
+        var directory = new IconDirectoryTests();
+        directory.A_bitmap_entry_cut_in_its_rows_is_kept_with_a_warning("two-of-four-rows", warns: true);
+        directory.Entries_are_dropped_by_the_recovery_rule("header-outside", "ico.truncated");
+        directory.A_dropped_entry_names_where_its_bytes_stop();
+    }
+
+    [Fact]
+    public void A12_MalformedInputIsRefused()
+    {
+        var recovery = new BmpRecoveryTests();
+        foreach (string cut in new[] { "header", "masks", "palette start", "palette" })
+            recovery.Cut_headers_palettes_and_masks_stay_malformed(cut);
+        new BmpCodecTests().Decode_AnInvalidSize_IsMalformed();
+        var headers = new BmpHeaderTests();
+        foreach (int headerSize in new[] { 13, 15, 65, 107, 125 })
+            headers.Other_header_sizes_are_malformed(headerSize);
+        // List B (j)'s pairings, with the two BMP inputs Decision 15 refuses: Huffman 1D and 64 bits.
+        headers.Compression_pairings_follow_list_B_j(40);
+        headers.Compression_pairings_follow_list_B_j(64);
+
+        // The third input Decision 15 refuses, types 32 and 33, and the interleave bits.
+        var tga = new TgaDecodeTests();
+        foreach (string name in new[] { "type-32", "type-33", "interleave-two-way", "interleave-four-way" })
+            tga.Refusals_are_typed(name, unsupported: true);
+        foreach (
+            string name in new[]
+            {
+                "type-0",
+                "type-4",
+                "type-12",
+                "mapped-without-a-map",
+                "mapped-with-an-empty-map",
+                "map-entry-of-8-bits",
+                "map-type-2",
+                "depth-12",
+                "colour-at-8-bits",
+                "gray-at-24-bits",
+                "index-of-16-bits",
+                "zero-width",
+                "zero-height",
+                "ten-bytes",
+                "empty",
+                "cut-map",
+            }
+        )
+            tga.Refusals_are_typed(name, unsupported: false);
+
+        var pnm = new PnmDecodeTests();
+        foreach (
+            string name in new[]
+            {
+                "zero-width",
+                "zero-height",
+                "maxval-0",
+                "maxval-65536",
+                "cut",
+                "cut-magic",
+                "cut-after-maxval",
+                "cut-in-comment",
+                "pf-cut",
+                "empty",
+            }
+        )
+            pnm.Headers_take_comments_and_any_whitespace(name);
+        foreach (string name in new[] { "no-width", "no-endhdr", "endhdr-cut", "depth-0", "maxval-0", "maxval-65536" })
+            pnm.Pam_headers_are_lines_in_any_order(name, malformed: true);
+        pnm.Pam_depths_give_their_formats("depth-5");
+
+        var qoi = new QoiDecodeTests();
+        foreach (
+            string name in new[]
+            {
+                "channels-5",
+                "channels-2",
+                "colourspace-2",
+                "zero-width",
+                "zero-height",
+                "thirteen-bytes",
+                "empty",
+                "magic",
+            }
+        )
+            qoi.Bad_headers_are_malformed(name);
+
+        var directory = new IconDirectoryTests();
+        foreach (
+            string kind in new[]
+            {
+                "no-usable-entry",
+                "only-a-cut-png",
+                "cut-directory",
+                "cut-header",
+                "type-3",
+                "reserved-word",
+                "no-images",
+            }
+        )
+            directory.An_icon_with_no_entry_left_or_a_cut_directory_is_refused(kind);
+    }
+
+    [Fact]
+    public void A13_LimitsRefuseBeforeAllocation()
+    {
+        var bmp = new BmpHeaderTests();
+        bmp.Limits_are_checked_before_allocation(65_535, 65_535, 2_147_483_648, identifyRefuses: true);
+        bmp.Limits_are_checked_before_allocation(100_000, 1, 2_147_483_648, identifyRefuses: true);
+        bmp.Limits_are_checked_before_allocation(100, 100, 39_999, identifyRefuses: false);
+
+        var tga = new TgaDecodeTests();
+        tga.Limits_are_checked_before_allocation(65_535, 65_535, 2_147_483_648, identifyRefuses: true);
+        tga.Limits_are_checked_before_allocation(100, 100, 39_999, identifyRefuses: false);
+
+        var pnm = new PnmDecodeTests();
+        pnm.Limits_are_checked_before_allocation("P6 70000 1 255\n", 0, 2_147_483_648, identifyRefuses: true);
+        pnm.Limits_are_checked_before_allocation("P6 60000 60000 255\n", 0, 2_147_483_648, identifyRefuses: true);
+        pnm.Limits_are_checked_before_allocation("P6 100 100 255\n", 30_000, 29_999, identifyRefuses: false);
+        pnm.Limits_are_checked_before_allocation("PF\n100 100\n-1.0\n", 0, 119_999, identifyRefuses: false);
+
+        var qoi = new QoiDecodeTests();
+        qoi.Limits_are_checked_before_allocation(65_535u, 65_535u, 4, -1, identifyRefuses: true);
+        qoi.Limits_are_checked_before_allocation(0x8000_0000u, 1u, 4, -1, identifyRefuses: true);
+        qoi.Limits_are_checked_before_allocation(100u, 100u, 4, 39_999, identifyRefuses: false);
+
+        // Icons: the size limits and the entry count past MaxFrames, a frame over the byte limit, and Task 12's
+        // overlap test of 1,000 entries on one PNG payload.
+        var directory = new IconDirectoryTests();
+        directory.Limits_are_checked_before_allocation();
+        directory.Overlapping_entries_are_capped_by_the_file_length();
+        new IcoDecodeTests().A_frame_over_the_byte_limit_is_refused_before_its_sink_begins();
+    }
 
     [Fact]
     public void A14_IconFramesAreOrderedBestFirst()
@@ -222,11 +389,22 @@ public sealed class SimpleFormatsAcceptanceTests
     [Fact(Skip = "Task 25")]
     public void A15_CancellationEndsEveryLoop() { }
 
+    // The corpus half; Task 26 adds the fuzz seeds.
     [Fact(Skip = "Task 26")]
-    public void A16_FailuresAreTyped() { }
+    public void A16_FailuresAreTyped()
+    {
+        var cross = new SimpleFormatsCrossTests();
+        foreach (var row in SimpleFormatsCrossTests.DamagedCases())
+            cross.Damaged_and_refused_cases_fail_only_with_typed_exceptions(row.Data.Item1, row.Data.Item2);
+    }
 
-    [Fact(Skip = "Task 17")]
-    public void A17_DefaultRegistryDetectsEachFormat() { }
+    [Fact]
+    public void A17_DefaultRegistryDetectsEachFormat()
+    {
+        var registry = new CodecRegistryResolutionTests();
+        foreach (var row in CodecRegistryResolutionTests.Detections)
+            registry.Default_registry_detects_the_simple_formats(row.Data.Item1, row.Data.Item2, row.Data.Item3);
+    }
 
     [Fact(Skip = "Task 20")]
     public void A18_BmpEncodeRoundTrips() { }
@@ -246,8 +424,13 @@ public sealed class SimpleFormatsAcceptanceTests
     [Fact(Skip = "Task 25")]
     public void A23_InvalidOptionsAndFramesAreRefused() { }
 
-    [Fact(Skip = "Task 17")]
-    public void A24_ParallelDecodesAgree() { }
+    [Fact]
+    public void A24_ParallelDecodesAgree()
+    {
+        var cross = new SimpleFormatsCrossTests();
+        foreach (string id in new[] { "bmp", "ico", "cur", "tga", "pnm", "qoi" })
+            cross.Parallel_decodes_equal_serial_decodes(id);
+    }
 
     [Fact(Skip = "Task 30")]
     public void A25_FuzzTargetsAreRegisteredAndClean() { }
@@ -267,8 +450,15 @@ public sealed class SimpleFormatsAcceptanceTests
     [Fact(Skip = "Task 29")]
     public void A30_PublicApiIsDocumented() { }
 
-    [Fact(Skip = "Task 17")]
-    public void A31_EngineOpensEachFormat() { }
+    [Fact]
+    public async Task A31_EngineOpensEachFormat()
+    {
+        var open = new SimpleFormatsOpenTests();
+        foreach (string format in new[] { "bmp", "ico", "cur", "tga", "pnm", "qoi" })
+            await open.DocumentManager_opens_each_format(format);
+        await open.A_four_image_icon_opens_as_its_largest_image();
+        await open.A_cut_bmp_opens_with_a_recovery_warning();
+    }
 
     [Fact(Skip = "Task 30")]
     public void A32_Win32SuiteAndWicParity() { }
@@ -295,8 +485,13 @@ public sealed class SimpleFormatsAcceptanceTests
     [Fact(Skip = "Task 25")]
     public void A34_AFailedEncodeWritesNothing() { }
 
-    [Fact(Skip = "Task 17")]
-    public void A35_FormatsHoldIdsExtensionsAndMimeTypes() { }
+    [Fact]
+    public void A35_FormatsHoldIdsExtensionsAndMimeTypes()
+    {
+        var registry = new CodecRegistryResolutionTests();
+        foreach (var row in CodecRegistryResolutionTests.FormatTable)
+            registry.Simple_codecs_are_found_by_id_and_extension(row.Data.Item1, row.Data.Item2, row.Data.Item3, row.Data.Item4);
+    }
 
     [Fact(Skip = "Task 25")]
     public void A36_EncodedBytesFollowTheRleAndFooterRules() { }

@@ -510,7 +510,19 @@ internal static class CodecChecks
         CodecRegistry registry = CodecRegistry.CreateDefault();
         Type[] types = [.. registry.Codecs.Select(c => c.GetType())];
         // Every default codec has its checks, and the built-ins are there; a codec can have checks before it joins.
-        Type[] builtIn = [typeof(PngCodec), typeof(BmpCodec), typeof(GifCodec), typeof(JpegCodec), typeof(WebPCodec)];
+        Type[] builtIn =
+        [
+            typeof(PngCodec),
+            typeof(BmpCodec),
+            typeof(GifCodec),
+            typeof(JpegCodec),
+            typeof(WebPCodec),
+            typeof(IcoCodec),
+            typeof(CurCodec),
+            typeof(TgaCodec),
+            typeof(PnmCodec),
+            typeof(QoiCodec),
+        ];
         context.Require(
             types.All(Codecs.Contains) && builtIn.All(types.Contains),
             "the default codecs are " + string.Join(", ", types.Select(t => t.Name))
@@ -536,6 +548,11 @@ internal static class CodecChecks
         context.Require(registry.Find("bmp", CodecCapabilities.Decode) is BmpCodec, "bmp does not resolve to BmpCodec");
         context.Require(registry.Find("gif", CodecCapabilities.Encode) is GifCodec, "gif does not resolve to GifCodec");
         context.Require(registry.Find("webp", CodecCapabilities.Encode) is WebPCodec, "webp does not resolve to WebPCodec");
+        context.Require(registry.Find("ico", CodecCapabilities.Decode) is IcoCodec, "ico does not resolve to IcoCodec");
+        context.Require(registry.Find("cur", CodecCapabilities.Decode) is CurCodec, "cur does not resolve to CurCodec");
+        context.Require(registry.Find("tga", CodecCapabilities.Decode) is TgaCodec, "tga does not resolve to TgaCodec");
+        context.Require(registry.Find("pnm", CodecCapabilities.Decode) is PnmCodec, "pnm does not resolve to PnmCodec");
+        context.Require(registry.Find("qoi", CodecCapabilities.Decode) is QoiCodec, "qoi does not resolve to QoiCodec");
     }
 
     // A 4x4 GIF of four frames over the global table D (10,20,30), R (200,0,0), G (0,200,0), B (0,0,200), loop field 2 and

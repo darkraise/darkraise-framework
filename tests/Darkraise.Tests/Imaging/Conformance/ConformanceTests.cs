@@ -1,8 +1,4 @@
 using Darkraise.Imaging.Codecs;
-using Darkraise.Imaging.Codecs.Ico;
-using Darkraise.Imaging.Codecs.Pnm;
-using Darkraise.Imaging.Codecs.Qoi;
-using Darkraise.Imaging.Codecs.Tga;
 using Darkraise.Imaging.Testing;
 using Xunit;
 
@@ -16,17 +12,7 @@ public sealed class ConformanceTests
     );
     private static readonly Lazy<VerificationAssets> Assets = new(VerificationAssets.Locate);
     private static readonly Lazy<SortedDictionary<string, ConformanceManifest>> Manifests = new(LoadManifests);
-
-    // The default registry and the decoders it does not hold yet: a decode row no codec recognises fails.
-    private static readonly CodecRegistry Registry = CodecRegistry
-        .CreateDefault()
-        .ToBuilder()
-        .Add(new IcoCodec())
-        .Add(new CurCodec())
-        .Add(new TgaCodec())
-        .Add(new PnmCodec())
-        .Add(new QoiCodec())
-        .Build();
+    private static readonly CodecRegistry Registry = CodecRegistry.CreateDefault();
 
     public static IEnumerable<TheoryDataRow<string, string>> Cases() =>
         Manifests.Value.SelectMany(m =>
