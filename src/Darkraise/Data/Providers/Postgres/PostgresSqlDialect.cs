@@ -209,8 +209,9 @@ internal sealed class PostgresSqlDialect : SqlDialect
             return "";
         }
 
+        string through = PostgresTypeNames.Through(type) is { } via ? "::" + via : "";
         // An unsized character is character(1), and a cast to it truncates; bpchar is the same type with no length.
-        return "::" + (type == "character" ? "bpchar" : type);
+        return through + "::" + (type == "character" ? "bpchar" : type);
     }
 
     /// <inheritdoc/>
@@ -221,13 +222,23 @@ internal sealed class PostgresSqlDialect : SqlDialect
     public override string SelectColumn(SqlColumn column)
     {
         string name = Quote(column.Name);
-        if (PostgresTypeNames.Reads(column.Kind, PostgresTypeNames.Normalize(column.StoreType)))
+        string type = PostgresTypeNames.Normalize(column.StoreType);
+        if (PostgresTypeNames.Reads(column.Kind, type))
         {
             return name;
         }
 
+        // The server names a cast column after the column, so the two-step cast needs no alias.
+        if (PostgresTypeNames.Through(type) is { } through)
+        {
+            return name + "::" + through + "::" + ReadType(column.Kind);
+        }
+
         return name + "::" + ReadType(column.Kind) + " AS " + name;
     }
+
+    /// <inheritdoc/>
+    protected override string? CastThrough(string storeType) => PostgresTypeNames.Through(PostgresTypeNames.Normalize(storeType));
 
     /// <inheritdoc/>
     public override bool Reads(ScalarKind kind, string storeType) =>
