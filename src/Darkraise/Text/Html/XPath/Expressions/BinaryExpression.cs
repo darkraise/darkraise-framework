@@ -110,7 +110,7 @@ internal sealed class BinaryExpression(XPathExpression left, BinaryOperator @ope
             BinaryOperator.Divide => XPathConvert.ToNumber(leftValue) / XPathConvert.ToNumber(rightValue),
             BinaryOperator.Modulo => XPathConvert.ToNumber(leftValue) % XPathConvert.ToNumber(rightValue),
             BinaryOperator.Equal => AreEqual(leftValue, rightValue),
-            BinaryOperator.NotEqual => !AreEqual(leftValue, rightValue),
+            BinaryOperator.NotEqual => AreNotEqual(leftValue, rightValue),
             BinaryOperator.LessThan => XPathConvert.ToNumber(leftValue) < XPathConvert.ToNumber(rightValue),
             BinaryOperator.LessThanOrEqual => XPathConvert.ToNumber(leftValue) <= XPathConvert.ToNumber(rightValue),
             BinaryOperator.GreaterThan => XPathConvert.ToNumber(leftValue) > XPathConvert.ToNumber(rightValue),
@@ -122,6 +122,32 @@ internal sealed class BinaryExpression(XPathExpression left, BinaryOperator @ope
     // -------------------------------------------------------------------------
     // Private helpers
     // -------------------------------------------------------------------------
+
+    // With a node-set operand, != is existential like =: some node's string value differs, so both are false for
+    // an empty node-set.
+    private static bool AreNotEqual(object left, object right)
+    {
+        if (left is IReadOnlyList<HtmlNode> leftNodes && right is IReadOnlyList<HtmlNode> rightNodes)
+        {
+            return leftNodes.Any(l =>
+                rightNodes.Any(r =>
+                    !string.Equals(XPathConvert.NodeToString(l), XPathConvert.NodeToString(r), StringComparison.Ordinal)
+                )
+            );
+        }
+
+        if (left is IReadOnlyList<HtmlNode> lns)
+        {
+            return lns.Any(n => !AreEqual(XPathConvert.NodeToString(n), right));
+        }
+
+        if (right is IReadOnlyList<HtmlNode> rns)
+        {
+            return rns.Any(n => !AreEqual(left, XPathConvert.NodeToString(n)));
+        }
+
+        return !AreEqual(left, right);
+    }
 
     private static bool AreEqual(object left, object right)
     {
