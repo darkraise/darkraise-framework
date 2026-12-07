@@ -194,6 +194,15 @@ public sealed class CapturedQueryTests
             Fails<InvalidOperationException>(ledger, ledger.Customers.Where(c => missing.Any(o => o.CustomerId == c.Id))).Message
         );
 
+        decimal t = 1m;
+        Assert.Equal(
+            "A captured query is null.",
+            Fails<InvalidOperationException>(
+                ledger,
+                ledger.Customers.Where(c => missing.Where(o => o.Total > t).Any(o => o.CustomerId == c.Id))
+            ).Message
+        );
+
         IQueryable<Led.Order> itself = null!;
         itself = ledger.Orders.Where(o => itself.Any());
         Assert.Equal(

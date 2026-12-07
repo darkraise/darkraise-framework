@@ -277,8 +277,41 @@ internal static class ParameterEvaluator
             return values => values[0];
 
         ParameterExpression values = Expression.Parameter(typeof(object?[]), "values");
-        Expression body = new ArrayReader(values).Visit(target)!;
+        Expression body = NullWhenQueryIsNull(new ArrayReader(values).Visit(target)!);
         return Expression.Lambda<Func<object?[], object?>>(Expression.Convert(body, typeof(object)), values).Compile();
+    }
+
+    // Operators composed on a captured query inside a lambda (recent.Where(…)) are one slot with it: a null query makes
+    // the slot's value null, which the splicer refuses, instead of the ArgumentNullException of its first operator.
+    private static Expression NullWhenQueryIsNull(Expression body)
+    {
+        Expression query = body;
+        while (
+            query is MethodCallExpression { Object: null, Arguments: [{ } source, ..] }
+            && typeof(IQueryable).IsAssignableFrom(source.Type)
+        )
+        {
+            query = source;
+        }
+        if (ReferenceEquals(query, body) || !typeof(IQueryable).IsAssignableFrom(body.Type))
+            return body;
+        ParameterExpression held = Expression.Variable(query.Type, "query");
+        return Expression.Block(
+            body.Type,
+            [held],
+            Expression.Assign(held, query),
+            Expression.Condition(
+                Expression.ReferenceEqual(held, Expression.Constant(null, query.Type)),
+                Expression.Constant(null, body.Type),
+                new Replacer(query, held).Visit(body)!,
+                body.Type
+            )
+        );
+    }
+
+    private sealed class Replacer(Expression from, Expression to) : ExpressionVisitor
+    {
+        public override Expression? Visit(Expression? node) => ReferenceEquals(node, from) ? to : base.Visit(node);
     }
 
     /// <summary>The constants of a live slot's subtree, in walk order: the argument its evaluator takes.</summary>
