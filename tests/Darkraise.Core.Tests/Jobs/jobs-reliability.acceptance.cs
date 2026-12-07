@@ -164,8 +164,15 @@ public sealed class JobsReliabilityAcceptanceTests : IDisposable
         public async Task ExecuteAsync(JobContext context, CancellationToken cancellationToken = default)
         {
             var index = gates.SignalStarted();
-            using var registration = cancellationToken.Register(() => gates.SignalCancelled(index));
-            await Task.Delay(Timeout.Infinite, cancellationToken);
+            try
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                gates.SignalCancelled(index);
+                throw;
+            }
         }
     }
 
