@@ -109,6 +109,11 @@ public sealed class JoinPositionGoldenTests
             Refused(ledger, ledger.Customers.SelectMany(c => c.Orders.Take(2).Where(o => o.Total > 1m))).Message,
             StringComparison.Ordinal
         );
+        Assert.EndsWith(
+            ": a paged SelectMany inner selects its element in the SelectMany's result selector.",
+            Refused(ledger, ledger.Customers.SelectMany(c => c.Orders.OrderBy(o => o.Id).Take(2).Select(o => o.Total))).Message,
+            StringComparison.Ordinal
+        );
     }
 
     // A tuple compares its object?[] by reference, so the text and the values are asserted apart.
