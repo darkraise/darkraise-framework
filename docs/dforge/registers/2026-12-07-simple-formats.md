@@ -5,12 +5,12 @@
 
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
-| 1 | R20 BMP decode and encode: every header version, RLE | docs/dforge/plans/2026-12-07-simple-formats.md | A1, A2, A4, A5, A18, A35, A36, A38 | planned | - |
-| 2 | R20 ICO/CUR decode and encode | docs/dforge/plans/2026-12-07-simple-formats.md | A6, A7, A14, A19, A35, A37, A38 | planned | - |
-| 3 | R20 TGA decode and encode | docs/dforge/plans/2026-12-07-simple-formats.md | A8, A20, A35, A36 | planned | - |
-| 4 | R20 PNM/PAM/PFM decode and encode | docs/dforge/plans/2026-12-07-simple-formats.md | A9, A20, A35 | planned | - |
-| 5 | R20 QOI decode and encode | docs/dforge/plans/2026-12-07-simple-formats.md | A10, A21, A33, A35 | planned | - |
-| 6 | M2 register #13: BMP gets a registered fuzz target, and the RLE first-pass scan and per-band re-walk (BmpCodec.cs:366-370, :387) check the cancellation token | docs/dforge/plans/2026-12-07-simple-formats.md | A15, A25, gate 7 | planned | - |
+| 1 | R20 BMP decode and encode: every header version, RLE | docs/dforge/plans/2026-12-07-simple-formats.md | A1, A2, A4, A5, A18, A35, A36, A38 | doing | - |
+| 2 | R20 ICO/CUR decode and encode | docs/dforge/plans/2026-12-07-simple-formats.md | A6, A7, A14, A19, A35, A37, A38 | doing | - |
+| 3 | R20 TGA decode and encode | docs/dforge/plans/2026-12-07-simple-formats.md | A8, A20, A35, A36 | doing | - |
+| 4 | R20 PNM/PAM/PFM decode and encode | docs/dforge/plans/2026-12-07-simple-formats.md | A9, A20, A35 | doing | - |
+| 5 | R20 QOI decode and encode | docs/dforge/plans/2026-12-07-simple-formats.md | A10, A21, A33, A35 | doing | - |
+| 6 | M2 register #13: BMP gets a registered fuzz target, and the RLE first-pass scan and per-band re-walk (BmpCodec.cs:366-370, :387) check the cancellation token | docs/dforge/plans/2026-12-07-simple-formats.md | A15, A25, gate 7 | doing | - |
 | 7 | BMP OS/2 Huffman 1D compression: refused with UnsupportedFormatException until M4's CCITT decoder (R23) exists | - | - | deferred | spec Decision 15 |
 | 8 | 64-bit BMP: refused with UnsupportedFormatException | - | - | deferred | spec Decision 15 |
 | 9 | TGA image types 32 and 33: refused with UnsupportedFormatException | - | - | deferred | spec Decision 15 |
