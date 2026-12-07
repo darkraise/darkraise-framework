@@ -325,6 +325,11 @@ internal static partial class QueryTranslator
                         $"The query projects the collections {string.Join(", ", members)} side by side, which multiplies rows;"
                         + " load one collection per query.";
                 }
+                else if (SplitQuery && members.Count == 1)
+                {
+                    collectionWarning =
+                        $"AsSplitQuery does not split the projected collection {members[0]}: it loads in the same statement.";
+                }
             }
             return Done(Current([.. items.Select(item => new SqlProjection(item, null))]), plan);
         }
