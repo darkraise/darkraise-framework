@@ -13,7 +13,7 @@ namespace Darkraise.Imaging.Codecs.Pnm;
 // where the data stops. A plain token that is no number reads as 0 and a sample above the maxval as the maxval,
 // with one warning for the first of them.
 /// <summary>
-/// The PNM codec: identifies and decodes the Netpbm formats PBM, PGM and PPM in their plain and raw forms
+/// The PNM codec: identifies, decodes and encodes the Netpbm formats PBM, PGM and PPM in their plain and raw forms
 /// (<c>P1</c> to <c>P6</c>), PAM (<c>P7</c>) and PFM (<c>PF</c> and <c>Pf</c>). An image is delivered as the file
 /// stores it: <see cref="PixelFormat.Gray8"/> for a bitmap, gray, gray with alpha, RGB or RGBA at 8 bits for a maxval
 /// up to 255 and at 16 bits above it, and 32-bit float gray or RGB for a PFM, the top row first.
@@ -52,10 +52,10 @@ public sealed class PnmCodec : IImageCodec
     public ImageFormatInfo Format => Info;
 
     /// <inheritdoc />
-    public CodecCapabilities Capabilities => CodecCapabilities.Decode;
+    public CodecCapabilities Capabilities => CodecCapabilities.Decode | CodecCapabilities.Encode;
 
     /// <inheritdoc />
-    public IReadOnlyList<PixelFormat> EncodeFormats => [];
+    public IReadOnlyList<PixelFormat> EncodeFormats => PnmEncoder.Formats;
 
     /// <inheritdoc />
     public MetadataSupport MetadataSupport => MetadataSupport.None;
@@ -145,13 +145,44 @@ public sealed class PnmCodec : IImageCodec
         return Describe(in pnm, warnings);
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Writes one frame as the format <see cref="PnmEncoderOptions.Format"/> names, in its raw form unless
+    /// <see cref="PnmEncoderOptions.Plain"/> is set. The samples are stored as the frame holds them, at a maxval of 255
+    /// for 8-bit samples and 65,535 for 16-bit ones, so the file decodes back to the frame; a
+    /// <see cref="PixelFormat.Bgra8"/> frame is stored red first and decodes as <see cref="PixelFormat.Rgba8"/>.
+    /// Metadata is not written.
+    /// </summary>
+    /// <remarks>
+    /// Options that are not <see cref="PnmEncoderOptions"/> encode with its defaults. No format converts the frame:
+    /// each takes the frames <see cref="PnmFormat"/> names for it. The frame is read before a second one is asked
+    /// for, and nothing is written when the encode is refused or cancelled.
+    /// </remarks>
+    /// <param name="frames">The one image, in a format of <see cref="EncodeFormats"/>.</param>
+    /// <param name="output">Receives the file.</param>
+    /// <param name="options">A <see cref="PnmEncoderOptions"/>, or any other options.</param>
+    /// <param name="cancellationToken">Checked for each band of at most 256 rows.</param>
+    /// <exception cref="ArgumentException">
+    /// There is no frame or more than one, the frame is outside <see cref="EncodeFormats"/> or is not one the format
+    /// takes, a <see cref="PnmFormat.Pbm"/> is given a sample other than 0 or 255, the plain form is asked of a
+    /// <see cref="PnmFormat.Pam"/> or a <see cref="PnmFormat.Pfm"/>, or the file would pass 2 GiB.
+    /// </exception>
     public void Encode(
         IEnumerable<EncodeFrame> frames,
         Stream output,
         EncoderOptions options,
         CancellationToken cancellationToken
-    ) => throw new NotSupportedException("The PNM codec does not encode.");
+    )
+    {
+        ArgumentNullException.ThrowIfNull(frames);
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(options);
+        PnmEncoder.Encode(
+            frames,
+            output,
+            options as PnmEncoderOptions ?? new PnmEncoderOptions { Metadata = options.Metadata },
+            cancellationToken
+        );
+    }
 
     private static ImageInfo Describe(in PnmHeader pnm, IReadOnlyList<DecodeWarning> warnings) =>
         new()
