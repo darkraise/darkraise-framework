@@ -550,7 +550,8 @@ public sealed class IcoDecodeTests
     [Fact]
     public void The_codecs_decode_every_frame()
     {
-        Assert.Equal(CodecCapabilities.Decode | CodecCapabilities.MultiFrameDecode, Ico.Capabilities);
-        Assert.Equal(CodecCapabilities.Decode | CodecCapabilities.MultiFrameDecode, Cur.Capabilities);
+        const CodecCapabilities EveryFrame = CodecCapabilities.Decode | CodecCapabilities.MultiFrameDecode;
+        Assert.Equal(EveryFrame, Ico.Capabilities & EveryFrame);
+        Assert.Equal(EveryFrame, Cur.Capabilities & EveryFrame);
     }
 }

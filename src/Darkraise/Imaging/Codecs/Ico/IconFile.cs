@@ -38,6 +38,9 @@ internal readonly record struct IconImage(IconEntry Entry, long Offset, long Len
 internal sealed class IconFile
 {
     internal const int SniffLength = 22;
+
+    internal static readonly PixelFormat[] EncodeFormats = [PixelFormat.Bgra8, PixelFormat.Rgba8];
+
     internal const string TruncatedCode = "ico.truncated";
     internal const string CorruptEntryCode = "ico.corrupt-entry";
 
@@ -46,9 +49,11 @@ internal sealed class IconFile
     private const int BitmapHeaderBytes = 40;
     private const int PngHeadBytes = 33;
     private const int BandRows = 256;
+    private const int MaxSide = 256;
     private const uint OpaqueBlack = 0xFF000000u;
 
     private static readonly PngCodec PngPayloads = new();
+    private static readonly PngEncoderOptions PngDefaults = new();
 
     // An icon's 16-bit pixels are 5-5-5, and its 32-bit pixels blue, green, red and alpha bytes.
     private static readonly Masks Rgb555 = new(
@@ -420,6 +425,199 @@ internal sealed class IconFile
         for (int i = 0; i < colors; i++)
             palette[i] = BinaryPrimitives.ReadUInt32LittleEndian(stored[(i * 4)..]) | OpaqueBlack;
         return palette;
+    }
+
+    // One encoded image and what its directory entry states. Bits is the bit count of a bitmap, and 32 for a PNG.
+    private readonly record struct Written(byte[] Payload, int Width, int Height, int Bits, PointI Hotspot);
+
+    // Writes one entry per frame, in the order given, and then the payloads in that order. A frame whose longer
+    // side reaches options.PngThreshold is a PNG file as PngCodec writes it with its default options; any other is
+    // a bitmap at options.Depth. hotspots is empty for an icon, and for a cursor whose hotspots are all (0, 0).
+    //
+    // Each frame is validated and encoded before the next one is asked for, because the caller may reuse its buffer
+    // from then on, and the file is written only after the last one, so a refused encode writes nothing.
+    internal static void Write(
+        IEnumerable<EncodeFrame> frames,
+        Stream output,
+        bool cursor,
+        IcoEncoderOptions options,
+        IReadOnlyList<PointI> hotspots,
+        CancellationToken cancellationToken
+    )
+    {
+        var images = new List<Written>();
+        long fileBytes = HeaderBytes;
+        foreach (EncodeFrame frame in frames)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            int index = images.Count;
+            if (index == ushort.MaxValue)
+                throw new ArgumentException($"An icon holds at most {ushort.MaxValue} images.", nameof(frames));
+            PixelBuffer buffer = frame.Buffer;
+            int width = buffer.Width;
+            int height = buffer.Height;
+            if (Array.IndexOf(EncodeFormats, buffer.Format) < 0)
+            {
+                throw new ArgumentException(
+                    $"An icon encodes {string.Join(", ", EncodeFormats)}, not {buffer.Format} (frame {index}).",
+                    nameof(frames)
+                );
+            }
+            if (width > MaxSide || height > MaxSide)
+            {
+                throw new ArgumentException(
+                    $"Frame {index} is {width}x{height}; an icon's images are at most {MaxSide} pixels a side.",
+                    nameof(frames)
+                );
+            }
+            PointI hotspot = default;
+            if (hotspots.Count > 0)
+            {
+                if (index >= hotspots.Count)
+                    throw new ArgumentException($"There are more frames than the {hotspots.Count} hotspot(s).", nameof(options));
+                hotspot = hotspots[index];
+                if ((uint)hotspot.X >= (uint)width || (uint)hotspot.Y >= (uint)height)
+                {
+                    throw new ArgumentException(
+                        $"The hotspot ({hotspot.X}, {hotspot.Y}) is outside frame {index}, which is {width}x{height}.",
+                        nameof(options)
+                    );
+                }
+            }
+
+            bool png = options.PngThreshold is { } threshold && Math.Max(width, height) >= threshold;
+            int bits = png ? 32 : BitCount(options.Depth);
+            byte[] payload = png
+                ? PngPayload(buffer, cancellationToken)
+                : BitmapPayload(buffer, bits, options, cancellationToken);
+            fileBytes += EntryBytes + payload.Length;
+            if (fileBytes > uint.MaxValue)
+                throw new ArgumentException("The frames do not fit the 4 GiB an icon file can hold.", nameof(frames));
+            images.Add(new Written(payload, width, height, bits, hotspot));
+        }
+        if (images.Count == 0)
+            throw new ArgumentException("There is no frame to encode.", nameof(frames));
+        if (hotspots.Count > images.Count)
+            throw new ArgumentException($"There are {hotspots.Count} hotspots for {images.Count} frame(s).", nameof(options));
+
+        // An entry of 256 rows or fewer is checked once, at its first row: a token cancelled after that still stops
+        // the encode before a byte is written.
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var directory = new byte[HeaderBytes + (EntryBytes * images.Count)];
+        BinaryPrimitives.WriteUInt16LittleEndian(directory.AsSpan(2), (ushort)(cursor ? 2 : 1));
+        BinaryPrimitives.WriteUInt16LittleEndian(directory.AsSpan(4), (ushort)images.Count);
+        uint offset = (uint)directory.Length;
+        for (int i = 0; i < images.Count; i++)
+        {
+            Written image = images[i];
+            Span<byte> entry = directory.AsSpan(HeaderBytes + (i * EntryBytes), EntryBytes);
+            // A side of 256 is stored as 0, and so is the colour count of an image of 8 bits or more.
+            entry[0] = (byte)image.Width;
+            entry[1] = (byte)image.Height;
+            entry[2] = (byte)(image.Bits < 8 ? 1 << image.Bits : 0);
+            BinaryPrimitives.WriteUInt16LittleEndian(entry[4..], (ushort)(cursor ? image.Hotspot.X : 1));
+            BinaryPrimitives.WriteUInt16LittleEndian(entry[6..], (ushort)(cursor ? image.Hotspot.Y : image.Bits));
+            BinaryPrimitives.WriteUInt32LittleEndian(entry[8..], (uint)image.Payload.Length);
+            BinaryPrimitives.WriteUInt32LittleEndian(entry[12..], offset);
+            offset += (uint)image.Payload.Length;
+        }
+        output.Write(directory);
+        foreach (Written image in images)
+            output.Write(image.Payload);
+    }
+
+    private static int BitCount(IconDepth depth) =>
+        depth switch
+        {
+            IconDepth.Indexed1 => 1,
+            IconDepth.Indexed4 => 4,
+            IconDepth.Indexed8 => 8,
+            IconDepth.Rgb24 => 24,
+            _ => 32,
+        };
+
+    private static byte[] PngPayload(PixelBuffer buffer, CancellationToken cancellationToken)
+    {
+        using var png = new MemoryStream();
+        PngPayloads.Encode(new[] { new EncodeFrame(buffer) }, png, PngDefaults, cancellationToken);
+        return png.ToArray();
+    }
+
+    // The 40-byte header, a full palette at 8 bits or fewer, the colour rows and the mask rows, both bottom-up and
+    // padded to four bytes. An indexed depth takes its palette from the colours alone, and every depth below 32 bits
+    // hides a pixel of alpha under 128 with its mask bit; at 32 bits the alpha is stored and the mask repeats alpha 0.
+    private static byte[] BitmapPayload(
+        PixelBuffer buffer,
+        int bits,
+        IcoEncoderOptions options,
+        CancellationToken cancellationToken
+    )
+    {
+        int width = buffer.Width;
+        int height = buffer.Height;
+        int red = buffer.Format == PixelFormat.Rgba8 ? 0 : 2;
+        int blue = 2 - red;
+        PaletteResult? reduced =
+            bits <= 8 ? BmpEncoder.Reduce(buffer, 1 << bits, options.Quantizer, options.Dither, cancellationToken) : null;
+        int stride = ((width * bits) + 31) / 32 * 4;
+        int maskStride = (width + 31) / 32 * 4;
+        int colourOffset = BitmapHeaderBytes + (reduced is null ? 0 : 4 << bits);
+        int maskOffset = colourOffset + (stride * height);
+        var payload = new byte[maskOffset + (maskStride * height)];
+        BinaryPrimitives.WriteUInt32LittleEndian(payload, BitmapHeaderBytes);
+        BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(4), width);
+        BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(8), 2 * height);
+        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(12), 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(14), (ushort)bits);
+        BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(20), (uint)(payload.Length - colourOffset));
+        for (int i = 0; reduced is not null && i < reduced.Count; i++)
+        {
+            Span<byte> stored = payload.AsSpan(BitmapHeaderBytes + (i * 4), 4);
+            stored[0] = reduced.Palette[(i * 3) + 2];
+            stored[1] = reduced.Palette[(i * 3) + 1];
+            stored[2] = reduced.Palette[i * 3];
+        }
+
+        for (int fileRow = 0; fileRow < height; fileRow++)
+        {
+            if (fileRow % BandRows == 0)
+                CodecCheckpoints.Check(CodecCheckpoints.IcoEncodeBand, fileRow, cancellationToken);
+            int y = height - 1 - fileRow;
+            ReadOnlySpan<byte> row = buffer.GetRow(0, y);
+            ReadOnlySpan<byte> indices = reduced is null ? default : reduced.Indices.AsSpan(y * width, width);
+            Span<byte> colour = payload.AsSpan(colourOffset + (fileRow * stride), stride);
+            Span<byte> mask = payload.AsSpan(maskOffset + (fileRow * maskStride), maskStride);
+            for (int x = 0; x < width; x++)
+            {
+                ReadOnlySpan<byte> pixel = row.Slice(x * 4, 4);
+                byte alpha = pixel[3];
+                switch (bits)
+                {
+                    case 32:
+                        colour[x * 4] = pixel[blue];
+                        colour[(x * 4) + 1] = pixel[1];
+                        colour[(x * 4) + 2] = pixel[red];
+                        colour[(x * 4) + 3] = alpha;
+                        break;
+                    case 24:
+                        colour[x * 3] = pixel[blue];
+                        colour[(x * 3) + 1] = pixel[1];
+                        colour[(x * 3) + 2] = pixel[red];
+                        break;
+                    case 8:
+                        colour[x] = indices[x];
+                        break;
+                    default:
+                        // The first pixel of a byte takes its top bits.
+                        colour[x * bits / 8] |= (byte)(indices[x] << (8 - bits - (x * bits % 8)));
+                        break;
+                }
+                if (bits == 32 ? alpha == 0 : alpha < 128)
+                    mask[x >> 3] |= (byte)(0x80 >> (x & 7));
+            }
+        }
+        return payload;
     }
 
     // Decode delivers only the requested frame, the one frame the decoder begins.

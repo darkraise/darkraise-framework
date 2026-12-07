@@ -15,6 +15,9 @@ internal static class CodecCheckpoints
     // One check per directory entry; the position is the entry's index.
     internal const string IcoEntry = "ico.entry";
 
+    // A bitmap entry is written last row first: the position is the count of rows written before the band.
+    internal const string IcoEncodeBand = "ico.encode-band";
+
     internal const string TgaBand = "tga.band";
 
     // The first pass over a bottom-up run-length file; its boundary is the end of a packet.

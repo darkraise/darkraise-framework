@@ -451,8 +451,19 @@ public sealed class SimpleFormatsAcceptanceTests
         encoder.Auto_picks_by_alpha_and_headers_follow_the_depth(BmpDepth.Auto, false, true, 124, 24, 0);
     }
 
-    [Fact(Skip = "Task 21")]
-    public void A19_IconEncodeRoundTrips() { }
+    [Fact]
+    public void A19_IconEncodeRoundTrips()
+    {
+        var encoder = new IcoEncoderTests();
+        encoder.Frames_are_written_in_the_order_given();
+        encoder.PngThreshold_chooses_the_entry_kind(256, [false, false, false, true]);
+        encoder.PngThreshold_chooses_the_entry_kind(48, [false, false, true, true]);
+        encoder.PngThreshold_chooses_the_entry_kind(null, [false, false, false, false]);
+        encoder.Depths_write_their_masks("argb32");
+        encoder.Depths_write_their_masks("rgb24");
+        encoder.Depths_write_their_masks("indexed8-256");
+        encoder.Cursors_carry_their_hotspots();
+    }
 
     [Fact(Skip = "Task 23")]
     public void A20_TgaAndPnmEncodeRoundTrip() { }

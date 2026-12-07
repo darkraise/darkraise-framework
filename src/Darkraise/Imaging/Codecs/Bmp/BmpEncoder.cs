@@ -63,7 +63,7 @@ internal static class BmpEncoder
         }
         else
         {
-            PaletteResult reduced = Reduce(buffer, 1 << bits, options, cancellationToken);
+            PaletteResult reduced = Reduce(buffer, 1 << bits, options.Quantizer, options.Dither, cancellationToken);
             palette = reduced.Palette.AsSpan(0, reduced.Count * 3).ToArray();
             pixels = options.Rle
                 ? RunLengthRows(reduced.Indices, buffer.Width, buffer.Height, bits == 4, cancellationToken)
@@ -179,10 +179,11 @@ internal static class BmpEncoder
 
     // The exact palette when the image's colours fit it, in order of first appearance from the top left; alpha is
     // dropped before the colours are compared.
-    private static PaletteResult Reduce(
+    internal static PaletteResult Reduce(
         PixelBuffer buffer,
         int colours,
-        BmpEncoderOptions options,
+        PaletteQuantizer quantizer,
+        PaletteDither dither,
         CancellationToken cancellationToken
     )
     {
@@ -207,8 +208,8 @@ internal static class BmpEncoder
                 width,
                 height,
                 colours,
-                options.Quantizer,
-                options.Dither,
+                quantizer,
+                dither,
                 cancellationToken
             );
         }
