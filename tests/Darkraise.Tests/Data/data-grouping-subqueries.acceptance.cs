@@ -693,8 +693,7 @@ public sealed class DataGroupingSubqueriesAcceptance
         NotSupportedException ordered = await Refused<NotSupportedException>(() =>
             Run(db.Customers.SelectMany(c => c.Orders.OrderBy(o => o.PlacedOn)).Select(o => o.Id))
         );
-        Assert.Contains("SelectMany", ordered.Message);
-        Assert.Contains("order", ordered.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("order the result after the SelectMany", ordered.Message);
         await Refused<NotSupportedException>(() =>
             Run(db.Customers.SelectMany(c => db.Orders.Where(o => o.CustomerId == c.Id).Take(2)).Select(o => o.Id))
         );
