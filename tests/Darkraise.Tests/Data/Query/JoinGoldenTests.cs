@@ -220,7 +220,7 @@ public sealed class JoinGoldenTests
     public async Task Refusals()
     {
         using Rel.ShopContext shop = Shop();
-        const string alone = ": GroupJoin translates only when the next operator is a SelectMany over its groups.";
+        const string alone = ": the groups of a GroupJoin cannot be part of a query's result.";
         const string paging = ": the inner sequence of a SelectMany cannot order, skip or take.";
 
         var grouped = shop.Set<Rel.Customer>()
@@ -228,7 +228,6 @@ public sealed class JoinGoldenTests
         const string printed = "Customer.GroupJoin(Order, c => c.Id, o => o.CustomerId, (c, g) => new { c = c, g = g })";
         await Refused(grouped, printed + alone);
         await Refused(grouped.Where(x => x.c.Id > 0), printed + alone);
-        await Refused(grouped.SelectMany(x => x.c.Orders), printed + alone);
 
         await Refused(shop.Set<Rel.Customer>().SelectMany(c => c.Orders.Take(1)), "c.Orders.Take(<Int32>)" + paging);
         await Refused(

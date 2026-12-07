@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using Darkraise.Data.Drivers;
+using Darkraise.Data.Metadata;
 using Darkraise.Data.Sql;
 
 namespace Darkraise.Data.Query;
@@ -50,9 +51,10 @@ internal static partial class QueryTranslator
             if (resultSelector is not null)
             {
                 RefuseCollections(resultSelector.Body);
+                WrapForSubquery(resultSelector);
                 element = Scoped(
                     () => Build(resultSelector.Body, resultSelector.Parameters[1]),
-                    (resultSelector.Parameters[0], key)
+                    (resultSelector.Parameters[0], ((GroupingElement)element).Key)
                 );
             }
         }
@@ -70,50 +72,139 @@ internal static partial class QueryTranslator
                 throw Refused(grouping.Source, GroupNeedsSelect);
             }
             if (all is not null)
-                having = And(having, ExpressionTranslator.Not(Predicate(all)));
-            element = grouping.Key;
+            {
+                WrapForSubquery(all);
+                Filter(ExpressionTranslator.Not(Predicate(all)));
+            }
+            element = ((GroupingElement)element).Key;
             Wrap(keepOrderings: false);
             return all is not null;
+        }
+
+        // PostgreSQL refuses a subquery of a grouped select that reads an ungrouped column, which a key that is an
+        // expression needs (SQLSTATE 42803, spec §3.4): a lambda over the groups, or over a grouped select's members, that
+        // holds a subquery is translated over the grouped select made a derived table. A lambda over groups already
+        // wrapped adds its aggregates to that table.
+        private void WrapForSubquery(LambdaExpression lambda)
+        {
+            if (element is GroupingElement { Columns: not null })
+                WrapGroups(lambda);
+            else if (Grouped && HoldsSubquery(lambda))
+            {
+                if (element is GroupingElement)
+                    WrapGroups(lambda);
+                else
+                    Wrap(keepOrderings: true);
+            }
+        }
+
+        // The grouped select becomes a derived table of its key columns, and each group aggregate the lambda reads
+        // (through its last parameter, the groups) a column of that table, computed inside it; the element returned reads
+        // the key and those columns, and a Where over it is a plain filter of the table.
+        private GroupingElement WrapGroups(LambdaExpression lambda)
+        {
+            var grouping = (GroupingElement)element;
+            if (grouping.Columns is null)
+            {
+                element = grouping.Key;
+                Wrap(keepOrderings: true);
+                grouping = grouping with { Key = element, Columns = [] };
+            }
+            Dictionary<Expression, Mapped> columns = grouping.Columns!;
+            var table = (SqlDerivedSource)source;
+            SqlSource outerSource = source;
+            Dictionary<(SqlExpression[] Owner, RuntimeNavigation Navigation), EntityElement> outerJoins = joins;
+            List<SqlProjection> projection = [.. table.Select.Projection];
+            // An aggregate's operand may join a reference navigation: the join belongs to the grouped select.
+            source = table.Select.Source!;
+            joins = [];
+            try
+            {
+                foreach (MethodCallExpression call in GroupAggregates.In(lambda.Body, lambda.Parameters[^1]))
+                {
+                    if (columns.ContainsKey(call))
+                        continue;
+                    Mapped read = GroupAggregate(call, grouping);
+                    string name = "c" + projection.Count;
+                    projection.Add(new SqlProjection(read.Sql, name));
+                    var column = new SqlColumnRef(table.Alias, name, read.Sql.Kind, read.Sql.StoreType, read.Sql.MayBeNull);
+                    columns[call] = read with { Sql = column };
+                }
+                table = table with { Select = table.Select with { Source = source, Projection = projection } };
+            }
+            finally
+            {
+                source = outerSource;
+                joins = outerJoins;
+            }
+            source = table;
+            element = grouping;
+            return grouping;
+        }
+
+        // Whether the lambda holds a reducing call over a sequence other than its own parameters and values: a query
+        // root, a captured query or set, or a navigation.
+        private static bool HoldsSubquery(LambdaExpression lambda)
+        {
+            var finder = new SubqueryFinder(lambda.Parameters);
+            finder.Visit(lambda.Body);
+            return finder.Found;
         }
 
         private static bool HoldsEntity(Element element) =>
             element switch
             {
-                EntityElement => true,
+                EntityElement or GroupElement => true,
                 NewElement creation => creation.Arguments.Any(HoldsEntity)
                     || creation.Bindings.Any(binding => HoldsEntity(binding.Value)),
                 _ => false,
             };
 
-        // An aggregate over a group's rows (spec §3.4 "Reading a group"): the chain between the group and the aggregate
-        // holds Where calls, one Select and Distinct, in that order. Null when the call reads no group.
+        // An aggregate over a group's rows (spec §3.4 "Reading a group"); once the grouped select is a derived table, the
+        // table's column for that read. Null when the call reads no group.
         private Mapped? GroupRead(MethodCallExpression call, ParameterExpression parameter)
         {
-            if (call.Method.DeclaringType != typeof(Enumerable))
+            if (!IsAggregate(call) || Resolve(ChainStart(call), parameter) is not GroupingElement group)
                 return null;
-            List<MethodCallExpression> steps = [];
-            Expression at = call.Arguments[0];
-            while (at is MethodCallExpression step && step.Method.DeclaringType == typeof(Enumerable))
-            {
-                steps.Add(step);
-                at = step.Arguments[0];
-            }
-            if (Resolve(at, parameter) is not GroupingElement group)
-                return null;
-            string name = call.Method.Name;
-            if (
-                name
-                is not (
-                    nameof(Enumerable.Count)
+            if (group.Columns is null)
+                return GroupAggregate(call, group);
+            return group.Columns.TryGetValue(call, out Mapped read)
+                ? read
+                : throw Refused(call, "this group aggregate cannot be read once the groups are a derived table.");
+        }
+
+        private static bool IsAggregate(MethodCallExpression call) =>
+            call.Method.DeclaringType == typeof(Enumerable)
+            && call.Method.Name
+                is nameof(Enumerable.Count)
                     or nameof(Enumerable.LongCount)
                     or nameof(Enumerable.Sum)
                     or nameof(Enumerable.Min)
                     or nameof(Enumerable.Max)
-                    or nameof(Enumerable.Average)
-                )
+                    or nameof(Enumerable.Average);
+
+        // Where the chain of Enumerable calls under an aggregate starts.
+        private static Expression ChainStart(MethodCallExpression call)
+        {
+            Expression at = call.Arguments[0];
+            while (at is MethodCallExpression step && step.Method.DeclaringType == typeof(Enumerable))
+                at = step.Arguments[0];
+            return at;
+        }
+
+        // The aggregate itself: the chain between the group and the aggregate holds Where calls, one Select and Distinct,
+        // in that order.
+        private Mapped GroupAggregate(MethodCallExpression call, GroupingElement group)
+        {
+            string name = call.Method.Name;
+            List<MethodCallExpression> steps = [];
+            for (
+                Expression at = call.Arguments[0];
+                at is MethodCallExpression step && step.Method.DeclaringType == typeof(Enumerable);
+                at = step.Arguments[0]
             )
             {
-                return null;
+                steps.Add(step);
             }
 
             steps.Reverse();
@@ -228,6 +319,81 @@ internal static partial class QueryTranslator
             var anyNull = new SqlAggregate(SqlAggregateKind.Max, flag, ScalarKind.Int32, integer, true) { Filter = filter };
             var nulls = new SqlCoalesce([anyNull, new SqlLiteral(SqlLiteralKind.Zero)], ScalarKind.Int32, integer, false);
             return new SqlBinary(SqlOperator.Add, count, nulls, ScalarKind.Int64, bigint, false);
+        }
+
+        // The group aggregates a lambda reads through its groups parameter, in the order they are written.
+        private sealed class GroupAggregates(ParameterExpression groups) : ExpressionVisitor
+        {
+            private readonly List<MethodCallExpression> found = [];
+
+            public static List<MethodCallExpression> In(Expression body, ParameterExpression groups)
+            {
+                var finder = new GroupAggregates(groups);
+                finder.Visit(body);
+                return finder.found;
+            }
+
+            protected override Expression VisitMethodCall(MethodCallExpression node)
+            {
+                if (IsAggregate(node) && ChainStart(node) == groups)
+                {
+                    found.Add(node);
+                    return node;
+                }
+                return base.VisitMethodCall(node);
+            }
+        }
+
+        // Finds a reducing call whose sequence starts at a query root, a captured query or set, or a navigation.
+        private sealed class SubqueryFinder(IReadOnlyCollection<ParameterExpression> parameters) : ExpressionVisitor
+        {
+            public bool Found { get; private set; }
+
+            public override Expression? Visit(Expression? node)
+            {
+                if (Found || node is null)
+                    return node;
+                if (node is MethodCallExpression call && IsReduction(call) && IsSubqueryStart(Start(call)))
+                {
+                    Found = true;
+                    return node;
+                }
+                return base.Visit(node);
+            }
+
+            private static Expression Start(MethodCallExpression call)
+            {
+                Expression at = call.Arguments[0];
+                while (true)
+                {
+                    if (
+                        at is MethodCallExpression { Arguments.Count: > 0 } step
+                        && (step.Method.DeclaringType == typeof(Queryable) || step.Method.DeclaringType == typeof(Enumerable))
+                    )
+                    {
+                        at = step.Arguments[0];
+                    }
+                    else if (at is UnaryExpression cast && IsQueryCast(cast))
+                    {
+                        at = cast.Operand;
+                    }
+                    else
+                    {
+                        return at;
+                    }
+                }
+            }
+
+            private bool IsSubqueryStart(Expression start) =>
+                start switch
+                {
+                    ParameterExpression parameter => !parameters.Contains(parameter),
+                    QueryRootExpression => true,
+                    SlotExpression slot => typeof(IQueryable).IsAssignableFrom(slot.ValueType),
+                    MemberExpression member => member.Type != typeof(string)
+                        && typeof(System.Collections.IEnumerable).IsAssignableFrom(member.Type),
+                    _ => false,
+                };
         }
     }
 }

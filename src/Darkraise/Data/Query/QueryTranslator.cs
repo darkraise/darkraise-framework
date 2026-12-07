@@ -77,8 +77,6 @@ internal static partial class QueryTranslator
 
     private const string CollectionsLater = "Collection navigations in queries arrive with epic 17.";
 
-    private const string GroupJoinAlone = "GroupJoin translates only when the next operator is a SelectMany over its groups.";
-
     /// <summary>Translates <paramref name="key"/>'s tree and terminal operator.</summary>
     /// <param name="key">The query's shape.</param>
     /// <param name="nullPattern">Which of the query's values are null (<see cref="NullPattern"/>).</param>
@@ -135,12 +133,18 @@ internal static partial class QueryTranslator
 
     private sealed record ScalarElement(Mapped Value, Type ClrType, string Source) : Element;
 
-    // The groups of a GroupJoin, which the next SelectMany joins: the inner source, its element and the key condition.
-    private sealed record GroupElement(SqlSource Source, Element Inner, SqlExpression On, MethodCallExpression Call) : Element;
+    // The groups of a GroupJoin (spec §3.6): the call, whose inner sequence each read of a group translates again under
+    // aliases of its own, and the outer key's expressions, read from the outer row when the GroupJoin was applied.
+    private sealed record GroupElement(MethodCallExpression Call, SqlExpression[] OuterKey) : Element;
 
     // The groups of a GroupBy (spec §3.2): the key's element, whose expressions are the select's GROUP BY, the element
     // of each group's rows, and the GroupBy call.
-    private sealed record GroupingElement(Element Key, Element Rows, MethodCallExpression Source) : Element;
+    private sealed record GroupingElement(Element Key, Element Rows, MethodCallExpression Source) : Element
+    {
+        // Once the grouped select is a derived table (spec §3.4 "A subquery in a lambda over groups"): the column of
+        // each group aggregate read since, by the call that reads it. Null while the select is grouped.
+        public Dictionary<Expression, Mapped>? Columns { get; init; }
+    }
 
     // An inner sequence of a join: its source, its element and the predicate its Where operators make.
     private sealed record Inner(SqlSource Source, Element Element, SqlExpression? Predicate);
@@ -184,8 +188,6 @@ internal static partial class QueryTranslator
 
         // The slots read as sets, shared with the translations of inner sequences.
         private List<int> setSlots = [];
-
-        private GroupElement? pendingGroup;
 
         // The scalar terminals ignore includes (spec §3.7, A29): a Select may then drop an included entity.
         private bool ignoreIncludes;
@@ -239,8 +241,6 @@ internal static partial class QueryTranslator
                         or TerminalOperator.Min
                         or TerminalOperator.Max;
             Apply(tree);
-            if (pendingGroup is { } group)
-                throw Refused(group.Call, GroupJoinAlone);
             bool tested = element is GroupingElement grouping && OverGroups(grouping, terminal, all);
             composed |= terminal is not (TerminalOperator.ToList or TerminalOperator.ToArray or TerminalOperator.Stream);
             return terminal switch
@@ -419,8 +419,6 @@ internal static partial class QueryTranslator
         {
             composed = true;
             string name = call.Method.Name;
-            if (pendingGroup is { } group && name != nameof(Queryable.SelectMany))
-                throw Refused(group.Call, GroupJoinAlone);
             if (
                 element is GroupingElement grouping
                 && name
@@ -445,6 +443,7 @@ internal static partial class QueryTranslator
                     LambdaExpression first = Lambda(call, 1);
                     if (Paged || distinct)
                         Wrap(keepOrderings: false);
+                    WrapForSubquery(first);
                     orderings = [new SqlOrdering(Body(first).Sql, name == nameof(Queryable.OrderByDescending))];
                     break;
                 case nameof(Queryable.ThenBy) or nameof(Queryable.ThenByDescending):
@@ -456,6 +455,7 @@ internal static partial class QueryTranslator
                             name + " applies only directly after OrderBy, OrderByDescending, ThenBy or ThenByDescending."
                         );
                     }
+                    WrapForSubquery(next);
                     orderings.Add(new SqlOrdering(Body(next).Sql, name == nameof(Queryable.ThenByDescending)));
                     break;
                 case nameof(Queryable.Skip):
@@ -485,6 +485,7 @@ internal static partial class QueryTranslator
                     LambdaExpression selector = Lambda(call, 1);
                     if (distinct)
                         Wrap(keepOrderings: true);
+                    WrapForSubquery(selector);
                     Element selected = Selected(selector);
                     KeepIncluded([element], selected, name);
                     element = selected;
