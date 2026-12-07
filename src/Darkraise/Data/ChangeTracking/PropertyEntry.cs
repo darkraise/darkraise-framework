@@ -45,8 +45,19 @@ public sealed class PropertyEntry
         {
             using ConcurrencyDetector.Scope scope = manager.Enter("PropertyEntry.CurrentValue");
             InternalEntry entry = Tracked();
-            manager.TrackerOf(type).Set(entry, index, ScalarBoxing.ToScalar(value, Property, type));
-            manager.DetectChanges(entry);
+            ScalarValue scalar = ScalarBoxing.ToScalar(value, Property, type);
+            ScalarValue old = manager.TrackerOf(type).Get(entry, index);
+            manager.TrackerOf(type).Set(entry, index, scalar);
+            try
+            {
+                manager.DetectChanges(entry);
+            }
+            catch
+            {
+                // A refused value (a key, a generated property) must not stay in the entity, or every later save throws.
+                manager.TrackerOf(type).Set(entry, index, old);
+                throw;
+            }
         }
     }
 
