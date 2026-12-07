@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Text and documents: `TextEncryptor.DecryptUnauthenticated` and `TextEncryptor.MigrateUnauthenticated` (both
+  obsolete) read and re-encrypt a value in the old AES-CBC format; `HtmlNodeType.Attribute`; the `options` parameter
+  of the three `EpubReader.Read` overloads; `ZipArchiveExt.CreateEntry(archive, file, data, level)`.
 - `PauseToken.WaitForResumeAsync(CancellationToken)`: waits for the resume and is cancelled, with that token, when the
   token is cancelled first; a cancelled token returns a cancelled task at once.
 - Jobs reliability (`Darkraise.Jobs`): `IJobStorage.RenewClaimAsync`, `RequeueAbandonedJobsAsync` and
@@ -276,6 +279,37 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `HtmlAttribute` derives from `HtmlNode` (node type `HtmlNodeType.Attribute`) and stays sealed; `HtmlNode.OwnerDocument`
+  is virtual.
+- **Breaking:** `TextEncryptor.Decrypt` refuses a value in the old AES-CBC format; such values are read with
+  `DecryptUnauthenticated`.
+- `OuterHtml`, `InnerHtml`, `ToHtml`, `Save`, `ToString` of an element or a document and `HtmlAttribute.ToString`
+  escape text and attribute values. Code that put markup into a text node to have it written as markup now gets it
+  escaped.
+- `InnerText` no longer decodes a second time.
+- Text in `title` and `textarea` is decoded when parsed.
+- A `script` element ends at its end tag, so documents with scripts now have the content after them; a `<` in raw text
+  is kept as written.
+- `//a/@href` and every other attribute step of a location path return attribute nodes; `Evaluate("@name", node)`
+  returns a node list; a comparison with a missing attribute is false; `[@x]` and `not(@x)` see an attribute with an
+  empty value; `set != value` is true when any node of the set differs (before: when none was equal).
+- XPath node-sets are in document order, and `preceding::*[n]` counts from the nearest node. Code that relied on
+  `ancestor::*` results coming nearest first reads them in the other order.
+- `EpubReader.Read` refuses a package over the default limits (10,000 entries, 64 MiB an entry, 512 MiB expanded in
+  total, a compression ratio of 200); a caller passes `EpubPackageOptions` for a larger one.
+- `EpubWriter` stores `mimetype`; the bytes of every written book change.
+- A named character reference without `;` is decoded only for the names HTML allows without one, and never in an
+  attribute value before `=`, a letter or a digit, so `&lang=` in a URL stays as written.
+- `OuterHtml`, `InnerHtml`, `ToHtml`, `Save` and `ToString` throw `InvalidOperationException` for a tree nested deeper
+  than 1,024 levels, as `HtmlWriter` does.
+- The `Save` and `SaveAsync` overloads and `HtmlWriter.WriteToStream` write a character of text or of an attribute
+  value that the encoding cannot represent as a numeric character reference, not as `?`.
+- `TextEncryptor.DecryptUnauthenticated` refuses bytes that are not valid UTF-8 and a value that authenticates.
+- `HtmlWriter` writes `xmp` text verbatim (escaped before) and no longer escapes `title` and `textarea` text a second
+  time.
+- `string()`, `name()` and `number()` of a node-set take its first node in document order, so `name(ancestor::*)` is
+  `html`.
+- In raw text, a pending `<` or partial end-tag name at the end of input is kept as written.
 - `SettingsStore`: `settings.json` is replaced, not rewritten. Its identity changes at every save: a file watcher sees
   a rename, a hard link to it keeps the old content, and on Windows the new file takes the folder's inherited
   permissions. A symbolic link is written through. A file whose access rules were set on the file itself, on Windows,
@@ -636,6 +670,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- **Breaking:** `HtmlParserOptions.DecodeEntities` and `HtmlWriterOptions.EncodeEntities`: character references are
+  always decoded when parsed and text is always escaped when written.
 - **Breaking:** the WebP container reader and animation writer `WebPContainer`, `WebPContainerInfo`, `WebPFrame` and
   `WebPAnimationWriter` (namespace `Darkraise.Imaging.Formats.WebP`). `WebPCodec` replaces them: its `Identify`,
   `Decode` and `DecodeFrames` read a still or an animation (canvas, frames, offsets, delays, loop count) in place of
