@@ -257,6 +257,7 @@ internal static partial class QueryTranslator
             {
                 SetSlots = setSlots,
                 IncludeWarning = includeWarning,
+                Untracked = untracked,
             };
     }
 }

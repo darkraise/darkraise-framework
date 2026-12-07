@@ -40,6 +40,12 @@ internal sealed record TranslatedQuery(
     /// </summary>
     public SplitTranslation? Split { get; init; }
 
+    /// <summary>
+    /// Whether the result's rows come from a <c>Database.SqlQuery</c> root, as the query's source or as an operand of a
+    /// set operation: they are never tracked (spec §3.5, A30).
+    /// </summary>
+    public bool Untracked { get; init; }
+
     /// <summary>The plans in the order of <paramref name="generated"/>'s placeholders.</summary>
     /// <param name="generated">The text generated from <see cref="Select"/>.</param>
     /// <returns>Plan <c>i</c> writes placeholder <c>$i+1</c>.</returns>
@@ -192,6 +198,12 @@ internal static partial class QueryTranslator
 
         private string? includeWarning;
 
+        // Whether this translation reads a sequence inside a lambda, where a raw SQL root is refused (M8).
+        private bool inLambda;
+
+        // Whether the rows come from a Database.SqlQuery root.
+        private bool untracked;
+
         // The effective splitting behaviour, and whether the context sets a default: either way the Warning is not due.
         internal bool SplitQuery { private get; init; }
 
@@ -319,6 +331,7 @@ internal static partial class QueryTranslator
         // reference or nullable type can hold.
         private void StartRaw(RawQueryRootExpression raw)
         {
+            untracked |= raw.Origin == RawOrigin.SqlQuery;
             string alias = "t" + aliases;
             var holes = new SqlParameter[raw.Holes.Count];
             for (int i = 0; i < holes.Length; i++)
@@ -484,6 +497,12 @@ internal static partial class QueryTranslator
                     break;
                 case nameof(Queryable.GroupBy):
                     GroupBy(call);
+                    break;
+                case nameof(Queryable.Union)
+                or nameof(Queryable.Concat)
+                or nameof(Queryable.Intersect)
+                or nameof(Queryable.Except):
+                    SetOperation(call);
                     break;
                 default:
                     throw Refused(call, name + " is not supported by Darkraise.Data queries.");
