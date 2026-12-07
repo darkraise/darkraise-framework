@@ -552,8 +552,7 @@
       "referenceSha256": "5b36152683da7691f05aa16574dd4742c4d9b3161d4fafbc35f46874fd4a36c7",
       "pixelFormat": "Bgra8",
       "warnings": [],
-      "referenceMessage": "bmp_analyse: BMP_DATA_ERROR",
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      "referenceMessage": "bmp_analyse: BMP_DATA_ERROR"
     },
     {
       "id": "q-rgb24prof",

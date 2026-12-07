@@ -9,10 +9,14 @@ internal enum BmpEncoding
     Rle8,
     Rle4,
     Rle24,
+    Png,
+    Jpeg,
 }
 
 // Palette holds 256 entries as B | G << 8 | R << 16 | A << 24 for an image of 8 bits or fewer, and is empty otherwise.
 // ProfileOffset and ProfileLength are the file range of an embedded ICC profile, wholly inside the file, or 0 and 0.
+// PayloadLength is the header's image size for a PNG or JPEG payload, the rest of the file where the field is 0 or
+// missing, and 0 for every other encoding; it may reach past the end of the file.
 internal readonly record struct BmpHeader(
     int Width,
     int Height,
@@ -23,8 +27,12 @@ internal readonly record struct BmpHeader(
     uint[] Palette,
     Masks Masks,
     long ProfileOffset,
-    long ProfileLength
-);
+    long ProfileLength,
+    long PayloadLength
+)
+{
+    internal bool HoldsPayload => Encoding is BmpEncoding.Png or BmpEncoding.Jpeg;
+}
 
 internal readonly record struct Masks(MaskChannel Red, MaskChannel Green, MaskChannel Blue, MaskChannel Alpha);
 
@@ -89,6 +97,8 @@ internal static class BmpHeaderReader
     private const uint BiRle4 = 2;
     private const uint BiBitfields = 3;
     private const uint Os2Rle24 = 4;
+    private const uint BiJpeg = 4;
+    private const uint BiPng = 5;
     private const uint BiAlphaBitfields = 6;
     private const uint OpaqueBlack = 0xFF000000u;
     private const uint ProfileEmbedded = 0x4D424544;
@@ -115,6 +125,7 @@ internal static class BmpHeaderReader
         bool topDown = false;
         uint compression = BiRgb;
         uint colorsUsed = 0;
+        uint imageSize = 0;
         if (headerSize == 12)
         {
             width = BinaryPrimitives.ReadUInt16LittleEndian(info[4..]);
@@ -133,6 +144,7 @@ internal static class BmpHeaderReader
             planes = BinaryPrimitives.ReadUInt16LittleEndian(info[12..]);
             bitCount = BinaryPrimitives.ReadUInt16LittleEndian(info[14..]);
             compression = FieldOrZero(info, 16);
+            imageSize = FieldOrZero(info, 20);
             colorsUsed = FieldOrZero(info, 32);
         }
         if (width <= 0 || height <= 0)
@@ -141,7 +153,7 @@ internal static class BmpHeaderReader
             throw new MalformedFileException($"The BMP declares {planes} colour planes; a BMP has one.");
         BmpEncoding encoding = Classify(bitCount, compression, out int storedMasks);
         if (encoding != BmpEncoding.Uncompressed && topDown)
-            throw new MalformedFileException("A top-down BMP cannot be run-length encoded.");
+            throw new MalformedFileException("A top-down BMP cannot be compressed.");
         limits.CheckImage(width, height);
 
         Masks masks = ReadMasks(file, headerSize, bitCount, storedMasks, out int maskBytesAfterHeader);
@@ -150,8 +162,15 @@ internal static class BmpHeaderReader
             throw new MalformedFileException("The BMP pixel data starts inside the header.");
         if (pixelOffset > sourceLength)
             throw new MalformedFileException("The BMP pixel data starts past the end of the file.");
+        bool holdsPayload = encoding is BmpEncoding.Png or BmpEncoding.Jpeg;
         uint[] palette =
-            bitCount <= 8 ? ReadPalette(file, pixelArea, headerSize == 12 ? 3 : 4, bitCount, colorsUsed, pixelOffset) : [];
+            bitCount <= 8 && !holdsPayload
+                ? ReadPalette(file, pixelArea, headerSize == 12 ? 3 : 4, bitCount, colorsUsed, pixelOffset)
+                : [];
+        long payloadLength =
+            !holdsPayload ? 0
+            : imageSize != 0 ? imageSize
+            : sourceLength - pixelOffset;
         (long profileOffset, long profileLength) = headerSize == 124 ? EmbeddedProfile(info, sourceLength) : default;
         return new BmpHeader(
             width,
@@ -163,7 +182,8 @@ internal static class BmpHeaderReader
             palette,
             masks,
             profileOffset,
-            profileLength
+            profileLength,
+            payloadLength
         );
     }
 
@@ -200,6 +220,10 @@ internal static class BmpHeaderReader
                 return BmpEncoding.Uncompressed;
             case Os2Rle24 when bitCount == 24:
                 return BmpEncoding.Rle24;
+            case BiJpeg when bitCount == 0:
+                return BmpEncoding.Jpeg;
+            case BiPng when bitCount == 0:
+                return BmpEncoding.Png;
             case BiAlphaBitfields when bitCount is 16 or 32:
                 storedMasks = 4;
                 return BmpEncoding.Uncompressed;
