@@ -331,6 +331,22 @@ internal sealed class RelationshipConventions
             );
             return;
         }
+        if (
+            !required
+            && properties.FirstOrDefault(property =>
+                !property.IsShadow && property.ClrType.IsValueType && Nullable.GetUnderlyingType(property.ClrType) is null
+            )
+                is { } held
+        )
+        {
+            failures.Add(
+                dependent.ClrType,
+                toPrincipal?.Name,
+                $"IsRequired(false) is set on the relationship to {principal.DisplayName}, but the foreign key {held.Name} of type {held.ClrType.Name} cannot hold null.",
+                "remove IsRequired(false), or make the foreign-key property's type nullable."
+            );
+            return;
+        }
         foreach (RuntimeProperty property in properties)
             property.IsNullable = !required;
 
