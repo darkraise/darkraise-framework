@@ -12,7 +12,7 @@ namespace Darkraise.Data;
 [Experimental("DRDATA001")]
 internal static class QuerySplicer
 {
-    // A query that captures itself splices without end: the bound counts every slot replaced.
+    // A query that captures itself splices without end: the bound counts passes, one level of captured queries each.
     private const int MostSplices = 32;
 
     private const string SelfCapture = "A query captures itself: captured queries nest more than 32 deep.";
