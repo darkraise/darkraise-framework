@@ -90,7 +90,7 @@ public sealed class RestClient : IRestClient
         try
         {
             HttpResponseMessage httpResponse = _retryPolicy is not null
-                ? await _retryPolicy.ExecuteAsync(() => SendBufferedAsync(request, cancellationToken), cancellationToken)
+                ? await _retryPolicy.ExecuteAsync(request, () => SendBufferedAsync(request, cancellationToken), cancellationToken)
                 : await SendBufferedAsync(request, cancellationToken);
 
             var failed = false;
@@ -197,7 +197,7 @@ public sealed class RestClient : IRestClient
 
             httpResponse =
                 useRetry && _retryPolicy is not null
-                    ? await _retryPolicy.ExecuteAsync(SendAttemptAsync, cancellationToken).ConfigureAwait(false)
+                    ? await _retryPolicy.ExecuteAsync(request, SendAttemptAsync, cancellationToken).ConfigureAwait(false)
                     : await SendAttemptAsync().ConfigureAwait(false);
             var content = await httpResponse.Content.ReadAsStreamAsync(deadline!.Token).ConfigureAwait(false);
             var readTimeout = Timeout.InfiniteTimeSpan;
