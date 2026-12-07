@@ -57,5 +57,8 @@ public sealed class EpubArchiveTests : IDisposable
 
         var exception = Assert.Throws<ArgumentNullException>(() => new EpubArchive((byte[])null!));
         Assert.Equal("epubData", exception.ParamName);
+
+        exception = Assert.Throws<ArgumentNullException>(() => new EpubArchive((Stream)null!, leaveOpen: false));
+        Assert.Equal("stream", exception.ParamName);
     }
 }
