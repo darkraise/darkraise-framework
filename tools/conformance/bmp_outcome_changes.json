@@ -45,7 +45,7 @@
     "ruling": "new"
   },
   {
-    "test": "Decode_Rle8_PaintsRunsAbsoluteRunsAndJumps_AndLeavesTheRestBlack",
+    "test": "Decode_Rle8_PaintsRunsAbsoluteRunsAndJumps_AndLeavesTheRestTransparent",
     "variant": null,
     "today": "decodes; pixel (0, 0) is (0, 0, 0, 255)",
     "new": "decodes; pixel (0, 0) is (0, 0, 0, 0); 78 of 91 pixels change",
@@ -162,7 +162,7 @@
     "ruling": "new"
   },
   {
-    "test": "An_end_of_bitmap_RLE_stream_paints_the_whole_declared_size_black",
+    "test": "An_end_of_bitmap_RLE_stream_paints_the_whole_declared_size_transparent",
     "variant": null,
     "today": "decodes; pixel (0, 0) is (0, 0, 0, 255)",
     "new": "decodes; pixel (0, 0) is (0, 0, 0, 0); 60000 of 60000 pixels change",

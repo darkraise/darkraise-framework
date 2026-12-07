@@ -386,8 +386,7 @@
       "reference": "references/q-pal4rlecut.pam",
       "referenceSha256": "3dd83009a4e95b986f9558c4c9e3d816ef62be2f4b70b05433986636b4451242",
       "pixelFormat": "Bgra8",
-      "warnings": [],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      "warnings": []
     },
     {
       "id": "q-pal4rletrns",
@@ -397,8 +396,7 @@
       "reference": "references/q-pal4rletrns.pam",
       "referenceSha256": "505a72d85052312e2de14258941c8531398727ad1b9dcc4b8ac3fff438acf7ec",
       "pixelFormat": "Bgra8",
-      "warnings": [],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      "warnings": []
     },
     {
       "id": "q-pal8offs",
@@ -501,8 +499,7 @@
       "reference": "references/q-pal8rlecut.pam",
       "referenceSha256": "d99e15ea988811af27626ad7950acf45b1f0d98afa0b6a956ab06a37e135f705",
       "pixelFormat": "Bgra8",
-      "warnings": [],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      "warnings": []
     },
     {
       "id": "q-pal8rletrns",
@@ -512,8 +509,7 @@
       "reference": "references/q-pal8rletrns.pam",
       "referenceSha256": "bd7030b34187a423d9243d9f2f794c717e88dad3fe411a0f95ce4ffe8fc1af62",
       "pixelFormat": "Bgra8",
-      "warnings": [],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      "warnings": []
     },
     {
       "id": "q-rgb16-231",
@@ -579,8 +575,7 @@
       "referenceSha256": "e2b1d1c8e3d3a60312bdb18098c3c40e229ba8a17b0bb262b3b2f95bce8a2ee0",
       "pixelFormat": "Bgra8",
       "warnings": [],
-      "referenceMessage": "bmp_analyse: BMP_DATA_ERROR",
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      "referenceMessage": "bmp_analyse: BMP_DATA_ERROR"
     },
     {
       "id": "q-rgb32-xbgr",

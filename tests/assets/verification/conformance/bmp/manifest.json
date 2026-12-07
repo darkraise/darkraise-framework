@@ -739,8 +739,7 @@
         "list-b-j",
         "rle24"
       ],
-      "oracle": "generator",
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      "oracle": "generator"
     },
     {
       "id": "h40-rle4",
@@ -807,8 +806,7 @@
         "h40",
         "list-b-c",
         "rle4"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      ]
     },
     {
       "id": "h40-rle8",
@@ -892,8 +890,7 @@
         "h40",
         "list-b-c",
         "rle8"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      ]
     },
     {
       "id": "h48-d8",
@@ -1064,8 +1061,7 @@
         "rle24",
         "size-odd"
       ],
-      "oracle": "generator",
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      "oracle": "generator"
     },
     {
       "id": "h64-rle8",
@@ -1531,8 +1527,7 @@
         "h40",
         "rle4",
         "warn-corrupt-rle"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      ]
     },
     {
       "id": "warn-corrupt-rle8",
@@ -1551,8 +1546,7 @@
         "h40",
         "rle8",
         "warn-corrupt-rle"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#1"
+      ]
     },
     {
       "id": "warn-truncated-rle4",
