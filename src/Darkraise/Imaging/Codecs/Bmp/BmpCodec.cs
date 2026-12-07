@@ -59,7 +59,7 @@ public sealed class BmpCodec : IImageCodec
             return Describe(bmp, profile, Truncation(bmp, source.Length));
         using var payload = new SliceSource(source, bmp.PixelOffset, bmp.PayloadLength);
         ImageInfo stored = IdentifyPayload(PayloadCodec(bmp), payload, bmp, limits, cancellationToken);
-        return Describe(bmp, profile, null) with { BitsPerSample = stored.BitsPerSample };
+        return Describe(bmp, profile, null) with { BitsPerSample = stored.BitsPerSample, Warnings = stored.Warnings };
     }
 
     /// <inheritdoc />

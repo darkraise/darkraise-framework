@@ -259,6 +259,25 @@ public sealed class BmpNestedTests
     }
 
     [Fact]
+    public void Identify_and_Decode_agree_on_a_warning_the_payloads_Identify_gives()
+    {
+        byte[] payload = Encode(
+            Png,
+            new PngEncoderOptions(),
+            Noise(4, 4, PixelFormat.Rgba8, seed: 1),
+            Noise(4, 4, PixelFormat.Rgba8, seed: 2)
+        );
+        // A frame control chunk that fails its CRC: PngCodec ignores the animation and says so from Identify too.
+        payload[payload.AsSpan().IndexOf("fcTL"u8) + 4] ^= 0xFF;
+        ImageInfo alone = Png.Identify(ByteSource.FromMemory(payload), DecodeLimits.Default, default);
+        Assert.Single(alone.Warnings);
+        byte[] file = Wrap(4, 4, BiPng, payload);
+
+        Assert.Equal(alone.Warnings, Identify(file).Warnings);
+        Assert.Equal(alone.Warnings, Decode(file).Info.Warnings);
+    }
+
+    [Fact]
     public void A_cut_png_payload_is_refused_as_PngCodec_refuses_it()
     {
         byte[] cut = PngPayload[..(PngPayload.Length * 6 / 10)];
