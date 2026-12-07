@@ -1,7 +1,7 @@
-namespace Darkraise.Imaging.Codecs.Gif;
+namespace Darkraise.Imaging.Codecs;
 
-/// <summary>How the GIF encoder reduces a frame's colours to its palette.</summary>
-public enum GifQuantizerKind
+/// <summary>How a palette encoder reduces an image's colours to its palette.</summary>
+public enum PaletteQuantizer
 {
     /// <summary>Median cut: splits the box of colours with the widest channel at its median.</summary>
     MedianCut = 0,

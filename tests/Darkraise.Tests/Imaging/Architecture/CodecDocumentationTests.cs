@@ -149,8 +149,8 @@ public sealed class CodecDocumentationTests
         using var stream = new MemoryStream();
         var options = new GifEncoderOptions
         {
-            Quantizer = GifQuantizerKind.Wu,
-            Dither = GifDither.Ordered,
+            Quantizer = PaletteQuantizer.Wu,
+            Dither = PaletteDither.Ordered,
             LoopCount = info.Animation?.LoopCount ?? 1,
         };
         EncodeFrame[] firstTwo = [new(frames[0], delays[0]), new(frames[1], delays[1])];

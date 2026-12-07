@@ -807,8 +807,8 @@ internal static class CodecChecks
         "162286d5c57f1b736389cd5c4e5ed6030a7541d6e7b6c0ec6ffaac3574a7804f",
     ];
 
-    private static readonly GifQuantizerKind[] Quantizers = [GifQuantizerKind.MedianCut, GifQuantizerKind.Wu];
-    private static readonly GifDither[] Dithers = [GifDither.None, GifDither.FloydSteinberg, GifDither.Ordered];
+    private static readonly PaletteQuantizer[] Quantizers = [PaletteQuantizer.MedianCut, PaletteQuantizer.Wu];
+    private static readonly PaletteDither[] Dithers = [PaletteDither.None, PaletteDither.FloydSteinberg, PaletteDither.Ordered];
     private static readonly GifPaletteMode[] PaletteModes = [GifPaletteMode.Local, GifPaletteMode.Global];
     private static readonly int[] ExactDelaysMs = [50, 120, 70];
 
@@ -817,8 +817,8 @@ internal static class CodecChecks
         CodecRegistry registry = CodecRegistry.CreateDefault();
         int[] delaysMs = ExactDelaysMs;
         List<string> hashes = [];
-        foreach (GifQuantizerKind quantizer in Quantizers)
-        foreach (GifDither dither in Dithers)
+        foreach (PaletteQuantizer quantizer in Quantizers)
+        foreach (PaletteDither dither in Dithers)
         foreach (GifPaletteMode palette in PaletteModes)
         {
             string label = $"{quantizer}/{dither}/{palette}";

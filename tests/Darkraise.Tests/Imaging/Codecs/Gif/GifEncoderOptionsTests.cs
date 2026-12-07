@@ -1,3 +1,4 @@
+using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Gif;
 using Xunit;
 
@@ -10,8 +11,8 @@ public sealed class GifEncoderOptionsTests
     {
         var options = new GifEncoderOptions();
 
-        Assert.Equal(GifQuantizerKind.MedianCut, options.Quantizer);
-        Assert.Equal(GifDither.None, options.Dither);
+        Assert.Equal(PaletteQuantizer.MedianCut, options.Quantizer);
+        Assert.Equal(PaletteDither.None, options.Dither);
         Assert.Equal(256, options.MaxColors);
         Assert.Equal(0, options.LoopCount);
         Assert.Equal(GifPaletteMode.Local, options.Palette);
@@ -30,8 +31,8 @@ public sealed class GifEncoderOptionsTests
             "MaxColors 257" => () => new GifEncoderOptions { MaxColors = 257 },
             "LoopCount -1" => () => new GifEncoderOptions { LoopCount = -1 },
             "LoopCount 65537" => () => new GifEncoderOptions { LoopCount = 65_537 },
-            "Quantizer 2" => () => new GifEncoderOptions { Quantizer = (GifQuantizerKind)2 },
-            "Dither 3" => () => new GifEncoderOptions { Dither = (GifDither)3 },
+            "Quantizer 2" => () => new GifEncoderOptions { Quantizer = (PaletteQuantizer)2 },
+            "Dither 3" => () => new GifEncoderOptions { Dither = (PaletteDither)3 },
             _ => () => new GifEncoderOptions { Palette = (GifPaletteMode)2 },
         };
 
@@ -46,14 +47,14 @@ public sealed class GifEncoderOptionsTests
         {
             MaxColors = 256,
             LoopCount = 65_536,
-            Quantizer = GifQuantizerKind.Wu,
-            Dither = GifDither.Ordered,
+            Quantizer = PaletteQuantizer.Wu,
+            Dither = PaletteDither.Ordered,
             Palette = GifPaletteMode.Global,
         };
 
         Assert.Equal((2, 0), (low.MaxColors, low.LoopCount));
         Assert.Equal(
-            (256, 65_536, GifQuantizerKind.Wu, GifDither.Ordered, GifPaletteMode.Global),
+            (256, 65_536, PaletteQuantizer.Wu, PaletteDither.Ordered, GifPaletteMode.Global),
             (high.MaxColors, high.LoopCount, high.Quantizer, high.Dither, high.Palette)
         );
     }
