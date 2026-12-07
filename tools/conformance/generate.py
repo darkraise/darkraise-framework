@@ -69,6 +69,18 @@ FORMATS = {
         "tolerance": "conformance/webp",
         "kind": "encode",
     },
+    "bmp": {"source": "bmp_reference.c", "build": "libnsbmp", "tolerance": "conformance/bmp", "kind": "decode"},
+    "ico": {
+        "source": "ico_reference.c",
+        "build": "libnsbmp-libpng",
+        "pkg_config": "libpng",
+        "apt": "libpng-dev",
+        "tolerance": "conformance/ico",
+        "kind": "decode",
+    },
+    "tga": {"source": "tga_reference.c", "build": "stb", "tolerance": "conformance/tga", "kind": "decode"},
+    "pnm": {"source": "pnm_reference.c", "build": "netpbm", "tolerance": "conformance/pnm", "kind": "decode"},
+    "qoi": {"source": "qoi_reference.c", "build": "qoi", "tolerance": "conformance/qoi", "kind": "decode"},
 }
 CASE_TIMEOUT_SECONDS = 60
 LIBJPEG_TURBO_BUILD_TIMEOUT_SECONDS = 900
@@ -76,7 +88,28 @@ LIBPNG_APNG_BUILD_TIMEOUT_SECONDS = 900
 LIBNSGIF_GIFLIB_BUILD_TIMEOUT_SECONDS = 900
 LIBWEBP_BUILD_TIMEOUT_SECONDS = 1800
 GIFLIB_SOURCES = ("dgif_lib.c", "egif_lib.c", "gifalloc.c", "gif_err.c", "gif_hash.c", "openbsd-reallocarray.c")
-BUILD_ONLY_RECIPES = ("libpng-apng", "libnsgif-giflib", "libwebp", "libwebp-optroutines")
+BUILD_ONLY_RECIPES = ("libpng-apng", "libnsgif-giflib", "libwebp", "libwebp-optroutines", "libnsbmp", "libnsbmp-libpng",
+                      "stb", "netpbm", "qoi")
+# The simple formats' recipes: the library sources each pins in source.json, by name, and the tools each builds.
+SIMPLE_RECIPES = {
+    "libnsbmp": (("libnsbmp",), ("bmp_reference",)),
+    "libnsbmp-libpng": (("libnsbmp",), ("ico_reference",)),
+    "stb": (("stb_image.h", "stb_image_write.h"), ("tga_reference",)),
+    "netpbm": (("netpbm",), ("pnm_reference", "pfmtopam")),
+    "qoi": (("qoi.h",), ("qoi_reference",)),
+}
+SIMPLE_BUILD_TIMEOUT_SECONDS = 900
+# libnetpbm's objects as lib/Makefile lists them (LIBOBJECTS with libsystem, then LIBOBJECTS_X).
+NETPBM_LIB_SOURCES = (
+    "libpm.c", "pmfileio.c", "fileio.c", "colorname.c", "libpamd.c", "libpbm1.c", "libpbm2.c", "libpbm3.c",
+    "libpbmfont0.c", "libpbmfont1.c", "libpbmfont2.c", "pbmfontdata0.c", "pbmfontdata1.c", "pbmfontdata2.c",
+    "libpbmfontdump.c", "libpgm1.c", "libpgm2.c", "libppm1.c", "libppm2.c", "libppmcmap.c", "libppmcolor.c",
+    "libppmfuzzy.c", "libppmd.c", "ppmdfont.c", "standardppmdfont.c", "path.c", "libppmfloyd.c", "libpnm1.c",
+    "libpnm2.c", "libpnm3.c", "libpam.c", "libpamread.c", "libpamwrite.c", "libpamn.c", "libpammap.c",
+    "libpamcolor.c", "libsystem.c", "util/bitio.c", "util/filename.c", "util/io.c", "util/mallocvar.c",
+    "util/matrix.c", "util/nsleep.c", "util/nstring.c", "util/runlength.c", "util/shhopt.c", "util/token.c",
+    "util/vasprintf.c",
+)
 # The libwebp archive's library trees, archived into one libwebp.a, and the example and imageio sources of each tool.
 LIBWEBP_LIBRARY_DIRS = ("src/dec", "src/demux", "src/dsp", "src/utils", "src/enc", "src/mux", "sharpyuv")
 LIBWEBP_TOOL_SOURCES = {
@@ -223,7 +256,8 @@ def main(argv):
     if args.tools:
         if spec.get("build") == "libpng-apng":
             print("cc=gcc c++ python3 curl git-lfs patch")
-        elif spec.get("build") in ("libnsgif-giflib", "libwebp", "libwebp-optroutines"):
+        elif spec.get("build") in ("libnsgif-giflib", "libwebp", "libwebp-optroutines", "libnsbmp", "stb", "netpbm",
+                                   "qoi"):
             print("cc=gcc python3 curl git-lfs")
         elif spec.get("build") == "libjpeg-turbo":
             print("cc=gcc cmake python3 curl git-lfs")
@@ -245,6 +279,10 @@ def main(argv):
             if spec["build"] == "libwebp-optroutines":
                 print(f"webp_encode_reference={build_libwebp_optroutines(source)}")
                 print(f"webp_encode_reference_simd={build_libwebp_optroutines(source, simd_on=True)}")
+                return 0
+            if spec["build"] in SIMPLE_RECIPES:
+                for name, path in build_simple_reference(spec["build"], source).items():
+                    print(f"{name}={path}")
                 return 0
             if spec["build"] == "libnsgif-giflib":
                 reference, check = build_libnsgif_giflib(source)
@@ -2395,6 +2433,8 @@ def compile_tool(spec, source, work):
         return build_libpng_apng(source)[0]
     if spec.get("build") == "libnsgif-giflib":
         return build_libnsgif_giflib(source)[0]
+    if spec.get("build") in SIMPLE_RECIPES:
+        return build_simple_reference(spec["build"], source)[os.path.splitext(spec["source"])[0]]
     if spec.get("build") == "libwebp":
         return build_libwebp(source)["webp_reference"]
     if spec.get("build") == "libjpeg-turbo":
@@ -2570,6 +2610,109 @@ def build_libnsgif_giflib(source):
     finally:
         shutil.rmtree(work, ignore_errors=True)
     return tools
+
+
+def build_simple_reference(recipe, source):
+    """Builds the tools of one simple-formats recipe from its pinned sources with a direct cc, into a cache directory
+    keyed by the recipe, the pins and the tools' sources (and the system libpng's version for libnsbmp-libpng);
+    returns {tool: path}."""
+    names, tools = SIMPLE_RECIPES[recipe]
+    libraries = {entry["name"]: entry for entry in source.get("sources", []) if entry["kind"] == "library"}
+    if sorted(libraries) != sorted(names):
+        raise GenerateError(f"source.json must list exactly the library sources {', '.join(names)}")
+    entries = [libraries[name] for name in names]
+    tool_sources = [os.path.join(HERE, f"{tool}.c") for tool in tools if os.path.isfile(os.path.join(HERE, f"{tool}.c"))]
+    key = hashlib.sha256(recipe.encode() + b"\n")
+    for entry in entries:
+        key.update(entry["sha256"].encode() + b"\n")
+    for path in tool_sources:
+        key.update(file_sha256(path).encode() + b"\n")
+    png_flags = []
+    if recipe == "libnsbmp-libpng":
+        key.update(run(["pkg-config", "--modversion", "libpng"]).stdout.strip().encode())
+        png_flags = shlex.split(run(["pkg-config", "--cflags", "--libs", "libpng"]).stdout)
+    cache = os.environ.get("DARKRAISE_CONFORMANCE_CACHE") or os.path.expanduser("~/.cache/darkraise-conformance")
+    target = os.path.join(cache, "build", f"{recipe}-{key.hexdigest()[:16]}")
+    paths = {tool: os.path.join(target, tool) for tool in tools}
+    if all(os.path.isfile(path) for path in paths.values()):
+        return paths
+
+    fetched = fetch_sources({"sources": entries})
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    work = tempfile.mkdtemp(dir=os.path.dirname(target), prefix=".build-")
+    try:
+        timeout = SIMPLE_BUILD_TIMEOUT_SECONDS
+        staged = os.path.join(work, "tools")
+        os.makedirs(staged)
+        first = entries[0]
+        label = "Netpbm" if recipe == "netpbm" else first["name"]
+        version = f'-DREFERENCE_VERSION="{label} {first["version"]}"'
+        if recipe in ("libnsbmp", "libnsbmp-libpng"):
+            tree = unpack_library(fetched["libnsbmp"], os.path.join(work, "libnsbmp"))
+            tool = tools[0]
+            run(["cc", "-O2", "-std=c99", f"-I{os.path.join(tree, 'include')}", f"-I{os.path.join(tree, 'src')}",
+                 version, "-o", os.path.join(staged, tool), os.path.join(HERE, f"{tool}.c"),
+                 os.path.join(tree, "src", "libnsbmp.c"), *png_flags], timeout=timeout)
+        elif recipe in ("stb", "qoi"):
+            headers = os.path.join(work, "include")
+            os.makedirs(headers)
+            for name in names:
+                shutil.copyfile(fetched[name], os.path.join(headers, name))
+            tool = tools[0]
+            run(["cc", "-O2", f"-I{headers}", version, "-o", os.path.join(staged, tool),
+                 os.path.join(HERE, f"{tool}.c"), "-lm"], timeout=timeout)
+        else:
+            tree = unpack_library(fetched["netpbm"], os.path.join(work, "netpbm"))
+            build_netpbm_tools(tree, work, staged, first["version"], version, timeout)
+        if os.path.isdir(target):
+            shutil.rmtree(target)
+        os.replace(staged, target)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return paths
+
+
+def build_netpbm_tools(tree, work, staged, release, version, timeout):
+    """Compiles libnetpbm's objects with the headers its make rules generate (pm_config.h from pm_config.in.h and
+    endiangen, version.h, an empty compile.h), then links pnm_reference and converter/other/pfmtopam.c with them."""
+    lib = os.path.join(tree, "lib")
+    util = os.path.join(lib, "util")
+    generated = os.path.join(work, "netpbm-include")
+    imported = os.path.join(generated, "netpbm")
+    objects_dir = os.path.join(work, "netpbm-objects")
+    for directory in (imported, objects_dir):
+        os.makedirs(directory)
+    endiangen = os.path.join(work, "endiangen")
+    run(["cc", "-O2", "-o", endiangen, os.path.join(tree, "buildtools", "endiangen.c")], timeout=timeout)
+    with open(os.path.join(tree, "pm_config.in.h"), encoding="utf-8", errors="surrogateescape") as f:
+        template = f.read()
+    # The values config.mk gives on a POSIX host.
+    config = ("/* pm_config.h generated by generate.py */\n#ifndef PM_CONFIG_H\n#define PM_CONFIG_H\n"
+              "#include <inttypes.h>\n#define HAVE_INT64 1\n#define WANT_SSE 0\n#define HAVE_FORK 1\n"
+              '#define RGB_DB_PATH ""\n' + template + run([endiangen]).stdout + "#endif\n")
+    headers = {
+        "pm_config.h": config,
+        "version.h": f'#define NETPBM_VERSION "Netpbm {release}"\n',
+        "compile.h": "/* compile.h: no build stamp */\n",
+    }
+    for name, text in headers.items():
+        for directory in (generated, imported):
+            with open(os.path.join(directory, name), "w", encoding="utf-8", errors="surrogateescape") as f:
+                f.write(text)
+    for directory in (lib, util):
+        for name in os.listdir(directory):
+            if name.endswith(".h"):
+                shutil.copyfile(os.path.join(directory, name), os.path.join(imported, name))
+    includes = [f"-I{generated}", f"-I{imported}", f"-I{lib}", f"-I{util}"]
+    objects = []
+    for name in NETPBM_LIB_SOURCES:
+        obj = os.path.join(objects_dir, name.replace("/", "-")[:-2] + ".o")
+        run(["cc", "-O2", *includes, "-c", os.path.join(lib, name), "-o", obj], timeout=timeout)
+        objects.append(obj)
+    run(["cc", "-O2", *includes, version, "-o", os.path.join(staged, "pnm_reference"),
+         os.path.join(HERE, "pnm_reference.c"), *objects, "-lm"], timeout=timeout)
+    run(["cc", "-O2", *includes, "-o", os.path.join(staged, "pfmtopam"),
+         os.path.join(tree, "converter", "other", "pfmtopam.c"), *objects, "-lm"], timeout=timeout)
 
 
 def libwebp_compile_command(source, tree, out, simd_off_flags, extra=()):
