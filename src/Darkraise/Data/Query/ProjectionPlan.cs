@@ -99,7 +99,26 @@ internal sealed record CollectionProjection(
 }
 
 /// <summary>Identity columns: their ordinals in the select list and the kind each is read as.</summary>
-/// <param name="Ordinals">The columns' ordinals.</param>
-/// <param name="Kinds">The scalar kind of each column, in the same order.</param>
 [Experimental("DRDATA001")]
-internal sealed record RowIdentity(int[] Ordinals, ScalarKind[] Kinds);
+internal sealed record RowIdentity
+{
+    /// <summary>An identity of at least one column, with one kind per column.</summary>
+    /// <param name="ordinals">The columns' ordinals.</param>
+    /// <param name="kinds">The scalar kind of each column, in the same order.</param>
+    /// <exception cref="ArgumentException">The identity has no column, or not one kind per ordinal.</exception>
+    public RowIdentity(int[] ordinals, ScalarKind[] kinds)
+    {
+        ArgumentNullException.ThrowIfNull(ordinals);
+        ArgumentNullException.ThrowIfNull(kinds);
+        if (ordinals.Length == 0 || ordinals.Length != kinds.Length)
+            throw new ArgumentException("An identity has at least one column and one kind per column.", nameof(kinds));
+        Ordinals = ordinals;
+        Kinds = kinds;
+    }
+
+    /// <summary>The columns' ordinals.</summary>
+    public int[] Ordinals { get; }
+
+    /// <summary>The scalar kind of each column, in the same order.</summary>
+    public ScalarKind[] Kinds { get; }
+}

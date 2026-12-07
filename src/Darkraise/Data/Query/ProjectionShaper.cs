@@ -345,12 +345,9 @@ internal sealed class IdentityReader
     private readonly ScalarKind[] kinds;
 
     /// <summary>A reader of <paramref name="identity"/>'s columns.</summary>
-    /// <exception cref="ArgumentException">The identity has no column, or not one kind per ordinal.</exception>
     public IdentityReader(RowIdentity identity)
     {
         ArgumentNullException.ThrowIfNull(identity);
-        if (identity.Ordinals.Length == 0 || identity.Ordinals.Length != identity.Kinds.Length)
-            throw new ArgumentException("An identity has at least one column and one kind per column.", nameof(identity));
         ordinals = identity.Ordinals;
         kinds = identity.Kinds;
     }
