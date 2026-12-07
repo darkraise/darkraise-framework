@@ -206,9 +206,19 @@ public sealed class CapturedQueryTests
         IQueryable<Led.Order> itself = null!;
         itself = ledger.Orders.Where(o => itself.Any());
         Assert.Equal(
-            "A query captures itself: more than 32 captured queries were spliced.",
+            "A query captures itself: captured queries nest more than 32 deep.",
             Fails<InvalidOperationException>(ledger, itself).Message
         );
+
+        // The bound is a depth: 33 captured queries side by side are spliced.
+        IQueryable<Led.Customer> wide = ledger.Customers;
+        for (int i = 0; i < 33; i++)
+        {
+            int least = i;
+            IQueryable<Led.Order> above = ledger.Orders.Where(o => o.Id > least);
+            wide = wide.Where(c => above.Any(o => o.CustomerId == c.Id));
+        }
+        Assert.Single(ledger.QueryProvider.StatementsForTest(wide.Expression, TerminalOperator.ToList));
 
         IQueryable<Led.Order> listed = new List<Led.Order>().AsQueryable();
         Assert.Equal(

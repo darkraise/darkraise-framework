@@ -15,7 +15,7 @@ internal static class QuerySplicer
     // A query that captures itself splices without end: the bound counts every slot replaced.
     private const int MostSplices = 32;
 
-    private const string SelfCapture = "A query captures itself: more than 32 captured queries were spliced.";
+    private const string SelfCapture = "A query captures itself: captured queries nest more than 32 deep.";
 
     private const string NullQuery = "A captured query is null.";
 
@@ -55,7 +55,7 @@ internal static class QuerySplicer
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(provider);
         DbContextOptions options = provider.Context.Options;
-        int spliced = 0;
+        int depth = 0;
         while (true)
         {
             QueryCache.ShapeMatch match = cache.Match(tree, terminal, options.Provider?.SplitQuery);
@@ -66,12 +66,13 @@ internal static class QuerySplicer
                 return tree;
             }
 
+            // Each pass splices one level of captured queries; a query that captures itself never runs out of levels.
+            if (++depth > MostSplices)
+                throw new InvalidOperationException(SelfCapture);
             Dictionary<Expression, Expression> replacements = [];
             foreach ((int slot, Expression subtree) in splice.Slots)
             {
                 Expression captured = Captured(subtree, match.SlotValues[slot], provider, options.SensitiveDataLogging);
-                if (++spliced > MostSplices)
-                    throw new InvalidOperationException(SelfCapture);
                 replacements.TryAdd(subtree, captured);
             }
             tree = new Replacer(replacements).Visit(tree)!;
