@@ -14,8 +14,34 @@ internal static partial class QueryTranslator
 
     private const string GroupKey = "a GroupBy key is a scalar or an object of scalars; group by the entity's key instead.";
 
+    private const string ReadInSelect = "read the element in the Select, then filter.";
+
+    private const string GroupSourcePages = "a GroupBy whose source pages cannot yield its groups' elements.";
+
+    private const string GroupElementForms = "a group's elements are read as a list or an array (ToList, ToArray) or by First.";
+
+    private const string GroupFilterReadsGroup = "a filter of a group's elements reads the element only, not its group.";
+
     private sealed partial class Translation
     {
+        // Set while a Select directly over the groups, or a GroupBy's result selector, is built: the only places a
+        // group's elements are read (spec §3.8 "Per-group elements").
+        private bool groupElements;
+
+        private T ReadingGroups<T>(Func<T> body)
+        {
+            bool saved = groupElements;
+            groupElements = true;
+            try
+            {
+                return body();
+            }
+            finally
+            {
+                groupElements = saved;
+            }
+        }
+
         // GroupBy (spec §3.4): the key selector is translated once; its expressions are the select's GROUP BY and what
         // g.Key reads. A select that pages, is distinct or is already grouped is wrapped first; orderings are dropped.
         private void GroupBy(MethodCallExpression call)
@@ -51,9 +77,11 @@ internal static partial class QueryTranslator
             if (resultSelector is not null)
             {
                 WrapForSubquery(resultSelector);
-                element = Scoped(
-                    () => Build(resultSelector.Body, resultSelector.Parameters[1]),
-                    (resultSelector.Parameters[0], ((GroupingElement)element).Key)
+                element = ReadingGroups(() =>
+                    Scoped(
+                        () => Build(resultSelector.Body, resultSelector.Parameters[1]),
+                        (resultSelector.Parameters[0], ((GroupingElement)element).Key)
+                    )
                 );
             }
         }
@@ -88,7 +116,7 @@ internal static partial class QueryTranslator
         {
             if (element is GroupingElement { Columns: not null })
                 WrapGroups(lambda);
-            else if (Grouped && HoldsSubquery(lambda))
+            else if (Grouped && (HoldsSubquery(lambda) || (element is GroupingElement && ReadsElements(lambda))))
             {
                 if (element is GroupingElement)
                     WrapGroups(lambda);
@@ -148,6 +176,102 @@ internal static partial class QueryTranslator
             var finder = new SubqueryFinder(lambda.Parameters);
             finder.Visit(lambda.Body);
             return finder.Found;
+        }
+
+        // Whether the lambda reads its groups parameter other than through g.Key and the group aggregates: as elements.
+        private static bool ReadsElements(LambdaExpression lambda)
+        {
+            var finder = new ElementReads(lambda.Parameters[^1]);
+            finder.Visit(lambda.Body);
+            return finder.Found;
+        }
+
+        // A read of a group's elements is allowed in a Select over the groups only, once the grouped select is a
+        // derived table, and not when the GroupBy's source pages: the replay would page all rows again.
+        private void ReadGroup(GroupingElement grouping, Expression node)
+        {
+            if (!groupElements || grouping.Columns is null)
+                throw Refused(node, ReadInSelect);
+            for (
+                Expression at = grouping.Source.Arguments[0];
+                at is MethodCallExpression step && step.Arguments.Count > 0;
+                at = step.Arguments[0]
+            )
+            {
+                if (
+                    step.Method.DeclaringType == typeof(Queryable)
+                    && step.Method.Name is nameof(Queryable.Skip) or nameof(Queryable.Take)
+                )
+                {
+                    throw Refused(grouping.Source, GroupSourcePages);
+                }
+            }
+        }
+
+        // The rows of one group, translated again (spec §3.8 "Per-group elements" step 2): the GroupBy's source with its
+        // element selector; key receives the key selector's expressions over the source's rows.
+        private Element Replay(GroupingElement grouping, out SqlExpression[] key)
+        {
+            MethodCallExpression call = grouping.Source;
+            Apply(call.Arguments[0]);
+            if (Grouped || Paged || distinct)
+                Wrap(keepOrderings: false);
+            else
+                orderings = [];
+            key = Expressions(Selected(ArgumentLambda(call, 1, 1)));
+            bool selects =
+                call.Arguments.Count == 4
+                || (call.Arguments.Count == 3 && ((LambdaExpression)StripQuotes(call.Arguments[2])).Parameters.Count == 1);
+            return selects ? Selected(ArgumentLambda(call, 2, 1)) : element;
+        }
+
+        // A list or one element of a group (step 3): the replay numbered within its key, joined on each key part equal
+        // with C#'s equality, two NULLs matching (NullSemantics writes the IS NULL pair); the row number is the
+        // element's identity.
+        private Inner Replayed(
+            SqlExpression[] owner,
+            GroupingElement grouping,
+            SequenceSteps steps,
+            List<SqlOrdering> keys,
+            out SqlExpression[] identity,
+            bool single
+        )
+        {
+            SqlExpression[] key = [];
+            Inner numbered = Numbered(
+                steps,
+                inner =>
+                {
+                    // A root takes the current alias: the replay's must follow the outer select's.
+                    inner.aliases++;
+                    return (inner.Replay(grouping, out key), null);
+                },
+                _ => key,
+                keys,
+                out _,
+                out SqlExpression[] partitioned,
+                out identity,
+                single,
+                numbered: true
+            );
+            SqlExpression on = KeyParts(owner, partitioned);
+            return numbered with { Predicate = numbered.Predicate is { } kept ? And(on, kept) : on };
+        }
+
+        // A scalar of one element (step 4): a subquery over the replay, correlated on the key with its own column first.
+        private void GroupingStart(GroupingElement grouping)
+        {
+            element = Replay(grouping, out SqlExpression[] key);
+            SqlExpression on = KeyParts(key, Expressions(grouping.Key));
+            predicate = predicate is null ? on : And(on, predicate);
+        }
+
+        private static SqlExpression KeyParts(SqlExpression[] left, SqlExpression[] right)
+        {
+            SqlExpression? on = null;
+            for (int i = 0; i < left.Length; i++)
+                on = And(on, new SqlBinary(SqlOperator.Equal, left[i], right[i], ScalarKind.Boolean, "boolean", false));
+            return on!;
         }
 
         private static bool HoldsEntity(Element element) =>
@@ -317,6 +441,26 @@ internal static partial class QueryTranslator
             var anyNull = new SqlAggregate(SqlAggregateKind.Max, flag, ScalarKind.Int32, integer, true) { Filter = filter };
             var nulls = new SqlCoalesce([anyNull, new SqlLiteral(SqlLiteralKind.Zero)], ScalarKind.Int32, integer, false);
             return new SqlBinary(SqlOperator.Add, count, nulls, ScalarKind.Int64, bigint, false);
+        }
+
+        // Finds a use of the groups parameter other than g.Key and a group aggregate's chain.
+        private sealed class ElementReads(ParameterExpression groups) : ExpressionVisitor
+        {
+            public bool Found { get; private set; }
+
+            protected override Expression VisitParameter(ParameterExpression node)
+            {
+                Found |= node == groups;
+                return node;
+            }
+
+            protected override Expression VisitMember(MemberExpression node) =>
+                node.Expression == groups && node.Member.Name == nameof(IGrouping<object, object>.Key)
+                    ? node
+                    : base.VisitMember(node);
+
+            protected override Expression VisitMethodCall(MethodCallExpression node) =>
+                IsAggregate(node) && ChainStart(node) == groups ? node : base.VisitMethodCall(node);
         }
 
         // The group aggregates a lambda reads through its groups parameter, in the order they are written.

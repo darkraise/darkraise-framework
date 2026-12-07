@@ -316,7 +316,8 @@ internal static partial class QueryTranslator
         // sequence's rows (an entity element, and a join row when it crosses one); the steps' filters, orderings and
         // selector apply inside it, so a reference navigation a step reads joins there; when the steps page, each row is
         // numbered within the partition by the orderings, then the entity's key. The Inner's predicate keeps the page,
-        // and keys receives the orderings, then the key, over the derived table's columns.
+        // and keys receives the orderings, then the key, over the derived table's columns. Numbered: every row is
+        // numbered, and the number is the row's identity and its key, for rows with no key of their own (a group's).
         private Inner Numbered(
             SequenceSteps steps,
             Func<Translation, (Element Element, EntityElement? Row)> start,
@@ -325,7 +326,8 @@ internal static partial class QueryTranslator
             out EntityElement? row,
             out SqlExpression[] partitioned,
             out SqlExpression[] identity,
-            bool single = false
+            bool single = false,
+            bool numbered = false
         )
         {
             var inner = new Translation(model, rowTypes, dialect, expressions, sensitive)
@@ -334,8 +336,7 @@ internal static partial class QueryTranslator
                 aliases = aliases,
                 setSlots = setSlots,
             };
-            (Element first, EntityElement? crossed) = start(inner);
-            var dependents = (EntityElement)first;
+            (Element dependents, EntityElement? crossed) = start(inner);
             inner.element = dependents;
             foreach (LambdaExpression filter in steps.Filters)
                 inner.predicate = And(inner.predicate, inner.Predicate(filter));
@@ -370,26 +371,22 @@ internal static partial class QueryTranslator
             [
                 .. inner.orderings.Select(ordering => new SqlOrdering(Known(ordering.Expression), ordering.Descending)),
             ];
+            List<SqlOrdering> own = dependents is EntityElement entity ? [.. KeyOrdering(entity)] : [];
             List<SqlOrdering> byKey =
                 shaped == dependents
                     ? []
-                    :
-                    [
-                        .. KeyOrdering(dependents)
-                            .Select(ordering => new SqlOrdering(Known(ordering.Expression), ordering.Descending)),
-                    ];
+                    : [.. own.Select(ordering => new SqlOrdering(Known(ordering.Expression), ordering.Descending))];
             partitioned = [.. partition(dependents).Select(Known)];
 
             SqlExpression? kept = null;
             bool limited = inner.limit is not null;
             if (single && !limited)
                 inner.limit = new SqlLiteral(SqlLiteralKind.One);
-            if (inner.limit is not null || inner.offset is not null)
+            SqlColumnRef? rowNumber = null;
+            if (numbered || inner.limit is not null || inner.offset is not null)
             {
-                SqlColumnRef number = Column(
-                    new SqlRowNumber(partition(dependents), [.. inner.orderings, .. KeyOrdering(dependents)]),
-                    "rn"
-                );
+                SqlColumnRef number = Column(new SqlRowNumber(partition(dependents), [.. inner.orderings, .. own]), "rn");
+                rowNumber = number;
                 if (inner.offset is { } skipped)
                     kept = Compare(SqlOperator.Greater, number, skipped);
                 if (inner.limit is { } taken)
@@ -414,6 +411,12 @@ internal static partial class QueryTranslator
             int next = 0;
             Element target = Remap(shaped, mapped, ref next);
             row = crossed is null ? null : (EntityElement)Remap(crossed, mapped, ref next);
+            if (numbered)
+            {
+                identity = [rowNumber!];
+                keys.Add(new SqlOrdering(rowNumber!, Descending: false));
+                return new Inner(new SqlDerivedSource(select, alias), target, kept);
+            }
             identity =
             [
                 .. (shaped == dependents ? KeyOrdering((EntityElement)target) : byKey).Select(ordering => ordering.Expression),

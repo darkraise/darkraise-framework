@@ -520,7 +520,10 @@ internal static partial class QueryTranslator
                     if (distinct)
                         Wrap(keepOrderings: true);
                     WrapForSubquery(selector);
-                    Element selected = Selected(selector, result: true);
+                    Element selected =
+                        element is GroupingElement
+                            ? ReadingGroups(() => Selected(selector, result: true))
+                            : Selected(selector, result: true);
                     KeepIncluded([element], selected, name);
                     element = selected;
                     break;
