@@ -1,7 +1,8 @@
 namespace Darkraise.Text.Html.Core;
 
 /// <summary>
-/// Represents a text node in an HTML document — the raw character data between elements.
+/// Represents a text node in an HTML document. The node holds the characters themselves, with no character
+/// references: <c>&amp;</c> is one character, and output escapes it where the text is not raw.
 /// </summary>
 public sealed class HtmlTextNode : HtmlNode
 {
@@ -11,7 +12,7 @@ public sealed class HtmlTextNode : HtmlNode
     /// <inheritdoc/>
     public override string NodeName => "#text";
 
-    /// <summary>Gets or sets the raw text content of this node (HTML entities are not decoded).</summary>
+    /// <summary>Gets or sets the characters of this node. They are held as given and escaped on output.</summary>
     public string Text { get; set; }
 
     /// <inheritdoc/>
@@ -22,11 +23,8 @@ public sealed class HtmlTextNode : HtmlNode
         set => Text = value ?? string.Empty;
     }
 
-    /// <summary>
-    /// Gets the decoded, plain-text representation of this node.
-    /// HTML entities in <see cref="Text"/> are decoded.
-    /// </summary>
-    public override string InnerText => HtmlConstants.DecodeEntities(Text);
+    /// <summary>Gets the characters of this node: the same string as <see cref="Text"/>, never decoded again.</summary>
+    public override string InnerText => Text;
 
     /// <inheritdoc/>
     public override string InnerHtml => Text;
@@ -35,9 +33,9 @@ public sealed class HtmlTextNode : HtmlNode
     public override string OuterHtml => Text;
 
     /// <summary>
-    /// Initializes a new <see cref="HtmlTextNode"/> with the given raw text.
+    /// Initializes a new <see cref="HtmlTextNode"/> with the given characters.
     /// </summary>
-    /// <param name="text">The raw text content (HTML entities must already be encoded if needed).</param>
+    /// <param name="text">The characters of the node, not escaped: output escapes them.</param>
     public HtmlTextNode(string text = "")
     {
         Text = text;

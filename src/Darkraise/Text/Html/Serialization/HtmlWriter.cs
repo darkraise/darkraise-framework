@@ -23,12 +23,6 @@ namespace Darkraise.Text.Html.Serialization;
 public sealed class HtmlWriter
 {
     // -------------------------------------------------------------------------
-    // Raw-text elements — their content is never entity-encoded or indented.
-    // -------------------------------------------------------------------------
-
-    private static readonly HashSet<string> RawTextElements = new(StringComparer.OrdinalIgnoreCase) { "script", "style" };
-
-    // -------------------------------------------------------------------------
     // Elements whose optional closing tag may be omitted (HTML5 §8.1.2.4).
     // Each entry lists the set of following sibling or parent close events that
     // allow the end tag to be skipped.
@@ -400,7 +394,7 @@ public sealed class HtmlWriter
         bool parentIsRaw
     )
     {
-        var isRaw = RawTextElements.Contains(element.LocalName);
+        var isRaw = HtmlConstants.IsRawTextElement(element.LocalName);
         var isVoid = element.IsVoidElement;
 
         // Indent the opening tag only when the parent is not a raw-text element.

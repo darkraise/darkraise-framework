@@ -1,0 +1,257 @@
+using System.Globalization;
+using Darkraise.Text.Html.Core;
+using Darkraise.Text.Html.Parsing;
+using Darkraise.Text.Html.Serialization;
+
+namespace Darkraise.Tests.Text.Html;
+
+public class HtmlTextModelTests
+{
+    private static readonly string[] Texts = ["a & b", "1 < 2 > 0", "&amp;", "&lt;b&gt;", "\"q\" 'a'"];
+
+    private const string RawSource = "if (a < b && c) x(\"<p>&amp;\");";
+
+    // noscript is left out: parsed alone it goes into head, where the tree builder closes it at its first text (register row 10).
+    private static readonly string[] EscapedTextElements = ["p", "pre", "iframe", "noframes", "title", "textarea"];
+
+    private static readonly string[] RawElements = ["script", "style", "xmp"];
+
+    private static readonly string[] PlainDocuments =
+    [
+        "<!DOCTYPE html><html><head><title>Plain title</title></head><body><p id=\"t\">plain text</p></body></html>",
+        "<html><head></head><body><div class=\"a b\"><pre id=\"t\">line one</pre><br><input disabled></div></body></html>",
+        "<html><head><style>p { color: red; }</style></head><body><textarea id=\"t\">note</textarea><!-- c --></body></html>",
+        "<html><head></head><body><ul><li id=\"t\">one</li><li>two</li></ul><a href=\"/x?q=1\" title='it'>l</a></body></html>",
+        "<html><head></head><body><xmp id=\"t\">plain</xmp></body></html>",
+    ];
+
+    private static readonly (string Document, string Path, string Markup)[] PlainBaseline =
+    [
+        (
+            "1",
+            "Document",
+            """<!DOCTYPE html><html><head><title>Plain title</title></head><body><p id="t">plain text</p></body></html>"""
+        ),
+        ("1", "Element", """<p id="t">plain text</p>"""),
+        ("1", "Inner", """plain text"""),
+        ("1", "Text", """plain text"""),
+        (
+            "2",
+            "Document",
+            """<html><head></head><body><div class="a b"><pre id="t">line one</pre><br><input disabled></div></body></html>"""
+        ),
+        ("2", "Element", """<pre id="t">line one</pre>"""),
+        ("2", "Inner", """line one"""),
+        ("2", "Text", """line one"""),
+        (
+            "3",
+            "Document",
+            """<html><head><style>p { color: red; }</style></head><body><textarea id="t">note</textarea><!-- c --></body></html>"""
+        ),
+        ("3", "Element", """<textarea id="t">note</textarea>"""),
+        ("3", "Inner", """note"""),
+        ("3", "Text", """note"""),
+        (
+            "4",
+            "Document",
+            """<html><head></head><body><ul><li id="t">one</li><li>two</li></ul><a href="/x?q=1" title="it">l</a></body></html>"""
+        ),
+        ("4", "Element", """<li id="t">one</li>"""),
+        ("4", "Inner", """one"""),
+        ("4", "Text", """one"""),
+        ("5", "Document", """<html><head></head><body><xmp id="t">plain</xmp></body></html>"""),
+        ("5", "Element", """<xmp id="t">plain</xmp>"""),
+        ("5", "Inner", """plain"""),
+        ("5", "Text", """plain"""),
+    ];
+
+    private static string Escape(string text) => text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
+
+    private static IEnumerable<string> StableDocuments()
+    {
+        yield return "<!DOCTYPE html><html><head><title>Plain title</title></head><body><p>plain text</p></body></html>";
+        foreach (var text in Texts)
+        {
+            var e = Escape(text);
+            yield return $"<html><head><title>{e}</title></head><body><p>{e}</p><pre>{e}</pre><textarea>{e}</textarea></body></html>";
+        }
+
+        yield return $"<html><head><script>{RawSource}</script><style>{RawSource}</style></head><body><xmp>{RawSource}</xmp></body></html>";
+        yield return "<html><head></head><body><a href=\"x?a=1&amp;b=2\" title='say \"hi\"'>l</a><input disabled></body></html>";
+        yield return "<html><head></head><body><!-- a comment --><p>after</p></body></html>";
+    }
+
+    private static HtmlElement HostElement(string name)
+    {
+        var source =
+            name == "title"
+                ? "<html><head><title>x</title></head><body></body></html>"
+                : $"<html><head></head><body><{name}>x</{name}></body></html>";
+        return HtmlParser.Parse(source).GetElementsByTagName(name)[0];
+    }
+
+    private static HtmlElement FirstElement(string source, string name) => HtmlParser.Parse(source).GetElementsByTagName(name)[0];
+
+    private static HtmlTextNode SingleText(HtmlElement element) => Assert.IsType<HtmlTextNode>(Assert.Single(element.ChildNodes));
+
+    private static string BaselineFor(string document, PathResult result)
+    {
+        foreach (var row in PlainBaseline)
+        {
+            if (row.Document == document && row.Path == result.Path)
+            {
+                return row.Markup;
+            }
+        }
+
+        foreach (var row in PlainBaseline)
+        {
+            if (row.Document == document && row.Path == result.Kind.ToString())
+            {
+                return row.Markup;
+            }
+        }
+
+        throw new InvalidOperationException($"No baseline for document {document}, path {result.Path}.");
+    }
+
+    [Fact]
+    public void Documents_without_special_characters_are_written_as_before()
+    {
+        var failures = new List<string>();
+        for (var i = 0; i < PlainDocuments.Length; i++)
+        {
+            var number = (i + 1).ToString(CultureInfo.InvariantCulture);
+            var element = HtmlParser.Parse(PlainDocuments[i]).GetElementById("t")!;
+            foreach (var result in HtmlSerialisationPaths.All(element))
+            {
+                var expected = BaselineFor(number, result);
+                if (expected != result.Markup)
+                {
+                    failures.Add($"document {number}, {result.Path}: expected {expected} but got {result.Markup}");
+                }
+            }
+        }
+
+        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
+    }
+
+    [Theory]
+    [InlineData("</script>")]
+    [InlineData("</SCRIPT >")]
+    public void A_script_ends_at_its_end_tag(string endTag)
+    {
+        var doc = HtmlParser.Parse($"<body><script>var x = 1;{endTag}<p>after</p></body>");
+        var script = doc.GetElementsByTagName("script")[0];
+
+        Assert.Equal("var x = 1;", SingleText(script).Text);
+        var next = Assert.IsType<HtmlElement>(script.NextSibling);
+        Assert.Equal("p", next.LocalName);
+        Assert.Equal("after", next.InnerText);
+    }
+
+    [Theory]
+    [InlineData("<style>a <i>b</i></style>", "style", "a <i>b</i>")]
+    [InlineData("<script>x = '<b>';</script>", "script", "x = '<b>';")]
+    [InlineData("<textarea><b>x</b></textarea>", "textarea", "<b>x</b>")]
+    [InlineData("<xmp><xmp></xmp>", "xmp", "<xmp>")]
+    [InlineData("<title>a </titlex> b</title>", "title", "a </titlex> b")]
+    public void A_less_than_sign_in_raw_text_is_kept(string source, string name, string expected)
+    {
+        Assert.Equal(expected, SingleText(FirstElement(source, name)).Text);
+    }
+
+    [Theory]
+    [InlineData("<style>a <b", "style", "a <b")]
+    [InlineData("<script>x</scr", "script", "x</scr")]
+    [InlineData("<title>t<", "title", "t<")]
+    [InlineData("<xmp>x</xmp", "xmp", "x</xmp")]
+    [InlineData("<textarea>x</", "textarea", "x</")]
+    public void Raw_text_at_the_end_of_input_is_kept_as_written(string source, string name, string expected)
+    {
+        Assert.Equal(expected, SingleText(FirstElement(source, name)).Text);
+    }
+
+    [Theory]
+    [InlineData("title")]
+    [InlineData("textarea")]
+    public void Title_and_textarea_text_is_decoded(string name)
+    {
+        var element = FirstElement($"<{name}>A &amp; B</{name}>", name);
+        var text = SingleText(element);
+
+        Assert.Equal("A & B", text.Text);
+        Assert.Equal("A & B", element.InnerText);
+        Assert.Equal("A & B", text.ToString());
+        foreach (var result in HtmlSerialisationPaths.Writer(element))
+        {
+            if (result.Kind == MarkupKind.Document)
+            {
+                Assert.Contains($"<{name}>A &amp; B</{name}>", result.Markup);
+            }
+        }
+    }
+
+    [Fact]
+    public void Inner_text_is_not_decoded_twice()
+    {
+        var p = FirstElement("<p>&amp;lt;</p>", "p");
+
+        Assert.Equal("&lt;", p.InnerText);
+        Assert.Equal("&lt;", SingleText(p).InnerText);
+    }
+
+    [Fact]
+    public void Text_given_through_the_api_survives_writing_and_parsing()
+    {
+        var failures = new List<string>();
+        foreach (var name in EscapedTextElements)
+        {
+            foreach (var text in Texts)
+            {
+                var element = HostElement(name);
+                SingleText(element).Text = text;
+                foreach (var result in HtmlSerialisationPaths.Writer(element))
+                {
+                    var reparsed = HtmlSerialisationPaths.Reparse(result, name);
+                    var children = reparsed.ChildNodes.ToList();
+                    if (children.Count != 1 || children[0] is not HtmlTextNode node || node.Text != text)
+                    {
+                        failures.Add($"{name}, {text}, {result.Path}: {reparsed.InnerHtml}");
+                    }
+                }
+            }
+        }
+
+        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
+    }
+
+    [Fact]
+    public void Raw_text_is_parsed_and_written_unchanged()
+    {
+        foreach (var name in RawElements)
+        {
+            var doc = HtmlParser.Parse($"<html><head></head><body><{name}>{RawSource}</{name}><p>after</p></body></html>");
+            var element = doc.GetElementsByTagName(name)[0];
+
+            Assert.Equal(RawSource, SingleText(element).Text);
+            Assert.Equal("after", doc.GetElementsByTagName("p")[0].InnerText);
+            foreach (var result in HtmlSerialisationPaths.Writer(element))
+            {
+                Assert.Contains($"<{name}>{RawSource}</{name}>", result.Markup);
+            }
+        }
+    }
+
+    [Fact]
+    public void Reserialising_a_parsed_document_is_stable()
+    {
+        foreach (var source in StableDocuments())
+        {
+            var once = HtmlWriter.Write(HtmlParser.Parse(source));
+            var twice = HtmlWriter.Write(HtmlParser.Parse(once));
+
+            Assert.Equal(once, twice);
+        }
+    }
+}
