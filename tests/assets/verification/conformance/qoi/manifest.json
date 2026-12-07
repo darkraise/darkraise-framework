@@ -102,8 +102,7 @@
       "groups": [
         "op-rgb",
         "rgb"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#5"
+      ]
     },
     {
       "id": "rgb-alpha-state",
@@ -120,8 +119,7 @@
         "op-rgb",
         "op-rgba",
         "rgb"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#5"
+      ]
     },
     {
       "id": "rgb-initial-run",
@@ -136,8 +134,7 @@
         "list-q-a",
         "op-run",
         "rgb"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#5"
+      ]
     },
     {
       "id": "rgb-photo-33x17-linear",
@@ -154,8 +151,7 @@
         "op-rgb",
         "op-run",
         "rgb"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#5"
+      ]
     },
     {
       "id": "rgb-photo-64x64",
@@ -172,8 +168,7 @@
         "op-rgb",
         "op-run",
         "rgb"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#5"
+      ]
     },
     {
       "id": "rgb-run-1",
@@ -188,8 +183,7 @@
         "op-rgb",
         "op-run",
         "rgb"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#5"
+      ]
     },
     {
       "id": "rgba-1x1",
@@ -203,8 +197,7 @@
       "groups": [
         "op-rgba",
         "rgba"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#5"
+      ]
     },
     {
       "id": "rgba-diff-wrap",
@@ -219,8 +212,7 @@
         "op-diff",
         "op-rgb",
         "rgba"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#5"
+      ]
     },
     {
       "id": "rgba-index-replaced",
@@ -235,8 +227,7 @@
         "op-index",
         "op-rgb",
         "rgba"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#5"
+      ]
     },
     {
       "id": "rgba-initial-index",
@@ -254,8 +245,7 @@
         "op-rgb",
         "op-rgba",
         "rgba"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#5"
+      ]
     },
     {
       "id": "rgba-initial-run",
@@ -271,8 +261,7 @@
         "op-index",
         "op-run",
         "rgba"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#5"
+      ]
     },
     {
       "id": "rgba-luma-extremes",
@@ -286,8 +275,7 @@
       "groups": [
         "op-luma",
         "rgba"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#5"
+      ]
     },
     {
       "id": "rgba-no-marker-runs",
@@ -305,8 +293,7 @@
         "op-rgba",
         "op-run",
         "rgba"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#5"
+      ]
     },
     {
       "id": "rgba-photo-33x17",
@@ -324,8 +311,7 @@
         "op-rgba",
         "op-run",
         "rgba"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#5"
+      ]
     },
     {
       "id": "rgba-photo-7x3-linear",
@@ -343,8 +329,7 @@
         "op-rgba",
         "op-run",
         "rgba"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#5"
+      ]
     },
     {
       "id": "rgba-run-62-and-longer",
@@ -360,8 +345,7 @@
         "op-rgba",
         "op-run",
         "rgba"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#5"
+      ]
     },
     {
       "id": "warn-truncated-zero-pixel",
@@ -379,8 +363,7 @@
         "op-run",
         "rgba",
         "warn-truncated"
-      ],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#5"
+      ]
     }
   ]
 }

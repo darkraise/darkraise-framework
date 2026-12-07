@@ -18,8 +18,7 @@
       "reference": "references/dice.pam",
       "referenceSha256": "d8448beccd5a0944b3bab2b4fdd505e33fef9a2b6947c92fcdc6c0b4c6398b34",
       "pixelFormat": "Rgba8",
-      "warnings": [],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#5"
+      "warnings": []
     },
     {
       "id": "edgecase",
@@ -29,8 +28,7 @@
       "reference": "references/edgecase.pam",
       "referenceSha256": "34f9f35e5f29b3a8cce46085e1a2df2f6c106cb05fab98a5e7a8e4c377740cee",
       "pixelFormat": "Rgba8",
-      "warnings": [],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#5"
+      "warnings": []
     },
     {
       "id": "kodim10",
@@ -40,8 +38,7 @@
       "reference": "references/kodim10.pam",
       "referenceSha256": "ec74354ab3e65d15850711996dd698aef5522daad9aa0dff075e93ade4446e1d",
       "pixelFormat": "Rgb8",
-      "warnings": [],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#5"
+      "warnings": []
     },
     {
       "id": "kodim23",
@@ -51,8 +48,7 @@
       "reference": "references/kodim23.pam",
       "referenceSha256": "a14178006ab941d3871b426f3c4feb71bb975969e4544132c4ea11e1d502c643",
       "pixelFormat": "Rgb8",
-      "warnings": [],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#5"
+      "warnings": []
     },
     {
       "id": "qoi_logo",
@@ -62,8 +58,7 @@
       "reference": "references/qoi_logo.pam",
       "referenceSha256": "7dfb591db4a76539c6e82f80a2956b25848b0ba8c98dda63a5bb515a407f59e6",
       "pixelFormat": "Rgba8",
-      "warnings": [],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#5"
+      "warnings": []
     },
     {
       "id": "testcard",
@@ -73,8 +68,7 @@
       "reference": "references/testcard.pam",
       "referenceSha256": "0e05b0861b15122825b70e4b96a2f04111ce3469d3b91d726dccecc0a519dad2",
       "pixelFormat": "Rgba8",
-      "warnings": [],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#5"
+      "warnings": []
     },
     {
       "id": "testcard_rgba",
@@ -84,8 +78,7 @@
       "reference": "references/testcard_rgba.pam",
       "referenceSha256": "d4bd7a9e10bfb3b1d98ef14d145ede44b21af05851dd6b508fb617e420901353",
       "pixelFormat": "Rgba8",
-      "warnings": [],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#5"
+      "warnings": []
     },
     {
       "id": "wikipedia_008",
@@ -95,8 +88,7 @@
       "reference": "references/wikipedia_008.pam",
       "referenceSha256": "3a2d7ca255a6375a49892a38117791b50afb91441d8c370774db38478a5e0ddb",
       "pixelFormat": "Rgb8",
-      "warnings": [],
-      "pending": "docs/dforge/registers/2026-12-07-simple-formats.md#5"
+      "warnings": []
     }
   ]
 }
