@@ -16,6 +16,7 @@ public sealed class RestRequestBuilder
     private string? _bodyContentType;
     private IAuthenticator? _authenticator;
     private TimeSpan? _timeout;
+    private bool? _safeToRetry;
 
     internal RestRequestBuilder(IRestClient client, HttpMethod method, string resource)
     {
@@ -119,6 +120,16 @@ public sealed class RestRequestBuilder
         return this;
     }
 
+    /// <summary>
+    /// Marks the request as safe, or with <c>false</c> as unsafe, for the retry policy to send again; see
+    /// <see cref="RestRequest.SafeToRetry"/>.
+    /// </summary>
+    public RestRequestBuilder WithSafeToRetry(bool safe = true)
+    {
+        _safeToRetry = safe;
+        return this;
+    }
+
     public RestRequest Build()
     {
         return new RestRequest(_method, _resource)
@@ -129,6 +140,7 @@ public sealed class RestRequestBuilder
             BodyContentType = _bodyContentType,
             Authenticator = _authenticator,
             Timeout = _timeout,
+            SafeToRetry = _safeToRetry,
         };
     }
 
