@@ -8,5 +8,5 @@
 | 1 | Jobs reliability | docs/dforge/specs/2026-12-06-jobs-reliability-design.md | R64 | doing | D2, D3 and D4 stay open for the EF store until M14 (owner decision 2026-12-06): docs/dforge/registers/2026-12-06-jobs-reliability.md row 8 |
 | 2 | Settings, DI and utility defects | docs/dforge/specs/2026-12-07-settings-di-utility-defects-design.md | R65 | doing | - |
 | 3 | Text and document defects | docs/dforge/specs/2026-12-07-text-document-defects-design.md | R66 | doing | - |
-| 4 | Net, mailing and API defects | Net, mailing and API defects | R67 | open | - |
+| 4 | Net, mailing and API defects | docs/dforge/specs/2026-12-07-net-mailing-api-defects-design.md | R67 | doing | - |
 | 5 | Game format and project defects | Game format and project defects | R68, R69 | open | - |
