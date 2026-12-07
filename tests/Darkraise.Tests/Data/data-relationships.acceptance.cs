@@ -129,7 +129,8 @@ internal sealed class RqDb : IAsyncDisposable
     public async Task<string?> TextAsync(string sql)
     {
         await using DatabaseConnection c = await Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
-        RowReader reader = await c.CreateCommand(sql).ExecuteReaderAsync(TestContext.Current.CancellationToken);
+        RowReader reader = await c.CreateCommand($"SELECT t.c::text FROM ({sql}) AS t(c)")
+            .ExecuteReaderAsync(TestContext.Current.CancellationToken);
         await using (reader)
         {
             if (!await reader.ReadAsync(TestContext.Current.CancellationToken))
@@ -1039,4 +1040,797 @@ public sealed class DataRelationshipsAcceptanceModel
     [Fact]
     public async Task a3_two_many_to_many_relationships_between_one_pair_fail_naming_using_entity() =>
         await AssertBuildFailureAsync<Failing.SharedTable>("UsingEntity");
+}
+
+/// <summary>An optional one-to-many: OOrder.CustomerId is nullable.</summary>
+public static class RqOpt
+{
+    public sealed class OCustomer
+    {
+        public int Id { get; set; }
+
+        public string Name { get; set; } = "";
+
+        public ICollection<OOrder> Orders { get; set; } = new List<OOrder>();
+    }
+
+    public sealed class OOrder
+    {
+        public int Id { get; set; }
+
+        public int? CustomerId { get; set; }
+
+        public OCustomer? Customer { get; set; }
+    }
+
+    public sealed class SetNull : IRqModel
+    {
+        public static void Configure(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<OCustomer>();
+            modelBuilder.Entity<OOrder>();
+        }
+    }
+
+    public sealed class Restrict : IRqModel
+    {
+        public static void Configure(ModelBuilder modelBuilder)
+        {
+            modelBuilder
+                .Entity<OCustomer>()
+                .HasMany(c => c.Orders)
+                .WithOne(o => o.Customer)
+                .HasForeignKey(o => o.CustomerId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<OOrder>();
+        }
+    }
+
+    public sealed class Cascade : IRqModel
+    {
+        public static void Configure(ModelBuilder modelBuilder)
+        {
+            modelBuilder
+                .Entity<OCustomer>()
+                .HasMany(c => c.Orders)
+                .WithOne(o => o.Customer)
+                .HasForeignKey(o => o.CustomerId)
+                .OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<OOrder>();
+        }
+    }
+}
+
+/// <summary>A required one-to-many with each non-cascading delete behaviour.</summary>
+public static class RqReq
+{
+    public sealed class RCustomer
+    {
+        public int Id { get; set; }
+
+        public ICollection<ROrder> Orders { get; set; } = new List<ROrder>();
+    }
+
+    public sealed class ROrder
+    {
+        public int Id { get; set; }
+
+        public int CustomerId { get; set; }
+
+        public RCustomer Customer { get; set; } = null!;
+    }
+
+    private static void Build(ModelBuilder modelBuilder, DeleteBehavior? behavior)
+    {
+        var relationship = modelBuilder
+            .Entity<RCustomer>()
+            .HasMany(c => c.Orders)
+            .WithOne(o => o.Customer)
+            .HasForeignKey(o => o.CustomerId);
+        if (behavior is { } b)
+            relationship.OnDelete(b);
+        modelBuilder.Entity<ROrder>();
+    }
+
+    public sealed class Cascading : IRqModel
+    {
+        public static void Configure(ModelBuilder modelBuilder) => Build(modelBuilder, null);
+    }
+
+    public sealed class ClientSetNull : IRqModel
+    {
+        public static void Configure(ModelBuilder modelBuilder) => Build(modelBuilder, DeleteBehavior.ClientSetNull);
+    }
+
+    public sealed class Restrict : IRqModel
+    {
+        public static void Configure(ModelBuilder modelBuilder) => Build(modelBuilder, DeleteBehavior.Restrict);
+    }
+
+    public sealed class ClientNoAction : IRqModel
+    {
+        public static void Configure(ModelBuilder modelBuilder) => Build(modelBuilder, DeleteBehavior.ClientNoAction);
+    }
+}
+
+public sealed class DataRelationshipsAcceptanceSaving
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private static string Joined(string[] sent) => string.Join("\n", sent);
+
+    private static async Task<RqShop.Db> CreateShopAsync(RqDb server, bool chained = true)
+    {
+        RqShop.Db db = server.Open<RqShop.Db>(o => new RqShop.Db(o), pg => pg.UseChainedSaves(chained));
+        await db.Database.EnsureCreatedAsync(Ct);
+        return db;
+    }
+
+    private static async Task SeedAsync(RqDb server)
+    {
+        RqShop.Db seed = server.Open<RqShop.Db>(o => new RqShop.Db(o));
+        seed.Add(RqShop.NewCustomer("Ada", (10, 2), (20, 2)));
+        seed.Add(RqShop.NewCustomer("Bo", (30, 1)));
+        await seed.SaveChangesAsync(Ct);
+    }
+
+    // A5 -------------------------------------------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData(true, 2)]
+    [InlineData(false, 4)]
+    public async Task a5_a_graph_of_seven_new_entities_saves_with_the_keys_it_generates(bool chained, int trips)
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            RqShop.Db db = await CreateShopAsync(server, chained);
+            RqShop.Customer customer = RqShop.NewCustomer("Ada", (10, 2), (20, 2));
+            db.Add(customer);
+            Assert.Equal(EntityState.Added, db.Entry(customer).State);
+            Assert.Equal(2, customer.Orders.Count);
+            foreach (RqShop.Order order in customer.Orders)
+            {
+                Assert.Equal(EntityState.Added, db.Entry(order).State);
+                Assert.Equal(2, order.Lines.Count);
+                foreach (RqShop.Line line in order.Lines)
+                    Assert.Equal(EntityState.Added, db.Entry(line).State);
+            }
+
+            server.Log.Clear();
+            await db.SaveChangesAsync(Ct);
+
+            Assert.Equal(trips, server.Log.Trips().Length);
+            Assert.EndsWith("COMMIT", server.Log.Trips()[^1], StringComparison.Ordinal);
+            Assert.True(customer.Id > 0);
+            foreach (RqShop.Order order in customer.Orders)
+            {
+                Assert.Equal(customer.Id, order.CustomerId);
+                foreach (RqShop.Line line in order.Lines)
+                    Assert.Equal(order.Id, line.OrderId);
+            }
+            Assert.Equal(
+                "1,2,4",
+                string.Join(
+                    ",",
+                    [
+                        await server.TextAsync("SELECT count(*) FROM \"Customer\""),
+                        await server.TextAsync("SELECT count(*) FROM \"Order\""),
+                        await server.TextAsync("SELECT count(*) FROM \"Line\""),
+                    ]
+                )
+            );
+        });
+    }
+
+    // A6 -------------------------------------------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task a6_tracking_queries_connect_both_ways_in_either_order(bool ordersFirst)
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            RqShop.Db seed = await CreateShopAsync(server);
+            await SeedAsync(server);
+            RqShop.Db db = server.Open<RqShop.Db>(o => new RqShop.Db(o));
+            List<RqShop.Order> orders;
+            List<RqShop.Customer> customers;
+            if (ordersFirst)
+            {
+                orders = await db.Set<RqShop.Order>().ToListAsync(Ct);
+                customers = await db.Set<RqShop.Customer>().ToListAsync(Ct);
+            }
+            else
+            {
+                customers = await db.Set<RqShop.Customer>().ToListAsync(Ct);
+                orders = await db.Set<RqShop.Order>().ToListAsync(Ct);
+            }
+            Assert.Equal(3, orders.Count);
+            foreach (RqShop.Customer customer in customers)
+            {
+                Assert.Equal(
+                    [.. orders.Where(o => o.CustomerId == customer.Id).Select(o => o.Id).Order()],
+                    [.. customer.Orders.Select(o => o.Id).Order()]
+                );
+                Assert.Equal(customer.Orders.Count, customer.Orders.Distinct().Count());
+            }
+            foreach (RqShop.Order order in orders)
+                Assert.Same(customers.Single(c => c.Id == order.CustomerId), order.Customer);
+
+            RqShop.Db untracked = server.Open<RqShop.Db>(o => new RqShop.Db(o));
+            List<RqShop.Customer> loaded = await untracked.Set<RqShop.Customer>().ToListAsync(Ct);
+            List<RqShop.Order> detached = await untracked.Set<RqShop.Order>().AsNoTracking().ToListAsync(Ct);
+            Assert.All(loaded, c => Assert.Empty(c.Orders));
+            Assert.All(detached, o => Assert.Null(o.Customer));
+            _ = seed;
+        });
+    }
+
+    // A7 -------------------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task a7_navigation_and_foreign_key_changes_are_detected_and_saved()
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            await CreateShopAsync(server);
+            await SeedAsync(server);
+            RqShop.Db db = server.Open<RqShop.Db>(o => new RqShop.Db(o));
+            List<RqShop.Customer> customers = await db.Set<RqShop.Customer>().OrderBy(c => c.Id).ToListAsync(Ct);
+            List<RqShop.Order> orders = await db.Set<RqShop.Order>().OrderBy(o => o.Id).ToListAsync(Ct);
+            RqShop.Customer ada = customers[0];
+            RqShop.Customer bo = customers[1];
+            RqShop.Order o1 = orders[0];
+            RqShop.Order o2 = orders[1];
+            RqShop.Order o3 = orders[2];
+
+            o1.Customer = bo;
+            o2.CustomerId = bo.Id;
+            RqShop.Order added = new() { Total = 99, PlacedOn = new DateTime(2026, 5, 5, 0, 0, 0, DateTimeKind.Utc) };
+            ada.Orders.Add(added);
+            RqShop.Customer fresh = new() { Name = "Cy" };
+            o3.Customer = fresh;
+
+            Assert.Equal(EntityState.Unchanged, db.Entry(ada).State);
+            Assert.Equal(EntityState.Unchanged, db.Entry(bo).State);
+            Assert.Equal(EntityState.Modified, db.Entry(o3).State);
+            Assert.Equal(EntityState.Modified, db.Entry(o1).State);
+            Assert.Equal(bo.Id, o1.CustomerId);
+            Assert.DoesNotContain(o1, ada.Orders);
+            Assert.Contains(o1, bo.Orders);
+            Assert.Equal(EntityState.Modified, db.Entry(o2).State);
+            Assert.Same(bo, o2.Customer);
+            Assert.Contains(o2, bo.Orders);
+            Assert.Equal(EntityState.Added, db.Entry(added).State);
+            Assert.Equal(ada.Id, added.CustomerId);
+            Assert.Equal(EntityState.Added, db.Entry(fresh).State);
+
+            await db.SaveChangesAsync(Ct);
+
+            Assert.Equal(fresh.Id, o3.CustomerId);
+            Assert.Equal(
+                $"{bo.Id},{bo.Id},{fresh.Id},{ada.Id}",
+                await server.TextAsync("SELECT string_agg(\"CustomerId\"::text, ',' ORDER BY \"Total\") FROM \"Order\"")
+            );
+        });
+    }
+
+    [Fact]
+    public async Task a7_removing_an_order_from_an_optional_collection_nulls_its_foreign_key()
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            RqModelDb<RqOpt.SetNull> create = server.Model<RqOpt.SetNull>();
+            await create.Database.EnsureCreatedAsync(Ct);
+            RqOpt.OCustomer c = new() { Name = "Ada", Orders = { new RqOpt.OOrder(), new RqOpt.OOrder() } };
+            create.Add(c);
+            await create.SaveChangesAsync(Ct);
+
+            RqModelDb<RqOpt.SetNull> db = server.Model<RqOpt.SetNull>();
+            RqOpt.OCustomer loaded = (await db.Set<RqOpt.OCustomer>().Include(x => x.Orders).ToListAsync(Ct)).Single();
+            RqOpt.OOrder removed = loaded.Orders.First();
+            loaded.Orders.Remove(removed);
+            Assert.Equal(EntityState.Unchanged, db.Entry(loaded).State);
+            Assert.Equal(EntityState.Modified, db.Entry(removed).State);
+            Assert.Null(removed.CustomerId);
+            Assert.Null(removed.Customer);
+            await db.SaveChangesAsync(Ct);
+            Assert.Equal(2L.ToString(), await server.TextAsync("SELECT count(*) FROM \"OOrder\""));
+            Assert.Equal("1", await server.TextAsync("SELECT count(*) FROM \"OOrder\" WHERE \"CustomerId\" IS NULL"));
+        });
+    }
+
+    // A8 -------------------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task a8_removing_a_principal_cascades_in_the_tracker_and_on_the_server()
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            await CreateShopAsync(server);
+            await SeedAsync(server);
+            RqShop.Db db = server.Open<RqShop.Db>(o => new RqShop.Db(o));
+            RqShop.Customer ada = (await db.Set<RqShop.Customer>().OrderBy(c => c.Id).ToListAsync(Ct))[0];
+            List<RqShop.Order> orders = await db.Set<RqShop.Order>().ToListAsync(Ct);
+            db.Remove(ada);
+            foreach (RqShop.Order order in orders.Where(o => o.CustomerId == ada.Id))
+                Assert.Equal(EntityState.Deleted, db.Entry(order).State);
+            server.Log.Clear();
+            await db.SaveChangesAsync(Ct);
+            string sql = Joined(server.Log.Trips());
+            int orderDelete = sql.IndexOf("DELETE FROM \"Order\"", StringComparison.Ordinal);
+            int customerDelete = sql.IndexOf("DELETE FROM \"Customer\"", StringComparison.Ordinal);
+            Assert.True(orderDelete >= 0 && customerDelete > orderDelete, sql);
+
+            // untracked orders go with the customer through ON DELETE CASCADE
+            RqShop.Db other = server.Open<RqShop.Db>(o => new RqShop.Db(o));
+            RqShop.Customer bo = await other.Set<RqShop.Customer>().SingleAsync(Ct);
+            other.Remove(bo);
+            await other.SaveChangesAsync(Ct);
+            Assert.Equal("0", await server.TextAsync("SELECT count(*) FROM \"Order\""));
+            Assert.Equal("0", await server.TextAsync("SELECT count(*) FROM \"Line\""));
+        });
+    }
+
+    // A9 -------------------------------------------------------------------------------------------------------------
+
+    private static async Task RemovePrincipalNullsDependentsAsync<T>(RqDb server)
+        where T : IRqModel
+    {
+        await server.ResetAsync();
+        RqModelDb<T> create = server.Model<T>();
+        await create.Database.EnsureCreatedAsync(Ct);
+        create.Add(new RqOpt.OCustomer { Name = "Ada", Orders = { new RqOpt.OOrder(), new RqOpt.OOrder() } });
+        await create.SaveChangesAsync(Ct);
+
+        RqModelDb<T> db = server.Model<T>();
+        RqOpt.OCustomer customer = (await db.Set<RqOpt.OCustomer>().ToListAsync(Ct)).Single();
+        List<RqOpt.OOrder> orders = await db.Set<RqOpt.OOrder>().ToListAsync(Ct);
+        db.Remove(customer);
+        Assert.All(
+            orders,
+            o =>
+            {
+                Assert.Equal(EntityState.Modified, db.Entry(o).State);
+                Assert.Null(o.CustomerId);
+                Assert.Null(o.Customer);
+            }
+        );
+        server.Log.Clear();
+        await db.SaveChangesAsync(Ct);
+        string sql = Joined(server.Log.Trips());
+        int update = sql.IndexOf("UPDATE \"OOrder\"", StringComparison.Ordinal);
+        int delete = sql.IndexOf("DELETE FROM \"OCustomer\"", StringComparison.Ordinal);
+        Assert.True(update >= 0 && delete > update, sql);
+        Assert.Equal("2", await server.TextAsync("SELECT count(*) FROM \"OOrder\" WHERE \"CustomerId\" IS NULL"));
+    }
+
+    [Fact]
+    public async Task a9_removing_a_principal_nulls_optional_dependents_under_client_set_null_and_restrict()
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            await RemovePrincipalNullsDependentsAsync<RqOpt.SetNull>(server);
+            await RemovePrincipalNullsDependentsAsync<RqOpt.Restrict>(server);
+        });
+    }
+
+    [Fact]
+    public async Task a9_removing_an_untracked_principal_attaches_its_loaded_graph_first()
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            RqModelDb<RqOpt.SetNull> create = server.Model<RqOpt.SetNull>();
+            await create.Database.EnsureCreatedAsync(Ct);
+            create.Add(new RqOpt.OCustomer { Name = "Ada", Orders = { new RqOpt.OOrder(), new RqOpt.OOrder() } });
+            await create.SaveChangesAsync(Ct);
+            RqModelDb<RqOpt.SetNull> loadedIn = server.Model<RqOpt.SetNull>();
+            RqOpt.OCustomer detached = (
+                await loadedIn.Set<RqOpt.OCustomer>().AsNoTracking().Include(c => c.Orders).ToListAsync(Ct)
+            ).Single();
+            Assert.Equal(2, detached.Orders.Count);
+
+            RqModelDb<RqOpt.SetNull> db = server.Model<RqOpt.SetNull>();
+            db.Remove(detached);
+            Assert.Equal(EntityState.Deleted, db.Entry(detached).State);
+            Assert.All(detached.Orders, o => Assert.Equal(EntityState.Modified, db.Entry(o).State));
+            Assert.All(detached.Orders, o => Assert.Null(o.CustomerId));
+            await db.SaveChangesAsync(Ct);
+            Assert.Equal("0", await server.TextAsync("SELECT count(*) FROM \"OCustomer\""));
+            Assert.Equal("2", await server.TextAsync("SELECT count(*) FROM \"OOrder\" WHERE \"CustomerId\" IS NULL"));
+        });
+    }
+
+    // A10 ------------------------------------------------------------------------------------------------------------
+
+    private static async Task SeveredRequiredFailsAsync<T>(RqDb server)
+        where T : IRqModel
+    {
+        await server.ResetAsync();
+        RqModelDb<T> create = server.Model<T>();
+        await create.Database.EnsureCreatedAsync(Ct);
+        create.Add(new RqReq.RCustomer { Orders = { new RqReq.ROrder() } });
+        await create.SaveChangesAsync(Ct);
+
+        RqModelDb<T> db = server.Model<T>();
+        RqReq.RCustomer customer = (await db.Set<RqReq.RCustomer>().Include(c => c.Orders).ToListAsync(Ct)).Single();
+        RqReq.ROrder order = customer.Orders.Single();
+        customer.Orders.Remove(order);
+        EntityState customerBefore = db.Entry(customer).State;
+        EntityState orderBefore = db.Entry(order).State;
+        int fk = order.CustomerId;
+        RqReq.RCustomer? nav = order.Customer;
+        server.Log.Clear();
+
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync(Ct));
+
+        Assert.Contains("ROrder", error.Message, StringComparison.Ordinal);
+        Assert.Contains("RCustomer", error.Message, StringComparison.Ordinal);
+        Assert.Empty(server.Log.Trips());
+        Assert.Equal(orderBefore, db.Entry(order).State);
+        Assert.Equal(customerBefore, db.Entry(customer).State);
+        Assert.Equal(fk, order.CustomerId);
+        Assert.Same(nav, order.Customer);
+        Assert.DoesNotContain(order, customer.Orders);
+    }
+
+    [Fact]
+    public async Task a10_severing_a_required_relationship_without_cascade_fails_before_any_statement()
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            await SeveredRequiredFailsAsync<RqReq.ClientSetNull>(server);
+            await SeveredRequiredFailsAsync<RqReq.Restrict>(server);
+            await SeveredRequiredFailsAsync<RqReq.ClientNoAction>(server);
+        });
+    }
+
+    [Fact]
+    public async Task a10_severing_under_cascade_deletes_the_order_required_or_optional()
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            RqModelDb<RqReq.Cascading> create = server.Model<RqReq.Cascading>();
+            await create.Database.EnsureCreatedAsync(Ct);
+            create.Add(new RqReq.RCustomer { Orders = { new RqReq.ROrder() } });
+            await create.SaveChangesAsync(Ct);
+            RqModelDb<RqReq.Cascading> db = server.Model<RqReq.Cascading>();
+            RqReq.RCustomer customer = (await db.Set<RqReq.RCustomer>().Include(c => c.Orders).ToListAsync(Ct)).Single();
+            RqReq.ROrder order = customer.Orders.Single();
+            customer.Orders.Remove(order);
+            Assert.Equal(EntityState.Unchanged, db.Entry(customer).State);
+            Assert.Equal(EntityState.Deleted, db.Entry(order).State);
+        });
+    }
+
+    [Fact]
+    public async Task a10_severing_an_optional_cascade_relationship_deletes_the_order()
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            RqModelDb<RqOpt.Cascade> optional = server.Model<RqOpt.Cascade>();
+            await optional.Database.EnsureCreatedAsync(Ct);
+            optional.Add(new RqOpt.OCustomer { Orders = { new RqOpt.OOrder() } });
+            await optional.SaveChangesAsync(Ct);
+            RqModelDb<RqOpt.Cascade> db2 = server.Model<RqOpt.Cascade>();
+            RqOpt.OCustomer c2 = (await db2.Set<RqOpt.OCustomer>().Include(c => c.Orders).ToListAsync(Ct)).Single();
+            RqOpt.OOrder o2 = c2.Orders.Single();
+            c2.Orders.Remove(o2);
+            Assert.Equal(EntityState.Unchanged, db2.Entry(c2).State);
+            Assert.Equal(EntityState.Deleted, db2.Entry(o2).State);
+        });
+    }
+}
+
+public static class RqCycles
+{
+    public sealed class CycA
+    {
+        public int Id { get; set; }
+
+        public int BId { get; set; }
+
+        public CycB B { get; set; } = null!;
+    }
+
+    public sealed class CycB
+    {
+        public int Id { get; set; }
+
+        public int AId { get; set; }
+
+        public CycA A { get; set; } = null!;
+    }
+
+    public sealed class Required : IRqModel
+    {
+        public static void Configure(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<CycA>().HasOne(a => a.B).WithMany().HasForeignKey(a => a.BId).IsRequired();
+            modelBuilder.Entity<CycB>().HasOne(b => b.A).WithMany().HasForeignKey(b => b.AId).IsRequired();
+        }
+    }
+
+    public sealed class OptA
+    {
+        public int Id { get; set; }
+
+        public int? BId { get; set; }
+
+        public OptB? B { get; set; }
+    }
+
+    public sealed class OptB
+    {
+        public int Id { get; set; }
+
+        public int? AId { get; set; }
+
+        public OptA? A { get; set; }
+    }
+
+    public sealed class Optional : IRqModel
+    {
+        public static void Configure(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<OptA>().HasOne(a => a.B).WithMany().HasForeignKey(a => a.BId).IsRequired(false);
+            modelBuilder.Entity<OptB>().HasOne(b => b.A).WithMany().HasForeignKey(b => b.AId).IsRequired(false);
+        }
+    }
+
+    public sealed class Node
+    {
+        public int Id { get; set; }
+
+        public int? ParentId { get; set; }
+
+        public Node? Parent { get; set; }
+
+        public ICollection<Node> Children { get; set; } = new List<Node>();
+    }
+
+    public sealed class Tree : IRqModel
+    {
+        public static void Configure(ModelBuilder modelBuilder) => modelBuilder.Entity<Node>();
+    }
+}
+
+public sealed class DataRelationshipsAcceptanceGraphs
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task a11_two_new_entities_that_require_each_other_fail_before_any_io()
+    {
+        await using PostgresSource dead = RqNoIo.Dead();
+        RqModelDb<RqCycles.Required> db = RqNoIo.Open<RqModelDb<RqCycles.Required>>(
+            dead,
+            o => new RqModelDb<RqCycles.Required>(o)
+        );
+        RqCycles.CycA a = new();
+        RqCycles.CycB b = new() { A = a };
+        a.B = b;
+        db.Add(a);
+        Exception error = await RqNoIo.FailsBeforeIo(() => db.SaveChangesAsync(Ct));
+        Assert.IsType<InvalidOperationException>(error);
+        Assert.Contains("CycA", error.Message, StringComparison.Ordinal);
+        Assert.Contains("CycB", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task a11_a_cycle_through_an_optional_key_saves_with_a_later_update()
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            RqModelDb<RqCycles.Optional> db = server.Model<RqCycles.Optional>();
+            await db.Database.EnsureCreatedAsync(Ct);
+            RqCycles.OptA a = new();
+            RqCycles.OptB b = new() { A = a };
+            a.B = b;
+            db.Add(a);
+            await db.SaveChangesAsync(Ct);
+            Assert.Equal(b.Id, a.BId);
+            Assert.Equal(a.Id, b.AId);
+            Assert.Equal($"{b.Id}", await server.TextAsync("SELECT \"BId\" FROM \"OptA\""));
+            Assert.Equal($"{a.Id}", await server.TextAsync("SELECT \"AId\" FROM \"OptB\""));
+        });
+    }
+
+    [Fact]
+    public async Task a11_a_three_level_self_referencing_tree_saves_parent_before_child_in_one_save()
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            RqModelDb<RqCycles.Tree> db = server.Model<RqCycles.Tree>();
+            await db.Database.EnsureCreatedAsync(Ct);
+            RqCycles.Node grandchild = new();
+            RqCycles.Node child = new() { Children = { grandchild } };
+            RqCycles.Node root = new() { Children = { child } };
+            db.Add(root);
+            await db.SaveChangesAsync(Ct);
+            Assert.Null(root.ParentId);
+            Assert.Equal(root.Id, child.ParentId);
+            Assert.Equal(child.Id, grandchild.ParentId);
+            Assert.Equal(
+                "3",
+                await server.TextAsync("SELECT count(*) FROM \"Node\" WHERE \"ParentId\" IS NOT NULL OR \"Id\" = " + root.Id)
+            );
+        });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task a11_moving_a_one_to_one_dependent_and_adding_a_new_one_for_the_old_principal_keeps_the_unique_index(
+        bool newFirst
+    )
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            RqShop.Db seed = server.Open<RqShop.Db>(o => new RqShop.Db(o));
+            await seed.Database.EnsureCreatedAsync(Ct);
+            RqShop.Customer c1 = new()
+            {
+                Name = "Ada",
+                Profile = new RqShop.Profile { Bio = "one" },
+            };
+            RqShop.Customer c2 = new() { Name = "Bo" };
+            seed.AddRange(c1, c2);
+            await seed.SaveChangesAsync(Ct);
+
+            RqShop.Db db = server.Open<RqShop.Db>(o => new RqShop.Db(o));
+            List<RqShop.Customer> customers = await db.Set<RqShop.Customer>().OrderBy(c => c.Id).ToListAsync(Ct);
+            RqShop.Profile p1 = await db.Set<RqShop.Profile>().SingleAsync(Ct);
+            RqShop.Profile p2 = new() { Bio = "two" };
+            if (newFirst)
+            {
+                p2.Customer = customers[0];
+                db.Add(p2);
+                p1.Customer = customers[1];
+            }
+            else
+            {
+                p1.Customer = customers[1];
+                p2.Customer = customers[0];
+                db.Add(p2);
+            }
+            await db.SaveChangesAsync(Ct);
+            Assert.Equal(customers[1].Id, p1.CustomerId);
+            Assert.Equal(customers[0].Id, p2.CustomerId);
+            Assert.Equal("2", await server.TextAsync("SELECT count(*) FROM \"Profile\""));
+        });
+    }
+}
+
+public static class RqAccessors
+{
+    public sealed class HsItem
+    {
+        public int Id { get; set; }
+
+        public int OwnerId { get; set; }
+
+        public HsOwner Owner { get; set; } = null!;
+
+        public override bool Equals(object? obj) => obj is HsItem;
+
+        public override int GetHashCode() => 1;
+    }
+
+    public sealed class HsOwner
+    {
+        public int Id { get; set; }
+
+        public ICollection<HsItem> Items { get; set; } = null!;
+    }
+
+    public sealed class ListItem
+    {
+        public int Id { get; set; }
+
+        public int OwnerId { get; set; }
+
+        public ListOwner Owner { get; set; } = null!;
+    }
+
+    public sealed class ListOwner
+    {
+        public int Id { get; set; }
+
+        public List<ListItem> Items { get; set; } = null!;
+    }
+
+    public sealed class InitItem
+    {
+        public int Id { get; set; }
+
+        public int OwnerId { get; set; }
+
+        public InitOwner Owner { get; set; } = null!;
+    }
+
+    public sealed class InitOwner
+    {
+        public InitOwner() => Initial = Items;
+
+        public int Id { get; set; }
+
+        public ICollection<InitItem> Items { get; } = new List<InitItem>();
+
+        [NotMapped]
+        public ICollection<InitItem> Initial { get; }
+    }
+
+    public sealed class RoItem
+    {
+        public int Id { get; set; }
+
+        public int OwnerId { get; set; }
+
+        public RoOwner Owner { get; set; } = null!;
+    }
+
+    public sealed class RoOwner
+    {
+        public int Id { get; set; }
+
+        public ICollection<RoItem> Items { get; set; } = new System.Collections.ObjectModel.ReadOnlyCollection<RoItem>([]);
+    }
+
+    public sealed class Model : IRqModel
+    {
+        public static void Configure(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<HsOwner>();
+            modelBuilder.Entity<HsItem>();
+            modelBuilder.Entity<ListOwner>();
+            modelBuilder.Entity<ListItem>();
+            modelBuilder.Entity<InitOwner>();
+            modelBuilder.Entity<InitItem>();
+            modelBuilder.Entity<RoOwner>();
+            modelBuilder.Entity<RoItem>();
+        }
+    }
+}
+
+public sealed class DataRelationshipsAcceptanceAccessors
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task a27_collection_navigations_are_created_filled_in_place_or_refused_by_their_declared_type()
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            await server.Model<RqAccessors.Model>().Database.EnsureCreatedAsync(Ct);
+            foreach (string kind in new[] { "Hs", "List", "Init", "Ro" })
+            {
+                await server.ExecAsync($"INSERT INTO \"{kind}Owner\" (\"Id\") VALUES (1)");
+                await server.ExecAsync($"INSERT INTO \"{kind}Item\" (\"Id\", \"OwnerId\") VALUES (1, 1), (2, 1)");
+            }
+
+            RqModelDb<RqAccessors.Model> db = server.Model<RqAccessors.Model>();
+            await db.Set<RqAccessors.HsItem>().ToListAsync(Ct);
+            RqAccessors.HsOwner hs = await db.Set<RqAccessors.HsOwner>().SingleAsync(Ct);
+            Assert.IsType<HashSet<RqAccessors.HsItem>>(hs.Items);
+            Assert.Equal(2, hs.Items.Count);
+
+            await db.Set<RqAccessors.ListItem>().ToListAsync(Ct);
+            RqAccessors.ListOwner list = await db.Set<RqAccessors.ListOwner>().SingleAsync(Ct);
+            Assert.IsType<List<RqAccessors.ListItem>>(list.Items);
+            Assert.Equal(2, list.Items.Count);
+
+            await db.Set<RqAccessors.InitItem>().ToListAsync(Ct);
+            RqAccessors.InitOwner init = await db.Set<RqAccessors.InitOwner>().SingleAsync(Ct);
+            Assert.Same(init.Initial, init.Items);
+            Assert.Equal(2, init.Items.Count);
+
+            await db.Set<RqAccessors.RoOwner>().ToListAsync(Ct);
+            InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                db.Set<RqAccessors.RoItem>().ToListAsync(Ct)
+            );
+            Assert.Contains("Items", error.Message, StringComparison.Ordinal);
+        });
+    }
 }
