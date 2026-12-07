@@ -1,0 +1,18 @@
+{
+  "set": "commit",
+  "byteCap": 2097152,
+  "excluded": [],
+  "generatorOracle": [],
+  "sources": [
+    {
+      "name": "libnsbmp",
+      "kind": "library",
+      "url": "https://download.netsurf-browser.org/libs/releases/libnsbmp-0.1.7-src.tar.gz",
+      "sha256": "5407a7682a122baaaa5a15b505290e2d37df54c13c5edef4b09d12c862d82293",
+      "size": 466530,
+      "version": "0.1.7",
+      "origin": "libnsbmp 0.1.7 release source archive, NetSurf project (git tag release/0.1.7, commit 77ce1da1f484de5a7696d9bac0a8b42fa8cb35e2); src/libnsbmp.c built with a direct cc, without the NetSurf buildsystem",
+      "licence": "MIT"
+    }
+  ]
+}
