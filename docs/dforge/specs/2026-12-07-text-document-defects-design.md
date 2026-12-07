@@ -86,7 +86,13 @@ Every clarifying question and approach choice, with the owner's answer (2026-12-
      references (§3.2); `OwnerDocument` becomes virtual and `Remove()` works on an attribute (§3.4). Fable
      confirmed row 11's scope and ruled on the reading of R66 (`## Review rulings`).
    - CI early run: none. `CLAUDE.md` records the owner's rule of 2026-11-29, "CI runs once per epic, pushed at
-     its end". Whether the run pushes at its end is asked at the spec review (§5).
+     its end".
+7. **End-of-epic CI.** Asked at the spec review: push HEAD to `origin feat/text-document-defects` at the end of
+   the run and dispatch the Windows and macOS jobs, or record the CI as owed. Answer: **"Push and dispatch
+   (Recommended)"**, consented 2026-12-07. As offered: one push with an explicit refspec and no force, the Linux
+   push run awaited, then one dispatch with `windows=true macos=true`; never `master`, never tags (§5).
+8. **Spec review.** Answer: **"Approve and run unattended"**. The session had reached its context budget, so the
+   run is started and the plan written in the next session, after a handoff.
 
 Early CI: none
 
@@ -501,13 +507,12 @@ A push to `feat/**` runs the core suite on `ubuntu-24.04` under the JIT and Nati
 from `ci.yml`'s dispatch inputs `windows` and `macos`; this host covers neither. One thing here differs by
 system: file sharing (D19, A24, A25), which Windows enforces natively and .NET emulates on Linux and macOS.
 
-Whether the run pushes is the owner's choice at the spec review. If it does, the plan's last task pushes HEAD to
+The owner consented to the push at the spec review (decision 7). The plan's last task pushes HEAD to
 `origin feat/text-document-defects` with an explicit refspec and no force, waits for the push run
 (`tools/ci-wait.sh --event push`), dispatches `ci.yml` once with `windows=true macos=true`
 (`tools/ci-dispatch.sh` with `CI_DISPATCH_BRANCH=feat/text-document-defects`, since the script otherwise
 dispatches the checked-out branch), and reads the Text, Html and Epub tests in the core suite. That push also carries the
-Settings epic's commits, so the same runs settle the CI its register row 11 records as owed. If it does not, the
-plan's last task records the CI as owed in a register row, as the Settings epic did. The failures the Jobs
+Settings epic's commits, so the same runs settle the CI its register row 11 records as owed. The failures the Jobs
 register records as foreign (rows 11, 12 and 16 of `docs/dforge/registers/2026-12-06-jobs-reliability.md`) are
 expected in those runs and are not this epic's. The epic does not merge (`Finish: keep`); the merge gates of
 `docs/dforge/gates.md` run when the programme branch merges.
