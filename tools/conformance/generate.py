@@ -7,10 +7,12 @@ generate.py <format> <out-dir> [--carry-from <dir>] [--root <dir>] [--reference-
             [--encoder-tool <exe>] [--check-tool <exe>]
 generate.py <format> --verify <generated-dir> <committed-dir>
 generate.py <format> --materialize <dir> [--root <dir>] [--reference-tool <exe>] [--generator-tool <exe>]
+            [--check-tool <exe>]
 generate.py <format> --build-only [--root <dir>]
 
 webp-encode: --reference-tool is the encode reference and --check-tool its SIMD-on build when generating; under
 --verify, --reference-tool is webp_reference and --encoder-tool the webp-encode-host command.
+bmp-suite, qoi-suite: --check-tool is png_reference, which reads the suite's own PNG reference images.
 """
 
 import argparse
@@ -82,6 +84,24 @@ FORMATS = {
     "tga": {"source": "tga_reference.c", "build": "stb", "tolerance": "conformance/tga", "kind": "decode"},
     "pnm": {"source": "pnm_reference.c", "build": "netpbm", "tolerance": "conformance/pnm", "kind": "decode"},
     "qoi": {"source": "qoi_reference.c", "build": "qoi", "tolerance": "conformance/qoi", "kind": "decode"},
+    "bmp-suite": {
+        "source": "bmp_reference.c",
+        "build": "libnsbmp",
+        "pkg_config": "libpng",
+        "apt": "libpng-dev",
+        "tolerance": "conformance/bmp",
+        "kind": "decode",
+        "suite": "bmpsuite",
+    },
+    "qoi-suite": {
+        "source": "qoi_reference.c",
+        "build": "qoi",
+        "pkg_config": "libpng",
+        "apt": "libpng-dev",
+        "tolerance": "conformance/qoi",
+        "kind": "decode",
+        "suite": "qoi-test-images",
+    },
 }
 CASE_TIMEOUT_SECONDS = 60
 LIBJPEG_TURBO_BUILD_TIMEOUT_SECONDS = 900
@@ -103,6 +123,9 @@ SIMPLE_BUILD_TIMEOUT_SECONDS = 900
 # The decode corpora generate_simple writes, each with the register row its pending marks name.
 SIMPLE_DECODE = {"bmp": 1, "ico": 2, "tga": 3, "pnm": 4, "qoi": 5}
 SIMPLE_REGISTER = "docs/dforge/registers/2026-12-07-simple-formats.md"
+# The public suites generate_simple_suite writes, each with the register row its pending marks name.
+SIMPLE_SUITES = {"bmp-suite": 1, "qoi-suite": 5}
+SIMPLE_LISTS = os.path.join(HERE, "simple_lists.json")
 # libnetpbm's objects as lib/Makefile lists them (LIBOBJECTS with libsystem, then LIBOBJECTS_X).
 NETPBM_LIB_SOURCES = (
     "libpm.c", "pmfileio.c", "fileio.c", "colorname.c", "libpamd.c", "libpbm1.c", "libpbm2.c", "libpbm3.c",
@@ -150,7 +173,8 @@ DERIVED_KINDS = (
 )
 HUFFMAN_SEQUENTIAL, HUFFMAN_PROGRESSIVE, ARITHMETIC_SEQUENTIAL, ARITHMETIC_PROGRESSIVE = (0xC0, 0xC1), (0xC2,), (0xC9,), (0xCA,)
 STRICT_CASE_FIELDS = ("id", "input", "sha256", "outcome", "reference", "referenceSha256", "decode", "frames", "loopCount",
-                      "delayTicks", "warnings", "pixelFormat", "frameSizes", "groups", "oracle", "oracleCheck")
+                      "delayTicks", "warnings", "pixelFormat", "frameSizes", "groups", "oracle", "oracleCheck",
+                      "exception")
 REFERENCE_FIELDS = ("library", "version", "compiler", "os", "canonical", "dotnet")
 ENCODE_SIZES = ((1, 1), (7, 3), (17, 9), (33, 65))
 ENCODE_PHOTO_MAX = 256
@@ -260,8 +284,8 @@ def main(argv):
     if args.tools:
         if spec.get("build") == "libpng-apng":
             print("cc=gcc c++ python3 curl git-lfs patch")
-        elif spec.get("build") in ("libnsgif-giflib", "libwebp", "libwebp-optroutines", "libnsbmp", "stb", "netpbm",
-                                   "qoi"):
+        elif "pkg_config" not in spec and spec.get("build") in (
+                "libnsgif-giflib", "libwebp", "libwebp-optroutines", "libnsbmp", "stb", "netpbm", "qoi"):
             print("cc=gcc python3 curl git-lfs")
         elif spec.get("build") == "libjpeg-turbo":
             print("cc=gcc cmake python3 curl git-lfs")
@@ -285,7 +309,7 @@ def main(argv):
                 print(f"webp_encode_reference_simd={build_libwebp_optroutines(source, simd_on=True)}")
                 return 0
             if spec["build"] in SIMPLE_RECIPES:
-                for name, path in build_simple_reference(spec["build"], source).items():
+                for name, path in build_simple_reference(spec["build"], reference_pin(source, args.root)).items():
                     print(f"{name}={path}")
                 return 0
             if spec["build"] == "libnsgif-giflib":
@@ -303,7 +327,8 @@ def main(argv):
                 status = verify_webp_encode(args.verify[1], args.root, args.reference_tool, args.encoder_tool)
             return status
         if args.materialize:
-            materialize(args.format, spec, args.materialize, args.root, args.reference_tool, args.generator_tool)
+            materialize(args.format, spec, args.materialize, args.root, args.reference_tool, args.generator_tool,
+                        args.check_tool)
             return 0
         generate(args.format, spec, args.out_dir, args.carry_from, args.root, args.reference_tool, args.generator_tool,
                  args.apngdis_tool, args.encoder_tool, args.check_tool)
@@ -318,8 +343,8 @@ def generate(name, spec, out_dir, carry_from, root, reference_tool, generator_to
              encoder_tool=None, check_tool=None):
     out_dir = os.path.abspath(out_dir)
     encode = spec.get("kind") == "encode"
-    # A simple-formats decode corpus may be regenerated in its own directory, beside its source.json.
-    in_place = (name in SIMPLE_DECODE and os.path.isdir(out_dir)
+    # A simple-formats decode corpus or suite may be regenerated in its own directory, beside its source.json.
+    in_place = ((name in SIMPLE_DECODE or name in SIMPLE_SUITES) and os.path.isdir(out_dir)
                 and os.path.samefile(out_dir, os.path.join(root, name)))
     if os.path.lexists(out_dir) and not in_place:
         raise GenerateError(f"out-dir exists: {out_dir}")
@@ -362,8 +387,11 @@ def generate(name, spec, out_dir, carry_from, root, reference_tool, generator_to
             generate_gif(name, spec, source, tree, work, root, reference_tool, generator_tool, check_tool)
             os.replace(tree, out_dir)
             return
-        if name in SIMPLE_DECODE:
-            generate_simple(name, spec, source, tree, work, root, reference_tool, carried)
+        if name in SIMPLE_DECODE or name in SIMPLE_SUITES:
+            if name in SIMPLE_SUITES:
+                generate_simple_suite(name, spec, source, tree, work, root, reference_tool, check_tool, carried)
+            else:
+                generate_simple(name, spec, source, tree, work, root, reference_tool, carried)
             for item in ("cases", "references", "manifest.json") if in_place else ():
                 target = os.path.join(out_dir, item)
                 if os.path.isdir(target):
@@ -439,7 +467,7 @@ def corpus_cache():
         os.path.expanduser("~"), ".cache", "darkraise-framework-corpus")
 
 
-def materialize(name, spec, target, root, reference_tool, generator_tool=None):
+def materialize(name, spec, target, root, reference_tool, generator_tool=None, check_tool=None):
     """Copies a generated corpus's cases and references into target from the cache entry keyed by its committed
     manifest's sha256, generating the entry with the format's recipe first when it is absent. Every file is checked
     against the committed manifest before anything is copied."""
@@ -450,7 +478,7 @@ def materialize(name, spec, target, root, reference_tool, generator_tool=None):
         staging = tempfile.mkdtemp(dir=os.path.dirname(entry), prefix=".materialize-")
         try:
             tree = os.path.join(staging, "tree")
-            generate(name, spec, tree, None, root, reference_tool, generator_tool)
+            generate(name, spec, tree, None, root, reference_tool, generator_tool, check_tool=check_tool)
             os.replace(tree, entry)
         finally:
             shutil.rmtree(staging, ignore_errors=True)
@@ -809,6 +837,240 @@ def generate_simple(name, spec, source, tree, work, root, reference_tool, carrie
     }
     with open(os.path.join(tree, "manifest.json"), "w", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(manifest, indent=2) + "\n")
+
+
+def generate_simple_suite(name, spec, source, tree, work, root, reference_tool, check_tool, carried):
+    """Writes a public suite's corpus into tree: the pinned files of the suite's archive in cases/, their pixels in
+    references/ and manifest.json. bmpsuite follows the per-file record of list B (i) in simple_lists.json; a QOI
+    reference image takes qoi_reference's pixels, which must be those of its PNG twin. check_tool is png_reference,
+    which reads the suite's own PNG reference images. A case carried from a committed manifest keeps that manifest's
+    pending mark or lack of one; a new case is marked pending."""
+    suite = source["suite"]
+    paths = fetch_zip_suite(suite)
+    tool = reference_tool or build_simple_reference(
+        spec["build"], reference_pin(source, root))[os.path.splitext(spec["source"])[0]]
+    twin_tool = check_tool or compile_tool(FORMATS["png"], {}, work)
+    version = run([tool, "--version"]).stdout.strip()
+    compiler = "n/a" if reference_tool else run(["cc", "--version"]).stdout.splitlines()[0].strip()
+    excluded = {entry["id"]: entry for entry in source.get("excluded", [])}
+    build = bmp_suite_cases if spec["suite"] == "bmpsuite" else qoi_suite_cases
+    cases, problems = build(suite, paths, excluded, tool, twin_tool, tree, work)
+    if problems:
+        raise GenerateError("::error::conformance/" + name + ": " + "; ".join(problems))
+    carried_marks = None if carried is None else {case["id"]: case.get("pending") for case in carried["cases"]}
+    for case in cases:
+        if carried_marks is None or case["id"] not in carried_marks:
+            case["pending"] = f"{SIMPLE_REGISTER}#{SIMPLE_SUITES[name]}"
+        elif carried_marks[case["id"]]:
+            case["pending"] = carried_marks[case["id"]]
+    try:
+        check_caps(name, source, tree, len(cases), root)
+    except GenerateError as error:
+        raise GenerateError(f"::error::conformance/{name}: {str(error).removeprefix('::error::')}") from error
+    manifest = {
+        "schemaVersion": 1,
+        "format": name,
+        "toleranceId": spec["tolerance"],
+        "reference": {"library": spec["build"], "version": version, "compiler": compiler, "os": os_name(),
+                      "canonical": "rgba16"},
+        "cases": cases,
+    }
+    with open(os.path.join(tree, "manifest.json"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(manifest, indent=2) + "\n")
+
+
+def bmp_suite_cases(suite, paths, excluded, tool, twin_tool, tree, work):
+    """The manifest rows of bmpsuite and what is wrong with its record. Each .bmp file has an entry in the files
+    object of list B (i): outcome decode (pixels "libnsbmp": libnsbmp's, which must equal the reference image named
+    by twin, or with twinPixels "transparent" differ from it only in the colour of pixels transparent in both;
+    pixels "bmpsuite": the reference image's, rounded to 8 bits, where libnsbmp refuses the file or decodes it
+    differently), refuse (with the exception) or excluded (with source.json's reason and register row). The entry's
+    libnsbmp field (decodes, partial or refuses) must be what bmp_reference does."""
+    with open(SIMPLE_LISTS, encoding="utf-8") as f:
+        record = next(row for row in json.load(f) if (row["list"], row["row"]) == ("B", "i")).get("files", {})
+    inputs = sorted(name for name in suite["files"] if name.endswith(".bmp"))
+    ids = {name: name.removesuffix(".bmp").replace("/", "-") for name in inputs}
+    problems = [f"list B (i) names {name}, which the suite does not pin" for name in sorted(set(record) - set(inputs))]
+    problems += [f"list B (i) does not name {name}" for name in inputs if name not in record]
+    problems += [f"source.json excludes {case_id}, which is no file of the suite"
+                 for case_id in sorted(set(excluded) - set(ids.values()))]
+    out = os.path.join(work, "reference.pam")
+    cases = []
+    for name in inputs:
+        entry, case_id = record.get(name), ids[name]
+        if entry is None:
+            continue
+        result = run_case_tool([tool, paths[name], out], case_id, "reference tool")
+        message = " | ".join(result.stderr.split("\n")).strip(" |")
+        if result.returncode not in (0, 3):
+            raise GenerateError(f"::error::reference tool failed on {case_id}: exit {result.returncode}: {message}")
+        state = "refuses" if result.returncode == 3 else "partial" if "partial:" in message else "decodes"
+        if entry.get("libnsbmp") != state:
+            problems.append(f"{name}: libnsbmp {state}; list B (i) says {entry.get('libnsbmp')}")
+        outcome, listed = entry.get("outcome"), excluded.get(case_id)
+        if (outcome == "excluded") != (listed is not None):
+            problems.append(f"{name}: list B (i) says {outcome}; source.json excluded "
+                            f"{'lists' if listed else 'does not list'} {case_id}")
+            continue
+        if outcome == "excluded":
+            if listed.get("reason") != entry.get("reason") or not isinstance(listed.get("register"), int):
+                problems.append(f"{name}: its excluded entry needs list B (i)'s reason and a register row number")
+            print(f"::notice::{case_id} excluded: {listed.get('reason', '')}")
+            continue
+        case = {"id": case_id, "input": f"cases/{case_id}.bmp", "sha256": suite["files"][name], "outcome": outcome}
+        if outcome == "refuse":
+            if not entry.get("exception"):
+                problems.append(f"{name}: a refusal names its exception")
+            case["exception"] = entry.get("exception")
+        elif outcome == "decode":
+            twin = None
+            if entry.get("twin"):
+                if entry["twin"] not in paths:
+                    problems.append(f"{name}: the suite does not pin its reference image {entry['twin']}")
+                    continue
+                twin = png_twin(twin_tool, paths[entry["twin"]], work, to8=True)
+            reference = os.path.join(tree, "references", f"{case_id}.pam")
+            decoded = read_pam16(out) if state == "decodes" else None
+            relation = None if decoded is None or twin is None else twin_relation(decoded, twin)
+            if entry.get("pixels") == "libnsbmp":
+                want = entry.get("twinPixels", "equal") if twin else None
+                if decoded is None:
+                    problems.append(f"{name}: libnsbmp {state}, so its pixels are no reference")
+                    continue
+                if relation != want:
+                    problems.append(f"{name}: libnsbmp's pixels against {entry.get('twin')}: {relation}; list B (i) "
+                                    f"says {want}")
+                shutil.copyfile(out, reference)
+            elif entry.get("pixels") == "bmpsuite":
+                if twin is None:
+                    problems.append(f"{name}: pixels \"bmpsuite\" needs the reference image (twin)")
+                    continue
+                if relation == "equal":
+                    problems.append(f"{name}: libnsbmp decodes it to the reference image; its pixels are libnsbmp's")
+                write_pam16(reference, *twin)
+                case["oracleCheck"] = "bmpsuite"
+            else:
+                problems.append(f"{name}: pixels must be \"libnsbmp\" or \"bmpsuite\"")
+                continue
+            case.update(reference=f"references/{case_id}.pam", referenceSha256=file_sha256(reference),
+                        pixelFormat="Bgra8", warnings=list(entry.get("warnings", [])))
+        else:
+            problems.append(f"{name}: outcome must be decode, refuse or excluded")
+            continue
+        if state == "refuses":
+            case["referenceMessage"] = message
+        shutil.copyfile(paths[name], os.path.join(tree, case["input"]))
+        cases.append(case)
+    return cases, problems
+
+
+def qoi_suite_cases(suite, paths, excluded, tool, twin_tool, tree, work):
+    """The manifest rows of the QOI reference images and what is wrong: every .qoi file decodes, to the pixels of the
+    .png file of the same name."""
+    cases = []
+    problems = [f"source.json excludes {entry}; every QOI reference image is a case" for entry in sorted(excluded)]
+    for name in sorted(name for name in suite["files"] if name.endswith(".qoi")):
+        case_id = name.removesuffix(".qoi")
+        twin = f"{case_id}.png"
+        if twin not in paths:
+            problems.append(f"{case_id}: the suite does not pin {twin}")
+            continue
+        reference = os.path.join(tree, "references", f"{case_id}.pam")
+        result = run_case_tool([tool, paths[name], reference], case_id, "reference tool")
+        if result.returncode != 0:
+            problems.append(f"{case_id}: qoi_reference exits {result.returncode}: {result.stderr.strip()}")
+            continue
+        if read_pam16(reference) != png_twin(twin_tool, paths[twin], work):
+            problems.append(f"{case_id}: qoi_reference's pixels are not those of its PNG twin")
+            continue
+        with open(paths[name], "rb") as f:
+            channels = f.read(14)[12]
+        shutil.copyfile(paths[name], os.path.join(tree, "cases", name))
+        cases.append({"id": case_id, "input": f"cases/{name}", "sha256": suite["files"][name], "outcome": "decode",
+                      "reference": f"references/{case_id}.pam", "referenceSha256": file_sha256(reference),
+                      "pixelFormat": "Rgba8" if channels == 4 else "Rgb8", "warnings": []})
+    return cases, problems
+
+
+def png_twin(tool, path, work, to8=False):
+    """(width, height, rgba16 samples) of a suite's PNG reference image, read by png_reference; to8 rounds each
+    sample to 8 bits (v * 257 again), the depth an 8-bit decoder delivers."""
+    out = os.path.join(work, "twin.pam")
+    run([tool, path, out], timeout=CASE_TIMEOUT_SECONDS)
+    width, height, samples = read_pam16(out)
+    if to8:
+        rounded = bytearray(len(samples))
+        for i in range(0, len(samples), 2):
+            rounded[i] = rounded[i + 1] = ((samples[i] << 8 | samples[i + 1]) * 255 + 32767) // 65535
+        samples = bytes(rounded)
+    return width, height, samples
+
+
+def twin_relation(decoded, twin):
+    """How a decode stands to a reference image: "equal", "transparent" (they differ only in the colour of pixels
+    whose alpha is zero in both) or "differs"."""
+    if decoded == twin:
+        return "equal"
+    if decoded[:2] != twin[:2]:
+        return "differs"
+    a, b = decoded[2], twin[2]
+    visible = any(a[i:i + 8] != b[i:i + 8] and (a[i + 6:i + 8] != b"\0\0" or b[i + 6:i + 8] != b"\0\0")
+                  for i in range(0, len(a), 8))
+    return "differs" if visible else "transparent"
+
+
+def write_pam16(path, width, height, samples):
+    with open(path, "wb") as f:
+        f.write(f"P7\nWIDTH {width}\nHEIGHT {height}\nDEPTH 4\nMAXVAL 65535\nTUPLTYPE RGB_ALPHA\nENDHDR\n".encode("ascii"))
+        f.write(samples)
+
+
+def reference_pin(source, root):
+    """The source.json holding a corpus's library pins: a suite naming referencePin builds from that corpus's."""
+    if "referencePin" not in source:
+        return source
+    with open(os.path.join(root, source["referencePin"], "source.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def fetch_zip_suite(suite):
+    """Returns {name: path} of a suite's pinned files from a cache directory keyed by its archive's SHA-256. The zip
+    archive (url, then mirror) is pinned by its own hash and size; only the files source.json lists are read from it,
+    by name under the archive's top folder, each checked against its SHA-256. Nothing else of the archive is
+    extracted."""
+    files = suite["files"]
+    root = os.environ.get("DARKRAISE_CONFORMANCE_CACHE") or os.path.expanduser("~/.cache/darkraise-conformance")
+    cache = os.path.join(root, f"{suite['name']}-{suite['sha256'][:16]}")
+    paths = {name: os.path.join(cache, *name.split("/")) for name in files}
+    if all(os.path.isfile(path) and file_sha256(path) == files[name] for name, path in paths.items()):
+        return paths
+    archive = fetch(suite)
+    staging = tempfile.mkdtemp(dir=root, prefix=".suite-")
+    try:
+        found = os.path.join(staging, "files")
+        try:
+            with zipfile.ZipFile(archive) as bundle:
+                for name in sorted(files):
+                    member = f"{suite['top']}/{name}" if suite.get("top") else name
+                    try:
+                        content = bundle.read(member)
+                    except KeyError:
+                        raise GenerateError(f"{suite['url']}: the archive lacks {member}") from None
+                    got = hashlib.sha256(content).hexdigest()
+                    if got != files[name]:
+                        raise GenerateError(f"{suite['url']}: {member} has sha256 {got}; expected {files[name]}")
+                    target = os.path.join(found, *name.split("/"))
+                    os.makedirs(os.path.dirname(target), exist_ok=True)
+                    with open(target, "wb") as f:
+                        f.write(content)
+        except zipfile.BadZipFile as error:
+            raise GenerateError(f"{suite['url']}: not a zip archive: {error}") from error
+        if os.path.isdir(cache):
+            shutil.rmtree(cache)
+        os.replace(found, cache)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+    return paths
 
 
 def simple_expected(name, entry, generated):

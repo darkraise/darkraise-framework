@@ -71,10 +71,676 @@
   {
     "list": "B",
     "row": "i",
-    "expected": "Every g/ file of bmpsuite decodes to the suite's reference image; each q/ file decodes to it or is refused with UnsupportedFormatException, per file; each b/ file is refused or recovered, per file; x/ files are refused.",
-    "reference": "Recorded per file when the bmp-suite corpus is generated: libnsbmp is run on every bmpsuite 2.8 file and its pixels are compared with the suite's reference image (conformance/bmp-suite/source.json).",
-    "quote": "tests/assets/verification/conformance/bmp-suite/source.json (the per-file record); libnsbmp-0.1.7/src/libnsbmp.c bmp_analyse and bmp_decode",
-    "verdict": "as expected"
+    "expected": "Every g/ file of bmpsuite decodes to the suite's reference image, except the four 16-bit files (g/rgb16, g/rgb16bfdef, g/rgb16-565, g/rgb16-565pal), whose reference image widens a channel by exact scaling where list B (h) replicates its bits; each q/ file decodes to it or is refused with UnsupportedFormatException, per file; each b/ file is refused or recovered, per file; x/ files are refused.",
+    "reference": "libnsbmp 0.1.7 and the suite's PNG reference images, per file (files): of bmpsuite 2.8's 91 files, 65 are cases of conformance/bmp-suite and 26 are left out because no oracle gives the decoder's pixels. libnsbmp decodes 23 of the 27 g/ files to the reference image; on g/rgb16, g/rgb16bfdef, g/rgb16-565 and g/rgb16-565pal it shifts a 5- or 6-bit channel (a 5-bit 31 gives 248) where the reference image holds round(v * 255 / (2^n - 1)) (a 5-bit 3 gives 25, bit replication 24).",
+    "quote": "bmpsuite-2.8/html/bmpsuite.html (the reference image of each file); libnsbmp-0.1.7/src/libnsbmp.c bmp_analyse and bmp_decode, run on every file by generate.py bmp-suite, which checks each files entry",
+    "verdict": "owner",
+    "files": {
+      "b/badbitcount.bmp": {
+        "outcome": "refuse",
+        "exception": "MalformedFileException",
+        "libnsbmp": "refuses",
+        "reason": "a bit count of 30000"
+      },
+      "b/badbitssize.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/pal1.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "the decoder does not read the bad field (the image size); bmpsuite lists no reference image for a b/ file, and libnsbmp's pixels equal html/pal1.png, the image of g/pal1.bmp, which the file was made from"
+      },
+      "b/baddens1.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/pal1.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "the decoder does not read the bad field (the pixel density); bmpsuite lists no reference image for a b/ file, and libnsbmp's pixels equal html/pal1.png, the image of g/pal1.bmp, which the file was made from"
+      },
+      "b/baddens2.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/pal1.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "the decoder does not read the bad field (the pixel density); bmpsuite lists no reference image for a b/ file, and libnsbmp's pixels equal html/pal1.png, the image of g/pal1.bmp, which the file was made from"
+      },
+      "b/badfilesize.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/pal1.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "the decoder does not read the bad field (the file size); bmpsuite lists no reference image for a b/ file, and libnsbmp's pixels equal html/pal1.png, the image of g/pal1.bmp, which the file was made from"
+      },
+      "b/badheadersize.bmp": {
+        "outcome": "refuse",
+        "exception": "MalformedFileException",
+        "libnsbmp": "decodes",
+        "reason": "a header size of 66, none of spec section 1's; libnsbmp reads any header of 40 bytes or more as a Windows header"
+      },
+      "b/badpalettesize.bmp": {
+        "outcome": "excluded",
+        "libnsbmp": "refuses",
+        "reason": "colorsUsed above 2^bits reads 2^bits entries, of which 252 lie before the pixel offset (list B (f)); libnsbmp refuses the file and bmpsuite lists no reference image for a b/ file",
+        "register": 52
+      },
+      "b/badplanes.bmp": {
+        "outcome": "refuse",
+        "exception": "MalformedFileException",
+        "libnsbmp": "refuses",
+        "reason": "a planes field of 30000; the field is 1 in every BMP"
+      },
+      "b/badrle.bmp": {
+        "outcome": "excluded",
+        "libnsbmp": "partial",
+        "reason": "damaged RLE data, and bmpsuite lists no reference image for a b/ file: libnsbmp stops at the first run past the right edge (BMP_DATA_ERROR), where the decoder clips the run and goes on (spec section 3); a run above the top row then ends the decode with bmp.corrupt-rle",
+        "register": 52
+      },
+      "b/badrle4.bmp": {
+        "outcome": "excluded",
+        "libnsbmp": "partial",
+        "reason": "damaged RLE data, and bmpsuite lists no reference image for a b/ file: libnsbmp stops at the first run past the right edge (BMP_DATA_ERROR), where the decoder clips the run and goes on (spec section 3); a run above the top row then ends the decode with bmp.corrupt-rle",
+        "register": 52
+      },
+      "b/badrle4bis.bmp": {
+        "outcome": "excluded",
+        "libnsbmp": "partial",
+        "reason": "damaged RLE data, and bmpsuite lists no reference image for a b/ file: libnsbmp stops at the first run past the right edge (BMP_DATA_ERROR), where the decoder clips the run and goes on (spec section 3); every run past the right edge is clipped and the decode ends at the end-of-bitmap command without a warning",
+        "register": 52
+      },
+      "b/badrle4ter.bmp": {
+        "outcome": "excluded",
+        "libnsbmp": "partial",
+        "reason": "damaged RLE data, and bmpsuite lists no reference image for a b/ file: libnsbmp stops at the first run past the right edge (BMP_DATA_ERROR), where the decoder clips the run and goes on (spec section 3); a run above the top row then ends the decode with bmp.corrupt-rle",
+        "register": 52
+      },
+      "b/badrlebis.bmp": {
+        "outcome": "excluded",
+        "libnsbmp": "partial",
+        "reason": "damaged RLE data, and bmpsuite lists no reference image for a b/ file: libnsbmp stops at the first run past the right edge (BMP_DATA_ERROR), where the decoder clips the run and goes on (spec section 3); every run past the right edge is clipped and the decode ends at the end-of-bitmap command without a warning",
+        "register": 52
+      },
+      "b/badrleter.bmp": {
+        "outcome": "excluded",
+        "libnsbmp": "partial",
+        "reason": "damaged RLE data, and bmpsuite lists no reference image for a b/ file: libnsbmp stops at the first run past the right edge (BMP_DATA_ERROR), where the decoder clips the run and goes on (spec section 3); a run above the top row then ends the decode with bmp.corrupt-rle",
+        "register": 52
+      },
+      "b/badwidth.bmp": {
+        "outcome": "refuse",
+        "exception": "MalformedFileException",
+        "libnsbmp": "refuses",
+        "reason": "a width of -127"
+      },
+      "b/pal8badindex.bmp": {
+        "outcome": "excluded",
+        "libnsbmp": "decodes",
+        "reason": "an index past the palette is opaque black (list B (d)); libnsbmp leaves those pixels transparent and bmpsuite lists no reference image for a b/ file",
+        "register": 52
+      },
+      "b/reallybig.bmp": {
+        "outcome": "refuse",
+        "exception": "ImageLimitExceededException",
+        "libnsbmp": "refuses",
+        "reason": "a declared size of 3,000,000 x 2,000,000 pixels, past the default limits (spec section 4)"
+      },
+      "b/rgb16-880.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/rgb16-880.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image (a blue mask of zero: blue reads 0)"
+      },
+      "b/rletopdown.bmp": {
+        "outcome": "refuse",
+        "exception": "MalformedFileException",
+        "libnsbmp": "decodes",
+        "reason": "RLE in a top-down file (list B (e)); libnsbmp decodes it"
+      },
+      "b/shortfile.bmp": {
+        "outcome": "excluded",
+        "libnsbmp": "partial",
+        "reason": "cut inside a row: the decoder keeps the 13 complete rows and the 24 complete pixels of the cut row with bmp.truncated; libnsbmp drops the cut row's pixels, and bmpsuite lists no reference image for a b/ file",
+        "register": 52
+      },
+      "g/pal1.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/pal1.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image"
+      },
+      "g/pal1bg.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/pal1bg.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image"
+      },
+      "g/pal1wb.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/pal1.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image"
+      },
+      "g/pal4.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/pal4.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image"
+      },
+      "g/pal4gs.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/pal4gs.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image"
+      },
+      "g/pal4rle.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/pal4.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image"
+      },
+      "g/pal8-0.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/pal8.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image"
+      },
+      "g/pal8.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/pal8.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image"
+      },
+      "g/pal8gs.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/pal8gs.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image"
+      },
+      "g/pal8nonsquare.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/pal8nonsquare-e.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image (pal8nonsquare-e.png, the 127x32 pixels as stored; -v is the stretched view)"
+      },
+      "g/pal8os2.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/pal8.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image"
+      },
+      "g/pal8rle.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/pal8.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image"
+      },
+      "g/pal8topdown.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/pal8.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image"
+      },
+      "g/pal8v4.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/pal8.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image"
+      },
+      "g/pal8v5.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/pal8.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image"
+      },
+      "g/pal8w124.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/pal8w124.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image"
+      },
+      "g/pal8w125.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/pal8w125.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image"
+      },
+      "g/pal8w126.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/pal8w126.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image"
+      },
+      "g/rgb16-565.bmp": {
+        "outcome": "excluded",
+        "libnsbmp": "decodes",
+        "reason": "the reference image widens a channel by exact scaling, round(v * 255 / (2^n - 1)); list B (h) replicates the bits of a channel narrower than 8 bits and keeps the top 8 bits of a wider one, and libnsbmp shifts, so no oracle gives the decoder's pixels",
+        "register": 47
+      },
+      "g/rgb16-565pal.bmp": {
+        "outcome": "excluded",
+        "libnsbmp": "decodes",
+        "reason": "the reference image widens a channel by exact scaling, round(v * 255 / (2^n - 1)); list B (h) replicates the bits of a channel narrower than 8 bits and keeps the top 8 bits of a wider one, and libnsbmp shifts, so no oracle gives the decoder's pixels",
+        "register": 47
+      },
+      "g/rgb16.bmp": {
+        "outcome": "excluded",
+        "libnsbmp": "decodes",
+        "reason": "the reference image widens a channel by exact scaling, round(v * 255 / (2^n - 1)); list B (h) replicates the bits of a channel narrower than 8 bits and keeps the top 8 bits of a wider one, and libnsbmp shifts, so no oracle gives the decoder's pixels",
+        "register": 47
+      },
+      "g/rgb16bfdef.bmp": {
+        "outcome": "excluded",
+        "libnsbmp": "decodes",
+        "reason": "the reference image widens a channel by exact scaling, round(v * 255 / (2^n - 1)); list B (h) replicates the bits of a channel narrower than 8 bits and keeps the top 8 bits of a wider one, and libnsbmp shifts, so no oracle gives the decoder's pixels",
+        "register": 47
+      },
+      "g/rgb24.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/rgb24.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image"
+      },
+      "g/rgb24pal.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/rgb24.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image"
+      },
+      "g/rgb32.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/rgb24.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image"
+      },
+      "g/rgb32bf.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/rgb24.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image"
+      },
+      "g/rgb32bfdef.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/rgb24.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image"
+      },
+      "q/pal1huffmsb.bmp": {
+        "outcome": "refuse",
+        "exception": "UnsupportedFormatException",
+        "libnsbmp": "refuses",
+        "reason": "OS/2 Huffman 1D compression (spec Decision 15)"
+      },
+      "q/pal1p1.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/pal1p1.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image"
+      },
+      "q/pal2.bmp": {
+        "outcome": "decode",
+        "pixels": "bmpsuite",
+        "twin": "html/pal2.png",
+        "warnings": [],
+        "libnsbmp": "refuses",
+        "reason": "libnsbmp refuses 2 bits per pixel; the pixels are the reference image's"
+      },
+      "q/pal2color.bmp": {
+        "outcome": "decode",
+        "pixels": "bmpsuite",
+        "twin": "html/pal2color.png",
+        "warnings": [],
+        "libnsbmp": "refuses",
+        "reason": "libnsbmp refuses 2 bits per pixel; the pixels are the reference image's"
+      },
+      "q/pal4rlecut.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/pal4rlecut.png",
+        "twinPixels": "transparent",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp's pixels equal the reference image in every visible pixel; the pixels no RLE command paints are all-zero samples (list B (c)), as libnsbmp leaves them, where the reference image keeps a colour under zero alpha"
+      },
+      "q/pal4rletrns.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/pal4rletrns.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image (pal4rletrns.png: unpainted pixels transparent, list B (c))"
+      },
+      "q/pal8offs.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/pal8.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image"
+      },
+      "q/pal8os2-hs.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/pal8.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image"
+      },
+      "q/pal8os2-sz.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/pal8.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image"
+      },
+      "q/pal8os2sp.bmp": {
+        "outcome": "decode",
+        "pixels": "bmpsuite",
+        "twin": "html/pal8.png",
+        "warnings": [],
+        "libnsbmp": "partial",
+        "reason": "libnsbmp reads a whole 256-entry palette past the pixel offset and stops; the decoder keeps the 252 entries before the offset (list B (g)); the pixels are the reference image's"
+      },
+      "q/pal8os2v2-16.bmp": {
+        "outcome": "decode",
+        "pixels": "bmpsuite",
+        "twin": "html/pal8.png",
+        "warnings": [],
+        "libnsbmp": "refuses",
+        "reason": "libnsbmp refuses a 16-byte header; the pixels are the reference image's"
+      },
+      "q/pal8os2v2-40sz.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/pal8.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image"
+      },
+      "q/pal8os2v2-sz.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/pal8.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image"
+      },
+      "q/pal8os2v2.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/pal8.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image"
+      },
+      "q/pal8oversizepal.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/pal8.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image"
+      },
+      "q/pal8rlecut.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/pal8rlecut.png",
+        "twinPixels": "transparent",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp's pixels equal the reference image in every visible pixel; the pixels no RLE command paints are all-zero samples (list B (c)), as libnsbmp leaves them, where the reference image keeps a colour under zero alpha"
+      },
+      "q/pal8rletrns.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/pal8rletrns.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image (pal8rletrns.png: unpainted pixels transparent, list B (c))"
+      },
+      "q/rgb16-231.bmp": {
+        "outcome": "decode",
+        "pixels": "bmpsuite",
+        "twin": "html/rgb16-231.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp shifts a narrow channel without replicating its bits (list B (h)); for 1-, 2- and 3-bit channels bit replication equals the reference image's exact scaling; the pixels are the reference image's"
+      },
+      "q/rgb16-3103.bmp": {
+        "outcome": "excluded",
+        "libnsbmp": "decodes",
+        "reason": "the reference image widens a channel by exact scaling, round(v * 255 / (2^n - 1)); list B (h) replicates the bits of a channel narrower than 8 bits and keeps the top 8 bits of a wider one, and libnsbmp shifts, so no oracle gives the decoder's pixels",
+        "register": 47
+      },
+      "q/rgb16faketrns.bmp": {
+        "outcome": "excluded",
+        "libnsbmp": "decodes",
+        "reason": "the reference image widens a channel by exact scaling, round(v * 255 / (2^n - 1)); list B (h) replicates the bits of a channel narrower than 8 bits and keeps the top 8 bits of a wider one, and libnsbmp shifts, so no oracle gives the decoder's pixels",
+        "register": 47
+      },
+      "q/rgb24jpeg.bmp": {
+        "outcome": "excluded",
+        "libnsbmp": "refuses",
+        "reason": "its reference image is the JPEG payload itself (html/rgb24.jpg), so the suite holds no pixels for it; conformance/bmp checks BI_JPEG against libjpeg-turbo",
+        "register": 50
+      },
+      "q/rgb24largepal.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/rgb24.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image"
+      },
+      "q/rgb24lprof.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/rgb24.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image"
+      },
+      "q/rgb24png.bmp": {
+        "outcome": "decode",
+        "pixels": "bmpsuite",
+        "twin": "html/rgb24.png",
+        "warnings": [],
+        "libnsbmp": "refuses",
+        "reason": "libnsbmp refuses BI_PNG; the pixels are the reference image's"
+      },
+      "q/rgb24prof.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/rgb24.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image"
+      },
+      "q/rgb24prof2.bmp": {
+        "outcome": "excluded",
+        "libnsbmp": "decodes",
+        "reason": "the reference image shows the colours after the embedded profile is applied (it swaps red and green); the decoder delivers the stored samples and reports the profile, as libnsbmp's pixels are, so the two oracles differ",
+        "register": 51
+      },
+      "q/rgb24rle24.bmp": {
+        "outcome": "decode",
+        "pixels": "bmpsuite",
+        "twin": "html/pal8.png",
+        "warnings": [],
+        "libnsbmp": "refuses",
+        "reason": "libnsbmp refuses OS/2 RLE24; the pixels are the reference image's"
+      },
+      "q/rgb32-111110.bmp": {
+        "outcome": "excluded",
+        "libnsbmp": "decodes",
+        "reason": "its reference image is rgb24.png, which no widening of its 11-11-10 samples reproduces; libnsbmp's pixels (the top 8 bits) differ from it",
+        "register": 48
+      },
+      "q/rgb32-7187.bmp": {
+        "outcome": "excluded",
+        "libnsbmp": "decodes",
+        "reason": "the reference image widens a channel by exact scaling, round(v * 255 / (2^n - 1)); list B (h) replicates the bits of a channel narrower than 8 bits and keeps the top 8 bits of a wider one, and libnsbmp shifts, so no oracle gives the decoder's pixels",
+        "register": 47
+      },
+      "q/rgb32-xbgr.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/rgb24.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image"
+      },
+      "q/rgb32fakealpha.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/rgb24.png",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp decodes it to the suite's reference image (rgb24.png: the fourth byte of 32-bit BI_RGB is ignored, list B (a); fakealpha.png is the other answer)"
+      },
+      "q/rgb32h52.bmp": {
+        "outcome": "decode",
+        "pixels": "bmpsuite",
+        "twin": "html/rgb24.png",
+        "warnings": [],
+        "libnsbmp": "refuses",
+        "reason": "libnsbmp refuses BI_BITFIELDS in a 52-byte header; the pixels are the reference image's"
+      },
+      "q/rgba16-1924.bmp": {
+        "outcome": "excluded",
+        "libnsbmp": "decodes",
+        "reason": "the reference image holds no colour under zero alpha, where the decoder delivers the stored colour, and libnsbmp shifts a narrow channel without replicating its bits; no oracle gives every sample",
+        "register": 49
+      },
+      "q/rgba16-4444.bmp": {
+        "outcome": "excluded",
+        "libnsbmp": "decodes",
+        "reason": "the reference image holds no colour under zero alpha, where the decoder delivers the stored colour, and libnsbmp shifts a narrow channel without replicating its bits; no oracle gives every sample",
+        "register": 49
+      },
+      "q/rgba16-5551.bmp": {
+        "outcome": "excluded",
+        "libnsbmp": "decodes",
+        "reason": "the reference image widens a channel by exact scaling, round(v * 255 / (2^n - 1)); list B (h) replicates the bits of a channel narrower than 8 bits and keeps the top 8 bits of a wider one, and libnsbmp shifts, so no oracle gives the decoder's pixels",
+        "register": 47
+      },
+      "q/rgba32-1.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/rgba32.png",
+        "twinPixels": "transparent",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp's pixels equal the reference image in every visible pixel; under zero alpha the reference image holds no colour, and the decoder delivers the stored colour, as libnsbmp does"
+      },
+      "q/rgba32-1010102.bmp": {
+        "outcome": "excluded",
+        "libnsbmp": "decodes",
+        "reason": "the reference image widens a channel by exact scaling, round(v * 255 / (2^n - 1)); list B (h) replicates the bits of a channel narrower than 8 bits and keeps the top 8 bits of a wider one, and libnsbmp shifts, so no oracle gives the decoder's pixels",
+        "register": 47
+      },
+      "q/rgba32-2.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/rgba32.png",
+        "twinPixels": "transparent",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp's pixels equal the reference image in every visible pixel; under zero alpha the reference image holds no colour, and the decoder delivers the stored colour, as libnsbmp does"
+      },
+      "q/rgba32-61754.bmp": {
+        "outcome": "excluded",
+        "libnsbmp": "decodes",
+        "reason": "the reference image widens a channel by exact scaling, round(v * 255 / (2^n - 1)); list B (h) replicates the bits of a channel narrower than 8 bits and keeps the top 8 bits of a wider one, and libnsbmp shifts, so no oracle gives the decoder's pixels",
+        "register": 47
+      },
+      "q/rgba32-81284.bmp": {
+        "outcome": "excluded",
+        "libnsbmp": "decodes",
+        "reason": "the reference image widens a channel by exact scaling, round(v * 255 / (2^n - 1)); list B (h) replicates the bits of a channel narrower than 8 bits and keeps the top 8 bits of a wider one, and libnsbmp shifts, so no oracle gives the decoder's pixels",
+        "register": 47
+      },
+      "q/rgba32abf.bmp": {
+        "outcome": "excluded",
+        "libnsbmp": "refuses",
+        "reason": "the reference image holds no colour under zero alpha, where the decoder delivers the stored colour, and libnsbmp refuses BI_ALPHABITFIELDS; no oracle gives every sample",
+        "register": 49
+      },
+      "q/rgba32h56.bmp": {
+        "outcome": "decode",
+        "pixels": "libnsbmp",
+        "twin": "html/rgba32.png",
+        "twinPixels": "transparent",
+        "warnings": [],
+        "libnsbmp": "decodes",
+        "reason": "libnsbmp's pixels equal the reference image in every visible pixel; under zero alpha the reference image holds no colour, and the decoder delivers the stored colour, as libnsbmp does"
+      },
+      "q/rgba64.bmp": {
+        "outcome": "refuse",
+        "exception": "UnsupportedFormatException",
+        "libnsbmp": "refuses",
+        "reason": "64 bits per pixel (spec Decision 15)"
+      },
+      "x/ba-bm.bmp": {
+        "outcome": "refuse",
+        "exception": "MalformedFileException",
+        "libnsbmp": "refuses",
+        "reason": "an OS/2 bitmap array (signature BA): without the BM signature the file is not a BMP"
+      }
+    },
+    "ruling": "owner 2026-12-07: list B (h) stands; the eleven files whose reference image widens a channel by exact scaling are left out of bmp-suite (source.json excluded)"
   },
   {
     "list": "B",

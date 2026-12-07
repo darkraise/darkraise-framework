@@ -389,4 +389,11 @@ tests/assets/verification/conformance/jpeg-full/references/
 # --materialize); the suite has no licence file, so its files are never committed.
 tests/assets/verification/conformance/webp-suite/cases/
 tests/assets/verification/conformance/webp-suite/references/
+
+# The nightly bmpsuite and QOI reference image corpora are fetched and regenerated from their manifest hashes
+# (generate.py bmp-suite|qoi-suite --materialize); a materialized suite file is never committed.
+tests/assets/verification/conformance/bmp-suite/cases/
+tests/assets/verification/conformance/bmp-suite/references/
+tests/assets/verification/conformance/qoi-suite/cases/
+tests/assets/verification/conformance/qoi-suite/references/
 !tests/assets/verification/conformance/webp-encode/maths.log
