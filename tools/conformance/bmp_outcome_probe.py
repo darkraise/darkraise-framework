@@ -143,7 +143,7 @@ def codec_rows():
     out.append(("Decode_AnIndexPastADeclaredShortPalette_IsOpaqueBlack", None,
                 build(40, W, H, 8, 0, indexed8, palette(10, 4), colors_used=10)))
     out.append(("Decode_APaletteCutShortByThePixelOffset_KeepsWhatFits", None, build(40, W, H, 8, 0, indexed8, palette(4, 4))))
-    out.append(("Decode_Rle8_PaintsRunsAbsoluteRunsAndJumps_AndLeavesTheRestBlack", None, build(40, 13, 7, 8, 1, rle8, full)))
+    out.append(("Decode_Rle8_PaintsRunsAbsoluteRunsAndJumps_AndLeavesTheRestTransparent", None, build(40, 13, 7, 8, 1, rle8, full)))
     out.append(("Decode_Rle4_AlternatesNibbles", None, build(40, 13, 7, 4, 2, rle4, palette(16, 4))))
     for variant, stream in (("overrun", [9, 1, 0, 1]), ("cut", [2, 7, 0, 4, 9])):
         out.append(("Decode_Rle8_DropsWritesPastTheRow_AndStopsWhereAStreamEnds", variant,
@@ -194,7 +194,7 @@ def codec_rows():
         "RLE8": build(40, W, H, 8, 1, bytes([0, 1]), full),
     }
     out.extend(("Identify_reports_the_stored_bit_depth", kind, data) for kind, data in kinds.items())
-    out.append(("An_end_of_bitmap_RLE_stream_paints_the_whole_declared_size_black", None,
+    out.append(("An_end_of_bitmap_RLE_stream_paints_the_whole_declared_size_transparent", None,
                 build(40, 300, 200, 8, 1, bytes([0, 1]), full)))
     return out
 

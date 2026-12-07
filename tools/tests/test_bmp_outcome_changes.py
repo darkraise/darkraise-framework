@@ -72,7 +72,7 @@ class BmpOutcomeChangesTests(unittest.TestCase):
         for variant in ("(40, 24, 4)", "(40, 32, 6)", "(40, 2, BiRgb)"):
             self.assertIn((MALFORMED, variant), listed)
         self.assertIn(("Decode_TruncatedPixelsOrMasks_IsMalformed", "valid[..^2]"), listed)
-        self.assertIn(("Decode_Rle8_PaintsRunsAbsoluteRunsAndJumps_AndLeavesTheRestBlack", None), listed)
+        self.assertIn(("Decode_Rle8_PaintsRunsAbsoluteRunsAndJumps_AndLeavesTheRestTransparent", None), listed)
 
 
 if __name__ == "__main__":

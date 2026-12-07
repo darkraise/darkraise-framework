@@ -8,6 +8,7 @@ internal enum BmpEncoding
     Uncompressed,
     Rle8,
     Rle4,
+    Rle24,
 }
 
 // Palette holds 256 entries as B | G << 8 | R << 16 | A << 24 for an image of 8 bits or fewer, and is empty otherwise.
@@ -84,6 +85,7 @@ internal static class BmpHeaderReader
     private const uint BiRle8 = 1;
     private const uint BiRle4 = 2;
     private const uint BiBitfields = 3;
+    private const uint Os2Rle24 = 4;
     private const uint BiAlphaBitfields = 6;
     private const uint OpaqueBlack = 0xFF000000u;
 
@@ -169,6 +171,8 @@ internal static class BmpHeaderReader
             case BiBitfields when bitCount is 16 or 32:
                 storedMasks = 3;
                 return BmpEncoding.Uncompressed;
+            case Os2Rle24 when bitCount == 24:
+                return BmpEncoding.Rle24;
             case BiAlphaBitfields when bitCount is 16 or 32:
                 storedMasks = 4;
                 return BmpEncoding.Uncompressed;
