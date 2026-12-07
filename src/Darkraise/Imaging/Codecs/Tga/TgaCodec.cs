@@ -14,7 +14,8 @@ namespace Darkraise.Imaging.Codecs.Tga;
 /// The TGA codec: identifies and decodes Truevision TGA images of the types 1, 2 and 3 and their run-length forms 9,
 /// 10 and 11. True-colour and colour-mapped images are delivered as straight <see cref="PixelFormat.Bgra8"/>, 8-bit
 /// gray as <see cref="PixelFormat.Gray8"/> and 16-bit gray with alpha as <see cref="PixelFormat.GrayAlpha8"/>, the
-/// top row first and each row left to right, whichever origin the file stores.
+/// top row first and each row left to right, whichever origin the file stores. It encodes one frame of colour or of
+/// gray as the kind <see cref="TgaEncoderOptions"/> names.
 /// </summary>
 /// <remarks>
 /// A TGA has no signature. <see cref="Sniff"/> is always false, and the format is detected only through
@@ -42,10 +43,10 @@ public sealed class TgaCodec : IImageCodec
     public ImageFormatInfo Format => Info;
 
     /// <inheritdoc />
-    public CodecCapabilities Capabilities => CodecCapabilities.Decode;
+    public CodecCapabilities Capabilities => CodecCapabilities.Decode | CodecCapabilities.Encode;
 
     /// <inheritdoc />
-    public IReadOnlyList<PixelFormat> EncodeFormats => [];
+    public IReadOnlyList<PixelFormat> EncodeFormats => TgaEncoder.Formats;
 
     /// <inheritdoc />
     public MetadataSupport MetadataSupport => MetadataSupport.None;
@@ -137,13 +138,42 @@ public sealed class TgaCodec : IImageCodec
         return Describe(in tga, Truncation(in tga, source.Length));
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Writes one frame as a TGA of the kind <see cref="TgaEncoderOptions.Kind"/> names: the top row first unless
+    /// <see cref="TgaEncoderOptions.BottomUp"/> is set, in run-length packets when <see cref="TgaEncoderOptions.Rle"/>
+    /// is set, and ending with a version 2 footer. A file whose pixels store alpha (<see cref="TgaKind.TrueColor32"/>
+    /// and <see cref="TgaKind.GrayAlpha16"/>) also holds an extension area that states the alpha is straight. Metadata
+    /// is not written.
+    /// </summary>
+    /// <remarks>
+    /// Options that are not <see cref="TgaEncoderOptions"/> encode with its defaults. The frame is read before a second
+    /// one is asked for, and nothing is written when the encode is refused or cancelled.
+    /// </remarks>
+    /// <param name="frames">The one image, in a format of <see cref="EncodeFormats"/> and at most 65,535 pixels a side.</param>
+    /// <param name="output">Receives the file.</param>
+    /// <param name="options">A <see cref="TgaEncoderOptions"/>, or any other options.</param>
+    /// <param name="cancellationToken">Checked for each band of at most 256 rows.</param>
+    /// <exception cref="ArgumentException">
+    /// There is no frame or more than one, the frame is outside <see cref="EncodeFormats"/>, a gray frame is given a
+    /// kind other than its own or a colour frame a gray kind, or the image is too large for a TGA of the kind.
+    /// </exception>
     public void Encode(
         IEnumerable<EncodeFrame> frames,
         Stream output,
         EncoderOptions options,
         CancellationToken cancellationToken
-    ) => throw new NotSupportedException("The TGA codec does not encode.");
+    )
+    {
+        ArgumentNullException.ThrowIfNull(frames);
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(options);
+        TgaEncoder.Encode(
+            frames,
+            output,
+            options as TgaEncoderOptions ?? new TgaEncoderOptions { Metadata = options.Metadata },
+            cancellationToken
+        );
+    }
 
     // Hands a decoded band on, each row mirrored first when the file stores its pixels right to left.
     internal static void Deliver(IPixelSink sink, int y, int rows, Span<byte> band, in TgaHeader tga)

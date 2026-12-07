@@ -1,5 +1,9 @@
 using System.Text.Json;
+using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Bmp;
+using Darkraise.Imaging.Codecs.Gif;
+using Darkraise.Imaging.Codecs.Ico;
+using Darkraise.Imaging.Codecs.Tga;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tests.Architecture;
 using Darkraise.Imaging.Tests.Codecs;
@@ -465,8 +469,14 @@ public sealed class SimpleFormatsAcceptanceTests
         encoder.Cursors_carry_their_hotspots();
     }
 
+    // The TGA half; Task 23 adds PNM.
     [Fact(Skip = "Task 23")]
-    public void A20_TgaAndPnmEncodeRoundTrip() { }
+    public void A20_TgaAndPnmEncodeRoundTrip()
+    {
+        var tga = new TgaEncoderTests();
+        foreach (var row in TgaEncoderTests.Kinds())
+            tga.Each_kind_decodes_back(row.Data.Item1, row.Data.Item2, row.Data.Item3);
+    }
 
     [Fact(Skip = "Task 25")]
     public void A21_QoiEncodeEqualsTheReference() { }
@@ -491,8 +501,37 @@ public sealed class SimpleFormatsAcceptanceTests
     [Fact(Skip = "Task 27")]
     public void A26_BenchRowsRunExact() { }
 
-    [Fact(Skip = "Task 22")]
-    public void A27_PaletteEnumsAreShared() { }
+    [Fact]
+    public void A27_PaletteEnumsAreShared()
+    {
+        var encode = new EncodeConformanceTests();
+        foreach (var row in EncodeConformanceTests.GifCases())
+            encode.Gif_encodes_to_its_recorded_hash(row.Data);
+
+        PaletteQuantizer[] quantizers =
+        [
+            new GifEncoderOptions().Quantizer,
+            new BmpEncoderOptions().Quantizer,
+            new IcoEncoderOptions().Quantizer,
+            new CurEncoderOptions().Quantizer,
+            new TgaEncoderOptions().Quantizer,
+        ];
+        PaletteDither[] dithers =
+        [
+            new GifEncoderOptions().Dither,
+            new BmpEncoderOptions().Dither,
+            new IcoEncoderOptions().Dither,
+            new CurEncoderOptions().Dither,
+            new TgaEncoderOptions().Dither,
+        ];
+        Assert.All(quantizers, quantizer => Assert.True(Enum.IsDefined(quantizer)));
+        Assert.All(dithers, dither => Assert.True(Enum.IsDefined(dither)));
+        var core = typeof(PaletteQuantizer).Assembly;
+        Assert.Equal("Darkraise.Imaging.Codecs", typeof(PaletteQuantizer).Namespace);
+        Assert.Equal("Darkraise.Imaging.Codecs", typeof(PaletteDither).Namespace);
+        Assert.Null(core.GetType("Darkraise.Imaging.Codecs.Gif.GifQuantizerKind"));
+        Assert.Null(core.GetType("Darkraise.Imaging.Codecs.Gif.GifDither"));
+    }
 
     [Fact(Skip = "Task 28")]
     public void A28_AotChecksRun() { }
