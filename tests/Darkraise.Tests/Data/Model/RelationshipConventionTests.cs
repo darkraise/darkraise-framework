@@ -217,6 +217,94 @@ public sealed class RelationshipConventionTests
         public Customer? Second { get; set; }
     }
 
+    public sealed class Groom
+    {
+        public int Id { get; set; }
+
+        public int BrideId { get; set; }
+
+        public Bride? Bride { get; set; }
+    }
+
+    public sealed class Bride
+    {
+        public int Id { get; set; }
+
+        public int GroomId { get; set; }
+
+        public Groom? Groom { get; set; }
+    }
+
+    public sealed class Captain
+    {
+        public int Id { get; set; }
+
+        public Ship? Ship { get; set; }
+    }
+
+    public sealed class Ship
+    {
+        public int Id { get; set; }
+
+        public int Ref { get; set; }
+
+        [ForeignKey(nameof(Ref))]
+        public Captain? Captain { get; set; }
+    }
+
+    public sealed class Hidden
+    {
+        public int Id { get; set; }
+
+        [NotMapped]
+        public Customer? Customer { get; set; }
+    }
+
+    public sealed class Reader
+    {
+        public int Id { get; set; }
+
+        [InverseProperty("Nope")]
+        public Customer? Customer { get; set; }
+    }
+
+    public sealed class Plain
+    {
+        public int Value { get; set; }
+    }
+
+    public sealed class Viewer
+    {
+        public int Id { get; set; }
+
+        public Plain? Plain { get; set; }
+    }
+
+    public sealed class Badge
+    {
+        [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+        public int CustomerId { get; set; }
+
+        public Customer Customer { get; set; } = null!;
+    }
+
+    public sealed class Stamp
+    {
+        public int CustomerId { get; set; }
+
+        public Customer Customer { get; set; } = null!;
+    }
+
+    public sealed class Taken
+    {
+        public int Id { get; set; }
+
+        [NotMapped]
+        public string CustomerId { get; set; } = "";
+
+        public Customer? Customer { get; set; }
+    }
+
     [Fact]
     public void One_to_many_by_convention()
     {
@@ -377,6 +465,102 @@ public sealed class RelationshipConventionTests
         Assert.Equal(ValueGeneration.Never, manifest.RequiredKey.Properties[0].Generated);
     }
 
+    [Fact]
+    public void One_to_one_dependent_named_by_foreign_key_attribute()
+    {
+        ModelBuilder model = new();
+        model.Entity<Captain>();
+        model.Entity<Ship>();
+
+        RuntimeModel built = Build(model);
+
+        Assert.Empty(built.FindEntityType(typeof(Captain))!.ForeignKeys);
+        RuntimeForeignKey key = Assert.Single(built.FindEntityType(typeof(Ship))!.ForeignKeys);
+        Assert.Equal("Ref; not null; required; Cascade; clr; [ForeignKey]", Describe(key) + "; " + key.Origin);
+        Assert.True(key.IsUnique);
+    }
+
+    [Fact]
+    public void Foreign_key_index_suppression()
+    {
+        ModelBuilder declared = new();
+        declared.Entity<Customer>();
+        declared.Entity<NavKey>().HasIndex(n => n.CustomerId).IsUnique();
+        Assert.Equal(
+            ["IX_NavKey_CustomerId unique"],
+            Build(declared)
+                .FindEntityType(typeof(NavKey))!
+                .Indexes.Select(index => $"{index.Name} {(index.IsUnique ? "unique" : "plain")}")
+        );
+
+        ModelBuilder leading = new();
+        leading.Entity<Customer>();
+        leading.Entity<NavKey>().HasIndex(nameof(NavKey.CustomerId), nameof(NavKey.Id));
+        Assert.Equal(
+            ["IX_NavKey_CustomerId_Id"],
+            Build(leading).FindEntityType(typeof(NavKey))!.Indexes.Select(index => index.Name)
+        );
+
+        RuntimeModel shop = new Rel.ShopContext(Options<Rel.ShopContext>()).GetModel();
+        RuntimeEntityType line = shop.FindEntityType(typeof(Rel.Line))!;
+        Assert.Equal(["OrderId"], Assert.Single(line.ForeignKeys).Properties.Select(property => property.Name));
+        Assert.Empty(line.Indexes);
+    }
+
+    [Theory]
+    [InlineData("convention", "Never")]
+    [InlineData("annotation", "OnAdd")]
+    [InlineData("fluent", "OnAdd")]
+    public void Key_foreign_key_generation(string source, string expected)
+    {
+        ModelBuilder model = new();
+        model.Entity<Customer>();
+        Type dependent;
+        switch (source)
+        {
+            case "convention":
+                model.Entity<Stamp>().HasKey(s => s.CustomerId);
+                dependent = typeof(Stamp);
+                break;
+            case "annotation":
+                model.Entity<Badge>().HasKey(b => b.CustomerId);
+                dependent = typeof(Badge);
+                break;
+            default:
+                model.Entity<Stamp>().HasKey(s => s.CustomerId);
+                model.Entity<Stamp>().Property(s => s.CustomerId).ValueGeneratedOnAdd();
+                dependent = typeof(Stamp);
+                break;
+        }
+
+        RuntimeEntityType type = Build(model).FindEntityType(dependent)!;
+
+        Assert.Same(type.RequiredKey.Properties[0], Assert.Single(Assert.Single(type.ForeignKeys).Properties));
+        Assert.Equal(expected, type.RequiredKey.Properties[0].Generated.ToString());
+    }
+
+    [Fact]
+    public void Relationship_names()
+    {
+        ModelBuilder taken = new();
+        taken.Entity<Customer>();
+        taken.Entity<Taken>().HasOne(t => t.Customer).WithMany();
+        RuntimeForeignKey shadow = Assert.Single(Build(taken).FindEntityType(typeof(Taken))!.ForeignKeys);
+        Assert.Equal("CustomerId1; null; optional; ClientSetNull; shadow", Describe(shadow));
+
+        ModelBuilder longNames = new();
+        longNames.Entity<Customer>().ToTable(new string('p', 30));
+        longNames.Entity<NavKey>().ToTable(new string('d', 55));
+        RuntimeEntityType dependent = Build(longNames).FindEntityType(typeof(NavKey))!;
+        string constraint = Assert.Single(dependent.ForeignKeys).ConstraintName;
+        string index = Assert.Single(dependent.Indexes).Name;
+        Assert.Equal(63, constraint.Length);
+        Assert.Equal(63, index.Length);
+        Assert.Matches($"^FK_{new string('d', 51)}_[0-9a-f]{{8}}$", constraint);
+        Assert.Matches($"^IX_{new string('d', 51)}_[0-9a-f]{{8}}$", index);
+        Assert.NotEqual(constraint[^8..], index[^8..]);
+    }
+
     public interface ICase
     {
         string Expected { get; }
@@ -476,6 +660,62 @@ public sealed class RelationshipConventionTests
         }
     }
 
+    public sealed class BothSidesCase : ICase
+    {
+        public string Expected =>
+            "Bride.Groom: the one-to-one relationship with Groom has no side that is clearly the dependent. Fix: HasForeignKey<TDependent> naming the dependent side, or [ForeignKey] on it.";
+
+        public void Configure(ModelBuilder model)
+        {
+            model.Entity<Groom>();
+            model.Entity<Bride>();
+        }
+    }
+
+    public sealed class NotNavigationCase : ICase
+    {
+        public string Expected =>
+            "Hidden.Customer: HasOne names Customer, which is not a navigation of Hidden. Fix: name a navigation: a public property of an entity type of the model, or a supported collection of one.";
+
+        public void Configure(ModelBuilder model) => model.Entity<Hidden>().HasOne(h => h.Customer).WithMany();
+    }
+
+    public sealed class InverseMisnamedCase : ICase
+    {
+        public string Expected =>
+            "Customer.Nope: [InverseProperty] names Nope, which is not a navigation of Customer. Fix: name a navigation: a public property of an entity type of the model, or a supported collection of one.";
+
+        public void Configure(ModelBuilder model)
+        {
+            model.Entity<Customer>();
+            model.Entity<Reader>();
+        }
+    }
+
+    public sealed class KeylessTargetCase : ICase
+    {
+        public string Expected =>
+            "Viewer.Plain: the navigation leads to the keyless entity type Plain. Fix: mark the navigation [NotMapped], or give both entity types a key.";
+
+        public void Configure(ModelBuilder model)
+        {
+            model.Entity<Plain>().HasNoKey();
+            model.Entity<Viewer>();
+        }
+    }
+
+    public sealed class KeylessEndCase : ICase
+    {
+        public string Expected =>
+            "Plain: the relationship with Customer has a keyless end. Fix: give both entity types a key, or remove the relationship.";
+
+        public void Configure(ModelBuilder model)
+        {
+            model.Entity<Plain>().HasNoKey();
+            model.Entity<Plain>().HasOne<Customer>().WithMany();
+        }
+    }
+
     [Theory]
     [InlineData("ambiguous")]
     [InlineData("one-to-one")]
@@ -485,6 +725,11 @@ public sealed class RelationshipConventionTests
     [InlineData("optional-value-key")]
     [InlineData("keyless")]
     [InlineData("shared-shadow")]
+    [InlineData("both-sides")]
+    [InlineData("not-navigation")]
+    [InlineData("inverse-misnamed")]
+    [InlineData("keyless-target")]
+    [InlineData("keyless-end")]
     public void Model_failures(string name)
     {
         switch (name)
@@ -510,8 +755,23 @@ public sealed class RelationshipConventionTests
             case "keyless":
                 Fails<KeylessCase>();
                 break;
-            default:
+            case "shared-shadow":
                 Fails<SharedShadowCase>();
+                break;
+            case "both-sides":
+                Fails<BothSidesCase>();
+                break;
+            case "not-navigation":
+                Fails<NotNavigationCase>();
+                break;
+            case "inverse-misnamed":
+                Fails<InverseMisnamedCase>();
+                break;
+            case "keyless-target":
+                Fails<KeylessTargetCase>();
+                break;
+            default:
+                Fails<KeylessEndCase>();
                 break;
         }
     }
