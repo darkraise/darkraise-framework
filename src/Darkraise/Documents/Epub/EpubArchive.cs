@@ -48,8 +48,10 @@ public class EpubArchive : IDisposable
     /// <exception cref="InvalidDataException">
     /// The stream is not a ZIP archive; the stream is disposed unless <paramref name="leaveOpen"/> is set.
     /// </exception>
+    /// <exception cref="ArgumentNullException"><paramref name="stream"/> is <see langword="null"/>.</exception>
     public EpubArchive(Stream stream, bool leaveOpen)
     {
+        ArgumentNullException.ThrowIfNull(stream);
         archive = Open(stream, leaveOpen);
     }
 
