@@ -300,6 +300,19 @@ internal sealed class PostgresSqlDialect : SqlDialect
     protected override string AtUtc(string operand) => operand + " AT TIME ZONE 'UTC'";
 
     /// <inheritdoc/>
+    protected override string SetOperator(SqlSetKind kind) =>
+        kind switch
+        {
+            SqlSetKind.Union => "UNION",
+            SqlSetKind.UnionAll => "UNION ALL",
+            SqlSetKind.Intersect => "INTERSECT",
+            _ => "EXCEPT",
+        };
+
+    /// <inheritdoc/>
+    protected override string SetOperand(string select) => "(" + select + ")";
+
+    /// <inheritdoc/>
     protected override string Paging(string? limit, string? offset) =>
         (limit is null ? "" : " LIMIT " + limit) + (offset is null ? "" : " OFFSET " + offset);
 }
