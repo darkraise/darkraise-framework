@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- REST client: `RestRequest.SafeToRetry` and `RestRequestBuilder.WithSafeToRetry` mark a request a retry policy may
+  replay whatever its method; `RestClientOptions.MaxResponseBytes` (default 64 MiB) caps the body `ExecuteAsync`
+  buffers; `RestClientOptions.PooledConnectionLifetime` (default two minutes) bounds how long a pooled connection
+  is reused.
 - Text and documents: `TextEncryptor.DecryptUnauthenticated` and `TextEncryptor.MigrateUnauthenticated` (both
   obsolete) read and re-encrypt a value in the old AES-CBC format; `HtmlNodeType.Attribute`; the `options` parameter
   of the three `EpubReader.Read` overloads; `ZipArchiveExt.CreateEntry(archive, file, data, level)`.
@@ -279,6 +283,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Breaking:** With a retry policy, POST, PATCH and any other non-idempotent request are no longer replayed on 5xx,
+  408, a timeout or a transport error after the request may have been sent. Mark a request with `WithSafeToRetry()`
+  to get the old behaviour for it.
+- **Breaking:** `RetryPolicy.ExecuteAsync` takes the request as its first argument.
+- **Breaking:** A transport failure or timeout from `RestClient.ExecuteAsync` has status 0, not 500.
+- **Breaking:** `ExecuteAsync` refuses a response body over 64 MiB after decompression: the response keeps its status
+  and headers, has no content, and carries an `HttpRequestException` with
+  `HttpRequestError.ConfigurationLimitExceeded`. Raise `MaxResponseBytes` or read the body with `OpenResponseAsync`.
+- A `RestClient` closes a pooled connection two minutes after it was opened, when the request on it ends.
+- **Breaking:** Swagger and its UI are mapped only in Development unless `WithSwagger()` is called; `EnableSwagger` is
+  `bool?`.
+- **Breaking:** `RateLimiter.UseAsync` throws `ArgumentOutOfRangeException` for a negative count and "Rate limit
+  exceeded" for a sum that would overflow.
+- **Breaking:** A cancelled `GetProxiesAsync` throws `OperationCanceledException` instead of returning a failed
+  result. The protected `HttpProxyProviderBase.FetchStringAsync` throws on cancellation and no longer swallows
+  exceptions other than `HttpRequestException` and a timeout.
+- The SMTP client fails the send when the server answers `STARTTLS` with a code other than 220 or sends data after
+  that reply, when `Host` holds a control character, white space, `<` or `>`, and when a reply line is longer than
+  4,096 bytes. A send the server accepted is reported as successful whatever happens to `QUIT`.
+- `PingWatcher.Dispose` returns after the watch loop has ended, or after the ping timeout plus one second, and never
+  throws.
+- `UpdatePoller` skips an update whose handler or error handler threw `OperationCanceledException`, as it skips any
+  failed update, and `StartPollingAsync` returns on cancellation during the error delay. Once the poller's token is
+  cancelled, a handler's exception is no longer reported and the update is not skipped.
 - `HtmlAttribute` derives from `HtmlNode` (node type `HtmlNodeType.Attribute`) and stays sealed; `HtmlNode.OwnerDocument`
   is virtual.
 - **Breaking:** `TextEncryptor.Decrypt` refuses a value in the old AES-CBC format; such values are read with
@@ -750,6 +778,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- The SMTP client no longer sends a UTF-8 byte-order mark before its first command on a connection and before its
+  first command after `STARTTLS`.
 - `CommitGraph` hit-testing, hover and the scrollbar now work inside `Padding` and a border instead of an outer box;
   a row cut by the bottom edge is painted, and the End key reveals the last row again after it was scrolled away.
 - `TreeView` no longer starts a drag on a later hover when the press that armed it lost its capture or handed it to a

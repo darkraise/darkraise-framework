@@ -261,7 +261,7 @@ The repository's own test framework (`net10.0`, no dependency, no reflection, AO
   - Utils: `ResourceMutex` (single-instance), `ViewModelDetector`, `ViewModelRegistration`
   - Attributes: `[Editor]` (WpfEx-specific, extends core `TransientViewModel`); `[RootViewModel]` and `[ViewModel]` come from core `Darkraise.Mvvm`
 - **Darkraise.WpfEx.MaterialDesign** - Material Design extension for WpfEx: `DarkraiseWindowManager`, `DialogManager`, `Setup`, plus Behaviors, Markup, Styles, Converters, Helpers, and ViewModels/Views
-- **Darkraise.Api** - ASP.NET Core: `DarkraiseApi`/`DarkraiseApiBuilder`, extension methods for auth, logging, validation, business, CQRS, data provider
+- **Darkraise.Api** - ASP.NET Core: `DarkraiseApi`/`DarkraiseApiBuilder`, extension methods for auth, logging, validation, business, CQRS, data provider. Swagger and its UI are mapped only in the Development environment unless `WithSwagger()` is called (`EnableSwagger` is `bool?`).
 
 ### Tests & Samples
 
@@ -379,6 +379,15 @@ var created = await client.Post("users").WithJsonBody(new { Name = "Alice" }).Wi
 container.AddRestClient(o => { o.BaseUrl = new Uri("https://api.example.com"); });
 ```
 
+With a retry policy (`RestClientOptions.Retry`), GET, HEAD, OPTIONS, TRACE, PUT and DELETE replay as before, and any
+other request only on 429 or on a failed name lookup or refused connection, unless it is built with
+`WithSafeToRetry()`. The rule is the retry policy's alone: the .NET handler may still resend a request on a dead
+pooled connection. `ExecuteAsync` reports a transport failure or timeout as status 0 with the cause in
+`ErrorException`. `RestClientOptions.MaxResponseBytes` (64 MiB, counted after decompression, `ExecuteAsync` only)
+caps the buffered body: a larger one leaves the status and headers, no content, and an `HttpRequestException` with
+`HttpRequestError.ConfigurationLimitExceeded`. `RestClientOptions.PooledConnectionLifetime` (two minutes) closes a
+pooled connection that long after it was opened.
+
 ### Mailing
 
 ```csharp
@@ -487,6 +496,10 @@ container.AddTelegramPolling();
 container.AddTelegramCommand<StartCommand>();
 // StartCommand : ICommandHandler { string Command => "start"; Task HandleAsync(CommandContext ctx, CancellationToken ct) {...} }
 ```
+
+`UpdatePoller` passes an update whose handler throws to `HandleErrorAsync` once and does not deliver it again;
+updates of the last batch before a stop can arrive again after a restart. With `TelegramBotOptions.Retry`, only the
+`get*` methods are replayed after a failure that may have reached Telegram.
 
 ### Application Settings
 
