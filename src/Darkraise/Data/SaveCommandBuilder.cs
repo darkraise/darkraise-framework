@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Drivers;
@@ -15,6 +16,17 @@ internal enum SaveKind
     Insert,
 }
 
+/// <summary>Where a save parameter's value comes from.</summary>
+[Experimental("DRDATA001")]
+internal enum ParameterSource
+{
+    /// <summary>The entity's current value.</summary>
+    Current,
+
+    /// <summary>The value the entry's snapshot holds: a concurrency token's condition (spec §3.5).</summary>
+    Original,
+}
+
 /// <summary>One statement of a save: its entry, its text, the properties it writes and the ones it reads back.</summary>
 [Experimental("DRDATA001")]
 internal sealed class SaveCommand(
@@ -23,6 +35,7 @@ internal sealed class SaveCommand(
     SaveKind kind,
     string sql,
     int[] parameters,
+    ParameterSource[] sources,
     int[] returning,
     long estimatedBytes
 )
@@ -46,6 +59,9 @@ internal sealed class SaveCommand(
     /// <summary>The property index of each parameter, in placeholder order.</summary>
     public IReadOnlyList<int> Parameters => parameters;
 
+    /// <summary>Where each of <see cref="Parameters"/> takes its value from, in placeholder order.</summary>
+    public IReadOnlyList<ParameterSource> Sources => sources;
+
     /// <summary>
     /// Parameters whose value is a read-back value of a command before this one (a principal key the same save
     /// generates), by parameter position; the parameter's own value is not the one to send.
@@ -68,9 +84,10 @@ internal sealed class SaveCommand(
     private HashSet<int>? nulled;
 
     /// <summary>
-    /// Appends the statement's parameters in placeholder order: written or set columns, then key columns. A parameter
-    /// with a reference sends the value <paramref name="readBack"/> holds for its source (spec §3.5: references resolve
-    /// against the staged read-backs, which reach the entities only after the commit).
+    /// Appends the statement's parameters in placeholder order: written or set columns, then key columns, then the
+    /// tokens' original values. A parameter with a reference sends the value <paramref name="readBack"/> holds for its
+    /// source (spec §3.5: references resolve against the staged read-backs, which reach the entities only after the
+    /// commit).
     /// </summary>
     public void WriteParameters(ParameterWriter writer, ScalarValue[]?[] readBack) => WriteParameters(writer, readBack, 0, 0);
 
@@ -83,7 +100,11 @@ internal sealed class SaveCommand(
     {
         for (int i = 0; i < parameters.Length; i++)
         {
-            if (nulled?.Contains(i) == true)
+            if (sources[i] == ParameterSource.Original)
+            {
+                Original(parameters[i]).WriteTo(writer);
+            }
+            else if (nulled?.Contains(i) == true)
             {
                 writer.AddNull(Entry.EntityType.Properties[parameters[i]].Kind);
             }
@@ -98,6 +119,10 @@ internal sealed class SaveCommand(
             }
         }
     }
+
+    /// <summary>The value property <paramref name="property"/> held when the entry was read or last saved.</summary>
+    public ScalarValue Original(int property) =>
+        (Entry.Snapshot ?? throw new UnreachableException("An entry with a token condition always has a snapshot."))[property];
 
     private ReadBackReference? SourceOf(int parameter)
     {
@@ -142,12 +167,14 @@ internal sealed class SaveCommand(
         }
     }
 
-    /// <summary>Sends <paramref name="key"/>'s properties as NULL, and drops their references.</summary>
+    /// <summary>
+    /// Sends <paramref name="key"/>'s properties as NULL, and drops their references; a token condition keeps its value.
+    /// </summary>
     public void NullForeignKey(RuntimeForeignKey key)
     {
         for (int i = 0; i < parameters.Length; i++)
         {
-            if (key.Properties.Any(property => property.Index == parameters[i]))
+            if (sources[i] == ParameterSource.Current && key.Properties.Any(property => property.Index == parameters[i]))
             {
                 (nulled ??= []).Add(i);
                 references.RemoveAll(reference => reference.Parameter == i);
@@ -218,6 +245,15 @@ internal static class SaveCommandBuilder
         );
     }
 
+    /// <summary>
+    /// The tokens an update or a delete of <paramref name="type"/> checks, in condition order: the row version first, then
+    /// the others in property order.
+    /// </summary>
+    public static IReadOnlyList<RuntimeProperty> Checked(RuntimeEntityType type) =>
+        type.RowVersion is { } version && type.Tokens[0] != version
+            ? [version, .. type.Tokens.Where(token => token != version)]
+            : type.Tokens;
+
     private static SaveKind KindOf(EntityState state) =>
         state switch
         {
@@ -276,14 +312,21 @@ internal static class SaveCommandBuilder
                 break;
         }
 
-        int[] parameters = kind == SaveKind.Insert ? [.. written] : [.. written, .. Enumerable.Range(0, keys)];
+        // A token's condition sends the value the entry read; an insert checks nothing (spec §3.5).
+        IReadOnlyList<RuntimeProperty> tokens = kind == SaveKind.Insert ? [] : Checked(type);
+        int[] parameters =
+            kind == SaveKind.Insert
+                ? [.. written]
+                : [.. written, .. Enumerable.Range(0, keys), .. tokens.Select(token => token.Index)];
+        var sources = new ParameterSource[parameters.Length];
+        sources.AsSpan(parameters.Length - tokens.Count).Fill(ParameterSource.Original);
         StatementForm form = kind switch
         {
             SaveKind.Insert => StatementForm.Insert,
             SaveKind.Update => StatementForm.Update,
             _ => StatementForm.Delete,
         };
-        string sql = cache.GetOrAdd(type, form, columns, () => Generate(dialect, type, kind, written, returning));
+        string sql = cache.GetOrAdd(type, form, columns, () => Generate(dialect, type, kind, written, returning, tokens));
 
         // Every value is checked and written once before any I/O, so a value the column or the driver refuses fails the
         // save for its entry with nothing sent.
@@ -291,11 +334,21 @@ internal static class SaveCommandBuilder
         int current = -1;
         try
         {
-            foreach (int property in parameters)
+            for (int j = 0; j < parameters.Length; j++)
             {
+                int property = parameters[j];
                 current = property;
-                CheckDateTime(dialect, tracker, entry, properties[property]);
-                tracker.Write(entry, property, sizer);
+                if (sources[j] == ParameterSource.Original)
+                {
+                    ScalarValue original = (entry.Snapshot ?? throw new UnreachableException())[property];
+                    CheckDateTime(dialect, entry, properties[property], original);
+                    original.WriteTo(sizer);
+                }
+                else
+                {
+                    CheckDateTime(dialect, entry, properties[property], tracker.Get(entry, property));
+                    tracker.Write(entry, property, sizer);
+                }
             }
         }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
@@ -312,16 +365,13 @@ internal static class SaveCommandBuilder
                 exception
             );
         }
-        return new SaveCommand(entry, tracker, kind, sql, parameters, [.. returning], sizer.Bytes);
+        return new SaveCommand(entry, tracker, kind, sql, parameters, sources, [.. returning], sizer.Bytes);
     }
 
     // Spec §3.6: Kind Utc for timestamp with time zone, Unspecified for any other store type, Local for none.
-    private static void CheckDateTime(SqlDialect dialect, EntityTracker tracker, InternalEntry entry, RuntimeProperty property)
+    private static void CheckDateTime(SqlDialect dialect, InternalEntry entry, RuntimeProperty property, in ScalarValue value)
     {
-        if (property.Kind != ScalarKind.DateTime)
-            return;
-        ScalarValue value = tracker.Get(entry, property.Index);
-        if (value.IsNull)
+        if (property.Kind != ScalarKind.DateTime || value.IsNull)
             return;
         DateTimeKind kind = value.AsDateTime().Kind;
         DateTimeKind expected = dialect.DateTimeKindOf(property.StoreType);
@@ -344,18 +394,28 @@ internal static class SaveCommandBuilder
         RuntimeEntityType type,
         SaveKind kind,
         List<int> written,
-        List<int> returning
+        List<int> returning,
+        IReadOnlyList<RuntimeProperty> tokens
     )
     {
         var table = new SqlTable(type.Schema, type.Table);
         SqlColumn[] Columns(IEnumerable<int> indexes) =>
             [.. indexes.Select(i => type.Properties[i]).Select(p => new SqlColumn(p.Column, p.StoreType, p.Kind))];
         SqlColumn[] key = Columns(Enumerable.Range(0, type.RequiredKey.Properties.Count));
+        SqlTokenColumn[] checks =
+        [
+            .. tokens.Select(token => new SqlTokenColumn(
+                new SqlColumn(token.Column, token.StoreType, token.Kind),
+                token.IsNullable
+            )),
+        ];
         return kind switch
         {
             SaveKind.Insert => dialect.Generate(new InsertStatement(table, Columns(written), Columns(returning))),
-            SaveKind.Update => dialect.Generate(new UpdateStatement(table, Columns(written), key, Columns(returning))),
-            _ => dialect.Generate(new DeleteStatement(table, key)),
+            SaveKind.Update => dialect.Generate(
+                new UpdateStatement(table, Columns(written), key, Columns(returning)) { Tokens = checks }
+            ),
+            _ => dialect.Generate(new DeleteStatement(table, key) { Tokens = checks }),
         };
     }
 
@@ -419,12 +479,17 @@ internal static class SaveCommandBuilder
             LinkUniqueIndexes();
         }
 
-        /// <summary>Records the read-back references of <paramref name="command"/>'s parameters.</summary>
+        /// <summary>
+        /// Records the read-back references of <paramref name="command"/>'s parameters; a token condition takes none.
+        /// </summary>
         public void Refer(SaveCommand command, int self)
         {
             for (int j = 0; j < command.Parameters.Count; j++)
             {
-                if (ReferenceFor(command.Entry, command.Parameters[j], self, 0) is { } source)
+                if (
+                    command.Sources[j] == ParameterSource.Current
+                    && ReferenceFor(command.Entry, command.Parameters[j], self, 0) is { } source
+                )
                     command.Refer(j, source);
             }
         }
@@ -533,12 +598,15 @@ internal static class SaveCommandBuilder
             return new CompositeKey(values);
         }
 
-        // Whether an insert writes, or an update sets, one of `properties` (an update's key parameters only find its row).
+        // Whether an insert writes, or an update sets, one of `properties` (an update's key and token parameters only find
+        // its row).
         private static bool Writes(SaveCommand command, IReadOnlyList<RuntimeProperty> properties)
         {
             int set =
                 command.Kind == SaveKind.Update
-                    ? command.Parameters.Count - command.Entry.EntityType.RequiredKey.Properties.Count
+                    ? command.Parameters.Count
+                        - command.Entry.EntityType.RequiredKey.Properties.Count
+                        - command.Entry.EntityType.Tokens.Count
                     : command.Parameters.Count;
             for (int j = 0; j < set; j++)
             {
