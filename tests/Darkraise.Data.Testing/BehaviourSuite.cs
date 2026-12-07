@@ -56,6 +56,7 @@ public static class BehaviourSuite
         Test(CollectionQueries.Query_collections_Tracking, "postgres"),
         Test(CollectionQueries.Query_collections_PerGroup, "postgres"),
         Test(CollectionQueries.Query_collections_ScalarKinds, "postgres"),
+        Test(CollectionQueries.Query_collections_Concatenated, "postgres"),
         Test(DataGroupingSubqueriesServerAcceptance.a1_group_by_aggregates_equal_linq_to_objects, "postgres"),
         Test(DataGroupingSubqueriesServerAcceptance.a2_group_key_shapes_equal_linq_to_objects, "postgres"),
         Test(DataGroupingSubqueriesServerAcceptance.a3_filtered_and_distinct_aggregates_equal_linq_to_objects, "postgres"),

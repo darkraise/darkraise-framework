@@ -178,6 +178,15 @@ public sealed class SetOperationGoldenTests
             StringComparison.Ordinal
         );
 
+        // UNION ALL keeps both copies of a customer: each is numbered so that its orders are not merged into one.
+        (string concatenated, _) = Statement(ledger, ledger.Customers.Concat(ledger.Customers).Include(c => c.Orders));
+        Assert.Contains(", ROW_NUMBER() OVER () AS \"c3\" FROM ((SELECT", concatenated, StringComparison.Ordinal);
+        Assert.EndsWith(
+            ") AS \"t3\" LEFT JOIN \"Order\" AS \"t4\" ON \"t3\".\"c0\" = \"t4\".\"CustomerId\" ORDER BY \"t3\".\"c3\", \"t3\".\"c0\", \"t4\".\"Id\"",
+            concatenated,
+            StringComparison.Ordinal
+        );
+
         IQueryable<Led.Customer> raw = ledger.Database.SqlQuery<Led.Customer>($"SELECT * FROM \"Customer\"");
         Assert.True(Translate(ledger, ledger.Customers.Union(raw).Expression).Untracked);
         Assert.True(Translate(ledger, raw.Union(ledger.Customers).Expression).Untracked);

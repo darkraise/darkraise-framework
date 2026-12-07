@@ -72,13 +72,13 @@ internal static partial class QueryTranslator
         }
 
         // A Select's result may carry collections (spec §3.8), told apart by the key of the one keyed entity it reads
-        // when no join repeats that entity; any other selector reads none.
+        // when no join or UNION ALL repeats that entity; any other selector reads none.
         private Element Selected(LambdaExpression selector, bool result = false)
         {
             if (!result)
                 return Build(selector.Body, selector.Parameters[0]);
             selectIdentity =
-                element is EntityElement { Type.Key: { } key } entity && source is not SqlJoinSource
+                element is EntityElement { Type.Key: { } key } entity && !RepeatsRoots(source)
                     ? [.. key.Properties.Select(property => entity.Columns[property.Index])]
                     : null;
             return Build(selector.Body, selector.Parameters[0], depth: 0);
