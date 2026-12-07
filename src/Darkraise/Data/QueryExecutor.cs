@@ -304,7 +304,6 @@ internal sealed class QueryExecutor(DbContext context)
         )
         {
             Binder = uncomposedRaw ? Binder<TElement>(translated) : null,
-            SetSlots = translated.SetSlots,
             IncludeWarning = translated.IncludeWarning,
             CollectionWarning = translated.CollectionWarning,
             Split = split,

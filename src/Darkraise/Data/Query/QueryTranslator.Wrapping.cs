@@ -276,7 +276,6 @@ internal static partial class QueryTranslator
         private TranslatedQuery Done(SelectExpression select, ProjectionPlan projection) =>
             new(NullSemantics.Rewrite(select), projection, [.. expressions.Plans], pagingWarning, composed)
             {
-                SetSlots = setSlots,
                 IncludeWarning = includeWarning,
                 CollectionWarning = collectionWarning,
                 Untracked = untracked,

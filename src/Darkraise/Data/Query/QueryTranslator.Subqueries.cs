@@ -136,7 +136,6 @@ internal static partial class QueryTranslator
                 ignoreIncludes = true,
                 aliases = aliases,
                 scope = new(scope),
-                setSlots = setSlots,
                 rootType = rootType,
                 inLambda = inLambda || !operand,
             };
