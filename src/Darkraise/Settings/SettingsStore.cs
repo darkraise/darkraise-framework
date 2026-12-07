@@ -117,9 +117,17 @@ public sealed class SettingsStore
     /// </summary>
     public event EventHandler<SettingsSaveFailedEventArgs>? SaveFailed;
 
-    /// <summary>Serialize every materialized section and write the whole file (routed through the marshaler).</summary>
+    /// <summary>
+    /// Serialize every materialized section and replace the whole file through a flushed temporary file and a rename,
+    /// writing in place only where the system refuses the rename (routed through the marshaler). A failed or refused
+    /// save is reported through <see cref="SaveFailed"/>, never thrown.
+    /// </summary>
     public void Save() => Dispatch(SaveCore);
 
+    /// <summary>
+    /// Runs <see cref="Save"/> synchronously and returns a completed task; a token already cancelled throws
+    /// <see cref="OperationCanceledException"/> before anything is saved.
+    /// </summary>
     public Task SaveAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
