@@ -189,24 +189,33 @@ internal static partial class QueryTranslator
         }
 
         // A read of a group's elements is allowed in a Select over the groups only, once the grouped select is a
-        // derived table, and not when the GroupBy's source pages: the replay would page all rows again.
+        // derived table, and not when the GroupBy's source pages anywhere (an operand of a set operation or a join
+        // included): the replay would page all rows again.
         private void ReadGroup(GroupingElement grouping, Expression node)
         {
             if (!groupElements || grouping.Columns is null)
                 throw Refused(node, ReadInSelect);
-            for (
-                Expression at = grouping.Source.Arguments[0];
-                at is MethodCallExpression step && step.Arguments.Count > 0;
-                at = step.Arguments[0]
-            )
+            var pages = new PageFinder();
+            pages.Visit(grouping.Source.Arguments[0]);
+            if (pages.Found)
+                throw Refused(grouping.Source, GroupSourcePages);
+        }
+
+        private sealed class PageFinder : ExpressionVisitor
+        {
+            public bool Found { get; private set; }
+
+            protected override Expression VisitMethodCall(MethodCallExpression node)
             {
                 if (
-                    step.Method.DeclaringType == typeof(Queryable)
-                    && step.Method.Name is nameof(Queryable.Skip) or nameof(Queryable.Take)
+                    node.Method.DeclaringType == typeof(Queryable)
+                    && node.Method.Name is nameof(Queryable.Skip) or nameof(Queryable.Take)
                 )
                 {
-                    throw Refused(grouping.Source, GroupSourcePages);
+                    Found = true;
+                    return node;
                 }
+                return base.VisitMethodCall(node);
             }
         }
 
