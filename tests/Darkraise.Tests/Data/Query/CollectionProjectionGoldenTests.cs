@@ -161,6 +161,27 @@ public sealed class CollectionProjectionGoldenTests
             ),
             Statement(ledger, ledger.Customers.Select(c => c.Orders.Where(o => o.Total > c.MinTotal)))
         );
+        // The Select applies over the joined rows, whose columns the ON reads.
+        Writes(
+            (
+                "SELECT \"t1\".\"Note\", \"t1\".\"Id\", \"t0\".\"Id\" FROM \"Customer\" AS \"t0\" LEFT JOIN \"Order\" AS \"t1\""
+                    + " ON \"t0\".\"Id\" = \"t1\".\"CustomerId\" AND \"t1\".\"Total\" > \"t0\".\"MinTotal\" ORDER BY \"t0\".\"Id\", \"t1\".\"Id\"",
+                []
+            ),
+            Statement(ledger, ledger.Customers.Select(c => c.Orders.Where(o => o.Total > c.MinTotal).Select(o => o.Note)))
+        );
+        Writes(
+            (
+                "SELECT \"t2\".\"Name\", \"t1\".\"Id\", \"t0\".\"Id\" FROM \"Customer\" AS \"t0\" LEFT JOIN \"Order\" AS \"t1\""
+                    + " ON \"t0\".\"Id\" = \"t1\".\"CustomerId\" AND \"t1\".\"Total\" > \"t0\".\"MinTotal\" LEFT JOIN \"Customer\" AS \"t2\""
+                    + " ON \"t1\".\"BackupId\" = \"t2\".\"Id\" ORDER BY \"t0\".\"Id\", \"t1\".\"Id\"",
+                []
+            ),
+            Statement(
+                ledger,
+                ledger.Customers.Select(c => c.Orders.Where(o => o.Total > c.MinTotal).Select(o => o.Backup!.Name).ToList())
+            )
+        );
 
         using var blog = new Rel.BlogContext(new DbContextOptionsBuilder<Rel.BlogContext>().UsePostgres(Offline).Options);
         Writes(

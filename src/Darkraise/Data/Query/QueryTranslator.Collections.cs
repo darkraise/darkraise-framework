@@ -40,6 +40,10 @@ internal static partial class QueryTranslator
 
         public Element? Outer { get; init; }
 
+        // The Select of a sequence with an ON predicate, applied over the joined rows after the ON: the predicate reads
+        // the rows' columns, which a derived table of the selected values would not hold.
+        public LambdaExpression? After { get; init; }
+
         public string Source { get; init; } = "";
 
         public Expression Node { get; init; } = null!;
@@ -160,6 +164,9 @@ internal static partial class QueryTranslator
                 on = [.. steps.Filters.Where(filter => new ParameterFinder([parameter, .. scope.Keys]).Finds(filter.Body))];
                 steps = steps with { Filters = [.. steps.Filters.Except(on)] };
             }
+            LambdaExpression? after = on.Count > 0 ? steps.Selector : null;
+            if (after is not null)
+                steps = steps with { Selector = null };
             if (
                 steps.Orderings.Any(ordering => new ParameterFinder([parameter, .. scope.Keys]).Finds(ordering.Key.Body))
                 || (steps.Selector is { } read && new ParameterFinder([parameter, .. scope.Keys]).Finds(read.Body))
@@ -183,6 +190,7 @@ internal static partial class QueryTranslator
                 Identity = grouping is not null ? owner : selectIdentity,
                 On = on,
                 OuterParameter = on.Count > 0 ? parameter : null,
+                After = after,
                 Outer = on.Count > 0 ? Resolve(parameter, parameter) : null,
                 Source = QueryPrinter.Print(body, sensitive),
                 Node = body,
@@ -390,9 +398,6 @@ internal static partial class QueryTranslator
                     collection.Single
                 );
             }
-            if (inner.Element is not (EntityElement or ScalarElement))
-                throw Refused(collection.Node, CollectionShape);
-
             SqlExpression? on = inner.Predicate;
             foreach (LambdaExpression filter in collection.On)
             {
@@ -404,6 +409,17 @@ internal static partial class QueryTranslator
                 on = And(on, read);
             }
             source = new SqlJoinSource(source, inner.Source, SqlJoinKind.Left, on);
+            // After the join, so a reference navigation the Select reads joins after the rows it starts from.
+            if (collection.After is { } selector)
+            {
+                Element rows = inner.Element is EntityElement read ? Absent(read) : inner.Element;
+                inner = inner with
+                {
+                    Element = Scoped(() => Build(selector.Body, selector.Parameters[0]), (selector.Parameters[0], rows)),
+                };
+            }
+            if (inner.Element is not (EntityElement or ScalarElement))
+                throw Refused(collection.Node, CollectionShape);
             if (!collection.Single)
             {
                 // A step that orders by the key would sort by it twice.
