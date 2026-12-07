@@ -136,6 +136,9 @@ internal static class NullSemantics
             },
             SqlCoalesce coalesce => coalesce with { Arguments = [.. coalesce.Arguments.Select(Value)] },
             SqlCast cast => cast with { Operand = Value(cast.Operand) },
+            SqlDatePart part => part with { Operand = Value(part.Operand) },
+            SqlDateTruncate truncate => truncate with { Operand = Value(truncate.Operand) },
+            SqlAtUtc utc => utc with { Operand = Value(utc.Operand) },
             SqlAggregate { Operand: { } operand } aggregate => aggregate with { Operand = Value(operand) },
             SqlExists exists => new SqlExists(Rewrite(exists.Select)),
             SqlRowNumber rowNumber => new SqlRowNumber(

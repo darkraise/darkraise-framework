@@ -272,6 +272,34 @@ internal sealed class PostgresSqlDialect : SqlDialect
     protected override string Cast(string operand, string targetType) => operand + "::" + targetType;
 
     /// <inheritdoc/>
+    // EXTRACT returns numeric; the second is truncated first, as C#'s Second drops the fraction.
+    protected override string DatePart(SqlDateField field, string operand) =>
+        field switch
+        {
+            SqlDateField.Second => "EXTRACT(SECOND FROM date_trunc('second', " + operand + "))::integer",
+            _ => "EXTRACT("
+                + field switch
+                {
+                    SqlDateField.Year => "YEAR",
+                    SqlDateField.Month => "MONTH",
+                    SqlDateField.Day => "DAY",
+                    SqlDateField.DayOfYear => "DOY",
+                    SqlDateField.DayOfWeek => "DOW",
+                    SqlDateField.Hour => "HOUR",
+                    _ => "MINUTE",
+                }
+                + " FROM "
+                + operand
+                + ")::integer",
+        };
+
+    /// <inheritdoc/>
+    protected override string DateTruncate(string operand, bool utc) => "date_trunc('day', " + operand + (utc ? ", 'UTC')" : ")");
+
+    /// <inheritdoc/>
+    protected override string AtUtc(string operand) => operand + " AT TIME ZONE 'UTC'";
+
+    /// <inheritdoc/>
     protected override string Paging(string? limit, string? offset) =>
         (limit is null ? "" : " LIMIT " + limit) + (offset is null ? "" : " OFFSET " + offset);
 }
