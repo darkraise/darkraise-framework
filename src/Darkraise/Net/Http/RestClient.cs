@@ -111,7 +111,7 @@ public sealed class RestClient : IRestClient
             var failed = false;
             try
             {
-                return await BuildResponseAsync(httpResponse);
+                return await BuildResponseAsync(httpResponse, request.Method);
             }
             catch
             {
@@ -360,7 +360,7 @@ public sealed class RestClient : IRestClient
 
     private async Task BufferBodyAsync(HttpResponseMessage httpResponse, HttpMethod method, CancellationToken cancellationToken)
     {
-        if (method == HttpMethod.Head || httpResponse.StatusCode is HttpStatusCode.NoContent or HttpStatusCode.NotModified)
+        if (HasNoBody(httpResponse, method))
             return;
 
         try
@@ -437,13 +437,22 @@ public sealed class RestClient : IRestClient
         return $"{head}{separator}{queryString}{fragment}";
     }
 
-    private static async Task<RestResponse> BuildResponseAsync(HttpResponseMessage httpResponse)
+    private static bool HasNoBody(HttpResponseMessage httpResponse, HttpMethod method) =>
+        method == HttpMethod.Head || httpResponse.StatusCode is HttpStatusCode.NoContent or HttpStatusCode.NotModified;
+
+    private static async Task<RestResponse> BuildResponseAsync(HttpResponseMessage httpResponse, HttpMethod method)
     {
         RefusedBodies.TryGetValue(httpResponse, out var refusal);
 
         byte[]? rawBytes = null;
         string? content = null;
-        if (refusal is null)
+        if (HasNoBody(httpResponse, method))
+        {
+            // Reading would refuse a Content-Length above Int32.MaxValue, which here describes the resource.
+            rawBytes = [];
+            content = string.Empty;
+        }
+        else if (refusal is null)
         {
             rawBytes = await httpResponse.Content.ReadAsByteArrayAsync();
             content = (TryGetEncoding(httpResponse) ?? Encoding.UTF8).GetString(rawBytes);
