@@ -444,6 +444,14 @@ public sealed class RelationshipConventionTests
             model.Entity<NavKey>().HasOne(n => n.Customer).WithMany().OnDelete(DeleteBehavior.SetNull);
     }
 
+    public sealed class OptionalValueKeyCase : ICase
+    {
+        public string Expected =>
+            "NavKey.Customer: IsRequired(false) is set on the relationship to Customer, but the foreign key CustomerId of type Int32 cannot hold null. Fix: remove IsRequired(false), or make the foreign-key property's type nullable.";
+
+        public void Configure(ModelBuilder model) => model.Entity<NavKey>().HasOne(n => n.Customer).WithMany().IsRequired(false);
+    }
+
     public sealed class KeylessCase : ICase
     {
         public string Expected =>
@@ -474,6 +482,7 @@ public sealed class RelationshipConventionTests
     [InlineData("mismatch")]
     [InlineData("misnamed")]
     [InlineData("set-null")]
+    [InlineData("optional-value-key")]
     [InlineData("keyless")]
     [InlineData("shared-shadow")]
     public void Model_failures(string name)
@@ -494,6 +503,9 @@ public sealed class RelationshipConventionTests
                 break;
             case "set-null":
                 Fails<SetNullCase>();
+                break;
+            case "optional-value-key":
+                Fails<OptionalValueKeyCase>();
                 break;
             case "keyless":
                 Fails<KeylessCase>();
