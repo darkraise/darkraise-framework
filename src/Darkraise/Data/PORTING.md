@@ -152,10 +152,49 @@ never forces: no `CASCADE`, no `WITH (FORCE)` ([`DatabaseFacade`](#microsoftenti
 **Composite keys and indexes.** The anonymous-type lambda of `HasKey` and `HasIndex` raises IL2026 under NativeAOT;
 use the names form ([`EntityTypeBuilder<TEntity>`](#microsoftentityframeworkcoremetadatabuildersentitytypebuildertentity)).
 
-**Attributes not read.** `[StringLength]`, `[ForeignKey]` and `[InverseProperty]` are not read
-([`StringLengthAttribute`](#systemcomponentmodeldataannotationsstringlengthattribute),
-[`ForeignKeyAttribute`](#systemcomponentmodeldataannotationsschemaforeignkeyattribute),
-[`InversePropertyAttribute`](#systemcomponentmodeldataannotationsschemainversepropertyattribute)).
+**Attributes not read.** `[StringLength]` is not read
+([`StringLengthAttribute`](#systemcomponentmodeldataannotationsstringlengthattribute)).
+
+**Every related type is named.** Every entity type of a relationship must be in the model, through a `DbSet<T>`
+property, `ModelBuilder.Entity<T>()`, or the generic `HasOne<T>`, `HasMany<T>` and `UsingEntity<T>`; a navigation to a
+class the model does not hold fails the model build instead of adding it, because the module cannot reach a type's
+members from a runtime `Type` under NativeAOT ([`EntityTypeBuilder<TEntity>`](#microsoftentityframeworkcoremetadatabuildersentitytypebuildertentity)).
+
+**Delete behaviours.** `DeleteBehavior` is `Darkraise.Data.Metadata.DeleteBehavior`, with EF Core's seven values in
+EF Core's order, its defaults, its table for tracked entities and Npgsql's referential actions; `CascadeDeleteTiming`
+and `DeleteOrphansTiming` are always `Immediate`, and `DeleteBehavior` cannot be set by an attribute
+([`ChangeTracker`](#microsoftentityframeworkcorechangetrackingchangetracker)).
+
+**Keys and keyless types.** The principal key is always the primary key: there is no `HasPrincipalKey` and no
+alternate key. A keyless entity type takes no navigation, as principal or dependent, where EF Core allows a keyless
+dependent; and a shadow property cannot be part of an application type's key ([`EntityTypeBuilder<TEntity>`](#microsoftentityframeworkcoremetadatabuildersentitytypebuildertentity)).
+
+**Include and the result.** An `Include` whose entity a later `Select` removes from the result throws
+`NotSupportedException`, where EF Core ignores it; an `Include` before an aggregate (`CountAsync`, `AnyAsync`,
+`SumAsync`, …) is ignored, as in EF Core. `Include` takes lambdas only: there is no `Include(string)`, since a
+navigation path is part of the query's shape. `AutoInclude` and `AsNoTrackingWithIdentityResolution` have no
+counterpart ([`EntityFrameworkQueryableExtensions`](#microsoftentityframeworkcoreentityframeworkqueryableextensions)).
+
+**Split queries buffer.** A split query reads each statement's rows to the end before it sends the next, because a
+PostgreSQL connection reads one result at a time, so `AsAsyncEnumerable` yields once every statement ran; EF Core
+streams split queries on servers that keep several results open. Outside a transaction, as in EF Core, rows may change
+between the statements ([`EntityFrameworkQueryableExtensions`](#microsoftentityframeworkcoreentityframeworkqueryableextensions)).
+
+**Navigations in queries.** Reading through a missing optional principal (`o.Customer.Name` with no customer) yields
+`NULL` in a projection, as in EF Core, where LINQ to Objects throws. An entity compares only with `null`
+(`o.Customer == null`); comparing two entities, or an entity with a value, is refused. A collection navigation is a
+join source in `SelectMany` and `Include` only: inside a predicate or a projection (`c.Orders.Any()`,
+`c.Orders.Count()`) it is refused until a later epic adds subqueries, and so is a `SelectMany` whose inner sequence
+orders or pages ([`EntityFrameworkQueryableExtensions`](#microsoftentityframeworkcoreentityframeworkqueryableextensions)).
+
+**Chained saves.** On PostgreSQL, a save's inserts and foreign-key updates that need keys the same save generates are
+sent as one statement per chain of data-modifying CTEs, where EF Core sends batches whose generated keys reach later
+batches; `UseChainedSaves(false)` takes a round trip per dependency level instead
+([`NpgsqlDbContextOptionsBuilder`](#npgsqlentityframeworkcorepostgresqlinfrastructurenpgsqldbcontextoptionsbuilder)).
+
+**Out of scope.** Owned and complex types, inheritance mapping, lazy loading, `HasPrincipalKey` and alternate keys,
+`AutoInclude`, the string `Include`, entity equality against a value and captured composed queries inside a lambda
+are not offered; each is a candidate for a later release when an application needs it.
 
 **Get-only properties.** A get-only auto-property fails the model build; give it a `private set;`, or mark it
 `[NotMapped]` ([`EntityTypeBuilder<TEntity>`](#microsoftentityframeworkcoremetadatabuildersentitytypebuildertentity)).
@@ -176,11 +215,11 @@ use the names form ([`EntityTypeBuilder<TEntity>`](#microsoftentityframeworkcore
 | `AcceptAllChanges` | unsupported | - | |
 | `AutoDetectChangesEnabled` | unsupported | - | |
 | `CascadeChanges` | unsupported | - | |
-| `CascadeDeleteTiming` | unsupported | - | |
+| `CascadeDeleteTiming` | unsupported | - | cascade deletion happens at once, as EF Core's default `Immediate`; not configurable |
 | `Clear` | unsupported | - | use a new context per unit of work |
 | `Context` | unsupported | - | |
 | `DebugView` | unsupported | - | |
-| `DeleteOrphansTiming` | unsupported | - | |
+| `DeleteOrphansTiming` | unsupported | - | orphan deletion happens at once, as EF Core's default `Immediate`; not configurable |
 | `DetectChanges` | unsupported | - | |
 | `DetectedAllChanges` | unsupported | - | |
 | `DetectedEntityChanges` | unsupported | - | |
@@ -188,7 +227,7 @@ use the names form ([`EntityTypeBuilder<TEntity>`](#microsoftentityframeworkcore
 | `DetectingEntityChanges` | unsupported | - | |
 | `Entries` | unsupported | - | |
 | `HasChanges` | unsupported | - | |
-| `LazyLoadingEnabled` | unsupported | - | |
+| `LazyLoadingEnabled` | unsupported | - | no lazy loading: use `Include` or explicit loading |
 | `QueryTrackingBehavior` | unsupported | - | |
 | `StateChanged` | unsupported | - | |
 | `StateChanging` | unsupported | - | |
@@ -464,13 +503,13 @@ use the names form ([`EntityTypeBuilder<TEntity>`](#microsoftentityframeworkcore
 | `FirstAsync` | supported | `DataQueryableExtensions.FirstAsync` | |
 | `FirstOrDefaultAsync` | supported | `DataQueryableExtensions.FirstOrDefaultAsync` | |
 | `ForEachAsync` | unsupported | - | `await foreach` over `AsAsyncEnumerable()` |
-| `IgnoreAutoIncludes` | unsupported | - | no navigations, owned or complex types in the base |
+| `IgnoreAutoIncludes` | unsupported | - | no `AutoInclude`: name each `Include` in the query |
 | `IgnoreQueryFilters` | unsupported | - | there are no global query filters |
 | `Include` | different | `DataQueryableExtensions.Include` | the lambda overload only; no `Include(string)` overload, since a navigation path is part of the query's shape |
 | `LastAsync` | unsupported | - | reverse the ordering and use `FirstAsync` |
 | `LastOrDefaultAsync` | unsupported | - | reverse the ordering and use `FirstOrDefaultAsync` |
-| `Load` | unsupported | - | no navigations, owned or complex types in the base |
-| `LoadAsync` | unsupported | - | no navigations, owned or complex types in the base |
+| `Load` | unsupported | - | use `ToListAsync` and discard the list; its entities are tracked |
+| `LoadAsync` | unsupported | - | use `ToListAsync` and discard the list; its entities are tracked |
 | `LongCountAsync` | supported | `DataQueryableExtensions.LongCountAsync` | |
 | `MaxAsync` | supported | `DataQueryableExtensions.MaxAsync` | |
 | `MinAsync` | supported | `DataQueryableExtensions.MinAsync` | |
@@ -546,9 +585,9 @@ use the names form ([`EntityTypeBuilder<TEntity>`](#microsoftentityframeworkcore
 |---|---|---|---|
 | `.ctor` | unsupported | - | |
 | `Builder` | unsupported | - | |
-| `ComplexCollection` | unsupported | - | no navigations, owned or complex types in the base |
-| `ComplexProperty` | unsupported | - | no navigations, owned or complex types in the base |
-| `FindRelatedEntityType` | unsupported | - | no navigations, owned or complex types in the base |
+| `ComplexCollection` | unsupported | - | no owned or complex types |
+| `ComplexProperty` | unsupported | - | no owned or complex types |
+| `FindRelatedEntityType` | unsupported | - | no owned or complex types |
 | `HasAlternateKey` | unsupported | - | |
 | `HasAnnotation` | unsupported | - | |
 | `HasBaseType` | unsupported | - | no inheritance mapping: an entity type's base class may not be another entity type |
@@ -557,20 +596,20 @@ use the names form ([`EntityTypeBuilder<TEntity>`](#microsoftentityframeworkcore
 | `HasDiscriminator` | unsupported | - | |
 | `HasIndex` | different | `EntityTypeBuilder<TEntity>.HasIndex` | only on `EntityTypeBuilder<TEntity>`, from `ModelBuilder.Entity<TEntity>()` |
 | `HasKey` | different | `EntityTypeBuilder<TEntity>.HasKey` | only on `EntityTypeBuilder<TEntity>`, from `ModelBuilder.Entity<TEntity>()` |
-| `HasMany` | unsupported | - | no navigations, owned or complex types in the base |
+| `HasMany` | different | `EntityTypeBuilder<TEntity>.HasMany` | only on `EntityTypeBuilder<TEntity>`, from `ModelBuilder.Entity<TEntity>()` |
 | `HasNoDiscriminator` | unsupported | - | |
 | `HasNoKey` | different | `EntityTypeBuilder<TEntity>.HasNoKey` | only on `EntityTypeBuilder<TEntity>`, from `ModelBuilder.Entity<TEntity>()` |
-| `HasOne` | unsupported | - | no navigations, owned or complex types in the base |
-| `HasOneBuilder` | unsupported | - | no navigations, owned or complex types in the base |
+| `HasOne` | different | `EntityTypeBuilder<TEntity>.HasOne` | only on `EntityTypeBuilder<TEntity>`, from `ModelBuilder.Entity<TEntity>()` |
+| `HasOneBuilder` | unsupported | - | |
 | `HasQueryFilter` | unsupported | - | no global query filters: add the `Where` to each query |
 | `HasTrigger` | unsupported | - | |
 | `Ignore` | unsupported | - | put `[NotMapped]` on the property |
 | `IndexerProperty` | unsupported | - | |
 | `Metadata` | unsupported | - | |
-| `Navigation` | unsupported | - | no navigations, owned or complex types in the base |
-| `OwnsMany` | unsupported | - | no navigations, owned or complex types in the base |
-| `OwnsOne` | unsupported | - | no navigations, owned or complex types in the base |
-| `PrimitiveCollection` | unsupported | - | no navigations, owned or complex types in the base |
+| `Navigation` | unsupported | - | no navigation configuration (`AutoInclude`, access modes): relationships are configured with `HasOne` and `HasMany` |
+| `OwnsMany` | unsupported | - | no owned or complex types |
+| `OwnsOne` | unsupported | - | no owned or complex types |
+| `PrimitiveCollection` | unsupported | - | no primitive collections |
 | `Property` | different | `EntityTypeBuilder<TEntity>.Property` | only on `EntityTypeBuilder<TEntity>`, from `ModelBuilder.Entity<TEntity>()` |
 | `UsePropertyAccessMode` | unsupported | - | |
 
@@ -579,8 +618,8 @@ use the names form ([`EntityTypeBuilder<TEntity>`](#microsoftentityframeworkcore
 | EF Core | Status | Darkraise | Note |
 |---|---|---|---|
 | `.ctor` | unsupported | - | |
-| `ComplexCollection` | unsupported | - | no navigations, owned or complex types in the base |
-| `ComplexProperty` | unsupported | - | no navigations, owned or complex types in the base |
+| `ComplexCollection` | unsupported | - | no owned or complex types |
+| `ComplexProperty` | unsupported | - | no owned or complex types |
 | `HasAlternateKey` | unsupported | - | |
 | `HasAnnotation` | unsupported | - | |
 | `HasBaseType` | unsupported | - | no inheritance mapping: an entity type's base class may not be another entity type |
@@ -595,10 +634,10 @@ use the names form ([`EntityTypeBuilder<TEntity>`](#microsoftentityframeworkcore
 | `HasOne` | different | `EntityTypeBuilder<TEntity>.HasOne` | the generic expression form only: no overload naming the navigation or the related type by string or `Type` |
 | `HasQueryFilter` | unsupported | - | no global query filters: add the `Where` to each query |
 | `Ignore` | unsupported | - | put `[NotMapped]` on the property |
-| `Navigation` | unsupported | - | no navigations, owned or complex types in the base |
-| `OwnsMany` | unsupported | - | no navigations, owned or complex types in the base |
-| `OwnsOne` | unsupported | - | no navigations, owned or complex types in the base |
-| `PrimitiveCollection` | unsupported | - | no navigations, owned or complex types in the base |
+| `Navigation` | unsupported | - | no navigation configuration (`AutoInclude`, access modes): relationships are configured with `HasOne` and `HasMany` |
+| `OwnsMany` | unsupported | - | no owned or complex types |
+| `OwnsOne` | unsupported | - | no owned or complex types |
+| `PrimitiveCollection` | unsupported | - | no primitive collections |
 | `Property` | supported | `EntityTypeBuilder<TEntity>.Property` | |
 | `UsePropertyAccessMode` | unsupported | - | |
 
@@ -949,13 +988,13 @@ use the names form ([`EntityTypeBuilder<TEntity>`](#microsoftentityframeworkcore
 
 | EF Core | Status | Darkraise | Note |
 |---|---|---|---|
-| `[ForeignKey]` | unsupported | - | not read: the base has no navigations or foreign keys |
+| `[ForeignKey]` | supported | same attribute | |
 
 ### `System.ComponentModel.DataAnnotations.Schema.InversePropertyAttribute`
 
 | EF Core | Status | Darkraise | Note |
 |---|---|---|---|
-| `[InverseProperty]` | unsupported | - | not read: the base has no navigations |
+| `[InverseProperty]` | supported | same attribute | |
 
 ### `System.ComponentModel.DataAnnotations.Schema.NotMappedAttribute`
 
