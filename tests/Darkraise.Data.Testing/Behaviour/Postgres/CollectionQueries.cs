@@ -341,6 +341,53 @@ public static class CollectionQueries
             .ConfigureAwait(false);
     }
 
+    // UNION ALL keeps both copies of a customer the operands share: each copy holds its own whole collection, projected
+    // or included, tracked or not.
+    public static async Task Query_collections_Concatenated(DatabaseServer server, CancellationToken cancellation)
+    {
+        await using LedgerOracle oracle = await LedgerOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using Led.LedgerContext ledger = oracle.Ledger();
+        IReadOnlyList<Led.Customer> customers = oracle.Customers;
+        decimal m = 0m;
+
+        List<NameOrders> projected = await Same(
+                customers.Concat(customers.Where(c => c.MinTotal > m)).Select(c => new NameOrders(c.Name, c.Orders)),
+                ledger
+                    .Customers.Concat(ledger.Customers.Where(c => c.MinTotal > m))
+                    .Select(c => new NameOrders(c.Name, c.Orders)),
+                NameOrdersText,
+                "each copy of a customer the operands share, with its whole collection",
+                cancellation
+            )
+            .ConfigureAwait(false);
+        Check.True(
+            projected.Count > customers.Count,
+            "the operands share customers, so the result holds more rows than there are customers"
+        );
+
+        string expected(Led.Customer c) => $"{c.Id}|{OrdersText(c.Orders)}";
+        IEnumerable<Led.Customer> both = customers.Concat(customers.Where(c => c.MinTotal > m));
+        await using (Led.LedgerContext untracked = oracle.Ledger())
+        {
+            List<Led.Customer> copies = await untracked
+                .Customers.AsNoTracking()
+                .Concat(untracked.Customers.Where(c => c.MinTotal > m))
+                .Include(c => c.Orders)
+                .ToListAsync(cancellation)
+                .ConfigureAwait(false);
+            LedgerOracle.SameRows(both.Select(expected), copies.Select(expected), "an untracked include after Concat");
+        }
+        await using (Led.LedgerContext tracked = oracle.Ledger())
+        {
+            List<Led.Customer> copies = await tracked
+                .Customers.Concat(tracked.Customers.Where(c => c.MinTotal > m))
+                .Include(c => c.Orders)
+                .ToListAsync(cancellation)
+                .ConfigureAwait(false);
+            LedgerOracle.SameRows(both.Select(expected), copies.Select(expected), "a tracked include after Concat");
+        }
+    }
+
     // A32: a projected list of each scalar kind the ledger's orders hold.
     public static async Task Query_collections_ScalarKinds(DatabaseServer server, CancellationToken cancellation)
     {

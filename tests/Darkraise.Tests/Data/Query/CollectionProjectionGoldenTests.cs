@@ -271,6 +271,40 @@ public sealed class CollectionProjectionGoldenTests
             )
         );
 
+        // UNION ALL repeats a root as a join does, and so does a derived table over either: the rows are numbered.
+        string customers(int alias) =>
+            $"SELECT \"t{alias}\".\"Id\" AS \"c0\", \"t{alias}\".\"MinTotal\" AS \"c1\", \"t{alias}\".\"Name\" AS \"c2\" FROM \"Customer\" AS \"t{alias}\"";
+        string numbered(string inner) =>
+            "SELECT \"t3\".\"c0\", "
+            + Read("t4")
+            + ", \"t3\".\"c2\" FROM (SELECT \"t2\".\"c2\" AS \"c0\", \"t2\".\"c0\" AS \"c1\", ROW_NUMBER() OVER () AS \"c2\" FROM "
+            + inner
+            + ") AS \"t3\""
+            + string.Format(null, joined, 4, 3)
+            + " ORDER BY \"t3\".\"c2\", \"t4\".\"Id\"";
+        Writes(
+            (numbered("((" + customers(0) + ") UNION ALL (" + customers(1) + ")) AS \"t2\""), []),
+            Statement(ledger, ledger.Customers.Concat(ledger.Customers).Select(c => new { c.Name, c.Orders }))
+        );
+        Writes(
+            (
+                numbered(
+                    "("
+                        + customers(0)
+                        + " INNER JOIN \"Order\" AS \"t1\" ON \"t0\".\"Id\" = \"t1\".\"CustomerId\" LIMIT $1) AS \"t2\" WHERE \"t2\".\"c0\" > $2"
+                ),
+                [5L, 0]
+            ),
+            Statement(
+                ledger,
+                ledger
+                    .Customers.Join(ledger.Orders, c => c.Id, o => o.CustomerId, (c, o) => c)
+                    .Take(5)
+                    .Where(c => c.Id > 0)
+                    .Select(c => new { c.Name, c.Orders })
+            )
+        );
+
         IQueryable paged = ledger.Customers.OrderBy(c => c.Id).Take(3).Select(c => new { c.Name, c.Orders });
         string page(string limit) =>
             "SELECT \"t1\".\"c0\", "

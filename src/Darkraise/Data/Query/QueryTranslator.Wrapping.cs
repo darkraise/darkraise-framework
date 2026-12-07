@@ -108,7 +108,7 @@ internal static partial class QueryTranslator
             // A root the joins before it can repeat (a navigation's principal, a SelectMany, a Join) also numbers its
             // rows there, so that its collection rows group per occurrence rather than per key.
             bool collects = element is EntityElement { Includes: { } tree } && Collects(tree);
-            bool repeats = collects && !distinct && source is SqlJoinSource;
+            bool repeats = collects && !distinct && RepeatsRoots(source);
             if (collects && (Paged || distinct || repeats))
                 Wrap(keepOrderings: true, numbered: repeats);
             List<SqlOrdering> keys = [];
@@ -125,6 +125,17 @@ internal static partial class QueryTranslator
             }
             return Done(Current([.. items.Select(item => new SqlProjection(item, null))]), plan);
         }
+
+        // Whether a source can hold one root more than once: a join, UNION ALL, or a derived table over either that is
+        // not distinct.
+        private static bool RepeatsRoots(SqlSource? source) =>
+            source switch
+            {
+                SqlJoinSource => true,
+                SqlSetSource set => set.Kind == SqlSetKind.UnionAll,
+                SqlDerivedSource derived => !derived.Select.Distinct && RepeatsRoots(derived.Select.Source),
+                _ => false,
+            };
 
         // Orderings followed by keys, less any key the orderings already sort by.
         private static List<SqlOrdering> Merged(List<SqlOrdering> orderings, List<SqlOrdering> keys) =>
