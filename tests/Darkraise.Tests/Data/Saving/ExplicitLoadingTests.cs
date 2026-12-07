@@ -212,6 +212,12 @@ public sealed class ExplicitLoadingTests
         Assert.Throws<ArgumentException>(() => customerId.CurrentValue = "two");
         Assert.Throws<InvalidOperationException>(() => entry.Property("Missing"));
         Assert.Throws<InvalidOperationException>(() => shop.Entry(new Rel.Note()).Property("CustomerId").CurrentValue);
+
+        // A refused key leaves the entity as it was, so the context can still save.
+        Assert.Throws<InvalidOperationException>(() => entry.Property("Id").CurrentValue = 4);
+        Assert.Equal(3, note.Id);
+        Assert.Equal(3, entry.Property("Id").CurrentValue);
+        Assert.False(entry.Property("Id").IsModified);
     }
 
     private static ScriptStep Rows(params object?[][] rows) => ScriptStep.Rows(new StatementResult(-1, rows));
