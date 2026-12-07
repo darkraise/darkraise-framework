@@ -264,12 +264,9 @@ public static class ConcurrencyProbes
 
     public static async Task Keyed_statements(DatabaseServer server, CancellationToken cancellation)
     {
-        await using SchemaScope scope = await TableAsync(
-                server,
-                "INSERT INTO t (id, n) VALUES (1, 10), (2, 10), (3, 10)",
-                cancellation
-            )
-            .ConfigureAwait(false);
+        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await scope.ExecuteAsync(Table(scope.Schema), cancellation).ConfigureAwait(false);
+        await scope.ExecuteAsync("INSERT INTO t (id, n) VALUES (1, 10), (2, 10), (3, 10)", cancellation).ConfigureAwait(false);
         await scope
             .ExecuteAsync($"CREATE TABLE {scope.Schema}.b (id int PRIMARY KEY, r int NOT NULL)", cancellation)
             .ConfigureAwait(false);

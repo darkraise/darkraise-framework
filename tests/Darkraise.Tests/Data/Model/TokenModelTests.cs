@@ -86,6 +86,14 @@ public sealed class TokenModelTests
         public uint? Version { get; set; }
     }
 
+    public sealed class GetOnlyStamped
+    {
+        public int Id { get; set; }
+
+        [Timestamp]
+        public uint Version { get; } = 0;
+    }
+
     public sealed class BytesFluent
     {
         public int Id { get; set; }
@@ -217,6 +225,21 @@ public sealed class TokenModelTests
             $"- ShopContext: {entity}.Version: a row version on PostgreSQL is a uint mapped to the system column xmin. "
                 + "Fix: declare the property as uint.",
             line
+        );
+    }
+
+    [Fact]
+    public void Get_only_row_version_fails()
+    {
+        ModelBuilder model = new();
+        model.Entity<GetOnlyStamped>();
+
+        string[] lines = Assert.Throws<InvalidOperationException>(() => Build(model)).Message.Split('\n');
+        string line = Assert.Single(lines, line => line.Contains("GetOnlyStamped.Version", StringComparison.Ordinal));
+        Assert.StartsWith(
+            "- ShopContext: GetOnlyStamped.Version: the property is get-only, so a row read cannot set it.",
+            line,
+            StringComparison.Ordinal
         );
     }
 
