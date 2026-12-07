@@ -383,15 +383,27 @@ public sealed class CollectionProjectionGoldenTests
             "c.Orders" + Shape,
             Refused(ledger, ledger.Customers.Select(c => new { c.Name, Inner = new { c.Orders } })).Message
         );
-        Refused(ledger, ledger.Customers.Select(c => ledger.Orders.Where(o => o.CustomerId == c.Id).ToList()));
-        Refused(
-            ledger,
-            ledger
-                .Customers.GroupJoin(ledger.Orders, c => c.Id, o => o.CustomerId, (c, g) => new { c, g })
-                .Select(x => x.g.ToList())
+        Assert.Equal(
+            "ledger.Orders.Where(o => o.CustomerId == ((Nullable<Int32>)c.Id)).ToList(): the expression cannot be translated to SQL.",
+            Refused(ledger, ledger.Customers.Select(c => ledger.Orders.Where(o => o.CustomerId == c.Id).ToList())).Message
         );
-        Refused(ledger, ledger.Customers.Select(c => new { c.Name, One = c.Orders.Single() }));
-        Refused(ledger, ledger.Customers.Select(c => c.Orders.AsQueryable().Include(o => o.Lines).ToList()));
+        Assert.Equal(
+            "x.g.ToList(): the expression cannot be translated to SQL.",
+            Refused(
+                ledger,
+                ledger
+                    .Customers.GroupJoin(ledger.Orders, c => c.Id, o => o.CustomerId, (c, g) => new { c, g })
+                    .Select(x => x.g.ToList())
+            ).Message
+        );
+        Assert.Equal(
+            "c.Orders.Single(): Single of an entity is read through one of its members, such as First().Total.",
+            Refused(ledger, ledger.Customers.Select(c => new { c.Name, One = c.Orders.Single() })).Message
+        );
+        Assert.Equal(
+            "c.Orders.AsQueryable().Include(o => o.Lines).ToList(): the expression cannot be translated to SQL.",
+            Refused(ledger, ledger.Customers.Select(c => c.Orders.AsQueryable().Include(o => o.Lines).ToList())).Message
+        );
         Assert.EndsWith(
             ": a paged sequence that reads the outer row needs LATERAL, which this module does not write.",
             Refused(ledger, ledger.Customers.Select(c => c.Orders.Where(o => o.Total > c.MinTotal).Take(2).ToList())).Message,

@@ -132,9 +132,18 @@ public sealed class EntityEqualityGoldenTests
             Refused(ledger, ledger.OrderViews.Where(v => v == view)).Message,
             StringComparison.Ordinal
         );
-        Refused(ledger, ledger.Orders.Where(o => list.Contains(o.Customer!)));
-        Refused(ledger, ledger.Orders.OrderBy(o => o.Customer));
-        Refused(ledger, ledger.Orders.Join(ledger.Customers, o => o.Customer, c => c, (o, c) => o.Id));
+        Assert.Equal(
+            "o.Customer: an entity cannot be used as a value.",
+            Refused(ledger, ledger.Orders.Where(o => list.Contains(o.Customer!))).Message
+        );
+        Assert.Equal(
+            "o.Customer: an entity cannot be used as a value.",
+            Refused(ledger, ledger.Orders.OrderBy(o => o.Customer)).Message
+        );
+        Assert.Equal(
+            "o.Customer: an entity cannot be used as a value.",
+            Refused(ledger, ledger.Orders.Join(ledger.Customers, o => o.Customer, c => c, (o, c) => o.Id)).Message
+        );
 
         object held = line;
         Assert.Throws<InvalidOperationException>(() =>
