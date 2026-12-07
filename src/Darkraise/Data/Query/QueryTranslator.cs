@@ -77,6 +77,11 @@ internal static partial class QueryTranslator
 
     private const string CollectionsLater = "Collection navigations in queries arrive with epic 17.";
 
+    private const string OrderAfterSelectMany = "order the result after the SelectMany.";
+
+    private const string NeedsLateral =
+        "a paged sequence that reads the outer row needs LATERAL, which this module does not write.";
+
     /// <summary>Translates <paramref name="key"/>'s tree and terminal operator.</summary>
     /// <param name="key">The query's shape.</param>
     /// <param name="nullPattern">Which of the query's values are null (<see cref="NullPattern"/>).</param>
