@@ -29,6 +29,17 @@ internal static class RemoteGuardRules
             ExperimentalId = "DRREMOTE001",
             RuleNames = Names,
             Layers = RemoteLayerTable.Instance,
+            NoPublicTypeNamespaces = ["Cryptography"],
+            ForbiddenFrameworkTypes =
+            [
+                "System.Security.Cryptography.DSA",
+                "System.Security.Cryptography.MD5",
+                "System.Security.Cryptography.HMACMD5",
+                "System.Security.Cryptography.TripleDES",
+                "System.Security.Cryptography.DES",
+                "System.Security.Cryptography.RC2",
+            ],
+            ForbiddenFrameworkNamespaces = ["System.IO.Compression"],
         };
 
     // The production rules over one fixture namespace of this assembly, with the fixtures' stand-in for logging.

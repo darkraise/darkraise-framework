@@ -154,6 +154,21 @@ internal static class GuardScanner
     private static bool FirstParameterIs(MethodBase method, Type type) =>
         method.GetParameters() is [var first, ..] && first.ParameterType == type;
 
+    // Rule G9: a framework type the rules name, a type derived from one, or a type in a namespace they name.
+    private static bool IsForbiddenFramework(Type target, GuardRules rules)
+    {
+        if (rules.ForbiddenFrameworkNamespaces.Any(forbidden => InRoot(target.Namespace, forbidden)))
+            return true;
+        if (rules.ForbiddenFrameworkTypes.Count == 0)
+            return false;
+        for (Type? candidate = target; candidate is not null; candidate = candidate.BaseType)
+        {
+            if (candidate.FullName is { } name && rules.ForbiddenFrameworkTypes.Contains(name))
+                return true;
+        }
+        return false;
+    }
+
     // Every position of one type in which it can name another type, each reported with the member that holds it.
     private sealed class TypeScan(Type type, string owner, GuardRules rules, HashSet<GuardViolation> found)
     {
@@ -190,7 +205,8 @@ internal static class GuardScanner
             }
         }
 
-        // Rule G6: a public top-level type ships only under the module's experimental diagnostic id.
+        // Rule G6: a public top-level type ships only under the module's experimental diagnostic id, and never in a
+        // namespace the rules keep internal.
         private void Marking()
         {
             if (type.DeclaringType is not null || !type.IsPublic)
@@ -200,6 +216,8 @@ internal static class GuardScanner
             string id = marking?.ConstructorArguments is [{ Value: string declared }, ..] ? declared : string.Empty;
             if (id != rules.ExperimentalId)
                 found.Add(new GuardViolation(Name(rules, "G6"), type.FullName!, string.Empty, string.Empty, id));
+            if (rules.NoPublicTypeNamespaces.Any(entry => InRoot(type.Namespace, rules.Root + "." + entry)))
+                found.Add(new GuardViolation(Name(rules, "G6"), type.FullName!, string.Empty, "namespace", type.Namespace!));
         }
 
         private void Signature(MethodBase method)
@@ -334,6 +352,8 @@ internal static class GuardScanner
                     found.Add(new GuardViolation(Name(rules, "G1"), owner, member, position, name));
                 if (!rules.Layers.Allows(rules, type, target))
                     found.Add(new GuardViolation(Name(rules, "G5"), owner, member, position, name));
+                if (IsForbiddenFramework(target, rules) && !rules.FrameworkAllowed.ContainsKey($"{owner} -> {name}"))
+                    found.Add(new GuardViolation(Name(rules, "G9"), owner, member, position, name));
             }
         }
     }
