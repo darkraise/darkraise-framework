@@ -1932,7 +1932,6 @@ public sealed class DataRelationshipsAcceptanceQueries
                     .GroupJoin(db.Set<RqShop.Order>(), c => c.Id, o => o.CustomerId, (c, os) => new { c, os })
                     .ToListAsync(Ct),
             () => db.Set<RqShop.Customer>().Select(c => c.Orders).ToListAsync(Ct),
-            () => db.Set<RqShop.Customer>().SelectMany(c => c.Orders.OrderBy(o => o.Id).Take(1)).ToListAsync(Ct),
             () =>
                 db.Set<RqShop.Customer>()
                     .Include(c => c.Orders.Where(o => o.Total > 1))

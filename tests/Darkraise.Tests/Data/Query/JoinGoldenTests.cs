@@ -214,7 +214,6 @@ public sealed class JoinGoldenTests
     {
         using Rel.ShopContext shop = Shop();
         const string alone = ": the groups of a GroupJoin cannot be part of a query's result.";
-        const string paging = ": the inner sequence of a SelectMany cannot order, skip or take.";
 
         var grouped = shop.Set<Rel.Customer>()
             .GroupJoin(shop.Set<Rel.Order>(), c => c.Id, o => o.CustomerId, (c, g) => new { c, g });
@@ -222,14 +221,9 @@ public sealed class JoinGoldenTests
         await Refused(grouped, printed + alone);
         await Refused(grouped.Where(x => x.c.Id > 0), printed + alone);
 
-        await Refused(shop.Set<Rel.Customer>().SelectMany(c => c.Orders.Take(1)), "c.Orders.Take(<Int32>)" + paging);
         await Refused(
             shop.Set<Rel.Customer>().SelectMany(c => c.Orders.OrderBy(o => o.Id)),
-            "c.Orders.OrderBy(o => o.Id)" + paging
-        );
-        await Refused(
-            shop.Set<Rel.Customer>().SelectMany(c => shop.Set<Rel.Order>().Skip(2)),
-            "shop.Set().Skip(<Int32>)" + paging
+            "c.Orders.OrderBy(o => o.Id): order the result after the SelectMany."
         );
         await Refused(
             shop.Set<Rel.Customer>().SelectMany(c => c.Orders.Select(o => o.Lines)),

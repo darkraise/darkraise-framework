@@ -230,67 +230,100 @@ internal static partial class QueryTranslator
             }
         }
 
-        // A filtered collection is a derived table of its dependents holding the filter's Where; when the filter pages,
-        // each row is numbered within its owner by the filter's orderings, then the target's key, and the join keeps the
-        // page's numbers (spec §3.7, decision 14). The filter's orderings order the collection ahead of the key.
-        private Inner Filtered(EntityElement owner, IncludeNode child, List<SqlOrdering> keys, out EntityElement? row)
+        // A filtered collection is the numbered builder's derived table of its dependents, joined on the owner's key
+        // (spec §3.7, decision 14). The filter's orderings order the collection ahead of the key.
+        private Inner Filtered(EntityElement owner, IncludeNode child, List<SqlOrdering> keys, out EntityElement? row) =>
+            NavigationNumbered(
+                owner,
+                child.Navigation,
+                child.SkipNavigation,
+                SequenceSteps.OfFilter(child.Filter),
+                keys,
+                out row
+            );
+
+        // The derived table of a collection or skip navigation's targets under the steps, joined on the owner's key; a
+        // skip navigation's join row is in the table too, and partitions it.
+        private Inner NavigationNumbered(
+            EntityElement owner,
+            RuntimeNavigation? navigation,
+            RuntimeSkipNavigation? skip,
+            SequenceSteps steps,
+            List<SqlOrdering> keys,
+            out EntityElement? row
+        )
+        {
+            RuntimeEntityType targetType = skip?.TargetType ?? navigation!.TargetType;
+            IReadOnlyList<RuntimeProperty> ownerKey;
+            IReadOnlyList<RuntimeProperty> dependentKey;
+            EntityElement? crossed = null;
+            if (skip is not null)
+            {
+                ownerKey = skip.ForeignKey.PrincipalKey.Properties;
+                dependentKey = skip.ForeignKey.Properties;
+            }
+            else
+            {
+                ownerKey = navigation!.ForeignKey!.PrincipalKey.Properties;
+                dependentKey = navigation.ForeignKey.Properties;
+            }
+            Inner numbered = Numbered(
+                steps,
+                inner =>
+                {
+                    inner.rootType = targetType.ClrType;
+                    inner.entityType = targetType;
+                    if (skip is not null)
+                    {
+                        Inner pair = inner.SkipInner(owner, skip, out EntityElement joinRow);
+                        crossed = joinRow;
+                        inner.source = pair.Source;
+                        return (pair.Element, joinRow);
+                    }
+                    string table = "t" + ++inner.aliases;
+                    inner.source = new SqlTableSource(TableOf(targetType), table);
+                    return (TableElement(targetType, table, optional: false), null);
+                },
+                dependents =>
+                    [.. dependentKey.Select(property => (crossed ?? (EntityElement)dependents).Columns[property.Index])],
+                keys,
+                out row
+            );
+            SqlExpression on = KeyEquality(owner, ownerKey, row ?? (EntityElement)numbered.Element, dependentKey);
+            return numbered with { Predicate = numbered.Predicate is { } kept ? And(on, kept) : on };
+        }
+
+        // The one builder of a numbered derived table (spec §3.8): start positions a nested translation on the
+        // sequence's rows (an entity element, and a join row when it crosses one); the steps' filters, orderings and
+        // selector apply inside it, so a reference navigation a step reads joins there; when the steps page, each row is
+        // numbered within the partition by the orderings, then the entity's key. The Inner's predicate keeps the page,
+        // and keys receives the orderings, then the key, over the derived table's columns.
+        private Inner Numbered(
+            SequenceSteps steps,
+            Func<Translation, (Element Element, EntityElement? Row)> start,
+            Func<Element, IReadOnlyList<SqlExpression>> partition,
+            List<SqlOrdering> keys,
+            out EntityElement? row
+        )
         {
             var inner = new Translation(model, rowTypes, dialect, expressions, sensitive)
             {
                 ignoreIncludes = true,
                 aliases = aliases,
                 setSlots = setSlots,
-                rootType = child.Target.ClrType,
-                entityType = child.Target,
             };
-            EntityElement? crossed = null;
-            IReadOnlyList<RuntimeProperty> ownerKey;
-            IReadOnlyList<RuntimeProperty> dependentKey;
-            if (child.SkipNavigation is { } skip)
-            {
-                Inner pair = inner.SkipInner(owner, skip, out EntityElement joinRow);
-                crossed = joinRow;
-                inner.source = pair.Source;
-                inner.element = pair.Element;
-                ownerKey = skip.ForeignKey.PrincipalKey.Properties;
-                dependentKey = skip.ForeignKey.Properties;
-            }
-            else
-            {
-                string table = "t" + ++inner.aliases;
-                inner.source = new SqlTableSource(TableOf(child.Target), table);
-                inner.element = TableElement(child.Target, table, optional: false);
-                ownerKey = child.Navigation!.ForeignKey!.PrincipalKey.Properties;
-                dependentKey = child.Navigation.ForeignKey.Properties;
-            }
-            var dependents = (EntityElement)inner.element;
-            EntityElement side = crossed ?? dependents;
-
-            foreach (MethodCallExpression step in child.Filter)
-            {
-                string name = step.Method.Name;
-                switch (name)
-                {
-                    case nameof(Enumerable.Where):
-                        inner.predicate = And(inner.predicate, inner.Predicate((LambdaExpression)StripQuotes(step.Arguments[1])));
-                        break;
-                    case nameof(Enumerable.OrderBy)
-                    or nameof(Enumerable.OrderByDescending)
-                    or nameof(Enumerable.ThenBy)
-                    or nameof(Enumerable.ThenByDescending):
-                        if (name.StartsWith("OrderBy", StringComparison.Ordinal))
-                            inner.orderings = [];
-                        SqlExpression by = inner.Body((LambdaExpression)StripQuotes(step.Arguments[1])).Sql;
-                        inner.orderings.Add(new SqlOrdering(by, name.EndsWith("Descending", StringComparison.Ordinal)));
-                        break;
-                    case nameof(Enumerable.Skip):
-                        inner.offset = inner.Count(step.Arguments[1]);
-                        break;
-                    default:
-                        inner.limit = inner.Count(step.Arguments[1]);
-                        break;
-                }
-            }
+            (Element first, EntityElement? crossed) = start(inner);
+            var dependents = (EntityElement)first;
+            inner.element = dependents;
+            foreach (LambdaExpression filter in steps.Filters)
+                inner.predicate = And(inner.predicate, inner.Predicate(filter));
+            foreach ((LambdaExpression key, bool descending) in steps.Orderings)
+                inner.orderings.Add(new SqlOrdering(inner.Body(key).Sql, descending));
+            if (steps.Skip is { } skip)
+                inner.offset = inner.Count(skip);
+            if (steps.Take is { } take)
+                inner.limit = inner.Count(take);
+            Element shaped = steps.Selector is { } selector ? inner.Selected(selector) : dependents;
 
             string alias = "t" + ++inner.aliases;
             List<SqlProjection> projection = [];
@@ -303,26 +336,34 @@ internal static partial class QueryTranslator
                 columns.TryAdd(expression, column);
                 return column;
             }
+            SqlColumnRef Known(SqlExpression expression) =>
+                columns.TryGetValue(expression, out SqlColumnRef? known) ? known : Column(expression);
 
             SqlExpression[] mapped =
             [
-                .. dependents.Columns.Select(column => Column(column)),
+                .. Expressions(shaped).Select(column => Column(column)),
                 .. (crossed?.Columns ?? []).Select(column => Column(column)),
             ];
-            List<SqlOrdering> ordered = [];
-            foreach (SqlOrdering ordering in inner.orderings)
-            {
-                SqlColumnRef column = columns.TryGetValue(ordering.Expression, out SqlColumnRef? known)
-                    ? known
-                    : Column(ordering.Expression);
-                ordered.Add(new SqlOrdering(column, ordering.Descending));
-            }
+            List<SqlOrdering> ordered =
+            [
+                .. inner.orderings.Select(ordering => new SqlOrdering(Known(ordering.Expression), ordering.Descending)),
+            ];
+            List<SqlOrdering> byKey =
+                shaped == dependents
+                    ? []
+                    :
+                    [
+                        .. KeyOrdering(dependents)
+                            .Select(ordering => new SqlOrdering(Known(ordering.Expression), ordering.Descending)),
+                    ];
 
             SqlExpression? kept = null;
             if (inner.limit is not null || inner.offset is not null)
             {
-                SqlExpression[] partition = [.. dependentKey.Select(property => side.Columns[property.Index])];
-                SqlColumnRef number = Column(new SqlRowNumber(partition, [.. inner.orderings, .. KeyOrdering(dependents)]), "rn");
+                SqlColumnRef number = Column(
+                    new SqlRowNumber(partition(dependents), [.. inner.orderings, .. KeyOrdering(dependents)]),
+                    "rn"
+                );
                 if (inner.offset is { } skipped)
                     kept = Compare(SqlOperator.Greater, number, skipped);
                 if (inner.limit is { } taken)
@@ -337,12 +378,11 @@ internal static partial class QueryTranslator
             var select = new SelectExpression(inner.source, inner.predicate, [], null, null, false, projection);
             aliases = inner.aliases;
             int next = 0;
-            var target = (EntityElement)Remap(dependents, mapped, ref next);
+            Element target = Remap(shaped, mapped, ref next);
             row = crossed is null ? null : (EntityElement)Remap(crossed, mapped, ref next);
-            SqlExpression on = KeyEquality(owner, ownerKey, row ?? target, dependentKey);
             keys.AddRange(ordered);
-            keys.AddRange(KeyOrdering(target));
-            return new Inner(new SqlDerivedSource(select, alias), target, kept is null ? on : And(on, kept));
+            keys.AddRange(shaped == dependents ? KeyOrdering((EntityElement)target) : byKey);
+            return new Inner(new SqlDerivedSource(select, alias), target, kept);
         }
 
         private static SqlBinary Compare(SqlOperator comparison, SqlExpression left, SqlExpression right) =>

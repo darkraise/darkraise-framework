@@ -115,8 +115,9 @@ internal static partial class QueryTranslator
                 left = true;
                 body = empty.Arguments[0];
             }
-            RefusePaging(body);
-            Inner inner = Collection(body, collection.Parameters[0]);
+            Inner inner = RefusePaging(body)
+                ? PagedInner(body, collection.Parameters[0])
+                : Collection(body, collection.Parameters[0]);
             Element joined = inner.Element;
             SqlExpression? on = inner.Predicate;
             SqlJoinKind kind =
@@ -142,31 +143,71 @@ internal static partial class QueryTranslator
             element = selected;
         }
 
-        // An inner sequence of a SelectMany never orders, skips or takes: a join would lose it.
-        private void RefusePaging(Expression body)
+        // An inner sequence of a SelectMany that orders without paging is refused, as a join would lose the order; one
+        // that skips or takes is numbered (spec §3.8). Returns whether it pages.
+        private bool RefusePaging(Expression body)
         {
+            bool orders = false;
+            bool pages = false;
             for (
                 Expression node = body;
                 node is MethodCallExpression { Arguments.Count: > 0 } call && IsSequence(call);
                 node = call.Arguments[0]
             )
             {
-                if (
-                    call.Method.Name
-                    is nameof(Queryable.OrderBy)
-                        or nameof(Queryable.OrderByDescending)
-                        or nameof(Queryable.ThenBy)
-                        or nameof(Queryable.ThenByDescending)
-                        or nameof(Queryable.Skip)
-                        or nameof(Queryable.Take)
-                        or nameof(Queryable.SkipWhile)
-                        or nameof(Queryable.TakeWhile)
-                )
+                switch (call.Method.Name)
                 {
-                    throw Refused(body, "the inner sequence of a SelectMany cannot order, skip or take.");
+                    case nameof(Queryable.OrderBy)
+                    or nameof(Queryable.OrderByDescending)
+                    or nameof(Queryable.ThenBy)
+                    or nameof(Queryable.ThenByDescending):
+                        orders = true;
+                        break;
+                    case nameof(Queryable.Skip) or nameof(Queryable.Take):
+                        pages = true;
+                        break;
+                    case nameof(Queryable.SkipWhile) or nameof(Queryable.TakeWhile):
+                        throw Refused(body, "the inner sequence of a SelectMany cannot order, skip or take.");
                 }
             }
+            if (orders && !pages)
+                throw Refused(body, OrderAfterSelectMany);
+            return pages;
         }
+
+        // A paged inner of a SelectMany: over a collection or skip navigation of the outer element, the numbered
+        // builder's derived table joined on the owner's key with the page in the ON; an uncorrelated sequence is wrapped
+        // and cross joined. A step or a sequence that reads the outer row needs LATERAL.
+        private Inner PagedInner(Expression body, ParameterExpression owner)
+        {
+            SequenceSteps steps = SequenceSteps.Read(body, out Expression start, sensitive);
+            var outer = new ParameterFinder([owner, .. scope.Keys]);
+            if (start is MemberExpression { Expression: { } path } member && Resolve(path, owner) is EntityElement entity)
+            {
+                RuntimeNavigation? navigation = entity.Type.FindNavigation(member.Member.Name) is { IsCollection: true } found
+                    ? found
+                    : null;
+                RuntimeSkipNavigation? skip = navigation is null
+                    ? entity.Type.SkipNavigations.FirstOrDefault(candidate => candidate.Name == member.Member.Name)
+                    : null;
+                if (navigation is not null || skip is not null)
+                {
+                    if (ReadsOuter(steps, outer))
+                        throw Refused(body, NeedsLateral);
+                    return NavigationNumbered(entity, navigation, skip, steps, [], out _);
+                }
+            }
+            if (outer.Finds(body))
+                throw Refused(body, NeedsLateral);
+            return Scoped(() => InnerQuery(body, correlated: false), (owner, element));
+        }
+
+        private static bool ReadsOuter(SequenceSteps steps, ParameterFinder outer) =>
+            steps.Filters.Any(filter => outer.Finds(filter.Body))
+            || steps.Orderings.Any(ordering => outer.Finds(ordering.Key.Body))
+            || (steps.Skip is { } skip && outer.Finds(skip))
+            || (steps.Take is { } take && outer.Finds(take))
+            || (steps.Selector is { } selector && outer.Finds(selector.Body));
 
         // The collection of a SelectMany: a collection or skip navigation of an entity, or a GroupJoin's groups, each
         // filtered by Where only; otherwise a set slot composed with operators, read by a translation of its own.
