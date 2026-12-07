@@ -361,49 +361,61 @@ public class HtmlDocument : HtmlNode
     /// <summary>
     /// Saves this document to the file at <paramref name="path"/> using <see cref="Encoding"/>.
     /// The markup is <see cref="OuterHtml"/>: text and attribute values are escaped, and a tree nested deeper
-    /// than 1,024 levels throws <see cref="InvalidOperationException"/>.
+    /// than 1,024 levels throws <see cref="InvalidOperationException"/>. A character of text or of an attribute
+    /// value that <see cref="Encoding"/> cannot represent is written as a numeric character reference
+    /// (<c>&amp;#x4E2D;</c>); text inside <c>script</c>, <c>style</c> and <c>xmp</c> and comments are left to the
+    /// encoding.
     /// </summary>
     /// <param name="path">The destination file path.  The file is created or overwritten.</param>
     public void Save(string path)
     {
-        File.WriteAllText(path, OuterHtml, Encoding);
+        File.WriteAllText(path, HtmlWriter.OuterMarkup(this, Encoding), Encoding);
     }
 
     /// <summary>
     /// Writes this document to the provided <see cref="Stream"/> using <see cref="Encoding"/>.
     /// The markup is <see cref="OuterHtml"/>: text and attribute values are escaped, and a tree nested deeper
-    /// than 1,024 levels throws <see cref="InvalidOperationException"/>.
+    /// than 1,024 levels throws <see cref="InvalidOperationException"/>. A character of text or of an attribute
+    /// value that <see cref="Encoding"/> cannot represent is written as a numeric character reference
+    /// (<c>&amp;#x4E2D;</c>); text inside <c>script</c>, <c>style</c> and <c>xmp</c> and comments are left to the
+    /// encoding.
     /// </summary>
     /// <param name="stream">The stream to write to.</param>
     public void Save(Stream stream)
     {
         using var writer = new StreamWriter(stream, Encoding, leaveOpen: true);
-        writer.Write(OuterHtml);
+        writer.Write(HtmlWriter.OuterMarkup(this, Encoding));
     }
 
     /// <summary>
     /// Asynchronously saves this document to the file at <paramref name="path"/>.
     /// The markup is <see cref="OuterHtml"/>: text and attribute values are escaped, and a tree nested deeper
-    /// than 1,024 levels throws <see cref="InvalidOperationException"/>.
+    /// than 1,024 levels throws <see cref="InvalidOperationException"/>. A character of text or of an attribute
+    /// value that <see cref="Encoding"/> cannot represent is written as a numeric character reference
+    /// (<c>&amp;#x4E2D;</c>); text inside <c>script</c>, <c>style</c> and <c>xmp</c> and comments are left to the
+    /// encoding.
     /// </summary>
     /// <param name="path">The destination file path.  The file is created or overwritten.</param>
     /// <param name="cancellationToken">A token to cancel the asynchronous operation.</param>
     public async Task SaveAsync(string path, CancellationToken cancellationToken = default)
     {
-        await File.WriteAllTextAsync(path, OuterHtml, Encoding, cancellationToken);
+        await File.WriteAllTextAsync(path, HtmlWriter.OuterMarkup(this, Encoding), Encoding, cancellationToken);
     }
 
     /// <summary>
     /// Asynchronously writes this document to the provided <see cref="Stream"/>.
     /// The markup is <see cref="OuterHtml"/>: text and attribute values are escaped, and a tree nested deeper
-    /// than 1,024 levels throws <see cref="InvalidOperationException"/>.
+    /// than 1,024 levels throws <see cref="InvalidOperationException"/>. A character of text or of an attribute
+    /// value that <see cref="Encoding"/> cannot represent is written as a numeric character reference
+    /// (<c>&amp;#x4E2D;</c>); text inside <c>script</c>, <c>style</c> and <c>xmp</c> and comments are left to the
+    /// encoding.
     /// </summary>
     /// <param name="stream">The stream to write to.</param>
     /// <param name="cancellationToken">A token to cancel the asynchronous operation.</param>
     public async Task SaveAsync(Stream stream, CancellationToken cancellationToken = default)
     {
         await using var writer = new StreamWriter(stream, Encoding, leaveOpen: true);
-        await writer.WriteAsync(OuterHtml.AsMemory(), cancellationToken);
+        await writer.WriteAsync(HtmlWriter.OuterMarkup(this, Encoding).AsMemory(), cancellationToken);
     }
 
     // -------------------------------------------------------------------------
