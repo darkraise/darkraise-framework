@@ -55,6 +55,7 @@ public sealed partial class GateCheckTests
             DateTime day = new(2025, 3, 2, 0, 0, 0, DateTimeKind.Utc);
             DateTime since = new(2026, 3, 1, 0, 0, 0, DateTimeKind.Utc);
             var customer = new Led.Customer { Id = 7, Name = "Ada" };
+            var order = new Led.Order { Id = 9 };
 
             static Led.LedgerContext L(DbContext c) => (Led.LedgerContext)c;
 
@@ -252,6 +253,44 @@ public sealed partial class GateCheckTests
                     TerminalOperator.ToList
                 ),
                 (
+                    "Equality/contains",
+                    c =>
+                    {
+                        Led.LedgerContext l = L(c);
+                        return l
+                            .Customers.Where(x => x.Orders.Contains(order) || l.Orders.Where(o => o.Total > t).Contains(order))
+                            .Select(x => x.Id);
+                    },
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Subqueries/composed",
+                    c =>
+                    {
+                        Led.LedgerContext l = L(c);
+                        return l.Customers.Select(x => new
+                        {
+                            Quantity = x
+                                .Orders.Join(l.Lines, o => o.Id, li => li.OrderId, (o, li) => li.Quantity)
+                                .Where(q => q > n)
+                                .Sum(),
+                            Statuses = x.Orders.Where(o => o.Total > t).GroupBy(o => o.Status).Count(),
+                        });
+                    },
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Subqueries/wrapped",
+                    c =>
+                        L(c)
+                            .Customers.Where(x =>
+                                x.Orders.OrderBy(o => o.Id).Take(n).All(o => o.Total > t)
+                                && x.Orders.OrderBy(o => o.Id).Skip(s).Contains(order)
+                            )
+                            .Select(x => x.Id),
+                    TerminalOperator.ToList
+                ),
+                (
                     "Positions/paged-inner",
                     c => L(c).Customers.SelectMany(x => x.Orders.Where(o => o.Total > t).OrderBy(o => o.Id).Skip(s).Take(n)),
                     TerminalOperator.ToList
@@ -314,6 +353,25 @@ public sealed partial class GateCheckTests
                                 Best = g.OrderByDescending(o => o.Total).First(),
                                 BestTotal = g.OrderByDescending(o => o.Total).First().Total,
                             }),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Groups/result-selector",
+                    c =>
+                        L(c)
+                            .Orders.GroupBy(
+                                o => o.CustomerId,
+                                (k, g) => new { Key = k, Top = g.Where(o => o.Total > t).OrderBy(o => o.Total).Take(n).ToList() }
+                            ),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Projections/concatenated",
+                    c =>
+                        L(c)
+                            .Customers.Where(x => x.Name != name)
+                            .Concat(L(c).Customers.Where(x => x.MinTotal > t))
+                            .Select(x => new { x.Name, x.Orders }),
                     TerminalOperator.ToList
                 ),
                 (
@@ -1122,10 +1180,14 @@ public sealed partial class GateCheckTests
                     sentinel = Enum.ToObject(value.GetType(), 70 + n);
                     text = (70 + n).ToString(CultureInfo.InvariantCulture);
                     break;
-                // An entity compared by its key (spec §3.9): a new entity whose key is the sentinel.
+                // An entity compared by its key (spec §3.10): a new entity whose key is the sentinel.
                 case Led.Customer:
                     sentinel = new Led.Customer { Id = 7_777_001 + n };
-                    text = sentinel is Led.Customer { Id: var id } ? id.ToString(CultureInfo.InvariantCulture) : "";
+                    text = (7_777_001 + n).ToString(CultureInfo.InvariantCulture);
+                    break;
+                case Led.Order:
+                    sentinel = new Led.Order { Id = 7_777_001 + n };
+                    text = (7_777_001 + n).ToString(CultureInfo.InvariantCulture);
                     break;
                 default:
                     throw new InvalidOperationException($"No sentinel for a value of type {type.Name}.");
