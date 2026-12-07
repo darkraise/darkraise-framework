@@ -12,7 +12,11 @@ namespace Darkraise.Imaging.Codecs.Bmp;
 // transparent. A file that ends inside its pixel data keeps the pixels it holds whole; every later pixel is zero and
 // one warning names where the data stops. A BI_PNG or BI_JPEG file holds a whole PNG or JPEG file as its pixel data:
 // that codec decodes it, and its rows are delivered as Bgra8.
-/// <summary>The BMP codec: identifies and decodes BMP images as straight <see cref="PixelFormat.Bgra8"/>.</summary>
+/// <summary>
+/// The BMP codec: identifies and decodes BMP images as straight <see cref="PixelFormat.Bgra8"/>, and encodes one
+/// straight <see cref="PixelFormat.Bgra8"/> or <see cref="PixelFormat.Rgba8"/> frame at the depth
+/// <see cref="BmpEncoderOptions"/> names, with its ICC profile when the options carry one.
+/// </summary>
 public sealed class BmpCodec : IImageCodec
 {
     /// <summary>Creates the codec; it holds no state.</summary>
@@ -33,10 +37,10 @@ public sealed class BmpCodec : IImageCodec
     public ImageFormatInfo Format => Info;
 
     /// <inheritdoc />
-    public CodecCapabilities Capabilities => CodecCapabilities.Decode;
+    public CodecCapabilities Capabilities => CodecCapabilities.Decode | CodecCapabilities.Encode;
 
     /// <inheritdoc />
-    public IReadOnlyList<PixelFormat> EncodeFormats => [];
+    public IReadOnlyList<PixelFormat> EncodeFormats => BmpEncoder.Formats;
 
     /// <inheritdoc />
     public MetadataSupport MetadataSupport => MetadataSupport.IccProfile;
@@ -100,12 +104,32 @@ public sealed class BmpCodec : IImageCodec
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// Options that are not <see cref="BmpEncoderOptions"/> encode with its defaults and their own metadata. The
+    /// frame is read before a second one is asked for, and nothing is written when the encode is refused.
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// There is no frame or more than one, the frame is outside <see cref="EncodeFormats"/>,
+    /// <see cref="BmpEncoderOptions.Rle"/> is set for a depth without a run-length form, or the image is too large
+    /// for a BMP of the depth.
+    /// </exception>
     public void Encode(
         IEnumerable<EncodeFrame> frames,
         Stream output,
         EncoderOptions options,
         CancellationToken cancellationToken
-    ) => throw new NotSupportedException("The BMP codec does not encode.");
+    )
+    {
+        ArgumentNullException.ThrowIfNull(frames);
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(options);
+        BmpEncoder.Encode(
+            frames,
+            output,
+            options as BmpEncoderOptions ?? new BmpEncoderOptions { Metadata = options.Metadata },
+            cancellationToken
+        );
+    }
 
     private static ImageInfo Describe(BmpHeader bmp, byte[]? profile, DecodeWarning? damage) =>
         new()

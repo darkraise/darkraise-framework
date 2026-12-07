@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Darkraise.Imaging.Codecs.Bmp;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tests.Architecture;
 using Darkraise.Imaging.Tests.Codecs;
@@ -75,12 +76,17 @@ public sealed class SimpleFormatsAcceptanceTests
         nested.Png_and_jpeg_payloads_decode_as_their_codecs_do(4);
     }
 
-    [Fact(Skip = "Task 20")]
+    [Fact]
     public void A5_BmpIccProfileRoundTrips()
     {
         var icc = new BmpIccTests();
         icc.An_embedded_profile_is_reported_by_Identify_and_Decode();
         icc.A_profile_over_MaxMetadataBytes_throws_before_it_is_read();
+        var encoder = new BmpEncoderTests();
+        encoder.A_profile_round_trips(BmpDepth.Auto, false);
+        encoder.A_profile_round_trips(BmpDepth.Argb32, false);
+        encoder.A_profile_round_trips(BmpDepth.Rgb565, false);
+        encoder.A_profile_round_trips(BmpDepth.Indexed8, true);
     }
 
     [Fact]
@@ -406,8 +412,44 @@ public sealed class SimpleFormatsAcceptanceTests
             registry.Default_registry_detects_the_simple_formats(row.Data.Item1, row.Data.Item2, row.Data.Item3);
     }
 
-    [Fact(Skip = "Task 20")]
-    public void A18_BmpEncodeRoundTrips() { }
+    [Fact]
+    public void A18_BmpEncodeRoundTrips()
+    {
+        var encoder = new BmpEncoderTests();
+        string[] names =
+        [
+            "rgb24-opaque",
+            "rgb24-drops-alpha",
+            "argb32-alpha",
+            "argb32-transparent",
+            "indexed8-16",
+            "indexed4-16",
+            "indexed1-2",
+            "indexed8-rle-16",
+            "indexed4-rle-16",
+            "indexed8-257",
+            "indexed8-257-wu-diffused",
+            "indexed4-257-ordered",
+            "indexed1-16",
+            "rgb555",
+            "rgb565",
+        ];
+        foreach (string name in names)
+            encoder.Each_depth_decodes_back(name);
+        encoder.Rle_round_trips_long_runs_and_long_literals(BmpDepth.Indexed4);
+        encoder.Rle_round_trips_long_runs_and_long_literals(BmpDepth.Indexed8);
+
+        encoder.Auto_picks_by_alpha_and_headers_follow_the_depth(BmpDepth.Auto, false, false, 40, 24, 0);
+        encoder.Auto_picks_by_alpha_and_headers_follow_the_depth(BmpDepth.Auto, true, false, 108, 32, 3);
+        encoder.Auto_picks_by_alpha_and_headers_follow_the_depth(BmpDepth.Rgb24, true, false, 40, 24, 0);
+        encoder.Auto_picks_by_alpha_and_headers_follow_the_depth(BmpDepth.Rgb555, false, false, 40, 16, 0);
+        encoder.Auto_picks_by_alpha_and_headers_follow_the_depth(BmpDepth.Rgb565, false, false, 40, 16, 3);
+        encoder.Auto_picks_by_alpha_and_headers_follow_the_depth(BmpDepth.Indexed8, false, false, 40, 8, 0);
+        encoder.Auto_picks_by_alpha_and_headers_follow_the_depth(BmpDepth.Indexed4, false, false, 40, 4, 0);
+        encoder.Auto_picks_by_alpha_and_headers_follow_the_depth(BmpDepth.Indexed1, false, false, 40, 1, 0);
+        encoder.Auto_picks_by_alpha_and_headers_follow_the_depth(BmpDepth.Argb32, false, false, 108, 32, 3);
+        encoder.Auto_picks_by_alpha_and_headers_follow_the_depth(BmpDepth.Auto, false, true, 124, 24, 0);
+    }
 
     [Fact(Skip = "Task 21")]
     public void A19_IconEncodeRoundTrips() { }

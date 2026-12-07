@@ -9,6 +9,9 @@ internal static class CodecCheckpoints
     internal const string BmpRleScan = "bmp.rle-scan";
     internal const string BmpRleBand = "bmp.rle-band";
 
+    // The encoder writes the image's last row first: the position is the count of rows written before the band.
+    internal const string BmpEncodeBand = "bmp.encode-band";
+
     // One check per directory entry; the position is the entry's index.
     internal const string IcoEntry = "ico.entry";
 
