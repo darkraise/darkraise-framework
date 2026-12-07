@@ -306,7 +306,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   throws.
 - `UpdatePoller` skips an update whose handler or error handler threw `OperationCanceledException`, as it skips any
   failed update, and `StartPollingAsync` returns on cancellation during the error delay. Once the poller's token is
-  cancelled, a handler's exception is no longer reported and the update is not skipped.
+  cancelled, a handler's exception is no longer reported, the update is not skipped and the rest of the batch is
+  not passed to the handler.
 - `HtmlAttribute` derives from `HtmlNode` (node type `HtmlNodeType.Attribute`) and stays sealed; `HtmlNode.OwnerDocument`
   is virtual.
 - **Breaking:** `TextEncryptor.Decrypt` refuses a value in the old AES-CBC format; such values are read with

@@ -18,8 +18,10 @@ public sealed class UpdatePoller(ITelegramBotClient client, IUpdateHandler handl
     /// Polls until <paramref name="cancellationToken"/> is cancelled, then returns without throwing. A failed
     /// <c>getUpdates</c> call is passed to <see cref="IUpdateHandler.HandleErrorAsync"/> and repeated after
     /// <see cref="PollingOptions.ErrorRetryDelay"/>. A failed update is reported once and skipped, as the class
-    /// summary says. When the token is cancelled while an update is being handled or its failure reported, that
-    /// update is not reported and not skipped: the next call on this poller asks for it again.
+    /// summary says. When the token is cancelled and the handler of the update in hand then throws, or
+    /// <see cref="IUpdateHandler.HandleErrorAsync"/> throws for it, that update is not skipped. After a cancellation
+    /// no further update of the batch is passed to the handler. The next call on this poller asks for those
+    /// updates again.
     /// </summary>
     public async Task StartPollingAsync(CancellationToken cancellationToken = default)
     {
@@ -57,6 +59,9 @@ public sealed class UpdatePoller(ITelegramBotClient client, IUpdateHandler handl
 
             foreach (var update in updates)
             {
+                if (cancellationToken.IsCancellationRequested)
+                    return;
+
                 try
                 {
                     await handler.HandleUpdateAsync(client, update, cancellationToken);
