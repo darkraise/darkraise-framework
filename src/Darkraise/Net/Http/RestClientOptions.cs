@@ -25,4 +25,12 @@ public sealed class RestClientOptions
     public bool FollowRedirects { get; set; } = true;
     public int MaxRedirects { get; set; } = 10;
     public bool AutoDecompress { get; set; } = true;
+
+    /// <summary>
+    /// The most bytes <c>ExecuteAsync</c> buffers for one response body, counted after decompression; 64 MiB
+    /// by default, and between 1 and <see cref="int.MaxValue"/>. A larger body is refused: the response keeps
+    /// its status and headers, has no content and carries the <see cref="HttpRequestException"/> as its error.
+    /// <c>OpenResponseAsync</c> and <c>DownloadStreamAsync</c> are not capped.
+    /// </summary>
+    public long MaxResponseBytes { get; set; } = 67_108_864;
 }
