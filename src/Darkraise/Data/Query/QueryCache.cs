@@ -89,7 +89,7 @@ internal sealed class QueryCache
 
     /// <summary>Creates an empty cache and its counters.</summary>
     /// <param name="contextTypeName">The context type's full name, the counters' <c>db.context.type</c> tag.</param>
-    /// <param name="capacity">The most texts the cache holds.</param>
+    /// <param name="capacity">The most entries the cache holds: texts and splice shapes together.</param>
     public QueryCache(string contextTypeName, int capacity = 1024)
     {
         ArgumentNullException.ThrowIfNull(contextTypeName);
@@ -104,7 +104,7 @@ internal sealed class QueryCache
     /// <summary>The number of texts translated.</summary>
     public long Misses => Interlocked.Read(ref misses);
 
-    /// <summary>The number of texts evicted.</summary>
+    /// <summary>The number of entries evicted: texts and splice shapes.</summary>
     public long Evictions => Interlocked.Read(ref evictions);
 
     /// <summary>The number of texts held.</summary>

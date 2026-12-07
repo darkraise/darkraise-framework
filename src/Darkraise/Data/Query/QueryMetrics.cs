@@ -30,7 +30,7 @@ internal sealed class QueryMetrics
             "darkraise.data.query.cache_evictions",
             () => new Measurement<long>(evictions(), context),
             "{text}",
-            "The number of SQL texts evicted from the cache."
+            "The number of entries (SQL texts and splice shapes) evicted from the cache."
         );
     }
 
