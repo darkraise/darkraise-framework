@@ -265,8 +265,6 @@ internal static partial class QueryTranslator
                     rootType = set;
                     Start(set);
                     break;
-                case SlotExpression slot when typeof(IQueryable).IsAssignableFrom(slot.ValueType):
-                    throw Refused(slot, CapturedQuery);
                 case MethodCallExpression call when IsNoTracking(call) || IsSplitting(call):
                     splitSet |= IsSplitting(call);
                     Apply(call.Arguments[0]);

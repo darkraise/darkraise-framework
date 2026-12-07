@@ -9,8 +9,6 @@ namespace Darkraise.Data.Query;
 
 internal static partial class QueryTranslator
 {
-    private const string CapturedQuery = "a captured query cannot be read as a subquery.";
-
     private const string FromSqlInLambda = "build the FromSql query outside the lambda and capture it.";
 
     private const string SequenceStarts =
@@ -148,8 +146,6 @@ internal static partial class QueryTranslator
                     nested.aliases = aliases + 1;
                     nested.Apply(at);
                     break;
-                case SlotExpression slot when typeof(IQueryable).IsAssignableFrom(slot.ValueType):
-                    throw Refused(slot, CapturedQuery);
                 default:
                     return null;
             }

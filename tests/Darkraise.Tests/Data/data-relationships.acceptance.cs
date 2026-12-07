@@ -1925,7 +1925,6 @@ public sealed class DataRelationshipsAcceptanceQueries
     {
         await using PostgresSource dead = RqNoIo.Dead();
         RqShop.Db db = RqNoIo.Open<RqShop.Db>(dead, o => new RqShop.Db(o));
-        IQueryable<RqShop.Order> composed = db.Set<RqShop.Order>().Where(o => o.Total > 1);
         RqShop.Customer someone = new();
         Func<Task>[] forms =
         [
@@ -1947,7 +1946,6 @@ public sealed class DataRelationshipsAcceptanceQueries
                     .Join(db.Set<RqShop.Order>(), c => c.Id, o => o.CustomerId, (c, o) => new { c, o })
                     .Include(x => x.c)
                     .ToListAsync(Ct),
-            () => db.Set<RqShop.Customer>().SelectMany(c => composed.Where(o => o.CustomerId == c.Id)).ToListAsync(Ct),
             () => db.Set<RqShop.Order>().Where(o => o.Customer == someone).ToListAsync(Ct),
         ];
         for (int i = 0; i < forms.Length; i++)
