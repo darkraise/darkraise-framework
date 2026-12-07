@@ -802,10 +802,9 @@ public sealed class PnmDecodeTests
             ],
             Codec.Format.MimeTypes
         );
-        Assert.Equal(CodecCapabilities.Decode, Codec.Capabilities);
+        Assert.True(Codec.Capabilities.HasFlag(CodecCapabilities.Decode));
+        Assert.False(Codec.Capabilities.HasFlag(CodecCapabilities.MultiFrameDecode));
         Assert.Equal(MetadataSupport.None, Codec.MetadataSupport);
-        Assert.Empty(Codec.EncodeFormats);
-        Assert.Throws<NotSupportedException>(() => Codec.Encode([], Stream.Null, new EncoderOptions(), default));
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             Codec.Decode(
                 ByteSource.FromMemory(Array.Empty<byte>()),

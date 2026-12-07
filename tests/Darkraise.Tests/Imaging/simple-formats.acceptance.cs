@@ -469,13 +469,20 @@ public sealed class SimpleFormatsAcceptanceTests
         encoder.Cursors_carry_their_hotspots();
     }
 
-    // The TGA half; Task 23 adds PNM.
-    [Fact(Skip = "Task 23")]
+    [Fact]
     public void A20_TgaAndPnmEncodeRoundTrip()
     {
         var tga = new TgaEncoderTests();
         foreach (var row in TgaEncoderTests.Kinds())
             tga.Each_kind_decodes_back(row.Data.Item1, row.Data.Item2, row.Data.Item3);
+
+        var pnm = new PnmEncoderTests();
+        foreach (var row in PnmEncoderTests.Formats())
+            pnm.Each_format_decodes_back(row.Data);
+        pnm.Pfm_is_little_endian_and_bottom_up(colour: true);
+        pnm.Pfm_is_little_endian_and_bottom_up(colour: false);
+        foreach (string name in new[] { "pbm-plain", "pgm-8-plain", "pgm-16-plain", "ppm-8-plain", "ppm-16-plain" })
+            pnm.Plain_lines_hold_at_most_70_characters(name, name == "pbm-plain" ? 150 : 33, name == "pbm-plain" ? 3 : 65);
     }
 
     [Fact(Skip = "Task 25")]

@@ -34,6 +34,9 @@ internal static class CodecCheckpoints
     // The tokens of a plain raster; every byte the tokenizer consumes is a boundary, whitespace and comments included.
     internal const string PnmToken = "pnm.token";
 
+    // The position is the count of rows written before the band, in the file's row order.
+    internal const string PnmEncodeBand = "pnm.encode-band";
+
     internal const string QoiBand = "qoi.band";
 
     // The chunk stream; its boundary is the end of a chunk.
