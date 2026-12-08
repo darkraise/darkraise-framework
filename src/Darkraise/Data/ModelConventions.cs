@@ -394,7 +394,7 @@ internal static class ModelConventions
             else
             {
                 rowVersions.Add(name);
-                RowVersionFailures(clrType, name, configuredProperty, keyNames, indexed, rowVersion, failures);
+                RowVersionFailures(clrType, property, configuredProperty, keyNames, indexed, rowVersion, failures);
                 if (!columns.TryAdd(rowVersion.Column, name))
                     failures.Add(
                         clrType,
@@ -527,10 +527,11 @@ internal static class ModelConventions
             );
     }
 
-    // A row version's column is the provider's system column, so it is never keyed, indexed or configured as a column.
+    // A row version's column is the provider's system column, so it is never keyed, indexed or configured as a column,
+    // and it is always a token. The fluent call wins as for every facet: an annotation is judged where no call set it.
     private static void RowVersionFailures(
         Type clrType,
-        string name,
+        ScannedProperty property,
         PropertyConfiguration? configured,
         IReadOnlyList<string>? keyNames,
         HashSet<string> indexed,
@@ -538,29 +539,71 @@ internal static class ModelConventions
         ModelBuildFailures failures
     )
     {
+        string name = property.Name;
         if (keyNames?.Contains(name) == true || indexed.Contains(name))
             failures.Add(clrType, name, RowVersionInKey, "use another property there.");
-        if (configured is null)
-            return;
-        if (configured.Column is { } column && column != rowVersion.Column)
-            RowVersionCall(clrType, name, "HasColumnName", failures);
-        if (configured.StoreType is not null)
-            RowVersionCall(clrType, name, "HasColumnType", failures);
-        if (configured.DefaultValueSql is not null)
-            RowVersionCall(clrType, name, "HasDefaultValueSql", failures);
-        if (configured.MaxLength is not null)
-            RowVersionCall(clrType, name, "HasMaxLength", failures);
-        if (configured.Generated == ValueGeneration.Never)
-            RowVersionCall(clrType, name, "ValueGeneratedNever", failures);
-        else if (configured.Generated == ValueGeneration.OnAdd)
-            RowVersionCall(clrType, name, "ValueGeneratedOnAdd", failures);
+
+        ColumnAttribute? annotated = Annotation<ColumnAttribute>(property);
+        if (configured?.Column is { } column)
+        {
+            if (column != rowVersion.Column)
+                RowVersionCall(clrType, name, "HasColumnName", rowVersion, failures);
+        }
+        else if (annotated?.Name is { } named && named != rowVersion.Column)
+            RowVersionAnnotation(clrType, name, "[Column]", rowVersion, failures);
+        if (configured?.StoreType is not null)
+            RowVersionCall(clrType, name, "HasColumnType", rowVersion, failures);
+        else if (annotated?.TypeName is not null)
+            RowVersionAnnotation(clrType, name, "[Column(TypeName)]", rowVersion, failures);
+        if (configured?.DefaultValueSql is not null)
+            RowVersionCall(clrType, name, "HasDefaultValueSql", rowVersion, failures);
+        if (configured?.MaxLength is not null)
+            RowVersionCall(clrType, name, "HasMaxLength", rowVersion, failures);
+        else if (ColumnRules.MaxLength(property.Property, null) is not null)
+            RowVersionAnnotation(clrType, name, "[MaxLength]", rowVersion, failures);
+        if (configured?.Generated == ValueGeneration.Never)
+            RowVersionCall(clrType, name, "ValueGeneratedNever", rowVersion, failures);
+        else if (configured?.Generated == ValueGeneration.OnAdd)
+            RowVersionCall(clrType, name, "ValueGeneratedOnAdd", rowVersion, failures);
+        else if (
+            configured?.Generated is null
+            && Annotation<DatabaseGeneratedAttribute>(property)
+                is { DatabaseGeneratedOption: not DatabaseGeneratedOption.Computed }
+        )
+            RowVersionAnnotation(clrType, name, "[DatabaseGenerated]", rowVersion, failures);
+        if (configured?.ConcurrencyToken == false)
+            failures.Add(
+                clrType,
+                name,
+                "a row version takes no IsConcurrencyToken(false).",
+                "remove the call: a row version is always a token."
+            );
     }
 
     /// <summary>The problem a row version in a key, a foreign key or an index fails with.</summary>
     internal const string RowVersionInKey = "a row version cannot be part of a key, a foreign key or an index.";
 
-    private static void RowVersionCall(Type clrType, string name, string call, ModelBuildFailures failures) =>
-        failures.Add(clrType, name, $"a row version takes no {call}.", "remove the call: the column is xmin.");
+    private static void RowVersionCall(
+        Type clrType,
+        string name,
+        string call,
+        RowVersionColumn rowVersion,
+        ModelBuildFailures failures
+    ) => failures.Add(clrType, name, $"a row version takes no {call}.", $"remove the call: the column is {rowVersion.Column}.");
+
+    private static void RowVersionAnnotation(
+        Type clrType,
+        string name,
+        string annotation,
+        RowVersionColumn rowVersion,
+        ModelBuildFailures failures
+    ) =>
+        failures.Add(
+            clrType,
+            name,
+            $"a row version takes no {annotation}.",
+            $"remove the attribute: the column is {rowVersion.Column}."
+        );
 
     // A token is compared with = in a save's WHERE clause, so its store type must have equality.
     private static void TokenComparison(
@@ -855,6 +898,9 @@ internal static class ModelConventions
         type == typeof(short) || type == typeof(int) || type == typeof(long) || type == typeof(Guid);
 
     private static TAttribute? Annotation<TAttribute>(Candidate candidate)
+        where TAttribute : Attribute => Annotation<TAttribute>(candidate.Scanned);
+
+    private static TAttribute? Annotation<TAttribute>(ScannedProperty property)
         where TAttribute : Attribute =>
-        (TAttribute?)Attribute.GetCustomAttribute(candidate.Scanned.Property, typeof(TAttribute), inherit: true);
+        (TAttribute?)Attribute.GetCustomAttribute(property.Property, typeof(TAttribute), inherit: true);
 }

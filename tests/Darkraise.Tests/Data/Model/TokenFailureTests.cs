@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
 using Darkraise.Data;
 using Darkraise.Data.Metadata;
 using Darkraise.Data.Providers.Postgres;
@@ -64,6 +65,60 @@ public sealed class TokenFailureTests
     {
         public int Id { get; set; }
 
+        public uint Version { get; set; }
+    }
+
+    public sealed class Renamed
+    {
+        public int Id { get; set; }
+
+        [Timestamp]
+        [Column("v")]
+        public uint Version { get; set; }
+    }
+
+    public sealed class Retyped
+    {
+        public int Id { get; set; }
+
+        [Timestamp]
+        [Column(TypeName = "bigint")]
+        public uint Version { get; set; }
+    }
+
+    public sealed class Sized
+    {
+        public int Id { get; set; }
+
+        [Timestamp]
+        [MaxLength(4)]
+        public uint Version { get; set; }
+    }
+
+    public sealed class Ungenerated
+    {
+        public int Id { get; set; }
+
+        [Timestamp]
+        [DatabaseGenerated(DatabaseGeneratedOption.None)]
+        public uint Version { get; set; }
+    }
+
+    public sealed class Annotated
+    {
+        public int Id { get; set; }
+
+        [Timestamp]
+        [Column("xmin")]
+        [DatabaseGenerated(DatabaseGeneratedOption.Computed)]
+        public uint Version { get; set; }
+    }
+
+    public sealed class Stamped
+    {
+        public string Text { get; set; } = "";
+
+        [Timestamp]
         public uint Version { get; set; }
     }
 
@@ -154,6 +209,69 @@ public sealed class TokenFailureTests
         Assert.Equal($"- ShopContext: {entity}.Version: {problem} Fix: {fix}", FailureLine(model, $"{entity}.Version"));
     }
 
+    [Theory]
+    [InlineData("Renamed", "[Column]")]
+    [InlineData("Retyped", "[Column(TypeName)]")]
+    [InlineData("Sized", "[MaxLength]")]
+    [InlineData("Ungenerated", "[DatabaseGenerated]")]
+    public void Row_version_annotation_failures(string entity, string annotation)
+    {
+        ModelBuilder model = new();
+        switch (entity)
+        {
+            case "Renamed":
+                model.Entity<Renamed>();
+                break;
+            case "Retyped":
+                model.Entity<Retyped>();
+                break;
+            case "Sized":
+                model.Entity<Sized>();
+                break;
+            default:
+                model.Entity<Ungenerated>();
+                break;
+        }
+
+        Assert.Equal(
+            $"- ShopContext: {entity}.Version: a row version takes no {annotation}. "
+                + "Fix: remove the attribute: the column is xmin.",
+            FailureLine(model, $"{entity}.Version")
+        );
+    }
+
+    [Fact]
+    public void Row_version_is_always_a_token()
+    {
+        ModelBuilder model = new();
+        model.Entity<Versioned>().Property(e => e.Version).IsConcurrencyToken(false);
+
+        Assert.Equal(
+            "- ShopContext: Versioned.Version: a row version takes no IsConcurrencyToken(false). "
+                + "Fix: remove the call: a row version is always a token.",
+            FailureLine(model, "Versioned.Version")
+        );
+    }
+
+    // The fluent call wins as for every facet, and an annotation that says what the row version is anyway is no failure.
+    [Fact]
+    public void Row_version_annotations_that_agree_build()
+    {
+        ModelBuilder model = new();
+        model.Entity<Annotated>();
+        model.Entity<Renamed>().Property(e => e.Version).HasColumnName("xmin");
+        model.Entity<Ungenerated>().Property(e => e.Version).ValueGeneratedOnAddOrUpdate();
+        model.Entity<Versioned>().Property(e => e.Version).IsConcurrencyToken();
+
+        RuntimeModel built = Build(model);
+        foreach (Type type in (Type[])[typeof(Annotated), typeof(Renamed), typeof(Ungenerated), typeof(Versioned)])
+        {
+            RuntimeProperty version = built.FindEntityType(type)!.RowVersion!;
+            Assert.Equal("xmin", version.Column);
+            Assert.True(version.IsConcurrencyToken);
+        }
+    }
+
     [Fact]
     public void Row_version_named_xmin_builds()
     {
@@ -199,6 +317,19 @@ public sealed class TokenFailureTests
         }
 
         Assert.Equal($"- ShopContext: {entity}.Version: {problem} Fix: {fix}", FailureLine(model, $"{entity}.Version"));
+    }
+
+    [Fact]
+    public void Keyless_row_version_and_shadow_token_fail()
+    {
+        const string Problem = "a keyless entity type is never saved, so it takes no concurrency token. ";
+        const string Fix = "Fix: remove the token, or give the type a key.";
+        ModelBuilder model = new();
+        model.Entity<Stamped>().HasNoKey().Property<int>("Mark").IsConcurrencyToken();
+
+        string[] lines = Assert.Throws<InvalidOperationException>(() => Build(model)).Message.Split('\n');
+        Assert.Contains("- ShopContext: Stamped.Version: " + Problem + Fix, lines);
+        Assert.Contains("- ShopContext: Stamped.Mark: " + Problem + Fix, lines);
     }
 
     [Fact]
