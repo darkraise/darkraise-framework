@@ -26,7 +26,7 @@ public sealed class BulkRefusalTests
     [InlineData("view", "AccountView")]
     public void Non_entity_elements(string row, string printed)
     {
-        using Bank.BankContext bank = Bank.BankContext.Offline();
+        using Bank.BankContext bank = BankOf<BulkRefusalTests>.Offline();
         string message = printed + ": " + B1;
 
         switch (row)
@@ -73,7 +73,7 @@ public sealed class BulkRefusalTests
     [Fact]
     public void Keyless_needs_a_plain_filter()
     {
-        using Bank.BankContext bank = Bank.BankContext.Offline();
+        using Bank.BankContext bank = BankOf<BulkRefusalTests>.Offline();
         int n = 3;
         IQueryable<Bank.AuditLine> first = bank.AuditLines.OrderBy(l => l.Level).Take(n);
         string message = "AuditLine.OrderBy(l => l.Level).Take(<Int32>): " + B2;
@@ -96,7 +96,7 @@ public sealed class BulkRefusalTests
     [InlineData("call", "a => a.Owner.Trim()")]
     public void Property_lambdas(string row, string printed)
     {
-        using Bank.BankContext bank = Bank.BankContext.Offline();
+        using Bank.BankContext bank = BankOf<BulkRefusalTests>.Offline();
         var branch = new Bank.Branch { Name = Sentinel };
         (Expression Tree, TerminalOperator Terminal) refused = row switch
         {
@@ -111,7 +111,7 @@ public sealed class BulkRefusalTests
     [Fact]
     public void Setter_rules()
     {
-        using Bank.BankContext bank = Bank.BankContext.Offline();
+        using Bank.BankContext bank = BankOf<BulkRefusalTests>.Offline();
         Bank.AccountStatus s = Bank.AccountStatus.Open;
         string n = Sentinel;
         decimal rate = 1.5m;
@@ -167,7 +167,7 @@ public sealed class BulkRefusalTests
     [Fact]
     public void No_message_holds_a_value()
     {
-        using Bank.BankContext bank = Bank.BankContext.Offline();
+        using Bank.BankContext bank = BankOf<BulkRefusalTests>.Offline();
         string name = Sentinel;
         int level = 7_340_031;
         (Expression Tree, TerminalOperator Terminal)[] refused =

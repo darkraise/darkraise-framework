@@ -11,7 +11,7 @@ public sealed class BulkGoldenTests
     [Fact]
     public void Direct_update_and_delete()
     {
-        using Bank.BankContext bank = Bank.BankContext.Offline();
+        using Bank.BankContext bank = BankOf<BulkGoldenTests>.Offline();
         Bank.AccountStatus s = Bank.AccountStatus.Frozen;
         decimal rate = 1.5m;
         string note = "raised";
@@ -48,7 +48,7 @@ public sealed class BulkGoldenTests
     [Fact]
     public void Direct_with_subqueries()
     {
-        using Bank.BankContext bank = Bank.BankContext.Offline();
+        using Bank.BankContext bank = BankOf<BulkGoldenTests>.Offline();
         decimal x = 100m;
 
         (string sql, IReadOnlyList<object?> values) = Update(
@@ -85,7 +85,7 @@ public sealed class BulkGoldenTests
     [Fact]
     public void Typed_as_an_equality()
     {
-        using Bank.BankContext bank = Bank.BankContext.Offline();
+        using Bank.BankContext bank = BankOf<BulkGoldenTests>.Offline();
         QueryCache cache = bank.GetQueries();
         int texts = cache.TextCount;
         DateTime local = new(2026, 6, 1, 0, 0, 0, DateTimeKind.Local);
@@ -115,7 +115,7 @@ public sealed class BulkGoldenTests
     [Fact]
     public void Cache_and_shape()
     {
-        using Bank.BankContext bank = Bank.BankContext.Offline();
+        using Bank.BankContext bank = BankOf<BulkGoldenTests>.Offline();
         QueryCache cache = bank.GetQueries();
         Bank.AccountStatus s = Bank.AccountStatus.Open;
 
@@ -153,7 +153,7 @@ public sealed class BulkGoldenTests
     [Fact]
     public void Include_is_ignored()
     {
-        using Bank.BankContext bank = Bank.BankContext.Offline();
+        using Bank.BankContext bank = BankOf<BulkGoldenTests>.Offline();
         decimal floor = 10m;
         string plain = Delete(bank, bank.Accounts.Where(a => a.Balance < floor)).Sql;
 
@@ -172,7 +172,7 @@ public sealed class BulkGoldenTests
     [Fact]
     public void Keyless_direct()
     {
-        using Bank.BankContext bank = Bank.BankContext.Offline();
+        using Bank.BankContext bank = BankOf<BulkGoldenTests>.Offline();
         int n = 2;
         IQueryable<Bank.AuditLine> loud = bank.AuditLines.Where(l => l.Level > n);
 
