@@ -376,7 +376,10 @@ public sealed class TgaDecodeTests
             "depth-12" => TgaFiles.Build(2, 2, 2, 12, new byte[8]),
             "colour-at-8-bits" => TgaFiles.Build(2, 2, 2, 8, four),
             "gray-at-24-bits" => TgaFiles.Build(3, 2, 2, 24, new byte[12]),
+            // Valid files the codec does not read: the indices of a colour-mapped image in two bytes.
+            "index-of-15-bits" => TgaFiles.Build(1, 2, 2, 15, new byte[8], map: map),
             "index-of-16-bits" => TgaFiles.Build(1, 2, 2, 16, new byte[8], map: map),
+            "packed-index-of-16-bits" => TgaFiles.Build(9, 2, 2, 16, new byte[8], map: map),
             "zero-width" => TgaFiles.Build(3, 0, 2, 8, four),
             "zero-height" => TgaFiles.Build(3, 2, 0, 8, four),
             "ten-bytes" => TgaFiles.Build(3, 2, 2, 8, four)[..10],
@@ -393,6 +396,9 @@ public sealed class TgaDecodeTests
     [InlineData("type-33", true)]
     [InlineData("interleave-two-way", true)]
     [InlineData("interleave-four-way", true)]
+    [InlineData("index-of-15-bits", true)]
+    [InlineData("index-of-16-bits", true)]
+    [InlineData("packed-index-of-16-bits", true)]
     [InlineData("type-0", false)]
     [InlineData("type-4", false)]
     [InlineData("type-12", false)]
@@ -403,7 +409,6 @@ public sealed class TgaDecodeTests
     [InlineData("depth-12", false)]
     [InlineData("colour-at-8-bits", false)]
     [InlineData("gray-at-24-bits", false)]
-    [InlineData("index-of-16-bits", false)]
     [InlineData("zero-width", false)]
     [InlineData("zero-height", false)]
     [InlineData("ten-bytes", false)]
@@ -585,13 +590,28 @@ public sealed class TgaDecodeTests
         Assert.False(Codec.SniffWithHint(head[..^1], extension));
     }
 
+    // The size fields are 16 bits, so a side passes its limit alone only under a lowered limit.
     [Theory]
     [InlineData(65_535, 65_535, 2_147_483_648, true)]
+    [InlineData(101, 1, 2_147_483_648, true, 100, 65_535)]
+    [InlineData(1, 101, 2_147_483_648, true, 65_535, 100)]
     [InlineData(100, 100, 39_999, false)]
-    public void Limits_are_checked_before_allocation(int width, int height, long maxDecompressedBytes, bool identifyRefuses)
+    public void Limits_are_checked_before_allocation(
+        int width,
+        int height,
+        long maxDecompressedBytes,
+        bool identifyRefuses,
+        int maxWidth = 65_535,
+        int maxHeight = 65_535
+    )
     {
         byte[] file = TgaFiles.Build(2, width, height, 32, identifyRefuses ? [] : new byte[width * height * 4]);
-        var limits = DecodeLimits.Default with { MaxDecompressedBytes = maxDecompressedBytes };
+        var limits = DecodeLimits.Default with
+        {
+            MaxDecompressedBytes = maxDecompressedBytes,
+            MaxWidth = maxWidth,
+            MaxHeight = maxHeight,
+        };
         var sink = new MemoryPixelSink();
         int largest = 0;
         CodecBuffers.AcquiredForTests = length => largest = Math.Max(largest, length);

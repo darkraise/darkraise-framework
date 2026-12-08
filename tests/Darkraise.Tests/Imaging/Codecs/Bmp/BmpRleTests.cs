@@ -69,6 +69,54 @@ public sealed class BmpRleTests
         return BmpFixture.Build(40, 1, 1, 8, BiRle8, stream, TwoColours);
     }
 
+    // The decoder holds the whole run-length stream while it walks the bands, so a decode through the codec alone,
+    // which never passes the registry's check of the source's length, charges the stream to MaxInputBytes itself.
+    [Fact]
+    public void A_stream_over_the_input_limit_is_refused_before_the_sink_begins()
+    {
+        byte[] file = FourMebibytesOfDeltas();
+        int stream = file.Length - PixelOffset(file);
+        var sink = new MemoryPixelSink();
+        var request = new DecodeRequest { Limits = DecodeLimits.Default with { MaxInputBytes = stream - 1 } };
+
+        var refused = Assert.Throws<ImageLimitExceededException>(() =>
+            Codec.Decode(ByteSource.FromMemory(file), request, sink, default)
+        );
+
+        Assert.Equal($"The BMP run-length stream is {stream} bytes; the limit is {stream - 1}.", refused.Message);
+        Assert.Null(sink.Header);
+        request = new DecodeRequest { Limits = DecodeLimits.Default with { MaxInputBytes = stream } };
+        Assert.Empty(Codec.Decode(ByteSource.FromMemory(file), request, new MemoryPixelSink(), default).Warnings);
+    }
+
+    [Fact]
+    public void A_source_shorter_than_its_length_is_malformed()
+    {
+        byte[] file = BmpFixture.Build(40, 2, 1, 8, BiRle8, [2, 1, 0, 1], TwoColours);
+        using var source = new ShortSource(file, file.Length - 2);
+
+        var refused = Assert.Throws<MalformedFileException>(() =>
+            Codec.Decode(source, new DecodeRequest(), new MemoryPixelSink(), default)
+        );
+
+        Assert.Equal("The source ended before the length it reports.", refused.Message);
+    }
+
+    // Reports the file's whole length and reads only its first bytes, as a source that shrank would.
+    private sealed class ShortSource(byte[] file, int readable) : IByteSource
+    {
+        public long Length => file.Length;
+
+        public int ReadAt(long offset, Span<byte> destination)
+        {
+            int count = (int)Math.Clamp(readable - offset, 0, destination.Length);
+            file.AsSpan((int)offset, count).CopyTo(destination);
+            return count;
+        }
+
+        public void Dispose() { }
+    }
+
     [Fact]
     public void Rle24_decodes_runs_and_absolute_runs()
     {

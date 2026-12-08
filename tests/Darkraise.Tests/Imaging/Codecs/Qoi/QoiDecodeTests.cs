@@ -349,6 +349,33 @@ public sealed class QoiDecodeTests
         Assert.Empty(Identify(file).Warnings);
     }
 
+    // The decoder reads 64 KiB of chunks at a time. A marker that starts 5, 6 or 7 bytes before the first read ends
+    // is longer than any chunk, so it is found only when the rest of it is read first. Index 0 holds (2, 1, 0, 255):
+    // read as chunks, the marker would paint that colour seven times.
+    [Theory]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    public void An_end_marker_across_two_reads_ends_the_data(int bytesBeforeTheReadEnds)
+    {
+        const int Window = 65_536;
+        int painted = Window - bytesBeforeTheReadEnds - 3;
+        byte[] chunks = [.. QoiFiles.Rgb(2, 1, 0), .. Enumerable.Repeat(QoiFiles.Run(1)[0], painted - 1)];
+        byte[] file = QoiFiles.File(2, Window / 2, 4, chunks);
+        byte[] pixels =
+        [
+            .. Enumerable.Repeat(new byte[] { 2, 1, 0, 255 }, painted).SelectMany(pixel => pixel),
+            .. new byte[(Window - painted) * 4],
+        ];
+
+        var (info, sink) = Decode(file);
+
+        Assert.Equal(pixels, sink.Pixels);
+        DecodeWarning warning = Assert.Single(info.Warnings);
+        Assert.Equal(Truncated, warning.Code);
+        Assert.EndsWith($"at byte {file.Length - 8}", warning.Message, StringComparison.Ordinal);
+    }
+
     // Only a file's last eight bytes are its marker. Before a colour the same bytes are chunks: index 0 seven times
     // and index 1, all empty, then the colour over the transparent pixel they left.
     [Fact]

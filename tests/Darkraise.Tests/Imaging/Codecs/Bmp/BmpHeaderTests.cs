@@ -257,6 +257,16 @@ public sealed class BmpHeaderTests
         );
     }
 
+    // A header other than the 40-byte one holds its masks from its byte 40 on. One that ends before the last mask its
+    // compression stores has no place for it, and is refused instead of decoding with that mask as zero.
+    [Theory]
+    [InlineData(20, BiBitfields)]
+    [InlineData(44, BiBitfields)]
+    [InlineData(48, BiBitfields)]
+    [InlineData(52, BiAlphaBitfields)]
+    public void A_header_too_short_for_its_masks_is_malformed(int headerSize, int compression) =>
+        AssertRefused<MalformedFileException>(OnePixel(headerSize, 32, compression, 0x80112233, null));
+
     [Fact]
     public void A_cut_mask_block_is_malformed()
     {
@@ -305,6 +315,7 @@ public sealed class BmpHeaderTests
     [Theory]
     [InlineData(65_535, 65_535, 2_147_483_648, true)]
     [InlineData(100_000, 1, 2_147_483_648, true)]
+    [InlineData(1, 100_000, 2_147_483_648, true)]
     [InlineData(100, 100, 39_999, false)]
     public void Limits_are_checked_before_allocation(int width, int height, long maxDecompressedBytes, bool identifyRefuses)
     {

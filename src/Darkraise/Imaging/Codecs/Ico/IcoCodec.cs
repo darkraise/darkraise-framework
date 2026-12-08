@@ -35,7 +35,7 @@ public sealed class IcoCodec : IImageCodec
         | CodecCapabilities.MultiFrameEncode;
 
     /// <inheritdoc />
-    public IReadOnlyList<PixelFormat> EncodeFormats => IconFile.EncodeFormats;
+    public IReadOnlyList<PixelFormat> EncodeFormats => IconFile.EncodeFormatList;
 
     /// <inheritdoc />
     public MetadataSupport MetadataSupport => MetadataSupport.None;

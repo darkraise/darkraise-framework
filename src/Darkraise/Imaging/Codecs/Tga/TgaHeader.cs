@@ -102,6 +102,8 @@ internal readonly record struct TgaHeader(
         };
         if (mapType > 1)
             throw new MalformedFileException($"The TGA colour map type {mapType} is not 0 or 1.");
+        if (content == TgaContent.Mapped && bits is 15 or 16)
+            throw new UnsupportedFormatException($"A colour-mapped TGA with {bits}-bit indices is not supported.");
         bool depthFits = content switch
         {
             TgaContent.Mapped => bits == 8,

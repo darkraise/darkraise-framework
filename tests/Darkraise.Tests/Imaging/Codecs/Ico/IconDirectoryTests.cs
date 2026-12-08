@@ -384,8 +384,10 @@ public sealed class IconDirectoryTests
         byte[] file = [.. IcoFiles.Icon([.. Enumerable.Repeat(shared, Count)]), .. payload];
         using var source = new RecordingByteSource(ByteSource.FromMemory(file));
 
+        using var identified = new RecordingByteSource(ByteSource.FromMemory(file));
+
         IconDirectory directory = IconDirectory.Read(source, DecodeLimits.Default, default);
-        ImageInfo info = Identify(Ico, file);
+        ImageInfo info = Ico.Identify(identified, DecodeLimits.Default, default);
 
         // 161 lengths of 100 bytes fit in the file's 16,106; the 162nd would pass it.
         Assert.Equal(16_106, file.Length);
@@ -395,9 +397,14 @@ public sealed class IconDirectoryTests
         Assert.Equal(839, info.Warnings.Count);
         Assert.All(info.Warnings, warning => Assert.Equal(CorruptEntry, warning.Code));
         Assert.Contains("entry 161", info.Warnings[0].Message, StringComparison.Ordinal);
-        var inside = source.Reads.Where(read => read.Offset >= PayloadAt).ToList();
-        Assert.NotEmpty(inside);
-        Assert.All(inside, read => Assert.True(read.Count <= 33, $"a read of {read.Count} bytes at {read.Offset}"));
+        // Every entry points at the one payload, so the bound per entry is one on the reads and one on their sum.
+        foreach (var reads in new[] { source.Reads, identified.Reads })
+        {
+            var inside = reads.Where(read => read.Offset >= PayloadAt).ToList();
+            Assert.NotEmpty(inside);
+            Assert.All(inside, read => Assert.True(read.Count <= 33, $"a read of {read.Count} bytes at {read.Offset}"));
+            Assert.True(inside.Sum(read => (long)read.Count) <= 33L * Count, "more than 33 bytes an entry were read");
+        }
     }
 
     [Fact]

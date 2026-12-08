@@ -32,6 +32,9 @@ public sealed class TgaCodec : IImageCodec
     internal const int BandRows = 256;
     internal const string TruncatedCode = "tga.truncated";
 
+    // What EncodeFormats hands out: a caller that casts the list back cannot rewrite the array the encoder checks.
+    private static readonly IReadOnlyList<PixelFormat> Encoded = Array.AsReadOnly(TgaEncoder.Formats);
+
     private static readonly ImageFormatInfo Info = new(
         "tga",
         "TGA",
@@ -46,7 +49,7 @@ public sealed class TgaCodec : IImageCodec
     public CodecCapabilities Capabilities => CodecCapabilities.Decode | CodecCapabilities.Encode;
 
     /// <inheritdoc />
-    public IReadOnlyList<PixelFormat> EncodeFormats => TgaEncoder.Formats;
+    public IReadOnlyList<PixelFormat> EncodeFormats => Encoded;
 
     /// <inheritdoc />
     public MetadataSupport MetadataSupport => MetadataSupport.None;

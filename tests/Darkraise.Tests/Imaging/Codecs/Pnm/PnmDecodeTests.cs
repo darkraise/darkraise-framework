@@ -617,6 +617,7 @@ public sealed class PnmDecodeTests
 
     [Theory]
     [InlineData("P6 70000 1 255\n", 0, 2_147_483_648, true)]
+    [InlineData("P6 1 70000 255\n", 0, 2_147_483_648, true)]
     [InlineData("P6 60000 60000 255\n", 0, 2_147_483_648, true)]
     [InlineData("P6 99999999999 1 255\n", 0, 2_147_483_648, true)]
     [InlineData("P6 100 100 255\n", 30_000, 29_999, false)]

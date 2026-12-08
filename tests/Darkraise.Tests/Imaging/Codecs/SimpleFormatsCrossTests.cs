@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Testing;
 using Darkraise.IO;
 using Xunit;
@@ -229,6 +230,23 @@ public sealed class SimpleFormatsCrossTests
         Assert.All(failures, failure => Assert.Null(failure));
         for (int thread = 0; thread < Threads; thread++)
             Assert.All(parallel[thread], frames => Assert.Equal(serial[thread], frames));
+    }
+
+    // A caller that casts the list back to an array or a list must not be able to rewrite what Encode checks.
+    [Theory]
+    [InlineData("bmp")]
+    [InlineData("ico")]
+    [InlineData("cur")]
+    [InlineData("tga")]
+    [InlineData("pnm")]
+    [InlineData("qoi")]
+    public void EncodeFormats_cannot_be_written_through(string id)
+    {
+        IImageCodec codec = Registry.Find(id, CodecCapabilities.Encode)!;
+
+        Assert.NotEmpty(codec.EncodeFormats);
+        Assert.IsNotType<PixelFormat[]>(codec.EncodeFormats);
+        Assert.False(codec.EncodeFormats is IList<PixelFormat> { IsReadOnly: false });
     }
 
     // Every frame's pixels, in frame order.
