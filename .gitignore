@@ -384,3 +384,6 @@ docs/dforge/
 # The nightly JPEG corpus is regenerated from its manifest hashes (generate.py jpeg-full --materialize).
 tests/assets/verification/conformance/jpeg-full/cases/
 tests/assets/verification/conformance/jpeg-full/references/
+
+# Wavefront OBJ models among the asset fixtures, not compiler object files.
+!tests/assets/verification/fixtures/**/*.obj
