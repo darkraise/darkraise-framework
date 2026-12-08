@@ -8,11 +8,14 @@ public static class AssetsRegistration
 {
     /// <summary>Adds a <see cref="ThumbnailService"/> that previews the images of the default codec registry.</summary>
     /// <param name="registry">The registry.</param>
+    /// <param name="configure">Sets the service's options, such as its cache folder.</param>
     /// <returns>The registry.</returns>
-    public static IServiceRegistry AddAssets(this IServiceRegistry registry)
+    public static IServiceRegistry AddAssets(this IServiceRegistry registry, Action<ThumbnailServiceOptions>? configure = null)
     {
         ArgumentNullException.ThrowIfNull(registry);
-        registry.AddSingleton(_ => new ThumbnailService([new ImagePreviewProvider(CodecRegistry.CreateDefault())]));
+        var options = new ThumbnailServiceOptions();
+        configure?.Invoke(options);
+        registry.AddSingleton(_ => new ThumbnailService([new ImagePreviewProvider(CodecRegistry.CreateDefault())], options));
         return registry;
     }
 }

@@ -1,14 +1,19 @@
+using Darkraise.Imaging.Pixels;
+
 namespace Darkraise.Assets;
 
 /// <summary>
 /// Produces thumbnails of catalogue entries off the caller's thread, through the preview providers. At most
 /// <see cref="ThumbnailServiceOptions.MaxConcurrency"/> render at once; the others wait, visible ones ahead of
-/// background ones and each kind in the order asked.
+/// background ones and each kind in the order asked. With a <see cref="ThumbnailServiceOptions.CacheDirectory"/>, a
+/// rendered thumbnail is kept on disk and an entry that did not change is not decoded again.
 /// </summary>
 public sealed class ThumbnailService
 {
     private readonly IAssetPreviewProvider[] _providers;
     private readonly int _maxConcurrency;
+    private readonly int _maxCachedDimension;
+    private readonly ThumbnailCache? _cache;
     private readonly Lock _gate = new();
     private readonly LinkedList<Request> _visible = new();
     private readonly LinkedList<Request> _background = new();
@@ -25,6 +30,9 @@ public sealed class ThumbnailService
         ArgumentOutOfRangeException.ThrowIfLessThan(options.MaxConcurrency, 1, nameof(options));
         _providers = [.. providers];
         _maxConcurrency = options.MaxConcurrency;
+        _maxCachedDimension = options.MaxCachedDimension;
+        if (options.CacheDirectory is { } directory)
+            _cache = new ThumbnailCache(Path.GetFullPath(directory), options.CacheSizeLimit);
     }
 
     /// <summary>Renders a thumbnail of a visible <paramref name="entry"/> on a thread-pool thread.</summary>
@@ -149,9 +157,16 @@ public sealed class ThumbnailService
     private ThumbnailResult Render(AssetEntry entry, int maxDimension, CancellationToken cancellationToken)
     {
         IAssetPreviewProvider? provider = Array.Find(_providers, candidate => candidate.CanPreview(entry));
-        return provider is null
-            ? new ThumbnailResult { FailureReason = "No preview is available for this kind of file." }
-            : new ThumbnailResult { Pixels = provider.CreatePreview(entry, maxDimension, cancellationToken) };
+        if (provider is null)
+            return new ThumbnailResult { FailureReason = "No preview is available for this kind of file." };
+
+        ThumbnailCache? cache = maxDimension <= _maxCachedDimension ? _cache : null;
+        if (cache?.TryRead(entry, maxDimension) is { } kept)
+            return new ThumbnailResult { Pixels = kept };
+
+        PixelBuffer pixels = provider.CreatePreview(entry, maxDimension, cancellationToken);
+        cache?.Write(entry, maxDimension, pixels);
+        return new ThumbnailResult { Pixels = pixels };
     }
 
     private sealed class Request(AssetEntry entry, int maxDimension, CancellationToken cancellationToken)
