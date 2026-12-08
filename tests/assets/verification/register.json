@@ -484,6 +484,19 @@
       "pathGlob": "fuzz/data-postgres-connstring/**",
       "storage": "git",
       "gate": "commit"
+    },
+    {
+      "id": "fixtures.assets",
+      "kind": "corpus",
+      "requirementIds": [
+        "asset-viewer R7"
+      ],
+      "owningDoc": "tests/Darkraise.Assets.Sweep/README.md",
+      "pathGlob": "fixtures/**",
+      "storage": "git",
+      "gate": "commit",
+      "provenance": "small files of each format the asset viewer has in scope; fixtures/fixtures.json names each file's source and each source's origin and licence, and AssetFixtureTests fails for a file without one",
+      "passCriteriaRef": "every file whose format has a reader in the sweep tool loads through it"
     }
   ]
 }

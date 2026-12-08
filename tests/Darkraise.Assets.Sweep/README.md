@@ -48,3 +48,19 @@ folder or a manifest that cannot be used.
 
 A reader epic adds one line to `Readers.For`, mapping the format's id to a method that loads the file and throws when
 it does not load. The tests are in `tests/Darkraise.Tests/Assets/Sweep`.
+
+## Fixtures
+
+`tests/assets/verification/fixtures` holds one or two small files of each in-scope format, in a folder per format.
+The OBJ files are in `wavefront`: a folder named `obj` is build output to git and to the manifest scan. They are
+committed, so unlike the corpus they must be the project's own or come from a source whose licence allows it:
+`fixtures.json` in that folder names each file's source, and each source's origin and licence.
+
+`tools/assets/fixtures.py` makes today's files. It writes most of them byte for byte (`--check` compares the
+committed ones with what it makes, and runs with the tool tests); `--encoded` also writes the JPEG, Vorbis and MP3
+files, which need Pillow and soundfile.
+
+`AssetFixtureTests` (`tests/Darkraise.Tests/Assets/Fixtures`) fails when a file has no entry or its source has no
+origin or licence, when a format of `SweepFormats` has no fixture, when a file is larger than 64 KB (a larger set is
+a corpus in Git LFS), and when a fixture does not load through its format's reader in `Readers`. A reader epic that
+adds a fixture adds its line to `fixtures.json`, with a new source when the file is not made by the script.
