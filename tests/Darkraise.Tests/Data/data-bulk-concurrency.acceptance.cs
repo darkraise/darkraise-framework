@@ -5,6 +5,8 @@ using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Drivers.Postgres;
 using Darkraise.Data.Metadata;
+using Darkraise.Data.Testing;
+using Darkraise.Data.Testing.Behaviour.Postgres;
 using Xunit;
 
 namespace Darkraise.Tests.Data;
@@ -1817,5 +1819,602 @@ public sealed class DataRefusalMessagesAcceptance
             }
         }
         Assert.Empty(hits);
+    }
+}
+
+public sealed class BcNode
+{
+    public int Id { get; set; }
+
+    public string Title { get; set; } = "";
+
+    [ConcurrencyCheck]
+    public int? ParentId { get; set; }
+
+    public BcNode? Parent { get; set; }
+}
+
+public sealed class BcNodeDb(DbContextOptions<BcNodeDb> options) : DbContext(options)
+{
+    public DbSet<BcNode> Nodes => Set<BcNode>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+        modelBuilder.Entity<BcNode>().HasOne(n => n.Parent).WithMany().HasForeignKey(n => n.ParentId);
+}
+
+public sealed class DataBulkTailAcceptance
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    // A6 ---------------------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task A6_an_Include_before_a_bulk_delete_is_ignored_with_or_without_a_filter()
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            BcDb db = await Bc.CreateAsync(server);
+            await Bc.SeedAsync(db);
+            var before = await Bc.RowsAsync(server);
+            int entriesBefore = await db.Entries.CountAsync(Ct);
+            Assert.Equal(4, entriesBefore);
+
+            BcStatus plain = BcStatus.Frozen;
+            server.Log.Clear();
+            int plainCount = await db.Accounts.Where(a => a.Status == plain).ExecuteDeleteAsync(Ct);
+            string plainText = Bc.One(Bc.Writes(server), "DELETE FROM \"Accounts\"");
+            Assert.Equal(before.Count(r => r.Status == plain), plainCount);
+
+            BcStatus included = BcStatus.Closed;
+            server.Log.Clear();
+            int includedCount = await db.Accounts.Include(a => a.Entries).Where(a => a.Status == included).ExecuteDeleteAsync(Ct);
+            string includedText = Bc.One(Bc.Writes(server), "DELETE FROM \"Accounts\"");
+            Assert.Single(Bc.Writes(server));
+            Assert.Equal(plainText, includedText);
+            Assert.Equal(before.Count(r => r.Status == included), includedCount);
+            Assert.Equal(3, await db.Entries.CountAsync(Ct)); // the closed account's entry cascaded
+
+            BcStatus filtered = BcStatus.Open;
+            server.Log.Clear();
+            int filteredCount = await db
+                .Accounts.Include(a => a.Entries.Where(e => e.Amount > 6m).OrderBy(e => e.At).Take(1))
+                .Where(a => a.Status == filtered)
+                .ExecuteDeleteAsync(Ct);
+            string filteredText = Bc.One(Bc.Writes(server), "DELETE FROM \"Accounts\"");
+            Assert.Single(Bc.Writes(server));
+            Assert.Equal(plainText, filteredText);
+            Assert.Equal(before.Count(r => r.Status == filtered), filteredCount);
+            Assert.Equal(0, await db.Entries.CountAsync(Ct));
+            Assert.Equal(
+                before.Where(r => r.Status != plain && r.Status != included && r.Status != filtered).Select(r => r.Owner),
+                (await Bc.RowsAsync(server)).Select(r => r.Owner)
+            );
+        });
+    }
+
+    // A30 --------------------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task A30_bulk_statements_with_sentinel_values_write_no_value_literal_and_only_model_identifiers()
+    {
+        string[] sentinels = ["Zq9-sentinel", "Zq9-note", "7777.5", "7778.25", "7777001", "7771", "7773", "2099", "7774"];
+        HashSet<string> known =
+        [
+            "Branches",
+            "Accounts",
+            "Entries",
+            "Documents",
+            "Pairs",
+            "AuditLines",
+            "Id",
+            "Name",
+            "Rate",
+            "Owner",
+            "Balance",
+            "Status",
+            "Note",
+            "BranchId",
+            "Version",
+            "AccountId",
+            "Amount",
+            "At",
+            "Title",
+            "Tag",
+            "ReplacesId",
+            "SeeAlsoId",
+            "A",
+            "B",
+            "Val",
+            "Text",
+            "Weight",
+        ];
+        await RqDb.ForEachAsync(async server =>
+        {
+            BcDb db = await Bc.CreateAsync(server);
+            await Bc.SeedAsync(db);
+            string text = "Zq9-sentinel";
+            string note = "Zq9-note";
+            decimal factor = 7777.5m;
+            decimal offset = 7778.25m;
+            int number = 7777001;
+            int skip = 7771;
+            int take = 7773;
+            BcStatus status = (BcStatus)7774;
+            DateTime at = new(2099, 7, 7, 0, 0, 0, DateTimeKind.Utc);
+            server.Log.Clear();
+
+            await db
+                .Accounts.Where(a => a.Owner == text && a.Balance > factor && a.Id != number && a.Status == status)
+                .ExecuteUpdateAsync(
+                    u => u.SetProperty(a => a.Note, note).SetProperty(a => a.Balance, a => a.Balance * offset),
+                    Ct
+                );
+            await db
+                .Accounts.Where(a => a.Branch!.Name == text)
+                .ExecuteUpdateAsync(u => u.SetProperty(a => a.Balance, a => a.Balance * a.Branch!.Rate + offset), Ct);
+            await db.Entries.Where(e => e.At < at && e.Amount > factor).ExecuteDeleteAsync(Ct);
+            await db.Accounts.OrderBy(a => a.Id).Skip(skip).Take(take).ExecuteDeleteAsync(Ct);
+            await db
+                .Accounts.Where(a => a.Entries.Any(e => e.Amount > factor))
+                .Distinct()
+                .ExecuteUpdateAsync(u => u.SetProperty(a => a.Note, note), Ct);
+
+            string[] writes = Bc.Writes(server);
+            Assert.True(writes.Length >= 5, string.Join("\n", writes));
+            foreach (string sql in writes)
+            {
+                foreach (string sentinel in sentinels)
+                    Assert.False(sql.Contains(sentinel, StringComparison.Ordinal), $"the text holds {sentinel}: {sql}");
+                string unquoted = System.Text.RegularExpressions.Regex.Replace(sql, "\"[^\"]*\"", " ");
+                foreach (
+                    System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(
+                        unquoted,
+                        "'(?:[^']|'')*'"
+                    )
+                )
+                    Assert.True(m.Value is "''" or "'UTC'" or "'day'" or "'second'", $"string literal {m.Value}: {sql}");
+                foreach (
+                    System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(
+                        System.Text.RegularExpressions.Regex.Replace(unquoted, "'(?:[^']|'')*'", " "),
+                        @"(?<![\w$.])\d+(?:\.\d+)?(?![\w.])"
+                    )
+                )
+                    Assert.True(m.Value is "0" or "1" or "2", $"number literal {m.Value}: {sql}");
+                foreach (
+                    System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(sql, "\"([^\"]*)\"")
+                )
+                {
+                    string id = m.Groups[1].Value;
+                    Assert.True(
+                        known.Contains(id) || System.Text.RegularExpressions.Regex.IsMatch(id, "^(?:[tckv][0-9]+|rn|u|s)$"),
+                        $"identifier {id}: {sql}"
+                    );
+                }
+            }
+        });
+    }
+
+    // A36 --------------------------------------------------------------------------------------------------------------
+
+    private static async Task<int> RowCountAsync(RqDb server, string table) =>
+        int.Parse(
+            (await server.TextAsync($"SELECT count(*) FROM \"{table}\""))!,
+            System.Globalization.CultureInfo.InvariantCulture
+        );
+
+    private static string Dump(RqDb server) => string.Join("\n", server.Log.Sent());
+
+    [Fact]
+    public async Task A36_document_cycles_save_without_a_conflict_and_the_fix_up_carries_the_token_conditions()
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            BcDb db = await Bc.CreateAsync(server);
+
+            // two new documents that name each other, added in one save
+            BcDocument d1 = new() { Title = "d1" };
+            BcDocument d2 = new() { Title = "d2" };
+            db.Documents.AddRange(d1, d2);
+            d1.Replaces = d2;
+            d2.Replaces = d1;
+            server.Log.Clear();
+            await db.SaveChangesAsync(Ct);
+            string sent = Dump(server);
+            string fixUp = Assert.Single(
+                server.Log.Sent(),
+                t => t.StartsWith("UPDATE \"Documents\" SET \"ReplacesId\"", StringComparison.Ordinal)
+            );
+            Assert.Contains("\"xmin\" = $3::text::xid", fixUp);
+            Assert.Contains("\"Tag\" IS NOT DISTINCT FROM $4", fixUp);
+            Assert.Contains("RETURNING \"xmin\"::text::bigint", fixUp);
+            Assert.True(d1.Id != 0 && d2.Id != 0, sent);
+            Assert.Equal(
+                d2.Id,
+                (await server.TextAsync($"SELECT \"ReplacesId\" FROM \"Documents\" WHERE \"Id\" = {d1.Id}")) is { } r1
+                    ? int.Parse(r1)
+                    : -1
+            );
+            Assert.Equal(
+                d1.Id,
+                (await server.TextAsync($"SELECT \"ReplacesId\" FROM \"Documents\" WHERE \"Id\" = {d2.Id}")) is { } r2
+                    ? int.Parse(r2)
+                    : -1
+            );
+            // the entity holds the version the fix-up read back: a save of it right away conflicts with nothing
+            foreach (BcDocument d in new[] { d1, d2 })
+                Assert.Equal(
+                    await BcSql.XminAsync(server, d.Id),
+                    ((long)d.Version).ToString(System.Globalization.CultureInfo.InvariantCulture)
+                );
+            d1.Title = "d1b";
+            await db.SaveChangesAsync(Ct);
+
+            // a context that read one of them before another context changed it conflicts on the removal
+            BcDb reader = Bc.Other(server);
+            BcDocument seen1 = await reader.Documents.SingleAsync(d => d.Id == d1.Id, Ct);
+            BcDocument seen2 = await reader.Documents.SingleAsync(d => d.Id == d2.Id, Ct);
+            BcDb writer = Bc.Other(server);
+            (await writer.Documents.SingleAsync(d => d.Id == d1.Id, Ct)).Title = "changed elsewhere";
+            await writer.SaveChangesAsync(Ct);
+            reader.Documents.RemoveRange(seen1, seen2);
+            await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => reader.SaveChangesAsync(Ct));
+            Assert.Equal(2, await RowCountAsync(server, "Documents"));
+
+            // the same two removed by a context that holds their current rows: one fix-up, then the deletes
+            BcDb remover = Bc.Other(server);
+            BcDocument r1d = await remover.Documents.SingleAsync(d => d.Id == d1.Id, Ct);
+            BcDocument r2d = await remover.Documents.SingleAsync(d => d.Id == d2.Id, Ct);
+            remover.Documents.RemoveRange(r1d, r2d);
+            server.Log.Clear();
+            await remover.SaveChangesAsync(Ct);
+            string[] trips = server.Log.Sent();
+            string fix = Assert.Single(
+                trips,
+                t => t.Contains("UPDATE \"Documents\" SET \"ReplacesId\"", StringComparison.Ordinal)
+            );
+            Assert.Contains("\"xmin\" = $3::text::xid AND \"Tag\" IS NOT DISTINCT FROM $4 RETURNING \"xmin\"::text::bigint", fix);
+            Assert.Contains(
+                "DELETE FROM \"Documents\" WHERE \"Id\" = $1 AND \"xmin\" = $2::text::xid AND \"Tag\" IS NOT DISTINCT FROM $3",
+                fix
+            );
+            Assert.Equal(0, await RowCountAsync(server, "Documents"));
+        });
+    }
+
+    [Fact]
+    public async Task A36_a_document_in_two_delete_cycles_is_removed_with_its_partners_in_one_save()
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            BcDb db = await Bc.CreateAsync(server);
+            BcDocument e1 = new() { Title = "e1" };
+            BcDocument e2 = new() { Title = "e2" };
+            BcDocument e3 = new() { Title = "e3" };
+            db.Documents.AddRange(e1, e2, e3);
+            await db.SaveChangesAsync(Ct);
+            e1.Replaces = e2;
+            e2.Replaces = e1;
+            e1.SeeAlso = e3;
+            e3.SeeAlso = e1;
+            await db.SaveChangesAsync(Ct);
+
+            server.Log.Clear();
+            db.Documents.RemoveRange(e1, e2, e3);
+            await db.SaveChangesAsync(Ct);
+            string[] sent = server.Log.Sent();
+            string all = string.Join("\n", sent);
+            Assert.Equal(1, System.Text.RegularExpressions.Regex.Count(all, "UPDATE \"Documents\" SET \"ReplacesId\""));
+            Assert.Equal(1, System.Text.RegularExpressions.Regex.Count(all, "UPDATE \"Documents\" SET \"SeeAlsoId\""));
+            Assert.Equal(3, System.Text.RegularExpressions.Regex.Count(all, "DELETE FROM \"Documents\""));
+            // the three commands of e1's row travel in one round trip, each after the first on the version the one before read back
+            string trip = Assert.Single(
+                sent,
+                t =>
+                    t.Contains("SET \"ReplacesId\"", StringComparison.Ordinal)
+                    && t.Contains("SET \"SeeAlsoId\"", StringComparison.Ordinal)
+            );
+            Assert.True(
+                trip.IndexOf("SET \"ReplacesId\"", StringComparison.Ordinal)
+                    < trip.IndexOf("SET \"SeeAlsoId\"", StringComparison.Ordinal)
+                    && trip.IndexOf("SET \"SeeAlsoId\"", StringComparison.Ordinal)
+                        < trip.IndexOf("DELETE FROM", StringComparison.Ordinal),
+                trip
+            );
+            Assert.Equal(2, System.Text.RegularExpressions.Regex.Count(trip, "RETURNING \"xmin\"::text::bigint"));
+            Assert.Equal(0, await RowCountAsync(server, "Documents"));
+        });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A36_a_foreign_key_that_is_a_token_sends_the_original_and_the_read_back_keys(bool chained)
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            BcNodeDb Open() =>
+                new(
+                    new DbContextOptionsBuilder<BcNodeDb>()
+                        .UsePostgres(server.Source, o => o.UseChainedSaves(chained))
+                        .UseLogger(server.Log)
+                        .EnableSensitiveDataLogging()
+                        .Options
+                );
+            await using BcNodeDb db = Open();
+            Assert.True(await db.Database.EnsureCreatedAsync(Ct));
+
+            // insert cycle: the insert writes NULL, the fix-up after it sends NULL in its condition
+            BcNode n1 = new() { Title = "n1" };
+            BcNode n2 = new() { Title = "n2" };
+            db.Nodes.AddRange(n1, n2);
+            n1.Parent = n2;
+            n2.Parent = n1;
+            server.Log.Clear();
+            await db.SaveChangesAsync(Ct);
+            string all = Dump(server);
+            Assert.Contains("INSERT INTO \"Nodes\"", all);
+            Assert.Contains("[Parameters: $1=NULL, $2='n1'", all);
+            Assert.Matches(
+                "UPDATE \"Nodes\" SET \"ParentId\" = \\$1 WHERE \"Id\" = \\$2 AND \"ParentId\" IS NOT DISTINCT FROM \\$3 \\[Parameters: \\$1=(\\d+), \\$2=(\\d+), \\$3=NULL\\]",
+                all
+            );
+            Assert.Equal(n2.Id, n1.ParentId);
+            Assert.Equal(n1.Id, n2.ParentId);
+
+            // delete cycle: the fix-up sends the original key in its condition, the command after it sends NULL
+            server.Log.Clear();
+            db.Nodes.RemoveRange(n1, n2);
+            await db.SaveChangesAsync(Ct);
+            all = Dump(server);
+            var fix = System.Text.RegularExpressions.Regex.Match(
+                all,
+                "UPDATE \"Nodes\" SET \"ParentId\" = \\$1 WHERE \"Id\" = \\$2 AND \"ParentId\" IS NOT DISTINCT FROM \\$3 \\[Parameters: \\$1=NULL, \\$2=(\\d+), \\$3=(\\d+)\\]"
+            );
+            Assert.True(fix.Success, all);
+            string fixedId = fix.Groups[1].Value;
+            Assert.Matches(
+                "DELETE FROM \"Nodes\" WHERE \"Id\" = \\$1 AND \"ParentId\" IS NOT DISTINCT FROM \\$2 \\[Parameters: \\$1="
+                    + fixedId
+                    + ", \\$2=NULL\\]",
+                all
+            );
+            Assert.True(fix.Index < all.IndexOf("[Parameters: $1=" + fixedId + ", $2=NULL]", StringComparison.Ordinal));
+            Assert.Equal(0, await RowCountAsync(server, "Nodes"));
+
+            // a tracked dependent re-pointed at a new principal with a generated key
+            BcNode p1 = new() { Title = "p1" };
+            BcNode c = new() { Title = "c", Parent = p1 };
+            db.Nodes.AddRange(p1, c);
+            await db.SaveChangesAsync(Ct);
+            BcNode p2 = new() { Title = "p2" };
+            db.Nodes.Add(p2);
+            c.Parent = p2;
+            server.Log.Clear();
+            await db.SaveChangesAsync(Ct);
+            all = Dump(server);
+            Assert.NotEqual(0, p2.Id);
+            Assert.Equal(p2.Id, c.ParentId);
+            if (chained)
+            {
+                Assert.Contains(
+                    "SET \"ParentId\" = (SELECT \"Id\" FROM \"c0\") WHERE \"Id\" = $3 AND \"ParentId\" IS NOT DISTINCT FROM $4",
+                    all
+                );
+                Assert.Contains($"$3={c.Id}, $4={p1.Id}]", all);
+            }
+            else
+            {
+                Assert.Contains(
+                    "UPDATE \"Nodes\" SET \"ParentId\" = $1 WHERE \"Id\" = $2 AND \"ParentId\" IS NOT DISTINCT FROM $3",
+                    all
+                );
+                Assert.Contains($"[Parameters: $1={p2.Id}, $2={c.Id}, $3={p1.Id}]", all);
+            }
+            Assert.Equal(
+                p2.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                await server.TextAsync($"SELECT \"ParentId\" FROM \"Nodes\" WHERE \"Id\" = {c.Id}")
+            );
+        });
+    }
+
+    // A38 --------------------------------------------------------------------------------------------------------------
+
+    /// <summary>Forwards a connection to the announced server and, once armed, ends it right after the next client write is sent on.</summary>
+    private sealed class DropProxy : IAsyncDisposable
+    {
+        private readonly System.Net.Sockets.TcpListener listener = new(System.Net.IPAddress.Loopback, 0);
+        private readonly string host;
+        private readonly int port;
+        private readonly CancellationTokenSource stop = new();
+        private readonly Task accepting;
+        private volatile bool armed;
+
+        public DropProxy(string host, int port)
+        {
+            this.host = host;
+            this.port = port;
+            listener.Start();
+            accepting = AcceptAsync();
+        }
+
+        public int Port => ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+
+        public void Arm() => armed = true;
+
+        private async Task AcceptAsync()
+        {
+            try
+            {
+                while (!stop.IsCancellationRequested)
+                {
+                    System.Net.Sockets.TcpClient client = await listener.AcceptTcpClientAsync(stop.Token);
+                    _ = Task.Run(() => PumpAsync(client), stop.Token);
+                }
+            }
+            catch (OperationCanceledException) { }
+        }
+
+        private async Task PumpAsync(System.Net.Sockets.TcpClient client)
+        {
+            using System.Net.Sockets.TcpClient upstream = new();
+            using (client)
+            {
+                await upstream.ConnectAsync(host, port, stop.Token);
+                Stream c = client.GetStream();
+                Stream u = upstream.GetStream();
+                Task back = Task.Run(
+                    async () =>
+                    {
+                        try
+                        {
+                            await u.CopyToAsync(c, stop.Token);
+                        }
+                        catch (Exception) { }
+                    },
+                    stop.Token
+                );
+                byte[] buffer = new byte[16384];
+                try
+                {
+                    while (true)
+                    {
+                        int n = await c.ReadAsync(buffer, stop.Token);
+                        if (n == 0)
+                            break;
+                        await u.WriteAsync(buffer.AsMemory(0, n), stop.Token);
+                        await u.FlushAsync(stop.Token);
+                        if (armed)
+                        {
+                            armed = false;
+                            client.Client.Close(); // the client never reads the answer; the server still receives the command
+                            await Task.Delay(300, stop.Token);
+                            break;
+                        }
+                    }
+                }
+                catch (Exception) { }
+                client.Client.Close();
+                upstream.Client.Close();
+                await back;
+            }
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await stop.CancelAsync();
+            listener.Stop();
+            await accepting;
+            stop.Dispose();
+        }
+    }
+
+    private static async Task WithBrokenConnectionAsync(RqDb server, Func<BcDb, DropProxy, Task> body)
+    {
+        DatabaseServer announced = DatabaseServers.FromEnvironment().Servers.Single(s => s.Id == server.ServerId);
+        string database = (await server.TextAsync("SELECT current_database()"))!;
+        PostgresSourceOptions options = PostgresServers.Options(announced);
+        await using DropProxy proxy = new(options.Host!, options.Port);
+        options.Port = proxy.Port;
+        options.Database = database;
+        options.Pooling = false;
+        await using PostgresSource source = new(options);
+        await using BcDb db = new(new DbContextOptionsBuilder<BcDb>().UsePostgres(source).UseLogger(server.Log).Options);
+        await body(db, proxy);
+    }
+
+    [Fact]
+    public async Task A38_a_rollback_whose_answer_is_not_read_drops_the_newer_names_and_keeps_its_own()
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            await WithBrokenConnectionAsync(
+                server,
+                async (db, proxy) =>
+                {
+                    IDbContextTransaction tx = await db.Database.BeginTransactionAsync(Ct);
+                    await tx.CreateSavepointAsync("a", Ct);
+                    await tx.CreateSavepointAsync("b", Ct);
+                    proxy.Arm();
+                    Exception? first = await Record.ExceptionAsync(() => tx.RollbackToSavepointAsync("a", Ct));
+                    Assert.IsAssignableFrom<DatabaseException>(first); // the connection ended after the send: not a refusal before I/O
+
+                    // "b" was created after "a": dropped, so a call naming it is refused with nothing sent
+                    server.Log.Clear();
+                    await Assert.ThrowsAsync<InvalidOperationException>(() => tx.RollbackToSavepointAsync("b", Ct));
+                    await Assert.ThrowsAsync<InvalidOperationException>(() => tx.ReleaseSavepointAsync("b", Ct));
+                    Assert.Empty(server.Log.Sent());
+                    // "a" is kept: a call naming it is not refused as unknown; it reaches the broken connection
+                    Exception? again = await Record.ExceptionAsync(() => tx.RollbackToSavepointAsync("a", Ct));
+                    Assert.IsAssignableFrom<DatabaseException>(again);
+                    await Record.ExceptionAsync(() => tx.DisposeAsync().AsTask()); // the rollback on the dead connection throws
+                }
+            );
+        });
+    }
+
+    [Fact]
+    public async Task A38_a_release_whose_answer_is_not_read_drops_its_name_and_the_newer_ones()
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            await WithBrokenConnectionAsync(
+                server,
+                async (db, proxy) =>
+                {
+                    IDbContextTransaction tx = await db.Database.BeginTransactionAsync(Ct);
+                    await tx.CreateSavepointAsync("a", Ct);
+                    await tx.CreateSavepointAsync("b", Ct);
+                    proxy.Arm();
+                    Exception? first = await Record.ExceptionAsync(() => tx.ReleaseSavepointAsync("a", Ct));
+                    Assert.IsAssignableFrom<DatabaseException>(first);
+
+                    server.Log.Clear();
+                    await Assert.ThrowsAsync<InvalidOperationException>(() => tx.RollbackToSavepointAsync("a", Ct));
+                    await Assert.ThrowsAsync<InvalidOperationException>(() => tx.ReleaseSavepointAsync("a", Ct));
+                    await Assert.ThrowsAsync<InvalidOperationException>(() => tx.RollbackToSavepointAsync("b", Ct));
+                    await Assert.ThrowsAsync<InvalidOperationException>(() => tx.ReleaseSavepointAsync("b", Ct));
+                    Assert.Empty(server.Log.Sent());
+                    await Record.ExceptionAsync(() => tx.DisposeAsync().AsTask());
+                }
+            );
+        });
+    }
+
+    [Fact]
+    public async Task A38_a_call_the_server_answers_with_an_error_changes_no_bookkeeping_and_a_failed_create_holds_no_name()
+    {
+        await RqDb.ForEachAsync(async server =>
+        {
+            BcDb db = await Bc.CreateAsync(server);
+            await using IDbContextTransaction tx = await db.Database.BeginTransactionAsync(Ct);
+            await tx.CreateSavepointAsync("a", Ct);
+            await tx.CreateSavepointAsync("b", Ct);
+            // a failed query aborts the transaction: every later command answers SQLSTATE 25P02
+            await Assert.ThrowsAsync<DatabaseServerException>(() =>
+                db.Database.SqlQueryRaw<int>("SELECT 1/0 AS \"Value\"").ToListAsync(Ct)
+            );
+
+            DatabaseServerException release = await Assert.ThrowsAsync<DatabaseServerException>(() =>
+                tx.ReleaseSavepointAsync("b", Ct)
+            );
+            Assert.Equal("25P02", release.SqlState);
+            DatabaseServerException create = await Assert.ThrowsAsync<DatabaseServerException>(() =>
+                tx.CreateSavepointAsync("c", Ct)
+            );
+            Assert.Equal("25P02", create.SqlState);
+
+            // "b" is still held (the release did not run) and "c" is not held
+            server.Log.Clear();
+            await Assert.ThrowsAsync<InvalidOperationException>(() => tx.RollbackToSavepointAsync("c", Ct));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => tx.ReleaseSavepointAsync("c", Ct));
+            Assert.Empty(server.Log.Sent());
+            await tx.RollbackToSavepointAsync("b", Ct); // accepted: it is held, and it recovers the transaction
+            db.Accounts.Add(new BcAccount { Owner = "recovered" });
+            await db.SaveChangesAsync(Ct);
+            await tx.ReleaseSavepointAsync("b", Ct);
+            await tx.ReleaseSavepointAsync("a", Ct);
+            await tx.CommitAsync(Ct);
+            Assert.Contains(await Bc.RowsAsync(server), r => r.Owner == "recovered");
+        });
     }
 }
