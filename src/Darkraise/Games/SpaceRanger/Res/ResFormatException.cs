@@ -1,6 +1,6 @@
 namespace Darkraise.Games.SpaceRanger.Res;
 
-public sealed class ResFormatException : System.Exception
+public sealed class ResFormatException : Darkraise.Imaging.FileFormatException
 {
     public string FormatName { get; }
     public long Offset { get; }
