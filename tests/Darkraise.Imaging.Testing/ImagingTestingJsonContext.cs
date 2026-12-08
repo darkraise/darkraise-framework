@@ -94,6 +94,29 @@ public sealed record EncodeCaseRow(
 
 public sealed record EncodeMetadataRow(string? Exif, string? Xmp, string? Icc, string? Iptc);
 
+// conformance/icc/cases.json; nullable so IccCorpus.Load names a missing field.
+public sealed record IccCasesFile(
+    int SchemaVersion,
+    Dictionary<string, Dictionary<string, double>>? Tolerances,
+    IccCaseRow[]? Cases,
+    IccExcludedRow[]? Excluded
+);
+
+public sealed record IccCaseRow(
+    string? Id,
+    string? Source,
+    string? Target,
+    string? Intent,
+    bool? Bpc,
+    string? SourceFormat,
+    string? TargetFormat,
+    string? Path,
+    string? Samples,
+    string? Expected
+);
+
+public sealed record IccExcludedRow(string? Id, string? Reason);
+
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     ReadCommentHandling = JsonCommentHandling.Skip
@@ -102,4 +125,5 @@ public sealed record EncodeMetadataRow(string? Exif, string? Xmp, string? Icc, s
 [JsonSerializable(typeof(RegisterFile))]
 [JsonSerializable(typeof(ConformanceManifestFile))]
 [JsonSerializable(typeof(EncodeManifestFile))]
+[JsonSerializable(typeof(IccCasesFile))]
 public sealed partial class ImagingTestingJsonContext : JsonSerializerContext;

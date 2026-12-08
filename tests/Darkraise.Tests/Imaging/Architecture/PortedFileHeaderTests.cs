@@ -33,6 +33,8 @@ public sealed class PortedFileHeaderTests
 
     private const string Qoi = "https://github.com/phoboslab/qoi/blob/" + QoiCommit + "/qoi.h";
 
+    private const string LittleCms = "https://github.com/mm2/Little-CMS/blob/lcms2.19.1/src/";
+
     internal static readonly (string Path, string Origin, string Version)[] Ported =
     [
         ("IO/Compression/QmDecoder.cs", LibjpegTurbo + "jdarith.c", LibjpegTurboTag),
@@ -85,6 +87,10 @@ public sealed class PortedFileHeaderTests
         ("Imaging/Codecs/WebP/WebPCompositor.cs", LibWebP + "demux/anim_decode.c", "libwebp 1.6.0"),
         ("Imaging/Codecs/WebP/WebPMath.cs", OptimizedRoutines + "exp.c", "optimized-routines " + OptimizedRoutinesTag),
         ("Imaging/Codecs/WebP/WebPMathData.cs", OptimizedRoutines + "exp_data.c", "optimized-routines " + OptimizedRoutinesTag),
+        ("Imaging/Color/Icc/IccLut.cs", LittleCms + "cmsintrp.c", "Little CMS 2.19.1"),
+        ("Imaging/Color/Icc/IccPipeline.cs", LittleCms + "cmslut.c", "Little CMS 2.19.1"),
+        ("Imaging/Color/Icc/IccLink.cs", LittleCms + "cmscnvrt.c", "Little CMS 2.19.1"),
+        ("Imaging/Color/Icc/IccBlackPoint.cs", LittleCms + "cmssamp.c", "Little CMS 2.19.1"),
     ];
 
     private const string OriginPrefix = "// Origin: ";
