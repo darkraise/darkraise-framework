@@ -2926,31 +2926,42 @@ public sealed class SimpleFormatsQaAcceptanceTests
                 continue;
             }
             f.Eq(id + " asset", true, Directory.Exists(Path.Combine(seeds, id, "corpus")));
-            string dir = Path.Combine(seeds, id, "corpus");
-            var files = Directory
-                .EnumerateFiles(dir)
-                .Where(x => !Path.GetFileName(x).StartsWith('.'))
+            // corpus/ is no seed set: a campaign's merge replaces it with minimised units, most of them damaged. The
+            // undamaged seeds are the conformance cases that decode without a warning and the store's seeds/.
+            var files = Sq.Rows(id[..id.IndexOf('-')])
+                .Where(r => r.Outcome == "decode" && r.Warnings.Length == 0 && new FileInfo(r.Path).Length <= 1_048_576)
+                .Select(r => r.Path)
+                .Concat(
+                    Directory.EnumerateFiles(Path.Combine(seeds, id, "seeds")).Where(x => !Path.GetFileName(x).StartsWith('.'))
+                )
                 .Order(StringComparer.Ordinal)
                 .ToArray();
             f.Eq(id + " has seeds", true, files.Length >= 10);
+            // ico-decode reads a selector byte before the file; a campaign writes each of its seeds behind 3, 4 and 5.
+            byte?[] selectors = id == "ico-decode" ? [3, 4, 5] : [null];
             foreach (string seed in files)
             {
-                bool reached = false;
-                set((_, _) => reached = true);
-                try
+                foreach (byte? selector in selectors)
                 {
-                    target.Run(File.ReadAllBytes(seed), new FuzzContext(Ct));
+                    string name = $"{id}/{Path.GetFileName(seed)}{(selector is null ? "" : $" behind {selector}")}";
+                    byte[] file = File.ReadAllBytes(seed);
+                    bool reached = false;
+                    set((_, _) => reached = true);
+                    try
+                    {
+                        target.Run(selector is { } first ? [first, .. file] : file, new FuzzContext(Ct));
+                    }
+                    catch (Exception e)
+                    {
+                        f.Add(name, $"threw {e.GetType().Name}");
+                    }
+                    finally
+                    {
+                        set(null);
+                    }
+                    if (!reached)
+                        f.Add(name, "did not reach a decode");
                 }
-                catch (Exception e)
-                {
-                    f.Add($"{id}/{Path.GetFileName(seed)}", $"threw {e.GetType().Name}");
-                }
-                finally
-                {
-                    set(null);
-                }
-                if (!reached)
-                    f.Add($"{id}/{Path.GetFileName(seed)}", "did not reach a decode");
             }
             // The worst-case seed: some seed of the corpus carries a "worst" name or the target has a recorded one.
             f.Eq(id + " names its sources", true, target.SourcePaths.Any(p => p.Contains("Codecs/", StringComparison.Ordinal)));
@@ -2958,7 +2969,7 @@ public sealed class SimpleFormatsQaAcceptanceTests
         f.Done();
     }
 
-    [Fact(Skip = "register row 59 of docs/dforge/registers/2026-12-07-simple-formats.md: the campaigns are Task 30's")]
+    [Fact]
     public void a25_the_fuzz_floor_is_met_for_the_five_new_targets()
     {
         var psi = new ProcessStartInfo("python3")
