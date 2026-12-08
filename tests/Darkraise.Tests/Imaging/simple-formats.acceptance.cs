@@ -15,6 +15,7 @@ using Darkraise.Imaging.Tests.Codecs.Tga;
 using Darkraise.Imaging.Tests.Conformance;
 using Darkraise.Imaging.Tests.Formats;
 using Darkraise.Imaging.Tests.Fuzzing;
+using Darkraise.Tests.Aot;
 using Darkraise.Tests.Benchmarks;
 using Xunit;
 
@@ -646,8 +647,24 @@ public sealed class SimpleFormatsAcceptanceTests
         Assert.Null(core.GetType("Darkraise.Imaging.Codecs.Gif.GifDither"));
     }
 
-    [Fact(Skip = "Task 28")]
-    public void A28_AotChecksRun() { }
+    [Fact]
+    public void A28_AotChecksRun()
+    {
+        // The native runs under --expect v128 and --expect v128,v256 are the CI legs these workflow lines start.
+        var registry = new CheckRegistryTests();
+        registry.The_module_checks_exist();
+        foreach ((string module, string name) in CheckRegistryTests.SimpleChecks)
+            registry.Every_check_passes_under_the_jit(module, name);
+
+        var guard = new ModuleGuardTests();
+        guard.Every_module_folder_has_a_check();
+        guard.Every_codec_in_core_is_checked();
+
+        var workflows = new AotWorkflowTests();
+        workflows.Every_leg_expects_every_registered_check("portable-tests.yml", 2);
+        workflows.Every_leg_expects_every_registered_check("ci.yml", 2);
+        Assert.Equal(116, Darkraise.AotTests.CheckRegistry.All.Count);
+    }
 
     [Fact(Skip = "Task 29")]
     public void A29_NoProjectNoNativeImportNoWarning() { }
