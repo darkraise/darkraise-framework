@@ -82,7 +82,7 @@ public sealed class OrderView
 }
 
 /// <summary>Customers, orders and lines, each table named after its type, and the keyless view of the orders.</summary>
-public sealed class LedgerContext(DbContextOptions options) : DbContext(options)
+public class LedgerContext(DbContextOptions options) : DbContext(options)
 {
     public DbSet<Customer> Customers => Set<Customer>();
 

@@ -126,7 +126,7 @@ public sealed class Holder
 }
 
 /// <summary>Branches, accounts, entries, documents, pairs and holders, the keyless audit table and the account view.</summary>
-public sealed class BankContext(DbContextOptions options) : DbContext(options)
+public class BankContext(DbContextOptions options) : DbContext(options)
 {
     private const string OfflineConnection = "Host=localhost;Username=none;Database=none";
 
