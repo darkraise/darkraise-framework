@@ -5,7 +5,10 @@ using Darkraise.Jobs;
 
 namespace Darkraise.Data.Testing.Jobs;
 
-/// <summary>What the job store's behaviour rows share: a job or a recurring job as text, and a scalar read.</summary>
+/// <summary>
+/// What the job store's behaviour rows share: a job or a recurring job as text, a scalar read, and the commands and log
+/// lines of a call.
+/// </summary>
 internal static class JobStoreChecks
 {
     internal static async Task<long> ScalarAsync(DatabaseConnection connection, string sql, CancellationToken cancellation)
@@ -62,6 +65,22 @@ internal static class JobStoreChecks
             recurring.LastJobId,
             recurring.LastJobState?.ToString()
         );
+
+    // The commands a store sent from index `from` on: R for a read, C for a conditional update, ? for anything else.
+    internal static string Shape(JobStoreScope scope, int from) =>
+        string.Concat(
+            scope
+                .CommandTexts.Skip(from)
+                .Select(text =>
+                    text.StartsWith("SELECT ", StringComparison.Ordinal) ? "R"
+                    : text.StartsWith("UPDATE ", StringComparison.Ordinal) ? "C"
+                    : "?"
+                )
+        );
+
+    // The lines the stores logged from index `from` on.
+    internal static string Logged(JobStoreScope scope, int from) =>
+        string.Join('|', scope.StoreLog.Skip(from).Select(line => $"{line.Level}: {line.Message}"));
 
     private static string? Text(string? text) =>
         text is { Length: > 64 } ? string.Create(CultureInfo.InvariantCulture, $"[{text.Length} characters]") : text;
