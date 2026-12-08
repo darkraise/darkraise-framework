@@ -216,7 +216,9 @@ public static class ZlibChunkStream
             {
                 chunkWritten = DecompressChunk(chunkPayload, output.AsSpan(written));
             }
-            catch (InvalidDataException e)
+            // A zlib header that asks for a preset dictionary ends in the runtime's internal ZLibException, an IOException;
+            // the source is memory, so no other IOException reaches here.
+            catch (Exception e) when (e is InvalidDataException or IOException)
             {
                 throw new ResFormatException(FormatName, chunkOffset, e.Message, e);
             }
