@@ -48,7 +48,7 @@ public sealed class GifCodecTests
     // The oracle is the quantiser itself: each pixel reads back as its palette entry, a transparent one by alpha 0.
     private static void AssertQuantised(byte[] source, SizeI size, byte[] decoded)
     {
-        GifIndexedFrame indexed = GifPaletteBuilderTests.BuildWhole(source, size, GifDither.None);
+        GifIndexedFrame indexed = GifPaletteBuilderTests.BuildWhole(source, size, PaletteDither.None);
         for (int p = 0; p < size.Width * size.Height; p++)
         {
             int index = indexed.Indices[p];
@@ -132,7 +132,7 @@ public sealed class GifCodecTests
             new GifEncoderOptions
             {
                 LoopCount = loopForever ? 0 : 1,
-                Dither = dither ? GifDither.FloydSteinberg : GifDither.None,
+                Dither = dither ? PaletteDither.FloydSteinberg : PaletteDither.None,
             },
             CancellationToken.None
         );

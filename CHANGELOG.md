@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Jobs reliability (`Darkraise.Jobs`): `IJobStorage.RenewClaimAsync`, `RequeueAbandonedJobsAsync` and
+  `TryAdvanceRecurringJobAsync`, and `IJobCancellationSignal.Unregister(string, CancellationTokenSource)`, all default
+  interface methods, so an existing store or signal keeps compiling and behaves as before; a store decorator forwards
+  them. `JobsOptions.ShutdownTimeout` (default 30 seconds; `Timeout.InfiniteTimeSpan` waits without a bound).
+  `JobStorageCorruptedException` (`FilePath`, `PreservedCopyPath`), thrown when a store file and its backup are both
+  unreadable. `FileJobStorage(FileStorageOptions?, ISimpleLogger?)`, whose logger receives a warning for each restored
+  or unreadable file; the file storage `AddJobs()` registers gets the logger `Jobs.Storage` when an
+  `ISimpleLoggerFactory` is registered.
+
 - GIF decode in the portable `GifCodec` (`CodecRegistry.CreateDefault()`): every frame composited with its disposal
   and transparency as `Rgba8` at the canvas size, the loop count and frame delays, the first XMP and ICC blocks, and
   the warnings `gif.truncated`, `gif.unknown-block` and `gif.corrupt-frame-data`, checked against libnsgif by the
@@ -21,6 +30,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   to libwebp 1.6.0 on the `conformance/webp-encode` corpus, through `WebPEncoderOptions` (`Lossless`, `Quality`,
   `Effort`, `Exact`, `LoopCount`, `MaxKeyframeDistance`) with ICC, EXIF and XMP. Fuzzed as `webp-decode`, benchmarked by
   the `webp.*` rows and checked under NativeAOT (`src/Darkraise/Imaging/README.md` § WebP).
+- Five portable codecs in `CodecRegistry.CreateDefault()`: `IcoCodec` and `CurCodec` (bitmap and PNG entries, every
+  image a frame, best first; `IconDirectory` lists the entries with their sizes, hotspots and frames), `TgaCodec`
+  (types 1, 2, 3, 9, 10 and 11, detected by extension), `PnmCodec` (PBM, PGM, PPM, PAM and PFM) and `QoiCodec` (a
+  port of `qoi.h`), each decoding damaged files with a warning and encoding through its options record
+  (`IcoEncoderOptions`, `CurEncoderOptions`, `TgaEncoderOptions`, `PnmEncoderOptions`, `QoiEncoderOptions`). Checked
+  against libnsbmp, stb_image, Netpbm and `qoi.h` by the conformance corpora, fuzzed as `ico-decode`, `tga-decode`,
+  `pnm-decode` and `qoi-decode`, benchmarked by the `tga.*`, `pnm.*` and `qoi.*` rows and checked under NativeAOT
+  (`src/Darkraise/Imaging/README.md` § ICO and CUR, TGA, PNM, QOI).
+- BMP encoding: `BmpCodec` writes one `Bgra8` or `Rgba8` frame at the depth `BmpEncoderOptions.Depth` names
+  (`Indexed1` to `Argb32`), with `Rle` for the 4 and 8-bit depths and the frame's ICC profile.
+- BMP decoding of OS/2 2.x headers (16 to 64 bytes) and 52 and 56-byte headers, 2-bit images, OS/2 RLE24,
+  `BI_ALPHABITFIELDS`, any contiguous masks, and `BI_PNG` and `BI_JPEG` payloads; `ImageInfo.IccProfile` reports the
+  profile a 124-byte header embeds. Fuzzed as `bmp-decode` and benchmarked by the `bmp.*` rows.
+- `PaletteQuantizer` and `PaletteDither` (`Darkraise.Imaging.Codecs`): the quantizer and dither choices every
+  palette-writing encoder shares (GIF, BMP, ICO, CUR and TGA).
 
 - `ViewBase.Cleanup()`: releases a view, running `OnCleanup` the first time only, so a host that composes views by
   hand and a `NavigationHost` can both call it. `ViewBase.OnCleanup` is now `protected internal`, so a view in
@@ -265,12 +289,57 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Breaking:** `GifQuantizerKind` and `GifDither` (`Darkraise.Imaging.Codecs.Gif`) are replaced by `PaletteQuantizer`
+  and `PaletteDither` in `Darkraise.Imaging.Codecs`, with the member names unchanged (`MedianCut`, `Wu`; `None`,
+  `FloydSteinberg`, `Ordered`); `GifEncoderOptions.Quantizer` and `Dither` take the new types and GIF output is
+  byte-identical.
+- `CodecRegistry.CreateDefault()` holds ten codecs (ICO, CUR, TGA, PNM and QOI after WebP), so the registry's sniff
+  read is 22 bytes.
+- BMP decoding follows libnsbmp where it differed (owner ruling of 2026-12-07 on
+  `tools/conformance/bmp_outcome_changes.json`):
+  - A BMP that ends inside its pixel data decodes with the warning `bmp.truncated`, its missing pixels transparent
+    black, instead of failing with `MalformedFileException`.
+  - A pixel no RLE4 or RLE8 command paints is transparent (0, 0, 0, 0), not opaque black.
+  - Alpha is honoured for more mask layouts: `BI_BITFIELDS` with an alpha mask in a 56, 108 or 124-byte header,
+    whatever the order or width of the masks (swapped colours, 4, 7 or 10-bit channels, 16-bit 4-4-4-4 and 1-5-5-5).
+  - A 16-byte header, a 2-bit image, a 16-bit image under a 12-byte header and compression 4 at 24 bits (OS/2 RLE24)
+    decode instead of failing; compression 6 at 32 bits is read as `BI_ALPHABITFIELDS`, so such a file is refused only
+    when one of its masks is not one run of bits.
 - **Breaking:** `CodecRegistry.CreateDefault()` holds `WebPCodec`, so the default registry decodes and encodes WebP. A
   host WebP codec added after `CreateDefault()` at `CodecPriority.Default` now loses to `WebPCodec`, because codecs of
   equal priority resolve in the order they were added; one added above `CodecPriority.Default` still takes WebP.
   `EngineOptions.WebPUnavailableNote` and `ExportService.NoWebPEncoderNote` remain for a registry with no WebP
   encoder. Consumers: darkfoto and darkraise-modder add their WebP codec above `CodecPriority.Default` or drop it.
-- `GifEncoderOptions.Dither` is a `GifDither` (`None`, `FloydSteinberg`, `Ordered`) instead of a `bool`, and
+- `FileJobStorage` never reads an unreadable file as empty: it restores the file from its backup, or throws
+  `JobStorageCorruptedException` (a job's history file restarts empty instead). Every write keeps the previous content
+  as `<file>.bak` beside `jobs.json`, `recurring.json` and each history file, and an unreadable copy is kept as
+  `<file>.corrupted-<hash>`. Deleting `jobs.json` by hand no longer empties the queue while `jobs.json.bak` exists:
+  delete both.
+- `JobServer.StopAsync` returns after `JobsOptions.ShutdownTimeout` even when a job has not ended. That job stays
+  `Processing`, its claim is no longer renewed, and it runs again only after `AbandonedJobTimeout`; the outcome it
+  writes after that is refused.
+- A running job's worker renews its claim every `AbandonedJobTimeout / 4` in `FileJobStorage`, so a job that runs
+  longer than `AbandonedJobTimeout` on a live server is no longer run a second time, and a completion from a worker
+  that lost its claim is refused. The cost: a body that ignores the cancellation of its timeout keeps its claim while
+  its process lives, so it stays `Processing` and holds a worker until the process ends, where the sweep used to run
+  it again after `AbandonedJobTimeout`. `EfCoreJobStorage` keeps neither claims nor heartbeats yet.
+- Every state change the executor writes is checked: a transition the store refuses writes no history entry and starts
+  no continuation, and is logged as a warning.
+- A recurring occurrence fires once when several servers share a store, a recurring job removed while a scheduler was
+  firing it stays removed, and `TriggerRecurringAsync` no longer writes an older schedule over a scheduler's advance.
+- A permanently failed, cancelled or deleted parent fails its whole continuation chain, not only its direct
+  continuations: a client cancel of a job that is not running and a delete in any state fail every continuation
+  below it, and a requeue of the parent does not bring them back.
+- `IJobClient.DeleteAsync` on a running job stops it: its worker's next claim renewal finds the claim gone and cancels
+  the body, on whichever server it runs. `CancelAsync` stays process-local.
+- Every process sharing a job store directory must run this version or later, with the same `AbandonedJobTimeout` and
+  clocks that agree: an older build drops the claims when it rewrites `jobs.json`, so the newer servers' running jobs
+  are cancelled at their next renewal and run again after the sweep. Stop an older process before a newer one starts
+  on the same directory.
+- Code that serialises a `JobRecord` with reflection-based `System.Text.Json` (a dashboard endpoint, for example) now
+  also emits `claimId` and `heartbeatAt`, because that serializer honours `[JsonInclude]` on internal properties.
+
+- `GifEncoderOptions.Dither` is a `PaletteDither` (`None`, `FloydSteinberg`, `Ordered`) instead of a `bool`, and
   `LoopForever` is replaced by `LoopCount` (plays, 0 forever). `CodecRegistryBuilder.AddWindowsCodecs()` skips
   `WicGifCodec` on a builder from `CodecRegistry.CreateDefault()`, whose `GifCodec` now decodes too; a host adds
   `new WicGifCodec()` above `CodecPriority.Default` to keep WIC for GIF.

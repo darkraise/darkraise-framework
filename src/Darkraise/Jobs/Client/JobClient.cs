@@ -150,13 +150,14 @@ public sealed class JobClient : IJobClient
     /// <inheritdoc />
     public async Task<bool> DeleteAsync(string jobId)
     {
+        var now = DateTime.UtcNow;
         var job = await _storage.GetJobAsync(jobId);
         if (job is null)
             return false;
 
         var expectedState = job.State;
         job.State = JobState.Deleted;
-        job.CompletedAt = DateTime.UtcNow;
+        job.CompletedAt = now;
         if (!await _storage.UpdateJobAsync(job, expectedState))
             return false;
 
@@ -165,11 +166,12 @@ public sealed class JobClient : IJobClient
             new JobHistoryEntry
             {
                 State = JobState.Deleted,
-                Timestamp = DateTime.UtcNow,
+                Timestamp = now,
                 Reason = "Deleted by client",
             }
         );
 
+        await JobContinuations.FailChainAsync(_storage, jobId, serverName: null, logger: null, now);
         return true;
     }
 
@@ -232,6 +234,7 @@ public sealed class JobClient : IJobClient
             cancellationToken
         );
 
+        await JobContinuations.FailChainAsync(_storage, jobId, _options.ServerName, logger: null, now, cancellationToken);
         return true;
     }
 
@@ -312,9 +315,21 @@ public sealed class JobClient : IJobClient
             }
         );
 
-        recurring.LastJobId = id;
-        recurring.LastExecutedAt = now;
-        await _storage.UpsertRecurringJobAsync(recurring);
+        // A scheduler may have advanced the record since it was read: write only over the version in hand, so its
+        // NextExecutionAt is never moved back and a later LastExecutedAt never replaced by this earlier one.
+        while (true)
+        {
+            recurring.LastJobId = id;
+            recurring.LastExecutedAt = now;
+            if (await _storage.TryAdvanceRecurringJobAsync(recurring, recurring.NextExecutionAt))
+                break;
+
+            var fresh = await _storage.GetRecurringJobAsync(recurringJobId);
+            if (fresh is null || fresh.LastExecutedAt > now)
+                break;
+
+            recurring = fresh;
+        }
 
         return id;
     }

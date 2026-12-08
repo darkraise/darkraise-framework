@@ -54,12 +54,12 @@ static void Encode(string casePath, string output)
     string? xmp = root.TryGetProperty("xmp", out JsonElement x) && x.ValueKind == JsonValueKind.String ? x.GetString() : null;
     var encoderOptions = new GifEncoderOptions
     {
-        Quantizer = options.GetProperty("quantizer").GetString() == "wu" ? GifQuantizerKind.Wu : GifQuantizerKind.MedianCut,
+        Quantizer = options.GetProperty("quantizer").GetString() == "wu" ? PaletteQuantizer.Wu : PaletteQuantizer.MedianCut,
         Dither = options.GetProperty("dither").GetString() switch
         {
-            "floydsteinberg" => GifDither.FloydSteinberg,
-            "ordered" => GifDither.Ordered,
-            _ => GifDither.None,
+            "floydsteinberg" => PaletteDither.FloydSteinberg,
+            "ordered" => PaletteDither.Ordered,
+            _ => PaletteDither.None,
         },
         MaxColors = options.GetProperty("maxColors").GetInt32(),
         LoopCount = options.GetProperty("loopCount").GetInt32(),
@@ -205,8 +205,8 @@ internal static class Benchmark
 
     private static readonly GifEncoderOptions Options = new()
     {
-        Quantizer = GifQuantizerKind.Wu,
-        Dither = GifDither.None,
+        Quantizer = PaletteQuantizer.Wu,
+        Dither = PaletteDither.None,
         MaxColors = 256,
     };
 

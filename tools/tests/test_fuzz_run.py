@@ -344,6 +344,24 @@ class CampaignCommandTests(FixtureTest):
                 contents.append(handle.read())
         self.assertEqual(sorted([b"\x03PNGDATA", b"\x04PNGDATA", b"\x05PNGDATA"]), sorted(contents))
 
+    def test_icon_seeds_carry_selectors_and_bitmap_seeds_do_not(self):
+        run = load_run()
+        with tempfile.TemporaryDirectory() as source, tempfile.TemporaryDirectory() as out:
+            with open(os.path.join(source, "a.ico"), "wb") as handle:
+                handle.write(b"\x00\x00\x01\x00ICON")
+            run.write_seeds([source], Path(out), "ico-decode")
+            self.assertEqual(["3-a.ico", "4-a.ico", "5-a.ico"], sorted(os.listdir(out)))
+            for selector in (3, 4, 5):
+                with open(os.path.join(out, f"{selector}-a.ico"), "rb") as handle:
+                    self.assertEqual(bytes([selector]) + b"\x00\x00\x01\x00ICON", handle.read())
+        with tempfile.TemporaryDirectory() as source, tempfile.TemporaryDirectory() as out:
+            with open(os.path.join(source, "a.bmp"), "wb") as handle:
+                handle.write(b"BMDATA")
+            run.write_seeds([source], Path(out), "bmp-decode")
+            self.assertEqual(["a.bmp"], os.listdir(out))
+            with open(os.path.join(out, "a.bmp"), "rb") as handle:
+                self.assertEqual(b"BMDATA", handle.read())
+
     def test_seeds_of_a_target_without_a_selector_are_unchanged(self):
         run = load_run()
         with tempfile.TemporaryDirectory() as source, tempfile.TemporaryDirectory() as out:

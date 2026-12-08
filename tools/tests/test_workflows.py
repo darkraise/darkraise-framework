@@ -238,6 +238,54 @@ class WorkflowTests(unittest.TestCase):
             for manifest in ("manifest.json", "encode.json"):
                 self.assertIn(f'-f "$dir/{manifest}"', script, name)
 
+    def test_references_job_fetches_what_the_generator_reads(self):
+        # A generator may read committed cases of another corpus (bmp's nested PNG and JPEG payloads); the job fetches
+        # them with the format's own corpus, and fetches them alone on a first generation.
+        job_steps = steps(jobs(read("ci.yml"))["references"])
+        script = step_script(next(step for step in job_steps if "Committed corpus" in step[0]))
+        own = "tests/assets/verification/conformance/bmp/**"
+        for committed, inputs, include in [
+            (True, "a/b.png,c/d.pam", f"{own},a/b.png,c/d.pam"),
+            (True, "", own),
+            (False, "a/b.png,c/d.pam", "a/b.png,c/d.pam"),
+            (False, "", None),
+        ]:
+            with self.subTest(committed=committed, inputs=inputs):
+                result, calls = self.run_committed_corpus_step(script, committed, inputs)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("generate.py bmp --inputs", calls)
+                pulls = [line for line in calls if line.startswith("git lfs pull")]
+                self.assertEqual(pulls, [] if include is None else [f"git lfs pull --include {include}"])
+                self.assertEqual("no committed corpus: first generation" in result.stdout, not committed)
+
+    def run_committed_corpus_step(self, script, committed, inputs):
+        work = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, work)
+        stubs, log = os.path.join(work, "stubs"), os.path.join(work, "calls.log")
+        os.makedirs(stubs)
+        os.makedirs(os.path.join(work, "tools"))
+        for path, body in [
+            (os.path.join(stubs, "python3"), f'echo "$(basename "$1") $2 $3" >> "{log}"; echo "{inputs}"\n'),
+            (os.path.join(stubs, "git"), f'echo "git $*" >> "{log}"\n'),
+            (os.path.join(work, "tools", "ci-tool-check.sh"), "exit 0\n"),
+        ]:
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("#!/bin/sh\n" + body)
+            os.chmod(path, 0o755)
+        corpus = os.path.join(work, "tests", "assets", "verification", "conformance", "bmp")
+        os.makedirs(corpus)
+        if committed:
+            with open(os.path.join(corpus, "manifest.json"), "w", encoding="utf-8") as f:
+                f.write("{}\n")
+        env = dict(os.environ, PATH=f"{stubs}:/usr/bin:/bin", REFERENCES="bmp:verify", HOME=work)
+        env.pop("DARKRAISE_LFS_CACHE", None)
+        result = subprocess.run(["bash", "-e", "-c", script], cwd=work, env=env, capture_output=True, text=True, timeout=60)
+        calls = []
+        if os.path.exists(log):
+            with open(log, encoding="utf-8") as f:
+                calls = f.read().splitlines()
+        return result, calls
+
     def test_references_sets_up_dotnet_for_the_encode_hosts(self):
         # png-encode, gif-encode and webp-encode build a .NET host in their generators.
         job_steps = steps(jobs(read("ci.yml"))["references"])
@@ -247,6 +295,17 @@ class WorkflowTests(unittest.TestCase):
             condition,
             "- if: steps.value.outputs.format == 'png-encode' || steps.value.outputs.format == 'gif-encode'"
             " || steps.value.outputs.format == 'webp-encode'",
+        )
+
+    def test_simple_encode_formats_get_a_dotnet_host(self):
+        # The five simple encode corpora write their outputs through tools/conformance/simple-encode-host.
+        job_steps = steps(jobs(read("ci.yml"))["references"])
+        dotnet = [step for step in job_steps if any("uses: ./.github/actions/setup-dotnet" in line for line in step)]
+        conditions = [line.strip() for step in dotnet for line in step if line.strip().startswith(("- if:", "if:"))]
+        self.assertEqual(
+            conditions[1:],
+            ["- if: contains(fromJSON('[\"bmp-encode\", \"ico-encode\", \"tga-encode\", \"pnm-encode\","
+             " \"qoi-encode\"]'), steps.value.outputs.format)"],
         )
 
     def test_references_uploads_before_it_verifies(self):
@@ -789,6 +848,11 @@ class FuzzJobTests(unittest.TestCase):
         self.assertIn(
             'if [ "$FUZZ" = webp-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.webp)"; fi', fetch
         )
+        for simple in ("bmp", "ico", "tga", "pnm", "qoi"):
+            self.assertIn(
+                f'if [ "$FUZZ" = {simple}-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.{simple})"; fi',
+                fetch,
+            )
         self.assertNotIn('\n          include="$(python3 tools/lfs-include.py', fetch)
         campaign = texts[positions[5]]
         seeds = [
@@ -796,6 +860,9 @@ class FuzzJobTests(unittest.TestCase):
             'if [ "$FUZZ" = jpeg-decode ]; then seeds=(--seeds tests/assets/verification/conformance/jpeg/cases); fi',
             'if [ "$FUZZ" = gif-decode ]; then seeds=(--seeds tests/assets/verification/conformance/gif/cases --seeds tests/assets/verification/fuzz/gif-decode/seeds); fi',
             'if [ "$FUZZ" = webp-decode ]; then seeds=(--seeds tests/assets/verification/conformance/webp/cases --seeds tests/assets/verification/fuzz/webp-decode/seeds); fi',
+        ] + [
+            f'if [ "$FUZZ" = {simple}-decode ]; then seeds=(--seeds tests/assets/verification/conformance/{simple}/cases --seeds tests/assets/verification/fuzz/{simple}-decode/seeds); fi'
+            for simple in ("bmp", "ico", "tga", "pnm", "qoi")
         ]
         for line in seeds:
             self.assertIn(line, campaign)

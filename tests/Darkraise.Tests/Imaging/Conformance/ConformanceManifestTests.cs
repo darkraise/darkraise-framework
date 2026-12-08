@@ -58,6 +58,13 @@ public sealed class ConformanceManifestTests : IDisposable
     [InlineData("missing-frame", "missing file conformance/fmt/references/a-1.pam")]
     [InlineData("refuse-with-frames", "refuse row b has a reference")]
     [InlineData("frames-without-delays", "frames row a lacks loopCount or delayTicks matching its frames")]
+    [InlineData("oracle", "oracle must be \"generator\"")]
+    [InlineData("generator-unlisted", "generatorOracle does not list a")]
+    [InlineData("generator-stray", "generatorOracle lists zz, which is no generator-oracle case")]
+    [InlineData("pixel-format", "pixelFormat Foo names no pixel format")]
+    [InlineData("frame-sizes-count", "frameSizes of a has 1 entries for 2 frames")]
+    [InlineData("exception-type", "case b: exception InvalidDataException is not a refusal's type")]
+    [InlineData("exception-on-decode", "case a: exception MalformedFileException is not a refusal's type")]
     public void Manifest_guard_catches(string violation, string expected)
     {
         var manifest = Build();
@@ -134,6 +141,30 @@ public sealed class ConformanceManifestTests : IDisposable
                 a.Remove("reference");
                 a["frames"] = new JsonArray("references/a.pam");
                 break;
+            case "oracle":
+                a["oracle"] = "reference";
+                break;
+            case "generator-unlisted":
+                a["oracle"] = "generator";
+                break;
+            case "generator-stray":
+                Write(Path.Combine(Format, "source.json"), """{ "generatorOracle": [ { "id": "zz" } ] }""");
+                break;
+            case "exception-type":
+                b["exception"] = "InvalidDataException";
+                break;
+            case "exception-on-decode":
+                a["exception"] = "MalformedFileException";
+                break;
+            case "pixel-format":
+                a["pixelFormat"] = "Foo";
+                break;
+            case "frame-sizes-count":
+                a.Remove("reference");
+                a["frames"] = new JsonArray("references/a.pam", "references/a-1.pam");
+                a["frameSizes"] = new JsonArray(new JsonArray(1, 1));
+                Write(Path.Combine(Format, "references", "a-1.pam"), "1");
+                break;
             case "unparseable":
             case "missing-field":
                 a.Remove("sha256");
@@ -164,6 +195,26 @@ public sealed class ConformanceManifestTests : IDisposable
         File.Delete(Path.Combine(Format, "references", "a.pam"));
         Write(Path.Combine(Format, "references", "a-0.pam"), "0");
         Write(Path.Combine(Format, "references", "a-1.pam"), "1");
+        Write(Path.Combine(Format, "manifest.json"), manifest.ToJsonString());
+
+        Assert.Empty(ConformanceManifestCheck.Check(Verification, Repository));
+    }
+
+    // An icon row: frames with their sizes and no animation, a generator-oracle case source.json lists.
+    [Fact]
+    public void Simple_format_fields_pass_when_well_formed()
+    {
+        var manifest = Build();
+        var a = manifest["cases"]!.AsArray()[0]!.AsObject();
+        a.Remove("reference");
+        a["frames"] = new JsonArray("references/a.pam", "references/a-1.pam");
+        a["frameSizes"] = new JsonArray(new JsonArray(2, 2), new JsonArray(1, 1));
+        a["pixelFormat"] = "GrayFloat32";
+        a["groups"] = new JsonArray("ico", "png");
+        a["oracle"] = "generator";
+        a["oracleCheck"] = "libpng";
+        Write(Path.Combine(Format, "references", "a-1.pam"), "1");
+        Write(Path.Combine(Format, "source.json"), """{ "generatorOracle": [ { "id": "a", "refusal": "x" } ] }""");
         Write(Path.Combine(Format, "manifest.json"), manifest.ToJsonString());
 
         Assert.Empty(ConformanceManifestCheck.Check(Verification, Repository));
