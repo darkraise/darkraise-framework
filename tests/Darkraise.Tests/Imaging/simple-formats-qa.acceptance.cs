@@ -1943,6 +1943,8 @@ public sealed class SimpleFormatsQaAcceptanceTests
         byte[] rleScan = Sq.BmpFile(40, 16, 600, 8, 1, noOps, Sq.Pal(Sq.Black, Sq.Red), 2);
         CancelsAt(f, "bmp rle first pass", "bmp.rle-scan", ct => DecodeWith(Sq.Bmp, rleScan, ct));
         var rows = new List<byte>();
+        for (int i = 0; i < 2_621_440; i += 4)
+            rows.AddRange([0, 2, 0, 0]);
         for (int y = 0; y < 700; y++)
             rows.AddRange([16, 1, 0, 0]);
         rows.AddRange([0, 1]);
