@@ -1,3 +1,4 @@
+using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Primitives;
 using Xunit;
@@ -6,11 +7,11 @@ namespace Darkraise.Imaging.Tests.Codecs.Gif;
 
 public sealed class GifPaletteBuilderTests
 {
-    private static readonly GifQuantizerKind[] Quantizers = [GifQuantizerKind.MedianCut, GifQuantizerKind.Wu];
+    private static readonly PaletteQuantizer[] Quantizers = [PaletteQuantizer.MedianCut, PaletteQuantizer.Wu];
 
     // Builds a whole straight BGRA8 image as one frame: every pixel drawn, a transparent entry when a pixel is below
     // alpha 128.
-    internal static GifIndexedFrame BuildWhole(byte[] bgraStraight, SizeI size, GifDither dither)
+    internal static GifIndexedFrame BuildWhole(byte[] bgraStraight, SizeI size, PaletteDither dither)
     {
         var pixels = new uint[size.Width * size.Height];
         bool anyTransparent = false;
@@ -61,12 +62,12 @@ public sealed class GifPaletteBuilderTests
             ? 0
             : Opaque(frame.Table[index * 3], frame.Table[(index * 3) + 1], frame.Table[(index * 3) + 2]);
 
-    public static TheoryData<GifQuantizerKind, GifDither> QuantizersAndDithers()
+    public static TheoryData<PaletteQuantizer, PaletteDither> QuantizersAndDithers()
     {
-        var data = new TheoryData<GifQuantizerKind, GifDither>();
-        foreach (GifQuantizerKind kind in Quantizers)
+        var data = new TheoryData<PaletteQuantizer, PaletteDither>();
+        foreach (PaletteQuantizer kind in Quantizers)
         {
-            foreach (GifDither dither in new[] { GifDither.None, GifDither.FloydSteinberg, GifDither.Ordered })
+            foreach (PaletteDither dither in new[] { PaletteDither.None, PaletteDither.FloydSteinberg, PaletteDither.Ordered })
                 data.Add(kind, dither);
         }
         return data;
@@ -74,7 +75,7 @@ public sealed class GifPaletteBuilderTests
 
     [Theory]
     [MemberData(nameof(QuantizersAndDithers))]
-    public void Exact_path_keeps_every_colour(GifQuantizerKind kind, GifDither dither)
+    public void Exact_path_keeps_every_colour(PaletteQuantizer kind, PaletteDither dither)
     {
         // 200 colours, 3 transparent pixels, then the 200 colours again in reverse order.
         var pixels = new uint[403];
@@ -121,10 +122,10 @@ public sealed class GifPaletteBuilderTests
             Assert.Equal(255, frame.Indices[^1]);
     }
 
-    public static TheoryData<GifQuantizerKind, int> QuantizersAndMaxColors()
+    public static TheoryData<PaletteQuantizer, int> QuantizersAndMaxColors()
     {
-        var data = new TheoryData<GifQuantizerKind, int>();
-        foreach (GifQuantizerKind kind in Quantizers)
+        var data = new TheoryData<PaletteQuantizer, int>();
+        foreach (PaletteQuantizer kind in Quantizers)
         {
             foreach (int max in new[] { 256, 16, 2 })
                 data.Add(kind, max);
@@ -134,7 +135,7 @@ public sealed class GifPaletteBuilderTests
 
     [Theory]
     [MemberData(nameof(QuantizersAndMaxColors))]
-    public void Max_colors_counts_the_transparent_entry(GifQuantizerKind kind, int maxColors)
+    public void Max_colors_counts_the_transparent_entry(PaletteQuantizer kind, int maxColors)
     {
         // 4,096 colours on a 64 x 65 frame whose last row is transparent.
         var pixels = new uint[64 * 65];
@@ -211,7 +212,7 @@ public sealed class GifPaletteBuilderTests
             8,
             8,
             false,
-            new GifEncoderOptions { Dither = GifDither.Ordered },
+            new GifEncoderOptions { Dither = PaletteDither.Ordered },
             blackAndWhite,
             originX,
             originY
@@ -222,9 +223,9 @@ public sealed class GifPaletteBuilderTests
     }
 
     [Theory]
-    [InlineData(GifDither.FloydSteinberg)]
-    [InlineData(GifDither.Ordered)]
-    public void Dithers_are_deterministic_and_spare_transparency(GifDither dither)
+    [InlineData(PaletteDither.FloydSteinberg)]
+    [InlineData(PaletteDither.Ordered)]
+    public void Dithers_are_deterministic_and_spare_transparency(PaletteDither dither)
     {
         var pixels = new uint[64 * 64];
         for (int y = 0; y < 64; y++)
@@ -234,7 +235,7 @@ public sealed class GifPaletteBuilderTests
         }
         var options = new GifEncoderOptions { MaxColors = 16, Dither = dither };
 
-        GifIndexedFrame plain = Build(pixels, 64, 64, false, options with { Dither = GifDither.None });
+        GifIndexedFrame plain = Build(pixels, 64, 64, false, options with { Dither = PaletteDither.None });
         GifIndexedFrame first = Build(pixels, 64, 64, false, options);
         GifIndexedFrame second = Build(pixels, 64, 64, false, options);
 

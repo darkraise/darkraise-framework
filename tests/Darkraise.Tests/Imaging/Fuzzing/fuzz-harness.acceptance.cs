@@ -23,6 +23,11 @@ public sealed class FuzzHarnessAcceptanceTests
         "jpeg-decode",
         "gif-decode",
         "webp-decode",
+        "bmp-decode",
+        "ico-decode",
+        "tga-decode",
+        "pnm-decode",
+        "qoi-decode",
         "tiff-ifd",
         "riff",
         "isobmff",
@@ -130,8 +135,19 @@ public sealed class FuzzHarnessAcceptanceTests
 
             Assert.Equal(new[] { "Darkraise.Imaging.Codecs", "Darkraise.Imaging.Pixels", "Darkraise.IO" }, prefixes);
 
-            // JpegDecodeTargetTests, GifDecodeTargetTests and WebPDecodeTargetTests pin the rest of those targets.
-            if (id is "jpeg-decode" or "gif-decode" or "webp-decode")
+            // JpegDecodeTargetTests, GifDecodeTargetTests, WebPDecodeTargetTests and SimpleDecodeTargetTests pin the
+            // rest of those targets.
+            if (
+                id
+                is "jpeg-decode"
+                    or "gif-decode"
+                    or "webp-decode"
+                    or "bmp-decode"
+                    or "ico-decode"
+                    or "tga-decode"
+                    or "pnm-decode"
+                    or "qoi-decode"
+            )
             {
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;

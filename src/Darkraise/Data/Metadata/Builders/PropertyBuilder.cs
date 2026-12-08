@@ -92,4 +92,28 @@ public sealed class PropertyBuilder<TProperty>
         configuration.Generated = ValueGeneration.OnAddOrUpdate;
         return this;
     }
+
+    /// <summary>
+    /// Sets whether the property is a concurrency token: a save that updates or deletes the row checks that the column
+    /// still holds the value read, and fails with <see cref="DbUpdateConcurrencyException"/> when it does not. The
+    /// application sets a token's new value itself.
+    /// </summary>
+    /// <param name="concurrencyToken">Whether the property is a token; false clears <c>[ConcurrencyCheck]</c>.</param>
+    /// <returns>This builder.</returns>
+    public PropertyBuilder<TProperty> IsConcurrencyToken(bool concurrencyToken = true)
+    {
+        configuration.ConcurrencyToken = concurrencyToken;
+        return this;
+    }
+
+    /// <summary>
+    /// Makes the property the row version: a concurrency token the database changes on every write and the save reads
+    /// back. On PostgreSQL it is a <see langword="uint"/> mapped to the system column <c>xmin</c>.
+    /// </summary>
+    /// <returns>This builder.</returns>
+    public PropertyBuilder<TProperty> IsRowVersion()
+    {
+        configuration.RowVersion = true;
+        return this;
+    }
 }

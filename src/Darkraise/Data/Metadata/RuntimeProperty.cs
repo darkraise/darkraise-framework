@@ -50,6 +50,12 @@ internal sealed class RuntimeProperty(
     /// <summary>Whether the property has no CLR member: its value lives in the tracker, not in the entity.</summary>
     public bool IsShadow { get; } = isShadow;
 
+    /// <summary>Whether a save checks the column's value read when it updates or deletes the row; true for the row version.</summary>
+    public bool IsConcurrencyToken { get; internal set; }
+
+    /// <summary>Whether the property is the row version: a token the database changes on every write.</summary>
+    public bool IsRowVersion { get; internal set; }
+
     /// <summary>The position of a shadow property's value in its entity's shadow values; -1 for a CLR property.</summary>
     public int ShadowIndex { get; internal set; } = -1;
 }

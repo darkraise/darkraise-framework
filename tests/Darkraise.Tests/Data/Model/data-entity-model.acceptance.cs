@@ -2537,7 +2537,6 @@ public sealed partial class DataEntityModelAcceptanceTests
         ("RequiredOnValue", "Id", []),
         ("AnnotatedMaxOnInt", "Number", []),
         ("FluentMaxOnInt", "Amount", []),
-        ("Concurrent", "Token", []),
         ("Concurrent", "Version", []),
         ("DerivedEntity", null, []),
         ("BadConversions", "Count", []),

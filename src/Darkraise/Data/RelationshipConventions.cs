@@ -296,6 +296,12 @@ internal sealed class RelationshipConventions
         if (properties is null)
             return;
 
+        if (properties.FirstOrDefault(property => property.IsRowVersion) is { } rowVersion)
+        {
+            failures.Add(dependent.ClrType, rowVersion.Name, ModelConventions.RowVersionInKey, "use another property there.");
+            return;
+        }
+
         if (
             properties.Count != key.Properties.Count
             || properties.Where((property, i) => !Matches(property, key.Properties[i])).Any()

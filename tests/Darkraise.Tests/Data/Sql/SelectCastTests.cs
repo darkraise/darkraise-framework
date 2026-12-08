@@ -163,6 +163,36 @@ public sealed class SelectCastTests
         Assert.Equal(sql, Generate(select));
     }
 
+    [Fact]
+    public void Xid_in_a_select()
+    {
+        const string Documents = " FROM \"Documents\" AS \"d\"";
+        SqlTableSource source = new(new SqlTable(null, "Documents"), "d");
+        SqlColumnRef xmin = new("d", "xmin", ScalarKind.Int64, "xid", false);
+        SqlColumnRef id = new("d", "Id", ScalarKind.Int32, "integer", false);
+        SelectExpression Over(SqlExpression? predicate, SqlExpression projected) =>
+            new(source, predicate, [], null, null, false, [new SqlProjection(projected, null)]);
+
+        Assert.Equal("SELECT \"d\".\"xmin\"::text::bigint AS \"xmin\"" + Documents, Generate(Over(null, xmin)));
+        Assert.Equal(
+            "SELECT \"d\".\"Id\"" + Documents + " WHERE \"d\".\"xmin\" = $1::text::xid",
+            Generate(Over(Compare(SqlOperator.Equal, xmin, Parameter(ScalarKind.Int64, "xid")), id))
+        );
+        Assert.Equal(
+            "SELECT \"d\".\"xmin\"::text::bigint + $1" + Documents,
+            Generate(
+                Over(
+                    null,
+                    new SqlBinary(SqlOperator.Add, xmin, Parameter(ScalarKind.Int64, "bigint"), ScalarKind.Int64, "bigint", false)
+                )
+            )
+        );
+        Assert.Equal(
+            "SELECT \"d\".\"Id\"" + Documents + " WHERE \"d\".\"xmin\" = ANY($1::text[]::xid[])",
+            Generate(Over(new SqlAny(xmin, Parameter(ScalarKind.Int64, "xid")), id))
+        );
+    }
+
     private static string Ids => "SELECT \"t0\".\"Id\"" + From;
 
     private static string Generate(SelectExpression select) => PostgresSqlDialect.Instance.Generate(select).Sql;

@@ -519,6 +519,34 @@ credit is not required, though is a nice gesture. The code comes as-is, and if t
 any Gems code, nobody involved with Gems - authors, editors, publishers, or webmasters - are to be held responsible.
 Basically, don't be a jerk, and remember that anything free comes with no guarantee.
 
+## QOI: the reference implementation
+
+`src/Darkraise/Imaging/Codecs/Qoi/QoiCodec.cs` ports the decoder and the encoder of `qoi.h`, the reference
+implementation of the Quite OK Image format, from the [qoi](https://github.com/phoboslab/qoi) repository at commit
+`ffb2d2cb74a1de60819b21b939f7209aa53e91c1`, to C#.
+
+MIT License
+
+Copyright (c) 2022 Dominic Szablewski
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 ## Npgsql
 
 Files under `src/Darkraise/Data/Drivers/Postgres/` that open with an `// Origin:` header naming Npgsql are adapted

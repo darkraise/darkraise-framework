@@ -16,8 +16,9 @@ to the project's `NoWarn`.
 **Namespaces.** `Microsoft.EntityFrameworkCore` becomes `Darkraise.Data`, which also holds the types EF Core keeps in
 `.Infrastructure` and `.Storage` (`DatabaseFacade`, `IDbContextTransaction`, `IExecutionStrategy`);
 `Microsoft.EntityFrameworkCore.ChangeTracking` becomes `Darkraise.Data.ChangeTracking`, which also holds `EntityState`;
-`Microsoft.EntityFrameworkCore.Metadata.Builders` becomes `Darkraise.Data.Metadata.Builders`. The PostgreSQL driver
-is `Darkraise.Data.Drivers.Postgres`, its exceptions are in `Darkraise.Data.Drivers`.
+`Microsoft.EntityFrameworkCore.Metadata.Builders` becomes `Darkraise.Data.Metadata.Builders`, and
+`Microsoft.EntityFrameworkCore.Query` becomes `Darkraise.Data.Query` (`UpdateSettersBuilder<TSource>`). The PostgreSQL
+driver is `Darkraise.Data.Drivers.Postgres`, its exceptions are in `Darkraise.Data.Drivers`.
 
 **The provider.** `UseNpgsql(connectionString, npgsql => …)` becomes `UsePostgres(connectionString, postgres => …)`
 on `DbContextOptionsBuilder<TContext>` ([`NpgsqlDbContextOptionsBuilderExtensions`](#microsoftentityframeworkcorenpgsqldbcontextoptionsbuilderextensions)).
@@ -241,6 +242,51 @@ sent as one statement per chain of data-modifying CTEs, where EF Core sends batc
 batches; `UseChainedSaves(false)` takes a round trip per dependency level instead
 ([`NpgsqlDbContextOptionsBuilder`](#npgsqlentityframeworkcorepostgresqlinfrastructurenpgsqldbcontextoptionsbuilder)).
 
+**Bulk statements.** `ExecuteUpdateAsync` takes EF Core 10's `Action<UpdateSettersBuilder<TSource>>`; code written for
+EF Core 7 to 9 over `SetPropertyCalls<T>` is rewritten to it. Refused before any I/O: a target picked out of a
+projected pair (`Join(…).ExecuteUpdateAsync(s => s.SetProperty(x => x.o.Name, …))`), a property through a navigation,
+an element that is not an entity, an entity type mapped to a view, a keyless entity type in a query that is more than
+a plain filter, the row version as a target, a call with no `SetProperty`, and the same property set twice. An
+`Include` before a bulk statement is ignored. A statement over anything but a plain filter is written through a keyed
+subquery and does not re-check its rows against a concurrent commit (README, Bulk updates and deletes)
+([`EntityFrameworkQueryableExtensions`](#microsoftentityframeworkcoreentityframeworkqueryableextensions),
+[`UpdateSettersBuilder<TSource>`](#microsoftentityframeworkcorequeryupdatesettersbuildertsource)).
+
+**Row versions.** `[Timestamp]` and `IsRowVersion()` take a `uint` property, mapped to PostgreSQL's system column
+`xmin` as Npgsql's provider maps it; a `byte[]` (SQL Server's `rowversion`) fails the model build with a line naming
+`uint` and `xmin`, and `uint` is mapped only as a row version. A column name other than `xmin`, a column type, a
+default, a length or another value generation on a row version, by a fluent call or by `[Column]`, `[MaxLength]` or
+`[DatabaseGenerated]`, fails the model build, and so does `IsConcurrencyToken(false)`, since a row version is always
+a token; EF Core applies each of them. A raw SQL root of a row-versioned type selects the
+column itself, `SELECT *, xmin FROM …`, because `SELECT *` returns no system column: adding a row version to a type
+changes what every `FromSql` over it must select
+([`PropertyBuilder<TProperty>`](#microsoftentityframeworkcoremetadatabuilderspropertybuildertproperty),
+[`TimestampAttribute`](#systemcomponentmodeldataannotationstimestampattribute)).
+
+**Resolving a conflict.** EF Core's documented resolution ports with two edits: `entry.GetDatabaseValues()` becomes
+`await entry.GetDatabaseValuesAsync(…)`, and `entry.Metadata.Name`, which has no counterpart, becomes the entity's
+type name (`entry.Entity.GetType().Name`). A `DbUpdateConcurrencyException` names one entry, the first whose statement
+matched no row, so keep the `while (!saved)` loop of EF Core's sample: a save with several stale entries conflicts
+once per entry
+([`EntityEntry`](#microsoftentityframeworkcorechangetrackingentityentry)).
+
+**`PropertyValues`.** `Properties` lists the properties' names (`IReadOnlyList<string>`), not `IProperty` metadata,
+because the module has no public metadata type: `foreach (var property in values.Properties) … values[property]`
+compiles unchanged, and `property.Name` becomes `property`. `SetValues(object)` takes an instance of the entry's entity
+type only; a DTO or an anonymous object throws `ArgumentException`, because reading an arbitrary object's properties
+by name needs reflection NativeAOT cannot keep. Copy from a DTO through `SetValues(IDictionary<string, TProperty>)`,
+which sets the properties the dictionary names and ignores its other keys. A write of the original value of a
+property generated on add or update (the row version) sets its current value too, and the current view skips such a
+property whatever it is offered, so `entry.OriginalValues.SetValues(databaseValues)` leaves the entry ready for its
+next save
+([`PropertyValues`](#microsoftentityframeworkcorechangetrackingpropertyvalues)).
+
+**Savepoints.** The transaction tracks the names of its savepoints: rolling back to or releasing a name it does not
+hold throws `InvalidOperationException` before any I/O, where the server's refusal (SQLSTATE 3B001) would abort the
+transaction. A name is a quoted identifier of at most 63 UTF-8 bytes, names beginning `darkraise_save_` are reserved,
+and a savepoint created by raw SQL text is not tracked
+([`IDbContextTransaction`](#microsoftentityframeworkcorestorageidbcontexttransaction)).
+
 **Out of scope.** Owned and complex types, inheritance mapping, lazy loading, `HasPrincipalKey` and alternate keys,
 `AutoInclude` and the string `Include` are not offered; each is a candidate for a later release when an application
 needs it. Of the query forms, these are out until a consumer needs one: a final `GroupBy` and `g.Any`, `g.All` and
@@ -249,7 +295,17 @@ needs it. Of the query forms, these are out until a consumer needs one: a final 
 need it; collections of DTOs or enums, nested collections, and a collection over a set or a `GroupJoin` group (the
 shapers build entities and scalars only); window functions beyond `ROW_NUMBER()`; an in-memory list of entities in
 `Contains` and an entity as a join key; date methods (`AddDays`), `Millisecond`, `Ticks`, `TimeOfDay` and `TimeSpan`
-members; `ExecuteUpdateAsync`, `ExecuteDeleteAsync` and concurrency tokens (a later stage).
+members. Of bulk statements, concurrency tokens and savepoints, these are out until a consumer needs one: a bulk
+statement whose target is picked out of a projected pair, `ExecuteUpdate` of a property through a navigation,
+`RETURNING` from a bulk statement, a bulk `INSERT … SELECT` and the synchronous forms (every operation that reaches
+the database is asynchronous); `uint` as an ordinary column, a row version of another type on PostgreSQL (the
+provider maps it to `xmin`), a version the module increments by itself, and a token on a keyless entity type (it is
+never saved); the `PropertyValues` members that need public metadata (`EntityType`, `StructuralType`, the `IProperty`
+indexer and `GetValue<TValue>(IProperty)`), its complex-property members, `SetValues` from a DTO or an anonymous
+object (reflection NativeAOT cannot keep), the synchronous `Reload` and `GetDatabaseValues`, and
+`DbUpdateConcurrencyException`'s public constructors (the module throws it); `Database.AutoSavepointsEnabled` (a save
+in a user transaction always takes its own savepoint), savepoints created by raw SQL text (the transaction's
+bookkeeping does not see them), `IDbContextTransaction.TransactionId` and the synchronous savepoint methods.
 
 **Get-only properties.** A get-only auto-property fails the model build; give it a `private set;`, or mark it
 `[NotMapped]` ([`EntityTypeBuilder<TEntity>`](#microsoftentityframeworkcoremetadatabuildersentitytypebuildertentity)).
@@ -302,12 +358,12 @@ members; `ExecuteUpdateAsync`, `ExecuteDeleteAsync` and concurrency tokens (a la
 | `ComplexProperties` | unsupported | - | |
 | `ComplexProperty` | unsupported | - | |
 | `Context` | unsupported | - | |
-| `CurrentValues` | unsupported | - | |
+| `CurrentValues` | supported | `EntityEntry.CurrentValues` | |
 | `DebugView` | unsupported | - | |
 | `DetectChanges` | unsupported | - | |
 | `Entity` | supported | `EntityEntry.Entity` | |
-| `GetDatabaseValues` | unsupported | - | |
-| `GetDatabaseValuesAsync` | unsupported | - | |
+| `GetDatabaseValues` | unsupported | - | use `GetDatabaseValuesAsync` |
+| `GetDatabaseValuesAsync` | supported | `EntityEntry.GetDatabaseValuesAsync` | |
 | `InternalEntry` | unsupported | - | |
 | `IsKeySet` | unsupported | - | |
 | `Member` | unsupported | - | |
@@ -315,13 +371,13 @@ members; `ExecuteUpdateAsync`, `ExecuteDeleteAsync` and concurrency tokens (a la
 | `Metadata` | unsupported | - | |
 | `Navigation` | unsupported | - | |
 | `Navigations` | unsupported | - | |
-| `OriginalValues` | unsupported | - | |
+| `OriginalValues` | supported | `EntityEntry.OriginalValues` | |
 | `Properties` | unsupported | - | |
 | `Property` | different | `EntityEntry.Property` | the overload taking the property's name only; reading or setting a value needs a tracked entity |
 | `Reference` | unsupported | - | |
 | `References` | unsupported | - | |
-| `Reload` | unsupported | - | detach the entity and `FindAsync` it again |
-| `ReloadAsync` | unsupported | - | detach the entity and `FindAsync` it again |
+| `Reload` | unsupported | - | use `ReloadAsync` |
+| `ReloadAsync` | supported | `EntityEntry.ReloadAsync` | |
 | `State` | supported | `EntityEntry.State` | |
 
 ### `Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry<TEntity>`
@@ -344,25 +400,25 @@ members; `ExecuteUpdateAsync`, `ExecuteDeleteAsync` and concurrency tokens (a la
 | `IsModified` | different | `PropertyEntry.IsModified` | read-only: a property is marked by changing its value |
 | `IsTemporary` | unsupported | - | no temporary values: an unassigned generated key holds its CLR default |
 | `Metadata` | unsupported | - | no public model API |
-| `OriginalValue` | different | `PropertyEntry.OriginalValue` | read-only |
+| `OriginalValue` | supported | `PropertyEntry.OriginalValue` | |
 
 ### `Microsoft.EntityFrameworkCore.ChangeTracking.PropertyValues`
 
 | EF Core | Status | Darkraise | Note |
 |---|---|---|---|
-| `.ctor` | unsupported | - | no property values in the base |
-| `Clone` | unsupported | - | no property values in the base |
-| `ComplexCollectionProperties` | unsupported | - | no property values in the base |
-| `GetValue` | unsupported | - | no property values in the base |
-| `InternalEntry` | unsupported | - | no property values in the base |
-| `IsNullableComplexPropertyNull` | unsupported | - | no property values in the base |
-| `Item` | unsupported | - | no property values in the base |
-| `NullableComplexProperties` | unsupported | - | no property values in the base |
-| `Properties` | unsupported | - | no property values in the base |
-| `SetValues` | unsupported | - | no property values in the base |
-| `StructuralType` | unsupported | - | no property values in the base |
-| `ToObject` | unsupported | - | no property values in the base |
-| `TryGetValue` | unsupported | - | no property values in the base |
+| `.ctor` | unsupported | - | values come from an entry's views or from `PropertyValues.Clone` |
+| `Clone` | supported | `PropertyValues.Clone` | |
+| `ComplexCollectionProperties` | unsupported | - | no complex types |
+| `GetValue` | different | `PropertyValues.GetValue` | the overload taking the property's name only |
+| `InternalEntry` | unsupported | - | no public model API |
+| `IsNullableComplexPropertyNull` | unsupported | - | no complex types |
+| `Item` | different | `PropertyValues.Item` | the indexer taking the property's name only |
+| `NullableComplexProperties` | unsupported | - | no complex types |
+| `Properties` | different | `PropertyValues.Properties` | the properties' names, not their metadata |
+| `SetValues` | different | `PropertyValues.SetValues` | from an instance of the entity type, values of the same type or a dictionary; any other object, a DTO included, is refused: copy it through a dictionary |
+| `StructuralType` | unsupported | - | no public model API |
+| `ToObject` | supported | `PropertyValues.ToObject` | |
+| `TryGetValue` | different | `PropertyValues.TryGetValue` | the overload taking the property's name only |
 
 ### `Microsoft.EntityFrameworkCore.CommentAttribute`
 
@@ -550,11 +606,11 @@ members; `ExecuteUpdateAsync`, `ExecuteDeleteAsync` and concurrency tokens (a la
 | `CountAsync` | supported | `DataQueryableExtensions.CountAsync` | |
 | `ElementAtAsync` | unsupported | - | use `Skip(n).FirstAsync()` after an `OrderBy` |
 | `ElementAtOrDefaultAsync` | unsupported | - | use `Skip(n).FirstOrDefaultAsync()` after an `OrderBy` |
-| `ExecuteDelete` | unsupported | - | load and `Remove` or change the entities, or run the statement with `ExecuteSqlAsync` |
-| `ExecuteDeleteAsync` | unsupported | - | load and `Remove` or change the entities, or run the statement with `ExecuteSqlAsync` |
-| `ExecuteUpdate` | unsupported | - | load and `Remove` or change the entities, or run the statement with `ExecuteSqlAsync` |
-| `ExecuteUpdateAsync` | unsupported | - | load and `Remove` or change the entities, or run the statement with `ExecuteSqlAsync` |
-| `ExecuteUpdateMethodInfo` | unsupported | - | load and `Remove` or change the entities, or run the statement with `ExecuteSqlAsync` |
+| `ExecuteDelete` | unsupported | - | use `ExecuteDeleteAsync` |
+| `ExecuteDeleteAsync` | supported | `DataQueryableExtensions.ExecuteDeleteAsync` | |
+| `ExecuteUpdate` | unsupported | - | use `ExecuteUpdateAsync` |
+| `ExecuteUpdateAsync` | supported | `DataQueryableExtensions.ExecuteUpdateAsync` | |
+| `ExecuteUpdateMethodInfo` | unsupported | - | a reflection handle for EF Core's own translator: call `ExecuteUpdateAsync` |
 | `FirstAsync` | supported | `DataQueryableExtensions.FirstAsync` | |
 | `FirstOrDefaultAsync` | supported | `DataQueryableExtensions.FirstOrDefaultAsync` | |
 | `ForEachAsync` | unsupported | - | `await foreach` over `AsAsyncEnumerable()` |
@@ -736,9 +792,9 @@ members; `ExecuteUpdateAsync`, `ExecuteDeleteAsync` and concurrency tokens (a la
 | `HasSentinel` | unsupported | - | |
 | `HasValueGenerator` | unsupported | - | |
 | `HasValueGeneratorFactory` | unsupported | - | |
-| `IsConcurrencyToken` | unsupported | - | optimistic concurrency is not offered |
+| `IsConcurrencyToken` | different | `PropertyBuilder<TProperty>.IsConcurrencyToken` | only on `PropertyBuilder<TProperty>`, from `Property(e => e.X)` |
 | `IsRequired` | different | `PropertyBuilder<TProperty>.IsRequired` | only on `PropertyBuilder<TProperty>`, from `Property(e => e.X)` |
-| `IsRowVersion` | unsupported | - | optimistic concurrency is not offered |
+| `IsRowVersion` | different | `PropertyBuilder<TProperty>.IsRowVersion` | only on `PropertyBuilder<TProperty>`, from `Property(e => e.X)` |
 | `IsUnicode` | unsupported | - | PostgreSQL text is Unicode in a UTF-8 database |
 | `Metadata` | unsupported | - | |
 | `UsePropertyAccessMode` | unsupported | - | |
@@ -761,9 +817,9 @@ members; `ExecuteUpdateAsync`, `ExecuteDeleteAsync` and concurrency tokens (a la
 | `HasSentinel` | unsupported | - | |
 | `HasValueGenerator` | unsupported | - | |
 | `HasValueGeneratorFactory` | unsupported | - | |
-| `IsConcurrencyToken` | unsupported | - | optimistic concurrency is not offered |
+| `IsConcurrencyToken` | supported | `PropertyBuilder<TProperty>.IsConcurrencyToken` | |
 | `IsRequired` | supported | `PropertyBuilder<TProperty>.IsRequired` | |
-| `IsRowVersion` | unsupported | - | optimistic concurrency is not offered |
+| `IsRowVersion` | different | `PropertyBuilder<TProperty>.IsRowVersion` | only on a `uint` property, mapped to PostgreSQL's `xmin` |
 | `IsUnicode` | unsupported | - | PostgreSQL text is Unicode in a UTF-8 database |
 | `UsePropertyAccessMode` | unsupported | - | |
 | `ValueGeneratedNever` | supported | `PropertyBuilder<TProperty>.ValueGeneratedNever` | |
@@ -822,6 +878,13 @@ members; `ExecuteUpdateAsync`, `ExecuteDeleteAsync` and concurrency tokens (a la
 | EF Core | Status | Darkraise | Note |
 |---|---|---|---|
 | `[PrimaryKey]` | different | `EntityTypeBuilder<TEntity>.HasKey` | not read: give a composite key to `HasKey` by names |
+
+### `Microsoft.EntityFrameworkCore.Query.UpdateSettersBuilder<TSource>`
+
+| EF Core | Status | Darkraise | Note |
+|---|---|---|---|
+| `.ctor` | unsupported | - | a builder comes from `ExecuteUpdateAsync`, which passes one to its delegate |
+| `SetProperty` | supported | `UpdateSettersBuilder<TSource>.SetProperty` | |
 
 ### `Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions`
 
@@ -955,15 +1018,15 @@ members; `ExecuteUpdateAsync`, `ExecuteDeleteAsync` and concurrency tokens (a la
 |---|---|---|---|
 | `Commit` | unsupported | - | synchronous I/O is not offered: use `CommitAsync` |
 | `CommitAsync` | supported | `IDbContextTransaction.CommitAsync` | |
-| `CreateSavepoint` | unsupported | - | each save inside the transaction takes and releases its own savepoint |
-| `CreateSavepointAsync` | unsupported | - | each save inside the transaction takes and releases its own savepoint |
-| `ReleaseSavepoint` | unsupported | - | each save inside the transaction takes and releases its own savepoint |
-| `ReleaseSavepointAsync` | unsupported | - | each save inside the transaction takes and releases its own savepoint |
+| `CreateSavepoint` | unsupported | - | use `CreateSavepointAsync` |
+| `CreateSavepointAsync` | supported | `IDbContextTransaction.CreateSavepointAsync` | |
+| `ReleaseSavepoint` | unsupported | - | use `ReleaseSavepointAsync` |
+| `ReleaseSavepointAsync` | supported | `IDbContextTransaction.ReleaseSavepointAsync` | |
 | `Rollback` | unsupported | - | synchronous I/O is not offered: use `RollbackAsync` |
 | `RollbackAsync` | supported | `IDbContextTransaction.RollbackAsync` | |
-| `RollbackToSavepoint` | unsupported | - | each save inside the transaction takes and releases its own savepoint |
-| `RollbackToSavepointAsync` | unsupported | - | each save inside the transaction takes and releases its own savepoint |
-| `SupportsSavepoints` | unsupported | - | each save inside the transaction takes and releases its own savepoint |
+| `RollbackToSavepoint` | unsupported | - | use `RollbackToSavepointAsync` |
+| `RollbackToSavepointAsync` | supported | `IDbContextTransaction.RollbackToSavepointAsync` | |
+| `SupportsSavepoints` | supported | `IDbContextTransaction.SupportsSavepoints` | |
 | `TransactionId` | unsupported | - | |
 
 ### `Microsoft.EntityFrameworkCore.Storage.IExecutionStrategy`
@@ -1007,7 +1070,7 @@ members; `ExecuteUpdateAsync`, `ExecuteDeleteAsync` and concurrency tokens (a la
 
 | EF Core | Status | Darkraise | Note |
 |---|---|---|---|
-| `[ConcurrencyCheck]` | unsupported | - | optimistic concurrency is not offered; the model build fails on a mapped property carrying it |
+| `[ConcurrencyCheck]` | supported | same attribute | |
 
 ### `System.ComponentModel.DataAnnotations.KeyAttribute`
 
@@ -1073,7 +1136,7 @@ members; `ExecuteUpdateAsync`, `ExecuteDeleteAsync` and concurrency tokens (a la
 
 | EF Core | Status | Darkraise | Note |
 |---|---|---|---|
-| `[Timestamp]` | unsupported | - | optimistic concurrency is not offered; the model build fails on a mapped property carrying it |
+| `[Timestamp]` | different | same attribute | on a `uint` property, mapped to PostgreSQL's system column `xmin`; a `byte[]` fails the model build |
 
 
 ## Darkraise only

@@ -54,8 +54,9 @@ internal sealed class SaveChain
     /// <summary>
     /// Groups <paramref name="commands"/>, in dependency order, into chains and moves each chain's members to its first
     /// member's place, renumbering the commands' positions. A command referring to a read-back value joins its source's
-    /// chain unless a rule cuts it: a chain holds no delete; an update of a row a member inserts is never a member; an
-    /// ordering edge between members that is not a foreign key's (a unique-index release before a take) cuts; a
+    /// chain unless a rule cuts it: a chain holds no delete; an update of a row a member inserts is never a member; a
+    /// chain holds at most one command for a row; an ordering edge between members that is not a foreign key's (a
+    /// unique-index release before a take, or two commands for one row) cuts; a
     /// predecessor of a member outside the chain must come before the chain's place; and the chain stays within
     /// <paramref name="limits"/>. A command a rule keeps out refers to the value across a round trip instead.
     /// </summary>
@@ -128,6 +129,13 @@ internal sealed class SaveChain
             var inserted = new HashSet<InternalEntry>(
                 members.Where(m => commands[m].Kind == SaveKind.Insert).Select(m => commands[m].Entry)
             );
+            // One statement cannot change a row twice, so a chain holds at most one command for a row.
+            var rows = new HashSet<InternalEntry>();
+            foreach (int m in members)
+            {
+                if (!rows.Add(commands[m].Entry))
+                    return null;
+            }
             bool all = ReferenceEquals(check, members);
             int columns = all ? 0 : existing!.Columns;
             int parameters = all ? 0 : existing!.Parameters;

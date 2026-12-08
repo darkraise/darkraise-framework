@@ -2575,18 +2575,18 @@ public sealed partial class GifCodecQaAcceptanceTests
         return [Frame(0), Frame(1), Frame(2)];
     }
 
-    public static IEnumerable<TheoryDataRow<GifQuantizerKind, GifDither, GifPaletteMode, int>> ExactMatrix() =>
-        from q in new[] { GifQuantizerKind.MedianCut, GifQuantizerKind.Wu }
-        from d in new[] { GifDither.None, GifDither.FloydSteinberg, GifDither.Ordered }
+    public static IEnumerable<TheoryDataRow<PaletteQuantizer, PaletteDither, GifPaletteMode, int>> ExactMatrix() =>
+        from q in new[] { PaletteQuantizer.MedianCut, PaletteQuantizer.Wu }
+        from d in new[] { PaletteDither.None, PaletteDither.FloydSteinberg, PaletteDither.Ordered }
         from m in new[] { GifPaletteMode.Local, GifPaletteMode.Global }
         from c in new[] { 256, 8 }
-        select new TheoryDataRow<GifQuantizerKind, GifDither, GifPaletteMode, int>(q, d, m, c);
+        select new TheoryDataRow<PaletteQuantizer, PaletteDither, GifPaletteMode, int>(q, d, m, c);
 
     [Theory]
     [MemberData(nameof(ExactMatrix))]
     public void a15_frames_that_fit_max_colors_decode_back_to_the_thresholded_input_exactly(
-        GifQuantizerKind quantizer,
-        GifDither dither,
+        PaletteQuantizer quantizer,
+        PaletteDither dither,
         GifPaletteMode palette,
         int maxColors
     )
@@ -2788,13 +2788,13 @@ public sealed partial class GifCodecQaAcceptanceTests
         );
 
     [Theory]
-    [InlineData(GifQuantizerKind.MedianCut, 256)]
-    [InlineData(GifQuantizerKind.MedianCut, 16)]
-    [InlineData(GifQuantizerKind.MedianCut, 2)]
-    [InlineData(GifQuantizerKind.Wu, 256)]
-    [InlineData(GifQuantizerKind.Wu, 16)]
-    [InlineData(GifQuantizerKind.Wu, 2)]
-    public void a17_a_frame_of_more_than_256_colours_reduces_to_at_most_max_colors_entries(GifQuantizerKind kind, int maxColors)
+    [InlineData(PaletteQuantizer.MedianCut, 256)]
+    [InlineData(PaletteQuantizer.MedianCut, 16)]
+    [InlineData(PaletteQuantizer.MedianCut, 2)]
+    [InlineData(PaletteQuantizer.Wu, 256)]
+    [InlineData(PaletteQuantizer.Wu, 16)]
+    [InlineData(PaletteQuantizer.Wu, 2)]
+    public void a17_a_frame_of_more_than_256_colours_reduces_to_at_most_max_colors_entries(PaletteQuantizer kind, int maxColors)
     {
         foreach (bool hole in new[] { false, true })
         {
@@ -2812,17 +2812,17 @@ public sealed partial class GifCodecQaAcceptanceTests
     }
 
     [Theory]
-    [InlineData(GifDither.Ordered)]
-    [InlineData(GifDither.FloydSteinberg)]
+    [InlineData(PaletteDither.Ordered)]
+    [InlineData(PaletteDither.FloydSteinberg)]
     public void a17_ordered_and_floyd_steinberg_are_deterministic_differ_from_none_and_keep_transparent_pixels_transparent(
-        GifDither dither
+        PaletteDither dither
     )
     {
         Fr image = Gradient(hole: true);
-        GifEncoderOptions Options(GifDither d) =>
+        GifEncoderOptions Options(PaletteDither d) =>
             new()
             {
-                Quantizer = GifQuantizerKind.MedianCut,
+                Quantizer = PaletteQuantizer.MedianCut,
                 MaxColors = 16,
                 Dither = d,
             };
@@ -2830,7 +2830,7 @@ public sealed partial class GifCodecQaAcceptanceTests
         byte[] second = GifQa.Enc([image], Options(dither));
         Assert.Equal(first, second);
 
-        byte[] plain = GifQa.Enc([image], Options(GifDither.None));
+        byte[] plain = GifQa.Enc([image], Options(PaletteDither.None));
         Assert.NotEqual(GifQa.Parse(plain).Frames[0].Indices, GifQa.Parse(first).Frames[0].Indices);
 
         Got decoded = GifQa.DecodeAll(first).Frames[0];
@@ -2858,7 +2858,7 @@ public sealed partial class GifCodecQaAcceptanceTests
         {
             using IByteSource source = ByteSource.FromFile(path);
             using PixelBuffer photo = GifQa.Registry.DecodeToBuffer(source, 0, null, PixelFormat.Rgba8, null, Ct);
-            foreach (GifQuantizerKind kind in new[] { GifQuantizerKind.Wu, GifQuantizerKind.MedianCut })
+            foreach (PaletteQuantizer kind in new[] { PaletteQuantizer.Wu, PaletteQuantizer.MedianCut })
             {
                 using var output = new MemoryStream();
                 Codec.Encode(
@@ -2868,7 +2868,7 @@ public sealed partial class GifCodecQaAcceptanceTests
                     {
                         Quantizer = kind,
                         MaxColors = 256,
-                        Dither = GifDither.None,
+                        Dither = PaletteDither.None,
                     },
                     Ct
                 );
@@ -2888,7 +2888,7 @@ public sealed partial class GifCodecQaAcceptanceTests
                     }
                 }
                 double mse = squares / (3.0 * photo.Width * photo.Height);
-                if (kind == GifQuantizerKind.Wu)
+                if (kind == PaletteQuantizer.Wu)
                     wu += mse;
                 else
                     medianCut += mse;
@@ -2999,9 +2999,9 @@ public sealed partial class GifCodecQaAcceptanceTests
     [Fact]
     public void a20_undefined_enum_values_are_refused_and_the_boundaries_are_accepted()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new GifEncoderOptions { Quantizer = (GifQuantizerKind)99 });
-        Assert.Throws<ArgumentOutOfRangeException>(() => new GifEncoderOptions { Quantizer = (GifQuantizerKind)(-1) });
-        Assert.Throws<ArgumentOutOfRangeException>(() => new GifEncoderOptions { Dither = (GifDither)99 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new GifEncoderOptions { Quantizer = (PaletteQuantizer)99 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new GifEncoderOptions { Quantizer = (PaletteQuantizer)(-1) });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new GifEncoderOptions { Dither = (PaletteDither)99 });
         Assert.Throws<ArgumentOutOfRangeException>(() => new GifEncoderOptions { Palette = (GifPaletteMode)99 });
         var ok = new GifEncoderOptions { MaxColors = 2, LoopCount = 65_536 };
         Assert.Equal((2, 65_536), (ok.MaxColors, ok.LoopCount));
@@ -3537,8 +3537,8 @@ public sealed partial class GifCodecQaAcceptanceTests
         Assert.True(fence > section && fence < next && fenceEnd > fence, "no sample in the GIF section");
         string[] sample = [.. readme[(fence + 1)..fenceEnd].Select(l => l.Trim()).Where(l => l.Length > 0)];
         Assert.Contains(sample, l => l.Contains("DecodeFrames", StringComparison.Ordinal));
-        Assert.Contains(sample, l => l.Contains("GifQuantizerKind.Wu", StringComparison.Ordinal));
-        Assert.Contains(sample, l => l.Contains("GifDither.Ordered", StringComparison.Ordinal));
+        Assert.Contains(sample, l => l.Contains("PaletteQuantizer.Wu", StringComparison.Ordinal));
+        Assert.Contains(sample, l => l.Contains("PaletteDither.Ordered", StringComparison.Ordinal));
 
         bool held = false;
         foreach (
@@ -3781,7 +3781,7 @@ public sealed partial class GifCodecQaAcceptanceTests
                     "gif",
                     [new EncodeFrame(buffer)],
                     stream,
-                    new GifEncoderOptions { LoopCount = 1, Dither = GifDither.None },
+                    new GifEncoderOptions { LoopCount = 1, Dither = PaletteDither.None },
                     Ct
                 );
                 Assert.Equal(MasterEncodes[name], GifQa.Sha256(stream.ToArray()));
@@ -4214,7 +4214,7 @@ public sealed partial class GifCodecQaAcceptanceTests
         );
         foreach (Fr[] set in new[] { frames, [noisy], [frames[0], frames[1]] })
         foreach (GifPaletteMode mode in new[] { GifPaletteMode.Local, GifPaletteMode.Global })
-        foreach (GifDither dither in new[] { GifDither.None, GifDither.FloydSteinberg, GifDither.Ordered })
+        foreach (PaletteDither dither in new[] { PaletteDither.None, PaletteDither.FloydSteinberg, PaletteDither.Ordered })
         {
             var options = new GifEncoderOptions
             {
