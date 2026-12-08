@@ -39,8 +39,8 @@ public sealed class ColorTransform
     private readonly ToneCurveSet _to;
 
     // Set by Create for everything but the two layouts the loops of Transform were written for.
-    private readonly Packing? _source;
-    private readonly Packing? _target;
+    private readonly PixelCodec? _source;
+    private readonly PixelCodec? _target;
     private readonly IccPipeline? _pipeline;
 
     internal ColorTransform(Matrix3 srcToDst, bool isIdentity, PixelLayout layout, ToneCurveSet from, ToneCurveSet to)
@@ -52,14 +52,21 @@ public sealed class ColorTransform
         _to = to;
     }
 
-    private ColorTransform(Matrix3 srcToDst, bool isIdentity, ToneCurveSet from, ToneCurveSet to, Packing source, Packing target)
+    private ColorTransform(
+        Matrix3 srcToDst,
+        bool isIdentity,
+        ToneCurveSet from,
+        ToneCurveSet to,
+        PixelCodec source,
+        PixelCodec target
+    )
         : this(srcToDst, isIdentity, default, from, to)
     {
         _source = source;
         _target = target;
     }
 
-    private ColorTransform(IccPipeline pipeline, FastTable8? table, Packing source, Packing target)
+    private ColorTransform(IccPipeline pipeline, FastTable8? table, PixelCodec source, PixelCodec target)
         : this(Matrix3.Identity, isIdentity: false, default, ToneCurveSet.Srgb, ToneCurveSet.Srgb)
     {
         _pipeline = pipeline;
@@ -88,6 +95,14 @@ public sealed class ColorTransform
     /// formats are 8-bit and stage by stage in 32-bit float otherwise, where a float target keeps values outside its
     /// range.
     /// </summary>
+    /// <remarks>
+    /// A format is interleaved, at any sample type, with its channels in any order and its alpha absent, straight or
+    /// premultiplied, first or last. A gray, RGB or CMYK sample is a float in 0 to 1 or an integer over its range, and
+    /// an inverted CMYK format stores one minus the ink. Lab samples are L, a and b as floats, or the ICC encodings:
+    /// at 8 bits L is the sample times 100/255 and a and b are the sample minus 128; at 16 bits L is the sample times
+    /// 100/65535 and a and b are the sample divided by 257, minus 128. An XYZ profile pairs with an RGB-model format
+    /// holding X, Y and Z as floats, or at 16 bits as the sample divided by 32768.
+    /// </remarks>
     /// <param name="source">The profile of the pixels to convert.</param>
     /// <param name="sourceFormat">Their format, whose colour model is that of <paramref name="source"/>.</param>
     /// <param name="target">The profile to convert to.</param>
@@ -98,7 +113,7 @@ public sealed class ColorTransform
     /// A profile has no path for its side under the intent: see <see cref="ColorProfile.CanBeSource"/> and
     /// <see cref="ColorProfile.CanBeTarget"/>.
     /// </exception>
-    /// <exception cref="NotSupportedException">A format is one colour conversion does not handle.</exception>
+    /// <exception cref="NotSupportedException">An XYZ profile is paired with an 8-bit format.</exception>
     public static ColorTransform Create(
         ColorProfile source,
         PixelFormat sourceFormat,
@@ -110,8 +125,8 @@ public sealed class ColorTransform
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
         options ??= ColorConversionOptions.Default;
-        Packing from = Packing.Of(sourceFormat, source, nameof(sourceFormat));
-        Packing to = Packing.Of(targetFormat, target, nameof(targetFormat));
+        PixelCodec from = PixelCodec.Of(sourceFormat, source, nameof(sourceFormat));
+        PixelCodec to = PixelCodec.Of(targetFormat, target, nameof(targetFormat));
 
         if (!from.IsFloat && !to.IsFloat && TakesMatrixPath(source, target, options))
         {
@@ -127,12 +142,14 @@ public sealed class ColorTransform
 
         IccPipeline pipeline = IccLink.Build(source, target, options.Intent, options.BlackPointCompensation);
         bool bytes = from.Sample == SampleType.UInt8 && to.Sample == SampleType.UInt8;
-        return new ColorTransform(pipeline, bytes ? FastTable8.Build(pipeline) : null, from, to);
+        return new ColorTransform(pipeline, bytes ? FastTable8.Build(pipeline, from, to) : null, from, to);
     }
 
     /// <summary>
     /// Converts <paramref name="pixelCount"/> pixels of the source format into the target format. Alpha is carried
-    /// across: a target with alpha gets the source's, or the maximum when the source has none.
+    /// across: a target with alpha gets the source's with its depth scaled, or the maximum when the source has none.
+    /// A premultiplied source's colour is divided by its alpha before the conversion (a pixel of alpha 0 has colour
+    /// 0), and a premultiplied target's is multiplied by it afterwards.
     /// </summary>
     /// <param name="source">The pixels to convert, one after another.</param>
     /// <param name="destination">Receives the converted pixels.</param>
@@ -217,45 +234,85 @@ public sealed class ColorTransform
     private static bool IsBlack((double X, double Y, double Z) point) =>
         Math.Abs(point.X) < 1.0e-6 && Math.Abs(point.Y) < 1.0e-6 && Math.Abs(point.Z) < 1.0e-6;
 
-    // The arithmetic of the two loops above for the other 8-bit and 16-bit RGB layouts.
-    private void TransformMatrix(Packing from, Packing to, ReadOnlySpan<byte> source, Span<byte> destination, int pixelCount)
-    {
-        for (int i = 0; i < pixelCount; i++)
-        {
-            ReadOnlySpan<byte> s = source.Slice(i * from.Stride, from.Stride);
-            Span<byte> d = destination.Slice(i * to.Stride, to.Stride);
-            float r = _from.Red.ToLinear(from.ReadUnit(s, from.Order[0])),
-                g = _from.Green.ToLinear(from.ReadUnit(s, from.Order[1])),
-                b = _from.Blue.ToLinear(from.ReadUnit(s, from.Order[2]));
-            _srcToDst.Apply(r, g, b, out float or, out float og, out float ob);
-            to.WriteUnit(d, to.Order[0], _to.Red.FromLinear(Clamp01(or)));
-            to.WriteUnit(d, to.Order[1], _to.Green.FromLinear(Clamp01(og)));
-            to.WriteUnit(d, to.Order[2], _to.Blue.FromLinear(Clamp01(ob)));
-            if (to.Alpha >= 0)
-                to.WriteAlpha(d, from.Alpha >= 0 ? from.ReadAlpha(s) : (ushort)65535);
-        }
-    }
-
-    private static void TransformFast(
-        FastTable8 table,
-        Packing from,
-        Packing to,
+    // The arithmetic of the two loops above for the other 8-bit and 16-bit RGB layouts. A float multiplied by one is
+    // itself, so a format without premultiplied alpha gets the bytes it always got.
+    private void TransformMatrix(
+        PixelCodec from,
+        PixelCodec to,
         ReadOnlySpan<byte> source,
         Span<byte> destination,
         int pixelCount
     )
     {
-        table.Transform(source, from.Stride, from.Order, destination, to.Stride, to.Order, pixelCount);
+        for (int i = 0; i < pixelCount; i++)
+        {
+            ReadOnlySpan<byte> s = source.Slice(i * from.Stride, from.Stride);
+            Span<byte> d = destination.Slice(i * to.Stride, to.Stride);
+            ushort alpha = from.Alpha >= 0 ? from.ReadAlpha(s) : (ushort)65535;
+            float unit = alpha / 65535f;
+            float r = from.ReadUnit(s, from.Order[0]),
+                g = from.ReadUnit(s, from.Order[1]),
+                b = from.ReadUnit(s, from.Order[2]);
+            if (from.Premultiplied)
+            {
+                r = alpha == 0 ? 0f : Clamp01(r / unit);
+                g = alpha == 0 ? 0f : Clamp01(g / unit);
+                b = alpha == 0 ? 0f : Clamp01(b / unit);
+            }
+            _srcToDst.Apply(
+                _from.Red.ToLinear(r),
+                _from.Green.ToLinear(g),
+                _from.Blue.ToLinear(b),
+                out float or,
+                out float og,
+                out float ob
+            );
+            float scale = to.Premultiplied ? unit : 1f;
+            to.WriteUnit(d, to.Order[0], _to.Red.FromLinear(Clamp01(or)) * scale);
+            to.WriteUnit(d, to.Order[1], _to.Green.FromLinear(Clamp01(og)) * scale);
+            to.WriteUnit(d, to.Order[2], _to.Blue.FromLinear(Clamp01(ob)) * scale);
+            if (to.Alpha >= 0)
+                to.WriteAlpha(d, alpha);
+        }
+    }
+
+    private static void TransformFast(
+        FastTable8 table,
+        PixelCodec from,
+        PixelCodec to,
+        ReadOnlySpan<byte> source,
+        Span<byte> destination,
+        int pixelCount
+    )
+    {
+        if (from.Premultiplied)
+        {
+            Span<byte> straight = stackalloc byte[BandPixels * from.Stride];
+            for (int start = 0; start < pixelCount; start += BandPixels)
+            {
+                int count = Math.Min(BandPixels, pixelCount - start);
+                from.Straighten(source.Slice(start * from.Stride, count * from.Stride), straight, count);
+                Span<byte> band = destination.Slice(start * to.Stride, count * to.Stride);
+                table.Transform(straight, from.Stride, from.Order, band, to.Stride, to.Order, count);
+            }
+        }
+        else
+        {
+            table.Transform(source, from.Stride, from.Order, destination, to.Stride, to.Order, pixelCount);
+        }
+
         if (to.Alpha < 0)
             return;
         for (int i = 0; i < pixelCount; i++)
             destination[(i * to.Stride) + to.Alpha] = from.Alpha >= 0 ? source[(i * from.Stride) + from.Alpha] : (byte)255;
+        if (to.Premultiplied)
+            to.Premultiply(destination, pixelCount);
     }
 
     private static void TransformPrecise(
         IccPipeline pipeline,
-        Packing from,
-        Packing to,
+        PixelCodec from,
+        PixelCodec to,
         ReadOnlySpan<byte> source,
         Span<byte> destination,
         int pixelCount
@@ -270,168 +327,6 @@ public sealed class ColorTransform
             from.Decode(source.Slice(start * from.Stride, count * from.Stride), device, alpha, count);
             pipeline.Evaluate(device, result, count);
             to.Encode(result, alpha, destination.Slice(start * to.Stride, count * to.Stride), count);
-        }
-    }
-
-    // Where a format keeps each of its profile's channels and its alpha. Order is in samples, not bytes.
-    private sealed class Packing
-    {
-        private Packing(PixelFormat format, int channels)
-        {
-            Sample = format.SampleType;
-            Channels = channels;
-            Order = new int[channels];
-            for (int i = 0; i < channels; i++)
-                Order[i] = format.ChannelOrder == ChannelOrder.Bgr ? channels - 1 - i : i;
-            Alpha = format.AlphaMode == AlphaMode.None ? -1 : channels;
-            SampleBytes = format.SampleType switch
-            {
-                SampleType.UInt8 => 1,
-                SampleType.UInt16 => 2,
-                _ => 4,
-            };
-            Stride = format.BytesPerPixel(0);
-        }
-
-        public SampleType Sample { get; }
-
-        public bool IsFloat => Sample == SampleType.Float32;
-
-        public int Channels { get; }
-
-        /// <summary>The sample within a pixel of each of the profile's channels.</summary>
-        public int[] Order { get; }
-
-        /// <summary>The sample that holds alpha, or -1.</summary>
-        public int Alpha { get; }
-
-        public int SampleBytes { get; }
-
-        /// <summary>A pixel's bytes.</summary>
-        public int Stride { get; }
-
-        public static Packing Of(PixelFormat format, ColorProfile profile, string parameterName)
-        {
-            ColorModel model = profile.ColorSpace switch
-            {
-                ColorSpaceClass.Gray => ColorModel.Gray,
-                ColorSpaceClass.Cmyk => ColorModel.Cmyk,
-                ColorSpaceClass.Lab => ColorModel.Lab,
-                _ => ColorModel.Rgb,
-            };
-            if (format.ColorModel != model)
-            {
-                throw new ArgumentException(
-                    $"The format {format} holds {format.ColorModel} pixels and the profile is a {profile.ColorSpace} profile.",
-                    parameterName
-                );
-            }
-
-            // Lab and XYZ have their own integer encodings, which a plain division by the maximum does not give.
-            bool encoded =
-                profile.ColorSpace is ColorSpaceClass.Lab or ColorSpaceClass.Xyz && format.SampleType != SampleType.Float32;
-            if (
-                encoded
-                || format.SampleType == SampleType.Float16
-                || format.AlphaMode == AlphaMode.Premultiplied
-                || format.AlphaFirst
-                || format.Inverted
-            )
-            {
-                throw new NotSupportedException($"Colour conversion does not handle the pixel format {format}.");
-            }
-            return new Packing(
-                format,
-                model == ColorModel.Gray ? 1
-                    : model == ColorModel.Cmyk ? 4
-                    : 3
-            );
-        }
-
-        public float ReadUnit(ReadOnlySpan<byte> pixel, int sample) =>
-            SampleBytes == 1 ? pixel[sample] / 255f : MemoryMarshal.Read<ushort>(pixel[(sample * 2)..]) / 65535f;
-
-        public void WriteUnit(Span<byte> pixel, int sample, float unit)
-        {
-            if (SampleBytes == 1)
-                pixel[sample] = Depth8.FromUnit(unit);
-            else
-                MemoryMarshal.Write(pixel[(sample * 2)..], Depth16.FromUnit(unit));
-        }
-
-        /// <summary>A pixel's alpha at 16 bits.</summary>
-        public ushort ReadAlpha(ReadOnlySpan<byte> pixel) =>
-            SampleBytes == 1 ? Depth16.From8(pixel[Alpha]) : MemoryMarshal.Read<ushort>(pixel[(Alpha * 2)..]);
-
-        public void WriteAlpha(Span<byte> pixel, ushort alpha)
-        {
-            if (SampleBytes == 1)
-                pixel[Alpha] = Depth16.To8(alpha);
-            else
-                MemoryMarshal.Write(pixel[(Alpha * 2)..], alpha);
-        }
-
-        /// <summary>
-        /// A band's colour channels in the profile's order, integers divided by their maximum, and its alpha in 0..1
-        /// (1 where the format has none).
-        /// </summary>
-        public void Decode(ReadOnlySpan<byte> pixels, Span<float> device, Span<float> alpha, int count)
-        {
-            int samples = Stride / SampleBytes;
-            for (int pixel = 0; pixel < count; pixel++)
-            {
-                int at = pixel * samples;
-                for (int i = 0; i < Channels; i++)
-                    device[(pixel * Channels) + i] = Read(pixels, at + Order[i]);
-                alpha[pixel] = Alpha >= 0 ? Read(pixels, at + Alpha) : 1f;
-            }
-        }
-
-        /// <summary>The reverse of <see cref="Decode"/>: integers are clamped and rounded half to even, floats kept.</summary>
-        public void Encode(ReadOnlySpan<float> device, ReadOnlySpan<float> alpha, Span<byte> pixels, int count)
-        {
-            int samples = Stride / SampleBytes;
-            for (int pixel = 0; pixel < count; pixel++)
-            {
-                int at = pixel * samples;
-                for (int i = 0; i < Channels; i++)
-                    Write(pixels, at + Order[i], device[(pixel * Channels) + i]);
-                if (Alpha >= 0)
-                    Write(pixels, at + Alpha, alpha[pixel]);
-            }
-        }
-
-        private float Read(ReadOnlySpan<byte> pixels, int sample) =>
-            Sample switch
-            {
-                SampleType.UInt8 => pixels[sample] / 255f,
-                SampleType.UInt16 => MemoryMarshal.Read<ushort>(pixels[(sample * 2)..]) / 65535f,
-                _ => MemoryMarshal.Read<float>(pixels[(sample * 4)..]),
-            };
-
-        private void Write(Span<byte> pixels, int sample, float value)
-        {
-            switch (Sample)
-            {
-                case SampleType.UInt8:
-                    pixels[sample] = (byte)Level(value, 255f);
-                    break;
-                case SampleType.UInt16:
-                    MemoryMarshal.Write(pixels[(sample * 2)..], (ushort)Level(value, 65535f));
-                    break;
-                default:
-                    MemoryMarshal.Write(pixels[(sample * 4)..], value);
-                    break;
-            }
-        }
-
-        // A NaN fails both comparisons and reads as zero.
-        private static float Level(float value, float max)
-        {
-            float level = MathF.Round(value * max);
-            return level >= max ? max
-                : level > 0f ? level
-                : 0f;
         }
     }
 }

@@ -65,4 +65,17 @@ public sealed class ResamplingColourAcceptanceTests
     [Fact]
     public void A13_TheDefaultIsRelativeColorimetricWithCompensation() =>
         new ColorTransformCreateTests().The_defaults_are_relative_colorimetric_with_compensation();
+
+    [Fact]
+    public void A14_TransformsAcceptEveryInterleavedFormatAndCarryAlpha()
+    {
+        var formats = new ColorTransformFormatTests();
+        foreach (var row in ColorTransformFormatTests.Formats())
+            formats.Every_interleaved_format_is_accepted(row.Data);
+        formats.Channel_order_is_honoured();
+        formats.Lab_and_xyz_encodings();
+        formats.Inverted_cmyk_stores_the_complement();
+        formats.Alpha_is_carried();
+        formats.A_model_mismatch_names_both();
+    }
 }
