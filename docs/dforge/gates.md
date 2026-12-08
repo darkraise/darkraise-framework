@@ -7,7 +7,8 @@ a `feat/**` branch created at `master`'s commit, with `GATES_BASE=all`.
 
 Requirement numbers without a prefix are the portable media stack spec's
 (`docs/dforge/specs/2026-11-24-portable-media-stack-design.md`); `data R<n>` are the data module spec's
-(`docs/dforge/specs/2026-11-28-data-module-design.md`).
+(`docs/dforge/specs/2026-11-28-data-module-design.md`). `assets R<n>` are the asset viewer spec's
+(`docs/dforge/specs/2026-12-08-asset-viewer-design.md`).
 
 ## 1. Branch contains master
 Command: `git merge-base --is-ancestor master HEAD && echo "contains master"`
@@ -126,3 +127,29 @@ Evidence: exit
 Applies: a milestone close (`GATES_BASE=all`)
 Why: R58, the app passes on the four platforms with every width compiled; each push already runs the linux-x64 leg
   (gate 5).
+
+## 11. Asset sweep
+Command: `tools/assets-sweep.sh sweep`
+Green: exit 0
+Evidence: exit
+Applies: a reader of the asset viewer programme added or changed: changes under `src/Darkraise/Assets/`,
+  `src/Darkraise/Imaging/Codecs/Dds/`, `src/Darkraise/Imaging/Vector/`, `src/Darkraise/Models/`,
+  `src/Darkraise/Audio/`, `src/Darkraise.Win32UI/Imaging/Svg/`, `src/Darkraise.Win32UI/Audio/`,
+  `tests/Darkraise.Assets.Sweep/`
+Why: assets R6 and assets R60, a reader that crashes or hangs on a file of the owner's project folders is found
+  before the app meets it. The sweep runs on the dev host only, over the local manifest
+  `artifacts/assets-manifest.tsv`, which `tools/assets-sweep.sh manifest` writes and which is never committed
+  (it names third-party files); `--formats` narrows a run to the formats whose reader changed. A refused file does
+  not fail the gate: assets R60 rules on the reasons at M8. The committed fixtures of
+  `tests/assets/verification/fixtures` (assets R7) go through the same readers in every push run (gate 5).
+
+## 12. Visual capture
+Command: `true`
+Green: for each control, demo page or app view whose picture the change alters, the reviewer runs
+  `tools/capture.sh --mode dark,light "<Page>"` (for the app repository, its own capture), opens the dark and the
+  light PNG and writes one sentence on what each shows
+Evidence: image
+Applies: a change to what a control, a demo page or the asset viewer draws: changes under `src/Darkraise.Win32UI/`,
+  `samples/Darkraise.Win32UIDemo/`
+Why: assets R8, a visual change is looked at before it is reported done; no suite looks at a picture, and a
+  new control, variant, size or state without a demo entry has no page to capture.
