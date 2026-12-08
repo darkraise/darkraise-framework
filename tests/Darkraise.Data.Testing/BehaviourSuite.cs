@@ -381,6 +381,11 @@ public static class BehaviourSuite
         Test(JobStoreReads.Jobs_statistics_count_each_state_and_the_recurring_jobs, "postgres"),
         Test(JobStoreReads.Jobs_a_concurrent_upsert_of_a_new_id_stores_one_row, "postgres"),
         Test(JobStoreReads.Jobs_an_upsert_gives_up_after_three_rounds, "postgres"),
+        Test(JobStoreWrites.Jobs_an_update_under_a_stale_state_or_claim_changes_nothing, "postgres"),
+        Test(JobStoreWrites.Jobs_an_update_out_of_processing_clears_the_claim, "postgres"),
+        Test(JobStoreWrites.Jobs_an_update_that_stays_processing_keeps_the_later_heartbeat, "postgres"),
+        Test(JobStoreWrites.Jobs_a_renewal_writes_only_the_heartbeat, "postgres"),
+        Test(JobStoreWrites.Jobs_of_two_advances_with_one_expectation_one_wins, "postgres"),
 #endif
     ];
 
