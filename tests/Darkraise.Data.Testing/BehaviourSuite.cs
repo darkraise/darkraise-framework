@@ -369,6 +369,12 @@ public static class BehaviourSuite
         Test(JobStatementProbes.Jobs_statements_change_the_rows_their_predicates_name, "postgres"),
         Test(JobStatementProbes.Jobs_bounded_reads_use_their_indexes, "postgres"),
         Test(JobStatementProbes.Jobs_transactions_take_at_most_two_savepoints, "postgres"),
+        Test(JobStoreSchema.Jobs_auto_create_makes_the_tables_on_the_first_operation, "postgres"),
+        Test(JobStoreSchema.Jobs_without_auto_create_runs_no_ddl, "postgres"),
+        Test(JobStoreSchema.Jobs_refuses_tables_without_the_claim_columns, "postgres"),
+        Test(JobStoreSchema.Jobs_create_get_and_delete_round_trip, "postgres"),
+        Test(JobStoreSchema.Jobs_two_prefixes_use_their_own_tables, "postgres"),
+        Test(JobStoreSchema.Jobs_a_failed_first_use_is_tried_again, "postgres"),
 #endif
     ];
 
