@@ -105,6 +105,7 @@ internal static class KtexPixels
         format switch
         {
             KtexPixelFormat.Dxt1 => BlockCompression.DecodeBc1(data, width, height),
+            KtexPixelFormat.Dxt3 => BlockCompression.DecodeBc2(data, width, height),
             KtexPixelFormat.Dxt5 => BlockCompression.DecodeBc3(data, width, height),
             KtexPixelFormat.Rgba => DecodeRaw(data, width, height, pitch, 4),
             KtexPixelFormat.Rgb => DecodeRaw(data, width, height, pitch, 3),
@@ -115,6 +116,7 @@ internal static class KtexPixels
         format switch
         {
             KtexPixelFormat.Dxt1 => BlockCompression.EncodeBc1(stored, width, height),
+            KtexPixelFormat.Dxt3 => BlockCompression.EncodeBc2(stored, width, height),
             KtexPixelFormat.Dxt5 => BlockCompression.EncodeBc3(stored, width, height),
             KtexPixelFormat.Rgba => EncodeRaw(stored, width, height, 4),
             KtexPixelFormat.Rgb => EncodeRaw(stored, width, height, 3),

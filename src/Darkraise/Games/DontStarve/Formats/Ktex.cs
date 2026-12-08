@@ -28,7 +28,7 @@ public enum KtexPixelFormat
 /// <summary>
 /// Reader for Klei's KTEX texture container (magic 'KTEX'). Parses the 32-bit
 /// header bitfield + per-mip headers and decodes the largest mip. Supports
-/// DXT1/DXT5 (the common character-mod formats) and raw RGBA. Pure BCL.
+/// DXT1/DXT3/DXT5 (the common character-mod formats) and raw RGBA. Pure BCL.
 /// </summary>
 public static class KtexDecoder
 {
@@ -79,7 +79,7 @@ public static class KtexDecoder
 
 /// <summary>
 /// Writer for Klei KTEX textures: encodes straight RGBA8 (top-down) into a KTEX, one mip level
-/// or a halving chain, as DXT1, DXT5 or raw RGBA. Reverses the decoder's vertical flip so a
+/// or a halving chain, as DXT1, DXT3, DXT5 or raw RGBA. Reverses the decoder's vertical flip so a
 /// decode→encode→decode round-trip preserves orientation. Pure BCL.
 /// </summary>
 public static class KtexEncoder
@@ -89,9 +89,9 @@ public static class KtexEncoder
         format switch
         {
             KtexPixelFormat.Dxt1 => 16384,
-            KtexPixelFormat.Dxt5 => ushort.MaxValue / 16 * 4,
+            KtexPixelFormat.Dxt3 or KtexPixelFormat.Dxt5 => ushort.MaxValue / 16 * 4,
             KtexPixelFormat.Rgba => ushort.MaxValue / 4,
-            _ => throw new NotSupportedException($"KtexEncoder writes Dxt1, Dxt5 or Rgba; got {format}."),
+            _ => throw new NotSupportedException($"KtexEncoder writes Dxt1, Dxt3, Dxt5 or Rgba; got {format}."),
         };
 
     /// <param name="rgba">The source pixels, four bytes per pixel.</param>
@@ -130,7 +130,7 @@ public static class KtexEncoder
             KtexPixels.Premultiply(premultiplied);
             levels.Add(new KtexLevel(w, h, premultiplied));
         }
-        // MaxWidth above admits only Dxt1, Dxt5 and Rgba.
+        // MaxWidth above admits only Dxt1, Dxt3, Dxt5 and Rgba.
         return KtexFile.FromLevels(format, levels).ToBytes();
     }
 
