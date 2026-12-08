@@ -114,7 +114,10 @@ public sealed class GameFormatProjectDefectsFuzzAcceptanceTests
     }
 
     [Theory]
-    [InlineData("games-ktex-decode")]
+    [InlineData(
+        "games-ktex-decode",
+        Skip = "register row 15 of docs/dforge/registers/2026-12-08-game-format-project-defects.md: an input under 1,048,576 bytes decodes to at most 16,776,904 bytes, 312 under 16 MiB"
+    )]
     [InlineData("games-ktex-file")]
     [InlineData("games-zl-unpack")]
     [InlineData("games-zl01")]
