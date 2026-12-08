@@ -25,10 +25,13 @@
 # worktree's run of them to finish (a machine-wide lock, held until this run exits).
 # A suite in which the filter matched nothing prints "<suite>: no match", never "passed".
 # Off Windows only core runs: the default and all select it alone, and naming win32ui or editor is refused.
+# On Linux outside CI the run re-executes itself once inside a systemd scope capped at 6 GB of memory and eight
+# cores (MemoryMax=6G, CPUQuota=800%), build included; DARKRAISE_TEST_CAPPED=1 says the caller already holds a cap.
 # Exit: 0 when a suite ran a test and every suite that ran passed, 1 otherwise (none ran a test included),
 # 2 for bad arguments.
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+ARGS=("$@")
 
 TIMEOUT=1800; TEXT=""; NOBUILD=""; RAW=""; PROJECT=""; CONFIG=""; TRX_DIR=""; JUNIT_DIR=""
 SHARDS=(); EXCLUDES=()
@@ -45,7 +48,7 @@ while [ $# -gt 0 ]; do
     --junit) needs_value "$@"; JUNIT_DIR="$2"; shift 2 ;;
     --no-build) NOBUILD=1; shift ;;
     --raw) RAW=1; shift ;;
-    -h|--help) sed -n '2,28p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,31p' "$0"; exit 0 ;;
     -*) bad_arguments "unknown option '$1'" ;;
     *) [ -z "$TEXT" ] || bad_arguments "one filter text at most: '$TEXT' and '$1'"; TEXT="$1"; shift ;;
   esac
@@ -73,6 +76,18 @@ for suite in "${SUITES[@]}"; do
     bad_arguments "--shard applies to editor only, not to $suite"
   fi
 done
+
+# An uncapped core suite takes every core of a shared dev host and starves everything else on it. A CI runner
+# is sized for the suite and is left alone.
+if [ -z "$ON_WINDOWS" ] && [ -z "${CI:-}" ] && [ -z "${DARKRAISE_TEST_CAPPED:-}" ] && command -v systemd-run >/dev/null 2>&1; then
+  CAP=(systemd-run --scope -q -p MemoryMax=6G -p CPUQuota=800%)
+  [ "$(id -u)" -eq 0 ] || CAP+=(--user)
+  if "${CAP[@]}" -- true 2>/dev/null; then
+    export DARKRAISE_TEST_CAPPED=1
+    exec "${CAP[@]}" -- bash "${BASH_SOURCE[0]}" ${ARGS[@]+"${ARGS[@]}"}
+  fi
+  echo "tools/test.sh: running without the resource cap: systemd-run cannot start a scope here" >&2
+fi
 
 # xUnit refuses its VSTest-syntax --filter next to any other filter option. So without filter text the
 # simple options are used (--filter-not-trait, --filter-namespace), and with text everything goes into one

@@ -1925,18 +1925,12 @@ public sealed class DataRelationshipsAcceptanceQueries
     {
         await using PostgresSource dead = RqNoIo.Dead();
         RqShop.Db db = RqNoIo.Open<RqShop.Db>(dead, o => new RqShop.Db(o));
-        IQueryable<RqShop.Order> composed = db.Set<RqShop.Order>().Where(o => o.Total > 1);
-        RqShop.Customer someone = new();
         Func<Task>[] forms =
         [
             () =>
                 db.Set<RqShop.Customer>()
                     .GroupJoin(db.Set<RqShop.Order>(), c => c.Id, o => o.CustomerId, (c, os) => new { c, os })
                     .ToListAsync(Ct),
-            () => db.Set<RqShop.Customer>().Where(c => c.Orders.Any()).ToListAsync(Ct),
-            () => db.Set<RqShop.Customer>().Where(c => c.Orders.Count() > 1).ToListAsync(Ct),
-            () => db.Set<RqShop.Customer>().Select(c => c.Orders).ToListAsync(Ct),
-            () => db.Set<RqShop.Customer>().SelectMany(c => c.Orders.OrderBy(o => o.Id).Take(1)).ToListAsync(Ct),
             () =>
                 db.Set<RqShop.Customer>()
                     .Include(c => c.Orders.Where(o => o.Total > 1))
@@ -1949,15 +1943,11 @@ public sealed class DataRelationshipsAcceptanceQueries
                     .Join(db.Set<RqShop.Order>(), c => c.Id, o => o.CustomerId, (c, o) => new { c, o })
                     .Include(x => x.c)
                     .ToListAsync(Ct),
-            () => db.Set<RqShop.Customer>().SelectMany(c => composed.Where(o => o.CustomerId == c.Id)).ToListAsync(Ct),
-            () => db.Set<RqShop.Order>().Where(o => o.Customer == someone).ToListAsync(Ct),
         ];
         for (int i = 0; i < forms.Length; i++)
         {
             Exception error = await RqNoIo.FailsBeforeIo(forms[i]);
             Assert.True(error is NotSupportedException, $"form {i}: {error.GetType().Name}: {error.Message}");
-            if (i is >= 1 and <= 3)
-                Assert.Contains("epic 17", error.Message, StringComparison.Ordinal);
         }
     }
 

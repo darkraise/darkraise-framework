@@ -97,10 +97,10 @@ class PortableWorkflowTests(unittest.TestCase):
         )
         self.assertEqual(expected, condition(self.aot))
 
-    def test_A9_the_run_step_has_a_timeout_a_results_file_and_the_minimum_of_309(self):
+    def test_A9_the_run_step_has_a_timeout_a_results_file_and_the_minimum_of_410(self):
         self.assertIsInstance(self.aot.get("timeout-minutes"), int)
         script = " ".join(str(self.aot["run"]).split())
-        self.assertRegex(script, r"--minimum-expected-tests 309(\s|$)")
+        self.assertRegex(script, r"--minimum-expected-tests 410(\s|$)")
         match = re.search(r'--results\s+"?([^\s"]+)"?', script)
         self.assertIsNotNone(match, script)
         self.assertTrue(match.group(1).endswith(".trx"), match.group(1))

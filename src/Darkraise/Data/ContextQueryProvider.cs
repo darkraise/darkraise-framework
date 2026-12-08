@@ -82,7 +82,8 @@ internal sealed class ContextQueryProvider : IQueryProvider
 
     /// <summary>
     /// Test seam: the SQL text of <paramref name="tree"/> executed by <paramref name="terminal"/>, and the values its
-    /// placeholders take, in placeholder order after their transforms. Nothing is cached and no connection is opened.
+    /// placeholders take, in placeholder order after their transforms. The tree's captured queries are spliced first, with
+    /// the splice's own checks; no text is cached and no connection is opened.
     /// </summary>
     internal (string Sql, IReadOnlyList<object?> Values) TranslateForTest(Expression tree, TerminalOperator terminal) =>
         StatementsForTest(tree, terminal)[0];
@@ -97,8 +98,9 @@ internal sealed class ContextQueryProvider : IQueryProvider
     )
     {
         bool? splitDefault = Context.Options.Provider?.SplitQuery;
-        ShapeKey key = ShapeKey.Capture(tree, terminal, splitDefault);
-        if (!key.TryMatch(tree, terminal, out object?[] slotValues, splitDefault))
+        Expression final = QuerySplicer.Splice(tree, terminal, Context.GetQueries(), this);
+        ShapeKey key = ShapeKey.Capture(final, terminal, splitDefault);
+        if (!key.TryMatch(final, terminal, out object?[] slotValues, splitDefault))
             throw new InvalidOperationException("A tree does not match its own shape.");
         SqlDialect dialect = Context.Options.Provider!.Dialect;
         TranslatedQuery translated = QueryTranslator.Translate(

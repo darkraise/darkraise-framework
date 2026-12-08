@@ -187,7 +187,7 @@ internal sealed class ShapeKey
     public bool Matches(Expression tree, TerminalOperator terminal, bool? splitDefault = null)
     {
         ArgumentNullException.ThrowIfNull(tree);
-        return terminal == Terminal && Serves(splitDefault) && new ShapeComparer(slots).Equal(Tree, tree);
+        return terminal == Terminal && Serves(splitDefault) && new ShapeComparer(slots, null).Equal(Tree, tree);
     }
 
     // A written behaviour is part of the tree; an unwritten one is the context's default, which must be the same.
@@ -198,14 +198,23 @@ internal sealed class ShapeKey
     /// <param name="terminal">The operator that executes it.</param>
     /// <param name="slotValues">The value of each slot, in slot order; empty when the tree does not match.</param>
     /// <param name="splitDefault">The running context's splitting default.</param>
+    /// <param name="liveSlots">
+    /// When given, one entry per slot that receives the live subtree the slot matched, for a caller that rewrites the tree.
+    /// </param>
     /// <returns>Whether the tree has this shape.</returns>
-    public bool TryMatch(Expression tree, TerminalOperator terminal, out object?[] slotValues, bool? splitDefault = null)
+    public bool TryMatch(
+        Expression tree,
+        TerminalOperator terminal,
+        out object?[] slotValues,
+        bool? splitDefault = null,
+        Expression[]? liveSlots = null
+    )
     {
         ArgumentNullException.ThrowIfNull(tree);
         slotValues = [];
         if (terminal != Terminal || !Serves(splitDefault))
             return false;
-        var comparer = new ShapeComparer(slots);
+        var comparer = new ShapeComparer(slots, liveSlots);
         if (!comparer.Equal(Tree, tree))
             return false;
         object?[] values = new object?[slots.Length];
@@ -292,7 +301,7 @@ internal sealed class ShapeKey
     }
 
     // Compares the stored copy with a live tree node by node; a node kind it does not handle is never equal (R11).
-    private sealed class ShapeComparer(SlotExpression[] slots)
+    private sealed class ShapeComparer(SlotExpression[] slots, Expression[]? liveSlots)
     {
         private readonly List<LambdaExpression> keyScopes = [];
         private readonly List<LambdaExpression> liveScopes = [];
@@ -308,6 +317,8 @@ internal sealed class ShapeKey
             switch (key)
             {
                 case SlotExpression template:
+                    if (liveSlots is not null)
+                        liveSlots[template.Index] = live;
                     slot = template.Index;
                     bool equal = Equal(template.Template, live);
                     slot = -1;
