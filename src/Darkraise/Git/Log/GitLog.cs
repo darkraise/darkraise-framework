@@ -149,7 +149,9 @@ internal sealed class CommitParser
         {
             var end = span[start..].IndexOf((byte)'\n');
             if (end < 0)
-                throw new FormatException($"Unexpected git log record: {Encoding.UTF8.GetString(span)}");
+                throw new FormatException(
+                    $"Unexpected git log record: {Encoding.UTF8.GetString(span[..Math.Min(span.Length, 200)])}"
+                );
             fields[i] = start..(start + end);
             start += end + 1;
         }
@@ -168,8 +170,29 @@ internal sealed class CommitParser
             author,
             committer,
             Encoding.UTF8.GetString(span[fields[8]]),
-            !string.IsNullOrWhiteSpace(Encoding.UTF8.GetString(span[fields[9]]))
+            HasText(span[fields[9]])
         );
+    }
+
+    // string.IsNullOrWhiteSpace's answer for the decoded bytes, without decoding them to a string.
+    private static bool HasText(ReadOnlySpan<byte> utf8)
+    {
+        while (!utf8.IsEmpty)
+        {
+            var b = utf8[0];
+            if (b < 0x80)
+            {
+                if (!char.IsWhiteSpace((char)b))
+                    return true;
+                utf8 = utf8[1..];
+                continue;
+            }
+            Rune.DecodeFromUtf8(utf8, out var rune, out var consumed);
+            if (!Rune.IsWhiteSpace(rune))
+                return true;
+            utf8 = utf8[consumed..];
+        }
+        return false;
     }
 
     private string Sha(ReadOnlySpan<byte> hex) =>
