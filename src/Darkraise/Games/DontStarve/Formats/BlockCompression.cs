@@ -8,7 +8,10 @@ namespace Darkraise.Games.DontStarve.Formats;
 public static class BlockCompression
 {
     /// <summary>Decode DXT1 (BC1) data into RGBA8. <paramref name="data"/> holds 8-byte blocks.</summary>
-    public static byte[] DecodeBc1(ReadOnlySpan<byte> data, int width, int height)
+    public static byte[] DecodeBc1(ReadOnlySpan<byte> data, int width, int height) =>
+        DecodeBc1(data, width, height, CancellationToken.None);
+
+    internal static byte[] DecodeBc1(ReadOnlySpan<byte> data, int width, int height, CancellationToken cancellationToken)
     {
         var rgba = new byte[width * height * 4];
         int blocksX = (width + 3) / 4;
@@ -18,6 +21,7 @@ public static class BlockCompression
 
         for (int by = 0; by < blocksY; by++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             for (int bx = 0; bx < blocksX; bx++)
             {
                 if (offset + 8 > data.Length)
@@ -31,7 +35,10 @@ public static class BlockCompression
     }
 
     /// <summary>Decode DXT5 (BC3) data into RGBA8. <paramref name="data"/> holds 16-byte blocks.</summary>
-    public static byte[] DecodeBc3(ReadOnlySpan<byte> data, int width, int height)
+    public static byte[] DecodeBc3(ReadOnlySpan<byte> data, int width, int height) =>
+        DecodeBc3(data, width, height, CancellationToken.None);
+
+    internal static byte[] DecodeBc3(ReadOnlySpan<byte> data, int width, int height, CancellationToken cancellationToken)
     {
         var rgba = new byte[width * height * 4];
         int blocksX = (width + 3) / 4;
@@ -42,6 +49,7 @@ public static class BlockCompression
 
         for (int by = 0; by < blocksY; by++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             for (int bx = 0; bx < blocksX; bx++)
             {
                 if (offset + 16 > data.Length)
@@ -86,7 +94,7 @@ public static class BlockCompression
         return rgba;
     }
 
-    /// <summary>Decodes one 8-byte DXT1 block into 16 RGBA pixels, row-major, as <see cref="DecodeBc1"/> would.</summary>
+    /// <summary>Decodes one 8-byte DXT1 block into 16 RGBA pixels, row-major, as <see cref="DecodeBc1(ReadOnlySpan{byte}, int, int)"/> would.</summary>
     internal static void DecodeBc1Block(ReadOnlySpan<byte> src8, Span<byte> rgba64)
     {
         Span<byte> colors = stackalloc byte[16];
@@ -94,7 +102,7 @@ public static class BlockCompression
         WriteBlock(rgba64, colors, indices, alpha: null);
     }
 
-    /// <summary>Decodes one 16-byte DXT5 block into 16 RGBA pixels, row-major, as <see cref="DecodeBc3"/> would.</summary>
+    /// <summary>Decodes one 16-byte DXT5 block into 16 RGBA pixels, row-major, as <see cref="DecodeBc3(ReadOnlySpan{byte}, int, int)"/> would.</summary>
     internal static void DecodeBc3Block(ReadOnlySpan<byte> src16, Span<byte> rgba64)
     {
         Span<byte> colors = stackalloc byte[16];
