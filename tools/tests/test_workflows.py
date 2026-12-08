@@ -249,6 +249,17 @@ class WorkflowTests(unittest.TestCase):
             " || steps.value.outputs.format == 'webp-encode'",
         )
 
+    def test_simple_encode_formats_get_a_dotnet_host(self):
+        # The five simple encode corpora write their outputs through tools/conformance/simple-encode-host.
+        job_steps = steps(jobs(read("ci.yml"))["references"])
+        dotnet = [step for step in job_steps if any("uses: ./.github/actions/setup-dotnet" in line for line in step)]
+        conditions = [line.strip() for step in dotnet for line in step if line.strip().startswith(("- if:", "if:"))]
+        self.assertEqual(
+            conditions[1:],
+            ["- if: contains(fromJSON('[\"bmp-encode\", \"ico-encode\", \"tga-encode\", \"pnm-encode\","
+             " \"qoi-encode\"]'), steps.value.outputs.format)"],
+        )
+
     def test_references_uploads_before_it_verifies(self):
         job_steps = steps(jobs(read("ci.yml"))["references"])
         texts = ["\n".join(step) for step in job_steps]
