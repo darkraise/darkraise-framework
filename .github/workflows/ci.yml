@@ -108,11 +108,11 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: dotnet publish samples/Darkraise.Data.Sample/Darkraise.Data.Sample.csproj -c Release -r win-x64 -o "${{ runner.temp }}/data-sample"
 
-      # No database server is announced to this step, so the app runs its 11 server-less rows and reports two skipped results.
+      # No database server is announced to this step, so the app runs its 13 server-less rows and reports two skipped results.
       - name: Data test app (no server)
         if: ${{ !cancelled() && steps.data-aot.outcome == 'success' }}
         timeout-minutes: 10
-        run: '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe" --results "${{ github.workspace }}/test-results/data-aot-no-server/data-aot-no-server.trx" --minimum-expected-tests 11'
+        run: '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe" --results "${{ github.workspace }}/test-results/data-aot-no-server/data-aot-no-server.trx" --minimum-expected-tests 13'
 
       # The image's own PostgreSQL 17 stays as it was: the server the data steps use is a throwaway cluster built from its
       # binaries (servers.py native-up), and this state is compared again after the cluster is gone.
@@ -143,7 +143,7 @@ jobs:
         env:
           DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json
           DARKRAISE_DATA_REQUIRE: postgres-17
-        run: dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll --no-ansi --filter-trait "Category=Database" --minimum-expected-tests 152 --timeout 600s --report-trx --results-directory "${{ github.workspace }}/test-results/data"
+        run: dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll --no-ansi --filter-trait "Category=Database" --minimum-expected-tests 272 --timeout 600s --report-trx --results-directory "${{ github.workspace }}/test-results/data"
 
       # The same servers file and the same required id as the Data tests step, on purpose.
       - name: Data tests (NativeAOT)
@@ -152,7 +152,7 @@ jobs:
         env:
           DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json
           DARKRAISE_DATA_REQUIRE: postgres-17
-        run: '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe" --results "${{ github.workspace }}/test-results/data-aot/data-aot.trx" --minimum-expected-tests 152'
+        run: '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe" --results "${{ github.workspace }}/test-results/data-aot/data-aot.trx" --minimum-expected-tests 272'
 
       - name: Data runs agree
         if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.data-aot.outcome == 'success' }}
@@ -251,9 +251,9 @@ jobs:
             || { echo "::error::no tests/assets/verification/conformance/$format/source.json"; exit 1; }
           echo "format=$format" >> "$GITHUB_OUTPUT"
 
-      # png-encode and gif-encode record the managed encoder's output, so their generators build a .NET host
-      # (tools/conformance/png-encode-host, tools/conformance/gif-encode-host).
-      - if: steps.value.outputs.format == 'png-encode' || steps.value.outputs.format == 'gif-encode'
+      # png-encode, gif-encode and webp-encode build a .NET host in their generators (tools/conformance/png-encode-host,
+      # tools/conformance/gif-encode-host, tools/conformance/webp-encode-host).
+      - if: steps.value.outputs.format == 'png-encode' || steps.value.outputs.format == 'gif-encode' || steps.value.outputs.format == 'webp-encode'
         uses: ./.github/actions/setup-dotnet
 
       - name: Tool check
@@ -513,6 +513,7 @@ jobs:
           if [ "$FUZZ" = png-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.png)"; fi
           if [ "$FUZZ" = jpeg-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.jpeg)"; fi
           if [ "$FUZZ" = gif-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.gif)"; fi
+          if [ "$FUZZ" = webp-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.webp)"; fi
           if [ -n "$include" ]; then git lfs pull --include "$include"; fi
           after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           downloaded=$((after - before))
@@ -532,6 +533,7 @@ jobs:
           if [ "$FUZZ" = png-decode ]; then seeds=(--seeds tests/assets/verification/conformance/png/cases --seeds tests/assets/verification/fuzz/png-decode/seeds); fi
           if [ "$FUZZ" = jpeg-decode ]; then seeds=(--seeds tests/assets/verification/conformance/jpeg/cases); fi
           if [ "$FUZZ" = gif-decode ]; then seeds=(--seeds tests/assets/verification/conformance/gif/cases --seeds tests/assets/verification/fuzz/gif-decode/seeds); fi
+          if [ "$FUZZ" = webp-decode ]; then seeds=(--seeds tests/assets/verification/conformance/webp/cases --seeds tests/assets/verification/fuzz/webp-decode/seeds); fi
           python3 tools/fuzz/run.py --target "$FUZZ" --minutes "$FUZZ_MINUTES" --published "$RUNNER_TEMP/fuzz" \
             --sharpfuzz "$RUNNER_TEMP/tools/sharpfuzz" "${seeds[@]}" \
             --out "$RUNNER_TEMP/fuzz-out" --summary "$GITHUB_STEP_SUMMARY"
@@ -614,7 +616,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 103
+          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 111
           --results "$GITHUB_WORKSPACE/test-results/aot/${{ matrix.rid }}/aot.trx"
 
       # Runs whatever the first publish did, so one red leg does not hide the other's result.
@@ -630,7 +632,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 103
+          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 111
           --results "$GITHUB_WORKSPACE/test-results/aot/win-x64-v3/aot.trx"
 
       # Runs whatever the check app's publishes did, so a red check app does not hide the framework tests.

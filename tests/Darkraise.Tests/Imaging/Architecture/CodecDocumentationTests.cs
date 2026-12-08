@@ -5,6 +5,7 @@ using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
+using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
@@ -44,6 +45,7 @@ public sealed class CodecDocumentationTests
     [InlineData("## JPEG", "jpeg")]
     [InlineData("## PNG", "png")]
     [InlineData("## GIF", "gif")]
+    [InlineData("## WebP", "webp")]
     public void ReadmeSample_IsTheRunnableMethod(string heading, string marker)
     {
         string[] readme = File.ReadAllLines(Path.Combine(RepositoryRoot(), "src", "Darkraise", "Imaging", "README.md"));
@@ -160,6 +162,58 @@ public sealed class CodecDocumentationTests
         Assert.Equal(2, written.FrameCount);
         Assert.Equal(new[] { delays[0], delays[1] }, written.Animation!.FrameDelays);
         Assert.Equal(2, written.Animation.LoopCount);
+    }
+
+    [Fact]
+    public void ReadmeWebPSample()
+    {
+        byte[] webp = ThreeFrameWebP();
+        // README:webp
+        CodecRegistry registry = CodecRegistry.CreateDefault();
+        using var frames = new FrameBuffers();
+        ImageInfo info = registry.DecodeFrames(ByteSource.FromMemory(webp), new DecodeRequest(), frames);
+        IReadOnlyList<TimeSpan> delays = info.Animation?.FrameDelays ?? [TimeSpan.Zero];
+
+        using var still = new MemoryStream();
+        registry.Encode("webp", [new EncodeFrame(frames[0])], still, new WebPEncoderOptions { Lossless = true });
+
+        using var animation = new MemoryStream();
+        var options = new WebPEncoderOptions { Quality = 80, LoopCount = info.Animation?.LoopCount ?? 0 };
+        EncodeFrame[] all = [.. delays.Select((delay, i) => new EncodeFrame(frames[i], delay))];
+        registry.Encode("webp", all, animation, options);
+        // README:end
+
+        Assert.Equal(3, info.FrameCount);
+        using PixelBuffer decodedStill = registry.DecodeToBuffer(
+            ByteSource.FromMemory(still.ToArray()),
+            target: PixelFormat.Rgba8
+        );
+        for (int y = 0; y < decodedStill.Height; y++)
+            Assert.True(
+                decodedStill.GetRow(0, y).SequenceEqual(frames[0].GetRow(0, y)),
+                $"row {y} of the lossless still differs"
+            );
+        ImageInfo written = registry.Identify(ByteSource.FromMemory(animation.ToArray()));
+        Assert.Equal(3, written.FrameCount);
+        Assert.Equal(delays, written.Animation!.FrameDelays);
+        Assert.Equal(2, written.Animation.LoopCount);
+    }
+
+    private static byte[] ThreeFrameWebP()
+    {
+        EncodeFrame[] frames = new EncodeFrame[3];
+        for (int i = 0; i < 3; i++)
+        {
+            var buffer = PixelBuffer.Allocate(6, 4, PixelFormat.Rgba8);
+            buffer.GetRow(0, 0).Fill(255);
+            buffer.GetRow(0, i + 1).Fill((byte)(60 * i + 40));
+            frames[i] = new EncodeFrame(buffer, TimeSpan.FromMilliseconds(100 * (i + 1)));
+        }
+        using var output = new MemoryStream();
+        CodecRegistry.CreateDefault().Encode("webp", frames, output, new WebPEncoderOptions { Lossless = true, LoopCount = 2 });
+        foreach (EncodeFrame frame in frames)
+            frame.Buffer.Dispose();
+        return output.ToArray();
     }
 
     private static byte[] ThreeFrameGif()

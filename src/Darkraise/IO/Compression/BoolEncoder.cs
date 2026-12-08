@@ -10,7 +10,7 @@ namespace Darkraise.IO.Compression;
 
 // VP8's boolean entropy encoder. A carry can reach bytes already produced, so the partition is held here and reaches
 // the output on Flush, which is called once after the last bool.
-internal sealed class BoolEncoder(IBufferWriter<byte> output)
+internal sealed partial class BoolEncoder(IBufferWriter<byte> output)
 {
     private readonly IBufferWriter<byte> _output = output ?? throw new ArgumentNullException(nameof(output));
     private readonly List<byte> _partition = [];

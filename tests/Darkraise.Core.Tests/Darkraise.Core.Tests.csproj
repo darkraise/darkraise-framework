@@ -34,6 +34,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Games/SpaceRanger/Quests/Fixtures/*.qmm" LogicalName="Darkraise.Tests.Quests.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Games/SpaceRanger/Quests/Fixtures/*.qm" LogicalName="Darkraise.Tests.Quests.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="IO/Compression/libwebp-writers.json" LogicalName="Darkraise.Tests.IO.Compression.libwebp-writers.json" />
   </ItemGroup>
   <!-- Coverage works under the JIT only, so nothing NativeAOT-published references it. PublishAot would otherwise write
        IsDynamicCodeSupported=false into the JIT runtimeconfig, and the coverage provider then runs in process and

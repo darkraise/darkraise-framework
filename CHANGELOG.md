@@ -22,6 +22,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `conformance/gif` corpus and fuzzed as `gif-decode`. Encoding gains `GifEncoderOptions.Quantizer` (`MedianCut` or
   `Wu`), `MaxColors`, `LoopCount`, `Palette` (`Local` or `Global`), `Rgba8` frames, XMP and ICC metadata, and frames
   after the first cropped to the region that changed (`src/Darkraise/Imaging/README.md` § GIF).
+- `WebPCodec` (`Darkraise.Imaging.Codecs.WebP`), a portable WebP codec in `CodecRegistry.CreateDefault()`, ported
+  from libwebp 1.6.0 with no native code: decode of lossy (VP8, with ALPH alpha), lossless (VP8L) and animated files,
+  every frame composited as `Rgba8` at the canvas size and equal to libwebp's RGBA on the `conformance/webp` and
+  `webp-suite` corpora, with the loop count and delays as stored, ICC, EXIF and XMP, and the warnings `webp.truncated`
+  and `webp.corrupt-frame-data`; encode of lossy, lossy-with-alpha and lossless stills and of animations, byte-identical
+  to libwebp 1.6.0 on the `conformance/webp-encode` corpus, through `WebPEncoderOptions` (`Lossless`, `Quality`,
+  `Effort`, `Exact`, `LoopCount`, `MaxKeyframeDistance`) with ICC, EXIF and XMP. Fuzzed as `webp-decode`, benchmarked by
+  the `webp.*` rows and checked under NativeAOT (`src/Darkraise/Imaging/README.md` § WebP).
 
 - `ViewBase.Cleanup()`: releases a view, running `OnCleanup` the first time only, so a host that composes views by
   hand and a `NavigationHost` can both call it. `ViewBase.OnCleanup` is now `protected internal`, so a view in
@@ -110,7 +118,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   blend modes, colour management with a managed ICC reader, raw develop, `.dfp`, PSD, managed PNG and BMP,
   text and shapes), moved from darkfoto. Cross-platform, NativeAOT compatible, references only .NET; a raw
   decoder plugs in through `IRawDecoder`, and every flat image format is a codec in the registry a host sets as
-  `EngineOptions.Codecs` (WebP is a host codec). Text comes from an `ITextBackend` and `IFontCatalog` on
+  `EngineOptions.Codecs` (WebP is the portable `WebPCodec`). Text comes from an `ITextBackend` and `IFontCatalog` on
   `EngineOptions`; `Darkraise.Win32UI` supplies the Windows ones (the WIC codecs, DirectWrite) through
   `EngineOptions.UseWindowsImaging()`. An engine without a text backend loads and saves documents
   with text layers unchanged and draws the text transparent.
@@ -266,6 +274,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Breaking:** `CodecRegistry.CreateDefault()` holds `WebPCodec`, so the default registry decodes and encodes WebP. A
+  host WebP codec added after `CreateDefault()` at `CodecPriority.Default` now loses to `WebPCodec`, because codecs of
+  equal priority resolve in the order they were added; one added above `CodecPriority.Default` still takes WebP.
+  `EngineOptions.WebPUnavailableNote` and `ExportService.NoWebPEncoderNote` remain for a registry with no WebP
+  encoder. Consumers: darkfoto and darkraise-modder add their WebP codec above `CodecPriority.Default` or drop it.
 - `FileJobStorage` never reads an unreadable file as empty: it restores the file from its backup, or throws
   `JobStorageCorruptedException` (a job's history file restarts empty instead). Every write keeps the previous content
   as `<file>.bak` beside `jobs.json`, `recurring.json` and each history file, and an unreadable copy is kept as
@@ -447,10 +460,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - Metadata: a document carries its EXIF, XMP and IPTC-IIM blocks (`DocumentMetadata.IptcBlock` is new) and Preserve
     export writes them through the codec. A WIC-to-WIC export no longer copies maker-specific blocks outside EXIF;
     `export.metadata-not-carried` names each held block the target codec cannot write.
-  - `IRawDecoder.DecodeCameraSpace` takes an `IPixelSink`; `WebPAnimationWriter` takes the WebP `IImageCodec` and its
-    `EncoderOptions` in place of an encoder, `lossless` and `quality`; `WicDecoder.DecodeToSink` writes to an
-    `IPixelSink`. `ChromaSubsampling` is in `Darkraise.Imaging.Pixels` and `TiffCompression` in
-    `Darkraise.Imaging.Codecs.Tiff` (both were in `Darkraise.Imaging.Formats`).
+  - `IRawDecoder.DecodeCameraSpace` takes an `IPixelSink`; `WicDecoder.DecodeToSink` writes to an `IPixelSink`.
+    `ChromaSubsampling` is in `Darkraise.Imaging.Pixels` and `TiffCompression` in `Darkraise.Imaging.Codecs.Tiff` (both
+    were in `Darkraise.Imaging.Formats`).
   - `ExportSettings` refuses a `Format` its `Options` are not written for (`"png"` with `JpegOptions`), and
     `ExportPresetStore.Load` treats a preset file holding one as corrupt. A document's IPTC block is saved in
     `.dfp` as `metadata/iptc.bin`.
@@ -599,6 +611,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- **Breaking:** the WebP container reader and animation writer `WebPContainer`, `WebPContainerInfo`, `WebPFrame` and
+  `WebPAnimationWriter` (namespace `Darkraise.Imaging.Formats.WebP`). `WebPCodec` replaces them: its `Identify`,
+  `Decode` and `DecodeFrames` read a still or an animation (canvas, frames, offsets, delays, loop count) in place of
+  `WebPContainer.Read`, and `WebPCodec.Encode` of several frames writes an animation in place of
+  `WebPAnimationWriter`, with `WebPEncoderOptions.LoopCount` for its loop count. Consumers to check: darkfoto and
+  darkraise-modder.
 - `GifQuantizer` and `GifIndexed` are no longer public: encode through `GifCodec` with `GifEncoderOptions`.
 
 - **Breaking:** core's assembly scanning and reflective members, so that `Jobs`, `Net`, `Settings`, `Configurations`,

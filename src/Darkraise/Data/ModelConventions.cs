@@ -18,6 +18,20 @@ internal static class ModelConventions
 {
     private sealed record Candidate(ScannedProperty Scanned, ScalarType Scalar, PropertyConfiguration? Configured);
 
+    private sealed record NavigationCandidate(Type DeclaringType, ScannedProperty Scanned, Type TargetType);
+
+    // The collection types a collection navigation may be declared as (spec §3.2), each over the target entity type.
+    private static readonly Type[] CollectionDefinitions =
+    [
+        typeof(ICollection<>),
+        typeof(ISet<>),
+        typeof(HashSet<>),
+        typeof(IList<>),
+        typeof(List<>),
+        typeof(IEnumerable<>),
+        typeof(IReadOnlyCollection<>),
+    ];
+
     private enum KeyProblem
     {
         None,
@@ -39,10 +53,34 @@ internal static class ModelConventions
         HashSet<Type> modelTypes = [.. ordered.Select(entity => entity.ClrType)];
         Dictionary<(string?, string), Type> tables = [];
         List<RuntimeEntityType> built = [];
+        List<NavigationCandidate> navigations = [];
+        Dictionary<Type, IReadOnlyList<ScannedProperty>> scanned = [];
+        HashSet<(Type, string)> fluentNames = [];
         foreach (EntityConfiguration entity in ordered)
-            if (BuildEntity(entity, failures, mapping, nullability, modelTypes, tables) is { } entityType)
+        foreach (RelationshipConfiguration relationship in entity.Relationships)
+        {
+            if (relationship.NavigationName is { } name)
+                fluentNames.Add((relationship.DeclaringType, name));
+            if (relationship.InverseName is { } inverse)
+                fluentNames.Add((relationship.InverseType, inverse));
+        }
+        foreach (EntityConfiguration entity in ordered)
+            if (
+                BuildEntity(entity, failures, mapping, nullability, modelTypes, tables, navigations, scanned, fluentNames) is
+                { } entityType
+            )
                 built.Add(entityType);
+        BuildNavigations(built, navigations);
+        RelationshipConventions.Apply(built, ordered.ToDictionary(entity => entity.ClrType), scanned, failures, mapping);
         failures.ThrowIfAny(contextType);
+        // The relationship stage declares shadow foreign keys after the types exist; each joins its type's properties now.
+        foreach (RuntimeEntityType entityType in built)
+            entityType.AddShadowProperties([
+                .. entityType
+                    .ForeignKeys.SelectMany(foreignKey => foreignKey.Properties)
+                    .Where(property => property.IsShadow && !entityType.Properties.Contains(property))
+                    .Distinct(),
+            ]);
         return new RuntimeModel(built);
     }
 
@@ -52,7 +90,10 @@ internal static class ModelConventions
         StoreTypeMapping mapping,
         NullabilityReader nullability,
         HashSet<Type> modelTypes,
-        Dictionary<(string?, string), Type> tables
+        Dictionary<(string?, string), Type> tables,
+        List<NavigationCandidate> navigations,
+        Dictionary<Type, IReadOnlyList<ScannedProperty>> scannedByType,
+        HashSet<(Type, string)> fluentNames
     )
     {
         Type clrType = entity.ClrType;
@@ -63,11 +104,18 @@ internal static class ModelConventions
         string? schema = entity.SchemaSet ? entity.Schema : tableAnnotation?.Schema;
 
         IReadOnlyList<ScannedProperty> scanned = PropertyScanner.Scan(clrType, nullability);
+        scannedByType[clrType] = scanned;
         Dictionary<string, Candidate> candidates = new(StringComparer.Ordinal);
         foreach (ScannedProperty property in scanned)
         {
             PropertyConfiguration? configured = entity.FindProperty(property.Name);
             if (
+                property.Shape == PropertyShape.Settable
+                && IsRowVersion(property, configured)
+                && mapping.TryRowVersion(property.PropertyType, out RowVersionColumn rowVersion)
+            )
+                candidates.Add(property.Name, new Candidate(property, new ScalarType(rowVersion.Kind, false, null), configured));
+            else if (
                 property.Shape == PropertyShape.Settable
                 && ScalarTypes.TryClassify(property.PropertyType, out ScalarType scalar)
                 && !(scalar is { Nullable: true, EnumType: not null } && configured?.NamedBinder is null)
@@ -75,23 +123,80 @@ internal static class ModelConventions
                 candidates.Add(property.Name, new Candidate(property, scalar, configured));
         }
         (IReadOnlyList<string>? keyNames, KeyProblem keyProblem) = KeyNames(entity, clrType, candidates);
+        // Property<T>(name) with a name the class has no property of declares a shadow property (spec §3.2).
+        Dictionary<string, PropertyConfiguration> shadows = new(StringComparer.Ordinal);
+        foreach (PropertyConfiguration configured in entity.Properties)
+            if (configured.DeclaredType is not null && !scanned.Any(property => property.Name == configured.Name))
+                shadows.Add(configured.Name, configured);
+
+        HashSet<string> navigationNames = new(StringComparer.Ordinal);
+        foreach (ScannedProperty property in scanned)
+        {
+            // A getter with a body is a navigation only when HasOne/HasMany names it (spec §3.2, R16).
+            if (
+                property.Shape == PropertyShape.NotMapped
+                || (property.Shape == PropertyShape.Computed && !fluentNames.Contains((clrType, property.Name)))
+            )
+                continue;
+            if (NavigationTarget(property.PropertyType, modelTypes) is not ({ } target, bool collection))
+                continue;
+            navigationNames.Add(property.Name);
+            // A collection the class creates needs no setter; a reference does (spec §3.2).
+            if (property.Shape is PropertyShape.GetOnlyAuto or PropertyShape.Computed && !collection)
+                failures.Add(
+                    clrType,
+                    property.Name,
+                    "the property is get-only, so a row read cannot set it.",
+                    "add a setter (private set; is enough), or mark the property [NotMapped]."
+                );
+            else
+                navigations.Add(new NavigationCandidate(clrType, property, target));
+        }
 
         Dictionary<string, string> columns = new(StringComparer.Ordinal);
+        HashSet<string> refusedRowVersions = new(StringComparer.Ordinal);
+        List<string> rowVersions = [];
+        HashSet<string> indexed = [.. entity.Indexes.SelectMany(index => index.PropertyNames)];
         foreach (ScannedProperty property in scanned)
-            PropertyFailures(clrType, property, candidates, keyNames, columns, failures);
+            if (!navigationNames.Contains(property.Name))
+                PropertyFailures(
+                    clrType,
+                    property,
+                    entity.FindProperty(property.Name),
+                    candidates,
+                    keyNames,
+                    indexed,
+                    columns,
+                    refusedRowVersions,
+                    rowVersions,
+                    mapping,
+                    failures
+                );
+        foreach (PropertyConfiguration shadow in shadows.Values)
+            ShadowFailures(clrType, shadow, columns, mapping, failures);
 
         foreach (PropertyConfiguration configured in entity.Properties)
-            Unmapped(failures, clrType, candidates, configured.Name, "Property");
+            if (!shadows.ContainsKey(configured.Name) && !refusedRowVersions.Contains(configured.Name))
+                Unmapped(failures, clrType, candidates, configured.Name, "Property");
         if (keyNames is not null)
             foreach (string name in keyNames)
-                Unmapped(failures, clrType, candidates, name, "HasKey");
+                if (shadows.ContainsKey(name))
+                    failures.Add(
+                        clrType,
+                        name,
+                        "the key names a shadow property, and a key property must be a property of the class.",
+                        "add the property to the class, or key the entity type by properties of the class."
+                    );
+                else
+                    Unmapped(failures, clrType, candidates, name, "HasKey");
         foreach (IndexConfiguration index in entity.Indexes)
         foreach (string name in index.PropertyNames)
-            Unmapped(failures, clrType, candidates, name, "HasIndex");
+            if (!shadows.ContainsKey(name))
+                Unmapped(failures, clrType, candidates, name, "HasIndex");
 
         EntityFailures(clrType, keyNames, keyProblem, candidates, failures);
         if (entity.Keyless)
-            KeylessFailures(entity, clrType, candidates, failures);
+            KeylessFailures(entity, clrType, candidates, shadows, failures);
         else if (entity.ViewSet)
             failures.Add(
                 clrType,
@@ -118,11 +223,12 @@ internal static class ModelConventions
         if (failures.Count > before || keyNames is null)
             return null;
 
-        List<Candidate> ordered = [.. keyNames.Select(name => candidates[name])];
+        List<string> ordered = [.. keyNames];
         ordered.AddRange(
             candidates
-                .Values.Where(candidate => !keyNames.Contains(candidate.Scanned.Name))
-                .OrderBy(candidate => candidate.Scanned.Name, StringComparer.Ordinal)
+                .Keys.Where(name => !keyNames.Contains(name))
+                .Concat(shadows.Keys)
+                .OrderBy(name => name, StringComparer.Ordinal)
         );
 
         RuntimeProperty[] properties = new RuntimeProperty[ordered.Count];
@@ -130,7 +236,13 @@ internal static class ModelConventions
         Dictionary<string, RuntimeProperty> byName = new(StringComparer.Ordinal);
         for (int i = 0; i < ordered.Count; i++)
         {
-            Candidate candidate = ordered[i];
+            if (shadows.TryGetValue(ordered[i], out PropertyConfiguration? shadow))
+            {
+                properties[i] = ShadowProperty(shadow, i, mapping);
+                byName.Add(shadow.Name, properties[i]);
+                continue;
+            }
+            Candidate candidate = candidates[ordered[i]];
             bool isKey = i < keyNames.Count;
             properties[i] = Property(candidate, i, isKey, isKey && keyNames.Count == 1, mapping);
             sources[i] = new BinderSource(
@@ -169,6 +281,45 @@ internal static class ModelConventions
         return entity.CreateEntityType(table, schema, properties, key, indexes, sources);
     }
 
+    // The second stage: every entity type exists, so each navigation's accessor can be typed over both of its types.
+    private static void BuildNavigations(List<RuntimeEntityType> built, List<NavigationCandidate> navigations)
+    {
+        Dictionary<Type, RuntimeEntityType> byType = built.ToDictionary(entity => entity.ClrType);
+        foreach (IGrouping<Type, NavigationCandidate> declared in navigations.GroupBy(candidate => candidate.DeclaringType))
+        {
+            if (!byType.TryGetValue(declared.Key, out RuntimeEntityType? declaring))
+                continue;
+            List<RuntimeNavigation> found = [];
+            foreach (
+                NavigationCandidate candidate in declared.OrderBy(candidate => candidate.Scanned.Name, StringComparer.Ordinal)
+            )
+                if (byType.TryGetValue(candidate.TargetType, out RuntimeEntityType? target))
+                    found.Add(
+                        new RuntimeNavigation(
+                            candidate.Scanned.Name,
+                            declaring,
+                            target,
+                            declaring.CreateNavigationAccessor(candidate.Scanned.Property, target)
+                        )
+                    );
+            declaring.Navigations = found;
+        }
+    }
+
+    // The entity type a property navigates to, and whether it is a collection of it; null when it is no navigation.
+    private static (Type Target, bool Collection)? NavigationTarget(Type type, HashSet<Type> modelTypes)
+    {
+        if (modelTypes.Contains(type))
+            return (type, false);
+        if (
+            type.IsGenericType
+            && Array.IndexOf(CollectionDefinitions, type.GetGenericTypeDefinition()) >= 0
+            && modelTypes.Contains(type.GenericTypeArguments[0])
+        )
+            return (type.GenericTypeArguments[0], true);
+        return null;
+    }
+
     private static (IReadOnlyList<string>? Names, KeyProblem Problem) KeyNames(
         EntityConfiguration entity,
         Type clrType,
@@ -202,22 +353,65 @@ internal static class ModelConventions
     private static void PropertyFailures(
         Type clrType,
         ScannedProperty property,
+        PropertyConfiguration? configuredProperty,
         Dictionary<string, Candidate> candidates,
         IReadOnlyList<string>? keyNames,
+        HashSet<string> indexed,
         Dictionary<string, string> columns,
+        HashSet<string> refusedRowVersions,
+        List<string> rowVersions,
+        StoreTypeMapping mapping,
         ModelBuildFailures failures
     )
     {
         string name = property.Name;
         if (property.Shape is PropertyShape.NotMapped or PropertyShape.Computed)
             return;
+        if (IsRowVersion(property, configuredProperty))
+        {
+            if (!mapping.TryRowVersion(property.PropertyType, out RowVersionColumn rowVersion))
+            {
+                refusedRowVersions.Add(name);
+                failures.Add(clrType, name, mapping.RowVersionRequirement, "declare the property as uint.");
+            }
+            else if (property.Shape == PropertyShape.GetOnlyAuto)
+            {
+                refusedRowVersions.Add(name);
+                failures.Add(
+                    clrType,
+                    name,
+                    "the property is get-only, so a row read cannot set it.",
+                    "add a setter (private set; is enough), or mark the property [NotMapped]."
+                );
+            }
+            else if (rowVersions.Count > 0)
+                failures.Add(
+                    clrType,
+                    name,
+                    "an entity type has at most one row version.",
+                    "keep one [Timestamp] or IsRowVersion() property."
+                );
+            else
+            {
+                rowVersions.Add(name);
+                RowVersionFailures(clrType, property, configuredProperty, keyNames, indexed, rowVersion, failures);
+                if (!columns.TryAdd(rowVersion.Column, name))
+                    failures.Add(
+                        clrType,
+                        name,
+                        $"the column {rowVersion.Column} is also mapped by property {columns[rowVersion.Column]}.",
+                        "give each property its own column with HasColumnName or [Column]."
+                    );
+            }
+            return;
+        }
         if (!ScalarTypes.TryClassify(property.PropertyType, out ScalarType scalar))
         {
             failures.Add(
                 clrType,
                 name,
                 $"the type {TypeName(property.PropertyType)} is not a supported column type.",
-                "map a supported type, or mark the property [NotMapped]."
+                "map a supported type, or mark the property [NotMapped]; if it is a navigation, add a DbSet<T> property or call modelBuilder.Entity<T>()."
             );
             return;
         }
@@ -244,13 +438,6 @@ internal static class ModelConventions
 
         PropertyConfiguration? configured = candidate.Configured;
         bool isKey = keyNames?.Contains(name) == true;
-        if (Annotation<ConcurrencyCheckAttribute>(candidate) is not null || Annotation<TimestampAttribute>(candidate) is not null)
-            failures.Add(
-                clrType,
-                name,
-                "[ConcurrencyCheck] and [Timestamp] are not supported yet.",
-                "remove the attribute, or mark the property [NotMapped]."
-            );
 
         bool enumAsString = false;
         if (configured?.Conversion is { } conversion)
@@ -322,6 +509,14 @@ internal static class ModelConventions
                 "turn NullabilityInfoContextSupport back on, or set [Required] or IsRequired(...) on the property."
             );
 
+        if (!isKey && (configured?.ConcurrencyToken ?? Annotation<ConcurrencyCheckAttribute>(candidate) is not null))
+        {
+            string storeType =
+                ColumnRules.ConfiguredStoreType(property.Property, configured?.StoreType)
+                ?? mapping.StoreType(stored, ColumnRules.MaxLength(property.Property, configured?.MaxLength));
+            TokenComparison(clrType, name, storeType, mapping, failures);
+        }
+
         string column = ColumnRules.ColumnName(property.Property, configured?.Column);
         if (!columns.TryAdd(column, name))
             failures.Add(
@@ -329,6 +524,102 @@ internal static class ModelConventions
                 name,
                 $"the column {column} is also mapped by property {columns[column]}.",
                 "give each property its own column with HasColumnName or [Column]."
+            );
+    }
+
+    // A row version's column is the provider's system column, so it is never keyed, indexed or configured as a column,
+    // and it is always a token. The fluent call wins as for every facet: an annotation is judged where no call set it.
+    private static void RowVersionFailures(
+        Type clrType,
+        ScannedProperty property,
+        PropertyConfiguration? configured,
+        IReadOnlyList<string>? keyNames,
+        HashSet<string> indexed,
+        RowVersionColumn rowVersion,
+        ModelBuildFailures failures
+    )
+    {
+        string name = property.Name;
+        if (keyNames?.Contains(name) == true || indexed.Contains(name))
+            failures.Add(clrType, name, RowVersionInKey, "use another property there.");
+
+        ColumnAttribute? annotated = Annotation<ColumnAttribute>(property);
+        if (configured?.Column is { } column)
+        {
+            if (column != rowVersion.Column)
+                RowVersionCall(clrType, name, "HasColumnName", rowVersion, failures);
+        }
+        else if (annotated?.Name is { } named && named != rowVersion.Column)
+            RowVersionAnnotation(clrType, name, "[Column]", rowVersion, failures);
+        if (configured?.StoreType is not null)
+            RowVersionCall(clrType, name, "HasColumnType", rowVersion, failures);
+        else if (annotated?.TypeName is not null)
+            RowVersionAnnotation(clrType, name, "[Column(TypeName)]", rowVersion, failures);
+        if (configured?.DefaultValueSql is not null)
+            RowVersionCall(clrType, name, "HasDefaultValueSql", rowVersion, failures);
+        if (configured?.MaxLength is not null)
+            RowVersionCall(clrType, name, "HasMaxLength", rowVersion, failures);
+        else if (ColumnRules.MaxLength(property.Property, null) is not null)
+            RowVersionAnnotation(clrType, name, "[MaxLength]", rowVersion, failures);
+        if (configured?.Generated == ValueGeneration.Never)
+            RowVersionCall(clrType, name, "ValueGeneratedNever", rowVersion, failures);
+        else if (configured?.Generated == ValueGeneration.OnAdd)
+            RowVersionCall(clrType, name, "ValueGeneratedOnAdd", rowVersion, failures);
+        else if (
+            configured?.Generated is null
+            && Annotation<DatabaseGeneratedAttribute>(property)
+                is { DatabaseGeneratedOption: not DatabaseGeneratedOption.Computed }
+        )
+            RowVersionAnnotation(clrType, name, "[DatabaseGenerated]", rowVersion, failures);
+        if (configured?.ConcurrencyToken == false)
+            failures.Add(
+                clrType,
+                name,
+                "a row version takes no IsConcurrencyToken(false).",
+                "remove the call: a row version is always a token."
+            );
+    }
+
+    /// <summary>The problem a row version in a key, a foreign key or an index fails with.</summary>
+    internal const string RowVersionInKey = "a row version cannot be part of a key, a foreign key or an index.";
+
+    private static void RowVersionCall(
+        Type clrType,
+        string name,
+        string call,
+        RowVersionColumn rowVersion,
+        ModelBuildFailures failures
+    ) => failures.Add(clrType, name, $"a row version takes no {call}.", $"remove the call: the column is {rowVersion.Column}.");
+
+    private static void RowVersionAnnotation(
+        Type clrType,
+        string name,
+        string annotation,
+        RowVersionColumn rowVersion,
+        ModelBuildFailures failures
+    ) =>
+        failures.Add(
+            clrType,
+            name,
+            $"a row version takes no {annotation}.",
+            $"remove the attribute: the column is {rowVersion.Column}."
+        );
+
+    // A token is compared with = in a save's WHERE clause, so its store type must have equality.
+    private static void TokenComparison(
+        Type clrType,
+        string name,
+        string storeType,
+        StoreTypeMapping mapping,
+        ModelBuildFailures failures
+    )
+    {
+        if (!mapping.ComparesForEquality(storeType, out string alternative))
+            failures.Add(
+                clrType,
+                name,
+                $"a concurrency token is compared with =, which {storeType} does not have.",
+                $"map the column as {alternative}."
             );
     }
 
@@ -395,6 +686,7 @@ internal static class ModelConventions
         EntityConfiguration entity,
         Type clrType,
         Dictionary<string, Candidate> candidates,
+        Dictionary<string, PropertyConfiguration> shadows,
         ModelBuildFailures failures
     )
     {
@@ -413,6 +705,97 @@ internal static class ModelConventions
                     "the property is generated by the database, but the entity type is keyless, so it is never saved.",
                     "remove ValueGeneratedOnAdd(), ValueGeneratedOnAddOrUpdate() or [DatabaseGenerated], or remove HasNoKey()."
                 );
+        IEnumerable<string> tokens = candidates
+            .Values.Where(candidate =>
+                IsRowVersion(candidate.Scanned, candidate.Configured)
+                || (candidate.Configured?.ConcurrencyToken ?? Annotation<ConcurrencyCheckAttribute>(candidate) is not null)
+            )
+            .Select(candidate => candidate.Scanned.Name)
+            .Concat(shadows.Values.Where(shadow => shadow.ConcurrencyToken == true).Select(shadow => shadow.Name));
+        foreach (string token in tokens.Order(StringComparer.Ordinal))
+            failures.Add(
+                clrType,
+                token,
+                "a keyless entity type is never saved, so it takes no concurrency token.",
+                "remove the token, or give the type a key."
+            );
+    }
+
+    private static void ShadowFailures(
+        Type clrType,
+        PropertyConfiguration shadow,
+        Dictionary<string, string> columns,
+        StoreTypeMapping mapping,
+        ModelBuildFailures failures
+    )
+    {
+        string name = shadow.Name;
+        if (shadow.RowVersion)
+        {
+            failures.Add(
+                clrType,
+                name,
+                "a shadow property cannot be a row version.",
+                "declare the row version as a property of the class."
+            );
+            return;
+        }
+        if (!ScalarTypes.TryClassify(shadow.DeclaredType!, out ScalarType scalar))
+        {
+            failures.Add(
+                clrType,
+                name,
+                $"the shadow property's type {TypeName(shadow.DeclaredType!)} is not a supported column type.",
+                "declare the shadow property with a supported type."
+            );
+            return;
+        }
+        if (shadow.Conversion is { } conversion && (conversion != typeof(string) || scalar.EnumType is null))
+            failures.Add(
+                clrType,
+                name,
+                $"HasConversion<{conversion.Name}>() is not supported on this shadow property.",
+                "use HasConversion<string>() on an enum property, or remove the call."
+            );
+        if (shadow.ConcurrencyToken == true)
+        {
+            ScalarKind kind =
+                scalar.EnumType is not null && shadow.Conversion == typeof(string) ? ScalarKind.String : scalar.Kind;
+            TokenComparison(clrType, name, shadow.StoreType ?? mapping.StoreType(kind, shadow.MaxLength), mapping, failures);
+        }
+        string column = shadow.Column ?? name;
+        if (!columns.TryAdd(column, name))
+            failures.Add(
+                clrType,
+                name,
+                $"the column {column} is also mapped by property {columns[column]}.",
+                "give each property its own column with HasColumnName or [Column]."
+            );
+    }
+
+    private static RuntimeProperty ShadowProperty(PropertyConfiguration shadow, int index, StoreTypeMapping mapping)
+    {
+        Type type = shadow.DeclaredType!;
+        ScalarTypes.TryClassify(type, out ScalarType scalar);
+        bool enumAsString = scalar.EnumType is not null && shadow.Conversion == typeof(string);
+        ScalarKind kind = enumAsString ? ScalarKind.String : scalar.Kind;
+        return new RuntimeProperty(
+            shadow.Name,
+            index,
+            type,
+            shadow.Column ?? shadow.Name,
+            shadow.StoreType ?? mapping.StoreType(kind, shadow.MaxLength),
+            kind,
+            shadow.Required is bool required ? !required : !type.IsValueType || scalar.Nullable,
+            shadow.MaxLength,
+            enumAsString,
+            shadow.Generated ?? ValueGeneration.Never,
+            shadow.DefaultValueSql,
+            isShadow: true
+        )
+        {
+            IsConcurrencyToken = shadow.ConcurrencyToken == true,
+        };
     }
 
     private static void Unmapped(
@@ -439,6 +822,24 @@ internal static class ModelConventions
     {
         ScannedProperty scanned = candidate.Scanned;
         PropertyConfiguration? configured = candidate.Configured;
+        if (IsRowVersion(scanned, configured) && mapping.TryRowVersion(scanned.PropertyType, out RowVersionColumn rowVersion))
+            return new RuntimeProperty(
+                scanned.Name,
+                index,
+                scanned.PropertyType,
+                rowVersion.Column,
+                rowVersion.StoreType,
+                rowVersion.Kind,
+                isNullable: false,
+                maxLength: null,
+                enumAsString: false,
+                ValueGeneration.OnAddOrUpdate,
+                defaultValueSql: null
+            )
+            {
+                IsConcurrencyToken = true,
+                IsRowVersion = true,
+            };
 
         bool enumAsString = candidate.Scalar.EnumType is not null && configured?.Conversion == typeof(string);
         ScalarKind kind = enumAsString ? ScalarKind.String : candidate.Scalar.Kind;
@@ -472,8 +873,16 @@ internal static class ModelConventions
             enumAsString,
             generated,
             configured?.DefaultValueSql
-        );
+        )
+        {
+            IsConcurrencyToken = configured?.ConcurrencyToken ?? Annotation<ConcurrencyCheckAttribute>(candidate) is not null,
+        };
     }
+
+    // Fluent IsRowVersion() or [Timestamp]; the provider decides which property types it accepts.
+    private static bool IsRowVersion(ScannedProperty property, PropertyConfiguration? configured) =>
+        configured?.RowVersion == true
+        || Attribute.GetCustomAttribute(property.Property, typeof(TimestampAttribute), inherit: true) is not null;
 
     private static ValueGeneration Generation(Candidate candidate, bool soleKey) =>
         candidate.Configured?.Generated
@@ -489,6 +898,9 @@ internal static class ModelConventions
         type == typeof(short) || type == typeof(int) || type == typeof(long) || type == typeof(Guid);
 
     private static TAttribute? Annotation<TAttribute>(Candidate candidate)
+        where TAttribute : Attribute => Annotation<TAttribute>(candidate.Scanned);
+
+    private static TAttribute? Annotation<TAttribute>(ScannedProperty property)
         where TAttribute : Attribute =>
-        (TAttribute?)Attribute.GetCustomAttribute(candidate.Scanned.Property, typeof(TAttribute), inherit: true);
+        (TAttribute?)Attribute.GetCustomAttribute(property.Property, typeof(TAttribute), inherit: true);
 }

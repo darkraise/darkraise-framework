@@ -3,6 +3,7 @@ using Darkraise.Imaging.Codecs.Bmp;
 using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
+using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
@@ -64,9 +65,10 @@ public sealed class CodecRegistryResolutionTests
         Assert.Equal("bmp", registry.Detect(ByteSource.FromMemory(BmpFixture.Build(40, 1, 1, 24, 0, new byte[4])))?.Id);
         Assert.Equal("gif", registry.Detect(ByteSource.FromMemory("GIF89a\x01\x00\x01\x00"u8.ToArray()), ".png")?.Id);
 
+        // WebP's sniff (RIFF, four bytes, WEBP) is the longest decoder sniff, so one 12-byte read serves them all.
         using var counting = new CountingSource(Png());
         registry.Detect(counting);
-        Assert.Equal<int>([8], counting.Reads);
+        Assert.Equal<int>([12], counting.Reads);
     }
 
     [Fact]
@@ -83,7 +85,8 @@ public sealed class CodecRegistryResolutionTests
             codec => Assert.IsType<PngCodec>(codec),
             codec => Assert.IsType<BmpCodec>(codec),
             codec => Assert.IsType<GifCodec>(codec),
-            codec => Assert.IsType<JpegCodec>(codec)
+            codec => Assert.IsType<JpegCodec>(codec),
+            codec => Assert.IsType<WebPCodec>(codec)
         );
         Assert.Equal(registry.Codecs, registry.ToBuilder().Build().Codecs);
     }

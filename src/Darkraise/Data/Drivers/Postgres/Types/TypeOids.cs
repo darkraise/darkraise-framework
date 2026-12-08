@@ -14,6 +14,7 @@ internal static class TypeOids
     public const uint Int2 = 21;
     public const uint Int4 = 23;
     public const uint Text = 25;
+    public const uint Xid = 28;
     public const uint Json = 114;
     public const uint Xml = 142;
     public const uint Float4 = 700;
@@ -41,6 +42,7 @@ internal static class TypeOids
             Int2 => "int2",
             Int4 => "int4",
             Text => "text",
+            Xid => "xid",
             Json => "json",
             Xml => "xml",
             Float4 => "float4",
