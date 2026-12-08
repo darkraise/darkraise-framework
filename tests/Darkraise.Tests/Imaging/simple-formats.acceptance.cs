@@ -670,7 +670,6 @@ public sealed class SimpleFormatsAcceptanceTests
         {
             targets.Registered_with_their_stores(row.Data);
             targets.Undamaged_seeds_reach_a_decode(row.Data);
-            targets.Worst_seeds_run_under_two_seconds(row.Data);
 
             string ledger = VerificationAssets.Path(Path.Combine("fuzz", row.Data, "campaigns.jsonl"));
             bool clean = false;
@@ -683,6 +682,10 @@ public sealed class SimpleFormatsAcceptanceTests
             }
             Assert.True(clean, $"{row.Data}: no ledger line of 3,660 seconds or more with no findings");
         }
+
+        // Last, because the bound skips the fact in a Debug build.
+        foreach (var row in SimpleDecodeTargetTests.Ids())
+            targets.Worst_seeds_run_under_two_seconds(row.Data);
     }
 
     [Fact]
