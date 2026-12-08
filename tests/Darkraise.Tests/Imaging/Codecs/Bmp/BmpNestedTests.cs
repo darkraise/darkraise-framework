@@ -419,6 +419,9 @@ public sealed class BmpNestedTests
 
         Assert.Throws<MalformedFileException>(() => payload.Begin(Header(3, 3, PixelFormat.Rgb8)));
         Assert.Throws<MalformedFileException>(() =>
+            payload.Begin(Header(3, 3, PixelFormat.Rgb8) with { Extent = new RectI(0, 0, 3, 2) })
+        );
+        Assert.Throws<MalformedFileException>(() =>
             payload.Begin(Header(3, 2, PixelFormat.Rgb8) with { Extent = new RectI(0, 0, 3, 1) })
         );
         Assert.Throws<UnsupportedFormatException>(() => payload.Begin(Header(3, 2, PixelFormat.YCbCr420Planar8)));
