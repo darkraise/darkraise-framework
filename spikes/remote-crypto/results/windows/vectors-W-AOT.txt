@@ -9,6 +9,7 @@ chacha20-paths: 13 ok
 poly1305-64: 1 ok
 poly1305-26: 1 ok
 poly1305-agree: 1000 ok
+poly1305-vec: 1001 ok
 aead: 2 ok
 aead-platform: 1000 ok
 openssh-reject: 8 ok
