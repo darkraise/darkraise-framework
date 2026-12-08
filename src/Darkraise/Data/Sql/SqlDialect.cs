@@ -164,6 +164,21 @@ internal abstract class SqlDialect
         return AppendWhere(text, statement.Key, 0).ToString();
     }
 
+    /// <summary>Whether a transaction takes savepoints.</summary>
+    public virtual bool SupportsSavepoints => false;
+
+    /// <summary>
+    /// The statement that takes a savepoint. <paramref name="identifier"/> is text already fit for SQL: a name the module
+    /// wrote itself, or a user's name through <see cref="Quote"/>.
+    /// </summary>
+    public abstract string CreateSavepoint(string identifier);
+
+    /// <summary>The statement that rolls back to a savepoint; <paramref name="identifier"/> as <see cref="CreateSavepoint"/> takes it.</summary>
+    public abstract string RollbackToSavepoint(string identifier);
+
+    /// <summary>The statement that releases a savepoint; <paramref name="identifier"/> as <see cref="CreateSavepoint"/> takes it.</summary>
+    public abstract string ReleaseSavepoint(string identifier);
+
     /// <summary>Whether a save's inserts and foreign-key updates connected by read-back values may run as one statement.</summary>
     public virtual bool SupportsChainedSaves => false;
 

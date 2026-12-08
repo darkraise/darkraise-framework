@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Metadata;
+using Darkraise.Data.Sql;
 
 namespace Darkraise.Data;
 
@@ -83,6 +84,7 @@ internal static class SaveExecutor
                                     manager,
                                     connection,
                                     user,
+                                    context.Options.Provider!.Dialect,
                                     commands,
                                     ends,
                                     chainAt,
@@ -316,6 +318,7 @@ internal static class SaveExecutor
         StateManager manager,
         DatabaseConnection connection,
         ContextTransaction user,
+        SqlDialect dialect,
         List<SaveCommand> commands,
         IReadOnlyList<int> ends,
         SaveChain?[] chainAt,
@@ -337,7 +340,7 @@ internal static class SaveExecutor
                     readBack,
                     progress,
                     cancellationToken,
-                    savepoint
+                    dialect.CreateSavepoint(savepoint)
                 )
                 .ConfigureAwait(false);
             user.PendingRelease = savepoint;
@@ -347,7 +350,7 @@ internal static class SaveExecutor
         catch (Exception cause)
         {
             if (progress.SavepointSent)
-                await RollBackToSavepointAsync(connection, user, savepoint, cause).ConfigureAwait(false);
+                await RollBackToSavepointAsync(connection, user, dialect, savepoint, cause).ConfigureAwait(false);
             throw;
         }
     }
@@ -360,6 +363,7 @@ internal static class SaveExecutor
     internal static async Task RollBackToSavepointAsync(
         DatabaseConnection connection,
         ContextTransaction user,
+        SqlDialect dialect,
         string savepoint,
         Exception cause
     )
@@ -367,7 +371,7 @@ internal static class SaveExecutor
         try
         {
             await connection
-                .CreateCommand($"ROLLBACK TO SAVEPOINT {savepoint}")
+                .CreateCommand(dialect.RollbackToSavepoint(savepoint))
                 .ExecuteAsync(CancellationToken.None)
                 .ConfigureAwait(false);
             user.PendingRelease = savepoint;
@@ -388,7 +392,7 @@ internal static class SaveExecutor
         ScalarValue[]?[] readBack,
         Progress progress,
         CancellationToken cancellationToken,
-        string? savepoint = null
+        string? takeSavepoint = null
     )
     {
         long written = 0;
@@ -405,7 +409,7 @@ internal static class SaveExecutor
                     start,
                     end,
                     readBack,
-                    start == 0 ? savepoint : null,
+                    start == 0 ? takeSavepoint : null,
                     progress,
                     cancellationToken
                 )
@@ -424,14 +428,14 @@ internal static class SaveExecutor
         int start,
         int end,
         ScalarValue[]?[] readBack,
-        string? savepoint,
+        string? takeSavepoint,
         Progress progress,
         CancellationToken cancellationToken
     )
     {
         DatabaseBatch batch = connection.CreateBatch();
-        if (savepoint is not null)
-            batch.Add($"SAVEPOINT {savepoint}");
+        if (takeSavepoint is not null)
+            batch.Add(takeSavepoint);
         int statements = 0;
         for (int i = start; i < end; i = chainAt[i]?.End ?? i + 1, statements++)
         {
@@ -440,7 +444,7 @@ internal static class SaveExecutor
             else
                 commands[i].WriteParameters(batch.Add(commands[i].Sql), readBack);
         }
-        if (savepoint is not null)
+        if (takeSavepoint is not null)
         {
             // The driver writes nothing for a token cancelled before its write, so the savepoint exists only past this check.
             cancellationToken.ThrowIfCancellationRequested();
@@ -449,7 +453,7 @@ internal static class SaveExecutor
         RowReader reader = await batch.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         await using (reader.ConfigureAwait(false))
         {
-            if (savepoint is not null)
+            if (takeSavepoint is not null)
             {
                 while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) { }
                 if (!await reader.NextResultAsync(cancellationToken).ConfigureAwait(false))

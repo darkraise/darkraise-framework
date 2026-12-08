@@ -25,6 +25,18 @@ internal sealed class PostgresSqlDialect : SqlDialect
     public override string Placeholder(int ordinal) => string.Create(CultureInfo.InvariantCulture, $"${ordinal}");
 
     /// <inheritdoc/>
+    public override bool SupportsSavepoints => true;
+
+    /// <inheritdoc/>
+    public override string CreateSavepoint(string identifier) => "SAVEPOINT " + identifier;
+
+    /// <inheritdoc/>
+    public override string RollbackToSavepoint(string identifier) => "ROLLBACK TO SAVEPOINT " + identifier;
+
+    /// <inheritdoc/>
+    public override string ReleaseSavepoint(string identifier) => "RELEASE SAVEPOINT " + identifier;
+
+    /// <inheritdoc/>
     public override bool SupportsChainedSaves => true;
 
     /// <inheritdoc/>

@@ -186,6 +186,22 @@ public sealed class PostgresStatementTests
         );
     }
 
+    [Fact]
+    public void Savepoint_texts()
+    {
+        PostgresSqlDialect dialect = PostgresSqlDialect.Instance;
+        Assert.True(dialect.SupportsSavepoints);
+        Assert.Equal("SAVEPOINT darkraise_save_1", dialect.CreateSavepoint("darkraise_save_1"));
+        Assert.Equal("ROLLBACK TO SAVEPOINT darkraise_save_1", dialect.RollbackToSavepoint("darkraise_save_1"));
+        Assert.Equal("RELEASE SAVEPOINT darkraise_save_1", dialect.ReleaseSavepoint("darkraise_save_1"));
+
+        string quoted = dialect.Quote("a");
+        Assert.Equal("SAVEPOINT \"a\"", dialect.CreateSavepoint(quoted));
+        Assert.Equal("ROLLBACK TO SAVEPOINT \"a\"", dialect.RollbackToSavepoint(quoted));
+        Assert.Equal("RELEASE SAVEPOINT \"a\"", dialect.ReleaseSavepoint(quoted));
+        Assert.Equal("SAVEPOINT \"a b\"\"c\"", dialect.CreateSavepoint(dialect.Quote("a b\"c")));
+    }
+
     private static readonly SqlColumn Xmin = new("xmin", "xid", ScalarKind.Int64);
 
     private static readonly SqlTokenColumn[] DocumentTokens =

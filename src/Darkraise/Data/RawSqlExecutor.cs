@@ -18,6 +18,8 @@ internal sealed class RawSqlExecutor(DbContext context)
 {
     private const string Operation = "ExecuteSqlAsync";
 
+    private SqlDialect Dialect => context.Options.Provider!.Dialect;
+
     /// <summary>Runs <paramref name="format"/> with <paramref name="arguments"/> as its holes.</summary>
     /// <param name="format">The text; <c>{n}</c> is the hole of <paramref name="arguments"/>[n].</param>
     /// <param name="arguments">The holes' values, each sent as a parameter.</param>
@@ -122,7 +124,7 @@ internal sealed class RawSqlExecutor(DbContext context)
         catch (Exception cause)
         {
             if (sent.Value)
-                await SaveExecutor.RollBackToSavepointAsync(connection, user, savepoint, cause).ConfigureAwait(false);
+                await SaveExecutor.RollBackToSavepointAsync(connection, user, Dialect, savepoint, cause).ConfigureAwait(false);
             throw;
         }
     }
@@ -137,7 +139,7 @@ internal sealed class RawSqlExecutor(DbContext context)
     {
         if (statement.Plans.Length == 0)
         {
-            string script = savepoint is { } open ? $"SAVEPOINT {open.Name};\n{statement.Sql}" : statement.Sql;
+            string script = savepoint is { } open ? $"{Dialect.CreateSavepoint(open.Name)};\n{statement.Sql}" : statement.Sql;
             MarkSent(savepoint, cancellationToken);
             return await connection.ExecuteScriptAsync(script, cancellationToken).ConfigureAwait(false);
         }
@@ -148,7 +150,7 @@ internal sealed class RawSqlExecutor(DbContext context)
             return await command.ExecuteAsync(cancellationToken).ConfigureAwait(false);
         }
         DatabaseBatch batch = connection.CreateBatch();
-        batch.Add($"SAVEPOINT {named.Name}");
+        batch.Add(Dialect.CreateSavepoint(named.Name));
         WriteHoles(batch.Add(statement.Sql), statement, arguments);
         MarkSent(savepoint, cancellationToken);
         return await batch.ExecuteAsync(cancellationToken).ConfigureAwait(false);
