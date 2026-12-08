@@ -955,15 +955,15 @@ members; `ExecuteUpdateAsync`, `ExecuteDeleteAsync` and concurrency tokens (a la
 |---|---|---|---|
 | `Commit` | unsupported | - | synchronous I/O is not offered: use `CommitAsync` |
 | `CommitAsync` | supported | `IDbContextTransaction.CommitAsync` | |
-| `CreateSavepoint` | unsupported | - | each save inside the transaction takes and releases its own savepoint |
-| `CreateSavepointAsync` | unsupported | - | each save inside the transaction takes and releases its own savepoint |
-| `ReleaseSavepoint` | unsupported | - | each save inside the transaction takes and releases its own savepoint |
-| `ReleaseSavepointAsync` | unsupported | - | each save inside the transaction takes and releases its own savepoint |
+| `CreateSavepoint` | unsupported | - | use `CreateSavepointAsync` |
+| `CreateSavepointAsync` | supported | `IDbContextTransaction.CreateSavepointAsync` | |
+| `ReleaseSavepoint` | unsupported | - | use `ReleaseSavepointAsync` |
+| `ReleaseSavepointAsync` | supported | `IDbContextTransaction.ReleaseSavepointAsync` | |
 | `Rollback` | unsupported | - | synchronous I/O is not offered: use `RollbackAsync` |
 | `RollbackAsync` | supported | `IDbContextTransaction.RollbackAsync` | |
-| `RollbackToSavepoint` | unsupported | - | each save inside the transaction takes and releases its own savepoint |
-| `RollbackToSavepointAsync` | unsupported | - | each save inside the transaction takes and releases its own savepoint |
-| `SupportsSavepoints` | unsupported | - | each save inside the transaction takes and releases its own savepoint |
+| `RollbackToSavepoint` | unsupported | - | use `RollbackToSavepointAsync` |
+| `RollbackToSavepointAsync` | supported | `IDbContextTransaction.RollbackToSavepointAsync` | |
+| `SupportsSavepoints` | supported | `IDbContextTransaction.SupportsSavepoints` | |
 | `TransactionId` | unsupported | - | |
 
 ### `Microsoft.EntityFrameworkCore.Storage.IExecutionStrategy`
