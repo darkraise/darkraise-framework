@@ -54,8 +54,7 @@ internal static partial class QueryTranslator
                 setters.Add(Setter(marker, target));
 
             BulkForm form = Classify();
-            string? own = form == BulkForm.Keyed ? OwnTable(target) : null;
-            if (form == BulkForm.Keyed && (own is null || terminal == TerminalOperator.ExecuteDelete))
+            if (form == BulkForm.Keyed && target.Type.Key is null)
                 throw new NotSupportedException(KeyedNotTranslated);
 
             // The set values travel as the select's list, so that they and the predicate take C#'s null semantics as a
@@ -68,11 +67,16 @@ internal static partial class QueryTranslator
             SelectExpression select = translated.Select;
             for (int i = 0; i < setters.Count; i++)
                 setters[i] = setters[i] with { Value = select.Projection[i].Expression };
-            if (own is not null)
-                return translated with { Update = KeyedUpdate(target, own, select, setters) };
+            bool delete = terminal == TerminalOperator.ExecuteDelete;
+            if (form == BulkForm.Keyed)
+            {
+                if (delete)
+                    return translated with { Delete = KeyedDelete(target, select) };
+                return translated with { Update = KeyedUpdate(target, select, setters) };
+            }
 
             var table = (SqlTableSource)source;
-            if (terminal == TerminalOperator.ExecuteDelete)
+            if (delete)
                 return translated with
                 {
                     Delete = new DeleteExpression(table.Table, table.Alias) { Predicate = select.Predicate },
@@ -84,7 +88,8 @@ internal static partial class QueryTranslator
         }
 
         // Direct: the select is the target's table alone and its predicate. A join (a reference navigation read by the
-        // source or by a set value), a derived table, a raw SQL root, a set operation, paging or Distinct is keyed.
+        // source or by a set value), a derived table, a raw SQL root, a set operation, paging or Distinct is keyed. A
+        // keyed select keeps its ordering and paging inside the derived table.
         private BulkForm Classify() =>
             source is SqlTableSource table
             && element is EntityElement target
@@ -96,62 +101,74 @@ internal static partial class QueryTranslator
                 ? BulkForm.Direct
                 : BulkForm.Keyed;
 
-        // The alias of the table that holds the element's own row, when the select joins it: every column of the element
-        // is then that table's column of the same name, so the target's row under another alias holds the same values.
-        // Null for a select that pages, is distinct or is grouped, for an element read from a derived table, a raw SQL
-        // text or a set operation, and for a keyless type.
-        private string? OwnTable(EntityElement target)
+        // Whether the element's row is its table's row: its columns are that table's columns of the same names, read
+        // from the table or through derived tables and set operations that all read it so. The row a raw SQL text
+        // returns for a key need not be the table's (spec §3.2, the raw SQL root rule).
+        private static bool ReadsTable(RuntimeEntityType type, SqlExpression[] columns, SqlSource? scope)
         {
-            if (Paged || distinct || Grouped || target.Type.Key is null)
-                return null;
-            if (target.Columns is not [SqlColumnRef first, ..] || TableAliased(source, first.Table) is not { } table)
-                return null;
-            if (table.Table != TableOf(target.Type))
-                return null;
-            for (int i = 0; i < target.Columns.Length; i++)
+            if (columns is not [SqlColumnRef first, ..] || scope is null)
+                return false;
+            var names = new string[columns.Length];
+            for (int i = 0; i < names.Length; i++)
             {
-                bool own =
-                    target.Columns[i] is SqlColumnRef column
-                    && column.Table == table.Alias
-                    && column.Name == target.Type.Properties[i].Column;
-                if (!own)
-                    return null;
+                if (columns[i] is not SqlColumnRef column || column.Table != first.Table)
+                    return false;
+                names[i] = column.Name;
             }
-            return table.Alias;
+
+            switch (Aliased(scope, first.Table))
+            {
+                case SqlTableSource table:
+                    return table.Table == TableOf(type) && names.SequenceEqual(type.Properties.Select(p => p.Column));
+                case SqlDerivedSource derived:
+                    return Reads(derived.Select);
+                case SqlSetSource set:
+                    return Reads(set.Left) && Reads(set.Right);
+                default:
+                    return false;
+            }
+
+            bool Reads(SelectExpression select)
+            {
+                var items = new SqlExpression[names.Length];
+                for (int i = 0; i < items.Length; i++)
+                {
+                    if (select.Projection.FirstOrDefault(item => item.Alias == names[i]) is not { } item)
+                        return false;
+                    items[i] = item.Expression;
+                }
+                return ReadsTable(type, items, select.Source);
+            }
         }
 
-        // The table a select's joins read under an alias; a derived table's own sources are not the select's.
-        private static SqlTableSource? TableAliased(SqlSource source, string alias) =>
+        // The source a select reads under an alias; a derived table's own sources are not the select's.
+        private static SqlSource? Aliased(SqlSource source, string alias) =>
             source switch
             {
-                SqlTableSource table when table.Alias == alias => table,
-                SqlJoinSource join => TableAliased(join.Left, alias) ?? TableAliased(join.Right, alias),
-                _ => null,
+                SqlJoinSource join => Aliased(join.Left, alias) ?? Aliased(join.Right, alias),
+                _ => source.Alias == alias ? source : null,
             };
 
         // Spec §3.2 "Set values in the keyed form" (decision 8): the select becomes the derived table of the target's
         // key columns, and each set value is computed in the SET list from the target's own row. Under READ COMMITTED
         // the server re-reads a target row another transaction changed and keeps the derived table's row, so a value
         // computed inside the derived table would write the row's old columns back over the committed change.
-        private static UpdateExpression KeyedUpdate(
-            EntityElement target,
-            string own,
-            SelectExpression select,
-            List<SqlSetter> setters
-        )
+        private static UpdateExpression KeyedUpdate(EntityElement target, SelectExpression select, List<SqlSetter> setters)
         {
+            Dictionary<(string Table, string Name), string> own = [];
+            if (ReadsTable(target.Type, target.Columns, select.Source))
+            {
+                for (int i = 0; i < target.Columns.Length; i++)
+                {
+                    var column = (SqlColumnRef)target.Columns[i];
+                    own[(column.Table, column.Name)] = target.Type.Properties[i].Column;
+                }
+            }
             var rebinding = new Rebinding(select.Source!, own);
             SqlSetter[] bound = [.. setters.Select(setter => setter with { Value = rebinding.Value(setter.Value) })];
 
-            IReadOnlyList<RuntimeProperty> key = target.Type.Key!.Properties;
             List<SqlProjection> columns = [];
-            List<SqlKeyPair> pairs = [];
-            for (int i = 0; i < key.Count; i++)
-            {
-                string name = "k" + i;
-                columns.Add(new SqlProjection(target.Columns[key[i].Index], name));
-                pairs.Add(new SqlKeyPair(new SqlColumn(key[i].Column, key[i].StoreType, key[i].Kind), name));
-            }
+            IReadOnlyList<SqlKeyPair> pairs = Keys(target, columns);
             columns.AddRange(rebinding.Carried);
             return new UpdateExpression(TableOf(target.Type), KeyedTarget, bound)
             {
@@ -159,6 +176,33 @@ internal static partial class QueryTranslator
                 SourceAlias = KeyedSource,
                 Keys = pairs,
             };
+        }
+
+        private static DeleteExpression KeyedDelete(EntityElement target, SelectExpression select)
+        {
+            List<SqlProjection> columns = [];
+            IReadOnlyList<SqlKeyPair> pairs = Keys(target, columns);
+            return new DeleteExpression(TableOf(target.Type), KeyedTarget)
+            {
+                Source = select with { Projection = columns },
+                SourceAlias = KeyedSource,
+                Keys = pairs,
+            };
+        }
+
+        // The derived table selects the element's key columns as k0, k1, … whatever the source projected, and the
+        // target's key equals them.
+        private static List<SqlKeyPair> Keys(EntityElement target, List<SqlProjection> columns)
+        {
+            IReadOnlyList<RuntimeProperty> key = target.Type.Key!.Properties;
+            List<SqlKeyPair> pairs = [];
+            for (int i = 0; i < key.Count; i++)
+            {
+                string name = "k" + i;
+                columns.Add(new SqlProjection(target.Columns[key[i].Index], name));
+                pairs.Add(new SqlKeyPair(new SqlColumn(key[i].Column, key[i].StoreType, key[i].Kind), name));
+            }
+            return pairs;
         }
 
         // The value is typed as the right-hand side of an equality with the column is, and reads the element as a lambda
@@ -200,10 +244,11 @@ internal static partial class QueryTranslator
     }
 
     // Rebinds a set value, translated in the scope of a keyed statement's source, to the scope of its SET list. A column
-    // of the element's own table is read from the target's row; a column of any other source of the select is carried
-    // by the derived table, one column per distinct column read, and read from it; a column of a subquery's own source
-    // stays. An alias names one source in a whole translation, so the alias alone tells the three apart.
-    private sealed class Rebinding(SqlSource scope, string own)
+    // of the element whose row is the table's (own, by the alias and name the select reads it under, to the table's
+    // column) is read from the target's row; any other column of a source of the select is carried by the derived
+    // table, one column per distinct column read, and read from it; a column of a subquery's own source stays. An alias
+    // names one source in a whole translation, so the alias tells a subquery's column from the select's.
+    private sealed class Rebinding(SqlSource scope, Dictionary<(string Table, string Name), string> own)
     {
         private readonly Dictionary<(string Table, string Name), SqlColumnRef> carried = [];
 
@@ -251,15 +296,15 @@ internal static partial class QueryTranslator
 
         private SqlColumnRef Column(SqlColumnRef column)
         {
-            if (column.Table == own)
-                return column with { Table = KeyedTarget };
+            if (own.TryGetValue((column.Table, column.Name), out string? name))
+                return column with { Table = KeyedTarget, Name = name };
             if (!scope.Declares(column.Table))
                 return column;
             if (!carried.TryGetValue((column.Table, column.Name), out SqlColumnRef? read))
             {
-                string name = "v" + Carried.Count;
-                Carried.Add(new SqlProjection(column, name));
-                read = new SqlColumnRef(KeyedSource, name, column.Kind, column.StoreType, column.MayBeNull);
+                string carry = "v" + Carried.Count;
+                Carried.Add(new SqlProjection(column, carry));
+                read = new SqlColumnRef(KeyedSource, carry, column.Kind, column.StoreType, column.MayBeNull);
                 carried.Add((column.Table, column.Name), read);
             }
             return read;
