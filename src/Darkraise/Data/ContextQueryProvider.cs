@@ -35,9 +35,13 @@ internal sealed class ContextQueryProvider : IQueryProvider
     {
         Context = context;
         executor = new QueryExecutor(context);
+        Bulk = new BulkExecutor(context);
     }
 
     private readonly QueryExecutor executor;
+
+    /// <summary>The executor of <c>ExecuteUpdateAsync</c> and <c>ExecuteDeleteAsync</c> (spec §3.3).</summary>
+    internal BulkExecutor Bulk { get; }
 
     /// <summary>The context the queries run on.</summary>
     internal DbContext Context { get; }
