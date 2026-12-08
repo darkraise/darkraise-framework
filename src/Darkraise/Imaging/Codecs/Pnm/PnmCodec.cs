@@ -228,10 +228,11 @@ public sealed class PnmCodec : IImageCodec
         byte[] band = CodecBuffers.Rent(outStride * bandRows);
         try
         {
-            for (int bandY = 0; bandY < height; bandY += BandRows)
+            // Stepped by the band's own rows: a fixed step would pass int.MaxValue under lifted limits.
+            for (int bandY = 0, rows; bandY < height; bandY += rows)
             {
                 CodecCheckpoints.Check(CodecCheckpoints.PnmBand, bandY, ct);
-                int rows = Math.Min(BandRows, height - bandY);
+                rows = Math.Min(BandRows, height - bandY);
                 int firstStoredRow = bottomUp ? height - bandY - rows : bandY;
                 long offset = pnm.RasterOffset + ((long)firstStoredRow * stride);
                 int length = (int)Math.Clamp(source.Length - offset, 0, (long)rows * stride);
@@ -347,10 +348,11 @@ public sealed class PnmCodec : IImageCodec
         try
         {
             var tokens = new Tokens(source, buffer, pnm.RasterOffset, ct);
-            for (int bandY = 0; bandY < height; bandY += BandRows)
+            // Stepped by the band's own rows: a fixed step would pass int.MaxValue under lifted limits.
+            for (int bandY = 0, rows; bandY < height; bandY += rows)
             {
                 CodecCheckpoints.Check(CodecCheckpoints.PnmBand, bandY, ct);
-                int rows = Math.Min(BandRows, height - bandY);
+                rows = Math.Min(BandRows, height - bandY);
                 Span<byte> pixels = band.AsSpan(0, rows * outStride);
                 if (whole)
                     whole = Fill(ref tokens, in pnm, pixels);
