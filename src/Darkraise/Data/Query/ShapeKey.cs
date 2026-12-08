@@ -23,6 +23,8 @@ internal enum TerminalOperator
     Min,
     Max,
     Stream,
+    ExecuteUpdate,
+    ExecuteDelete,
 }
 
 /// <summary>
