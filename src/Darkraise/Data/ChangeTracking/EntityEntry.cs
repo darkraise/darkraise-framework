@@ -76,6 +76,58 @@ public abstract class EntityEntry
     /// </exception>
     public PropertyValues OriginalValues => new EntryPropertyValues(Manager, EntityType, EntityObject, original: true);
 
+    /// <summary>
+    /// Reads the entity's row by its key, as <c>FindAsync</c> selects one, and returns its values detached: the entity, its
+    /// original values and its state are left as they are. EF Core's <c>GetDatabaseValuesAsync</c>.
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The row's values, or null when no row has the entity's key.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// The context does not track the entity, another operation is in progress, or a stream holds the connection.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The context is disposed.</exception>
+    public async Task<PropertyValues?> GetDatabaseValuesAsync(CancellationToken cancellationToken = default)
+    {
+        InternalEntry entry = TrackedEntry(nameof(GetDatabaseValuesAsync));
+        object?[]? values = await Reader
+            .ReadAsync(entry, nameof(GetDatabaseValuesAsync), cancellationToken)
+            .ConfigureAwait(false);
+        return values is null ? null : new ArrayPropertyValues(EntityType, values);
+    }
+
+    /// <summary>
+    /// Reads the entity's row by its key, as <c>FindAsync</c> selects one, and takes it as the entity's current and
+    /// original values: the entry becomes Unchanged whatever its state, and navigations follow a foreign key the row
+    /// changed. When no row has the key, the entity is detached, unless it is Added, which stays as it is. EF Core's
+    /// <c>ReloadAsync</c>.
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>A task that completes when the entry holds the row.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// The context does not track the entity, another operation is in progress, or a stream holds the connection.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The context is disposed.</exception>
+    public async Task ReloadAsync(CancellationToken cancellationToken = default)
+    {
+        InternalEntry entry = TrackedEntry(nameof(ReloadAsync));
+        object?[]? values = await Reader.ReadAsync(entry, nameof(ReloadAsync), cancellationToken).ConfigureAwait(false);
+        using ConcurrencyDetector.Scope scope = Manager.Enter(nameof(ReloadAsync));
+        entry = Manager.Tracked(EntityType, EntityObject, 0);
+        if (values is not null)
+            Manager.Reload(entry, values);
+        else if (entry.State != EntityState.Added)
+            Manager.Detach(entry);
+    }
+
+    private InternalEntry TrackedEntry(string operation)
+    {
+        using ConcurrencyDetector.Scope scope = Manager.Enter(operation);
+        return Manager.Tracked(EntityType, EntityObject, 0);
+    }
+
+    private IEntryReader Reader =>
+        Manager.Reader ?? throw new InvalidOperationException("The entity's state manager belongs to no context.");
+
     private protected abstract object EntityObject { get; }
 
     private protected abstract RuntimeEntityType EntityType { get; }
