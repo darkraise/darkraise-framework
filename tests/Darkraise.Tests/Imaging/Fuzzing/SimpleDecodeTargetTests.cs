@@ -3,6 +3,7 @@ using System.Reflection;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Bmp;
 using Darkraise.Imaging.Codecs.Ico;
+using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Pnm;
 using Darkraise.Imaging.Codecs.Qoi;
 using Darkraise.Imaging.Codecs.Tga;
@@ -16,6 +17,7 @@ using Darkraise.Imaging.Tests.Codecs.Qoi;
 using Darkraise.Imaging.Tests.Codecs.Tga;
 using Darkraise.IO;
 using Xunit;
+using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
 using PixelFormat = Darkraise.Imaging.Pixels.PixelFormat;
 using RectI = Darkraise.Imaging.Primitives.RectI;
 
@@ -67,7 +69,7 @@ public sealed class SimpleDecodeTargetTests(ITestOutputHelper output)
             static () => new BmpCodec(),
             BmpDecodeTarget.Limits,
             BmpDecodeTarget.MaxFileBytes,
-            new FuzzBudgets(32 * MiB, 128 * MiB, 768 * MiB, 768 * MiB),
+            new FuzzBudgets(32 * MiB, 16 * MiB, 256 * MiB, 256 * MiB),
             4_194_304,
             ["Bmp", "Png", "Jpeg"],
             ["SliceSource.cs"]
@@ -80,7 +82,7 @@ public sealed class SimpleDecodeTargetTests(ITestOutputHelper output)
             static () => new IcoCodec(),
             IcoDecodeTarget.Limits,
             IcoDecodeTarget.MaxFileBytes,
-            new FuzzBudgets(32 * MiB, 8 * MiB, 768 * MiB, 768 * MiB),
+            new FuzzBudgets(16 * MiB, 8 * MiB, 256 * MiB, 256 * MiB),
             262_144,
             ["Ico", "Bmp", "Png"],
             ["SliceSource.cs"]
@@ -466,6 +468,107 @@ public sealed class SimpleDecodeTargetTests(ITestOutputHelper output)
             );
             Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"{label}: {watch.Elapsed.TotalMilliseconds:F0} ms");
         }
+    }
+
+    // A PNG of zero pixels, interlaced 16-bit RGBA, with the most metadata the two targets that reach PngCodec admit:
+    // a profile that inflates to one byte past 512 KiB, so the reader's doubling buffer reaches 1 MiB, and an XMP
+    // packet that inflates to 520,000 bytes, the two together just under the targets' metadata limit.
+    private static byte[] MetadataHeavyPng(int width, int height)
+    {
+        long raw = 0;
+        foreach (
+            var (x, y, dx, dy) in new[]
+            {
+                (0, 0, 8, 8),
+                (4, 0, 8, 8),
+                (0, 4, 4, 8),
+                (2, 0, 4, 4),
+                (0, 2, 2, 4),
+                (1, 0, 2, 2),
+                (0, 1, 1, 2),
+            }
+        )
+        {
+            int columns = (width - x + dx - 1) / dx;
+            int rows = (height - y + dy - 1) / dy;
+            if (columns > 0 && rows > 0)
+                raw += rows * (1L + (columns * 8L));
+        }
+        return
+        [
+            .. PngFixture.Signature,
+            .. PngFixture.Ihdr(width, height, 16, 6, interlaced: true),
+            .. PngFixture.Chunk("iCCP", [.. "icc"u8, 0, 0, .. PngFixture.Zlib(new byte[524_289])]),
+            .. PngFixture.Chunk("iTXt", [.. "XML:com.adobe.xmp"u8, 0, 1, 0, 0, 0, .. PngFixture.Zlib(new byte[520_000])]),
+            .. PngFixture.Chunk("IDAT", PngFixture.Zlib(new byte[raw])),
+            .. PngFixture.Iend(),
+        ];
+    }
+
+    private static byte[] ProgressiveJpeg(int width, int height)
+    {
+        using PixelBuffer image = PixelBuffer.Wrap(new byte[width * height * 3], width, height, PixelFormat.Rgb8, width * 3);
+        using var stream = new MemoryStream();
+        new JpegCodec().Encode([new EncodeFrame(image)], stream, new JpegEncoderOptions { Progressive = true }, default);
+        return stream.ToArray();
+    }
+
+    private static byte[] MetadataPeak(string name) =>
+        name switch
+        {
+            "sixteen PNG entries" => IcoFiles.Icon([
+                .. Enumerable.Repeat(new IcoFiles.Image(MetadataHeavyPng(16_384, 16), 0, 16, 1, 32), 16),
+            ]),
+            "PNG payload" => BmpFixture.Build(40, 16_384, 256, 0, 5, MetadataHeavyPng(16_384, 256)),
+            "progressive JPEG payload" => BmpFixture.Build(40, 2_048, 2_048, 0, 4, ProgressiveJpeg(2_048, 2_048)),
+            _ => throw new ArgumentOutOfRangeException(nameof(name), name, null),
+        };
+
+    public static IEnumerable<TheoryDataRow<string, string>> MetadataPeaks() =>
+        [
+            new("ico-decode", "sixteen PNG entries"),
+            new("bmp-decode", "PNG payload"),
+            new("bmp-decode", "progressive JPEG payload"),
+        ];
+
+    // The budgets of the two targets that reach PngCodec follow what their limits admit, not the seeds: each of its
+    // chunk walks keeps up to MaxMetadataBytes of inflated metadata, whatever the pixel limit.
+    [Theory]
+    [MemberData(nameof(MetadataPeaks))]
+    public void Metadata_peak_inputs_pass_within_budget(string id, string name)
+    {
+        Simple simple = Of(id);
+        byte[] file = MetadataPeak(name);
+        Assert.True(file.Length <= simple.MaxFileBytes, $"{name}: {file.Length} bytes");
+        foreach ((string label, byte[] input) in Inputs(simple, file))
+        {
+            FuzzVerdict verdict = Evaluate(simple.Target, input, FuzzOracle.TheoryDeadline);
+            output.WriteLine(
+                $"{name}{label}: {file.Length} bytes; {verdict.ExceptionType ?? "no exception"}; "
+                    + $"MaxRequest {verdict.MaxRequestBytes}; IdentifyBudget {verdict.IdentifyBytes}; "
+                    + $"BufferBudget {verdict.BufferBytes}; HeapCeiling {verdict.HeapBytes}"
+            );
+            Assert.True(verdict.Kind == FuzzKind.Pass, $"{name}{label}: {verdict.Kind}: {verdict.Message}");
+            // A file the limits refuse would meet every budget without measuring the decode.
+            Assert.True(verdict.ExceptionType is null, $"{name}{label}: {verdict.ExceptionType}: {verdict.Message}");
+            Assert.True(
+                verdict.MaxRequestBytes <= simple.Budgets.MaxRequest,
+                $"{name}{label}: request {verdict.MaxRequestBytes}"
+            );
+            Assert.True(
+                verdict.IdentifyBytes <= simple.Budgets.IdentifyBudget,
+                $"{name}{label}: identify {verdict.IdentifyBytes}"
+            );
+            Assert.True(verdict.BufferBytes <= simple.Budgets.BufferBudget, $"{name}{label}: buffers {verdict.BufferBytes}");
+            Assert.True(verdict.HeapBytes <= simple.Budgets.HeapCeiling, $"{name}{label}: heap {verdict.HeapBytes}");
+        }
+    }
+
+    [Fact]
+    public void Targets_that_reach_the_png_codec_admit_one_mebibyte_of_metadata()
+    {
+        Assert.Equal(1_048_576, BmpDecodeTarget.Limits().MaxMetadataBytes);
+        Assert.Equal(1_048_576, IcoDecodeTarget.Limits().MaxMetadataBytes);
     }
 
     // Reports what the wrapped codec reports, except for one fault: a decode with another width, format or frame
