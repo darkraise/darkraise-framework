@@ -280,6 +280,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   unit nor fill while blank.
 - `Darkraise.Imaging.Editor`: `TextPromptDialogViewModel.ShownError`, the validation message a prompt shows, which
   waits until the text has been edited (a pre-filled invalid name still reports at once).
+- Game formats: five decoders take a `DecodeLimits` and a `CancellationToken`. `KtexDecoder.TryDecode(bytes, out
+  image, limits, cancellationToken)` and `KtexFile.Decode(level, alpha, limits, cancellationToken)` read `MaxWidth`,
+  `MaxHeight` and `MaxPixels`; `Zlib.UnpackZL(src, limits, cancellationToken)`, `Zl01Stream.Decompress(input, limits,
+  cancellationToken)` and `ZlibChunkStream.Decompress(input, expectedSize, chunkHeaderSize, limits,
+  cancellationToken)` read `MaxDecompressedBytes`. Each checks the size its input declares against the limit before
+  it allocates for it (`ImageLimitExceededException`, or false from `TryDecode`), checks the token on entry and in
+  each row, block, read or chunk, and ends a cancelled call with `OperationCanceledException`. The existing
+  signatures call them with `DecodeLimits.Default` and no token.
+- Don't Starve: DXT3 textures. `KtexDecoder.TryDecode` and `KtexFile.Decode` read them, `KtexEncoder.Encode`,
+  `KtexFile.FromLevels` and `KleiAtlasPacker.ToKtex` write them, and `KtexBlockPatch` and `KtexBlockDelta` patch them
+  by block.
 
 ### Changed
 
@@ -697,6 +708,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   fields are pickers that never open blank, Rotate Canvas pairs a dial with its number, dialog numbers carry their
   unit and spin buttons and fill their column, the Adjustments buttons wrap, the panel column is inset from its
   grip, empty states are muted, and every label spells "Color".
+- **Breaking:** `KtexDecoder.TryDecode` returns false for a texture that holds fewer than half of level 0's bytes; it
+  returned a mostly transparent image.
+- **Breaking:** `KtexFile.Decode` throws `DstFormatException` for such a level, for one with a negative dimension and
+  for one too large for an array; it returned a mostly transparent image or threw `OverflowException`.
+- **Breaking:** `KtexFile.Decode` throws `DstFormatException` for a pixel format number that does not decode (3, 6, 7
+  and 8 to 31); it threw `NotSupportedException`.
+- **Breaking:** `Zlib.UnpackZL` and `Zl01Stream.Decompress` throw `ResFormatException` when the stream does not
+  inflate to exactly the size its header declares, or the header declares more than an array can hold. `UnpackZL`
+  returned whatever inflated; `Zl01Stream.Decompress` returned a buffer of the declared size, cut or padded with
+  zeros.
+- **Breaking:** `Zlib.UnpackZL`, `Zl01Stream.Decompress` and `ZlibChunkStream.Decompress` throw `ResFormatException`
+  for every malformed input, where they threw `InvalidDataException`, or `ArgumentOutOfRangeException` for a chunk
+  shorter than its header or a cut chunk length. A caller that catches `InvalidDataException` around them, around
+  `PkgEntryExtractor.Extract` or around `GaiFrameDecoder` no longer catches these failures.
+- `DstFormatException` and `ResFormatException` derive from `Darkraise.Imaging.FileFormatException` (they derived
+  from `Exception`), so a `catch (FileFormatException)` or a `catch (ImagingException)` now catches what the Don't
+  Starve and Space Rangers readers throw.
+- `KtexFile.Decode` throws `ImageLimitExceededException` for a level over the default limits that an array could hold
+  and half of whose data is present: more than 268,435,456 pixels.
+- `Zlib.UnpackZL` returns null for a buffer under 4 bytes and throws `ResFormatException` for a ZL signature with
+  fewer than 8 bytes; both threw an argument exception. A DAT file refused by `DatFileLoader.FromDatFile` is named in
+  the exception's message.
+- `ZlibChunkStream.Decompress` and `PkgEntryExtractor.Extract` throw `ResFormatException` for a declared size above
+  1,032 times the entry's stored bytes, where they allocated it and then threw `InvalidDataException`.
 
 ### Removed
 
@@ -776,6 +811,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `StoreCodecStatus`, `PngImage`, `Rgba8Image`, `CodecRegistry` (with `All` and `ProbeAsync`) in
   `Darkraise.Imaging.Formats`; `GifAnimationWriter` and `GifLoop` (use `GifCodec`); `IWebPEncoder`;
   `DocumentMetadata.MetadataBlocks`; `WindowsImageCodecs` and `WindowsImaging.Codecs` (use `AddWindowsCodecs()`).
+- The `Darkraise.WpfEx.MaterialDesign` project and its assembly. The solution never built it and the pack list does
+  not hold it.
 
 ### Fixed
 
@@ -929,6 +966,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `TriggerManager` installs its keyboard and mouse hooks afresh when the system resumes from sleep (`WM_POWERBROADCAST`
   with `PBT_APMRESUMEAUTOMATIC` or `PBT_APMRESUMESUSPEND`), so hotkey, autotext and mouse triggers keep firing if
   Windows dropped a hook while the machine slept.
+- `KtexDecoder.TryDecode` and `KtexFile.Decode` check a level's declared size and how much of its data the file holds
+  before they allocate its pixels, and flip rows in place: a 16384 x 16384 header with no data allocated two 1 GiB
+  buffers.
+- `Zl01Stream.Decompress` and `ZlibChunkStream.Decompress` no longer allocate the size their input declares before
+  reading it: a few bytes declaring 2 GiB allocated 2 GiB. `Zlib.UnpackZL` no longer ignores the size its header
+  declares.
+- `ModComparator.CompareModsAsync` compares a file typed `ModFileType.Pkg` by content instead of by length, so a
+  same-length `.pkg` whose bytes differ is reported as `Modified`. An unchanged pair typed `Pkg` is now read in full,
+  where two lengths were read. The scanner types a `.pkg` as `Misc`, so a scanned `.pkg` was already compared by
+  content and costs what it did.
+- `ModComparator.CompareModsAsync` no longer reports two `.dat` files as unchanged when either cannot be loaded (it
+  does not decrypt, fails its checksum or is not ZL data): it compares their bytes.
 
 ### Darkraise.Win32UI — 1.0 polish
 
