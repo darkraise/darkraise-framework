@@ -28,14 +28,7 @@ internal static class IccLink
         if (!HasOutputSide(target, targetData, intent))
             throw new UnsupportedFormatException("The target profile has no table and no matrix for this conversion.");
 
-        // Compensation never applies to absolute colorimetric and always applies to a v4 target's perceptual and
-        // saturation intents, whatever the caller asked.
-        bool compensate =
-            intent != RenderingIntent.AbsoluteColorimetric
-            && (
-                blackPointCompensation
-                || (intent is RenderingIntent.Perceptual or RenderingIntent.Saturation && targetData.MajorVersion >= 4)
-            );
+        bool compensate = Compensates(targetData, intent, blackPointCompensation);
 
         // Device Lab and XYZ arrive in their own units; a pipeline carries both encoded.
         var stages = new List<IccStage>();
@@ -87,6 +80,17 @@ internal static class IccLink
         );
 
     internal static bool IsMatrixShaper(ColorProfile profile) => profile.IsMatrixShaper;
+
+    /// <summary>
+    /// Whether a link to the target scales between the two black points: never for absolute colorimetric, and always
+    /// for a v4 target's perceptual and saturation intents, whatever the caller asked.
+    /// </summary>
+    internal static bool Compensates(IccProfileData targetData, RenderingIntent intent, bool blackPointCompensation) =>
+        intent != RenderingIntent.AbsoluteColorimetric
+        && (
+            blackPointCompensation
+            || (intent is RenderingIntent.Perceptual or RenderingIntent.Saturation && targetData.MajorVersion >= 4)
+        );
 
     /// <summary>The table index of an intent's <c>A2B</c> and <c>B2A</c> tags: absolute colorimetric reads relative's.</summary>
     internal static int TableIndex(RenderingIntent intent) =>
@@ -229,7 +233,7 @@ internal static class IccLink
     }
 
     // A v2 display profile's media white point is taken as D50, as is a missing one.
-    private static (double X, double Y, double Z) MediaWhitePoint(IccProfileData data) =>
+    internal static (double X, double Y, double Z) MediaWhitePoint(IccProfileData data) =>
         data.MediaWhitePoint is { } white && !(data.MajorVersion < 4 && data.DeviceClass == IccSignature.DisplayClass)
             ? white
             : (IccPcs.D50X, IccPcs.D50Y, IccPcs.D50Z);
