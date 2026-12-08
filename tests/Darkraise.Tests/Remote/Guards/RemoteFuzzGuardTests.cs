@@ -46,21 +46,66 @@ public sealed class RemoteFuzzGuardTests
     }
 
     [Fact]
+    public void Unclassified_ReportsARemoteNamespaceOnNeitherList()
+    {
+        string[] namespaces =
+        [
+            "Darkraise.Remote",
+            "Darkraise.Remote.Cryptography",
+            "Darkraise.Remote.Cryptography.Curves",
+            "Darkraise.Remote.Ssh",
+            "Darkraise.Remote.Ssh.Transport.Kex",
+            "Darkraise.Remote.Ssh.Proxy",
+            "Darkraise.Remote.Sftp",
+            "Darkraise.Remote.Dns",
+            "Darkraise.Remote.Sshx",
+            "Darkraise.RemoteControl",
+            "Darkraise.Logging",
+        ];
+
+        Assert.Equal(
+            ["Darkraise.Remote.Dns", "Darkraise.Remote.Ssh.Proxy", "Darkraise.Remote.Sshx"],
+            RemoteFuzzRule.Unclassified(namespaces)
+        );
+    }
+
+    [Fact]
+    public void EveryRemoteNamespace_IsClassified()
+    {
+        IReadOnlyList<string> unclassified = RemoteFuzzRule.Unclassified(CoreNamespaces());
+
+        Assert.True(unclassified.Count == 0, string.Join("\n", unclassified));
+        Assert.Contains("Darkraise.Remote", CoreNamespaces());
+    }
+
+    private static IEnumerable<string> CoreNamespaces() =>
+        typeof(ServiceContainer).Assembly.GetTypes().Select(type => type.Namespace).OfType<string>().Distinct();
+
+    [Fact]
     public void EveryParsingNamespace_HasAFuzzTarget()
     {
-        IEnumerable<string> namespaces = typeof(ServiceContainer)
-            .Assembly.GetTypes()
-            .Select(type => type.Namespace)
-            .OfType<string>()
-            .Distinct();
+        IEnumerable<string> namespaces = CoreNamespaces();
         IEnumerable<string> targets = FuzzTargets.All.Select(target => target.Id);
         IEnumerable<string> assets = VerificationAssets.Locate().Register.Assets.Select(asset => asset.Id);
 
         IReadOnlyList<string> missing = RemoteFuzzRule.Missing(namespaces, targets, assets);
 
         Assert.True(missing.Count == 0, string.Join("\n", missing));
-        Assert.Equal(11, RemoteFuzzRule.ParsingNamespaces.Length);
-        Assert.Contains("Ssh.Authentication", RemoteFuzzRule.ParsingNamespaces);
-        Assert.Contains("Ssh.Forwarding", RemoteFuzzRule.ParsingNamespaces);
+        Assert.Equal(
+            [
+                "Connections",
+                "Ssh.Transport",
+                "Ssh.Keys",
+                "Ssh.KnownHosts",
+                "Ssh.Agent",
+                "Ssh.Authentication",
+                "Ssh.Channels",
+                "Ssh.Forwarding",
+                "Ssh.Configuration",
+                "Sftp",
+                "Telnet",
+            ],
+            RemoteFuzzRule.ParsingNamespaces
+        );
     }
 }

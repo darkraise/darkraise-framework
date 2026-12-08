@@ -50,4 +50,24 @@ internal static class RemoteFuzzRule
 
         return [.. missing.Order(StringComparer.Ordinal)];
     }
+
+    // `Ssh` is matched exactly: its sub-namespaces are parsing namespaces of their own, so a new one has to be listed
+    // before Missing can ask it for a target.
+    public static IReadOnlyList<string> Unclassified(IEnumerable<string> namespaces) =>
+        [
+            .. namespaces
+                .Where(name => name.StartsWith(Root + ".", StringComparison.Ordinal))
+                .Where(name =>
+                {
+                    string relative = name[(Root.Length + 1)..];
+                    return relative != "Ssh"
+                        && !IsOrIsUnder(relative, "Cryptography")
+                        && !ParsingNamespaces.Any(parsing => IsOrIsUnder(relative, parsing));
+                })
+                .Distinct()
+                .Order(StringComparer.Ordinal),
+        ];
+
+    private static bool IsOrIsUnder(string name, string parent) =>
+        name == parent || name.StartsWith(parent + ".", StringComparison.Ordinal);
 }
