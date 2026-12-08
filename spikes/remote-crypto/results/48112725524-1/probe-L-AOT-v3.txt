@@ -1,0 +1,14 @@
+MLKem=false
+ChaCha20Poly1305=true
+SHA3_256=true
+SHA3_512=true
+Shake128=true
+Shake256=true
+Vector128=true
+Vector256=true
+Vector512=false
+Avx2=true
+Bmi2=true
+runtime=.NET 10.0.15
+os=Ubuntu 24.04.5 LTS X64
+aot=true

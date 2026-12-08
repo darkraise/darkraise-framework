@@ -1,0 +1,18 @@
+x25519-51: 5 ok
+x25519-26: 5 ok
+ed25519: 5 ok
+ed25519-reject: 10 ok
+chacha20-scalar: 2 ok
+chacha20-v128: 2 ok
+chacha20-v256: skipped not accelerated
+chacha20-paths: 13 ok
+poly1305-64: 1 ok
+poly1305-26: 1 ok
+poly1305-agree: 1000 ok
+aead: 2 ok
+aead-platform: 1000 ok
+openssh-reject: 8 ok
+mlkem768-keygen: 25 ok
+mlkem768-encap: 35 ok
+mlkem768-decap: 20 ok
+vectors: ok

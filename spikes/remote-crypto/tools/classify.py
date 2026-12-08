@@ -37,14 +37,21 @@ FAIL_FAST = re.compile(r"CORINFO_HELP_FAIL_FAST|RhpFallbackFailFast")
 PATCHPOINT = re.compile(r"CORINFO_HELP_PATCHPOINT")
 STATIC = re.compile(r"GET_GCSTATIC_BASE|GET_NONGCSTATIC_BASE|__GetGCStaticBase|__GetNonGCStaticBase|ClassConstructorRunner")
 JIT_LABEL = re.compile(r"^(G_M\d+_IG\d+):")
-AOT_ADDRESS = re.compile(r"^\s+([0-9A-Fa-f]{6,16}):\s+(.*\S)\s*$")
+AOT_ADDRESS = re.compile(r"^\s+([0-9A-Fa-f]{4,16}):\s+(.*\S)\s*$")
+OBJDUMP_COMMENT = re.compile(r"\s+#\s.*$")
+OBJDUMP_SIZE = re.compile(r"\b([A-Z]*WORD|BYTE) PTR\b")
+AOT_TARGET = re.compile(r"^\S+\s+([0-9A-Fa-f]+)\b")
 JUMP = re.compile(r"^(?:j[a-z]+|loop[a-z]*)$")
 
 
 def instruction_text(raw, compiler):
     if compiler == "aot":
         match = AOT_ADDRESS.match(raw)
-        return re.sub(r"\s+", " ", match.group(2)) if match else None
+        if not match:
+            return None
+        # objdump writes `QWORD PTR` and a `# <address> <symbol>` comment where dumpbin writes `qword ptr [symbol]`.
+        text = OBJDUMP_SIZE.sub(lambda size: size.group(0).lower(), OBJDUMP_COMMENT.sub("", match.group(2)))
+        return re.sub(r"\s+", " ", text)
     if raw.startswith((" ", "\t")) and raw.strip() and not raw.lstrip().startswith(";"):
         return re.sub(r"\s+", " ", raw.strip())
     return None
@@ -97,7 +104,9 @@ class Listing:
                     at = self.step(at, -1 if int(relative.group(1)) < 0 else 1) or at
                 return at
             return self.target.get((self.start[number], operand))
-        return self.target.get((self.start[number], operand.upper().lstrip("0")))
+        # dumpbin: `jg 00000001400646D1`; objdump: `jg e3137 <symbol+0x217>`.
+        address = AOT_TARGET.match(text)
+        return self.target.get((self.start[number], address.group(1).upper().lstrip("0"))) if address else None
 
     def context(self, number, count):
         lines, at = [], number
@@ -195,8 +204,8 @@ def main(argv):
                 before = " | ".join(listing.context(number, arguments.context))
                 text = f"{before} || {listing.text(number)}"
                 if arguments.distinct:
-                    key = re.sub(r"\[(r[sb]p)[+-][0-9A-Fa-fx]+h?\]", r"[+N]", text)
-                    key = re.sub(r"(G_M\d+_IG\d+|[0-9A-F]{9,16})", "L", key)
+                    key = re.sub(r"\[(r[sb]p)[+-][0-9A-Fa-fx]+h?\]", r"[\1+N]", text)
+                    key = re.sub(r"\b(G_M\d+_IG\d+|[0-9A-F]{9,16})\b", "L", key)
                     distinct.setdefault((function, name, key), []).append(f"{tier}@{number}")
                 else:
                     print(f"{function}	{tier}	{name}	{number}	{text}")

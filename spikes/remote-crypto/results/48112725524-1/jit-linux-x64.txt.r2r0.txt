@@ -1,0 +1,429 @@
+; Assembly listing for method System.Buffers.Binary.BinaryPrimitives:ReadUInt64LittleEndian(System.ReadOnlySpan`1[byte]):ulong (Tier0)
+; Emitting BLENDED_CODE for generic X64 + VEX + EVEX on Unix
+; Tier0 code
+; rbp based frame
+; partially interruptible
+; compiling with minopt
+
+G_M000_IG01:                ;; offset=0x0000
+       push     rbp
+       sub      rsp, 16
+       lea      rbp, [rsp+0x10]
+       mov      bword ptr [rbp-0x10], rdi
+       mov      qword ptr [rbp-0x08], rsi
+ 
+G_M000_IG02:                ;; offset=0x0012
+       mov      rdi, bword ptr [rbp-0x10]
+       mov      rsi, qword ptr [rbp-0x08]
+       call     [System.Runtime.InteropServices.MemoryMarshal:Read[ulong](System.ReadOnlySpan`1[byte]):ulong]
+       nop      
+ 
+G_M000_IG03:                ;; offset=0x0021
+       add      rsp, 16
+       pop      rbp
+       ret      
+ 
+; Total bytes of code 39
+
+; Assembly listing for method System.Math:BigMul(ulong,ulong,byref):ulong (Tier0)
+; Emitting BLENDED_CODE for generic X64 + VEX + EVEX on Unix
+; Tier0 code
+; rbp based frame
+; partially interruptible
+; compiling with minopt
+
+G_M000_IG01:                ;; offset=0x0000
+       push     rbp
+       sub      rsp, 48
+       lea      rbp, [rsp+0x30]
+       mov      qword ptr [rbp-0x08], rdi
+       mov      qword ptr [rbp-0x10], rsi
+       mov      bword ptr [rbp-0x18], rdx
+ 
+G_M000_IG02:                ;; offset=0x0016
+       mov      rdx, qword ptr [rbp-0x08]
+       mov      rax, qword ptr [rbp-0x10]
+       lea      rcx, [rbp-0x20]
+       mulx     rax, rdi, rax
+       mov      qword ptr [rcx], rdi
+       mov      qword ptr [rbp-0x28], rax
+       mov      rax, bword ptr [rbp-0x18]
+       mov      rcx, qword ptr [rbp-0x20]
+       mov      qword ptr [rax], rcx
+       mov      rax, qword ptr [rbp-0x28]
+ 
+G_M000_IG03:                ;; offset=0x003D
+       add      rsp, 48
+       pop      rbp
+       ret      
+ 
+; Total bytes of code 67
+
+; Assembly listing for method System.Buffers.Binary.BinaryPrimitives:WriteUInt64LittleEndian(System.Span`1[byte],ulong) (Tier0)
+; Emitting BLENDED_CODE for generic X64 + VEX + EVEX on Unix
+; Tier0 code
+; rbp based frame
+; partially interruptible
+; compiling with minopt
+
+G_M000_IG01:                ;; offset=0x0000
+       push     rbp
+       sub      rsp, 32
+       lea      rbp, [rsp+0x20]
+       mov      bword ptr [rbp-0x10], rdi
+       mov      qword ptr [rbp-0x08], rsi
+       mov      qword ptr [rbp-0x18], rdx
+ 
+G_M000_IG02:                ;; offset=0x0016
+       lea      rdx, [rbp-0x18]
+       mov      rdi, bword ptr [rbp-0x10]
+       mov      rsi, qword ptr [rbp-0x08]
+       call     [System.Runtime.InteropServices.MemoryMarshal:Write[ulong](System.Span`1[byte],byref)]
+       nop      
+ 
+G_M000_IG03:                ;; offset=0x0029
+       add      rsp, 32
+       pop      rbp
+       ret      
+ 
+; Total bytes of code 47
+
+; Assembly listing for method System.Math:BigMul(ulong,ulong,byref):ulong (Instrumented Tier0)
+; Emitting BLENDED_CODE for generic X64 + VEX + EVEX on Unix
+; Instrumented Tier0 code
+; rbp based frame
+; partially interruptible
+; compiling with minopt
+
+G_M000_IG01:                ;; offset=0x0000
+       push     rbp
+       sub      rsp, 48
+       lea      rbp, [rsp+0x30]
+       mov      qword ptr [rbp-0x08], rdi
+       mov      qword ptr [rbp-0x10], rsi
+       mov      bword ptr [rbp-0x18], rdx
+ 
+G_M000_IG02:                ;; offset=0x0016
+       mov      rdx, qword ptr [rbp-0x08]
+       mov      rax, qword ptr [rbp-0x10]
+       lea      rcx, [rbp-0x20]
+       mulx     rax, rdi, rax
+       mov      qword ptr [rcx], rdi
+       mov      qword ptr [rbp-0x28], rax
+       mov      rax, bword ptr [rbp-0x18]
+       mov      rcx, qword ptr [rbp-0x20]
+       mov      qword ptr [rax], rcx
+       mov      rax, qword ptr [rbp-0x28]
+ 
+G_M000_IG03:                ;; offset=0x003D
+       add      rsp, 48
+       pop      rbp
+       ret      
+ 
+; Total bytes of code 67
+
+; Assembly listing for method System.Math:BigMul(ulong,ulong,byref):ulong (Tier1)
+; Emitting BLENDED_CODE for generic X64 + VEX + EVEX on Unix
+; Tier1 code
+; optimized code
+; optimized using Synthesized PGO
+; rsp based frame
+; partially interruptible
+; with Synthesized PGO: fgCalledCount is 100
+; No PGO data
+
+G_M000_IG01:                ;; offset=0x0000
+       sub      rsp, 24
+       mov      bword ptr [rsp+0x08], rdx
+ 
+G_M000_IG02:                ;; offset=0x0009
+       lea      rax, [rsp+0x10]
+       mov      rdx, rdi
+       mulx     rdx, rcx, rsi
+       mov      qword ptr [rax], rcx
+       mov      rax, rdx
+       mov      rcx, qword ptr [rsp+0x10]
+       mov      rdx, bword ptr [rsp+0x08]
+       mov      qword ptr [rdx], rcx
+ 
+G_M000_IG03:                ;; offset=0x0029
+       add      rsp, 24
+       ret      
+ 
+; Total bytes of code 46
+
+; Assembly listing for method System.Buffers.Binary.BinaryPrimitives:ReadUInt64LittleEndian(System.ReadOnlySpan`1[byte]):ulong (Instrumented Tier0)
+; Emitting BLENDED_CODE for generic X64 + VEX + EVEX on Unix
+; Instrumented Tier0 code
+; rbp based frame
+; partially interruptible
+; compiling with minopt
+
+G_M000_IG01:                ;; offset=0x0000
+       push     rbp
+       sub      rsp, 16
+       lea      rbp, [rsp+0x10]
+       mov      bword ptr [rbp-0x10], rdi
+       mov      qword ptr [rbp-0x08], rsi
+ 
+G_M000_IG02:                ;; offset=0x0012
+       mov      rdi, bword ptr [rbp-0x10]
+       mov      rsi, qword ptr [rbp-0x08]
+       call     [System.Runtime.InteropServices.MemoryMarshal:Read[ulong](System.ReadOnlySpan`1[byte]):ulong]
+       nop      
+ 
+G_M000_IG03:                ;; offset=0x0021
+       add      rsp, 16
+       pop      rbp
+       ret      
+ 
+; Total bytes of code 39
+
+; Assembly listing for method System.Buffers.Binary.BinaryPrimitives:WriteUInt64LittleEndian(System.Span`1[byte],ulong) (Instrumented Tier0)
+; Emitting BLENDED_CODE for generic X64 + VEX + EVEX on Unix
+; Instrumented Tier0 code
+; rbp based frame
+; partially interruptible
+; compiling with minopt
+
+G_M000_IG01:                ;; offset=0x0000
+       push     rbp
+       sub      rsp, 32
+       lea      rbp, [rsp+0x20]
+       mov      bword ptr [rbp-0x10], rdi
+       mov      qword ptr [rbp-0x08], rsi
+       mov      qword ptr [rbp-0x18], rdx
+ 
+G_M000_IG02:                ;; offset=0x0016
+       lea      rdx, [rbp-0x18]
+       mov      rdi, bword ptr [rbp-0x10]
+       mov      rsi, qword ptr [rbp-0x08]
+       call     [System.Runtime.InteropServices.MemoryMarshal:Write[ulong](System.Span`1[byte],byref)]
+       nop      
+ 
+G_M000_IG03:                ;; offset=0x0029
+       add      rsp, 32
+       pop      rbp
+       ret      
+ 
+; Total bytes of code 47
+
+; Assembly listing for method System.Buffers.Binary.BinaryPrimitives:ReadUInt64LittleEndian(System.ReadOnlySpan`1[byte]):ulong (Tier1)
+; Emitting BLENDED_CODE for generic X64 + VEX + EVEX on Unix
+; Tier1 code
+; optimized code
+; optimized using Synthesized PGO
+; rsp based frame
+; partially interruptible
+; with Synthesized PGO: fgCalledCount is 100
+; No PGO data
+; 1 inlinees with PGO data; 1 single block inlinees; 0 inlinees without PGO data
+
+G_M000_IG01:                ;; offset=0x0000
+       push     rax
+ 
+G_M000_IG02:                ;; offset=0x0001
+       cmp      esi, 8
+       jl       SHORT G_M000_IG04
+       mov      rax, qword ptr [rdi]
+ 
+G_M000_IG03:                ;; offset=0x0009
+       add      rsp, 8
+       ret      
+ 
+G_M000_IG04:                ;; offset=0x000E
+       mov      edi, 40
+       call     [System.ThrowHelper:ThrowArgumentOutOfRangeException(int)]
+       int3     
+ 
+; Total bytes of code 26
+
+; Assembly listing for method System.Buffers.Binary.BinaryPrimitives:WriteUInt64LittleEndian(System.Span`1[byte],ulong) (Tier1)
+; Emitting BLENDED_CODE for generic X64 + VEX + EVEX on Unix
+; Tier1 code
+; optimized code
+; optimized using Synthesized PGO
+; rsp based frame
+; partially interruptible
+; with Synthesized PGO: fgCalledCount is 100
+; No PGO data
+; 1 inlinees with PGO data; 1 single block inlinees; 0 inlinees without PGO data
+
+G_M000_IG01:                ;; offset=0x0000
+       push     rax
+ 
+G_M000_IG02:                ;; offset=0x0001
+       cmp      esi, 8
+       jl       SHORT G_M000_IG04
+       mov      qword ptr [rdi], rdx
+ 
+G_M000_IG03:                ;; offset=0x0009
+       add      rsp, 8
+       ret      
+ 
+G_M000_IG04:                ;; offset=0x000E
+       mov      edi, 40
+       call     [System.ThrowHelper:ThrowArgumentOutOfRangeException(int)]
+       int3     
+ 
+; Total bytes of code 26
+
+; Assembly listing for method System.Buffers.Binary.BinaryPrimitives:ReadUInt32LittleEndian(System.ReadOnlySpan`1[byte]):uint (Tier0)
+; Emitting BLENDED_CODE for generic X64 + VEX + EVEX on Unix
+; Tier0 code
+; rbp based frame
+; partially interruptible
+; compiling with minopt
+
+G_M000_IG01:                ;; offset=0x0000
+       push     rbp
+       sub      rsp, 16
+       lea      rbp, [rsp+0x10]
+       mov      bword ptr [rbp-0x10], rdi
+       mov      qword ptr [rbp-0x08], rsi
+ 
+G_M000_IG02:                ;; offset=0x0012
+       mov      rdi, bword ptr [rbp-0x10]
+       mov      rsi, qword ptr [rbp-0x08]
+       call     [System.Runtime.InteropServices.MemoryMarshal:Read[uint](System.ReadOnlySpan`1[byte]):uint]
+       nop      
+ 
+G_M000_IG03:                ;; offset=0x0021
+       add      rsp, 16
+       pop      rbp
+       ret      
+ 
+; Total bytes of code 39
+
+; Assembly listing for method System.Buffers.Binary.BinaryPrimitives:ReadUInt32LittleEndian(System.ReadOnlySpan`1[byte]):uint (Instrumented Tier0)
+; Emitting BLENDED_CODE for generic X64 + VEX + EVEX on Unix
+; Instrumented Tier0 code
+; rbp based frame
+; partially interruptible
+; compiling with minopt
+
+G_M000_IG01:                ;; offset=0x0000
+       push     rbp
+       sub      rsp, 16
+       lea      rbp, [rsp+0x10]
+       mov      bword ptr [rbp-0x10], rdi
+       mov      qword ptr [rbp-0x08], rsi
+ 
+G_M000_IG02:                ;; offset=0x0012
+       mov      rdi, bword ptr [rbp-0x10]
+       mov      rsi, qword ptr [rbp-0x08]
+       call     [System.Runtime.InteropServices.MemoryMarshal:Read[uint](System.ReadOnlySpan`1[byte]):uint]
+       nop      
+ 
+G_M000_IG03:                ;; offset=0x0021
+       add      rsp, 16
+       pop      rbp
+       ret      
+ 
+; Total bytes of code 39
+
+; Assembly listing for method System.Buffers.Binary.BinaryPrimitives:ReadUInt32LittleEndian(System.ReadOnlySpan`1[byte]):uint (Tier1)
+; Emitting BLENDED_CODE for generic X64 + VEX + EVEX on Unix
+; Tier1 code
+; optimized code
+; optimized using Synthesized PGO
+; rsp based frame
+; partially interruptible
+; with Synthesized PGO: fgCalledCount is 100
+; No PGO data
+; 1 inlinees with PGO data; 1 single block inlinees; 0 inlinees without PGO data
+
+G_M000_IG01:                ;; offset=0x0000
+       push     rax
+ 
+G_M000_IG02:                ;; offset=0x0001
+       cmp      esi, 4
+       jl       SHORT G_M000_IG04
+       mov      eax, dword ptr [rdi]
+ 
+G_M000_IG03:                ;; offset=0x0008
+       add      rsp, 8
+       ret      
+ 
+G_M000_IG04:                ;; offset=0x000D
+       mov      edi, 40
+       call     [System.ThrowHelper:ThrowArgumentOutOfRangeException(int)]
+       int3     
+ 
+; Total bytes of code 25
+
+; Assembly listing for method System.Security.Cryptography.CryptographicOperations:FixedTimeEquals(System.ReadOnlySpan`1[byte],System.ReadOnlySpan`1[byte]):bool (MinOpts)
+; Emitting BLENDED_CODE for generic X64 + VEX + EVEX on Unix
+; MinOpts code
+; rbp based frame
+; partially interruptible
+; compiling with minopt
+
+G_M000_IG01:                ;; offset=0x0000
+       push     rbp
+       sub      rsp, 64
+       lea      rbp, [rsp+0x40]
+       mov      bword ptr [rbp-0x10], rdi
+       mov      qword ptr [rbp-0x08], rsi
+       mov      bword ptr [rbp-0x20], rdx
+       mov      qword ptr [rbp-0x18], rcx
+ 
+G_M000_IG02:                ;; offset=0x001A
+       lea      rdi, [rbp-0x10]
+       call     [System.ReadOnlySpan`1[byte]:get_Length():int:this]
+       mov      dword ptr [rbp-0x30], eax
+       lea      rdi, [rbp-0x20]
+       call     [System.ReadOnlySpan`1[byte]:get_Length():int:this]
+       cmp      eax, dword ptr [rbp-0x30]
+       je       SHORT G_M000_IG04
+       xor      eax, eax
+ 
+G_M000_IG03:                ;; offset=0x0038
+       add      rsp, 64
+       pop      rbp
+       ret      
+ 
+G_M000_IG04:                ;; offset=0x003E
+       lea      rdi, [rbp-0x10]
+       call     [System.ReadOnlySpan`1[byte]:get_Length():int:this]
+       mov      dword ptr [rbp-0x24], eax
+       xor      eax, eax
+       mov      dword ptr [rbp-0x28], eax
+       xor      eax, eax
+       mov      dword ptr [rbp-0x2C], eax
+       jmp      SHORT G_M000_IG06
+ 
+G_M000_IG05:                ;; offset=0x0057
+       lea      rdi, [rbp-0x10]
+       mov      esi, dword ptr [rbp-0x2C]
+       call     [System.ReadOnlySpan`1[byte]:get_Item(int):byref:this]
+       movzx    rax, byte  ptr [rax]
+       mov      dword ptr [rbp-0x34], eax
+       lea      rdi, [rbp-0x20]
+       mov      esi, dword ptr [rbp-0x2C]
+       call     [System.ReadOnlySpan`1[byte]:get_Item(int):byref:this]
+       movzx    rax, byte  ptr [rax]
+       mov      ecx, dword ptr [rbp-0x34]
+       sub      ecx, eax
+       mov      eax, ecx
+       or       eax, dword ptr [rbp-0x28]
+       mov      dword ptr [rbp-0x28], eax
+       mov      eax, dword ptr [rbp-0x2C]
+       inc      eax
+       mov      dword ptr [rbp-0x2C], eax
+ 
+G_M000_IG06:                ;; offset=0x008F
+       mov      eax, dword ptr [rbp-0x2C]
+       cmp      eax, dword ptr [rbp-0x24]
+       jl       SHORT G_M000_IG05
+       cmp      dword ptr [rbp-0x28], 0
+       sete     al
+       movzx    rax, al
+ 
+G_M000_IG07:                ;; offset=0x00A1
+       add      rsp, 64
+       pop      rbp
+       ret      
+ 
+; Total bytes of code 167
+
