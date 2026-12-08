@@ -6,6 +6,10 @@ public sealed class LaneLayoutBuilder
     private readonly List<string?> _lanes = [];
     private readonly List<int> _colors = [];
     private int _nextColor;
+    private readonly List<int> _closes = [];
+    private readonly List<GraphLane> _opens = [];
+    private GraphBlock? _block;
+    private int _blockIndex;
 
     public static IReadOnlyList<GraphRow> Compute(IEnumerable<(string Sha, IReadOnlyList<string> Parents)> commits)
     {
@@ -23,6 +27,14 @@ public sealed class LaneLayoutBuilder
         ArgumentNullException.ThrowIfNull(sha);
         ArgumentNullException.ThrowIfNull(parents);
 
+        if (_block is null || _blockIndex == GraphBlock.Capacity)
+        {
+            _block = new GraphBlock(ActiveLanes());
+            _blockIndex = 0;
+        }
+        _closes.Clear();
+        _opens.Clear();
+
         var edges = new List<GraphEdge>();
         var lane = -1;
         for (var i = 0; i < _lanes.Count; i++)
@@ -33,6 +45,7 @@ public sealed class LaneLayoutBuilder
                 lane = i;
             edges.Add(new GraphEdge(GraphEdgeKind.Incoming, i, lane, _colors[i]));
             _lanes[i] = null;
+            _closes.Add(i);
         }
 
         int color;
@@ -57,6 +70,7 @@ public sealed class LaneLayoutBuilder
             _lanes[lane] = parents[0];
             _colors[lane] = color;
             edges.Add(new GraphEdge(GraphEdgeKind.Outgoing, lane, lane, color));
+            _opens.Add(new GraphLane(lane, color));
 
             for (var p = 1; p < parents.Count; p++)
             {
@@ -66,6 +80,7 @@ public sealed class LaneLayoutBuilder
                     target = FreeLane();
                     _lanes[target] = parents[p];
                     _colors[target] = _nextColor++;
+                    _opens.Add(new GraphLane(target, _colors[target]));
                 }
                 edges.Add(new GraphEdge(GraphEdgeKind.Outgoing, lane, target, _colors[target]));
             }
@@ -81,7 +96,29 @@ public sealed class LaneLayoutBuilder
             _colors.RemoveAt(_colors.Count - 1);
         }
 
-        return new GraphRow(lane, color, edges, maxLane + 1);
+        _block.Set(_blockIndex, _closes.Count == 0 ? [] : [.. _closes], _opens.Count == 0 ? [] : [.. _opens]);
+        return new GraphRow(lane, color, edges, maxLane + 1, _block, _blockIndex++);
+    }
+
+    private GraphLane[] ActiveLanes()
+    {
+        var count = 0;
+        foreach (var sha in _lanes)
+        {
+            if (sha is not null)
+                count++;
+        }
+        if (count == 0)
+            return [];
+
+        var lanes = new GraphLane[count];
+        count = 0;
+        for (var i = 0; i < _lanes.Count; i++)
+        {
+            if (_lanes[i] is not null)
+                lanes[count++] = new GraphLane(i, _colors[i]);
+        }
+        return lanes;
     }
 
     private int FreeLane()
