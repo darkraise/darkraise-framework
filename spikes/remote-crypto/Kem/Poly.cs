@@ -88,18 +88,19 @@ internal static class Poly
         seed.CopyTo(input);
         input[32] = first;
         input[33] = second;
-        using var xof = new Shake128();
-        xof.AppendData(input);
 
-        Span<byte> block = stackalloc byte[168];
-        int count = 0;
-        while (count < N)
+        // One call per attempt, because not every platform's SHAKE can be read in pieces (OpenSSL before 3.3
+        // cannot). A longer output begins with the shorter one, so a further attempt reads the same stream on.
+        // Four blocks hold 448 candidates, of which 364 are accepted on average.
+        Span<byte> stream = stackalloc byte[4 * 168];
+        while (true)
         {
-            xof.Read(block);
-            for (int at = 0; at < block.Length && count < N; at += 3)
+            Shake128.HashData(input, stream);
+            int count = 0;
+            for (int at = 0; at < stream.Length && count < N; at += 3)
             {
-                int low = block[at] | ((block[at + 1] & 0x0f) << 8);
-                int high = (block[at + 1] >> 4) | (block[at + 2] << 4);
+                int low = stream[at] | ((stream[at + 1] & 0x0f) << 8);
+                int high = (stream[at + 1] >> 4) | (stream[at + 2] << 4);
                 if (low < Q)
                 {
                     r[count++] = (short)low;
@@ -110,6 +111,13 @@ internal static class Poly
                     r[count++] = (short)high;
                 }
             }
+
+            if (count == N)
+            {
+                return;
+            }
+
+            stream = new byte[2 * stream.Length];
         }
     }
 
