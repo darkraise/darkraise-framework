@@ -32,6 +32,9 @@ public sealed class FuzzHarnessAcceptanceTests
         "data-postgres-connstring",
         "games-ktex-decode",
         "games-ktex-file",
+        "games-zl-unpack",
+        "games-zl01",
+        "games-zl-chunks",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",
@@ -112,10 +115,15 @@ public sealed class FuzzHarnessAcceptanceTests
                 continue;
             }
 
-            // The game format targets instrument their game module.
+            // The game format targets instrument their game module, and the decompressors the inflate helper too.
             if (id.StartsWith("games-", StringComparison.Ordinal))
             {
-                Assert.Equal(new[] { "Darkraise.Games.DontStarve" }, prefixes);
+                Assert.Equal(
+                    id.StartsWith("games-ktex-", StringComparison.Ordinal)
+                        ? new[] { "Darkraise.Games.DontStarve" }
+                        : new[] { "Darkraise.Games.SpaceRanger", "Darkraise.Helpers.InflateBuffer" },
+                    prefixes
+                );
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }
