@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using Darkraise.Git.Objects;
 
@@ -6,7 +7,8 @@ namespace Darkraise.Git.Log;
 // git's incremental topo-order walk over a commit-graph (revision.c init_topo_walk, expand_topo_walk and
 // next_topo_commit, REV_SORT_IN_GRAPH_ORDER). A commit's indegree is counted only down to the lowest generation
 // the walk has reached, which is enough because a child's generation is always above its parent's; a commit is
-// yielded once its last child has been. The order is HistoryWalker.TopologicalOrder's.
+// yielded once its last child has been. The order is HistoryWalker.TopologicalOrder's. A commit the graph does not
+// hold is parsed from its object and gets an ID past the graph's positions and infinite generation, as git gives it.
 internal sealed class TopoWalk
 {
     private const int MaxTagDepth = 1000;
@@ -16,8 +18,11 @@ internal sealed class TopoWalk
         ulong Date
     )>.Create((x, y) => x.Generation != y.Generation ? y.Generation.CompareTo(x.Generation) : y.Date.CompareTo(x.Date));
 
+    private readonly ObjectReadSession _session;
     private readonly CommitGraph _graph;
     private readonly CancellationToken _cancellationToken;
+    private readonly List<Outside> _outside = [];
+    private readonly Dictionary<IdKey, int> _outsideIds = [];
     private readonly int[] _indegree;
     private readonly bool[] _counted;
     private readonly string?[] _shas;
@@ -27,8 +32,9 @@ internal sealed class TopoWalk
     private readonly List<int> _countParents = [];
     private ulong _minGeneration = ulong.MaxValue;
 
-    private TopoWalk(CommitGraph graph, CancellationToken cancellationToken)
+    private TopoWalk(ObjectReadSession session, CommitGraph graph, CancellationToken cancellationToken)
     {
+        _session = session;
         _graph = graph;
         _cancellationToken = cancellationToken;
         _indegree = new int[graph.Count];
@@ -39,8 +45,8 @@ internal sealed class TopoWalk
     // The commits whose parents the walk has counted or queued so far.
     internal int ExploredForTest { get; private set; }
 
-    // Null when the graph carries no generation numbers or a starting commit is outside it: the caller then
-    // runs the full walk, as git runs its full sort.
+    // Null when the graph carries no generation numbers: the caller then runs the full walk, as git runs its full
+    // sort. The session must stay open while the walk is read, for the commits outside the graph.
     public static TopoWalk? TryStart(
         ObjectReadSession session,
         CommitGraph graph,
@@ -54,35 +60,34 @@ internal sealed class TopoWalk
         if (!graph.HasGenerationNumbers)
             return null;
 
-        var walk = new TopoWalk(graph, cancellationToken);
+        var walk = new TopoWalk(session, graph, cancellationToken);
         var starts = new List<int>();
         foreach (var sha in startObjects)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!TryPeel(session, graph, sha, out var position))
-                return null;
-            if (position >= 0 && !walk._counted[position])
+            var id = walk.Peel(sha);
+            if (id >= 0 && !walk.Counted(id))
             {
-                walk._counted[position] = true;
-                starts.Add(position);
+                walk.Counted(id) = true;
+                starts.Add(id);
             }
         }
 
         // prepare_revision_walk sorts the starts by commit date with a stable sort.
-        var ordered = starts.OrderByDescending(graph.CommitDate).ToList();
+        var ordered = starts.OrderByDescending(walk.Date).ToList();
         foreach (var start in ordered)
         {
-            var generation = graph.Generation(start);
-            walk._indegreeQueue.Enqueue(start, (generation, graph.CommitDate(start)));
+            var generation = walk.Generation(start);
+            walk._indegreeQueue.Enqueue(start, (generation, walk.Date(start)));
             walk.ExploredForTest++;
             walk._minGeneration = Math.Min(walk._minGeneration, generation);
-            walk._indegree[start] = 1;
+            walk.Indegree(start) = 1;
         }
         walk.CountToDepth(walk._minGeneration);
 
         for (var i = ordered.Count - 1; i >= 0; i--)
         {
-            if (walk._indegree[ordered[i]] == 1)
+            if (walk.Indegree(ordered[i]) == 1)
                 walk._topoStack.Add(ordered[i]);
         }
         return walk;
@@ -96,31 +101,101 @@ internal sealed class TopoWalk
             return false;
         }
 
-        var position = _topoStack[^1];
+        var id = _topoStack[^1];
         _topoStack.RemoveAt(_topoStack.Count - 1);
-        _indegree[position] = 0;
+        Indegree(id) = 0;
 
-        _graph.GetParents(position, _expandParents);
+        GetParents(id, _expandParents);
         var parents = new string[_expandParents.Count];
         for (var i = 0; i < parents.Length; i++)
         {
             var parent = _expandParents[i];
             parents[i] = ShaOf(parent);
-            var generation = _graph.Generation(parent);
+            var generation = Generation(parent);
             if (generation < _minGeneration)
             {
                 _minGeneration = generation;
                 CountToDepth(generation);
             }
-            if (--_indegree[parent] == 1)
+            if (--Indegree(parent) == 1)
                 _topoStack.Add(parent);
         }
 
-        node = new HistoryNode(ShaOf(position), parents, _graph.CommitDate(position));
+        var sha = ShaOf(id);
+        if (id < _graph.Count)
+        {
+            node = new HistoryNode(sha, parents, _graph.CommitDate(id));
+            return true;
+        }
+        var outside = _outside[id - _graph.Count];
+        node = new HistoryNode(sha, parents, outside.Date)
+        {
+            Info = new CommitInfo(
+                sha,
+                parents,
+                outside.Commit.Author,
+                outside.Commit.Committer,
+                CommitObjectParser.ExtractSubject(outside.Commit.Message),
+                CommitObjectParser.HasBody(outside.Commit.Message)
+            ),
+        };
         return true;
     }
 
-    private string ShaOf(int position) => _shas[position] ??= ObjectId.ToHex(_graph.Id(position));
+    private string ShaOf(int id) =>
+        id < _graph.Count ? _shas[id] ??= ObjectId.ToHex(_graph.Id(id)) : _outside[id - _graph.Count].Sha;
+
+    private ref int Indegree(int id) => ref id < _graph.Count ? ref _indegree[id] : ref _outside[id - _graph.Count].Indegree;
+
+    private ref bool Counted(int id) => ref id < _graph.Count ? ref _counted[id] : ref _outside[id - _graph.Count].Counted;
+
+    private ulong Generation(int id) => id < _graph.Count ? _graph.Generation(id) : ulong.MaxValue;
+
+    private ulong Date(int id) => id < _graph.Count ? _graph.CommitDate(id) : _outside[id - _graph.Count].Date;
+
+    private void GetParents(int id, List<int> parents)
+    {
+        if (id < _graph.Count)
+        {
+            _graph.GetParents(id, parents);
+            return;
+        }
+        var outside = _outside[id - _graph.Count];
+        outside.Parents ??= [.. outside.ParentShas.Select(Resolve)];
+        parents.Clear();
+        parents.AddRange(outside.Parents);
+    }
+
+    // A parent's ID: its graph position, or the keyed commit read from its object.
+    private int Resolve(string sha)
+    {
+        var bytes = ObjectId.Parse(sha);
+        if (_graph.TryFind(bytes, out var position))
+            return position;
+        if (_outsideIds.TryGetValue(IdKey.Of(bytes), out var id))
+            return id;
+        var obj = Read(sha);
+        if (obj.Type != GitObjectType.Commit)
+            throw new InvalidDataException($"Parent {sha} is a {obj.Type}, not a commit.");
+        return AddOutside(sha, bytes, obj);
+    }
+
+    private int AddOutside(string sha, byte[] bytes, GitObject obj)
+    {
+        var content = obj.Content.Span;
+        var header = CommitObjectParser.ParseHeader(sha, content);
+        var id = _graph.Count + _outside.Count;
+        _outside.Add(new Outside(sha, header.Parents, header.CommitDate, CommitObjectParser.Parse(sha, content, header)));
+        _outsideIds.Add(IdKey.Of(bytes), id);
+        return id;
+    }
+
+    private GitObject Read(string sha)
+    {
+        if (!_session.TryRead(sha, out var obj))
+            throw new ManagedHistoryUnavailableException($"Object {sha} is not in the object store.");
+        return obj;
+    }
 
     // compute_indegrees_to_depth: counts the children of every commit down to the cutoff generation.
     private void CountToDepth(ulong cutoff)
@@ -131,42 +206,71 @@ internal sealed class TopoWalk
             if ((++steps & 1023) == 0)
                 _cancellationToken.ThrowIfCancellationRequested();
             _indegreeQueue.Dequeue();
-            _graph.GetParents(position, _countParents);
+            GetParents(position, _countParents);
             foreach (var parent in _countParents)
             {
-                _indegree[parent] = _indegree[parent] == 0 ? 2 : _indegree[parent] + 1;
-                if (_counted[parent])
+                ref var indegree = ref Indegree(parent);
+                indegree = indegree == 0 ? 2 : indegree + 1;
+                ref var counted = ref Counted(parent);
+                if (counted)
                     continue;
-                _counted[parent] = true;
-                _indegreeQueue.Enqueue(parent, (_graph.Generation(parent), _graph.CommitDate(parent)));
+                counted = true;
+                _indegreeQueue.Enqueue(parent, (Generation(parent), Date(parent)));
                 ExploredForTest++;
             }
         }
     }
 
-    // A starting object: tags peel to what they point at, and git skips a start that is not a commit. Position
-    // is -1 for a skipped start; false means a starting commit is outside the graph.
-    private static bool TryPeel(ObjectReadSession session, CommitGraph graph, string sha, out int position)
+    // A starting object: tags peel to what they point at, and git skips a start that is not a commit (-1).
+    private int Peel(string sha)
     {
         for (var depth = 0; depth < MaxTagDepth; depth++)
         {
-            if (graph.TryFind(ObjectId.Parse(sha), out position))
-                return true;
-            if (!session.TryRead(sha, out var obj))
-                throw new ManagedHistoryUnavailableException($"Object {sha} is not in the object store.");
+            var bytes = ObjectId.Parse(sha);
+            if (_graph.TryFind(bytes, out var position))
+                return position;
+            if (_outsideIds.TryGetValue(IdKey.Of(bytes), out var id))
+                return id;
+            var obj = Read(sha);
             switch (obj.Type)
             {
                 case GitObjectType.Commit:
-                    position = -1;
-                    return false;
+                    return AddOutside(sha, bytes, obj);
                 case GitObjectType.Tag:
                     sha = HistoryWalker.TagTarget(sha, obj.Content.Span);
                     break;
                 default:
-                    position = -1;
-                    return true;
+                    return -1;
             }
         }
         throw new InvalidDataException($"Tag chain from {sha} is deeper than {MaxTagDepth}.");
+    }
+
+    private sealed class Outside(string sha, string[] parentShas, ulong date, ParsedCommit commit)
+    {
+        public string Sha { get; } = sha;
+
+        public string[] ParentShas { get; } = parentShas;
+
+        public ulong Date { get; } = date;
+
+        public ParsedCommit Commit { get; } = commit;
+
+        public int[]? Parents { get; set; }
+
+        public int Indegree;
+
+        public bool Counted;
+    }
+
+    // A commit's 20 ID bytes as a dictionary key.
+    private readonly record struct IdKey(ulong High, ulong Middle, uint Low)
+    {
+        public static IdKey Of(ReadOnlySpan<byte> id) =>
+            new(
+                BinaryPrimitives.ReadUInt64BigEndian(id),
+                BinaryPrimitives.ReadUInt64BigEndian(id[8..]),
+                BinaryPrimitives.ReadUInt32BigEndian(id[16..])
+            );
     }
 }

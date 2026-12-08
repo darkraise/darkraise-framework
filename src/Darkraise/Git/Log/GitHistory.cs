@@ -296,6 +296,7 @@ public static class GitHistory
         GitRunner runner,
         RepositoryLayout layout,
         LogQuery query,
+        Action<TopoWalk?>? walkForTest = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default
     )
     {
@@ -304,6 +305,7 @@ public static class GitHistory
 
         var history = await Task.Run(() => PrepareAsync(runner, layout, query, cancellationToken), cancellationToken)
             .ConfigureAwait(false);
+        walkForTest?.Invoke(history.WalkForTest);
         await foreach (var commit in history.ReadAsync(cancellationToken).ConfigureAwait(false))
             yield return commit;
     }
