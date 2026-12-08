@@ -2,15 +2,27 @@ using Darkraise.Imaging.Color.Icc;
 
 namespace Darkraise.Imaging.Color;
 
+/// <summary>The colour space of a profile's device values, or of its connection space.</summary>
 public enum ColorSpaceClass : byte
 {
     Rgb,
     Gray,
     Cmyk,
+    Lab,
+    Xyz,
 }
 
 public sealed class ColorProfile
 {
+    // Before the built-ins below: static fields are initialised in the order they are written.
+    private static readonly Version BuiltInVersion = new(4, 4, 0);
+
+    private readonly Matrix3 _rgbToXyz;
+    private readonly ToneCurveSet _trc;
+    private readonly bool _hasMatrix;
+
+    // A built-in, or a profile the older reader made. Until that reader goes, a gray or CMYK profile it made keeps
+    // sRGB's matrix and curves as placeholders, which the engine reads for a profile a .dfp registered.
     internal ColorProfile(
         ColorProfileId id,
         string description,
@@ -23,44 +35,118 @@ public sealed class ColorProfile
         Id = id;
         Description = description;
         ColorSpace = colorSpace;
-        RgbToXyz = rgbToXyz;
         IccBytes = iccBytes;
-        Trc = trc;
+        Version = BuiltInVersion;
+        ProfileClass = ProfileClass.Display;
+        ConnectionSpace = ColorSpaceClass.Xyz;
+        HeaderIntent = RenderingIntent.Perceptual;
+        IsMatrixShaper = colorSpace == ColorSpaceClass.Rgb;
+        _rgbToXyz = rgbToXyz;
+        _trc = trc;
+        _hasMatrix = true;
     }
 
-    // A profile the ICC reader parsed. Until the reader fills in the colourants and curves, the matrix members hold
-    // sRGB's, as they do for every profile that is not a matrix profile.
+    // A profile the ICC reader parsed.
     internal ColorProfile(IccProfileData data)
-        : this(
-            new ColorProfileId(IccReader.ContentId(data.Bytes.Span)),
-            "Embedded ICC profile",
-            data.ColorSpace switch
-            {
-                IccSignature.Gray => ColorSpaceClass.Gray,
-                IccSignature.Cmyk => ColorSpaceClass.Cmyk,
-                _ => ColorSpaceClass.Rgb,
-            },
-            Matrix3.SRgbToXyz,
-            data.Bytes,
-            ToneCurveSet.Srgb
-        )
     {
         Data = data;
+        Id = new ColorProfileId(IccReader.ContentId(data.Bytes.Span));
+        Description = data.Description;
+        IccBytes = data.Bytes;
+        Version = new Version((int)(data.Version >> 24), (int)((data.Version >> 20) & 0xF), (int)((data.Version >> 16) & 0xF));
+        ProfileClass = data.DeviceClass switch
+        {
+            IccSignature.InputClass => ProfileClass.Input,
+            IccSignature.OutputClass => ProfileClass.Output,
+            IccSignature.ColorSpaceClass => ProfileClass.ColorSpace,
+            _ => ProfileClass.Display,
+        };
+        ColorSpace = SpaceOf(data.ColorSpace);
+        ConnectionSpace = SpaceOf(data.ConnectionSpace);
+        HeaderIntent =
+            data.HeaderIntent <= (uint)RenderingIntent.AbsoluteColorimetric
+                ? (RenderingIntent)data.HeaderIntent
+                : RenderingIntent.Perceptual;
+        GrayTrc = data.GrayTrc;
+
+        // ICC stores colourants adapted to the D50 connection space; the matrix here is D65, as every built-in's is.
+        IsMatrixShaper = data.Colorants is not null;
+        _hasMatrix = IsMatrixShaper;
+        _rgbToXyz = data.Colorants is { } colorants ? Matrix3.BradfordD50ToD65.Multiply(colorants) : Matrix3.SRgbToXyz;
+        _trc = data.Trc ?? ToneCurveSet.Srgb;
     }
+
+    /// <summary>
+    /// Parses an ICC profile: version 2 or 4; an input, display, output or colour-space profile; gray, RGB, CMYK, Lab
+    /// or XYZ device values; a matrix with tone curves or lookup tables. The profile keeps <paramref name="icc"/>
+    /// without copying it.
+    /// </summary>
+    /// <param name="icc">The profile's bytes.</param>
+    /// <param name="limits">The largest profile and tag count accepted; the defaults when null.</param>
+    /// <param name="cancellationToken">Checked once per tag.</param>
+    /// <exception cref="ImageLimitExceededException">The profile is over a limit; nothing was allocated for it.</exception>
+    /// <exception cref="MalformedFileException">The bytes are not a profile, or a lookup table does not fit its tag.</exception>
+    /// <exception cref="UnsupportedFormatException">
+    /// The version, class or colour space is not one of those above, or the profile has neither its three colourants
+    /// nor a lookup table.
+    /// </exception>
+    public static ColorProfile Parse(
+        ReadOnlyMemory<byte> icc,
+        ColorProfileLimits? limits = null,
+        CancellationToken cancellationToken = default
+    ) => new(IccReader.Read(icc, limits ?? ColorProfileLimits.Default, cancellationToken));
 
     public ColorProfileId Id { get; }
     public string Description { get; }
+
+    /// <summary>The colour space of the profile's device values.</summary>
     public ColorSpaceClass ColorSpace { get; }
     public ReadOnlyMemory<byte> IccBytes { get; } // empty for built-ins
-    internal Matrix3 RgbToXyz { get; }
+
+    /// <summary>The ICC version the profile declares: 4.4 for a built-in.</summary>
+    public Version Version { get; }
+
+    /// <summary>The device class the profile declares: a display for a built-in.</summary>
+    public ProfileClass ProfileClass { get; }
+
+    /// <summary>The profile's connection space: <see cref="ColorSpaceClass.Xyz"/> or <see cref="ColorSpaceClass.Lab"/>.</summary>
+    public ColorSpaceClass ConnectionSpace { get; }
+
+    /// <summary>
+    /// The rendering intent the profile's header names, which a conversion does not follow: it takes its intent from
+    /// its options. A value ICC does not define reads as <see cref="RenderingIntent.Perceptual"/>.
+    /// </summary>
+    public RenderingIntent HeaderIntent { get; }
+
+    /// <summary>True for an RGB profile that holds its three colourants: a matrix with tone curves.</summary>
+    public bool IsMatrixShaper { get; }
+
+    /// <summary>Linear RGB to XYZ relative to D65. Only a matrix profile has one.</summary>
+    internal Matrix3 RgbToXyz => _hasMatrix ? _rgbToXyz : throw NoMatrix();
 
     // The profile's own transfer characteristic. Conversions decode with the source's and re-encode
     // with the destination's; before this existed both ends used sRGB's, which silently mis-decoded
     // every wide-gamut document on the one path that converts (ExportService).
-    internal ToneCurveSet Trc { get; }
+    internal ToneCurveSet Trc => _hasMatrix ? _trc : throw NoMatrix();
+
+    /// <summary>A gray profile's <c>kTRC</c> curve, sRGB's when the profile has none; null for any other profile.</summary>
+    internal ToneCurve? GrayTrc { get; }
 
     // What the ICC reader parsed; null for a built-in and for a profile the older reader made.
     internal IccProfileData? Data { get; }
+
+    private static ColorSpaceClass SpaceOf(uint signature) =>
+        signature switch
+        {
+            IccSignature.Gray => ColorSpaceClass.Gray,
+            IccSignature.Cmyk => ColorSpaceClass.Cmyk,
+            IccSignature.Lab => ColorSpaceClass.Lab,
+            IccSignature.Xyz => ColorSpaceClass.Xyz,
+            _ => ColorSpaceClass.Rgb,
+        };
+
+    private static InvalidOperationException NoMatrix() =>
+        new("The profile is not a matrix profile: it has no matrix and no tone curves.");
 
     // Canonical built-ins (canon #1): stable ids so cross-stage references and .dfp resolve. They carry
     // synthetic matrices and no ICC bytes; the ids stay byte-stable (doc 03).

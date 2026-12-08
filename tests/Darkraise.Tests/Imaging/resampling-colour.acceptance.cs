@@ -1,0 +1,60 @@
+using Darkraise.Imaging.Tests.Color;
+using Xunit;
+
+namespace Darkraise.Imaging.Tests;
+
+// Acceptance tests for the resampling and colour spec (docs/dforge/specs/2026-12-08-resampling-colour-design.md), one
+// fact per statement (A<n> -> A<n>_...), each calling the tests that prove it. The task that completes a statement
+// adds its fact.
+public sealed class ResamplingColourAcceptanceTests
+{
+    // The unit half: the profiles of every kind and table type are read from the conformance corpus by its theory.
+    [Fact]
+    public void A9_ParseReadsTheHeaderAndTheTagTypes()
+    {
+        var parse = new ColorProfileParseTests();
+        parse.Parse_reports_the_header();
+        parse.Parse_reports_the_intent_and_limits_follow_decode_limits();
+        parse.The_one_tag_rule();
+        parse.Parse_reads_the_tables_a_profile_shares_once();
+
+        var types = new IccTagTypeTests();
+        types.CurveType_with_no_entry_is_the_identity();
+        types.CurveType_with_one_entry_is_a_gamma();
+        types.CurveType_with_more_entries_is_a_table();
+        for (int function = 0; function <= 4; function++)
+            types.ParametricCurveType_follows_its_formula(function);
+        types.XyzType_decodes_s15Fixed16();
+        types.S15Fixed16ArrayType_decodes_its_values();
+        types.TextDescriptionType_gives_the_description();
+        types.MultiLocalizedUnicodeType_gives_the_description();
+        types.Lut8Type_gives_its_grid_and_channels();
+        types.Lut16Type_gives_its_grid_and_channels();
+        types.LutAToBType_gives_its_grid_and_channels();
+        types.LutBToAType_gives_its_grid_and_channels();
+        types.LutAToBType_applies_its_matrix_and_its_parametric_curves();
+
+        // The existing reader's assertions, with Read replaced by Parse and the two changes the spec states.
+        var reader = new IccProfileReaderTests();
+        reader.Srgb_IsAnRgbProfileWhoseCurveDecodesLikeSrgb();
+        reader.Primaries_MatchTheBuiltInSrgbMatrix();
+        reader.Gray_ReadsItsCurveAndHasNoMatrix();
+        reader.Id_IsAContentHash();
+        reader.MoreTagsThanTheLimit_IsOverALimit();
+        reader.AV2TextDescription_IsRead();
+        reader.ATabulatedCurve_InterpolatesItsEntries();
+    }
+
+    // The unit half: the malformed list is the conformance corpus's.
+    [Fact]
+    public void A10_ParseRefusesWhatItCannotReadAndStaysUnderItsLimits()
+    {
+        var parse = new ColorProfileParseTests();
+        foreach (var row in ColorProfileParseTests.Refusals())
+            parse.Parse_refuses(row.Data.Item1, row.Data.Item2);
+        parse.Parse_refuses_a_profile_over_the_callers_limits();
+        parse.Parse_refuses_a_cancelled_token();
+        parse.Parse_bounds_what_overlapping_tags_allocate();
+        new IccTagTypeTests().A_table_that_does_not_fit_or_disagrees_on_channels_is_malformed();
+    }
+}
