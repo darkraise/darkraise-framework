@@ -134,23 +134,12 @@ public sealed class GitHistoryTests : IDisposable
         await foreach (var commit in GitHistory.ReadManagedAsync(_environment.Runner, layout, query))
         {
             records.Add(CrossCheckHarness.FormatRecord(commit));
-            // The first batch is complete and its session disposed, so nothing holds the old pack.
             if (records.Count == GitHistory.FirstBatchSize)
-            {
-                foreach (var index in oldPacks)
-                {
-                    using var exclusive = new FileStream(
-                        Path.ChangeExtension(index, ".pack"),
-                        FileMode.Open,
-                        FileAccess.Read,
-                        FileShare.None
-                    );
-                }
                 await _environment.GitAsync(repository, "repack", "-adfq");
-            }
         }
 
         Assert.DoesNotContain(ObjectFixtures.IndexPaths(repository), oldPacks.Contains);
+        Assert.All(oldPacks, index => Assert.False(File.Exists(Path.ChangeExtension(index, ".pack"))));
         CrossCheckHarness.AssertSameRecords(await CrossCheckHarness.GitRecordsAsync(_environment.Runner, layout, query), records);
     }
 

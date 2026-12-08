@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text;
+using Darkraise.Git.Config;
 using Darkraise.Git.Execution;
 using Darkraise.Git.Layout;
 using Darkraise.Git.Objects;
@@ -139,7 +140,10 @@ public static class GitHistory
         {
             try
             {
-                history = await Task.Run(() => PrepareAsync(runner, layout, query, starts, cancellationToken), cancellationToken)
+                history = await Task.Run(
+                        () => PrepareAsync(runner, layout, query, starts, options, cancellationToken),
+                        cancellationToken
+                    )
                     .ConfigureAwait(false);
             }
             catch (Exception exception) when (IsFallbackReason(exception))
@@ -195,6 +199,7 @@ public static class GitHistory
         finally
         {
             await managed.DisposeAsync().ConfigureAwait(false);
+            history.Dispose();
         }
 
         if (!failed)
@@ -333,7 +338,7 @@ public static class GitHistory
             throw new ManagedHistoryUnavailableException(reason);
 
         var refs = await RefStore.ReadAsync(runner, layout, cancellationToken).ConfigureAwait(false);
-        return await PrepareSupportedAsync(runner, layout, query, StartObjects(refs, query.Revisions), cancellationToken)
+        return await PrepareSupportedAsync(runner, layout, query, StartObjects(refs, query.Revisions), null, cancellationToken)
             .ConfigureAwait(false);
     }
 
@@ -343,13 +348,14 @@ public static class GitHistory
         RepositoryLayout layout,
         LogQuery query,
         IReadOnlyList<string> starts,
+        HistoryReadOptions? options,
         CancellationToken cancellationToken
     )
     {
         var reason = UnsupportedReason(layout, query);
         if (reason is not null)
             throw new ManagedHistoryUnavailableException(reason);
-        return PrepareSupportedAsync(runner, layout, query, starts, cancellationToken);
+        return PrepareSupportedAsync(runner, layout, query, starts, options, cancellationToken);
     }
 
     private static async Task<ManagedHistory> PrepareSupportedAsync(
@@ -357,21 +363,40 @@ public static class GitHistory
         RepositoryLayout layout,
         LogQuery query,
         IReadOnlyList<string> starts,
+        HistoryReadOptions? options,
         CancellationToken cancellationToken
     )
     {
-        var database = ObjectDatabase.Open(layout);
+        var database = options?.Objects ?? ObjectDatabase.Open(layout);
         // The walk needs core.commitGraph, so the settings are read first.
-        var (mailmapFile, hasMailmapBlob, commitGraphEnabled) = await ReadSettingsAsync(runner, layout, cancellationToken)
+        var (mailmapFile, hasMailmapBlob, commitGraphEnabled) = await SettingsAsync(
+                runner,
+                layout,
+                options?.Config,
+                cancellationToken
+            )
             .ConfigureAwait(false);
         if (hasMailmapBlob)
             throw new ManagedHistoryUnavailableException("mailmap.blob is configured");
 
-        var order = await Task.Run(() => Walk(layout, database, starts, commitGraphEnabled, cancellationToken), cancellationToken)
-            .ConfigureAwait(false);
-        if (query.MaxCount is int maxCount && maxCount >= 0 && order.Count > maxCount)
-            order.RemoveRange(maxCount, order.Count - maxCount);
-        return new ManagedHistory(database, order, Mailmap.Load(layout, mailmapFile));
+        // The walk and every batch share one session; the history disposes it when its enumeration ends.
+        var session = database.OpenSession();
+        try
+        {
+            var order = await Task.Run(
+                    () => Walk(layout, database, session, starts, commitGraphEnabled, cancellationToken),
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+            if (query.MaxCount is int maxCount && maxCount >= 0 && order.Count > maxCount)
+                order.RemoveRange(maxCount, order.Count - maxCount);
+            return new ManagedHistory(database, order, Mailmap.Load(layout, mailmapFile), session);
+        }
+        catch
+        {
+            session.Dispose();
+            throw;
+        }
     }
 
     internal static List<string> StartObjects(RefSnapshot refs, IReadOnlyList<string> revisions)
@@ -460,6 +485,7 @@ public static class GitHistory
     private static List<HistoryNode> Walk(
         RepositoryLayout layout,
         ObjectDatabase database,
+        ObjectReadSession session,
         IReadOnlyList<string> starts,
         bool commitGraphEnabled,
         CancellationToken cancellationToken
@@ -468,8 +494,46 @@ public static class GitHistory
         // git ignores the commit-graph in a shallow repository: the graph would still hold the cut parents.
         var shallow = ShallowFile.Read(layout);
         var graph = shallow is null && commitGraphEnabled ? database.ReadCommitGraph() : null;
-        using var session = database.OpenSession();
         return HistoryWalker.Walk(session, graph, shallow, starts, cancellationToken);
+    }
+
+    // A caller's config snapshot answers without a process, except for a mailmap.file only git can expand.
+    private static async Task<(string? File, bool HasBlob, bool CommitGraphEnabled)> SettingsAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        GitConfigCache? config,
+        CancellationToken cancellationToken
+    )
+    {
+        if (config is not null)
+        {
+            var snapshot = await config.GetAsync(cancellationToken).ConfigureAwait(false);
+            var file = snapshot.Get("mailmap.file");
+            if (file is null || TryExpandPath(runner, file, out file))
+            {
+                return (
+                    file,
+                    snapshot.GetAll("mailmap.blob").Any(value => value.Length > 0),
+                    ObjectStoreSupport.IsTrue(snapshot.Get("core.commitgraph"))
+                );
+            }
+        }
+        return await ReadSettingsAsync(runner, layout, cancellationToken).ConfigureAwait(false);
+    }
+
+    // git config --type=path's expansion for the cases that need no account lookup or install prefix: "~/" is
+    // the home git sees, and a value without a leading "~" or "%(prefix)" is kept.
+    private static bool TryExpandPath(GitRunner runner, string value, out string path)
+    {
+        path = value;
+        if (value.StartsWith("~/", StringComparison.Ordinal))
+        {
+            var home = runner.Options.Isolation?.HomeDirectory
+                ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            path = home + value[1..];
+            return true;
+        }
+        return !value.StartsWith('~') && !value.StartsWith("%(prefix)", StringComparison.Ordinal);
     }
 
     // git log applies mailmap.file, mailmap.blob and core.commitGraph from every config layer, so ask git for
@@ -513,8 +577,15 @@ public static class GitHistory
     }
 }
 
-internal sealed class ManagedHistory(ObjectDatabase database, IReadOnlyList<HistoryNode> order, Mailmap mailmap)
+internal sealed class ManagedHistory(
+    ObjectDatabase database,
+    IReadOnlyList<HistoryNode> order,
+    Mailmap mailmap,
+    ObjectReadSession? session = null
+) : IDisposable
 {
+    private ObjectReadSession? _session = session;
+
     public int Count => order.Count;
 
     public ObjectDatabase Database => database;
@@ -523,30 +594,44 @@ internal sealed class ManagedHistory(ObjectDatabase database, IReadOnlyList<Hist
 
     public Mailmap Mailmap => mailmap;
 
-    // Each batch opens and disposes its own read session, so no pack handle is held between batches or
-    // while the consumer is idle.
+    // One session serves every batch, one at a time, and is disposed when the enumeration ends, fails or is
+    // cancelled, so pack handles are held for the read and not after it.
     public async IAsyncEnumerable<CommitInfo> ReadAsync([EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var position = 0;
-        var size = GitHistory.FirstBatchSize;
-        while (position < order.Count)
+        try
         {
-            var start = position;
-            var count = Math.Min(size, order.Count - position);
-            var batch = await Task.Run(() => ReadBatch(start, count, cancellationToken), cancellationToken).ConfigureAwait(false);
-            foreach (var commit in batch)
+            var position = 0;
+            var size = GitHistory.FirstBatchSize;
+            while (position < order.Count)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                yield return commit;
+                var start = position;
+                var count = Math.Min(size, order.Count - position);
+                var batch = await Task.Run(() => ReadBatch(start, count, cancellationToken), cancellationToken)
+                    .ConfigureAwait(false);
+                foreach (var commit in batch)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    yield return commit;
+                }
+                position += count;
+                size = GitHistory.BatchSize;
             }
-            position += count;
-            size = GitHistory.BatchSize;
         }
+        finally
+        {
+            Dispose();
+        }
+    }
+
+    public void Dispose()
+    {
+        _session?.Dispose();
+        _session = null;
     }
 
     private CommitInfo[] ReadBatch(int start, int count, CancellationToken cancellationToken)
     {
-        using var session = database.OpenSession();
+        var session = _session ??= database.OpenSession();
         var unread = new List<string>();
         for (var i = 0; i < count; i++)
         {

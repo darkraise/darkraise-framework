@@ -20,6 +20,7 @@ public sealed class ObjectDatabase
     private int _multiPackIndexParses;
     private int _commitGraphParses;
     private int _sessionsOpened;
+    private int _runRents;
 
     private ObjectDatabase(string objectsDirectory)
     {
@@ -79,6 +80,10 @@ public sealed class ObjectDatabase
         new(Volatile.Read(ref _indexParses), Volatile.Read(ref _multiPackIndexParses), Volatile.Read(ref _commitGraphParses));
 
     internal int SessionsOpenedForTest => Volatile.Read(ref _sessionsOpened);
+
+    internal int RunRentsForTest => Volatile.Read(ref _runRents);
+
+    internal void CountRunRent() => Interlocked.Increment(ref _runRents);
 
     // A session resolves the directories again when the alternates file changed since they were resolved.
     private ObjectDatabase Opening()

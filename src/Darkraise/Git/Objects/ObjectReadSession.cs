@@ -1,9 +1,10 @@
+using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 
 namespace Darkraise.Git.Objects;
 
-// Not thread-safe: one session serves one query batch on one thread.
+// Not thread-safe: one session serves one read, one caller at a time.
 public sealed class ObjectReadSession : IDisposable
 {
     // git writes chains of at most 4095; anything longer is a corrupt pack or a reference-delta cycle.
@@ -82,6 +83,8 @@ public sealed class ObjectReadSession : IDisposable
             _cache.Clear();
         _lastHit = null;
         _pending.Clear();
+        if (_run is not null)
+            ArrayPool<byte>.Shared.Return(_run);
         _run = null;
         _hash.Dispose();
     }
@@ -193,7 +196,13 @@ public sealed class ObjectReadSession : IDisposable
         var start = located[first].Offset;
         var length = (int)(located[last].End - start);
         if (_run is null || _run.Length < length)
-            _run = new byte[length];
+        {
+            if (_run is not null)
+                ArrayPool<byte>.Shared.Return(_run);
+            // No run exceeds RunLimit, so a first rental of that size lasts the session.
+            _run = ArrayPool<byte>.Shared.Rent(Math.Max(length, RunLimit));
+            _database.CountRunRent();
+        }
         pack.ReadExactlyAt(start, _run.AsSpan(0, length));
         for (var k = first; k <= last; k++)
         {
