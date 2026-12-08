@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using Darkraise.Imaging.Color.Icc;
 
 namespace Darkraise.Imaging.Color;
@@ -20,6 +21,9 @@ public sealed class ColorProfile
     private readonly Matrix3 _rgbToXyz;
     private readonly ToneCurveSet _trc;
     private readonly bool _hasMatrix;
+
+    // What ToIcc returns for a profile without bytes of its own, written on first use.
+    private byte[]? _written;
 
     // A built-in, or a profile the older reader made. Until that reader goes, a gray or CMYK profile it made keeps
     // sRGB's matrix and curves as placeholders, which the engine reads for a profile a .dfp registered.
@@ -76,10 +80,20 @@ public sealed class ColorProfile
         _trc = data.Trc ?? ToneCurveSet.Srgb;
     }
 
+    // A built-in that links through tables: it is read from the bytes ToIcc returns and keeps its own id and no
+    // bytes, as the matrix built-ins do.
+    private ColorProfile(ColorProfileId id, byte[] written)
+        : this(IccReader.Read(written, ColorProfileLimits.Default, CancellationToken.None))
+    {
+        Id = id;
+        IccBytes = ReadOnlyMemory<byte>.Empty;
+        _written = written;
+    }
+
     /// <summary>
     /// Parses an ICC profile: version 2 or 4; an input, display, output or colour-space profile; gray, RGB, CMYK, Lab
     /// or XYZ device values; a matrix with tone curves or lookup tables. The profile keeps <paramref name="icc"/>
-    /// without copying it.
+    /// without copying it. Bytes equal to a built-in's <see cref="ToIcc"/> give that built-in itself.
     /// </summary>
     /// <param name="icc">The profile's bytes.</param>
     /// <param name="limits">The largest profile and tag count accepted; the defaults when null.</param>
@@ -94,7 +108,30 @@ public sealed class ColorProfile
         ReadOnlyMemory<byte> icc,
         ColorProfileLimits? limits = null,
         CancellationToken cancellationToken = default
-    ) => new(IccReader.Read(icc, limits ?? ColorProfileLimits.Default, cancellationToken));
+    )
+    {
+        limits ??= ColorProfileLimits.Default;
+        return BuiltInOf(icc.Span, limits) ?? new ColorProfile(IccReader.Read(icc, limits, cancellationToken));
+    }
+
+    /// <summary>
+    /// The profile as ICC bytes: the bytes a parsed profile was read from, and for a built-in a version 4 profile
+    /// (a display profile with its colourants and parametric curves; <see cref="LabD50"/> a colour-space profile
+    /// with identity tables). A built-in's bytes are the same on every call and in every process, and
+    /// <see cref="Parse"/> of them returns the built-in.
+    /// </summary>
+    public ReadOnlyMemory<byte> ToIcc()
+    {
+        if (!IccBytes.IsEmpty)
+            return IccBytes;
+        byte[]? written = Volatile.Read(ref _written);
+        if (written is null)
+        {
+            written = IccWriter.Write(this);
+            written = Interlocked.CompareExchange(ref _written, written, null) ?? written;
+        }
+        return written;
+    }
 
     public ColorProfileId Id { get; }
     public string Description { get; }
@@ -159,6 +196,20 @@ public sealed class ColorProfile
             _ => ColorSpaceClass.Rgb,
         };
 
+    // The built-in whose written bytes these are, unless the limits would refuse them as they would any profile.
+    private static ColorProfile? BuiltInOf(ReadOnlySpan<byte> icc, ColorProfileLimits limits)
+    {
+        if (icc.Length > limits.MaxProfileBytes)
+            return null;
+        foreach (ColorProfile builtIn in BuiltIns)
+        {
+            ReadOnlySpan<byte> written = builtIn.ToIcc().Span;
+            if (icc.SequenceEqual(written))
+                return BinaryPrimitives.ReadUInt32BigEndian(written[128..]) <= limits.MaxTags ? builtIn : null;
+        }
+        return null;
+    }
+
     private static InvalidOperationException NoMatrix() =>
         new("The profile is not a matrix profile: it has no matrix and no tone curves.");
 
@@ -194,4 +245,13 @@ public sealed class ColorProfile
         ReadOnlyMemory<byte>.Empty,
         ToneCurveSet.Srgb
     );
+
+    /// <summary>
+    /// CIE L*a*b* relative to D50, the Lab of ICC's connection space: what Lab pixels without a profile are taken
+    /// to be. It can be the source or the target of a conversion at every rendering intent.
+    /// </summary>
+    public static readonly ColorProfile LabD50 = new(new ColorProfileId("Lab D50"), IccWriter.LabD50("Lab D50"));
+
+    // After the built-ins it lists.
+    private static readonly ColorProfile[] BuiltIns = [SRgb, AdobeRgbCompatible, DisplayP3, LabD50];
 }
