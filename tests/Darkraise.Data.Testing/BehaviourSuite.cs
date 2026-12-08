@@ -390,6 +390,11 @@ public static class BehaviourSuite
         Test(JobStoreClaims.Jobs_a_fetch_gives_up_after_thirty_three_lost_races, "postgres"),
         Test(JobStoreClaims.Jobs_a_job_requeued_for_a_retry_is_not_claimed_from_a_stale_read, "postgres"),
         Test(JobStoreClaims.Jobs_a_fetch_returns_the_oldest_enqueued_job, "postgres"),
+        Test(JobStoreBatches.Jobs_two_pollers_return_each_due_job_once, "postgres"),
+        Test(JobStoreBatches.Jobs_a_requeue_takes_jobs_at_or_before_the_threshold, "postgres"),
+        Test(JobStoreBatches.Jobs_a_renewal_between_the_sweeps_read_and_write_keeps_the_job, "postgres"),
+        Test(JobStoreBatches.Jobs_two_sweeps_return_each_abandoned_job_once, "postgres"),
+        Test(JobStoreBatches.Jobs_a_batch_that_fails_midway_returns_what_it_changed, "postgres"),
 #endif
     ];
 
