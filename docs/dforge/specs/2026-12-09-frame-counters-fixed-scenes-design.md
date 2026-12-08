@@ -89,16 +89,25 @@ exactly while the event has a subscriber; there is no second switch.
   the UI thread after `EndDraw`, once per frame. A paint that fails or loses the device still reports its frame.
 - **Layout** is the wall time of every outermost layout pass run on the UI thread for the window or a host inside it
   since the previous frame was reported. A pass that runs inside another is part of it and is not counted again.
-  A scope is entered at `Window.FillChildren`, `ContainerControl.PerformLayout`, `Control.LayoutHost` and the flush
-  of `BatchHostLayouts`; a per-thread depth tells the outermost scope from a nested one. Passes that no paint
-  follows stay accumulated for the next frame.
+  A scope is entered at `Window.FillChildren`, the body of the virtual `ContainerControl.PerformLayout`,
+  `Control.LayoutHost` and the flush of `BatchHostLayouts`; a per-thread depth tells the outermost scope from a
+  nested one. Passes that no paint follows stay accumulated for the next frame.
+- **What Layout does not count.** 30 files override `PerformLayout` without calling the base body (`Panel` and
+  `ScrollViewer` among them). Such an override is counted when it runs through `LayoutHost`, the batch flush,
+  `FillChildren` or inside a counted pass, which is how a host layout request and a window relayout reach it; a
+  direct call of it outside those scopes is not counted, and neither is work that is not a layout pass
+  (`ScrollViewer.ScrollTo` repositions its children without one). No override is edited and `PerformLayout` keeps
+  its signature. The XML documentation of `Layout` states the limit, and A6 holds the floor for the 50-card case.
 - **Paint** runs from `BeginDraw` to the start of `EndDraw`. **Present** is the `EndDraw` call. Until R14 gives
   presentation its own call, Present includes Direct2D's command flush; the XML documentation of both says so.
   Both are CPU wall time on the UI thread, not GPU time.
 - **Record** is `TimeSpan.Zero` and stays in the contract so that R11 changes a value, not the type.
-- **Off costs one null check.** With no subscriber, no timestamp is read and no accumulator is written.
-  Timestamps come from `Stopwatch.GetTimestamp()` through one internal seam, so a test can count the reads and
-  supply a fake clock.
+- **Off costs one check.** A paint tests the window's event field. A layout scope tests one static count of the
+  windows that have a subscriber; while it is zero nothing else runs. While it is not zero, the outermost pass is
+  attributed to the `Window` that owns the control being laid out (`OwnerWindow`), and a pass whose owner has no
+  subscriber, or that has no owning `Window`, reads no timestamp. With no subscriber on a window, no timestamp is
+  read and no accumulator is written for it. Timestamps come from `Stopwatch.GetTimestamp()` through one internal
+  seam, so a test can count the reads and supply a fake clock.
 - The arithmetic lives in one internal type, `FrameTimer` (one per window): layout scope enter and exit, paint
   begin, paint end, present end. `Window` only calls it. Tests drive it and the window's layout seams without a
   window handle.
@@ -107,7 +116,8 @@ exactly while the event has a subscriber; there is no second switch.
 
 `MotionSettings` gets a public override, `public static bool? Override { get; set; }` (null follows the system
 setting; a change that flips the effective value raises `Changed`), because the animation scene must do the same
-work on a Windows Server runner as on a desktop (A19).
+work on a Windows Server runner as on a desktop (A19). The internal test seam `AnimationsEnabledForTests` stays and
+keeps precedence over it, so no existing test changes.
 
 ### 3.2 The runner (R4, R63)
 
@@ -117,13 +127,18 @@ internals, so it measures what an app can). It is in the solution and is not pac
 `Darkraise.Win32UI.Tests`, which references it as `Darkraise.Tests` references the AOT check app.
 
 It starts through `DarkraiseApplication.RunAot`, queues the walk from `OnStarted` with `MessageLoop.BeginInvoke`
-and ends with `MessageLoop.Exit(code)`, as `samples/Darkraise.Win32UIGuiVerify` does. Before the window exists it
-calls `ThemeManager.Initialize(AppTheme.Dark, …)` with fixed arguments, `AnimationClock.Pin()` and
+and ends with `MessageLoop.Exit(code)`; the queue and the exit are `samples/Darkraise.Win32UIGuiVerify`'s, which
+starts through `Run`. Its `Configure` fixes the theme (`Theme` dark, `Surface` neutral, `PersistTheme` false,
+every other axis at its default); before the application starts it calls `AnimationClock.Pin()` and sets
 `MotionSettings.Override = true`; it parks the pointer outside the window as the capture harness does.
 
-**One scene, one window.** Each scene builds its tree from seeded data, is shown in a window whose client area is
-960 by 640 logical pixels (it fits a 1024 by 768 runner desktop at 100% and a desktop at 150%), settles by advancing
-the clock one second and painting, then runs its frames:
+**One window, one scene at a time.** The window is the application's root window, the one `OnStarted` receives
+(`DarkraiseApplication` is the only public way to start the message loop), with a client area of 960 by 640 logical
+pixels: it fits a 1024 by 768 runner desktop at 100% and a 1920 by 1080 desktop at 150%. Each scene builds its tree
+from seeded data and is mounted into that window after the previous scene's tree is removed, as the checks of
+`samples/Darkraise.Win32UIGuiVerify` are. `FrameNumber` therefore runs on across scenes; the runner pairs a step with
+the `FrameTimings` raised during the paint it forced. A scene settles by advancing the clock one second and
+painting, then runs its frames:
 
 1. apply the scene's step;
 2. `AnimationClock.Advance(window, 16 ms)`;
@@ -131,23 +146,27 @@ the clock one second and painting, then runs its frames:
    declares it;
 4. take the `FrameTimings` the window raised for that paint.
 
-The first `--warmup` frames (default 30) are discarded.
+The `Frames` column counts measured frames. `--warmup` frames (default 30) run the same steps before them and are
+discarded; `--frames N` replaces the count of every chosen scene.
 
 | Id | Tree | Step | Frames | Action time |
 |---|---|---|---|---|
-| `cards-50` | a `ScrollViewer` over a `WrapPanel` of 50 cards, each from one fixed recipe, at least 1,400 controls in all | the text of one label in card 25 alternates between a short and a long string | 200 | no |
-| `list-scroll` | a `ScrollViewer` over a vertical stack of 2,000 rows (an icon and two labels in a panel) | `ScrollTo` 120 pixels further, back to 0 at the end | 200 | no |
+| `cards-50` | a `ScrollViewer` over a `WrapPanel` of 50 cards, each from one fixed recipe, at least 1,400 controls in all | the text of one label in card 25 alternates between a short and a long string | 200 | yes |
+| `list-scroll` | a `ScrollViewer` over a vertical stack of 2,000 rows (an icon and two labels in a panel) | `ScrollTo` 120 pixels further, back to 0 at the end | 200 | yes |
 | `animation` | a grid of 24 `Spinner`, 24 indeterminate `ProgressBar` and 12 `Skeleton` | none: the clock advance is the step | 200 | no |
 | `code-edit-10mb` | a `CodeDisplay`, `ReadOnly` false, holding 10,485,760 characters of generated source, caret in the middle line | `TypeText("x")` | 50 | yes |
 | `grid-sort-100k` | a `DataGrid` of 100,000 seeded rows and six columns | `SortBy` the next column, alternating direction, so every step reorders | 50 | yes |
 
-**Action time** is the wall time of the step call itself (`TypeText`, `SortBy`), which is neither layout nor paint;
-the runner measures it and reports it beside the counters.
+**Action time** is the wall time of the step call itself (the text change, `ScrollTo`, `TypeText`, `SortBy`); every
+scene with a step has one. It holds work no counter sees (a scroll's repositioning of 2,000 rows, an edit, a sort)
+and any layout pass the step runs at once, which `Layout` reports too. The runner measures it and reports it beside
+the counters; it is not part of `frame`.
 
 **Output.** For each scene and each of layout, record, paint, present, their sum (`frame`) and, where the scene has
 one, `action`: the median, the 10th and the 90th percentile in milliseconds to three decimals, and the median of
-`LayoutPasses`. The median of an even count is the mean of the two middle values; a percentile is nearest-rank
-(the value at position ⌈p × n / 100⌉ of the sorted values). The header names the build (`nativeaot` or `jit`, from
+`LayoutPasses`, beside the scene's control count and its measured and warm-up frame counts. The median of an even
+count is the mean of the two middle values; a percentile is nearest-rank (the value at position ⌈p × n / 100⌉ of
+the sorted values). The header names the build (`nativeaot` or `jit`, from
 `RuntimeFeature.IsDynamicCodeSupported`), the commit passed by `--commit`, the client size in pixels, the monitor
 scale, the Windows version, the processor name and count, and whether `DRUI_SOFTWARE_RENDER` forces software
 rendering. A JIT run adds the line `figures from a JIT build do not count`. `--json FILE` writes the same content
@@ -157,23 +176,26 @@ with `"schema": 1` through a source-generated `JsonSerializerContext`.
 [--list]`. Exit 0 when every chosen scene reported; 2 for an unknown scene id, a malformed number or an unknown
 option, before any window exists; 1 when a scene fails, and the message names it: an exception, a client area that
 is not 960 by 640 logical pixels, a frame for which the window raised no `FrameTimings`, or 300 seconds without
-finishing. A failed scene prints no figures; the scenes after it still run.
+finishing, checked between frames. A failed scene prints no figures; the scenes after it still run. A call that
+never returns is not the runner's to end: `tools/scenes.sh` runs it under `timeout 1800`.
 
 ### 3.3 Script, CI and the kept baseline
 
-- **`tools/scenes.sh [scene ids] [--frames N] [--jit] [--out DIR] [--keep]`.** On Windows it publishes the runner
-  with NativeAOT for win-x64 in Release (a trim or AOT warning fails it), runs it with the commit of `HEAD`, prints
-  the table and writes `scenes.json` under `--out`, then shuts the build server down. `--jit` builds Release and
-  runs under the JIT instead. `--keep` appends the report as one line to
-  `tests/Darkraise.Win32UI.Scenes/results.jsonl` and refuses a `jit` report. Off Windows it exits 2 with a message
-  naming the dispatch below, and builds nothing.
+- **`tools/scenes.sh [scene ids] [--frames N] [--jit] [--out DIR] [--keep] [--from FILE]`.** On Windows it
+  publishes the runner with NativeAOT for win-x64 in Release (a trim or AOT warning fails it), runs it under
+  `timeout 1800` with the commit of `HEAD`, prints the table and writes `scenes.json` under `--out`, then shuts the
+  build server down. `--jit` builds Release and runs under the JIT instead. `--keep` appends the report as one line
+  to `tests/Darkraise.Win32UI.Scenes/results.jsonl` and refuses a `jit` report. `--keep --from FILE` appends an
+  existing report (the dispatch's artifact) under the same refusal; it builds and runs nothing and works on every
+  system. Off Windows any other use exits 2 with a message naming the dispatch below, and builds nothing.
 - **`ci.yml` dispatch input `scenes`** (boolean). A job on `windows-latest` checks out, runs `tools/scenes.sh --out`
   in a step named `Fixed scenes`, and uploads `scenes.json` and the table as artifact `scenes-report`. From the
   Linux host: `tools/ci-dispatch.sh --expect-step "Fixed scenes" scenes=true`. Nothing runs it on a push; the
   job summary, a schedule and the ratchet are the later epic's (decision 5).
-- **Baselines.** The hosted runner's report at the epic's last commit is appended to `results.jsonl` (downloaded
-  from the artifact). The owner's machine is the other baseline (decision 2): the owner runs
-  `tools/scenes.sh --keep` there; that run is an owner check in the register, not an acceptance statement.
+- **Baselines.** The hosted runner's report at the epic's last commit is downloaded from the artifact and appended
+  to `results.jsonl` with `tools/scenes.sh --keep --from`. The owner's machine is the other baseline (decision 2):
+  the owner runs `tools/scenes.sh --keep` there; that run is an owner check in the register, not an acceptance
+  statement.
 
 ### 3.4 Documents
 
@@ -188,14 +210,16 @@ its body, as `CodecDocumentationTests` does for the imaging README.
 - Any change that makes a frame cheaper. A cost this epic's scenes expose is recorded, not fixed.
 - Frames of popup windows; GPU timing; Linux and macOS.
 - Making CS1591 an error for `Darkraise.Win32UI`: the project suppresses it (`NoWarn`), so gate 8's first clause
-  cannot be met for a public type there until M13's documentation epic lifts it. Every public declaration this
-  epic adds carries its XML documentation (A20), and the register holds the gap for the owner.
+  cannot be met for a public type there until the documentation work of M15 (Hardening, "documentation complete"
+  in the roadmap) lifts it. Every public declaration this epic adds carries its XML documentation (A20), and the
+  register holds the gap for the owner.
 
 ## 5. Testing
 
-- **`Darkraise.Win32UI.Tests`** (Windows dispatch, no window handle): `FrameTimer` with a fake clock (A1 to A5),
-  the window's layout seams against it (A3, A6), `MotionSettings.Override` (A19), the runner's statistics,
-  arguments, report and scene trees through its internals (A8 to A13), the README sample (A21).
+- **`Darkraise.Win32UI.Tests`** (Windows dispatch, no window handle): `FrameTimer` with a fake clock (A1 to A5,
+  A7), the window's layout seams against it (A3, A6), `MotionSettings.Override` (A19), the runner's statistics,
+  arguments, report, scene trees and failure reporting through its internals (A8 to A13, A23), the documentation
+  file and the project references (A20, A22), the README sample (A21).
 - **`tools/tests`** (Linux host): `tools/scenes.sh` off Windows and the `--keep` refusal (A14, A15), the workflow's
   `scenes` input and job (A16).
 - **The dispatch** is the only check of the real window path: `WM_PAINT` wiring, the NativeAOT publish and the
@@ -218,16 +242,16 @@ A10. [test, medium] `list-scroll` is a `ScrollViewer` over 2,000 rows that are n
 A11. [test, high] For the series 1 to 10 the runner's statistics give median 5.5, 10th percentile 1 and 90th percentile 9; for 1 to 5 they give 3, 1 and 5.
 A12. [test, neg, high] An unknown scene id, `--frames 0`, `--frames x` and an unknown option each exit 2 with a message naming the argument, before any window is created.
 A13. [test, high] The JSON report holds `"schema": 1`, the build, the commit, the client size, the scale and, for each scene, its frame and warm-up counts, its control count and the median, 10th and 90th percentile of each counter; the runner's own reader reads it back to equal values.
-A14. [test, neg, high] Off Windows `tools/scenes.sh` exits 2, names the `scenes=true` dispatch, and starts no build.
-A15. [test, neg, high] `tools/scenes.sh --keep` given a report whose build is `jit` appends nothing to `results.jsonl` and exits non-zero.
+A14. [test, neg, high] Off Windows `tools/scenes.sh` without `--from` exits 2, names the `scenes=true` dispatch, and starts no build.
+A15. [test, neg, high] `tools/scenes.sh --keep --from FILE` appends a report whose build is `nativeaot` to `results.jsonl` as one line, and for a report whose build is `jit` appends nothing and exits non-zero.
 A16. [test, high] `ci.yml` declares the boolean dispatch input `scenes` and a `windows-latest` job that runs only when it is set, whose step `Fixed scenes` runs `tools/scenes.sh` and whose upload step names the artifact `scenes-report`; no job triggered by a push runs it.
-A17. [demo, high] `tools/ci-dispatch.sh --expect-step "Fixed scenes" scenes=true` on the pushed branch exits 0: the runner is published with NativeAOT with no trim or AOT warning, and the artifact's table shows, for each of the five scenes, a median with its 10th and 90th percentile for layout, record, paint, present and frame, and for action in `code-edit-10mb` and `grid-sort-100k`, with build `nativeaot`.
+A17. [demo, high] `tools/ci-dispatch.sh --expect-step "Fixed scenes" scenes=true` on the pushed branch exits 0: the runner is published with NativeAOT with no trim or AOT warning, and the artifact's table shows, for each of the five scenes, a median with its 10th and 90th percentile for layout, record, paint, present and frame, and for action in every scene but `animation`, with build `nativeaot`.
 A18. [demo, high] `tests/Darkraise.Win32UI.Scenes/results.jsonl` holds the hosted runner's report of all five scenes at the epic's last commit.
 A19. [test, medium] With `MotionSettings.Override` set to true, `MotionSettings.AnimationsEnabled` is true whatever the system setting says; set back to null it follows the system setting again; a change of the effective value raises `Changed` once. Q: may the framework expose a public override of the system's reduced-motion setting, which the runner needs so that the animation scene does the same work on a Windows Server runner (where animations may be off) as on a desktop?
 A20. [test, high] Every public type and member this epic adds to `Darkraise.Win32UI` has an XML documentation comment, checked over the built assembly's documentation file.
 A21. [test, high] The `Frame timings` section of `src/Darkraise.Win32UI/README.md` holds a sample equal to the test body between `// README:frame-timings` and `// README:end`.
 A22. [test, neg, high] The runner's project references `Darkraise` and `Darkraise.Win32UI` only, and `Darkraise.Win32UI` grants it no internals.
-A23. [test, neg, high] A scene run whose client area is not 960 by 640 logical pixels, or in which a frame raised no `FrameTimings`, is reported as failed by name with no figures, and the run's exit code is 1.
+A23. [test, neg, high] A scene run while the window's client area is not 960 by 640 logical pixels, or in which a frame raised no `FrameTimings`, is reported as failed by name with no figures, the scenes after it still report, and the run's exit code is 1.
 
 ## Riskiest assumption
 
