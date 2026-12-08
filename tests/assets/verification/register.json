@@ -573,6 +573,39 @@
       "pathGlob": "fuzz/games-ktex-file/**",
       "storage": "git",
       "gate": "commit"
+    },
+    {
+      "id": "fuzz.games-zl-unpack",
+      "kind": "corpus",
+      "requirementIds": [
+        "R68"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/games-zl-unpack/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.games-zl01",
+      "kind": "corpus",
+      "requirementIds": [
+        "R68"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/games-zl01/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.games-zl-chunks",
+      "kind": "corpus",
+      "requirementIds": [
+        "R68"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/games-zl-chunks/**",
+      "storage": "git",
+      "gate": "commit"
     }
   ]
 }
