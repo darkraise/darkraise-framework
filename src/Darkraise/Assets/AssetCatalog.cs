@@ -170,6 +170,7 @@ public sealed class AssetCatalog : IDisposable
     /// <see cref="RefreshAsync"/>.
     /// </summary>
     /// <exception cref="DirectoryNotFoundException"><see cref="Root"/> no longer exists.</exception>
+    /// <exception cref="IOException">The system cannot watch the folder, as when it is out of watches.</exception>
     /// <exception cref="ObjectDisposedException">The catalogue is disposed.</exception>
     public void StartWatching()
     {
