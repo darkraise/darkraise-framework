@@ -28,7 +28,8 @@ public sealed record ConformanceCase(
     string? OracleCheck = null,
     int? Width = null,
     int? Height = null,
-    int? Channels = null
+    int? Channels = null,
+    string? Exception = null
 );
 
 // The names a manifest's pixelFormat may give: PixelFormat's static members, and the two float formats PFM decodes to.
@@ -111,7 +112,8 @@ public sealed record ConformanceManifest(
                 c.OracleCheck,
                 c.Width,
                 c.Height,
-                c.Channels
+                c.Channels,
+                c.Exception
             ))
             .ToArray();
         return new ConformanceManifest(

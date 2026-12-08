@@ -63,6 +63,8 @@ public sealed class ConformanceManifestTests : IDisposable
     [InlineData("generator-stray", "generatorOracle lists zz, which is no generator-oracle case")]
     [InlineData("pixel-format", "pixelFormat Foo names no pixel format")]
     [InlineData("frame-sizes-count", "frameSizes of a has 1 entries for 2 frames")]
+    [InlineData("exception-type", "case b: exception InvalidDataException is not a refusal's type")]
+    [InlineData("exception-on-decode", "case a: exception MalformedFileException is not a refusal's type")]
     public void Manifest_guard_catches(string violation, string expected)
     {
         var manifest = Build();
@@ -147,6 +149,12 @@ public sealed class ConformanceManifestTests : IDisposable
                 break;
             case "generator-stray":
                 Write(Path.Combine(Format, "source.json"), """{ "generatorOracle": [ { "id": "zz" } ] }""");
+                break;
+            case "exception-type":
+                b["exception"] = "InvalidDataException";
+                break;
+            case "exception-on-decode":
+                a["exception"] = "MalformedFileException";
                 break;
             case "pixel-format":
                 a["pixelFormat"] = "Foo";
