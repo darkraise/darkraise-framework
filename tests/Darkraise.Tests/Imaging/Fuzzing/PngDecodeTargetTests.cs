@@ -33,6 +33,8 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         "data-postgres-values",
         "data-postgres-scram",
         "data-postgres-connstring",
+        "games-ktex-decode",
+        "games-ktex-file",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",

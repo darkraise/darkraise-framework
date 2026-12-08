@@ -16,6 +16,8 @@ public static class FuzzTargets
         PostgresValuesTarget.Target,
         PostgresScramTarget.Target,
         PostgresConnectionStringTarget.Target,
+        KtexDecodeTarget.Target,
+        KtexFileTarget.Target,
         .. SelfTestTargets.All,
     ];
 

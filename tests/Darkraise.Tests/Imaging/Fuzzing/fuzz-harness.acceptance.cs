@@ -30,6 +30,8 @@ public sealed class FuzzHarnessAcceptanceTests
         "data-postgres-values",
         "data-postgres-scram",
         "data-postgres-connstring",
+        "games-ktex-decode",
+        "games-ktex-file",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",
@@ -106,6 +108,14 @@ public sealed class FuzzHarnessAcceptanceTests
             if (id.StartsWith("data-", StringComparison.Ordinal))
             {
                 Assert.Equal(new[] { "Darkraise.Data.Drivers" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The game format targets instrument their game module.
+            if (id.StartsWith("games-", StringComparison.Ordinal))
+            {
+                Assert.Equal(new[] { "Darkraise.Games.DontStarve" }, prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }
