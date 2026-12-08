@@ -15,7 +15,7 @@ namespace Darkraise.Jobs.Storage.Database;
 /// as the data module throws it, and <see cref="OperationCanceledException"/> is never wrapped.
 /// </remarks>
 [Experimental("DRDATA001")]
-public sealed partial class DatabaseJobStorage
+public sealed partial class DatabaseJobStorage : IJobStorage
 {
     private const string UndefinedColumn = "42703";
 

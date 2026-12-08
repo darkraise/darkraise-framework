@@ -395,6 +395,10 @@ public static class BehaviourSuite
         Test(JobStoreBatches.Jobs_a_renewal_between_the_sweeps_read_and_write_keeps_the_job, "postgres"),
         Test(JobStoreBatches.Jobs_two_sweeps_return_each_abandoned_job_once, "postgres"),
         Test(JobStoreBatches.Jobs_a_batch_that_fails_midway_returns_what_it_changed, "postgres"),
+        Test(JobStorePurge.Jobs_a_purge_deletes_jobs_with_their_history, "postgres"),
+        Test(JobStorePurge.Jobs_a_job_that_left_the_predicate_keeps_its_row_and_history, "postgres"),
+        Test(JobStorePurge.Jobs_a_purge_batch_is_one_read_committed_transaction, "postgres"),
+        Test(JobStorePurge.Jobs_the_store_is_a_job_storage, "postgres"),
 #endif
     ];
 
