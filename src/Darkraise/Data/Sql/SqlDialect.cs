@@ -79,6 +79,25 @@ internal abstract class SqlDialect
     /// <summary>The paging clause, with its leading space: empty when neither is set.</summary>
     protected abstract string Paging(string? limit, string? offset);
 
+    /// <summary>
+    /// The text of a keyed update: the rows of <paramref name="target"/> whose key is a row of the derived table.
+    /// </summary>
+    /// <param name="target">The table and its alias.</param>
+    /// <param name="set">The <c>SET</c> list.</param>
+    /// <param name="source">The derived table's select.</param>
+    /// <param name="alias">The derived table's quoted alias.</param>
+    /// <param name="keys">The conditions that equate the target's key with the derived table's.</param>
+    protected abstract string KeyedUpdate(string target, string set, string source, string alias, string keys);
+
+    /// <summary>
+    /// The text of a keyed delete: the rows of <paramref name="target"/> whose key is a row of the derived table.
+    /// </summary>
+    /// <param name="target">The table and its alias.</param>
+    /// <param name="source">The derived table's select.</param>
+    /// <param name="alias">The derived table's quoted alias.</param>
+    /// <param name="keys">The conditions that equate the target's key with the derived table's.</param>
+    protected abstract string KeyedDelete(string target, string source, string alias, string keys);
+
     /// <summary>The text of a select and its placeholders, numbered by first appearance.</summary>
     /// <remarks>Two parameter nodes share a placeholder exactly when their key and store type are equal.</remarks>
     public GeneratedQuery Generate(SelectExpression select)
@@ -86,6 +105,31 @@ internal abstract class SqlDialect
         ArgumentNullException.ThrowIfNull(select);
         var writer = new SelectWriter(this);
         string sql = writer.Select(select, outermost: true);
+        return new GeneratedQuery(sql, writer.Placeholders);
+    }
+
+    /// <summary>
+    /// The text of a bulk update and its placeholders, numbered by first appearance across the whole statement; a
+    /// <c>SET</c> target is the column's name alone.
+    /// </summary>
+    /// <param name="update">The update.</param>
+    /// <returns>The text and its placeholders.</returns>
+    public GeneratedQuery Generate(UpdateExpression update)
+    {
+        ArgumentNullException.ThrowIfNull(update);
+        var writer = new SelectWriter(this);
+        string sql = writer.Update(update);
+        return new GeneratedQuery(sql, writer.Placeholders);
+    }
+
+    /// <summary>The text of a bulk delete and its placeholders, numbered by first appearance.</summary>
+    /// <param name="delete">The delete.</param>
+    /// <returns>The text and its placeholders.</returns>
+    public GeneratedQuery Generate(DeleteExpression delete)
+    {
+        ArgumentNullException.ThrowIfNull(delete);
+        var writer = new SelectWriter(this);
+        string sql = writer.Delete(delete);
         return new GeneratedQuery(sql, writer.Placeholders);
     }
 
@@ -353,6 +397,94 @@ internal abstract class SqlDialect
             string? limit = select.Limit is null ? null : Operand(select.Limit, Precedence.None);
             string? offset = select.Offset is null ? null : Operand(select.Offset, Precedence.None);
             return text.Append(dialect.Paging(limit, offset)).ToString();
+        }
+
+        public string Update(UpdateExpression update)
+        {
+            bool keyed = Keyed(update.Predicate, update.Source, update.SourceAlias, update.Keys);
+            if (update.Setters.Count == 0)
+                throw new InvalidOperationException("A bulk update sets at least one column.");
+
+            string target = Target(update.Table, update.Alias);
+            var set = new StringBuilder();
+            for (int i = 0; i < update.Setters.Count; i++)
+            {
+                SqlSetter setter = update.Setters[i];
+                set.Append(i == 0 ? "" : ", ")
+                    .Append(dialect.Quote(setter.Column.Name))
+                    .Append(" = ")
+                    .Append(Operand(setter.Value, Precedence.None));
+            }
+
+            if (keyed)
+            {
+                string source = Select(update.Source!, outermost: false);
+                string alias = dialect.Quote(update.SourceAlias!);
+                return dialect.KeyedUpdate(
+                    target,
+                    set.ToString(),
+                    source,
+                    alias,
+                    KeyConditions(update.Alias, alias, update.Keys)
+                );
+            }
+
+            return "UPDATE " + target + " SET " + set + Where(update.Predicate);
+        }
+
+        public string Delete(DeleteExpression delete)
+        {
+            string target = Target(delete.Table, delete.Alias);
+            if (Keyed(delete.Predicate, delete.Source, delete.SourceAlias, delete.Keys))
+            {
+                string source = Select(delete.Source!, outermost: false);
+                string alias = dialect.Quote(delete.SourceAlias!);
+                return dialect.KeyedDelete(target, source, alias, KeyConditions(delete.Alias, alias, delete.Keys));
+            }
+
+            return "DELETE FROM " + target + Where(delete.Predicate);
+        }
+
+        // A half-built keyed node written as a direct one would change every row of the table.
+        private static bool Keyed(
+            SqlExpression? predicate,
+            SelectExpression? source,
+            string? sourceAlias,
+            IReadOnlyList<SqlKeyPair> keys
+        )
+        {
+            bool keyed = source is not null && sourceAlias is not null && keys.Count > 0 && predicate is null;
+            if (!keyed && (source is not null || sourceAlias is not null || keys.Count > 0))
+            {
+                throw new InvalidOperationException(
+                    "A bulk statement is direct, with at most a predicate, or keyed, with a source, its alias and its key pairs."
+                );
+            }
+
+            return keyed;
+        }
+
+        private string Target(SqlTable table, string alias) => dialect.Table(table) + " AS " + dialect.Quote(alias);
+
+        private string Where(SqlExpression? predicate) =>
+            predicate is null ? "" : " WHERE " + Operand(predicate, Precedence.None);
+
+        private string KeyConditions(string target, string sourceAlias, IReadOnlyList<SqlKeyPair> keys)
+        {
+            var text = new StringBuilder();
+            for (int i = 0; i < keys.Count; i++)
+            {
+                text.Append(i == 0 ? "" : " AND ")
+                    .Append(dialect.Quote(target))
+                    .Append('.')
+                    .Append(dialect.Quote(keys[i].Target.Name))
+                    .Append(" = ")
+                    .Append(sourceAlias)
+                    .Append('.')
+                    .Append(dialect.Quote(keys[i].SourceColumn));
+            }
+
+            return text.ToString();
         }
 
         // C#'s order puts null first: NULLS FIRST ascending, NULLS LAST descending, for a key that can be NULL.
