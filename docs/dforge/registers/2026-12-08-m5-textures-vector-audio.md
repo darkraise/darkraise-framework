@@ -1,0 +1,11 @@
+# M5 textures, vector and audio — epics
+
+**Source:** roadmap
+**Covers:** docs/dforge/specs/2026-12-08-asset-viewer-design.md
+
+| # | Item | Assigned | Acceptance | State | Note |
+|---|---|---|---|---|---|
+| 1 | DDS textures | DDS textures | R45, R46 | open | - |
+| 2 | SVG preview | SVG preview | R47, R48 | open | - |
+| 3 | Audio decoding | Audio decoding | R49 | open | - |
+| 4 | Audio playback and waveform | Audio playback and waveform | R50, R51 | open | - |
