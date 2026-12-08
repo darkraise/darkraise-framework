@@ -6,6 +6,12 @@ public enum AssetKind
     /// <summary>A file the catalogue has no kind for.</summary>
     Other,
 
-    /// <summary>A raster image.</summary>
+    /// <summary>An image: raster, or vector such as SVG.</summary>
     Image,
+
+    /// <summary>A 3D model.</summary>
+    Model,
+
+    /// <summary>A sound.</summary>
+    Audio,
 }
