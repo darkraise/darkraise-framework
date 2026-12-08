@@ -77,6 +77,35 @@ public sealed class SharedStringsTests : IDisposable
         Assert.Equal(TimeSpan.FromSeconds(1), second.Committer.When - second.Author.When);
     }
 
+    [Theory]
+    [InlineData("git")]
+    [InlineData("managed-graph")]
+    [InlineData("managed-forced")]
+    public async Task Two_commits_with_one_subject_share_the_subject_string(string reader)
+    {
+        var script = new StringBuilder();
+        string[] messages = ["Fix lint issue\n", "Other change\n", "Fix lint issue\n\nWith a body.\n", "Fix lint issue\n"];
+        for (var i = 1; i <= messages.Length; i++)
+        {
+            script.Append(CultureInfo.InvariantCulture, $"commit refs/heads/main\nmark :{i}\n");
+            script.Append(CultureInfo.InvariantCulture, $"author {Ada} {Epoch + i * 10} +0000\n");
+            script.Append(CultureInfo.InvariantCulture, $"committer {Ada} {Epoch + i * 10} +0000\n");
+            script.Append(CultureInfo.InvariantCulture, $"data {Encoding.UTF8.GetByteCount(messages[i - 1])}\n{messages[i - 1]}");
+            if (i > 1)
+                script.Append(CultureInfo.InvariantCulture, $"from :{i - 1}\n");
+            script.Append('\n');
+        }
+        var repository = await ImportScriptAsync("subjects", script);
+
+        var commits = await ReadAsync(repository, reader);
+
+        var fixes = commits.Where(commit => commit.Subject == "Fix lint issue").ToList();
+        Assert.Equal(3, fixes.Count);
+        Assert.Same(fixes[0].Subject, fixes[1].Subject);
+        Assert.Same(fixes[0].Subject, fixes[2].Subject);
+        Assert.Equal("Other change", Assert.Single(commits, commit => !fixes.Contains(commit)).Subject);
+    }
+
     [Fact]
     public void The_pool_returns_one_instance_per_byte_sequence()
     {

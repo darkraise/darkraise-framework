@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -169,9 +170,30 @@ internal sealed class CommitParser
             Parents(span[fields[1]]),
             author,
             committer,
-            Encoding.UTF8.GetString(span[fields[8]]),
+            Subject(span[fields[8]]),
             HasText(span[fields[9]])
         );
+    }
+
+    // From the read's pool, so commits with one subject (a repeated "Fix lint issue", a merge's default message) share
+    // one string. Decoded as Encoding.UTF8.GetString decodes it; a new string only for a subject not seen yet.
+    private string Subject(ReadOnlySpan<byte> utf8)
+    {
+        if (utf8.IsEmpty)
+            return string.Empty;
+        var maxChars = Encoding.UTF8.GetMaxCharCount(utf8.Length);
+        char[]? rented = null;
+        Span<char> chars = maxChars <= 256 ? stackalloc char[256] : (rented = ArrayPool<char>.Shared.Rent(maxChars));
+        try
+        {
+            var count = Encoding.UTF8.GetChars(utf8, chars);
+            return _pool.Get((ReadOnlySpan<char>)chars[..count]);
+        }
+        finally
+        {
+            if (rented is not null)
+                ArrayPool<char>.Shared.Return(rented);
+        }
     }
 
     // string.IsNullOrWhiteSpace's answer for the decoded bytes, without decoding them to a string.

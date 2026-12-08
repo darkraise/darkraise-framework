@@ -807,7 +807,7 @@ internal sealed class ManagedHistory : IDisposable
             node.Parents,
             parsed.Author,
             parsed.Committer,
-            CommitObjectParser.ExtractSubject(parsed.Message),
+            CommitObjectParser.ExtractSubject(parsed.Message, pool),
             CommitObjectParser.HasBody(parsed.Message)
         );
     }

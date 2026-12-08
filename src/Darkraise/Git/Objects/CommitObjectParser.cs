@@ -104,8 +104,8 @@ public static class CommitObjectParser
     }
 
     // git's %s: skip leading blank lines, then join the first paragraph's lines with single spaces,
-    // each line stripped of trailing whitespace.
-    internal static string ExtractSubject(string message)
+    // each line stripped of trailing whitespace. With a pool, commits with one subject share one string.
+    internal static string ExtractSubject(string message, IdentityPool? pool = null)
     {
         ArgumentNullException.ThrowIfNull(message);
 
@@ -121,7 +121,8 @@ public static class CommitObjectParser
             subject.Append(message, position, trimmed);
             position += length;
         }
-        return subject.ToString();
+        var text = subject.ToString();
+        return pool?.Get(text) ?? text;
     }
 
     // git's %b is non-blank: past leading blank lines and the subject paragraph, any line has a non-space character.
