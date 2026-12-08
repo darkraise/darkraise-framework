@@ -270,6 +270,10 @@ close without breaking it.
 `RemoteModuleGuardTests` runs RG1 to RG6 over the module itself, asserts that the scan saw
 `Darkraise.Remote.RemoteException` (a typo in the root would otherwise pass forever) and pins the lists.
 
+RG8 asks only the namespaces on its list, so `RemoteFuzzGuardTests` also fails for a namespace of the module that
+nobody has classified: each one is the root, a parsing namespace or under one, `Cryptography` or under it, or `Ssh`
+itself. A new namespace, such as another child of `Ssh`, is added to `RemoteFuzzRule` before it holds a type.
+
 The lists are edited in `RemoteGuardRules.Production` (`tests/Darkraise.Tests/Remote/Guards/RemoteGuardRules.cs`):
 `InvokeAllowed` for RG2, `SuppressAllowed` for RG3 and `FrameworkAllowed` for RG6, each entry with its reason. All
 three are empty today, and RG1 has none.
@@ -279,7 +283,9 @@ by `CorePortabilityTests`, and to zero warnings by the core build.
 
 Known limit: RG6 sees types, not modes. A CBC cipher is `Aes` with a mode, which no metadata scan can tell from
 counter mode; that part of the never-implemented list is left to the transport epic's negotiation tests and to
-review.
+review. RG6 does not see an algorithm named by value either: `IncrementalHash.CreateHash(HashAlgorithmName.MD5)`,
+and every other member that takes a `HashAlgorithmName`, references neither `MD5` nor `HMACMD5`, so MD5 reached that
+way is left to the key file and transport epics' tests and to review as well.
 
 ## Design
 
