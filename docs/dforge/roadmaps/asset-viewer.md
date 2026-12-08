@@ -9,7 +9,7 @@
 | M0 | Discovery | brief, users, non-goals and requirement list approved | docs/dforge/registers/2026-12-08-m0-asset-viewer-discovery.md | open | - |
 | M1 | Foundations | architecture and the 3D rendering decision recorded; the app lists a folder's PNG files end to end; manifest and sweep tool run; fixtures licensed; gates declared | docs/dforge/registers/2026-12-08-m1-asset-viewer-foundations.md | open | - |
 | M2 | 2D browse and inspect | a 150,000-asset project browses, filters and reopens within R12, R18 and R23; images inspect and export | docs/dforge/registers/2026-12-08-m2-2d-browse-inspect.md | open | - |
-| M3 | 3D models | glTF, GLB and OBJ models load, render within R35, inspect, get thumbnails and export a view | docs/dforge/registers/2026-12-08-m3-3d-models.md | open | - |
+| M3 | 3D models | glTF, GLB and OBJ models load, render within R35, inspect, get thumbnails and export a view; the Direct3D 11 renderer agrees with the software one | docs/dforge/registers/2026-12-08-m3-3d-models.md | open | - |
 | M4 | Skeletal animation | rigged glTF models play their clips within R42 with a skeleton overlay | docs/dforge/registers/2026-12-08-m4-skeletal-animation.md | open | - |
 | M5 | Textures, vector and audio | DDS, SVG, WAV, OGG and MP3 files of the corpus preview or play, or are listed with a reason | docs/dforge/registers/2026-12-08-m5-textures-vector-audio.md | open | - |
 | M6 | FBX | every FBX of the corpus loads or has a ruled reason; any model exports as GLB | docs/dforge/registers/2026-12-08-m6-fbx.md | open | - |

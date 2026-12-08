@@ -1,7 +1,8 @@
 # Asset viewer — architecture record
 
 **Written 2026-12-08** for requirements R1 and R2 of `docs/dforge/specs/2026-12-08-asset-viewer-design.md`.
-**Status: proposed.** The owner approves the module map (§1 to §4) and chooses the 3D rendering approach (§5).
+**Status: approved by the owner on 2026-12-08.** The module map and the app repository path stand as written; the
+changes of §4 are accepted; the 3D rendering decision is in §5 under "Decision".
 
 ## 1. Modules
 
@@ -33,7 +34,7 @@ Win32UI.
 | `IModelReader`: sniffs and reads one model format into a `Model` with its load report | `Darkraise.Models` | glTF, OBJ and later FBX readers in core | `ModelReaderRegistry.CreateDefault()`, shaped like `CodecRegistry` |
 | `IAudioDecoder`: sniffs a format and opens a stream of interleaved 32-bit float samples that can seek | `Darkraise.Audio` | WAV and Vorbis in core; `MediaFoundationAudioDecoder` in Win32UI | `AudioDecoderRegistry`, with `AddWindowsAudio()` adding the Windows decoder behind the portable ones |
 | `IAudioOutput`: plays pulled samples, with pause, volume and position | `Darkraise.Audio` | `WasapiAudioOutput` in Win32UI; a fake in tests | passed to `AudioPlayer` |
-| The 3D render target: `ModelRenderer` draws a `Model` from a camera into a caller's `PixelBuffer` | `Darkraise.Models.Rendering` | §5 | called by the model preview provider and by `ModelView` |
+| `IModelRenderer`: draws a `Model` from a camera into a caller's `PixelBuffer` | `Darkraise.Models.Rendering` | the software renderer in core (the default); a Direct3D 11 renderer in Win32UI later (§5) | passed to the model preview provider and to `ModelView` |
 
 `ModelView` shows a frame the way `ImageView` shows an image: BGRA pixels handed to
 `IDrawingContext.DrawImageData`. The renderer runs off the UI thread and the control blits the newest finished frame,
@@ -132,5 +133,14 @@ renderer can be added behind it later without changing the control, the thumbnai
 Proposed wording for R35 under option 1: *A model of up to 2,000,000 triangles renders at 30 frames per second or more
 at 1280×720 on the dev host; a larger model keeps 30 frames per second while the camera moves by lowering resolution
 and refines to full resolution when the camera stops.*
+
+### Decision
+
+The owner, 2026-12-08: one renderer interface, with the software renderer and its adaptive quality as the default in
+core, then a Direct3D 11 renderer in Win32UI behind the same interface. That is option 3 with an order: the software
+renderer and everything that uses it come first; the Direct3D renderer is its own epic at the end of M3 (R67) and
+must agree with the software renderer on the golden scenes. `IModelRenderer` is the seam's name; the model view takes
+a renderer and falls back to the software one when no Direct3D device can be created. Direct3D 11 was not measured
+and does not need to be for this decision.
 
 The spike's source is in the session scratchpad and is not kept: it is throwaway by R2.

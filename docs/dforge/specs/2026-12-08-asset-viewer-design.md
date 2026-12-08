@@ -74,7 +74,8 @@ Confirmed by the owner on 2026-12-08:
 - Packaging, an installer or a public release: the release is the app running from source on the owner's machine.
 
 Also out, by the answers given: Godot project files (`.import`, `.ctex`); Unity prefab and scene composition; glTF
-Draco and KTX2 payloads (reported in the load report, not decoded).
+Draco and KTX2 payloads and morph-target animation (reported in the load report, not decoded or played; none of the
+1,612 GLB files of the corpus uses them).
 
 ## 5. Constraints
 
@@ -173,10 +174,12 @@ Each is checkable by a test, a script or a demo, and belongs to exactly one epic
 - **R32** The glTF reader meets the untrusted-input contract and has a fuzz target.
 - **R33** A reader loads OBJ with MTL: positions, normals, UVs, groups, polygons triangulated, diffuse textures, a
   missing MTL tolerated; it meets the untrusted-input contract and has a fuzz target.
-- **R34** The renderer draws a model into a `PixelBuffer` of a requested size with no window: depth-tested,
-  perspective-correct texturing with mip filtering, alpha blend and cutout, normal maps, a default light rig, correct
-  sRGB; golden images hold it.
-- **R35** The largest GLB of the corpus renders at 30 frames per second or more at 1280×720 on the dev host.
+- **R34** Core declares a renderer interface and its default implementation, a software renderer, which draws a
+  model into a `PixelBuffer` of a requested size with no window: depth-tested, perspective-correct texturing with mip
+  filtering, alpha blend and cutout, normal maps, a default light rig, correct sRGB; golden images hold it.
+- **R35** With the software renderer a model of up to 2,000,000 triangles renders at 30 frames per second or more at
+  1280×720 on the dev host; a larger model keeps 30 frames per second while the camera moves by lowering resolution
+  and refines to full resolution when the camera stops.
 - **R36** A model view control orbits, pans, zooms, frames the model and resets; offers shaded, wireframe,
   wire-on-shaded, normals, UV checker and unlit modes, a floor grid, axes and a background colour; and has a demo
   entry.
@@ -186,13 +189,16 @@ Each is checkable by a test, a script or a demo, and belongs to exactly one epic
 - **R38** Models get thumbnails in the grid through the thumbnail service, framed automatically.
 - **R39** The current view saves as PNG at a chosen size with a transparent background, and a model's embedded
   textures extract to files.
+- **R67** Win32UI implements the renderer interface with Direct3D 11; the model view uses it when it is selected and
+  falls back to the software renderer when no device can be created; both renderers' images of the golden scenes
+  agree within a stated tolerance.
 
 ### Skeletal animation
 
 - **R40** Core samples glTF skins and animation clips (step, linear and cubic-spline channels over a joint
   hierarchy); sampled poses match reference poses within a stated tolerance.
 - **R41** Core deforms meshes by linear-blend skinning with four influences per vertex (more are reduced to the
-  strongest four and reported) and by morph targets with animated weights.
+  strongest four and reported). A model with morph targets loads, renders undeformed and says so in its load report.
 - **R42** The largest rigged model of the corpus plays at 30 frames per second or more at 1280×720 on the dev host.
 - **R43** The model view lists a model's clips and plays, pauses, loops, scrubs, changes speed and steps frames.
 - **R44** The model view overlays the skeleton, and the inspector lists the bone count and each clip's duration.
@@ -276,6 +282,7 @@ Each epic is one spec, one or more plans, and demonstrable alone.
 | M3 | 3D renderer | R34, R35 |
 | M3 | Model view control | R36 |
 | M3 | Model inspector, thumbnails and export | R37, R38, R39 |
+| M3 | Direct3D 11 renderer | R67 |
 | M4 | Animation runtime | R40, R41, R42 |
 | M4 | Animation playback | R43, R44 |
 | M5 | DDS textures | R45, R46 |
@@ -302,7 +309,7 @@ Each epic is one spec, one or more plans, and demonstrable alone.
 | M0 | Discovery | brief, users, non-goals and requirement list approved |
 | M1 | Foundations | architecture and the 3D rendering decision recorded; the app lists a folder's PNG files end to end; manifest and sweep tool run; fixtures licensed; gates declared |
 | M2 | 2D browse and inspect | a 150,000-asset project browses, filters and reopens within R12, R18 and R23; images inspect and export |
-| M3 | 3D models | glTF, GLB and OBJ models load, render within R35, inspect, get thumbnails and export a view |
+| M3 | 3D models | glTF, GLB and OBJ models load, render within R35, inspect, get thumbnails and export a view; the Direct3D 11 renderer agrees with the software one |
 | M4 | Skeletal animation | rigged glTF models play their clips within R42 with a skeleton overlay |
 | M5 | Textures, vector and audio | DDS, SVG, WAV, OGG and MP3 files of the corpus preview or play, or are listed with a reason |
 | M6 | FBX | every FBX of the corpus loads or has a ruled reason; any model exports as GLB |
@@ -330,11 +337,11 @@ Known so far; R1 and R2 settle it.
 - **The app:** its own repository, proposed `D:\Repositories\Personal\darkraise-asset-viewer`, a Win32UI app that
   composes the controls and holds nothing reusable. It reads the framework from `../darkraise-framework-asset-viewer`,
   as darkraise-modder reads `../darkraise-framework-modder`.
-- **3D rendering, the open decision.** Recommended: a software rasteriser in core (multithreaded, vectorised). It
-  renders thumbnails and golden images with no window and no GPU, runs in the Linux CI job, uses one path for
-  thumbnails and the viewport, and stays portable for the ui-platform programme. Direct3D 11 in Win32UI is faster
-  and is the fallback if the spike misses R35's budget; it is Windows-only and would need a second and third backend
-  on Linux and macOS later.
+- **3D rendering, decided by the owner on 2026-12-08** from the spike in
+  `docs/dforge/records/2026-12-08-asset-viewer-architecture/architecture.md`: one renderer interface in core; its
+  default is a software renderer in core (multithreaded) with adaptive quality, which renders thumbnails and golden
+  images with no window and no GPU; a Direct3D 11 renderer in Win32UI is added behind the same interface afterwards
+  (R67).
 
 ## 10. Risks
 
@@ -363,6 +370,14 @@ Owner's answers, 2026-12-08:
 - Release: runs from source on the owner's machine.
 - SVG and audio: Windows seams now, portable implementations later from the media programme.
 - Non-goals: the six of §4, confirmed.
+- Build fast, verify at the end: the owner rule at the top of this spec.
+- Architecture record approved: the module map and the app repository path as written.
+- 3D rendering: one renderer interface, the software renderer with adaptive quality as the default in core, then a
+  Direct3D 11 renderer in Win32UI.
+- Trim to the corpus: no morph-target animation, `KHR_materials_specular` ignored, R35 in its adaptive form.
+- Approvals: the owner is asked only for decisions that are the owner's (a scope change, an open approach choice, a
+  visual design to look at); otherwise each epic gets a short design, is built with quick unit tests, committed
+  locally, and the next one starts.
 
 Assumptions made without a question, for the owner to correct: the app repository's name and path (§9); the milestone
 order (§8); the proposed budgets (§3); Godot files and Unity prefabs as non-goals (§4).
