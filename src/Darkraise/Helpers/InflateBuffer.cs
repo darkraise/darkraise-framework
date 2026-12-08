@@ -1,4 +1,4 @@
-namespace Darkraise.Git.Objects;
+namespace Darkraise.Helpers;
 
 internal static class InflateBuffer
 {
