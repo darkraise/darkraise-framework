@@ -177,7 +177,7 @@ public static class KtexBlockPatch
 
     /// <summary>Decodes the given level-0 blocks (stored indices, as <see cref="Apply(KtexFile, byte[], IReadOnlyList{AtlasRect}, out int[])"/>
     /// reports them) of a power-of-two DXT page into <paramref name="topDownLevel0"/>, the page's level 0 as
-    /// <see cref="KtexFile.Decode"/> returns it with premultiplied alpha.</summary>
+    /// <see cref="KtexFile.Decode(int, KtexAlpha)"/> returns it with premultiplied alpha.</summary>
     public static void DecodeBlocks(KtexFile file, IEnumerable<int> blocks, byte[] topDownLevel0)
     {
         var m0 = file.Mips[0];
