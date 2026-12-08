@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Codecs;
+using Darkraise.IO;
 
 namespace Darkraise.Assets;
 
@@ -19,4 +20,14 @@ public sealed class AssetCatalogOptions
     /// when null.
     /// </summary>
     public CodecRegistry? Codecs { get; set; }
+
+    /// <summary>
+    /// The file the catalogue keeps its entries in, outside the root; no index is kept when null. With an index,
+    /// <see cref="AssetCatalog.OpenAsync"/> lists what the last scan found, and a scan opens only the files that are new
+    /// or changed since. An index that is missing, damaged or of another root is ignored and replaced.
+    /// </summary>
+    public string? IndexPath { get; set; }
+
+    // Every read of a file's content goes through this, so a test can count them.
+    internal Func<string, IByteSource> OpenSource { get; set; } = ByteSource.FromFile;
 }
