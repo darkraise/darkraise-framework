@@ -3012,26 +3012,15 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
         string[] seeded = [.. lines.Where(l => l.Contains("--seeds", StringComparison.Ordinal))];
         Assert.NotEmpty(seeded);
         // Each decode target is seeded from its own format's conformance cases.
+        string[] formats = ["png", "jpeg", "gif", "webp", "bmp", "ico", "tga", "pnm", "qoi"];
         Assert.All(
             seeded,
             l =>
                 Assert.True(
-                    (
-                        l.Contains("png-decode", StringComparison.Ordinal)
-                        && l.Contains("conformance/png/cases", StringComparison.Ordinal)
-                    )
-                        || (
-                            l.Contains("jpeg-decode", StringComparison.Ordinal)
-                            && l.Contains("conformance/jpeg/cases", StringComparison.Ordinal)
-                        )
-                        || (
-                            l.Contains("gif-decode", StringComparison.Ordinal)
-                            && l.Contains("conformance/gif/cases", StringComparison.Ordinal)
-                        )
-                        || (
-                            l.Contains("webp-decode", StringComparison.Ordinal)
-                            && l.Contains("conformance/webp/cases", StringComparison.Ordinal)
-                        ),
+                    formats.Any(format =>
+                        l.Contains($"{format}-decode", StringComparison.Ordinal)
+                        && l.Contains($"conformance/{format}/cases", StringComparison.Ordinal)
+                    ),
                     l
                 )
         );

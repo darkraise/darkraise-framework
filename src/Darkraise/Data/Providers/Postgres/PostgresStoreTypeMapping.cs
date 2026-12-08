@@ -18,6 +18,43 @@ internal sealed class PostgresStoreTypeMapping : StoreTypeMapping
     public override int MaxIdentifierBytes => 63;
 
     /// <inheritdoc/>
+    public override string RowVersionRequirement => "a row version on PostgreSQL is a uint mapped to the system column xmin.";
+
+    /// <inheritdoc/>
+    /// <remarks>Npgsql's mapping: the transaction id that last wrote the row, read and compared through text.</remarks>
+    public override bool TryRowVersion(Type clrType, out RowVersionColumn column)
+    {
+        ArgumentNullException.ThrowIfNull(clrType);
+        if (clrType == typeof(uint))
+        {
+            column = new RowVersionColumn("xmin", "xid", ScalarKind.Int64);
+            return true;
+        }
+
+        column = default;
+        return false;
+    }
+
+    /// <inheritdoc/>
+    public override bool ComparesForEquality(string storeType, out string alternative)
+    {
+        ArgumentNullException.ThrowIfNull(storeType);
+        if (string.Equals(storeType, "json", StringComparison.OrdinalIgnoreCase))
+        {
+            alternative = "jsonb";
+            return false;
+        }
+        if (string.Equals(storeType, "xml", StringComparison.OrdinalIgnoreCase))
+        {
+            alternative = "text";
+            return false;
+        }
+
+        alternative = "";
+        return true;
+    }
+
+    /// <inheritdoc/>
     public override string StoreType(ScalarKind kind, int? maxLength) =>
         kind switch
         {

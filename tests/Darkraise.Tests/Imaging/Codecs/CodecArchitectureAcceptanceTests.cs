@@ -856,6 +856,12 @@ public sealed class CodecArchitectureAcceptanceTests
 
     private static readonly HashSet<Type> AllowedFailures = [typeof(MalformedFileException), typeof(ImageLimitExceededException)];
 
+    // A corrupted depth or compression byte can declare 64 bits per pixel or OS/2 Huffman 1D, which the BMP reader
+    // refuses as unsupported.
+    private static bool IsAllowedFailure(IImageCodec codec, Exception thrown) =>
+        AllowedFailures.Contains(thrown.GetType())
+        || (codec is BmpCodec && thrown.GetType() == typeof(UnsupportedFormatException));
+
     private static string? Probe(IImageCodec codec, byte[] bytes)
     {
         foreach (string operation in new[] { "Identify", "Decode" })
@@ -883,7 +889,7 @@ public sealed class CodecArchitectureAcceptanceTests
             }
             if (watch.Elapsed > TimeSpan.FromSeconds(10))
                 return $"{operation} took {watch.Elapsed.TotalSeconds:F1} s";
-            if (thrown is not null && !AllowedFailures.Contains(thrown.GetType()))
+            if (thrown is not null && !IsAllowedFailure(codec, thrown))
                 return $"{operation} threw {thrown.GetType().Name}: {thrown.Message}";
         }
         return null;
@@ -1151,7 +1157,7 @@ public sealed class CodecArchitectureAcceptanceTests
             || ns.StartsWith("Darkraise.Imaging.Codecs.", StringComparison.Ordinal)
         )
             return false;
-        if (type == typeof(SizeI) || type == typeof(RectI))
+        if (type == typeof(SizeI) || type == typeof(RectI) || type == typeof(PointI))
             return false;
         return !typeof(FileFormatException).IsAssignableFrom(type);
     }

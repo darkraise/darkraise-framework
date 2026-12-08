@@ -51,7 +51,24 @@ internal abstract class RuntimeEntityType
     /// <summary>
     /// The mapped properties, shadow ones included: the key's in key order, then the rest ordinally by name.
     /// </summary>
-    public IReadOnlyList<RuntimeProperty> Properties { get; private protected set; }
+    public IReadOnlyList<RuntimeProperty> Properties
+    {
+        get;
+        private protected set
+        {
+            field = value;
+            tokens = null;
+        }
+    }
+
+    private IReadOnlyList<RuntimeProperty>? tokens;
+
+    /// <summary>The concurrency tokens that are not key properties, in property order; empty for a type with none.</summary>
+    public IReadOnlyList<RuntimeProperty> Tokens =>
+        tokens ??= [.. Properties.Where(property => property.IsConcurrencyToken && Key?.Properties.Contains(property) != true)];
+
+    /// <summary>The row version; null for a type with none.</summary>
+    public RuntimeProperty? RowVersion => Tokens.FirstOrDefault(property => property.IsRowVersion);
 
     /// <summary>The number of shadow properties: the length of an entity's shadow values.</summary>
     public int ShadowCount { get; private protected set; }

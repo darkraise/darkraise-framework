@@ -16,6 +16,7 @@ public sealed class EncodeConformanceTests
     private const string PngFormat = "png-encode";
     private const string GifFormat = "gif-encode";
     private const string WebPFormat = "webp-encode";
+    private static readonly string[] SimpleFormats = ["bmp-encode", "ico-encode", "tga-encode", "pnm-encode", "qoi-encode"];
 
     private static readonly ConformanceGates Gates = ConformanceGates.Parse(
         Environment.GetEnvironmentVariable("DARKRAISE_CONFORMANCE_GATES")
@@ -39,6 +40,9 @@ public sealed class EncodeConformanceTests
         VerificationAssets.Path(Path.Combine("conformance", WebPFormat))
     );
     private static readonly Lazy<WebPEncodeCorpus> WebPCorpus = new(() => WebPEncodeCorpus.Load(WebPDirectory.Value));
+    private static readonly Lazy<Dictionary<string, SimpleEncodeCorpus>> SimpleCorpora = new(() =>
+        SimpleFormats.ToDictionary(f => f, f => SimpleEncodeCorpus.Load(SimpleDirectory(f)))
+    );
     private static readonly CodecRegistry Registry = CodecRegistry.CreateDefault();
     private static ReadOnlySpan<byte> PointerPrefix => "version https://git-lfs.github.com/spec/v1"u8;
 
@@ -172,6 +176,64 @@ public sealed class EncodeConformanceTests
                 $"; the encode is {actual.Length} bytes, the recorded output {expected.Length}, first differing at offset {offset}";
         }
         Assert.Fail($"{row.Id}: hash {hash}, recorded {row.Sha256}{detail}");
+    }
+
+    public static IEnumerable<TheoryDataRow<string>> BmpCases() => SimpleCases("bmp-encode");
+
+    public static IEnumerable<TheoryDataRow<string>> IcoCases() => SimpleCases("ico-encode");
+
+    public static IEnumerable<TheoryDataRow<string>> TgaCases() => SimpleCases("tga-encode");
+
+    public static IEnumerable<TheoryDataRow<string>> PnmCases() => SimpleCases("pnm-encode");
+
+    public static IEnumerable<TheoryDataRow<string>> QoiCases() => SimpleCases("qoi-encode");
+
+    [Theory]
+    [MemberData(nameof(BmpCases))]
+    public void Bmp_encodes_to_its_recorded_hash(string id) => SimpleEncodesToItsRecordedHash("bmp-encode", id);
+
+    [Theory]
+    [MemberData(nameof(IcoCases))]
+    public void Ico_encodes_to_its_recorded_hash(string id) => SimpleEncodesToItsRecordedHash("ico-encode", id);
+
+    [Theory]
+    [MemberData(nameof(TgaCases))]
+    public void Tga_encodes_to_its_recorded_hash(string id) => SimpleEncodesToItsRecordedHash("tga-encode", id);
+
+    [Theory]
+    [MemberData(nameof(PnmCases))]
+    public void Pnm_encodes_to_its_recorded_hash(string id) => SimpleEncodesToItsRecordedHash("pnm-encode", id);
+
+    [Theory]
+    [MemberData(nameof(QoiCases))]
+    public void Qoi_encodes_to_its_recorded_hash(string id) => SimpleEncodesToItsRecordedHash("qoi-encode", id);
+
+    private static string SimpleDirectory(string format) => VerificationAssets.Path(Path.Combine("conformance", format));
+
+    private static IEnumerable<TheoryDataRow<string>> SimpleCases(string format) =>
+        SimpleCorpora.Value[format].Cases.Select(c => new TheoryDataRow<string>(c.Id) { TestDisplayName = $"{format}/{c.Id}" });
+
+    // The corpus keeps no output file, only its hash: a mismatch is found in the output generate.py writes.
+    private static void SimpleEncodesToItsRecordedHash(string format, string id)
+    {
+        var corpus = SimpleCorpora.Value[format];
+        var row = corpus.Cases.First(c => c.Id == id);
+        if (row.Pending is { } pending)
+            Assert.Skip(pending);
+        string directory = SimpleDirectory(format);
+        var gate = Assets.Value.Register.ById($"conformance.{format}").Gate;
+        if (PreCheck(gate, directory, [.. corpus.Files(row)]) is { } verdict)
+        {
+            if (verdict is ConformanceVerdict.Skip skip)
+                Assert.Skip(skip.Reason);
+            Assert.Fail(((ConformanceVerdict.Fail)verdict).Message);
+        }
+        Assert.NotNull(row.Sha256);
+
+        byte[] actual = corpus.Encode(directory, row, Registry);
+
+        string hash = SimpleEncodeCorpus.Hash(actual);
+        Assert.True(hash == row.Sha256, $"{row.Id}: hash {hash} of {actual.Length} bytes, recorded {row.Sha256}");
     }
 
     public static IEnumerable<TheoryDataRow<string>> WebPCases() =>

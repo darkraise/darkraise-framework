@@ -113,13 +113,13 @@ internal static class GifPaletteBuilder
             histogram[c] = new GifColorCount(colours[c], counts[c]);
         int entries = options.MaxColors - reserved;
         GifReduction reduction =
-            options.Quantizer == GifQuantizerKind.Wu
+            options.Quantizer == PaletteQuantizer.Wu
                 ? GifWuQuantizer.Reduce(histogram, entries, cancellationToken)
                 : GifQuantizer.Reduce(histogram, entries, cancellationToken);
         byte transparentIndex = (byte)reduction.Count;
         switch (options.Dither)
         {
-            case GifDither.FloydSteinberg:
+            case PaletteDither.FloydSteinberg:
                 GifQuantizer.Diffuse(
                     pixels,
                     width,
@@ -132,7 +132,7 @@ internal static class GifPaletteBuilder
                     cancellationToken
                 );
                 break;
-            case GifDither.Ordered:
+            case PaletteDither.Ordered:
                 GifOrderedDither.Map(
                     pixels,
                     width,
@@ -207,7 +207,7 @@ internal static class GifPaletteBuilder
             for (int i = 0; i < pixels.Length; i++)
                 indices[i] = GifQuantizer.Skipped(pixels, draw, i) ? transparentIndex : entryOf[pixels[i]];
         }
-        else if (options.Dither == GifDither.FloydSteinberg)
+        else if (options.Dither == PaletteDither.FloydSteinberg)
         {
             GifQuantizer.Diffuse(
                 pixels,
@@ -221,7 +221,7 @@ internal static class GifPaletteBuilder
                 cancellationToken
             );
         }
-        else if (options.Dither == GifDither.Ordered)
+        else if (options.Dither == PaletteDither.Ordered)
         {
             GifOrderedDither.Map(
                 pixels,

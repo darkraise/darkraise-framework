@@ -29,6 +29,10 @@ public sealed class PortedFileHeaderTests
     private const string WuQuantizer =
         "https://github.com/erich666/GraphicsGems/blob/aed3c42de96bb34c6ed5d517040a86c93ff9e5f1/gemsii/quantizer.c";
 
+    private const string QoiCommit = "ffb2d2cb74a1de60819b21b939f7209aa53e91c1";
+
+    private const string Qoi = "https://github.com/phoboslab/qoi/blob/" + QoiCommit + "/qoi.h";
+
     internal static readonly (string Path, string Origin, string Version)[] Ported =
     [
         ("IO/Compression/QmDecoder.cs", LibjpegTurbo + "jdarith.c", LibjpegTurboTag),
@@ -47,6 +51,7 @@ public sealed class PortedFileHeaderTests
         ("IO/Compression/HuffmanCodeBuilder.LibWebP.cs", LibWebP + "utils/huffman_encode_utils.c", "libwebp 1.6.0"),
         ("Imaging/Codecs/Png/ApngCompositor.cs", Apngdis, "2.9"),
         ("Imaging/Codecs/Gif/GifWuQuantizer.cs", WuQuantizer, "Wu's quantizer v. 2 (Graphics Gems II, 1991)"),
+        ("Imaging/Codecs/Qoi/QoiCodec.cs", Qoi, QoiCommit),
         ("Imaging/Codecs/WebP/Vp8LDecoder.cs", LibWebP + "dec/vp8l_dec.c", "libwebp 1.6.0"),
         ("Imaging/Codecs/WebP/Vp8LBitWriter.cs", LibWebP + "utils/bit_writer_utils.c", "libwebp 1.6.0"),
         ("Imaging/Codecs/WebP/Vp8LEncoder.cs", LibWebP + "enc/vp8l_enc.c", "libwebp 1.6.0"),

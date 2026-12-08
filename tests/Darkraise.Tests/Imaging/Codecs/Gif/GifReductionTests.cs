@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Gif;
 using Xunit;
 
@@ -6,10 +7,10 @@ namespace Darkraise.Imaging.Tests.Codecs.Gif;
 
 public sealed class GifReductionTests
 {
-    public static TheoryData<GifQuantizerKind, int> KindsAndEntries()
+    public static TheoryData<PaletteQuantizer, int> KindsAndEntries()
     {
-        var data = new TheoryData<GifQuantizerKind, int>();
-        foreach (GifQuantizerKind kind in new[] { GifQuantizerKind.MedianCut, GifQuantizerKind.Wu })
+        var data = new TheoryData<PaletteQuantizer, int>();
+        foreach (PaletteQuantizer kind in new[] { PaletteQuantizer.MedianCut, PaletteQuantizer.Wu })
         {
             foreach (int entries in new[] { 256, 16, 2, 1 })
                 data.Add(kind, entries);
@@ -19,7 +20,7 @@ public sealed class GifReductionTests
 
     [Theory]
     [MemberData(nameof(KindsAndEntries))]
-    public void Each_quantizer_meets_the_entry_count(GifQuantizerKind kind, int entries)
+    public void Each_quantizer_meets_the_entry_count(PaletteQuantizer kind, int entries)
     {
         GifColorCount[] colours = Grid4096();
 
@@ -36,13 +37,13 @@ public sealed class GifReductionTests
         foreach (GifColorCount colour in colours)
             Assert.Equal(first.Assignment[colour.Rgb], second.Assignment[colour.Rgb]);
         if (entries == 1)
-            Assert.Equal(WeightedMean(colours, rounded: kind == GifQuantizerKind.MedianCut), first.Palette);
+            Assert.Equal(WeightedMean(colours, rounded: kind == PaletteQuantizer.MedianCut), first.Palette);
     }
 
     [Theory]
-    [InlineData(GifQuantizerKind.MedianCut)]
-    [InlineData(GifQuantizerKind.Wu)]
-    public void Fewer_colours_than_entries_are_kept(GifQuantizerKind kind)
+    [InlineData(PaletteQuantizer.MedianCut)]
+    [InlineData(PaletteQuantizer.Wu)]
+    public void Fewer_colours_than_entries_are_kept(PaletteQuantizer kind)
     {
         // Two pairs share a 5-bit cell, which Wu's histogram alone would merge.
         uint[] rgb =
@@ -97,23 +98,23 @@ public sealed class GifReductionTests
     }
 
     [Theory]
-    [InlineData(GifQuantizerKind.MedianCut)]
-    [InlineData(GifQuantizerKind.Wu)]
-    public void A_cancelled_reduction_throws(GifQuantizerKind kind)
+    [InlineData(PaletteQuantizer.MedianCut)]
+    [InlineData(PaletteQuantizer.Wu)]
+    public void A_cancelled_reduction_throws(PaletteQuantizer kind)
     {
         GifColorCount[] colours = Grid4096();
         using var cts = new CancellationTokenSource();
         cts.Cancel();
 
         Assert.Throws<OperationCanceledException>(() =>
-            kind == GifQuantizerKind.Wu
+            kind == PaletteQuantizer.Wu
                 ? GifWuQuantizer.Reduce(colours, 16, cts.Token)
                 : GifQuantizer.Reduce(colours, 16, cts.Token)
         );
     }
 
-    internal static GifReduction Reduce(GifQuantizerKind kind, ReadOnlySpan<GifColorCount> colours, int entries) =>
-        kind == GifQuantizerKind.Wu ? GifWuQuantizer.Reduce(colours, entries) : GifQuantizer.Reduce(colours, entries);
+    internal static GifReduction Reduce(PaletteQuantizer kind, ReadOnlySpan<GifColorCount> colours, int entries) =>
+        kind == PaletteQuantizer.Wu ? GifWuQuantizer.Reduce(colours, entries) : GifQuantizer.Reduce(colours, entries);
 
     // 16 levels per channel, each in its own 5-bit cell, with uneven counts.
     private static GifColorCount[] Grid4096()

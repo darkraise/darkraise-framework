@@ -42,6 +42,23 @@ public sealed class ReaderTests
         Assert.Equal((byte)'P', stream.Written[0]);
     }
 
+    // xid, the type of the system column xmin, is an unsigned 32-bit integer in binary.
+    [Fact]
+    public async Task Reads_xid_as_an_unsigned_integer()
+    {
+        const int Xid = 28;
+        byte[] version = new byte[4];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(version, 4_000_000_000);
+        byte[] answer = Backend.Join(Prologue(("xmin", Xid, 4)), Row(version), Complete("SELECT 1"));
+        await using PostgresConnection connection = Connect(answer, () => { }, out _);
+
+        await using RowReader reader = await connection.CreateCommand("SELECT xmin FROM t").ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        Assert.Equal(4_000_000_000L, reader.GetInt64(0));
+        InvalidCastException narrow = Assert.Throws<InvalidCastException>(() => reader.GetInt32(0));
+        Assert.Equal("Column xmin (xid) holds a value that the type GetInt32 returns cannot hold.", narrow.Message);
+    }
+
     [Fact]
     public async Task Getter_mismatches_and_nulls_throw_invalid_cast()
     {

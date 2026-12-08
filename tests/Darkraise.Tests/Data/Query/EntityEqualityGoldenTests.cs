@@ -111,7 +111,7 @@ public sealed class EntityEqualityGoldenTests
     [Fact]
     public void Refusals()
     {
-        using Led.LedgerContext ledger = LedgerOracle.Offline();
+        using Led.LedgerContext ledger = LedgerOf<EntityEqualityGoldenTests>.Offline();
         var line = new Led.Line { Id = 3 };
         var view = new Led.OrderView { Id = 3 };
         List<Led.Customer> list = [new Led.Customer { Id = 7 }];

@@ -2,9 +2,9 @@ using Xunit;
 
 namespace Darkraise.Tests.Data.Query;
 
-// The README's Queries, grouping, subqueries, Raw SQL and Schema creation samples are the code the server rows
-// ReadmeQueries.Query_sample, ReadmeQueries.Grouping, ReadmeQueries.Subqueries, Readme.Raw_sql_sample and
-// Readme.Schema_sample run.
+// The README's Queries, grouping, subqueries, bulk, Raw SQL and Schema creation samples are the code the server rows
+// ReadmeQueries.Query_sample, ReadmeQueries.Grouping, ReadmeQueries.Subqueries, ReadmeQueries.Bulk,
+// Readme.Raw_sql_sample and Readme.Schema_sample run.
 public sealed class QueryDocumentationTests
 {
     [Fact]
@@ -17,6 +17,10 @@ public sealed class QueryDocumentationTests
     [Fact]
     public void Readme_subqueries_sample_equals_the_check() =>
         SampleEqualsTheCheck("### Subqueries, collections and captured queries", "ReadmeQueries.cs", "subqueries");
+
+    [Fact]
+    public void Readme_bulk_sample_equals_the_check() =>
+        SampleEqualsTheCheck("### Bulk updates and deletes", "ReadmeQueries.cs", "bulk");
 
     [Fact]
     public void Readme_raw_sql_sample_equals_the_check() => SampleEqualsTheCheck("## Raw SQL", "Readme.cs", "raw-sql");

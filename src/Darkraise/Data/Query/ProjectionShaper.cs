@@ -521,6 +521,7 @@ internal sealed class BoxedScalarShaper(ScalarProjection plan, Type target, stri
     private readonly int ordinal = plan.Ordinal;
     private readonly bool refusesNull = !Shaping.AcceptsNull(target);
     private readonly Type? enumType = Shaping.EnumOf(target);
+    private readonly bool unsigned = (Nullable.GetUnderlyingType(target) ?? target) == typeof(uint);
     private readonly EnumNames? names =
         plan.Kind == ScalarKind.String && Shaping.EnumOf(target) is { } named ? EnumNames.For(named) : null;
 
@@ -529,6 +530,12 @@ internal sealed class BoxedScalarShaper(ScalarProjection plan, Type target, stri
     {
         if (reader.IsNull(ordinal))
             return refusesNull ? throw Shaping.NullInto(member, plan.Source) : null;
+        if (unsigned)
+            return reader.GetInt64(ordinal) is var value and >= 0 and <= uint.MaxValue
+                ? (uint)value
+                : throw new InvalidOperationException(
+                    $"{member} from {plan.Source}: the column holds a value outside the range of UInt32."
+                );
         if (enumType is null)
             return Shaping.Read(reader, ordinal, plan.Kind);
         long wide;

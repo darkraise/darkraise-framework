@@ -1,0 +1,61 @@
+{
+  "set": "commit",
+  "byteCap": 2097152,
+  "excluded": [
+    {
+      "id": "rgba-no-marker",
+      "reason": "qoi.h at ffb2d2c never reads a file's last 8 bytes as chunks and repeats the pixel before them; the decoder reads them when the end marker is missing (list Q (c), owner ruling 2026-12-07)",
+      "groups": [
+        "list-q-c",
+        "op-rgb",
+        "rgba"
+      ],
+      "register": 46
+    },
+    {
+      "id": "warn-truncated-header-only",
+      "reason": "qoi.h at ffb2d2c repeats the last pixel for the pixels a cut stream owes, and refuses a file under 22 bytes; the decoder zeroes them (spec Decision 12)",
+      "groups": [
+        "rgba",
+        "warn-truncated"
+      ],
+      "register": 41
+    },
+    {
+      "id": "warn-truncated-operand",
+      "reason": "qoi.h at ffb2d2c repeats the last pixel for the pixels a cut stream owes, and refuses a file under 22 bytes; the decoder zeroes them (spec Decision 12)",
+      "groups": [
+        "op-rgb",
+        "op-run",
+        "rgba",
+        "warn-truncated"
+      ],
+      "register": 41
+    },
+    {
+      "id": "warn-truncated-rgb",
+      "reason": "qoi.h at ffb2d2c repeats the last pixel for the pixels a cut stream owes, and refuses a file under 22 bytes; the decoder zeroes them (spec Decision 12)",
+      "groups": [
+        "op-luma",
+        "op-rgb",
+        "op-run",
+        "rgb",
+        "warn-truncated"
+      ],
+      "register": 41
+    }
+  ],
+  "generatorOracle": [],
+  "sources": [
+    {
+      "name": "qoi.h",
+      "kind": "library",
+      "url": "https://raw.githubusercontent.com/phoboslab/qoi/ffb2d2cb74a1de60819b21b939f7209aa53e91c1/qoi.h",
+      "sha256": "7de6fca1a285b1c20d38f2723dec8b774eb9f144edb9710800a95feeea09375a",
+      "size": 18326,
+      "version": "ffb2d2cb74a1de60819b21b939f7209aa53e91c1",
+      "origin": "qoi.h, the reference QOI encoder and decoder, from phoboslab/qoi at the pinned commit",
+      "licence": "MIT"
+    }
+  ]
+}

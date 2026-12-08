@@ -1118,6 +1118,74 @@ public static class DataQueryableExtensions
         );
     }
 
+    /// <summary>
+    /// Deletes every row of the query with one <c>DELETE</c> statement, loading none of them. The change tracker is
+    /// neither read nor changed: an entity the context tracks keeps its values and its state, and no concurrency token is
+    /// checked. Foreign keys are the database's to enforce: a delete the schema restricts fails with its SQLSTATE, a
+    /// cascading one cascades on the server, and the model's delete behaviours do not run. Inside a transaction of the
+    /// context the statement runs in a savepoint, so a failure leaves the transaction usable.
+    /// </summary>
+    /// <typeparam name="TSource">The entity type whose rows are deleted.</typeparam>
+    /// <param name="source">A set, or a query composed from one, whose elements are entities mapped to a table.</param>
+    /// <param name="cancellationToken">Cancels the statement; one cancelled after it was sent may have run.</param>
+    /// <returns>The number of rows deleted, at most <see cref="int.MaxValue"/>; 0 when no row matches.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="source"/> is null.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="source"/> is not a query of a Darkraise.Data context.</exception>
+    /// <exception cref="NotSupportedException">The query's rows cannot be deleted by one statement.</exception>
+    /// <exception cref="Drivers.DatabaseException">The statement failed; its flags say whether it may be retried.</exception>
+    public static Task<int> ExecuteDeleteAsync<TSource>(
+        this IQueryable<TSource> source,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ContextQueryProvider provider = ProviderOf(source, nameof(ExecuteDeleteAsync));
+        return provider.Bulk.ExecuteAsync(
+            source.Expression,
+            TerminalOperator.ExecuteDelete,
+            nameof(ExecuteDeleteAsync),
+            cancellationToken
+        );
+    }
+
+    /// <summary>
+    /// Updates every row of the query with one <c>UPDATE</c> statement, loading none of them. The change tracker is
+    /// neither read nor changed: an entity the context tracks keeps its values, its snapshot and its state, and a later
+    /// save writes from them. No concurrency token is checked or advanced: filter on the token in <c>Where</c> and set it
+    /// with <c>SetProperty</c> where that is wanted. Foreign keys are the database's to enforce. Inside a transaction of
+    /// the context the statement runs in a savepoint, so a failure leaves the transaction usable.
+    /// </summary>
+    /// <typeparam name="TSource">The entity type whose rows are updated.</typeparam>
+    /// <param name="source">A set, or a query composed from one, whose elements are entities mapped to a table.</param>
+    /// <param name="setPropertyCalls">
+    /// Names the properties to set, one <c>SetProperty</c> call each; it runs once per call of this method.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the statement; one cancelled after it was sent may have run.</param>
+    /// <returns>The number of rows updated, at most <see cref="int.MaxValue"/>; 0 when no row matches.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="setPropertyCalls"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// <paramref name="source"/> is not a query of a Darkraise.Data context; or no property is set, one is set twice, or
+    /// one is the row version.
+    /// </exception>
+    /// <exception cref="NotSupportedException">The query's rows, or a set value, cannot be written as one statement.</exception>
+    /// <exception cref="Drivers.DatabaseException">The statement failed; its flags say whether it may be retried.</exception>
+    public static Task<int> ExecuteUpdateAsync<TSource>(
+        this IQueryable<TSource> source,
+        Action<UpdateSettersBuilder<TSource>> setPropertyCalls,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ContextQueryProvider provider = ProviderOf(source, nameof(ExecuteUpdateAsync));
+        ArgumentNullException.ThrowIfNull(setPropertyCalls);
+        var setters = new UpdateSettersBuilder<TSource>();
+        setPropertyCalls(setters);
+        return provider.Bulk.ExecuteAsync(
+            setters.Apply(source.Expression),
+            TerminalOperator.ExecuteUpdate,
+            nameof(ExecuteUpdateAsync),
+            cancellationToken
+        );
+    }
+
     private static Task<TResult> Run<TElement, TResult>(
         IQueryable<TElement> source,
         TerminalOperator terminal,

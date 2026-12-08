@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Drivers;
@@ -15,6 +16,17 @@ internal enum SaveKind
     Insert,
 }
 
+/// <summary>Where a save parameter's value comes from.</summary>
+[Experimental("DRDATA001")]
+internal enum ParameterSource
+{
+    /// <summary>The entity's current value.</summary>
+    Current,
+
+    /// <summary>The value the entry's snapshot holds: a concurrency token's condition (spec §3.5).</summary>
+    Original,
+}
+
 /// <summary>One statement of a save: its entry, its text, the properties it writes and the ones it reads back.</summary>
 [Experimental("DRDATA001")]
 internal sealed class SaveCommand(
@@ -23,6 +35,7 @@ internal sealed class SaveCommand(
     SaveKind kind,
     string sql,
     int[] parameters,
+    ParameterSource[] sources,
     int[] returning,
     long estimatedBytes
 )
@@ -46,9 +59,13 @@ internal sealed class SaveCommand(
     /// <summary>The property index of each parameter, in placeholder order.</summary>
     public IReadOnlyList<int> Parameters => parameters;
 
+    /// <summary>Where each of <see cref="Parameters"/> takes its value from, in placeholder order.</summary>
+    public IReadOnlyList<ParameterSource> Sources => sources;
+
     /// <summary>
     /// Parameters whose value is a read-back value of a command before this one (a principal key the same save
-    /// generates), by parameter position; the parameter's own value is not the one to send.
+    /// generates, or a token an earlier insert or update of the same row read back), by parameter position; the
+    /// parameter's own value is not the one to send.
     /// </summary>
     public IReadOnlyList<(int Parameter, ReadBackReference Source)> References => references;
 
@@ -60,17 +77,28 @@ internal sealed class SaveCommand(
     /// </summary>
     public IReadOnlyList<RuntimeForeignKey?> PrecedingKeys => precedingKeys;
 
+    /// <summary>
+    /// Token parameters that send the value parameter <c>SourceParameter</c> of the earlier command <c>Command</c> (by
+    /// position in the save's command list) sent: a column an earlier command for the same row wrote (spec §3.5).
+    /// </summary>
+    public IReadOnlyList<(int Parameter, int Command, int SourceParameter)> Carried => carried;
+
     private List<(int Parameter, ReadBackReference Source)> references = [];
     private List<int> preceding = [];
     private List<RuntimeForeignKey?> precedingKeys = [];
+    private List<(int Parameter, int Command, int SourceParameter)> carried = [];
+
+    // The commands of `carried`, in the same order: their values are read when this command is sent.
+    private readonly List<SaveCommand> carriedFrom = [];
 
     // Parameter positions sent as NULL: the foreign key of an insert whose cycle is broken there (spec §3.5 Cycles).
     private HashSet<int>? nulled;
 
     /// <summary>
-    /// Appends the statement's parameters in placeholder order: written or set columns, then key columns. A parameter
-    /// with a reference sends the value <paramref name="readBack"/> holds for its source (spec §3.5: references resolve
-    /// against the staged read-backs, which reach the entities only after the commit).
+    /// Appends the statement's parameters in placeholder order: written or set columns, then key columns, then the
+    /// tokens' original values. A parameter with a reference sends the value <paramref name="readBack"/> holds for its
+    /// source (spec §3.5: references resolve against the staged read-backs, which reach the entities only after the
+    /// commit).
     /// </summary>
     public void WriteParameters(ParameterWriter writer, ScalarValue[]?[] readBack) => WriteParameters(writer, readBack, 0, 0);
 
@@ -83,21 +111,71 @@ internal sealed class SaveCommand(
     {
         for (int i = 0; i < parameters.Length; i++)
         {
-            if (nulled?.Contains(i) == true)
-            {
-                writer.AddNull(Entry.EntityType.Properties[parameters[i]].Kind);
-            }
-            else if (SourceOf(i) is { } source)
-            {
-                if (source.Command < inlinedFrom || source.Command >= inlinedTo)
-                    readBack[source.Command]![source.Column].WriteTo(writer);
-            }
-            else
-            {
+            if (SourceOf(i) is { } source && source.Command >= inlinedFrom && source.Command < inlinedTo)
+                continue;
+            if (sources[i] == ParameterSource.Current && !IsNulled(i) && SourceOf(i) is null && CarriedAt(i) < 0)
                 Tracker.Write(Entry, parameters[i], writer);
-            }
+            else
+                Sent(i, readBack).WriteTo(writer);
         }
     }
+
+    /// <summary>
+    /// The value parameter <paramref name="parameter"/> sends: a carried value is the one its earlier command sends, a
+    /// reference the value <paramref name="readBack"/> holds for its source, read when this command is sent.
+    /// </summary>
+    public ScalarValue Sent(int parameter, ScalarValue[]?[] readBack)
+    {
+        if (CarriedAt(parameter) is >= 0 and int at)
+            return carriedFrom[at].Sent(carried[at].SourceParameter, readBack);
+        if (sources[parameter] == ParameterSource.Original)
+            return Original(parameters[parameter]);
+        if (IsNulled(parameter))
+            return ScalarValue.Null(Entry.EntityType.Properties[parameters[parameter]].Kind);
+        if (SourceOf(parameter) is { } source)
+            return readBack[source.Command]![source.Column];
+        return Tracker.Get(Entry, parameters[parameter]);
+    }
+
+    /// <summary>The value property <paramref name="property"/> held when the entry was read or last saved.</summary>
+    public ScalarValue Original(int property) =>
+        (Entry.Snapshot ?? throw new UnreachableException("An entry with a token condition always has a snapshot."))[property];
+
+    /// <summary>
+    /// Makes token parameter <paramref name="parameter"/> send the value parameter <paramref name="sourceParameter"/> of
+    /// <paramref name="source"/>, the command at <paramref name="command"/>, sends.
+    /// </summary>
+    public void Carry(int parameter, int command, SaveCommand source, int sourceParameter)
+    {
+        Unassign(parameter);
+        carried.Add((parameter, command, sourceParameter));
+        carriedFrom.Add(source);
+    }
+
+    /// <summary>Makes token parameter <paramref name="parameter"/> send <paramref name="source"/>'s read-back value.</summary>
+    public void ReferTo(int parameter, ReadBackReference source)
+    {
+        Unassign(parameter);
+        references.Add((parameter, source));
+    }
+
+    // Drops every source the parameter had: what it sends is assigned anew.
+    private void Unassign(int parameter)
+    {
+        sources[parameter] = ParameterSource.Current;
+        nulled?.Remove(parameter);
+        references.RemoveAll(reference => reference.Parameter == parameter);
+        if (CarriedAt(parameter) is >= 0 and int at)
+        {
+            carried.RemoveAt(at);
+            carriedFrom.RemoveAt(at);
+        }
+    }
+
+    /// <summary>The read-back value parameter <paramref name="parameter"/> sends, if it sends one.</summary>
+    public ReadBackReference? ReferenceOf(int parameter) => SourceOf(parameter);
+
+    private int CarriedAt(int parameter) => carried.FindIndex(entry => entry.Parameter == parameter);
 
     private ReadBackReference? SourceOf(int parameter)
     {
@@ -142,12 +220,14 @@ internal sealed class SaveCommand(
         }
     }
 
-    /// <summary>Sends <paramref name="key"/>'s properties as NULL, and drops their references.</summary>
+    /// <summary>
+    /// Sends <paramref name="key"/>'s properties as NULL, and drops their references; a token condition keeps its value.
+    /// </summary>
     public void NullForeignKey(RuntimeForeignKey key)
     {
         for (int i = 0; i < parameters.Length; i++)
         {
-            if (key.Properties.Any(property => property.Index == parameters[i]))
+            if (sources[i] == ParameterSource.Current && key.Properties.Any(property => property.Index == parameters[i]))
             {
                 (nulled ??= []).Add(i);
                 references.RemoveAll(reference => reference.Parameter == i);
@@ -163,6 +243,7 @@ internal sealed class SaveCommand(
     {
         references = [.. references.Select(r => (r.Parameter, r.Source with { Command = position[r.Source.Command] }))];
         preceding = [.. preceding.Select(command => position[command])];
+        carried = [.. carried.Select(c => (c.Parameter, position[c.Command], c.SourceParameter))];
     }
 }
 
@@ -201,7 +282,7 @@ internal static class SaveCommandBuilder
 
         var links = new Links(manager, commands);
         links.Link();
-        return SaveGraph.Order(
+        List<SaveCommand> ordered = SaveGraph.Order(
             commands,
             (dependent, foreignKey) =>
             {
@@ -216,7 +297,95 @@ internal static class SaveCommandBuilder
                 return fix;
             }
         );
+        AssignTokenSources(ordered);
+        return ordered;
     }
+
+    /// <summary>
+    /// Has each later command for a row check the row as the commands before it left it (spec §3.5 "Several commands
+    /// for one row"): for each token, the value the latest earlier command for the row set, when one wrote that column; else
+    /// that command's read-back value, when it read the column back; else the original value. Each later command also
+    /// follows the row's command before it, which keeps the two in order and out of one chain. Runs on the final order:
+    /// the graph fixes no order between two fix-ups of one row.
+    /// </summary>
+    public static void AssignTokenSources(IReadOnlyList<SaveCommand> ordered)
+    {
+        Dictionary<InternalEntry, List<int>>? rows = null;
+        for (int i = 0; i < ordered.Count; i++)
+        {
+            if (ordered[i].Entry.EntityType.Tokens.Count == 0)
+                continue;
+            rows ??= [];
+            if (!rows.TryGetValue(ordered[i].Entry, out List<int>? row))
+                rows.Add(ordered[i].Entry, row = []);
+            row.Add(i);
+        }
+        foreach (List<int> row in rows?.Values ?? Enumerable.Empty<List<int>>())
+        {
+            for (int k = 1; k < row.Count; k++)
+            {
+                SaveCommand command = ordered[row[k]];
+                command.Follow(row[k - 1], null);
+                if (command.Kind == SaveKind.Insert)
+                    continue;
+                int tokens = Checked(command.Entry.EntityType).Count;
+                for (int j = command.Parameters.Count - tokens; j < command.Parameters.Count; j++)
+                    AssignTokenSource(ordered, row, k, j);
+            }
+        }
+    }
+
+    // The latest earlier command for the row that wrote or read back the token decides what parameter `j` sends.
+    private static void AssignTokenSource(IReadOnlyList<SaveCommand> ordered, List<int> row, int k, int j)
+    {
+        SaveCommand command = ordered[row[k]];
+        int property = command.Parameters[j];
+        for (int e = k - 1; e >= 0; e--)
+        {
+            SaveCommand earlier = ordered[row[e]];
+            int set = SetCount(earlier);
+            for (int p = 0; p < set; p++)
+            {
+                if (earlier.Parameters[p] == property)
+                {
+                    // A value the earlier command sends from a read-back is that read-back: referring to it, not carrying
+                    // it, puts this command in a round trip after the one that reads it.
+                    if (earlier.ReferenceOf(p) is { } source)
+                        command.ReferTo(j, source);
+                    else
+                        command.Carry(j, row[e], earlier, p);
+                    return;
+                }
+            }
+            int column = Array.IndexOf(earlier.Returning, property);
+            if (column >= 0)
+            {
+                command.ReferTo(j, new ReadBackReference(row[e], column));
+                return;
+            }
+        }
+    }
+
+    // How many of a command's leading parameters set columns: an insert's all, an update's before its key and tokens, a
+    // delete's none.
+    private static int SetCount(SaveCommand command) =>
+        command.Kind switch
+        {
+            SaveKind.Insert => command.Parameters.Count,
+            SaveKind.Update => command.Parameters.Count
+                - command.Entry.EntityType.RequiredKey.Properties.Count
+                - command.Entry.EntityType.Tokens.Count,
+            _ => 0,
+        };
+
+    /// <summary>
+    /// The tokens an update or a delete of <paramref name="type"/> checks, in condition order: the row version first, then
+    /// the others in property order.
+    /// </summary>
+    public static IReadOnlyList<RuntimeProperty> Checked(RuntimeEntityType type) =>
+        type.RowVersion is { } version && type.Tokens[0] != version
+            ? [version, .. type.Tokens.Where(token => token != version)]
+            : type.Tokens;
 
     private static SaveKind KindOf(EntityState state) =>
         state switch
@@ -276,14 +445,24 @@ internal static class SaveCommandBuilder
                 break;
         }
 
-        int[] parameters = kind == SaveKind.Insert ? [.. written] : [.. written, .. Enumerable.Range(0, keys)];
+        // A token's condition sends the value the entry read; an insert checks nothing (spec §3.5).
+        IReadOnlyList<RuntimeProperty> tokens = kind == SaveKind.Insert ? [] : Checked(type);
+        int[] parameters =
+            kind == SaveKind.Insert
+                ? [.. written]
+                : [.. written, .. Enumerable.Range(0, keys), .. tokens.Select(token => token.Index)];
+        // An Added entry's update is the fix-up after its own insert (a broken cycle): it has no original values, so its
+        // conditions send what the insert wrote, a generated token through the insert's read-back (Links.Refer).
+        var sources = new ParameterSource[parameters.Length];
+        if (entry.Snapshot is not null)
+            sources.AsSpan(parameters.Length - tokens.Count).Fill(ParameterSource.Original);
         StatementForm form = kind switch
         {
             SaveKind.Insert => StatementForm.Insert,
             SaveKind.Update => StatementForm.Update,
             _ => StatementForm.Delete,
         };
-        string sql = cache.GetOrAdd(type, form, columns, () => Generate(dialect, type, kind, written, returning));
+        string sql = cache.GetOrAdd(type, form, columns, () => Generate(dialect, type, kind, written, returning, tokens));
 
         // Every value is checked and written once before any I/O, so a value the column or the driver refuses fails the
         // save for its entry with nothing sent.
@@ -291,11 +470,21 @@ internal static class SaveCommandBuilder
         int current = -1;
         try
         {
-            foreach (int property in parameters)
+            for (int j = 0; j < parameters.Length; j++)
             {
+                int property = parameters[j];
                 current = property;
-                CheckDateTime(dialect, tracker, entry, properties[property]);
-                tracker.Write(entry, property, sizer);
+                if (sources[j] == ParameterSource.Original)
+                {
+                    ScalarValue original = entry.Snapshot![property];
+                    CheckDateTime(dialect, entry, properties[property], original);
+                    original.WriteTo(sizer);
+                }
+                else
+                {
+                    CheckDateTime(dialect, entry, properties[property], tracker.Get(entry, property));
+                    tracker.Write(entry, property, sizer);
+                }
             }
         }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
@@ -312,16 +501,13 @@ internal static class SaveCommandBuilder
                 exception
             );
         }
-        return new SaveCommand(entry, tracker, kind, sql, parameters, [.. returning], sizer.Bytes);
+        return new SaveCommand(entry, tracker, kind, sql, parameters, sources, [.. returning], sizer.Bytes);
     }
 
     // Spec §3.6: Kind Utc for timestamp with time zone, Unspecified for any other store type, Local for none.
-    private static void CheckDateTime(SqlDialect dialect, EntityTracker tracker, InternalEntry entry, RuntimeProperty property)
+    private static void CheckDateTime(SqlDialect dialect, InternalEntry entry, RuntimeProperty property, in ScalarValue value)
     {
-        if (property.Kind != ScalarKind.DateTime)
-            return;
-        ScalarValue value = tracker.Get(entry, property.Index);
-        if (value.IsNull)
+        if (property.Kind != ScalarKind.DateTime || value.IsNull)
             return;
         DateTimeKind kind = value.AsDateTime().Kind;
         DateTimeKind expected = dialect.DateTimeKindOf(property.StoreType);
@@ -344,18 +530,28 @@ internal static class SaveCommandBuilder
         RuntimeEntityType type,
         SaveKind kind,
         List<int> written,
-        List<int> returning
+        List<int> returning,
+        IReadOnlyList<RuntimeProperty> tokens
     )
     {
         var table = new SqlTable(type.Schema, type.Table);
         SqlColumn[] Columns(IEnumerable<int> indexes) =>
             [.. indexes.Select(i => type.Properties[i]).Select(p => new SqlColumn(p.Column, p.StoreType, p.Kind))];
         SqlColumn[] key = Columns(Enumerable.Range(0, type.RequiredKey.Properties.Count));
+        SqlTokenColumn[] checks =
+        [
+            .. tokens.Select(token => new SqlTokenColumn(
+                new SqlColumn(token.Column, token.StoreType, token.Kind),
+                token.IsNullable
+            )),
+        ];
         return kind switch
         {
             SaveKind.Insert => dialect.Generate(new InsertStatement(table, Columns(written), Columns(returning))),
-            SaveKind.Update => dialect.Generate(new UpdateStatement(table, Columns(written), key, Columns(returning))),
-            _ => dialect.Generate(new DeleteStatement(table, key)),
+            SaveKind.Update => dialect.Generate(
+                new UpdateStatement(table, Columns(written), key, Columns(returning)) { Tokens = checks }
+            ),
+            _ => dialect.Generate(new DeleteStatement(table, key) { Tokens = checks }),
         };
     }
 
@@ -419,12 +615,17 @@ internal static class SaveCommandBuilder
             LinkUniqueIndexes();
         }
 
-        /// <summary>Records the read-back references of <paramref name="command"/>'s parameters.</summary>
+        /// <summary>
+        /// Records the read-back references of <paramref name="command"/>'s parameters; a token condition takes none.
+        /// </summary>
         public void Refer(SaveCommand command, int self)
         {
             for (int j = 0; j < command.Parameters.Count; j++)
             {
-                if (ReferenceFor(command.Entry, command.Parameters[j], self, 0) is { } source)
+                if (
+                    command.Sources[j] == ParameterSource.Current
+                    && ReferenceFor(command.Entry, command.Parameters[j], self, 0) is { } source
+                )
                     command.Refer(j, source);
             }
         }
@@ -533,13 +734,11 @@ internal static class SaveCommandBuilder
             return new CompositeKey(values);
         }
 
-        // Whether an insert writes, or an update sets, one of `properties` (an update's key parameters only find its row).
+        // Whether an insert writes, or an update sets, one of `properties` (an update's key and token parameters only find
+        // its row).
         private static bool Writes(SaveCommand command, IReadOnlyList<RuntimeProperty> properties)
         {
-            int set =
-                command.Kind == SaveKind.Update
-                    ? command.Parameters.Count - command.Entry.EntityType.RequiredKey.Properties.Count
-                    : command.Parameters.Count;
+            int set = SetCount(command);
             for (int j = 0; j < set; j++)
             {
                 foreach (RuntimeProperty property in properties)

@@ -120,14 +120,33 @@ public sealed class DbSet<
     {
         ArgumentNullException.ThrowIfNull(keyValues);
         GetEntityType().ThrowIfKeyless();
-        ConcurrencyDetector.Scope scope = context.StateManager.EnterAsyncOperation(nameof(FindAsync));
+        return await RunAsync(nameof(FindAsync), token => FindCoreAsync(keyValues, token), cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The values of the row with <paramref name="entry"/>'s key, boxed in property order, or null when no row has it; read
+    /// by <c>FindAsync</c>'s select by key and tracking nothing.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// The context no longer tracks the entity, or another operation is in progress on the context.
+    /// </exception>
+    internal ValueTask<object?[]?> ReadValuesAsync(InternalEntry entry, string operation, CancellationToken cancellationToken) =>
+        RunAsync(operation, token => ReadValuesCoreAsync(entry, operation, token), cancellationToken);
+
+    // Under the concurrency detector and the context's retries, as every select by key runs.
+    private async ValueTask<TResult> RunAsync<TResult>(
+        string operation,
+        Func<CancellationToken, ValueTask<TResult>> body,
+        CancellationToken cancellationToken
+    )
+    {
+        ConcurrencyDetector.Scope scope = context.StateManager.EnterAsyncOperation(operation);
         try
         {
             return context.OperationRetries is { } retrying
-                ? await retrying
-                    .RetryOperationAsync(token => FindCoreAsync(keyValues, token).AsTask(), cancellationToken)
-                    .ConfigureAwait(false)
-                : await FindCoreAsync(keyValues, cancellationToken).ConfigureAwait(false);
+                ? await retrying.RetryOperationAsync(token => body(token).AsTask(), cancellationToken).ConfigureAwait(false)
+                : await body(cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -149,13 +168,54 @@ public sealed class DbSet<
         if (found)
             return tracked;
 
+        (TEntity? entity, ScalarValue[]? shadow) = await SelectByKeyAsync(type, key, nameof(FindAsync), cancellationToken)
+            .ConfigureAwait(false);
+        if (entity is not null)
+            manager.SetState(type, entity, EntityState.Unchanged, shadow);
+        return entity;
+    }
+
+    private async ValueTask<object?[]?> ReadValuesCoreAsync(
+        InternalEntry entry,
+        string operation,
+        CancellationToken cancellationToken
+    )
+    {
+        context.Connection.Transaction?.ThrowIfFailed();
+        RuntimeEntityType<TEntity> type = GetEntityType();
+        StateManager manager = context.StateManager;
+        InternalEntry current = manager.Tracked(type, entry.Entity, 0);
+        EntityTracker tracker = manager.TrackerOf(type);
+        ScalarValue[] key = new ScalarValue[type.RequiredKey.Properties.Count];
+        for (int i = 0; i < key.Length; i++)
+            key[i] = tracker.Get(current, i);
+
+        (TEntity? row, ScalarValue[]? shadow) = await SelectByKeyAsync(type, key, operation, cancellationToken)
+            .ConfigureAwait(false);
+        if (row is null)
+            return null;
+        ScalarValue[] values = type.Snapshot(row, shadow);
+        object?[] boxed = new object?[values.Length];
+        for (int i = 0; i < boxed.Length; i++)
+            boxed[i] = ScalarBoxing.Box(values[i], type.Properties[i].ClrType);
+        return boxed;
+    }
+
+    // The one select by key: the row with the key, materialized untracked, or nothing.
+    private async ValueTask<(TEntity? Entity, ScalarValue[]? Shadow)> SelectByKeyAsync(
+        RuntimeEntityType<TEntity> type,
+        ScalarValue[] key,
+        string operation,
+        CancellationToken cancellationToken
+    )
+    {
         string sql = context.GetStatements().GetOrAdd(type, StatementForm.SelectByKey, [], () => SelectByKey(type));
         TEntity? entity = null;
         ScalarValue[]? shadow = null;
         try
         {
             DatabaseConnection connection = await context
-                .Connection.RentAsync(nameof(FindAsync), cancellationToken)
+                .Connection.RentAsync(operation, cancellationToken)
                 .ConfigureAwait(false);
             try
             {
@@ -183,15 +243,12 @@ public sealed class DbSet<
             (bool transient, bool unknown) = SaveOutcome.Classify(SavePhase.Find, error);
             if (transient == error.IsTransient && unknown == error.OutcomeUnknown)
                 throw;
-            string message = $"FindAsync of {type.DisplayName} failed: {error.Message}";
+            string message = $"{operation} of {type.DisplayName} failed: {error.Message}";
             throw error is DatabaseTimeoutException
                 ? new DatabaseTimeoutException(message, transient, unknown, error)
                 : new DatabaseConnectionException(message, transient, unknown, error);
         }
-
-        if (entity is not null)
-            manager.SetState(type, entity, EntityState.Unchanged, shadow);
-        return entity;
+        return (entity, shadow);
     }
 
     private EntityEntry<TEntity> Track(TEntity entity, TrackOperation operation)

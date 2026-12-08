@@ -366,6 +366,64 @@ internal sealed record SqlOrdering(SqlExpression Expression, bool Descending);
 [Experimental("DRDATA001")]
 internal sealed record SqlProjection(SqlExpression Expression, string? Alias);
 
-/// <summary>A select's text and its placeholders: placeholder <c>$i+1</c> is <c>Placeholders[i]</c>.</summary>
+/// <summary>One assignment of a bulk update's <c>SET</c> list.</summary>
+/// <param name="Column">The target's column written, named without its alias in the text.</param>
+/// <param name="Value">The value written, over the target's alias and, in the keyed form, the derived table's.</param>
+[Experimental("DRDATA001")]
+internal sealed record SqlSetter(SqlColumn Column, SqlExpression Value);
+
+/// <summary>One key column of a keyed bulk statement: the target's column and the derived table's column it equals.</summary>
+/// <param name="Target">The target's key column.</param>
+/// <param name="SourceColumn">The name the derived table gives that key column.</param>
+[Experimental("DRDATA001")]
+internal sealed record SqlKeyPair(SqlColumn Target, string SourceColumn);
+
+/// <summary>
+/// An update of the rows of <see cref="Table"/>, read under <see cref="Alias"/>. It is direct, changing the rows
+/// <see cref="Predicate"/> keeps (every row when it is null), or keyed, changing the rows whose key is a row of
+/// <see cref="Source"/>; a keyed update has a source, its alias and at least one key pair, and no predicate.
+/// </summary>
+/// <param name="Table">The table updated.</param>
+/// <param name="Alias">The alias the setters, the predicate and the key conditions read the table under.</param>
+/// <param name="Setters">The <c>SET</c> list, in text order; never empty.</param>
+[Experimental("DRDATA001")]
+internal sealed record UpdateExpression(SqlTable Table, string Alias, IReadOnlyList<SqlSetter> Setters)
+{
+    /// <summary>The direct form's filter over the table, or null.</summary>
+    public SqlExpression? Predicate { get; init; }
+
+    /// <summary>The keyed form's select, written as a derived table; null in the direct form.</summary>
+    public SelectExpression? Source { get; init; }
+
+    /// <summary>The derived table's alias; null in the direct form.</summary>
+    public string? SourceAlias { get; init; }
+
+    /// <summary>The keyed form's key columns; empty in the direct form.</summary>
+    public IReadOnlyList<SqlKeyPair> Keys { get; init; } = [];
+}
+
+/// <summary>
+/// A delete of the rows of <see cref="Table"/>, read under <see cref="Alias"/>: direct or keyed, as an
+/// <see cref="UpdateExpression"/> is.
+/// </summary>
+/// <param name="Table">The table deleted from.</param>
+/// <param name="Alias">The alias the predicate and the key conditions read the table under.</param>
+[Experimental("DRDATA001")]
+internal sealed record DeleteExpression(SqlTable Table, string Alias)
+{
+    /// <summary>The direct form's filter over the table, or null.</summary>
+    public SqlExpression? Predicate { get; init; }
+
+    /// <summary>The keyed form's select, written as a derived table; null in the direct form.</summary>
+    public SelectExpression? Source { get; init; }
+
+    /// <summary>The derived table's alias; null in the direct form.</summary>
+    public string? SourceAlias { get; init; }
+
+    /// <summary>The keyed form's key columns; empty in the direct form.</summary>
+    public IReadOnlyList<SqlKeyPair> Keys { get; init; } = [];
+}
+
+/// <summary>A statement's text and its placeholders: placeholder <c>$i+1</c> is <c>Placeholders[i]</c>.</summary>
 [Experimental("DRDATA001")]
 internal sealed record GeneratedQuery(string Sql, IReadOnlyList<SqlParameter> Placeholders);

@@ -1,0 +1,1729 @@
+{
+  "schemaVersion": 1,
+  "format": "tga-encode",
+  "reference": {
+    "library": "stb",
+    "version": "stb_image.h 6b5799bae8a1fe3792691ef4b72ae26434c3e799",
+    "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+    "os": "Debian GNU/Linux 13 (trixie)",
+    "dotnet": "10.0.15"
+  },
+  "sources": [
+    {
+      "name": "alpha",
+      "file": "sources/alpha.pam",
+      "width": 16,
+      "height": 16
+    },
+    {
+      "name": "colours-16",
+      "file": "sources/colours-16.pam",
+      "width": 16,
+      "height": 16
+    },
+    {
+      "name": "colours-2",
+      "file": "sources/colours-2.pam",
+      "width": 16,
+      "height": 16
+    },
+    {
+      "name": "colours-256",
+      "file": "sources/colours-256.pam",
+      "width": 16,
+      "height": 16
+    },
+    {
+      "name": "colours-257",
+      "file": "sources/colours-257.pam",
+      "width": 17,
+      "height": 16
+    },
+    {
+      "name": "gray",
+      "file": "sources/gray.pam",
+      "width": 16,
+      "height": 16
+    },
+    {
+      "name": "gray-alpha",
+      "file": "sources/gray-alpha.pam",
+      "width": 16,
+      "height": 16
+    },
+    {
+      "name": "photo",
+      "file": "sources/photo.pam",
+      "width": 64,
+      "height": 48
+    },
+    {
+      "name": "size-1x1",
+      "file": "sources/size-1x1.pam",
+      "width": 1,
+      "height": 1
+    },
+    {
+      "name": "size-33x65",
+      "file": "sources/size-33x65.pam",
+      "width": 33,
+      "height": 65
+    },
+    {
+      "name": "size-7x3",
+      "file": "sources/size-7x3.pam",
+      "width": 7,
+      "height": 3
+    }
+  ],
+  "cases": [
+    {
+      "id": "alpha-auto",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "Auto",
+        "rle": false,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "9a42811493178ce016fbad4f6546f742243be695142b22fc89a2ce2610855519",
+      "exact": true
+    },
+    {
+      "id": "alpha-auto-bottomup",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "Auto",
+        "rle": false,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "b0c83e0c3629c2502c3dc500f54269ecb57707efc9ebbbc2650a20cfab61411d",
+      "exact": true
+    },
+    {
+      "id": "alpha-auto-rle",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "Auto",
+        "rle": true,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "686ab1af4aebbaba07f69f0bc75ce41984b32a766ea02a6b62bfbe986d6cc53a",
+      "exact": true
+    },
+    {
+      "id": "alpha-auto-rle-bottomup",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "Auto",
+        "rle": true,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "45cde6a979a982ed1e3e0b987a803d1abe08fc38854e037085dc274cc7cfedad",
+      "exact": true
+    },
+    {
+      "id": "alpha-colormapped8",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "ColorMapped8",
+        "rle": false,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "d121f32ff6a40d7bc1e139c780a9fd9d00ef4d4239728aaae9b4ccab5b63e384",
+      "exact": true
+    },
+    {
+      "id": "alpha-colormapped8-bottomup",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "ColorMapped8",
+        "rle": false,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "df8ef00c08a3dd8aaac3d1903d7bb5f4ecf381081788f4cc25eecedb8af7c2a4",
+      "exact": true
+    },
+    {
+      "id": "alpha-colormapped8-rle",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "ColorMapped8",
+        "rle": true,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "fff6a60f26f8db350827e74cc668ab6d5f2eb42487dd3a2e810db6abf8c6f427",
+      "exact": true
+    },
+    {
+      "id": "alpha-colormapped8-rle-bottomup",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "ColorMapped8",
+        "rle": true,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "780a529bfd070304db4c1b65ba8970233e6493fe31ff815570091cd6b96f16cb",
+      "exact": true
+    },
+    {
+      "id": "alpha-truecolor16",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor16",
+        "rle": false,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "ae2a3d1c26401e83f72ae7c84fcb0fa2307ff1ba1353714da2cdff8f14fa7036",
+      "exact": false
+    },
+    {
+      "id": "alpha-truecolor16-bottomup",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor16",
+        "rle": false,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "c6f6ee84a1aab59aa6a7236efed1afbb44bc9f1ea0d3efe8a12dbe76593a5c72",
+      "exact": false
+    },
+    {
+      "id": "alpha-truecolor16-rle",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor16",
+        "rle": true,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "b4aaf3ad81b5df164121eb64774417ed27d5655118eec91b5966b85b9ef5285a",
+      "exact": false
+    },
+    {
+      "id": "alpha-truecolor16-rle-bottomup",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor16",
+        "rle": true,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "5f97fbaf97e90b343b295f94e796cf6324d9defb0bfc39f7a33382a44e657c4f",
+      "exact": false
+    },
+    {
+      "id": "alpha-truecolor24",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor24",
+        "rle": false,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "0f277f5bb986e1211754aa5e235f517db2428c61ac9b315e3389972c0715a161",
+      "exact": false
+    },
+    {
+      "id": "alpha-truecolor24-bottomup",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor24",
+        "rle": false,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "c6d999a1d43fe0ffd5ca6ad00bbcd1abbb2c92af8b6669481d74628919bc54bf",
+      "exact": false
+    },
+    {
+      "id": "alpha-truecolor24-rle",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor24",
+        "rle": true,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "cfcf7626b981a47554b0083f2a7386f2d1856c037d68987e71d4514f11b4d3f1",
+      "exact": false
+    },
+    {
+      "id": "alpha-truecolor24-rle-bottomup",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor24",
+        "rle": true,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "431ab360a8b8403d19eac78e60e7348d3197c346d454fa8926a697cf6117fa53",
+      "exact": false
+    },
+    {
+      "id": "alpha-truecolor32",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor32",
+        "rle": false,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "9a42811493178ce016fbad4f6546f742243be695142b22fc89a2ce2610855519",
+      "exact": true
+    },
+    {
+      "id": "alpha-truecolor32-bottomup",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor32",
+        "rle": false,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "b0c83e0c3629c2502c3dc500f54269ecb57707efc9ebbbc2650a20cfab61411d",
+      "exact": true
+    },
+    {
+      "id": "alpha-truecolor32-rle",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor32",
+        "rle": true,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "686ab1af4aebbaba07f69f0bc75ce41984b32a766ea02a6b62bfbe986d6cc53a",
+      "exact": true
+    },
+    {
+      "id": "alpha-truecolor32-rle-bottomup",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor32",
+        "rle": true,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "45cde6a979a982ed1e3e0b987a803d1abe08fc38854e037085dc274cc7cfedad",
+      "exact": true
+    },
+    {
+      "id": "alpha-truecolor32-rle-rgba8",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Rgba8",
+      "options": {
+        "kind": "TrueColor32",
+        "rle": true,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "686ab1af4aebbaba07f69f0bc75ce41984b32a766ea02a6b62bfbe986d6cc53a",
+      "exact": true
+    },
+    {
+      "id": "colours-16-auto",
+      "sources": [
+        "colours-16"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "Auto",
+        "rle": false,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "dc067f07f0bc5012c392376c97e79ff0276663c5ee3a0f4cbc479723496133ea",
+      "exact": true
+    },
+    {
+      "id": "colours-16-colormapped8-rle",
+      "sources": [
+        "colours-16"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "ColorMapped8",
+        "rle": true,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "6630cfbcb7dd17a64903b673ce42900cbd0a33637a6a4dcf819bc132eb50ff02",
+      "exact": true
+    },
+    {
+      "id": "colours-16-truecolor16-bottomup",
+      "sources": [
+        "colours-16"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor16",
+        "rle": false,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "3f9099a6ebc49e13e8bfa064019ea6612ff32801fe41ee23db8953d6a3a5a4c5",
+      "exact": false
+    },
+    {
+      "id": "colours-16-truecolor24-rle",
+      "sources": [
+        "colours-16"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor24",
+        "rle": true,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "3609ead9d61a4579036968ff2ccbb19de80eb5716c734f5dd83673ed20ccb863",
+      "exact": true
+    },
+    {
+      "id": "colours-16-truecolor32-rle-bottomup",
+      "sources": [
+        "colours-16"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor32",
+        "rle": true,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "4485ef0ba0dc8724ab24105e6d2d3ebf6ad70cec2a1747c042afb8a277d1d36c",
+      "exact": true
+    },
+    {
+      "id": "colours-2-auto",
+      "sources": [
+        "colours-2"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "Auto",
+        "rle": false,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "ece42219b16832be7fbfcd5799612cf6304fdcc2ee6e685caf39612fbc7038e5",
+      "exact": true
+    },
+    {
+      "id": "colours-2-colormapped8-rle",
+      "sources": [
+        "colours-2"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "ColorMapped8",
+        "rle": true,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "4574ad92786d7b571f59a40c7b359bfa436691ac7481bb6f371581e7d1604ec5",
+      "exact": true
+    },
+    {
+      "id": "colours-2-truecolor16-bottomup",
+      "sources": [
+        "colours-2"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor16",
+        "rle": false,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "894f46cabf1412df18f724f9a9fd71555a1ad682c4d5516a217ca1516d5296a9",
+      "exact": false
+    },
+    {
+      "id": "colours-2-truecolor24-rle",
+      "sources": [
+        "colours-2"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor24",
+        "rle": true,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "c69fe5c20599a5d319b0b3b0e45a2843485d61e2209515a640f1cd9265eacf21",
+      "exact": true
+    },
+    {
+      "id": "colours-2-truecolor32-rle-bottomup",
+      "sources": [
+        "colours-2"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor32",
+        "rle": true,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "aa2b53137c7b537b5f321832d46d017f46102f1b3ef7bd9fd576443080242258",
+      "exact": true
+    },
+    {
+      "id": "colours-256-auto",
+      "sources": [
+        "colours-256"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "Auto",
+        "rle": false,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "b703999bee99b30adb3d32a8cce5b83bb607942468a167f9d8bfb78d3cc73172",
+      "exact": true
+    },
+    {
+      "id": "colours-256-colormapped8-rle",
+      "sources": [
+        "colours-256"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "ColorMapped8",
+        "rle": true,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "a211626e0f781a33bad078fed844e49bc68f2656ede19fd26d4bde3c48c7d7cf",
+      "exact": true
+    },
+    {
+      "id": "colours-256-truecolor16-bottomup",
+      "sources": [
+        "colours-256"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor16",
+        "rle": false,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "42fab75455cbf75a26db1a7420fc98adfdd02227a461ac00b04e057b71b36f7b",
+      "exact": false
+    },
+    {
+      "id": "colours-256-truecolor24-rle",
+      "sources": [
+        "colours-256"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor24",
+        "rle": true,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "93020fffb1c3919b4b6a3e49e64d8e3d3f21e6da0a99e016ac7351742504dac9",
+      "exact": true
+    },
+    {
+      "id": "colours-256-truecolor32-rle-bottomup",
+      "sources": [
+        "colours-256"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor32",
+        "rle": true,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "958c333689f0c85a045e7d61a0da22fd5106cd7017521fe3981bb5867b643831",
+      "exact": true
+    },
+    {
+      "id": "colours-257-auto",
+      "sources": [
+        "colours-257"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "Auto",
+        "rle": false,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "520fdd4f91eac751f28dfdffc1aec6c6c29903e5cd2c709f52ca843cf1c839bc",
+      "exact": true
+    },
+    {
+      "id": "colours-257-colormapped8-mediancut-floydsteinberg",
+      "sources": [
+        "colours-257"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "ColorMapped8",
+        "rle": false,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "FloydSteinberg"
+      },
+      "sha256": "380ab1eb09581e34d7873d714841c7ae79aeaa032a4b1fafa7fedb3065dd1387",
+      "exact": false
+    },
+    {
+      "id": "colours-257-colormapped8-mediancut-ordered",
+      "sources": [
+        "colours-257"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "ColorMapped8",
+        "rle": false,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "Ordered"
+      },
+      "sha256": "5a1100633d6b7aa0b7c65f9b3addd3ec4134630411244c2ce371722dc3687dc3",
+      "exact": false
+    },
+    {
+      "id": "colours-257-colormapped8-rle",
+      "sources": [
+        "colours-257"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "ColorMapped8",
+        "rle": true,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "522d4acedf1f803719dbb6ab9a69b114a68048e0eab3dc6c2c0a463287d7da27",
+      "exact": false
+    },
+    {
+      "id": "colours-257-colormapped8-wu-floydsteinberg",
+      "sources": [
+        "colours-257"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "ColorMapped8",
+        "rle": false,
+        "bottomUp": false,
+        "quantizer": "Wu",
+        "dither": "FloydSteinberg"
+      },
+      "sha256": "2fd357c1e263ae7de686cdcd7f1335d33a97a38e19e7851f7aa325a39ecd20ef",
+      "exact": false
+    },
+    {
+      "id": "colours-257-colormapped8-wu-none",
+      "sources": [
+        "colours-257"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "ColorMapped8",
+        "rle": false,
+        "bottomUp": false,
+        "quantizer": "Wu",
+        "dither": "None"
+      },
+      "sha256": "6f28e2be3135ae4e8fe21b85644028fe1b7f550f50e420d6dbe8b7c2d04f1e55",
+      "exact": false
+    },
+    {
+      "id": "colours-257-colormapped8-wu-ordered",
+      "sources": [
+        "colours-257"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "ColorMapped8",
+        "rle": false,
+        "bottomUp": false,
+        "quantizer": "Wu",
+        "dither": "Ordered"
+      },
+      "sha256": "47eab056cd5b5ba92d63ece3b046c02a790be9fd7445b7b8c211e3f41f13c534",
+      "exact": false
+    },
+    {
+      "id": "colours-257-truecolor16-bottomup",
+      "sources": [
+        "colours-257"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor16",
+        "rle": false,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "54eb2774373b1bb58c96c72b1525f9fcdfd53399e2733b64f7077cb0d82a5bed",
+      "exact": false
+    },
+    {
+      "id": "colours-257-truecolor24-rle",
+      "sources": [
+        "colours-257"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor24",
+        "rle": true,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "7bfbe93fbaa52b0d85d00574e6d119c9985de869a96cf15b7176f5866daf85c4",
+      "exact": true
+    },
+    {
+      "id": "colours-257-truecolor32-rle-bottomup",
+      "sources": [
+        "colours-257"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor32",
+        "rle": true,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "bbf5b4406c657d5a59d1eceda5f7c81d1208be8a251d2ff995ee8d763ba273e5",
+      "exact": true
+    },
+    {
+      "id": "gray-alpha-auto",
+      "sources": [
+        "gray-alpha"
+      ],
+      "frameFormat": "GrayAlpha8",
+      "options": {
+        "kind": "Auto",
+        "rle": false,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "fd7bbeff16eb229b0261eaf3eb5fbc25a099dee37e430efaded657806abc4dc3",
+      "exact": true
+    },
+    {
+      "id": "gray-alpha-auto-bottomup",
+      "sources": [
+        "gray-alpha"
+      ],
+      "frameFormat": "GrayAlpha8",
+      "options": {
+        "kind": "Auto",
+        "rle": false,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "c5fca71992b4d7973f24d9cf6c83caf825c436d021cf6edda8dd9dd893d8eca4",
+      "exact": true
+    },
+    {
+      "id": "gray-alpha-auto-rle",
+      "sources": [
+        "gray-alpha"
+      ],
+      "frameFormat": "GrayAlpha8",
+      "options": {
+        "kind": "Auto",
+        "rle": true,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "1383e06c18876e497d37615b8d5e9ce5df4bd384deeec43916b0c7e6e535e8d8",
+      "exact": true
+    },
+    {
+      "id": "gray-alpha-auto-rle-bottomup",
+      "sources": [
+        "gray-alpha"
+      ],
+      "frameFormat": "GrayAlpha8",
+      "options": {
+        "kind": "Auto",
+        "rle": true,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "50e0fa1c7210425fcc35ca4162f253b15fc37f74df72682e976c90691cafb1f7",
+      "exact": true
+    },
+    {
+      "id": "gray-alpha-grayalpha16",
+      "sources": [
+        "gray-alpha"
+      ],
+      "frameFormat": "GrayAlpha8",
+      "options": {
+        "kind": "GrayAlpha16",
+        "rle": false,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "fd7bbeff16eb229b0261eaf3eb5fbc25a099dee37e430efaded657806abc4dc3",
+      "exact": true
+    },
+    {
+      "id": "gray-alpha-grayalpha16-bottomup",
+      "sources": [
+        "gray-alpha"
+      ],
+      "frameFormat": "GrayAlpha8",
+      "options": {
+        "kind": "GrayAlpha16",
+        "rle": false,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "c5fca71992b4d7973f24d9cf6c83caf825c436d021cf6edda8dd9dd893d8eca4",
+      "exact": true
+    },
+    {
+      "id": "gray-alpha-grayalpha16-rle",
+      "sources": [
+        "gray-alpha"
+      ],
+      "frameFormat": "GrayAlpha8",
+      "options": {
+        "kind": "GrayAlpha16",
+        "rle": true,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "1383e06c18876e497d37615b8d5e9ce5df4bd384deeec43916b0c7e6e535e8d8",
+      "exact": true
+    },
+    {
+      "id": "gray-alpha-grayalpha16-rle-bottomup",
+      "sources": [
+        "gray-alpha"
+      ],
+      "frameFormat": "GrayAlpha8",
+      "options": {
+        "kind": "GrayAlpha16",
+        "rle": true,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "50e0fa1c7210425fcc35ca4162f253b15fc37f74df72682e976c90691cafb1f7",
+      "exact": true
+    },
+    {
+      "id": "gray-auto",
+      "sources": [
+        "gray"
+      ],
+      "frameFormat": "Gray8",
+      "options": {
+        "kind": "Auto",
+        "rle": false,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "195fcd403616deb546fa50a59018fe6c60d97998a41dc493dcd2a7b87d39ce83",
+      "exact": true
+    },
+    {
+      "id": "gray-auto-bottomup",
+      "sources": [
+        "gray"
+      ],
+      "frameFormat": "Gray8",
+      "options": {
+        "kind": "Auto",
+        "rle": false,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "7719a6784132a0845a966c3a1978c3248203d36ce8aa7bfc829c0fae1d9a7808",
+      "exact": true
+    },
+    {
+      "id": "gray-auto-rle",
+      "sources": [
+        "gray"
+      ],
+      "frameFormat": "Gray8",
+      "options": {
+        "kind": "Auto",
+        "rle": true,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "aeca3e02be76098d108d89b7298580119fbf8ebc0ba61db7a8df19c3565b2f16",
+      "exact": true
+    },
+    {
+      "id": "gray-auto-rle-bottomup",
+      "sources": [
+        "gray"
+      ],
+      "frameFormat": "Gray8",
+      "options": {
+        "kind": "Auto",
+        "rle": true,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "2b0b9f4bc1f425f81ba6a53af27bd97b3aa739dc6f335201ce4213decbaa35cd",
+      "exact": true
+    },
+    {
+      "id": "gray-gray8",
+      "sources": [
+        "gray"
+      ],
+      "frameFormat": "Gray8",
+      "options": {
+        "kind": "Gray8",
+        "rle": false,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "195fcd403616deb546fa50a59018fe6c60d97998a41dc493dcd2a7b87d39ce83",
+      "exact": true
+    },
+    {
+      "id": "gray-gray8-bottomup",
+      "sources": [
+        "gray"
+      ],
+      "frameFormat": "Gray8",
+      "options": {
+        "kind": "Gray8",
+        "rle": false,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "7719a6784132a0845a966c3a1978c3248203d36ce8aa7bfc829c0fae1d9a7808",
+      "exact": true
+    },
+    {
+      "id": "gray-gray8-rle",
+      "sources": [
+        "gray"
+      ],
+      "frameFormat": "Gray8",
+      "options": {
+        "kind": "Gray8",
+        "rle": true,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "aeca3e02be76098d108d89b7298580119fbf8ebc0ba61db7a8df19c3565b2f16",
+      "exact": true
+    },
+    {
+      "id": "gray-gray8-rle-bottomup",
+      "sources": [
+        "gray"
+      ],
+      "frameFormat": "Gray8",
+      "options": {
+        "kind": "Gray8",
+        "rle": true,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "2b0b9f4bc1f425f81ba6a53af27bd97b3aa739dc6f335201ce4213decbaa35cd",
+      "exact": true
+    },
+    {
+      "id": "photo-auto",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "Auto",
+        "rle": false,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "be531035ac7a28a9602e229dd63366cc93991ee35c240834bc5b53b936521eaa",
+      "exact": true
+    },
+    {
+      "id": "photo-auto-bottomup",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "Auto",
+        "rle": false,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "0b3b647d6bd0a356ab7c0b7a1b5f3cb2fd20c85bf64fe093efe6ebe13448e5b0",
+      "exact": true
+    },
+    {
+      "id": "photo-auto-rle",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "Auto",
+        "rle": true,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "35b5dd3d2cbcf9fc72cdc365996f5f723bfa8497a9fecdc1eed6bfbdb20fecb3",
+      "exact": true
+    },
+    {
+      "id": "photo-auto-rle-bottomup",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "Auto",
+        "rle": true,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "c2f77ebfc23f92d635e0e8ee19d4cf7db22ddc07b8e971c80b337a280170b163",
+      "exact": true
+    },
+    {
+      "id": "photo-colormapped8",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "ColorMapped8",
+        "rle": false,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "bee7a9b6130139c76ad982c24090725233ffc0c437ed8eb5dc311aa4ad99b614",
+      "exact": false
+    },
+    {
+      "id": "photo-colormapped8-bottomup",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "ColorMapped8",
+        "rle": false,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "97ae7502b9cdcf120ace8650c04a7537dfcde63e55ac2e551a0f31ea371ee1ad",
+      "exact": false
+    },
+    {
+      "id": "photo-colormapped8-mediancut-floydsteinberg",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "ColorMapped8",
+        "rle": false,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "FloydSteinberg"
+      },
+      "sha256": "f297b260d9bbd1612781aeab7cf4aa852f94984e29f1815ee78d1d3ef050a36a",
+      "exact": false
+    },
+    {
+      "id": "photo-colormapped8-mediancut-ordered",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "ColorMapped8",
+        "rle": false,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "Ordered"
+      },
+      "sha256": "983e1a1e157e5ecbd72298c7e049d9d6ce7ae55510a65a6a0bb5d8ef437dc34a",
+      "exact": false
+    },
+    {
+      "id": "photo-colormapped8-rle",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "ColorMapped8",
+        "rle": true,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "535f583ce93dddf4fac0931891c0ddf7dacd27d968638184a2c2dc263b600130",
+      "exact": false
+    },
+    {
+      "id": "photo-colormapped8-rle-bottomup",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "ColorMapped8",
+        "rle": true,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "6a5d68b3dc4d2633c2a0ace0b797b445b52f01d1a60469f1d3119bab6b7ff1f0",
+      "exact": false
+    },
+    {
+      "id": "photo-colormapped8-wu-floydsteinberg",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "ColorMapped8",
+        "rle": false,
+        "bottomUp": false,
+        "quantizer": "Wu",
+        "dither": "FloydSteinberg"
+      },
+      "sha256": "060a549448ca48579c890bd73bfd9f0f1a37da149ed0a0f562231eb4711d4fc1",
+      "exact": false
+    },
+    {
+      "id": "photo-colormapped8-wu-none",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "ColorMapped8",
+        "rle": false,
+        "bottomUp": false,
+        "quantizer": "Wu",
+        "dither": "None"
+      },
+      "sha256": "0dd865703f1ae16f6e57ed8b7eceef804f527d8f0178f976824e96573bea54ab",
+      "exact": false
+    },
+    {
+      "id": "photo-colormapped8-wu-ordered",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "ColorMapped8",
+        "rle": false,
+        "bottomUp": false,
+        "quantizer": "Wu",
+        "dither": "Ordered"
+      },
+      "sha256": "e6c030a92f87f5ec3c437d39b687df48a02ab5b0aa34d9a4e3335500c8708b87",
+      "exact": false
+    },
+    {
+      "id": "photo-truecolor16",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor16",
+        "rle": false,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "e11567973339a599d2ee7ac85e09f166d132199e4e0cb4eea7c4d552197d71bd",
+      "exact": false
+    },
+    {
+      "id": "photo-truecolor16-bottomup",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor16",
+        "rle": false,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "979a55aedf5fe38c1205a01722765340c09d98d0a86124d8f24b6a64ea0270f5",
+      "exact": false
+    },
+    {
+      "id": "photo-truecolor16-rle",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor16",
+        "rle": true,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "96f3629b8d9bf89066b5e34e432490833b2934227d1af1251a1bc2ba363dfc0a",
+      "exact": false
+    },
+    {
+      "id": "photo-truecolor16-rle-bottomup",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor16",
+        "rle": true,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "4f4a7b676e06b8376ad754131486a46e47a5c7794c84e46b283fd19aa7b487c6",
+      "exact": false
+    },
+    {
+      "id": "photo-truecolor24",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor24",
+        "rle": false,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "be531035ac7a28a9602e229dd63366cc93991ee35c240834bc5b53b936521eaa",
+      "exact": true
+    },
+    {
+      "id": "photo-truecolor24-bottomup",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor24",
+        "rle": false,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "0b3b647d6bd0a356ab7c0b7a1b5f3cb2fd20c85bf64fe093efe6ebe13448e5b0",
+      "exact": true
+    },
+    {
+      "id": "photo-truecolor24-rgba8",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Rgba8",
+      "options": {
+        "kind": "TrueColor24",
+        "rle": false,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "be531035ac7a28a9602e229dd63366cc93991ee35c240834bc5b53b936521eaa",
+      "exact": true
+    },
+    {
+      "id": "photo-truecolor24-rle",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor24",
+        "rle": true,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "35b5dd3d2cbcf9fc72cdc365996f5f723bfa8497a9fecdc1eed6bfbdb20fecb3",
+      "exact": true
+    },
+    {
+      "id": "photo-truecolor24-rle-bottomup",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor24",
+        "rle": true,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "c2f77ebfc23f92d635e0e8ee19d4cf7db22ddc07b8e971c80b337a280170b163",
+      "exact": true
+    },
+    {
+      "id": "photo-truecolor32",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor32",
+        "rle": false,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "d0fcd8baea4c116d284ed9129cda557067db0f493902e14ed1bf74117ac8868c",
+      "exact": true
+    },
+    {
+      "id": "photo-truecolor32-bottomup",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor32",
+        "rle": false,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "e5a4231baff5a27fec970d018cb1ac8fc4465d8d87be761576b52b919c5fed60",
+      "exact": true
+    },
+    {
+      "id": "photo-truecolor32-rle",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor32",
+        "rle": true,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "50905c168c60460a29336e06815f21a0fb6da8ce163148b028c17cb12c848027",
+      "exact": true
+    },
+    {
+      "id": "photo-truecolor32-rle-bottomup",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor32",
+        "rle": true,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "1d4d8e0f02603dc7477701ad3c2b6c398ca0aca28b0132cfa4b7ae62907b8f49",
+      "exact": true
+    },
+    {
+      "id": "size-1x1-auto",
+      "sources": [
+        "size-1x1"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "Auto",
+        "rle": false,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "fc94469499ae9ae0dafa8785bf4f26f48a25da321b37169673891f4e5321a9e2",
+      "exact": true
+    },
+    {
+      "id": "size-1x1-colormapped8-rle",
+      "sources": [
+        "size-1x1"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "ColorMapped8",
+        "rle": true,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "60660fc4b4006ed6d0f55b9365f6eabd9bdad69a8f143f6eb2268d4afcbf3008",
+      "exact": true
+    },
+    {
+      "id": "size-1x1-truecolor16-bottomup",
+      "sources": [
+        "size-1x1"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor16",
+        "rle": false,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "8e5fbdf008ab92f09009b48391dffcb31cd41d29c4c9f0e82c67115465ebb2a5",
+      "exact": false
+    },
+    {
+      "id": "size-1x1-truecolor24-rle",
+      "sources": [
+        "size-1x1"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor24",
+        "rle": true,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "810d407814b37a4cd6ed8ef7f8bb62f53d1419c9fe84a173010c6a1238f53944",
+      "exact": true
+    },
+    {
+      "id": "size-1x1-truecolor32-rle-bottomup",
+      "sources": [
+        "size-1x1"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor32",
+        "rle": true,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "8c479b5c5b38d6158e25596294f8c8786d0d1cf111041f4d7a13dcdae5f7b14e",
+      "exact": true
+    },
+    {
+      "id": "size-33x65-auto",
+      "sources": [
+        "size-33x65"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "Auto",
+        "rle": false,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "73541840e882c20c0865788e7af27ebabadee9174d8ae268fb02ea58596b6890",
+      "exact": true
+    },
+    {
+      "id": "size-33x65-colormapped8-rle",
+      "sources": [
+        "size-33x65"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "ColorMapped8",
+        "rle": true,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "1267d2add25d121db89946ec900c3cdb69244dec0f3ec8437050a600ee83c2d2",
+      "exact": false
+    },
+    {
+      "id": "size-33x65-truecolor16-bottomup",
+      "sources": [
+        "size-33x65"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor16",
+        "rle": false,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "ce36cae072779876419a13901412dbaaa624c3b09d3fa443e2b28b488d815313",
+      "exact": false
+    },
+    {
+      "id": "size-33x65-truecolor24-rle",
+      "sources": [
+        "size-33x65"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor24",
+        "rle": true,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "a0b68c0654c3fa0b4aa3c36a202f19477a61ed4630ba39b3541b5a2fa3890eb0",
+      "exact": true
+    },
+    {
+      "id": "size-33x65-truecolor32-rle-bottomup",
+      "sources": [
+        "size-33x65"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor32",
+        "rle": true,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "c89ffac58495b2913c943c9e50cf0ea541a4c95e8d9269b4d86c4c1c48789908",
+      "exact": true
+    },
+    {
+      "id": "size-7x3-auto",
+      "sources": [
+        "size-7x3"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "Auto",
+        "rle": false,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "df8205751b3b26ffbffc5acba098490d0743ed7c8604d08ea634507e089965ee",
+      "exact": true
+    },
+    {
+      "id": "size-7x3-colormapped8-rle",
+      "sources": [
+        "size-7x3"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "ColorMapped8",
+        "rle": true,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "1d9e25dd9c9cc1b65ae779e6add1fb7e9cb438ea9766fd5f0106118a4117048b",
+      "exact": true
+    },
+    {
+      "id": "size-7x3-truecolor16-bottomup",
+      "sources": [
+        "size-7x3"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor16",
+        "rle": false,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "8fc7ebd96974208384e111a83dab160b88d9d28b17c88daa13815c9a54e67941",
+      "exact": false
+    },
+    {
+      "id": "size-7x3-truecolor24-rle",
+      "sources": [
+        "size-7x3"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor24",
+        "rle": true,
+        "bottomUp": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "87b5628cd3b8ad2f90da0fcbb4727452a4e4be7206c1d0b238fcd806bbf89633",
+      "exact": true
+    },
+    {
+      "id": "size-7x3-truecolor32-rle-bottomup",
+      "sources": [
+        "size-7x3"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "kind": "TrueColor32",
+        "rle": true,
+        "bottomUp": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "sha256": "b68e6c4c025d905ce0dc6de05d12fa17444b1744d9d67d29202e5b6a998c865d",
+      "exact": true
+    }
+  ]
+}

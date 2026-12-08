@@ -1035,6 +1035,33 @@ class ApngRecipeTests(unittest.TestCase):
         self.assertEqual(code, 1, out + err)
         self.assertEqual([line for line in out.splitlines() if line.startswith("differs: ")], ["differs: anim/delayTicks"])
 
+    def test_verify_strict_on_simple_format_fields(self):
+        base = {"id": "a", "input": "cases/a.ico", "sha256": "0" * 64, "outcome": "decode",
+                "frames": ["references/a-0.pam"], "frameSizes": [[2, 2]], "pixelFormat": "Bgra8", "groups": ["ico"],
+                "oracle": "generator", "oracleCheck": "libpng"}
+        changes = {"pixelFormat": "Rgba8", "frameSizes": [[1, 1]], "groups": ["cur"], "oracle": None,
+                   "oracleCheck": "stb"}
+        for field, value in changes.items():
+            directories = []
+            for name in ("first", "second"):
+                directory = os.path.join(self.dir, field, name)
+                for sub in ("cases", "references"):
+                    os.makedirs(os.path.join(directory, sub))
+                case = dict(base)
+                if name == "second":
+                    if value is None:
+                        del case[field]
+                    else:
+                        case[field] = value
+                manifest = {"schemaVersion": 1, "format": "ico", "toleranceId": "conformance/ico", "cases": [case]}
+                with open(os.path.join(directory, "manifest.json"), "w", encoding="utf-8") as f:
+                    json.dump(manifest, f)
+                directories.append(directory)
+            code, out, err = self.run_main("ico", "--verify", *directories)
+            self.assertEqual(code, 1, (field, out + err))
+            self.assertEqual([line for line in out.splitlines() if line.startswith("differs: ")], [f"differs: a/{field}"],
+                             field)
+
     def test_delay_ticks_rule(self):
         self.assertEqual(generate.delay_ticks(1, 0), 100_000)
         self.assertEqual(generate.delay_ticks(1, 3), 3_333_333)
@@ -1344,8 +1371,8 @@ class GifRecipeTests(unittest.TestCase):
     def test_build_only_names_both_recipes(self):
         code, out, err = self.run_main("jpeg", "--build-only")
         self.assertEqual(code, 2, out + err)
-        self.assertIn("--build-only builds the libpng-apng, libnsgif-giflib, libwebp or libwebp-optroutines recipe; "
-                      "jpeg does not use it", err)
+        self.assertIn("--build-only builds the libpng-apng, libnsgif-giflib, libwebp, libwebp-optroutines, libnsbmp, "
+                      "libnsbmp-libpng, stb, netpbm or qoi recipe; jpeg does not use it", err)
 
     def test_sources_pinned(self):
         entries = []
