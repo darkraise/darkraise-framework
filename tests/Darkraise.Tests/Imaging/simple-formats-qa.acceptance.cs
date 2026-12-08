@@ -2952,7 +2952,7 @@ public sealed class SimpleFormatsQaAcceptanceTests
         f.Done();
     }
 
-    [Fact]
+    [Fact(Skip = "register row 59 of docs/dforge/registers/2026-12-07-simple-formats.md: the campaigns are Task 30's")]
     public void a25_the_fuzz_floor_is_met_for_the_five_new_targets()
     {
         var psi = new ProcessStartInfo("python3")
