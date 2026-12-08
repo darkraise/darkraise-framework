@@ -28,6 +28,12 @@ public sealed class AssetCatalogOptions
     /// </summary>
     public string? IndexPath { get; set; }
 
+    /// <summary>
+    /// How long a watching catalogue gathers the changes on disk before it applies them together, counted from the
+    /// first one.
+    /// </summary>
+    public TimeSpan WatchDebounce { get; set; } = TimeSpan.FromMilliseconds(300);
+
     // Every read of a file's content goes through this, so a test can count them.
     internal Func<string, IByteSource> OpenSource { get; set; } = ByteSource.FromFile;
 }

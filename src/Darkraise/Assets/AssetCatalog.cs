@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO.Enumeration;
 using Darkraise.Imaging.Codecs;
 using Darkraise.IO;
@@ -5,10 +6,14 @@ using Darkraise.IO;
 namespace Darkraise.Assets;
 
 /// <summary>The files under one root folder.</summary>
-public sealed class AssetCatalog
+public sealed class AssetCatalog : IDisposable
 {
     internal const int ProgressInterval = 256;
     private const int MaxReaders = 8;
+    private const int WatchBufferSize = 64 * 1024;
+
+    // Timer.Change refuses due times past about 49.7 days; int.MaxValue milliseconds stays inside that.
+    private static readonly TimeSpan MaxWatchDebounce = TimeSpan.FromMilliseconds(int.MaxValue);
 
     private readonly HashSet<string> _ignored;
     private readonly AssetClassifier _classifier;
@@ -16,13 +21,26 @@ public sealed class AssetCatalog
     // Held by whatever replaces _snapshot, so two scans cannot each build on the same old one.
     private readonly Lock _mutation = new();
     private readonly string? _indexPath;
+    private readonly TimeSpan _watchDebounce;
+
+    // Guards the watching state below it. Held only briefly, and never while _mutation is waited for.
+    private readonly Lock _watching = new();
+    private readonly HashSet<string> _changedPaths = new(StringComparer.Ordinal);
     private volatile AssetSnapshot _snapshot = AssetSnapshot.Empty;
 
     // True while the index file does not hold the snapshot's entries.
     private bool _indexIsStale;
+    private FileSystemWatcher? _watcher;
+    private Timer? _batchTimer;
+    private bool _batchScheduled;
+    private bool _scanEverything;
+    private bool _disposed;
 
     private AssetCatalog(string root, AssetCatalogOptions options)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(options.WatchDebounce, TimeSpan.Zero, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(options.WatchDebounce, MaxWatchDebounce, nameof(options));
+        _watchDebounce = options.WatchDebounce;
         Root = root;
         _indexPath = options.IndexPath;
         if (_indexPath is not null)
@@ -45,6 +63,22 @@ public sealed class AssetCatalog
     /// <see cref="AssetEntry.RelativePath"/>, both without case.
     /// </summary>
     public IReadOnlyList<AssetEntry> Entries => _snapshot.Entries;
+
+    /// <summary>
+    /// Raised on a thread-pool thread after <see cref="Entries"/> changed, by <see cref="RefreshAsync"/> or by a change
+    /// on disk once <see cref="StartWatching"/> was called. A handler that throws is traced and otherwise ignored. One
+    /// that was already being raised can still arrive while <see cref="Dispose"/> runs.
+    /// </summary>
+    public event EventHandler? Changed;
+
+    internal FileSystemWatcher? WatcherForTest
+    {
+        get
+        {
+            lock (_watching)
+                return _watcher;
+        }
+    }
 
     /// <summary>Lists and classifies every file under <paramref name="root"/>, on a thread-pool thread.</summary>
     /// <param name="root">The folder to scan.</param>
@@ -84,6 +118,9 @@ public sealed class AssetCatalog
     /// <param name="cancellationToken">Cancels the open.</param>
     /// <returns>The catalogue.</returns>
     /// <exception cref="DirectoryNotFoundException"><paramref name="root"/> does not exist.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <see cref="AssetCatalogOptions.WatchDebounce"/> is negative or longer than <see cref="int.MaxValue"/> milliseconds.
+    /// </exception>
     public static Task<AssetCatalog> OpenAsync(
         string root,
         AssetCatalogOptions? options = null,
@@ -115,14 +152,7 @@ public sealed class AssetCatalog
     /// <exception cref="IOException">The index cannot be written; <see cref="Entries"/> is up to date all the same.</exception>
     /// <exception cref="UnauthorizedAccessException">The index cannot be written; <see cref="Entries"/> is up to date all the same.</exception>
     public Task RefreshAsync(IProgress<AssetScanProgress>? progress = null, CancellationToken cancellationToken = default) =>
-        Task.Run(
-            () =>
-            {
-                lock (_mutation)
-                    Refresh(progress, cancellationToken);
-            },
-            cancellationToken
-        );
+        Task.Run(() => Mutate(() => Refresh(progress, cancellationToken)), cancellationToken);
 
     /// <summary>Lists the entries that pass <paramref name="query"/>'s filters, in its order. Safe to call on any thread.</summary>
     /// <param name="query">The filters and the order.</param>
@@ -131,6 +161,431 @@ public sealed class AssetCatalog
     {
         ArgumentNullException.ThrowIfNull(query);
         return _snapshot.Query(query);
+    }
+
+    /// <summary>
+    /// Keeps <see cref="Entries"/> up to date with the files under <see cref="Root"/> from now on: a file added, removed,
+    /// renamed or changed is listed, dropped or read again within about <see cref="AssetCatalogOptions.WatchDebounce"/>,
+    /// and <see cref="Changed"/> is raised. Calling it again does nothing. What changed before the call is found by
+    /// <see cref="RefreshAsync"/>.
+    /// </summary>
+    /// <exception cref="DirectoryNotFoundException"><see cref="Root"/> no longer exists.</exception>
+    /// <exception cref="ObjectDisposedException">The catalogue is disposed.</exception>
+    public void StartWatching()
+    {
+        lock (_watching)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            _watcher ??= CreateWatcher();
+        }
+    }
+
+    /// <summary>
+    /// Stops watching and writes the index when it does not hold the entries. <see cref="Entries"/> and
+    /// <see cref="Query"/> keep answering.
+    /// </summary>
+    public void Dispose()
+    {
+        FileSystemWatcher? watcher;
+        Timer? timer;
+        lock (_watching)
+        {
+            if (_disposed)
+                return;
+            _disposed = true;
+            watcher = _watcher;
+            _watcher = null;
+            timer = _batchTimer;
+            _batchTimer = null;
+            _changedPaths.Clear();
+        }
+
+        // Outside the lock, which a notice being delivered waits for.
+        watcher?.Dispose();
+        timer?.Dispose();
+        try
+        {
+            // Waits for a batch that is being applied, so the index holds it too.
+            lock (_mutation)
+                SaveIndex();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Warn($"AssetCatalog: could not write the index of {Root}: {exception.Message}");
+        }
+    }
+
+    /// <summary>Brings the entries up to date for the paths a watcher reported, and raises <see cref="Changed"/>.</summary>
+    internal void ApplyChanges(IReadOnlyCollection<string> paths) => Mutate(() => Apply(paths));
+
+    internal void OnFileEvent(WatcherChangeTypes kind, string fullPath)
+    {
+        // A folder's own change notice only echoes a change to one of its entries, which is reported itself.
+        if (kind == WatcherChangeTypes.Changed && Directory.Exists(fullPath))
+            return;
+
+        lock (_watching)
+        {
+            if (_disposed)
+                return;
+            _changedPaths.Add(fullPath);
+            ScheduleBatch();
+        }
+    }
+
+    // A buffer overflow lost notices, so everything is scanned again. Any other error has also stopped the watcher for
+    // good, so a new one starts first. That disposes the failed watcher, so it runs on the thread pool and not inside
+    // the watcher's own callback.
+    internal void OnWatcherError(FileSystemWatcher failed, Exception error)
+    {
+        if (error is InternalBufferOverflowException)
+        {
+            ScanEverythingSoon();
+            return;
+        }
+
+        ThreadPool.QueueUserWorkItem(_ =>
+        {
+            if (Restart(failed))
+                ScanEverythingSoon();
+        });
+    }
+
+    private FileSystemWatcher CreateWatcher()
+    {
+        if (!Directory.Exists(Root))
+            throw new DirectoryNotFoundException($"The folder '{Root}' does not exist.");
+
+        var watcher = new FileSystemWatcher(Root)
+        {
+            IncludeSubdirectories = true,
+            InternalBufferSize = WatchBufferSize,
+            NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size,
+        };
+        try
+        {
+            watcher.Changed += (_, e) => OnFileEvent(e.ChangeType, e.FullPath);
+            watcher.Created += (_, e) => OnFileEvent(e.ChangeType, e.FullPath);
+            watcher.Deleted += (_, e) => OnFileEvent(e.ChangeType, e.FullPath);
+            watcher.Renamed += (_, e) =>
+            {
+                OnFileEvent(WatcherChangeTypes.Deleted, e.OldFullPath);
+                OnFileEvent(WatcherChangeTypes.Created, e.FullPath);
+            };
+            watcher.Error += (_, e) => OnWatcherError(watcher, e.GetException());
+            watcher.EnableRaisingEvents = true;
+            return watcher;
+        }
+        catch
+        {
+            watcher.Dispose();
+            throw;
+        }
+    }
+
+    private bool Restart(FileSystemWatcher failed)
+    {
+        lock (_watching)
+        {
+            if (_disposed || !ReferenceEquals(_watcher, failed))
+                return false;
+            _watcher = null;
+        }
+
+        // Outside the lock, which a notice being delivered waits for.
+        failed.Dispose();
+        try
+        {
+            StartWatching();
+            return true;
+        }
+        catch (ObjectDisposedException)
+        {
+            return false;
+        }
+        catch (Exception exception)
+        {
+            // A root that cannot be watched again: it was deleted, the share dropped, the system ran out of watches.
+            // This is a thread-pool thread, where an escaping exception would end the process.
+            Warn($"AssetCatalog: stopped watching {Root}: {exception.Message}");
+            return false;
+        }
+    }
+
+    private void ScanEverythingSoon()
+    {
+        lock (_watching)
+        {
+            if (_disposed)
+                return;
+            _scanEverything = true;
+            ScheduleBatch();
+        }
+    }
+
+    // Called under _watching. The interval runs from the first change of a batch, so changes that never pause are still
+    // applied.
+    private void ScheduleBatch()
+    {
+        if (_batchScheduled)
+            return;
+        _batchScheduled = true;
+        _batchTimer ??= new Timer(
+            static state => ((AssetCatalog)state!).ApplyBatch(),
+            this,
+            Timeout.InfiniteTimeSpan,
+            Timeout.InfiniteTimeSpan
+        );
+        _batchTimer.Change(_watchDebounce, Timeout.InfiniteTimeSpan);
+    }
+
+    private void ApplyBatch()
+    {
+        string[] paths;
+        bool everything;
+        lock (_watching)
+        {
+            if (_disposed)
+                return;
+            _batchScheduled = false;
+            everything = _scanEverything;
+            _scanEverything = false;
+            paths = [.. _changedPaths];
+            _changedPaths.Clear();
+        }
+
+        try
+        {
+            Mutate(() =>
+            {
+                if (everything)
+                    Refresh(null, CancellationToken.None);
+                else
+                    Apply(paths);
+            });
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // The root is gone, or the index cannot be written. This is a timer thread, where an escaping exception
+            // would end the process.
+            Warn($"AssetCatalog: could not bring {Root} up to date: {exception.Message}");
+        }
+    }
+
+    // Runs one change to the entries at a time. The listeners hear of it once the lock is free, and also when the change
+    // failed after it had replaced the entries.
+    private void Mutate(Action change)
+    {
+        bool changed = false;
+        try
+        {
+            lock (_mutation)
+            {
+                AssetSnapshot before = _snapshot;
+                try
+                {
+                    change();
+                }
+                finally
+                {
+                    changed = !ReferenceEquals(before, _snapshot);
+                }
+            }
+        }
+        finally
+        {
+            if (changed)
+                RaiseChanged();
+        }
+    }
+
+    // Each handler is called on its own, so one that throws neither starves the others nor ends the process from a
+    // timer thread.
+    private void RaiseChanged()
+    {
+        if (Changed is not { } changed)
+            return;
+        foreach (Delegate handler in changed.GetInvocationList())
+        {
+            try
+            {
+                ((EventHandler)handler)(this, EventArgs.Empty);
+            }
+            catch (Exception exception)
+            {
+                Warn($"AssetCatalog: a Changed handler threw: {exception}");
+            }
+        }
+    }
+
+    // A host's trace listener that throws must not escape the catch block or timer callback that traces.
+    private static void Warn(string message)
+    {
+        try
+        {
+            Trace.TraceWarning(message);
+        }
+        catch (Exception)
+        {
+            // Swallowed by design.
+        }
+    }
+
+    // The disk is listed again around each path instead of trusting what a notice said, and from the root down, so that
+    // every name is spelled as the disk spells it now: a file or folder renamed in case only still answers to its old
+    // name where the file system ignores case.
+    private void Apply(IReadOnlyCollection<string> paths)
+    {
+        // Relative paths. In question is every entry at or below a path of `replaced`, and every file directly in a
+        // folder of `folders`; `routes` are the folders on the way down to those.
+        var replaced = new HashSet<string>(StringComparer.Ordinal);
+        var folders = new HashSet<string>(StringComparer.Ordinal);
+        var routes = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string path in paths)
+        {
+            // A path outside the root needs no check: it matches no entry and no folder that is visited.
+            string relative = RelativePathOf(path);
+            string folder = ParentOf(relative);
+            if (IsIgnored(folder))
+                continue;
+            replaced.Add(relative);
+            folders.Add(folder);
+            for (string route = folder; route.Length > 0; )
+                routes.Add(route = ParentOf(route));
+        }
+
+        if (replaced.Count == 0)
+            return;
+
+        AssetEntry[] current = _snapshot.Entries;
+        var known = new Dictionary<string, AssetEntry>(StringComparer.Ordinal);
+        HashSet<string>.AlternateLookup<ReadOnlySpan<char>> inFolders = folders.GetAlternateLookup<ReadOnlySpan<char>>();
+        HashSet<string>.AlternateLookup<ReadOnlySpan<char>> inReplaced = replaced.GetAlternateLookup<ReadOnlySpan<char>>();
+        foreach (AssetEntry entry in current)
+        {
+            ReadOnlySpan<char> path = entry.RelativePath;
+            int slash = path.LastIndexOf('/');
+            if (inFolders.Contains(slash < 0 ? [] : path[..slash]) || IsAtOrBelow(path, inReplaced))
+                known.Add(entry.RelativePath, entry);
+        }
+
+        // What is left in here when the listing ends is gone from the disk, or has changed and is read again.
+        var stale = new HashSet<string>(known.Keys, StringComparer.Ordinal);
+        var unread = new Dictionary<string, FoundFile>(StringComparer.Ordinal);
+        HashSet<string>.AlternateLookup<ReadOnlySpan<char>> ignored = _ignored.GetAlternateLookup<ReadOnlySpan<char>>();
+        Visit(Root, "");
+        if (stale.Count == 0 && unread.Count == 0)
+            return;
+
+        AssetEntry[] read = Read([.. unread.Values], 0, null, CancellationToken.None);
+        _snapshot = new AssetSnapshot(AssetOrder.Merge(current, stale, read));
+        _indexIsStale = true;
+
+        void Visit(string folder, string relativeFolder)
+        {
+            bool listsFiles = folders.Contains(relativeFolder);
+            foreach ((string name, bool isFolder, long length, DateTime lastWriteTimeUtc) in ListOne(folder))
+            {
+                if (isFolder ? ignored.Contains(name) : !listsFiles)
+                    continue;
+
+                string path = Path.Join(folder, name);
+                string relative = relativeFolder.Length == 0 ? name : relativeFolder + "/" + name;
+                if (!isFolder)
+                {
+                    Collect(new FoundFile(path, relative, length, lastWriteTimeUtc));
+                }
+                else if (replaced.Contains(relative))
+                {
+                    foreach (FoundFile file in ListOrNothing(List(path)))
+                        Collect(file);
+                }
+                else if (folders.Contains(relative) || routes.Contains(relative))
+                {
+                    Visit(path, relative);
+                }
+            }
+        }
+
+        void Collect(FoundFile file)
+        {
+            if (known.TryGetValue(file.RelativePath, out AssetEntry? entry) && file.IsUnchanged(entry))
+                stale.Remove(file.RelativePath);
+            else
+                unread[file.RelativePath] = file;
+        }
+    }
+
+    private static string ParentOf(string relativePath)
+    {
+        int slash = relativePath.LastIndexOf('/');
+        return slash < 0 ? "" : relativePath[..slash];
+    }
+
+    private bool IsIgnored(string relativeFolder)
+    {
+        HashSet<string>.AlternateLookup<ReadOnlySpan<char>> ignored = _ignored.GetAlternateLookup<ReadOnlySpan<char>>();
+        foreach (Range part in relativeFolder.AsSpan().Split('/'))
+        {
+            if (ignored.Contains(relativeFolder.AsSpan(part)))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsAtOrBelow(ReadOnlySpan<char> relativePath, HashSet<string>.AlternateLookup<ReadOnlySpan<char>> paths)
+    {
+        for (int i = 0; i < relativePath.Length; i++)
+        {
+            if (relativePath[i] == '/' && paths.Contains(relativePath[..i]))
+                return true;
+        }
+
+        return paths.Contains(relativePath);
+    }
+
+    // One folder's own files and folders, without the links and junctions among them.
+    private static IEnumerable<(string Name, bool IsFolder, long Length, DateTime LastWriteTimeUtc)> ListOne(string folder) =>
+        ListOrNothing(
+            new FileSystemEnumerable<(string, bool, long, DateTime)>(
+                folder,
+                (ref FileSystemEntry entry) =>
+                    (entry.FileName.ToString(), entry.IsDirectory, entry.Length, entry.LastWriteTimeUtc.UtcDateTime),
+                new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint }
+            )
+        );
+
+    // A folder that went away while it was listed has no more to list; its own notice follows.
+    private static IEnumerable<T> ListOrNothing<T>(IEnumerable<T> listing)
+    {
+        IEnumerator<T> entries;
+        try
+        {
+            entries = listing.GetEnumerator();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            yield break;
+        }
+
+        using (entries)
+        {
+            while (true)
+            {
+                try
+                {
+                    if (!entries.MoveNext())
+                        yield break;
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    yield break;
+                }
+
+                yield return entries.Current;
+            }
+        }
     }
 
     private void Refresh(IProgress<AssetScanProgress>? progress, CancellationToken cancellationToken)
