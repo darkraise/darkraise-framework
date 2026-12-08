@@ -17,6 +17,8 @@ TITLES = [
     "Documentation",
     "Data review",
     "NativeAOT matrix",
+    "Asset sweep",
+    "Visual capture",
 ]
 AOT_COMMAND = (
     'tools/ci-dispatch.sh --expect-step "AOT tests (linux-x64)" --expect-step "AOT tests (win-x64)"'
@@ -104,6 +106,32 @@ class GatesManifestTests(unittest.TestCase):
         self.assertIn("milestone close", fields["Applies"])
         self.assertIn("GATES_BASE=all", fields["Applies"])
         self.assertRegex(fields["Why"], r"\bR58\b")
+
+    def test_the_asset_viewer_gates_run_the_sweep_and_look_at_a_capture(self):
+        with open(MANIFEST, encoding="utf-8") as handle:
+            text = handle.read()
+        head = " ".join(text.split("\n## ", 1)[0].split())
+        self.assertIn(
+            "`assets R<n>` are the asset viewer spec's (`docs/dforge/specs/2026-12-08-asset-viewer-design.md`).", head
+        )
+        gates = {title: fields for _, title, fields in parse(text)}
+
+        sweep = gates["Asset sweep"]
+        self.assertEqual("tools/assets-sweep.sh sweep", sweep["Command"])
+        self.assertEqual("exit 0", sweep["Green"])
+        self.assertEqual("exit", sweep["Evidence"])
+        for path in re.findall(r"`((?:src|tests)/[^`]+)`", sweep["Applies"]):
+            self.assertTrue(path.endswith("/"), path)
+        for path in ("src/Darkraise/Assets/", "tests/Darkraise.Assets.Sweep/"):
+            self.assertIn(f"`{path}`", sweep["Applies"])
+            self.assertTrue(os.path.isdir(os.path.join(ROOT, path)), path)
+        self.assertRegex(sweep["Why"], r"\bassets R6\b")
+
+        capture = gates["Visual capture"]
+        self.assertEqual("image", capture["Evidence"])
+        self.assertIn('tools/capture.sh --mode dark,light "<Page>"', capture["Green"])
+        self.assertIn("`src/Darkraise.Win32UI/`", capture["Applies"])
+        self.assertRegex(capture["Why"], r"\bassets R8\b")
 
     def test_manifest_is_tracked(self):
         result = git("ls-files", "--error-unmatch", "docs/dforge/gates.md")
