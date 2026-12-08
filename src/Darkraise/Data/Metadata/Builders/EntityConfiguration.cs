@@ -148,8 +148,10 @@ internal sealed class EntityConfiguration<
                 continue;
             }
             BinderSource source = sources[i];
-            binders[i] = FindProperty(source.PropertyName)?.NamedBinder is Func<BinderSource, ColumnBinder<TEntity>> named
-                ? named(source)
+            binders[i] =
+                properties[i].IsRowVersion ? ColumnBinders.RowVersion<TEntity>(source)
+                : FindProperty(source.PropertyName)?.NamedBinder is Func<BinderSource, ColumnBinder<TEntity>> named
+                    ? named(source)
                 : ColumnBinders.Create<TEntity>(source)
                     ?? throw new InvalidOperationException(
                         $"{source.EntityName}.{source.PropertyName}: the type {source.PropertyType.Name} has no binder."

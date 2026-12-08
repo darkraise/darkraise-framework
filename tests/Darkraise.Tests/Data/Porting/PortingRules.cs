@@ -17,16 +17,17 @@ internal static partial class PortingRules
     private const string Annotations = "System.ComponentModel.DataAnnotations.";
 
     // Rule 3 accepts the driver namespaces too (the guide maps Npgsql's options and exceptions there); rule 4 requires
-    // rows only for the first three, since the driver maps to ADO.NET, which the inventory does not hold.
+    // rows only for the first four, since the driver maps to ADO.NET, which the inventory does not hold.
     private static readonly string[] NamedNamespaces =
     [
         "Darkraise.Data",
         "Darkraise.Data.ChangeTracking",
         "Darkraise.Data.Metadata.Builders",
+        "Darkraise.Data.Query",
         "Darkraise.Data.Drivers",
         "Darkraise.Data.Drivers.Postgres",
     ];
-    private static readonly string[] RequiredNamespaces = NamedNamespaces[..3];
+    private static readonly string[] RequiredNamespaces = NamedNamespaces[..4];
 
     // Rules 1 to 4; requireEveryDarkraiseMember false skips rule 4, for fixtures that do not name every member.
     public static IReadOnlyList<string> Check(

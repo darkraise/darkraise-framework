@@ -45,24 +45,21 @@ public sealed class PropertyEntry
         {
             using ConcurrencyDetector.Scope scope = manager.Enter("PropertyEntry.CurrentValue");
             InternalEntry entry = Tracked();
-            ScalarValue scalar = ScalarBoxing.ToScalar(value, Property, type);
-            ScalarValue old = manager.TrackerOf(type).Get(entry, index);
-            manager.TrackerOf(type).Set(entry, index, scalar);
-            try
-            {
-                manager.DetectChanges(entry);
-            }
-            catch
-            {
-                // A refused value (a key, a generated property) must not stay in the entity, or every later save throws.
-                manager.TrackerOf(type).Set(entry, index, old);
-                throw;
-            }
+            manager.SetCurrentValue(entry, index, ScalarBoxing.ToScalar(value, Property, type));
         }
     }
 
-    /// <summary>The value the context believes the database holds: the current value for an added entity.</summary>
-    /// <exception cref="InvalidOperationException">The context does not track the entity, or another operation is in progress.</exception>
+    /// <summary>
+    /// The value the context believes the database holds: the current value for an added entity. Setting it replaces the
+    /// value the next save's concurrency check sends, and an Unchanged entity whose current value now differs is Modified
+    /// at the next change detection; for a property the database generates on add and update it sets the current value
+    /// too.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// The context does not track the entity, the entity is Added (on set), the property is part of the key and the value
+    /// set differs, or another operation is in progress.
+    /// </exception>
+    /// <exception cref="ArgumentException">The value set is not of the property's type, or is null for a property that cannot hold it.</exception>
     /// <exception cref="ObjectDisposedException">The context is disposed.</exception>
     public object? OriginalValue
     {
@@ -72,6 +69,11 @@ public sealed class PropertyEntry
             InternalEntry entry = Tracked();
             ScalarValue value = entry.Snapshot is { } snapshot ? snapshot[index] : manager.TrackerOf(type).Get(entry, index);
             return ScalarBoxing.Box(value, Property.ClrType);
+        }
+        set
+        {
+            using ConcurrencyDetector.Scope scope = manager.Enter("PropertyEntry.OriginalValue");
+            manager.SetOriginalValue(Tracked(), index, value);
         }
     }
 
@@ -91,11 +93,7 @@ public sealed class PropertyEntry
 
     private RuntimeProperty Property => type.Properties[index];
 
-    private InternalEntry Tracked() =>
-        manager.Find(entity)
-        ?? throw new InvalidOperationException(
-            $"{type.DisplayName}.{Property.Name} has no tracked value: the context does not track the entity."
-        );
+    private InternalEntry Tracked() => manager.Tracked(type, entity, index);
 }
 
 /// <summary>Converts between a property's CLR values and the scalar values the tracker holds.</summary>

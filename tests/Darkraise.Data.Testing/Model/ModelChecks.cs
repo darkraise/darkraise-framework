@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Metadata;
 #if DATA_DRIVER_POSTGRES
@@ -43,7 +44,114 @@ public static class ModelChecks
         ulong[] changed = new ulong[kinds.ChangeWords];
         kinds.Compare(inPlace, snapshot, changed);
         Check.True(OnlyBit(changed, Index(kinds, nameof(Kinds.Blob))), "a byte array changed in place is one change");
+
+        PropertyValuesOf(kinds, Sample(), "set");
+        PropertyValuesOf(kinds, new Kinds { Text = "t", Blob = [] }, "null");
     }
+
+    // PropertyValues over every scalar kind and its nullable form: GetValue<T>, ToObject, both SetValues and Clone.
+    private static void PropertyValuesOf(RuntimeEntityType<Kinds> kinds, Kinds sample, string what)
+    {
+        PropertyValues values = new ArrayPropertyValues(kinds, [.. kinds.Properties.Select(property => Default(property))]);
+        values.SetValues(sample);
+        Kinds read = (Kinds)values.ToObject();
+        Check.True(!ReferenceEquals(read, sample), $"{what}: ToObject returns a new entity");
+        foreach (Kinds entity in (Kinds[])[sample, read])
+        {
+            Same(values, nameof(Kinds.Id), entity.Id, what);
+            Same(values, nameof(Kinds.Flag), entity.Flag, what);
+            Same(values, nameof(Kinds.Small), entity.Small, what);
+            Same(values, nameof(Kinds.Large), entity.Large, what);
+            Same(values, nameof(Kinds.Real), entity.Real, what);
+            Same(values, nameof(Kinds.Wide), entity.Wide, what);
+            Same(values, nameof(Kinds.Money), entity.Money, what);
+            Same(values, nameof(Kinds.Token), entity.Token, what);
+            Same(values, nameof(Kinds.Day), entity.Day, what);
+            Same(values, nameof(Kinds.Clock), entity.Clock, what);
+            Same(values, nameof(Kinds.Stamp), entity.Stamp, what);
+            Same(values, nameof(Kinds.Offset), entity.Offset, what);
+            Same(values, nameof(Kinds.Span), entity.Span, what);
+            Same(values, nameof(Kinds.Text), entity.Text, what);
+            Same(values, nameof(Kinds.Blob), entity.Blob, what);
+            Same(values, nameof(Kinds.NFlag), entity.NFlag, what);
+            Same(values, nameof(Kinds.NSmall), entity.NSmall, what);
+            Same(values, nameof(Kinds.NNumber), entity.NNumber, what);
+            Same(values, nameof(Kinds.NLarge), entity.NLarge, what);
+            Same(values, nameof(Kinds.NReal), entity.NReal, what);
+            Same(values, nameof(Kinds.NWide), entity.NWide, what);
+            Same(values, nameof(Kinds.NMoney), entity.NMoney, what);
+            Same(values, nameof(Kinds.NToken), entity.NToken, what);
+            Same(values, nameof(Kinds.NDay), entity.NDay, what);
+            Same(values, nameof(Kinds.NClock), entity.NClock, what);
+            Same(values, nameof(Kinds.NStamp), entity.NStamp, what);
+            Same(values, nameof(Kinds.NOffset), entity.NOffset, what);
+            Same(values, nameof(Kinds.NSpan), entity.NSpan, what);
+            Same(values, nameof(Kinds.NText), entity.NText, what);
+            Same(values, nameof(Kinds.NBlob), entity.NBlob, what);
+        }
+
+        Dictionary<string, object?> named = values.Properties.ToDictionary(name => name, name => values[name]);
+        PropertyValues copied = new ArrayPropertyValues(kinds, [.. kinds.Properties.Select(property => Default(property))]);
+        copied.SetValues(named);
+        foreach (string name in values.Properties)
+            Check.True(Same(values[name], copied[name]), $"{what}: {name} written back from a dictionary");
+
+        PropertyValues clone = values.Clone();
+        foreach (string name in values.Properties)
+            Check.True(Same(values[name], clone[name]), $"{what}: {name} cloned");
+        foreach (string name in (string[])[nameof(Kinds.Blob), nameof(Kinds.NBlob)])
+        {
+            if (clone[name] is not byte[] { Length: > 0 } cloned)
+                continue;
+            byte[] before = [.. (byte[])values[name]!];
+            cloned[0]++;
+            Check.True(Same(before, values[name]), $"{what}: {name} changed in place in the clone stays as it was in the source");
+        }
+    }
+
+    private static Kinds Sample() =>
+        new()
+        {
+            Id = 3,
+            Flag = true,
+            Small = 2,
+            Large = 5_000_000_000,
+            Real = 1.5f,
+            Wide = 2.5,
+            Money = 3.25m,
+            Token = new Guid(7, 0, 0, new byte[8]),
+            Day = new DateOnly(2026, 12, 8),
+            Clock = new TimeOnly(9, 15),
+            Stamp = new DateTime(2026, 12, 8, 9, 15, 0, DateTimeKind.Utc),
+            Offset = new DateTimeOffset(2026, 12, 8, 9, 15, 0, TimeSpan.FromHours(2)),
+            Span = TimeSpan.FromMinutes(7),
+            Text = "text",
+            Blob = [1, 2],
+            NFlag = false,
+            NSmall = 4,
+            NNumber = 6,
+            NLarge = 8,
+            NReal = 0.5f,
+            NWide = 0.25,
+            NMoney = 1.75m,
+            NToken = new Guid(9, 0, 0, new byte[8]),
+            NDay = new DateOnly(2026, 1, 2),
+            NClock = new TimeOnly(1, 2),
+            NStamp = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc),
+            NOffset = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero),
+            NSpan = TimeSpan.FromSeconds(3),
+            NText = "n",
+            NBlob = [3],
+        };
+
+    // A value the property accepts: its CLR default, or an empty string or array for a non-nullable reference type.
+    private static object? Default(RuntimeProperty property) =>
+        property.ClrType == typeof(string) && !property.IsNullable ? ""
+        : property.ClrType == typeof(byte[]) && !property.IsNullable ? Array.Empty<byte>()
+        : null;
+
+    private static void Same<T>(PropertyValues values, string name, T expected, string what) =>
+        Check.True(Same(expected, values.GetValue<T>(name)), $"{what}: GetValue<{typeof(T).Name}>({name})");
 
     public static Task Startup_failures_under_aot(DatabaseServer server, CancellationToken cancellation)
     {

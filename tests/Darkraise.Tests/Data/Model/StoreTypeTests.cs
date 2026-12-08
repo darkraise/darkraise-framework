@@ -1,5 +1,6 @@
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Providers.Postgres;
+using Darkraise.Data.Sql;
 using Xunit;
 
 namespace Darkraise.Tests.Data.Model;
@@ -33,5 +34,29 @@ public sealed class StoreTypeTests
         Assert.Equal("integer", PostgresStoreTypeMapping.Instance.StoreType(ScalarKind.Int32, 16));
         Assert.Equal(15, Enum.GetValues<ScalarKind>().Length);
         Assert.Throws<ArgumentOutOfRangeException>(() => PostgresStoreTypeMapping.Instance.StoreType((ScalarKind)99, null));
+    }
+
+    [Fact]
+    public void Row_version_is_a_uint_on_xmin()
+    {
+        PostgresStoreTypeMapping mapping = PostgresStoreTypeMapping.Instance;
+        Assert.True(mapping.TryRowVersion(typeof(uint), out RowVersionColumn column));
+        Assert.Equal(new RowVersionColumn("xmin", "xid", ScalarKind.Int64), column);
+        Assert.False(mapping.TryRowVersion(typeof(byte[]), out _));
+        Assert.False(mapping.TryRowVersion(typeof(long), out _));
+        Assert.False(mapping.TryRowVersion(typeof(uint?), out _));
+        Assert.Equal("a row version on PostgreSQL is a uint mapped to the system column xmin.", mapping.RowVersionRequirement);
+    }
+
+    [Fact]
+    public void Tokens_need_an_equality_operator()
+    {
+        PostgresStoreTypeMapping mapping = PostgresStoreTypeMapping.Instance;
+        Assert.False(mapping.ComparesForEquality("json", out string alternative));
+        Assert.Equal("jsonb", alternative);
+        Assert.False(mapping.ComparesForEquality("XML", out alternative));
+        Assert.Equal("text", alternative);
+        foreach (string storeType in new[] { "jsonb", "text", "integer", "xid" })
+            Assert.True(mapping.ComparesForEquality(storeType, out _), storeType);
     }
 }

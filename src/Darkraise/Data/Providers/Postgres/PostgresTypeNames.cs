@@ -89,6 +89,12 @@ internal static class PostgresTypeNames
             _ => throw new UnreachableException(),
         };
 
+    /// <summary>
+    /// The type a value of the normalized store type is cast through, to and from any other type, or null: <c>xid</c> has
+    /// no cast to or from <c>bigint</c>, only to and from <c>text</c>.
+    /// </summary>
+    public static string? Through(string normalizedStoreType) => normalizedStoreType == "xid" ? "text" : null;
+
     /// <summary>Whether the driver's getter for <paramref name="kind"/> reads a binary value of the normalized type.</summary>
     public static bool Reads(ScalarKind kind, string normalizedStoreType) =>
         kind switch

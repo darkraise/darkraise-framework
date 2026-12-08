@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Metadata;
+using Darkraise.Data.Sql;
 
 namespace Darkraise.Data;
 
@@ -83,6 +84,7 @@ internal static class SaveExecutor
                                     manager,
                                     connection,
                                     user,
+                                    context.Options.Provider!.Dialect,
                                     commands,
                                     ends,
                                     chainAt,
@@ -245,9 +247,9 @@ internal static class SaveExecutor
             }
 
             if (count <= 0)
-                throw ConcurrencyFailure(manager, command, count);
+                throw ConcurrencyFailure(manager, command, count, readBack);
             if (count != 1)
-                failure ??= ConcurrencyFailure(manager, command, count, committed: true);
+                failure ??= ConcurrencyFailure(manager, command, count, readBack, committed: true);
             if (failure is null)
                 return count;
             manager.Detach(command.Entry);
@@ -316,6 +318,7 @@ internal static class SaveExecutor
         StateManager manager,
         DatabaseConnection connection,
         ContextTransaction user,
+        SqlDialect dialect,
         List<SaveCommand> commands,
         IReadOnlyList<int> ends,
         SaveChain?[] chainAt,
@@ -337,7 +340,7 @@ internal static class SaveExecutor
                     readBack,
                     progress,
                     cancellationToken,
-                    savepoint
+                    dialect.CreateSavepoint(savepoint)
                 )
                 .ConfigureAwait(false);
             user.PendingRelease = savepoint;
@@ -347,7 +350,7 @@ internal static class SaveExecutor
         catch (Exception cause)
         {
             if (progress.SavepointSent)
-                await RollBackToSavepointAsync(connection, user, savepoint, cause).ConfigureAwait(false);
+                await RollBackToSavepointAsync(connection, user, dialect, savepoint, cause).ConfigureAwait(false);
             throw;
         }
     }
@@ -360,6 +363,7 @@ internal static class SaveExecutor
     internal static async Task RollBackToSavepointAsync(
         DatabaseConnection connection,
         ContextTransaction user,
+        SqlDialect dialect,
         string savepoint,
         Exception cause
     )
@@ -367,7 +371,7 @@ internal static class SaveExecutor
         try
         {
             await connection
-                .CreateCommand($"ROLLBACK TO SAVEPOINT {savepoint}")
+                .CreateCommand(dialect.RollbackToSavepoint(savepoint))
                 .ExecuteAsync(CancellationToken.None)
                 .ConfigureAwait(false);
             user.PendingRelease = savepoint;
@@ -388,7 +392,7 @@ internal static class SaveExecutor
         ScalarValue[]?[] readBack,
         Progress progress,
         CancellationToken cancellationToken,
-        string? savepoint = null
+        string? takeSavepoint = null
     )
     {
         long written = 0;
@@ -405,7 +409,7 @@ internal static class SaveExecutor
                     start,
                     end,
                     readBack,
-                    start == 0 ? savepoint : null,
+                    start == 0 ? takeSavepoint : null,
                     progress,
                     cancellationToken
                 )
@@ -424,14 +428,14 @@ internal static class SaveExecutor
         int start,
         int end,
         ScalarValue[]?[] readBack,
-        string? savepoint,
+        string? takeSavepoint,
         Progress progress,
         CancellationToken cancellationToken
     )
     {
         DatabaseBatch batch = connection.CreateBatch();
-        if (savepoint is not null)
-            batch.Add($"SAVEPOINT {savepoint}");
+        if (takeSavepoint is not null)
+            batch.Add(takeSavepoint);
         int statements = 0;
         for (int i = start; i < end; i = chainAt[i]?.End ?? i + 1, statements++)
         {
@@ -440,7 +444,7 @@ internal static class SaveExecutor
             else
                 commands[i].WriteParameters(batch.Add(commands[i].Sql), readBack);
         }
-        if (savepoint is not null)
+        if (takeSavepoint is not null)
         {
             // The driver writes nothing for a token cancelled before its write, so the savepoint exists only past this check.
             cancellationToken.ThrowIfCancellationRequested();
@@ -449,7 +453,7 @@ internal static class SaveExecutor
         RowReader reader = await batch.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         await using (reader.ConfigureAwait(false))
         {
-            if (savepoint is not null)
+            if (takeSavepoint is not null)
             {
                 while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) { }
                 if (!await reader.NextResultAsync(cancellationToken).ConfigureAwait(false))
@@ -486,7 +490,7 @@ internal static class SaveExecutor
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) { }
         long count = reader.RecordsAffected;
         if (count != 1)
-            throw ConcurrencyFailure(manager, command, count);
+            throw ConcurrencyFailure(manager, command, count, readBack);
         return count;
     }
 
@@ -510,7 +514,7 @@ internal static class SaveExecutor
             SaveCommand command = commands[i];
             long count = reader.IsNull(ordinal) ? 0 : reader.GetInt64(ordinal);
             if (count != 1)
-                throw ConcurrencyFailure(manager, command, count);
+                throw ConcurrencyFailure(manager, command, count, readBack);
             if (command.ReturningCount > 0)
                 readBack[i] = ReadBack(manager, reader, command, ordinal + 1);
             ordinal += 1 + command.ReturningCount;
@@ -593,6 +597,7 @@ internal static class SaveExecutor
         StateManager manager,
         SaveCommand command,
         long count,
+        ScalarValue[]?[] readBack,
         bool committed = false
     )
     {
@@ -611,7 +616,8 @@ internal static class SaveExecutor
                         : "the row was changed or deleted since it was read, or a trigger or rule stopped the write. Nothing "
                             + "of the save was written."
                 )
-                + manager.KeysOf([command.Entry]),
+                + manager.KeysOf([command.Entry])
+                + TokensChecked(manager, command, readBack),
             [command.Entry.ToEntityEntry()],
             false,
             false,
@@ -620,6 +626,23 @@ internal static class SaveExecutor
         {
             Outcome = committed ? SaveFailureOutcome.Committed : SaveFailureOutcome.RolledBack,
         };
+    }
+
+    // Spec §3.5: an update or a delete names the tokens it checked; the values it sent follow only under sensitive data
+    // logging: the original value, or what an earlier command for the row left (a value it set, or one it read back).
+    private static string TokensChecked(StateManager manager, SaveCommand command, ScalarValue[]?[] readBack)
+    {
+        IReadOnlyList<RuntimeProperty> tokens = SaveCommandBuilder.Checked(command.Entry.EntityType);
+        if (tokens.Count == 0 || command.Kind == SaveKind.Insert)
+            return "";
+        string text = $" Concurrency tokens checked: {string.Join(", ", tokens.Select(token => token.Name))}.";
+        if (!manager.SensitiveDataLogging)
+            return text;
+        int first = command.Parameters.Count - tokens.Count;
+        IEnumerable<string> sent = tokens.Select(
+            (token, j) => $"{token.Name}({command.Sent(first + j, readBack).ToInvariantText()})"
+        );
+        return text + " Token values sent: " + string.Join(", ", sent) + ".";
     }
 
     // Spec §3.7: a statement's index, less the first batch's prefix (a pending RELEASE, the SAVEPOINT), maps to its entry,

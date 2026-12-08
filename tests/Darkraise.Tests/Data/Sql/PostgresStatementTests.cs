@@ -150,6 +150,66 @@ public sealed class PostgresStatementTests
         Assert.Equal(3, chain.Placeholders.Count);
     }
 
+    [Fact]
+    public void Update_checks_its_tokens()
+    {
+        SqlColumn balance = new("Balance", "numeric", ScalarKind.Decimal);
+        SqlColumn version = new("Version", "integer", ScalarKind.Int32);
+        SqlColumn title = new("Title", "text", ScalarKind.String);
+
+        string account = Text(
+            new UpdateStatement(new SqlTable(null, "Accounts"), [balance, version], [Id], []) { Tokens = [new(version, false)] }
+        );
+        string document = Text(
+            new UpdateStatement(new SqlTable(null, "Documents"), [title], [Id], [Xmin]) { Tokens = DocumentTokens }
+        );
+
+        Assert.Equal(
+            "UPDATE \"Accounts\" SET \"Balance\" = $1, \"Version\" = $2 WHERE \"Id\" = $3 AND \"Version\" = $4",
+            account
+        );
+        Assert.Equal(
+            "UPDATE \"Documents\" SET \"Title\" = $1 WHERE \"Id\" = $2 AND \"xmin\" = $3::text::xid "
+                + "AND \"Tag\" IS NOT DISTINCT FROM $4 RETURNING \"xmin\"::text::bigint",
+            document
+        );
+    }
+
+    [Fact]
+    public void Delete_checks_its_tokens()
+    {
+        string document = Text(new DeleteStatement(new SqlTable(null, "Documents"), [Id]) { Tokens = DocumentTokens });
+
+        Assert.Equal(
+            "DELETE FROM \"Documents\" WHERE \"Id\" = $1 AND \"xmin\" = $2::text::xid AND \"Tag\" IS NOT DISTINCT FROM $3",
+            document
+        );
+    }
+
+    [Fact]
+    public void Savepoint_texts()
+    {
+        PostgresSqlDialect dialect = PostgresSqlDialect.Instance;
+        Assert.True(dialect.SupportsSavepoints);
+        Assert.Equal("SAVEPOINT darkraise_save_1", dialect.CreateSavepoint("darkraise_save_1"));
+        Assert.Equal("ROLLBACK TO SAVEPOINT darkraise_save_1", dialect.RollbackToSavepoint("darkraise_save_1"));
+        Assert.Equal("RELEASE SAVEPOINT darkraise_save_1", dialect.ReleaseSavepoint("darkraise_save_1"));
+
+        string quoted = dialect.Quote("a");
+        Assert.Equal("SAVEPOINT \"a\"", dialect.CreateSavepoint(quoted));
+        Assert.Equal("ROLLBACK TO SAVEPOINT \"a\"", dialect.RollbackToSavepoint(quoted));
+        Assert.Equal("RELEASE SAVEPOINT \"a\"", dialect.ReleaseSavepoint(quoted));
+        Assert.Equal("SAVEPOINT \"a b\"\"c\"", dialect.CreateSavepoint(dialect.Quote("a b\"c")));
+    }
+
+    private static readonly SqlColumn Xmin = new("xmin", "xid", ScalarKind.Int64);
+
+    private static readonly SqlTokenColumn[] DocumentTokens =
+    [
+        new(Xmin, false),
+        new(new SqlColumn("Tag", "text", ScalarKind.String), true),
+    ];
+
     private static SqlParameter Parameter(int index, ScalarKind kind = ScalarKind.String, string storeType = "text") =>
         new(new ParameterKey(ParameterKey.ModuleSlot, index), kind, storeType, false);
 
