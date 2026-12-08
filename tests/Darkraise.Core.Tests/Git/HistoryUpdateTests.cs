@@ -528,8 +528,128 @@ public sealed class HistoryUpdateTests : IDisposable
             new HistoryReadOptions { Preferred = LogSource.Git, Objects = database }
         );
 
-        Assert.Equal(FullReadReason.StartObjectUnresolved, update.Reason);
+        Assert.Null(update.Reason);
+        Assert.Equal(LogSource.Git, update.Reader);
+        Assert.Equal(1, update.Read);
         Assert.Equal(sessions, database.SessionsOpenedForTest);
+    }
+
+    [Theory]
+    [InlineData("reftable")]
+    [InlineData("replace-ref")]
+    public async Task An_unreadable_store_updates_through_git_log(string store)
+    {
+        string repository;
+        if (store == "reftable")
+            repository = await ReftableAsync("unreadable-reftable", 3);
+        else
+        {
+            repository = await LinearAsync("unreadable-replace", 3);
+            await _environment.GitAsync(repository, "replace", await Rev(repository, "HEAD~1"), await Rev(repository, "HEAD~2"));
+        }
+        var (layout, _, previous) = await ReadStateAsync(repository, LogSource.Managed, commitGraph: false);
+        await _environment.CommitFileAsync(repository, "file.txt", "new", "new");
+        var refs = await RefStore.ReadAsync(_environment.Runner, layout);
+
+        var update = await GitHistory.UpdateAsync(_observed, layout, previous, refs, LogQuery.AllRefs(refs));
+
+        Assert.Null(update.Reason);
+        Assert.Equal(1, update.Read);
+        Assert.Equal(LogSource.Git, update.Reader);
+        var log = Assert.Single(_runs.Started, arguments => arguments.Contains("log"));
+        Assert.Contains("--topo-order", log);
+        Assert.Contains("--stdin", log);
+        Assert.DoesNotContain("--branches", log);
+        Assert.DoesNotContain("--remotes", log);
+        Assert.DoesNotContain("--tags", log);
+        Assert.Equal(
+            await CrossCheckHarness.OracleAsync(_environment, repository),
+            Shas(Assert.IsType<HistoryState>(update.State))
+        );
+    }
+
+    [Fact]
+    public async Task The_git_log_delta_excludes_what_the_state_holds()
+    {
+        var repository = await _environment.InitRepositoryAsync("git-delta");
+        await SyntheticHistory.ImportAsync(_environment, repository, SyntheticHistory.MainLineScript(300));
+        await _environment.GitAsync(repository, "checkout", "-q", "main");
+        var (layout, _, previous) = await ReadStateAsync(repository, LogSource.Git);
+        await _environment.GitAsync(repository, "branch", "one", await DetachedCommitAsync(repository, "one"));
+        await _environment.GitAsync(repository, "branch", "two", await DetachedCommitAsync(repository, "two"));
+        var refs = await RefStore.ReadAsync(_environment.Runner, layout);
+
+        var update = await GitHistory.UpdateAsync(
+            _observed,
+            layout,
+            previous,
+            refs,
+            LogQuery.AllRefs(refs),
+            new HistoryReadOptions { Preferred = LogSource.Git }
+        );
+
+        Assert.Null(update.Reason);
+        Assert.Equal(2, update.Read);
+        Assert.Equal(
+            await CrossCheckHarness.OracleAsync(_environment, repository),
+            Shas(Assert.IsType<HistoryState>(update.State))
+        );
+    }
+
+    [Fact]
+    public async Task A_ref_change_onto_a_listed_commit_starts_no_process_for_git_log_either()
+    {
+        var repository = await LinearAsync("listed-git", 3);
+        var (layout, _, previous) = await ReadStateAsync(repository, LogSource.Git);
+        await _environment.GitAsync(repository, "branch", "new", "HEAD~1");
+        var refs = await RefStore.ReadAsync(_environment.Runner, layout);
+
+        var update = await GitHistory.UpdateAsync(
+            _observed,
+            layout,
+            previous,
+            refs,
+            LogQuery.AllRefs(refs),
+            new HistoryReadOptions { Preferred = LogSource.Git }
+        );
+
+        Assert.Null(update.Reason);
+        Assert.Null(update.Reader);
+        Assert.Empty(_runs.Started);
+    }
+
+    [Fact]
+    public async Task An_id_git_log_cannot_place_asks_for_a_full_read()
+    {
+        var repository = await ReftableAsync("blob-ref", 3);
+        var (layout, _, previous) = await ReadStateAsync(repository, LogSource.Managed, commitGraph: false);
+        await _environment.GitAsync(repository, "update-ref", "refs/remotes/origin/odd", await Rev(repository, "HEAD:file.txt"));
+        var refs = await RefStore.ReadAsync(_environment.Runner, layout);
+
+        var update = await GitHistory.UpdateAsync(_observed, layout, previous, refs, LogQuery.AllRefs(refs));
+
+        Assert.Single(_runs.Started, arguments => arguments.Contains("log"));
+        Assert.Equal(FullReadReason.StartObjectUnresolved, update.Reason);
+        Assert.Null(update.State);
+    }
+
+    [Fact]
+    public async Task A_pruned_old_start_in_an_unreadable_store_makes_the_delta_read_throw()
+    {
+        var repository = await ReftableAsync("pruned-reftable", 3);
+        await _environment.GitAsync(repository, "checkout", "-q", "-b", "old");
+        await _environment.CommitFileAsync(repository, "old.txt", "old", "old");
+        await _environment.GitAsync(repository, "checkout", "-q", "main");
+        var (layout, _, previous) = await ReadStateAsync(repository, LogSource.Managed, commitGraph: false);
+        await _environment.GitAsync(repository, "branch", "-D", "old");
+        await _environment.GitAsync(repository, "reflog", "expire", "--expire=now", "--all");
+        await _environment.GitAsync(repository, "gc", "-q", "--prune=now");
+        await _environment.CommitFileAsync(repository, "file.txt", "new", "new");
+        var refs = await RefStore.ReadAsync(_environment.Runner, layout);
+
+        await Assert.ThrowsAsync<GitCommandException>(() =>
+            GitHistory.UpdateAsync(_observed, layout, previous, refs, LogQuery.AllRefs(refs))
+        );
     }
 
     public void Dispose() => _environment.Dispose();
@@ -592,6 +712,14 @@ public sealed class HistoryUpdateTests : IDisposable
         if (managed)
             Assert.Equal(LogSource.Managed, read.Reader);
         return (layout, refs, read.State ?? throw new InvalidOperationException("the read kept no state"));
+    }
+
+    private async Task<string> ReftableAsync(string name, int commits)
+    {
+        var repository = await _environment.InitRepositoryAsync(name, "--ref-format=reftable");
+        for (var i = 1; i <= commits; i++)
+            await _environment.CommitFileAsync(repository, "file.txt", $"{name} {i}", $"commit {i}");
+        return repository;
     }
 
     private Task<string> Rev(string repository, string revision) => _environment.GitAsync(repository, "rev-parse", revision);

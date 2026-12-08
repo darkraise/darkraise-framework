@@ -646,9 +646,16 @@ public static class GitHistory
             return Full(FullReadReason.StartObjectMissing);
         if (starts.SequenceEqual(previous.Starts.Select(start => start.Id), StringComparer.Ordinal))
             return Task.FromResult(new HistoryUpdate(previous, null, 0, 0, null));
+        var resolved = Resolve(previous, refs, starts, out var unseen);
+        // The commit-graph rule is for full reads: a delta is small enough to read from the objects alone.
+        if (
+            unseen is not null
+            && ((options?.Preferred ?? LogSource.Managed) != LogSource.Managed || UnsupportedReason(layout, query) is not null)
+        )
+            return UpdateThroughGitLogAsync(runner, layout, previous, refs, query, starts, resolved, unseen, cancellationToken);
         try
         {
-            return Task.FromResult(Update(layout, previous, refs, query, starts, options, cancellationToken));
+            return Task.FromResult(UpdateManaged(layout, previous, query, starts, resolved, unseen, options, cancellationToken));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -660,25 +667,16 @@ public static class GitHistory
         }
     }
 
-    // Resolves the starting objects against the state, reads from the store the commits new tips reach that the state
-    // does not hold, keeps the commits the starting objects reach, checks that every kept commit's parents are kept,
-    // and orders the kept commits as the full walk would. Starts no process and reads no configuration.
-    private static HistoryUpdate Update(
-        RepositoryLayout layout,
-        HistoryState previous,
-        RefSnapshot refs,
-        LogQuery query,
-        List<string> starts,
-        HistoryReadOptions? options,
-        CancellationToken cancellationToken
-    )
+    // A recorded starting ID keeps its recorded commit; an unseen ID is a commit when the state holds it or the commit
+    // its ref peels to. The rest are new tips, listed in unseen by their index and left default in the result.
+    private static HistoryStart[] Resolve(HistoryState previous, RefSnapshot refs, List<string> starts, out List<int>? unseen)
     {
         var recorded = new Dictionary<string, string?>(previous.Starts.Count, StringComparer.Ordinal);
         foreach (var start in previous.Starts)
             recorded.TryAdd(start.Id, start.Commit);
         Dictionary<string, string>? peeled = null;
         var resolved = new HistoryStart[starts.Count];
-        List<int>? unseen = null;
+        unseen = null;
         for (var i = 0; i < starts.Count; i++)
         {
             var id = starts[i];
@@ -699,27 +697,97 @@ public static class GitHistory
             }
             resolved[i] = new HistoryStart(id, commit);
         }
+        return resolved;
+    }
 
-        List<CommitInfo> delta = [];
-        Func<string, int> deltaIndex = _ => -1;
-        LogSource? reader = null;
-        if (unseen is not null)
+    // Reads the new tips' commits from the store, then runs the update's steps. Starts no process.
+    private static HistoryUpdate UpdateManaged(
+        RepositoryLayout layout,
+        HistoryState previous,
+        LogQuery query,
+        List<string> starts,
+        HistoryStart[] resolved,
+        List<int>? unseen,
+        HistoryReadOptions? options,
+        CancellationToken cancellationToken
+    )
+    {
+        if (unseen is null)
+            return Order(previous, query, resolved, [], _ => -1, null, cancellationToken);
+        var mailmapFile = previous.Files.Count == 4 ? previous.Files[1].Path : null;
+        var mailmap = previous.Files.Count == 0 ? Mailmap.Parse("") : Mailmap.Load(layout, mailmapFile);
+        using var session = (options?.Objects ?? ObjectDatabase.Open(layout)).OpenSession();
+        var deltaReader = new DeltaReader(session, previous, ShallowFile.Read(layout), mailmap, new IdentityPool());
+        foreach (var i in unseen)
+            resolved[i] = new HistoryStart(starts[i], deltaReader.Peel(starts[i], cancellationToken));
+        var reader = deltaReader.ObjectsRead > 0 ? LogSource.Managed : (LogSource?)null;
+        return Order(previous, query, resolved, deltaReader.Commits, deltaReader.IndexOf, reader, cancellationToken);
+    }
+
+    // git log lists what the new tips reach outside the recorded starts' commits, which is everything the state holds;
+    // git applies the mailmap itself. A recorded commit gone from an unreadable store fails the run.
+    private static async Task<HistoryUpdate> UpdateThroughGitLogAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        HistoryState previous,
+        RefSnapshot refs,
+        LogQuery query,
+        List<string> starts,
+        HistoryStart[] resolved,
+        List<int> unseen,
+        CancellationToken cancellationToken
+    )
+    {
+        var lines = new List<string>(unseen.Count + previous.Starts.Count);
+        foreach (var i in unseen)
+            lines.Add(starts[i]);
+        foreach (var commit in previous.Starts.Select(start => start.Commit).OfType<string>().Distinct(StringComparer.Ordinal))
+            lines.Add("^" + commit);
+        var delta = new List<CommitInfo>();
+        var index = new Dictionary<string, int>(StringComparer.Ordinal);
+        await foreach (var commit in GitLog.ReadFromAsync(runner, layout, query, lines, cancellationToken).ConfigureAwait(false))
         {
-            // The commit-graph rule is for full reads: a delta is small enough to read from the objects alone.
-            if ((options?.Preferred ?? LogSource.Managed) != LogSource.Managed || UnsupportedReason(layout, query) is not null)
-                return new HistoryUpdate(null, FullReadReason.StartObjectUnresolved, 0, 0, null);
-            var mailmapFile = previous.Files.Count == 4 ? previous.Files[1].Path : null;
-            var mailmap = previous.Files.Count == 0 ? Mailmap.Parse("") : Mailmap.Load(layout, mailmapFile);
-            using var session = (options?.Objects ?? ObjectDatabase.Open(layout)).OpenSession();
-            var deltaReader = new DeltaReader(session, previous, ShallowFile.Read(layout), mailmap, new IdentityPool());
-            foreach (var i in unseen)
-                resolved[i] = new HistoryStart(starts[i], deltaReader.Peel(starts[i], cancellationToken));
-            delta = deltaReader.Commits;
-            deltaIndex = deltaReader.IndexOf;
-            if (deltaReader.ObjectsRead > 0)
-                reader = LogSource.Managed;
+            if (previous.IndexOf(commit.Sha) < 0 && index.TryAdd(commit.Sha, delta.Count))
+                delta.Add(commit);
         }
 
+        bool Listed(string sha) => previous.IndexOf(sha) >= 0 || index.ContainsKey(sha);
+        Dictionary<string, string>? targets = null;
+        foreach (var i in unseen)
+        {
+            var id = starts[i];
+            if (!Listed(id))
+            {
+                targets ??= PeeledTargets(refs);
+                if (!targets.TryGetValue(id, out var target) || !Listed(target))
+                    return new HistoryUpdate(null, FullReadReason.StartObjectUnresolved, 0, 0, LogSource.Git);
+                id = target;
+            }
+            resolved[i] = new HistoryStart(starts[i], id);
+        }
+        return Order(
+            previous,
+            query,
+            resolved,
+            delta,
+            sha => index.TryGetValue(sha, out var position) ? position : -1,
+            LogSource.Git,
+            cancellationToken
+        );
+    }
+
+    // Keeps the commits the starting objects reach in the state and the delta, checks that every kept commit's parents
+    // are kept, and orders the kept commits as the full walk would.
+    private static HistoryUpdate Order(
+        HistoryState previous,
+        LogQuery query,
+        HistoryStart[] resolved,
+        List<CommitInfo> delta,
+        Func<string, int> deltaIndex,
+        LogSource? reader,
+        CancellationToken cancellationToken
+    )
+    {
         var commits = previous.Commits;
         var total = commits.Count + delta.Count;
         int Position(string sha)

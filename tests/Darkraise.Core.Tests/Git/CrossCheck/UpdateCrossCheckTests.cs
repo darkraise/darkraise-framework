@@ -10,8 +10,10 @@ public sealed class UpdateCrossCheckTests : IDisposable
 {
     private readonly GitTestEnvironment _environment = new();
 
-    [Fact]
-    public Task A_sequence_of_ref_changes_keeps_git_s_order() => ScenarioAsync(LogSource.Managed);
+    [Theory]
+    [InlineData(LogSource.Managed)]
+    [InlineData(LogSource.Git)]
+    public Task A_sequence_of_ref_changes_keeps_git_s_order(LogSource preferred) => ScenarioAsync(preferred);
 
     public void Dispose() => _environment.Dispose();
 
@@ -79,6 +81,8 @@ public sealed class UpdateCrossCheckTests : IDisposable
         var update = await GitHistory.UpdateAsync(_environment.Runner, layout, previous, refs, LogQuery.AllRefs(refs), options);
 
         Assert.Null(update.Reason);
+        if (options.Preferred == LogSource.Git && update.Read > 0)
+            Assert.Equal(LogSource.Git, update.Reader);
         var state = Assert.IsType<HistoryState>(update.State);
         var oracle = await CrossCheckHarness.OracleAsync(_environment, repository);
         Assert.Equal(oracle, state.Commits.Select(commit => commit.Sha).ToList());
