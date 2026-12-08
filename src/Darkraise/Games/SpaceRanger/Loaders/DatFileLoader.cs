@@ -2,6 +2,7 @@ using Darkraise.Games.SpaceRanger.Cryptography;
 using Darkraise.Games.SpaceRanger.Enums;
 using Darkraise.Games.SpaceRanger.Models;
 using Darkraise.Games.SpaceRanger.Readers;
+using Darkraise.Games.SpaceRanger.Res;
 using Darkraise.Helpers;
 
 namespace Darkraise.Games.SpaceRanger.Loaders;
@@ -25,6 +26,10 @@ public static class DatFileLoader
     /// <summary>
     /// Loads and decrypts a DAT file.
     /// </summary>
+    /// <exception cref="ResFormatException">
+    /// The file decrypts to a packed stream that <see cref="Zlib.UnpackZL(byte[])"/> refuses; the message starts with
+    /// <paramref name="filePath"/> and the inner exception is the refusal.
+    /// </exception>
     public static DatFile? FromDatFile(string filePath)
     {
         var rawBuffer = File.ReadAllBytes(filePath);
@@ -32,7 +37,15 @@ public static class DatFileLoader
         if (format is null)
             return null;
 
-        var decompressedBuffer = Zlib.UnpackZL(result);
+        byte[]? decompressedBuffer;
+        try
+        {
+            decompressedBuffer = Zlib.UnpackZL(result);
+        }
+        catch (ResFormatException e)
+        {
+            throw new ResFormatException(e.FormatName, e.Offset, $"{filePath}: {e.Message}", e);
+        }
         if (decompressedBuffer is null)
             return null;
 
