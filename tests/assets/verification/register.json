@@ -555,6 +555,20 @@
       "passCriteriaRef": "conformance/icc"
     },
     {
+      "id": "conformance.resample",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5",
+        "R31"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/resample/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "resample_generate.py (seven generated sources: two gradients, a zone plate, a checkerboard, seeded noise, an alpha edge and one pixel, in six formats); references from resample_reference (stb_image_resize2.h 2.51 at the commit source.json pins, edges clamped, Lanczos3 through its filter callbacks, linear light converted by the tool) for six filters at seven scales with linear light off and on; cases whose reference follows another convention than the design's formulas are listed in cases.json's excluded; tolerances in cases.json",
+      "passCriteriaRef": "conformance/resample"
+    },
+    {
       "id": "benchmark.png",
       "kind": "corpus",
       "requirementIds": [
