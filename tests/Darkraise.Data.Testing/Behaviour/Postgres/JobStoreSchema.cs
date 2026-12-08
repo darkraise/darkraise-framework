@@ -1,9 +1,9 @@
 #if DATA_DRIVER_POSTGRES
-using System.Globalization;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Testing.Jobs;
 using Darkraise.Jobs;
 using Darkraise.Jobs.Storage.Database;
+using static Darkraise.Data.Testing.Jobs.JobStoreChecks;
 
 namespace Darkraise.Data.Testing.Behaviour.Postgres;
 
@@ -346,35 +346,6 @@ public static class JobStoreSchema
             CreatedAt = Now,
             MaxRetries = 3,
         };
-
-    // Every public property of a job, so that two reads of one row compare as text.
-    private static string Describe(JobRecord job) =>
-        string.Join(
-            '|',
-            job.Id,
-            job.JobTypeName,
-            job.ArgsTypeName,
-            job.SerializedArgs,
-            job.State,
-            Ticks(job.CreatedAt),
-            Ticks(job.ScheduledAt),
-            Ticks(job.StartedAt),
-            Ticks(job.CompletedAt),
-            job.RetryCount.ToString(CultureInfo.InvariantCulture),
-            job.MaxRetries.ToString(CultureInfo.InvariantCulture),
-            Ticks(job.NextRetryAt),
-            job.LastError,
-            job.LastErrorStackTrace,
-            job.ParentJobId,
-            job.RecurringJobId,
-            job.ServerName,
-            job.TimeoutSeconds?.ToString(CultureInfo.InvariantCulture),
-            job.RetryBaseDelaySeconds?.ToString(CultureInfo.InvariantCulture),
-            Ticks(job.CancellationRequestedAt)
-        );
-
-    private static string? Ticks(DateTime? time) =>
-        time is { } value ? $"{value.Ticks.ToString(CultureInfo.InvariantCulture)}{value.Kind}" : null;
 
     // The base tables of a schema, in ordinal order.
     private static async Task<string> TablesAsync(JobStoreScope scope, string schema, CancellationToken cancellation)

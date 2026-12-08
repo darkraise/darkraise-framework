@@ -7,6 +7,7 @@ using Darkraise.Data.Drivers;
 using Darkraise.Data.Testing.Jobs;
 using Darkraise.Jobs;
 using Darkraise.Jobs.Storage.Database;
+using static Darkraise.Data.Testing.Jobs.JobStoreChecks;
 
 namespace Darkraise.Data.Testing.Behaviour.Postgres;
 
@@ -330,16 +331,6 @@ public static class JobStoreClaims
 
     private static string Repeat(string text, int times) => string.Concat(Enumerable.Repeat(text, times));
 
-    private static async Task<long> ScalarAsync(DatabaseConnection connection, string sql, CancellationToken cancellation)
-    {
-        RowReader reader = await connection.CreateCommand(sql).ExecuteReaderAsync(cancellation).ConfigureAwait(false);
-        await using (reader.ConfigureAwait(false))
-        {
-            Check.True(await reader.ReadAsync(cancellation).ConfigureAwait(false), "a scalar read returns a row");
-            return reader.GetInt64(0);
-        }
-    }
-
     private static JobRecord Enqueued(string id, DateTime createdAt) =>
         new()
         {
@@ -355,36 +346,5 @@ public static class JobStoreClaims
             TimeoutSeconds = 30,
             RetryBaseDelaySeconds = 5,
         };
-
-    // Every column of a job, so that a returned job compares with its row as text.
-    private static string Describe(JobRecord job) =>
-        string.Join(
-            '|',
-            job.Id,
-            job.JobTypeName,
-            job.ArgsTypeName,
-            job.SerializedArgs,
-            job.State,
-            Ticks(job.CreatedAt),
-            Ticks(job.ScheduledAt),
-            Ticks(job.StartedAt),
-            Ticks(job.CompletedAt),
-            job.RetryCount.ToString(CultureInfo.InvariantCulture),
-            job.MaxRetries.ToString(CultureInfo.InvariantCulture),
-            Ticks(job.NextRetryAt),
-            job.LastError,
-            job.LastErrorStackTrace,
-            job.ParentJobId,
-            job.RecurringJobId,
-            job.ServerName,
-            job.TimeoutSeconds?.ToString(CultureInfo.InvariantCulture),
-            job.RetryBaseDelaySeconds?.ToString(CultureInfo.InvariantCulture),
-            Ticks(job.CancellationRequestedAt),
-            job.ClaimId,
-            Ticks(job.HeartbeatAt)
-        );
-
-    private static string? Ticks(DateTime? time) =>
-        time is { } value ? $"{value.Ticks.ToString(CultureInfo.InvariantCulture)}{value.Kind}" : null;
 }
 #endif
