@@ -17,7 +17,11 @@ env:
 jobs:
   linux:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
+    defaults:
+      run:
+        # Named so a step runs with pipefail: a failed command in front of `tee` fails the step.
+        shell: bash
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,13 +30,120 @@ jobs:
       - uses: ./.github/actions/setup-dotnet
 
       - name: Install sshd
+        timeout-minutes: 5
         run: command -v sshd || [ -x /usr/sbin/sshd ] || { sudo apt-get update && sudo apt-get install -y openssh-server; }
 
+      # L-JIT is the built executable, L-AOT and L-AOT-v3 the two publishes.
+      - name: Build
+        timeout-minutes: 16
+        run: |
+          mkdir -p spike-out
+          timeout 900 dotnet build spikes/remote-crypto -c Release
+          # The built executable finds the runtime through DOTNET_ROOT.
+          [ -n "${DOTNET_ROOT:-}" ] || echo "DOTNET_ROOT=$(dirname "$(readlink -f "$(command -v dotnet)")")" >> "$GITHUB_ENV"
+          {
+            echo "SPIKE_JIT=$PWD/spikes/remote-crypto/bin/Release/net10.0/remote-crypto-spike"
+            echo "SPIKE_AOT=$RUNNER_TEMP/aot/remote-crypto-spike"
+            echo "SPIKE_AOT_V3=$RUNNER_TEMP/aot-v3/remote-crypto-spike"
+          } >> "$GITHUB_ENV"
+
+      - name: Publish NativeAOT
+        timeout-minutes: 16
+        run: timeout 900 dotnet publish spikes/remote-crypto -c Release -r linux-x64 -p:PublishAot=true -o "$RUNNER_TEMP/aot"
+
+      - name: Publish NativeAOT (x86-64-v3)
+        timeout-minutes: 16
+        run: >-
+          timeout 900 dotnet publish spikes/remote-crypto -c Release -r linux-x64 -p:PublishAot=true
+          -p:IlcInstructionSet=x86-64-v3 -o "$RUNNER_TEMP/aot-v3"
+
+      # Every environment runs before the step fails, so the artifact says which ones failed.
+      - name: Vectors
+        timeout-minutes: 10
+        run: |
+          status=0
+          "$SPIKE_JIT" vectors | tee spike-out/vectors-L-JIT.txt || status=1
+          "$SPIKE_AOT" vectors | tee spike-out/vectors-L-AOT.txt || status=1
+          "$SPIKE_AOT_V3" vectors | tee spike-out/vectors-L-AOT-v3.txt || status=1
+          exit "$status"
+
       - name: Probe
-        run: timeout 900 dotnet run --project spikes/remote-crypto -c Release -- probe
+        timeout-minutes: 5
+        run: |
+          "$SPIKE_JIT" probe | tee spike-out/probe-L-JIT.txt
+          "$SPIKE_AOT" probe | tee spike-out/probe-L-AOT.txt
+          "$SPIKE_AOT_V3" probe | tee spike-out/probe-L-AOT-v3.txt
 
       - name: Reference measurements
+        timeout-minutes: 15
         run: bash spikes/remote-crypto/tools/reference.sh spike-out/reference.json
+
+      - name: Cost
+        timeout-minutes: 10
+        run: |
+          "$SPIKE_JIT" cost | tee spike-out/cost-L-JIT.json
+          "$SPIKE_AOT" cost | tee spike-out/cost-L-AOT.json
+          "$SPIKE_AOT_V3" cost | tee spike-out/cost-L-AOT-v3.json
+
+      # The first call of each operation in five fresh processes; the file holds the median per operation.
+      - name: Cold cost (L-JIT)
+        timeout-minutes: 5
+        run: |
+          for process in 1 2 3 4 5; do
+            "$SPIKE_JIT" cost --cold > "$RUNNER_TEMP/cold-$process.json"
+          done
+          python3 - "$RUNNER_TEMP"/cold-[1-5].json <<'PY' | tee spike-out/cost-cold-L-JIT.json
+          import json
+          import statistics
+          import sys
+
+          runs = [json.load(open(path, encoding="utf-8"))["ops"] for path in sys.argv[1:]]
+          assert len(runs) == 5 and all([op["op"] for op in run] == [op["op"] for op in runs[0]] for run in runs)
+          ops = []
+          for same in zip(*runs):
+            micros = [op["medianMicros"] for op in same]
+            ops.append(
+              {
+                "op": same[0]["op"],
+                "medianMicros": statistics.median(micros),
+                "minMicros": min(micros),
+                "maxMicros": max(micros),
+              }
+            )
+          caveat = (
+            "One process times each operation's first call, in the order listed. A figure leaves out the "
+            "compilation of code an earlier operation already ran: x25519-51.agree follows x25519-51.keygen, "
+            "ed25519.sign and ed25519.verify follow the Field51 code of x25519-51, ed25519.verify follows "
+            "ed25519.sign, and each agree, encap and decap follows the operations before it. The first operation "
+            "also carries the process's first-use costs. The sum for field candidate 51 is therefore one first "
+            "connection in order; the sum for candidate 26 understates Ed25519, whose field was compiled by the "
+            "x25519-51 operations."
+          )
+          print(json.dumps({"ops": ops, "caveat": caveat}, separators=(",", ":")))
+          PY
+
+      - name: Throughput
+        timeout-minutes: 20
+        run: |
+          "$SPIKE_JIT" throughput | tee spike-out/throughput-L-JIT.json
+          "$SPIKE_AOT" throughput | tee spike-out/throughput-L-AOT.json
+          "$SPIKE_AOT_V3" throughput | tee spike-out/throughput-L-AOT-v3.json
+
+      # The form of the wide product is the one the Windows reading chose (the first line of decision.md).
+      - name: Listings and scan
+        timeout-minutes: 10
+        run: |
+          tools=spikes/remote-crypto/tools
+          form=$(sed -n '1s/^wide: //p' spikes/remote-crypto/results/windows/decision.md | tr -d '\r')
+          [ -n "$form" ] || { echo "no wide: line in decision.md" >&2; exit 1; }
+          bash "$tools/disasm.sh" jit "$SPIKE_JIT" spike-out/jit-linux-x64.txt
+          bash "$tools/disasm.sh" aot "$SPIKE_AOT" spike-out/aot-linux-x64.txt
+          {
+            python3 "$tools/scan.py" spike-out/jit-linux-x64.txt linux jit "$form"
+            python3 "$tools/scan.py" spike-out/jit-linux-x64.txt.r2r0.txt linux jit "$form" --second-pass
+            python3 "$tools/scan.py" spike-out/aot-linux-x64.txt linux aot "$form"
+          } > spike-out/scan-linux-x64.tsv
+          cut -f 2,6 spike-out/scan-linux-x64.tsv | sort | uniq -c
 
       - name: Host
         if: always()
@@ -43,6 +154,7 @@ jobs:
             echo "nproc: $(nproc)"
             echo "kernel: $(uname -r)"
             ssh -V 2>&1
+            objdump --version 2>&1 | head -n 1 || true
             dotnet --info
           } > spike-out/host.txt
 

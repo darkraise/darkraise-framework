@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 # Checks the artifacts of one attempt of a "Remote crypto spike" run, downloading them first when absent.
 #
-# Usage: check-run.sh <run id> <attempt> reference
+# Usage: check-run.sh <run id> <attempt> reference|full
 #        check-run.sh <run id> spread
+#
+# reference: the OpenSSH reference files and the macOS probe. full: those, and the vector, probe, cost and
+# throughput files of L-JIT, L-AOT and L-AOT-v3, the cold cost, the two listings and the scan.
 # Exit: 0 `check-run: ok` (or the `spread:` line); 1 a download or an assertion failed; 2 usage;
 #       3 the two attempts' sftp medians differ by more than 20%.
 set -euo pipefail
 
 usage() {
-  printf '%s\n' "usage: check-run.sh <run id> <attempt> reference" "       check-run.sh <run id> spread" >&2
+  printf '%s\n' "usage: check-run.sh <run id> <attempt> reference|full""       check-run.sh <run id> spread" >&2
   exit 2
 }
 
@@ -54,7 +57,7 @@ fi
 attempt=$2
 mode=$3
 [[ $attempt =~ ^[0-9]+$ ]] || usage
-[ "$mode" = reference ] || usage
+[ "$mode" = reference ] || [ "$mode" = full ] || usage
 
 dir=$results/$run-$attempt
 if [ ! -d "$dir" ]; then
@@ -75,13 +78,43 @@ fi
 sha=$(gh run view "$run" --json headSha -q .headSha)
 workflows=$(gh run list --commit "$sha" --json workflowName -q '.[].workflowName')
 
-"$python" - "$dir" "$workflows" <<'PY'
+"$python" - "$dir" "$workflows" "$mode" "$here/../entries.txt" <<'PY'
 import json
 import os
 import sys
 
-directory, workflows = sys.argv[1], sys.argv[2].splitlines()
+directory, workflows, mode, entries = sys.argv[1], sys.argv[2].splitlines(), sys.argv[3], sys.argv[4]
 missing = []
+
+COST_OPS = [f"{kernel}.{op}" for kernel in ("x25519-51", "x25519-26") for op in ("keygen", "agree")]
+COST_OPS += ["ed25519.sign", "ed25519.verify", "mlkem768.keygen", "mlkem768.encap", "mlkem768.decap"]
+
+
+def text_of(name, may_be_empty=False):
+    """The file's text, or None after recording it as missing."""
+    path = os.path.join(directory, name)
+    if not os.path.isfile(path) or not (may_be_empty or os.path.getsize(path)):
+        missing.append(name)
+        return None
+    with open(path, encoding="utf-8", errors="replace") as handle:
+        return handle.read()
+
+
+def json_of(name):
+    text = text_of(name)
+    try:
+        return None if text is None else json.loads(text)
+    except ValueError:
+        missing.append(f"{name}: not JSON")
+        return None
+
+
+def check_cost(name):
+    data = json_of(name)
+    if data is not None:
+        found = {op.get("op") for op in data.get("ops", [])}
+        missing.extend(f"{name}: no op {op}" for op in COST_OPS if op not in found)
+
 
 reference = os.path.join(directory, "reference.json")
 if not os.path.isfile(reference):
@@ -107,6 +140,33 @@ if "Remote crypto spike" not in workflows:
     missing.append("a `Remote crypto spike` run on the head commit")
 if "CI" in workflows:
     missing.append("no `CI` run on the head commit (one ran)")
+
+if mode == "full":
+    for environment in ("L-JIT", "L-AOT", "L-AOT-v3"):
+        vectors = text_of(f"vectors-{environment}.txt")
+        if vectors is not None and vectors.splitlines()[-1].strip() != "vectors: ok":
+            missing.append(f"vectors-{environment}.txt: does not end in `vectors: ok`")
+        text_of(f"probe-{environment}.txt")
+        check_cost(f"cost-{environment}.json")
+        throughput = json_of(f"throughput-{environment}.json")
+        if throughput is not None and throughput.get("platform") != "unsupported":
+            if not any(row.get("combo") == "platform" for row in throughput.get("rows", [])):
+                missing.append(f"throughput-{environment}.json: no platform row")
+
+    check_cost("cost-cold-L-JIT.json")
+    text_of("jit-linux-x64.txt")
+    text_of("jit-linux-x64.txt.r2r0.txt", may_be_empty=True)
+    text_of("aot-linux-x64.txt")
+
+    scan = text_of("scan-linux-x64.tsv")
+    if scan is not None:
+        rows = [line.split("\t") for line in scan.splitlines()]
+        listed = {(row[0], row[1]) for row in rows if len(row) == 7 and row[5] == "listed"}
+        with open(entries, encoding="utf-8") as handle:
+            for entry in filter(None, (line.strip() for line in handle)):
+                for compiler in ("jit", "aot"):
+                    if (entry, compiler) not in listed:
+                        missing.append(f"scan-linux-x64.tsv: no listed row for {entry} under {compiler}")
 
 for item in missing:
     print(f"check-run: missing {item}", file=sys.stderr)
