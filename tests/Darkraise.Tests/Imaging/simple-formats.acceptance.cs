@@ -14,6 +14,7 @@ using Darkraise.Imaging.Tests.Codecs.Qoi;
 using Darkraise.Imaging.Tests.Codecs.Tga;
 using Darkraise.Imaging.Tests.Conformance;
 using Darkraise.Imaging.Tests.Formats;
+using Darkraise.Imaging.Tests.Fuzzing;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests;
@@ -439,13 +440,16 @@ public sealed class SimpleFormatsAcceptanceTests
         qoi.A_cancel_at_the_only_band_writes_nothing();
     }
 
-    // The corpus half; Task 26 adds the fuzz seeds.
-    [Fact(Skip = "Task 26")]
+    [Fact]
     public void A16_FailuresAreTyped()
     {
         var cross = new SimpleFormatsCrossTests();
         foreach (var row in SimpleFormatsCrossTests.DamagedCases())
             cross.Damaged_and_refused_cases_fail_only_with_typed_exceptions(row.Data.Item1, row.Data.Item2);
+
+        var targets = new SimpleDecodeTargetTests(TestContext.Current.TestOutputHelper!);
+        foreach (var row in SimpleDecodeTargetTests.SeedsAndDamagedCases())
+            targets.Seeds_and_damaged_cases_fail_only_as_expected(row.Data.Item1, row.Data.Item2);
     }
 
     [Fact]
@@ -593,8 +597,18 @@ public sealed class SimpleFormatsAcceptanceTests
             cross.Parallel_decodes_equal_serial_decodes(id);
     }
 
+    // The local half; Task 30 adds the ledger's clean campaigns and the fuzz floor.
     [Fact(Skip = "Task 30")]
-    public void A25_FuzzTargetsAreRegisteredAndClean() { }
+    public void A25_FuzzTargetsAreRegisteredAndClean()
+    {
+        var targets = new SimpleDecodeTargetTests(TestContext.Current.TestOutputHelper!);
+        foreach (var row in SimpleDecodeTargetTests.Ids())
+        {
+            targets.Registered_with_their_stores(row.Data);
+            targets.Undamaged_seeds_reach_a_decode(row.Data);
+            targets.Worst_seeds_run_under_two_seconds(row.Data);
+        }
+    }
 
     [Fact(Skip = "Task 27")]
     public void A26_BenchRowsRunExact() { }

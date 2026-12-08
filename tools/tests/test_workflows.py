@@ -800,6 +800,11 @@ class FuzzJobTests(unittest.TestCase):
         self.assertIn(
             'if [ "$FUZZ" = webp-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.webp)"; fi', fetch
         )
+        for simple in ("bmp", "ico", "tga", "pnm", "qoi"):
+            self.assertIn(
+                f'if [ "$FUZZ" = {simple}-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.{simple})"; fi',
+                fetch,
+            )
         self.assertNotIn('\n          include="$(python3 tools/lfs-include.py', fetch)
         campaign = texts[positions[5]]
         seeds = [
@@ -807,6 +812,9 @@ class FuzzJobTests(unittest.TestCase):
             'if [ "$FUZZ" = jpeg-decode ]; then seeds=(--seeds tests/assets/verification/conformance/jpeg/cases); fi',
             'if [ "$FUZZ" = gif-decode ]; then seeds=(--seeds tests/assets/verification/conformance/gif/cases --seeds tests/assets/verification/fuzz/gif-decode/seeds); fi',
             'if [ "$FUZZ" = webp-decode ]; then seeds=(--seeds tests/assets/verification/conformance/webp/cases --seeds tests/assets/verification/fuzz/webp-decode/seeds); fi',
+        ] + [
+            f'if [ "$FUZZ" = {simple}-decode ]; then seeds=(--seeds tests/assets/verification/conformance/{simple}/cases --seeds tests/assets/verification/fuzz/{simple}-decode/seeds); fi'
+            for simple in ("bmp", "ico", "tga", "pnm", "qoi")
         ]
         for line in seeds:
             self.assertIn(line, campaign)
