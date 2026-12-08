@@ -48,8 +48,8 @@ public sealed class ForkLookAcceptanceTests : IDisposable
     {
         var (layout, query, expected) = await SetUpAsync(commitGraph: false);
 
-        Assert.Equal(LogSource.Managed, GitHistory.Resolve(layout, query, LogSource.Managed));
-        var read = await ReadAsync(GitHistory.ReadAsync(_environment.Runner, layout, query, LogSource.Managed));
+        Assert.Equal(LogSource.Git, GitHistory.Resolve(layout, query, LogSource.Managed));
+        var read = await ReadAsync(GitHistory.ReadManagedAsync(_environment.Runner, layout, query));
 
         Assert.Equal(expected, read);
     }

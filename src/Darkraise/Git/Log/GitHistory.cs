@@ -33,8 +33,22 @@ public static class GitHistory
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(query);
 
-        return preferred == LogSource.Managed && UnsupportedReason(layout, query) is null ? LogSource.Managed : LogSource.Git;
+        if (preferred != LogSource.Managed || UnsupportedReason(layout, query) is not null)
+            return LogSource.Git;
+        // The snapshot read takes git log without a usable commit-graph; core.commitGraph needs configuration, so
+        // only the two file checks are made here.
+        if (File.Exists(Path.Combine(layout.CommonDir, "shallow")) || !HasCommitGraphFile(layout))
+            return LogSource.Git;
+        return LogSource.Managed;
     }
+
+    private static bool HasCommitGraphFile(RepositoryLayout layout) =>
+        ObjectDirectories
+            .Resolve(Path.Combine(layout.CommonDir, "objects"))
+            .Any(directory =>
+                File.Exists(Path.Combine(directory, "info", "commit-graph"))
+                || File.Exists(Path.Combine(directory, "info", "commit-graphs", "commit-graph-chain"))
+            );
 
     // The managed reader when Resolve allows it and the walk succeeds, otherwise git log. If a later batch
     // fails, the stream continues from git log after the commits already produced, so the output is always
@@ -338,7 +352,15 @@ public static class GitHistory
             throw new ManagedHistoryUnavailableException(reason);
 
         var refs = await RefStore.ReadAsync(runner, layout, cancellationToken).ConfigureAwait(false);
-        return await PrepareSupportedAsync(runner, layout, query, StartObjects(refs, query.Revisions), null, cancellationToken)
+        return await PrepareSupportedAsync(
+                runner,
+                layout,
+                query,
+                StartObjects(refs, query.Revisions),
+                null,
+                false,
+                cancellationToken
+            )
             .ConfigureAwait(false);
     }
 
@@ -355,7 +377,10 @@ public static class GitHistory
         var reason = UnsupportedReason(layout, query);
         if (reason is not null)
             throw new ManagedHistoryUnavailableException(reason);
-        return PrepareSupportedAsync(runner, layout, query, starts, options, cancellationToken);
+        // Without a usable commit-graph the managed reader's full walk is slower than git log, so a managed
+        // preference reads through git log unless the caller forces the walk.
+        var requireGraph = options?.ForceManagedWalk != true;
+        return PrepareSupportedAsync(runner, layout, query, starts, options, requireGraph, cancellationToken);
     }
 
     private static async Task<ManagedHistory> PrepareSupportedAsync(
@@ -364,6 +389,7 @@ public static class GitHistory
         LogQuery query,
         IReadOnlyList<string> starts,
         HistoryReadOptions? options,
+        bool requireGraph,
         CancellationToken cancellationToken
     )
     {
@@ -384,7 +410,7 @@ public static class GitHistory
         try
         {
             var order = await Task.Run(
-                    () => Walk(layout, database, session, starts, commitGraphEnabled, cancellationToken),
+                    () => Walk(layout, database, session, starts, commitGraphEnabled, requireGraph, cancellationToken),
                     cancellationToken
                 )
                 .ConfigureAwait(false);
@@ -488,12 +514,21 @@ public static class GitHistory
         ObjectReadSession session,
         IReadOnlyList<string> starts,
         bool commitGraphEnabled,
+        bool requireGraph,
         CancellationToken cancellationToken
     )
     {
         // git ignores the commit-graph in a shallow repository: the graph would still hold the cut parents.
         var shallow = ShallowFile.Read(layout);
         var graph = shallow is null && commitGraphEnabled ? database.ReadCommitGraph() : null;
+        if (requireGraph && graph is null)
+        {
+            throw new ManagedHistoryUnavailableException(
+                shallow is not null ? "shallow repository"
+                : !commitGraphEnabled ? "core.commitGraph is false"
+                : "no commit-graph"
+            );
+        }
         return HistoryWalker.Walk(session, graph, shallow, starts, cancellationToken);
     }
 

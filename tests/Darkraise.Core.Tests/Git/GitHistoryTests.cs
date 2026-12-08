@@ -64,7 +64,9 @@ public sealed class GitHistoryTests : IDisposable
     [Fact]
     public async Task Plain_queries_resolve_to_the_managed_reader()
     {
-        var (_, layout) = await CreateAsync();
+        var (repository, layout) = await CreateAsync();
+        Assert.Equal(LogSource.Git, GitHistory.Resolve(layout, new LogQuery(["HEAD"]), LogSource.Managed));
+        await _environment.GitAsync(repository, "commit-graph", "write", "--reachable");
 
         Assert.Equal(
             LogSource.Managed,
