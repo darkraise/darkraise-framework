@@ -10,6 +10,8 @@ public sealed class CommitParserAllocationTests
     private const string ParentA = "2222222222222222222222222222222222222222";
     private const string ParentB = "3333333333333333333333333333333333333333";
     private const string ParentC = "4444444444444444444444444444444444444444";
+    private const string Sha256 = "5555555555555555555555555555555555555555555555555555555555555555";
+    private const string Parent256 = "6666666666666666666666666666666666666666666666666666666666666666";
     private const string Date = "2024-01-02T03:04:05+00:00";
     private const int Limit = 65_536;
 
@@ -58,6 +60,7 @@ public sealed class CommitParserAllocationTests
     [InlineData("invalid UTF-8 in the subject")]
     [InlineData("invalid UTF-8 in the author name")]
     [InlineData("an author date at +05:30")]
+    [InlineData("SHA-256 IDs")]
     public void Every_record_shape_parses_as_the_whole_record_decode_did(string shape)
     {
         var record = shape switch
@@ -73,6 +76,7 @@ public sealed class CommitParserAllocationTests
             "invalid UTF-8 in the subject" => Record(subject: [(byte)'a', 0xFF, 0xFE, (byte)'b']),
             "invalid UTF-8 in the author name" => Record(authorName: [(byte)'A', 0xFF, 0xFE, (byte)'n']),
             "an author date at +05:30" => Record(authorDate: "2024-01-02T03:04:05+05:30"),
+            "SHA-256 IDs" => Record(sha: Sha256, parents: Parent256),
             _ => throw new ArgumentOutOfRangeException(nameof(shape)),
         };
 
@@ -100,6 +104,7 @@ public sealed class CommitParserAllocationTests
     private static byte[] Bytes(string text) => Encoding.UTF8.GetBytes(text);
 
     private static byte[] Record(
+        string sha = Sha,
         string parents = ParentA,
         byte[]? authorName = null,
         string authorDate = Date,
@@ -113,7 +118,7 @@ public sealed class CommitParserAllocationTests
             stream.Write(bytes);
             stream.WriteByte((byte)'\n');
         }
-        Line(Bytes(Sha));
+        Line(Bytes(sha));
         Line(Bytes(parents));
         Line(authorName ?? Bytes("Ada"));
         Line(Bytes("ada@example.com"));

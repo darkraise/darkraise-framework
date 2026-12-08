@@ -85,8 +85,8 @@ internal readonly record struct ObjectIdKey(ulong High, ulong Middle, uint Low)
             BinaryPrimitives.ReadUInt32BigEndian(id[16..])
         );
 
-    // From 40 hex digits, upper or lower case.
-    public static ObjectIdKey FromHex(ReadOnlySpan<byte> hex)
+    // From 40 hex digits, upper or lower case; false for anything else, such as a SHA-256 repository's 64 digits.
+    public static bool TryFromHex(ReadOnlySpan<byte> hex, out ObjectIdKey key)
     {
         Span<byte> id = stackalloc byte[20];
         if (
@@ -94,7 +94,11 @@ internal readonly record struct ObjectIdKey(ulong High, ulong Middle, uint Low)
             || Convert.FromHexString(hex, id, out _, out var written) != System.Buffers.OperationStatus.Done
             || written != 20
         )
-            throw new FormatException($"'{Encoding.ASCII.GetString(hex)}' is not an object ID.");
-        return Of(id);
+        {
+            key = default;
+            return false;
+        }
+        key = Of(id);
+        return true;
     }
 }

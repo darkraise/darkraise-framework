@@ -195,8 +195,11 @@ internal sealed class CommitParser
         return false;
     }
 
+    // An ID that is not 40 hex digits (a SHA-256 repository's) is decoded on its own, unpooled.
     private string Sha(ReadOnlySpan<byte> hex) =>
-        _pendingParents.Remove(ObjectIdKey.FromHex(hex), out var known) ? known : Encoding.ASCII.GetString(hex);
+        ObjectIdKey.TryFromHex(hex, out var key) && _pendingParents.Remove(key, out var known)
+            ? known
+            : Encoding.ASCII.GetString(hex);
 
     private string[] Parents(ReadOnlySpan<byte> field)
     {
@@ -206,7 +209,11 @@ internal sealed class CommitParser
             var hex = field[range];
             if (hex.IsEmpty)
                 continue;
-            var key = ObjectIdKey.FromHex(hex);
+            if (!ObjectIdKey.TryFromHex(hex, out var key))
+            {
+                parents.Add(Encoding.ASCII.GetString(hex));
+                continue;
+            }
             if (!_pendingParents.TryGetValue(key, out var parent))
             {
                 parent = Encoding.ASCII.GetString(hex);
