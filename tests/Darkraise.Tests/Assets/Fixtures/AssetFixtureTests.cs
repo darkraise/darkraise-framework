@@ -1,5 +1,7 @@
+using Darkraise.Assets;
 using Darkraise.Assets.Sweep;
 using Darkraise.Imaging.Testing;
+using AssetKind = Darkraise.Assets.AssetKind;
 
 namespace Darkraise.Tests.Assets.Fixtures;
 
@@ -58,4 +60,31 @@ public sealed class AssetFixtureTests
         Assert.Empty(refused);
         Assert.NotEmpty(read);
     }
+
+    [Fact]
+    public async Task The_catalogue_names_every_fixtures_kind()
+    {
+        using AssetCatalog catalog = await AssetCatalog.ScanAsync(Root, TestContext.Current.CancellationToken);
+
+        string[] misnamed =
+        [
+            .. catalog
+                .Entries.Where(entry => entry.Kind != KindOf(SweepFormats.FromPath(entry.RelativePath)))
+                .Select(entry => $"{entry.RelativePath}: {entry.Kind}"),
+        ];
+
+        Assert.Empty(misnamed);
+        // The table itself is a file of the folder too.
+        Assert.Equal(FixtureTable.Files(Root).Count + 1, catalog.Entries.Count);
+    }
+
+    private static AssetKind KindOf(string? format) =>
+        format switch
+        {
+            "png" or "jpg" or "gif" or "bmp" or "dds" or "svg" => AssetKind.Image,
+            "gltf" or "glb" or "obj" or "fbx" => AssetKind.Model,
+            "wav" or "ogg" or "mp3" => AssetKind.Audio,
+            null => AssetKind.Other,
+            _ => throw new ArgumentOutOfRangeException(nameof(format), format, "A format without a kind."),
+        };
 }
