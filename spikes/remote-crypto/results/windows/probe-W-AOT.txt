@@ -1,0 +1,14 @@
+MLKem=true
+ChaCha20Poly1305=true
+SHA3_256=true
+SHA3_512=true
+Shake128=true
+Shake256=true
+Vector128=true
+Vector256=false
+Vector512=false
+Avx2=false
+Bmi2=false
+runtime=.NET 10.0.15
+os=Microsoft Windows 10.0.26300 X64
+aot=true

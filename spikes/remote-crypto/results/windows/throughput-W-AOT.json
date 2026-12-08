@@ -1,0 +1,1 @@
+{"rows":[{"combo":"scalar+64","sealMiBs":388.7,"openMiBs":382.2},{"combo":"scalar+26","sealMiBs":489.7,"openMiBs":493.7},{"combo":"v128+64","sealMiBs":694.4,"openMiBs":664.8},{"combo":"v128+26","sealMiBs":945.5,"openMiBs":946.1},{"combo":"platform","sealMiBs":514.2,"openMiBs":518.1}]}

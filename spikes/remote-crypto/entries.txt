@@ -1,0 +1,5 @@
+X25519:ScalarMult51
+X25519:ScalarMult26
+MlKem768:KeyGen
+MlKem768:Encaps
+MlKem768:Decaps

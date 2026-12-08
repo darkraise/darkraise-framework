@@ -17,6 +17,7 @@ internal static class Program
             "vectors" => Vectors(args.AsSpan(1)),
             "cost" => Cost.Run(args.AsSpan(1)),
             "throughput" => Throughput.Run(args.AsSpan(1)),
+            "warm" => Warm.Run(),
             _ => Unknown(args[0]),
         };
     }

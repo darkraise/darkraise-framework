@@ -1,0 +1,11 @@
+Math:BigMul
+Math:<BigMul>g__SoftwareFallback|48_0
+UInt128:op_Multiply
+UInt128:op_UnsignedRightShift
+UInt128:op_RightShift
+UInt128:op_Explicit
+UInt128:op_Implicit
+CryptographicOperations:FixedTimeEquals
+BinaryPrimitives:ReadUInt64LittleEndian
+BinaryPrimitives:WriteUInt64LittleEndian
+BinaryPrimitives:ReadUInt32LittleEndian
