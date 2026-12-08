@@ -2,16 +2,24 @@ using System.Buffers.Binary;
 
 namespace Darkraise.Imaging.Color.Icc;
 
-/// <summary>Reads an ICC profile's header, tag table and tags into an <see cref="IccProfileData"/>.</summary>
+/// <summary>
+/// Reads an ICC profile's header, tag table and tags into an <see cref="IccProfileData"/>. The profile is untrusted:
+/// its size and tag count are held to the caller's limits before anything is read, every offset and size is checked
+/// against the bytes, and what its tags may allocate is bounded by an <see cref="IccTableBudget"/>.
+/// </summary>
 internal static class IccReader
 {
-    internal const int MaxTags = 100;
+    internal const string DefaultDescription = "Embedded ICC profile";
 
     private const int HeaderBytes = 128;
-    private const int Lut16HeaderBytes = 52;
 
-    internal static IccProfileData Read(ReadOnlyMemory<byte> icc, CancellationToken cancellationToken)
+    internal static IccProfileData Read(ReadOnlyMemory<byte> icc, ColorProfileLimits limits, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(limits);
+        if (icc.Length > limits.MaxProfileBytes)
+            throw new ImageLimitExceededException(
+                $"The ICC profile is {icc.Length} bytes, more than the limit of {limits.MaxProfileBytes}."
+            );
         if (icc.IsEmpty)
             throw new MalformedFileException("An empty buffer is not an ICC profile.");
 
@@ -20,22 +28,45 @@ internal static class IccReader
             throw new MalformedFileException("The bytes are not a readable ICC profile.");
 
         uint count = BinaryPrimitives.ReadUInt32BigEndian(bytes[HeaderBytes..]);
-        if (count > MaxTags)
-            throw new ImageLimitExceededException($"The ICC profile declares {count} tags, more than the limit of {MaxTags}.");
+        if (count > limits.MaxTags)
+            throw new ImageLimitExceededException(
+                $"The ICC profile declares {count} tags, more than the limit of {limits.MaxTags}."
+            );
         if (HeaderBytes + 4 + (count * 12L) > bytes.Length)
             throw new MalformedFileException("The ICC tag table runs past the end of the profile.");
+
+        uint version = BinaryPrimitives.ReadUInt32BigEndian(bytes[8..]);
+        if (version >> 24 is not (2 or 4))
+            throw new UnsupportedFormatException($"ICC version {version >> 24} profiles are not supported.");
+
+        uint deviceClass = BinaryPrimitives.ReadUInt32BigEndian(bytes[12..]);
+        if (
+            deviceClass
+            is not (
+                IccSignature.InputClass
+                or IccSignature.DisplayClass
+                or IccSignature.OutputClass
+                or IccSignature.ColorSpaceClass
+            )
+        )
+            throw new UnsupportedFormatException($"ICC profile class 0x{deviceClass:X8} is not supported.");
 
         uint colorSpace = BinaryPrimitives.ReadUInt32BigEndian(bytes[16..]);
         int channels = colorSpace switch
         {
             IccSignature.Gray => 1,
-            IccSignature.Rgb => 3,
+            IccSignature.Rgb or IccSignature.Lab or IccSignature.Xyz => 3,
             IccSignature.Cmyk => 4,
             _ => throw new UnsupportedFormatException($"ICC colour space 0x{colorSpace:X8} is not supported."),
         };
 
+        uint connectionSpace = BinaryPrimitives.ReadUInt32BigEndian(bytes[20..]);
+        if (connectionSpace is not (IccSignature.Xyz or IccSignature.Lab))
+            throw new MalformedFileException($"0x{connectionSpace:X8} is not an ICC connection space.");
+
+        // An entry that leaves the profile is skipped rather than fatal, so one bad tag costs that tag alone.
         long end = Math.Min(BinaryPrimitives.ReadUInt32BigEndian(bytes), bytes.Length);
-        var tags = new Dictionary<uint, (int Offset, int Size)>();
+        var tags = new Dictionary<uint, (int Offset, int Size)>((int)count);
         for (int i = 0; i < count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -47,140 +78,157 @@ internal static class IccReader
             tags.TryAdd(BinaryPrimitives.ReadUInt32BigEndian(entry), ((int)offset, (int)size));
         }
 
-        // Tags may share their data, so a table is parsed once per place in the profile.
-        var parsed = new Dictionary<(int Offset, int Size), IccLut>();
+        var budget = new IccTableBudget(bytes.Length);
+        Matrix3? colorants = null;
+        ToneCurveSet? trc = null;
+        ToneCurve? grayTrc = null;
         var deviceToPcs = new IccLut?[3];
         var pcsToDevice = new IccLut?[3];
-        for (uint i = 0; i < 3; i++)
+
+        if (colorSpace == IccSignature.Gray)
         {
-            deviceToPcs[i] = ReadLut(bytes, tags, IccSignature.A2B0 + i, channels, 3, parsed);
-            pcsToDevice[i] = ReadLut(bytes, tags, IccSignature.B2A0 + i, 3, channels, parsed);
+            // A gray profile converts through its curve alone; its tables, if it has any, are not read.
+            var curves = new Dictionary<(int Offset, int Size), ToneCurve>();
+            grayTrc = ReadToneCurve(bytes, tags, IccSignature.GrayTrc, curves, budget);
+        }
+        else
+        {
+            if (colorSpace == IccSignature.Rgb)
+            {
+                colorants = ReadColorants(bytes, tags);
+                if (colorants is not null)
+                {
+                    var curves = new Dictionary<(int Offset, int Size), ToneCurve>();
+                    trc = new ToneCurveSet(
+                        ReadToneCurve(bytes, tags, IccSignature.RedTrc, curves, budget),
+                        ReadToneCurve(bytes, tags, IccSignature.GreenTrc, curves, budget),
+                        ReadToneCurve(bytes, tags, IccSignature.BlueTrc, curves, budget)
+                    );
+                }
+            }
+
+            // Tags may share their data, so a table is parsed once per place in the profile.
+            var parsed = new Dictionary<(int Offset, int Size), IccLut>();
+            bool anyTable = false;
+            for (uint i = 0; i < 3; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                deviceToPcs[i] = ReadTable(bytes, tags, IccSignature.A2B0 + i, channels, 3, true, parsed, budget);
+                pcsToDevice[i] = ReadTable(bytes, tags, IccSignature.B2A0 + i, 3, channels, false, parsed, budget);
+                anyTable |= deviceToPcs[i] is not null || pcsToDevice[i] is not null;
+            }
+
+            if (colorants is null && !anyTable)
+                throw new UnsupportedFormatException(
+                    colorSpace == IccSignature.Rgb
+                        ? "The ICC profile has neither its three colorant tags nor a lookup table."
+                        : "The ICC profile has no lookup table."
+                );
         }
 
         return new IccProfileData
         {
             Bytes = icc,
-            Version = BinaryPrimitives.ReadUInt32BigEndian(bytes[8..]),
-            DeviceClass = BinaryPrimitives.ReadUInt32BigEndian(bytes[12..]),
+            Version = version,
+            DeviceClass = deviceClass,
             ColorSpace = colorSpace,
-            ConnectionSpace = BinaryPrimitives.ReadUInt32BigEndian(bytes[20..]),
+            ConnectionSpace = connectionSpace,
             HeaderIntent = BinaryPrimitives.ReadUInt32BigEndian(bytes[64..]),
             Tags = tags,
-            MediaWhitePoint = ReadXyz(bytes, tags, IccSignature.MediaWhitePoint),
+            Description = IccTags.ReadDescription(Tag(bytes, tags, IccSignature.Description)) ?? DefaultDescription,
+            MediaWhitePoint = IccTags.ReadXyz(Tag(bytes, tags, IccSignature.MediaWhitePoint)),
+            ChromaticAdaptation = IccTags.ReadS15Fixed16Array(Tag(bytes, tags, IccSignature.ChromaticAdaptation), 9),
+            Colorants = colorants,
+            Trc = trc,
+            GrayTrc = grayTrc,
             DeviceToPcs = deviceToPcs,
             PcsToDevice = pcsToDevice,
         };
     }
 
-    private static (double X, double Y, double Z)? ReadXyz(
+    private static ReadOnlySpan<byte> Tag(
         ReadOnlySpan<byte> bytes,
         Dictionary<uint, (int Offset, int Size)> tags,
         uint signature
+    ) => tags.TryGetValue(signature, out var place) ? bytes.Slice(place.Offset, place.Size) : default;
+
+    // The three colourants as the columns of a matrix, or null when one is missing or is not an XYZType.
+    private static Matrix3? ReadColorants(ReadOnlySpan<byte> bytes, Dictionary<uint, (int Offset, int Size)> tags)
+    {
+        if (
+            IccTags.ReadXyz(Tag(bytes, tags, IccSignature.RedColorant)) is not { } r
+            || IccTags.ReadXyz(Tag(bytes, tags, IccSignature.GreenColorant)) is not { } g
+            || IccTags.ReadXyz(Tag(bytes, tags, IccSignature.BlueColorant)) is not { } b
+        )
+            return null;
+        return new Matrix3(
+            (float)r.X,
+            (float)g.X,
+            (float)b.X,
+            (float)r.Y,
+            (float)g.Y,
+            (float)b.Y,
+            (float)r.Z,
+            (float)g.Z,
+            (float)b.Z
+        );
+    }
+
+    // A missing or unreadable curve is sRGB's. Curve tags usually share one place, which is sampled once.
+    private static ToneCurve ReadToneCurve(
+        ReadOnlySpan<byte> bytes,
+        Dictionary<uint, (int Offset, int Size)> tags,
+        uint signature,
+        Dictionary<(int Offset, int Size), ToneCurve> curves,
+        IccTableBudget budget
     )
     {
         if (!tags.TryGetValue(signature, out var place))
-            return null;
-        ReadOnlySpan<byte> tag = bytes.Slice(place.Offset, place.Size);
-        if (tag.Length < 20 || BinaryPrimitives.ReadUInt32BigEndian(tag) != IccSignature.XyzType)
-            return null;
-        return (S15Fixed16(tag[8..]), S15Fixed16(tag[12..]), S15Fixed16(tag[16..]));
+            return SrgbToneCurve.Instance;
+        if (curves.TryGetValue(place, out ToneCurve? shared))
+            return shared;
+
+        IccCurve? curve = IccTags.ReadCurve(bytes.Slice(place.Offset, place.Size), budget);
+        ToneCurve result = curve is null ? SrgbToneCurve.Instance : IccTags.ToToneCurve(curve);
+        curves.Add(place, result);
+        return result;
     }
 
-    private static double S15Fixed16(ReadOnlySpan<byte> b) => BinaryPrimitives.ReadInt32BigEndian(b) / 65536.0;
-
-    private static IccLut? ReadLut(
+    private static IccLut? ReadTable(
         ReadOnlySpan<byte> bytes,
         Dictionary<uint, (int Offset, int Size)> tags,
         uint signature,
         int inputs,
         int outputs,
-        Dictionary<(int Offset, int Size), IccLut> parsed
+        bool deviceToPcs,
+        Dictionary<(int Offset, int Size), IccLut> parsed,
+        IccTableBudget budget
     )
     {
         if (!tags.TryGetValue(signature, out var place))
             return null;
-        if (parsed.TryGetValue(place, out IccLut? shared))
-            return shared.InputChannels == inputs
-                ? shared
-                : throw new MalformedFileException("An ICC lookup table's channels disagree with the profile's colour space.");
-
         ReadOnlySpan<byte> tag = bytes.Slice(place.Offset, place.Size);
-        uint type = tag.Length >= 8 ? BinaryPrimitives.ReadUInt32BigEndian(tag) : 0;
-        IccLut lut = type switch
+        if (!parsed.TryGetValue(place, out IccLut? shared))
         {
-            IccSignature.Lut16Type => ReadLut16(tag, inputs, outputs),
-            _ => throw new UnsupportedFormatException($"ICC lookup table type 0x{type:X8} is not supported."),
-        };
-        parsed.Add(place, lut);
-        return lut;
-    }
-
-    // lut16Type: channel counts and grid size, a 3×3 matrix, the two curve sizes, then the input curves, the grid and
-    // the output curves as big-endian 16-bit words.
-    private static IccLut ReadLut16(ReadOnlySpan<byte> tag, int inputs, int outputs)
-    {
-        if (tag.Length < Lut16HeaderBytes)
-            throw new MalformedFileException("An ICC lookup table does not fit its tag.");
-        if (tag[8] != inputs || tag[9] != outputs)
-            throw new MalformedFileException("An ICC lookup table's channels disagree with the profile's colour space.");
-        if (inputs is not (3 or 4))
-            throw new UnsupportedFormatException($"ICC lookup tables over {inputs} input channels are not supported.");
-
-        int grid = tag[10];
-        int inputEntries = BinaryPrimitives.ReadUInt16BigEndian(tag[48..]);
-        int outputEntries = BinaryPrimitives.ReadUInt16BigEndian(tag[50..]);
-        if (grid < 2 || inputEntries == 1 || outputEntries == 1 || inputEntries > 0x7FFF || outputEntries > 0x7FFF)
-            throw new MalformedFileException("An ICC lookup table declares a grid or a curve of fewer than two points.");
-
-        long nodes = 1;
-        for (int i = 0; i < inputs; i++)
-            nodes *= grid;
-        long words = ((long)inputs * inputEntries) + (nodes * outputs) + ((long)outputs * outputEntries);
-        if (Lut16HeaderBytes + (words * 2) > tag.Length)
-            throw new MalformedFileException("An ICC lookup table does not fit its tag.");
-
-        var stages = new List<IccStage>(4);
-        if (inputs == 3)
-        {
-            var matrix = new double[9];
-            bool identity = true;
-            for (int i = 0; i < 9; i++)
-            {
-                matrix[i] = S15Fixed16(tag[(12 + (i * 4))..]);
-                identity &= Math.Abs(matrix[i] - (i % 4 == 0 ? 1.0 : 0.0)) < 1.0 / 65535.0;
-            }
-            if (!identity)
-                stages.Add(new IccMatrixStage(matrix));
+            IccLut? lut = IccTags.ReadLut(tag, inputs, outputs, deviceToPcs, budget);
+            if (lut is not null)
+                parsed.Add(place, lut);
+            return lut;
         }
 
-        ReadOnlySpan<byte> data = tag[Lut16HeaderBytes..];
-        if (inputEntries > 0)
-            stages.Add(new IccTableCurves(ReadCurves(ref data, inputs, inputEntries)));
-
-        var points = new int[inputs];
-        Array.Fill(points, grid);
-        stages.Add(new IccGrid(points, outputs, ReadWords(ref data, (int)(nodes * outputs)), trilinear: false));
-
-        if (outputEntries > 0)
-            stages.Add(new IccTableCurves(ReadCurves(ref data, outputs, outputEntries)));
-        return new IccLut(isLut16: true, [.. stages]);
-    }
-
-    private static float[][] ReadCurves(ref ReadOnlySpan<byte> data, int channels, int entries)
-    {
-        var curves = new float[channels][];
-        for (int i = 0; i < channels; i++)
-            curves[i] = ReadWords(ref data, entries);
-        return curves;
-    }
-
-    private static float[] ReadWords(ref ReadOnlySpan<byte> data, int count)
-    {
-        var values = new float[count];
-        for (int i = 0; i < count; i++)
-            values[i] = BinaryPrimitives.ReadUInt16BigEndian(data[(i * 2)..]) / 65535f;
-        data = data[(count * 2)..];
-        return values;
+        // The place was read for another tag: this tag takes the table only if its type serves this side too.
+        bool readable = IccTags.TypeOf(tag) switch
+        {
+            IccSignature.Lut8Type or IccSignature.Lut16Type => true,
+            IccSignature.LutAToBType => deviceToPcs,
+            IccSignature.LutBToAType => !deviceToPcs,
+            _ => false,
+        };
+        if (!readable)
+            return null;
+        return shared.InputChannels == inputs && shared.OutputChannels == outputs
+            ? shared
+            : throw new MalformedFileException("An ICC lookup table's channels disagree with the profile's colour space.");
     }
 
     internal static string ContentId(ReadOnlySpan<byte> icc)

@@ -77,6 +77,37 @@ internal sealed class IccTableCurves : IccStage
 }
 
 /// <summary>
+/// One curve per channel of a <c>lutAToBType</c> or <c>lutBToAType</c> tag, each a <c>curveType</c> or
+/// <c>parametricCurveType</c> element.
+/// </summary>
+internal sealed class IccCurveStage : IccStage
+{
+    private readonly IccCurve[] _curves;
+
+    public IccCurveStage(IccCurve[] curves)
+    {
+        _curves = curves;
+    }
+
+    public override int InputChannels => _curves.Length;
+
+    public override int OutputChannels => _curves.Length;
+
+    public static IccCurveStage Identity(int channels)
+    {
+        var curves = new IccCurve[channels];
+        Array.Fill(curves, IccCurve.Identity);
+        return new IccCurveStage(curves);
+    }
+
+    public override void Evaluate(ReadOnlySpan<float> input, Span<float> output)
+    {
+        for (int i = 0; i < _curves.Length; i++)
+            output[i] = (float)_curves[i].Evaluate(input[i]);
+    }
+}
+
+/// <summary>
 /// A grid over three or four inputs. Three inputs interpolate in the tetrahedron LittleCMS picks (Sakamoto's
 /// algorithm), in its order of operations; four inputs interpolate linearly along the first between two tetrahedral
 /// results over the other three.
@@ -123,6 +154,9 @@ internal sealed class IccGrid : IccStage
     public override int InputChannels => _points.Length;
 
     public override int OutputChannels => _outputs;
+
+    /// <summary>Grid points per input.</summary>
+    public ReadOnlySpan<int> Points => _points;
 
     public IccGrid Trilinear() => _trilinear ? this : new IccGrid(_points, _outputs, _table, trilinear: true);
 

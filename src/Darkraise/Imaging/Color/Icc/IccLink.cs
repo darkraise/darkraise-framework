@@ -74,11 +74,13 @@ internal static class IccLink
 
     internal static IccProfileData DataOf(ColorProfile profile) =>
         profile.Data
-        ?? (profile.IccBytes.IsEmpty ? IccProfileData.BuiltIn : IccReader.Read(profile.IccBytes, CancellationToken.None));
+        ?? (
+            profile.IccBytes.IsEmpty
+                ? IccProfileData.BuiltIn
+                : IccReader.Read(profile.IccBytes, ColorProfileLimits.Default, CancellationToken.None)
+        );
 
-    // Every RGB profile the older reader made has its three colourants; a profile the new reader made carries tables.
-    internal static bool IsMatrixShaper(ColorProfile profile) =>
-        profile.ColorSpace == ColorSpaceClass.Rgb && profile.Data is null;
+    internal static bool IsMatrixShaper(ColorProfile profile) => profile.IsMatrixShaper;
 
     /// <summary>The table index of an intent's <c>A2B</c> and <c>B2A</c> tags: absolute colorimetric reads relative's.</summary>
     internal static int TableIndex(RenderingIntent intent) =>
