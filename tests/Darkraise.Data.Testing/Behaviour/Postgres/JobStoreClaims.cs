@@ -313,22 +313,6 @@ public static class JobStoreClaims
         Check.Equal(before, scope.CommandTexts.Count, "the commands sent for a null server name");
     }
 
-    // The commands a store sent from index `from` on: R for a read, C for a claim's update, ? for anything else.
-    private static string Shape(JobStoreScope scope, int from) =>
-        string.Concat(
-            scope
-                .CommandTexts.Skip(from)
-                .Select(text =>
-                    text.StartsWith("SELECT ", StringComparison.Ordinal) ? "R"
-                    : text.StartsWith("UPDATE ", StringComparison.Ordinal) ? "C"
-                    : "?"
-                )
-        );
-
-    // The lines the stores logged from index `from` on.
-    private static string Logged(JobStoreScope scope, int from) =>
-        string.Join('|', scope.StoreLog.Skip(from).Select(line => $"{line.Level}: {line.Message}"));
-
     private static string Repeat(string text, int times) => string.Concat(Enumerable.Repeat(text, times));
 
     private static JobRecord Enqueued(string id, DateTime createdAt) =>
