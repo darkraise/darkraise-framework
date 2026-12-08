@@ -1,3 +1,5 @@
+using Darkraise.Imaging.Codecs;
+
 namespace Darkraise.Games.DontStarve.Formats;
 
 /// <summary>
@@ -34,8 +36,41 @@ public static class KtexDecoder
 {
     private const uint Magic = 0x5845544B; // 'KTEX' little-endian
 
-    public static bool TryDecode(ReadOnlySpan<byte> bytes, out KtexImage? image)
+    /// <summary>
+    /// Decodes the largest mip level under <see cref="DecodeLimits.Default"/>, as
+    /// <see cref="TryDecode(ReadOnlySpan{byte}, out KtexImage, DecodeLimits, CancellationToken)"/> does.
+    /// </summary>
+    public static bool TryDecode(ReadOnlySpan<byte> bytes, out KtexImage? image) =>
+        TryDecode(bytes, out image, DecodeLimits.Default, CancellationToken.None);
+
+    /// <summary>
+    /// Decodes the largest mip level to straight, top-down RGBA8. The level is checked before its pixel buffer is
+    /// allocated, and a level holding at least half of the bytes it needs decodes the pixels its data covers and leaves
+    /// the rest transparent.
+    /// </summary>
+    /// <param name="bytes">The whole file.</param>
+    /// <param name="image">The decoded level, or null when the file is refused.</param>
+    /// <param name="limits">
+    /// The level is refused when it is wider than <see cref="DecodeLimits.MaxWidth"/>, taller than
+    /// <see cref="DecodeLimits.MaxHeight"/> or has more pixels than <see cref="DecodeLimits.MaxPixels"/>. A level wider
+    /// or taller than 16384 px is refused whatever the limits allow.
+    /// </param>
+    /// <param name="cancellationToken">Checked before anything is allocated, then once per row while decoding.</param>
+    /// <returns>
+    /// False when the file is not a KTEX, its pixel format does not decode, its largest level is over a limit or the
+    /// 16384 px ceiling, or that level holds fewer than half of the bytes it needs.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="limits"/> is null.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static bool TryDecode(
+        ReadOnlySpan<byte> bytes,
+        out KtexImage? image,
+        DecodeLimits limits,
+        CancellationToken cancellationToken = default
+    )
     {
+        ArgumentNullException.ThrowIfNull(limits);
+        cancellationToken.ThrowIfCancellationRequested();
         image = null;
         if (bytes.Length < 12)
             return false;
@@ -66,12 +101,12 @@ public static class KtexDecoder
         var mip0 = bytes.Slice(dataStart, (int)size0);
 
         int pitch0 = bytes[hdr + 4] | (bytes[hdr + 5] << 8);
-        byte[]? stored = KtexPixels.DecodeStored(format, mip0, w0, h0, pitch0);
-        if (stored is null)
+        if (KtexPixels.Admit(format, w0, h0, pitch0, mip0.Length, limits) != KtexAdmission.Admitted)
             return false;
+        byte[] rgba = KtexPixels.DecodeStored(format, mip0, w0, h0, pitch0, cancellationToken)!;
         // Klei stores rows bottom-to-top (OpenGL convention); flip to a conventional top-down image.
-        byte[] rgba = KtexPixels.Flip(stored, w0, h0);
-        KtexPixels.Demultiply(rgba);
+        KtexPixels.FlipInPlace(rgba, w0, h0, cancellationToken);
+        KtexPixels.Demultiply(rgba, cancellationToken);
         image = new KtexImage(w0, h0, rgba, format);
         return true;
     }

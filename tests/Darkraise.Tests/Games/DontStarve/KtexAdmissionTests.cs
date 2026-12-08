@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.Threading;
 using Darkraise.Games.DontStarve.Anim;
 using Darkraise.Games.DontStarve.Formats;
@@ -41,6 +42,25 @@ public class KtexAdmissionTests
     {
         var mip = Complete(format);
         return Level(format, 8, 8, mip.Pitch, mip.Data[..bytes]);
+    }
+
+    private static byte[] File(KtexPixelFormat format, int width, int height, int pitch, uint declaredSize, byte[] data)
+    {
+        var bytes = new byte[18 + data.Length];
+        "KTEX"u8.CopyTo(bytes);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(4), (((uint)format & 0x1F) << 4) | (1u << 13));
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(8), (ushort)width);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(10), (ushort)height);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(12), (ushort)pitch);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(14), declaredSize);
+        data.CopyTo(bytes, 18);
+        return bytes;
+    }
+
+    private static byte[] Whole(KtexPixelFormat format, int side = 8)
+    {
+        var mip = Complete(format, side);
+        return File(format, side, side, mip.Pitch, (uint)mip.Data.Length, mip.Data);
     }
 
     private static CancellationToken Cancelled()
@@ -286,5 +306,161 @@ public class KtexAdmissionTests
         KtexPixels.FlipInPlace(pixels, width, height);
 
         Assert.Equal(expected, pixels);
+    }
+
+    [Fact]
+    public void TryDecode_refuses_a_header_only_texture()
+    {
+        byte[] file = File(KtexPixelFormat.Dxt1, 16384, 16384, 0, 134_217_728, []);
+        Assert.False(KtexDecoder.TryDecode(file, out var first));
+        Assert.Null(first);
+
+        bool decoded = true;
+        KtexImage? image = null;
+        long allocated = AllocatedBy(() => decoded = KtexDecoder.TryDecode(file, out image), out var thrown);
+
+        Assert.Null(thrown);
+        Assert.False(decoded);
+        Assert.Null(image);
+        Assert.True(allocated < 1_048_576, $"{allocated} bytes allocated");
+    }
+
+    [Fact]
+    public void TryDecode_at_half_and_below()
+    {
+        foreach (var (format, needed) in Formats)
+        {
+            var mip = Complete(format);
+            Assert.True(KtexDecoder.TryDecode(Whole(format), out var whole));
+
+            byte[] half = File(format, 8, 8, mip.Pitch, (uint)needed, mip.Data[..(needed / 2)]);
+            Assert.True(KtexDecoder.TryDecode(half, out var image));
+            Assert.Equal(8, image!.Width);
+            Assert.Equal(8, image.Height);
+            Assert.Equal(format, image.Format);
+            Assert.Equal(whole!.Rgba[128..], image.Rgba[128..]);
+            Assert.All(image.Rgba[..128], value => Assert.Equal(0, value));
+
+            Assert.False(KtexDecoder.TryDecode(half.AsSpan(0, half.Length - 1), out var refused));
+            Assert.Null(refused);
+        }
+    }
+
+    [Fact]
+    public void TryDecode_refuses_unknown_formats()
+    {
+        foreach (int number in new[] { 3, 6, 7, 31 })
+        {
+            byte[] file = File((KtexPixelFormat)number, 8, 8, 0, 256, Pattern(256));
+            Assert.False(KtexDecoder.TryDecode(file, out var image));
+            Assert.Null(image);
+        }
+    }
+
+    [Fact]
+    public void TryDecode_allocates_one_pixel_buffer()
+    {
+        byte[] file = File(KtexPixelFormat.Dxt5, 1024, 1024, 0, 1_048_576, Pattern(1_048_576));
+        Assert.True(KtexDecoder.TryDecode(file, out var first));
+        Assert.Equal(4_194_304, first!.Rgba.Length);
+
+        KtexImage? image = null;
+        long allocated = AllocatedBy(() => KtexDecoder.TryDecode(file, out image), out var thrown);
+
+        Assert.Null(thrown);
+        Assert.NotNull(image);
+        Assert.True(allocated < 6_291_456, $"{allocated} bytes allocated");
+    }
+
+    [Fact]
+    public void TryDecode_applies_the_limits()
+    {
+        byte[] file = Whole(KtexPixelFormat.Dxt5, 64);
+        DecodeLimits[] tooSmall =
+        [
+            new DecodeLimits { MaxWidth = 63 },
+            new DecodeLimits { MaxHeight = 63 },
+            new DecodeLimits { MaxPixels = 4_095 },
+        ];
+        foreach (var limits in tooSmall)
+        {
+            Assert.False(KtexDecoder.TryDecode(file, out var refused, limits));
+            Assert.Null(refused);
+
+            bool decoded = true;
+            long allocated = AllocatedBy(() => decoded = KtexDecoder.TryDecode(file, out _, limits), out var thrown);
+
+            Assert.Null(thrown);
+            Assert.False(decoded);
+            Assert.True(allocated < 8_192, $"{allocated} bytes allocated");
+        }
+
+        var exact = new DecodeLimits
+        {
+            MaxWidth = 64,
+            MaxHeight = 64,
+            MaxPixels = 4_096,
+        };
+        Assert.True(KtexDecoder.TryDecode(file, out var image, exact));
+        Assert.Equal(16_384, image!.Rgba.Length);
+    }
+
+    [Fact]
+    public void TryDecode_keeps_its_own_ceiling()
+    {
+        var limits = new DecodeLimits { MaxWidth = 65_535, MaxHeight = 65_535 };
+        foreach (var (width, height) in new[] { (16385, 8), (8, 16385) })
+        {
+            byte[] file = File(KtexPixelFormat.Dxt1, width, height, 0, 65_552, new byte[65_552]);
+            Assert.False(KtexDecoder.TryDecode(file, out var image, limits));
+            Assert.Null(image);
+        }
+    }
+
+    [Fact]
+    public void TryDecode_cancelled_before_the_call()
+    {
+        byte[] file = Whole(KtexPixelFormat.Dxt5, 64);
+        var token = Cancelled();
+        Assert.ThrowsAny<OperationCanceledException>(() => KtexDecoder.TryDecode(file, out _, DecodeLimits.Default, token));
+
+        long allocated = AllocatedBy(() => KtexDecoder.TryDecode(file, out _, DecodeLimits.Default, token), out var thrown);
+
+        Assert.IsAssignableFrom<OperationCanceledException>(thrown);
+        Assert.True(allocated < 8_192, $"{allocated} bytes allocated");
+    }
+
+    [Fact]
+    public void TryDecode_old_signature_matches_default_limits()
+    {
+        byte[] file = Whole(KtexPixelFormat.Dxt5);
+        Assert.True(KtexDecoder.TryDecode(file, out var old));
+        Assert.True(KtexDecoder.TryDecode(file, out var limited, DecodeLimits.Default));
+        Assert.Equal(old!.Width, limited!.Width);
+        Assert.Equal(old.Height, limited.Height);
+        Assert.Equal(old.Format, limited.Format);
+        Assert.Equal(old.Rgba, limited.Rgba);
+
+        var mip = Complete(KtexPixelFormat.Dxt5);
+        byte[] cut = File(KtexPixelFormat.Dxt5, 8, 8, mip.Pitch, 64, mip.Data[..31]);
+        Assert.False(KtexDecoder.TryDecode(cut, out _));
+        Assert.False(KtexDecoder.TryDecode(cut, out _, DecodeLimits.Default));
+
+        Assert.Throws<ArgumentNullException>(() => KtexDecoder.TryDecode(file, out _, null!));
+    }
+
+    [Fact]
+    public void Complete_textures_decode_through_TryDecode()
+    {
+        byte[] pixels = Pattern(256);
+        foreach (var format in new[] { KtexPixelFormat.Dxt1, KtexPixelFormat.Dxt3, KtexPixelFormat.Dxt5, KtexPixelFormat.Rgba })
+        {
+            Assert.True(KtexDecoder.TryDecode(KtexEncoder.Encode(pixels, 8, 8, format), out var image));
+            Assert.Equal(format, image!.Format);
+        }
+
+        byte[] rgb = KtexFile.FromLevels(KtexPixelFormat.Rgb, [new KtexLevel(8, 8, pixels)]).ToBytes();
+        Assert.True(KtexDecoder.TryDecode(rgb, out var rgbImage));
+        Assert.Equal(KtexPixelFormat.Rgb, rgbImage!.Format);
     }
 }
