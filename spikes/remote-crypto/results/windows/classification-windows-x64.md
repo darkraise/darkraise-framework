@@ -1,6 +1,6 @@
 # Emitted-code classification, Windows x64
 
-**Result: no row is secret.** Of the 1401 conditional jumps, divisions and indexed operands that
+**Result: no row is secret.** Of the 1402 conditional jumps, divisions and indexed operands that
 `scan-windows-x64.tsv` holds, under the JIT and NativeAOT and under all three forms of `Field51`'s wide product,
 every one is public. `results/secret-rows.tsv` holds its header line only.
 
@@ -16,14 +16,20 @@ every one is public. `results/secret-rows.tsv` holds its header line only.
   replace on the stack (every entry that has `stackalloc` and a loop); `MinOpts` appears only in the callees pass,
   for `CryptographicOperations.FixedTimeEquals`, which asks for it by attribute. Several methods were compiled at
   `Instrumented Tier0` twice; both listings are in the file and both were scanned.
+- Everything here was taken at commit `0125613a8`, in which `Poly.SampleNtt` takes SHAKE128 in one call; the
+  listings taken first, at `30116a522`, are in the history. The JIT writes a listing from two threads (the tiering
+  thread compiles while the main thread does) and their output can interleave inside a line, which hides rows from
+  the scan: the `BigMul` listing of `30116a522` held 78 such lines, across `Ntt:Forward` at `Tier1-OSR` and
+  `Poly:Encode` at `Instrumented Tier0`, whose rows that scan gave partly to the wrong function. Each JIT listing
+  here was taken again until `tools/garbled.py` found no such line, which `tools/disasm.sh` now does by itself.
 
 ## Totals
 
 | Listing | Form | Functions | range | cookie | zeroing | probe | patchpoint | static | back | forward | element | div | Rows | Secret |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| jit | BigMul | 172 | 248 | 13 | 99 | 2 | 57 | 1 | 179 | 67 | 161 | 2 | 829 | 0 |
+| jit | BigMul | 172 | 250 | 13 | 99 | 2 | 57 | 2 | 183 | 56 | 163 | 2 | 827 | 0 |
 | jit callees pass | BigMul | 13 | 3 | 0 | 0 | 0 | 0 | 0 | 1 | 1 | 0 | 0 | 5 | 0 |
-| aot | BigMul | 56 | 117 | 9 | 36 | 2 | 0 | 5 | 63 | 27 | 58 | 0 | 317 | 0 |
+| aot | BigMul | 56 | 119 | 9 | 36 | 2 | 0 | 7 | 64 | 25 | 58 | 0 | 320 | 0 |
 | jit | UInt128 | 49 | 15 | 1 | 30 | 0 | 2 | 0 | 22 | 1 | 1 | 0 | 72 | 0 |
 | jit callees pass | UInt128 | 18 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 8 | 0 | 0 | 8 | 0 |
 | aot | UInt128 | 15 | 15 | 1 | 24 | 0 | 0 | 0 | 9 | 2 | 1 | 0 | 52 | 0 |
@@ -40,7 +46,7 @@ Every index, slice bound, loop bound and condition of the source in the closure,
 
 - **Indices and slices.** `X25519`: `k[t >> 3]` by the ladder's counter. `Field51`, `Field26`: constant offsets into
   the 32-byte input and output. `Ntt`: `r[j]`, `r[j + length]`, `Zetas[k]`, `Zetas[64 + i]` by loop counters.
-  `Poly`: `r[j]`, `message[j >> 3]`, `bytes[at]`, `block[at]`, `r[count]` by loop counters (`count` advances by
+  `Poly`: `r[j]`, `message[j >> 3]`, `bytes[at]`, `stream[at]`, `r[count]` by loop counters (`count` advances by
   rejection on the public seed's stream). `MlKem768`: slices at constant offsets and at multiples of a loop counter;
   `k[i]`, `secret[i]`, `rejection[i]` by the loop counter. No element of the source is indexed by a scalar bit, a
   limb, a coefficient or the comparison result.
@@ -61,7 +67,7 @@ Every index, slice bound, loop bound and condition of the source in the closure,
 | zeroing | `add rax, 48; jne` and its three `movdqa`/`movaps` stores through `[rsp+rax+N]` or `[rbp+rax+N]` | the prologue clearing the frame; `rax` counts frame bytes |
 | probe | `add rcx, rsp; jb`, and the page-touching loop | the stack probe of a large `stackalloc` |
 | patchpoint | `cmp dword ptr [rbp-N], 0; jg` next to `CORINFO_HELP_PATCHPOINT` | the Tier0 on-stack-replacement counter |
-| static | `test byte ptr [...], 1; je` or `cmp qword ptr [rax-8], 0; jne` before a static-base helper | whether `Ntt`'s or `Shake256`'s static constructor has run |
+| static | `test byte ptr [...], 1; je` or `cmp qword ptr [rax-8], 0; jne` before a static-base helper | whether `Ntt`'s, `Shake128`'s or `Shake256`'s static constructor has run |
 | back | a backward jump | a loop's back edge: one of the loops above |
 | forward | a forward jump | a loop's entry test, or one of the public conditions above |
 | element | a load or store through `[base+index*scale]` | one of the indices above; the index register holds a loop counter |
@@ -105,9 +111,13 @@ The rows that are not a counter compared with a constant:
 - `MlKem768:SampleMatrix`: `test eax, eax; je`, `test dil, dil; jne`, `test sil, sil; jne` read `transposed`.
 - `MlKem768:SampleNoise`, `Transform`, `EncodeVector`, `Decrypt`, `Poly:Encode`: counters against a span's length
   or a constant kept in a register (`cmp r13d, edi; jl`, `dec ebp; je`).
-- `Poly:SampleNtt`: `cmp r, 0xD01; jge` are `low < Q` and `high < Q`; `cmp byte ptr [rcx+8], 0; jne` and
-  `test al, 1; je` are the hash object's disposed flag and the runtime's own state around the platform call. The
-  whole function handles the public seed.
+- `Poly:SampleNtt` (JIT `Tier0-FullOpts`, NativeAOT; read whole, row by row): `cmp eax, 0xD01; jge` and
+  `cmp r8d, 0xD01; jge` are `low < Q` and `high < Q`; `cmp edx, 256; jge` is `count < N` and `cmp edx, 256; je`
+  (`jne` under NativeAOT) is `count == N` after the loop; `cmp ecx, esi; jge` and `test esi, esi; jg` compare `at`
+  with the stream's length; the three `movzx` loads are `stream[at]`, `stream[at + 1]`, `stream[at + 2]` and the
+  two `mov word ptr` stores are `r[count]`. `cmp byte ptr [...], 0; je` before the hash call is
+  `Shake128.IsSupported`, and it lands on the `PlatformNotSupportedException` throw. `Shake128.HashData` is inlined
+  under both compilers. The whole function handles the public seed and its stream.
 - `UInt128:op_UnsignedRightShift`, `op_RightShift` (`UInt128` form): `test r8b, 64; je` and `test r8d, r8d; je`
   branch on the shift amount, which is the constant 64 at every call site.
 - `CryptographicOperations:FixedTimeEquals`: `cmp eax, dword ptr [len]; je` compares the two lengths and
@@ -136,21 +146,21 @@ The rows that are not a counter compared with a constant:
 
 - Throw paths behind a public condition: `CORINFO_HELP_RNGCHKFAIL`, `CORINFO_HELP_THROW`, `RhpThrowEx`,
   `ThrowHelper:ThrowArgumentOutOfRangeException` (both overloads), `ThrowArgumentException_DestinationTooShort`,
-  `ThrowObjectDisposedException`, `ThrowHelpers:ThrowIndexOutOfRangeException`, `PlatformNotSupportedException:.ctor`,
-  `Interop+BCrypt:CreateCryptographicException`; and the stack-cookie failure `CORINFO_HELP_FAIL_FAST`,
-  `RhpFallbackFailFast`.
+  `ThrowHelpers:ThrowIndexOutOfRangeException`, `PlatformNotSupportedException:.ctor`; and the stack-cookie failure
+  `CORINFO_HELP_FAIL_FAST`, `RhpFallbackFailFast`.
 - Runtime helpers: `CORINFO_HELP_COUNTPROFILE32`, `CORINFO_HELP_PATCHPOINT` (Tier0 counters),
   `CORINFO_HELP_MEMZERO`, `CORINFO_HELP_GET_GCSTATIC_BASE`, `CORINFO_HELP_GET_NONGCSTATIC_BASE`,
-  `__GetGCStaticBase_…_Ntt`, `__GetNonGCStaticBase_…_Shake256`, `CORINFO_HELP_ASSIGN_REF`,
-  `CORINFO_HELP_NEWARR_1_VC`, `CORINFO_HELP_NEWSFAST`, `RhpNewFast`, `CORINFO_HELP_INIT_PINVOKE_FRAME`,
-  `CORINFO_HELP_STOP_FOR_GC`, `GC:SuppressFinalize`, `SafeHandle:InternalRelease`.
+  `__GetGCStaticBase_…_Ntt`, `__GetNonGCStaticBase_…_Shake128`, `__GetNonGCStaticBase_…_Shake256`,
+  `CORINFO_HELP_ASSIGN_REF`, `CORINFO_HELP_NEWARR_1_VC`, `RhpNewArrayFast`, `CORINFO_HELP_NEWSFAST`, `RhpNewFast`.
 - The platform's hashes, which spec §3.2 takes from the platform: `SHA3_256:HashData`, `SHA3_512:HashData`,
-  `Shake256:HashData`, `Shake128:.ctor`, `AppendData`, `Read`, `HashProviderDispenser+OneShotHashProvider:
-  HashDataUsingPseudoHandle`, `Interop+BCrypt:BCryptFinishHash`, `ConcurrencyBlock:Enter`.
+  `Shake256:HashData` and `HashProviderDispenser+OneShotHashProvider:HashDataUsingPseudoHandle`, which is what
+  `Shake128.HashData` becomes once inlined into `Poly:SampleNtt`.
 - **Not read**, on the ground that they move or clear bytes by a public length and decide nothing on content:
   `Span<T>` and `ReadOnlySpan<T>` `Slice`, `.ctor(ptr,int)`, `op_Implicit`, `CopyTo`, `Clear`;
   `SpanHelpers:Memmove`, `SpanHelpers:ClearWithoutReferences`; `CryptographicOperations:ZeroMemory`. They carry
-  secret bytes, so the note's part 6 names them.
+  secret bytes, so the note's part 6 names them. The same holds for what the callees above call in their own
+  unoptimised code (`Tier0`, `Instrumented Tier0`, `MinOpts`): `ReadOnlySpan<T>` `get_Item` and `get_Length`,
+  `MemoryMarshal:Read` and `Write`, `UInt128:.ctor`; an index or a length is their only condition.
 
 ## Inlined units
 
@@ -211,12 +221,12 @@ One line per function listing. A function with no row has no conditional jump, d
 | jit | BigMul | `X25519:LadderStep51` | Instrumented Tier0 | zeroing 3, back 1 |
 | jit | BigMul | `Field51:Mul121665` | Instrumented Tier0 | none |
 | jit | BigMul | `Field51:MulAdd` | Tier1 | none |
+| jit | BigMul | `Field51:Wide` | Tier1 | none |
 | jit | BigMul | `Field51:CarryFold` | Instrumented Tier0 | none |
 | jit | BigMul | `X25519:Clamp` | Instrumented Tier0 | range 3 |
 | jit | BigMul | `Field51:FromBytes` | Instrumented Tier0 | none |
 | jit | BigMul | `Field51:Pow250` | Instrumented Tier0 | zeroing 3, back 1 |
 | jit | BigMul | `Field51:ToBytes` | Instrumented Tier0 | none |
-| jit | BigMul | `Field51:Wide` | Tier1 | none |
 | jit | BigMul | `Field51:AddShifted` | Tier1 | none |
 | jit | BigMul | `Field51:Carry` | Tier1 | none |
 | jit | BigMul | `Field51:Mul` | Tier1 | zeroing 3, back 1 |
@@ -255,17 +265,17 @@ One line per function listing. A function with no row has no conditional jump, d
 | jit | BigMul | `X25519:LadderStep26` | Instrumented Tier0 | zeroing 3, back 1 |
 | jit | BigMul | `Field26:Mul121665` | Instrumented Tier0 | none |
 | jit | BigMul | `Field26:Carry` | Tier1 | none |
-| jit | BigMul | `Field26:CarryFold` | Instrumented Tier0 | none |
 | jit | BigMul | `Field26:Mul` | Tier1 | none |
+| jit | BigMul | `Field26:CarryFold` | Instrumented Tier0 | none |
 | jit | BigMul | `Field26:Square` | Tier1 | none |
 | jit | BigMul | `Field26:Sub` | Tier1 | none |
 | jit | BigMul | `Field26:Add` | Tier1 | none |
 | jit | BigMul | `Field26:CSwap` | Tier1 | none |
 | jit | BigMul | `X25519:LadderStep26` | Tier1 | zeroing 3, back 1 |
 | jit | BigMul | `Field26:Mul121665` | Tier1 | none |
-| jit | BigMul | `Field26:SquareTimes` | Tier1 | back 1, forward 1 |
 | jit | BigMul | `Field26:FromBytes` | Instrumented Tier0 | zeroing 3, back 1 |
 | jit | BigMul | `Field26:Invert` | Instrumented Tier0 | zeroing 3, back 1 |
+| jit | BigMul | `Field26:SquareTimes` | Tier1 | back 1, forward 1 |
 | jit | BigMul | `Field26:ToBytes` | Instrumented Tier0 | zeroing 3, back 1 |
 | jit | BigMul | `Field26:CarryFold` | Tier1 | none |
 | jit | BigMul | `Field26:FromBytes` | Tier1 | range 8 |
@@ -273,7 +283,7 @@ One line per function listing. A function with no row has no conditional jump, d
 | jit | BigMul | `Field26:ToBytes` | Tier1 | range 6 |
 | jit | BigMul | `MlKem768:KeyGen` | Tier0-FullOpts | range 10, cookie 1, probe 1, back 2, forward 1, element 2 |
 | jit | BigMul | `MlKem768:SampleMatrix` | Instrumented Tier0 | patchpoint 4, back 4, forward 2 |
-| jit | BigMul | `Poly:SampleNtt` | Tier0-FullOpts | range 8, cookie 1, back 3, forward 11, element 5 |
+| jit | BigMul | `Poly:SampleNtt` | Tier0-FullOpts | range 6, cookie 1, static 1, back 3, forward 6, element 5 |
 | jit | BigMul | `MlKem768:SampleNoise` | Tier0-FullOpts | range 2, cookie 1, static 1, back 1, forward 2 |
 | jit | BigMul | `Poly:SampleCbd` | Instrumented Tier0 | range 2, patchpoint 4, back 4, element 2 |
 | jit | BigMul | `MlKem768:Transform` | Instrumented Tier0 | patchpoint 2, back 2 |
@@ -290,8 +300,8 @@ One line per function listing. A function with no row has no conditional jump, d
 | jit | BigMul | `MlKem768:EncodeVector` | Instrumented Tier0 | patchpoint 2, back 2 |
 | jit | BigMul | `MlKem768:Row` | Tier0 | none |
 | jit | BigMul | `Poly:ToPositive` | Instrumented Tier0 | range 6, patchpoint 2, back 2, element 6 |
-| jit | BigMul | `Poly:Encode` | Instrumented Tier0 | range 3, patchpoint 4, back 4, forward 6, element 7 |
-| jit | BigMul | `Ntt:Forward` | Tier1-OSR | range 3, back 2, forward 2, element 5 |
+| jit | BigMul | `Poly:Encode` | Instrumented Tier0 | range 4, patchpoint 4, back 4, element 4 |
+| jit | BigMul | `Ntt:Forward` | Tier1-OSR | range 6, back 5, forward 3, element 10 |
 | jit | BigMul | `Ntt:MontgomeryReduce` | Instrumented Tier0 | none |
 | jit | BigMul | `Ntt:BarrettReduce` | Instrumented Tier0 | none |
 | jit | BigMul | `MlKem768:Row` | Instrumented Tier0 | none |
@@ -316,9 +326,9 @@ One line per function listing. A function with no row has no conditional jump, d
 | jit | BigMul | `Poly:FromMessage` | Instrumented Tier0 | range 4, patchpoint 2, back 2, element 4 |
 | jit | BigMul | `MlKem768:Add` | Instrumented Tier0 | range 6, patchpoint 2, back 2, element 6 |
 | jit | BigMul | `Ntt:Inverse` | Tier1-OSR | range 8, back 6, forward 6, element 12 |
-| jit | BigMul | `Ntt:Inverse` | Tier1 | range 4, back 4, forward 3, element 6 |
-| jit | BigMul | `Poly:Compress` | Tier1 | range 1, back 2, forward 3, element 2 |
 | jit | BigMul | `MlKem768:Encaps` | Instrumented Tier0 | cookie 1, zeroing 3, back 1 |
+| jit | BigMul | `Ntt:Inverse` | Tier1 | range 4, back 5, forward 2, element 6 |
+| jit | BigMul | `Poly:Compress` | Tier1 | range 1, back 2, forward 3, element 2 |
 | jit | BigMul | `MlKem768:Add` | Tier1 | range 3, back 2, forward 1, element 4 |
 | jit | BigMul | `MlKem768:Encaps` | Tier1 | range 2, cookie 1 |
 | jit | BigMul | `Poly:FromMessage` | Tier1 | range 2, back 1, element 2 |
@@ -327,16 +337,16 @@ One line per function listing. A function with no row has no conditional jump, d
 | jit | BigMul | `Poly:ToMessage` | Instrumented Tier0 | range 6, patchpoint 2, back 2, element 4 |
 | jit | BigMul | `MlKem768:SelectSecret` | Instrumented Tier0 | range 6, patchpoint 2, back 2, element 6 |
 | jit | BigMul | `MlKem768:Decaps` | Instrumented Tier0 | cookie 1, zeroing 3, back 1 |
+| jit | BigMul | `MlKem768:SelectSecret` | Tier1 | range 3, back 1, element 3 |
 | jit | BigMul | `MlKem768:Decaps` | Tier1 | range 5, cookie 1, back 2, forward 1, element 6 |
 | jit | BigMul | `Poly:ToMessage` | Tier1 | range 4, back 2, forward 1, element 2 |
-| jit | BigMul | `MlKem768:SelectSecret` | Tier1 | range 3, back 1, element 3 |
 | jit callees pass | BigMul | `BinaryPrimitives:ReadUInt64LittleEndian` | Tier0 | none |
 | jit callees pass | BigMul | `Math:BigMul` | Tier0 | none |
 | jit callees pass | BigMul | `BinaryPrimitives:WriteUInt64LittleEndian` | Tier0 | none |
 | jit callees pass | BigMul | `Math:BigMul` | Instrumented Tier0 | none |
+| jit callees pass | BigMul | `Math:BigMul` | Tier1 | none |
 | jit callees pass | BigMul | `BinaryPrimitives:ReadUInt64LittleEndian` | Instrumented Tier0 | none |
 | jit callees pass | BigMul | `BinaryPrimitives:WriteUInt64LittleEndian` | Instrumented Tier0 | none |
-| jit callees pass | BigMul | `Math:BigMul` | Tier1 | none |
 | jit callees pass | BigMul | `BinaryPrimitives:ReadUInt64LittleEndian` | Tier1 | range 1 |
 | jit callees pass | BigMul | `BinaryPrimitives:WriteUInt64LittleEndian` | Tier1 | range 1 |
 | jit callees pass | BigMul | `BinaryPrimitives:ReadUInt32LittleEndian` | Tier0 | none |
@@ -369,7 +379,7 @@ One line per function listing. A function with no row has no conditional jump, d
 | aot | BigMul | `Poly:FromMessage` | - | range 2, back 1, element 2 |
 | aot | BigMul | `Poly:ToMessage` | - | range 4, back 2, forward 1, element 2 |
 | aot | BigMul | `Poly:SampleCbd` | - | range 3, back 2, element 1 |
-| aot | BigMul | `Poly:SampleNtt` | - | range 5, cookie 1, back 2, forward 6, element 5 |
+| aot | BigMul | `Poly:SampleNtt` | - | range 7, cookie 1, static 2, back 3, forward 4, element 5 |
 | aot | BigMul | `Poly:ToPositive` | - | range 1, back 2, forward 1, element 4 |
 | aot | BigMul | `Poly:Encode` | - | range 2, back 2, forward 1, element 2 |
 | aot | BigMul | `Poly:Decode` | - | range 2, back 1, forward 2, element 2 |
@@ -431,14 +441,14 @@ One line per function listing. A function with no row has no conditional jump, d
 | jit | UInt128 | `Field51:Wide` | Tier1 | none |
 | jit | UInt128 | `Field51:AddShifted` | Tier1 | none |
 | jit | UInt128 | `Field51:Carry` | Tier1 | none |
-| jit | UInt128 | `Field51:CarryFold` | Instrumented Tier0 | none |
-| jit | UInt128 | `Field51:FromBytes` | Instrumented Tier0 | none |
-| jit | UInt128 | `Field51:Pow250` | Instrumented Tier0 | zeroing 3, back 1 |
-| jit | UInt128 | `Field51:ToBytes` | Instrumented Tier0 | none |
 | jit | UInt128 | `Field51:Mul` | Tier1 | zeroing 3, back 1 |
 | jit | UInt128 | `Field51:Square` | Tier1 | none |
 | jit | UInt128 | `Field51:Sub` | Tier1 | none |
 | jit | UInt128 | `Field51:Add` | Tier1 | none |
+| jit | UInt128 | `Field51:CarryFold` | Instrumented Tier0 | none |
+| jit | UInt128 | `Field51:FromBytes` | Instrumented Tier0 | none |
+| jit | UInt128 | `Field51:Pow250` | Instrumented Tier0 | zeroing 3, back 1 |
+| jit | UInt128 | `Field51:ToBytes` | Instrumented Tier0 | none |
 | jit | UInt128 | `Field51:CSwap` | Tier1 | none |
 | jit | UInt128 | `X25519:LadderStep51` | Tier1 | zeroing 3, back 1 |
 | jit | UInt128 | `Field51:Mul121665` | Tier1 | none |

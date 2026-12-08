@@ -188,14 +188,16 @@ G_M000_IG02:                ;; offset=0x0004
        mov      rax, bword ptr [rcx]
        mov      ecx, dword ptr [rcx+0x08]
        cmp      ecx, 8
-       jl       SHORT G_M000_IG04
+       jl       SHORT G_M000_IG05
+ 
+G_M000_IG03:                ;; offset=0x000F
        mov      qword ptr [rax], rdx
  
-G_M000_IG03:                ;; offset=0x0012
+G_M000_IG04:                ;; offset=0x0012
        add      rsp, 40
        ret      
  
-G_M000_IG04:                ;; offset=0x0017
+G_M000_IG05:                ;; offset=0x0017
        mov      ecx, 40
        call     [System.ThrowHelper:ThrowArgumentOutOfRangeException(int)]
        int3     

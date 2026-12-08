@@ -523,7 +523,7 @@ G_M000_IG02:                ;; offset=0x0016
        and      eax, 64
        test     eax, eax
        je       SHORT G_M000_IG04
-       mov      rcx, 0x7FF864A2D6B8
+       mov      rcx, 0x7FF864A2D980
        call     CORINFO_HELP_COUNTPROFILE32
        mov      rax, bword ptr [rbp+0x18]
        mov      ecx, dword ptr [rbp+0x20]
@@ -548,7 +548,7 @@ G_M000_IG03:                ;; offset=0x0073
 G_M000_IG04:                ;; offset=0x0079
        cmp      dword ptr [rbp+0x20], 0
        je       SHORT G_M000_IG06
-       mov      rcx, 0x7FF864A2D6BC
+       mov      rcx, 0x7FF864A2D984
        call     CORINFO_HELP_COUNTPROFILE32
        mov      rax, bword ptr [rbp+0x18]
        mov      ecx, dword ptr [rbp+0x20]
@@ -579,7 +579,7 @@ G_M000_IG05:                ;; offset=0x00E8
        ret      
  
 G_M000_IG06:                ;; offset=0x00EE
-       mov      rcx, 0x7FF864A2D6C0
+       mov      rcx, 0x7FF864A2D988
        call     CORINFO_HELP_COUNTPROFILE32
        mov      rax, bword ptr [rbp+0x18]
        mov      rcx, qword ptr [rbp+0x10]
@@ -763,7 +763,7 @@ G_M000_IG06:                ;; offset=0x0044
 ; optimized using Dynamic PGO
 ; rsp based frame
 ; partially interruptible
-; with Dynamic PGO: fgCalledCount is 34368
+; with Dynamic PGO: fgCalledCount is 23064
 ; 0 inlinees with PGO data; 2 single block inlinees; 0 inlinees without PGO data
 
 G_M000_IG01:                ;; offset=0x0000

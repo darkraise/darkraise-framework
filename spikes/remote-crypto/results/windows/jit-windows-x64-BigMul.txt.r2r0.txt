@@ -136,6 +136,36 @@ G_M000_IG03:                ;; offset=0x003D
  
 ; Total bytes of code 67
 
+; Assembly listing for method System.Math:BigMul(ulong,ulong,byref):ulong (Tier1)
+; Emitting BLENDED_CODE for generic X64 + VEX on Windows
+; Tier1 code
+; optimized code
+; optimized using Synthesized PGO
+; rsp based frame
+; partially interruptible
+; with Synthesized PGO: fgCalledCount is 100
+; No PGO data
+
+G_M000_IG01:                ;; offset=0x0000
+       push     rax
+       mov      qword ptr [rsp+0x18], rdx
+ 
+G_M000_IG02:                ;; offset=0x0006
+       lea      rax, [rsp]
+       mov      r10, qword ptr [rsp+0x18]
+       mov      rdx, rcx
+       mulx     rcx, r9, r10
+       mov      qword ptr [rax], r9
+       mov      rax, rcx
+       mov      rcx, qword ptr [rsp]
+       mov      qword ptr [r8], rcx
+ 
+G_M000_IG03:                ;; offset=0x0024
+       add      rsp, 8
+       ret      
+ 
+; Total bytes of code 41
+
 ; Assembly listing for method System.Buffers.Binary.BinaryPrimitives:ReadUInt64LittleEndian(System.ReadOnlySpan`1[byte]):ulong (Instrumented Tier0)
 ; Emitting BLENDED_CODE for generic X64 + VEX on Windows
 ; Instrumented Tier0 code
@@ -205,36 +235,6 @@ G_M000_IG05:                ;; offset=0x0034
        ret      
  
 ; Total bytes of code 58
-
-; Assembly listing for method System.Math:BigMul(ulong,ulong,byref):ulong (Tier1)
-; Emitting BLENDED_CODE for generic X64 + VEX on Windows
-; Tier1 code
-; optimized code
-; optimized using Synthesized PGO
-; rsp based frame
-; partially interruptible
-; with Synthesized PGO: fgCalledCount is 100
-; No PGO data
-
-G_M000_IG01:                ;; offset=0x0000
-       push     rax
-       mov      qword ptr [rsp+0x18], rdx
- 
-G_M000_IG02:                ;; offset=0x0006
-       lea      rax, [rsp]
-       mov      r10, qword ptr [rsp+0x18]
-       mov      rdx, rcx
-       mulx     rcx, r9, r10
-       mov      qword ptr [rax], r9
-       mov      rax, rcx
-       mov      rcx, qword ptr [rsp]
-       mov      qword ptr [r8], rcx
- 
-G_M000_IG03:                ;; offset=0x0024
-       add      rsp, 8
-       ret      
- 
-; Total bytes of code 41
 
 ; Assembly listing for method System.Buffers.Binary.BinaryPrimitives:ReadUInt64LittleEndian(System.ReadOnlySpan`1[byte]):ulong (Tier1)
 ; Emitting BLENDED_CODE for generic X64 + VEX on Windows
