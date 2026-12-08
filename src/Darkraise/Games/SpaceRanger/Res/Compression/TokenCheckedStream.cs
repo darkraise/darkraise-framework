@@ -49,7 +49,9 @@ internal sealed class TokenCheckedStream(Stream inner, CancellationToken cancell
             using var zlib = Open();
             return InflateBuffer.Read(zlib, (int)declaredSize, Open, $"The {formatName} stream");
         }
-        catch (InvalidDataException e)
+        // A zlib header that asks for a preset dictionary ends in the runtime's internal ZLibException, an IOException;
+        // the source is memory, so no other IOException reaches here.
+        catch (Exception e) when (e is InvalidDataException or IOException)
         {
             throw new ResFormatException(formatName, 8, e.Message, e);
         }
