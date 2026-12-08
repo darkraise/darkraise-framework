@@ -17,7 +17,29 @@ public sealed class LaneLayoutBuilderTests
         Assert.Equal(lane, row.Lane);
         Assert.Equal(color, row.Color);
         Assert.Equal(laneCount, row.LaneCount);
-        Assert.Equal(edges, row.Edges);
+        Assert.Equal(edges.Where(edge => edge.Kind != GraphEdgeKind.PassThrough), row.Edges);
+        var lanes = new List<GraphLane>();
+        row.GetPassThrough(lanes);
+        Assert.Equal(
+            edges.Where(edge => edge.Kind == GraphEdgeKind.PassThrough).Select(edge => new GraphLane(edge.FromLane, edge.Color)),
+            lanes
+        );
+    }
+
+    [Fact]
+    public void A_long_lived_lane_is_counted_but_not_emitted()
+    {
+        // m merges x; x's lane stays open while a, b and c, which do not touch it, take lane 0.
+        var rows = LaneLayoutBuilder.Compute([C("m", "a", "x"), C("a", "b"), C("b", "c"), C("c", "x"), C("x")]);
+
+        var lanes = new List<GraphLane>();
+        foreach (var row in rows.Skip(1).Take(3))
+        {
+            Assert.Equal(2, row.LaneCount);
+            Assert.DoesNotContain(row.Edges, edge => edge.Kind == GraphEdgeKind.PassThrough);
+            row.GetPassThrough(lanes);
+            Assert.Equal(new[] { new GraphLane(1, rows[0].Edges[1].Color) }, lanes);
+        }
     }
 
     [Fact]

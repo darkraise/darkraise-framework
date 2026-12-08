@@ -1,3 +1,4 @@
+using Darkraise.Git.Graph;
 using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -17,6 +18,7 @@ public sealed partial class CommitGraph : Control
 
     private readonly List<CommitGraphRow> _rows = [];
     private readonly ScrollbarPainter _scrollbar = new();
+    private readonly List<GraphLane> _passThrough = [];
     private int _offset;
     private int _selected = -1;
     private int _hovered = -1;
@@ -335,7 +337,7 @@ public sealed partial class CommitGraph : Control
         else if (index == _hovered)
             ctx.FillRectangle(left, top, width, RowHeight, tokens.SubtleHoverFill);
 
-        foreach (var segment in Segments(row.Graph, top, RowHeight, _laneWidth))
+        foreach (var segment in Segments(row.Graph, top, RowHeight, _laneWidth, _passThrough))
             PaintSegment(ctx, segment, left);
         PaintDot(ctx, tokens, row, left, top, background, index);
 
