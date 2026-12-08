@@ -590,6 +590,92 @@ public static class GitHistory
         }
     }
 
+    // Checks, without starting a process or reading configuration, whether the previous state still describes what a
+    // full read would print; a changed setting waits for the next full read. Never modifies previous.
+    public static Task<HistoryUpdate> UpdateAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        HistoryState previous,
+        RefSnapshot refs,
+        LogQuery query,
+        HistoryReadOptions? options = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(runner);
+        ArgumentNullException.ThrowIfNull(layout);
+        ArgumentNullException.ThrowIfNull(previous);
+        ArgumentNullException.ThrowIfNull(refs);
+        ArgumentNullException.ThrowIfNull(query);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        static Task<HistoryUpdate> Full(FullReadReason reason) => Task.FromResult(new HistoryUpdate(null, reason, 0, 0, null));
+
+        if (query != new LogQuery(query.Revisions))
+            return Full(FullReadReason.QueryFiltered);
+        if (!query.Revisions.SequenceEqual(previous.Query.Revisions, StringComparer.Ordinal))
+            return Full(FullReadReason.RevisionsChanged);
+        // The files run .mailmap, mailmap.file when one was set, the shallow file, info/grafts.
+        for (var i = 0; i < previous.Files.Count; i++)
+        {
+            var recorded = previous.Files[i];
+            if (FileIdentity.Of(recorded.Path) == recorded)
+                continue;
+            return Full(
+                i == previous.Files.Count - 1 ? FullReadReason.GraftsChanged
+                : i == previous.Files.Count - 2 ? FullReadReason.ShallowChanged
+                : FullReadReason.MailmapChanged
+            );
+        }
+        var replaceRefs = refs
+            .Refs.Where(gitRef => gitRef.Name.StartsWith("refs/replace/", StringComparison.Ordinal))
+            .Select(gitRef => (gitRef.Name, gitRef.Target));
+        if (!replaceRefs.SequenceEqual(previous.ReplaceRefs))
+            return Full(FullReadReason.ReplaceRefsChanged);
+
+        List<string> starts;
+        try
+        {
+            starts = StartObjects(refs, query.Revisions).Distinct(StringComparer.Ordinal).ToList();
+        }
+        catch (ManagedHistoryUnavailableException)
+        {
+            return Full(FullReadReason.StartObjectUnresolved);
+        }
+        if (StartMissing(layout, previous, starts, options))
+            return Full(FullReadReason.StartObjectMissing);
+        if (starts.SequenceEqual(previous.Starts.Select(start => start.Id), StringComparer.Ordinal))
+            return Task.FromResult(new HistoryUpdate(previous, null, 0, 0, null));
+        // A full read is always a correct answer; the update's own steps answer the rest.
+        return Full(FullReadReason.NotClosed);
+    }
+
+    // A recorded starting object the new snapshot no longer names, looked up where the store can be read; a session
+    // opens only when there is one, and closes before the check returns.
+    private static bool StartMissing(
+        RepositoryLayout layout,
+        HistoryState previous,
+        List<string> starts,
+        HistoryReadOptions? options
+    )
+    {
+        var current = new HashSet<string>(starts, StringComparer.Ordinal);
+        var gone = previous.Starts.Where(start => !current.Contains(start.Id)).Select(start => start.Id).ToList();
+        if (gone.Count == 0)
+            return false;
+        try
+        {
+            if (ObjectStoreSupport.Check(layout) != ObjectStoreUnsupportedReason.None)
+                return false;
+            using var session = (options?.Objects ?? ObjectDatabase.Open(layout)).OpenSession();
+            return gone.Any(id => !session.TryRead(id, out _));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            return false;
+        }
+    }
+
     internal static List<string> StartObjects(RefSnapshot refs, IReadOnlyList<string> revisions)
     {
         var starts = new List<string>();

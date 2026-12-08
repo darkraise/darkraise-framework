@@ -68,3 +68,20 @@ internal readonly record struct FileIdentity(string Path, bool Exists, long Leng
         return file.Exists ? new(path, true, file.Length, file.LastWriteTimeUtc) : new(path, false, 0, default);
     }
 }
+
+// Why an update could not be applied and the caller reads the history in full.
+public enum FullReadReason
+{
+    RevisionsChanged,
+    QueryFiltered,
+    MailmapChanged,
+    ShallowChanged,
+    GraftsChanged,
+    ReplaceRefsChanged,
+    StartObjectMissing,
+    StartObjectUnresolved,
+    NotClosed,
+}
+
+// State is non-null exactly when Reason is null. Reader is the delta read's reader, null when nothing was read.
+public sealed record HistoryUpdate(HistoryState? State, FullReadReason? Reason, int Read, int Dropped, LogSource? Reader);
