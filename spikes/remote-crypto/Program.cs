@@ -1,3 +1,5 @@
+using RemoteCryptoSpike.Vectors;
+
 namespace RemoteCryptoSpike;
 
 internal static class Program
@@ -12,15 +14,16 @@ internal static class Program
         return args[0] switch
         {
             "probe" => Probe.Run(),
-            "vectors" => Vectors(),
+            "vectors" => Vectors(args.AsSpan(1)),
+            "cost" => Cost.Run(args.AsSpan(1)),
             _ => Unknown(args[0]),
         };
     }
 
-    private static int Vectors()
+    private static int Vectors(ReadOnlySpan<string> args)
     {
-        Console.WriteLine("vectors: ok");
-        return 0;
+        CurveVectors.Register();
+        return VectorRunner.Run(args);
     }
 
     private static int Unknown(string command)
