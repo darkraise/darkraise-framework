@@ -23,7 +23,7 @@ internal sealed class HistoryNode(string sha, string[] parents, ulong date)
 
 internal static class HistoryWalker
 {
-    private const int MaxTagDepth = 1000;
+    internal const int MaxTagDepth = 1000;
 
     // Every commit reachable from the starting objects, in git log --topo-order's order.
     public static List<HistoryNode> Walk(
@@ -223,5 +223,120 @@ internal static class HistoryWalker
                 throw new ManagedHistoryUnavailableException($"Object {sha} is not in the object store.");
             return obj;
         }
+    }
+}
+
+// The commits an update reads from the store: reachable from new starting objects and not held by the state. The walk
+// stops at every commit the state holds, whose SHA instance a parent then shares, and parses every other commit once.
+internal sealed class DeltaReader(
+    ObjectReadSession session,
+    HistoryState state,
+    HashSet<string>? shallow,
+    Mailmap mailmap,
+    IdentityPool pool
+)
+{
+    private readonly Dictionary<string, int> _index = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _shas = new(StringComparer.Ordinal);
+
+    public List<CommitInfo> Commits { get; } = [];
+
+    public int ObjectsRead { get; private set; }
+
+    public int IndexOf(string sha) => _index.TryGetValue(sha, out var position) ? position : -1;
+
+    // The commit a new starting object resolves to, as the full walk peels it; null for a tree or a blob.
+    public string? Peel(string id, CancellationToken cancellationToken)
+    {
+        for (var depth = 0; depth < HistoryWalker.MaxTagDepth; depth++)
+        {
+            if (Known(id) is { } known)
+                return known;
+            if (_index.TryGetValue(id, out var position))
+                return Commits[position].Sha;
+            var obj = Read(id);
+            switch (obj.Type)
+            {
+                case GitObjectType.Commit:
+                    return Load(id, obj, cancellationToken);
+                case GitObjectType.Tag:
+                    id = HistoryWalker.TagTarget(id, obj.Content.Span);
+                    break;
+                default:
+                    return null;
+            }
+        }
+        throw new InvalidDataException($"Tag chain from {id} is deeper than {HistoryWalker.MaxTagDepth}.");
+    }
+
+    private string Load(string sha, GitObject first, CancellationToken cancellationToken)
+    {
+        sha = Shared(sha);
+        var pending = new Stack<(string Sha, GitObject? Object)>();
+        pending.Push((sha, first));
+        while (pending.Count > 0)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var (next, obj) = pending.Pop();
+            if (_index.ContainsKey(next))
+                continue;
+            obj ??= Read(next);
+            if (obj.Type != GitObjectType.Commit)
+                throw new InvalidDataException($"Parent {next} is a {obj.Type}, not a commit.");
+            var content = obj.Content.Span;
+            var header = CommitObjectParser.ParseHeader(next, content);
+            var parsed = CommitObjectParser.Parse(next, content, header, pool);
+            // A shallow clone's boundary commits are read as roots, exactly as git's shallow graft does.
+            var parents =
+                shallow is not null && shallow.Contains(next)
+                    ? []
+                    : Array.ConvertAll(header.Parents, parent => Known(parent) ?? Shared(parent));
+            var author = Mapped(parsed.Author, null);
+            var committer = Mapped(parsed.Committer, author);
+            _index.Add(next, Commits.Count);
+            Commits.Add(
+                new CommitInfo(
+                    next,
+                    parents,
+                    author,
+                    committer,
+                    CommitObjectParser.ExtractSubject(parsed.Message, pool),
+                    CommitObjectParser.HasBody(parsed.Message)
+                )
+            );
+            foreach (var parent in parents)
+            {
+                if (Known(parent) is null && !_index.ContainsKey(parent))
+                    pending.Push((parent, null));
+            }
+        }
+        return sha;
+    }
+
+    private string? Known(string sha)
+    {
+        var position = state.IndexOf(sha);
+        return position < 0 ? null : state.Commits[position].Sha;
+    }
+
+    private string Shared(string sha)
+    {
+        ref var slot = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(_shas, sha, out _);
+        return slot ??= sha;
+    }
+
+    // A mailmap replacement goes through the pool, as the managed reader's batches do.
+    private GitSignature Mapped(GitSignature signature, GitSignature? author)
+    {
+        var mapped = mailmap.Apply(signature);
+        return ReferenceEquals(mapped, signature) ? signature : pool.Signature(mapped.Name, mapped.Email, mapped.When, author);
+    }
+
+    private GitObject Read(string sha)
+    {
+        ObjectsRead++;
+        if (!session.TryRead(sha, out var obj))
+            throw new InvalidDataException($"Object {sha} is not in the object store.");
+        return obj;
     }
 }

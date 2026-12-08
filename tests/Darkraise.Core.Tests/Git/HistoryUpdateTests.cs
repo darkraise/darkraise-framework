@@ -411,18 +411,125 @@ public sealed class HistoryUpdateTests : IDisposable
     }
 
     [Theory]
-    [InlineData(LogSource.Git)]
-    [InlineData(LogSource.Managed)]
-    public async Task An_unseen_id_outside_the_state_is_unresolved_for_now(LogSource preferred)
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_commit_on_the_checked_out_branch_reads_one_commit(bool commitGraph)
     {
-        var repository = await LinearAsync($"unseen-{preferred}", 3);
-        var (layout, _, previous) = await ReadStateAsync(repository, preferred);
-        await _environment.CommitFileAsync(repository, "file.txt", "new", "new");
+        var repository = await LinearAsync($"one-commit-{commitGraph}", 4);
+        var (layout, _, previous) = await ReadStateAsync(repository, LogSource.Managed, commitGraph: commitGraph);
+        var added = await _environment.CommitFileAsync(repository, "file.txt", "new", "new");
         var refs = await RefStore.ReadAsync(_environment.Runner, layout);
 
         var update = await GitHistory.UpdateAsync(_observed, layout, previous, refs, LogQuery.AllRefs(refs));
 
+        Assert.Null(update.Reason);
+        Assert.Equal(1, update.Read);
+        Assert.Equal(0, update.Dropped);
+        Assert.Equal(LogSource.Managed, update.Reader);
+        Assert.Empty(_runs.Started);
+        var state = Assert.IsType<HistoryState>(update.State);
+        var oracle = await CrossCheckHarness.OracleAsync(_environment, repository);
+        Assert.Equal(oracle.ToList().IndexOf(added), state.IndexOf(added));
+        Assert.Equal(oracle, Shas(state));
+    }
+
+    [Fact]
+    public async Task A_new_annotated_tag_on_a_new_commit_is_peeled()
+    {
+        var repository = await LinearAsync("tag-new-commit", 3);
+        var (layout, _, previous) = await ReadStateAsync(repository, LogSource.Managed);
+        var commit = await DetachedCommitAsync(repository, "tagged");
+        await _environment.GitAsync(repository, "tag", "-a", "release", "-m", "release", commit);
+        var refs = await RefStore.ReadAsync(_environment.Runner, layout);
+
+        var update = await GitHistory.UpdateAsync(_observed, layout, previous, refs, LogQuery.AllRefs(refs));
+
+        Assert.Null(update.Reason);
+        Assert.Equal(1, update.Read);
+        Assert.Equal(
+            await CrossCheckHarness.OracleAsync(_environment, repository),
+            Shas(Assert.IsType<HistoryState>(update.State))
+        );
+    }
+
+    [Fact]
+    public async Task A_ref_that_points_at_a_tag_object_gives_git_s_order()
+    {
+        var repository = await LinearAsync("ref-on-tag", 3);
+        var (layout, _, previous) = await ReadStateAsync(repository, LogSource.Managed);
+        var commit = await DetachedCommitAsync(repository, "under a tag");
+        await _environment.GitAsync(repository, "tag", "-a", "ontag", "-m", "ontag", commit);
+        var tag = await Rev(repository, "refs/tags/ontag");
+        await _environment.GitAsync(repository, "update-ref", "refs/remotes/origin/ontag", tag);
+        await _environment.GitAsync(repository, "tag", "-d", "ontag");
+        var refs = await RefStore.ReadAsync(_environment.Runner, layout);
+        Assert.Null(refs.Refs.Single(gitRef => gitRef.Name == "refs/remotes/origin/ontag").PeeledTarget);
+
+        var update = await GitHistory.UpdateAsync(_observed, layout, previous, refs, LogQuery.AllRefs(refs));
+
+        Assert.Null(update.Reason);
+        Assert.Equal(1, update.Read);
+        Assert.Equal(
+            await CrossCheckHarness.OracleAsync(_environment, repository),
+            Shas(Assert.IsType<HistoryState>(update.State))
+        );
+    }
+
+    [Fact]
+    public async Task A_new_tag_on_a_tree_resolves_to_no_commit()
+    {
+        var repository = await LinearAsync("tree-tag-new", 3);
+        var (layout, _, previous) = await ReadStateAsync(repository, LogSource.Managed);
+        await _environment.GitAsync(repository, "tag", "treetag", "HEAD^{tree}");
+        var refs = await RefStore.ReadAsync(_environment.Runner, layout);
+
+        var update = await GitHistory.UpdateAsync(_observed, layout, previous, refs, LogQuery.AllRefs(refs));
+
+        Assert.Null(update.Reason);
+        Assert.Equal(0, update.Read);
+        var state = Assert.IsType<HistoryState>(update.State);
+        Assert.Equal(Shas(previous), Shas(state));
+        Assert.Equal(await CrossCheckHarness.OracleAsync(_environment, repository), Shas(state));
+    }
+
+    [Fact]
+    public async Task A_delta_commit_gets_the_mailmap_the_state_was_read_with()
+    {
+        var repository = await LinearAsync("delta-mailmap", 3);
+        var email = await _environment.GitAsync(repository, "log", "-1", "--format=%ce");
+        await File.WriteAllTextAsync(Path.Combine(repository, ".mailmap"), $"Ada Lovelace <{email}>\n");
+        var (layout, _, previous) = await ReadStateAsync(repository, LogSource.Managed);
+        var added = await _environment.CommitFileAsync(repository, "file.txt", "new", "new");
+        var refs = await RefStore.ReadAsync(_environment.Runner, layout);
+
+        var update = await GitHistory.UpdateAsync(_observed, layout, previous, refs, LogQuery.AllRefs(refs));
+
+        Assert.Null(update.Reason);
+        var state = Assert.IsType<HistoryState>(update.State);
+        Assert.Equal("Ada Lovelace", state.Commits[state.IndexOf(added)].Author.Name);
+    }
+
+    [Fact]
+    public async Task A_preference_for_git_log_does_not_walk_the_store()
+    {
+        var repository = await LinearAsync("prefer-git", 3);
+        var (layout, _, previous) = await ReadStateAsync(repository, LogSource.Git);
+        await _environment.GitAsync(repository, "branch", "new", await DetachedCommitAsync(repository, "new"));
+        var refs = await RefStore.ReadAsync(_environment.Runner, layout);
+        var database = ObjectDatabase.Open(layout);
+        var sessions = database.SessionsOpenedForTest;
+
+        var update = await GitHistory.UpdateAsync(
+            _observed,
+            layout,
+            previous,
+            refs,
+            LogQuery.AllRefs(refs),
+            new HistoryReadOptions { Preferred = LogSource.Git, Objects = database }
+        );
+
         Assert.Equal(FullReadReason.StartObjectUnresolved, update.Reason);
+        Assert.Equal(sessions, database.SessionsOpenedForTest);
     }
 
     public void Dispose() => _environment.Dispose();
@@ -434,6 +541,10 @@ public sealed class HistoryUpdateTests : IDisposable
     }
 
     private static List<string> Shas(HistoryState state) => [.. state.Commits.Select(commit => commit.Sha)];
+
+    // A commit on HEAD's tree and parent that no ref names yet.
+    private Task<string> DetachedCommitAsync(string repository, string message) =>
+        _environment.GitAsync(repository, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", message);
 
     // A repository whose change leaves three commits no ref reaches: an unmerged branch deleted, or the only branch
     // reset by three commits. Returns the three SHAs.

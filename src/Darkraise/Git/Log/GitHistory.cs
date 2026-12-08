@@ -646,16 +646,30 @@ public static class GitHistory
             return Full(FullReadReason.StartObjectMissing);
         if (starts.SequenceEqual(previous.Starts.Select(start => start.Id), StringComparer.Ordinal))
             return Task.FromResult(new HistoryUpdate(previous, null, 0, 0, null));
-        return Task.FromResult(UpdateOverKnownCommits(previous, refs, query, starts, cancellationToken));
+        try
+        {
+            return Task.FromResult(Update(layout, previous, refs, query, starts, options, cancellationToken));
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return Task.FromCanceled<HistoryUpdate>(cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            return Task.FromException<HistoryUpdate>(exception);
+        }
     }
 
-    // Resolves the starting objects against the state, keeps the commits they reach, checks that every kept commit's
-    // parents are kept, and orders the kept commits as the full walk would. Reads no object and starts no process.
-    private static HistoryUpdate UpdateOverKnownCommits(
+    // Resolves the starting objects against the state, reads from the store the commits new tips reach that the state
+    // does not hold, keeps the commits the starting objects reach, checks that every kept commit's parents are kept,
+    // and orders the kept commits as the full walk would. Starts no process and reads no configuration.
+    private static HistoryUpdate Update(
+        RepositoryLayout layout,
         HistoryState previous,
         RefSnapshot refs,
         LogQuery query,
         List<string> starts,
+        HistoryReadOptions? options,
         CancellationToken cancellationToken
     )
     {
@@ -663,9 +677,11 @@ public static class GitHistory
         foreach (var start in previous.Starts)
             recorded.TryAdd(start.Id, start.Commit);
         Dictionary<string, string>? peeled = null;
-        var resolved = new List<HistoryStart>(starts.Count);
-        foreach (var id in starts)
+        var resolved = new HistoryStart[starts.Count];
+        List<int>? unseen = null;
+        for (var i = 0; i < starts.Count; i++)
         {
+            var id = starts[i];
             if (!recorded.TryGetValue(id, out var commit))
             {
                 if (previous.IndexOf(id) >= 0)
@@ -674,22 +690,56 @@ public static class GitHistory
                 {
                     peeled ??= PeeledTargets(refs);
                     if (!peeled.TryGetValue(id, out var target) || previous.IndexOf(target) < 0)
-                        return new HistoryUpdate(null, FullReadReason.StartObjectUnresolved, 0, 0, null);
+                    {
+                        (unseen ??= []).Add(i);
+                        continue;
+                    }
                     commit = target;
                 }
             }
-            resolved.Add(new HistoryStart(id, commit));
+            resolved[i] = new HistoryStart(id, commit);
+        }
+
+        List<CommitInfo> delta = [];
+        Func<string, int> deltaIndex = _ => -1;
+        LogSource? reader = null;
+        if (unseen is not null)
+        {
+            // The commit-graph rule is for full reads: a delta is small enough to read from the objects alone.
+            if ((options?.Preferred ?? LogSource.Managed) != LogSource.Managed || UnsupportedReason(layout, query) is not null)
+                return new HistoryUpdate(null, FullReadReason.StartObjectUnresolved, 0, 0, null);
+            var mailmapFile = previous.Files.Count == 4 ? previous.Files[1].Path : null;
+            var mailmap = previous.Files.Count == 0 ? Mailmap.Parse("") : Mailmap.Load(layout, mailmapFile);
+            using var session = (options?.Objects ?? ObjectDatabase.Open(layout)).OpenSession();
+            var deltaReader = new DeltaReader(session, previous, ShallowFile.Read(layout), mailmap, new IdentityPool());
+            foreach (var i in unseen)
+                resolved[i] = new HistoryStart(starts[i], deltaReader.Peel(starts[i], cancellationToken));
+            delta = deltaReader.Commits;
+            deltaIndex = deltaReader.IndexOf;
+            if (deltaReader.ObjectsRead > 0)
+                reader = LogSource.Managed;
         }
 
         var commits = previous.Commits;
-        var kept = new bool[commits.Count];
+        var total = commits.Count + delta.Count;
+        int Position(string sha)
+        {
+            var position = previous.IndexOf(sha);
+            if (position >= 0)
+                return position;
+            position = deltaIndex(sha);
+            return position < 0 ? -1 : commits.Count + position;
+        }
+        CommitInfo At(int position) => position < commits.Count ? commits[position] : delta[position - commits.Count];
+
+        var kept = new bool[total];
         var keptCount = 0;
         var pending = new Stack<int>();
         foreach (var start in resolved)
         {
             if (start.Commit is null)
                 continue;
-            var position = previous.IndexOf(start.Commit);
+            var position = Position(start.Commit);
             if (position < 0)
                 return new HistoryUpdate(null, FullReadReason.NotClosed, 0, 0, null);
             if (kept[position])
@@ -700,9 +750,9 @@ public static class GitHistory
         }
         while (pending.Count > 0)
         {
-            foreach (var parent in commits[pending.Pop()].Parents)
+            foreach (var parent in At(pending.Pop()).Parents)
             {
-                var position = previous.IndexOf(parent);
+                var position = Position(parent);
                 if (position < 0)
                     return new HistoryUpdate(null, FullReadReason.NotClosed, 0, 0, null);
                 if (kept[position])
@@ -716,11 +766,14 @@ public static class GitHistory
         }
 
         var nodes = new Dictionary<string, HistoryNode>(keptCount, StringComparer.Ordinal);
-        for (var i = 0; i < commits.Count; i++)
+        var keptHeld = 0;
+        for (var i = 0; i < total; i++)
         {
             if (!kept[i])
                 continue;
-            var commit = commits[i];
+            if (i < commits.Count)
+                keptHeld++;
+            var commit = At(i);
             var parents = commit.Parents as string[] ?? [.. commit.Parents];
             var date = (ulong)Math.Max(0L, commit.Committer.When.ToUnixTimeSeconds());
             nodes.TryAdd(commit.Sha, new HistoryNode(commit.Sha, parents, date) { Info = commit });
@@ -735,7 +788,7 @@ public static class GitHistory
         var order = HistoryWalker.TopologicalOrder(startNodes, nodes, cancellationToken);
         var ordered = order.ConvertAll(node => node.Info!);
         var state = new HistoryState(ordered, query, resolved, previous.ReplaceRefs, previous.Files);
-        return new HistoryUpdate(state, null, 0, commits.Count - keptCount, null);
+        return new HistoryUpdate(state, null, delta.Count, commits.Count - keptHeld, reader);
     }
 
     // A ref's object ID to the commit it peels to, for refs the snapshot carries a peeled target for.
