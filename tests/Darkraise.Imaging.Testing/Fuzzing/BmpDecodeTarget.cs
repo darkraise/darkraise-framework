@@ -14,21 +14,33 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 /// <remarks>
 /// The structural warning is <c>bmp.truncated</c> of an uncompressed file, which the header and the file's length
 /// decide: Identify reports it too. A run-length file's warnings and a PNG or JPEG payload's are found only by a
-/// decode. The budgets follow from <see cref="Limits"/> and the 1 MiB input ceiling; a PNG or JPEG payload is
-/// identified once by Identify and once more by the decode, then decoded once:
+/// decode. A PNG or JPEG payload is identified once by Identify and once more by the decode, then decoded once.
+/// <para>
+/// <see cref="Limits"/> lowers <see cref="DecodeLimits.MaxMetadataBytes"/> from 16 MiB to 1 MiB. Each of
+/// <c>PngCodec</c>'s chunk walks, one per Identify and one per decode of a PNG payload, keeps up to that limit of
+/// inflated <c>iCCP</c> and XMP <c>iTXt</c> and requests up to four times as much while its buffer doubles, whatever
+/// the pixel limit. A BMP's own profile and a JPEG payload's metadata are stored bytes of an input of at most 1 MiB,
+/// so the lower limit refuses only a PNG payload whose metadata inflates past 1 MiB; <c>png-decode</c> fuzzes that
+/// code at 16 MiB.
+/// </para>
+/// <para>
+/// The budgets follow what the limits admit, not the seeds. The peak inputs are a PNG payload of 16,384 by 256
+/// interlaced 16-bit RGBA with a profile that inflates to 524,289 bytes and an XMP packet that inflates to 520,000,
+/// and a progressive JPEG payload of 2,048 by 2,048
+/// (<c>SimpleDecodeTargetTests.Metadata_peak_inputs_pass_within_budget</c>, measured in a Release build):
+/// </para>
 /// <list type="bullet">
-/// <item><c>MaxRequest</c>, 32 MiB: <c>png-decode</c>'s, for a PNG payload's band; a band of the BMP's own rows is at
-/// most 256 rows of 16,384 pixels, 16 MiB.</item>
-/// <item><c>IdentifyBudget</c>, 128 MiB: <c>png-decode</c>'s, which is above <c>jpeg-decode</c>'s 64 MiB; the BMP's own
-/// header read is 2,048 bytes.</item>
-/// <item><c>BufferBudget</c>, 768 MiB: a payload identified twice and decoded once requests less than
-/// <c>png-decode</c>'s sixteen frames (768 MiB) or <c>jpeg-decode</c>'s two decodes (320 MiB).</item>
-/// <item><c>HeapCeiling</c>, 768 MiB: the requests, plus a JPEG payload's output of at most 64 MiB, as
-/// <c>jpeg-decode</c>'s.</item>
+/// <item><c>MaxRequest</c>, 32 MiB: the PNG payload's band, 256 rows of 16,384 pixels at eight bytes each. A band of
+/// the BMP's own rows is at most 256 rows of 16,384 pixels at four bytes, 16 MiB, and the JPEG payload's largest
+/// request is 128 KiB.</item>
+/// <item><c>IdentifyBudget</c>, 16 MiB: Identify of the PNG payload requests 4.0 MiB, its chunk walk; of the JPEG
+/// payload, 2,132 bytes. The BMP's own header read is 2,048 bytes.</item>
+/// <item><c>BufferBudget</c>, 256 MiB: the PNG payload requests 76.5 MiB in all and the JPEG payload 28.0 MiB.</item>
+/// <item><c>HeapCeiling</c>, 256 MiB: the PNG payload peaks at 69.1 MiB and the JPEG payload at 12.3 MiB.</item>
 /// </list>
 /// The slowest input found, a PNG payload of 2,048 by 2,048 interlaced 16-bit RGBA (<c>seeds/fuzz-worst.bmp</c>), takes
 /// 286 ms in a Release build; the slowest of the BMP's own encodings, run-length runs over 2,048 by 2,048, takes 33 ms,
-/// and a progressive JPEG payload 100 ms. The measured seeds request at most 32 MiB at once and 66 MiB in all.
+/// and a progressive JPEG payload 100 ms.
 /// </remarks>
 public static class BmpDecodeTarget
 {
@@ -105,9 +117,9 @@ public static class BmpDecodeTarget
             ],
             new FuzzBudgets(
                 MaxRequest: 33_554_432,
-                IdentifyBudget: 134_217_728,
-                BufferBudget: 805_306_368,
-                HeapCeiling: 805_306_368
+                IdentifyBudget: 16_777_216,
+                BufferBudget: 268_435_456,
+                HeapCeiling: 268_435_456
             ),
             "bmp-decode.dict",
             false,
@@ -146,6 +158,7 @@ public static class BmpDecodeTarget
             MaxPixels = 4_194_304,
             MaxFrames = 16,
             MaxDecompressedBytes = 67_108_864,
+            MaxMetadataBytes = 1_048_576,
         };
 
     // A copy of the comparison each simple target keeps: sharing it would put one file in five targets' hashed

@@ -21,16 +21,29 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 /// images, the 64 MiB charge admits 16 million pixels of PNG entries in all, and four entries of 2,048 by 2,048
 /// interlaced 16-bit RGBA took 1,336 ms in a Release build. The slowest input the lowered limit admits, sixteen such
 /// entries of 512 by 512 (<c>seeds/fuzz-worst.ico</c>), takes 350 ms when every frame is decoded and 20 to 26 ms for
-/// one frame or a region. The budgets do not fall with the pixel limit, because a PNG entry's metadata blocks are as
-/// large as a PNG file's:
+/// one frame or a region.
+/// <para>
+/// <see cref="Limits"/> also lowers <see cref="DecodeLimits.MaxMetadataBytes"/> from 16 MiB to 1 MiB.
+/// <c>PngCodec</c> walks the chunks of each PNG entry it decodes; a walk keeps up to that limit of inflated
+/// <c>iCCP</c> and XMP <c>iTXt</c> and requests up to four times as much while its buffer doubles, and neither the
+/// pixel limit nor the 64 MiB charge bounds it: at 16 MiB, sixteen entries request more than 768 MiB. An entry whose
+/// metadata inflates past 1 MiB is refused here; <c>png-decode</c> fuzzes that code at 16 MiB.
+/// </para>
+/// <para>
+/// The budgets follow what the limits admit, not the seeds. The peak input is sixteen PNG entries of 16,384 by 16
+/// interlaced 16-bit RGBA, each with a profile that inflates to 524,289 bytes and an XMP packet that inflates to
+/// 520,000 (<c>SimpleDecodeTargetTests.Metadata_peak_inputs_pass_within_budget</c>, measured in a Release build):
+/// </para>
 /// <list type="bullet">
-/// <item><c>MaxRequest</c>, 32 MiB: <c>png-decode</c>'s, for a PNG entry. A band of an entry's rows is at most 262,144
-/// pixels, 1 MiB as delivered; the measured seeds request at most 2 MiB at once.</item>
+/// <item><c>MaxRequest</c>, 16 MiB: the peak input's largest request is 2 MiB, a band of 262,144 pixels at eight bytes
+/// each; a metadata walk's largest is about the 1 MiB it may keep.</item>
 /// <item><c>IdentifyBudget</c>, 8 MiB: Identify and <see cref="IconDirectory.Read"/> each walk the file once, and a
-/// walk requests the directory, at most sixteen entries of 16 bytes, and reads of each image only its header.</item>
-/// <item><c>BufferBudget</c>, 768 MiB: <c>png-decode</c>'s, for sixteen PNG entries. The measured seeds request 72 MiB
-/// in all, for sixteen entries of 16,384 by 16.</item>
-/// <item><c>HeapCeiling</c>, 768 MiB: the requests, as <c>png-decode</c>'s. The measured seeds peak near 16 MiB.</item>
+/// walk requests the directory, at most sixteen entries of 16 bytes, and reads of each image only its header: 2,432
+/// bytes for the peak input.</item>
+/// <item><c>BufferBudget</c>, 256 MiB: the peak input requests 134.4 MiB when every frame is decoded, 8.4 MiB an
+/// entry, and 8.4 MiB for one frame or a region. The same entries without metadata request 72 MiB in all.</item>
+/// <item><c>HeapCeiling</c>, 256 MiB: the peak input peaks at 35.7 MiB when every frame is decoded and at 6.0 MiB for
+/// one frame or a region.</item>
 /// </list>
 /// </remarks>
 public static class IcoDecodeTarget
@@ -101,10 +114,10 @@ public static class IcoDecodeTarget
                 "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzVerdict.cs",
             ],
             new FuzzBudgets(
-                MaxRequest: 33_554_432,
+                MaxRequest: 16_777_216,
                 IdentifyBudget: 8_388_608,
-                BufferBudget: 805_306_368,
-                HeapCeiling: 805_306_368
+                BufferBudget: 268_435_456,
+                HeapCeiling: 268_435_456
             ),
             "ico-decode.dict",
             false,
@@ -208,6 +221,7 @@ public static class IcoDecodeTarget
             MaxPixels = 262_144,
             MaxFrames = 16,
             MaxDecompressedBytes = 67_108_864,
+            MaxMetadataBytes = 1_048_576,
         };
 
     // The size of each frame, from the directory entry that decodes it. The directory and Identify walk the file
