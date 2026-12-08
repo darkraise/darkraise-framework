@@ -47,8 +47,24 @@ public sealed class SimpleFormatsAcceptanceTests
         rows.SkipIfAny();
     }
 
-    [Fact(Skip = "Task 30")]
-    public void A2_SuitesGiveTheirRecordedOutcomes() { }
+    // A suite file that is not fetched skips its row and not this fact: the corpus dispatch runs every one of them.
+    [Fact]
+    public void A2_SuitesGiveTheirRecordedOutcomes()
+    {
+        string[] suites = ["bmp-suite", "qoi-suite"];
+        foreach (string suite in suites)
+        {
+            var cases = SimpleCorpus.LoadManifest(suite).Cases;
+            Assert.NotEmpty(cases);
+            Assert.DoesNotContain(cases, row => row.Pending is not null);
+            Assert.All(cases, row => Assert.Contains(row.Outcome, new[] { "decode", "refuse" }));
+        }
+
+        var conformance = new ConformanceTests();
+        var rows = new SkippedRows();
+        foreach (var row in ConformanceTests.Cases().Where(row => suites.Contains(row.Data.Item1)))
+            rows.Run(() => conformance.Case(row.Data.Item1, row.Data.Item2));
+    }
 
     [Fact]
     public void A3_IdentifyAgreesWithDecode()
@@ -646,8 +662,7 @@ public sealed class SimpleFormatsAcceptanceTests
         rows.SkipIfAny();
     }
 
-    // The local half; Task 30 adds the ledger's clean campaigns and the fuzz floor.
-    [Fact(Skip = "Task 30")]
+    [Fact]
     public void A25_FuzzTargetsAreRegisteredAndClean()
     {
         var targets = new SimpleDecodeTargetTests(TestContext.Current.TestOutputHelper!);
@@ -656,6 +671,17 @@ public sealed class SimpleFormatsAcceptanceTests
             targets.Registered_with_their_stores(row.Data);
             targets.Undamaged_seeds_reach_a_decode(row.Data);
             targets.Worst_seeds_run_under_two_seconds(row.Data);
+
+            string ledger = VerificationAssets.Path(Path.Combine("fuzz", row.Data, "campaigns.jsonl"));
+            bool clean = false;
+            foreach (string line in File.ReadAllLines(ledger).Where(line => line.Length > 0))
+            {
+                using JsonDocument entry = JsonDocument.Parse(line);
+                clean |=
+                    entry.RootElement.GetProperty("seconds").GetDouble() >= 3660
+                    && entry.RootElement.GetProperty("findings").GetInt32() == 0;
+            }
+            Assert.True(clean, $"{row.Data}: no ledger line of 3,660 seconds or more with no findings");
         }
     }
 
@@ -760,8 +786,51 @@ public sealed class SimpleFormatsAcceptanceTests
         await open.A_cut_bmp_opens_with_a_recovery_warning();
     }
 
-    [Fact(Skip = "Task 30")]
-    public void A32_Win32SuiteAndWicParity() { }
+    // The Windows suite itself runs in the `windows=true` dispatch; this holds what it compares to the owner's ruling.
+    [Fact]
+    public void A32_Win32SuiteAndWicParity()
+    {
+        string repository = Path.GetFullPath(Path.Combine(VerificationAssets.Locate().Root, "..", "..", ".."));
+        const string Windows = "tests/Darkraise.Win32UI.Tests";
+
+        string parity = File.ReadAllText(Path.Combine(repository, Windows, "Imaging", "Formats", "Bmp", "BmpWicParityTests.cs"));
+        int start = parity.IndexOf("> DiffersFromWic = new()", StringComparison.Ordinal);
+        Assert.True(start >= 0, "BmpWicParityTests has no DiffersFromWic list");
+        string list = parity[start..parity.IndexOf("\n    };", start, StringComparison.Ordinal)];
+        string[] differing =
+        [
+            .. list.Split('\n')
+                .Where(line => line.StartsWith("        [\"", StringComparison.Ordinal))
+                .Select(line => line.Split('"')[1]),
+        ];
+
+        using JsonDocument changes = JsonDocument.Parse(
+            File.ReadAllBytes(Path.Combine(repository, "tools", "conformance", "bmp_outcome_changes.json"))
+        );
+        string[] ruled =
+        [
+            .. changes
+                .RootElement.EnumerateArray()
+                .Where(change =>
+                    change.GetProperty("test").GetString() == "EveryVariantWicAccepts_DecodesAsWicDecodesIt"
+                    && change.GetProperty("ruling").GetString() == "new"
+                )
+                .Select(change => change.GetProperty("variant").GetString()!),
+        ];
+        Assert.NotEmpty(ruled);
+        Assert.Equal(ruled.Order(StringComparer.Ordinal), differing.Order(StringComparer.Ordinal));
+
+        string[] rows =
+        [
+            .. File.ReadAllLines(Path.Combine(repository, "tests/Darkraise.Tests/Imaging/simple-formats.inventory.md"))
+                .Where(line => line.StartsWith($"| `{Windows}/", StringComparison.Ordinal)),
+        ];
+        Assert.NotEmpty(rows);
+        Assert.All(
+            rows,
+            row => Assert.Contains(row.TrimEnd('|', ' ').Split('|')[^1].Trim(), new[] { "none", "Task 10", "Task 17" })
+        );
+    }
 
     [Fact]
     public void A33_QoiPortCarriesItsOrigin()
