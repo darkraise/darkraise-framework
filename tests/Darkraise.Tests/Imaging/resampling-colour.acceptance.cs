@@ -1,5 +1,7 @@
+using Darkraise.Imaging.Resampling;
 using Darkraise.Imaging.Tests.Codecs;
 using Darkraise.Imaging.Tests.Color;
+using Darkraise.Imaging.Tests.Conformance;
 using Darkraise.Imaging.Tests.Resampling;
 using Xunit;
 
@@ -10,6 +12,22 @@ namespace Darkraise.Imaging.Tests;
 // adds its fact.
 public sealed class ResamplingColourAcceptanceTests
 {
+    // The corpus half runs every compared case; the theory itself reports each case by name.
+    [Fact]
+    public void A1_TheKernelsMatchTheFormulasAndTheCorpus()
+    {
+        var kernels = new ResampleKernelTableTests();
+        foreach (var row in ResampleKernelTableTests.KernelValues)
+            kernels.Kernel_values_match_the_formulas(row.Data.Item1, row.Data.Item2, row.Data.Item3);
+        foreach (var filter in ResamplerTests.AllFilters.Where(f => f != ResampleFilter.Nearest))
+            kernels.Kernel_values_are_zero_from_the_radius_on(filter);
+        kernels.Radii_and_enum_values();
+
+        var corpus = new ResampleConformanceTests();
+        foreach (var row in ResampleConformanceTests.ComparedCases())
+            corpus.Every_compared_case_matches_the_reference(row.Data);
+    }
+
     [Fact]
     public void A2_AnEqualSizeCopiesAndAConstantStays()
     {

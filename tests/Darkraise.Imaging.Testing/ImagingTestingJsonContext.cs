@@ -117,6 +117,29 @@ public sealed record IccCaseRow(
 
 public sealed record IccExcludedRow(string? Id, string? Reason);
 
+// conformance/resample/cases.json; nullable so ResampleCorpus.Load names a missing field.
+public sealed record ResampleCasesFile(
+    int SchemaVersion,
+    Dictionary<string, double>? Tolerances,
+    ResampleCaseRow[]? Cases,
+    ResampleExcludedRow[]? Excluded
+);
+
+public sealed record ResampleCaseRow(
+    string? Id,
+    string? Source,
+    string? Filter,
+    bool? LinearLight,
+    string? Format,
+    ResampleSizeRow? SourceSize,
+    ResampleSizeRow? TargetSize,
+    string? Expected
+);
+
+public sealed record ResampleSizeRow(int? Width, int? Height);
+
+public sealed record ResampleExcludedRow(string? Id, string? Reason);
+
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     ReadCommentHandling = JsonCommentHandling.Skip
@@ -126,4 +149,5 @@ public sealed record IccExcludedRow(string? Id, string? Reason);
 [JsonSerializable(typeof(ConformanceManifestFile))]
 [JsonSerializable(typeof(EncodeManifestFile))]
 [JsonSerializable(typeof(IccCasesFile))]
+[JsonSerializable(typeof(ResampleCasesFile))]
 public sealed partial class ImagingTestingJsonContext : JsonSerializerContext;
