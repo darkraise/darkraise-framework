@@ -21,6 +21,7 @@ public sealed class HistoryRead : IAsyncEnumerable<CommitInfo>
     private readonly IAsyncEnumerable<CommitInfo> _source;
     private int _enumerated;
     private int _reader = NoReader;
+    private TopoWalk? _walk;
 
     internal HistoryRead(Func<HistoryRead, IAsyncEnumerable<CommitInfo>> source) => _source = source(this);
 
@@ -31,6 +32,13 @@ public sealed class HistoryRead : IAsyncEnumerable<CommitInfo>
             : throw new InvalidOperationException("The read has not started.");
 
     internal void SetReader(LogSource reader) => Volatile.Write(ref _reader, (int)reader);
+
+    // The managed history's incremental walk; null for a git log read, a full walk and before the enumeration started.
+    internal TopoWalk? WalkForTest
+    {
+        get => Volatile.Read(ref _walk);
+        set => Volatile.Write(ref _walk, value);
+    }
 
     public IAsyncEnumerator<CommitInfo> GetAsyncEnumerator(CancellationToken cancellationToken = default)
     {

@@ -32,6 +32,10 @@ internal sealed class CommitGraph
         Count = layers[^1].Base + layers[^1].Count;
         // git reads corrected commit dates only when every layer of the chain stores them.
         HasCorrectedCommitDates = layers.All(layer => layer.GenerationData.Length > 0);
+        // git's generation_numbers_enabled: the first commit of the top layer has a nonzero topological level.
+        var top = layers[^1];
+        HasGenerationNumbers =
+            top.Count > 0 && BinaryPrimitives.ReadUInt32BigEndian(top.Entry(0)[(ObjectId.Length + 8)..]) >> 2 != 0;
     }
 
     public int Count { get; }
@@ -39,6 +43,8 @@ internal sealed class CommitGraph
     public int LayerCount => _layers.Length;
 
     public bool HasCorrectedCommitDates { get; }
+
+    public bool HasGenerationNumbers { get; }
 
     // git's prepare_commit_graph: the first objects directory holding a usable graph wins, and a single
     // commit-graph file wins over a chain in the same directory. Returns null when there is none.
@@ -79,10 +85,12 @@ internal sealed class CommitGraph
         return false;
     }
 
-    public string Sha(int position)
+    public string Sha(int position) => ObjectId.ToHex(Id(position));
+
+    public ReadOnlySpan<byte> Id(int position)
     {
         var (layer, index) = Locate(position);
-        return ObjectId.ToHex(layer.Id(index));
+        return layer.Id(index);
     }
 
     public string Tree(int position)

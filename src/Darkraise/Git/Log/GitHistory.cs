@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Darkraise.Git.Config;
@@ -176,6 +177,7 @@ public static class GitHistory
         else
         {
             read.SetReader(LogSource.Managed);
+            read.WalkForTest = history.WalkForTest;
             source = WithFallbackAsync(history, FromStarts, () => read.SetReader(LogSource.Git), cancellationToken);
         }
         await foreach (var commit in source.ConfigureAwait(false))
@@ -409,14 +411,18 @@ public static class GitHistory
         var session = database.OpenSession();
         try
         {
-            var order = await Task.Run(
+            var (walk, order) = await Task.Run(
                     () => Walk(layout, database, session, starts, commitGraphEnabled, requireGraph, cancellationToken),
                     cancellationToken
                 )
                 .ConfigureAwait(false);
-            if (query.MaxCount is int maxCount && maxCount >= 0 && order.Count > maxCount)
-                order.RemoveRange(maxCount, order.Count - maxCount);
-            return new ManagedHistory(database, order, Mailmap.Load(layout, mailmapFile), session);
+            int? limit = query.MaxCount is int maxCount && maxCount >= 0 ? maxCount : null;
+            var mailmap = Mailmap.Load(layout, mailmapFile);
+            if (walk is not null)
+                return new ManagedHistory(database, walk, limit, mailmap, session);
+            if (limit is int count && order!.Count > count)
+                order.RemoveRange(count, order.Count - count);
+            return new ManagedHistory(database, order!, mailmap, session);
         }
         catch
         {
@@ -508,7 +514,8 @@ public static class GitHistory
             starts.Add(target);
     }
 
-    private static List<HistoryNode> Walk(
+    // The incremental walk when the graph allows it, otherwise the full walk's list.
+    private static (TopoWalk? Walk, List<HistoryNode>? Order) Walk(
         RepositoryLayout layout,
         ObjectDatabase database,
         ObjectReadSession session,
@@ -529,7 +536,9 @@ public static class GitHistory
                 : "no commit-graph"
             );
         }
-        return HistoryWalker.Walk(session, graph, shallow, starts, cancellationToken);
+        if (graph is not null && TopoWalk.TryStart(session, graph, starts, cancellationToken) is { } walk)
+            return (walk, null);
+        return (null, HistoryWalker.Walk(session, graph, shallow, starts, cancellationToken));
     }
 
     // A caller's config snapshot answers without a process, except for a mailmap.file only git can expand.
@@ -612,22 +621,61 @@ public static class GitHistory
     }
 }
 
-internal sealed class ManagedHistory(
-    ObjectDatabase database,
-    IReadOnlyList<HistoryNode> order,
-    Mailmap mailmap,
-    ObjectReadSession? session = null
-) : IDisposable
+internal sealed class ManagedHistory : IDisposable
 {
-    private ObjectReadSession? _session = session;
+    private readonly ObjectDatabase _database;
+    private readonly Mailmap _mailmap;
+    private readonly TopoWalk? _walk;
+    private readonly int? _limit;
+    private List<HistoryNode>? _order;
+    private int _taken;
+    private ObjectReadSession? _session;
 
-    public int Count => order.Count;
+    public ManagedHistory(
+        ObjectDatabase database,
+        IReadOnlyList<HistoryNode> order,
+        Mailmap mailmap,
+        ObjectReadSession? session = null
+    )
+    {
+        _database = database;
+        _order = order as List<HistoryNode> ?? [.. order];
+        _mailmap = mailmap;
+        _session = session;
+    }
 
-    public ObjectDatabase Database => database;
+    // Reads its nodes from the incremental walk, at most limit of them, as the batches ask for them.
+    public ManagedHistory(ObjectDatabase database, TopoWalk walk, int? limit, Mailmap mailmap, ObjectReadSession session)
+    {
+        _database = database;
+        _walk = walk;
+        _limit = limit;
+        _mailmap = mailmap;
+        _session = session;
+    }
 
-    public IReadOnlyList<HistoryNode> Order => order;
+    public int Count => Order.Count;
 
-    public Mailmap Mailmap => mailmap;
+    public ObjectDatabase Database => _database;
+
+    // The whole order; on a walk it drains the walk first, so a read that wants rows early never asks for it.
+    public IReadOnlyList<HistoryNode> Order
+    {
+        get
+        {
+            if (_order is null)
+            {
+                _order = [];
+                while (TryTake(out var node))
+                    _order.Add(node);
+            }
+            return _order;
+        }
+    }
+
+    public Mailmap Mailmap => _mailmap;
+
+    internal TopoWalk? WalkForTest => _walk;
 
     // One session serves every batch, one at a time, and is disposed when the enumeration ends, fails or is
     // cancelled, so pack handles are held for the read and not after it.
@@ -637,18 +685,19 @@ internal sealed class ManagedHistory(
         {
             var position = 0;
             var size = GitHistory.FirstBatchSize;
-            while (position < order.Count)
+            while (true)
             {
                 var start = position;
-                var count = Math.Min(size, order.Count - position);
-                var batch = await Task.Run(() => ReadBatch(start, count, cancellationToken), cancellationToken)
+                var batch = await Task.Run(() => ReadBatch(start, size, cancellationToken), cancellationToken)
                     .ConfigureAwait(false);
                 foreach (var commit in batch)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     yield return commit;
                 }
-                position += count;
+                if (batch.Length < size)
+                    break;
+                position += batch.Length;
                 size = GitHistory.BatchSize;
             }
         }
@@ -664,14 +713,41 @@ internal sealed class ManagedHistory(
         _session = null;
     }
 
-    private CommitInfo[] ReadBatch(int start, int count, CancellationToken cancellationToken)
+    private bool TryTake([NotNullWhen(true)] out HistoryNode? node)
     {
-        var session = _session ??= database.OpenSession();
+        node = null;
+        if (_walk is null || (_limit is int limit && _taken >= limit) || !_walk.TryNext(out node))
+            return false;
+        _taken++;
+        return true;
+    }
+
+    private List<HistoryNode> Nodes(int start, int size, CancellationToken cancellationToken)
+    {
+        if (_order is not null)
+            return _order.GetRange(start, Math.Clamp(_order.Count - start, 0, size));
+        var nodes = new List<HistoryNode>(size);
+        while (nodes.Count < size && TryTake(out var node))
+        {
+            if ((nodes.Count & 1023) == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+            nodes.Add(node);
+        }
+        return nodes;
+    }
+
+    private CommitInfo[] ReadBatch(int start, int size, CancellationToken cancellationToken)
+    {
+        var order = Nodes(start, size, cancellationToken);
+        var count = order.Count;
+        if (count == 0)
+            return [];
+        var session = _session ??= _database.OpenSession();
         var unread = new List<string>();
         for (var i = 0; i < count; i++)
         {
-            if (order[start + i].Info is null)
-                unread.Add(order[start + i].Sha);
+            if (order[i].Info is null)
+                unread.Add(order[i].Sha);
         }
         // Read in pack order rather than walk order, so neighbouring entries come from one read.
         GitObject?[] objects = unread.Count == 0 ? [] : session.TryReadMany(unread);
@@ -680,10 +756,10 @@ internal sealed class ManagedHistory(
         for (var i = 0; i < count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var node = order[start + i];
+            var node = order[i];
             var info = node.Info ?? ToInfo(node, objects[next++]);
-            var author = mailmap.Apply(info.Author);
-            var committer = mailmap.Apply(info.Committer);
+            var author = _mailmap.Apply(info.Author);
+            var committer = _mailmap.Apply(info.Committer);
             // Apply returns the signature itself when no entry matches, the common case; then no copy is needed.
             batch[i] =
                 ReferenceEquals(author, info.Author) && ReferenceEquals(committer, info.Committer)

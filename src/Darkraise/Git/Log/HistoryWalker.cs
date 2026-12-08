@@ -113,6 +113,20 @@ internal static class HistoryWalker
         return order;
     }
 
+    internal static string TagTarget(string sha, ReadOnlySpan<byte> content)
+    {
+        if (
+            content.Length <= 7 + ObjectId.HexLength
+            || !content.StartsWith("object "u8)
+            || content[7 + ObjectId.HexLength] != (byte)'\n'
+        )
+            throw new InvalidDataException($"Tag {sha} has no object line.");
+        var target = System.Text.Encoding.ASCII.GetString(content.Slice(7, ObjectId.HexLength));
+        if (!target.All(char.IsAsciiHexDigit))
+            throw new InvalidDataException($"Tag {sha} has a malformed object line.");
+        return target.ToLowerInvariant();
+    }
+
     private sealed class NodeLoader(ObjectReadSession session, CommitGraph? graph, HashSet<string>? shallow)
     {
         private readonly List<int> _parentPositions = [];
@@ -194,20 +208,6 @@ internal static class HistoryWalker
             if (!session.TryRead(sha, out var obj))
                 throw new ManagedHistoryUnavailableException($"Object {sha} is not in the object store.");
             return obj;
-        }
-
-        private static string TagTarget(string sha, ReadOnlySpan<byte> content)
-        {
-            if (
-                content.Length <= 7 + ObjectId.HexLength
-                || !content.StartsWith("object "u8)
-                || content[7 + ObjectId.HexLength] != (byte)'\n'
-            )
-                throw new InvalidDataException($"Tag {sha} has no object line.");
-            var target = System.Text.Encoding.ASCII.GetString(content.Slice(7, ObjectId.HexLength));
-            if (!target.All(char.IsAsciiHexDigit))
-                throw new InvalidDataException($"Tag {sha} has a malformed object line.");
-            return target.ToLowerInvariant();
         }
     }
 }
