@@ -717,7 +717,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Breaking:** `Zlib.UnpackZL` and `Zl01Stream.Decompress` throw `ResFormatException` when the stream does not
   inflate to exactly the size its header declares, or the header declares more than an array can hold. `UnpackZL`
   returned whatever inflated; `Zl01Stream.Decompress` returned a buffer of the declared size, cut or padded with
-  zeros.
+  zeros. `UnpackZL` reads the size of a `ZL01` block little-endian and of a `ZL02` block big-endian. The rule
+  reaches their callers: `DatFileLoader.FromDatFile` refuses such a DAT file, which ends
+  `ModComparator.CompareModsAsync` and the `ScanCollectibleModsAsync` loop that called it with that exception, and
+  `GaiFrameDecoder` refuses such a frame.
 - **Breaking:** `Zlib.UnpackZL`, `Zl01Stream.Decompress` and `ZlibChunkStream.Decompress` throw `ResFormatException`
   for every malformed input, where they threw `InvalidDataException`, or `ArgumentOutOfRangeException` for a chunk
   shorter than its header or a cut chunk length. A caller that catches `InvalidDataException` around them, around
@@ -725,8 +728,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `DstFormatException` and `ResFormatException` derive from `Darkraise.Imaging.FileFormatException` (they derived
   from `Exception`), so a `catch (FileFormatException)` or a `catch (ImagingException)` now catches what the Don't
   Starve and Space Rangers readers throw.
-- `KtexFile.Decode` throws `ImageLimitExceededException` for a level over the default limits that an array could hold
-  and half of whose data is present: more than 268,435,456 pixels.
+- `KtexFile.Decode` throws `ImageLimitExceededException` for a level over the default limits that an array could
+  hold: more than 268,435,456 pixels.
 - `Zlib.UnpackZL` returns null for a buffer under 4 bytes and throws `ResFormatException` for a ZL signature with
   fewer than 8 bytes; both threw an argument exception. A DAT file refused by `DatFileLoader.FromDatFile` is named in
   the exception's message.
@@ -969,9 +972,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `KtexDecoder.TryDecode` and `KtexFile.Decode` check a level's declared size and how much of its data the file holds
   before they allocate its pixels, and flip rows in place: a 16384 x 16384 header with no data allocated two 1 GiB
   buffers.
-- `Zl01Stream.Decompress` and `ZlibChunkStream.Decompress` no longer allocate the size their input declares before
-  reading it: a few bytes declaring 2 GiB allocated 2 GiB. `Zlib.UnpackZL` no longer ignores the size its header
-  declares.
+- `Zl01Stream.Decompress` and `ZlibChunkStream.Decompress` no longer allocate whatever size their input declares
+  before reading it: a few bytes declaring 2 GiB allocated 2 GiB. Before any data is read, `Zl01Stream.Decompress`
+  and `Zlib.UnpackZL` now allocate at most 16 MiB and `ZlibChunkStream.Decompress` at most 1,032 times the stored
+  bytes. `Zlib.UnpackZL` no longer ignores the size its header declares.
 - `ModComparator.CompareModsAsync` compares a file typed `ModFileType.Pkg` by content instead of by length, so a
   same-length `.pkg` whose bytes differ is reported as `Modified`. An unchanged pair typed `Pkg` is now read in full,
   where two lengths were read. The scanner types a `.pkg` as `Misc`, so a scanned `.pkg` was already compared by
