@@ -420,51 +420,62 @@ public static class BulkExecution
             DatabaseConnection watcher = await oracle.Connection(cancellation).ConfigureAwait(false);
             await using (watcher.ConfigureAwait(false))
             {
-                Task<int> running;
-                DatabaseTransaction holding = await holder
-                    .BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellation)
-                    .ConfigureAwait(false);
-                await using (holding.ConfigureAwait(false))
+                Task<int>? running = null;
+                try
                 {
-                    await holder
-                        .CreateCommand(
-                            string.Create(
-                                CultureInfo.InvariantCulture,
-                                $"UPDATE \"Accounts\" SET \"Balance\" = \"Balance\" + {Held} WHERE \"Id\" = {id}"
-                            )
-                        )
-                        .ExecuteAsync(cancellation)
+                    DatabaseTransaction holding = await holder
+                        .BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellation)
                         .ConfigureAwait(false);
-                    running = statement(bank);
-
-                    string waiting = string.Create(
-                        CultureInfo.InvariantCulture,
-                        $"SELECT count(*) FROM pg_stat_activity WHERE pid = {pid} AND wait_event_type = 'Lock'"
-                    );
-                    var waited = Stopwatch.StartNew();
-                    bool blocked = false;
-                    while (!blocked && !running.IsCompleted && waited.Elapsed < TimeSpan.FromSeconds(30))
+                    await using (holding.ConfigureAwait(false))
                     {
-                        RowReader reader = await watcher
-                            .CreateCommand(waiting)
-                            .ExecuteReaderAsync(cancellation)
+                        await holder
+                            .CreateCommand(
+                                string.Create(
+                                    CultureInfo.InvariantCulture,
+                                    $"UPDATE \"Accounts\" SET \"Balance\" = \"Balance\" + {Held} WHERE \"Id\" = {id}"
+                                )
+                            )
+                            .ExecuteAsync(cancellation)
                             .ConfigureAwait(false);
-                        await using (reader.ConfigureAwait(false))
+                        running = statement(bank);
+
+                        string waiting = string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"SELECT count(*) FROM pg_stat_activity WHERE pid = {pid} AND wait_event_type = 'Lock'"
+                        );
+                        var waited = Stopwatch.StartNew();
+                        bool blocked = false;
+                        while (!blocked && !running.IsCompleted && waited.Elapsed < TimeSpan.FromSeconds(30))
                         {
-                            Check.True(
-                                await reader.ReadAsync(cancellation).ConfigureAwait(false),
-                                "the count of waiting sessions"
-                            );
-                            blocked = reader.GetInt64(0) == 1;
+                            RowReader reader = await watcher
+                                .CreateCommand(waiting)
+                                .ExecuteReaderAsync(cancellation)
+                                .ConfigureAwait(false);
+                            await using (reader.ConfigureAwait(false))
+                            {
+                                Check.True(
+                                    await reader.ReadAsync(cancellation).ConfigureAwait(false),
+                                    "the count of waiting sessions"
+                                );
+                                blocked = reader.GetInt64(0) == 1;
+                            }
+                            if (!blocked)
+                                await Task.Delay(20, cancellation).ConfigureAwait(false);
                         }
-                        if (!blocked)
-                            await Task.Delay(20, cancellation).ConfigureAwait(false);
+                        await holding.CommitAsync(cancellation).ConfigureAwait(false);
+                        int changed = await running.ConfigureAwait(false);
+                        Check.True(blocked, $"{what} waits on the row the other session locked");
+                        await transaction.CommitAsync(cancellation).ConfigureAwait(false);
+                        return changed;
                     }
-                    await holding.CommitAsync(cancellation).ConfigureAwait(false);
-                    int changed = await running.ConfigureAwait(false);
-                    Check.True(blocked, $"{what} waits on the row the other session locked");
-                    await transaction.CommitAsync(cancellation).ConfigureAwait(false);
-                    return changed;
+                }
+                catch
+                {
+                    // The other session's transaction is disposed by now, so the lock is released: the statement ends
+                    // here, before its context is disposed under it.
+                    if (running is not null)
+                        await ((Task)running).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                    throw;
                 }
             }
         }
