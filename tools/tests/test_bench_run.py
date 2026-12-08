@@ -359,7 +359,8 @@ class SelectionTests(unittest.TestCase):
         proc = self.plan()
         self.assertEqual(
             (proc.returncode, proc.stdout),
-            (0, "corpora: benchmark.gif benchmark.jpeg benchmark.png benchmark.webp\nservices: mysql-8.4 postgres-18 sqlserver-2022\n"),
+            (0, "corpora: benchmark.gif benchmark.jpeg benchmark.png benchmark.simple benchmark.webp\n"
+                "services: mysql-8.4 postgres-18 sqlserver-2022\n"),
             proc.stderr,
         )
 
@@ -439,6 +440,74 @@ class WebPBenchTests(unittest.TestCase):
         proc = subprocess.run([sys.executable, RUN, "--plan", "--rows", "webp.*"], capture_output=True, text=True,
                               timeout=120)
         self.assertEqual((proc.returncode, proc.stdout), (0, "corpora: benchmark.webp\nservices: \n"), proc.stderr)
+
+
+SIMPLE_ROWS = ["bmp.decode", "bmp.encode", "tga.decode", "tga.encode", "pnm.decode", "pnm.encode", "qoi.decode",
+               "qoi.encode"]
+CONFORMANCE = os.path.join(ROOT, "tests", "assets", "verification", "conformance")
+
+
+class SimpleBenchTests(unittest.TestCase):
+    @staticmethod
+    def load():
+        with open(REAL_TABLE, encoding="utf-8") as f:
+            return json.load(f)
+
+    def test_simple_native_build(self):
+        native = self.load()["natives"]["simple"]
+        self.assertEqual(native["source"], "tools/benchmarks/simple_bench.c")
+        self.assertEqual(native["tools"], ["cc=gcc"])
+        self.assertNotIn("lossy", native)
+        build = native["build"]
+        pinned = []
+        for corpus in ("bmp", "tga", "pnm", "qoi"):
+            with open(os.path.join(CONFORMANCE, corpus, "source.json"), encoding="utf-8") as f:
+                sources = json.load(f)["sources"]
+            self.assertTrue(sources, corpus)
+            for entry in sources:
+                with self.subTest(entry["name"]):
+                    self.assertIn(entry["url"], build)
+                    self.assertRegex(build, re.escape(entry["sha256"]) + r'  [^|]*\| sha256sum -c')
+                    pinned.append(entry["name"])
+        self.assertEqual(sorted(pinned), ["libnsbmp", "netpbm", "qoi.h", "stb_image.h", "stb_image_write.h"])
+        self.assertNotIn("-march", build)
+        self.assertIn("{source}", build)
+        self.assertIn("{out}", build)
+
+    def test_simple_rows_plan(self):
+        table = self.load()
+        module = load_run_module()
+        ids = [row["id"] for row in table["rows"]]
+        self.assertEqual(module.select_rows(ids, "bmp.*,tga.*,pnm.*,qoi.*"), SIMPLE_ROWS)
+        for row in table["rows"]:
+            if row["id"] in SIMPLE_ROWS:
+                with self.subTest(row["id"]):
+                    self.assertEqual((row["native"], row["corpus"]), ("simple", "benchmark.simple"))
+        proc = subprocess.run([sys.executable, RUN, "--plan", "--rows", "bmp.*,tga.*,pnm.*,qoi.*"], capture_output=True,
+                              text=True, timeout=120)
+        self.assertEqual((proc.returncode, proc.stdout), (0, "corpora: benchmark.simple\nservices: \n"), proc.stderr)
+
+    def test_byte_checksum_rows_skip_the_pixel_check(self):
+        module = load_run_module()
+        table = {"natives": {"n": {"source": "n.c", "build": "true"}}}
+
+        def rows(options):
+            def row(row_id, operation, checksum, row_options):
+                spec = {"id": row_id, "corpus": "c", "native": "n", "operation": operation, "options": row_options}
+                return {"id": row_id, "spec": spec, "error": None, "results": {"managed": [{"checksum": checksum}]}}
+            return [row("x.decode", "decode", "a", {}), row("x.encode", "encode", "b", options)]
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            pixels = rows({})
+            module.check_encodes(table, pixels)
+            bytes_checked = rows({"checksum": "bytes"})
+            module.check_encodes(table, bytes_checked)
+            other = rows({"checksum": "pixels"})
+            module.check_encodes(table, other)
+        self.assertEqual(pixels[1]["error"], "encode checksum b differs from the decode checksum a")
+        self.assertIsNone(pixels[0]["error"])
+        self.assertIsNone(bytes_checked[1]["error"])
+        self.assertEqual(other[1]["error"], "encode checksum b differs from the decode checksum a")
 
 
 class PreflightTests(unittest.TestCase):

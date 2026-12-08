@@ -69,15 +69,15 @@ internal static class CodecRowHelpers
         }
     }
 
-    // The checksum of what each encoded input decodes to.
-    public static string DecodedChecksum(CodecRegistry registry, IReadOnlyList<IByteSource> sources)
+    // The checksum of what each encoded input decodes to; the extension is for a format the registry finds only by it.
+    public static string DecodedChecksum(CodecRegistry registry, IReadOnlyList<IByteSource> sources, string? extensionHint = null)
     {
         var decoded = new List<PixelBuffer>(sources.Count);
         try
         {
             foreach (IByteSource source in sources)
             {
-                decoded.Add(registry.DecodeToBuffer(source, target: PixelFormat.Rgba8));
+                decoded.Add(registry.DecodeToBuffer(source, target: PixelFormat.Rgba8, extensionHint: extensionHint));
             }
 
             return Checksum.Of(decoded);

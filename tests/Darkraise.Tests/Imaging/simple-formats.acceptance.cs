@@ -15,6 +15,7 @@ using Darkraise.Imaging.Tests.Codecs.Tga;
 using Darkraise.Imaging.Tests.Conformance;
 using Darkraise.Imaging.Tests.Formats;
 using Darkraise.Imaging.Tests.Fuzzing;
+using Darkraise.Tests.Benchmarks;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests;
@@ -610,8 +611,8 @@ public sealed class SimpleFormatsAcceptanceTests
         }
     }
 
-    [Fact(Skip = "Task 27")]
-    public void A26_BenchRowsRunExact() { }
+    [Fact]
+    public async Task A26_BenchRowsRunExact() => await new BenchRowsTests().Simple_rows_are_declared_and_run();
 
     [Fact]
     public void A27_PaletteEnumsAreShared()

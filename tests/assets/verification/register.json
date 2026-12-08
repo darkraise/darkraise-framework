@@ -593,6 +593,19 @@
       "provenance": "Kodak Lossless True Color Image Suite (benchmark.png) as 24 lossy, 24 lossless and 24 lossy-with-alpha stills (a generated elliptical alpha mask), three 8-frame lossy pans of a 384x384 window across a centre 512x512 crop and one 60-frame lossless sprite animation over a 192x128 crop, all encoded by libwebp 1.6.0 (webp_encode_reference, spec Ruling 12's configuration) at quality 75 and effort 4; built by tools/benchmarks/webp_corpus.py"
     },
     {
+      "id": "benchmark.simple",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4",
+        "R20"
+      ],
+      "owningDoc": "tests/Darkraise.Benchmarks/README.md",
+      "pathGlob": "benchmark/simple/**",
+      "storage": "lfs",
+      "gate": "milestone",
+      "provenance": "Kodak Lossless True Color Image Suite (benchmark.png), each of the 24 photographs written by the managed encoders as a 24-bit BMP, a 24-bit run-length TGA with a top-left origin, a raw PPM and a 3-channel sRGB QOI through simple-encode-host benchmark; built by tools/benchmarks/simple_corpus.py"
+    },
+    {
       "id": "fuzz.png-decode",
       "kind": "corpus",
       "requirementIds": [

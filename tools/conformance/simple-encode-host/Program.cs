@@ -4,7 +4,11 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Bmp;
 using Darkraise.Imaging.Codecs.Ico;
+using Darkraise.Imaging.Codecs.Pnm;
+using Darkraise.Imaging.Codecs.Qoi;
+using Darkraise.Imaging.Codecs.Tga;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Testing;
 using Darkraise.IO;
@@ -17,6 +21,9 @@ using PixelFormat = Darkraise.Imaging.Pixels.PixelFormat;
 // <out-dir>/<id>.<ext>, the managed encoder's output, and that output as the managed decoder reads it back:
 // <id>-managed-<k>.pam (RGB_ALPHA, MAXVAL 65535; k is 0, or for an icon or cursor the directory entry's index), or
 // <id>-managed.f32 (raw little-endian float rows, top-down) for a float frame.
+// simple-encode-host benchmark <png-dir> <out-dir>: writes the benchmark.simple files of spec section 8 into <out-dir>
+// (every PNG of <png-dir> as <name>.bmp, <name>.tga, <name>.ppm and <name>.qoi) and prints their listing as one JSON
+// array of {"name", "derivedFrom", "format"}.
 try
 {
     switch (args)
@@ -24,10 +31,15 @@ try
         case ["--version"]:
             Console.WriteLine(Environment.Version);
             return 0;
+        case ["benchmark", string pngDirectory, string outDirectory]:
+            Console.WriteLine(Benchmark(pngDirectory, outDirectory));
+            return 0;
         case [string format, string casesPath, string outDirectory]:
             return Run(format, casesPath, outDirectory);
         default:
-            Console.Error.WriteLine("usage: simple-encode-host <bmp|ico|tga|pnm|qoi> <cases.json> <out-dir> | --version");
+            Console.Error.WriteLine(
+                "usage: simple-encode-host <bmp|ico|tga|pnm|qoi> <cases.json> <out-dir> | benchmark <png-dir> <out-dir> | --version"
+            );
             return 64;
     }
 }
@@ -59,6 +71,49 @@ static int Run(string format, string casesPath, string outDirectory)
         }
     }
     return 0;
+}
+
+// The benchmark.simple corpus: each photograph as a 24-bit BMP, a 24-bit run-length TGA with a top-left origin, a raw
+// PPM and a 3-channel sRGB QOI, the settings the bench rows encode with.
+static string Benchmark(string pngDirectory, string outDirectory)
+{
+    Directory.CreateDirectory(outDirectory);
+    string[] photographs =
+    [
+        .. Directory
+            .EnumerateFiles(pngDirectory, "*.png")
+            .Select(Path.GetFileName)
+            .OfType<string>()
+            .Order(StringComparer.Ordinal),
+    ];
+    if (photographs.Length == 0)
+        throw new IOException($"{pngDirectory}: no PNG file");
+    CodecRegistry registry = CodecRegistry.CreateDefault();
+    var entries = new List<string>();
+    foreach (string name in photographs)
+    {
+        IByteSource png = ByteSource.FromMemory(File.ReadAllBytes(Path.Combine(pngDirectory, name)));
+        using PixelBuffer rgb = registry.DecodeToBuffer(png);
+        // A 24-bit file holds no alpha and 8 bits a sample, so only such a photograph is stored exactly.
+        if (rgb.Format != PixelFormat.Rgb8)
+            throw new InvalidDataException($"{name} decodes as {rgb.Format}, not as Rgb8");
+        using PixelBuffer rgba = registry.DecodeToBuffer(png, target: PixelFormat.Rgba8);
+        (string Extension, string Format, PixelBuffer Frame, EncoderOptions Options)[] outputs =
+        [
+            (".bmp", "bmp", rgba, new BmpEncoderOptions { Depth = BmpDepth.Rgb24 }),
+            (".tga", "tga", rgba, new TgaEncoderOptions { Kind = TgaKind.TrueColor24, Rle = true }),
+            (".ppm", "pnm", rgb, new PnmEncoderOptions { Format = PnmFormat.Ppm }),
+            (".qoi", "qoi", rgb, new QoiEncoderOptions()),
+        ];
+        foreach (var output in outputs)
+        {
+            string file = Path.ChangeExtension(name, output.Extension);
+            using (FileStream stream = File.Create(Path.Combine(outDirectory, file)))
+                registry.Encode(output.Format, [new EncodeFrame(output.Frame)], stream, output.Options);
+            entries.Add($"{{\"name\": \"{file}\", \"derivedFrom\": \"{name}\", \"format\": \"{output.Format}\"}}");
+        }
+    }
+    return $"[{string.Join(", ", entries)}]";
 }
 
 static void Decode(CodecRegistry registry, SimpleEncodeCase row, byte[] encoded, string prefix)
