@@ -679,6 +679,8 @@ public sealed class SimpleFormatsQaAcceptanceTests
         var assets = VerificationAssets.Locate();
         var gates = ConformanceGates.Parse(Environment.GetEnvironmentVariable("DARKRAISE_CONFORMANCE_GATES"));
         var f = new SqFails();
+        int skipped = 0;
+        string? firstSkip = null;
         foreach (string corpus in new[] { "bmp-suite", "qoi-suite" })
         {
             string dir = Sq.Corpus(corpus);
@@ -686,17 +688,21 @@ public sealed class SimpleFormatsQaAcceptanceTests
             var gate = assets.Register.ById($"conformance.{corpus}").Gate;
             foreach (var row in manifest.Cases)
             {
-                if (!File.Exists(Path.Combine(dir, row.Input)))
-                {
-                    f.Add($"{corpus}/{row.Id}", "input not materialized (the corpus=true dispatch fetches it)");
-                    continue;
-                }
                 var verdict = ConformanceRunner.Evaluate(Sq.Reg, row, dir, assets.Tolerances, gate, gates);
-                if (verdict is not ConformanceVerdict.Pass)
+                if (verdict is ConformanceVerdict.Skip skip)
+                {
+                    skipped++;
+                    firstSkip ??= $"{corpus}/{row.Id}: {skip.Reason}";
+                }
+                else if (verdict is not ConformanceVerdict.Pass)
                     f.Add($"{corpus}/{row.Id}", verdict.ToString()!);
             }
         }
         f.Done();
+        // The suites are generated, never committed: the runner skips a row whose files are absent and fails it
+        // where DARKRAISE_CONFORMANCE_GATES selects its gate, as the corpus=true dispatch does.
+        if (skipped > 0)
+            Assert.Skip($"{skipped} suite rows skipped, the first: {firstSkip}");
     }
 
     // ===== A3 ================================================================================================================
