@@ -7,6 +7,7 @@ using Darkraise.Games.SpaceRanger.Extensions;
 using Darkraise.Games.SpaceRanger.Loaders;
 using Darkraise.Games.SpaceRanger.Res;
 using Darkraise.Games.SpaceRanger.Res.Compression;
+using Darkraise.Games.SpaceRanger.Res.Formats.Gai;
 using Darkraise.Games.SpaceRanger.ServiceModels;
 using Darkraise.Games.SpaceRanger.Services;
 using Darkraise.Imaging;
@@ -348,6 +349,48 @@ public sealed class GameFormatProjectDefectsSpaceRangerAcceptanceTests : IDispos
         ExpectThrows<ResFormatException>(() => Zl01Stream.Decompress(emptyStream), "declared 1 over an empty stream");
 
         Assert.Empty(Zl01Stream.Decompress(Zl01Stream.Compress([])));
+
+        foreach (var (bytes, what) in new[] { (more, "frame longer than declared"), (fewer, "frame shorter than declared") })
+        {
+            var animation = new GaiAnimation(
+                RawBytes: bytes,
+                Header: new GaiHeader(
+                    Version: 1,
+                    StartX: 0,
+                    StartY: 0,
+                    FinishX: 0,
+                    FinishY: 0,
+                    FrameCount: 1,
+                    HaveBg: 0,
+                    WaitSeek: 0,
+                    WaitSize: 0,
+                    Reserved1: 0,
+                    Reserved2: 0
+                ),
+                Frames: [new GaiFrame(Seek: 0, Size: bytes.Length, IsZl01Compressed: true)],
+                WaitTable: []
+            );
+            ExpectZl01Refusal(() => GaiFrameDecoder.Decode(animation, 0), $"Decode, {what}");
+            ExpectZl01Refusal(() => GaiFrameDecoder.DecodeOnCanvas(animation, 0), $"DecodeOnCanvas, {what}");
+        }
+    }
+
+    private static void ExpectZl01Refusal(Action call, string what)
+    {
+        Exception? thrown = null;
+        try
+        {
+            call();
+        }
+        catch (Exception e)
+        {
+            thrown = e;
+        }
+        Assert.True(
+            thrown is ResFormatException,
+            $"{what}: expected ResFormatException, got {thrown?.GetType().Name ?? "no exception"}"
+        );
+        Assert.Equal("zl01", ((ResFormatException)thrown!).FormatName);
     }
 
     // ---------- A25 ----------
