@@ -61,13 +61,15 @@ static unsigned char *read_canonical_pam(const unsigned char *data, size_t size,
     size_t length = size < sizeof header - 1 ? size : sizeof header - 1;
     memcpy(header, data, length);
     header[length] = '\0';
+    /* The format stops at ENDHDR: a newline in it would also take the first samples whose bytes are white space. */
     int consumed = 0;
-    if (sscanf(header, "P7\nWIDTH %u\nHEIGHT %u\nDEPTH 4\nMAXVAL 65535\nTUPLTYPE RGB_ALPHA\nENDHDR\n%n", width, height,
+    if (sscanf(header, "P7\nWIDTH %u\nHEIGHT %u\nDEPTH 4\nMAXVAL 65535\nTUPLTYPE RGB_ALPHA\nENDHDR%n", width, height,
                &consumed) != 2 ||
-        consumed == 0 || header[consumed - 1] != '\n') {
+        consumed == 0 || header[consumed] != '\n') {
         fprintf(stderr, "the input is not a canonical RGBA16 PAM\n");
         return NULL;
     }
+    consumed++;
     size_t count = (size_t)*width * (size_t)*height * 4;
     if (*width == 0 || *height == 0 || size - (size_t)consumed != count * 2) {
         fprintf(stderr, "the PAM holds %zu sample bytes, not %zu\n", size - (size_t)consumed, count * 2);
