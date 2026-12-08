@@ -100,7 +100,7 @@ public static class ReadmeSaving
                 await db.SaveChangesAsync(cancellation);
                 saved = true;
             }
-            catch (DbUpdateConcurrencyException conflict) // the row changed since it was read: nothing was written
+            catch (DbUpdateConcurrencyException conflict) when (attempts < 4) // the row changed: nothing was written
             {
                 foreach (EntityEntry entry in conflict.Entries)
                 {
@@ -108,7 +108,7 @@ public static class ReadmeSaving
                     PropertyValues? database = await entry.GetDatabaseValuesAsync(cancellation);
                     if (database is null)
                     {
-                        entry.State = EntityState.Detached; // the row is gone
+                        entry.State = EntityState.Detached; // the row is gone: its pending change is dropped
                         continue;
                     }
                     foreach (string property in proposed.Properties)
