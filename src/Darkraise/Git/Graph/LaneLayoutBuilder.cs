@@ -6,8 +6,7 @@ public sealed class LaneLayoutBuilder
     private readonly List<string?> _lanes = [];
     private readonly List<int> _colors = [];
     private int _nextColor;
-    private readonly List<int> _closes = [];
-    private readonly List<GraphLane> _opens = [];
+    private readonly List<GraphEdge> _edges = [];
     private GraphBlock? _block;
     private int _blockIndex;
 
@@ -32,10 +31,8 @@ public sealed class LaneLayoutBuilder
             _block = new GraphBlock(ActiveLanes());
             _blockIndex = 0;
         }
-        _closes.Clear();
-        _opens.Clear();
-
-        var edges = new List<GraphEdge>();
+        var edges = _edges;
+        edges.Clear();
         var lane = -1;
         for (var i = 0; i < _lanes.Count; i++)
         {
@@ -45,7 +42,6 @@ public sealed class LaneLayoutBuilder
                 lane = i;
             edges.Add(new GraphEdge(GraphEdgeKind.Incoming, i, lane, _colors[i]));
             _lanes[i] = null;
-            _closes.Add(i);
         }
 
         int color;
@@ -74,7 +70,6 @@ public sealed class LaneLayoutBuilder
             _lanes[lane] = parents[0];
             _colors[lane] = color;
             edges.Add(new GraphEdge(GraphEdgeKind.Outgoing, lane, lane, color));
-            _opens.Add(new GraphLane(lane, color));
 
             for (var p = 1; p < parents.Count; p++)
             {
@@ -84,7 +79,6 @@ public sealed class LaneLayoutBuilder
                     target = FreeLane();
                     _lanes[target] = parents[p];
                     _colors[target] = _nextColor++;
-                    _opens.Add(new GraphLane(target, _colors[target]));
                 }
                 edges.Add(new GraphEdge(GraphEdgeKind.Outgoing, lane, target, _colors[target]));
             }
@@ -99,8 +93,9 @@ public sealed class LaneLayoutBuilder
             _colors.RemoveAt(_colors.Count - 1);
         }
 
-        _block.Set(_blockIndex, _closes.Count == 0 ? [] : [.. _closes], _opens.Count == 0 ? [] : [.. _opens]);
-        return new GraphRow(lane, color, edges, maxLane + 1, _block, _blockIndex++);
+        GraphEdge[] row = edges.Count == 0 ? [] : [.. edges];
+        _block.Set(_blockIndex, row);
+        return new GraphRow(lane, color, _block, _blockIndex++, maxLane + 1);
     }
 
     private GraphLane[] ActiveLanes()

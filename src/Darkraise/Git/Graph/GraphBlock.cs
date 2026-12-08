@@ -4,23 +4,22 @@ public readonly record struct GraphLane(int Lane, int Color);
 
 // The builder fills a block in row order on one thread while other threads replay rows it already returned. No lock is
 // needed: a row reads only the start lanes and the entries written before the builder returned it, an entry is never
-// rewritten, the arrays never grow, and each entry's arrays are immutable, so handing the row to another thread
+// rewritten, the arrays never grow, and no entry's edge array is written after it is set, so handing the row to another thread
 // publishes everything that row reads.
 public sealed class GraphBlock
 {
     public const int Capacity = 64;
 
     private readonly GraphLane[] _start;
-    private readonly int[][] _closes = new int[Capacity][];
-    private readonly GraphLane[][] _opens = new GraphLane[Capacity][];
+    private readonly GraphEdge[][] _edges = new GraphEdge[Capacity][];
 
     internal GraphBlock(GraphLane[] start) => _start = start;
 
-    internal void Set(int index, int[] closes, GraphLane[] opens)
-    {
-        _closes[index] = closes;
-        _opens[index] = opens;
-    }
+    // The row's own edge array is its entry: incoming edges close their from-lanes, and an outgoing edge opens its
+    // to-lane unless that lane is already occupied (a merge parent that already had a lane).
+    internal void Set(int index, GraphEdge[] edges) => _edges[index] = edges;
+
+    internal GraphEdge[] Edges(int index) => _edges[index];
 
     internal void GetPassThrough(int index, List<GraphLane> lanes)
     {
@@ -28,13 +27,27 @@ public sealed class GraphBlock
         lanes.AddRange(_start);
         for (var row = 0; row < index; row++)
         {
-            foreach (var lane in _closes[row])
-                lanes.RemoveAt(Find(lanes, lane));
-            foreach (var open in _opens[row])
-                lanes.Insert(~Find(lanes, open.Lane), open);
+            var edges = _edges[row];
+            Close(edges, lanes);
+            foreach (var edge in edges)
+            {
+                if (edge.Kind != GraphEdgeKind.Outgoing)
+                    continue;
+                var at = Find(lanes, edge.ToLane);
+                if (at < 0)
+                    lanes.Insert(~at, new GraphLane(edge.ToLane, edge.Color));
+            }
         }
-        foreach (var lane in _closes[index])
-            lanes.RemoveAt(Find(lanes, lane));
+        Close(_edges[index], lanes);
+    }
+
+    private static void Close(GraphEdge[] edges, List<GraphLane> lanes)
+    {
+        foreach (var edge in edges)
+        {
+            if (edge.Kind == GraphEdgeKind.Incoming)
+                lanes.RemoveAt(Find(lanes, edge.FromLane));
+        }
     }
 
     // The index of the lane in the ascending list, or the complement of where it would be inserted.

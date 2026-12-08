@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using Darkraise.Git.Graph;
 
@@ -129,6 +130,65 @@ public sealed class GraphBlockTests
         Assert.Same(rows[64].Block, rows[127].Block);
         Assert.Equal(63, rows[127].BlockIndex);
         Assert.NotSame(rows[64].Block, rows[128].Block);
+    }
+
+    [Fact]
+    public void An_edge_is_eight_bytes_and_keeps_its_values()
+    {
+        var edge = new GraphEdge(GraphEdgeKind.Outgoing, 65535, 0, 1073741823);
+
+        Assert.Equal(8, Unsafe.SizeOf<GraphEdge>());
+        Assert.Equal(GraphEdgeKind.Outgoing, edge.Kind);
+        Assert.Equal(65535, edge.FromLane);
+        Assert.Equal(0, edge.ToLane);
+        Assert.Equal(1073741823, edge.Color);
+        var (kind, from, to, color) = edge;
+        Assert.Equal((GraphEdgeKind.Outgoing, 65535, 0, 1073741823), (kind, from, to, color));
+        Assert.Equal(new GraphEdge(GraphEdgeKind.Outgoing, 65535, 0, 1073741823), edge);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new GraphEdge(GraphEdgeKind.Incoming, 65536, 0, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new GraphEdge(GraphEdgeKind.Incoming, 0, -1, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new GraphEdge(GraphEdgeKind.Incoming, 0, 0, -1));
+    }
+
+    [Fact]
+    public void A_linear_history_retains_at_most_96_bytes_per_row()
+    {
+        var commits = Enumerable
+            .Range(0, 10_000)
+            .Select(i => ($"{i:x40}", (IReadOnlyList<string>)(i < 9_999 ? [$"{i + 1:x40}"] : [])))
+            .ToList();
+
+        var perRow = RetainedBytesPerRow(commits);
+
+        Assert.True(perRow <= 96, $"{perRow} bytes per row");
+    }
+
+    [Fact]
+    public void The_300_lane_fixture_retains_at_most_128_bytes_per_row()
+    {
+        var perRow = RetainedBytesPerRow(LaneFixtures.ThreeHundredLanes());
+
+        Assert.True(perRow <= 128, $"{perRow} bytes per row");
+    }
+
+    // The input and the array the rows are held in exist before the first reading, so only the rows are counted.
+    private static long RetainedBytesPerRow(IReadOnlyList<(string Sha, IReadOnlyList<string> Parents)> commits)
+    {
+        var rows = new GraphRow[commits.Count];
+        var before = GC.GetTotalMemory(true);
+        AddAll(commits, rows);
+        var after = GC.GetTotalMemory(true);
+        GC.KeepAlive(commits);
+        GC.KeepAlive(rows);
+        return (after - before) / commits.Count;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void AddAll(IReadOnlyList<(string Sha, IReadOnlyList<string> Parents)> commits, GraphRow[] rows)
+    {
+        var builder = new LaneLayoutBuilder();
+        for (var i = 0; i < commits.Count; i++)
+            rows[i] = builder.Add(commits[i].Sha, commits[i].Parents);
     }
 
     private static GraphEdge[] Crossing(GraphRow row) => [.. row.Edges.Where(edge => edge.Kind != GraphEdgeKind.PassThrough)];
