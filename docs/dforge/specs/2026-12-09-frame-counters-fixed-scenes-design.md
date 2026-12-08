@@ -34,6 +34,8 @@ Each line is a question asked on 2026-12-09 and the owner's answer, quoted.
 
 Finish: keep
 
+Worktree: in-place
+
 ## 1. Problem
 
 The programme sets its performance budgets from measured baselines (programme spec §3), and nothing measures a
