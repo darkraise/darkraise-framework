@@ -306,8 +306,8 @@ members; `ExecuteUpdateAsync`, `ExecuteDeleteAsync` and concurrency tokens (a la
 | `DebugView` | unsupported | - | |
 | `DetectChanges` | unsupported | - | |
 | `Entity` | supported | `EntityEntry.Entity` | |
-| `GetDatabaseValues` | unsupported | - | |
-| `GetDatabaseValuesAsync` | unsupported | - | |
+| `GetDatabaseValues` | unsupported | - | use `GetDatabaseValuesAsync` |
+| `GetDatabaseValuesAsync` | supported | `EntityEntry.GetDatabaseValuesAsync` | |
 | `InternalEntry` | unsupported | - | |
 | `IsKeySet` | unsupported | - | |
 | `Member` | unsupported | - | |
@@ -320,8 +320,8 @@ members; `ExecuteUpdateAsync`, `ExecuteDeleteAsync` and concurrency tokens (a la
 | `Property` | different | `EntityEntry.Property` | the overload taking the property's name only; reading or setting a value needs a tracked entity |
 | `Reference` | unsupported | - | |
 | `References` | unsupported | - | |
-| `Reload` | unsupported | - | detach the entity and `FindAsync` it again |
-| `ReloadAsync` | unsupported | - | detach the entity and `FindAsync` it again |
+| `Reload` | unsupported | - | use `ReloadAsync` |
+| `ReloadAsync` | supported | `EntityEntry.ReloadAsync` | |
 | `State` | supported | `EntityEntry.State` | |
 
 ### `Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry<TEntity>`
