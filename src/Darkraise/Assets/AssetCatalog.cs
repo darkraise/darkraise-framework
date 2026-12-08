@@ -15,13 +15,25 @@ public sealed class AssetCatalog
 
     // Held by whatever replaces _entries, so two scans cannot each build on the same old list.
     private readonly Lock _mutation = new();
+    private readonly string? _indexPath;
     private volatile AssetEntry[] _entries = [];
+
+    // True while the index file does not hold _entries.
+    private bool _indexIsStale;
 
     private AssetCatalog(string root, AssetCatalogOptions options)
     {
         Root = root;
+        _indexPath = options.IndexPath;
+        if (_indexPath is not null)
+        {
+            AssetEntry[]? indexed = AssetIndex.TryRead(_indexPath, root);
+            _entries = indexed ?? [];
+            _indexIsStale = indexed is null;
+        }
+
         _ignored = new HashSet<string>(options.IgnoredFolderNames, StringComparer.OrdinalIgnoreCase);
-        _classifier = new AssetClassifier(options.Codecs ?? CodecRegistry.CreateDefault(), ByteSource.FromFile);
+        _classifier = new AssetClassifier(options.Codecs ?? CodecRegistry.CreateDefault(), options.OpenSource);
     }
 
     /// <summary>The scanned folder's full path.</summary>
@@ -62,7 +74,8 @@ public sealed class AssetCatalog
     }
 
     /// <summary>
-    /// Opens the catalogue of <paramref name="root"/> without scanning it, on a thread-pool thread: it is empty until
+    /// Opens the catalogue of <paramref name="root"/> without scanning it, on a thread-pool thread. It lists what its
+    /// index holds, which is what the last scan found, and is empty without a usable index, until
     /// <see cref="RefreshAsync"/> has run.
     /// </summary>
     /// <param name="root">The catalogue's folder.</param>
@@ -91,12 +104,15 @@ public sealed class AssetCatalog
 
     /// <summary>
     /// Scans <see cref="Root"/> on a thread-pool thread and brings <see cref="Entries"/> up to date. A file whose size
-    /// and modification time are what the last scan saw is not opened again. A cancelled scan changes nothing.
+    /// and modification time are what the last scan saw is not opened again. A cancelled scan changes nothing. The index
+    /// is written when the scan changed the entries.
     /// </summary>
     /// <param name="progress">Receives the scan's progress, on the scanning threads and in order.</param>
     /// <param name="cancellationToken">Cancels the scan.</param>
     /// <returns>A task that ends when the catalogue is up to date.</returns>
     /// <exception cref="DirectoryNotFoundException"><see cref="Root"/> no longer exists.</exception>
+    /// <exception cref="IOException">The index cannot be written; <see cref="Entries"/> is up to date all the same.</exception>
+    /// <exception cref="UnauthorizedAccessException">The index cannot be written; <see cref="Entries"/> is up to date all the same.</exception>
     public Task RefreshAsync(IProgress<AssetScanProgress>? progress = null, CancellationToken cancellationToken = default) =>
         Task.Run(
             () =>
@@ -134,10 +150,21 @@ public sealed class AssetCatalog
 
         progress?.Report(new AssetScanProgress(found, 0, unread.Count));
         AssetEntry[] read = Read(unread, found, progress, cancellationToken);
-        if (stale.Count == 0 && read.Length == 0)
-            return;
+        if (stale.Count > 0 || read.Length > 0)
+        {
+            _entries = AssetOrder.Merge(current, stale, read);
+            _indexIsStale = true;
+        }
 
-        _entries = AssetOrder.Merge(current, stale, read);
+        SaveIndex();
+    }
+
+    private void SaveIndex()
+    {
+        if (_indexPath is null || !_indexIsStale)
+            return;
+        AssetIndex.Write(_indexPath, Root, _entries);
+        _indexIsStale = false;
     }
 
     // A link or junction is not followed: it can point back into the tree, or out of the project.
