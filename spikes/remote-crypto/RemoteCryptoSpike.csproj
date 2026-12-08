@@ -20,4 +20,9 @@
     <DefineConstants>$(DefineConstants);WIDE_$(Wide.ToUpperInvariant())</DefineConstants>
   </PropertyGroup>
 
+  <!-- The ACVP files are read from beside the executable. -->
+  <ItemGroup>
+    <None Update="Vectors/acvp/*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

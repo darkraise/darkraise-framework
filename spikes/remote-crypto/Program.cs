@@ -25,6 +25,7 @@ internal static class Program
     {
         CurveVectors.Register();
         CipherVectors.Register();
+        MlKemVectors.Register();
         return VectorRunner.Run(args);
     }
 

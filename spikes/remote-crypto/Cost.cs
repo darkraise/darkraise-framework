@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using RemoteCryptoSpike.Curve;
+using RemoteCryptoSpike.Kem;
 
 namespace RemoteCryptoSpike;
 
@@ -54,7 +56,7 @@ internal static class Cost
         Ed25519.Sign(seed, publicKey, message, signature);
         byte[] scratch = new byte[Ed25519.SignatureSize];
 
-        return
+        List<(string Name, Action Operation)> operations =
         [
             ("x25519-51.keygen", () => X25519.PublicKey(scalar, output)),
             ("x25519-51.agree", () => X25519.ScalarMult51(scalar, peer, output)),
@@ -72,6 +74,55 @@ internal static class Cost
                 }
             ),
         ];
+
+        AddMlKem(operations);
+        return operations;
+    }
+
+    private static void AddMlKem(List<(string Name, Action Operation)> operations)
+    {
+        byte[] d = Bytes(MlKem768.SeedSize, 5);
+        byte[] z = Bytes(MlKem768.SeedSize, 6);
+        byte[] m = Bytes(MlKem768.SeedSize, 7);
+        byte[] ek = new byte[MlKem768.EncapsulationKeySize];
+        byte[] dk = new byte[MlKem768.DecapsulationKeySize];
+        byte[] c = new byte[MlKem768.CiphertextSize];
+        byte[] k = new byte[MlKem768.SharedSecretSize];
+        byte[] scratchKey = new byte[MlKem768.EncapsulationKeySize];
+        byte[] scratchSecret = new byte[MlKem768.DecapsulationKeySize];
+        byte[] scratchText = new byte[MlKem768.CiphertextSize];
+        byte[] scratch = new byte[MlKem768.SharedSecretSize];
+        MlKem768.KeyGen(d, z, ek, dk);
+        MlKem768.Encaps(ek, m, c, k);
+
+        operations.Add(("mlkem768.keygen", () => MlKem768.KeyGen(d, z, scratchKey, scratchSecret)));
+        operations.Add(("mlkem768.encap", () => MlKem768.Encaps(ek, m, scratchText, scratch)));
+        operations.Add(
+            (
+                "mlkem768.decap",
+                () =>
+                {
+                    MlKem768.Decaps(dk, c, scratch);
+                    if (!scratch.AsSpan().SequenceEqual(k))
+                    {
+                        throw new InvalidOperationException("The cost run's own ciphertext did not decapsulate.");
+                    }
+                }
+            )
+        );
+
+        if (!MLKem.IsSupported)
+        {
+            return;
+        }
+
+        // The platform key is kept for the run; the process ends with it.
+        MLKem platform = MLKem.GenerateKey(MLKemAlgorithm.MLKem768);
+        byte[] platformText = new byte[MlKem768.CiphertextSize];
+        platform.Encapsulate(platformText, scratch);
+        operations.Add(("mlkem768-platform.keygen", () => MLKem.GenerateKey(MLKemAlgorithm.MLKem768).Dispose()));
+        operations.Add(("mlkem768-platform.encap", () => platform.Encapsulate(scratchText, scratch)));
+        operations.Add(("mlkem768-platform.decap", () => platform.Decapsulate(platformText, scratch)));
     }
 
     private static (double Median, double Min, double Max) MeasureCold(Action operation)
