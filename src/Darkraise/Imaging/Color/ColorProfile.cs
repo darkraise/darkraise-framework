@@ -1,3 +1,5 @@
+using Darkraise.Imaging.Color.Icc;
+
 namespace Darkraise.Imaging.Color;
 
 public enum ColorSpaceClass : byte
@@ -26,6 +28,26 @@ public sealed class ColorProfile
         Trc = trc;
     }
 
+    // A profile the ICC reader parsed. Until the reader fills in the colourants and curves, the matrix members hold
+    // sRGB's, as they do for every profile that is not a matrix profile.
+    internal ColorProfile(IccProfileData data)
+        : this(
+            new ColorProfileId(IccReader.ContentId(data.Bytes.Span)),
+            "Embedded ICC profile",
+            data.ColorSpace switch
+            {
+                IccSignature.Gray => ColorSpaceClass.Gray,
+                IccSignature.Cmyk => ColorSpaceClass.Cmyk,
+                _ => ColorSpaceClass.Rgb,
+            },
+            Matrix3.SRgbToXyz,
+            data.Bytes,
+            ToneCurveSet.Srgb
+        )
+    {
+        Data = data;
+    }
+
     public ColorProfileId Id { get; }
     public string Description { get; }
     public ColorSpaceClass ColorSpace { get; }
@@ -36,6 +58,9 @@ public sealed class ColorProfile
     // with the destination's; before this existed both ends used sRGB's, which silently mis-decoded
     // every wide-gamut document on the one path that converts (ExportService).
     internal ToneCurveSet Trc { get; }
+
+    // What the ICC reader parsed; null for a built-in and for a profile the older reader made.
+    internal IccProfileData? Data { get; }
 
     // Canonical built-ins (canon #1): stable ids so cross-stage references and .dfp resolve. They carry
     // synthetic matrices and no ICC bytes; the ids stay byte-stable (doc 03).
