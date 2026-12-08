@@ -492,6 +492,14 @@ internal static class CodecChecks
             cursorDirectory is { IsCursor: true, Entries: [{ Width: 8, Hotspot: { X: 2, Y: 3 }, Frame: 0 }] },
             "the cursor's directory does not give its hotspot"
         );
+        using (FrameCollector cursorFrames = new())
+        {
+            new CurCodec().DecodeFrames(cursorBytes, new DecodeRequest(), cursorFrames, CancellationToken.None);
+            context.Require(cursorFrames.Sinks.Count == 1, $"the cursor decodes to {cursorFrames.Sinks.Count} frames");
+            using PixelBuffer frame = cursorFrames.Sinks[0].TakeBuffer();
+            using PixelBuffer want = IconPixels(8);
+            RequireSameRows(context, "cursor", want, frame, new RectI(0, 0, 8, 8));
+        }
 
         // Two frames encoded with a PNG threshold of 32: the 16x16 one is a bitmap entry and the 32x32 one a PNG.
         int[] encodedSizes = [16, 32];
