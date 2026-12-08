@@ -128,7 +128,11 @@ public sealed class RegistryExportTests
             {
                 Assert.Equal(1, ExifOrientation(Assert.IsType<byte[]>(after.Exif)));
                 // WIC may reserialise the XMP packet on write (Task 19 ruling), so its marker stands for the packet.
-                Assert.Contains(XmpMarker(before.Xmp!), Encoding.UTF8.GetString(Assert.IsType<byte[]>(after.Xmp)), StringComparison.Ordinal);
+                Assert.Contains(
+                    XmpMarker(before.Xmp!),
+                    Encoding.UTF8.GetString(Assert.IsType<byte[]>(after.Xmp)),
+                    StringComparison.Ordinal
+                );
                 Assert.Equal(before.Iptc, after.Iptc);
             }
             else
@@ -158,7 +162,8 @@ public sealed class RegistryExportTests
     private static ExportSettings Settings(string format, FormatOptions options) =>
         new(format, options, Resize: null, MetadataPolicy.StripAll, ExportColorMode.KeepWorkingProfile);
 
-    private static string TempPath(string extension) => Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}{extension}");
+    private static string TempPath(string extension) =>
+        Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}{extension}");
 
     private static async Task<string> WriteTempAsync(string extension, byte[] bytes)
     {
@@ -172,8 +177,11 @@ public sealed class RegistryExportTests
         uint[] palette = [0xFF1E90FF, 0xFFFF4500, 0xFF2E8B57, 0xFFFFD700, 0xFF000000, 0xFFFFFFFF];
         var data = new byte[W * H * 4];
         for (int y = 0; y < H; y++)
-            for (int x = 0; x < W; x++)
-                BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(((y * W) + x) * 4), palette[((x / 3) + (y / 4)) % palette.Length]);
+        for (int x = 0; x < W; x++)
+            BinaryPrimitives.WriteUInt32LittleEndian(
+                data.AsSpan(((y * W) + x) * 4),
+                palette[((x / 3) + (y / 4)) % palette.Length]
+            );
         return data;
     }
 
@@ -250,8 +258,15 @@ public sealed class RegistryExportTests
     private static int? ExifOrientation(byte[] exif)
     {
         bool little = exif[0] == 0x49;
-        ushort U16(int at) => little ? BinaryPrimitives.ReadUInt16LittleEndian(exif.AsSpan(at)) : BinaryPrimitives.ReadUInt16BigEndian(exif.AsSpan(at));
-        int ifd = (int)(little ? BinaryPrimitives.ReadUInt32LittleEndian(exif.AsSpan(4)) : BinaryPrimitives.ReadUInt32BigEndian(exif.AsSpan(4)));
+        ushort U16(int at) =>
+            little
+                ? BinaryPrimitives.ReadUInt16LittleEndian(exif.AsSpan(at))
+                : BinaryPrimitives.ReadUInt16BigEndian(exif.AsSpan(at));
+        int ifd = (int)(
+            little
+                ? BinaryPrimitives.ReadUInt32LittleEndian(exif.AsSpan(4))
+                : BinaryPrimitives.ReadUInt32BigEndian(exif.AsSpan(4))
+        );
         int count = U16(ifd);
         for (int i = 0; i < count; i++)
         {

@@ -81,6 +81,37 @@ internal static class ColumnBinders
         };
     }
 
+    /// <summary>The binder of a shadow property, over the entity's shadow values.</summary>
+    public static ShadowBinder<TEntity> Shadow<TEntity>(string entityName, RuntimeProperty property)
+        where TEntity : class => new(entityName, property);
+
+    /// <summary>The binder of a property of an implicit join type, over the row's values.</summary>
+    /// <param name="entityName">The join type's name.</param>
+    /// <param name="property">The property.</param>
+    /// <param name="count">The join type's property count: the length of a row's values.</param>
+    public static JoinRowBinder JoinRow(string entityName, RuntimeProperty property, int count) =>
+        new(entityName, property, count);
+
+    /// <summary>The value of a property no value was given yet: the type's zero, or NULL for a kind with none.</summary>
+    internal static ScalarValue Zero(ScalarKind kind) =>
+        kind switch
+        {
+            ScalarKind.Boolean => ScalarValue.From(false),
+            ScalarKind.Int16 => ScalarValue.From((short)0),
+            ScalarKind.Int32 => ScalarValue.From(0),
+            ScalarKind.Int64 => ScalarValue.From(0L),
+            ScalarKind.Single => ScalarValue.From(0f),
+            ScalarKind.Double => ScalarValue.From(0d),
+            ScalarKind.Decimal => ScalarValue.From(0m),
+            ScalarKind.Guid => ScalarValue.From(Guid.Empty),
+            ScalarKind.DateOnly => ScalarValue.From(default(DateOnly)),
+            ScalarKind.TimeOnly => ScalarValue.From(default(TimeOnly)),
+            ScalarKind.DateTime => ScalarValue.From(default(DateTime)),
+            ScalarKind.DateTimeOffset => ScalarValue.From(default(DateTimeOffset)),
+            ScalarKind.TimeSpan => ScalarValue.From(default(TimeSpan)),
+            _ => ScalarValue.Null(kind),
+        };
+
     private static ColumnBinder<TEntity> Value<TEntity, T>(in BinderSource source, ScalarType scalar)
         where TEntity : class
         where T : struct =>
@@ -118,4 +149,134 @@ internal static class ColumnBinders
         source.EnumAsString
             ? new NamedNullableEnumTextBinder<TEntity, TProperty, TUnderlying>(source, enumType)
             : new NamedNullableEnumBinder<TEntity, TProperty, TUnderlying>(source, kind, enumType);
+}
+
+/// <summary>
+/// The binder of a shadow property: it reads and writes the value at the property's <see cref="RuntimeProperty.ShadowIndex"/>
+/// in an entity's shadow values. The members that take only the entity see the property at its default, as a caller with
+/// no shadow values does.
+/// </summary>
+/// <typeparam name="TEntity">The entity type.</typeparam>
+[Experimental("DRDATA001")]
+internal sealed class ShadowBinder<TEntity>(string entityName, RuntimeProperty property)
+    : ColumnBinder<TEntity>(
+        entityName,
+        property.Name,
+        property.Kind,
+        acceptsNull: !property.ClrType.IsValueType || Nullable.GetUnderlyingType(property.ClrType) is not null
+    )
+    where TEntity : class
+{
+    public RuntimeProperty Property { get; } = property;
+
+    /// <summary>
+    /// The value of an entity that has no shadow values yet: NULL for a nullable property or a reference type, else the
+    /// type's zero.
+    /// </summary>
+    public ScalarValue Default => Property.IsNullable || AcceptsNull ? ScalarValue.Null(Kind) : ColumnBinders.Zero(Kind);
+
+    /// <summary>The property's value in <paramref name="shadow"/>; <see cref="Default"/> when it is null.</summary>
+    public ScalarValue Get(ScalarValue[]? shadow) => shadow is null ? Default : shadow[Property.ShadowIndex];
+
+    /// <summary>Sets the property's value in <paramref name="shadow"/>.</summary>
+    /// <exception cref="ArgumentException"><paramref name="value"/> is not of the property's kind.</exception>
+    public void Set(ScalarValue[] shadow, in ScalarValue value)
+    {
+        if (value.Kind != Kind)
+            throw new ArgumentException($"{EntityName}.{PropertyName} holds {Kind} values, not {value.Kind}.", nameof(value));
+        shadow[Property.ShadowIndex] = value;
+    }
+
+    /// <summary>Sets the property's value in <paramref name="shadow"/> from a column of the current row.</summary>
+    public void Read(RowReader reader, int ordinal, ScalarValue[] shadow) =>
+        shadow[Property.ShadowIndex] = ReadValue(reader, ordinal);
+
+    /// <summary>Appends the property's value in <paramref name="shadow"/>, or <see cref="Default"/> when it is null.</summary>
+    public void Write(ScalarValue[]? shadow, ParameterWriter writer) => Get(shadow).WriteTo(writer);
+
+    /// <summary>The property's value in <paramref name="shadow"/>, a byte array copied.</summary>
+    public ScalarValue Snapshot(ScalarValue[]? shadow)
+    {
+        ScalarValue value = Get(shadow);
+        return value.Kind == ScalarKind.Bytes && !value.IsNull ? ScalarValue.From((byte[])value.AsBytes().Clone()) : value;
+    }
+
+    /// <summary>Whether the property's value in <paramref name="shadow"/> equals <paramref name="value"/>.</summary>
+    public bool Matches(ScalarValue[]? shadow, in ScalarValue value) => Get(shadow).Equals(value);
+
+    /// <remarks>The entity holds no shadow value, so the column's value is not kept.</remarks>
+    public override void Read(RowReader reader, int ordinal, TEntity entity) { }
+
+    public override void Write(TEntity entity, ParameterWriter writer) => Default.WriteTo(writer);
+
+    public override ScalarValue Snapshot(TEntity entity) => Default;
+
+    public override bool Matches(TEntity entity, in ScalarValue value) => Default.Equals(value);
+
+    public override ScalarValue ReadValue(RowReader reader, int ordinal) =>
+        reader.IsNull(ordinal) ? ScalarValue.Null(Kind) : ScalarValue.Read(reader, ordinal, Kind);
+
+    /// <remarks>The entity holds no shadow value, so the value is not kept.</remarks>
+    public override void Set(TEntity entity, in ScalarValue value) { }
+
+    /// <remarks>A shadow property is never in an application type's key (a model failure), so no key value converts.</remarks>
+    public override bool TryConvertKey(object? value, out ScalarValue result)
+    {
+        result = default;
+        return false;
+    }
+}
+
+/// <summary>
+/// The binder of a property of an implicit join type: it reads and writes the <see cref="JoinRow"/>'s own values at the
+/// property's index, since a join row has no CLR property to bind.
+/// </summary>
+[Experimental("DRDATA001")]
+internal sealed class JoinRowBinder(string entityName, RuntimeProperty property, int count)
+    : ColumnBinder<JoinRow>(entityName, property.Name, property.Kind, property.IsNullable)
+{
+    private readonly int index = property.Index;
+
+    /// <summary>The value of a row no value was given yet.</summary>
+    public ScalarValue Default => AcceptsNull ? ScalarValue.Null(Kind) : ColumnBinders.Zero(Kind);
+
+    public override void Read(RowReader reader, int ordinal, JoinRow entity)
+    {
+        ScalarValue value = ReadValue(reader, ordinal);
+        if (value.IsNull && !AcceptsNull)
+            throw NullIntoNonNullable(property.ClrType);
+        entity.ValuesFor(count)[index] = value;
+    }
+
+    public override void Write(JoinRow entity, ParameterWriter writer) => Get(entity).WriteTo(writer);
+
+    public override ScalarValue Snapshot(JoinRow entity)
+    {
+        ScalarValue value = Get(entity);
+        return value.Kind == ScalarKind.Bytes && !value.IsNull ? ScalarValue.From((byte[])value.AsBytes().Clone()) : value;
+    }
+
+    public override bool Matches(JoinRow entity, in ScalarValue value) => Get(entity).Equals(value);
+
+    public override ScalarValue ReadValue(RowReader reader, int ordinal) =>
+        reader.IsNull(ordinal) ? ScalarValue.Null(Kind) : ScalarValue.Read(reader, ordinal, Kind);
+
+    /// <exception cref="ArgumentException"><paramref name="value"/> is not of the property's kind.</exception>
+    public override void Set(JoinRow entity, in ScalarValue value)
+    {
+        if (value.Kind != Kind)
+            throw new ArgumentException($"{EntityName}.{PropertyName} holds {Kind} values, not {value.Kind}.", nameof(value));
+        if (value.IsNull && !AcceptsNull)
+            throw NullIntoNonNullable(property.ClrType);
+        entity.ValuesFor(count)[index] = value;
+    }
+
+    /// <remarks>A join type has no application type, so no caller finds a join row by a key value.</remarks>
+    public override bool TryConvertKey(object? value, out ScalarValue result)
+    {
+        result = default;
+        return false;
+    }
+
+    private ScalarValue Get(JoinRow entity) => entity.Values.Length == 0 ? Default : entity.Values[index];
 }

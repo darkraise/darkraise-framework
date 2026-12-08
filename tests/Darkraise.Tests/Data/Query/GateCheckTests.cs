@@ -10,6 +10,8 @@ using Darkraise.Data.Query;
 using Darkraise.Data.Testing.Query;
 using Darkraise.Tests.Data.Saving.Fakes;
 using Xunit;
+using Led = Darkraise.Data.Testing.Model.Grouping;
+using Rel = Darkraise.Data.Testing.Model.Relationships;
 
 namespace Darkraise.Tests.Data.Query;
 
@@ -21,14 +23,867 @@ internal sealed record GoldenQuery(Func<QueryShop, Expression> Tree, TerminalOpe
 // identifier but the model's tables and columns and the module's aliases.
 public sealed partial class GateCheckTests
 {
-    private static readonly Dictionary<string, GoldenQuery> Cases = new(
+    private const string Offline = "Host=localhost;Username=none;Database=none";
+
+    private static readonly Dictionary<string, GateCase> Cases = new(
         OperatorGoldenTests
             .GateQueries.Concat(ExpressionGoldenTests.GateQueries)
             .Concat(StringCollectionGoldenTests.GateQueries)
             .Concat(NullSemanticsGoldenTests.GateQueries)
             .Concat(ProjectionGoldenTests.GateQueries)
             .Concat(RawQueries)
+            .Select(c => new KeyValuePair<string, GateCase>(
+                c.Key,
+                new GateCase(QueryShop.Offline, context => c.Value.Tree((QueryShop)context), c.Value.Terminal)
+            ))
+            .Concat(RelationshipQueries)
+            .Concat(LedgerQueries)
     );
+
+    // Every statement form of grouping, set operations, subqueries, captured queries, entity equality, date members, paged
+    // inners, projected collections and per-group elements: one case per translating golden test of this epic, each with
+    // values of the application where the form takes them.
+    private static IEnumerable<KeyValuePair<string, GateCase>> LedgerQueries
+    {
+        get
+        {
+            int year = 2025;
+            int n = 2;
+            int s = 1;
+            decimal t = 20m;
+            string name = "Ann";
+            DateTime day = new(2025, 3, 2, 0, 0, 0, DateTimeKind.Utc);
+            DateTime since = new(2026, 3, 1, 0, 0, 0, DateTimeKind.Utc);
+            var customer = new Led.Customer { Id = 7, Name = "Ada" };
+            var order = new Led.Order { Id = 9 };
+            Led.OrderStatus status = Led.OrderStatus.Paid;
+            Led.Order? none = null;
+            Led.Customer? nobody = null;
+
+            static Led.LedgerContext L(DbContext c) => (Led.LedgerContext)c;
+
+            (string Name, Func<DbContext, IQueryable> Query, TerminalOperator Terminal)[] cases =
+            [
+                (
+                    "Dates/members",
+                    c =>
+                        L(c)
+                            .Orders.Where(o =>
+                                o.PlacedOn.Year == year
+                                && o.LocalStamp.Month > n
+                                && o.Stamped.Day != n
+                                && o.Day.DayOfYear > n
+                                && o.At.Hour < year
+                            )
+                            .Select(o => new
+                            {
+                                o.PlacedOn.DayOfWeek,
+                                o.PlacedOn.Minute,
+                                o.PlacedOn.Second,
+                                AtSecond = o.At.Second,
+                            }),
+                    TerminalOperator.ToList
+                ),
+                ("Dates/date", c => L(c).Orders.Where(o => o.PlacedOn.Date == day).Select(o => o.Id), TerminalOperator.ToList),
+                (
+                    "Grouping/aggregates",
+                    c =>
+                        L(c)
+                            .Orders.GroupBy(o => o.CustomerId)
+                            .Select(g => new
+                            {
+                                g.Key,
+                                N = g.Count(),
+                                Total = g.Sum(o => o.Total),
+                                Mean = g.Average(o => o.Total),
+                                Large = g.Count(o => o.Total > t),
+                                Notes = g.Select(o => o.Note).Distinct().Count(),
+                            }),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Grouping/keys",
+                    c =>
+                        L(c)
+                            .Orders.GroupBy(o => new
+                            {
+                                o.CustomerId,
+                                o.PlacedOn.Year,
+                                Large = o.Total > t,
+                            })
+                            .Select(g => new
+                            {
+                                g.Key.CustomerId,
+                                g.Key.Year,
+                                N = g.LongCount(),
+                            }),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Grouping/having",
+                    c => L(c).Orders.GroupBy(o => o.CustomerId).Where(g => g.Sum(o => o.Total) > t).Select(g => g.Key),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Grouping/paged-source",
+                    c =>
+                        L(c)
+                            .Orders.OrderBy(o => o.Id)
+                            .Skip(s)
+                            .GroupBy(o => o.CustomerId)
+                            .Select(g => new { g.Key, N = g.Count() }),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Grouping/paged-groups",
+                    c =>
+                        L(c)
+                            .Orders.GroupBy(o => o.CustomerId)
+                            .Select(g => new { g.Key, N = g.Count() })
+                            .Where(x => x.N > n)
+                            .OrderBy(x => x.N)
+                            .Skip(s)
+                            .Take(n),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Grouping/terminal",
+                    c => L(c).Orders.GroupBy(o => o.CustomerId).Select(g => g.Sum(o => o.Total)),
+                    TerminalOperator.Max
+                ),
+                (
+                    "Grouping/subquery",
+                    c =>
+                    {
+                        Led.LedgerContext l = L(c);
+                        return l
+                            .Orders.GroupBy(o => o.PlacedOn.Year)
+                            .Select(g => new
+                            {
+                                g.Key,
+                                N = g.Count(),
+                                Others = l.Orders.Count(o => o.PlacedOn.Year == g.Key && o.Total > t),
+                            });
+                    },
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Sets/operations",
+                    c =>
+                        L(c)
+                            .Customers.Where(x => x.Name != name)
+                            .Select(x => x.Name)
+                            .Union(L(c).Customers.Where(x => x.MinTotal > t).Select(x => x.Name))
+                            .Concat(L(c).Orders.Where(o => o.Total > t).Select(o => o.Note!))
+                            .Intersect(L(c).Customers.Select(x => x.Name))
+                            .Except(L(c).Customers.OrderBy(x => x.Name).Take(n).Select(x => x.Name)),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Sets/entities",
+                    c => L(c).Customers.Where(x => x.MinTotal > t).Union(L(c).Customers.Where(x => x.Name == name)).Skip(s),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Subqueries/predicates",
+                    c =>
+                    {
+                        Led.LedgerContext l = L(c);
+                        return l
+                            .Customers.Where(x =>
+                                x.Orders.Any(o => o.Total > t)
+                                && x.Orders.All(o => o.Note != name)
+                                && x.Orders.Count() > n
+                                && l.Customers.Where(y => y.MinTotal > t).Select(y => (int?)y.Id).Contains(x.Id)
+                            )
+                            .Select(x => x.Id);
+                    },
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Subqueries/scalars",
+                    c =>
+                        L(c)
+                            .Customers.Select(x => new
+                            {
+                                N = x.Orders.Count(o => o.Total > t),
+                                Sum = x.Orders.OrderBy(o => o.PlacedOn).Skip(s).Take(n).Sum(o => o.Total),
+                                Statuses = x.Orders.Select(o => o.Status).Distinct().Count(),
+                                Latest = x.Orders.OrderByDescending(o => o.PlacedOn).Select(o => o.Total).FirstOrDefault(),
+                                Above = x.Orders.First(o => o.Total > t).Id,
+                                Only = x.Orders.Where(o => o.Total > t).Select(o => o.Total).SingleOrDefault(),
+                            }),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Subqueries/group-join",
+                    c =>
+                        L(c)
+                            .Customers.GroupJoin(
+                                L(c).Orders.Where(o => o.Total > t),
+                                x => (int?)x.Id,
+                                o => o.CustomerId,
+                                (x, orders) => new { x.Name, N = orders.Count() }
+                            ),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Captured/predicate",
+                    c =>
+                    {
+                        IQueryable<Led.Order> recent = L(c).Orders.Where(o => o.PlacedOn > since);
+                        IQueryable<Led.Order> large = L(c).Orders.Where(o => o.Total > t && recent.Any(r => r.Id == o.Id));
+                        return L(c).Customers.Where(x => large.Any(o => o.CustomerId == x.Id)).Select(x => x.Id);
+                    },
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Captured/source",
+                    c =>
+                    {
+                        Led.LedgerContext l = L(c);
+                        IQueryable<Led.Customer> named = l.Customers.Where(x => x.Name != name);
+                        return named.SelectMany(x => l.Orders.Where(o => o.CustomerId == x.Id && o.Total > t));
+                    },
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Equality/entities",
+                    c =>
+                        L(c)
+                            .Orders.Where(o => o.Customer == customer || o.Customer == o.Backup || o.Backup != customer)
+                            .Select(o => o.Id),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Equality/contains",
+                    c =>
+                    {
+                        Led.LedgerContext l = L(c);
+                        return l
+                            .Customers.Where(x => x.Orders.Contains(order) || l.Orders.Where(o => o.Total > t).Contains(order))
+                            .Select(x => x.Id);
+                    },
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Subqueries/composed",
+                    c =>
+                    {
+                        Led.LedgerContext l = L(c);
+                        return l.Customers.Select(x => new
+                        {
+                            Quantity = x
+                                .Orders.Join(l.Lines, o => o.Id, li => li.OrderId, (o, li) => li.Quantity)
+                                .Where(q => q > n)
+                                .Sum(),
+                            Statuses = x.Orders.Where(o => o.Total > t).GroupBy(o => o.Status).Count(),
+                        });
+                    },
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Subqueries/wrapped",
+                    c =>
+                        L(c)
+                            .Customers.Where(x =>
+                                x.Orders.OrderBy(o => o.Id).Take(n).All(o => o.Total > t)
+                                && x.Orders.OrderBy(o => o.Id).Skip(s).Contains(order)
+                            )
+                            .Select(x => x.Id),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Positions/paged-inner",
+                    c => L(c).Customers.SelectMany(x => x.Orders.Where(o => o.Total > t).OrderBy(o => o.Id).Skip(s).Take(n)),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Positions/default",
+                    c => L(c).Customers.SelectMany(x => x.Orders.OrderByDescending(o => o.PlacedOn).Take(n).DefaultIfEmpty()),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Projections/collections",
+                    c =>
+                        L(c)
+                            .Customers.Where(x => x.Name != name)
+                            .Select(x => new
+                            {
+                                x.Name,
+                                Orders = x.Orders.Where(o => o.Total > t).OrderBy(o => o.PlacedOn).Skip(s).Take(n).ToList(),
+                                Notes = x.Orders.Where(o => o.Total > x.MinTotal).Select(o => o.Note).ToArray(),
+                            }),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Projections/one-element",
+                    c =>
+                        L(c)
+                            .Customers.Select(x => new
+                            {
+                                x.Name,
+                                Latest = x.Orders.Where(o => o.Total > t).OrderByDescending(o => o.PlacedOn).FirstOrDefault(),
+                            }),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Projections/after-the-select",
+                    c =>
+                        L(c)
+                            .Customers.Select(x => new { x.Name, Orders = x.Orders.OrderBy(o => o.Id).ToList() })
+                            .Where(x => x.Name != name)
+                            .OrderBy(x => x.Name)
+                            .Skip(s)
+                            .Take(n),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Projections/first",
+                    c => L(c).Customers.OrderBy(x => x.Id).Select(x => new { x.Name, x.Orders }),
+                    TerminalOperator.First
+                ),
+                (
+                    "Groups/elements",
+                    c =>
+                        L(c)
+                            .Orders.Where(o => o.Total > t)
+                            .GroupBy(o => o.CustomerId)
+                            .Select(g => new
+                            {
+                                g.Key,
+                                Top = g.OrderByDescending(o => o.Total).Take(n).ToList(),
+                                Best = g.OrderByDescending(o => o.Total).First(),
+                                BestTotal = g.OrderByDescending(o => o.Total).First().Total,
+                            }),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Groups/result-selector",
+                    c =>
+                        L(c)
+                            .Orders.GroupBy(
+                                o => o.CustomerId,
+                                (k, g) => new { Key = k, Top = g.Where(o => o.Total > t).OrderBy(o => o.Total).Take(n).ToList() }
+                            ),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Projections/concatenated",
+                    c =>
+                        L(c)
+                            .Customers.Where(x => x.Name != name)
+                            .Concat(L(c).Customers.Where(x => x.MinTotal > t))
+                            .Select(x => new { x.Name, x.Orders }),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Groups/year",
+                    c =>
+                        L(c)
+                            .Orders.GroupBy(o => o.PlacedOn.Year)
+                            .Select(g => new
+                            {
+                                g.Key,
+                                N = g.Count(),
+                                Items = g.ToList(),
+                            })
+                            .Where(x => x.N > n),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Grouping/filtered",
+                    c =>
+                        L(c)
+                            .Orders.GroupBy(o => o.CustomerId)
+                            .Select(g => new
+                            {
+                                Sum = g.Where(o => o.Total > t).Sum(o => o.Total),
+                                Most = g.Select(o => o.Total).Distinct().Max(),
+                                Noted = g.Where(o => o.Total > t).Where(o => o.Note != name).Count(),
+                            }),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Grouping/composed",
+                    c =>
+                        L(c)
+                            .Orders.GroupBy(o => o.CustomerId)
+                            .Select(g => new { g.Key, N = g.Count() })
+                            .Where(x => x.N > n)
+                            .Join(L(c).Customers, x => x.Key, y => (int?)y.Id, (x, y) => new { y.Name, x.N }),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Subqueries/outer-joins",
+                    c =>
+                    {
+                        Led.LedgerContext l = L(c);
+                        return l
+                            .Orders.Where(o =>
+                                o.Customer!.Orders.Any(x => x.Total > t)
+                                && l.Customers.Where(y => y.Name != name).Select(y => y.Name).Contains(o.Customer!.Name)
+                            )
+                            .Select(o => o.Id);
+                    },
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Subqueries/wrapped-any",
+                    c =>
+                        L(c)
+                            .Customers.Where(x =>
+                                x.Orders.OrderBy(o => o.Id).Take(n).Any(o => o.Total > t)
+                                && x.Orders.Select(o => o.Status).Distinct().Contains(status)
+                            )
+                            .Select(x => x.Id),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Subqueries/paged-set",
+                    c =>
+                    {
+                        Led.LedgerContext l = L(c);
+                        return l
+                            .Orders.Where(o =>
+                                l.Customers.OrderBy(y => y.Id).Skip(s).Take(n).Select(y => (int?)y.Id).Contains(o.CustomerId)
+                            )
+                            .Select(o => o.Id);
+                    },
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Subqueries/group-join-paged",
+                    c =>
+                        L(c)
+                            .Customers.GroupJoin(
+                                L(c).Orders.OrderBy(o => o.Id).Take(n),
+                                x => (int?)x.Id,
+                                o => o.CustomerId,
+                                (x, orders) => new { x.Name, N = orders.Count(o => o.Total > t) }
+                            ),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Subqueries/contains-null",
+                    c => L(c).Customers.Where(x => x.Orders.Contains(none!)).Select(x => x.Id),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Subqueries/first",
+                    c =>
+                        L(c)
+                            .Customers.Select(x => new
+                            {
+                                Total = x.Orders.OrderBy(o => o.Id).First().Total,
+                                Large = x.Orders.Select(o => o.Total > t).FirstOrDefault(),
+                                Name = x.Orders.First().Customer!.Name,
+                            }),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Subqueries/single",
+                    c =>
+                        L(c)
+                            .Customers.Select(x =>
+                                x.Orders.Where(o => o.Total > t).OrderBy(o => o.Id).Select(o => o.Total).Single()
+                            ),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Sets/operands",
+                    c =>
+                        L(c)
+                            .Customers.OrderBy(x => x.Name)
+                            .Take(n)
+                            .Select(x => x.Name)
+                            .Union(L(c).Customers.OrderBy(x => x.Name).Select(x => x.Name))
+                            .Where(x => x != name)
+                            .OrderBy(x => x)
+                            .Take(n),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Sets/in-a-subquery",
+                    c =>
+                        L(c)
+                            .Customers.Select(x =>
+                                x.Orders.Where(o => o.Total > t)
+                                    .Select(o => o.Total)
+                                    .Union(x.Orders.Select(o => x.MinTotal))
+                                    .Count()
+                            ),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Sets/include",
+                    c =>
+                        L(c)
+                            .Customers.Where(x => x.MinTotal > t)
+                            .Concat(L(c).Customers.Where(x => x.Name != name))
+                            .Include(x => x.Orders),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Equality/values",
+                    c =>
+                        L(c)
+                            .Orders.Where(o => o.Customer != customer || o.Customer!.Equals(customer) || o.Customer == nobody)
+                            .Select(o => o.Id),
+                    TerminalOperator.ToList
+                ),
+                ("Equality/root", c => L(c).Customers.Where(x => x == customer).Select(x => x.Id), TerminalOperator.ToList),
+                (
+                    "Projections/composed",
+                    c =>
+                        L(c)
+                            .Customers.Select(x =>
+                                x.Orders.Where(o => o.Backup!.Name == name && o.Total > x.MinTotal)
+                                    .Select(o => o.Backup!.Name)
+                                    .ToList()
+                            ),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Projections/identity",
+                    c =>
+                        L(c)
+                            .Customers.Join(L(c).Orders, x => (int?)x.Id, o => o.CustomerId, (x, o) => x)
+                            .Take(n)
+                            .Where(x => x.MinTotal > t)
+                            .Select(x => new { x.Name, x.Orders }),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Projections/dropped",
+                    c =>
+                        L(c)
+                            .Customers.Select(x => new { x.Name, Orders = x.Orders.OrderBy(o => o.Id).ToList() })
+                            .Where(x => x.Name != name)
+                            .OrderBy(x => x.Name)
+                            .Skip(s),
+                    TerminalOperator.Count
+                ),
+                (
+                    "Projections/untracked",
+                    c =>
+                        L(c)
+                            .Customers.Where(x => x.Name != name)
+                            .Select(x => new { x.Name, Orders = x.Orders.Where(o => o.Total > t).ToList() })
+                            .AsNoTracking(),
+                    TerminalOperator.ToList
+                ),
+            ];
+            return cases
+                .Select(c => new KeyValuePair<string, GateCase>(
+                    c.Name,
+                    new GateCase(LedgerOracle.Offline, context => c.Query(context).Expression, c.Terminal)
+                ))
+                .Append(
+                    new(
+                        "Positions/skip-navigation",
+                        new GateCase(
+                            Blog,
+                            context =>
+                                context
+                                    .Set<Rel.Post>()
+                                    .SelectMany(p => p.Tags.Where(tag => tag.Label != name).OrderBy(tag => tag.Label).Take(n))
+                                    .Expression,
+                            TerminalOperator.ToList
+                        )
+                    )
+                );
+        }
+    }
+
+    // Every statement form of relationships: navigation access, LINQ joins, single, filtered and split includes, and the
+    // queries of explicit loads, each with values of the application where the form takes them.
+    private static IEnumerable<KeyValuePair<string, GateCase>> RelationshipQueries
+    {
+        get
+        {
+            string name = "Ann";
+            string label = "x";
+            int id = 3;
+            int? customer = 5;
+            int skip = 1;
+            int take = 2;
+            decimal total = 5m;
+            DateTimeOffset since = new(2020, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+            static IQueryable<Rel.Customer> Graph(DbContext c) =>
+                c.Set<Rel.Customer>().Include(x => x.Orders).ThenInclude(o => o.Lines).Include(x => x.Profile);
+
+            (string Name, Func<DbContext> Open, Func<DbContext, IQueryable> Query, TerminalOperator Terminal)[] cases =
+            [
+                (
+                    "Navigations/reference",
+                    Shop,
+                    c =>
+                        c.Set<Rel.Order>()
+                            .Where(o => o.Customer.Name == name && o.Customer.Id > id && o.PlacedOn > since)
+                            .OrderBy(o => o.Customer.Name)
+                            .Select(o => o.Customer.Name),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Navigations/chain",
+                    Shop,
+                    c => c.Set<Rel.Line>().Where(l => l.Order.Customer.Name == name).Select(l => l.LineNo),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Navigations/one-to-one",
+                    Shop,
+                    c => c.Set<Rel.Customer>().Where(x => x.Profile!.Bio == name || x.Passport != null).Select(x => x.Id),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Navigations/paged",
+                    Shop,
+                    c => c.Set<Rel.Order>().Skip(skip).Where(o => o.Customer.Name == name).Select(o => o.Id),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Navigations/element",
+                    Shop,
+                    c => c.Set<Rel.Note>().Select(n => n.Customer).Where(x => x != null && x.Name != name),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Navigations/shadow",
+                    Shop,
+                    c => c.Set<Rel.Note>().Where(n => EF.Property<int?>(n, "CustomerId") == customer).Select(n => n.Id),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Joins/inner",
+                    Shop,
+                    c =>
+                        c.Set<Rel.Order>()
+                            .Join(c.Set<Rel.Customer>(), o => o.CustomerId, x => x.Id, (o, x) => new { o, x })
+                            .Where(p => p.x.Name == name && p.o.Total > total)
+                            .OrderBy(p => p.o.Total)
+                            .Select(p => new { p.o.Id, p.x.Name })
+                            .Skip(skip)
+                            .Take(take),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Joins/inner-count",
+                    Shop,
+                    c =>
+                        c.Set<Rel.Order>()
+                            .Join(c.Set<Rel.Customer>().Where(x => x.Name == name), o => o.CustomerId, x => x.Id, (o, x) => o)
+                            .Where(o => o.Total > total),
+                    TerminalOperator.Count
+                ),
+                (
+                    "Joins/paged-outer",
+                    Shop,
+                    c =>
+                        c.Set<Rel.Order>()
+                            .Where(o => o.Total > total)
+                            .OrderBy(o => o.Id)
+                            .Take(take)
+                            .Join(c.Set<Rel.Customer>(), o => o.CustomerId, x => x.Id, (o, x) => x.Name),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Joins/paged-inner",
+                    Shop,
+                    c =>
+                        c.Set<Rel.Order>()
+                            .Join(
+                                c.Set<Rel.Customer>().Where(x => x.Name != name).OrderBy(x => x.Name).Skip(skip).Take(take),
+                                o => o.CustomerId,
+                                x => x.Id,
+                                (o, x) => x.Name
+                            ),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Joins/left",
+                    Shop,
+                    c =>
+                        c.Set<Rel.Customer>()
+                            .GroupJoin(c.Set<Rel.Order>(), x => x.Id, o => o.CustomerId, (x, g) => new { x, g })
+                            .SelectMany(p => p.g.DefaultIfEmpty(), (p, o) => new { p.x.Name, o!.Id })
+                            .Where(p => p.Name != name),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Joins/collection",
+                    Shop,
+                    c =>
+                        c.Set<Rel.Customer>()
+                            .SelectMany(x => x.Orders.Where(o => o.Total > total), (x, o) => new { x.Name, o.Id })
+                            .Where(p => p.Name != name),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Joins/collection-left",
+                    Shop,
+                    c =>
+                        c.Set<Rel.Customer>()
+                            .SelectMany(
+                                x => x.Orders.Where(o => o.Total > total).DefaultIfEmpty(),
+                                (x, o) => new { x.Name, o!.Id }
+                            ),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Joins/skip",
+                    Blog,
+                    c =>
+                        c.Set<Rel.Post>()
+                            .SelectMany(p => p.Tags.DefaultIfEmpty(), (p, t) => new { p.Title, t!.Label })
+                            .Where(p => p.Label != label),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Joins/captured",
+                    Shop,
+                    c =>
+                    {
+                        DbSet<Rel.Order> orders = c.Set<Rel.Order>();
+                        return c.Set<Rel.Customer>()
+                            .SelectMany(
+                                x => orders.Where(o => o.CustomerId == x.Id && o.Total > total).DefaultIfEmpty(),
+                                (x, o) => new { x.Name, o!.Id }
+                            );
+                    },
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Joins/cross",
+                    Shop,
+                    c =>
+                    {
+                        DbSet<Rel.Order> orders = c.Set<Rel.Order>();
+                        return c.Set<Rel.Customer>()
+                            .SelectMany(x => orders, (x, o) => new { x.Name, o.Total })
+                            .Where(p => p.Total > total);
+                    },
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Joins/composite",
+                    Tree,
+                    c =>
+                        c.Set<Rel.Folder>()
+                            .Join(
+                                c.Set<Rel.Folder>(),
+                                a => new { P = a.ParentId, a.Id },
+                                b => new { P = b.ParentId, b.Id },
+                                (a, b) => b.Id
+                            )
+                            .Where(x => x > id),
+                    TerminalOperator.ToList
+                ),
+                ("Includes/graph", Shop, c => Graph(c).Where(x => x.Name != name).OrderBy(x => x.Name), TerminalOperator.ToList),
+                (
+                    "Includes/reference",
+                    Shop,
+                    c => c.Set<Rel.Order>().Include(o => o.Customer).Where(o => o.Total > total).Take(take),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Includes/skip",
+                    Blog,
+                    c => c.Set<Rel.Post>().Include(p => p.Tags).Where(p => p.Title != label),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Includes/paged",
+                    Shop,
+                    c =>
+                        c.Set<Rel.Customer>()
+                            .Include(x => x.Orders)
+                            .Where(x => x.Name != name)
+                            .OrderBy(x => x.Name)
+                            .Skip(skip)
+                            .Take(take),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Includes/first",
+                    Shop,
+                    c => c.Set<Rel.Customer>().Include(x => x.Orders).Where(x => x.Name == name),
+                    TerminalOperator.First
+                ),
+                (
+                    "Includes/filtered",
+                    Shop,
+                    c =>
+                        c.Set<Rel.Customer>()
+                            .Include(x => x.Orders.Where(o => o.Total > total).OrderBy(o => o.PlacedOn).Skip(skip).Take(take))
+                                .ThenInclude(o => o.Lines),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Includes/filtered-skip",
+                    Blog,
+                    c => c.Set<Rel.Post>().Include(p => p.Tags.Where(t => t.Label != label).Skip(skip)),
+                    TerminalOperator.ToList
+                ),
+                ("Splits/graph", Shop, c => Graph(c).Where(x => x.Name != name).AsSplitQuery(), TerminalOperator.ToList),
+                (
+                    "Splits/paged",
+                    Shop,
+                    c =>
+                        c.Set<Rel.Customer>()
+                            .Include(x => x.Orders)
+                            .Where(x => x.Name != name)
+                            .OrderBy(x => x.Name)
+                            .Skip(skip)
+                            .Take(take)
+                            .AsSplitQuery(),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Splits/filtered",
+                    Shop,
+                    c => c.Set<Rel.Customer>().Include(x => x.Orders.Where(o => o.Total > total).Take(take)).AsSplitQuery(),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Splits/skip",
+                    Blog,
+                    c => c.Set<Rel.Post>().Include(p => p.Tags).Where(p => p.Title != label).AsSplitQuery(),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Loads/reference",
+                    Shop,
+                    c => c.Attach(new Rel.Order { Id = 10, CustomerId = 7 }).Reference(o => o.Customer).Query(),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Loads/one-to-one",
+                    Shop,
+                    c => c.Attach(new Rel.Customer { Id = 7 }).Reference(x => x.Profile).Query(),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Loads/collection",
+                    Shop,
+                    c => c.Attach(new Rel.Customer { Id = 7 }).Collection(x => x.Orders).Query().Where(o => o.Total > total),
+                    TerminalOperator.ToList
+                ),
+                (
+                    "Loads/skip",
+                    Blog,
+                    c => c.Attach(new Rel.Post { Id = 7 }).Collection(p => p.Tags).Query(),
+                    TerminalOperator.ToList
+                ),
+            ];
+            return cases.Select(c => new KeyValuePair<string, GateCase>(
+                c.Name,
+                new GateCase(c.Open, context => c.Query(context).Expression, c.Terminal)
+            ));
+        }
+    }
 
     // Every raw query API, uncomposed and composed, with a hole of each kind a raw text takes (A3); the caller's text
     // holds no literal and quotes only model names and the scalar column "Value".
@@ -97,6 +952,8 @@ public sealed partial class GateCheckTests
 
     public static TheoryData<string> CaseNames => [.. Cases.Keys];
 
+    private sealed record GateCase(Func<DbContext> Open, Func<DbContext, Expression> Tree, TerminalOperator Terminal);
+
     [Fact]
     public void Every_golden_family_is_enumerated()
     {
@@ -104,63 +961,143 @@ public sealed partial class GateCheckTests
 
         Assert.Equal(
             [
+                "Captured",
                 "Collections",
                 "Conversions",
+                "Dates",
                 "Derivations",
                 "Enums",
+                "Equality",
                 "Extras",
                 "Forms",
+                "Grouping",
+                "Groups",
+                "Includes",
+                "Joins",
+                "Loads",
+                "Navigations",
                 "Operators",
                 "Orderings",
+                "Positions",
+                "Projections",
                 "Raw",
                 "Rewrites",
                 "Selects",
+                "Sets",
+                "Splits",
                 "Strings",
+                "Subqueries",
                 "Wrapping",
             ],
             families.Order(StringComparer.Ordinal)
         );
     }
 
+    // A34: a message names the module's behaviour, never the epic that will change it.
+    [Fact]
+    public void No_message_names_an_epic()
+    {
+        string? repository = AppContext.BaseDirectory;
+        while (repository is not null && !File.Exists(Path.Combine(repository, "src", "Darkraise", "Darkraise.csproj")))
+            repository = Path.GetDirectoryName(repository);
+        Assert.NotNull(repository);
+        string root = Path.Combine(repository, "src", "Darkraise", "Data");
+        List<string> found = [];
+        foreach (string file in Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories))
+        {
+            string text = File.ReadAllText(file);
+            foreach (Match literal in CSharpString().Matches(text))
+            {
+                if (EpicName().IsMatch(literal.Value))
+                    found.Add($"{Path.GetRelativePath(root, file)}: {literal.Value}");
+            }
+        }
+        Assert.Empty(found);
+    }
+
     [Theory]
     [MemberData(nameof(CaseNames))]
     public void Every_value_is_a_parameter(string name)
     {
-        GoldenQuery golden = Cases[name];
-        using QueryShop shop = QueryShop.Offline();
-        Expression tree = golden.Tree(shop);
+        GateCase golden = Cases[name];
+        using DbContext context = golden.Open();
+        Expression tree = golden.Tree(context);
 
         Substitution substitution = Substitute(tree, golden.Terminal, namedEnums: false);
-        (string sql, IReadOnlyList<object?> values) translated;
+        IReadOnlyList<(string Sql, IReadOnlyList<object?> Values)> statements;
         try
         {
-            translated = shop.QueryProvider.TranslateForTest(substitution.Tree, golden.Terminal);
+            statements = context.QueryProvider.StatementsForTest(substitution.Tree, golden.Terminal);
         }
         catch (InvalidOperationException refused) when (refused.Message.Contains("has no member name", StringComparison.Ordinal))
         {
             // An enum stored by name refuses a value with no member name: the text enum's sentinel is a named member.
             substitution = Substitute(tree, golden.Terminal, namedEnums: true);
-            translated = shop.QueryProvider.TranslateForTest(substitution.Tree, golden.Terminal);
+            statements = context.QueryProvider.StatementsForTest(substitution.Tree, golden.Terminal);
         }
-        string sql = translated.sql;
-
-        foreach (string sentinel in substitution.Sentinels)
-            Assert.False(sql.Contains(sentinel, StringComparison.Ordinal), $"{name}: the text holds the value {sentinel}: {sql}");
         Assert.True(
-            translated.values.Count(value => value is bool) >= substitution.Booleans,
-            $"{name}: a bool value is not a placeholder: {sql}"
+            statements[0].Values.Count(value => value is bool) >= substitution.Booleans,
+            $"{name}: a bool value is not a placeholder: {statements[0].Sql}"
         );
 
-        string unquoted = QuotedIdentifier().Replace(sql, " ");
-        foreach (Match literal in StringLiteral().Matches(unquoted))
-            Assert.True(literal.Value == "''", $"{name}: the text holds the string literal {literal.Value}: {sql}");
-        foreach (Match number in NumberLiteral().Matches(StringLiteral().Replace(unquoted, " ")))
-            Assert.True(number.Value is "0" or "1" or "2", $"{name}: the text holds the number {number.Value}: {sql}");
-
-        HashSet<string> known = Identifiers(shop);
+        HashSet<string> known = Identifiers(context);
         // SqlQuery<T> of a scalar reads the column "Value" (spec §3.6), which only a raw case's text names.
         if (name.StartsWith("Raw/", StringComparison.Ordinal))
             known.Add("Value");
+        foreach ((string sql, _) in statements)
+            AssertText(name, sql, substitution.Sentinels, known);
+    }
+
+    // The chained save (spec §3.5): its text is the module's, every value of the graph a placeholder, and each member's
+    // read-back reached by name.
+    [Fact]
+    public async Task Chained_save_values_are_parameters()
+    {
+        var source = new ScriptedSource(
+            ScriptStep.Rows(
+                new StatementResult(
+                    1,
+                    [
+                        [1L, 5, 1L, 10, 1L],
+                    ]
+                )
+            ),
+            ScriptStep.Ok()
+        );
+        await using var shop = new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(source));
+        var line = new Rel.Line { LineNo = 7_777_001, Item = "Z9q-1" };
+        var order = new Rel.Order
+        {
+            Total = 7777.5m,
+            PlacedOn = new DateTimeOffset(2099, 7, 7, 0, 0, 0, TimeSpan.Zero),
+            Lines = [line],
+        };
+        shop.Add(new Rel.Customer { Name = "Z9q-0", Orders = [order] });
+
+        Assert.Equal(3, await shop.SaveChangesAsync(TestContext.Current.CancellationToken));
+
+        string chain = Assert.Single(source.Sent[0].Skip(1));
+        Assert.StartsWith("WITH ", chain, StringComparison.Ordinal);
+        Assert.Equal(["BEGIN"], source.Sent[0].Take(1));
+        AssertText("chain", chain, ["Z9q-0", "Z9q-1", "7777001", "7777.5", "2099"], Identifiers(shop));
+        Assert.Contains(source.Parameters[0], written => written.Value is "Z9q-0");
+        Assert.Contains(source.Parameters[0], written => written.Value is 7_777_001);
+    }
+
+    private static void AssertText(string name, string sql, IEnumerable<string> sentinels, HashSet<string> known)
+    {
+        foreach (string sentinel in sentinels)
+            Assert.False(sql.Contains(sentinel, StringComparison.Ordinal), $"{name}: the text holds the value {sentinel}: {sql}");
+
+        string unquoted = QuotedIdentifier().Replace(sql, " ");
+        foreach (Match literal in StringLiteral().Matches(unquoted))
+            Assert.True(
+                literal.Value is "''" or "'UTC'" or "'day'" or "'second'",
+                $"{name}: the text holds the string literal {literal.Value}: {sql}"
+            );
+        foreach (Match number in NumberLiteral().Matches(StringLiteral().Replace(unquoted, " ")))
+            Assert.True(number.Value is "0" or "1" or "2", $"{name}: the text holds the number {number.Value}: {sql}");
+
         foreach (Match identifier in QuotedIdentifier().Matches(sql))
         {
             string inner = identifier.Groups["name"].Value;
@@ -223,12 +1160,17 @@ public sealed partial class GateCheckTests
         Assert.Equal([9, 4], source.Parameters.Select(written => written.Count));
     }
 
-    private static HashSet<string> Identifiers(QueryShop shop)
+    private static Rel.ShopContext Shop() => new(new DbContextOptionsBuilder<Rel.ShopContext>().UsePostgres(Offline).Options);
+
+    private static Rel.BlogContext Blog() => new(new DbContextOptionsBuilder<Rel.BlogContext>().UsePostgres(Offline).Options);
+
+    private static Rel.TreeContext Tree() => new(new DbContextOptionsBuilder<Rel.TreeContext>().UsePostgres(Offline).Options);
+
+    private static HashSet<string> Identifiers(DbContext context)
     {
         HashSet<string> names = [];
-        foreach (Type type in (Type[])[typeof(Patron), typeof(Visit)])
+        foreach (RuntimeEntityType entity in context.GetModel().EntityTypes)
         {
-            RuntimeEntityType entity = shop.GetModel().FindEntityType(type)!;
             names.Add(entity.Table);
             foreach (RuntimeProperty property in entity.Properties)
                 names.Add(property.Column);
@@ -288,6 +1230,13 @@ public sealed partial class GateCheckTests
     [GeneratedRegex("\"(?<name>[^\"]*)\"")]
     private static partial Regex QuotedIdentifier();
 
+    // A C# string literal on one line, regular or verbatim, interpolated or not.
+    [GeneratedRegex(@"\$?@?""(?:[^""\\\n]|\\.|"""")*""")]
+    private static partial Regex CSharpString();
+
+    [GeneratedRegex(@"\bepic \d+", RegexOptions.IgnoreCase)]
+    private static partial Regex EpicName();
+
     [GeneratedRegex("'(?:[^']|'')*'")]
     private static partial Regex StringLiteral();
 
@@ -295,7 +1244,8 @@ public sealed partial class GateCheckTests
     [GeneratedRegex(@"(?<![\w$.])\d+(?:\.\d+)?(?![\w.])")]
     private static partial Regex NumberLiteral();
 
-    [GeneratedRegex("^[tc][0-9]+$")]
+    // Table and column aliases, and the row number of a filtered include.
+    [GeneratedRegex("^(?:[tc][0-9]+|rn)$")]
     private static partial Regex ModuleAlias();
 
     private sealed class Replacer(Dictionary<Expression, Expression> replacements) : ExpressionVisitor
@@ -328,6 +1278,9 @@ public sealed partial class GateCheckTests
                 Booleans++;
                 return value;
             }
+            // A captured set is a source of the query, not a value of the application.
+            if (value is IQueryable)
+                return value;
             if (value is not string && value is IEnumerable elements)
                 return Collection(type, elements);
             return Scalar(Nullable.GetUnderlyingType(type) ?? type, value);
@@ -399,6 +1352,10 @@ public sealed partial class GateCheckTests
                     sentinel = DateTime.SpecifyKind(new DateTime(2099, 7, 7).AddDays(n), original.Kind);
                     text = "2099";
                     break;
+                case DateTimeOffset original:
+                    sentinel = new DateTimeOffset(2099, 7, 7, 0, 0, 0, original.Offset).AddDays(n);
+                    text = "2099";
+                    break;
                 case Enum when namedEnums:
                     Array members = Enum.GetValuesAsUnderlyingType(value.GetType());
                     sentinel = Enum.ToObject(value.GetType(), members.GetValue(members.Length - 1)!);
@@ -407,6 +1364,15 @@ public sealed partial class GateCheckTests
                 case Enum:
                     sentinel = Enum.ToObject(value.GetType(), 70 + n);
                     text = (70 + n).ToString(CultureInfo.InvariantCulture);
+                    break;
+                // An entity compared by its key (spec §3.10): a new entity whose key is the sentinel.
+                case Led.Customer:
+                    sentinel = new Led.Customer { Id = 7_777_001 + n };
+                    text = (7_777_001 + n).ToString(CultureInfo.InvariantCulture);
+                    break;
+                case Led.Order:
+                    sentinel = new Led.Order { Id = 7_777_001 + n };
+                    text = (7_777_001 + n).ToString(CultureInfo.InvariantCulture);
                     break;
                 default:
                     throw new InvalidOperationException($"No sentinel for a value of type {type.Name}.");

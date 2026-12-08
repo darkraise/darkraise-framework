@@ -16,13 +16,15 @@ internal sealed class RuntimeProperty(
     int? maxLength,
     bool enumAsString,
     ValueGeneration generated,
-    string? defaultValueSql
+    string? defaultValueSql,
+    bool isShadow = false
 )
 {
     public string Name { get; } = name;
 
     /// <summary>The property's position in its entity type's properties, and its binder's.</summary>
-    public int Index { get; } = index;
+    /// <remarks>Moving the relationship stage's shadow foreign keys into the properties renumbers them while the model is built.</remarks>
+    public int Index { get; internal set; } = index;
 
     public Type ClrType { get; } = clrType;
 
@@ -33,13 +35,21 @@ internal sealed class RuntimeProperty(
     /// <summary>The kind written, as the property's binder writes it.</summary>
     public ScalarKind Kind { get; } = kind;
 
-    public bool IsNullable { get; } = isNullable;
+    /// <remarks>A required relationship over a nullable foreign key sets it false while the model is built.</remarks>
+    public bool IsNullable { get; internal set; } = isNullable;
 
     public int? MaxLength { get; } = maxLength;
 
     public bool EnumAsString { get; } = enumAsString;
 
-    public ValueGeneration Generated { get; } = generated;
+    /// <remarks>A key property inside a foreign key loses its conventional generation while the model is built.</remarks>
+    public ValueGeneration Generated { get; internal set; } = generated;
 
     public string? DefaultValueSql { get; } = defaultValueSql;
+
+    /// <summary>Whether the property has no CLR member: its value lives in the tracker, not in the entity.</summary>
+    public bool IsShadow { get; } = isShadow;
+
+    /// <summary>The position of a shadow property's value in its entity's shadow values; -1 for a CLR property.</summary>
+    public int ShadowIndex { get; internal set; } = -1;
 }

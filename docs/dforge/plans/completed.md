@@ -68,3 +68,5 @@
 - 2026-12-06 `docs/dforge/plans/2026-12-05-data-raw-sql-schema.md` — merged into `master` at 52de34b18
 - 2026-12-06 `docs/dforge/plans/2026-12-06-data-base-exit.md` — merged into `master` at 4d7466e9e
 - 2026-12-07 `docs/dforge/plans/2026-12-05-webp-codec.md` — merged into `master` at 92f3510b2
+- 2026-12-07 `docs/dforge/plans/2026-12-06-data-relationships.md` — merged into `master` at 16e44a91a
+- 2026-12-07 `docs/dforge/plans/2026-12-07-data-grouping-subqueries.md` — merged into `feat/data-grouping-subqueries` at b5ebdf418

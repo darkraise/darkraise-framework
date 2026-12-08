@@ -241,5 +241,5 @@ public sealed class DatabaseFacade
         )]
             T
     >(string format, object?[] arguments) =>
-        context.QueryProvider.CreateQuery<T>(RawQueryRootExpression.Create<T>(format, arguments, RawOrigin.SqlQuery));
+        context.QueryProvider.CreateQuery<T>(RawQueryRootExpression.Create<T>(format, arguments, RawOrigin.SqlQuery, context));
 }

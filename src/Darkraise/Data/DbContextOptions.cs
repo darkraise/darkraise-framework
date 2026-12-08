@@ -54,4 +54,18 @@ public abstract class DbContextOptions
 
     /// <summary>The database the ensure operations connect to while they create or drop the context's own; null when not opted in.</summary>
     internal string? MaintenanceDatabase => Provider?.MaintenanceDatabase;
+
+    /// <summary>
+    /// Whether a save chains statements connected by read-back values where the dialect can (spec §3.5); true unless
+    /// <c>UseChainedSaves(false)</c>. Not part of the model key.
+    /// </summary>
+    internal bool ChainedSaves => Provider?.ChainedSaves ?? true;
+
+    /// <summary>
+    /// How a query that writes neither <c>AsSplitQuery</c> nor <c>AsSingleQuery</c> loads its collection includes;
+    /// <see cref="QuerySplittingBehavior.SingleQuery"/> unless <c>UseQuerySplittingBehavior</c> says otherwise. Not part of
+    /// the model key.
+    /// </summary>
+    internal QuerySplittingBehavior QuerySplitting =>
+        Provider?.SplitQuery == true ? QuerySplittingBehavior.SplitQuery : QuerySplittingBehavior.SingleQuery;
 }
