@@ -1,6 +1,8 @@
+using System.Text;
 using Darkraise.Git.Execution;
 using Darkraise.Git.Layout;
 using Darkraise.Git.Log;
+using Darkraise.Git.Objects;
 using Darkraise.Git.Refs;
 using Darkraise.Tests.Git.CrossCheck;
 
@@ -79,7 +81,12 @@ public sealed class HistoryUpdateTests : IDisposable
                 await _environment.GitAsync(repository, "checkout", "-q", "main");
                 break;
         }
-        var (_, _, previous) = await ReadStateAsync(repository, preferred, stateQuery);
+        var (_, _, previous) = await ReadStateAsync(
+            repository,
+            preferred,
+            stateQuery,
+            commitGraph: change != "replace-retargeted"
+        );
 
         LogQuery? query = null;
         switch (change)
@@ -195,17 +202,273 @@ public sealed class HistoryUpdateTests : IDisposable
         Assert.Equal(0, _runs.Count("config"));
     }
 
+    public static TheoryData<string, bool, LogSource> ListedRefChanges()
+    {
+        var data = new TheoryData<string, bool, LogSource>();
+        foreach (
+            var change in new[]
+            {
+                "branch-created",
+                "branch-deleted-still-reachable",
+                "branch-moved-back",
+                "lightweight-tag",
+                "annotated-tag",
+                "tag-deleted",
+            }
+        )
+        {
+            foreach (var treeTag in new[] { false, true })
+            {
+                data.Add(change, treeTag, LogSource.Git);
+                data.Add(change, treeTag, LogSource.Managed);
+            }
+        }
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(ListedRefChanges))]
+    public async Task A_ref_change_onto_a_listed_commit_updates_without_reading(string change, bool treeTag, LogSource preferred)
+    {
+        var repository = await LinearAsync($"{change}-{treeTag}-{preferred}", 4);
+        switch (change)
+        {
+            case "branch-deleted-still-reachable":
+                await _environment.GitAsync(repository, "branch", "gone", "HEAD~2");
+                break;
+            case "branch-moved-back":
+                await _environment.GitAsync(repository, "branch", "topic", "HEAD~1");
+                break;
+            case "tag-deleted":
+                await _environment.GitAsync(repository, "tag", "-a", "old", "-m", "old", "HEAD~1");
+                break;
+        }
+        if (treeTag)
+            await _environment.GitAsync(repository, "tag", "-a", "treetag", "-m", "tree", "HEAD^{tree}");
+        var (layout, _, previous) = await ReadStateAsync(repository, preferred);
+
+        var removesStart = false;
+        switch (change)
+        {
+            case "branch-created":
+                await _environment.GitAsync(repository, "branch", "new", "HEAD~1");
+                break;
+            case "branch-deleted-still-reachable":
+                await _environment.GitAsync(repository, "branch", "-D", "gone");
+                removesStart = true;
+                break;
+            case "branch-moved-back":
+                await _environment.GitAsync(repository, "branch", "-f", "topic", "HEAD~2");
+                removesStart = true;
+                break;
+            case "lightweight-tag":
+                await _environment.GitAsync(repository, "tag", "light", "HEAD~1");
+                break;
+            case "annotated-tag":
+                await _environment.GitAsync(repository, "tag", "-a", "ann", "-m", "ann", "HEAD~1");
+                break;
+            case "tag-deleted":
+                await _environment.GitAsync(repository, "tag", "-d", "old");
+                removesStart = true;
+                break;
+        }
+        var refs = await RefStore.ReadAsync(_environment.Runner, layout);
+        var database = ObjectDatabase.Open(layout);
+        var sessions = database.SessionsOpenedForTest;
+        var parses = database.ParseCountsForTest;
+
+        var update = await GitHistory.UpdateAsync(
+            _observed,
+            layout,
+            previous,
+            refs,
+            LogQuery.AllRefs(refs),
+            new HistoryReadOptions { Preferred = preferred, Objects = database }
+        );
+
+        Assert.Null(update.Reason);
+        Assert.Equal(0, update.Read);
+        Assert.Empty(_runs.Started);
+        Assert.Equal(sessions + (removesStart ? 1 : 0), database.SessionsOpenedForTest);
+        Assert.Equal(parses, database.ParseCountsForTest);
+        var state = Assert.IsType<HistoryState>(update.State);
+        Assert.Equal(await CrossCheckHarness.OracleAsync(_environment, repository), Shas(state));
+    }
+
+    [Theory]
+    [InlineData("branch-deleted", LogSource.Git)]
+    [InlineData("branch-deleted", LogSource.Managed)]
+    [InlineData("reset", LogSource.Git)]
+    [InlineData("reset", LogSource.Managed)]
+    public async Task Commits_no_ref_reaches_drop_out(string change, LogSource preferred)
+    {
+        var (repository, dropped) = await DroppingAsync($"{change}-{preferred}", change);
+        var (layout, _, previous) = await ReadStateAsync(repository, preferred);
+        await DropAsync(repository, change);
+        var refs = await RefStore.ReadAsync(_environment.Runner, layout);
+
+        var update = await GitHistory.UpdateAsync(_observed, layout, previous, refs, LogQuery.AllRefs(refs));
+
+        Assert.Null(update.Reason);
+        Assert.Equal(3, update.Dropped);
+        var state = Assert.IsType<HistoryState>(update.State);
+        Assert.Equal(await CrossCheckHarness.OracleAsync(_environment, repository), Shas(state));
+        foreach (var sha in dropped)
+            Assert.Equal(-1, state.IndexOf(sha));
+    }
+
+    [Theory]
+    [InlineData(LogSource.Git)]
+    [InlineData(LogSource.Managed)]
+    public async Task Two_tips_with_one_committer_date_keep_git_s_order(LogSource preferred)
+    {
+        var repository = await LinearAsync($"same-date-{preferred}", 3);
+        var tree = await Rev(repository, "HEAD^{tree}");
+        var parent = await Rev(repository, "HEAD");
+        foreach (var name in new[] { "one", "two" })
+        {
+            var text =
+                $"tree {tree}\nparent {parent}\nauthor A <a@example.com> 1900000000 +0000\n"
+                + $"committer A <a@example.com> 1900000000 +0000\n\n{name}\n";
+            var result = await _environment.Runner.RunAsync(
+                new GitInvocation(repository, ["hash-object", "-t", "commit", "-w", "--stdin"])
+                {
+                    IsRead = false,
+                    StandardInput = Encoding.UTF8.GetBytes(text),
+                }
+            );
+            Assert.True(result.Success, result.StandardError);
+            await _environment.GitAsync(repository, "branch", name, result.OutputText.Trim());
+        }
+        var (layout, _, previous) = await ReadStateAsync(repository, preferred);
+        await _environment.GitAsync(repository, "branch", "third", "HEAD~1");
+        var refs = await RefStore.ReadAsync(_environment.Runner, layout);
+
+        var update = await GitHistory.UpdateAsync(_observed, layout, previous, refs, LogQuery.AllRefs(refs));
+
+        Assert.Null(update.Reason);
+        var state = Assert.IsType<HistoryState>(update.State);
+        Assert.Equal(await CrossCheckHarness.OracleAsync(_environment, repository), Shas(state));
+    }
+
+    [Fact]
+    public async Task A_state_that_does_not_close_asks_for_a_full_read()
+    {
+        var a = new string('a', 40);
+        var b = new string('b', 40);
+        var c = new string('c', 40);
+        var outside = new string('f', 40);
+        var refs = new RefSnapshot(
+            new HeadState(a, "main", false),
+            [
+                new GitRef("refs/heads/main", RefKind.LocalBranch, "main", a, null, null),
+                new GitRef("refs/heads/new", RefKind.LocalBranch, "new", c, null, null),
+            ]
+        );
+        var query = LogQuery.AllRefs(refs);
+        var layout = new RepositoryLayout(
+            _environment.Root,
+            Path.Combine(_environment.Root, ".git"),
+            Path.Combine(_environment.Root, ".git"),
+            false,
+            false,
+            false,
+            ObjectFormat.Sha1,
+            RefStorage.Files
+        );
+        HistoryState State(string bParent) =>
+            HistoryState.CreateForTest([Commit(a, 3, b), Commit(b, 2, bParent), Commit(c, 1)], query, [new HistoryStart(a, a)]);
+
+        var open = await GitHistory.UpdateAsync(_observed, layout, State(outside), refs, query);
+        var closed = await GitHistory.UpdateAsync(_observed, layout, State(c), refs, query);
+
+        Assert.Equal(FullReadReason.NotClosed, open.Reason);
+        Assert.Null(open.State);
+        Assert.Null(closed.Reason);
+        Assert.Equal(0, closed.Dropped);
+        Assert.Equal(new[] { a, b, c }, Shas(Assert.IsType<HistoryState>(closed.State)));
+        Assert.Empty(_runs.Started);
+    }
+
+    [Fact]
+    public async Task The_previous_state_is_untouched()
+    {
+        var (repository, dropped) = await DroppingAsync("untouched", "reset");
+        var (layout, _, previous) = await ReadStateAsync(repository, LogSource.Git);
+        var count = previous.Commits.Count;
+        var instances = previous.Commits.ToList();
+        var position = previous.IndexOf(dropped[0]);
+        await DropAsync(repository, "reset");
+        var refs = await RefStore.ReadAsync(_environment.Runner, layout);
+
+        var update = await GitHistory.UpdateAsync(_observed, layout, previous, refs, LogQuery.AllRefs(refs));
+
+        Assert.Equal(count - 3, Assert.IsType<HistoryState>(update.State).Commits.Count);
+        Assert.Equal(count, previous.Commits.Count);
+        for (var i = 0; i < count; i++)
+            Assert.Same(instances[i], previous.Commits[i]);
+        Assert.Equal(position, previous.IndexOf(dropped[0]));
+    }
+
+    [Theory]
+    [InlineData(LogSource.Git)]
+    [InlineData(LogSource.Managed)]
+    public async Task An_unseen_id_outside_the_state_is_unresolved_for_now(LogSource preferred)
+    {
+        var repository = await LinearAsync($"unseen-{preferred}", 3);
+        var (layout, _, previous) = await ReadStateAsync(repository, preferred);
+        await _environment.CommitFileAsync(repository, "file.txt", "new", "new");
+        var refs = await RefStore.ReadAsync(_environment.Runner, layout);
+
+        var update = await GitHistory.UpdateAsync(_observed, layout, previous, refs, LogQuery.AllRefs(refs));
+
+        Assert.Equal(FullReadReason.StartObjectUnresolved, update.Reason);
+    }
+
     public void Dispose() => _environment.Dispose();
+
+    private static CommitInfo Commit(string sha, long seconds, params string[] parents)
+    {
+        var signature = new GitSignature("A", "a@example.com", DateTimeOffset.FromUnixTimeSeconds(seconds));
+        return new CommitInfo(sha, parents, signature, signature, sha[..1]);
+    }
+
+    private static List<string> Shas(HistoryState state) => [.. state.Commits.Select(commit => commit.Sha)];
+
+    // A repository whose change leaves three commits no ref reaches: an unmerged branch deleted, or the only branch
+    // reset by three commits. Returns the three SHAs.
+    private async Task<(string Repository, List<string> Dropped)> DroppingAsync(string name, string change)
+    {
+        if (change == "reset")
+        {
+            var linear = await LinearAsync(name, 6);
+            return (linear, [await Rev(linear, "HEAD"), await Rev(linear, "HEAD~1"), await Rev(linear, "HEAD~2")]);
+        }
+        var repository = await LinearAsync(name, 2);
+        await _environment.GitAsync(repository, "checkout", "-q", "-b", "side");
+        var dropped = new List<string>();
+        for (var i = 1; i <= 3; i++)
+            dropped.Add(await _environment.CommitFileAsync(repository, "side.txt", $"side {i}", $"side {i}"));
+        await _environment.GitAsync(repository, "checkout", "-q", "main");
+        return (repository, dropped);
+    }
+
+    private Task<string> DropAsync(string repository, string change) =>
+        change == "reset"
+            ? _environment.GitAsync(repository, "reset", "-q", "--hard", "HEAD~3")
+            : _environment.GitAsync(repository, "branch", "-D", "side");
 
     // The snapshot and the state of one complete read through the snapshot overload; Tasks 23 to 25 reuse it.
     internal async Task<(RepositoryLayout Layout, RefSnapshot Refs, HistoryState State)> ReadStateAsync(
         string repository,
         LogSource preferred,
-        LogQuery? query = null
+        LogQuery? query = null,
+        bool commitGraph = true
     )
     {
         var (layout, refs) = await SnapshotAsync(repository);
-        if (preferred == LogSource.Managed && !refs.Head.IsUnborn)
+        var managed = preferred == LogSource.Managed && commitGraph && !refs.Head.IsUnborn;
+        if (managed)
             await _environment.GitAsync(repository, "commit-graph", "write", "--reachable");
         var read = GitHistory.ReadAsync(
             _environment.Runner,
@@ -215,6 +478,8 @@ public sealed class HistoryUpdateTests : IDisposable
             new HistoryReadOptions { Preferred = preferred }
         );
         await foreach (var _ in read) { }
+        if (managed)
+            Assert.Equal(LogSource.Managed, read.Reader);
         return (layout, refs, read.State ?? throw new InvalidOperationException("the read kept no state"));
     }
 

@@ -646,8 +646,108 @@ public static class GitHistory
             return Full(FullReadReason.StartObjectMissing);
         if (starts.SequenceEqual(previous.Starts.Select(start => start.Id), StringComparer.Ordinal))
             return Task.FromResult(new HistoryUpdate(previous, null, 0, 0, null));
-        // A full read is always a correct answer; the update's own steps answer the rest.
-        return Full(FullReadReason.NotClosed);
+        return Task.FromResult(UpdateOverKnownCommits(previous, refs, query, starts, cancellationToken));
+    }
+
+    // Resolves the starting objects against the state, keeps the commits they reach, checks that every kept commit's
+    // parents are kept, and orders the kept commits as the full walk would. Reads no object and starts no process.
+    private static HistoryUpdate UpdateOverKnownCommits(
+        HistoryState previous,
+        RefSnapshot refs,
+        LogQuery query,
+        List<string> starts,
+        CancellationToken cancellationToken
+    )
+    {
+        var recorded = new Dictionary<string, string?>(previous.Starts.Count, StringComparer.Ordinal);
+        foreach (var start in previous.Starts)
+            recorded.TryAdd(start.Id, start.Commit);
+        Dictionary<string, string>? peeled = null;
+        var resolved = new List<HistoryStart>(starts.Count);
+        foreach (var id in starts)
+        {
+            if (!recorded.TryGetValue(id, out var commit))
+            {
+                if (previous.IndexOf(id) >= 0)
+                    commit = id;
+                else
+                {
+                    peeled ??= PeeledTargets(refs);
+                    if (!peeled.TryGetValue(id, out var target) || previous.IndexOf(target) < 0)
+                        return new HistoryUpdate(null, FullReadReason.StartObjectUnresolved, 0, 0, null);
+                    commit = target;
+                }
+            }
+            resolved.Add(new HistoryStart(id, commit));
+        }
+
+        var commits = previous.Commits;
+        var kept = new bool[commits.Count];
+        var keptCount = 0;
+        var pending = new Stack<int>();
+        foreach (var start in resolved)
+        {
+            if (start.Commit is null)
+                continue;
+            var position = previous.IndexOf(start.Commit);
+            if (position < 0)
+                return new HistoryUpdate(null, FullReadReason.NotClosed, 0, 0, null);
+            if (kept[position])
+                continue;
+            kept[position] = true;
+            keptCount++;
+            pending.Push(position);
+        }
+        while (pending.Count > 0)
+        {
+            foreach (var parent in commits[pending.Pop()].Parents)
+            {
+                var position = previous.IndexOf(parent);
+                if (position < 0)
+                    return new HistoryUpdate(null, FullReadReason.NotClosed, 0, 0, null);
+                if (kept[position])
+                    continue;
+                kept[position] = true;
+                keptCount++;
+                pending.Push(position);
+            }
+            if ((keptCount & 1023) == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+        }
+
+        var nodes = new Dictionary<string, HistoryNode>(keptCount, StringComparer.Ordinal);
+        for (var i = 0; i < commits.Count; i++)
+        {
+            if (!kept[i])
+                continue;
+            var commit = commits[i];
+            var parents = commit.Parents as string[] ?? [.. commit.Parents];
+            var date = (ulong)Math.Max(0L, commit.Committer.When.ToUnixTimeSeconds());
+            nodes.TryAdd(commit.Sha, new HistoryNode(commit.Sha, parents, date) { Info = commit });
+        }
+        var startNodes = new List<HistoryNode>();
+        var seen = new HashSet<HistoryNode>(ReferenceEqualityComparer.Instance);
+        foreach (var start in resolved)
+        {
+            if (start.Commit is not null && seen.Add(nodes[start.Commit]))
+                startNodes.Add(nodes[start.Commit]);
+        }
+        var order = HistoryWalker.TopologicalOrder(startNodes, nodes, cancellationToken);
+        var ordered = order.ConvertAll(node => node.Info!);
+        var state = new HistoryState(ordered, query, resolved, previous.ReplaceRefs, previous.Files);
+        return new HistoryUpdate(state, null, 0, commits.Count - keptCount, null);
+    }
+
+    // A ref's object ID to the commit it peels to, for refs the snapshot carries a peeled target for.
+    private static Dictionary<string, string> PeeledTargets(RefSnapshot refs)
+    {
+        var peeled = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var gitRef in refs.Refs)
+        {
+            if (gitRef.PeeledTarget is not null)
+                peeled.TryAdd(gitRef.Target, gitRef.PeeledTarget);
+        }
+        return peeled;
     }
 
     // A recorded starting object the new snapshot no longer names, looked up where the store can be read; a session
