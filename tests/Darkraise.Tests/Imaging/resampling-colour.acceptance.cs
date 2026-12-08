@@ -1,3 +1,4 @@
+using Darkraise.Imaging.Tests.Codecs;
 using Darkraise.Imaging.Tests.Color;
 using Xunit;
 
@@ -78,4 +79,35 @@ public sealed class ResamplingColourAcceptanceTests
         formats.Alpha_is_carried();
         formats.A_model_mismatch_names_both();
     }
+
+    [Fact]
+    public void A16_DecodeToProfileGivesTheTransformOfThePlainDecode() =>
+        new ColorEntryPointTests().DecodeToProfile_equals_the_transform_of_the_plain_decode();
+
+    // The codec module cannot convert colour, because it references nothing of the colour module, and a plain decode
+    // of a tagged file returns the stored pixels with the profile. Every fixture's bytes are held by the decode
+    // conformance theory (ConformanceTests), which this epic leaves unchanged.
+    [Fact]
+    public void A17_NothingConvertsColourUnlessAsked()
+    {
+        new CodecArchitectureAcceptanceTests().The_colour_and_resampling_modules_keep_their_layer();
+        new ColorEntryPointTests().A_plain_decode_keeps_the_stored_pixels_and_the_profile();
+    }
+
+    // The out overloads' half is A16's test, which asserts the outcome both entry points return.
+    [Fact]
+    public void A18_TheSinkReportsWhatItDidWithTheSourceProfile()
+    {
+        var sink = new ColorConvertingSinkTests();
+        foreach (var row in ColorConvertingSinkTests.Cases)
+            sink.Outcome_follows_the_source_profile(row.Data);
+        sink.Strict_profiles_throw();
+        sink.The_inner_header_is_the_target_s();
+        sink.Untagged_gray_and_lab_pixels_take_their_defaults();
+        new ColorEntryPointTests().DecodeToProfile_equals_the_transform_of_the_plain_decode();
+    }
+
+    [Fact]
+    public void A25_TheColourAndResamplingModulesKeepTheirLayer() =>
+        new CodecArchitectureAcceptanceTests().The_colour_and_resampling_modules_keep_their_layer();
 }
