@@ -50,19 +50,16 @@ public static class JobStoreSchema
                 scope.StoreLog.Count(line => line == ("Information", "Job tables created")),
                 "the creation's log lines"
             );
+            string[] created = [.. scope.CommandTexts.Where(text => text.StartsWith("CREATE TABLE", StringComparison.Ordinal))];
             foreach (string table in (string[])["Jobs", "RecurringJobs", "JobHistory"])
             {
                 Check.Equal(
                     1,
-                    scope.CommandTexts.Count(text => text.StartsWith($"CREATE TABLE \"{table}\" (", StringComparison.Ordinal)),
-                    $"the CREATE TABLE texts of {table}"
+                    created.Count(text => text["CREATE TABLE".Length..].StartsWith($" \"{table}\" (", StringComparison.Ordinal)),
+                    $"the texts that create {table}"
                 );
             }
-            Check.Equal(
-                3,
-                scope.CommandTexts.Count(text => text.StartsWith("CREATE TABLE ", StringComparison.Ordinal)),
-                "the CREATE TABLE texts of sixteen first operations"
-            );
+            Check.Equal(3, created.Length, "the texts that create a table in sixteen first operations");
         }
 
         await using SchemaScope other = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
@@ -122,25 +119,30 @@ public static class JobStoreSchema
 
     public static async Task Jobs_refuses_tables_without_the_claim_columns(DatabaseServer server, CancellationToken cancellation)
     {
+        await using SchemaScope schema = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
         await using JobStoreScope scope = await JobStoreScope
-            .CreateAsync(server, cancellation, createTables: false)
+            .CreateAsync(schema, cancellation, createTables: false)
             .ConfigureAwait(false);
-        await scope
-            .Schema.ExecuteAsync(
-                "CREATE TABLE \"Jobs\" (\"Id\" character varying(32) PRIMARY KEY, \"JobTypeName\" text NOT NULL, \"State\" integer NOT NULL)",
+        await schema
+            .ExecuteAsync(
+                $"CREATE TABLE {schema.Schema}.\"Jobs\" "
+                    + "(\"Id\" character varying(32) PRIMARY KEY, \"JobTypeName\" text NOT NULL, \"State\" integer NOT NULL)",
                 cancellation
             )
             .ConfigureAwait(false);
-        await scope
-            .Schema.ExecuteAsync("CREATE TABLE \"RecurringJobs\" (\"Id\" character varying(200) PRIMARY KEY)", cancellation)
-            .ConfigureAwait(false);
-        await scope
-            .Schema.ExecuteAsync(
-                "CREATE TABLE \"JobHistory\" (\"Id\" bigint PRIMARY KEY, \"JobId\" character varying(32) NOT NULL)",
+        await schema
+            .ExecuteAsync(
+                $"CREATE TABLE {schema.Schema}.\"RecurringJobs\" (\"Id\" character varying(200) PRIMARY KEY)",
                 cancellation
             )
             .ConfigureAwait(false);
-        await scope.Schema.ExecuteAsync("INSERT INTO \"Jobs\" VALUES ('kept', 'Other', 3)", cancellation).ConfigureAwait(false);
+        await schema
+            .ExecuteAsync(
+                $"CREATE TABLE {schema.Schema}.\"JobHistory\" (\"Id\" bigint PRIMARY KEY, \"JobId\" character varying(32) NOT NULL)",
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await schema.ExecuteAsync("INSERT INTO \"Jobs\" VALUES ('kept', 'Other', 3)", cancellation).ConfigureAwait(false);
 
         InvalidOperationException ensured = await Check
             .ThrowsAsync<InvalidOperationException>(

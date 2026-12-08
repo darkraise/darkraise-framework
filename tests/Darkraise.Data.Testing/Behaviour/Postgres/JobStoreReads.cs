@@ -282,19 +282,21 @@ public static class JobStoreReads
 
     public static async Task Jobs_an_upsert_gives_up_after_three_rounds(DatabaseServer server, CancellationToken cancellation)
     {
-        await using JobStoreScope scope = await JobStoreScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using SchemaScope schema = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using JobStoreScope scope = await JobStoreScope.CreateAsync(schema, cancellation).ConfigureAwait(false);
         // Every insert meets the duplicate key's SQLSTATE while no row exists: what a store sees when other writers
         // insert and delete the row between its update and its insert.
-        await scope
-            .Schema.ExecuteAsync(
-                "CREATE FUNCTION drt_refuse_insert() RETURNS trigger LANGUAGE plpgsql AS "
+        await schema
+            .ExecuteAsync(
+                $"CREATE FUNCTION {schema.Schema}.drt_refuse_insert() RETURNS trigger LANGUAGE plpgsql AS "
                     + "'BEGIN RAISE EXCEPTION ''refused'' USING ERRCODE = ''23505''; END'",
                 cancellation
             )
             .ConfigureAwait(false);
-        await scope
-            .Schema.ExecuteAsync(
-                "CREATE TRIGGER drt_refuse BEFORE INSERT ON \"RecurringJobs\" FOR EACH ROW EXECUTE FUNCTION drt_refuse_insert()",
+        await schema
+            .ExecuteAsync(
+                $"CREATE TRIGGER drt_refuse BEFORE INSERT ON {schema.Schema}.\"RecurringJobs\" "
+                    + $"FOR EACH ROW EXECUTE FUNCTION {schema.Schema}.drt_refuse_insert()",
                 cancellation
             )
             .ConfigureAwait(false);
