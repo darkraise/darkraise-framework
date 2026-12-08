@@ -375,6 +375,12 @@ public static class BehaviourSuite
         Test(JobStoreSchema.Jobs_create_get_and_delete_round_trip, "postgres"),
         Test(JobStoreSchema.Jobs_two_prefixes_use_their_own_tables, "postgres"),
         Test(JobStoreSchema.Jobs_a_failed_first_use_is_tried_again, "postgres"),
+        Test(JobStoreReads.Jobs_state_pages_are_newest_first_with_id_as_the_tie_break, "postgres"),
+        Test(JobStoreReads.Jobs_history_is_returned_in_insertion_order, "postgres"),
+        Test(JobStoreReads.Jobs_due_retry_and_continuation_reads_follow_the_file_stores_predicates, "postgres"),
+        Test(JobStoreReads.Jobs_statistics_count_each_state_and_the_recurring_jobs, "postgres"),
+        Test(JobStoreReads.Jobs_a_concurrent_upsert_of_a_new_id_stores_one_row, "postgres"),
+        Test(JobStoreReads.Jobs_an_upsert_gives_up_after_three_rounds, "postgres"),
 #endif
     ];
 
