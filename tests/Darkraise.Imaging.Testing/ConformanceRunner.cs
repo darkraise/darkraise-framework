@@ -90,6 +90,28 @@ public static class ConformanceRunner
         }
     }
 
+    // The registry refuses a file no codec's sniff accepts as an unknown format, whatever the file is. The exception a
+    // row names is then the one the decoder of the row's extension gives the file; null when a codec took the file,
+    // no decoder has the extension or that decoder does not refuse.
+    private static FileFormatException? DecoderRefusal(CodecRegistry registry, IByteSource source, string extension)
+    {
+        if (registry.Detect(source, extension) is not null)
+            return null;
+        IImageCodec? decoder = registry.Codecs.FirstOrDefault(codec =>
+            codec.Capabilities.HasFlag(CodecCapabilities.Decode)
+            && codec.Format.Extensions.Contains(extension, StringComparer.OrdinalIgnoreCase)
+        );
+        try
+        {
+            decoder?.Identify(source, DecodeLimits.Default, CancellationToken.None);
+        }
+        catch (FileFormatException ex) when (ex is not CodecFaultException)
+        {
+            return ex;
+        }
+        return null;
+    }
+
     // Returns null when the engine agrees with the reference. Only the decode call is classified: a typed refusal
     // is a disagreement to compare against the reference, and every other exception propagates to a Fail.
     private static string? Disagreement(
@@ -112,25 +134,34 @@ public static class ConformanceRunner
             return FramesDisagreement(registry, frameSource, row, formatDirectory, tolerance);
         }
         string? tupleType = null;
-        PixelBuffer? reference = decodeRow
-            ? PamFile.Read(
-                Path.Combine(
-                    formatDirectory,
-                    row.Reference ?? throw new InvalidDataException($"decode row {row.Id} has no reference")
-                ),
-                out tupleType
+        string? referencePath = decodeRow
+            ? Path.Combine(
+                formatDirectory,
+                row.Reference ?? throw new InvalidDataException($"decode row {row.Id} has no reference")
             )
             : null;
+        bool floatRow = referencePath?.EndsWith(".f32", StringComparison.Ordinal) == true;
+        float[]? floats = floatRow
+            ? FloatRowsFile.Read(
+                referencePath!,
+                row.Width ?? throw new InvalidDataException($"float row {row.Id} has no width"),
+                row.Height ?? throw new InvalidDataException($"float row {row.Id} has no height"),
+                row.Channels ?? throw new InvalidDataException($"float row {row.Id} has no channels")
+            )
+            : null;
+        PixelBuffer? reference = decodeRow && !floatRow ? PamFile.Read(referencePath!, out tupleType) : null;
         bool cmyk = tupleType == "CMYK";
         int? denominator = row.Decode is null ? null : Denominator(row);
 
         using var source = ByteSource.FromFile(Path.Combine(formatDirectory, row.Input));
+        // A TGA has no signature, so every registry call takes the row's extension as its hint.
+        string extension = Path.GetExtension(row.Input);
         EnginePixelBuffer? decoded = null;
         ImageInfo? info = null;
         FileFormatException? refusal = null;
         try
         {
-            (decoded, info) = DecodeRow(registry, source, denominator, cmyk);
+            (decoded, info) = DecodeRow(registry, source, extension, denominator, native: cmyk || floatRow);
         }
         catch (FileFormatException ex) when (ex is not CodecFaultException)
         {
@@ -140,14 +171,25 @@ public static class ConformanceRunner
         using (decoded)
         {
             if (!decodeRow)
-                return refusal is null ? $"decoded where the reference refused: {row.ReferenceMessage}" : null;
+            {
+                if (refusal is null)
+                    return $"decoded where the reference refused: {row.ReferenceMessage}";
+                if (row.Exception is null)
+                    return null;
+                // A row that names its exception is refused with that type and no other.
+                refusal = DecoderRefusal(registry, source, extension) ?? refusal;
+                return refusal.GetType().Name == row.Exception
+                    ? null
+                    : $"refused with {refusal.GetType().Name} where the manifest records {row.Exception}: {refusal.Message}";
+            }
             if (refusal is not null)
                 return $"refused where the reference decoded: {refusal.GetType().Name}: {refusal.Message}";
             if (cmyk && decoded!.Format.ColorModel != ColorModel.Cmyk)
                 return $"decoded {decoded.Format} where the reference is CMYK";
-            return Compare(ToTesting(decoded!), reference!.Value, tolerance)
+            return FormatDisagreement(row, info!)
+                ?? (floatRow ? CompareFloats(decoded!, floats!, row) : Compare(ToTesting(decoded!), reference!.Value, tolerance))
                 ?? WarningsDisagreement(row, info!)
-                ?? InfoDisagreement(registry, source, info!);
+                ?? InfoDisagreement(registry, source, extension, info!);
         }
     }
 
@@ -162,12 +204,13 @@ public static class ConformanceRunner
     )
     {
         var frames = new FrameCollector();
+        string extension = Path.GetExtension(row.Input);
         try
         {
             ImageInfo info;
             try
             {
-                info = registry.DecodeFrames(source, new DecodeRequest(), frames);
+                info = registry.DecodeFrames(source, new DecodeRequest(), frames, extension);
             }
             catch (FileFormatException ex) when (ex is not CodecFaultException)
             {
@@ -176,6 +219,10 @@ public static class ConformanceRunner
             frames.Finish();
             if (frames.Buffers.Count != row.Frames!.Count)
                 return $"decoded {frames.Buffers.Count} frames where the reference has {row.Frames.Count}";
+            if (FormatDisagreement(row, info) is { } format)
+                return format;
+            if (FrameSizesDisagreement(registry, source, row, frames.Sizes) is { } sizes)
+                return sizes;
             for (int i = 0; i < row.Frames.Count; i++)
             {
                 var reference = PamFile.Read(Path.Combine(formatDirectory, row.Frames[i]), out _);
@@ -195,20 +242,90 @@ public static class ConformanceRunner
                 ImageInfo single = registry.Decode(
                     source,
                     new DecodeRequest { Frame = n },
-                    new ConvertingSink(buffer, PixelFormat.Rgba16)
+                    new ConvertingSink(buffer, PixelFormat.Rgba16),
+                    extension
                 );
                 using var decoded = buffer.TakeBuffer();
                 if (Compare(ToTesting(decoded), ToTesting(frames.Buffers[n]), tolerance) is { } singleDiff)
                     return $"Decode of frame {n} differs from DecodeFrames' frame {n}: {singleDiff}";
-                if (Agreement(registry.Identify(source), single, $"Decode of frame {n}") is { } decodeInfo)
+                if (
+                    Agreement(registry.Identify(source, extensionHint: extension), single, $"Decode of frame {n}") is
+                    { } decodeInfo
+                )
                     return decodeInfo;
             }
-            return Agreement(registry.Identify(source), info, "DecodeFrames");
+            return Agreement(registry.Identify(source, extensionHint: extension), info, "DecodeFrames");
         }
         finally
         {
             frames.Dispose();
         }
+    }
+
+    private static string? FormatDisagreement(ConformanceCase row, ImageInfo info)
+    {
+        if (row.PixelFormat is null)
+            return null;
+        if (!ConformancePixelFormats.TryParse(row.PixelFormat, out var expected))
+            throw new InvalidDataException($"case {row.Id} has pixelFormat '{row.PixelFormat}'");
+        return info.PixelFormat == expected
+            ? null
+            : $"pixel format: expected {row.PixelFormat}, decoded {ConformancePixelFormats.Name(info.PixelFormat)}";
+    }
+
+    // Each frame's stored size in frame order, and Identify's size against frame 0's.
+    private static string? FrameSizesDisagreement(
+        CodecRegistry registry,
+        IByteSource source,
+        ConformanceCase row,
+        List<SizeI> decoded
+    )
+    {
+        if (row.FrameSizes is not { } expected)
+            return null;
+        string extension = Path.GetExtension(row.Input);
+        for (int i = 0; i < expected.Count; i++)
+            if (decoded[i] != expected[i])
+                return string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"frame {i}: expected {expected[i].Width}x{expected[i].Height}, decoded {decoded[i].Width}x{decoded[i].Height}"
+                );
+        ImageInfo identified = registry.Identify(source, extensionHint: extension);
+        return identified.Width == expected[0].Width && identified.Height == expected[0].Height
+            ? null
+            : string.Create(
+                CultureInfo.InvariantCulture,
+                $"Identify reports {identified.Width}x{identified.Height} where frame 0 is {expected[0].Width}x{expected[0].Height}"
+            );
+    }
+
+    // A PFM reference: every float compared by its bits, so -0 differs from 0 and each NaN payload counts.
+    private static string? CompareFloats(EnginePixelBuffer decoded, float[] reference, ConformanceCase row)
+    {
+        if (decoded.Format.SampleType != SampleType.Float32 || decoded.Format.ChannelCount != row.Channels)
+            return $"decoded {decoded.Format} where the reference has {row.Channels} float channels";
+        if (decoded.Width != row.Width || decoded.Height != row.Height)
+            return string.Create(
+                CultureInfo.InvariantCulture,
+                $"size {decoded.Width}x{decoded.Height} differs from the reference's {row.Width}x{row.Height}"
+            );
+        int perRow = decoded.Width * row.Channels!.Value;
+        for (int y = 0; y < decoded.Height; y++)
+        {
+            ReadOnlySpan<float> samples = MemoryMarshal.Cast<byte, float>(decoded.GetRow(0, y))[..perRow];
+            for (int i = 0; i < perRow; i++)
+            {
+                int index = y * perRow + i;
+                int a = BitConverter.SingleToInt32Bits(samples[i]),
+                    e = BitConverter.SingleToInt32Bits(reference[index]);
+                if (a != e)
+                    return string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"sample {index} differs: {samples[i]:R} (0x{a:X8}) vs {reference[index]:R} (0x{e:X8})"
+                    );
+            }
+        }
+        return null;
     }
 
     private static string? WarningsDisagreement(ConformanceCase row, ImageInfo info)
@@ -223,11 +340,15 @@ public static class ConformanceRunner
 
     // A29: Identify, Decode and DecodeFrames describe the same frame count, animation and pixel format. A sink that
     // declines frame 0 makes DecodeFrames describe the file without decoding it again.
-    private static string? InfoDisagreement(CodecRegistry registry, IByteSource source, ImageInfo decoded)
+    private static string? InfoDisagreement(CodecRegistry registry, IByteSource source, string extension, ImageInfo decoded)
     {
-        ImageInfo identified = registry.Identify(source);
+        ImageInfo identified = registry.Identify(source, extensionHint: extension);
         return Agreement(identified, decoded, "Decode")
-            ?? Agreement(identified, registry.DecodeFrames(source, new DecodeRequest(), new DecliningFrames()), "DecodeFrames");
+            ?? Agreement(
+                identified,
+                registry.DecodeFrames(source, new DecodeRequest(), new DecliningFrames(), extension),
+                "DecodeFrames"
+            );
     }
 
     private static string? Agreement(ImageInfo identified, ImageInfo other, string call) =>
@@ -243,19 +364,21 @@ public static class ConformanceRunner
         public IPixelSink? BeginFrame(int index, TimeSpan delay) => null;
     }
 
-    // Gathers each delivered frame as Rgba16.
+    // Gathers each delivered frame as Rgba16, and the size its header gave.
     private sealed class FrameCollector : IFrameSink, IDisposable
     {
         private readonly List<BufferSink> _sinks = [];
 
         public List<EnginePixelBuffer> Buffers { get; } = [];
 
+        public List<SizeI> Sizes { get; } = [];
+
         public IPixelSink? BeginFrame(int index, TimeSpan delay)
         {
             TakeLast();
             var sink = new BufferSink();
             _sinks.Add(sink);
-            return new ConvertingSink(sink, PixelFormat.Rgba16);
+            return new SizeRecorder(new ConvertingSink(sink, PixelFormat.Rgba16), Sizes);
         }
 
         public void Dispose()
@@ -276,23 +399,42 @@ public static class ConformanceRunner
         public void Finish() => TakeLast();
     }
 
-    // A CMYK reference holds the stored values, so a CMYK row decodes to the codec's native format.
+    private sealed class SizeRecorder(IPixelSink inner, List<SizeI> sizes) : IPixelSink
+    {
+        public void Begin(ImageHeader header)
+        {
+            sizes.Add(header.Size);
+            inner.Begin(header);
+        }
+
+        public void WriteRows(int plane, int y, int rowCount, ReadOnlySpan<byte> rows, int stride) =>
+            inner.WriteRows(plane, y, rowCount, rows, stride);
+    }
+
+    // A CMYK reference holds the stored values and a PFM reference the floats, so those rows decode to the codec's
+    // native format.
     private static (EnginePixelBuffer Buffer, ImageInfo Info) DecodeRow(
         CodecRegistry registry,
         IByteSource source,
+        string extension,
         int? denominator,
-        bool cmyk
+        bool native
     )
     {
-        PixelFormat? target = cmyk ? null : PixelFormat.Rgba16;
+        PixelFormat? target = native ? null : PixelFormat.Rgba16;
         var request = new DecodeRequest();
         if (denominator is { } d)
         {
-            ImageInfo identified = registry.Identify(source);
+            ImageInfo identified = registry.Identify(source, extensionHint: extension);
             request = new DecodeRequest { TargetSize = new SizeI(CeilDiv(identified.Width, d), CeilDiv(identified.Height, d)) };
         }
         using var buffer = new BufferSink();
-        ImageInfo info = registry.Decode(source, request, target is { } format ? new ConvertingSink(buffer, format) : buffer);
+        ImageInfo info = registry.Decode(
+            source,
+            request,
+            target is { } format ? new ConvertingSink(buffer, format) : buffer,
+            extension
+        );
         return (buffer.TakeBuffer(), info);
     }
 

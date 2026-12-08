@@ -3,6 +3,7 @@ using Darkraise.Jobs;
 using Darkraise.Jobs.Client;
 using Darkraise.Jobs.Server;
 using Darkraise.Jobs.Storage;
+using Darkraise.Logging;
 
 namespace Darkraise.Tests.Jobs;
 
@@ -204,5 +205,83 @@ public class JobsRegistrationTests : IDisposable
 
         var resolved = container.GetRequiredService<IJobStorage>();
         Assert.Same(customStorage, resolved);
+    }
+
+    [Theory]
+    [InlineData("AddJobs then ConfigureFileStorage")]
+    [InlineData("AddJobs default")]
+    [InlineData("JobsBuilder ConfigureFileStorage")]
+    public async Task The_file_store_reports_through_the_jobs_storage_logger(string registration)
+    {
+        using (var seed = new FileJobStorage(new FileStorageOptions { Directory = _testDir }))
+        {
+            await seed.CreateJobAsync(new JobRecord { Id = "first", JobTypeName = "TestJob, TestAssembly" });
+            await seed.CreateJobAsync(new JobRecord { Id = "second", JobTypeName = "TestJob, TestAssembly" });
+        }
+
+        File.Delete(Path.Combine(_testDir, "jobs.json"));
+        var sink = new RecordingSink();
+        var container = new ServiceContainer();
+        container.AddLogging(builder => builder.AddSink(sink));
+        switch (registration)
+        {
+            case "AddJobs then ConfigureFileStorage":
+                container.AddJobs().ConfigureFileStorage(fs => fs.Directory = _testDir);
+                break;
+            case "AddJobs default":
+                container.RegisterInstance(typeof(FileStorageOptions), new FileStorageOptions { Directory = _testDir });
+                container.AddJobs();
+                break;
+            default:
+                new JobsBuilder(container).ConfigureFileStorage(fs => fs.Directory = _testDir);
+                break;
+        }
+
+        var storage = container.GetRequiredService<IJobStorage>();
+        await storage.GetJobsByStateAsync(JobState.Enqueued);
+
+        var warning = Assert.Single(sink.Events, logEvent => logEvent.Level == LogLevel.Warning);
+        Assert.Equal("Jobs.Storage", warning.SourceContext);
+    }
+
+    private sealed class RecordingSink : ILogSink
+    {
+        private readonly Lock _gate = new();
+        private readonly List<LogEvent> _events = [];
+
+        public IReadOnlyList<LogEvent> Events
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return [.. _events];
+                }
+            }
+        }
+
+        public string Name => "recording";
+
+        public LogLevel MinimumLevel => LogLevel.Trace;
+
+        public void Emit(LogEvent logEvent)
+        {
+            lock (_gate)
+            {
+                _events.Add(logEvent);
+            }
+        }
+
+        public ValueTask EmitAsync(LogEvent logEvent, CancellationToken cancellationToken = default)
+        {
+            Emit(logEvent);
+            return ValueTask.CompletedTask;
+        }
+
+        public void Flush() { }
+
+        public ValueTask FlushAsync(CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
+
+        public void Dispose() { }
     }
 }

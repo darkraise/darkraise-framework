@@ -61,6 +61,18 @@ internal static class BenchCommand
         WebPDecode(WebPDecodeRow.AnimId, WebPInputKind.Anim),
         WebPEncode(WebPEncodeRow.LossyId, lossless: false),
         WebPEncode(WebPEncodeRow.LosslessId, lossless: true),
+        Simple(BmpDecodeRow.Id, BmpDecodeRow.Run),
+        Simple(BmpEncodeRow.Id, BmpEncodeRow.Run),
+        Simple(TgaDecodeRow.Id, TgaDecodeRow.Run),
+        Simple(TgaEncodeRow.Id, TgaEncodeRow.Run),
+        Simple(PnmDecodeRow.Id, PnmDecodeRow.Run),
+        Simple(PnmEncodeRow.Id, PnmEncodeRow.Run),
+        Simple(QoiDecodeRow.Id, QoiDecodeRow.Run),
+        new(
+            QoiEncodeRow.Id,
+            (inputs, options, warmup, passes) => QoiEncodeRow.Run(CodecRegistry.CreateDefault(), inputs, options, warmup, passes),
+            TakesOptions: true
+        ),
         new(PostgresDriverRows.ByKeyId, PostgresDriverRows.ByKeyAsync, TakesOptions: true),
         new(PostgresDriverRows.ListId, PostgresDriverRows.ListAsync, TakesOptions: true),
         new(PostgresDriverRows.InsertId, PostgresDriverRows.InsertAsync, TakesOptions: true),
@@ -87,6 +99,9 @@ internal static class BenchCommand
                 WebPEncodeRow.Run(CodecRegistry.CreateDefault(), inputs, options, lossless, warmup, passes),
             TakesOptions: true
         );
+
+    private static BenchRow Simple(string id, Func<CodecRegistry, IReadOnlyList<byte[]>, int, int, RowResult> run) =>
+        new(id, (inputs, _, warmup, passes) => run(CodecRegistry.CreateDefault(), inputs, warmup, passes), TakesOptions: false);
 
     public static int Run(string[] args, TextWriter stdout, TextWriter stderr) => Run(args, stdout, stderr, DefaultRows);
 

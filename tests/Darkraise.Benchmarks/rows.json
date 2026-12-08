@@ -39,6 +39,13 @@
         "cc=gcc"
       ],
       "lossy": true
+    },
+    "simple": {
+      "source": "tools/benchmarks/simple_bench.c",
+      "build": "d={out}.d && mkdir -p \"$d/include/netpbm\" \"$d/obj\" && curl -fsSL --retry 3 -o \"$d/libnsbmp.tar.gz\" https://download.netsurf-browser.org/libs/releases/libnsbmp-0.1.7-src.tar.gz && echo \"5407a7682a122baaaa5a15b505290e2d37df54c13c5edef4b09d12c862d82293  $d/libnsbmp.tar.gz\" | sha256sum -c --quiet - && curl -fsSL --retry 3 -o \"$d/stb_image.h\" https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_image.h && echo \"dfc2aadda6295f67f677587773f25e5bf8c8ad427ed0db7c518525c91e72e020  $d/stb_image.h\" | sha256sum -c --quiet - && curl -fsSL --retry 3 -o \"$d/stb_image_write.h\" https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_image_write.h && echo \"5d89edc8bffd848f3e138b2a1dbec67aadbed591894bde16ade7c83dc233af9b  $d/stb_image_write.h\" | sha256sum -c --quiet - && { curl -fsSL --retry 3 -o \"$d/netpbm.tgz\" https://downloads.sourceforge.net/project/netpbm/super_stable/10.86.51/netpbm-10.86.51.tgz || curl -fsSL --retry 3 -o \"$d/netpbm.tgz\" 'https://master.dl.sourceforge.net/project/netpbm/super_stable/10.86.51/netpbm-10.86.51.tgz?viasf=1'; } && echo \"17d41387e7343da10925690b813ba91c6bd901b417e51500ba4272556a4e5302  $d/netpbm.tgz\" | sha256sum -c --quiet - && curl -fsSL --retry 3 -o \"$d/qoi.h\" https://raw.githubusercontent.com/phoboslab/qoi/ffb2d2cb74a1de60819b21b939f7209aa53e91c1/qoi.h && echo \"7de6fca1a285b1c20d38f2723dec8b774eb9f144edb9710800a95feeea09375a  $d/qoi.h\" | sha256sum -c --quiet - && tar -xzf \"$d/libnsbmp.tar.gz\" -C \"$d\" && tar -xzf \"$d/netpbm.tgz\" -C \"$d\" && b=\"$d/libnsbmp-0.1.7\" && n=\"$d/netpbm-10.86.51\" && g=\"$d/include\" && cc -O2 -o \"$d/endiangen\" \"$n/buildtools/endiangen.c\" && { printf '#ifndef PM_CONFIG_H\\n#define PM_CONFIG_H\\n#include <inttypes.h>\\n#define HAVE_INT64 1\\n#define WANT_SSE 0\\n#define HAVE_FORK 1\\n#define RGB_DB_PATH \"\"\\n' && cat \"$n/pm_config.in.h\" && \"$d/endiangen\" && printf '#endif\\n'; } > \"$g/pm_config.h\" && printf '#define NETPBM_VERSION \"Netpbm 10.86.51\"\\n' > \"$g/version.h\" && : > \"$g/compile.h\" && cp \"$g\"/*.h \"$n\"/lib/*.h \"$n\"/lib/util/*.h \"$g/netpbm/\" && for f in libpm.c pmfileio.c fileio.c colorname.c libpamd.c libpbm1.c libpbm2.c libpbm3.c libpbmfont0.c libpbmfont1.c libpbmfont2.c pbmfontdata0.c pbmfontdata1.c pbmfontdata2.c libpbmfontdump.c libpgm1.c libpgm2.c libppm1.c libppm2.c libppmcmap.c libppmcolor.c libppmfuzzy.c libppmd.c ppmdfont.c standardppmdfont.c path.c libppmfloyd.c libpnm1.c libpnm2.c libpnm3.c libpam.c libpamread.c libpamwrite.c libpamn.c libpammap.c libpamcolor.c libsystem.c util/bitio.c util/filename.c util/io.c util/mallocvar.c util/matrix.c util/nsleep.c util/nstring.c util/runlength.c util/shhopt.c util/token.c util/vasprintf.c; do cc -O2 -I\"$g\" -I\"$g/netpbm\" -I\"$n/lib\" -I\"$n/lib/util\" -c \"$n/lib/$f\" -o \"$d/obj/$(echo \"$f\" | tr / -).o\" || exit 1; done && cc -O2 -o {out} {source} -I\"$d\" -I\"$b/include\" -I\"$b/src\" -I\"$g\" -I\"$g/netpbm\" -I\"$n/lib\" -I\"$n/lib/util\" -DLIBNSBMP_VERSION='\"0.1.7\"' -DSTB_COMMIT='\"6b5799bae8a1fe3792691ef4b72ae26434c3e799\"' -DNETPBM_RELEASE='\"10.86.51\"' -DQOI_COMMIT='\"ffb2d2cb74a1de60819b21b939f7209aa53e91c1\"' \"$b/src/libnsbmp.c\" \"$d\"/obj/*.o -lm",
+      "tools": [
+        "cc=gcc"
+      ]
     }
   },
   "rows": [
@@ -204,6 +211,88 @@
       "options": {
         "quality": 75,
         "effort": 4
+      },
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "bmp.decode",
+      "corpus": "benchmark.simple",
+      "native": "simple",
+      "operation": "decode.bmp",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "bmp.encode",
+      "corpus": "benchmark.simple",
+      "native": "simple",
+      "operation": "encode.bmp",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "tga.decode",
+      "corpus": "benchmark.simple",
+      "native": "simple",
+      "operation": "decode.tga",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "tga.encode",
+      "corpus": "benchmark.simple",
+      "native": "simple",
+      "operation": "encode.tga",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "pnm.decode",
+      "corpus": "benchmark.simple",
+      "native": "simple",
+      "operation": "decode.pnm",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "pnm.encode",
+      "corpus": "benchmark.simple",
+      "native": "simple",
+      "operation": "encode.pnm",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "qoi.decode",
+      "corpus": "benchmark.simple",
+      "native": "simple",
+      "operation": "decode.qoi",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "qoi.encode",
+      "corpus": "benchmark.simple",
+      "native": "simple",
+      "operation": "encode.qoi",
+      "compare": "exact",
+      "options": {
+        "checksum": "bytes"
       },
       "bar": 2.0,
       "gated": false

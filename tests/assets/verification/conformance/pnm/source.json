@@ -1,0 +1,265 @@
+{
+  "set": "commit",
+  "byteCap": 2097152,
+  "excluded": [
+    {
+      "id": "pf-color-scale-2",
+      "reason": "pfmtopam (Netpbm 10.86.51) divides every sample by the scale's magnitude; the decoder delivers the samples as stored (list N (d), owner ruling 2026-12-07)",
+      "groups": [
+        "list-n-d",
+        "pf-color"
+      ],
+      "register": 45
+    },
+    {
+      "id": "pf-gray-scale-half",
+      "reason": "pfmtopam (Netpbm 10.86.51) divides every sample by the scale's magnitude; the decoder delivers the samples as stored (list N (d), owner ruling 2026-12-07)",
+      "groups": [
+        "list-n-d",
+        "pf-gray"
+      ],
+      "register": 45
+    },
+    {
+      "id": "refuse-header-over-65536",
+      "reason": "libnetpbm 10.86.51 has no header limit and decodes the file; the decoder reads at most 65,536 header bytes (spec section 3)",
+      "groups": [
+        "refuse"
+      ],
+      "register": 38
+    },
+    {
+      "id": "refuse-pf-scale-infinite",
+      "reason": "pfmtopam (Netpbm 10.86.51) accepts an infinite scale; the decoder refuses it (list N (d), owner ruling 2026-12-07)",
+      "groups": [
+        "list-n-d",
+        "refuse"
+      ],
+      "register": 45
+    },
+    {
+      "id": "refuse-pf-scale-negative-infinite",
+      "reason": "pfmtopam (Netpbm 10.86.51) accepts an infinite scale; the decoder refuses it (list N (d), owner ruling 2026-12-07)",
+      "groups": [
+        "list-n-d",
+        "refuse"
+      ],
+      "register": 45
+    },
+    {
+      "id": "warn-corrupt-sample-p2",
+      "reason": "libnetpbm 10.86.51 refuses a token that is no number and a sample above maxval; the decoder reads zero or maxval and adds pnm.corrupt-sample (spec Decision 4)",
+      "groups": [
+        "maxval-255",
+        "p2",
+        "warn-corrupt-sample"
+      ],
+      "register": 40
+    },
+    {
+      "id": "warn-corrupt-sample-p3-above-maxval",
+      "reason": "libnetpbm 10.86.51 refuses a token that is no number and a sample above maxval; the decoder reads zero or maxval and adds pnm.corrupt-sample (spec Decision 4)",
+      "groups": [
+        "maxval-15",
+        "p3",
+        "warn-corrupt-sample"
+      ],
+      "register": 40
+    },
+    {
+      "id": "warn-corrupt-sample-p5-above-maxval",
+      "reason": "libnetpbm 10.86.51 refuses a token that is no number and a sample above maxval; the decoder reads zero or maxval and adds pnm.corrupt-sample (spec Decision 4)",
+      "groups": [
+        "p5",
+        "warn-corrupt-sample"
+      ],
+      "register": 40
+    },
+    {
+      "id": "warn-corrupt-sample-p7-above-maxval",
+      "reason": "libnetpbm 10.86.51 refuses a token that is no number and a sample above maxval; the decoder reads zero or maxval and adds pnm.corrupt-sample (spec Decision 4)",
+      "groups": [
+        "p7",
+        "pam-d2",
+        "warn-corrupt-sample"
+      ],
+      "register": 40
+    },
+    {
+      "id": "warn-truncated-no-raster",
+      "reason": "libnetpbm 10.86.51 and pfmtopam refuse a raster cut by the end of the file; the decoder keeps the whole pixels and zeroes the rest (spec Decision 4)",
+      "groups": [
+        "maxval-255",
+        "p5",
+        "warn-truncated"
+      ],
+      "register": 39
+    },
+    {
+      "id": "warn-truncated-p7",
+      "reason": "libnetpbm 10.86.51 and pfmtopam refuse a raster cut by the end of the file; the decoder keeps the whole pixels and zeroes the rest (spec Decision 4)",
+      "groups": [
+        "maxval-255",
+        "p7",
+        "pam-d4",
+        "warn-truncated"
+      ],
+      "register": 39
+    },
+    {
+      "id": "warn-truncated-pf",
+      "reason": "libnetpbm 10.86.51 and pfmtopam refuse a raster cut by the end of the file; the decoder keeps the whole pixels and zeroes the rest (spec Decision 4)",
+      "groups": [
+        "pf-gray",
+        "warn-truncated"
+      ],
+      "register": 39
+    },
+    {
+      "id": "warn-truncated-pf-in-row",
+      "reason": "libnetpbm 10.86.51 and pfmtopam refuse a raster cut by the end of the file; the decoder keeps the whole pixels and zeroes the rest (spec Decision 4)",
+      "groups": [
+        "pf-color",
+        "warn-truncated"
+      ],
+      "register": 39
+    },
+    {
+      "id": "warn-truncated-plain-p1",
+      "reason": "libnetpbm 10.86.51 and pfmtopam refuse a raster cut by the end of the file; the decoder keeps the whole pixels and zeroes the rest (spec Decision 4)",
+      "groups": [
+        "p1",
+        "warn-truncated"
+      ],
+      "register": 39
+    },
+    {
+      "id": "warn-truncated-plain-p2",
+      "reason": "libnetpbm 10.86.51 and pfmtopam refuse a raster cut by the end of the file; the decoder keeps the whole pixels and zeroes the rest (spec Decision 4)",
+      "groups": [
+        "maxval-255",
+        "p2",
+        "warn-truncated"
+      ],
+      "register": 39
+    },
+    {
+      "id": "warn-truncated-raw-p4",
+      "reason": "libnetpbm 10.86.51 and pfmtopam refuse a raster cut by the end of the file; the decoder keeps the whole pixels and zeroes the rest (spec Decision 4)",
+      "groups": [
+        "p4",
+        "warn-truncated"
+      ],
+      "register": 39
+    },
+    {
+      "id": "warn-truncated-raw-p5-in-sample",
+      "reason": "libnetpbm 10.86.51 and pfmtopam refuse a raster cut by the end of the file; the decoder keeps the whole pixels and zeroes the rest (spec Decision 4)",
+      "groups": [
+        "maxval-1023",
+        "p5",
+        "warn-truncated"
+      ],
+      "register": 39
+    },
+    {
+      "id": "warn-truncated-raw-p6",
+      "reason": "libnetpbm 10.86.51 and pfmtopam refuse a raster cut by the end of the file; the decoder keeps the whole pixels and zeroes the rest (spec Decision 4)",
+      "groups": [
+        "maxval-255",
+        "p6",
+        "warn-truncated"
+      ],
+      "register": 39
+    },
+    {
+      "id": "warn-truncated-raw-p6-in-pixel",
+      "reason": "libnetpbm 10.86.51 and pfmtopam refuse a raster cut by the end of the file; the decoder keeps the whole pixels and zeroes the rest (spec Decision 4)",
+      "groups": [
+        "maxval-255",
+        "p6",
+        "warn-truncated"
+      ],
+      "register": 39
+    }
+  ],
+  "generatorOracle": [
+    {
+      "id": "p2-no-final-newline",
+      "refusal": "pnm_reference: EOF / read error reading a byte",
+      "crossCheck": null,
+      "register": 35
+    },
+    {
+      "id": "p7-d1-named-rgb",
+      "refusal": "pnm_reference: Depth 1 is insufficient for tuple type 'RGB'.  Minimum depth is 3",
+      "crossCheck": null,
+      "register": 36
+    },
+    {
+      "id": "pf-color-1x1",
+      "refusal": "PFM is read by pfmtopam",
+      "crossCheck": "pfmtopam",
+      "register": 37
+    },
+    {
+      "id": "pf-color-big",
+      "refusal": "PFM is read by pfmtopam",
+      "crossCheck": "pfmtopam",
+      "register": 37
+    },
+    {
+      "id": "pf-color-little",
+      "refusal": "PFM is read by pfmtopam",
+      "crossCheck": "pfmtopam",
+      "register": 37
+    },
+    {
+      "id": "pf-gray-1x1",
+      "refusal": "PFM is read by pfmtopam",
+      "crossCheck": "pfmtopam",
+      "register": 37
+    },
+    {
+      "id": "pf-gray-1x4",
+      "refusal": "PFM is read by pfmtopam",
+      "crossCheck": "pfmtopam",
+      "register": 37
+    },
+    {
+      "id": "pf-gray-big",
+      "refusal": "PFM is read by pfmtopam",
+      "crossCheck": "pfmtopam",
+      "register": 37
+    },
+    {
+      "id": "pf-gray-little",
+      "refusal": "PFM is read by pfmtopam",
+      "crossCheck": "pfmtopam",
+      "register": 37
+    },
+    {
+      "id": "pf-two-images",
+      "refusal": "PFM is read by pfmtopam",
+      "crossCheck": "pfmtopam",
+      "register": 37
+    }
+  ],
+  "sources": [
+    {
+      "name": "netpbm",
+      "kind": "library",
+      "url": "https://downloads.sourceforge.net/project/netpbm/super_stable/10.86.51/netpbm-10.86.51.tgz",
+      "mirror": "https://master.dl.sourceforge.net/project/netpbm/super_stable/10.86.51/netpbm-10.86.51.tgz?viasf=1",
+      "sha256": "17d41387e7343da10925690b813ba91c6bd901b417e51500ba4272556a4e5302",
+      "size": 2903789,
+      "version": "10.86.51",
+      "origin": "Netpbm 10.86.51 release source archive (super stable series), SourceForge project netpbm; lib/ and converter/other/pfmtopam.c built with a direct cc, with the headers its make rules generate",
+      "licence": "libnetpbm: Jef Poskanzer's permissive notice (doc/copyright_summary, licence A); pfmtopam.c: public domain"
+    }
+  ],
+  "notes": {
+    "pfmReader": "pfmtopam",
+    "pfm": "libnetpbm 10.86.51 has no PFM reader (no file under lib/ reads PF or Pf); converter/other/pfmtopam.c reads PFM, so the netpbm recipe builds pfmtopam beside pnm_reference, and pnm_reference exits 3 on a PFM with the message PFM is read by pfmtopam"
+  }
+}

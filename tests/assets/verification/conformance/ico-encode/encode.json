@@ -1,0 +1,694 @@
+{
+  "schemaVersion": 1,
+  "format": "ico-encode",
+  "reference": {
+    "library": "libnsbmp-libpng",
+    "version": "libnsbmp 0.1.7, libpng 1.6.48",
+    "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+    "os": "Debian GNU/Linux 13 (trixie)",
+    "dotnet": "10.0.15"
+  },
+  "sources": [
+    {
+      "name": "alpha",
+      "file": "sources/alpha.pam",
+      "width": 16,
+      "height": 16
+    },
+    {
+      "name": "colours-16",
+      "file": "sources/colours-16.pam",
+      "width": 16,
+      "height": 16
+    },
+    {
+      "name": "colours-2",
+      "file": "sources/colours-2.pam",
+      "width": 16,
+      "height": 16
+    },
+    {
+      "name": "colours-256",
+      "file": "sources/colours-256.pam",
+      "width": 16,
+      "height": 16
+    },
+    {
+      "name": "colours-257",
+      "file": "sources/colours-257.pam",
+      "width": 17,
+      "height": 16
+    },
+    {
+      "name": "icon-16",
+      "file": "sources/icon-16.pam",
+      "width": 16,
+      "height": 16
+    },
+    {
+      "name": "icon-256",
+      "file": "sources/icon-256.pam",
+      "width": 256,
+      "height": 256
+    },
+    {
+      "name": "icon-32",
+      "file": "sources/icon-32.pam",
+      "width": 32,
+      "height": 32
+    },
+    {
+      "name": "icon-48",
+      "file": "sources/icon-48.pam",
+      "width": 48,
+      "height": 48
+    },
+    {
+      "name": "photo",
+      "file": "sources/photo.pam",
+      "width": 64,
+      "height": 48
+    }
+  ],
+  "cases": [
+    {
+      "id": "alpha-argb32",
+      "codec": "ico",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Argb32",
+        "pngThreshold": 256,
+        "quantizer": "MedianCut",
+        "dither": "None",
+        "hotspots": []
+      },
+      "sha256": "7d76ef6e9cac09452a5d8c6e37a1c4bc00a8eb54d94a1c1c13933b3a13139691",
+      "exact": true
+    },
+    {
+      "id": "alpha-indexed8",
+      "codec": "ico",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "pngThreshold": 256,
+        "quantizer": "MedianCut",
+        "dither": "None",
+        "hotspots": []
+      },
+      "sha256": "2a4010d0c8f7f26bdab9617ad0e7f2b5baa8ad51bfcf03d81dcc6ca5f723adfc",
+      "exact": false
+    },
+    {
+      "id": "alpha-rgb24",
+      "codec": "ico",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Rgb24",
+        "pngThreshold": 256,
+        "quantizer": "MedianCut",
+        "dither": "None",
+        "hotspots": []
+      },
+      "sha256": "602db0ba7cb8ef45250c7b5bc1d93ea3fc7d7eb9b7346aac0c7e25f56af9af68",
+      "exact": false
+    },
+    {
+      "id": "colours-16-indexed1",
+      "codec": "ico",
+      "sources": [
+        "colours-16"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed1",
+        "pngThreshold": 256,
+        "quantizer": "MedianCut",
+        "dither": "None",
+        "hotspots": []
+      },
+      "sha256": "7aa41d877a52b35683ff32f5a8ad50c16879a9091642a97cb48d944a122eade1",
+      "exact": false
+    },
+    {
+      "id": "colours-16-indexed4",
+      "codec": "ico",
+      "sources": [
+        "colours-16"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed4",
+        "pngThreshold": 256,
+        "quantizer": "MedianCut",
+        "dither": "None",
+        "hotspots": []
+      },
+      "sha256": "62289f70f6a28bc8fa4411cea31f2e6d1c83b6e50be4bc4e684fe133f077f191",
+      "exact": true
+    },
+    {
+      "id": "colours-16-indexed8",
+      "codec": "ico",
+      "sources": [
+        "colours-16"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "pngThreshold": 256,
+        "quantizer": "MedianCut",
+        "dither": "None",
+        "hotspots": []
+      },
+      "sha256": "20606e513dce19625a28104c85a2f2cbe5861b697685fe4e17edeb01a531f26c",
+      "exact": true
+    },
+    {
+      "id": "colours-16-rgb24",
+      "codec": "ico",
+      "sources": [
+        "colours-16"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Rgb24",
+        "pngThreshold": 256,
+        "quantizer": "MedianCut",
+        "dither": "None",
+        "hotspots": []
+      },
+      "sha256": "99670467366a8938b9fd274d7db15aa6706162f718fe90d3e2b5d4c405fd90ee",
+      "exact": true
+    },
+    {
+      "id": "colours-2-indexed1",
+      "codec": "ico",
+      "sources": [
+        "colours-2"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed1",
+        "pngThreshold": 256,
+        "quantizer": "MedianCut",
+        "dither": "None",
+        "hotspots": []
+      },
+      "sha256": "9d673c80a600f284cb048ef99234e822381d74cce54c881c67f4548d5f7a6b07",
+      "exact": true
+    },
+    {
+      "id": "colours-2-indexed4",
+      "codec": "ico",
+      "sources": [
+        "colours-2"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed4",
+        "pngThreshold": 256,
+        "quantizer": "MedianCut",
+        "dither": "None",
+        "hotspots": []
+      },
+      "sha256": "a46cfcff23207575003acfa29eb14981b9b3bc2630e325195071bf3992cb36f4",
+      "exact": true
+    },
+    {
+      "id": "colours-256-indexed8",
+      "codec": "ico",
+      "sources": [
+        "colours-256"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "pngThreshold": 256,
+        "quantizer": "MedianCut",
+        "dither": "None",
+        "hotspots": []
+      },
+      "sha256": "6afa31ca93409cae61729717ff7277389f5ed6e857432d1940d7361e8b7131f9",
+      "exact": true
+    },
+    {
+      "id": "colours-257-indexed8-mediancut-floydsteinberg",
+      "codec": "ico",
+      "sources": [
+        "colours-257"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "pngThreshold": 256,
+        "quantizer": "MedianCut",
+        "dither": "FloydSteinberg",
+        "hotspots": []
+      },
+      "sha256": "88b36352d02cf2049da4c67447272763c416fb2a9196ef915be461a9da29a89e",
+      "exact": false
+    },
+    {
+      "id": "colours-257-indexed8-mediancut-none",
+      "codec": "ico",
+      "sources": [
+        "colours-257"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "pngThreshold": 256,
+        "quantizer": "MedianCut",
+        "dither": "None",
+        "hotspots": []
+      },
+      "sha256": "88b36352d02cf2049da4c67447272763c416fb2a9196ef915be461a9da29a89e",
+      "exact": false
+    },
+    {
+      "id": "colours-257-indexed8-mediancut-ordered",
+      "codec": "ico",
+      "sources": [
+        "colours-257"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "pngThreshold": 256,
+        "quantizer": "MedianCut",
+        "dither": "Ordered",
+        "hotspots": []
+      },
+      "sha256": "36abda58069e86c20946a41e2351c4af20aa17277f8cd3886f80dca30ef1cbb6",
+      "exact": false
+    },
+    {
+      "id": "colours-257-indexed8-wu-floydsteinberg",
+      "codec": "ico",
+      "sources": [
+        "colours-257"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "pngThreshold": 256,
+        "quantizer": "Wu",
+        "dither": "FloydSteinberg",
+        "hotspots": []
+      },
+      "sha256": "a643b2554cd0233d95bd0a54b6f597fce24effab1ab75f578eb42223571c11b1",
+      "exact": false
+    },
+    {
+      "id": "colours-257-indexed8-wu-none",
+      "codec": "ico",
+      "sources": [
+        "colours-257"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "pngThreshold": 256,
+        "quantizer": "Wu",
+        "dither": "None",
+        "hotspots": []
+      },
+      "sha256": "cdfde94fd32d33cb0d771388a393fb3f481ad50df06436127b9297b441e26ce6",
+      "exact": false
+    },
+    {
+      "id": "colours-257-indexed8-wu-ordered",
+      "codec": "ico",
+      "sources": [
+        "colours-257"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "pngThreshold": 256,
+        "quantizer": "Wu",
+        "dither": "Ordered",
+        "hotspots": []
+      },
+      "sha256": "f9cdf17f84f18713247ad1fe557dacb2c20df9b1d80b2af8629125155ec94949",
+      "exact": false
+    },
+    {
+      "id": "cursor-alpha-rgb24",
+      "codec": "cur",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Rgb24",
+        "pngThreshold": 256,
+        "quantizer": "MedianCut",
+        "dither": "None",
+        "hotspots": [
+          [
+            3,
+            4
+          ]
+        ]
+      },
+      "sha256": "de5862ac93efcd83d1a0dbf21ac2a75bfd5c5e60c528fa8f0e7c52ac47820743",
+      "exact": false
+    },
+    {
+      "id": "cursor-icon-32",
+      "codec": "cur",
+      "sources": [
+        "icon-32"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Argb32",
+        "pngThreshold": 256,
+        "quantizer": "MedianCut",
+        "dither": "None",
+        "hotspots": []
+      },
+      "sha256": "273d6553b51dd84073f4751342ff5a0659d5facbba5abbdfab98e680a22c0a86",
+      "exact": true
+    },
+    {
+      "id": "cursors-argb32",
+      "codec": "cur",
+      "sources": [
+        "icon-16",
+        "icon-32",
+        "icon-48",
+        "icon-256"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Argb32",
+        "pngThreshold": 256,
+        "quantizer": "MedianCut",
+        "dither": "None",
+        "hotspots": [
+          [
+            0,
+            0
+          ],
+          [
+            5,
+            7
+          ],
+          [
+            47,
+            47
+          ],
+          [
+            128,
+            200
+          ]
+        ]
+      },
+      "sha256": "c05b3b23764749bceae4a0f1af73afb5c87503e5843a8cc090c1bb79d5fee7b5",
+      "exact": true
+    },
+    {
+      "id": "cursors-indexed8-bitmaps",
+      "codec": "cur",
+      "sources": [
+        "icon-16",
+        "icon-32",
+        "icon-48",
+        "icon-256"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "pngThreshold": null,
+        "quantizer": "MedianCut",
+        "dither": "None",
+        "hotspots": [
+          [
+            15,
+            15
+          ],
+          [
+            0,
+            31
+          ],
+          [
+            24,
+            24
+          ],
+          [
+            255,
+            0
+          ]
+        ]
+      },
+      "sha256": "bae4bd97667173e3031b9c8cbd42fe048d6a96b51028456cb95bd2b39fc26d51",
+      "exact": false
+    },
+    {
+      "id": "icons-argb32",
+      "codec": "ico",
+      "sources": [
+        "icon-16",
+        "icon-32",
+        "icon-48",
+        "icon-256"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Argb32",
+        "pngThreshold": 256,
+        "quantizer": "MedianCut",
+        "dither": "None",
+        "hotspots": []
+      },
+      "sha256": "40e5b24c5637a0598db310dd2c6224bec453dad174a984de7cbf897a6403639c",
+      "exact": true
+    },
+    {
+      "id": "icons-argb32-bitmaps",
+      "codec": "ico",
+      "sources": [
+        "icon-16",
+        "icon-32",
+        "icon-48",
+        "icon-256"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Argb32",
+        "pngThreshold": null,
+        "quantizer": "MedianCut",
+        "dither": "None",
+        "hotspots": []
+      },
+      "sha256": "dce4968679ebbd3db27facda8f70abf18a10f755a81f9154f9f088ad462c3f0c",
+      "exact": true
+    },
+    {
+      "id": "icons-argb32-png-from-48",
+      "codec": "ico",
+      "sources": [
+        "icon-16",
+        "icon-32",
+        "icon-48",
+        "icon-256"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Argb32",
+        "pngThreshold": 48,
+        "quantizer": "MedianCut",
+        "dither": "None",
+        "hotspots": []
+      },
+      "sha256": "b45cd28011bef0e1d5f2fc43d2b3f65ae417b3caa3e7a74aec3dc5c0b551a72e",
+      "exact": true
+    },
+    {
+      "id": "icons-argb32-rgba8",
+      "codec": "ico",
+      "sources": [
+        "icon-16",
+        "icon-32",
+        "icon-48",
+        "icon-256"
+      ],
+      "frameFormat": "Rgba8",
+      "options": {
+        "depth": "Argb32",
+        "pngThreshold": 256,
+        "quantizer": "MedianCut",
+        "dither": "None",
+        "hotspots": []
+      },
+      "sha256": "40e5b24c5637a0598db310dd2c6224bec453dad174a984de7cbf897a6403639c",
+      "exact": true
+    },
+    {
+      "id": "icons-indexed1",
+      "codec": "ico",
+      "sources": [
+        "icon-16",
+        "icon-32",
+        "icon-48",
+        "icon-256"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed1",
+        "pngThreshold": 256,
+        "quantizer": "MedianCut",
+        "dither": "None",
+        "hotspots": []
+      },
+      "sha256": "e46e46e08a64ced9d698616ca1ef8f326823f00b60a1b05d34f99db1b813cb8b",
+      "exact": false
+    },
+    {
+      "id": "icons-indexed4",
+      "codec": "ico",
+      "sources": [
+        "icon-16",
+        "icon-32",
+        "icon-48",
+        "icon-256"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed4",
+        "pngThreshold": 256,
+        "quantizer": "MedianCut",
+        "dither": "None",
+        "hotspots": []
+      },
+      "sha256": "c4cbc13810eae928b1c139e42514f433a5b4df7da15699a8170ebe0121a83b88",
+      "exact": false
+    },
+    {
+      "id": "icons-indexed8",
+      "codec": "ico",
+      "sources": [
+        "icon-16",
+        "icon-32",
+        "icon-48",
+        "icon-256"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "pngThreshold": 256,
+        "quantizer": "MedianCut",
+        "dither": "None",
+        "hotspots": []
+      },
+      "sha256": "59e22d204373b10b64d2fdc73b7095e4f05a7632a5cb7ddfb65906e77b39b702",
+      "exact": false
+    },
+    {
+      "id": "icons-indexed8-bitmaps",
+      "codec": "ico",
+      "sources": [
+        "icon-16",
+        "icon-32",
+        "icon-48",
+        "icon-256"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "pngThreshold": null,
+        "quantizer": "MedianCut",
+        "dither": "None",
+        "hotspots": []
+      },
+      "sha256": "42d7add68df64faed5f4cc9700b32a74fff66e7da834e86431fec3c4db3c3fc2",
+      "exact": false
+    },
+    {
+      "id": "icons-indexed8-png-from-48",
+      "codec": "ico",
+      "sources": [
+        "icon-16",
+        "icon-32",
+        "icon-48",
+        "icon-256"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "pngThreshold": 48,
+        "quantizer": "MedianCut",
+        "dither": "None",
+        "hotspots": []
+      },
+      "sha256": "841bfc311b131b82ae29bccae795ef3bcd9c417fe0ec773fae8409bf8a13b56c",
+      "exact": false
+    },
+    {
+      "id": "icons-rgb24",
+      "codec": "ico",
+      "sources": [
+        "icon-16",
+        "icon-32",
+        "icon-48",
+        "icon-256"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Rgb24",
+        "pngThreshold": 256,
+        "quantizer": "MedianCut",
+        "dither": "None",
+        "hotspots": []
+      },
+      "sha256": "e4b4673633021ddf01fa8d238bb0a2f37a1457085e393cb0c0cdc6761fc25c10",
+      "exact": false
+    },
+    {
+      "id": "photo-indexed8",
+      "codec": "ico",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "pngThreshold": 256,
+        "quantizer": "MedianCut",
+        "dither": "None",
+        "hotspots": []
+      },
+      "sha256": "eb6ce1062535d59b0f9ebb7672a949df983e92901ab7db25050858699f77a498",
+      "exact": false
+    },
+    {
+      "id": "photo-rgb24",
+      "codec": "ico",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Rgb24",
+        "pngThreshold": 256,
+        "quantizer": "MedianCut",
+        "dither": "None",
+        "hotspots": []
+      },
+      "sha256": "a025c3b2795be9342923ba63654d60b74d008c8600ccb3b24a2ef976f6312f2d",
+      "exact": true
+    }
+  ]
+}

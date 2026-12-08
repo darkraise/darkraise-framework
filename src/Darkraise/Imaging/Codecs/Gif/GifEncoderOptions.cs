@@ -7,20 +7,20 @@ public sealed record GifEncoderOptions : EncoderOptions
     public GifEncoderOptions() { }
 
     /// <summary>The colour quantizer.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not a defined <see cref="GifQuantizerKind"/>.</exception>
-    public GifQuantizerKind Quantizer
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a defined <see cref="PaletteQuantizer"/>.</exception>
+    public PaletteQuantizer Quantizer
     {
         get;
         init => field = Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(nameof(value), value, null);
-    } = GifQuantizerKind.MedianCut;
+    } = PaletteQuantizer.MedianCut;
 
     /// <summary>The dithering method.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not a defined <see cref="GifDither"/>.</exception>
-    public GifDither Dither
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a defined <see cref="PaletteDither"/>.</exception>
+    public PaletteDither Dither
     {
         get;
         init => field = Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(nameof(value), value, null);
-    } = GifDither.None;
+    } = PaletteDither.None;
 
     /// <summary>The most colours a palette holds, 2 to 256.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is outside 2-256.</exception>

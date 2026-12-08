@@ -84,6 +84,23 @@ output must be read by libnsgif and giflib without error, decode in libnsgif to 
 to its source's thresholded frames when `exact`, and return the metadata case's XMP and ICC as written. Regenerate it
 whenever a change under `Codecs/Gif` changes output bytes.
 
+**Simple formats: encode.** `bmp-encode`, `ico-encode`, `tga-encode`, `pnm-encode` and `qoi-encode` (gate `commit`,
+LFS) each hold `source.json`, `encode.json` and `sources/`: generated `RGB_ALPHA` PAM files (`MAXVAL` 255, or 65535
+for a 16-bit source), raw little-endian float rows (`.f32`) for PFM and one ICC profile. No output is stored, only
+its hash. `encode.json`: `schemaVersion` 1, `format`, the `reference` block, `sources` (`name`, `file`, `width`,
+`height`, and `channels` for a float source) and `cases` sorted by `id`: `id`, `codec` (`ico` or `cur`, in
+`ico-encode` only), `sources` (one name a frame; several only for an icon), `frameFormat` (the `PixelFormat` the
+source is converted to; a gray format takes the red channel), `options` (the encoder options by name, enum members as
+their names), `icc`, `sha256` and `exact` (the output decodes back to its frames). `generate.py <format>-encode`
+writes the directory in place: it builds `tools/conformance/simple-encode-host` with `dotnet`, which encodes each case
+through `SimpleEncodeCorpus.Encode` (the call the conformance theory makes) and writes the managed decode of each
+output beside it. The format's reference tool must then read every output and give the managed decoder's pixels (a
+`Rgb555` or `Rgb565` BMP on the stored bits, list B (h); a PFM through `pfmtopam`), an `exact` case must decode to
+its frames, and a QOI output must equal `qoi_reference --encode` byte for byte (the tool writes colourspace 0, so
+the byte is set for a linear case before the comparison). `--verify` repeats these checks on a fresh encode whose
+hash must be the recorded one. libnsbmp refuses an icon entry of 48 bytes, so no icon case is smaller than 16 pixels.
+Regenerate a corpus whenever a change under its codec's folder changes output bytes.
+
 ### GIF: Decision 7 record
 
 libnsgif 1.0.0 decides every row of the GIF spec's Decision 7 (`docs/dforge/specs/2026-12-03-gif-codec-design.md`):
@@ -145,6 +162,270 @@ libwebp, and their expected answers now state the ruling.
 | (p) | libwebp's verdict, recorded as the per-side limits | a VP8L image 16,384 wide decodes (14 bits plus 1); VP8 sides are 14-bit fields (& 0x3fff), so at most 16,383; an animation canvas 16,384 wide decodes: the VP8X canvas is limited only by its 24-bit fields and an area below 2^32. maxSide: vp8 16383, vp8l 16384, canvas 16777216 | `src/dec/vp8l_dec.c:ReadImageInfo; src/dec/vp8_dec.c:VP8GetInfo; src/demux/demux.c:ParseVP8X; src/dec/webp_dec.c:ParseHeadersInternal` | as expected |
 
 Ruling 14 (loop count): examples/gif2webp.c:486-504: if (frame_number == 1) { loop_count = 0; } else if (!loop_compatibility) { if (!stored_loop_count) { /* if no loop-count element is seen, the default is '1' (loop-once) */ if (frame_number > 1) { stored_loop_count = 1; loop_count = 1; } } else if (loop_count > 0 && loop_count < 65535) { /* adapt GIF's semantic to WebP's (except in the infinite-loop case) */ loop_count += 1; } } /* loop_count of 0 is the default (infinite) */ — a GIF repeat count r (0 < r < 65535) becomes r + 1 plays, 0 stays forever, and 65535 is kept as 65535: WebP's ANIM loop count is the number of plays. Verdict: as expected.
+
+### Simple formats: lists B, I, T, N and Q
+
+Each simple format's reference decides the rows of its list in the simple formats spec
+(`docs/dforge/specs/2026-12-07-simple-formats-design.md` §3): the decoder implements the record as written, so the
+corpora compare at zero tolerance. The record is `tools/conformance/simple_lists.json` (one object per row: `expected`,
+`reference`, `quote`, `verdict`), written from the reference's source and confirmed with the probes of
+`tools/conformance/<format>_generate.py --probes`, each run through the format's reference tool. A verdict of `gap`
+means the reference refuses an undamaged input: the case stays in the manifest with `oracle: "generator"` and an entry
+in `source.json` `generatorOracle`, and a second decoder checks it where one exists (`oracleCheck`). A verdict of
+`excluded` is a damaged case the reference decodes to other pixels than the recovery rule, and `owner` a row where the
+reference gives another answer than the spec on an undamaged input and the owner ruled; a case the decoder then
+answers differently from the reference is listed in `source.json` `excluded` with its reason and gets a hand-computed
+test. Every gap and every excluded difference has a row in `docs/dforge/registers/2026-12-07-simple-formats.md`,
+named by the entry's `register` field. `SimpleManifestGuardTests` holds each corpus to its groups
+(`SimpleCorpus.Groups`), bounds the generator-oracle cases and checks the register numbers.
+
+**BMP.** libnsbmp 0.1.7 (`bmp_reference`) is the reference of `conformance/bmp`, generated by `bmp_generate.py`. Rows
+(d), (e), (f), (g) and (h) were ruled on 2026-12-07 (owner): the decoder keeps the spec's answer where libnsbmp differs.
+Row (i) is recorded per file under **The public suites** below.
+
+| Row | Expected (spec §3) | libnsbmp 0.1.7 | Source | Verdict |
+| --- | --- | --- | --- | --- |
+| (a) | 32-bit BI_RGB: the fourth byte is ignored and every pixel is opaque. | A file with no alpha mask is flagged opaque, and the 32-bit BI_RGB loop then sets alpha 255 instead of reading the fourth byte. | `src/libnsbmp.c:bmp_info_header_parse`, `bmp_decode_rgb32` | as expected |
+| (b) | Alpha is honoured for BI_BITFIELDS with an alpha mask in a 56, 108 or 124-byte header and for BI_ALPHABITFIELDS. | BI_BITFIELDS in a header of 56 bytes or more reads four masks and the alpha mask's bits become the pixel's alpha; a 40-byte header reads three masks (opaque). BI_ALPHABITFIELDS (6) is refused with BMP_DATA_ERROR (a reference gap), and BI_BITFIELDS in a 52-byte header with BMP_INSUFFICIENT_DATA. | `src/libnsbmp.c:bmp_info_header_parse` | as expected |
+| (c) | A pixel no RLE command paints is transparent (all samples zero). | The bitmap is created cleared and the RLE decoders write only the pixels a command paints, so an unpainted pixel stays 0, 0, 0, 0. | `src/libnsbmp.c:bmp_info_header_parse`, `bmp_reference.c` | as expected |
+| (d) | Ruled 2026-12-07 (owner): keep the spec's answer: an index past the palette is opaque black. | Uncompressed: the pixel is not written and stays transparent (0, 0, 0, 0). RLE4 and RLE8: decoding stops with BMP_DATA_ERROR at the first such index. Probe bd.bmp (8-bit, colorsUsed 1, indices 0 and 1) gave (255, 0, 0, 255), (0, 0, 0, 0). | `src/libnsbmp.c:bmp_decode_rgb`, `bmp_decode_rle8` | owner |
+| (e) | Ruled 2026-12-07 (owner): keep the spec's answer: RLE in a top-down file is refused (MalformedFileException). | A top-down RLE4 or RLE8 file is decoded, its rows written from the top. Probe be.bmp (top-down RLE8, 1x1) decoded with exit 0. | `src/libnsbmp.c:bmp_decode_rle8` | owner |
+| (f) | Ruled 2026-12-07 (owner): keep the spec's answer: colorsUsed 0 or above 2^bits reads 2^bits entries; entries past the pixel offset are not read; an entry not read is opaque black; extra entries are ignored. | colorsUsed 0 reads 2^bits entries; any other value reads that many entries, however large, and the file is refused with BMP_INSUFFICIENT_DATA when it does not hold them all. The palette is read past the pixel offset (see row g). | `src/libnsbmp.c:bmp_info_header_parse` | owner |
+| (g) | Ruled 2026-12-07 (owner): keep the spec's answer: a pixel offset past the end or inside the header or masks is MalformedFileException; one inside the palette keeps the entries before it, and the pixels are read at the offset. | An offset at or past the end is refused (BMP_INSUFFICIENT_DATA). An offset before the end of the palette is moved to the first byte after the palette when any data follows it, so the whole palette is read and the pixels come from after it. Probe bg.bmp (4-bit, offset after two entries, indices 0 and 1) gave red, red where the spec gives red, green. | `src/libnsbmp.c:bmp_file_header_parse`, `bmp_info_header_parse` | owner |
+| (h) | Ruled 2026-12-07 (owner): keep the spec's answer: channel widening: bit replication for a channel narrower than 8 bits, the top 8 bits for a wider one. | A wider channel keeps its top 8 bits. A narrower channel is shifted to the top of the byte with zero low bits, no replication: a 5-bit 31 gives 248. Probe bh.bmp (16-bit BI_RGB, 0x7FFF and 0x0421) gave (248, 248, 248, 255), (8, 8, 8, 255). | `src/libnsbmp.c:bmp_decode_rgb16`, `bmp_info_header_parse` | owner |
+| (i) | Ruled 2026-12-07 (owner): list B (h) stands: every g/ file of bmpsuite decodes to the suite's reference image, except the four 16-bit files (g/rgb16, g/rgb16bfdef, g/rgb16-565, g/rgb16-565pal), whose reference image widens a channel by exact scaling where list B (h) replicates its bits; each q/ file decodes to it or is refused with UnsupportedFormatException, per file; each b/ file is refused or recovered, per file; x/ files are refused. | libnsbmp 0.1.7 and the suite's PNG reference images, per file (files): of bmpsuite 2.8's 91 files, 65 are cases of conformance/bmp-suite and 26 are left out because no oracle gives the decoder's pixels. libnsbmp decodes 23 of the 27 g/ files to the reference image; on g/rgb16, g/rgb16bfdef, g/rgb16-565 and g/rgb16-565pal it shifts a 5- or 6-bit channel (a 5-bit 31 gives 248) where the reference image holds round(v * 255 / (2^n - 1)) (a 5-bit 3 gives 25, bit replication 24). | `html/bmpsuite.html`, `src/libnsbmp.c:bmp_analyse`, `bmp_decode` | owner |
+| (j) | A header of 16 to 64 bytes is read with one table for the compression field: 3 with 1 bit is OS/2 Huffman 1D (unsupported), 3 with 16 or 32 bits BI_BITFIELDS, 4 with 24 bits OS/2 RLE24, 4 with 0 bits BI_JPEG, 5 with 0 bits BI_PNG, 6 with 16 or 32 bits BI_ALPHABITFIELDS; any other pairing of compression 3 to 6 with a bit count is MalformedFileException. | A header of 13 to 39 bytes is refused (BMP_DATA_ERROR). A header of 40 bytes or more is read as a Windows header whose compression must be 0 (1, 4, 8, 16, 24 or 32 bits), 1 (8 bits), 2 (4 bits) or 3 (16 or 32 bits): Huffman 1D, RLE24, BI_JPEG, BI_PNG, BI_ALPHABITFIELDS and 2 bits are all refused with BMP_DATA_ERROR, and a bit count of 0 is read as 8. Every pairing the spec decodes beyond BI_BITFIELDS is a reference gap; every pairing the spec refuses is refused. | `src/libnsbmp.c:bmp_info_header_parse` | gap |
+| (k) | An alpha channel that is zero in every pixel is kept as stored (a fully transparent image). | With an alpha mask the stored alpha is always used; there is no pass over the alpha values and no fallback to opaque. | `src/libnsbmp.c:bmp_decode_rgb32` | as expected |
+
+libnsbmp refuses these undamaged inputs, whose cases keep the generator's pixels: a 16-byte header (register row 16),
+2 bits per pixel (17), OS/2 RLE24 (18), `BI_ALPHABITFIELDS` (19), `BI_BITFIELDS` in a 52-byte header (20), a `BI_PNG`
+payload (21, checked against the libpng reference of the `conformance/png` case it embeds), a `BI_JPEG` payload (22,
+checked against the libjpeg-turbo reference of the `conformance/jpeg` case it embeds) and a pixel offset inside the
+palette (23: libnsbmp wants every `colorsUsed` entry in the file). Two cases stay in the manifest on the ruled answer
+although libnsbmp decodes them otherwise, because their group has no case libnsbmp agrees with: an index past the
+palette (24, row (d)) and RLE in a top-down file (25, row (e)); their `generatorOracle` entries hold a `difference`
+instead of a `refusal`. The groups `h16`, `d2`, `rle24`, `alphabitfields`, `list-b-d` and `list-b-e` therefore have no
+case a reference vouches for: the owner accepted the generator as their oracle on 2026-12-07 (`source.json`
+`generatorOracleRuling`). Excluded: the 16-bit cases whose channels use their full range (26, row (h): libnsbmp shifts
+where the decoder replicates; the manifest keeps 16-bit cases whose values are the same either way), a pixel offset
+inside the header or the masks (27, row (g): libnsbmp decodes it) and a file cut inside a pixel or inside an absolute
+run's operand (28: libnsbmp drops the pixels of the part it holds, the recovery rule keeps the complete ones).
+
+The corpus avoids three libnsbmp behaviours that are not list rows. Its size check of a 12-byte header's palette
+counts 4 bytes per entry, so a small core-header file is refused: the core-header cases are large enough to pass it.
+An end of line that follows a delta does not move to the next row: no RLE case puts an end of line after a delta. An
+end of line on the last row reports `BMP_DATA_ERROR` after every pixel is written: `bmp_reference` writes the image it
+holds, which equals the generator's pixels.
+
+**ICO and CUR.** `ico_reference` is the reference of `conformance/ico`, generated by `ico_generate.py`: it walks the
+directory itself, hands each bitmap entry to libnsbmp 0.1.7 as a one-entry icon and decodes each PNG entry with
+libpng, so cursors (which libnsbmp refuses) and PNG entries have a reference and the corpus has no generator-oracle
+case. A case's `frameSizes` lists the kept entries best first (most pixels, then the higher bit depth, then directory
+order). Row (b) was ruled on 2026-12-07 (owner): the decoder keeps the spec's answer.
+
+| Row | Expected (spec §3) | libnsbmp 0.1.7 and `ico_reference` | Source | Verdict |
+| --- | --- | --- | --- | --- |
+| (a) | Below 32 bits the AND mask gives alpha 0 or 255. | After the XOR rows of an entry below 32 bits the 1-bit mask is read: a clear bit sets alpha 255, a set bit alpha 0 with the colour kept. | `src/libnsbmp.c:bmp_decode`, `bmp_decode_mask` | as expected |
+| (b) | Ruled 2026-12-07 (owner): keep the spec's answer: at 32 bits the stored alpha is used, and when every stored alpha is 0 the AND mask is used instead. | At 32 bits the stored alpha is used and the AND mask is never read, so an entry whose alpha is all zero stays fully transparent. Probe ib.ico (1x1, alpha 0, mask bit clear) gave (30, 20, 10, 0). | `src/libnsbmp.c:bmp_decode` | owner |
+| (c) | An entry's directory size of 0 means 256; the bitmap header's size wins over the directory's when they differ. | A directory byte of 0 is read as 256, and the bitmap header then overwrites both sizes (the height halved). libnsbmp refuses a header wider than 256 or taller than 512. | `src/libnsbmp.c:ico_header_parse`, `bmp_info_header_parse` | as expected |
+| (d) | A PNG entry is decoded by PngCodec and converted to Bgra8. | libnsbmp has no PNG reader: it reads the PNG signature as a header size and refuses the icon. ico_reference therefore walks the directory itself and decodes a PNG entry's bytes with libpng, which is the reference for these entries. | `src/libnsbmp.c:bmp_info_header_parse`, `ico_reference.c` | as expected |
+| (e) | An entry with a missing or short AND mask is opaque where the mask is missing. | The mask loop stops with BMP_INSUFFICIENT_DATA at the first row it cannot read; the rows it did not reach keep alpha 0, so they are transparent, and the tool writes that partial image. A damaged case decoded to other pixels than the recovery rule: excluded. | `src/libnsbmp.c:bmp_decode_mask` | excluded |
+| (f) | A CUR's hotspot outside its image is kept as stored. | libnsbmp refuses a type-2 file. ico_reference reads the directory itself, hands each BMP entry to libnsbmp as a one-entry type-1 icon and prints the hotspot words as stored, with no range check. | `src/libnsbmp.c:ico_header_parse`, `ico_reference.c` | as expected |
+| (g) | A PNG entry's size is its IHDR's, whatever the directory says. | ico_reference reports the width and height libpng reads from the entry's IHDR; the directory bytes are not used for a PNG entry. | `ico_reference.c` | as expected |
+| (h) | A PNG entry whose IHDR reads but whose decode PngCodec refuses makes the decode of that frame fail with PngCodec's exception. | libpng refuses the entry (its error message on stderr), ico_reference writes no PAM for it and goes on to the next entry; the tool exits 3 only when no entry decodes. | `ico_reference.c` | as expected |
+
+Excluded: a 32-bit entry whose stored alpha is all zero (register row 29, row (b): libnsbmp never reads its AND mask),
+the entries below 32 bits with a missing or short AND mask or cut rows (30, row (e): libnsbmp leaves the rows it did
+not reach transparent, the decoder makes them opaque where the mask is missing; the manifest keeps the 32-bit case,
+which decodes by its stored alpha) and the icon of 1,000 entries on one payload (31: `ico_reference` decodes every
+entry, the decoder drops those past the byte budget of spec §4).
+
+**TGA.** stb_image at commit 6b5799b (`tga_reference`) is the reference of `conformance/tga`, generated by
+`tga_generate.py`. Rows (d) and (f) were ruled on 2026-12-07 (owner): the decoder keeps the spec's answer where
+stb_image differs. Row (b) is a difference the spec decided beforehand (Decision 12).
+
+| Row | Expected (spec §3) | stb_image at 6b5799b | Source | Verdict |
+| --- | --- | --- | --- | --- |
+| (a) | 15 and 16-bit pixels are 5-5-5 and opaque, the top bit ignored. | A 15 or 16-bit true-colour pixel, and a 15 or 16-bit colour-map entry, is read as three 5-bit channels into an image with no alpha; bit 15 is never read. A 16-bit pixel of a gray image (types 3 and 11) is gray with alpha instead: byte 0 gray, byte 1 alpha. | `stb_image.h:stbi__tga_get_comp`, `stbi__tga_read_rgb16` | as expected |
+| (b) | 32-bit pixels keep their alpha unless the extension area's attributes type is 0, 1 or 2, which makes the image opaque; type 4 (premultiplied) is delivered with its stored samples and reported as straight alpha. | stb_image never reads the footer or the extension area, so a 32-bit pixel always keeps its stored alpha. Attributes types 3 and 4, and a file with no extension area, agree. Types 0, 1 and 2 give the stored alpha where the spec gives opaque: a difference the spec decided beforehand, so those cases are excluded (register row 32). | `stb_image.h:stbi__tga_load` | excluded |
+| (c) | The right-to-left origin bit is honoured. | Descriptor bit 4 mirrors every row after decoding, and a clear bit 5 flips the image vertically, so each of the four origins is delivered top-left first. | `stb_image.h:stbi__tga_load` | as expected |
+| (d) | Ruled 2026-12-07 (owner): keep the spec's answer: with a colour map whose first index is not 0, index i reads entry i - first, and an index outside the map is opaque black as list B (d). | The first-index field is used as a count of bytes to skip before the colour map, and the pixel's index is used unshifted: with a first index of f the entries are read f bytes late and index i reads entry i. An index at or past the map's length reads entry 0. Probe td-first.tga (first index 2, entries red, green, blue, indices 2, 3, 4) gave (255, 0, 255) three times where the spec gives red, green, blue; probe td-outside.tga (entries red, green, indices 0, 1, 5) gave red, green, red where the spec gives red, green, opaque black. | `stb_image.h:stbi__tga_load` | owner |
+| (e) | An RLE packet that crosses a row end continues on the next row. | The pixel data is decoded in one loop over width times height pixels, and a packet's remaining count carries over a row end. | `stb_image.h:stbi__tga_load` | as expected |
+| (f) | Ruled 2026-12-07 (owner): keep the spec's answer: types 32 and 33 and non-zero interleave bits: UnsupportedFormatException. | Types 32 and 33 are refused ("unknown image type"): the type test admits only 1, 2, 3, 9, 10 and 11. The descriptor's interleave bits (6 and 7) are never tested, so such a file is decoded as if they were zero. Probe tf-interleave.tga (descriptor 0x60) decoded where the spec refuses. | `stb_image.h:stbi__tga_info_impl`, `stbi__tga_load` | owner |
+| (g) | A colour-mapped image with no colour map, type 0 and any other type: MalformedFileException. | All refused. A colour-map type of 0 with image type 1 or 9, image type 0 and every type outside 1, 2, 3, 9, 10 and 11 fail the TGA test ("unknown image type"); a colour-mapped image whose map has no entries fails with "bad palette". | `stb_image.h:stbi__tga_info_impl`, `stbi__tga_load` | as expected |
+| (h) | A 5-bit channel widens to 8 bits as stb_image does: v * 255 / 31, truncating, which is not BMP's bit replication. | v * 255 / 31 in integer arithmetic: 4 gives 32 where bit replication gives 33, and 31 gives 255. Probe th.tga (0x0421, then 0xFFFF) gave (8, 8, 8) and opaque white. | `stb_image.h:stbi__tga_read_rgb16`, lines 5890-5892 | as expected |
+
+Five cases stay in the manifest on the spec's answer although stb_image decodes them otherwise, because no file with a
+first index other than 0 or an index outside the map exists that stb_image agrees with: the first-index cases (register
+row 42) and the outside-index cases (43), whose `generatorOracle` entries hold a `difference` instead of a `refusal`.
+The group `list-t-d` therefore has no case a reference vouches for: the owner accepted the generator as its oracle on
+2026-12-07 (`source.json` `generatorOracleRuling`). Excluded: a 32-bit file whose extension area gives attributes type
+0, 1 or 2 (32, row (b)), the files with interleave bits (44, row (f): stb_image decodes them), an uncompressed file cut
+by the end of the file (33: stb_image refuses it, the recovery rule keeps the whole pixels) and a file cut inside a
+pixel, inside a 16-bit packet or inside colour-mapped rows (34: stb_image reads the missing bytes as zero, which gives a
+partial pixel, opaque black or the colour of index 0 where the recovery rule writes zeros). The manifest keeps the
+damaged cases stb_image agrees with: 32-bit and gray RLE files cut at a packet boundary, where its zero bytes equal the
+rule's zeros, and the RLE packets that run past the last pixel (`tga.corrupt-rle`).
+
+The corpus avoids three stb_image behaviours that are not list rows. It reads an 8-bit colour-map entry as gray and
+refuses a true-colour file that carries a colour map: the corpus has neither. A cut 15 or 16-bit colour map is read as
+zeros: the cut-map refusal uses a 24-bit map. A header cut after its size fields is completed with zeros: the cut-header
+refusal ends before the width.
+
+**PNM, PAM and PFM.** libnetpbm 10.86.51 (`pnm_reference`) is the reference of `conformance/pnm`, generated by
+`pnm_generate.py`. libnetpbm has no PFM reader, so the PFM cases keep the generator's floats (`oracle: "generator"`,
+register row 37) and `pfmtopam` of the same release checks each one (`oracleCheck: "pfmtopam"`): every PFM sample is a
+multiple of 1/255, which `pfmtopam` reads back exactly at its default maxval of 255 (its `-maxval` option fails on a
+64-bit build). Row (d) was ruled on 2026-12-07 (owner): the decoder keeps the spec's answer where `pfmtopam` differs.
+
+| Row | Expected (spec §3) | libnetpbm 10.86.51 and `pfmtopam` | Source | Verdict |
+| --- | --- | --- | --- | --- |
+| (a) | PBM: 1 is black (0), 0 is white (255); plain PBM digits need no whitespace between them. | A plain PBM bit is one character, '0' or '1', read after skipping any spaces, tabs and line ends, so digits need no separator. libnetpbm delivers a 1 bit as PAM_PBM_BLACK (sample 0) and a 0 bit as PAM_PBM_WHITE (sample 1 at maxval 1), which scales to 255. Probe na-pbm.pbm ("101") gave black, white, black. | `lib/libpbm2.c:getbit`, `lib/pam.h` | as expected |
+| (b) | Samples scale to the full range of their 8 or 16-bit type by (v * full + maxval / 2) / maxval in integer arithmetic, which equals libnetpbm's scaling. | pnm_scalesample computes (source * newmaxval + oldmaxval / 2) / oldmaxval in integer arithmetic, the same formula; pnm_reference applies it to every sample before writing. | `lib/pam.h:pnm_scalesample`, `pnm_reference.c` | as expected |
+| (c) | PAM: depth 1 gray, 2 gray with alpha, 3 RGB, 4 RGB with alpha, whatever TUPLTYPE says, and depth above 4 refused with UnsupportedFormatException; BLACKANDWHITE samples are 0 and maxval 1. | pnm_reference maps the depth alone (1 gray, 2 gray with alpha, 3 RGB, 4 RGB with alpha) and refuses any other depth. libnetpbm accepts a missing or unknown tuple type and one that needs fewer planes than DEPTH (probe nc-d3-gray.pam, depth 3 named GRAYSCALE, gave 10, 20, 30). It refuses a tuple type that needs more planes than DEPTH (GRAYSCALE_ALPHA under 2, RGB under 3, RGB_ALPHA under 4: probe nc-d1-rgb.pam, "Depth 1 is insufficient for tuple type 'RGB'") and BLACKANDWHITE with a maxval other than 1: a reference gap (register row 36). | `lib/libpam.c:interpretTupleType`, `pnm_reference.c` | gap |
+| (d) | Ruled 2026-12-07 (owner): keep the spec's answer: PFM: rows stored bottom-up are delivered top-down, the scale's sign gives the byte order, samples are delivered as stored (not multiplied by the scale's magnitude), and a zero, infinite or NaN scale is refused. | pnm_reference does not read PFM; pfmtopam of the same pin does. It agrees on the row order (the first stored row is the bottom one), on the byte order (a positive scale is big-endian, a negative one little-endian) and on refusing a zero or NaN scale ("Scale factor/endianness in PFM header is 0"). It differs on the scale's magnitude: every sample is divided by it (probe nd-scale2.pfm, sample 100/255 with scale -2.0, gave 50 where the spec gives 100), and an infinite scale is accepted and makes every sample 0 (probe nd-inf.pfm) where the spec refuses. | `converter/other/pfmtopam.c:readPfmHeader`, `makePamRow` | owner |
+| (e) | Data after the first image is ignored. | pnm_reference reads one header and that image's rows, then stops; nothing after the first image is read. pfmtopam reads the header and height rows and stops as well. | `pnm_reference.c`, `converter/other/pfmtopam.c:main` | as expected |
+
+libnetpbm refuses two undamaged inputs, whose cases keep the generator's pixels: a plain PGM or PPM whose last number
+ends at the end of the file (register row 35; every other plain file of the corpus ends with a newline) and a PAM whose
+`TUPLTYPE` needs more planes than its `DEPTH` (36, row (c)). Excluded: the PFM files whose scale is neither 1 nor -1, an
+infinite scale included (45, row (d)), a header longer than 65,536 bytes (38: libnetpbm reads it, the decoder refuses it
+by the limit of spec §3), every raster cut by the end of the file (39: libnetpbm and `pfmtopam` refuse them, the
+recovery rule keeps the whole pixels) and the tokens that are no number and samples above maxval (40: libnetpbm refuses
+them, the decoder reads zero or maxval with `pnm.corrupt-sample`). No damaged PNM case has a reference: the groups
+`warn-truncated` and `warn-corrupt-sample` are held by excluded entries, each with a hand-computed test.
+
+**QOI.** `qoi.h` at commit ffb2d2c (`qoi_reference`) is the reference of `conformance/qoi`, generated by
+`qoi_generate.py`; the corpus has no generator-oracle case. `qoi_reference` decodes with the file's own channel count,
+so a 3-channel file's reference is opaque whatever alpha its `QOI_OP_RGBA` chunks set. Row (c) was ruled on 2026-12-07
+(owner): the decoder keeps the spec's answer where `qoi.h` differs.
+
+| Row | Expected (spec §3) | `qoi.h` at ffb2d2c | Source | Verdict |
+| --- | --- | --- | --- | --- |
+| (a) | The index starts all zero and the previous pixel as (0, 0, 0, 255). | The 64-entry index is zeroed and the running pixel set to (0, 0, 0, 255) before the first chunk. | `qoi.h:qoi_decode` | as expected |
+| (b) | With 3 channels alpha chunks still update the state but Rgb8 is delivered. | QOI_OP_RGBA sets the running pixel's alpha whatever the channel count, and the index hash includes it; with 3 channels only red, green and blue are written out. qoi_reference decodes with the file's own channel count and writes a 3-channel file opaque. | `qoi.h:qoi_decode`, `qoi_reference.c` | as expected |
+| (c) | Ruled 2026-12-07 (owner): keep the spec's answer: the 8-byte end marker is not required. | qoi_decode never checks the end marker, but it never reads the file's last 8 bytes as chunks either: it assumes they are the marker. A complete file written without the marker therefore loses the chunks stored in its last 8 bytes, and the pixels they hold repeat the pixel before them. Such a file agrees with the spec only when those 8 bytes are runs of the previous pixel (case rgba-no-marker-runs); case rgba-no-marker differs. A file under 22 bytes is refused. | `qoi.h:qoi_decode` | owner |
+
+Excluded: the complete file without an end marker whose last 8 bytes hold colour chunks (register row 46, row (c); the
+manifest keeps the marker-less file whose last 8 bytes are runs) and the streams that end before their last pixel (41:
+`qoi.h` repeats the last pixel and refuses a file under 22 bytes, the recovery rule writes zeros). One truncated case
+stays in the manifest: a 4-channel file that ends on a transparent black pixel and 8 runs of it, where `qoi.h`'s padding
+equals the rule's zeros.
+
+**The public suites.** `conformance/bmp-suite` holds 65 of the 91 `.bmp` files of bmpsuite 2.8 (its folders `g/`, `q/`,
+`b/` and `x/`; the images are public domain) and `conformance/qoi-suite` the 8 `.qoi` files of the QOI reference images
+(`qoi_test_images.zip` of qoiformat.org). Both have storage `generated` and gate `nightly`: only `source.json` (the
+archive's URL, SHA-256 and size, and the SHA-256 of every file read from it) and `manifest.json` are committed, and
+`generate.py <suite> --materialize <dir>` fetches the archive and regenerates `cases/` and `references/` as **Generated
+storage** describes. Neither suite pins a library of its own: `source.json` `referencePin` names the corpus (`bmp`,
+`qoi`) whose pinned sources build its reference tool, and the PNG reference images are read with the system libpng, as
+`conformance/png` reads them. A bmp-suite case's expected pixels are libnsbmp's where they equal the suite's own
+reference image (a PNG of `html/`; for five files they are equal in every visible pixel and differ only in the colour
+stored under zero alpha, which the reference image does not hold), and the reference image itself where libnsbmp refuses
+the file or decodes it to other pixels (`oracleCheck` `bmpsuite`); generation fails when a file's record no longer
+describes what libnsbmp and the reference image give. A refuse row names its exception in `exception`. A qoi-suite
+reference is `qoi_reference`'s, and generation fails unless it equals the archive's PNG twin of the same name read with
+libpng.
+
+The table restates the `files` record of list B (i) in `simple_lists.json`. The 26 files left out are listed in
+`bmp-suite/source.json` `excluded` under register rows 47 to 52: no oracle gives the decoder's pixels for them, either
+because the reference image follows a rule the lists decide otherwise (the widening of list B (h), an applied colour
+profile, no colour under zero alpha) or because the file is damaged and bmpsuite lists no reference image for a `b/`
+file. Each kind gets a hand-computed test in the decoder tasks.
+
+| File | Outcome | Expected pixels | libnsbmp 0.1.7 | Why |
+| --- | --- | --- | --- | --- |
+| `g/pal1.bmp` | decode | libnsbmp (equal to `html/pal1.png`) | decodes | libnsbmp decodes it to the suite's reference image |
+| `g/pal1bg.bmp` | decode | libnsbmp (equal to `html/pal1bg.png`) | decodes | libnsbmp decodes it to the suite's reference image |
+| `g/pal1wb.bmp` | decode | libnsbmp (equal to `html/pal1.png`) | decodes | libnsbmp decodes it to the suite's reference image |
+| `g/pal4.bmp` | decode | libnsbmp (equal to `html/pal4.png`) | decodes | libnsbmp decodes it to the suite's reference image |
+| `g/pal4gs.bmp` | decode | libnsbmp (equal to `html/pal4gs.png`) | decodes | libnsbmp decodes it to the suite's reference image |
+| `g/pal4rle.bmp` | decode | libnsbmp (equal to `html/pal4.png`) | decodes | libnsbmp decodes it to the suite's reference image |
+| `g/pal8-0.bmp` | decode | libnsbmp (equal to `html/pal8.png`) | decodes | libnsbmp decodes it to the suite's reference image |
+| `g/pal8.bmp` | decode | libnsbmp (equal to `html/pal8.png`) | decodes | libnsbmp decodes it to the suite's reference image |
+| `g/pal8gs.bmp` | decode | libnsbmp (equal to `html/pal8gs.png`) | decodes | libnsbmp decodes it to the suite's reference image |
+| `g/pal8nonsquare.bmp` | decode | libnsbmp (equal to `html/pal8nonsquare-e.png`) | decodes | libnsbmp decodes it to the suite's reference image (pal8nonsquare-e.png, the 127x32 pixels as stored; -v is the stretched view) |
+| `g/pal8os2.bmp` | decode | libnsbmp (equal to `html/pal8.png`) | decodes | libnsbmp decodes it to the suite's reference image |
+| `g/pal8rle.bmp` | decode | libnsbmp (equal to `html/pal8.png`) | decodes | libnsbmp decodes it to the suite's reference image |
+| `g/pal8topdown.bmp` | decode | libnsbmp (equal to `html/pal8.png`) | decodes | libnsbmp decodes it to the suite's reference image |
+| `g/pal8v4.bmp` | decode | libnsbmp (equal to `html/pal8.png`) | decodes | libnsbmp decodes it to the suite's reference image |
+| `g/pal8v5.bmp` | decode | libnsbmp (equal to `html/pal8.png`) | decodes | libnsbmp decodes it to the suite's reference image |
+| `g/pal8w124.bmp` | decode | libnsbmp (equal to `html/pal8w124.png`) | decodes | libnsbmp decodes it to the suite's reference image |
+| `g/pal8w125.bmp` | decode | libnsbmp (equal to `html/pal8w125.png`) | decodes | libnsbmp decodes it to the suite's reference image |
+| `g/pal8w126.bmp` | decode | libnsbmp (equal to `html/pal8w126.png`) | decodes | libnsbmp decodes it to the suite's reference image |
+| `g/rgb16-565.bmp` | left out (register row 47) |  | decodes | the reference image widens a channel by exact scaling, round(v * 255 / (2^n - 1)); list B (h) replicates the bits of a channel narrower than 8 bits and keeps the top 8 bits of a wider one, and libnsbmp shifts, so no oracle gives the decoder's pixels |
+| `g/rgb16-565pal.bmp` | left out (register row 47) |  | decodes | the reference image widens a channel by exact scaling, round(v * 255 / (2^n - 1)); list B (h) replicates the bits of a channel narrower than 8 bits and keeps the top 8 bits of a wider one, and libnsbmp shifts, so no oracle gives the decoder's pixels |
+| `g/rgb16.bmp` | left out (register row 47) |  | decodes | the reference image widens a channel by exact scaling, round(v * 255 / (2^n - 1)); list B (h) replicates the bits of a channel narrower than 8 bits and keeps the top 8 bits of a wider one, and libnsbmp shifts, so no oracle gives the decoder's pixels |
+| `g/rgb16bfdef.bmp` | left out (register row 47) |  | decodes | the reference image widens a channel by exact scaling, round(v * 255 / (2^n - 1)); list B (h) replicates the bits of a channel narrower than 8 bits and keeps the top 8 bits of a wider one, and libnsbmp shifts, so no oracle gives the decoder's pixels |
+| `g/rgb24.bmp` | decode | libnsbmp (equal to `html/rgb24.png`) | decodes | libnsbmp decodes it to the suite's reference image |
+| `g/rgb24pal.bmp` | decode | libnsbmp (equal to `html/rgb24.png`) | decodes | libnsbmp decodes it to the suite's reference image |
+| `g/rgb32.bmp` | decode | libnsbmp (equal to `html/rgb24.png`) | decodes | libnsbmp decodes it to the suite's reference image |
+| `g/rgb32bf.bmp` | decode | libnsbmp (equal to `html/rgb24.png`) | decodes | libnsbmp decodes it to the suite's reference image |
+| `g/rgb32bfdef.bmp` | decode | libnsbmp (equal to `html/rgb24.png`) | decodes | libnsbmp decodes it to the suite's reference image |
+| `q/pal1huffmsb.bmp` | refuse (UnsupportedFormatException) |  | refuses | OS/2 Huffman 1D compression (spec Decision 15) |
+| `q/pal1p1.bmp` | decode | libnsbmp (equal to `html/pal1p1.png`) | decodes | libnsbmp decodes it to the suite's reference image |
+| `q/pal2.bmp` | decode | `html/pal2.png` (`oracleCheck` `bmpsuite`) | refuses | libnsbmp refuses 2 bits per pixel; the pixels are the reference image's |
+| `q/pal2color.bmp` | decode | `html/pal2color.png` (`oracleCheck` `bmpsuite`) | refuses | libnsbmp refuses 2 bits per pixel; the pixels are the reference image's |
+| `q/pal4rlecut.bmp` | decode | libnsbmp (equal to `html/pal4rlecut.png` in every visible pixel) | decodes | libnsbmp's pixels equal the reference image in every visible pixel; the pixels no RLE command paints are all-zero samples (list B (c)), as libnsbmp leaves them, where the reference image keeps a colour under zero alpha |
+| `q/pal4rletrns.bmp` | decode | libnsbmp (equal to `html/pal4rletrns.png`) | decodes | libnsbmp decodes it to the suite's reference image (pal4rletrns.png: unpainted pixels transparent, list B (c)) |
+| `q/pal8offs.bmp` | decode | libnsbmp (equal to `html/pal8.png`) | decodes | libnsbmp decodes it to the suite's reference image |
+| `q/pal8os2-hs.bmp` | decode | libnsbmp (equal to `html/pal8.png`) | decodes | libnsbmp decodes it to the suite's reference image |
+| `q/pal8os2-sz.bmp` | decode | libnsbmp (equal to `html/pal8.png`) | decodes | libnsbmp decodes it to the suite's reference image |
+| `q/pal8os2sp.bmp` | decode | `html/pal8.png` (`oracleCheck` `bmpsuite`) | partial | libnsbmp reads a whole 256-entry palette past the pixel offset and stops; the decoder keeps the 252 entries before the offset (list B (g)); the pixels are the reference image's |
+| `q/pal8os2v2-16.bmp` | decode | `html/pal8.png` (`oracleCheck` `bmpsuite`) | refuses | libnsbmp refuses a 16-byte header; the pixels are the reference image's |
+| `q/pal8os2v2-40sz.bmp` | decode | libnsbmp (equal to `html/pal8.png`) | decodes | libnsbmp decodes it to the suite's reference image |
+| `q/pal8os2v2-sz.bmp` | decode | libnsbmp (equal to `html/pal8.png`) | decodes | libnsbmp decodes it to the suite's reference image |
+| `q/pal8os2v2.bmp` | decode | libnsbmp (equal to `html/pal8.png`) | decodes | libnsbmp decodes it to the suite's reference image |
+| `q/pal8oversizepal.bmp` | decode | libnsbmp (equal to `html/pal8.png`) | decodes | libnsbmp decodes it to the suite's reference image |
+| `q/pal8rlecut.bmp` | decode | libnsbmp (equal to `html/pal8rlecut.png` in every visible pixel) | decodes | libnsbmp's pixels equal the reference image in every visible pixel; the pixels no RLE command paints are all-zero samples (list B (c)), as libnsbmp leaves them, where the reference image keeps a colour under zero alpha |
+| `q/pal8rletrns.bmp` | decode | libnsbmp (equal to `html/pal8rletrns.png`) | decodes | libnsbmp decodes it to the suite's reference image (pal8rletrns.png: unpainted pixels transparent, list B (c)) |
+| `q/rgb16-231.bmp` | decode | `html/rgb16-231.png` (`oracleCheck` `bmpsuite`) | decodes | libnsbmp shifts a narrow channel without replicating its bits (list B (h)); for 1-, 2- and 3-bit channels bit replication equals the reference image's exact scaling; the pixels are the reference image's |
+| `q/rgb16-3103.bmp` | left out (register row 47) |  | decodes | the reference image widens a channel by exact scaling, round(v * 255 / (2^n - 1)); list B (h) replicates the bits of a channel narrower than 8 bits and keeps the top 8 bits of a wider one, and libnsbmp shifts, so no oracle gives the decoder's pixels |
+| `q/rgb16faketrns.bmp` | left out (register row 47) |  | decodes | the reference image widens a channel by exact scaling, round(v * 255 / (2^n - 1)); list B (h) replicates the bits of a channel narrower than 8 bits and keeps the top 8 bits of a wider one, and libnsbmp shifts, so no oracle gives the decoder's pixels |
+| `q/rgb24jpeg.bmp` | left out (register row 50) |  | refuses | its reference image is the JPEG payload itself (html/rgb24.jpg), so the suite holds no pixels for it; conformance/bmp checks BI_JPEG against libjpeg-turbo |
+| `q/rgb24largepal.bmp` | decode | libnsbmp (equal to `html/rgb24.png`) | decodes | libnsbmp decodes it to the suite's reference image |
+| `q/rgb24lprof.bmp` | decode | libnsbmp (equal to `html/rgb24.png`) | decodes | libnsbmp decodes it to the suite's reference image |
+| `q/rgb24png.bmp` | decode | `html/rgb24.png` (`oracleCheck` `bmpsuite`) | refuses | libnsbmp refuses BI_PNG; the pixels are the reference image's |
+| `q/rgb24prof.bmp` | decode | libnsbmp (equal to `html/rgb24.png`) | decodes | libnsbmp decodes it to the suite's reference image |
+| `q/rgb24prof2.bmp` | left out (register row 51) |  | decodes | the reference image shows the colours after the embedded profile is applied (it swaps red and green); the decoder delivers the stored samples and reports the profile, as libnsbmp's pixels are, so the two oracles differ |
+| `q/rgb24rle24.bmp` | decode | `html/pal8.png` (`oracleCheck` `bmpsuite`) | refuses | libnsbmp refuses OS/2 RLE24; the pixels are the reference image's |
+| `q/rgb32-111110.bmp` | left out (register row 48) |  | decodes | its reference image is rgb24.png, which no widening of its 11-11-10 samples reproduces; libnsbmp's pixels (the top 8 bits) differ from it |
+| `q/rgb32-7187.bmp` | left out (register row 47) |  | decodes | the reference image widens a channel by exact scaling, round(v * 255 / (2^n - 1)); list B (h) replicates the bits of a channel narrower than 8 bits and keeps the top 8 bits of a wider one, and libnsbmp shifts, so no oracle gives the decoder's pixels |
+| `q/rgb32-xbgr.bmp` | decode | libnsbmp (equal to `html/rgb24.png`) | decodes | libnsbmp decodes it to the suite's reference image |
+| `q/rgb32fakealpha.bmp` | decode | libnsbmp (equal to `html/rgb24.png`) | decodes | libnsbmp decodes it to the suite's reference image (rgb24.png: the fourth byte of 32-bit BI_RGB is ignored, list B (a); fakealpha.png is the other answer) |
+| `q/rgb32h52.bmp` | decode | `html/rgb24.png` (`oracleCheck` `bmpsuite`) | refuses | libnsbmp refuses BI_BITFIELDS in a 52-byte header; the pixels are the reference image's |
+| `q/rgba16-1924.bmp` | left out (register row 49) |  | decodes | the reference image holds no colour under zero alpha, where the decoder delivers the stored colour, and libnsbmp shifts a narrow channel without replicating its bits; no oracle gives every sample |
+| `q/rgba16-4444.bmp` | left out (register row 49) |  | decodes | the reference image holds no colour under zero alpha, where the decoder delivers the stored colour, and libnsbmp shifts a narrow channel without replicating its bits; no oracle gives every sample |
+| `q/rgba16-5551.bmp` | left out (register row 47) |  | decodes | the reference image widens a channel by exact scaling, round(v * 255 / (2^n - 1)); list B (h) replicates the bits of a channel narrower than 8 bits and keeps the top 8 bits of a wider one, and libnsbmp shifts, so no oracle gives the decoder's pixels |
+| `q/rgba32-1.bmp` | decode | libnsbmp (equal to `html/rgba32.png` in every visible pixel) | decodes | libnsbmp's pixels equal the reference image in every visible pixel; under zero alpha the reference image holds no colour, and the decoder delivers the stored colour, as libnsbmp does |
+| `q/rgba32-1010102.bmp` | left out (register row 47) |  | decodes | the reference image widens a channel by exact scaling, round(v * 255 / (2^n - 1)); list B (h) replicates the bits of a channel narrower than 8 bits and keeps the top 8 bits of a wider one, and libnsbmp shifts, so no oracle gives the decoder's pixels |
+| `q/rgba32-2.bmp` | decode | libnsbmp (equal to `html/rgba32.png` in every visible pixel) | decodes | libnsbmp's pixels equal the reference image in every visible pixel; under zero alpha the reference image holds no colour, and the decoder delivers the stored colour, as libnsbmp does |
+| `q/rgba32-61754.bmp` | left out (register row 47) |  | decodes | the reference image widens a channel by exact scaling, round(v * 255 / (2^n - 1)); list B (h) replicates the bits of a channel narrower than 8 bits and keeps the top 8 bits of a wider one, and libnsbmp shifts, so no oracle gives the decoder's pixels |
+| `q/rgba32-81284.bmp` | left out (register row 47) |  | decodes | the reference image widens a channel by exact scaling, round(v * 255 / (2^n - 1)); list B (h) replicates the bits of a channel narrower than 8 bits and keeps the top 8 bits of a wider one, and libnsbmp shifts, so no oracle gives the decoder's pixels |
+| `q/rgba32abf.bmp` | left out (register row 49) |  | refuses | the reference image holds no colour under zero alpha, where the decoder delivers the stored colour, and libnsbmp refuses BI_ALPHABITFIELDS; no oracle gives every sample |
+| `q/rgba32h56.bmp` | decode | libnsbmp (equal to `html/rgba32.png` in every visible pixel) | decodes | libnsbmp's pixels equal the reference image in every visible pixel; under zero alpha the reference image holds no colour, and the decoder delivers the stored colour, as libnsbmp does |
+| `q/rgba64.bmp` | refuse (UnsupportedFormatException) |  | refuses | 64 bits per pixel (spec Decision 15) |
+| `b/badbitcount.bmp` | refuse (MalformedFileException) |  | refuses | a bit count of 30000 |
+| `b/badbitssize.bmp` | decode | libnsbmp (equal to `html/pal1.png`) | decodes | the decoder does not read the bad field (the image size); bmpsuite lists no reference image for a b/ file, and libnsbmp's pixels equal html/pal1.png, the image of g/pal1.bmp, which the file was made from |
+| `b/baddens1.bmp` | decode | libnsbmp (equal to `html/pal1.png`) | decodes | the decoder does not read the bad field (the pixel density); bmpsuite lists no reference image for a b/ file, and libnsbmp's pixels equal html/pal1.png, the image of g/pal1.bmp, which the file was made from |
+| `b/baddens2.bmp` | decode | libnsbmp (equal to `html/pal1.png`) | decodes | the decoder does not read the bad field (the pixel density); bmpsuite lists no reference image for a b/ file, and libnsbmp's pixels equal html/pal1.png, the image of g/pal1.bmp, which the file was made from |
+| `b/badfilesize.bmp` | decode | libnsbmp (equal to `html/pal1.png`) | decodes | the decoder does not read the bad field (the file size); bmpsuite lists no reference image for a b/ file, and libnsbmp's pixels equal html/pal1.png, the image of g/pal1.bmp, which the file was made from |
+| `b/badheadersize.bmp` | refuse (MalformedFileException) |  | decodes | a header size of 66, none of spec section 1's; libnsbmp reads any header of 40 bytes or more as a Windows header |
+| `b/badpalettesize.bmp` | left out (register row 52) |  | refuses | colorsUsed above 2^bits reads 2^bits entries, of which 252 lie before the pixel offset (list B (f)); libnsbmp refuses the file and bmpsuite lists no reference image for a b/ file |
+| `b/badplanes.bmp` | refuse (MalformedFileException) |  | refuses | a planes field of 30000; the field is 1 in every BMP |
+| `b/badrle.bmp` | left out (register row 52) |  | partial | damaged RLE data, and bmpsuite lists no reference image for a b/ file: libnsbmp stops at the first run past the right edge (BMP_DATA_ERROR), where the decoder clips the run and goes on (spec section 3); a run above the top row then ends the decode with bmp.corrupt-rle |
+| `b/badrle4.bmp` | left out (register row 52) |  | partial | damaged RLE data, and bmpsuite lists no reference image for a b/ file: libnsbmp stops at the first run past the right edge (BMP_DATA_ERROR), where the decoder clips the run and goes on (spec section 3); a run above the top row then ends the decode with bmp.corrupt-rle |
+| `b/badrle4bis.bmp` | left out (register row 52) |  | partial | damaged RLE data, and bmpsuite lists no reference image for a b/ file: libnsbmp stops at the first run past the right edge (BMP_DATA_ERROR), where the decoder clips the run and goes on (spec section 3); every run past the right edge is clipped and the decode ends at the end-of-bitmap command without a warning |
+| `b/badrle4ter.bmp` | left out (register row 52) |  | partial | damaged RLE data, and bmpsuite lists no reference image for a b/ file: libnsbmp stops at the first run past the right edge (BMP_DATA_ERROR), where the decoder clips the run and goes on (spec section 3); a run above the top row then ends the decode with bmp.corrupt-rle |
+| `b/badrlebis.bmp` | left out (register row 52) |  | partial | damaged RLE data, and bmpsuite lists no reference image for a b/ file: libnsbmp stops at the first run past the right edge (BMP_DATA_ERROR), where the decoder clips the run and goes on (spec section 3); every run past the right edge is clipped and the decode ends at the end-of-bitmap command without a warning |
+| `b/badrleter.bmp` | left out (register row 52) |  | partial | damaged RLE data, and bmpsuite lists no reference image for a b/ file: libnsbmp stops at the first run past the right edge (BMP_DATA_ERROR), where the decoder clips the run and goes on (spec section 3); a run above the top row then ends the decode with bmp.corrupt-rle |
+| `b/badwidth.bmp` | refuse (MalformedFileException) |  | refuses | a width of -127 |
+| `b/pal8badindex.bmp` | left out (register row 52) |  | decodes | an index past the palette is opaque black (list B (d)); libnsbmp leaves those pixels transparent and bmpsuite lists no reference image for a b/ file |
+| `b/reallybig.bmp` | refuse (ImageLimitExceededException) |  | refuses | a declared size of 3,000,000 x 2,000,000 pixels, past the default limits (spec section 4) |
+| `b/rgb16-880.bmp` | decode | libnsbmp (equal to `html/rgb16-880.png`) | decodes | libnsbmp decodes it to the suite's reference image (a blue mask of zero: blue reads 0) |
+| `b/rletopdown.bmp` | refuse (MalformedFileException) |  | decodes | RLE in a top-down file (list B (e)); libnsbmp decodes it |
+| `b/shortfile.bmp` | left out (register row 52) |  | partial | cut inside a row: the decoder keeps the 13 complete rows and the 24 complete pixels of the cut row with bmp.truncated; libnsbmp drops the cut row's pixels, and bmpsuite lists no reference image for a b/ file |
+| `x/ba-bm.bmp` | refuse (MalformedFileException) |  | refuses | an OS/2 bitmap array (signature BA): without the BM signature the file is not a BMP |
 
 ## Manifest
 

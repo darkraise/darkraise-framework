@@ -1,3 +1,4 @@
+using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Tests.Architecture;
 using Darkraise.Imaging.Tests.Codecs.Gif;
@@ -181,8 +182,8 @@ public sealed class GifCodecAcceptanceTests
             var (kind, maxColors) = row.Data;
             tests.Max_colors_counts_the_transparent_entry(kind, maxColors);
         }
-        tests.Dithers_are_deterministic_and_spare_transparency(GifDither.FloydSteinberg);
-        tests.Dithers_are_deterministic_and_spare_transparency(GifDither.Ordered);
+        tests.Dithers_are_deterministic_and_spare_transparency(PaletteDither.FloydSteinberg);
+        tests.Dithers_are_deterministic_and_spare_transparency(PaletteDither.Ordered);
     }
 
     [Trait("Category", "Corpus")]
