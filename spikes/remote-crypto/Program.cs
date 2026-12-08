@@ -16,6 +16,7 @@ internal static class Program
             "probe" => Probe.Run(),
             "vectors" => Vectors(args.AsSpan(1)),
             "cost" => Cost.Run(args.AsSpan(1)),
+            "throughput" => Throughput.Run(args.AsSpan(1)),
             _ => Unknown(args[0]),
         };
     }
@@ -23,6 +24,7 @@ internal static class Program
     private static int Vectors(ReadOnlySpan<string> args)
     {
         CurveVectors.Register();
+        CipherVectors.Register();
         return VectorRunner.Run(args);
     }
 
