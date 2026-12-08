@@ -236,12 +236,7 @@ internal static class WpQa
         Assert.Equal("decode", row.Outcome);
         byte[] file = File.ReadAllBytes(Path.Combine(CorpusDir, row.Input));
         WpPam pam = WpPam.Read(Path.Combine(CorpusDir, row.Reference!));
-        byte[][] image =
-        [
-            .. TopChunks(file)
-                .Where(c => c.FourCc is "ALPH" or "VP8 " or "VP8L")
-                .Select(c => Slice(file, c)),
-        ];
+        byte[][] image = [.. TopChunks(file).Where(c => c.FourCc is "ALPH" or "VP8 " or "VP8L").Select(c => Slice(file, c))];
         return new WpDonor(id, file, pam.Width, pam.Height, image, pam);
     }
 
@@ -276,7 +271,12 @@ internal static class WpQa
     }
 
     // Decode(Frame = n) into one sink; the sink gets its header from the codec.
-    public static (ImageInfo Info, Got Frame) DecodeOneFull(byte[] file, int frame, DecodeLimits? limits = null, IImageCodec? codec = null)
+    public static (ImageInfo Info, Got Frame) DecodeOneFull(
+        byte[] file,
+        int frame,
+        DecodeLimits? limits = null,
+        IImageCodec? codec = null
+    )
     {
         var collector = new Collector();
         IPixelSink sink = collector.BeginFrame(frame, TimeSpan.Zero)!;
@@ -451,7 +451,8 @@ public sealed partial class WebPCodecQaAcceptanceTests
 
     private static ConformanceManifest Corpus => WpQa.Manifest;
 
-    public static IEnumerable<TheoryDataRow<string>> CorpusCases() => WpQa.Manifest.Cases.Select(c => new TheoryDataRow<string>(c.Id));
+    public static IEnumerable<TheoryDataRow<string>> CorpusCases() =>
+        WpQa.Manifest.Cases.Select(c => new TheoryDataRow<string>(c.Id));
 
     // Where libwebp refuses a file, the decoder throws MalformedFileException, except for the rows of Ruling 17 (h).
     private static Type RefusalOf(string id) =>
@@ -472,7 +473,10 @@ public sealed partial class WebPCodecQaAcceptanceTests
                 Assert.True(direct?.GetType() == RefusalOf(row.Id), $"{label}: {direct?.GetType().Name ?? "no exception"}");
                 return;
             }
-            Assert.True(thrown is not null && thrown.GetType() == RefusalOf(row.Id), $"{label}: {thrown?.GetType().Name ?? "no exception"}");
+            Assert.True(
+                thrown is not null && thrown.GetType() == RefusalOf(row.Id),
+                $"{label}: {thrown?.GetType().Name ?? "no exception"}"
+            );
             return;
         }
 
@@ -506,7 +510,10 @@ public sealed partial class WebPCodecQaAcceptanceTests
         for (int n = 0; n < references.Count; n++)
         {
             Got single = WpQa.DecodeOneRegistry(file, n);
-            Assert.True(decoded.Frames[n].Data.AsSpan().SequenceEqual(single.Data), $"{label}: Decode(Frame = {n}) differs from DecodeFrames");
+            Assert.True(
+                decoded.Frames[n].Data.AsSpan().SequenceEqual(single.Data),
+                $"{label}: Decode(Frame = {n}) differs from DecodeFrames"
+            );
         }
     }
 
@@ -528,7 +535,11 @@ public sealed partial class WebPCodecQaAcceptanceTests
                 .Where(p => p.StartsWith("conformance/webp/", StringComparison.Ordinal)),
         ];
         Assert.True(problems.Length == 0, string.Join("\n", problems));
-        Assert.DoesNotContain("pending", File.ReadAllText(Path.Combine(WpQa.CorpusDir, "manifest.json")), StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "pending",
+            File.ReadAllText(Path.Combine(WpQa.CorpusDir, "manifest.json")),
+            StringComparison.Ordinal
+        );
         Assert.Contains("libwebp 1.6.0", Corpus.Reference.Version, StringComparison.Ordinal);
     }
 
@@ -576,7 +587,10 @@ public sealed partial class WebPCodecQaAcceptanceTests
         ];
         Assert.Equal(131, pinned.Length);
         ConformanceManifest manifest = ConformanceManifest.Load(Path.Combine(directory, "manifest.json"));
-        Assert.Equal(pinned.Except(excluded).Order(StringComparer.Ordinal), manifest.Cases.Select(c => c.Id).Order(StringComparer.Ordinal));
+        Assert.Equal(
+            pinned.Except(excluded).Order(StringComparer.Ordinal),
+            manifest.Cases.Select(c => c.Id).Order(StringComparer.Ordinal)
+        );
         Assert.All(manifest.Cases, c => Assert.Null(c.Pending));
     }
 
@@ -603,7 +617,8 @@ public sealed partial class WebPCodecQaAcceptanceTests
         Assert.Equal(StructuralCodes(a.Warnings), StructuralCodes(b.Warnings));
     }
 
-    private static bool Same(byte[]? a, byte[]? b) => (a is null && b is null) || (a is not null && b is not null && a.AsSpan().SequenceEqual(b));
+    private static bool Same(byte[]? a, byte[]? b) =>
+        (a is null && b is null) || (a is not null && b is not null && a.AsSpan().SequenceEqual(b));
 
     [Theory]
     [MemberData(nameof(DecodableCases))]
@@ -617,7 +632,10 @@ public sealed partial class WebPCodecQaAcceptanceTests
         Assert.Equal(0, WebPCodec.BitstreamDecodersCreated);
 
         Decoded all = WpQa.DecodeAll(file);
-        Assert.True(WebPCodec.BitstreamDecodersCreated > 0, "the decoder-construction counter never moved: a zero for Identify means nothing");
+        Assert.True(
+            WebPCodec.BitstreamDecodersCreated > 0,
+            "the decoder-construction counter never moved: a zero for Identify means nothing"
+        );
         (ImageInfo one, _) = WpQa.DecodeOneFull(file, 0);
 
         AssertSameDescription($"{id} Identify/DecodeFrames", identified, all.Info);
@@ -654,12 +672,12 @@ public sealed partial class WebPCodecQaAcceptanceTests
     // The plane above after each ALPH filter, computed by hand from RFC 9649's prediction rules: the first pixel of a row
     // is predicted from the pixel above it, the first row is predicted from the left, the first pixel from 0.
     public static IEnumerable<TheoryDataRow<int, byte[]>> AlphFilters() =>
-    [
-        new(0, Plane4x4),
-        new(1, [10, 10, 10, 10, 5, 10, 10, 10, 253, 10, 10, 10, 188, 156, 206, 231]),
-        new(2, [10, 10, 10, 10, 5, 5, 5, 5, 253, 253, 253, 253, 188, 78, 18, 239]),
-        new(3, [10, 10, 10, 10, 5, 0, 0, 0, 253, 0, 0, 0, 188, 146, 196, 221]),
-    ];
+        [
+            new(0, Plane4x4),
+            new(1, [10, 10, 10, 10, 5, 10, 10, 10, 253, 10, 10, 10, 188, 156, 206, 231]),
+            new(2, [10, 10, 10, 10, 5, 5, 5, 5, 253, 253, 253, 253, 188, 78, 18, 239]),
+            new(3, [10, 10, 10, 10, 5, 0, 0, 0, 253, 0, 0, 0, 188, 146, 196, 221]),
+        ];
 
     private static byte[] AlphFile(WpDonor vp8, byte[] alphPayload) =>
         WpQa.Riff(WpQa.Vp8x(WpQa.FlagAlpha, vp8.Width, vp8.Height), WpQa.Chunk("ALPH", alphPayload), vp8.ImageChunks.Single());
@@ -770,11 +788,11 @@ public sealed partial class WebPCodecQaAcceptanceTests
     private static readonly Col Green128 = new(0, 255, 0, 128);
 
     private static List<Spec> ThreeFrames(bool dispose0, bool blend1, bool dispose1, bool blend2) =>
-    [
-        new(WpQa.Filled(6, 4, Col.Red), 0, 0, false, dispose0),
-        new(Fr.Make(4, 2, (i, j) => (i + j) % 2 == 0 ? Blue128 : Col.Clear), 2, 2, blend1, dispose1),
-        new(WpQa.Filled(2, 2, Green128), 0, 0, blend2, false),
-    ];
+        [
+            new(WpQa.Filled(6, 4, Col.Red), 0, 0, false, dispose0),
+            new(Fr.Make(4, 2, (i, j) => (i + j) % 2 == 0 ? Blue128 : Col.Clear), 2, 2, blend1, dispose1),
+            new(WpQa.Filled(2, 2, Green128), 0, 0, blend2, false),
+        ];
 
     public static IEnumerable<TheoryDataRow<bool, bool, bool, bool>> BlendDisposeCombinations() =>
         from d0 in new[] { false, true }
@@ -785,7 +803,12 @@ public sealed partial class WebPCodecQaAcceptanceTests
 
     [Theory]
     [MemberData(nameof(BlendDisposeCombinations))]
-    public void a4_each_blend_and_dispose_pair_on_hand_built_frames_gives_the_hand_computed_canvases(bool d0, bool b1, bool d1, bool b2)
+    public void a4_each_blend_and_dispose_pair_on_hand_built_frames_gives_the_hand_computed_canvases(
+        bool d0,
+        bool b1,
+        bool d1,
+        bool b2
+    )
     {
         List<Spec> specs = ThreeFrames(d0, b1, d1, b2);
         byte[] file = BuildAnimation(6, 4, specs, background: 0xFF00FF00);
@@ -854,7 +877,9 @@ public sealed partial class WebPCodecQaAcceptanceTests
 
     [Theory]
     [MemberData(nameof(CutStillCases))]
-    public void a5_a_still_cut_inside_its_bitstream_decodes_the_rows_libwebp_reports_the_rest_transparent_with_one_truncated(string id)
+    public void a5_a_still_cut_inside_its_bitstream_decodes_the_rows_libwebp_reports_the_rest_transparent_with_one_truncated(
+        string id
+    )
     {
         ConformanceCase row = Corpus.Cases.Single(c => c.Id == id);
         byte[] file = WpQa.CaseBytes(id);
@@ -891,12 +916,7 @@ public sealed partial class WebPCodecQaAcceptanceTests
     private static byte[] FourFrameAnimation(out WpDonor[] donors, int loop = 2)
     {
         donors = [.. LossyFrames.Select(WpQa.Donor)];
-        return WpQa.Animation(
-            32,
-            112,
-            donors.Select((d, i) => WpFrame.Of(d, ms: 100 * (i + 1))),
-            loop
-        );
+        return WpQa.Animation(32, 112, donors.Select((d, i) => WpFrame.Of(d, ms: 100 * (i + 1))), loop);
     }
 
     [Fact]
@@ -941,7 +961,11 @@ public sealed partial class WebPCodecQaAcceptanceTests
         WpChunk bitstream = WpQa.SubChunks(whole, frame3).Single();
         byte[] file = whole[..(bitstream.DataOffset + (bitstream.Size / 2))];
         string message = WpQa.Identify(file).Warnings.Single().Message;
-        string[] names = [frame3.Offset.ToString(CultureInfo.InvariantCulture), bitstream.Offset.ToString(CultureInfo.InvariantCulture)];
+        string[] names =
+        [
+            frame3.Offset.ToString(CultureInfo.InvariantCulture),
+            bitstream.Offset.ToString(CultureInfo.InvariantCulture),
+        ];
         Assert.True(
             names.Any(n => message.Contains(n, StringComparison.Ordinal)),
             $"the message names neither the ANMF chunk's offset {names[0]} nor the VP8 chunk's {names[1]} (the input ends at byte {file.Length}): {message}"
@@ -951,12 +975,12 @@ public sealed partial class WebPCodecQaAcceptanceTests
     // ===== A6: a corrupt frame inside a complete ANMF chunk ===========================================================
 
     public static IEnumerable<TheoryDataRow<string, bool>> CorruptFrames() =>
-    [
-        new("r17-m-vp8l-invalid-code", false),
-        new("r17-m-vp8l-invalid-code", true),
-        new("r17-m-vp8l-short", false),
-        new("r17-m-vp8l-short", true),
-    ];
+        [
+            new("r17-m-vp8l-invalid-code", false),
+            new("r17-m-vp8l-invalid-code", true),
+            new("r17-m-vp8l-short", false),
+            new("r17-m-vp8l-short", true),
+        ];
 
     [Theory]
     [MemberData(nameof(CorruptFrames))]
@@ -993,10 +1017,7 @@ public sealed partial class WebPCodecQaAcceptanceTests
             string message = decoded.Info.Warnings.Single().Message;
             Assert.Contains("2", message, StringComparison.Ordinal);
             Assert.Contains(anmf2.ToString(CultureInfo.InvariantCulture), message, StringComparison.Ordinal);
-            Assert.Equal(
-                [100, 200, 300, 400],
-                decoded.Info.Animation!.FrameDelays.Select(d => (int)d.TotalMilliseconds)
-            );
+            Assert.Equal([100, 200, 300, 400], decoded.Info.Animation!.FrameDelays.Select(d => (int)d.TotalMilliseconds));
         }
 
         // Identify counts the frame and reads no bitstream, so it holds no corrupt-frame warning.
@@ -1025,9 +1046,15 @@ public sealed partial class WebPCodecQaAcceptanceTests
     private static void AssertRefused(string what, byte[] file, Type expected, bool alsoIdentify = false)
     {
         Exception? decode = Record.Exception(() => WpQa.DecodeAll(file));
-        Assert.True(decode?.GetType() == expected, $"{what}: DecodeFrames threw {decode?.GetType().Name ?? "nothing"}, expected {expected.Name}");
+        Assert.True(
+            decode?.GetType() == expected,
+            $"{what}: DecodeFrames threw {decode?.GetType().Name ?? "nothing"}, expected {expected.Name}"
+        );
         Exception? one = Record.Exception(() => WpQa.DecodeOne(file, 0));
-        Assert.True(one?.GetType() == expected, $"{what}: Decode threw {one?.GetType().Name ?? "nothing"}, expected {expected.Name}");
+        Assert.True(
+            one?.GetType() == expected,
+            $"{what}: Decode threw {one?.GetType().Name ?? "nothing"}, expected {expected.Name}"
+        );
         if (alsoIdentify)
         {
             Exception? identify = Record.Exception(() => WpQa.Identify(file));
@@ -1061,7 +1088,12 @@ public sealed partial class WebPCodecQaAcceptanceTests
     [Theory]
     [MemberData(nameof(MalformedCases))]
     public void a7_the_recorded_refusals_fail_with_malformed_file(string id) =>
-        AssertRefused(id, WpQa.CaseBytes(id), typeof(MalformedFileException), alsoIdentify: id.StartsWith("r17-o-", StringComparison.Ordinal));
+        AssertRefused(
+            id,
+            WpQa.CaseBytes(id),
+            typeof(MalformedFileException),
+            alsoIdentify: id.StartsWith("r17-o-", StringComparison.Ordinal)
+        );
 
     [Fact]
     public void a7_input_not_starting_riff_webp_fails_with_malformed_file()
@@ -1073,7 +1105,12 @@ public sealed partial class WebPCodecQaAcceptanceTests
         notWebp[8] = (byte)'Q';
         AssertRefused("RIFX", notRiff, typeof(MalformedFileException), alsoIdentify: true);
         AssertRefused("WEBQ", notWebp, typeof(MalformedFileException), alsoIdentify: true);
-        AssertRefused("text", Encoding.ASCII.GetBytes("this is not a WebP file at all"), typeof(MalformedFileException), alsoIdentify: true);
+        AssertRefused(
+            "text",
+            Encoding.ASCII.GetBytes("this is not a WebP file at all"),
+            typeof(MalformedFileException),
+            alsoIdentify: true
+        );
         AssertRefused("empty", [], typeof(MalformedFileException), alsoIdentify: true);
         AssertRefused("RIFF only", "RIFF"u8.ToArray(), typeof(MalformedFileException), alsoIdentify: true);
     }
@@ -1093,7 +1130,12 @@ public sealed partial class WebPCodecQaAcceptanceTests
     public void a7_a_walk_with_no_image_fails_with_malformed_file()
     {
         AssertRefused("VP8X only", WpQa.Riff(WpQa.Vp8x(WpQa.FlagExif, 4, 4)), typeof(MalformedFileException), alsoIdentify: true);
-        AssertRefused("EXIF only", WpQa.Riff(WpQa.Chunk("EXIF", [1, 2, 3, 4])), typeof(MalformedFileException), alsoIdentify: true);
+        AssertRefused(
+            "EXIF only",
+            WpQa.Riff(WpQa.Chunk("EXIF", [1, 2, 3, 4])),
+            typeof(MalformedFileException),
+            alsoIdentify: true
+        );
         AssertRefused("WEBP only", WpQa.Riff(), typeof(MalformedFileException), alsoIdentify: true);
         AssertRefused(
             "animation without a frame",
@@ -1128,7 +1170,12 @@ public sealed partial class WebPCodecQaAcceptanceTests
     {
         byte[] bad = WpQa.CaseBytes(kind == "vp8" ? "r17-m-vp8-partition0-overrun" : "r17-m-vp8l-short");
         byte[] chunk = WpQa.Slice(bad, WpQa.TopChunks(bad).Single(c => c.FourCc is "VP8L" or "VP8 "));
-        byte[] file = AnimationOf(32, 112, WpQa.Anmf(new WpFrame(0, 0, 32, 48, 100, true, false, [chunk])), GoodAnmf("lossy-part1"));
+        byte[] file = AnimationOf(
+            32,
+            112,
+            WpQa.Anmf(new WpFrame(0, 0, 32, 48, 100, true, false, [chunk])),
+            GoodAnmf("lossy-part1")
+        );
         AssertRefused(kind, file, typeof(MalformedFileException));
     }
 
@@ -1141,7 +1188,14 @@ public sealed partial class WebPCodecQaAcceptanceTests
         byte[] overrun = WpQa.Chunk("ANMF", WpQa.Cat(Header16(32, 112), "VP8 "u8.ToArray(), WpQa.Le32(5000), new byte[20]));
         byte[] badHeader = WpQa.Chunk("ANMF", WpQa.Cat(Header16(32, 112), WpQa.Chunk("VP8 ", new byte[10])));
         Assert.NotEmpty(vp8);
-        foreach ((string name, byte[] chunk) in new[] { ("short payload", shortPayload), ("sub-chunk overrun", overrun), ("bad bitstream header", badHeader) })
+        foreach (
+            (string name, byte[] chunk) in new[]
+            {
+                ("short payload", shortPayload),
+                ("sub-chunk overrun", overrun),
+                ("bad bitstream header", badHeader),
+            }
+        )
         {
             byte[] file = AnimationOf(32, 112, first, chunk, GoodAnmf("lossy-part2"));
             Exception? decode = Record.Exception(() => WpQa.DecodeAll(file));
@@ -1162,7 +1216,12 @@ public sealed partial class WebPCodecQaAcceptanceTests
             WpQa.Cat(Header16(donor.Width, donor.Height), WpQa.Chunk("ZZZZ", [1, 2, 3]), donor.ImageChunks.Single())
         );
         byte[][] frames = frame == 0 ? [unknownFirst, GoodAnmf("lossy-part2")] : [GoodAnmf("lossy-part2"), unknownFirst];
-        AssertRefused($"unknown chunk in frame {frame}", AnimationOf(32, 112, frames), typeof(MalformedFileException), alsoIdentify: true);
+        AssertRefused(
+            $"unknown chunk in frame {frame}",
+            AnimationOf(32, 112, frames),
+            typeof(MalformedFileException),
+            alsoIdentify: true
+        );
     }
 
     [Theory]
@@ -1213,7 +1272,10 @@ public sealed partial class WebPCodecQaAcceptanceTests
             for (int x = 0; x < frame.Width; x++)
             {
                 Col expected = firstBlank >= 0 && y >= firstBlank ? Col.Clear : reference.At(x, y);
-                Assert.True(frame.At(x, y) == expected, $"{what}: pixel ({x},{y}) is {frame.At(x, y)}, expected {expected} (first blank row {firstBlank})");
+                Assert.True(
+                    frame.At(x, y) == expected,
+                    $"{what}: pixel ({x},{y}) is {frame.At(x, y)}, expected {expected} (first blank row {firstBlank})"
+                );
             }
         }
         return firstBlank;
@@ -1277,10 +1339,20 @@ public sealed partial class WebPCodecQaAcceptanceTests
         byte[] vp8lVersion1 = [.. lossless];
         vp8lVersion1[24] |= 0x20;
 
-        foreach ((string name, byte[] file) in new[] { ("inter frame", inter), ("VP8 version 4", version4), ("VP8L version 1", vp8lVersion1) })
+        foreach (
+            (string name, byte[] file) in new[]
+            {
+                ("inter frame", inter),
+                ("VP8 version 4", version4),
+                ("VP8L version 1", vp8lVersion1),
+            }
+        )
         {
             Exception? decode = Record.Exception(() => WpQa.DecodeAll(file));
-            Assert.True(decode is UnsupportedFormatException, $"{name}: DecodeFrames threw {decode?.GetType().Name ?? "nothing"}");
+            Assert.True(
+                decode is UnsupportedFormatException,
+                $"{name}: DecodeFrames threw {decode?.GetType().Name ?? "nothing"}"
+            );
             Exception? one = Record.Exception(() => WpQa.DecodeOne(file, 0));
             Assert.True(one is UnsupportedFormatException, $"{name}: Decode threw {one?.GetType().Name ?? "nothing"}");
         }
@@ -1288,7 +1360,6 @@ public sealed partial class WebPCodecQaAcceptanceTests
             Assert.Throws<UnsupportedFormatException>(() => WpQa.DecodeAll(WpQa.CaseBytes(id)));
     }
 }
-
 
 // A VP8L writer for streams no encoder would write: a declared number of Huffman groups.
 internal static class WpBits
@@ -1378,12 +1449,18 @@ public sealed partial class WebPCodecQaAcceptanceTests
     private static void AssertLimit(string what, byte[] file, DecodeLimits limits, long smallerThan, bool identifyToo = true)
     {
         (Exception? thrown, long largest) = Probe(() => WpQa.DecodeAll(file, new DecodeRequest { Limits = limits }));
-        Assert.True(thrown is ImageLimitExceededException, $"{what}: DecodeFrames threw {thrown?.GetType().Name ?? "nothing"}: {thrown?.Message}");
+        Assert.True(
+            thrown is ImageLimitExceededException,
+            $"{what}: DecodeFrames threw {thrown?.GetType().Name ?? "nothing"}: {thrown?.Message}"
+        );
         Assert.True(largest < smallerThan, $"{what}: decode requested {largest} bytes before refusing");
         if (!identifyToo)
             return;
         (thrown, largest) = Probe(() => WpQa.Identify(file, limits));
-        Assert.True(thrown is ImageLimitExceededException, $"{what}: Identify threw {thrown?.GetType().Name ?? "nothing"}: {thrown?.Message}");
+        Assert.True(
+            thrown is ImageLimitExceededException,
+            $"{what}: Identify threw {thrown?.GetType().Name ?? "nothing"}: {thrown?.Message}"
+        );
         Assert.True(largest < smallerThan, $"{what}: Identify requested {largest} bytes before refusing");
     }
 
@@ -1393,7 +1470,9 @@ public sealed partial class WebPCodecQaAcceptanceTests
         WpQa.Animation(
             canvas,
             canvas,
-            Enumerable.Range(0, count).Select(i => new WpFrame(0, 0, 1, 1, 10, true, false, [WpQa.Vp8L(1, 1, [new Col(i % 2 == 0 ? 255 : 0, 0, 0)])]))
+            Enumerable
+                .Range(0, count)
+                .Select(i => new WpFrame(0, 0, 1, 1, 10, true, false, [WpQa.Vp8L(1, 1, [new Col(i % 2 == 0 ? 255 : 0, 0, 0)])]))
         );
 
     [Fact]
@@ -1409,7 +1488,12 @@ public sealed partial class WebPCodecQaAcceptanceTests
     public void a8_more_chunks_than_the_cap_of_four_per_frame_plus_1024_are_refused()
     {
         byte[] image = WpQa.Donor("size-4x4").ImageChunks.Single();
-        byte[] Many(int count) => WpQa.Riff(WpQa.Vp8x(0, 4, 4), WpQa.Cat([.. Enumerable.Range(0, count).Select(_ => WpQa.Chunk("ZZZZ", [1, 2]))]), image);
+        byte[] Many(int count) =>
+            WpQa.Riff(
+                WpQa.Vp8x(0, 4, 4),
+                WpQa.Cat([.. Enumerable.Range(0, count).Select(_ => WpQa.Chunk("ZZZZ", [1, 2]))]),
+                image
+            );
         var limits = new DecodeLimits { MaxFrames = 2 };
         AssertLimit("1,200 chunks, cap 1,032", Many(1_200), limits, 64 * 1024);
         Assert.Single(WpQa.DecodeAll(Many(1_000), new DecodeRequest { Limits = limits }).Frames);
@@ -1446,7 +1530,10 @@ public sealed partial class WebPCodecQaAcceptanceTests
         byte[] bitstream =
             kind == "vp8l"
                 ? WpQa.Chunk("VP8L", WpQa.Cat([0x2f], WpQa.Le32(3_999 | (3_999 << 14)), new byte[8]))
-                : WpQa.Chunk("VP8 ", WpQa.Cat([0x50, 0x01, 0x00, 0x9D, 0x01, 0x2A], WpQa.Le16(4_000), WpQa.Le16(4_000), new byte[16]));
+                : WpQa.Chunk(
+                    "VP8 ",
+                    WpQa.Cat([0x50, 0x01, 0x00, 0x9D, 0x01, 0x2A], WpQa.Le16(4_000), WpQa.Le16(4_000), new byte[16])
+                );
         byte[] file = WpQa.Riff(bitstream);
         var limits = new DecodeLimits
         {
@@ -1469,7 +1556,9 @@ public sealed partial class WebPCodecQaAcceptanceTests
             (Exception? thrown, long largest) = Probe(() => WpQa.DecodeAll(file, new DecodeRequest { Limits = limits }));
             Assert.True(thrown is ImageLimitExceededException, $"{id}: {thrown?.GetType().Name ?? "nothing"}");
             Assert.True(largest < canvasBytes, $"{id}: requested {largest} bytes, the canvas is {canvasBytes}");
-            Assert.NotEmpty(WpQa.DecodeAll(file, new DecodeRequest { Limits = new DecodeLimits { MaxDecompressedBytes = 64 << 20 } }).Frames);
+            Assert.NotEmpty(
+                WpQa.DecodeAll(file, new DecodeRequest { Limits = new DecodeLimits { MaxDecompressedBytes = 64 << 20 } }).Frames
+            );
         }
     }
 
@@ -1483,7 +1572,9 @@ public sealed partial class WebPCodecQaAcceptanceTests
         Assert.True(largest < 16 << 20, $"requested {largest} bytes");
 
         // The same declaration with a handful of groups is a malformed file, not a limit.
-        Exception? few = Record.Exception(() => WpQa.DecodeAll(WpQa.Riff(WpBits.DeclaringGroups(3)), new DecodeRequest { Limits = limits }));
+        Exception? few = Record.Exception(() =>
+            WpQa.DecodeAll(WpQa.Riff(WpBits.DeclaringGroups(3)), new DecodeRequest { Limits = limits })
+        );
         Assert.True(few is MalformedFileException, $"{few?.GetType().Name ?? "nothing"}");
     }
 
@@ -1563,7 +1654,9 @@ public sealed partial class WebPCodecQaAcceptanceTests
             WpQa.Chunk("XMP ", first),
             WpQa.Chunk("XMP ", Repeated(400_000, 0xFF))
         );
-        (thrown, largest) = Probe(() => Assert.Equal(first, WpQa.DecodeAll(lossless, new DecodeRequest { Limits = limits }).Info.Xmp));
+        (thrown, largest) = Probe(() =>
+            Assert.Equal(first, WpQa.DecodeAll(lossless, new DecodeRequest { Limits = limits }).Info.Xmp)
+        );
         Assert.Null(thrown);
         Assert.True(largest < 100_000, $"a lossless still's decode requested {largest} bytes, the duplicate is 400,000");
     }
@@ -1574,7 +1667,9 @@ public sealed partial class WebPCodecQaAcceptanceTests
         byte[] first = Repeated(100, (byte)'a');
         byte[] file = MetaFile(null, null, first, WpQa.Chunk("XMP ", Repeated(400_000, 0xFF)));
         var limits = new DecodeLimits { MaxMetadataBytes = 64 * 1024 * 1024 };
-        (Exception? thrown, long largest) = Probe(() => Assert.Equal(first, WpQa.DecodeAll(file, new DecodeRequest { Limits = limits }).Info.Xmp));
+        (Exception? thrown, long largest) = Probe(() =>
+            Assert.Equal(first, WpQa.DecodeAll(file, new DecodeRequest { Limits = limits }).Info.Xmp)
+        );
         Assert.Null(thrown);
         Assert.True(largest < 100_000, $"decode requested {largest} bytes, the duplicate is 400,000");
     }
@@ -1594,7 +1689,8 @@ public sealed partial class WebPCodecQaAcceptanceTests
         {
             public void Begin(ImageHeader header) { }
 
-            public void WriteRows(int plane, int y, int rowCount, ReadOnlySpan<byte> rows, int stride) => owner.RowTotal += rowCount;
+            public void WriteRows(int plane, int y, int rowCount, ReadOnlySpan<byte> rows, int stride) =>
+                owner.RowTotal += rowCount;
         }
     }
 
@@ -1625,7 +1721,16 @@ public sealed partial class WebPCodecQaAcceptanceTests
             1_080,
             Enumerable
                 .Range(0, 100)
-                .Select(i => new WpFrame(0, 0, 1_920, 1_080, 40, true, false, [WpQa.Vp8L(1_920, 1_080, Enumerable.Repeat(new Col(i, 255 - i, i * 2), 1_920 * 1_080).ToArray())]))
+                .Select(i => new WpFrame(
+                    0,
+                    0,
+                    1_920,
+                    1_080,
+                    40,
+                    true,
+                    false,
+                    [WpQa.Vp8L(1_920, 1_080, Enumerable.Repeat(new Col(i, 255 - i, i * 2), 1_920 * 1_080).ToArray())]
+                ))
         );
         Assert.Equal(100, WpQa.Identify(file).FrameCount);
         var sink = new DiscardingFrames();
@@ -1658,7 +1763,6 @@ public sealed partial class WebPCodecQaAcceptanceTests
         Assert.True(opened > 100);
     }
 }
-
 
 public sealed partial class WebPCodecQaAcceptanceTests
 {
@@ -1710,11 +1814,20 @@ public sealed partial class WebPCodecQaAcceptanceTests
             WebPCheckpoints.Hook = null;
         }
         Assert.True(cancelled, $"{what}: {kind} was reached {seen} times, never {nth}");
-        Assert.True(thrown is OperationCanceledException, $"{what}: cancelled at {kind} #{nth}, the operation ended with {thrown?.GetType().Name ?? "no exception"}");
+        Assert.True(
+            thrown is OperationCanceledException,
+            $"{what}: cancelled at {kind} #{nth}, the operation ended with {thrown?.GetType().Name ?? "no exception"}"
+        );
         Assert.True(after == 0, $"{what}: {after} check points ran after the token was cancelled at {kind} #{nth}");
     }
 
-    private static void AssertCancellableAt(string what, WebPCheckpoint kind, int minimumCount, Action<CancellationToken> run, params int[] nths)
+    private static void AssertCancellableAt(
+        string what,
+        WebPCheckpoint kind,
+        int minimumCount,
+        Action<CancellationToken> run,
+        params int[] nths
+    )
     {
         int count = CountCheckpoints(run).GetValueOrDefault(kind);
         Assert.True(count >= minimumCount, $"{what}: {kind} ran {count} times, expected at least {minimumCount}");
@@ -1738,12 +1851,27 @@ public sealed partial class WebPCodecQaAcceptanceTests
     public void a9_a_token_cancelled_during_the_walk_ends_it_at_the_next_check_point()
     {
         byte[] image = WpQa.Donor("size-4x4").ImageChunks.Single();
-        byte[] chunks = WpQa.Riff(WpQa.Vp8x(0, 4, 4), WpQa.Cat([.. Enumerable.Range(0, 9_000).Select(_ => WpQa.Chunk("ZZZZ", [1, 2]))]), image);
+        byte[] chunks = WpQa.Riff(
+            WpQa.Vp8x(0, 4, 4),
+            WpQa.Cat([.. Enumerable.Range(0, 9_000).Select(_ => WpQa.Chunk("ZZZZ", [1, 2]))]),
+            image
+        );
         AssertCancellableAt("walk, 9,000 chunks, identify", WebPCheckpoint.Walk, 2, t => IdentifyOnly(chunks, t), 1, 2);
         AssertCancellableAt("walk, 9,000 chunks, decode", WebPCheckpoint.Walk, 2, t => DecodeEverything(chunks, t), 1);
 
-        byte[] heavy = WpQa.Riff(WpQa.Vp8x(0, 4, 4), WpQa.Cat([.. Enumerable.Range(0, 12).Select(_ => WpQa.Chunk("ZZZZ", new byte[400_000]))]), image);
-        AssertCancellableAt("walk, 4.8 MB of unknown chunks, identify", WebPCheckpoint.Walk, 3, t => IdentifyOnly(heavy, t), 1, 2);
+        byte[] heavy = WpQa.Riff(
+            WpQa.Vp8x(0, 4, 4),
+            WpQa.Cat([.. Enumerable.Range(0, 12).Select(_ => WpQa.Chunk("ZZZZ", new byte[400_000]))]),
+            image
+        );
+        AssertCancellableAt(
+            "walk, 4.8 MB of unknown chunks, identify",
+            WebPCheckpoint.Walk,
+            3,
+            t => IdentifyOnly(heavy, t),
+            1,
+            2
+        );
         AssertCancellableAt("walk, 4.8 MB of unknown chunks, decode", WebPCheckpoint.Walk, 3, t => DecodeEverything(heavy, t), 1);
     }
 
@@ -1821,7 +1949,22 @@ public sealed partial class WebPCodecQaAcceptanceTests
             600,
             Enumerable
                 .Range(0, 3)
-                .Select(i => new WpFrame(i == 0 ? 0 : 2, 0, i == 0 ? 8 : 4, 600, 10, false, false, [WpQa.Vp8L(i == 0 ? 8 : 4, 600, Enumerable.Repeat(new Col(i * 90, 0, 0, 255), (i == 0 ? 8 : 4) * 600).ToArray())]))
+                .Select(i => new WpFrame(
+                    i == 0 ? 0 : 2,
+                    0,
+                    i == 0 ? 8 : 4,
+                    600,
+                    10,
+                    false,
+                    false,
+                    [
+                        WpQa.Vp8L(
+                            i == 0 ? 8 : 4,
+                            600,
+                            Enumerable.Repeat(new Col(i * 90, 0, 0, 255), (i == 0 ? 8 : 4) * 600).ToArray()
+                        ),
+                    ]
+                ))
         );
         int count = CountCheckpoints(t => DecodeEverything(tall, t)).GetValueOrDefault(WebPCheckpoint.Composite);
         Assert.True(count >= 6, $"compositing 3 frames of 600 rows checked the token {count} times");
@@ -1844,7 +1987,11 @@ public sealed partial class WebPCodecQaAcceptanceTests
     }
 
     private static Fr Noise(int w, int h, int seed) =>
-        Fr.Make(w, h, (x, y) => new Col(((x * 29) + (y * 7) + seed) & 255, ((x * y) + (seed * 11)) & 255, ((x * 3) + (y * 41) ^ seed) & 255));
+        Fr.Make(
+            w,
+            h,
+            (x, y) => new Col(((x * 29) + (y * 7) + seed) & 255, ((x * y) + (seed * 11)) & 255, ((x * 3) + (y * 41) ^ seed) & 255)
+        );
 
     [Fact]
     public void a9_a_token_cancelled_in_each_encoder_pass_ends_the_encode_at_the_next_check_point()
@@ -1867,14 +2014,36 @@ public sealed partial class WebPCodecQaAcceptanceTests
             2
         );
 
-        Fr[] sprite = [.. Enumerable.Range(0, 4).Select(i => Fr.Make(32, 32, (x, y) => x / 8 == i && y / 8 == i ? Col.Red : Col.Blue))];
+        Fr[] sprite =
+        [
+            .. Enumerable.Range(0, 4).Select(i => Fr.Make(32, 32, (x, y) => x / 8 == i && y / 8 == i ? Col.Red : Col.Blue)),
+        ];
         foreach (bool lossless in new[] { false, true })
         {
             var options = new WebPEncoderOptions { Lossless = lossless, Effort = 3 };
-            AssertCancellableAt($"animation frames, lossless {lossless}", WebPCheckpoint.EncodeFrame, 4, t => EncodeTo(sprite, options, new MemoryStream(), t), 1, 3);
-            AssertCancellableAt($"animation candidates, lossless {lossless}", WebPCheckpoint.EncodeCandidate, 4, t => EncodeTo(sprite, options, new MemoryStream(), t), 1, 3);
+            AssertCancellableAt(
+                $"animation frames, lossless {lossless}",
+                WebPCheckpoint.EncodeFrame,
+                4,
+                t => EncodeTo(sprite, options, new MemoryStream(), t),
+                1,
+                3
+            );
+            AssertCancellableAt(
+                $"animation candidates, lossless {lossless}",
+                WebPCheckpoint.EncodeCandidate,
+                4,
+                t => EncodeTo(sprite, options, new MemoryStream(), t),
+                1,
+                3
+            );
             var output = new MemoryStream();
-            AssertCancelsAt($"animation output, lossless {lossless}", WebPCheckpoint.EncodeFrame, 3, t => EncodeTo(sprite, options, output, t));
+            AssertCancelsAt(
+                $"animation output, lossless {lossless}",
+                WebPCheckpoint.EncodeFrame,
+                3,
+                t => EncodeTo(sprite, options, output, t)
+            );
             Assert.Equal(0, output.Length);
         }
     }
@@ -1939,7 +2108,12 @@ public sealed partial class WebPCodecQaAcceptanceTests
             string directory = VerificationAssets.Path($"fuzz/webp-decode/{part}");
             if (!Directory.Exists(directory))
                 continue;
-            foreach (string path in Directory.EnumerateFiles(directory).Where(p => !Path.GetFileName(p).StartsWith('.')).Order(StringComparer.Ordinal))
+            foreach (
+                string path in Directory
+                    .EnumerateFiles(directory)
+                    .Where(p => !Path.GetFileName(p).StartsWith('.'))
+                    .Order(StringComparer.Ordinal)
+            )
             {
                 byte[] bytes = File.ReadAllBytes(path);
                 // The corpus and repro files carry the target's selector byte first.
@@ -1953,14 +2127,27 @@ public sealed partial class WebPCodecQaAcceptanceTests
             RunAll($"conformance/{row.Id}", WpQa.CaseBytes(row.Id), failures, registry: true);
             files++;
         }
-        Assert.True(failures.Count == 0, $"{failures.Count} of {files} inputs failed untyped:\n" + string.Join("\n", failures.Take(20)));
+        Assert.True(
+            failures.Count == 0,
+            $"{failures.Count} of {files} inputs failed untyped:\n" + string.Join("\n", failures.Take(20))
+        );
     }
 
     [Fact]
     public void a10_damaged_copies_of_corpus_files_fail_only_with_a_typed_exception()
     {
         var failures = new List<string>();
-        string[] ids = ["lossy-q50-m4", "alpha-c1-fgrad", "lossless-cache4", "lossless-predictor", "anim-keyframes", "anim-blend1-dispose1", "meta-all", "vp8x-lossy-alpha"];
+        string[] ids =
+        [
+            "lossy-q50-m4",
+            "alpha-c1-fgrad",
+            "lossless-cache4",
+            "lossless-predictor",
+            "anim-keyframes",
+            "anim-blend1-dispose1",
+            "meta-all",
+            "vp8x-lossy-alpha",
+        ];
         int runs = 0;
         foreach (string id in ids)
         {
@@ -1979,7 +2166,10 @@ public sealed partial class WebPCodecQaAcceptanceTests
             }
         }
         Assert.True(runs > 1_000);
-        Assert.True(failures.Count == 0, $"{failures.Count} of {runs} damaged inputs failed untyped:\n" + string.Join("\n", failures.Take(20)));
+        Assert.True(
+            failures.Count == 0,
+            $"{failures.Count} of {runs} damaged inputs failed untyped:\n" + string.Join("\n", failures.Take(20))
+        );
     }
 
     // ===== A11: DecodeFrames and its sink =============================================================================
@@ -2003,7 +2193,15 @@ public sealed partial class WebPCodecQaAcceptanceTests
         var collector = new Collector { StopAt = 3 };
         using var source = ByteSource.FromMemory(file);
         Codec.DecodeFrames(source, new DecodeRequest { Frame = 2 }, collector, Ct);
-        Assert.Equal(["begin 2", "begin-pixels 2", .. collector.Events.Where(e => e.StartsWith("rows 2", StringComparison.Ordinal)), "begin 3"], collector.Events);
+        Assert.Equal(
+            [
+                "begin 2",
+                "begin-pixels 2",
+                .. collector.Events.Where(e => e.StartsWith("rows 2", StringComparison.Ordinal)),
+                "begin 3",
+            ],
+            collector.Events
+        );
         Got only = Assert.Single(collector.Frames);
         Assert.Equal(2, only.Index);
         Assert.Equal(112, only.RowsWritten);
@@ -2070,7 +2268,10 @@ public sealed partial class WebPCodecQaAcceptanceTests
                     b = bgra.Frames[k].Data;
                 Assert.Equal(a.Length, b.Length);
                 for (int i = 0; i < a.Length; i += 4)
-                    Assert.True(a[i] == b[i + 2] && a[i + 1] == b[i + 1] && a[i + 2] == b[i] && a[i + 3] == b[i + 3], $"{id} frame {k} pixel {i / 4}");
+                    Assert.True(
+                        a[i] == b[i + 2] && a[i + 1] == b[i + 1] && a[i + 2] == b[i] && a[i + 3] == b[i + 3],
+                        $"{id} frame {k} pixel {i / 4}"
+                    );
             }
         }
     }
@@ -2081,7 +2282,10 @@ public sealed partial class WebPCodecQaAcceptanceTests
     [InlineData(4)]
     [InlineData(5)]
     [InlineData(1_000)]
-    [InlineData(int.MaxValue, Skip = "register 2026-12-05-webp-codec row 19: the registry refuses a frame past MaxFrames as a limit")]
+    [InlineData(
+        int.MaxValue,
+        Skip = "register 2026-12-05-webp-codec row 19: the registry refuses a frame past MaxFrames as a limit"
+    )]
     public void a12_a_frame_at_or_past_the_frame_count_is_an_argument_out_of_range_everywhere(int frame)
     {
         byte[] file = FourFrameAnimation(out _);
@@ -2092,13 +2296,31 @@ public sealed partial class WebPCodecQaAcceptanceTests
             using var source = ByteSource.FromMemory(file);
             Exception? thrown = Record.Exception(() => action(source));
             if (thrown is not ArgumentOutOfRangeException)
-                wrong.Add($"{api}: {thrown?.GetType().Name ?? "no exception"}{(thrown is null ? "" : " (" + thrown.Message + ")")}");
+                wrong.Add(
+                    $"{api}: {thrown?.GetType().Name ?? "no exception"}{(thrown is null ? "" : " (" + thrown.Message + ")")}"
+                );
         }
-        Open("CodecRegistry.Decode", s => WpQa.Registry.Decode(s, new DecodeRequest { Frame = frame }, new Collector().BeginFrame(0, TimeSpan.Zero)!, null, Ct));
+        Open(
+            "CodecRegistry.Decode",
+            s =>
+                WpQa.Registry.Decode(
+                    s,
+                    new DecodeRequest { Frame = frame },
+                    new Collector().BeginFrame(0, TimeSpan.Zero)!,
+                    null,
+                    Ct
+                )
+        );
         Open("CodecRegistry.DecodeToBuffer", s => WpQa.Registry.DecodeToBuffer(s, frame, null, null, null, Ct));
         Open("CodecRegistry.DecodeRegion", s => WpQa.Registry.DecodeRegion(s, frame, new RectI(0, 0, 4, 4), null, null, Ct));
-        Open("CodecRegistry.DecodeFrames", s => WpQa.Registry.DecodeFrames(s, new DecodeRequest { Frame = frame }, new Collector(), null, Ct));
-        Open("WebPCodec.Decode", s => Codec.Decode(s, new DecodeRequest { Frame = frame }, new Collector().BeginFrame(0, TimeSpan.Zero)!, Ct));
+        Open(
+            "CodecRegistry.DecodeFrames",
+            s => WpQa.Registry.DecodeFrames(s, new DecodeRequest { Frame = frame }, new Collector(), null, Ct)
+        );
+        Open(
+            "WebPCodec.Decode",
+            s => Codec.Decode(s, new DecodeRequest { Frame = frame }, new Collector().BeginFrame(0, TimeSpan.Zero)!, Ct)
+        );
         Open("WebPCodec.DecodeFrames", s => Codec.DecodeFrames(s, new DecodeRequest { Frame = frame }, new Collector(), Ct));
         Assert.True(wrong.Count == 0, $"Frame {frame} of a 4-frame file: {string.Join("; ", wrong)}");
     }
@@ -2111,7 +2333,9 @@ public sealed partial class WebPCodecQaAcceptanceTests
         byte[] still = WpQa.CaseBytes(id);
         using var source = ByteSource.FromMemory(still);
         Assert.Throws<ArgumentOutOfRangeException>(() => WpQa.Registry.DecodeToBuffer(source, 1, null, null, null, Ct));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Codec.Decode(source, new DecodeRequest { Frame = 1 }, new Collector().BeginFrame(0, TimeSpan.Zero)!, Ct));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            Codec.Decode(source, new DecodeRequest { Frame = 1 }, new Collector().BeginFrame(0, TimeSpan.Zero)!, Ct)
+        );
         byte[] animation = FourFrameAnimation(out WpDonor[] donors);
         using var animated = ByteSource.FromMemory(animation);
         using PixelBuffer last = WpQa.Registry.DecodeToBuffer(animated, 3, null, null, null, Ct);
@@ -2133,7 +2357,9 @@ public sealed partial class WebPCodecQaAcceptanceTests
         byte[] file = WpQa.Animation(
             4,
             4,
-            delays.Select((d, i) => new WpFrame(0, 0, 4, 4, d, true, false, [WpQa.Vp8L(WpQa.Filled(4, 4, new Col(i * 50, 0, 0)))])),
+            delays.Select(
+                (d, i) => new WpFrame(0, 0, 4, 4, d, true, false, [WpQa.Vp8L(WpQa.Filled(4, 4, new Col(i * 50, 0, 0)))])
+            ),
             loop
         );
         TimeSpan[] expected = [.. delays.Select(d => TimeSpan.FromMilliseconds(d))];
@@ -2167,10 +2393,21 @@ public sealed partial class WebPCodecQaAcceptanceTests
     public void a13_a_loop_count_n_is_written_as_n_and_delays_are_written_in_whole_milliseconds_with_no_floor(int loop)
     {
         Fr[] frames = [.. Enumerable.Range(0, 4).Select(i => Noise(16, 16, i))];
-        TimeSpan[] delays = [TimeSpan.Zero, TimeSpan.FromMilliseconds(1), TimeSpan.FromMilliseconds(7), TimeSpan.FromTicks(29_999)];
+        TimeSpan[] delays =
+        [
+            TimeSpan.Zero,
+            TimeSpan.FromMilliseconds(1),
+            TimeSpan.FromMilliseconds(7),
+            TimeSpan.FromTicks(29_999),
+        ];
         var buffers = frames.Select(f => GifQa.Buffer(f, PixelFormat.Rgba8)).ToList();
         using var output = new MemoryStream();
-        Codec.Encode(buffers.Select((b, i) => new EncodeFrame(b, delays[i])), output, new WebPEncoderOptions { Lossless = true, LoopCount = loop }, Ct);
+        Codec.Encode(
+            buffers.Select((b, i) => new EncodeFrame(b, delays[i])),
+            output,
+            new WebPEncoderOptions { Lossless = true, LoopCount = loop },
+            Ct
+        );
         buffers.ForEach(b => b.Dispose());
         byte[] file = output.ToArray();
 
@@ -2183,7 +2420,6 @@ public sealed partial class WebPCodecQaAcceptanceTests
     }
 }
 
-
 public sealed partial class WebPCodecQaAcceptanceTests
 {
     // ===== A14: ICC, EXIF, XMP and the orientation ====================================================================
@@ -2192,7 +2428,10 @@ public sealed partial class WebPCodecQaAcceptanceTests
     private static byte[] Tiff(int orientation, bool bigEndian = false, bool withOrientation = true)
     {
         byte[] U16(int v) => bigEndian ? [(byte)(v >> 8), (byte)v] : [(byte)v, (byte)(v >> 8)];
-        byte[] U32(int v) => bigEndian ? [(byte)(v >> 24), (byte)(v >> 16), (byte)(v >> 8), (byte)v] : [(byte)v, (byte)(v >> 8), (byte)(v >> 16), (byte)(v >> 24)];
+        byte[] U32(int v) =>
+            bigEndian
+                ? [(byte)(v >> 24), (byte)(v >> 16), (byte)(v >> 8), (byte)v]
+                : [(byte)v, (byte)(v >> 8), (byte)(v >> 16), (byte)(v >> 24)];
         var bytes = new List<byte>();
         bytes.AddRange(bigEndian ? "MM"u8.ToArray() : "II"u8.ToArray());
         bytes.AddRange(U16(42));
@@ -2221,7 +2460,10 @@ public sealed partial class WebPCodecQaAcceptanceTests
             return null;
         bool big = exif[0] == 'M';
         int U16(int at) => big ? (exif[at] << 8) | exif[at + 1] : exif[at] | (exif[at + 1] << 8);
-        int U32(int at) => big ? (exif[at] << 24) | (exif[at + 1] << 16) | (exif[at + 2] << 8) | exif[at + 3] : exif[at] | (exif[at + 1] << 8) | (exif[at + 2] << 16) | (exif[at + 3] << 24);
+        int U32(int at) =>
+            big
+                ? (exif[at] << 24) | (exif[at + 1] << 16) | (exif[at + 2] << 8) | exif[at + 3]
+                : exif[at] | (exif[at + 1] << 8) | (exif[at + 2] << 16) | (exif[at + 3] << 24);
         int ifd = U32(4);
         int count = U16(ifd);
         for (int i = 0; i < count; i++)
@@ -2235,13 +2477,22 @@ public sealed partial class WebPCodecQaAcceptanceTests
 
     private static byte[] IccBytes(int length) => [.. Enumerable.Range(0, length).Select(i => (byte)((i * 7) + 3))];
 
-    private static readonly byte[] XmpPacket = Encoding.UTF8.GetBytes("<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF/></x:xmpmeta>");
+    private static readonly byte[] XmpPacket = Encoding.UTF8.GetBytes(
+        "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF/></x:xmpmeta>"
+    );
 
     [Fact]
     public void a14_icc_exif_and_xmp_chunks_are_reported_byte_exact_and_the_orientation_is_tag_0x0112()
     {
         byte[] icc = IccBytes(301);
-        foreach ((byte[] exif, int orientation) in new[] { (Tiff(6), 6), (Tiff(8, bigEndian: true), 8), (Tiff(1, withOrientation: false), 1) })
+        foreach (
+            (byte[] exif, int orientation) in new[]
+            {
+                (Tiff(6), 6),
+                (Tiff(8, bigEndian: true), 8),
+                (Tiff(1, withOrientation: false), 1),
+            }
+        )
         {
             byte[] file = MetaFile(icc, exif, XmpPacket);
             ImageInfo identified = WpQa.Identify(file);
@@ -2262,7 +2513,13 @@ public sealed partial class WebPCodecQaAcceptanceTests
     {
         byte[] tiff = Tiff(3);
         byte[] prefixed = [.. "Exif\0\0"u8.ToArray(), .. tiff];
-        foreach (ImageInfo info in new[] { WpQa.Identify(MetaFile(null, prefixed, null)), WpQa.DecodeAll(MetaFile(null, prefixed, null)).Info })
+        foreach (
+            ImageInfo info in new[]
+            {
+                WpQa.Identify(MetaFile(null, prefixed, null)),
+                WpQa.DecodeAll(MetaFile(null, prefixed, null)).Info,
+            }
+        )
         {
             Assert.Equal(tiff, info.Exif);
             Assert.Equal(3, info.Orientation);
@@ -2293,11 +2550,18 @@ public sealed partial class WebPCodecQaAcceptanceTests
     [InlineData(true, false)]
     [InlineData(false, true)]
     [InlineData(true, true)]
-    public void a14_encoding_with_icc_exif_and_xmp_and_decoding_returns_them_with_orientation_tag_set_to_frame_0s(bool lossless, bool animated)
+    public void a14_encoding_with_icc_exif_and_xmp_and_decoding_returns_them_with_orientation_tag_set_to_frame_0s(
+        bool lossless,
+        bool animated
+    )
     {
         byte[] icc = IccBytes(1_001);
         byte[] exif = Tiff(1);
-        var options = new WebPEncoderOptions { Lossless = lossless, Metadata = new ImageMetadata(IccProfile: icc, Exif: exif, Xmp: XmpPacket) };
+        var options = new WebPEncoderOptions
+        {
+            Lossless = lossless,
+            Metadata = new ImageMetadata(IccProfile: icc, Exif: exif, Xmp: XmpPacket),
+        };
         var buffers = new List<PixelBuffer> { BufferWithOrientation(Noise(24, 18, 1), 6) };
         if (animated)
             buffers.Add(BufferWithOrientation(Noise(24, 18, 2), 3));
@@ -2324,7 +2588,11 @@ public sealed partial class WebPCodecQaAcceptanceTests
         Assert.Equal(WpQa.FlagIcc | WpQa.FlagExif | WpQa.FlagXmp, flags & (WpQa.FlagIcc | WpQa.FlagExif | WpQa.FlagXmp));
         Assert.Equal(animated, (flags & WpQa.FlagAnim) != 0);
         int image = Array.FindIndex(names, n => n is "VP8 " or "VP8L" or "ANMF");
-        Assert.True(Array.IndexOf(names, "ICCP") < image && Array.IndexOf(names, "EXIF") > image && Array.IndexOf(names, "XMP ") > Array.IndexOf(names, "EXIF"));
+        Assert.True(
+            Array.IndexOf(names, "ICCP") < image
+                && Array.IndexOf(names, "EXIF") > image
+                && Array.IndexOf(names, "XMP ") > Array.IndexOf(names, "EXIF")
+        );
         WpChunk exifChunk = top.Single(c => c.FourCc == "EXIF");
         Assert.Equal(expectedExif, file[exifChunk.DataOffset..(exifChunk.DataOffset + exifChunk.Size)]);
     }
@@ -2345,10 +2613,22 @@ public sealed partial class WebPCodecQaAcceptanceTests
     private static DocumentRevision Revision(DocumentMetadata metadata)
     {
         var size = new SizeI(8, 8);
-        return DocumentRevision.CreateInitial(new RevisionId(0), size, 72, ColorDepth.Bpc8, ColorProfileId.SRgb, GroupLayer.NewRoot(size), metadata);
+        return DocumentRevision.CreateInitial(
+            new RevisionId(0),
+            size,
+            72,
+            ColorDepth.Bpc8,
+            ColorProfileId.SRgb,
+            GroupLayer.NewRoot(size),
+            metadata
+        );
     }
 
-    private static async Task<(byte[] File, ExportResult Result)> ExportWebPAsync(DocumentMetadata metadata, MetadataPolicy policy, WebPOptions options)
+    private static async Task<(byte[] File, ExportResult Result)> ExportWebPAsync(
+        DocumentMetadata metadata,
+        MetadataPolicy policy,
+        WebPOptions options
+    )
     {
         var service = new ExportService(CodecRegistry.CreateDefault(), new ColorEngine(), text: null);
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-webpqa-{Guid.NewGuid():N}.webp");
@@ -2368,8 +2648,17 @@ public sealed partial class WebPCodecQaAcceptanceTests
     public async Task a14_an_export_with_preserve_writes_exif_and_xmp_and_warns_for_iptc()
     {
         byte[] exif = Tiff(1);
-        var metadata = new DocumentMetadata { ExifBlock = exif, XmpBlock = XmpPacket, IptcBlock = new byte[] { 0x1C, 0x02, 0x05, 0x00, 0x02, 0x41, 0x42 } };
-        var (file, result) = await ExportWebPAsync(metadata, MetadataPolicy.Preserve, new WebPOptions(Lossless: true, Quality: 75));
+        var metadata = new DocumentMetadata
+        {
+            ExifBlock = exif,
+            XmpBlock = XmpPacket,
+            IptcBlock = new byte[] { 0x1C, 0x02, 0x05, 0x00, 0x02, 0x41, 0x42 },
+        };
+        var (file, result) = await ExportWebPAsync(
+            metadata,
+            MetadataPolicy.Preserve,
+            new WebPOptions(Lossless: true, Quality: 75)
+        );
 
         ImageInfo info = WpQa.Identify(file);
         Assert.Equal(XmpPacket, info.Xmp);
@@ -2384,7 +2673,16 @@ public sealed partial class WebPCodecQaAcceptanceTests
 
     // ===== A15 / A16 / A22: the encode corpus =========================================================================
 
-    private sealed record EncodeCase(string Id, string[] Sources, int[]? DurationsMs, WebPEncoderOptions Options, string[] MetadataFiles, int Orientation, string Format, string Sha256);
+    private sealed record EncodeCase(
+        string Id,
+        string[] Sources,
+        int[]? DurationsMs,
+        WebPEncoderOptions Options,
+        string[] MetadataFiles,
+        int Orientation,
+        string Format,
+        string Sha256
+    );
 
     private static string EncodeDir => WpQa.Dir("webp-encode");
 
@@ -2395,11 +2693,17 @@ public sealed partial class WebPCodecQaAcceptanceTests
         foreach (JsonElement c in document.RootElement.GetProperty("cases").EnumerateArray())
         {
             JsonElement source = c.GetProperty("source");
-            string[] sources = source.ValueKind == JsonValueKind.Array ? [.. source.EnumerateArray().Select(s => s.GetString()!)] : [source.GetString()!];
+            string[] sources =
+                source.ValueKind == JsonValueKind.Array
+                    ? [.. source.EnumerateArray().Select(s => s.GetString()!)]
+                    : [source.GetString()!];
             JsonElement durations = c.GetProperty("durationsMs");
             JsonElement o = c.GetProperty("options");
             JsonElement metadata = c.GetProperty("metadata");
-            string[] files = metadata.ValueKind == JsonValueKind.Object ? new[] { "icc", "exif", "xmp" }.Select(k => metadata.GetProperty(k).GetString() ?? "").ToArray() : Array.Empty<string>();
+            string[] files =
+                metadata.ValueKind == JsonValueKind.Object
+                    ? new[] { "icc", "exif", "xmp" }.Select(k => metadata.GetProperty(k).GetString() ?? "").ToArray()
+                    : Array.Empty<string>();
             Assert.False(c.TryGetProperty("pending", out _), c.GetProperty("id").GetString());
             cases.Add(
                 new EncodeCase(
@@ -2439,18 +2743,28 @@ public sealed partial class WebPCodecQaAcceptanceTests
                 buffer.Orientation = row.Orientation;
                 buffers.Add(buffer);
             }
-            ImageMetadata? metadata = row.MetadataFiles.Length == 0
-                ? null
-                : new ImageMetadata(
-                    IccProfile: row.MetadataFiles[0].Length == 0 ? null : File.ReadAllBytes(Path.Combine(EncodeDir, row.MetadataFiles[0])),
-                    Exif: row.MetadataFiles[1].Length == 0 ? null : File.ReadAllBytes(Path.Combine(EncodeDir, row.MetadataFiles[1])),
-                    Xmp: row.MetadataFiles[2].Length == 0 ? null : File.ReadAllBytes(Path.Combine(EncodeDir, row.MetadataFiles[2]))
-                );
+            ImageMetadata? metadata =
+                row.MetadataFiles.Length == 0
+                    ? null
+                    : new ImageMetadata(
+                        IccProfile: row.MetadataFiles[0].Length == 0
+                            ? null
+                            : File.ReadAllBytes(Path.Combine(EncodeDir, row.MetadataFiles[0])),
+                        Exif: row.MetadataFiles[1].Length == 0
+                            ? null
+                            : File.ReadAllBytes(Path.Combine(EncodeDir, row.MetadataFiles[1])),
+                        Xmp: row.MetadataFiles[2].Length == 0
+                            ? null
+                            : File.ReadAllBytes(Path.Combine(EncodeDir, row.MetadataFiles[2]))
+                    );
             using var output = new MemoryStream();
             Codec.Encode(
                 buffers.Select((b, i) => new EncodeFrame(b, TimeSpan.FromMilliseconds(row.DurationsMs?[i] ?? 0))),
                 output,
-                row.Options with { Metadata = metadata },
+                row.Options with
+                {
+                    Metadata = metadata,
+                },
                 Ct
             );
             return output.ToArray();
@@ -2483,24 +2797,38 @@ public sealed partial class WebPCodecQaAcceptanceTests
 
     [Theory]
     [MemberData(nameof(StillEncodeCases))]
-    public void a15_every_still_of_the_encode_corpus_encodes_to_the_bytes_of_libwebps_encode(string id) => AssertEncodesToRecordedHash(id);
+    public void a15_every_still_of_the_encode_corpus_encodes_to_the_bytes_of_libwebps_encode(string id) =>
+        AssertEncodesToRecordedHash(id);
 
     [Theory]
     [MemberData(nameof(AnimationEncodeCases))]
-    public void a16_every_animation_of_the_encode_corpus_encodes_to_the_bytes_of_libwebps_anim_encoder(string id) => AssertEncodesToRecordedHash(id);
+    public void a16_every_animation_of_the_encode_corpus_encodes_to_the_bytes_of_libwebps_anim_encoder(string id) =>
+        AssertEncodesToRecordedHash(id);
 
     [Fact]
     public void a15_the_corpus_covers_lossy_lossy_with_alpha_and_lossless_at_every_effort_exact_and_not_and_stays_within_its_caps()
     {
         List<EncodeCase> cases = EncodeCases();
         Assert.InRange(cases.Count, 100, 600);
-        Assert.True(Directory.EnumerateFiles(EncodeDir, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length) <= 8 * 1024 * 1024);
+        Assert.True(
+            Directory.EnumerateFiles(EncodeDir, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length)
+                <= 8 * 1024 * 1024
+        );
         EncodeCase[] stills = [.. cases.Where(c => c.Sources.Length == 1)];
         foreach (bool lossless in new[] { false, true })
         foreach (int effort in Enumerable.Range(0, 7))
-            Assert.Contains(stills, c => c.Options.Lossless == lossless && c.Options.Effort == effort && c.Sources[0].EndsWith("photo.pam", StringComparison.Ordinal));
+            Assert.Contains(
+                stills,
+                c =>
+                    c.Options.Lossless == lossless
+                    && c.Options.Effort == effort
+                    && c.Sources[0].EndsWith("photo.pam", StringComparison.Ordinal)
+            );
         foreach (bool lossless in new[] { false, true })
-            Assert.Contains(stills, c => c.Options.Lossless == lossless && c.Sources[0].EndsWith("alpha.pam", StringComparison.Ordinal));
+            Assert.Contains(
+                stills,
+                c => c.Options.Lossless == lossless && c.Sources[0].EndsWith("alpha.pam", StringComparison.Ordinal)
+            );
         Assert.Contains(stills, c => c.Options.Exact);
         Assert.Contains(stills, c => !c.Options.Exact);
         foreach (int quality in new[] { 0, 25, 50, 75, 90, 100 })
@@ -2519,10 +2847,22 @@ public sealed partial class WebPCodecQaAcceptanceTests
 
     [Theory]
     [MemberData(nameof(LosslessRoundTrips))]
-    public void a17_a_lossless_encode_decodes_to_the_input_except_the_colour_of_alpha_0_pixels_when_exact_is_false(string source, int effort, bool exact)
+    public void a17_a_lossless_encode_decodes_to_the_input_except_the_colour_of_alpha_0_pixels_when_exact_is_false(
+        string source,
+        int effort,
+        bool exact
+    )
     {
         Fr input = ReadSource($"sources/{source}.pam");
-        byte[] file = WpQa.Enc([input], new WebPEncoderOptions { Lossless = true, Effort = effort, Exact = exact });
+        byte[] file = WpQa.Enc(
+            [input],
+            new WebPEncoderOptions
+            {
+                Lossless = true,
+                Effort = effort,
+                Exact = exact,
+            }
+        );
         Got decoded = WpQa.DecodeOne(file, 0);
         Assert.Equal((input.W, input.H), (decoded.Width, decoded.Height));
         for (int y = 0; y < input.H; y++)
@@ -2566,7 +2906,11 @@ public sealed partial class WebPCodecQaAcceptanceTests
         Vp8LDecoder.StructureHook = (t, c, g) => seen.Add((t, c, g));
         try
         {
-            foreach (string path in Directory.EnumerateFiles(Path.Combine(EncodeDir, "references"), "*.webp").Order(StringComparer.Ordinal))
+            foreach (
+                string path in Directory
+                    .EnumerateFiles(Path.Combine(EncodeDir, "references"), "*.webp")
+                    .Order(StringComparer.Ordinal)
+            )
             {
                 byte[] file = File.ReadAllBytes(path);
                 if (!WpQa.TopChunks(file).Any(c => c.FourCc == "VP8L"))
@@ -2595,24 +2939,37 @@ public sealed partial class WebPCodecQaAcceptanceTests
 
     // ===== A19: animation frame optimisation ==========================================================================
 
-    private static Fr Background(int w, int h) => Fr.Make(w, h, (x, y) => new Col((x * 5) & 255, (y * 9) & 255, ((x ^ y) * 13) & 255));
+    private static Fr Background(int w, int h) =>
+        Fr.Make(w, h, (x, y) => new Col((x * 5) & 255, (y * 9) & 255, ((x ^ y) * 13) & 255));
 
     private static Fr SpriteAt(Fr background, int x0, int y0) =>
-        Fr.Make(background.W, background.H, (x, y) => x >= x0 && x < x0 + 10 && y >= y0 && y < y0 + 10 ? new Col(255, 255, 0) : background.At(x, y));
+        Fr.Make(
+            background.W,
+            background.H,
+            (x, y) => x >= x0 && x < x0 + 10 && y >= y0 && y < y0 + 10 ? new Col(255, 255, 0) : background.At(x, y)
+        );
 
     private sealed record Rect(int X, int Y, int W, int H, bool NoBlend, bool DisposeBackground, int Ms);
 
     private static List<Rect> AnmfRects(byte[] file) =>
-    [
-        .. WpQa.TopChunks(file)
-            .Where(c => c.FourCc == "ANMF")
-            .Select(c =>
-            {
-                int d = c.DataOffset;
-                int U24(int at) => file[at] | (file[at + 1] << 8) | (file[at + 2] << 16);
-                return new Rect(U24(d) * 2, U24(d + 3) * 2, U24(d + 6) + 1, U24(d + 9) + 1, (file[d + 15] & 2) != 0, (file[d + 15] & 1) != 0, U24(d + 12));
-            }),
-    ];
+        [
+            .. WpQa.TopChunks(file)
+                .Where(c => c.FourCc == "ANMF")
+                .Select(c =>
+                {
+                    int d = c.DataOffset;
+                    int U24(int at) => file[at] | (file[at + 1] << 8) | (file[at + 2] << 16);
+                    return new Rect(
+                        U24(d) * 2,
+                        U24(d + 3) * 2,
+                        U24(d + 6) + 1,
+                        U24(d + 9) + 1,
+                        (file[d + 15] & 2) != 0,
+                        (file[d + 15] & 1) != 0,
+                        U24(d + 12)
+                    );
+                }),
+        ];
 
     [Fact]
     public void a19_a_sprite_moving_on_a_static_background_encodes_frames_1_on_as_rectangles_smaller_than_the_canvas_and_decodes_back()
@@ -2649,17 +3006,25 @@ public sealed partial class WebPCodecQaAcceptanceTests
     [Theory]
     [InlineData(3)]
     [InlineData(2)]
-    public void a19_max_keyframe_distance_n_leaves_no_run_of_more_than_n_minus_1_frames_between_full_canvas_frames_written_without_blending(int distance)
+    public void a19_max_keyframe_distance_n_leaves_no_run_of_more_than_n_minus_1_frames_between_full_canvas_frames_written_without_blending(
+        int distance
+    )
     {
         Fr background = Background(48, 40);
         Fr[] frames = [.. Enumerable.Range(0, 10).Select(i => SpriteAt(background, 2 + (i * 3), 4 + (i * 2)))];
         byte[] file = WpQa.Enc(frames, new WebPEncoderOptions { Lossless = true, MaxKeyframeDistance = distance });
         List<Rect> rects = AnmfRects(file);
         Assert.Equal(10, rects.Count);
-        List<int> keyframes = [.. Enumerable.Range(0, rects.Count).Where(i => rects[i].W == 48 && rects[i].H == 40 && rects[i].NoBlend)];
+        List<int> keyframes =
+        [
+            .. Enumerable.Range(0, rects.Count).Where(i => rects[i].W == 48 && rects[i].H == 40 && rects[i].NoBlend),
+        ];
         Assert.Contains(0, keyframes);
         for (int i = 1; i < keyframes.Count; i++)
-            Assert.True(keyframes[i] - keyframes[i - 1] - 1 <= distance - 1, $"keyframes {keyframes[i - 1]} and {keyframes[i]} with MaxKeyframeDistance {distance}");
+            Assert.True(
+                keyframes[i] - keyframes[i - 1] - 1 <= distance - 1,
+                $"keyframes {keyframes[i - 1]} and {keyframes[i]} with MaxKeyframeDistance {distance}"
+            );
         Assert.True(rects.Count - keyframes[^1] - 1 <= distance - 1, "the tail of the animation");
         Decoded decoded = WpQa.DecodeAll(file);
         for (int k = 0; k < 10; k++)
@@ -2692,12 +3057,34 @@ public sealed partial class WebPCodecQaAcceptanceTests
     [Fact]
     public void a20_the_boundaries_of_the_ranges_and_the_defaults_are_accepted()
     {
-        var edge = new WebPEncoderOptions { Quality = 0, Effort = 0, LoopCount = 0, MaxKeyframeDistance = 0 };
-        var other = new WebPEncoderOptions { Quality = 100, Effort = 6, LoopCount = 65_535, MaxKeyframeDistance = int.MaxValue };
+        var edge = new WebPEncoderOptions
+        {
+            Quality = 0,
+            Effort = 0,
+            LoopCount = 0,
+            MaxKeyframeDistance = 0,
+        };
+        var other = new WebPEncoderOptions
+        {
+            Quality = 100,
+            Effort = 6,
+            LoopCount = 65_535,
+            MaxKeyframeDistance = int.MaxValue,
+        };
         Assert.Equal((0, 0, 0, 0), (edge.Quality, edge.Effort, edge.LoopCount, edge.MaxKeyframeDistance));
         Assert.Equal((100, 6, 65_535, int.MaxValue), (other.Quality, other.Effort, other.LoopCount, other.MaxKeyframeDistance));
         var defaults = new WebPEncoderOptions();
-        Assert.Equal((false, 75, 4, false, 0, 0), (defaults.Lossless, defaults.Quality, defaults.Effort, defaults.Exact, defaults.LoopCount, defaults.MaxKeyframeDistance));
+        Assert.Equal(
+            (false, 75, 4, false, 0, 0),
+            (
+                defaults.Lossless,
+                defaults.Quality,
+                defaults.Effort,
+                defaults.Exact,
+                defaults.LoopCount,
+                defaults.MaxKeyframeDistance
+            )
+        );
     }
 
     private static void AssertRefusesWithNothingWritten(string what, Func<IEnumerable<EncodeFrame>> frames)
@@ -2720,20 +3107,34 @@ public sealed partial class WebPCodecQaAcceptanceTests
         using PixelBuffer wide = PixelBuffer.Allocate(16_384, 1, PixelFormat.Rgba8);
         using PixelBuffer tall = PixelBuffer.Allocate(1, 16_384, PixelFormat.Rgba8);
         AssertRefusesWithNothingWritten("another size, second", () => [new EncodeFrame(a), new EncodeFrame(otherSize)]);
-        AssertRefusesWithNothingWritten("another size, fourth", () => [new EncodeFrame(a), new EncodeFrame(a), new EncodeFrame(a), new EncodeFrame(otherSize)]);
+        AssertRefusesWithNothingWritten(
+            "another size, fourth",
+            () => [new EncodeFrame(a), new EncodeFrame(a), new EncodeFrame(a), new EncodeFrame(otherSize)]
+        );
         AssertRefusesWithNothingWritten("another format", () => [new EncodeFrame(a), new EncodeFrame(otherFormat)]);
         AssertRefusesWithNothingWritten("Gray8", () => [new EncodeFrame(gray)]);
         AssertRefusesWithNothingWritten("Rgba16", () => [new EncodeFrame(rgb16)]);
         AssertRefusesWithNothingWritten("width 16,384", () => [new EncodeFrame(wide)]);
         AssertRefusesWithNothingWritten("height 16,384", () => [new EncodeFrame(tall)]);
         AssertRefusesWithNothingWritten("negative delay", () => [new EncodeFrame(a, TimeSpan.FromMilliseconds(-1))]);
-        AssertRefusesWithNothingWritten("delay over 16,777,215 ms", () => [new EncodeFrame(a, TimeSpan.FromMilliseconds(16_777_216))]);
-        AssertRefusesWithNothingWritten("delay over, third frame", () => [new EncodeFrame(a), new EncodeFrame(a), new EncodeFrame(a, TimeSpan.FromMilliseconds(16_777_216))]);
+        AssertRefusesWithNothingWritten(
+            "delay over 16,777,215 ms",
+            () => [new EncodeFrame(a, TimeSpan.FromMilliseconds(16_777_216))]
+        );
+        AssertRefusesWithNothingWritten(
+            "delay over, third frame",
+            () => [new EncodeFrame(a), new EncodeFrame(a), new EncodeFrame(a, TimeSpan.FromMilliseconds(16_777_216))]
+        );
 
         // The boundaries encode.
         using var ok = new MemoryStream();
         using PixelBuffer second = GifQa.Buffer(Noise(8, 8, 9), PixelFormat.Rgba8);
-        Codec.Encode([new EncodeFrame(a, TimeSpan.FromMilliseconds(16_777_215)), new EncodeFrame(second, TimeSpan.Zero)], ok, new WebPEncoderOptions { Lossless = true }, Ct);
+        Codec.Encode(
+            [new EncodeFrame(a, TimeSpan.FromMilliseconds(16_777_215)), new EncodeFrame(second, TimeSpan.Zero)],
+            ok,
+            new WebPEncoderOptions { Lossless = true },
+            Ct
+        );
         Assert.Equal([16_777_215, 0], WpQa.Identify(ok.ToArray()).Animation!.FrameDelays.Select(d => (int)d.TotalMilliseconds));
         using var widest = new MemoryStream();
         using PixelBuffer limit = GifQa.Buffer(Fr.Make(16_383, 1, (x, _) => new Col(x & 255, 0, 0)), PixelFormat.Rgba8);
@@ -2746,7 +3147,9 @@ public sealed partial class WebPCodecQaAcceptanceTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void a21_an_animation_encoded_from_one_rewritten_buffer_decodes_back_to_the_frames_as_they_were_when_pulled(bool lossless)
+    public void a21_an_animation_encoded_from_one_rewritten_buffer_decodes_back_to_the_frames_as_they_were_when_pulled(
+        bool lossless
+    )
     {
         Fr[] frames = [.. Enumerable.Range(0, 5).Select(i => Noise(20, 14, i * 17))];
         var options = new WebPEncoderOptions { Lossless = lossless, Effort = 2 };
@@ -2773,8 +3176,6 @@ public sealed partial class WebPCodecQaAcceptanceTests
 
     private static Fr Filled(int w, int h, Col c) => WpQa.Filled(w, h, c);
 }
-
-
 
 public sealed partial class WebPCodecQaAcceptanceTests
 {
@@ -2828,11 +3229,15 @@ public sealed partial class WebPCodecQaAcceptanceTests
     {
         using IByteSource source = ByteSource.FromMemory(File.ReadAllBytes(path));
         using PixelBuffer buffer = WpQa.Registry.DecodeToBuffer(source, 0, null, PixelFormat.Rgba8, null, WpQa.Ct);
-        return Fr.Make(buffer.Width, buffer.Height, (x, y) =>
-        {
-            ReadOnlySpan<byte> row = buffer.GetRow(0, y);
-            return new Col(row[x * 4], row[(x * 4) + 1], row[(x * 4) + 2], row[(x * 4) + 3]);
-        });
+        return Fr.Make(
+            buffer.Width,
+            buffer.Height,
+            (x, y) =>
+            {
+                ReadOnlySpan<byte> row = buffer.GetRow(0, y);
+                return new Col(row[x * 4], row[(x * 4) + 1], row[(x * 4) + 2], row[(x * 4) + 3]);
+            }
+        );
     }
 
     [Fact]
@@ -2842,7 +3247,10 @@ public sealed partial class WebPCodecQaAcceptanceTests
         string images = VerificationAssets.Path("benchmark/webp/images");
         string pngs = VerificationAssets.Path("benchmark/png/images");
         string[] names = [.. Enumerable.Range(1, 24).Select(n => $"kodim{n:00}")];
-        if (new FileInfo(Path.Combine(images, "kodim01-lossy.webp")).Length < 1_000 || new FileInfo(Path.Combine(pngs, "kodim01.png")).Length < 1_000)
+        if (
+            new FileInfo(Path.Combine(images, "kodim01-lossy.webp")).Length < 1_000
+            || new FileInfo(Path.Combine(pngs, "kodim01.png")).Length < 1_000
+        )
         {
             Assert.Skip("benchmark.webp is not fetched here");
             return;
@@ -2860,7 +3268,15 @@ public sealed partial class WebPCodecQaAcceptanceTests
                 byte[] refLossy = File.ReadAllBytes(Path.Combine(images, name + "-lossy.webp"));
                 byte[] refLossless = File.ReadAllBytes(Path.Combine(images, name + "-lossless.webp"));
                 byte[] lossy = WpQa.Enc([source], new WebPEncoderOptions { Quality = 75, Effort = 4 });
-                byte[] lossless = WpQa.Enc([source], new WebPEncoderOptions { Lossless = true, Quality = 75, Effort = 4 });
+                byte[] lossless = WpQa.Enc(
+                    [source],
+                    new WebPEncoderOptions
+                    {
+                        Lossless = true,
+                        Quality = 75,
+                        Effort = 4,
+                    }
+                );
                 double ssim = MeanLumaSsim(source, WpQa.DecodeOne(lossy, 0).ToFr());
                 double refSsim = MeanLumaSsim(source, WpQa.DecodeOne(refLossy, 0).ToFr());
                 rows[i] = (lossy.Length, refLossy.Length, lossless.Length, refLossless.Length, ssim, refSsim);
@@ -2882,13 +3298,22 @@ public sealed partial class WebPCodecQaAcceptanceTests
     public void a22_every_encode_case_has_a_recorded_hash_equal_to_its_reference_file_and_the_aot_check_pins_its_hashes()
     {
         List<EncodeCase> cases = EncodeCases();
-        string[] files = [.. Directory.EnumerateFiles(Path.Combine(EncodeDir, "references"), "*.webp").Select(Path.GetFileNameWithoutExtension).Order(StringComparer.Ordinal)!];
+        string[] files =
+        [
+            .. Directory
+                .EnumerateFiles(Path.Combine(EncodeDir, "references"), "*.webp")
+                .Select(Path.GetFileNameWithoutExtension)
+                .Order(StringComparer.Ordinal)!,
+        ];
         Assert.Equal([.. cases.Select(c => c.Id).Order(StringComparer.Ordinal)], files);
         foreach (EncodeCase row in cases)
             Assert.Equal(row.Sha256, WpQa.Sha256(File.ReadAllBytes(Path.Combine(EncodeDir, "references", row.Id + ".webp"))));
         Assert.Equal(cases.Count, cases.Select(c => c.Id).Distinct().Count());
 
-        Check check = Assert.Single(CheckRegistry.All, c => c.Module == "Imaging/Codecs/WebP" && c.Name == "WebP encodes give pinned hashes");
+        Check check = Assert.Single(
+            CheckRegistry.All,
+            c => c.Module == "Imaging/Codecs/WebP" && c.Name == "WebP encodes give pinned hashes"
+        );
         using var context = new CheckContext();
         check.Run(context);
     }
@@ -2910,7 +3335,17 @@ public sealed partial class WebPCodecQaAcceptanceTests
     [Fact]
     public void a23_one_codec_decoding_eight_corpus_files_on_parallel_threads_equals_decoding_them_one_by_one()
     {
-        string[] ids = ["lossy-q50-m4", "lossy-part4", "alpha-c1-fgrad", "alpha-levels", "lossless-predictor", "lossless-cache10", "anim-blend1-dispose0", "anim-keyframes"];
+        string[] ids =
+        [
+            "lossy-q50-m4",
+            "lossy-part4",
+            "alpha-c1-fgrad",
+            "alpha-levels",
+            "lossless-predictor",
+            "lossless-cache10",
+            "anim-blend1-dispose0",
+            "anim-keyframes",
+        ];
         byte[][] files = [.. ids.Select(WpQa.CaseBytes)];
         var shared = new WebPCodec();
         byte[][] serial = [.. files.Select(f => AllData(WpQa.DecodeAll(f, codec: shared)))];
@@ -2938,7 +3373,8 @@ public sealed partial class WebPCodecQaAcceptanceTests
 
     // ===== A24: the webp-decode fuzz target ==========================================================================
 
-    private static FuzzTarget WebPFuzz => FuzzTargets.Find("webp-decode") ?? throw new InvalidOperationException("no webp-decode target");
+    private static FuzzTarget WebPFuzz =>
+        FuzzTargets.Find("webp-decode") ?? throw new InvalidOperationException("no webp-decode target");
 
     private static byte[] FuzzInput(byte selector, byte[] file) => [selector, .. file];
 
@@ -3004,7 +3440,10 @@ public sealed partial class WebPCodecQaAcceptanceTests
             clock.Stop();
             Assert.True(verdict.Kind == FuzzKind.Pass, $"{verdict.Kind}: {verdict.Message}");
             Assert.True(verdict.ExceptionType is null, $"selector {selector}: {verdict.ExceptionType}: {verdict.Message}");
-            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2), $"selector {selector}: {clock.Elapsed.TotalMilliseconds:F0} ms (not instrumented)");
+            Assert.True(
+                clock.Elapsed < TimeSpan.FromSeconds(2),
+                $"selector {selector}: {clock.Elapsed.TotalMilliseconds:F0} ms (not instrumented)"
+            );
         }
     }
 
@@ -3021,14 +3460,26 @@ public sealed partial class WebPCodecQaAcceptanceTests
         public ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken) =>
             inner.Identify(source, limits, cancellationToken);
 
-        public ImageInfo Decode(IByteSource source, DecodeRequest request, IPixelSink sink, CancellationToken cancellationToken) =>
-            inner.Decode(source, request, sink, cancellationToken) with { FrameCount = 99 };
+        public ImageInfo Decode(
+            IByteSource source,
+            DecodeRequest request,
+            IPixelSink sink,
+            CancellationToken cancellationToken
+        ) => inner.Decode(source, request, sink, cancellationToken) with { FrameCount = 99 };
 
-        public ImageInfo DecodeFrames(IByteSource source, DecodeRequest request, IFrameSink sink, CancellationToken cancellationToken) =>
-            inner.DecodeFrames(source, request, sink, cancellationToken) with { FrameCount = 99 };
+        public ImageInfo DecodeFrames(
+            IByteSource source,
+            DecodeRequest request,
+            IFrameSink sink,
+            CancellationToken cancellationToken
+        ) => inner.DecodeFrames(source, request, sink, cancellationToken) with { FrameCount = 99 };
 
-        public void Encode(IEnumerable<EncodeFrame> frames, Stream output, EncoderOptions options, CancellationToken cancellationToken) =>
-            inner.Encode(frames, output, options, cancellationToken);
+        public void Encode(
+            IEnumerable<EncodeFrame> frames,
+            Stream output,
+            EncoderOptions options,
+            CancellationToken cancellationToken
+        ) => inner.Encode(frames, output, options, cancellationToken);
     }
 
     [Fact]
@@ -3053,7 +3504,10 @@ public sealed partial class WebPCodecQaAcceptanceTests
         foreach (string line in File.ReadAllLines(path).Where(l => l.Length > 0))
         {
             using JsonDocument entry = JsonDocument.Parse(line);
-            if (entry.RootElement.GetProperty("seconds").GetDouble() >= 61 * 60 && entry.RootElement.GetProperty("findings").GetInt32() == 0)
+            if (
+                entry.RootElement.GetProperty("seconds").GetDouble() >= 61 * 60
+                && entry.RootElement.GetProperty("findings").GetInt32() == 0
+            )
                 return true;
         }
         return false;
@@ -3076,9 +3530,17 @@ public sealed partial class WebPCodecQaAcceptanceTests
                 touched.Add(target.Id);
         Assert.Contains("webp-decode", touched);
         foreach (string id in touched)
-            Assert.True(HasCleanHour(id), $"no clean ledger line of 61 minutes or more for {id}, whose listed code the branch changed");
+            Assert.True(
+                HasCleanHour(id),
+                $"no clean ledger line of 61 minutes or more for {id}, whose listed code the branch changed"
+            );
 
-        var start = new ProcessStartInfo("python3") { WorkingDirectory = WpQa.RepoRoot(), RedirectStandardOutput = true, RedirectStandardError = true };
+        var start = new ProcessStartInfo("python3")
+        {
+            WorkingDirectory = WpQa.RepoRoot(),
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
         start.ArgumentList.Add("tools/gates/fuzz_floor.py");
         Process? process;
         try
@@ -3106,9 +3568,19 @@ public sealed partial class WebPCodecQaAcceptanceTests
     public void a25_the_bench_table_has_the_six_exact_webp_rows_against_a_webp_native_and_keeps_the_existing_rows()
     {
         string root = WpQa.RepoRoot();
-        using JsonDocument table = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "tests", "Darkraise.Benchmarks", "rows.json")));
+        using JsonDocument table = JsonDocument.Parse(
+            File.ReadAllText(Path.Combine(root, "tests", "Darkraise.Benchmarks", "rows.json"))
+        );
         JsonElement rows = table.RootElement.GetProperty("rows");
-        string[] ids = ["webp.decode.lossy", "webp.decode.lossless", "webp.decode.alpha", "webp.decode.anim", "webp.encode.lossy", "webp.encode.lossless"];
+        string[] ids =
+        [
+            "webp.decode.lossy",
+            "webp.decode.lossless",
+            "webp.decode.alpha",
+            "webp.decode.anim",
+            "webp.encode.lossy",
+            "webp.encode.lossless",
+        ];
         foreach (string id in ids)
         {
             JsonElement row = rows.EnumerateArray().Single(r => r.GetProperty("id").GetString() == id);
@@ -3130,7 +3602,11 @@ public sealed partial class WebPCodecQaAcceptanceTests
         string decodeRow = File.ReadAllText(Path.Combine(root, "tests", "Darkraise.Benchmarks", "Rows", "WebPDecodeRow.cs"));
         string encodeRow = File.ReadAllText(Path.Combine(root, "tests", "Darkraise.Benchmarks", "Rows", "WebPEncodeRow.cs"));
         foreach (string id in ids)
-            Assert.True(decodeRow.Contains($"\"{id}\"", StringComparison.Ordinal) || encodeRow.Contains($"\"{id}\"", StringComparison.Ordinal), $"no WebP row class declares {id}");
+            Assert.True(
+                decodeRow.Contains($"\"{id}\"", StringComparison.Ordinal)
+                    || encodeRow.Contains($"\"{id}\"", StringComparison.Ordinal),
+                $"no WebP row class declares {id}"
+            );
         Assert.Contains("WebPDecodeRow.", bench, StringComparison.Ordinal);
         Assert.Contains("WebPEncodeRow.", bench, StringComparison.Ordinal);
 
@@ -3153,15 +3629,32 @@ public sealed partial class WebPCodecQaAcceptanceTests
     {
         Platform platform = Platform.Current();
         Check[] webp = [.. CheckRegistry.All.Where(c => c.Module == "Imaging/Codecs/WebP")];
-        foreach (string name in new[] { "WebP identify reads a still and an animation", "WebP lossy, alpha, lossless and animated decode", "WebP encodes give pinned hashes" })
+        foreach (
+            string name in new[]
+            {
+                "WebP identify reads a still and an animation",
+                "WebP lossy, alpha, lossless and animated decode",
+                "WebP encodes give pinned hashes",
+            }
+        )
             Assert.Contains(webp, c => c.Name == name);
-        Assert.True(webp.Count(c => c.Name.StartsWith("simd ", StringComparison.Ordinal)) >= 5, "fewer than five SIMD kernel checks");
+        Assert.True(
+            webp.Count(c => c.Name.StartsWith("simd ", StringComparison.Ordinal)) >= 5,
+            "fewer than five SIMD kernel checks"
+        );
 
         foreach (string expect in new[] { platform.Vector256 ? "v128,v256" : "v128" })
         {
             using var output = new StringWriter();
             using var error = new StringWriter();
-            int exit = CheckHost.Run(["--expect", expect, "--module", "Imaging/Codecs/WebP"], CheckRegistry.All, platform, output, error, () => DateTimeOffset.UtcNow);
+            int exit = CheckHost.Run(
+                ["--expect", expect, "--module", "Imaging/Codecs/WebP"],
+                CheckRegistry.All,
+                platform,
+                output,
+                error,
+                () => DateTimeOffset.UtcNow
+            );
             Assert.True(exit == 0, $"--expect {expect}: {output}{error}");
             foreach (Check check in webp)
                 Assert.Contains(check.Name, output.ToString(), StringComparison.Ordinal);
@@ -3183,14 +3676,27 @@ public sealed partial class WebPCodecQaAcceptanceTests
                 .Order(StringComparer.Ordinal),
         ];
         string? baseline = GitQa.TryShow(WebPBase, "tools/gates/src-projects.txt");
-        string[] recorded = [.. File.ReadAllLines(Path.Combine(root, "tools", "gates", "src-projects.txt")).Where(l => l.Length > 0).Order(StringComparer.Ordinal)];
+        string[] recorded =
+        [
+            .. File.ReadAllLines(Path.Combine(root, "tools", "gates", "src-projects.txt"))
+                .Where(l => l.Length > 0)
+                .Order(StringComparer.Ordinal),
+        ];
         Assert.Equal(recorded, onDisk);
         if (baseline is not null)
-            Assert.Equal<string[]>(recorded, [.. baseline.Split('\n', StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal)]);
+            Assert.Equal<string[]>(
+                recorded,
+                [.. baseline.Split('\n', StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal)]
+            );
         string? baseTree = GitQa.TryRun("ls-tree", "-r", "--name-only", WebPBase, "--", "src");
         if (baseTree is not null)
             Assert.Equal(
-                [.. baseTree.Split('\n', StringSplitOptions.RemoveEmptyEntries).Where(p => p.EndsWith(".csproj", StringComparison.Ordinal)).Order(StringComparer.Ordinal)],
+                [
+                    .. baseTree
+                        .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                        .Where(p => p.EndsWith(".csproj", StringComparison.Ordinal))
+                        .Order(StringComparer.Ordinal),
+                ],
                 onDisk
             );
     }
@@ -3198,12 +3704,10 @@ public sealed partial class WebPCodecQaAcceptanceTests
     private static IEnumerable<string> WebPSources() =>
         Directory
             .EnumerateFiles(Path.Combine(WpQa.RepoRoot(), "src", "Darkraise", "Imaging", "Codecs", "WebP"), "*.cs")
-            .Concat(
-                [
-                    Path.Combine(WpQa.RepoRoot(), "src", "Darkraise", "IO", "Compression", "BoolEncoder.LibWebP.cs"),
-                    Path.Combine(WpQa.RepoRoot(), "src", "Darkraise", "IO", "Compression", "HuffmanCodeBuilder.LibWebP.cs"),
-                ]
-            );
+            .Concat([
+                Path.Combine(WpQa.RepoRoot(), "src", "Darkraise", "IO", "Compression", "BoolEncoder.LibWebP.cs"),
+                Path.Combine(WpQa.RepoRoot(), "src", "Darkraise", "IO", "Compression", "HuffmanCodeBuilder.LibWebP.cs"),
+            ]);
 
     [Fact]
     public void a27_the_webp_sources_import_no_native_code()
@@ -3263,7 +3767,12 @@ public sealed partial class WebPCodecQaAcceptanceTests
         Assert.Matches(Transcendental, StripCommentsAndStrings("var z = double.Exp(1);"));
         Assert.Matches(Transcendental, StripCommentsAndStrings("a = Math.FusedMultiplyAdd(a, b, c);"));
         Assert.Matches(Transcendental, StripCommentsAndStrings("a = Math.Cbrt(a);"));
-        Assert.DoesNotMatch(Transcendental, StripCommentsAndStrings("a = Math.Sqrt(a) + Math.Abs(b) + Math.Floor(c) + Math.Ceiling(d) + Math.Min(e, f) + Math.Max(g, h);"));
+        Assert.DoesNotMatch(
+            Transcendental,
+            StripCommentsAndStrings(
+                "a = Math.Sqrt(a) + Math.Abs(b) + Math.Floor(c) + Math.Ceiling(d) + Math.Min(e, f) + Math.Max(g, h);"
+            )
+        );
         Assert.DoesNotMatch(Transcendental, StripCommentsAndStrings("// Math.Pow(2, y)\nvar s = \"Math.Log(x)\";"));
 
         var calls = new List<string>();
@@ -3289,7 +3798,9 @@ public sealed partial class WebPCodecQaAcceptanceTests
         System.Reflection.Assembly assembly = typeof(WebPCodec).Assembly;
         string xmlPath = Path.ChangeExtension(assembly.Location, ".xml");
         Assert.True(File.Exists(xmlPath), $"no documentation file at {xmlPath}");
-        var documented = new HashSet<string>(System.Xml.Linq.XDocument.Load(xmlPath).Descendants("member").Select(m => (string)m.Attribute("name")!));
+        var documented = new HashSet<string>(
+            System.Xml.Linq.XDocument.Load(xmlPath).Descendants("member").Select(m => (string)m.Attribute("name")!)
+        );
         var missing = new List<string>();
         Type[] exported = [.. assembly.GetExportedTypes().Where(t => t.Namespace == "Darkraise.Imaging.Codecs.WebP")];
         Assert.Contains(typeof(WebPEncoderOptions), exported);
@@ -3298,8 +3809,14 @@ public sealed partial class WebPCodecQaAcceptanceTests
         {
             if (!documented.Contains($"T:{type.FullName}"))
                 missing.Add($"T:{type.FullName}");
-            var flags = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly;
-            foreach (System.Reflection.PropertyInfo property in type.GetProperties(flags).Where(p => p.Name != "EqualityContract"))
+            var flags =
+                System.Reflection.BindingFlags.Public
+                | System.Reflection.BindingFlags.Instance
+                | System.Reflection.BindingFlags.Static
+                | System.Reflection.BindingFlags.DeclaredOnly;
+            foreach (
+                System.Reflection.PropertyInfo property in type.GetProperties(flags).Where(p => p.Name != "EqualityContract")
+            )
                 if (!documented.Contains($"P:{type.FullName}.{property.Name}"))
                     missing.Add($"P:{type.FullName}.{property.Name}");
             foreach (System.Reflection.FieldInfo field in type.GetFields(flags).Where(f => !f.IsSpecialName))
@@ -3310,7 +3827,11 @@ public sealed partial class WebPCodecQaAcceptanceTests
                     missing.Add($"M:{type.FullName}.#ctor");
             foreach (
                 System.Reflection.MethodInfo method in type.GetMethods(flags)
-                    .Where(m => !m.IsSpecialName && m.GetCustomAttributes(typeof(System.Runtime.CompilerServices.CompilerGeneratedAttribute), false).Length == 0)
+                    .Where(m =>
+                        !m.IsSpecialName
+                        && m.GetCustomAttributes(typeof(System.Runtime.CompilerServices.CompilerGeneratedAttribute), false).Length
+                            == 0
+                    )
             )
                 if (!documented.Any(d => d.StartsWith($"M:{type.FullName}.{method.Name}", StringComparison.Ordinal)))
                     missing.Add($"M:{type.FullName}.{method.Name}");
@@ -3335,7 +3856,13 @@ public sealed partial class WebPCodecQaAcceptanceTests
         Assert.Contains(sample, l => l.Contains("WebPEncoderOptions", StringComparison.Ordinal));
 
         bool held = false;
-        foreach (string path in Directory.EnumerateFiles(Path.Combine(root, "tests", "Darkraise.Tests"), "*.cs", SearchOption.AllDirectories))
+        foreach (
+            string path in Directory.EnumerateFiles(
+                Path.Combine(root, "tests", "Darkraise.Tests"),
+                "*.cs",
+                SearchOption.AllDirectories
+            )
+        )
         {
             string[] lines = File.ReadAllLines(path);
             int start = Array.FindIndex(lines, l => l.Trim() == "// README:webp");
@@ -3353,7 +3880,11 @@ public sealed partial class WebPCodecQaAcceptanceTests
 
     private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
 
-    private static async Task<(EngineRuntime Engine, DocumentRevision Revision, ImmutableArray<ImportWarning> Warnings)> OpenWebPAsync(byte[] bytes)
+    private static async Task<(
+        EngineRuntime Engine,
+        DocumentRevision Revision,
+        ImmutableArray<ImportWarning> Warnings
+    )> OpenWebPAsync(byte[] bytes)
     {
         EngineRuntime engine = NewEngine();
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-webpqa-{Guid.NewGuid():N}.webp");
@@ -3461,7 +3992,10 @@ public sealed partial class WebPCodecQaAcceptanceTests
             Assert.Equal((20, 12), (decoded.Width, decoded.Height));
         }
 
-        Assert.DoesNotContain("webp", Darkraise.Imaging.Tests.Codecs.CodecRegistryOperationTests.KnownButUnclaimed().Select(row => row.Data.Item1));
+        Assert.DoesNotContain(
+            "webp",
+            Darkraise.Imaging.Tests.Codecs.CodecRegistryOperationTests.KnownButUnclaimed().Select(row => row.Data.Item1)
+        );
 
         var above = new FixtureWebPCodec();
         CodecRegistry hosted = CodecRegistry.CreateDefault().ToBuilder().Add(above, CodecPriority.Default + 1).Build();
@@ -3478,7 +4012,11 @@ public sealed partial class WebPCodecQaAcceptanceTests
     [InlineData(true)]
     public async Task a30_an_editor_free_export_service_exports_a_document_to_webp_lossy_and_lossless(bool lossless)
     {
-        var (file, result) = await ExportWebPAsync(new DocumentMetadata(), MetadataPolicy.StripAll, new WebPOptions(Lossless: lossless, Quality: 80));
+        var (file, result) = await ExportWebPAsync(
+            new DocumentMetadata(),
+            MetadataPolicy.StripAll,
+            new WebPOptions(Lossless: lossless, Quality: 80)
+        );
         ImageInfo info = WpQa.Identify(file);
         Assert.Equal((8, 8, 1), (info.Width, info.Height, info.FrameCount));
         Assert.Equal(lossless, WpQa.TopChunks(file).Any(c => c.FourCc == "VP8L"));
@@ -3488,16 +4026,32 @@ public sealed partial class WebPCodecQaAcceptanceTests
 
     // ===== A32: origin headers ========================================================================================
 
-    private static readonly string[] WrittenHere = ["WebPCodec.cs", "WebPEncoderOptions.cs", "WebPChunkWalker.cs", "WebPFile.cs", "WebPCheckpoints.cs"];
+    private static readonly string[] WrittenHere =
+    [
+        "WebPCodec.cs",
+        "WebPEncoderOptions.cs",
+        "WebPChunkWalker.cs",
+        "WebPFile.cs",
+        "WebPCheckpoints.cs",
+    ];
 
     [Fact]
     public void a32_every_ported_webp_file_opens_with_its_origin_header_and_is_in_the_ported_table_and_the_notices_list_both_sources()
     {
         string root = WpQa.RepoRoot();
         string notices = File.ReadAllText(Path.Combine(root, "THIRD-PARTY-NOTICES.md"));
-        HashSet<string> rows = [.. Darkraise.Imaging.Tests.Architecture.PortedFileHeaderTests.Ported.Select(row => "src/Darkraise/" + row.Path)];
+        HashSet<string> rows =
+        [
+            .. Darkraise.Imaging.Tests.Architecture.PortedFileHeaderTests.Ported.Select(row => "src/Darkraise/" + row.Path),
+        ];
         string tag = "";
-        using (JsonDocument source = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "tests", "assets", "verification", "conformance", "webp-encode", "source.json"))))
+        using (
+            JsonDocument source = JsonDocument.Parse(
+                File.ReadAllText(
+                    Path.Combine(root, "tests", "assets", "verification", "conformance", "webp-encode", "source.json")
+                )
+            )
+        )
         {
             string url = source
                 .RootElement.GetProperty("sources")
@@ -3524,15 +4078,27 @@ public sealed partial class WebPCodecQaAcceptanceTests
                 faults.Add($"{relative}: {lines.Length} header lines");
                 continue;
             }
-            bool libwebp = lines[0].StartsWith("// Origin: https://github.com/webmproject/libwebp/blob/v1.6.0/src/", StringComparison.Ordinal);
-            bool routines = lines[0].StartsWith($"// Origin: https://github.com/ARM-software/optimized-routines/blob/{tag}/math/", StringComparison.Ordinal);
+            bool libwebp = lines[0]
+                .StartsWith("// Origin: https://github.com/webmproject/libwebp/blob/v1.6.0/src/", StringComparison.Ordinal);
+            bool routines = lines[0]
+                .StartsWith(
+                    $"// Origin: https://github.com/ARM-software/optimized-routines/blob/{tag}/math/",
+                    StringComparison.Ordinal
+                );
             if (!libwebp && !routines)
                 faults.Add($"{relative}: line 1 is '{lines[0]}'");
-            if (!lines[1].StartsWith("// Version: ", StringComparison.Ordinal) || !lines[1].Contains(libwebp ? "libwebp 1.6.0" : tag.TrimStart('v'), StringComparison.Ordinal))
+            if (
+                !lines[1].StartsWith("// Version: ", StringComparison.Ordinal)
+                || !lines[1].Contains(libwebp ? "libwebp 1.6.0" : tag.TrimStart('v'), StringComparison.Ordinal)
+            )
                 faults.Add($"{relative}: line 2 is '{lines[1]}'");
             if (!lines[2].StartsWith("// Licence: ", StringComparison.Ordinal))
                 faults.Add($"{relative}: line 3 is '{lines[2]}'");
-            if (lines[3] != "// Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use" || lines[4] != "// and public NuGet distribution.")
+            if (
+                lines[3]
+                    != "// Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use"
+                || lines[4] != "// and public NuGet distribution."
+            )
                 faults.Add($"{relative}: lines 4 and 5 are not the owner's attestation");
             if (!rows.Contains(relative))
                 faults.Add($"{relative}: no row in Darkraise.Imaging.Tests.Architecture.PortedFileHeaderTests.Ported");
@@ -3541,7 +4107,10 @@ public sealed partial class WebPCodecQaAcceptanceTests
         Assert.True(faults.Count == 0, string.Join("\n", faults));
 
         foreach (string name in WrittenHere)
-            Assert.DoesNotContain(File.ReadLines(Path.Combine(root, "src", "Darkraise", "Imaging", "Codecs", "WebP", name)).Take(5), l => l.StartsWith("// Origin:", StringComparison.Ordinal));
+            Assert.DoesNotContain(
+                File.ReadLines(Path.Combine(root, "src", "Darkraise", "Imaging", "Codecs", "WebP", name)).Take(5),
+                l => l.StartsWith("// Origin:", StringComparison.Ordinal)
+            );
 
         string[] sections = notices.Split("\n## ", StringSplitOptions.None);
         string libwebpNotice = Assert.Single(sections, s => s.StartsWith("libwebp", StringComparison.Ordinal));
@@ -3562,11 +4131,21 @@ public sealed partial class WebPCodecQaAcceptanceTests
         foreach (bool lossless in new[] { false, true })
         {
             var options = new WebPEncoderOptions { Lossless = lossless };
-            foreach ((string what, Fr[] frames) in new[] { ("photo", new[] { photo }), ("alpha", new[] { alpha }), ("animation", sprite) })
+            foreach (
+                (string what, Fr[] frames) in new[]
+                {
+                    ("photo", new[] { photo }),
+                    ("alpha", new[] { alpha }),
+                    ("animation", sprite),
+                }
+            )
             {
                 byte[] rgba = WpQa.Enc(frames, options, PixelFormat.Rgba8);
                 byte[] bgra = WpQa.Enc(frames, options, PixelFormat.Bgra8);
-                Assert.True(rgba.AsSpan().SequenceEqual(bgra), $"{what}, lossless {lossless}: {rgba.Length} bytes from Rgba8, {bgra.Length} from Bgra8");
+                Assert.True(
+                    rgba.AsSpan().SequenceEqual(bgra),
+                    $"{what}, lossless {lossless}: {rgba.Length} bytes from Rgba8, {bgra.Length} from Bgra8"
+                );
             }
         }
         Assert.Contains(PixelFormat.Rgba8, WpQa.Codec.EncodeFormats);
@@ -3582,7 +4161,15 @@ public sealed partial class WebPCodecQaAcceptanceTests
         foreach (string name in new[] { "WebPContainer", "WebPContainerInfo", "WebPFrame", "WebPAnimationWriter" })
         {
             Assert.DoesNotContain(assembly.GetExportedTypes(), t => t.Name == name);
-            foreach (string ns in new[] { "Darkraise.Imaging.Formats.WebP", "Darkraise.Imaging.Codecs.WebP", "Darkraise.Imaging.Formats", "Darkraise.Imaging" })
+            foreach (
+                string ns in new[]
+                {
+                    "Darkraise.Imaging.Formats.WebP",
+                    "Darkraise.Imaging.Codecs.WebP",
+                    "Darkraise.Imaging.Formats",
+                    "Darkraise.Imaging",
+                }
+            )
             {
                 Type? type = assembly.GetType($"{ns}.{name}");
                 Assert.True(type is null || !type.IsPublic, $"{ns}.{name} is public");
@@ -3596,7 +4183,10 @@ public sealed partial class WebPCodecQaAcceptanceTests
                 .Select(t => t.FullName!)
                 .Order(StringComparer.Ordinal),
         ];
-        Assert.Equal(["Darkraise.Imaging.Codecs.WebP.WebPCodec", "Darkraise.Imaging.Codecs.WebP.WebPEncoderOptions"], publicTypes);
+        Assert.Equal(
+            ["Darkraise.Imaging.Codecs.WebP.WebPCodec", "Darkraise.Imaging.Codecs.WebP.WebPEncoderOptions"],
+            publicTypes
+        );
     }
 
     [Fact]
@@ -3616,14 +4206,14 @@ public sealed partial class WebPCodecQaAcceptanceTests
     }
 }
 
-
-
 public sealed partial class WebPCodecQaAcceptanceTests
 {
     // ===== A35: where the input can end ===============================================================================
 
     public static IEnumerable<TheoryDataRow<string>> CutRows() =>
-        WpQa.Manifest.Cases.Where(c => c.Id.StartsWith("r17-l-", StringComparison.Ordinal)).Select(c => new TheoryDataRow<string>(c.Id));
+        WpQa
+            .Manifest.Cases.Where(c => c.Id.StartsWith("r17-l-", StringComparison.Ordinal))
+            .Select(c => new TheoryDataRow<string>(c.Id));
 
     [Theory]
     [MemberData(nameof(CutRows))]
@@ -3710,7 +4300,9 @@ public sealed partial class WebPCodecQaAcceptanceTests
 
     [Theory]
     [MemberData(nameof(CutPointNames))]
-    public void a35_an_animation_cut_at_each_point_keeps_its_complete_frames_with_one_truncated_warning_the_same_everywhere_and_no_partial_metadata(string name)
+    public void a35_an_animation_cut_at_each_point_keeps_its_complete_frames_with_one_truncated_warning_the_same_everywhere_and_no_partial_metadata(
+        string name
+    )
     {
         (byte[] whole, WpDonor donor, List<CutPoint> cuts) = CutAnimation();
         CutPoint cut = cuts.Single(c => c.Name == name);
@@ -3729,7 +4321,10 @@ public sealed partial class WebPCodecQaAcceptanceTests
         Assert.Equal(["webp.truncated"], WpQa.Codes(identified));
         Assert.NotNull(identified.Animation);
         Assert.Equal(3, identified.Animation!.LoopCount);
-        Assert.Equal(Enumerable.Range(0, cut.Frames).Select(i => 100 * (i + 1)), identified.Animation.FrameDelays.Select(d => (int)d.TotalMilliseconds));
+        Assert.Equal(
+            Enumerable.Range(0, cut.Frames).Select(i => 100 * (i + 1)),
+            identified.Animation.FrameDelays.Select(d => (int)d.TotalMilliseconds)
+        );
         Assert.Equal(IccBytes(40), identified.IccProfile);
         bool exifComplete = name is "between EXIF and XMP" or "inside XMP";
         Assert.Equal(exifComplete ? Tiff(1) : null, identified.Exif);
@@ -3765,7 +4360,14 @@ public sealed partial class WebPCodecQaAcceptanceTests
         WpChunk exifChunk = top.Single(c => c.FourCc == "EXIF"),
             xmpChunk = top.Single(c => c.FourCc == "XMP ");
         Got intact = WpQa.DecodeOne(whole, 0);
-        foreach ((string what, int length, bool hasExif) in new[] { ("inside EXIF", exifChunk.DataOffset + 5, false), ("inside XMP", xmpChunk.DataOffset + 4, true), ("between EXIF and XMP", xmpChunk.Offset, true) })
+        foreach (
+            (string what, int length, bool hasExif) in new[]
+            {
+                ("inside EXIF", exifChunk.DataOffset + 5, false),
+                ("inside XMP", xmpChunk.DataOffset + 4, true),
+                ("between EXIF and XMP", xmpChunk.Offset, true),
+            }
+        )
         {
             byte[] file = whole[..length];
             ImageInfo identified = WpQa.Identify(file);
@@ -3777,7 +4379,10 @@ public sealed partial class WebPCodecQaAcceptanceTests
             Assert.Null(identified.Xmp);
             Decoded decoded = WpQa.DecodeAll(file);
             AssertSameDescription(what, identified, decoded.Info);
-            Assert.True(decoded.Frames.Single().Data.AsSpan().SequenceEqual(intact.Data), $"{what}: the pixels differ from the intact file's");
+            Assert.True(
+                decoded.Frames.Single().Data.AsSpan().SequenceEqual(intact.Data),
+                $"{what}: the pixels differ from the intact file's"
+            );
         }
     }
 
@@ -3796,12 +4401,32 @@ public sealed partial class WebPCodecQaAcceptanceTests
 
     [Theory]
     [MemberData(nameof(EffortsAndModes))]
-    public void a36_each_effort_encodes_the_photograph_crop_to_a_file_the_managed_decoder_reads_to_libwebps_pixels(int effort, bool lossless)
+    public void a36_each_effort_encodes_the_photograph_crop_to_a_file_the_managed_decoder_reads_to_libwebps_pixels(
+        int effort,
+        bool lossless
+    )
     {
         Fr photo = ReadSource("sources/photo.pam");
-        var options = new WebPEncoderOptions { Lossless = lossless, Effort = effort, Quality = 75 };
+        var options = new WebPEncoderOptions
+        {
+            Lossless = lossless,
+            Effort = effort,
+            Quality = 75,
+        };
         byte[] file = WpQa.Enc([photo], options);
-        EncodeCase row = Assert.Single(EncodeCases(), c => c.Sources is ["sources/photo.pam"] && c.MetadataFiles.Length == 0 && c.Orientation == 1 && c.Options.Lossless == lossless && c.Options.Effort == effort && c.Options.Quality == 75 && !c.Options.Exact && c.Format == "Rgba8" && c.Id.StartsWith("photo-", StringComparison.Ordinal));
+        EncodeCase row = Assert.Single(
+            EncodeCases(),
+            c =>
+                c.Sources is ["sources/photo.pam"]
+                && c.MetadataFiles.Length == 0
+                && c.Orientation == 1
+                && c.Options.Lossless == lossless
+                && c.Options.Effort == effort
+                && c.Options.Quality == 75
+                && !c.Options.Exact
+                && c.Format == "Rgba8"
+                && c.Id.StartsWith("photo-", StringComparison.Ordinal)
+        );
         Assert.Equal(row.Sha256, WpQa.Sha256(file));
 
         Got managed = WpQa.DecodeOne(file, 0);
@@ -3828,7 +4453,11 @@ public sealed partial class WebPCodecQaAcceptanceTests
             Assert.True(process.ExitCode == 0, $"libwebp refused the managed encode: {error}");
             WpPam libwebp = WpPam.Read(Path.Combine(directory, "out-0.pam"));
             Assert.Equal((photo.W, photo.H), (libwebp.Width, libwebp.Height));
-            WpQa.AssertFrame(libwebp.ToFr(), managed, $"effort {effort}, lossless {lossless}: the managed decode against libwebp's");
+            WpQa.AssertFrame(
+                libwebp.ToFr(),
+                managed,
+                $"effort {effort}, lossless {lossless}: the managed decode against libwebp's"
+            );
             Assert.Contains("\"frames\": 1", output, StringComparison.Ordinal);
         }
         finally

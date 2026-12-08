@@ -55,6 +55,21 @@ internal abstract class SqlDialect
     /// <summary>The text of a cast of <paramref name="operand"/>, already parenthesised as needed, to <paramref name="targetType"/>.</summary>
     protected abstract string Cast(string operand, string targetType);
 
+    /// <summary>The text of <paramref name="field"/> of <paramref name="operand"/>, as an integer.</summary>
+    protected abstract string DatePart(SqlDateField field, string operand);
+
+    /// <summary>The text of <paramref name="operand"/> truncated to the day, at UTC's midnight when <paramref name="utc"/>.</summary>
+    protected abstract string DateTruncate(string operand, bool utc);
+
+    /// <summary>The text of a <c>timestamp with time zone</c> <paramref name="operand"/> as UTC's wall-clock time.</summary>
+    protected abstract string AtUtc(string operand);
+
+    /// <summary>The keyword of a set operation between its two operands.</summary>
+    protected abstract string SetOperator(SqlSetKind kind);
+
+    /// <summary>The text of one operand of a set operation, around its select's text.</summary>
+    protected abstract string SetOperand(string select);
+
     /// <summary>The paging clause, with its leading space: empty when neither is set.</summary>
     protected abstract string Paging(string? limit, string? offset);
 
@@ -141,6 +156,18 @@ internal abstract class SqlDialect
         return AppendWhere(text, statement.Key, 0).ToString();
     }
 
+    /// <summary>Whether a save's inserts and foreign-key updates connected by read-back values may run as one statement.</summary>
+    public virtual bool SupportsChainedSaves => false;
+
+    /// <summary>
+    /// The text of one chained statement over <paramref name="members"/> (spec §3.5): a member's referenced parameters read
+    /// the earlier member's read-back value, and the statement's one result row holds, for each member in order, its
+    /// row count, then its read-back values. Placeholders are numbered in member order.
+    /// </summary>
+    /// <exception cref="NotSupportedException">The dialect does not chain saves.</exception>
+    public virtual GeneratedQuery GenerateChain(IReadOnlyList<ChainMember> members) =>
+        throw new NotSupportedException("This database does not run chained saves.");
+
     /// <summary>The text of a schema statement: every identifier quoted, a column's default SQL verbatim.</summary>
     public string Generate(DdlOperation operation)
     {
@@ -156,6 +183,24 @@ internal abstract class SqlDialect
                 + " ("
                 + QuotedList(index.Columns)
                 + ")",
+            AddForeignKeyOperation key => "ALTER TABLE "
+                + Table(key.Dependent)
+                + " ADD CONSTRAINT "
+                + Quote(key.Name)
+                + " FOREIGN KEY ("
+                + QuotedList(key.Columns)
+                + ") REFERENCES "
+                + Table(key.Principal)
+                + " ("
+                + QuotedList(key.PrincipalColumns)
+                + ")"
+                + key.OnDelete switch
+                {
+                    ReferentialAction.Cascade => " ON DELETE CASCADE",
+                    ReferentialAction.SetNull => " ON DELETE SET NULL",
+                    ReferentialAction.Restrict => " ON DELETE RESTRICT",
+                    _ => "",
+                },
             DropTableOperation drop => "DROP TABLE IF EXISTS " + string.Join(", ", drop.Tables.Select(Table)),
             CreateDatabaseOperation database => "CREATE DATABASE " + Quote(database.Name),
             DropDatabaseOperation database => "DROP DATABASE " + Quote(database.Name),
@@ -229,6 +274,7 @@ internal abstract class SqlDialect
         Other,
         Additive,
         Multiplicative,
+        At,
         Unary,
         Cast,
         Primary,
@@ -262,23 +308,57 @@ internal abstract class SqlDialect
                 text.Append(" FROM ").Append(Source(select.Source));
             if (select.Predicate is not null)
                 text.Append(" WHERE ").Append(Operand(select.Predicate, Precedence.None));
-            for (int i = 0; i < select.Orderings.Count; i++)
-            {
-                SqlOrdering ordering = select.Orderings[i];
-                text.Append(i == 0 ? " ORDER BY " : ", ").Append(Operand(ordering.Expression, Precedence.None));
-                if (ordering.Descending)
-                    text.Append(" DESC");
-                if (ordering.Expression.MayBeNull)
-                    text.Append(ordering.Descending ? " NULLS LAST" : " NULLS FIRST");
-            }
+            if (select.GroupBy.Count > 0)
+                text.Append(" GROUP BY ").Append(List(select.GroupBy));
+            if (select.Having is not null)
+                text.Append(" HAVING ").Append(Operand(select.Having, Precedence.None));
+            Orderings(text, select.Orderings, " ORDER BY ");
 
             string? limit = select.Limit is null ? null : Operand(select.Limit, Precedence.None);
             string? offset = select.Offset is null ? null : Operand(select.Offset, Precedence.None);
             return text.Append(dialect.Paging(limit, offset)).ToString();
         }
 
-        private string Source(SqlSource source) =>
-            source switch
+        // C#'s order puts null first: NULLS FIRST ascending, NULLS LAST descending, for a key that can be NULL.
+        private void Orderings(StringBuilder text, IReadOnlyList<SqlOrdering> orderings, string keyword)
+        {
+            for (int i = 0; i < orderings.Count; i++)
+            {
+                SqlOrdering ordering = orderings[i];
+                text.Append(i == 0 ? keyword : ", ").Append(Operand(ordering.Expression, Precedence.None));
+                if (ordering.Descending)
+                    text.Append(" DESC");
+                if (ordering.Expression.MayBeNull)
+                    text.Append(ordering.Descending ? " NULLS LAST" : " NULLS FIRST");
+            }
+        }
+
+        // A derived table's select has aliases of its own: only one select's sources must not repeat one.
+        private string Source(SqlSource source) => Source(source, []);
+
+        private string Source(SqlSource source, HashSet<string> aliases)
+        {
+            if (source is SqlJoinSource join)
+            {
+                string left = Source(join.Left, aliases);
+                string right = Source(join.Right, aliases);
+                if (join.Right is SqlJoinSource)
+                    right = "(" + right + ")";
+                string keyword = join.Kind switch
+                {
+                    SqlJoinKind.Inner => " INNER JOIN ",
+                    SqlJoinKind.Left => " LEFT JOIN ",
+                    SqlJoinKind.Cross => " CROSS JOIN ",
+                    _ => throw new UnreachableException(),
+                };
+                return join.On is null
+                    ? left + keyword + right
+                    : left + keyword + right + " ON " + Operand(join.On, Precedence.None);
+            }
+
+            if (!aliases.Add(source.Alias))
+                throw new InvalidOperationException($"The alias {source.Alias} names two sources of one select.");
+            return source switch
             {
                 SqlTableSource table => dialect.Table(table.Table) + " AS " + dialect.Quote(table.Alias),
                 SqlDerivedSource derived => "("
@@ -286,8 +366,17 @@ internal abstract class SqlDialect
                     + ") AS "
                     + dialect.Quote(derived.Alias),
                 SqlRawSource raw => "(" + Raw(raw) + ") AS " + dialect.Quote(raw.Alias),
+                SqlSetSource set => "("
+                    + dialect.SetOperand(Select(set.Left, outermost: false))
+                    + " "
+                    + dialect.SetOperator(set.Kind)
+                    + " "
+                    + dialect.SetOperand(Select(set.Right, outermost: false))
+                    + ") AS "
+                    + dialect.Quote(set.Alias),
                 _ => throw new UnreachableException(),
             };
+        }
 
         // A hole is a bare placeholder: the caller's text decides its type, and writes a cast itself where needed.
         public string Raw(SqlRawSource source)
@@ -374,11 +463,29 @@ internal abstract class SqlDialect
                     return "COALESCE(" + List(coalesce.Arguments) + ")";
                 case SqlExists exists:
                     return "EXISTS (" + Select(exists.Select, outermost: false) + ")";
+                case SqlScalarSubquery subquery:
+                    return "(" + Select(subquery.Select, outermost: false) + ")";
                 case SqlCast cast:
                     precedence = Precedence.Cast;
                     return dialect.Cast(Operand(cast.Operand, Precedence.Cast), cast.TargetType);
                 case SqlAggregate aggregate:
                     return Aggregate(aggregate, out precedence);
+                case SqlDatePart part:
+                    precedence = Precedence.Cast;
+                    return dialect.DatePart(part.Field, Operand(part.Operand, Precedence.None));
+                case SqlDateTruncate truncate:
+                    return dialect.DateTruncate(Operand(truncate.Operand, Precedence.None), truncate.Utc);
+                case SqlAtUtc utc:
+                    precedence = Precedence.At;
+                    return dialect.AtUtc(Operand(utc.Operand, Precedence.At + 1));
+                case SqlRowNumber rowNumber:
+                {
+                    var text = new StringBuilder("ROW_NUMBER() OVER (");
+                    if (rowNumber.PartitionBy.Count > 0)
+                        text.Append("PARTITION BY ").Append(List(rowNumber.PartitionBy));
+                    Orderings(text, rowNumber.OrderBy, rowNumber.PartitionBy.Count > 0 ? " ORDER BY " : "ORDER BY ");
+                    return text.Append(')').ToString();
+                }
                 default:
                     throw new UnreachableException();
             }
@@ -434,29 +541,31 @@ internal abstract class SqlDialect
             precedence = Precedence.Primary;
             if (aggregate.Operand is not { } operand)
             {
-                return aggregate.Aggregate == SqlAggregateKind.Count
-                    ? "COUNT(*)"
-                    : throw new InvalidOperationException($"{aggregate.Aggregate} needs an operand: only COUNT(*) has none.");
+                if (aggregate.Aggregate != SqlAggregateKind.Count)
+                    throw new InvalidOperationException($"{aggregate.Aggregate} needs an operand: only COUNT(*) has none.");
+                if (aggregate.Distinct)
+                    throw new InvalidOperationException("COUNT(DISTINCT …) needs an operand.");
+                return aggregate.Filter is null ? "COUNT(*)" : "COUNT(" + Argument(aggregate, null) + ")";
             }
             string written = dialect.WrittenType(aggregate.Kind);
             switch (aggregate.Aggregate)
             {
                 case SqlAggregateKind.Sum:
                     precedence = Precedence.Cast;
-                    return dialect.Cast("COALESCE(SUM(" + Operand(operand, Precedence.None) + "), 0)", written);
+                    return dialect.Cast("COALESCE(SUM(" + Argument(aggregate, operand) + "), 0)", written);
                 case SqlAggregateKind.Average:
                 {
                     string inner;
                     if (operand.Kind is ScalarKind.Int16 or ScalarKind.Int32 or ScalarKind.Int64)
                     {
                         string average = dialect.WrittenType(ScalarKind.Double);
-                        inner = "AVG(" + Operand(new SqlCast(operand, average, ScalarKind.Double), Precedence.None) + ")";
+                        inner = "AVG(" + Argument(aggregate, new SqlCast(operand, average, ScalarKind.Double)) + ")";
                         if (written == average)
                             return inner;
                     }
                     else
                     {
-                        inner = "AVG(" + Operand(operand, Precedence.None) + ")";
+                        inner = "AVG(" + Argument(aggregate, operand) + ")";
                     }
 
                     precedence = Precedence.Cast;
@@ -469,8 +578,19 @@ internal abstract class SqlDialect
                         SqlAggregateKind.Min => "MIN",
                         _ => "MAX",
                     };
-                    return name + "(" + Operand(operand, Precedence.None) + ")";
+                    return name + "(" + Argument(aggregate, operand) + ")";
             }
+        }
+
+        // The filter is written before the operand, so placeholders stay numbered by first appearance. A filtered
+        // COUNT(*) counts the literal 1 of each row the filter keeps.
+        private string Argument(SqlAggregate aggregate, SqlExpression? operand)
+        {
+            string? when = aggregate.Filter is { } filter ? Operand(filter, Precedence.None) : null;
+            string text = operand is null ? Literal(SqlLiteralKind.One) : Operand(operand, Precedence.None);
+            if (when is not null)
+                text = "CASE WHEN " + when + " THEN " + text + " END";
+            return aggregate.Distinct ? "DISTINCT " + text : text;
         }
 
         // A DateTime parameter is never cast: its written type follows its Kind.
@@ -508,7 +628,8 @@ internal abstract class SqlDialect
         private string DerivedType(SqlExpression expression) =>
             expression switch
             {
-                SqlColumnRef or SqlParameter or SqlLiteral or SqlCast => expression.StoreType,
+                SqlColumnRef or SqlParameter or SqlLiteral or SqlCast or SqlDateTruncate or SqlAtUtc or SqlScalarSubquery =>
+                    expression.StoreType,
                 SqlAggregate { Aggregate: SqlAggregateKind.Min or SqlAggregateKind.Max, Operand: { } operand } => DerivedType(
                     operand
                 ),

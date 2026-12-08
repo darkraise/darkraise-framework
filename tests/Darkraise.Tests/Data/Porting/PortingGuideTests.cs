@@ -125,12 +125,15 @@ public sealed class PortingGuideTests
                 && row.Status == "darkraise-only"
                 && row.Darkraise.Contains("DatabaseServerException.SqlState")
         );
-        foreach (
-            string attribute in new[] { "StringLengthAttribute", "Schema.ForeignKeyAttribute", "Schema.InversePropertyAttribute" }
-        )
+        foreach (string attribute in new[] { "StringLengthAttribute" })
         {
             GuideRow row = Assert.Single(guide.Rows, row => row.Section == "System.ComponentModel.DataAnnotations." + attribute);
             Assert.NotEqual("supported", row.Status);
+        }
+        foreach (string attribute in new[] { "Schema.ForeignKeyAttribute", "Schema.InversePropertyAttribute" })
+        {
+            GuideRow row = Assert.Single(guide.Rows, row => row.Section == "System.ComponentModel.DataAnnotations." + attribute);
+            Assert.Contains(row.Status, (string[])["supported", "different"]);
         }
     }
 

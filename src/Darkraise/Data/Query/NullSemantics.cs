@@ -14,7 +14,10 @@ internal static class NullSemantics
 {
     private static readonly SqlLiteral False = new(SqlLiteralKind.False);
 
-    /// <summary>Rewrites <paramref name="select"/>, its derived tables and its EXISTS subqueries.</summary>
+    /// <summary>
+    /// Rewrites <paramref name="select"/>, its derived tables and set operands, its join conditions, its grouping and its
+    /// EXISTS and scalar subqueries.
+    /// </summary>
     /// <param name="select">A translated select.</param>
     /// <returns>The select with C#'s null semantics.</returns>
     public static SelectExpression Rewrite(SelectExpression select)
@@ -22,17 +25,29 @@ internal static class NullSemantics
         ArgumentNullException.ThrowIfNull(select);
         return select with
         {
-            Source = select.Source is SqlDerivedSource derived
-                ? derived with
-                {
-                    Select = Rewrite(derived.Select),
-                }
-                : select.Source,
+            Source = select.Source is { } source ? Source(source) : null,
             Predicate = select.Predicate is { } predicate ? Filter(predicate) : null,
+            GroupBy = [.. select.GroupBy.Select(Value)],
+            Having = select.Having is { } having ? Filter(having) : null,
             Orderings = [.. select.Orderings.Select(ordering => ordering with { Expression = Value(ordering.Expression) })],
             Projection = [.. select.Projection.Select(item => item with { Expression = Value(item.Expression) })],
         };
     }
+
+    // An ON condition is a filter: NULL matches no row, as FALSE does, for an inner and a left join alike.
+    private static SqlSource Source(SqlSource source) =>
+        source switch
+        {
+            SqlDerivedSource derived => derived with { Select = Rewrite(derived.Select) },
+            SqlSetSource set => set with { Left = Rewrite(set.Left), Right = Rewrite(set.Right) },
+            SqlJoinSource join => join with
+            {
+                Left = Source(join.Left),
+                Right = Source(join.Right),
+                On = join.On is { } on ? Filter(on) : null,
+            },
+            _ => source,
+        };
 
     // A WHERE predicate: NULL filters the row as FALSE would, so only == of two nullable operands and != need terms.
     private static SqlExpression Filter(SqlExpression node) =>
@@ -127,8 +142,25 @@ internal static class NullSemantics
             },
             SqlCoalesce coalesce => coalesce with { Arguments = [.. coalesce.Arguments.Select(Value)] },
             SqlCast cast => cast with { Operand = Value(cast.Operand) },
-            SqlAggregate { Operand: { } operand } aggregate => aggregate with { Operand = Value(operand) },
+            SqlDatePart part => part with { Operand = Value(part.Operand) },
+            SqlDateTruncate truncate => truncate with { Operand = Value(truncate.Operand) },
+            SqlAtUtc utc => utc with { Operand = Value(utc.Operand) },
+            // A filter keeps a row as WHERE does: CASE WHEN NULL skips it.
+            SqlAggregate aggregate => aggregate with
+            {
+                Operand = aggregate.Operand is { } operand ? Value(operand) : null,
+                Filter = aggregate.Filter is { } filter ? Filter(filter) : null,
+            },
             SqlExists exists => new SqlExists(Rewrite(exists.Select)),
+            SqlScalarSubquery subquery => subquery with
+            {
+                Select = Rewrite(subquery.Select),
+                MayBeNull = !AlwaysValued(subquery.Select),
+            },
+            SqlRowNumber rowNumber => new SqlRowNumber(
+                [.. rowNumber.PartitionBy.Select(Value)],
+                [.. rowNumber.OrderBy.Select(ordering => ordering with { Expression = Value(ordering.Expression) })]
+            ),
             _ => node,
         };
 
@@ -182,6 +214,20 @@ internal static class NullSemantics
 
     private static SqlBinary Logic(SqlBinary logic, SqlExpression left, SqlExpression right) =>
         ExpressionTranslator.Logical(logic.Operator, left, right);
+
+    // An ungrouped select of COUNT or SUM (written COALESCE(SUM(x), 0)) returns one non-NULL row; any other scalar
+    // subquery is NULL when it returns no row.
+    private static bool AlwaysValued(SelectExpression select) =>
+        select
+            is {
+                Projection: [{ Expression: var value }],
+                GroupBy: [],
+                Having: null,
+                Offset: null,
+                Limit: null or SqlLiteral { Literal: SqlLiteralKind.One or SqlLiteralKind.Two },
+            }
+        && (value is SqlCast cast ? cast.Operand : value)
+            is SqlAggregate { Aggregate: SqlAggregateKind.Count or SqlAggregateKind.Sum };
 
     private static bool IsNullValue(SqlExpression node) => node is SqlParameter { MayBeNull: true };
 }

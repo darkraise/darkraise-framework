@@ -66,7 +66,12 @@ public sealed class FixtureWebPCodec : IImageCodec
         return Describe(size);
     }
 
-    public void Encode(IEnumerable<EncodeFrame> frames, Stream output, EncoderOptions options, CancellationToken cancellationToken)
+    public void Encode(
+        IEnumerable<EncodeFrame> frames,
+        Stream output,
+        EncoderOptions options,
+        CancellationToken cancellationToken
+    )
     {
         ArgumentNullException.ThrowIfNull(frames);
         ArgumentNullException.ThrowIfNull(output);

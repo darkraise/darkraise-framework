@@ -15,11 +15,12 @@ internal abstract record SqlExpression(ScalarKind Kind, string StoreType, bool M
 internal sealed record SqlColumnRef(string Table, string Name, ScalarKind Kind, string StoreType, bool MayBeNull)
     : SqlExpression(Kind, StoreType, MayBeNull);
 
-/// <summary>Identifies a parameter's value: the shape's value slot and the transform applied to it.</summary>
+/// <summary>Identifies a parameter's value: the shape's value slot, the transform applied to it and the key part read.</summary>
 /// <param name="Slot">The value slot; <see cref="ModuleSlot"/> for a value the module supplies itself.</param>
 /// <param name="Variant">The transform applied to the slot's value.</param>
+/// <param name="Part">The 1-based index of the key part read from an entity value; 0 for any other parameter.</param>
 [Experimental("DRDATA001")]
-internal readonly record struct ParameterKey(int Slot, int Variant)
+internal readonly record struct ParameterKey(int Slot, int Variant, int Part = 0)
 {
     /// <summary>The slot of a parameter whose value the module supplies, not the query.</summary>
     public const int ModuleSlot = -1;
@@ -177,6 +178,38 @@ internal sealed record SqlExists(SelectExpression Select) : SqlExpression(Scalar
 internal sealed record SqlCast(SqlExpression Operand, string TargetType, ScalarKind Kind)
     : SqlExpression(Kind, TargetType, Operand.MayBeNull);
 
+/// <summary>The date and time fields <see cref="SqlDatePart"/> extracts.</summary>
+[Experimental("DRDATA001")]
+internal enum SqlDateField
+{
+    Year,
+    Month,
+    Day,
+    DayOfYear,
+    DayOfWeek,
+    Hour,
+    Minute,
+    Second,
+}
+
+/// <summary>A date or time field of <c>Operand</c> as an integer; the second is truncated, as C#'s is.</summary>
+[Experimental("DRDATA001")]
+internal sealed record SqlDatePart(SqlDateField Field, SqlExpression Operand)
+    : SqlExpression(ScalarKind.Int32, "integer", Operand.MayBeNull);
+
+/// <summary>
+/// <c>Operand</c> truncated to the day, in its own type; with <c>Utc</c>, a <c>timestamp with time zone</c> truncated at
+/// UTC's midnight rather than the session's.
+/// </summary>
+[Experimental("DRDATA001")]
+internal sealed record SqlDateTruncate(SqlExpression Operand, bool Utc)
+    : SqlExpression(Operand.Kind, Operand.StoreType, Operand.MayBeNull);
+
+/// <summary>A <c>timestamp with time zone</c> as UTC's wall-clock <c>timestamp</c>.</summary>
+[Experimental("DRDATA001")]
+internal sealed record SqlAtUtc(SqlExpression Operand)
+    : SqlExpression(ScalarKind.DateTime, "timestamp without time zone", Operand.MayBeNull);
+
 /// <summary>The aggregates a query translates.</summary>
 [Experimental("DRDATA001")]
 internal enum SqlAggregateKind
@@ -196,9 +229,28 @@ internal sealed record SqlAggregate(
     ScalarKind Kind,
     string StoreType,
     bool MayBeNull
-) : SqlExpression(Kind, StoreType, MayBeNull);
+) : SqlExpression(Kind, StoreType, MayBeNull)
+{
+    /// <summary>
+    /// The rows the aggregate reads, as <c>CASE WHEN Filter THEN Operand END</c>; a <c>COUNT</c> with no operand counts
+    /// the rows the filter keeps. Null for every row.
+    /// </summary>
+    public SqlExpression? Filter { get; init; }
 
-/// <summary>A select: its source, filter, order, paging, distinctness and select list.</summary>
+    /// <summary>Whether the aggregate reads each distinct operand value once; it needs an operand.</summary>
+    public bool Distinct { get; init; }
+}
+
+/// <summary><c>(SELECT …)</c> as a value: a select of one column and at most one row.</summary>
+/// <param name="Select">The select; its one projected column is the value.</param>
+/// <param name="Kind">The kind the value is read as.</param>
+/// <param name="StoreType">The store type of the projected column.</param>
+/// <param name="MayBeNull">Whether the value can be NULL, which it is when the select returns no row.</param>
+[Experimental("DRDATA001")]
+internal sealed record SqlScalarSubquery(SelectExpression Select, ScalarKind Kind, string StoreType, bool MayBeNull)
+    : SqlExpression(Kind, StoreType, MayBeNull);
+
+/// <summary>A select: its source, filter, grouping, order, paging, distinctness and select list.</summary>
 [Experimental("DRDATA001")]
 internal sealed record SelectExpression(
     SqlSource? Source,
@@ -208,11 +260,28 @@ internal sealed record SelectExpression(
     SqlExpression? Offset,
     bool Distinct,
     IReadOnlyList<SqlProjection> Projection
-);
+)
+{
+    /// <summary>The <c>GROUP BY</c> expressions; empty when the select is not grouped.</summary>
+    public IReadOnlyList<SqlExpression> GroupBy { get; init; } = [];
+
+    /// <summary>The <c>HAVING</c> predicate over the groups, or null.</summary>
+    public SqlExpression? Having { get; init; }
+}
 
 /// <summary>The source a select reads, under its alias.</summary>
 [Experimental("DRDATA001")]
-internal abstract record SqlSource(string Alias);
+internal abstract record SqlSource(string Alias)
+{
+    /// <summary>
+    /// Whether the source aliased <paramref name="alias"/> is read through the right side of a LEFT JOIN of this
+    /// source, so that every column read from it may be NULL.
+    /// </summary>
+    public virtual bool IsNullable(string alias) => false;
+
+    /// <summary>Whether this source is, or joins, the source aliased <paramref name="alias"/>.</summary>
+    public virtual bool Declares(string alias) => Alias == alias;
+}
 
 /// <summary>A table under an alias.</summary>
 [Experimental("DRDATA001")]
@@ -232,6 +301,62 @@ internal sealed record SqlDerivedSource(SelectExpression Select, string Alias) :
 [Experimental("DRDATA001")]
 internal sealed record SqlRawSource(IReadOnlyList<RawSegment> Segments, IReadOnlyList<SqlParameter> Holes, string Alias)
     : SqlSource(Alias);
+
+/// <summary>The set operations a query translates.</summary>
+[Experimental("DRDATA001")]
+internal enum SqlSetKind
+{
+    Union,
+    UnionAll,
+    Intersect,
+    Except,
+}
+
+/// <summary>
+/// Two selects combined by a set operation and read as a derived table under an alias. Each operand keeps its own
+/// aliases, orderings and paging, and both project the same columns in the same order under the same aliases.
+/// </summary>
+/// <param name="Left">The left operand.</param>
+/// <param name="Right">The right operand.</param>
+/// <param name="Kind">The set operation.</param>
+/// <param name="Alias">The alias the select over it reads.</param>
+[Experimental("DRDATA001")]
+internal sealed record SqlSetSource(SelectExpression Left, SelectExpression Right, SqlSetKind Kind, string Alias)
+    : SqlSource(Alias);
+
+/// <summary>The kinds of join.</summary>
+[Experimental("DRDATA001")]
+internal enum SqlJoinKind
+{
+    Inner,
+    Left,
+    Cross,
+}
+
+/// <summary>
+/// <see cref="Left"/> joined with <see cref="Right"/>; the join's alias is its right side's. Every table and derived
+/// table of one select's sources keeps its own alias.
+/// </summary>
+/// <param name="Left">The left side, itself a join when joins are chained.</param>
+/// <param name="Right">The right side; a join here is written in parentheses.</param>
+/// <param name="Kind">The kind of join.</param>
+/// <param name="On">The join condition; null only for <see cref="SqlJoinKind.Cross"/>.</param>
+[Experimental("DRDATA001")]
+internal sealed record SqlJoinSource(SqlSource Left, SqlSource Right, SqlJoinKind Kind, SqlExpression? On)
+    : SqlSource(Right.Alias)
+{
+    /// <inheritdoc/>
+    public override bool IsNullable(string alias) =>
+        (Kind == SqlJoinKind.Left && Right.Declares(alias)) || Left.IsNullable(alias) || Right.IsNullable(alias);
+
+    /// <inheritdoc/>
+    public override bool Declares(string alias) => Left.Declares(alias) || Right.Declares(alias);
+}
+
+/// <summary><c>ROW_NUMBER() OVER (PARTITION BY … ORDER BY …)</c>, the one window function.</summary>
+[Experimental("DRDATA001")]
+internal sealed record SqlRowNumber(IReadOnlyList<SqlExpression> PartitionBy, IReadOnlyList<SqlOrdering> OrderBy)
+    : SqlExpression(ScalarKind.Int64, "bigint", false);
 
 /// <summary>One key of an <c>ORDER BY</c>.</summary>
 [Experimental("DRDATA001")]

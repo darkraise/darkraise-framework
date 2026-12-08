@@ -1,8 +1,10 @@
 using System.Linq.Expressions;
+using System.Reflection;
 using Darkraise.Data;
 using Darkraise.Data.Query;
 using Darkraise.Data.Testing.Query;
 using Darkraise.Tests.Data.Saving.Fakes;
+using Rel = Darkraise.Data.Testing.Model.Relationships;
 
 namespace Darkraise.Tests.Data.Query;
 
@@ -97,6 +99,81 @@ public sealed class SurfaceTests
             error.Message
         );
     }
+
+    [Fact]
+    public void Include_operators_are_calls_in_the_tree()
+    {
+        using var shop = new Rel.ShopContext(
+            new DbContextOptionsBuilder<Rel.ShopContext>().UsePostgres("Host=localhost;Username=none;Database=none").Options
+        );
+        IQueryable<Rel.Customer> customers = shop.Set<Rel.Customer>();
+
+        IIncludableQueryable<Rel.Customer, Rel.Profile?> profile = customers.Include(c => c.Profile);
+        IIncludableQueryable<Rel.Customer, List<Rel.Line>> lines = customers.Include(c => c.Orders).ThenInclude(o => o.Lines);
+        IIncludableQueryable<Rel.Customer, Rel.Customer> customer = customers
+            .Include(c => c.Profile)
+                .ThenInclude(p => p!.Customer);
+        IQueryable<Rel.Customer> split = customers.AsSplitQuery().AsSingleQuery();
+
+        MethodCallExpression include = Assert.IsAssignableFrom<MethodCallExpression>(profile.Expression);
+        Assert.Equal(nameof(DataQueryableExtensions.Include), include.Method.Name);
+        Assert.Equal(typeof(DataQueryableExtensions), include.Method.DeclaringType);
+        Assert.Same(customers.Expression, include.Arguments[0]);
+        Assert.Equal(ExpressionType.Quote, include.Arguments[1].NodeType);
+        Assert.Same(customers.Provider, profile.Provider);
+        Assert.Equal(typeof(Rel.Customer), profile.ElementType);
+        MethodCallExpression then = Assert.IsAssignableFrom<MethodCallExpression>(lines.Expression);
+        Assert.Equal(nameof(DataQueryableExtensions.ThenInclude), then.Method.Name);
+        Assert.Equal(
+            typeof(IIncludableQueryable<Rel.Customer, IEnumerable<Rel.Order>>),
+            then.Method.GetParameters()[0].ParameterType
+        );
+        MethodCallExpression reference = Assert.IsAssignableFrom<MethodCallExpression>(customer.Expression);
+        Assert.Equal(typeof(IIncludableQueryable<Rel.Customer, Rel.Profile?>), reference.Method.GetParameters()[0].ParameterType);
+        MethodCallExpression single = Assert.IsAssignableFrom<MethodCallExpression>(split.Expression);
+        Assert.Equal(nameof(DataQueryableExtensions.AsSingleQuery), single.Method.Name);
+        Assert.Equal(
+            nameof(DataQueryableExtensions.AsSplitQuery),
+            Assert.IsAssignableFrom<MethodCallExpression>(single.Arguments[0]).Method.Name
+        );
+        Assert.Equal(Enumerating, Assert.Throws<NotSupportedException>(() => profile.ToList()).Message);
+
+        Assert.Equal(
+            "DRDATA001",
+            typeof(IIncludableQueryable<,>)
+                .GetCustomAttribute<System.Diagnostics.CodeAnalysis.ExperimentalAttribute>()!
+                .DiagnosticId
+        );
+        Type noTracking = Method(nameof(DataQueryableExtensions.AsNoTracking)).Single().GetGenericArguments()[0];
+        string[] operators =
+        [
+            nameof(DataQueryableExtensions.Include),
+            nameof(DataQueryableExtensions.ThenInclude),
+            nameof(DataQueryableExtensions.AsSplitQuery),
+            nameof(DataQueryableExtensions.AsSingleQuery),
+        ];
+        Assert.Equal(5, operators.SelectMany(Method).Count());
+        foreach (MethodInfo method in operators.SelectMany(Method))
+        {
+            Type entity = method.GetGenericArguments()[0];
+            Assert.Equal("TEntity", entity.Name);
+            Assert.Equal(noTracking.GenericParameterAttributes, entity.GenericParameterAttributes);
+            Assert.Equal(noTracking.GetCustomAttributesData().Count, entity.GetCustomAttributesData().Count);
+        }
+
+        IQueryable<Rel.Customer> foreign = new List<Rel.Customer>().AsQueryable();
+        Assert.Equal(
+            "The source is not a query of a Darkraise.Data context: Include applies only to a DbSet<T> or a query composed from one.",
+            Assert.Throws<InvalidOperationException>(() => foreign.Include(c => c.Orders)).Message
+        );
+        Assert.Equal(
+            "The source is not a query of a Darkraise.Data context: AsSplitQuery applies only to a DbSet<T> or a query composed from one.",
+            Assert.Throws<InvalidOperationException>(() => foreign.AsSplitQuery()).Message
+        );
+    }
+
+    private static IEnumerable<MethodInfo> Method(string name) =>
+        typeof(DataQueryableExtensions).GetMethods(BindingFlags.Public | BindingFlags.Static).Where(m => m.Name == name);
 
     [Fact]
     public void Raw_queries_are_roots_in_the_tree()
