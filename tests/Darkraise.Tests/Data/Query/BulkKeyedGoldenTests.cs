@@ -15,7 +15,7 @@ public sealed class BulkKeyedGoldenTests
     [Fact]
     public void Set_value_reads_the_target_row()
     {
-        using Bank.BankContext bank = Bank.BankContext.Offline();
+        using Bank.BankContext bank = BankOf<BulkKeyedGoldenTests>.Offline();
         string n = "north";
         decimal rate = 1.5m;
         IQueryable<Bank.Account> northern = bank.Accounts.Where(a => a.Branch!.Name == n);
@@ -59,7 +59,7 @@ public sealed class BulkKeyedGoldenTests
     [Fact]
     public void Set_value_reads_a_joined_table()
     {
-        using Bank.BankContext bank = Bank.BankContext.Offline();
+        using Bank.BankContext bank = BankOf<BulkKeyedGoldenTests>.Offline();
 
         (string sql, IReadOnlyList<object?> values) = Update(
             bank,
@@ -91,7 +91,7 @@ public sealed class BulkKeyedGoldenTests
     [Fact]
     public void Set_value_reads_both()
     {
-        using Bank.BankContext bank = Bank.BankContext.Offline();
+        using Bank.BankContext bank = BankOf<BulkKeyedGoldenTests>.Offline();
 
         (string sql, IReadOnlyList<object?> values) = Update(
             bank,
@@ -152,7 +152,7 @@ public sealed class BulkKeyedGoldenTests
     [Fact]
     public void Collection_subquery_stays_on_the_target()
     {
-        using Bank.BankContext bank = Bank.BankContext.Offline();
+        using Bank.BankContext bank = BankOf<BulkKeyedGoldenTests>.Offline();
         string n = "north";
         IQueryable<Bank.Account> northern = bank.Accounts.Where(a => a.Branch!.Name == n);
         string keys = " FROM (SELECT \"t0\".\"Id\" AS \"k0\" " + Joined + " WHERE \"t1\".\"Name\" = $1)" + ByKey;
@@ -227,7 +227,7 @@ public sealed class BulkKeyedGoldenTests
     [Fact]
     public void Parameters_are_numbered_in_text_order()
     {
-        using Bank.BankContext bank = Bank.BankContext.Offline();
+        using Bank.BankContext bank = BankOf<BulkKeyedGoldenTests>.Offline();
         string n = "north";
         decimal floor = 10m;
         decimal rate = 1.5m;
@@ -266,7 +266,7 @@ public sealed class BulkKeyedGoldenTests
     [InlineData("pairs")]
     public void Keyed_sources(string row)
     {
-        using Bank.BankContext bank = Bank.BankContext.Offline();
+        using Bank.BankContext bank = BankOf<BulkKeyedGoldenTests>.Offline();
         int skip = 2;
         int take = 3;
         decimal floor = 10m;
@@ -374,7 +374,7 @@ public sealed class BulkKeyedGoldenTests
     [Fact]
     public void Raw_root_values_are_snapshot_values()
     {
-        using Bank.BankContext bank = Bank.BankContext.Offline();
+        using Bank.BankContext bank = BankOf<BulkKeyedGoldenTests>.Offline();
         decimal rate = 1.5m;
         decimal floor = 10m;
         IQueryable<Bank.Account> raw = bank.Accounts.FromSql($"SELECT * FROM \"Accounts\"").Where(a => a.Balance > floor);
@@ -477,7 +477,7 @@ public sealed class BulkKeyedGoldenTests
     [Fact]
     public void Paging_warning_and_ordering()
     {
-        using Bank.BankContext bank = Bank.BankContext.Offline();
+        using Bank.BankContext bank = BankOf<BulkKeyedGoldenTests>.Offline();
         int take = 3;
         IQueryable<Bank.Account> some = bank.Accounts.Take(take);
         const string warning = "Take without OrderBy in a query of Account: which rows it returns is not determined.";
@@ -559,7 +559,7 @@ public sealed class BulkKeyedGoldenTests
     [Fact]
     public void Keyed_cache()
     {
-        using Bank.BankContext bank = Bank.BankContext.Offline();
+        using Bank.BankContext bank = BankOf<BulkKeyedGoldenTests>.Offline();
         QueryCache cache = bank.GetQueries();
 
         QueryText first = bank.QueryProvider.Executor.Prepare<Bank.Account, int>(
@@ -604,6 +604,102 @@ public sealed class BulkKeyedGoldenTests
                 TerminalOperator.ExecuteDelete,
                 out _
             )
+        );
+    }
+
+    // One set value per SQL node kind the other tests' values leave out: each reads the joined row, or the target's row
+    // from inside the node, so a node passed through unread would keep an alias of the source's scope in the SET list.
+    [Fact]
+    public void Set_value_of_every_node_kind()
+    {
+        using Bank.BankContext bank = BankOf<BulkKeyedGoldenTests>.Offline();
+        string name = " FROM (SELECT \"t0\".\"Id\" AS \"k0\", \"t1\".\"Name\" AS \"v0\" " + Joined + ")" + ByKey;
+        string branch =
+            " FROM (SELECT \"t0\".\"Id\" AS \"k0\", \"t2\".\"Id\" AS \"v0\" FROM \"Accounts\" AS \"t0\""
+            + " LEFT JOIN \"Branches\" AS \"t2\" ON \"t0\".\"BranchId\" = \"t2\".\"Id\")"
+            + ByKey;
+        string balance =
+            " FROM (SELECT \"t0\".\"Id\" AS \"k0\", \"t1\".\"Balance\" AS \"v0\" FROM \"Entries\" AS \"t0\""
+            + " INNER JOIN \"Accounts\" AS \"t1\" ON \"t0\".\"AccountId\" = \"t1\".\"Id\")"
+            + ByKey;
+        string prefix = "N";
+        string[] names = ["north", "south"];
+
+        Sets(
+            bank,
+            bank.Accounts,
+            set => set.SetProperty(a => a.Version, a => a.Branch!.Name.Length),
+            "UPDATE \"Accounts\" AS \"u\" SET \"Version\" = length(\"s\".\"v0\")" + name
+        );
+        Sets(
+            bank,
+            bank.Accounts,
+            set => set.SetProperty(a => a.Note, a => a.Branch!.Name.StartsWith(prefix) ? a.Owner : a.Note),
+            "UPDATE \"Accounts\" AS \"u\" SET \"Note\" = CASE WHEN COALESCE(\"s\".\"v0\" LIKE $1, FALSE)"
+                + " THEN \"u\".\"Owner\" ELSE \"u\".\"Note\" END"
+                + name,
+            "N%"
+        );
+        Sets(
+            bank,
+            bank.Accounts,
+            set => set.SetProperty(a => a.Note, a => names.Contains(a.Branch!.Name) ? a.Owner : a.Note),
+            "UPDATE \"Accounts\" AS \"u\" SET \"Note\" = CASE WHEN COALESCE(\"s\".\"v0\" = ANY($1), FALSE)"
+                + " THEN \"u\".\"Owner\" ELSE \"u\".\"Note\" END"
+                + name,
+            [names]
+        );
+        Sets(
+            bank,
+            bank.Accounts,
+            set => set.SetProperty(a => a.Balance, a => (decimal)a.Branch!.Id),
+            "UPDATE \"Accounts\" AS \"u\" SET \"Balance\" = \"s\".\"v0\"::numeric"
+                + " FROM (SELECT \"t0\".\"Id\" AS \"k0\", \"t1\".\"Id\" AS \"v0\" "
+                + Joined
+                + ")"
+                + ByKey
+        );
+
+        // A date part over a subquery that reads the target's row, and a filtered aggregate whose filter reads it.
+        Sets(
+            bank,
+            bank.Accounts,
+            set => set.SetProperty(a => a.Version, a => a.Entries.Max(e => e.At).Year + a.Branch!.Id),
+            "UPDATE \"Accounts\" AS \"u\" SET \"Version\" = EXTRACT(YEAR FROM (SELECT MAX(\"t1\".\"At\")"
+                + " FROM \"Entries\" AS \"t1\" WHERE \"t1\".\"AccountId\" = \"u\".\"Id\") AT TIME ZONE 'UTC')::integer"
+                + " + \"s\".\"v0\""
+                + branch
+        );
+        Sets(
+            bank,
+            bank.Accounts,
+            set =>
+                set.SetProperty(
+                    a => a.Version,
+                    a =>
+                        a.Entries.GroupBy(e => e.AccountId).Select(g => g.Count(e => e.Amount > a.Balance)).FirstOrDefault()
+                        + a.Branch!.Id
+                ),
+            "UPDATE \"Accounts\" AS \"u\" SET \"Version\" = COALESCE((SELECT"
+                + " COUNT(CASE WHEN \"t1\".\"Amount\" > \"u\".\"Balance\" THEN 1 END)::integer"
+                + " FROM \"Entries\" AS \"t1\" WHERE \"t1\".\"AccountId\" = \"u\".\"Id\""
+                + " GROUP BY \"t1\".\"AccountId\" LIMIT 1), 0) + \"s\".\"v0\""
+                + branch
+        );
+
+        Sets(
+            bank,
+            bank.Entries,
+            set => set.SetProperty(e => e.Amount, e => e.At.Year * e.Account.Balance),
+            "UPDATE \"Entries\" AS \"u\" SET \"Amount\" = EXTRACT(YEAR FROM \"u\".\"At\" AT TIME ZONE 'UTC')::integer::numeric"
+                + " * \"s\".\"v0\""
+                + balance
+        );
+        Sets(
+            bank,
+            bank.Entries,
+            set => set.SetProperty(e => e.At, e => e.At.Date).SetProperty(e => e.Amount, e => e.Account.Balance),
+            "UPDATE \"Entries\" AS \"u\" SET \"At\" = date_trunc('day', \"u\".\"At\", 'UTC'), \"Amount\" = \"s\".\"v0\"" + balance
         );
     }
 
@@ -658,6 +754,19 @@ public sealed class BulkKeyedGoldenTests
     {
         int start = sql.IndexOf(" FROM (", StringComparison.Ordinal);
         return sql[start..sql.LastIndexOf(") AS \"s\"", StringComparison.Ordinal)];
+    }
+
+    private static void Sets<T>(
+        Bank.BankContext bank,
+        IQueryable<T> source,
+        Action<UpdateSettersBuilder<T>> set,
+        string expected,
+        params object?[] values
+    )
+    {
+        (string sql, IReadOnlyList<object?> sent) = Update(bank, source, set);
+        Assert.Equal(expected, sql);
+        Assert.Equal(values, sent);
     }
 
     private static (string Sql, IReadOnlyList<object?> Values) Update<T>(

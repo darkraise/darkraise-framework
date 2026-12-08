@@ -1082,6 +1082,42 @@ public sealed partial class GateCheckTests
                 b => b.Accounts.OrderBy(a => a.Id).Skip(skip).Take(take),
                 set => set.SetProperty(a => a.Balance, a => a.Balance * rate)
             );
+            string prefix = "N";
+            string[] names = ["north", "south"];
+            Update("value-length", b => b.Accounts, set => set.SetProperty(a => a.Version, a => a.Branch!.Name.Length));
+            Update(
+                "value-like",
+                b => b.Accounts,
+                set => set.SetProperty(a => a.Note, a => a.Branch!.Name.StartsWith(prefix) ? a.Owner : a.Note)
+            );
+            Update(
+                "value-any",
+                b => b.Accounts,
+                set => set.SetProperty(a => a.Note, a => names.Contains(a.Branch!.Name) ? a.Owner : a.Note)
+            );
+            Update("value-cast", b => b.Accounts, set => set.SetProperty(a => a.Balance, a => (decimal)a.Branch!.Id));
+            Update(
+                "value-date-part-of-subquery",
+                b => b.Accounts,
+                set => set.SetProperty(a => a.Version, a => a.Entries.Max(e => e.At).Year + a.Branch!.Id)
+            );
+            Update(
+                "value-filtered-aggregate",
+                b => b.Accounts,
+                set =>
+                    set.SetProperty(
+                        a => a.Version,
+                        a =>
+                            a.Entries.GroupBy(e => e.AccountId).Select(g => g.Count(e => e.Amount > a.Balance)).FirstOrDefault()
+                            + a.Branch!.Id
+                    )
+            );
+            Update("value-date-part", b => b.Entries, set => set.SetProperty(e => e.Amount, e => e.At.Year * e.Account.Balance));
+            Update(
+                "value-date-truncate",
+                b => b.Entries,
+                set => set.SetProperty(e => e.At, e => e.At.Date).SetProperty(e => e.Amount, e => e.Account.Balance)
+            );
             return cases;
         }
     }
