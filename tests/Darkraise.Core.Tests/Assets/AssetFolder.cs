@@ -1,3 +1,4 @@
+using System.Text;
 using Darkraise.Assets;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
@@ -28,8 +29,34 @@ internal sealed class AssetFolder : IDisposable
 
     public AssetEntry Write(string name, byte[] bytes, AssetKind kind)
     {
-        string path = Path.Combine(Root, name);
-        File.WriteAllBytes(path, bytes);
+        string path = WriteFile(name, bytes);
         return new AssetEntry(path, name, kind, bytes.Length, File.GetLastWriteTimeUtc(path));
+    }
+
+    /// <summary>Writes a file below the root, creating its folders, and returns its full path.</summary>
+    public string WriteFile(string relativePath, byte[] bytes)
+    {
+        string path = PathOf(relativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, bytes);
+        return path;
+    }
+
+    public string WriteFile(string relativePath, int length) => WriteFile(relativePath, new byte[length]);
+
+    public string WriteText(string relativePath, string text) => WriteFile(relativePath, Encoding.UTF8.GetBytes(text));
+
+    public string PathOf(string relativePath) => Path.GetFullPath(Path.Combine(Root, relativePath));
+
+    /// <summary>An opaque image of one colour in the format <paramref name="formatId"/> names.</summary>
+    public static byte[] EncodeImage(string formatId, int width, int height)
+    {
+        using var buffer = PixelBuffer.Allocate(width, height, PixelFormat.Rgba8);
+        for (int y = 0; y < height; y++)
+            buffer.GetRow(0, y).Fill(255);
+
+        using var stream = new MemoryStream();
+        CodecRegistry.CreateDefault().Encode(formatId, [new EncodeFrame(buffer)], stream, new EncoderOptions());
+        return stream.ToArray();
     }
 }
