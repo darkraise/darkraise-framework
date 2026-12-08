@@ -30,6 +30,12 @@ public class RemoteEndpointTests
     }
 
     [Fact]
+    public void ToString_KeepsAHostAlreadyInBrackets()
+    {
+        Assert.Equal("[::1]:22", new RemoteEndpoint("[::1]", 22).ToString());
+    }
+
+    [Fact]
     public void Endpoints_WithTheSameHostAndPortAreEqual()
     {
         var first = new RemoteEndpoint("example.org", 22);

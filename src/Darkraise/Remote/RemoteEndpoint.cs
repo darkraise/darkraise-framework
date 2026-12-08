@@ -20,10 +20,15 @@ public sealed record RemoteEndpoint(string Host, int Port)
     /// <summary>The port, from 1 to 65535.</summary>
     public int Port { get; } = RequirePort(Port);
 
-    /// <summary>Formats the endpoint as <c>host:port</c>, with an IPv6 literal in square brackets.</summary>
+    /// <summary>
+    /// Formats the endpoint as <c>host:port</c>, with an IPv6 literal in square brackets. A host already written in
+    /// brackets is left as it is.
+    /// </summary>
     /// <returns>The text, such as <c>example.org:22</c> or <c>[::1]:22</c>.</returns>
     public override string ToString() =>
-        IPAddress.TryParse(Host, out var address) && address.AddressFamily == AddressFamily.InterNetworkV6
+        !Host.StartsWith('[')
+        && IPAddress.TryParse(Host, out var address)
+        && address.AddressFamily == AddressFamily.InterNetworkV6
             ? string.Create(CultureInfo.InvariantCulture, $"[{Host}]:{Port}")
             : string.Create(CultureInfo.InvariantCulture, $"{Host}:{Port}");
 
