@@ -29,6 +29,7 @@ internal static class Throughput
     [
         (Poly1305Candidate.L64, "64"),
         (Poly1305Candidate.L26, "26"),
+        (Poly1305Candidate.Vec, "vec"),
     ];
 
     public static int Run(ReadOnlySpan<string> args)

@@ -7,9 +7,10 @@ internal enum Poly1305Candidate
 {
     L64,
     L26,
+    Vec,
 }
 
-/// <summary>What both Poly1305 candidates offer, so a caller can be written once and compiled for each.</summary>
+/// <summary>What every Poly1305 candidate offers, so a caller can be written once and compiled for each.</summary>
 internal interface IPoly1305
 {
     void Init(ReadOnlySpan<byte> key);
@@ -114,9 +115,13 @@ internal static class OpenSshChaChaPoly
         {
             Tag<Poly1305L64>(key, data, tag);
         }
-        else
+        else if (poly == Poly1305Candidate.L26)
         {
             Tag<Poly1305L26>(key, data, tag);
+        }
+        else
+        {
+            Tag<Poly1305Vec>(key, data, tag);
         }
     }
 

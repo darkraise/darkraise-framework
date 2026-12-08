@@ -60,6 +60,7 @@ internal static class CipherVectors
         VectorRunner.Register("poly1305-64", RunPoly<Poly1305L64>);
         VectorRunner.Register("poly1305-26", RunPoly<Poly1305L26>);
         VectorRunner.Register("poly1305-agree", RunPolyAgree);
+        VectorRunner.Register("poly1305-vec", RunPolyVec);
         VectorRunner.Register("aead", RunAead);
         VectorRunner.Register("aead-platform", RunAeadPlatform);
         VectorRunner.Register("openssh-reject", RunOpenSshReject);
@@ -198,6 +199,33 @@ internal static class CipherVectors
             }
 
             group.End($"input-{input}", group.Equal(whole, pieces));
+        }
+    }
+
+    // The RFC's tag, then the inputs of poly1305-agree: the vector candidate, whole and in pieces, against the
+    // 26-bit one.
+    private static void RunPolyVec(VectorGroup group)
+    {
+        RunPoly<Poly1305Vec>(group);
+
+        var random = new Random(1305);
+        Span<byte> expected = stackalloc byte[OpenSshChaChaPoly.TagSize];
+        Span<byte> whole = stackalloc byte[OpenSshChaChaPoly.TagSize];
+        Span<byte> pieces = stackalloc byte[OpenSshChaChaPoly.TagSize];
+        for (int input = 0; input < 1000; input++)
+        {
+            byte[] key = Bytes(random, 32);
+            byte[] message = Bytes(random, random.Next(40001));
+            if (input % 4 == 3)
+            {
+                key.AsSpan(0, 16).Fill(0xff);
+                message.AsSpan().Fill(0xff);
+            }
+
+            InPieces<Poly1305L26>(key, message, [message.Length], expected);
+            InPieces<Poly1305Vec>(key, message, [message.Length], whole);
+            InPieces<Poly1305Vec>(key, message, Cuts(random, message.Length), pieces);
+            group.End($"input-{input}", group.Equal(expected, whole) && expected.SequenceEqual(pieces));
         }
     }
 
