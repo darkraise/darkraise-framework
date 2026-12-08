@@ -96,6 +96,32 @@ public sealed class ResampleWeightsTests
     }
 
     [Fact]
+    public void Taps_never_step_back()
+    {
+        // Tripling with Catmull-Rom centres every third output on a pixel, where the trimmed row is that pixel alone:
+        // it takes its zero taps back so that it neither starts after its successor nor ends before its predecessor.
+        ResampleWeights tripled = Build(ResampleFilter.Bicubic, 0, 4, 12);
+        AssertRow(tripled, 4, 0, [0f, 1f, 0f]);
+
+        foreach (ResampleFilter filter in s_kernelFilters)
+        {
+            foreach ((int source, int target) in new[] { (4, 12), (12, 4), (9, 9), (37, 10), (10, 37), (7, 21), (21, 7), (5, 1) })
+            {
+                ResampleWeights table = Build(filter, 2, source, target);
+                for (int i = 1; i < target; i++)
+                {
+                    Assert.True(table.First(i) >= table.First(i - 1), $"{filter} {source} to {target}: first tap of {i}");
+                    Assert.True(
+                        table.First(i) + table.Count(i) >= table.First(i - 1) + table.Count(i - 1),
+                        $"{filter} {source} to {target}: last tap of {i}"
+                    );
+                    Assert.InRange(table.Count(i), 1, table.Stride);
+                }
+            }
+        }
+    }
+
+    [Fact]
     public void Build_refuses_what_it_cannot_tabulate()
     {
         byte[] storage = new byte[ResampleWeights.StorageLength(ResampleFilter.Bilinear, 4, 2)];

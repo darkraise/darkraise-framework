@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Tests.Codecs;
 using Darkraise.Imaging.Tests.Color;
+using Darkraise.Imaging.Tests.Resampling;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests;
@@ -9,6 +10,34 @@ namespace Darkraise.Imaging.Tests;
 // adds its fact.
 public sealed class ResamplingColourAcceptanceTests
 {
+    [Fact]
+    public void A2_AnEqualSizeCopiesAndAConstantStays()
+    {
+        var resampler = new ResamplerTests();
+        resampler.Equal_size_copies_and_constants_stay();
+        resampler.Constant_float_images_stay_within_a_relative_1e5();
+    }
+
+    [Fact]
+    public void A3_TransparentColourDoesNotBleed() => new ResamplerTests().Transparent_red_does_not_bleed();
+
+    [Fact]
+    public void A4_ACheckerboardAveragesInStoredAndInLinearLight() => new ResamplerTests().Checkerboard_box();
+
+    [Fact]
+    public void A5_TheSinkEqualsResizeUnderEveryChunking() =>
+        new ResamplingSinkTests().The_sink_equals_Resize_under_every_chunking();
+
+    [Fact]
+    public void A6_TheSinkRentsRowsAndTablesNotImages() => new ResamplingSinkTests().The_rents_are_bounded();
+
+    [Fact]
+    public void A7_UnsupportedPixelsAreRefusedAndCancellationStops()
+    {
+        new ResamplerTests().Refusals();
+        new ResamplingSinkTests().The_sink_refuses_in_Begin_and_stops_on_cancellation();
+    }
+
     // The unit half: the profiles of every kind and table type are read from the conformance corpus by its theory.
     [Fact]
     public void A9_ParseReadsTheHeaderAndTheTagTypes()

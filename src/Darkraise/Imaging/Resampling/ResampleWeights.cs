@@ -3,7 +3,9 @@ using System.Runtime.InteropServices;
 namespace Darkraise.Imaging.Resampling;
 
 // One axis's filter table: for every output index the first source tap, the tap count and the weights, which sum to
-// one. Each output index owns Stride weight slots; the slots past its count are zero.
+// one. Each output index owns Stride weight slots; the slots past its count are zero. Neither the first nor the last
+// tap ever decreases from one output index to the next, which is what lets a streaming pass open and close its rows
+// in order.
 internal sealed class ResampleWeights
 {
     private readonly byte[] _storage;
@@ -110,7 +112,45 @@ internal sealed class ResampleWeights
             counts[i] = count;
         }
 
+        KeepTapsInOrder(firsts, counts, weights, stride);
         return new ResampleWeights(storage, targetLength, stride);
+    }
+
+    // Dropping zero taps can leave a row ending before its predecessor or starting after its successor (a Catmull-Rom
+    // row centred on a pixel is that pixel alone). Such a row takes the zero taps back, which never needs more slots
+    // than its untrimmed taps did.
+    private static void KeepTapsInOrder(Span<int> firsts, Span<int> counts, Span<float> weights, int stride)
+    {
+        int highest = -1;
+        for (int i = 0; i < firsts.Length; i++)
+        {
+            int last = firsts[i] + counts[i] - 1;
+            if (last < highest)
+            {
+                counts[i] += highest - last;
+            }
+            else
+            {
+                highest = last;
+            }
+        }
+
+        int lowest = int.MaxValue;
+        for (int i = firsts.Length - 1; i >= 0; i--)
+        {
+            int shift = firsts[i] - lowest;
+            if (shift <= 0)
+            {
+                lowest = firsts[i];
+                continue;
+            }
+
+            Span<float> row = weights.Slice(i * stride, stride);
+            row[..counts[i]].CopyTo(row[shift..]);
+            row[..shift].Clear();
+            firsts[i] = lowest;
+            counts[i] += shift;
+        }
     }
 
     // The weight of one source pixel, an edge pixel taking every tap that falls outside the source on its side.

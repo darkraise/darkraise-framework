@@ -18,7 +18,8 @@ public sealed record ResampleOptions
     public bool LinearLight { get; init; }
 
     /// <summary>
-    /// The rectangle of the source that is resized, in source pixels; null, the default, takes the whole source. Taps
+    /// The rectangle of the source that is resized, counted in pixels from the top left corner of the pixels given: a
+    /// buffer's, or the rows a <see cref="ResamplingSink"/> receives. Null, the default, takes the whole source. Taps
     /// that fall outside the rectangle read its nearest edge pixel, never a pixel outside it.
     /// </summary>
     public RectI? SourceRegion { get; init; }
