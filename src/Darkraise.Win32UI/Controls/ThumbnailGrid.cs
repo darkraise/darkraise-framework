@@ -212,6 +212,35 @@ public class ThumbnailGrid : Control, IScrollable, IFrameTickable
         EnsureVisible(index);
     }
 
+    /// <summary>
+    /// Selects the items from <paramref name="first"/> to <paramref name="last"/>, as a click on the first and a Shift
+    /// click on the last do: the last becomes current and is scrolled into view. The part of the range outside the
+    /// items is dropped, and a range wholly outside them clears the selection. <see cref="ListSelectionMode.One"/>
+    /// selects the last item alone.
+    /// </summary>
+    public void SelectRange(int first, int last)
+    {
+        if (Math.Max(first, last) < 0 || Math.Min(first, last) >= _itemCount)
+        {
+            ClearSelection();
+            return;
+        }
+
+        first = Math.Clamp(first, 0, _itemCount - 1);
+        last = Math.Clamp(last, 0, _itemCount - 1);
+        if (SelectionMode == ListSelectionMode.Multiple)
+        {
+            _anchor = first;
+            SelectRangeTo(last);
+        }
+        else
+        {
+            SelectAlone(last);
+        }
+
+        EnsureVisible(last);
+    }
+
     /// <summary>Selects every item in <see cref="ListSelectionMode.Multiple"/>.</summary>
     public void SelectAll()
     {
