@@ -94,6 +94,11 @@ Rulings made while writing, not asked (the critic and Fable check them):
     pad: R33); the editor's dialogs offering Box and Mitchell; export of a non-sRGB document to a format whose
     container holds no profile (GIF, QOI, TGA, PNM, ICO); bmpsuite `q/rgb24prof2` as a colour-applied case
     (simple-formats register row 51).
+15. **Target on open, the tag limit and export under `StripAll`** (ruled while answering the critic). Conversion on
+    open targets sRGB, the working profile such a document gets today, because no import policy reaches the open
+    path (§5). A profile declaring more than `MaxTags` tags fails with `ImageLimitExceededException`, which changes
+    one existing test's expected type (§4). A non-sRGB export carries its profile under `MetadataPolicy.StripAll`
+    too (§5).
 
 CI: a push run covers linux-x64 only; Windows (the editor and Win32UI suites) and macOS run from `ci.yml` dispatch
 inputs, which the plan's last task uses. The spec review asks whether to run them early.
@@ -102,7 +107,7 @@ inputs, which the plan's last task uses. The spec review asks whether to run the
 
 In: a `PixelBuffer` resampler with a streaming sink (§3); ICC v2 and v4 profile parsing, transforms between any two
 supported profiles, and the opt-in ways to apply them on decode and on buffers (§4); the profile writer for
-built-ins; the editor's `ColorEngine` on the new engine, conversion on open for profiles that cannot be a working
+built-ins; the editor's `ColorEngine` on the new engine, conversion to sRGB on open for profiles that cannot be a working
 profile, profile embedding on export, the shared kernel table and the two added filters (§5); two conformance
 corpora, one fuzz target, six benchmark rows, NativeAOT checks and documentation (§6-§8).
 
@@ -140,7 +145,8 @@ are documented in this epic (gate 8).
   CancellationToken cancellationToken = default)`; `Version`, `ProfileClass` (`Input`, `Display`, `Output`,
   `ColorSpace`), `ColorSpace` (`ColorSpaceClass` gains `Lab` and `Xyz`), `ConnectionSpace`, `HeaderIntent`,
   `IsMatrixShaper`, `CanBeSource(RenderingIntent)`, `CanBeTarget(RenderingIntent)`, `ReadOnlyMemory<byte> ToIcc()`;
-  the built-ins gain `ColorProfile.LabD50`. `IccBytes` keeps today's meaning (empty for a built-in).
+  the built-ins gain `ColorProfile.LabD50`. `IccBytes` keeps today's meaning (empty for a built-in). `RgbToXyz` and
+  `Trc` throw `InvalidOperationException` on a profile whose `IsMatrixShaper` is false: they hold no placeholder.
 - `enum RenderingIntent { Perceptual, RelativeColorimetric, Saturation, AbsoluteColorimetric }`.
 - `sealed record ColorProfileLimits`: `MaxProfileBytes` (default 16,777,216, `DecodeLimits.MaxMetadataBytes`'
   default) and `MaxTags` (default 100, today's reader's and LittleCMS's bound); `From(DecodeLimits)`.
@@ -153,7 +159,7 @@ are documented in this epic (gate 8).
   immutable and safe to use from several threads.
 - `static class ColorConverter`: `PixelBuffer Convert(PixelBuffer source, ColorProfile target,
   ColorConversionOptions? options = null, CancellationToken cancellationToken = default)`.
-- `sealed class ColorConvertingSink : IPixelSink`: `new ColorConvertingSink(IPixelSink inner, ColorProfile target,
+- `sealed class ColorConvertingSink : IFormatChoosingSink` (it chooses the image's native format): `new ColorConvertingSink(IPixelSink inner, ColorProfile target,
   ColorConversionOptions? options = null)`, with `ColorConversionOutcome Outcome` (set at `Begin`).
 - `enum ColorConversionOutcome { Converted, AlreadyInTarget, AssumedDefault, ProfileIgnored, FormulaCmyk }`.
 - `static class CodecRegistryColorExtensions`: `PixelBuffer DecodeToProfile(this CodecRegistry registry,
@@ -192,10 +198,15 @@ profile and orientation. Work is in 32-bit float per channel:
 
 **Streaming.** `ResamplingSink` resizes what the codec delivers: at `Begin` it reads `ImageHeader.Extent` as the
 source rectangle, builds both axes' weight tables and calls `inner.Begin` with the target size (`Extent` the whole
-target, format, profile and orientation passed on). Each `WriteRows` band is filtered horizontally into a ring of
-float rows at the target width; an output row is emitted as soon as the source rows its taps need have arrived. It
-holds the weight tables and at most `2·ceil(r·max(1, H/h)) + 1` ring rows, nothing proportional to the source or
-target pixel count; its buffers come from `CodecBuffers` and return on `Dispose` or after the last row.
+target, format, profile and orientation passed on). Each `WriteRows` band is filtered horizontally into
+float rows at the target width. The vertical pass keeps at most seven such rows (`2r + 1` for the widest kernel) at
+any ratio. When the height is kept or enlarged it holds the last `2r + 1` filtered source rows and gathers each
+output row from them. When the height is reduced it holds one accumulator row for each output row still open and
+adds every filtered source row into them with its weight; a source row touches at most `ceil(2r) + 1` output rows,
+and an output row is emitted when the last source row of its support has arrived. Beside those rows the sink holds
+the two weight tables, at most `(2r + 2)·max(W, w)` and `(2r + 2)·max(H, h)` weights, so its memory grows with the
+widths and heights and never with a pixel count or with the ratio: a 65,535×65,535 source resized to 65,535×1 holds
+seven rows. Its buffers come from `CodecBuffers` and return on `Dispose` or after the last row.
 `Resampler.Resize` runs the same code over a `BufferSink`, so both give the same bytes. The token is checked once per
 output row and once per `WriteRows` call. A target width or height below 1 throws `ArgumentOutOfRangeException`; a
 target plane over `Array.MaxLength` bytes fails in `PixelBuffer.Allocate` as today.
@@ -215,12 +226,19 @@ tone curves, `kTRC`, `wtpt`, `chad`, `A2B0-2`, `B2A0-2`, `desc`.
 
 - Refused with `UnsupportedFormatException` naming the reason: a major version other than 2 or 4; a device-link,
   abstract or named-colour class; a data colour space other than gray, RGB, CMYK, Lab or XYZ.
-- Refused with `MalformedFileException`: an empty buffer, a missing signature, a tag table or a used tag that runs
-  past the profile, a lookup table whose declared grid, channel counts or curve sizes do not fit its tag's bytes, a
+- Refused with `MalformedFileException`: an empty buffer, a missing signature, a tag table that runs past the
+  profile, a lookup table whose declared grid, channel counts or curve sizes do not fit its tag's bytes, a
   channel count that disagrees with the header's colour space.
-- For matrix/tone-curve RGB profiles the reader keeps today's LittleCMS-checked answers: an unusable tag-table entry
-  is skipped, a missing colourant is unsupported, a missing or unreadable curve falls back to sRGB's. The existing
-  reader tests pass unchanged (A9).
+- One tag rule for every profile kind, today's LittleCMS-checked answer: a tag-table entry whose offset or size falls
+  outside the profile is skipped as if absent, and what is then missing decides the result. For a matrix/tone-curve
+  RGB profile a missing colourant is unsupported and a missing or unreadable curve falls back to sRGB's; a gray
+  profile without `kTRC` uses sRGB's curve; a table profile with no usable table for a side has no path for that
+  side (Transforms). A tag inside the profile whose own sizes do not fit its bytes is malformed, as the list above
+  says.
+- The assertions of the existing reader tests hold with `IccProfileReader.Read` replaced by `ColorProfile.Parse`,
+  with two stated changes (A9): `bad-too-many-tags.icc` fails with `ImageLimitExceededException` instead of
+  `MalformedFileException`, because the tag count is now a caller-settable limit (below), and the gray-profile test
+  asserts the `kTRC` curve and that `RgbToXyz` throws, where it pinned placeholders.
 
 **Untrusted input (R2, gate 7).** A profile larger than `MaxProfileBytes`, or declaring more than `MaxTags` tags,
 fails with `ImageLimitExceededException` before anything is allocated for it. Every table the parser allocates is
@@ -283,28 +301,54 @@ identity tables). Parsing the result gives a profile whose transforms equal the 
 
 - **One reader.** `IccProfileReader.cs` is deleted. `ColorEngine.LoadProfile` and `RegisterProfile` call
   `ColorProfile.Parse`; `GetTransform(ColorTransformKey)` builds through `ColorTransform.Create` for `Bgra8` and
-  `Bgra16`, which takes the matrix path for every pair of working profiles, so every pinned export and colour test passes
-  unchanged (A21).
-- **Open.** A working profile must be a matrix/tone-curve RGB profile, as today. When the embedded profile is one, or there is
-  none, nothing changes. When it is a gray, CMYK, Lab or XYZ profile, or a table-based RGB profile, `DocumentManager`
-  places a `ColorConvertingSink` (target: the import policy's working profile, default options) ahead of the existing
-  `ConvertingSink`, tags the document with the working profile and adds one `ImportWarning` of the new kind
-  `ProfileConverted` naming both profiles. Outcomes `ProfileIgnored` and `FormulaCmyk` keep today's result (sRGB
-  tag, `PixelConverter`'s formula). Under `ImportColorPolicy.DiscardEmbedded` nothing is converted, as today.
-- **Export.** `ExportService` puts the profile of the exported pixels into `ImageMetadata.IccProfile` when that
-  profile is not sRGB: the document profile's `ToIcc()` under `ExportColorMode.Preserve`, nothing after
-  `ConvertToSRgb`. An sRGB export's bytes are unchanged. This discharges JPEG register row 4 and WebP register
-  row 7. A codec whose `MetadataSupport` lacks the profile keeps today's output (Decision 14).
+  `Bgra16`, which takes the matrix path for every pair of working profiles, so every pinned export and colour test
+  passes unchanged (A21).
+- **Working profiles.** A working profile must be a matrix/tone-curve RGB profile. Today the reader enforces that by
+  refusing every other profile; with one reader that parses table profiles, each gate that tests
+  `ColorSpace == Rgb` tests `IsMatrixShaper` instead: `DocumentManager.ResolveEmbeddedProfile`,
+  `ProfileCommandRules.RequireAssignable` (assign and convert), `DfpReader`'s profile registration, and
+  `ColorEngine.RegisterProfile` and `EnsureRegistered`, which throw `UnsupportedFormatException` for any other
+  profile. Assigning or converting to a table-based RGB profile is refused as a gray or CMYK profile is today (A32),
+  so `Document`, `CommitDevelopCommand` and `DevelopThumbnailRenderer` never read `RgbToXyz` of a profile without
+  one.
+- **Open.** `DocumentManager` calls `Codecs.Identify` before the decode (it returns the ICC bytes without decoding)
+  and parses the profile. When there is none, when it is a matrix/tone-curve RGB profile, or when it does not parse,
+  the decode runs through today's sink and nothing changes. When it is a gray, CMYK, Lab or XYZ profile that matches
+  the pixels, or a table-based RGB profile, the decode runs through a `ColorConvertingSink` with `TargetFormat`
+  `Bgra8` or `Bgra16`, placed in front of the engine's `TileRasterSink`. Its target is sRGB, the profile such a
+  document is tagged with today: no import policy reaches open, and `OpenOptions.ConvertToWorkingProfile` stays the
+  unread seam it is. The document is tagged sRGB and gets one `ImportWarning` of the new kind `ProfileConverted`
+  naming the source profile. `ColorConvertingSink` is an `IFormatChoosingSink` that chooses the image's native
+  format, so a decoder that offers formats delivers the samples the profile describes. Outcomes `ProfileIgnored` and
+  `FormulaCmyk` keep today's result (sRGB tag, `PixelConverter`'s formula). A PSD opens through its own reader and a
+  WIC decode delivers RGB whatever the file holds (§1); neither changes.
+- **Export.** `ExportService` writes the profile of the exported pixels whenever that profile is not sRGB, whatever
+  `MetadataPolicy` says: a profile is part of what the pixels mean, so `StripAll` removes EXIF, XMP and IPTC and
+  keeps it. The profile is the document profile's `ToIcc()` under `ExportColorMode.Preserve`, and none after
+  `ConvertToSRgb`. An sRGB export's bytes are unchanged. When the codec's `MetadataSupport` lacks `IccProfile`, or
+  the profile exceeds the container's block limit, the file is written without it and the export reports one
+  `OperationWarning` saying so. This discharges JPEG register row 4 and WebP register row 7.
 - **Kernels.** `Transforms.ResampleKernels.Radius` and `Evaluate` call `ResampleKernel`; `BuildWeights`, the edge
   rule (coverage drops outside the source) and every other line of the tile resampler stay. `ResampleFilter.Box` and
-  `Mitchell` work in every transform that takes a filter. Documents and presets written before the change load with
-  the filters they named (A22). The dialogs list the four filters of today (Decision 13).
+  `Mitchell` work in every transform that takes a filter. Export presets store the filter by name and load as
+  before (A22); a `.dfp` document stores no filter. The dialogs list the four filters of today (Decision 13).
 
 ## 6. Conformance corpora (R5)
 
-Both follow `tests/assets/verification/conformance/README.md`: a `manifest.json`, a `source.json` with pins and
-licences, a generator under `tools/conformance` that builds the pinned reference from source, a tolerance table, and
-the `references=<name>:verify` dispatch.
+Neither corpus decodes a file through `CodecRegistry`, so neither uses the decode theory or a `manifest.json`: gate 3
+maps every directory holding one to a folder under `Codecs/` and exits 2 on these two. Each holds a `cases.json`
+instead, as `jpeg-encode` holds `encode.json`, which gate 3 does not read, and each has its own theory in
+`Category=Conformance` (`IccConformanceTests`, `ResampleConformanceTests`) over its own runner in
+`Darkraise.Imaging.Testing`. They keep the rest of `tests/assets/verification/conformance/README.md`: a `source.json`
+with pins and licences, a generator under `tools/conformance` that builds the pinned reference from source, and the
+`references=<name>:verify` dispatch, for which `generate.py` gains a corpus kind `values` that runs the corpus's own
+generator and compares its output with the committed files byte for byte. The README gains a section on the kind.
+
+Schemas. An `icc` case is `{id, source, target, intent, bpc, sourceFormat, targetFormat, path, samples, expected}`:
+`path` is `matrix`, `fast8` or `precise` and names the tolerance row; `samples` and `expected` are raw little-endian
+files of 16-bit or 32-bit float values (`.u16`, `.f32`). A `resample` case is `{id, source, filter, linearLight,
+format, sourceSize, targetSize, expected}`, `source` and `expected` raw sample files at the format's depth. Each
+`cases.json` holds its `tolerances` object, keyed by path (`icc`) or by depth (`resample`), with the values below.
 
 **`conformance/icc`** (`icc_generate.py`, `icc_reference.c` over LittleCMS 2.19.1). Profiles: generated through
 LittleCMS's API so no licence question arises — v2 and v4 RGB matrix profiles with gamma, each parametric type and
@@ -326,7 +370,9 @@ premultiplied, `Rgb16`, `RgbaFloat` × linear light on and off. Tolerance: one l
 0.004 in float; a straight-alpha result is compared after premultiplying both sides, because the reference keeps
 colour under zero alpha. The plan's second task records the reference's convention for every case before the
 resampler is written; a case where it differs from §3's formulas (expected: `Nearest` and `Box` at non-integer
-ratios, where the reference uses a trapezoid) goes to `excluded` with its reason and a hand-computed test.
+ratios, where the reference uses a trapezoid) goes to `excluded` with its reason and a hand-computed test. After exclusions every filter keeps at least one compared
+case in each scale class (down, up, anisotropic) and each alpha mode; a guard test holds that, and a class left empty
+stops for the owner.
 
 ## 7. Fuzz, benchmarks, NativeAOT, documentation
 
@@ -334,14 +380,18 @@ ratios, where the reference uses a trapezoid) goes to `excluded` with its reason
   with it as source to sRGB and as target from sRGB at each intent it supports and convert 64 fixed pixels. The
   oracle accepts a result or a `FileFormatException` subclass, no allocation over four times the input plus the
   fixed table sizes, and no call over 10 s. Seeds: the corpus profiles and the malformed list. Its `SourcePaths` are
-  `Imaging/Color` and the shared files it reaches. One 61-minute campaign in the last task. The resampler parses no
+  `Imaging/Color/Icc`, the files of `Imaging/Color` the parser and transforms use (named one by one in the plan, not
+  the folder, which also holds the editor's colour maths) and the shared files it reaches. One 61-minute campaign in the last task. The resampler parses no
   external input and gets no target.
 - **Benchmarks (R4).** Six rows, bar 2.0, not gated: `resample.lanczos3.down` (`Rgba8` 4000×3000 to 800×600),
   `resample.bicubic.down.linear` (the same with linear light) and `resample.mitchell.up` (800×600 to 2000×1500)
   against `stb_image_resize2.h`; `colour.rgb.matrix` (`Rgb8` Adobe RGB to sRGB, 12 megapixels), `colour.cmyk.table`
   (`Cmyk8` through a table profile to sRGB `Rgb8`) and `colour.rgb.table16` (`Rgb16` through a table profile)
-  against LittleCMS with its default flags. Both sides' outputs are compared within §6's tolerances rather than by
-  checksum; the harness gains that compare mode if it has none.
+  against LittleCMS with its default flags. The harness compares the two sides' checksums exactly (`tools/benchmarks/run.py` allows only
+  `exact`), and these rows' sides differ within §6's tolerances by design, so the rows run in a new compare mode
+  `self`: each side's checksum must repeat across its own rounds and the sides are not compared, fidelity being the
+  corpora's job. The corpus assets `benchmark.resample` and `benchmark.colour` are generated, and the natives are
+  §6's two reference builds.
 - **NativeAOT (R58).** `Darkraise.AotTests` gains module checks for `Imaging.Resampling` and `Imaging.Color` and SIMD
   checks for the two convolution passes at scalar, 128-bit and 256-bit widths; `ModuleGuardTests` and
   `SimdGuardTests` pass; `--minimum-expected-checks` rises at its four places.
@@ -363,7 +413,8 @@ dev host; the last task's `windows=true` dispatch runs them.
 ## 9. Plan shape
 
 1. The riskiest-assumption slice: the LittleCMS reference tool, one generated CMYK table profile, and the precise
-   path from it to sRGB, compared under §6's tolerance. A miss stops for the owner.
+   path from it to sRGB, compared under §6's tolerance, and the 17⁴ fast table built from that path, measured against
+   the two-level bar. A miss stops for the owner.
 2. The resampling reference tool and its convention record (§6).
 3. Colour: reader, linking, intents and black point compensation, the three paths, formats and alpha, the writer,
    the sink and entry points.
@@ -380,10 +431,10 @@ A2. [test, high] A resize to the source's own size returns the source's pixels u
 A3. [test, high] A straight-alpha image whose left half is transparent red (alpha 0) and right half opaque blue, halved in width with `Bilinear`, has no red in any output pixel: colour is weighted by alpha, and a fully transparent output pixel has colour 0.
 A4. [test, high] A `Gray8` checkerboard of single pixels of 0 and 255, halved in both axes with `Box`, gives 128 in every output pixel without `LinearLight` and 188 with it.
 A5. [test, high] `ResamplingSink` delivers the same bytes as `Resampler.Resize` for the same input whether the source rows arrive one at a time, in bands of 7 or in one call, and passes the source's ICC profile and orientation on.
-A6. [test, high] Resizing a streamed 16000×16000 `Rgba8` source to 400×400 with `Lanczos3` through `ResamplingSink` rents under 8 MiB in total, counted through `CodecBuffers`' hooks; the source is 1,024,000,000 bytes.
+A6. [test, high] Resizing a streamed 16000×16000 `Rgba8` source to 400×400 with `Lanczos3` through `ResamplingSink` rents under 8 MiB in total, counted through `CodecBuffers`' hooks; the source is 1,024,000,000 bytes. A 4000×16000 `Rgba8` source resized to 4000×4 rents under 4 MiB: at most seven float rows of the target width plus the two weight tables, at any ratio.
 A7. [test, neg, high] A planar format, and `LinearLight` on a `Cmyk` or `Lab` format, are refused with the exception §3 names before any row is read; a token cancelled inside the inner sink's first `WriteRows` stops the resize with `OperationCanceledException` and the inner sink receives no further call.
 A8. [test, high] The scalar, 128-bit and 256-bit paths of both convolution passes give byte-identical output on every resample corpus case, on the JIT and in the NativeAOT check app.
-A9. [test, high] `ColorProfile.Parse` reads v2 and v4 gray, RGB, CMYK, Lab and XYZ profiles of the input, display, output and colour-space classes with matrix/tone-curve, `lut8`, `lut16`, `lutAToB` and `lutBToA` data, reporting version, class, colour space, connection space, header intent and description; the existing `IccProfileReader` tests pass unchanged against it.
+A9. [test, high] `ColorProfile.Parse` reads v2 and v4 gray, RGB, CMYK, Lab and XYZ profiles of the input, display, output and colour-space classes with matrix/tone-curve, `lut8`, `lut16`, `lutAToB` and `lutBToA` data, reporting version, class, colour space, connection space, header intent and description; the assertions of the existing `IccProfileReader` tests hold with `Read` replaced by `Parse`, except the two changes §4 states (the over-`MaxTags` exception type, and the gray profile's `kTRC` in place of placeholders).
 A10. [test, neg, high] A device-link, abstract or named-colour profile, a version other than 2 or 4 and a colour space outside the five fail with `UnsupportedFormatException`; every profile of the malformed list fails with the exception type the list names; a profile over `MaxProfileBytes` or with more than `MaxTags` tags fails with `ImageLimitExceededException` before any allocation sized from it.
 A11. [test, neg, high] Called on `ColorProfile.Parse` and `ColorTransform.Create` directly, every truncation of every corpus profile of at most 64 KiB and every single-byte corruption of the first 512 bytes of one matrix and one table profile either yields a usable result or throws a `FileFormatException` subclass: no other exception type, no call over 10 s, no allocation over four times the input plus the fixed table sizes.
 A12. [test, medium] Every case of `conformance/icc` is within its tolerance of LittleCMS 2.19.1: 32 of 65,535 and 0.0005 on the precise path, one 8-bit level between matrix/tone-curve profiles, two 8-bit levels on the fast 8-bit path. Q: Is "within one 8-bit level of LittleCMS between matrix profiles and two levels through lookup tables" the fidelity bar you want, or must table profiles also be within one level?
@@ -394,18 +445,19 @@ A16. [test, high] `CodecRegistryColorExtensions.DecodeToProfile` of a JPEG with 
 A17. [test, neg, high] `CodecRegistry.DecodeToBuffer`, `Decode` and every codec return the same bytes as before this epic for every fixture: nothing converts colour unless a caller uses §2's colour entry points.
 A18. [test, high] `ColorConvertingSink.Outcome` is `AssumedDefault` for an image with no profile, `ProfileIgnored` for a malformed profile, an unsupported kind and a profile whose colour space does not match the pixels, `FormulaCmyk` for CMYK pixels with no usable profile and no `DefaultCmykProfile` (output equal to `PixelConverter`'s), `AlreadyInTarget` when source and target are the same profile (rows identical), and with `StrictProfiles` the ignored cases throw instead.
 A19. [test, high] `ToIcc()` of sRGB, Adobe RGB, Display P3 and `LabD50` parses back to a profile whose transforms equal the built-in's on the corpus sample set, LittleCMS reads each as the same colour space within the matrix tolerance, and `ToIcc()` of a parsed profile returns its original bytes.
-A20. [test, high] The editor opens a CMYK JPEG, a gray PNG with a gray profile and an RGB image with a table-based profile by converting through the profile into the working profile, tags the document with the working profile and reports one `ProfileConverted` warning; a matrix/tone-curve RGB profile is kept as the working profile exactly as today.
+A20. [test, high] The editor opens a CMYK JPEG, a gray PNG with a gray profile and an RGB image with a table-based profile by converting through the profile into sRGB, tags the document sRGB and reports one `ProfileConverted` warning; a matrix/tone-curve RGB profile is kept as the working profile exactly as today.
 A21. [test, neg, high] Every existing engine colour, export and transform test passes with assertions on observable results unchanged (type renames aside), and an sRGB document's export bytes are identical to those before this epic for every format.
-A22. [test, neg, high] A `.dfp` document and an export preset written before this epic that name `Nearest`, `Bilinear`, `Bicubic` or `Lanczos3` load with the same filter and render the same pixels.
-A23. [test, high] Exporting a Display P3 document and a document holding an embedded matrix profile to JPEG, PNG and WebP with `ExportColorMode.Preserve` writes a file whose decoded `IccProfile` parses to the document's profile; with `ConvertToSRgb` the file carries no profile.
+A22. [test, neg, high] An export preset written before this epic that names `Nearest`, `Bilinear`, `Bicubic` or `Lanczos3` loads with the same filter and exports the same bytes, and a preset naming `Box` or `Mitchell` round-trips.
+A23. [test, high] Exporting a Display P3 document and a document holding an embedded matrix profile to JPEG, PNG and WebP with `ExportColorMode.Preserve` writes a file whose decoded `IccProfile` parses to the document's profile, under `MetadataPolicy.StripAll` as under `Preserve`; with `ConvertToSRgb` the file carries no profile; an export to a codec that cannot carry the profile writes the file and reports one `OperationWarning`.
 A24. [test, high] `ResampleFilter.Box` and `Mitchell` resize a layer through the tile resampler with the weights of the shared kernel table, and `ResampleKernels.Evaluate` and `Radius` return the shared table's values for all six filters.
 A25. [test, neg, high] No type in `Darkraise.Imaging.Resampling` or `Darkraise.Imaging.Color` references the document model (§2's list), and no type in `Darkraise.IO`, `Darkraise.Imaging.Pixels` or `Darkraise.Imaging.Codecs*` references either namespace, checked by the architecture test.
 A26. [test, neg, high] At the epic's head, before the `icc-profile` campaign is recorded, `python3 tools/gates/fuzz_floor.py` names `icc-profile` and no other target as below its floor: the epic changed no file an existing fuzz target lists.
 A27. [test, high] The fuzz target `icc-profile` is registered with its store, its seeds reach a transform, and its ledger holds a campaign of at least 3,660 seconds with no finding; `python3 tools/gates/fuzz_floor.py` prints `fuzz floor: met`.
-A28. [test, medium] The six benchmark rows of §7 are registered with bar 2.0 and not gated, each comparing both sides' output within tolerance, and a `bench=true` dispatch records all six. Q: Are `stb_image_resize2` (resize) and LittleCMS (colour) the native references you want the 2x speed bar measured against, recorded but not gated as the simple formats' rows are?
+A28. [test, medium] The six benchmark rows of §7 are registered with bar 2.0 and not gated, each run in the `self` compare mode, and a `bench=true` dispatch records all six. Q: Are `stb_image_resize2` (resize) and LittleCMS (colour) the native references you want the 2x speed bar measured against, recorded but not gated as the simple formats' rows are?
 A29. [test, high] The NativeAOT check app holds checks for `Imaging.Resampling`, `Imaging.Color` and both convolution passes at every width, and passes on linux-x64 at both instruction-set builds and in the `aot=true` legs.
 A30. [test, high] Every public type and member of `Imaging/Resampling` and `Imaging/Color` is documented with CS1591 an error in both folders, and the README's "Resampling" and "Colour management" samples equal the test bodies marked `// README:resampling` and `// README:colour`, which run.
 A31. [test, high] `CorePortabilityTests` passes, the core project builds with zero warnings, every file adapted from LittleCMS opens with the origin header and `THIRD-PARTY-NOTICES.md` names Little CMS.
+A32. [test, neg, high] Assigning or converting a document to a table-based RGB profile, registering one with `ColorEngine`, and opening a `.dfp` that holds one are refused as a gray or CMYK profile is today, and `RgbToXyz` and `Trc` of a profile that is not matrix/tone-curve RGB throw `InvalidOperationException`.
 
 ## Riskiest assumption
 
@@ -416,3 +468,40 @@ intents' linking and black point detection are not, and the fidelity claim of th
 Evidence: unverified — the plan's first task verifies it, with the reference tool, one generated CMYK table profile
 and the precise path to sRGB over the corpus sample set at the four intents. A miss goes to the owner before any
 other colour task.
+
+## Critic findings
+
+Architecture critic, 2026-12-08 (`dforge:judge-opus`): 0 Blocker, 6 High, 12 Medium, 6 Nit. Every High finding is
+fixed in the text above; none is answered by keeping the design.
+
+- High, fixed — §5 Open could not choose its sink before the decode and named an import policy that does not reach
+  open: the flow is `Identify`, parse, then choose; the target is sRGB; the sink is an `IFormatChoosingSink`.
+- High, fixed — one reader would admit table-based RGB profiles as working profiles: §5 Working profiles names the
+  four gates, `RgbToXyz` and `Trc` throw, A32 added.
+- High, fixed — the corpora did not fit the decode framework and a `manifest.json` would fail gate 3: §6 gives them
+  `cases.json`, their own theories, schemas and the `values` kind.
+- High, fixed — A9 contradicted A10 and the reader's deletion: §4 gives one tag rule and states the two test changes.
+- High, fixed — the streaming bound grew with the vertical ratio: §3 accumulates on minification, seven rows at any
+  ratio, and A6 states it.
+- High, fixed — export under `MetadataPolicy.StripAll` stayed untagged: §5 Export writes the profile whatever the
+  policy and warns when it cannot; A23 extended.
+- Medium, fixed — the benchmark harness has no tolerance compare mode (§7's `self` mode, A28).
+- Medium, fixed — the riskiest-assumption slice left out the fast path (§9 step 1).
+- Medium, fixed — the fuzz target's `SourcePaths` took the whole `Imaging/Color` folder (§7).
+- Medium, fixed — the resample corpus had no floor on exclusions (§6).
+- Medium, fixed — `.dfp` stores no `ResampleFilter` and presets store it by name (A22, §5 Kernels).
+- Medium — the matrix path "at any sample type" clamps and has no float tolerance.
+- Medium — Decision 11: a built-in written by `ToIcc()` parses back as a different profile identity.
+- Medium — `AlreadyInTarget` is undefined for an embedded sRGB profile, and every sink builds its transform anew.
+- Medium — a conversion's outcome is not returned by `DecodeToProfile` or `Convert`, carries no reason, and
+  `FormulaCmyk` mis-tags for a target other than sRGB.
+- Medium — Decision 6: `Darkraise.Imaging.Color.PixelLayout` collides with `Darkraise.Imaging.Pixels.PixelLayout`.
+- Medium — the `ResampleFilter` move breaks Windows-only code first compiled in the last task (the spec review's
+  early CI question).
+- Medium — Decision 14's list of containers that hold no profile does not match the engine's export formats.
+- Nit — LittleCMS 2.19.1 is what `IccProfileReader.cs` names; that the release archive exists is unverified.
+- Nit — Decision 7's reason for extension methods, and its pre-edit check being weaker than the gate.
+- Nit — the shared kernel table's values for `Nearest` are not defined.
+- Nit — the default target format is underspecified.
+- Nit — `LinearLight` uses the sRGB curve whatever profile the buffer carries.
+- Nit — the fuzz target's budgets and formats are not stated in the harness's terms.
