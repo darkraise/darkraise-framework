@@ -452,4 +452,76 @@ public class ThumbnailGridSelectionTests
         Assert.Equal(0, grid.SelectedCount);
         Assert.Equal(-1, grid.CurrentIndex);
     }
+
+    [Fact]
+    public void SelectRange_SelectsTheRange_AnchorsItsStart_AndMakesItsEndCurrent()
+    {
+        var grid = MakeGrid(12, mode: ListSelectionMode.Multiple);
+        int raised = 0;
+        grid.SelectionChanged += () => raised++;
+
+        grid.SelectRange(2, 5);
+        grid.SelectRange(2, 5);
+
+        Assert.Equal([2, 3, 4, 5], grid.SelectedIndices);
+        Assert.Equal(5, grid.CurrentIndex);
+        Assert.Equal(1, raised);
+
+        Click(grid, 0, shift: true); // the range's start is the anchor
+        Assert.Equal([0, 1, 2], grid.SelectedIndices);
+    }
+
+    [Fact]
+    public void SelectRange_Backwards_KeepsItsStartAsTheAnchor()
+    {
+        var grid = MakeGrid(12, mode: ListSelectionMode.Multiple);
+
+        grid.SelectRange(7, 3);
+
+        Assert.Equal([3, 4, 5, 6, 7], grid.SelectedIndices);
+        Assert.Equal(3, grid.CurrentIndex);
+
+        Click(grid, 9, shift: true);
+        Assert.Equal([7, 8, 9], grid.SelectedIndices);
+    }
+
+    [Fact]
+    public void SelectRange_KeepsThePartInsideTheItems_AndClearsWhenThereIsNone()
+    {
+        var grid = MakeGrid(12, mode: ListSelectionMode.Multiple);
+
+        grid.SelectRange(9, 40);
+        Assert.Equal([9, 10, 11], grid.SelectedIndices);
+        Assert.Equal(11, grid.CurrentIndex);
+
+        grid.SelectRange(-5, 1);
+        Assert.Equal([0, 1], grid.SelectedIndices);
+        Assert.Equal(1, grid.CurrentIndex);
+
+        grid.SelectRange(20, 30);
+        Assert.Equal(0, grid.SelectedCount);
+        Assert.Equal(-1, grid.CurrentIndex);
+    }
+
+    [Fact]
+    public void SelectRange_InOneMode_SelectsItsEndAlone()
+    {
+        var grid = MakeGrid(12);
+
+        grid.SelectRange(2, 5);
+
+        Assert.Equal([5], grid.SelectedIndices);
+        Assert.Equal(5, grid.CurrentIndex);
+    }
+
+    [Fact]
+    public void SelectRange_ScrollsItsEndIntoView()
+    {
+        var grid = MakeGrid(150_000, mode: ListSelectionMode.Multiple);
+
+        grid.SelectRange(0, 149_999);
+
+        Assert.Equal(150_000, grid.SelectedCount);
+        Assert.Equal(grid.MaxScrollForTest, grid.ScrollOffsetForTest);
+    }
 }
