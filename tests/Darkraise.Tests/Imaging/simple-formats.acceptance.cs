@@ -666,11 +666,42 @@ public sealed class SimpleFormatsAcceptanceTests
         Assert.Equal(116, Darkraise.AotTests.CheckRegistry.All.Count);
     }
 
-    [Fact(Skip = "Task 29")]
-    public void A29_NoProjectNoNativeImportNoWarning() { }
+    [Fact]
+    public void A29_NoProjectNoNativeImportNoWarning()
+    {
+        // The zero-warning half is the `tools/warnings.sh core` run of the task that filled this fact.
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "Darkraise Framework.slnx")))
+            root = root.Parent;
+        Assert.NotNull(root);
+        string[] projects =
+        [
+            .. Directory
+                .EnumerateFiles(Path.Combine(root.FullName, "src"), "*.csproj", SearchOption.AllDirectories)
+                .Select(path => Path.GetRelativePath(root.FullName, path).Replace('\\', '/'))
+                .Order(StringComparer.Ordinal),
+        ];
+        Assert.Equal(File.ReadAllLines(Path.Combine(root.FullName, "tools", "gates", "src-projects.txt")), projects);
 
-    [Fact(Skip = "Task 29")]
-    public void A30_PublicApiIsDocumented() { }
+        new Darkraise.Tests.Portability.CorePortabilityTests().CoreAssembly_DeclaresNoPlatformInvokeMethods();
+    }
+
+    [Fact]
+    public void A30_PublicApiIsDocumented()
+    {
+        var docs = new CodecDocumentationTests();
+        docs.EveryPublicMember_IsDocumented();
+        docs.ReadmeSample_IsTheRunnableMethod("## BMP", "bmp");
+        docs.ReadmeSample_IsTheRunnableMethod("## ICO and CUR", "ico");
+        docs.ReadmeSample_IsTheRunnableMethod("## TGA", "tga");
+        docs.ReadmeSample_IsTheRunnableMethod("## PNM", "pnm");
+        docs.ReadmeSample_IsTheRunnableMethod("## QOI", "qoi");
+        docs.ReadmeBmpSample();
+        docs.ReadmeIcoSample();
+        docs.ReadmeTgaSample();
+        docs.ReadmePnmSample();
+        docs.ReadmeQoiSample();
+    }
 
     [Fact]
     public async Task A31_EngineOpensEachFormat()
