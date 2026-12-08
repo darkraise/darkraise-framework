@@ -5,7 +5,7 @@
 
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
-| 1 | Architecture record | Architecture record | R1, R2 | open | - |
+| 1 | Architecture record | docs/dforge/records/2026-12-08-asset-viewer-architecture/architecture.md | R1, R2 | doing | record written 2026-12-08, awaiting the owner's approval and 3D rendering choice |
 | 2 | App repository and walking skeleton | App repository and walking skeleton | R3, R4 | open | - |
 | 3 | Corpus manifest and sweep tool | Corpus manifest and sweep tool | R5, R6 | open | - |
 | 4 | Fixtures, CI and gates | Fixtures, CI and gates | R7, R8 | open | - |
