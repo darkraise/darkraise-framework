@@ -1,3 +1,4 @@
+using System.Globalization;
 using Darkraise.DependencyInjection;
 using Darkraise.Jobs.Storage;
 using Darkraise.Logging;
@@ -24,8 +25,10 @@ public sealed class JobServer : IJobServer
     private readonly ISimpleLogger? _logger;
     private readonly IJobCancellationSignal? _cancellationSignal;
     private readonly JobRegistry? _registry;
+    private readonly TimeProvider _timeProvider = TimeProvider.System;
 
     private CancellationTokenSource? _cts;
+    private CancellationTokenSource? _abandonCts;
     private JobWorker[]? _workers;
     private ScheduledJobPoller? _scheduledPoller;
     private RecurringJobScheduler? _recurringScheduler;
@@ -65,9 +68,21 @@ public sealed class JobServer : IJobServer
         IJobCancellationSignal? cancellationSignal,
         JobRegistry registry
     )
+        : this(storage, scopeFactory, options, logger, cancellationSignal, registry, TimeProvider.System) { }
+
+    internal JobServer(
+        IJobStorage storage,
+        IServiceScopeFactory scopeFactory,
+        JobsOptions options,
+        ISimpleLogger? logger,
+        IJobCancellationSignal? cancellationSignal,
+        JobRegistry registry,
+        TimeProvider timeProvider
+    )
         : this(storage, scopeFactory, options, logger, cancellationSignal)
     {
         _registry = registry;
+        _timeProvider = timeProvider;
     }
 
     /// <inheritdoc />
@@ -85,17 +100,19 @@ public sealed class JobServer : IJobServer
             throw new InvalidOperationException("Job server is already running.");
 
         _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        _abandonCts = new CancellationTokenSource();
         var token = _cts.Token;
+        var abandonToken = _abandonCts.Token;
 
         var registry = _registry ?? ReadRegistry();
-        var executor = new JobExecutor(_scopeFactory, _storage, _options, _logger, registry, _cancellationSignal);
+        var executor = new JobExecutor(_scopeFactory, _storage, _options, _logger, registry, _cancellationSignal, _timeProvider);
 
         // Start workers
         _workers = new JobWorker[_options.WorkerCount];
         for (var i = 0; i < _options.WorkerCount; i++)
         {
             _workers[i] = new JobWorker(i, _storage, executor, _options, _logger);
-            _workers[i].Start(token);
+            _workers[i].Start(token, abandonToken);
         }
 
         _scanTask = Task.Run(() => ReportUnregisteredAsync(registry, token), CancellationToken.None);
@@ -109,7 +126,7 @@ public sealed class JobServer : IJobServer
         _recurringScheduler.Start(token);
 
         // Start maintenance
-        _maintenanceTask = new MaintenanceTask(_storage, _options, _logger);
+        _maintenanceTask = new MaintenanceTask(_storage, _options, _logger, _timeProvider);
         _maintenanceTask.Start(token);
 
         _logger?.Information($"Job server started with {_options.WorkerCount} workers (server: {_options.ServerName})");
@@ -170,30 +187,60 @@ public sealed class JobServer : IJobServer
 
         _cts?.Cancel();
 
-        // Wait for all workers
+        var pending = new List<Task>();
         if (_workers is not null)
+            pending.AddRange(_workers.Select(worker => worker.WaitAsync()));
+        if (_scheduledPoller is not null)
+            pending.Add(_scheduledPoller.WaitAsync());
+        if (_recurringScheduler is not null)
+            pending.Add(_recurringScheduler.WaitAsync());
+        if (_maintenanceTask is not null)
+            pending.Add(_maintenanceTask.WaitAsync());
+        if (_scanTask is not null)
+            pending.Add(_scanTask);
+
+        var all = Task.WhenAll(pending);
+        var timeout = _options.ShutdownTimeout;
+        var ended = true;
+        if (timeout == Timeout.InfiniteTimeSpan)
         {
-            foreach (var worker in _workers)
-            {
-                await worker.WaitAsync();
-            }
+            await all;
+        }
+        else
+        {
+            using var delayCts = new CancellationTokenSource();
+            await Task.WhenAny(all, Task.Delay(timeout, _timeProvider, delayCts.Token));
+            delayCts.Cancel();
+            if (all.IsCompleted)
+                await all;
+            else
+                ended = false;
         }
 
-        // Wait for background tasks
-        if (_scheduledPoller is not null)
-            await _scheduledPoller.WaitAsync();
+        if (ended)
+        {
+            _cts?.Dispose();
+            _abandonCts?.Dispose();
+        }
+        else
+        {
+            // Neither source is disposed: an abandoned worker still holds both tokens.
+            var seconds = timeout.TotalSeconds.ToString(CultureInfo.InvariantCulture);
+            foreach (var worker in _workers ?? [])
+            {
+                if (worker.CurrentJobId is { } jobId)
+                {
+                    _logger?.Warning(
+                        $"Job {jobId} was still running when the shutdown timeout of {seconds}s passed; "
+                            + "it stays Processing until the abandoned-job sweep re-enqueues it."
+                    );
+                }
+            }
+            _abandonCts?.Cancel();
+        }
 
-        if (_recurringScheduler is not null)
-            await _recurringScheduler.WaitAsync();
-
-        if (_maintenanceTask is not null)
-            await _maintenanceTask.WaitAsync();
-
-        if (_scanTask is not null)
-            await _scanTask;
-
-        _cts?.Dispose();
         _cts = null;
+        _abandonCts = null;
         _workers = null;
         _scheduledPoller = null;
         _recurringScheduler = null;

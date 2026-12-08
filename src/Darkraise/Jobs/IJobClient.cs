@@ -109,7 +109,10 @@ public interface IJobClient
         where TJob : IJob<TArgs>;
 
     /// <summary>
-    /// Deletes a job.
+    /// Deletes a job, in whatever state it is. Every continuation still awaiting it, and every continuation below
+    /// those, ends <see cref="JobState.Failed"/>. A running job is stopped on whichever server runs it, where the
+    /// store keeps claims (<see cref="Storage.FileJobStorage"/>): its worker's next claim renewal finds the claim gone
+    /// and cancels the body, and the outcome it writes is refused.
     /// </summary>
     /// <param name="jobId">The job identifier.</param>
     /// <returns>True if the job was deleted.</returns>
@@ -118,7 +121,8 @@ public interface IJobClient
     /// <summary>
     /// Requests cancellation of a job. A job that has not started yet becomes
     /// <see cref="JobState.Cancelled"/> immediately. A job already running is signalled, and
-    /// reaches <see cref="JobState.Cancelled"/> when it stops.
+    /// reaches <see cref="JobState.Cancelled"/> when it stops. Once the job is cancelled, every continuation still
+    /// awaiting it, and every continuation below those, ends <see cref="JobState.Failed"/>.
     /// </summary>
     /// <param name="jobId">The job identifier.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
@@ -129,7 +133,8 @@ public interface IJobClient
     Task<bool> CancelAsync(string jobId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Re-enqueues a failed, deleted, or cancelled job.
+    /// Re-enqueues a failed, deleted, or cancelled job. Continuations that failed with the job stay
+    /// <see cref="JobState.Failed"/>: a requeue does not bring them back.
     /// </summary>
     /// <param name="jobId">The job identifier.</param>
     /// <returns>True if the job was re-enqueued.</returns>
@@ -144,6 +149,11 @@ public interface IJobClient
     /// <summary>
     /// Triggers a recurring job to execute immediately (outside its schedule).
     /// </summary>
+    /// <remarks>
+    /// The trigger records the new job as the recurring job's last execution and leaves its schedule as it is. When a
+    /// scheduler pass advanced the recurring job after the trigger read it, the trigger writes over that version only
+    /// if the pass ran earlier than the trigger; a later pass keeps its last execution.
+    /// </remarks>
     /// <param name="recurringJobId">The recurring job identifier.</param>
     /// <returns>The job identifier of the triggered instance.</returns>
     /// <exception cref="InvalidOperationException">

@@ -1,0 +1,12 @@
+# M2 framework-improvement core-defects — epics
+
+**Source:** roadmap
+**Covers:** docs/dforge/specs/2026-12-06-framework-improvement-design.md
+
+| # | Item | Assigned | Acceptance | State | Note |
+|---|---|---|---|---|---|
+| 1 | Jobs reliability | docs/dforge/specs/2026-12-06-jobs-reliability-design.md | R64 | doing | D2, D3 and D4 stay open for the EF store until M14 (owner decision 2026-12-06): docs/dforge/registers/2026-12-06-jobs-reliability.md row 8 |
+| 2 | Settings, DI and utility defects | Settings, DI and utility defects | R65 | open | - |
+| 3 | Text and document defects | Text and document defects | R66 | open | - |
+| 4 | Net, mailing and API defects | Net, mailing and API defects | R67 | open | - |
+| 5 | Game format and project defects | Game format and project defects | R68, R69 | open | - |
