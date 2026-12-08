@@ -727,6 +727,10 @@ Not yet shown, and not shown by this epic's plan, which builds guards only:
 - R7's numbers. They are proposals until rows 7, 8 and 9 measure them; no published throughput figure for a managed
   SSH client against OpenSSH was found by the research.
 
+Row 2's spike measured these on 2026-12-08 (docs/dforge/notes/2026-12-08-remote-crypto-spike.md): measurement 1 pass,
+the cost of measurements 1 and 2 pass (0.005 against 0.25), measurement 3 fail (1.354 against 1.5: the default
+NativeAOT build misses the bar in both attempts), measurement 4 pass.
+
 ## Critic findings
 
 The architecture critic (2026-12-07): 0 Blocker, 3 High, 14 Medium, 7 Nit. Its code citations were checked against
