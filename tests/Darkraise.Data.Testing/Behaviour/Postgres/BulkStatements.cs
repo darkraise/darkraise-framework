@@ -625,24 +625,20 @@ public static class BulkStatements
             .Database.BeginTransactionAsync(cancellation)
             .ConfigureAwait(false);
         Check.Equal(count, await statement(bank).ConfigureAwait(false), $"{what}: the returned count");
-        var read = await bank
+        // Two queries in key order: a projection into a new object is not available under NativeAOT trimming.
+        List<Bank.Account> read = await bank
             .Accounts.AsNoTracking()
-            .Select(a => new
-            {
-                a.Id,
-                a.Owner,
-                a.Balance,
-                a.Status,
-                a.Note,
-                a.BranchId,
-                a.Version,
-                Region = EF.Property<string?>(a, "Region"),
-            })
+            .OrderBy(a => a.Id)
+            .ToListAsync(cancellation)
+            .ConfigureAwait(false);
+        List<string?> regions = await bank
+            .Accounts.OrderBy(a => a.Id)
+            .Select(a => EF.Property<string?>(a, "Region"))
             .ToListAsync(cancellation)
             .ConfigureAwait(false);
         BankOracle.SameRows(
             accounts,
-            read.Select(a => new AccountRow(a.Id, a.Owner, a.Balance, a.Status, a.Note, a.BranchId, a.Version, a.Region)),
+            read.Zip(regions, (a, region) => AccountRow.Of(a) with { Region = region }),
             $"{what}: the accounts"
         );
         List<Bank.Entry> kept = await bank.Entries.AsNoTracking().ToListAsync(cancellation).ConfigureAwait(false);
