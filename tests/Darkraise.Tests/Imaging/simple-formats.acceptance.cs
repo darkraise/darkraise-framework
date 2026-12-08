@@ -662,6 +662,8 @@ public sealed class SimpleFormatsAcceptanceTests
         rows.SkipIfAny();
     }
 
+    // The 2-second worst-seed bound is the Release Timing theory Worst_seeds_run_under_two_seconds: a wall-clock bound
+    // called from here ran on the hosted runners, which exclude Timing, and missed there under the suite's load.
     [Fact]
     public void A25_FuzzTargetsAreRegisteredAndClean()
     {
@@ -682,10 +684,6 @@ public sealed class SimpleFormatsAcceptanceTests
             }
             Assert.True(clean, $"{row.Data}: no ledger line of 3,660 seconds or more with no findings");
         }
-
-        // Last, because the bound skips the fact in a Debug build.
-        foreach (var row in SimpleDecodeTargetTests.Ids())
-            targets.Worst_seeds_run_under_two_seconds(row.Data);
     }
 
     [Fact]
