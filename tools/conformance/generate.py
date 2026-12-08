@@ -3,14 +3,19 @@
 corpora.
 
 generate.py <format> --tools
+generate.py <format> --inputs
 generate.py <format> <out-dir> [--carry-from <dir>] [--root <dir>] [--reference-tool <exe>] [--apngdis-tool <exe>]
             [--encoder-tool <exe>] [--check-tool <exe>]
 generate.py <format> --verify <generated-dir> <committed-dir>
 generate.py <format> --materialize <dir> [--root <dir>] [--reference-tool <exe>] [--generator-tool <exe>]
+            [--check-tool <exe>]
 generate.py <format> --build-only [--root <dir>]
 
+--inputs prints the comma-joined repository paths of the committed files of other corpora the format's generator reads
+(empty for most formats): what a references run fetches from Git LFS beside the format's own corpus.
 webp-encode: --reference-tool is the encode reference and --check-tool its SIMD-on build when generating; under
 --verify, --reference-tool is webp_reference and --encoder-tool the webp-encode-host command.
+bmp-suite, qoi-suite: --check-tool is png_reference, which reads the suite's own PNG reference images.
 """
 
 import argparse
@@ -23,6 +28,7 @@ import os
 import platform
 import shlex
 import shutil
+import struct
 import subprocess
 import sys
 import tarfile
@@ -69,6 +75,73 @@ FORMATS = {
         "tolerance": "conformance/webp",
         "kind": "encode",
     },
+    "bmp": {"source": "bmp_reference.c", "build": "libnsbmp", "tolerance": "conformance/bmp", "kind": "decode"},
+    "ico": {
+        "source": "ico_reference.c",
+        "build": "libnsbmp-libpng",
+        "pkg_config": "libpng",
+        "apt": "libpng-dev",
+        "tolerance": "conformance/ico",
+        "kind": "decode",
+    },
+    "tga": {"source": "tga_reference.c", "build": "stb", "tolerance": "conformance/tga", "kind": "decode"},
+    "pnm": {"source": "pnm_reference.c", "build": "netpbm", "tolerance": "conformance/pnm", "kind": "decode"},
+    "qoi": {"source": "qoi_reference.c", "build": "qoi", "tolerance": "conformance/qoi", "kind": "decode"},
+    "bmp-suite": {
+        "source": "bmp_reference.c",
+        "build": "libnsbmp",
+        "pkg_config": "libpng",
+        "apt": "libpng-dev",
+        "tolerance": "conformance/bmp",
+        "kind": "decode",
+        "suite": "bmpsuite",
+    },
+    "qoi-suite": {
+        "source": "qoi_reference.c",
+        "build": "qoi",
+        "pkg_config": "libpng",
+        "apt": "libpng-dev",
+        "tolerance": "conformance/qoi",
+        "kind": "decode",
+        "suite": "qoi-test-images",
+    },
+    "bmp-encode": {
+        "source": "bmp_reference.c",
+        "build": "libnsbmp",
+        "tolerance": "conformance/bmp",
+        "kind": "encode",
+        "host": "simple-encode-host",
+    },
+    "ico-encode": {
+        "source": "ico_reference.c",
+        "build": "libnsbmp-libpng",
+        "pkg_config": "libpng",
+        "apt": "libpng-dev",
+        "tolerance": "conformance/ico",
+        "kind": "encode",
+        "host": "simple-encode-host",
+    },
+    "tga-encode": {
+        "source": "tga_reference.c",
+        "build": "stb",
+        "tolerance": "conformance/tga",
+        "kind": "encode",
+        "host": "simple-encode-host",
+    },
+    "pnm-encode": {
+        "source": "pnm_reference.c",
+        "build": "netpbm",
+        "tolerance": "conformance/pnm",
+        "kind": "encode",
+        "host": "simple-encode-host",
+    },
+    "qoi-encode": {
+        "source": "qoi_reference.c",
+        "build": "qoi",
+        "tolerance": "conformance/qoi",
+        "kind": "encode",
+        "host": "simple-encode-host",
+    },
 }
 CASE_TIMEOUT_SECONDS = 60
 LIBJPEG_TURBO_BUILD_TIMEOUT_SECONDS = 900
@@ -76,7 +149,40 @@ LIBPNG_APNG_BUILD_TIMEOUT_SECONDS = 900
 LIBNSGIF_GIFLIB_BUILD_TIMEOUT_SECONDS = 900
 LIBWEBP_BUILD_TIMEOUT_SECONDS = 1800
 GIFLIB_SOURCES = ("dgif_lib.c", "egif_lib.c", "gifalloc.c", "gif_err.c", "gif_hash.c", "openbsd-reallocarray.c")
-BUILD_ONLY_RECIPES = ("libpng-apng", "libnsgif-giflib", "libwebp", "libwebp-optroutines")
+BUILD_ONLY_RECIPES = ("libpng-apng", "libnsgif-giflib", "libwebp", "libwebp-optroutines", "libnsbmp", "libnsbmp-libpng",
+                      "stb", "netpbm", "qoi")
+# The simple formats' recipes: the library sources each pins in source.json, by name, and the tools each builds.
+SIMPLE_RECIPES = {
+    "libnsbmp": (("libnsbmp",), ("bmp_reference",)),
+    "libnsbmp-libpng": (("libnsbmp",), ("ico_reference",)),
+    "stb": (("stb_image.h", "stb_image_write.h"), ("tga_reference",)),
+    "netpbm": (("netpbm",), ("pnm_reference", "pfmtopam")),
+    "qoi": (("qoi.h",), ("qoi_reference",)),
+}
+SIMPLE_BUILD_TIMEOUT_SECONDS = 900
+# The decode corpora generate_simple writes, each with the register row its pending marks name.
+SIMPLE_DECODE = {"bmp": 1, "ico": 2, "tga": 3, "pnm": 4, "qoi": 5}
+SIMPLE_REGISTER = "docs/dforge/registers/2026-12-07-simple-formats.md"
+# The public suites generate_simple_suite writes, each with the register row its pending marks name.
+SIMPLE_SUITES = {"bmp-suite": 1, "qoi-suite": 5}
+SIMPLE_LISTS = os.path.join(HERE, "simple_lists.json")
+# The encode corpora generate_simple_encode writes, each with the register row a pending mark names.
+SIMPLE_ENCODE = {"bmp-encode": 1, "ico-encode": 2, "tga-encode": 3, "pnm-encode": 4, "qoi-encode": 5}
+SIMPLE_ENCODE_HOST = os.path.join(HERE, "simple-encode-host")
+SIMPLE_ENCODE_PHOTO = (64, 48)
+SIMPLE_ENCODE_ICC = "sources/profile.icc"
+SIMPLE_ENCODE_ALPHA_FORMATS = ("Rgba8", "Bgra8", "Rgba16", "GrayAlpha8", "GrayAlpha16")
+# libnetpbm's objects as lib/Makefile lists them (LIBOBJECTS with libsystem, then LIBOBJECTS_X).
+NETPBM_LIB_SOURCES = (
+    "libpm.c", "pmfileio.c", "fileio.c", "colorname.c", "libpamd.c", "libpbm1.c", "libpbm2.c", "libpbm3.c",
+    "libpbmfont0.c", "libpbmfont1.c", "libpbmfont2.c", "pbmfontdata0.c", "pbmfontdata1.c", "pbmfontdata2.c",
+    "libpbmfontdump.c", "libpgm1.c", "libpgm2.c", "libppm1.c", "libppm2.c", "libppmcmap.c", "libppmcolor.c",
+    "libppmfuzzy.c", "libppmd.c", "ppmdfont.c", "standardppmdfont.c", "path.c", "libppmfloyd.c", "libpnm1.c",
+    "libpnm2.c", "libpnm3.c", "libpam.c", "libpamread.c", "libpamwrite.c", "libpamn.c", "libpammap.c",
+    "libpamcolor.c", "libsystem.c", "util/bitio.c", "util/filename.c", "util/io.c", "util/mallocvar.c",
+    "util/matrix.c", "util/nsleep.c", "util/nstring.c", "util/runlength.c", "util/shhopt.c", "util/token.c",
+    "util/vasprintf.c",
+)
 # The libwebp archive's library trees, archived into one libwebp.a, and the example and imageio sources of each tool.
 LIBWEBP_LIBRARY_DIRS = ("src/dec", "src/demux", "src/dsp", "src/utils", "src/enc", "src/mux", "sharpyuv")
 LIBWEBP_TOOL_SOURCES = {
@@ -113,7 +219,8 @@ DERIVED_KINDS = (
 )
 HUFFMAN_SEQUENTIAL, HUFFMAN_PROGRESSIVE, ARITHMETIC_SEQUENTIAL, ARITHMETIC_PROGRESSIVE = (0xC0, 0xC1), (0xC2,), (0xC9,), (0xCA,)
 STRICT_CASE_FIELDS = ("id", "input", "sha256", "outcome", "reference", "referenceSha256", "decode", "frames", "loopCount",
-                      "delayTicks", "warnings")
+                      "delayTicks", "warnings", "pixelFormat", "frameSizes", "groups", "oracle", "oracleCheck",
+                      "exception")
 REFERENCE_FIELDS = ("library", "version", "compiler", "os", "canonical", "dotnet")
 ENCODE_SIZES = ((1, 1), (7, 3), (17, 9), (33, 65))
 ENCODE_PHOTO_MAX = 256
@@ -123,7 +230,8 @@ ENCODE_MODES = ("baseline", "optimized", "progressive")
 ENCODE_METADATA_CASE = ("17x9", 75, "4:2:0", "baseline")
 ENCODE_METADATA_KINDS = ("exif", "xmp", "icc", "iptc")
 ENCODE_ICC_SIZE = 70_000
-ENCODE_CASE_CAPS = {"png-encode": 600, "gif-encode": 400, "webp-encode": 600}
+ENCODE_CASE_CAPS = {"png-encode": 600, "gif-encode": 400, "webp-encode": 600, "bmp-encode": 300, "ico-encode": 300,
+                    "tga-encode": 300, "pnm-encode": 300, "qoi-encode": 300}
 PNG_ENCODE_FORMATS = ("Gray8", "Gray16", "GrayAlpha8", "GrayAlpha16", "Rgb8", "Rgb16", "Rgba8", "Rgba16", "Bgra8", "Bgra16")
 # The legal (colour type, depths) of spec section 5, in its tie order.
 PNG_LEGAL = (("Gray", (1, 2, 4, 8, 16)), ("Palette", (1, 2, 4, 8)), ("Rgb", (8, 16)), ("GrayAlpha", (8, 16)),
@@ -197,6 +305,7 @@ def main(argv):
     parser.add_argument("format")
     parser.add_argument("out_dir", nargs="?")
     parser.add_argument("--tools", action="store_true")
+    parser.add_argument("--inputs", action="store_true")
     parser.add_argument("--verify", nargs=2, metavar=("GENERATED", "COMMITTED"))
     parser.add_argument("--materialize", metavar="DIR")
     parser.add_argument("--carry-from")
@@ -212,23 +321,31 @@ def main(argv):
     except SystemExit as stop:
         return stop.code if isinstance(stop.code, int) else 2
 
-    modes = sum([args.tools, args.verify is not None, args.materialize is not None, args.out_dir is not None,
-                 args.build_only])
+    modes = sum([args.tools, args.inputs, args.verify is not None, args.materialize is not None,
+                 args.out_dir is not None, args.build_only])
     if modes != 1 or args.format not in FORMATS:
         parser.print_usage(sys.stderr)
-        print(f"generate.py: give exactly one of --tools, --verify, --materialize, --build-only or <out-dir> for one of "
-              f"{sorted(FORMATS)}", file=sys.stderr)
+        print(f"generate.py: give exactly one of --tools, --inputs, --verify, --materialize, --build-only or <out-dir> for "
+              f"one of {sorted(FORMATS)}", file=sys.stderr)
         return 2
     spec = FORMATS[args.format]
     if args.tools:
         if spec.get("build") == "libpng-apng":
             print("cc=gcc c++ python3 curl git-lfs patch")
-        elif spec.get("build") in ("libnsgif-giflib", "libwebp", "libwebp-optroutines"):
+        elif "pkg_config" not in spec and spec.get("build") in (
+                "libnsgif-giflib", "libwebp", "libwebp-optroutines", "libnsbmp", "stb", "netpbm", "qoi"):
             print("cc=gcc python3 curl git-lfs")
         elif spec.get("build") == "libjpeg-turbo":
             print("cc=gcc cmake python3 curl git-lfs")
         else:
             print(f"cc=gcc pkg-config=pkg-config pkg:{spec['pkg_config']}={spec['apt']} python3 curl git-lfs")
+        return 0
+    if args.inputs:
+        # Only bmp's generator reads another corpus: its nested PNG and JPEG payloads.
+        paths = []
+        if args.format == "bmp":
+            paths = run([sys.executable, os.path.join(HERE, "bmp_generate.py"), "--inputs"]).stdout.split()
+        print(",".join(paths))
         return 0
     if args.build_only and spec.get("build") not in BUILD_ONLY_RECIPES:
         print(f"generate.py: --build-only builds the {', '.join(BUILD_ONLY_RECIPES[:-1])} or {BUILD_ONLY_RECIPES[-1]} "
@@ -246,6 +363,10 @@ def main(argv):
                 print(f"webp_encode_reference={build_libwebp_optroutines(source)}")
                 print(f"webp_encode_reference_simd={build_libwebp_optroutines(source, simd_on=True)}")
                 return 0
+            if spec["build"] in SIMPLE_RECIPES:
+                for name, path in build_simple_reference(spec["build"], reference_pin(source, args.root)).items():
+                    print(f"{name}={path}")
+                return 0
             if spec["build"] == "libnsgif-giflib":
                 reference, check = build_libnsgif_giflib(source)
                 print(f"gif_reference={reference}")
@@ -259,9 +380,13 @@ def main(argv):
             status = verify(*args.verify)
             if args.format == "webp-encode" and status == 0:
                 status = verify_webp_encode(args.verify[1], args.root, args.reference_tool, args.encoder_tool)
+            if args.format in SIMPLE_ENCODE and status == 0:
+                status = verify_simple_encode(args.format, spec, args.verify[1], args.root, args.reference_tool,
+                                              args.encoder_tool)
             return status
         if args.materialize:
-            materialize(args.format, spec, args.materialize, args.root, args.reference_tool, args.generator_tool)
+            materialize(args.format, spec, args.materialize, args.root, args.reference_tool, args.generator_tool,
+                        args.check_tool)
             return 0
         generate(args.format, spec, args.out_dir, args.carry_from, args.root, args.reference_tool, args.generator_tool,
                  args.apngdis_tool, args.encoder_tool, args.check_tool)
@@ -275,11 +400,16 @@ def main(argv):
 def generate(name, spec, out_dir, carry_from, root, reference_tool, generator_tool=None, apngdis_tool=None,
              encoder_tool=None, check_tool=None):
     out_dir = os.path.abspath(out_dir)
-    if os.path.lexists(out_dir):
+    encode = spec.get("kind") == "encode"
+    # A simple-formats corpus or suite may be regenerated in its own directory, beside its source.json.
+    in_place = ((name in SIMPLE_DECODE or name in SIMPLE_SUITES or name in SIMPLE_ENCODE) and os.path.isdir(out_dir)
+                and os.path.samefile(out_dir, os.path.join(root, name)))
+    if os.path.lexists(out_dir) and not in_place:
         raise GenerateError(f"out-dir exists: {out_dir}")
     with open(os.path.join(root, name, "source.json"), encoding="utf-8") as f:
         source = json.load(f)
-    encode = spec.get("kind") == "encode"
+    if in_place and not carry_from and os.path.isfile(os.path.join(out_dir, "encode.json" if encode else "manifest.json")):
+        carry_from = out_dir
     carried = load_manifest(carry_from) if carry_from and not encode else None
 
     parent = os.path.dirname(out_dir)
@@ -303,6 +433,16 @@ def generate(name, spec, out_dir, carry_from, root, reference_tool, generator_to
             generate_png_encode(name, source, tree, work, root, reference_tool, encoder_tool)
             os.replace(tree, out_dir)
             return
+        if name in SIMPLE_ENCODE:
+            generate_simple_encode(name, spec, source, tree, work, root, reference_tool, encoder_tool, carry_from)
+            for item in ("sources", "encode.json") if in_place else ():
+                target = os.path.join(out_dir, item)
+                if os.path.isdir(target):
+                    shutil.rmtree(target)
+                os.replace(os.path.join(tree, item), target)
+            if not in_place:
+                os.replace(tree, out_dir)
+            return
         if encode:
             generate_encode(name, spec, source, tree, work, root, reference_tool)
             os.replace(tree, out_dir)
@@ -314,6 +454,19 @@ def generate(name, spec, out_dir, carry_from, root, reference_tool, generator_to
         if spec.get("build") == "libnsgif-giflib":
             generate_gif(name, spec, source, tree, work, root, reference_tool, generator_tool, check_tool)
             os.replace(tree, out_dir)
+            return
+        if name in SIMPLE_DECODE or name in SIMPLE_SUITES:
+            if name in SIMPLE_SUITES:
+                generate_simple_suite(name, spec, source, tree, work, root, reference_tool, check_tool, carried)
+            else:
+                generate_simple(name, spec, source, tree, work, root, reference_tool, carried)
+            for item in ("cases", "references", "manifest.json") if in_place else ():
+                target = os.path.join(out_dir, item)
+                if os.path.isdir(target):
+                    shutil.rmtree(target)
+                os.replace(os.path.join(tree, item), target)
+            if not in_place:
+                os.replace(tree, out_dir)
             return
         if spec.get("suite") == "libwebp-test-data":
             generate_webp_suite(name, spec, source, tree, work, root, reference_tool, check_tool)
@@ -382,7 +535,7 @@ def corpus_cache():
         os.path.expanduser("~"), ".cache", "darkraise-framework-corpus")
 
 
-def materialize(name, spec, target, root, reference_tool, generator_tool=None):
+def materialize(name, spec, target, root, reference_tool, generator_tool=None, check_tool=None):
     """Copies a generated corpus's cases and references into target from the cache entry keyed by its committed
     manifest's sha256, generating the entry with the format's recipe first when it is absent. Every file is checked
     against the committed manifest before anything is copied."""
@@ -393,7 +546,7 @@ def materialize(name, spec, target, root, reference_tool, generator_tool=None):
         staging = tempfile.mkdtemp(dir=os.path.dirname(entry), prefix=".materialize-")
         try:
             tree = os.path.join(staging, "tree")
-            generate(name, spec, tree, None, root, reference_tool, generator_tool)
+            generate(name, spec, tree, None, root, reference_tool, generator_tool, check_tool=check_tool)
             os.replace(tree, entry)
         finally:
             shutil.rmtree(staging, ignore_errors=True)
@@ -650,6 +803,460 @@ def generate_gif(name, spec, source, tree, work, root, reference_tool, generator
     }
     with open(os.path.join(tree, "manifest.json"), "w", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(manifest, indent=2) + "\n")
+
+
+def generate_simple(name, spec, source, tree, work, root, reference_tool, carried):
+    """Writes a simple-formats decode corpus into tree: <name>_generate.py's files in cases/, the pixels in
+    references/ and manifest.json. The reference must decode every case to the generator's pixels (expected/) and
+    refuse every case the generator expects refused; a case where it does not is listed in source.json, under
+    generatorOracle when it stays in the manifest on the generator's answer (an undamaged case the reference
+    refuses, or one an owner ruling decides against the reference) and under excluded when it is left out (a damaged
+    case the reference decodes to other pixels than the recovery rule). A PFM case's pixels are raw float rows
+    (<id>.f32), which pfmtopam, built beside pnm_reference, checks. A case carried from a committed manifest keeps
+    that manifest's pending mark or lack of one; a new case is marked pending."""
+    generated = os.path.join(work, "generated")
+    run([sys.executable, os.path.join(HERE, f"{name}_generate.py"), "--out", generated],
+        timeout=GENERATOR_TIMEOUT_SECONDS)
+    with open(os.path.join(generated, "cases.json"), encoding="utf-8") as f:
+        entries = sorted(json.load(f), key=lambda e: e["id"])
+    tool = reference_tool or build_simple_reference(spec["build"], source)[os.path.splitext(spec["source"])[0]]
+    version = run([tool, "--version"]).stdout.strip()
+    compiler = "n/a" if reference_tool else run(["cc", "--version"]).stdout.splitlines()[0].strip()
+    excluded = {entry["id"]: entry for entry in source.get("excluded", [])}
+    oracle = {entry["id"]: entry for entry in source.get("generatorOracle", [])}
+    carried_marks = None if carried is None else {case["id"]: case.get("pending") for case in carried["cases"]}
+    mark = f"{SIMPLE_REGISTER}#{SIMPLE_DECODE[name]}"
+    ids = {entry["id"] for entry in entries}
+    problems = [f"source.json {key} lists {case_id}, which the generator does not write"
+                for key, listed in (("excluded", excluded), ("generatorOracle", oracle)) for case_id in listed
+                if case_id not in ids]
+    problems += [f"{case_id} is in both excluded and generatorOracle" for case_id in sorted(excluded.keys() & oracle.keys())]
+
+    cases = []
+    for entry in entries:
+        case_id = entry["id"]
+        input_path = os.path.join(generated, f"{case_id}.{entry['extension']}")
+        frames = simple_expected(name, entry, generated)
+        state, message = simple_reference(name, tool, entry, input_path, frames, work)
+        refuse = entry["outcome"] == "refuse"
+        if refuse and entry.get("oracleCheck") == "pfmtopam":
+            # pnm_reference refuses every PFM, so its refusal says nothing of this file: pfmtopam decides.
+            result = run_pfmtopam(case_id, os.path.join(os.path.dirname(tool), "pfmtopam"), input_path)
+            state, message = ("refuses", pfmtopam_message(result)) if result.returncode else (
+                "differs", "pfmtopam decodes the file")
+        agrees = state == ("refuses" if refuse else "agrees")
+        listed = excluded.get(case_id) or oracle.get(case_id)
+        if listed is not None:
+            if agrees:
+                problems.append(f"{case_id}: the reference agrees with the generator; remove it from source.json")
+            if case_id in excluded and listed.get("groups") != entry["groups"]:
+                problems.append(f"{case_id}: excluded must carry the groups {json.dumps(entry['groups'])}")
+            if not isinstance(listed.get("register"), int):
+                problems.append(f"{case_id}: its source.json entry needs a register row number")
+        if case_id in excluded:
+            print(f"::notice::{case_id} excluded: {excluded[case_id].get('reason', '')}")
+            continue
+        if not agrees and case_id not in oracle:
+            answer = f"refuses it ({message})" if state == "refuses" else f"decodes it differently ({message})"
+            where = ("excluded (a damaged case)" if entry["warnings"] else
+                     "generatorOracle, or stop for the owner when it decodes an undamaged case differently")
+            problems.append(f"{case_id}: the reference {answer}; list it in source.json {where}")
+            continue
+        case = {"id": case_id, "input": f"cases/{os.path.basename(input_path)}", "sha256": file_sha256(input_path),
+                "outcome": entry["outcome"]}
+        shutil.copyfile(input_path, os.path.join(tree, case["input"]))
+        if not refuse:
+            names = [f"references/{os.path.basename(frame)}" for frame in frames]
+            for frame, reference in zip(frames, names):
+                shutil.copyfile(frame, os.path.join(tree, reference))
+            if "frameSizes" in entry:
+                case.update(frames=names, frameSizes=entry["frameSizes"])
+            else:
+                case.update(reference=names[0], referenceSha256=file_sha256(frames[0]))
+            if frames[0].endswith(".f32"):
+                case.update(width=entry["width"], height=entry["height"], channels=entry["channels"])
+            case.update(pixelFormat=entry["pixelFormat"], warnings=list(entry["warnings"]))
+        elif state == "refuses":
+            case["referenceMessage"] = message
+        case["groups"] = entry["groups"]
+        if not agrees:
+            problems += simple_oracle_problems(entry, oracle[case_id], state, message, input_path, frames, root, tool)
+            case["oracle"] = "generator"
+            if entry.get("oracleCheck"):
+                case["oracleCheck"] = entry["oracleCheck"]
+        if carried_marks is None or case_id not in carried_marks:
+            case["pending"] = mark
+        elif carried_marks[case_id]:
+            case["pending"] = carried_marks[case_id]
+        cases.append(case)
+    if problems:
+        raise GenerateError("::error::conformance/" + name + ": " + "; ".join(problems))
+    try:
+        check_caps(name, source, tree, len(cases), root)
+    except GenerateError as error:
+        raise GenerateError(f"::error::conformance/{name}: {str(error).removeprefix('::error::')}") from error
+    manifest = {
+        "schemaVersion": 1,
+        "format": name,
+        "toleranceId": spec["tolerance"],
+        "reference": {"library": spec["build"], "version": version, "compiler": compiler, "os": os_name(),
+                      "canonical": "rgba16"},
+        "cases": cases,
+    }
+    with open(os.path.join(tree, "manifest.json"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(manifest, indent=2) + "\n")
+
+
+def generate_simple_suite(name, spec, source, tree, work, root, reference_tool, check_tool, carried):
+    """Writes a public suite's corpus into tree: the pinned files of the suite's archive in cases/, their pixels in
+    references/ and manifest.json. bmpsuite follows the per-file record of list B (i) in simple_lists.json; a QOI
+    reference image takes qoi_reference's pixels, which must be those of its PNG twin. check_tool is png_reference,
+    which reads the suite's own PNG reference images. A case carried from a committed manifest keeps that manifest's
+    pending mark or lack of one; a new case is marked pending."""
+    suite = source["suite"]
+    paths = fetch_zip_suite(suite)
+    tool = reference_tool or build_simple_reference(
+        spec["build"], reference_pin(source, root))[os.path.splitext(spec["source"])[0]]
+    twin_tool = check_tool or compile_tool(FORMATS["png"], {}, work)
+    version = run([tool, "--version"]).stdout.strip()
+    compiler = "n/a" if reference_tool else run(["cc", "--version"]).stdout.splitlines()[0].strip()
+    excluded = {entry["id"]: entry for entry in source.get("excluded", [])}
+    build = bmp_suite_cases if spec["suite"] == "bmpsuite" else qoi_suite_cases
+    cases, problems = build(suite, paths, excluded, tool, twin_tool, tree, work)
+    if problems:
+        raise GenerateError("::error::conformance/" + name + ": " + "; ".join(problems))
+    carried_marks = None if carried is None else {case["id"]: case.get("pending") for case in carried["cases"]}
+    for case in cases:
+        if carried_marks is None or case["id"] not in carried_marks:
+            case["pending"] = f"{SIMPLE_REGISTER}#{SIMPLE_SUITES[name]}"
+        elif carried_marks[case["id"]]:
+            case["pending"] = carried_marks[case["id"]]
+    try:
+        check_caps(name, source, tree, len(cases), root)
+    except GenerateError as error:
+        raise GenerateError(f"::error::conformance/{name}: {str(error).removeprefix('::error::')}") from error
+    manifest = {
+        "schemaVersion": 1,
+        "format": name,
+        "toleranceId": spec["tolerance"],
+        "reference": {"library": spec["build"], "version": version, "compiler": compiler, "os": os_name(),
+                      "canonical": "rgba16"},
+        "cases": cases,
+    }
+    with open(os.path.join(tree, "manifest.json"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(manifest, indent=2) + "\n")
+
+
+def bmp_suite_cases(suite, paths, excluded, tool, twin_tool, tree, work):
+    """The manifest rows of bmpsuite and what is wrong with its record. Each .bmp file has an entry in the files
+    object of list B (i): outcome decode (pixels "libnsbmp": libnsbmp's, which must equal the reference image named
+    by twin, or with twinPixels "transparent" differ from it only in the colour of pixels transparent in both;
+    pixels "bmpsuite": the reference image's, rounded to 8 bits, where libnsbmp refuses the file or decodes it
+    differently), refuse (with the exception) or excluded (with source.json's reason and register row). The entry's
+    libnsbmp field (decodes, partial or refuses) must be what bmp_reference does."""
+    with open(SIMPLE_LISTS, encoding="utf-8") as f:
+        record = next(row for row in json.load(f) if (row["list"], row["row"]) == ("B", "i")).get("files", {})
+    inputs = sorted(name for name in suite["files"] if name.endswith(".bmp"))
+    ids = {name: name.removesuffix(".bmp").replace("/", "-") for name in inputs}
+    problems = [f"list B (i) names {name}, which the suite does not pin" for name in sorted(set(record) - set(inputs))]
+    problems += [f"list B (i) does not name {name}" for name in inputs if name not in record]
+    problems += [f"source.json excludes {case_id}, which is no file of the suite"
+                 for case_id in sorted(set(excluded) - set(ids.values()))]
+    out = os.path.join(work, "reference.pam")
+    cases = []
+    for name in inputs:
+        entry, case_id = record.get(name), ids[name]
+        if entry is None:
+            continue
+        result = run_case_tool([tool, paths[name], out], case_id, "reference tool")
+        message = " | ".join(result.stderr.split("\n")).strip(" |")
+        if result.returncode not in (0, 3):
+            raise GenerateError(f"::error::reference tool failed on {case_id}: exit {result.returncode}: {message}")
+        state = "refuses" if result.returncode == 3 else "partial" if "partial:" in message else "decodes"
+        if entry.get("libnsbmp") != state:
+            problems.append(f"{name}: libnsbmp {state}; list B (i) says {entry.get('libnsbmp')}")
+        outcome, listed = entry.get("outcome"), excluded.get(case_id)
+        if (outcome == "excluded") != (listed is not None):
+            problems.append(f"{name}: list B (i) says {outcome}; source.json excluded "
+                            f"{'lists' if listed else 'does not list'} {case_id}")
+            continue
+        if outcome == "excluded":
+            if listed.get("reason") != entry.get("reason") or not isinstance(listed.get("register"), int):
+                problems.append(f"{name}: its excluded entry needs list B (i)'s reason and a register row number")
+            print(f"::notice::{case_id} excluded: {listed.get('reason', '')}")
+            continue
+        case = {"id": case_id, "input": f"cases/{case_id}.bmp", "sha256": suite["files"][name], "outcome": outcome}
+        if outcome == "refuse":
+            if not entry.get("exception"):
+                problems.append(f"{name}: a refusal names its exception")
+            case["exception"] = entry.get("exception")
+        elif outcome == "decode":
+            twin = None
+            if entry.get("twin"):
+                if entry["twin"] not in paths:
+                    problems.append(f"{name}: the suite does not pin its reference image {entry['twin']}")
+                    continue
+                twin = png_twin(twin_tool, paths[entry["twin"]], work, to8=True)
+            reference = os.path.join(tree, "references", f"{case_id}.pam")
+            decoded = read_pam16(out) if state == "decodes" else None
+            relation = None if decoded is None or twin is None else twin_relation(decoded, twin)
+            if entry.get("pixels") == "libnsbmp":
+                want = entry.get("twinPixels", "equal") if twin else None
+                if decoded is None:
+                    problems.append(f"{name}: libnsbmp {state}, so its pixels are no reference")
+                    continue
+                if relation != want:
+                    problems.append(f"{name}: libnsbmp's pixels against {entry.get('twin')}: {relation}; list B (i) "
+                                    f"says {want}")
+                shutil.copyfile(out, reference)
+            elif entry.get("pixels") == "bmpsuite":
+                if twin is None:
+                    problems.append(f"{name}: pixels \"bmpsuite\" needs the reference image (twin)")
+                    continue
+                if relation == "equal":
+                    problems.append(f"{name}: libnsbmp decodes it to the reference image; its pixels are libnsbmp's")
+                write_pam16(reference, *twin)
+                case["oracleCheck"] = "bmpsuite"
+            else:
+                problems.append(f"{name}: pixels must be \"libnsbmp\" or \"bmpsuite\"")
+                continue
+            case.update(reference=f"references/{case_id}.pam", referenceSha256=file_sha256(reference),
+                        pixelFormat="Bgra8", warnings=list(entry.get("warnings", [])))
+        else:
+            problems.append(f"{name}: outcome must be decode, refuse or excluded")
+            continue
+        if state == "refuses":
+            case["referenceMessage"] = message
+        shutil.copyfile(paths[name], os.path.join(tree, case["input"]))
+        cases.append(case)
+    return cases, problems
+
+
+def qoi_suite_cases(suite, paths, excluded, tool, twin_tool, tree, work):
+    """The manifest rows of the QOI reference images and what is wrong: every .qoi file decodes, to the pixels of the
+    .png file of the same name."""
+    cases = []
+    problems = [f"source.json excludes {entry}; every QOI reference image is a case" for entry in sorted(excluded)]
+    for name in sorted(name for name in suite["files"] if name.endswith(".qoi")):
+        case_id = name.removesuffix(".qoi")
+        twin = f"{case_id}.png"
+        if twin not in paths:
+            problems.append(f"{case_id}: the suite does not pin {twin}")
+            continue
+        reference = os.path.join(tree, "references", f"{case_id}.pam")
+        result = run_case_tool([tool, paths[name], reference], case_id, "reference tool")
+        if result.returncode != 0:
+            problems.append(f"{case_id}: qoi_reference exits {result.returncode}: {result.stderr.strip()}")
+            continue
+        if read_pam16(reference) != png_twin(twin_tool, paths[twin], work):
+            problems.append(f"{case_id}: qoi_reference's pixels are not those of its PNG twin")
+            continue
+        with open(paths[name], "rb") as f:
+            channels = f.read(14)[12]
+        shutil.copyfile(paths[name], os.path.join(tree, "cases", name))
+        cases.append({"id": case_id, "input": f"cases/{name}", "sha256": suite["files"][name], "outcome": "decode",
+                      "reference": f"references/{case_id}.pam", "referenceSha256": file_sha256(reference),
+                      "pixelFormat": "Rgba8" if channels == 4 else "Rgb8", "warnings": []})
+    return cases, problems
+
+
+def png_twin(tool, path, work, to8=False):
+    """(width, height, rgba16 samples) of a suite's PNG reference image, read by png_reference; to8 rounds each
+    sample to 8 bits (v * 257 again), the depth an 8-bit decoder delivers."""
+    out = os.path.join(work, "twin.pam")
+    run([tool, path, out], timeout=CASE_TIMEOUT_SECONDS)
+    width, height, samples = read_pam16(out)
+    if to8:
+        rounded = bytearray(len(samples))
+        for i in range(0, len(samples), 2):
+            rounded[i] = rounded[i + 1] = ((samples[i] << 8 | samples[i + 1]) * 255 + 32767) // 65535
+        samples = bytes(rounded)
+    return width, height, samples
+
+
+def twin_relation(decoded, twin):
+    """How a decode stands to a reference image: "equal", "transparent" (they differ only in the colour of pixels
+    whose alpha is zero in both) or "differs"."""
+    if decoded == twin:
+        return "equal"
+    if decoded[:2] != twin[:2]:
+        return "differs"
+    a, b = decoded[2], twin[2]
+    visible = any(a[i:i + 8] != b[i:i + 8] and (a[i + 6:i + 8] != b"\0\0" or b[i + 6:i + 8] != b"\0\0")
+                  for i in range(0, len(a), 8))
+    return "differs" if visible else "transparent"
+
+
+def write_pam16(path, width, height, samples):
+    with open(path, "wb") as f:
+        f.write(f"P7\nWIDTH {width}\nHEIGHT {height}\nDEPTH 4\nMAXVAL 65535\nTUPLTYPE RGB_ALPHA\nENDHDR\n".encode("ascii"))
+        f.write(samples)
+
+
+def reference_pin(source, root):
+    """The source.json holding a corpus's library pins: a suite naming referencePin builds from that corpus's."""
+    if "referencePin" not in source:
+        return source
+    with open(os.path.join(root, source["referencePin"], "source.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def fetch_zip_suite(suite):
+    """Returns {name: path} of a suite's pinned files from a cache directory keyed by its archive's SHA-256. The zip
+    archive (url, then mirror) is pinned by its own hash and size; only the files source.json lists are read from it,
+    by name under the archive's top folder, each checked against its SHA-256. Nothing else of the archive is
+    extracted."""
+    files = suite["files"]
+    root = os.environ.get("DARKRAISE_CONFORMANCE_CACHE") or os.path.expanduser("~/.cache/darkraise-conformance")
+    cache = os.path.join(root, f"{suite['name']}-{suite['sha256'][:16]}")
+    paths = {name: os.path.join(cache, *name.split("/")) for name in files}
+    if all(os.path.isfile(path) and file_sha256(path) == files[name] for name, path in paths.items()):
+        return paths
+    archive = fetch(suite)
+    staging = tempfile.mkdtemp(dir=root, prefix=".suite-")
+    try:
+        found = os.path.join(staging, "files")
+        try:
+            with zipfile.ZipFile(archive) as bundle:
+                for name in sorted(files):
+                    member = f"{suite['top']}/{name}" if suite.get("top") else name
+                    try:
+                        content = bundle.read(member)
+                    except KeyError:
+                        raise GenerateError(f"{suite['url']}: the archive lacks {member}") from None
+                    got = hashlib.sha256(content).hexdigest()
+                    if got != files[name]:
+                        raise GenerateError(f"{suite['url']}: {member} has sha256 {got}; expected {files[name]}")
+                    target = os.path.join(found, *name.split("/"))
+                    os.makedirs(os.path.dirname(target), exist_ok=True)
+                    with open(target, "wb") as f:
+                        f.write(content)
+        except zipfile.BadZipFile as error:
+            raise GenerateError(f"{suite['url']}: not a zip archive: {error}") from error
+        if os.path.isdir(cache):
+            shutil.rmtree(cache)
+        os.replace(found, cache)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+    return paths
+
+
+def simple_expected(name, entry, generated):
+    """The generator's expected PAMs of a decode case, in frame order (one for a format without frames)."""
+    if entry["outcome"] == "refuse":
+        return []
+    if "frameSizes" in entry:
+        return [os.path.join(generated, "expected", f"{entry['id']}-{k}.pam") for k in range(len(entry["frameSizes"]))]
+    extension = "f32" if entry["pixelFormat"].endswith("Float32") else "pam"
+    return [os.path.join(generated, "expected", f"{entry['id']}.{extension}")]
+
+
+def simple_reference(name, tool, entry, input_path, frames, work):
+    """Runs the reference tool on one case: ("refuses", its message), ("agrees", "") when it decodes exactly the
+    generator's pixels (for an icon: the kept entries and no other, each with the generator's size, depth, kind and
+    hotspot), or ("differs", what differs). A decode the tool calls partial counts by its pixels."""
+    out = os.path.join(work, "reference")
+    shutil.rmtree(out, ignore_errors=True)
+    os.makedirs(out)
+    target = os.path.join(out, "frame" if "frameSizes" in entry or name == "ico" else "frame.pam")
+    try:
+        result = subprocess.run([tool, input_path, target], capture_output=True, text=True, timeout=CASE_TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired:
+        raise GenerateError(f"::error::reference tool failed on {entry['id']}: timed out after {CASE_TIMEOUT_SECONDS} s") from None
+    message = " | ".join(result.stderr.split("\n")).strip(" |")
+    if result.returncode == 3:
+        return "refuses", message
+    if result.returncode != 0:
+        raise GenerateError(f"::error::reference tool failed on {entry['id']}: exit {result.returncode}: {message}")
+    if entry["outcome"] == "refuse":
+        return "differs", "it decodes the file"
+    if "frameSizes" not in entry:
+        equal = read_pam16(target) == read_pam16(frames[0])
+        return ("agrees", "") if equal else ("differs", "other pixels" + (f": {message}" if message else ""))
+    lines = [line.split() for line in result.stdout.splitlines()]
+    decoded = [int(line[0]) for line in lines]
+    if decoded != sorted(entry["frameEntries"]):
+        return "differs", f"it decodes {len(decoded)} entries where the decoder keeps {len(frames)}"
+    for line in lines:
+        listed = entry["entries"][int(line[0])]
+        if ([int(line[1]), int(line[2])], int(line[3]), line[4], [int(line[5]), int(line[6])]) != (
+                listed["size"], listed["bits"], listed["kind"], listed["hotspot"]):
+            return "differs", f"entry {line[0]} reads as {' '.join(line[1:])}"
+    for frame, index in zip(frames, entry["frameEntries"]):
+        if read_pam16(f"{target}-{index}.pam") != read_pam16(frame):
+            return "differs", f"other pixels in entry {index}" + (f": {message}" if message else "")
+    return "agrees", ""
+
+
+def simple_oracle_problems(entry, listed, state, message, input_path, frames, root, tool):
+    """What is wrong with the generatorOracle entry of a case the reference does not agree on. A reference refusal is
+    quoted in "refusal"; a decode to another answer needs a "difference" (an owner ruling) and no damaged case;
+    "crossCheck" names the second decoder: pfmtopam, run here on the case, or the library whose committed reference
+    of the payload must be the case's pixels."""
+    case_id = entry["id"]
+    problems = []
+    if state == "refuses" and listed.get("refusal") != message:
+        problems.append(f"{case_id}: generatorOracle refusal must be {json.dumps(message)}")
+    if state != "refuses" and (not listed.get("difference") or entry["warnings"]):
+        problems.append(f"{case_id}: the reference {message}; only an undamaged case with a difference (the owner's "
+                        f"ruling) stays in the manifest")
+    if listed.get("crossCheck") != entry.get("oracleCheck"):
+        problems.append(f"{case_id}: generatorOracle crossCheck must be {json.dumps(entry.get('oracleCheck'))}")
+    if entry.get("oracleCheck") == "pfmtopam":
+        problems += pfmtopam_problems(entry, os.path.join(os.path.dirname(tool), "pfmtopam"), input_path, frames[0])
+    elif entry.get("oracleCheck"):
+        corpus = os.path.join(root, entry["payload"]["corpus"])
+        row = next((c for c in load_manifest(corpus)["cases"] if c["id"] == entry["payload"]["case"]), None)
+        with open(input_path, "rb") as f:
+            data = f.read()
+        if row is None or row.get("outcome") != "decode" or "reference" not in row:
+            problems.append(f"{case_id}: its payload names no decoded case of conformance/{entry['payload']['corpus']}")
+        else:
+            with open(os.path.join(corpus, row["input"]), "rb") as f:
+                payload = f.read()
+            if hashlib.sha256(payload).hexdigest() != row["sha256"] or not data.endswith(payload):
+                problems.append(f"{case_id}: its payload is not the committed {row['input']}")
+            if read_pam16(os.path.join(corpus, row["reference"])) != read_pam16(frames[0]):
+                problems.append(f"{case_id}: its pixels are not the committed {row['reference']}")
+    return problems
+
+
+def run_pfmtopam(case_id, pfmtopam, input_path):
+    """Runs pfmtopam on one PFM: exit 0 with a PAM on stdout, or exit 1 (libnetpbm's pm_error) for a file it refuses."""
+    try:
+        result = subprocess.run([pfmtopam, input_path], capture_output=True, timeout=CASE_TIMEOUT_SECONDS)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise GenerateError(f"::error::pfmtopam failed on {case_id}: {error}") from error
+    if result.returncode not in (0, 1):
+        raise GenerateError(f"::error::pfmtopam failed on {case_id}: exit {result.returncode}: {pfmtopam_message(result)}")
+    return result
+
+
+def pfmtopam_message(result):
+    return " | ".join(result.stderr.decode("utf-8", "replace").split("\n")).strip(" |")
+
+
+def pfmtopam_problems(entry, pfmtopam, input_path, expected):
+    """Checks a PFM case against Netpbm's pfmtopam at its default maxval of 255: its PAM must have the case's size and
+    depth, and each of its samples must be the case's float times 255, which the generator keeps a whole number.
+    (pfmtopam -maxval fails on a 64-bit build of Netpbm 10.86.51, so the 65,535 levels of a larger maxval are out
+    of reach.)"""
+    case_id = entry["id"]
+    result = run_pfmtopam(case_id, pfmtopam, input_path)
+    if result.returncode != 0:
+        return [f"{case_id}: pfmtopam refuses it ({pfmtopam_message(result)})"]
+    head, separator, body = result.stdout.partition(b"ENDHDR\n")
+    fields = dict(line.split(None, 1) for line in head.decode("ascii", "replace").splitlines()[1:] if " " in line)
+    size = (int(fields.get("WIDTH", 0)), int(fields.get("HEIGHT", 0)), int(fields.get("DEPTH", 0)))
+    if not separator or size != (entry["width"], entry["height"], entry["channels"]) or fields.get("MAXVAL") != "255":
+        return [f"{case_id}: pfmtopam reads it as {size[0]}x{size[1]} with {size[2]} planes"]
+    with open(expected, "rb") as f:
+        rows = f.read()
+    # A float32 of k / 255 times 255 is k to within its rounding.
+    if len(rows) != 4 * len(body) or any(abs(value * 255 - sample) > 1e-3
+                                        for value, sample in zip(struct.unpack(f"<{len(body)}f", rows), body)):
+        return [f"{case_id}: pfmtopam reads other samples than the generator wrote"]
+    return []
 
 
 def generate_webp(name, spec, source, tree, work, root, reference_tool, generator_tool):
@@ -1381,6 +1988,460 @@ def gif_encode_check(tool, check, host, case, entry, cases_dir, output, work, bl
         expected = file_sha256(path)
         if managed[f"{kind}Sha256"] != expected or checked[f"{kind}Sha256"] != expected:
             raise GenerateError(f"::error::{case_id} {kind} differs")
+
+
+def simple_encode_sources(photo):
+    """The sources of spec section 6 by name: {"width", "height", "file" (its name under sources/), "data" (the file's
+    bytes)}, with "pixels" ((r, g, b, a) in raster order) for an 8-bit image and "channels" for a float one. An image
+    is an RGB_ALPHA PAM (MAXVAL 255, or 65535 for wide); float-gray and float-rgb are raw little-endian float rows,
+    top-down, every value a whole 255th so that pfmtopam can check it. photo is read_pnm's tuple of the png-encode
+    photograph, cropped at its top-left corner."""
+    def grid(w, h, pixel):
+        return w, h, [pixel(x, y) for y in range(h) for x in range(w)]
+
+    def five(v):
+        return (v << 3) | (v >> 2)
+
+    def six(v):
+        return (v << 2) | (v >> 4)
+
+    def icon(n):
+        def pixel(x, y):
+            distance = (2 * x + 1 - n) ** 2 + (2 * y + 1 - n) ** 2
+            alpha = 255 if distance <= (n - 2) ** 2 else 128 if distance <= n * n else 0
+            return x * 255 // (n - 1), y * 255 // (n - 1), (x ^ y) & 255, alpha
+        return grid(n, n, pixel)
+
+    def indexed(colour, index):
+        return lambda x, y: (*colour(index(x, y)), 255)
+
+    width, height, depth, pixels = photo
+    pw, ph = SIMPLE_ENCODE_PHOTO
+    if depth != 3 or width < pw or height < ph:
+        raise GenerateError(f"the photograph is {width}x{height} of depth {depth}; the encode corpora crop {pw}x{ph} RGB")
+    eight = {
+        "size-1x1": grid(1, 1, lambda x, y: (200, 100, 50, 255)),
+        "size-7x3": grid(7, 3, lambda x, y: ((x * 36 + y * 10) & 255, (y * 120 + x * 7) & 255, (x * y * 17 + 30) & 255, 255)),
+        "size-33x65": grid(33, 65, lambda x, y: ((x * 7 + y * 3) & 255, (x * 5 ^ y * 11) & 255, (x + y * 2) & 255, 255)),
+        "photo": (pw, ph, [(*pixels[(y * width + x) * 3 : (y * width + x) * 3 + 3], 255)
+                           for y in range(ph) for x in range(pw)]),
+        "colours-2": grid(16, 16, lambda x, y: (20, 40, 200, 255) if (x // 4 + y // 4) % 2 else (250, 220, 30, 255)),
+        "colours-16": grid(16, 16, indexed(lambda i: (i * 17, 255 - i * 17, (i * 53) & 255),
+                                           lambda x, y: x // 4 + 4 * (y // 4))),
+        "colours-256": grid(16, 16, indexed(lambda i: (i, 255 - i, (i * 7) & 255), lambda x, y: y * 16 + x)),
+        "colours-257": grid(17, 16, indexed(lambda i: (i & 255, (i * 3) & 255, 80 + (i >> 8)),
+                                            lambda x, y: min(y * 17 + x, 256))),
+        "alpha": grid(16, 16, lambda x, y: (y * 16 + x, 255 - (y * 16 + x), ((y * 16 + x) * 5) & 255,
+                                            (0, 64, 128, 255)[(x // 4 + y // 8) % 4])),
+        "gray": grid(16, 16, lambda x, y: ((x * 16 + y) & 255,) * 3 + (255,)),
+        "gray-alpha": grid(16, 16, lambda x, y: ((x * 16 + y) & 255,) * 3 + ((y * 16 + x * 3) & 255,)),
+        "bits": grid(13, 9, lambda x, y: (255, 255, 255, 255) if (x * y + x) % 3 == 0 else (0, 0, 0, 255)),
+        "bits-555": grid(16, 16, lambda x, y: (five((x * 2 + (y & 1)) & 31), five((y * 2) & 31), five((x + y) & 31), 255)),
+        "bits-565": grid(16, 16, lambda x, y: (five((x * 2 + (y & 1)) & 31), six((x * 4 + y) & 63), five((x + y) & 31),
+                                               255)),
+        **{f"icon-{n}": icon(n) for n in (16, 32, 48, 256)},
+    }
+    sources = {}
+    for name, (w, h, image) in eight.items():
+        head = f"P7\nWIDTH {w}\nHEIGHT {h}\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n".encode("ascii")
+        sources[name] = {"width": w, "height": h, "file": f"{name}.pam", "pixels": image,
+                         "data": head + b"".join(bytes(pixel) for pixel in image)}
+    w, h = 9, 5
+    wide = [((x * 4369 + y * 257) & 0xFFFF, (y * 4099 + x) & 0xFFFF, (x * y * 251 + 1000) & 0xFFFF,
+             65535 - (x + y) * 1000) for y in range(h) for x in range(w)]
+    head = f"P7\nWIDTH {w}\nHEIGHT {h}\nDEPTH 4\nMAXVAL 65535\nTUPLTYPE RGB_ALPHA\nENDHDR\n".encode("ascii")
+    sources["wide"] = {"width": w, "height": h, "file": "wide.pam",
+                       "data": head + b"".join(v.to_bytes(2, "big") for pixel in wide for v in pixel)}
+    w, h = 6, 4
+    for name, channels in (("float-gray", 1), ("float-rgb", 3)):
+        values = [((x * 37 + y * 11 + c * 83) % 256) / 255 for y in range(h) for x in range(w) for c in range(channels)]
+        sources[name] = {"width": w, "height": h, "file": f"{name}.f32", "channels": channels,
+                         "data": struct.pack(f"<{len(values)}f", *values)}
+    return sources
+
+
+def simple_encode_cases(fmt, sources):
+    """One format's cases of spec section 6 over simple_encode_sources' images: [{"id", "sources", "frameFormat",
+    "options", "exact"}] sorted by id, with "icc" for bmp and "codec" for ico. Option values are the C# member names.
+    A case is exact when its output must decode back to its frames: always for PNM and QOI; for the others when the
+    depth or kind stores the frame's alpha and colours unchanged."""
+    def traits(name):
+        image = sources[name]["pixels"]
+        return {"opaque": all(p[3] == 255 for p in image), "rgb": len({p[:3] for p in image}), "rgba": len(set(image)),
+                "Rgb555": all(((c >> 3) << 3) | (c >> 5) == c for p in image for c in p[:3]),
+                "Rgb565": all(((c >> 3) << 3) | (c >> 5) == c for p in image for c in (p[0], p[2]))
+                          and all(((p[1] >> 2) << 2) | (p[1] >> 6) == p[1] for p in image)}
+
+    sizes = ("size-1x1", "size-7x3", "size-33x65")
+    colours = ("photo", "colours-2", "colours-16", "colours-256", "colours-257", "alpha")
+    reductions = [(quantizer, dither) for quantizer in ("MedianCut", "Wu") for dither in ("None", "FloydSteinberg", "Ordered")]
+    reduction = {"quantizer": "MedianCut", "dither": "None"}
+    cases = []
+
+    def bmp(case_id, name, frame="Bgra8", icc=False, **options):
+        merged = {"depth": "Auto", "rle": False, **reduction, **options}
+        depth, held = merged["depth"], traits(name)
+        exact = (depth in ("Auto", "Argb32") or (depth == "Rgb24" and held["opaque"])
+                 or (depth.startswith("Indexed") and held["opaque"] and held["rgb"] <= 1 << int(depth[7:]))
+                 or (depth in ("Rgb555", "Rgb565") and held["opaque"] and held[depth]))
+        cases.append({"id": case_id, "sources": [name], "frameFormat": frame, "options": merged,
+                      "icc": SIMPLE_ENCODE_ICC if icc else None, "exact": exact})
+
+    def ico(case_id, names, codec="ico", frame="Bgra8", **options):
+        merged = {"depth": "Argb32", "pngThreshold": 256, **reduction, "hotspots": [], **options}
+        depth, threshold = merged["depth"], merged["pngThreshold"]
+
+        def kept(name):
+            if threshold is not None and max(sources[name]["width"], sources[name]["height"]) >= threshold:
+                return True
+            held = traits(name)
+            return depth == "Argb32" or (held["opaque"] and (depth == "Rgb24" or held["rgb"] <= 1 << int(depth[7:])))
+
+        cases.append({"id": case_id, "codec": codec, "sources": list(names), "frameFormat": frame, "options": merged,
+                      "exact": all(kept(name) for name in names)})
+
+    def tga(case_id, name, frame="Bgra8", **options):
+        merged = {"kind": "Auto", "rle": False, "bottomUp": False, **reduction, **options}
+        kind, held = merged["kind"], traits(name)
+        exact = (kind in ("Auto", "TrueColor32", "Gray8", "GrayAlpha16") or (kind == "TrueColor24" and held["opaque"])
+                 or (kind == "ColorMapped8" and held["rgba"] <= 256))
+        cases.append({"id": case_id, "sources": [name], "frameFormat": frame, "options": merged, "exact": exact})
+
+    def pnm(name, frame, named="Auto", plain=False):
+        cases.append({"id": f"{name}-{frame.lower()}-{named.lower()}{'-plain' if plain else ''}", "sources": [name],
+                      "frameFormat": frame, "options": {"format": named, "plain": plain}, "exact": True})
+
+    def qoi(name, frame, linear=False):
+        cases.append({"id": f"{name}-{frame.lower()}{'-linear' if linear else ''}", "sources": [name],
+                      "frameFormat": frame, "options": {"linearColorspace": linear}, "exact": True})
+
+    if fmt == "bmp":
+        depths = ("Auto", "Indexed1", "Indexed4", "Indexed8", "Rgb555", "Rgb565", "Rgb24", "Argb32")
+        for name in sizes + colours:
+            for depth in depths:
+                bmp(f"{name}-{depth.lower()}", name, depth=depth)
+            for depth in ("Indexed4", "Indexed8"):
+                bmp(f"{name}-{depth.lower()}-rle", name, depth=depth, rle=True)
+        bmp("bits-555-rgb555", "bits-555", depth="Rgb555")
+        bmp("bits-565-rgb565", "bits-565", depth="Rgb565")
+        for name in ("photo", "alpha"):
+            for depth in ("Auto", "Indexed4", "Indexed8", "Rgb24", "Argb32"):
+                bmp(f"{name}-{depth.lower()}-icc", name, icc=True, depth=depth)
+        bmp("photo-indexed8-rle-icc", "photo", icc=True, depth="Indexed8", rle=True)
+        for name in ("colours-257", "photo"):
+            for quantizer, dither in reductions[1:]:
+                bmp(f"{name}-indexed8-{quantizer.lower()}-{dither.lower()}", name, depth="Indexed8", quantizer=quantizer,
+                    dither=dither)
+        for name, depth in (("photo", "Rgb24"), ("alpha", "Argb32"), ("colours-16", "Indexed4")):
+            bmp(f"{name}-{depth.lower()}-rgba8", name, frame="Rgba8", depth=depth)
+    elif fmt == "ico":
+        icons = ("icon-16", "icon-32", "icon-48", "icon-256")
+        for depth in ("Argb32", "Rgb24", "Indexed8", "Indexed4", "Indexed1"):
+            ico(f"icons-{depth.lower()}", icons, depth=depth)
+        for threshold, label in ((None, "bitmaps"), (48, "png-from-48")):
+            for depth in ("Argb32", "Indexed8"):
+                ico(f"icons-{depth.lower()}-{label}", icons, depth=depth, pngThreshold=threshold)
+        ico("icons-argb32-rgba8", icons, frame="Rgba8")
+        for quantizer, dither in reductions:
+            ico(f"colours-257-indexed8-{quantizer.lower()}-{dither.lower()}", ["colours-257"], depth="Indexed8",
+                quantizer=quantizer, dither=dither)
+        # No image under 16 pixels: libnsbmp 0.1.7 takes an entry's size for a file's and refuses one shorter than a
+        # 14-byte file header, the bitmap header and the palette, which a 1x1 entry is.
+        for name, depths in (("colours-2", ("Indexed1", "Indexed4")),
+                             ("colours-16", ("Indexed4", "Indexed8", "Indexed1", "Rgb24")), ("colours-256", ("Indexed8",)),
+                             ("alpha", ("Argb32", "Rgb24", "Indexed8")), ("photo", ("Rgb24", "Indexed8"))):
+            for depth in depths:
+                ico(f"{name}-{depth.lower()}", [name], depth=depth)
+        ico("cursors-argb32", icons, codec="cur", hotspots=[[0, 0], [5, 7], [47, 47], [128, 200]])
+        ico("cursors-indexed8-bitmaps", icons, codec="cur", depth="Indexed8", pngThreshold=None,
+            hotspots=[[15, 15], [0, 31], [24, 24], [255, 0]])
+        ico("cursor-icon-32", ["icon-32"], codec="cur")
+        ico("cursor-alpha-rgb24", ["alpha"], codec="cur", depth="Rgb24", hotspots=[[3, 4]])
+    elif fmt == "tga":
+        variants = [(rle, bottom_up) for rle in (False, True) for bottom_up in (False, True)]
+
+        def label(name, kind, rle, bottom_up):
+            return f"{name}-{kind.lower()}{'-rle' if rle else ''}{'-bottomup' if bottom_up else ''}"
+
+        for rle, bottom_up in variants:
+            for name in ("photo", "alpha"):
+                for kind in ("Auto", "TrueColor16", "TrueColor24", "TrueColor32", "ColorMapped8"):
+                    tga(label(name, kind, rle, bottom_up), name, kind=kind, rle=rle, bottomUp=bottom_up)
+            for name, kind, frame in (("gray", "Gray8", "Gray8"), ("gray-alpha", "GrayAlpha16", "GrayAlpha8")):
+                tga(label(name, kind, rle, bottom_up), name, frame=frame, kind=kind, rle=rle, bottomUp=bottom_up)
+                tga(label(name, "Auto", rle, bottom_up), name, frame=frame, rle=rle, bottomUp=bottom_up)
+        for name in sizes + ("colours-2", "colours-16", "colours-256", "colours-257"):
+            for kind, rle, bottom_up in (("Auto", False, False), ("TrueColor24", True, False), ("ColorMapped8", True, False),
+                                         ("TrueColor16", False, True), ("TrueColor32", True, True)):
+                tga(label(name, kind, rle, bottom_up), name, kind=kind, rle=rle, bottomUp=bottom_up)
+        for name in ("colours-257", "photo"):
+            for quantizer, dither in reductions[1:]:
+                tga(f"{name}-colormapped8-{quantizer.lower()}-{dither.lower()}", name, kind="ColorMapped8",
+                    quantizer=quantizer, dither=dither)
+        tga("photo-truecolor24-rgba8", "photo", frame="Rgba8", kind="TrueColor24")
+        tga("alpha-truecolor32-rle-rgba8", "alpha", frame="Rgba8", kind="TrueColor32", rle=True)
+    elif fmt == "pnm":
+        for name in sizes + ("photo",):
+            for frame, named in (("Rgb8", "Ppm"), ("Gray8", "Pgm")):
+                for plain in (False, True):
+                    pnm(name, frame, named, plain)
+            for frame in ("Rgb8", "Rgba8"):
+                pnm(name, frame)
+                pnm(name, frame, "Pam")
+        pnm("photo", "Bgra8", "Pam")
+        for frame in ("Gray8", "Rgb8"):
+            pnm("photo", frame, plain=True)
+        for name, frame in (("gray", "Gray8"), ("gray-alpha", "GrayAlpha8"), ("alpha", "Rgba8"), ("alpha", "Bgra8"),
+                            ("bits", "Gray8")):
+            pnm(name, frame)
+            pnm(name, frame, "Pam")
+        pnm("gray", "Gray8", "Pgm")
+        for plain in (False, True):
+            pnm("bits", "Gray8", "Pbm", plain)
+        for frame, named in (("Gray16", "Pgm"), ("Rgb16", "Ppm")):
+            for plain in (False, True):
+                pnm("wide", frame, named, plain)
+                pnm("wide", frame, plain=plain)
+        for frame in ("Gray16", "GrayAlpha16", "Rgb16", "Rgba16"):
+            pnm("wide", frame, "Pam")
+        for frame in ("GrayAlpha16", "Rgba16"):
+            pnm("wide", frame)
+        for name, frame in (("float-gray", "GrayFloat32"), ("float-rgb", "RgbFloat32")):
+            pnm(name, frame)
+            pnm(name, frame, "Pfm")
+    elif fmt == "qoi":
+        for name in sizes + colours:
+            for frame in ("Rgb8", "Rgba8"):
+                qoi(name, frame)
+        for name in ("photo", "alpha"):
+            qoi(name, "Bgra8")
+            for frame in ("Rgb8", "Rgba8", "Bgra8"):
+                qoi(name, frame, linear=True)
+    else:
+        raise GenerateError(f"no encode cases for {fmt}")
+    return sorted(cases, key=lambda case: case["id"])
+
+
+def simple_encode_frame(directory, entry, frame_format):
+    """(width, height, samples) of a source as a frame of the named format, in the canonical rgba16 form the managed
+    decode is written in: an 8-bit format keeps each sample's high byte (v * 257), a gray format takes the red
+    channel, and a format without alpha is opaque."""
+    width, height, samples = read_pam16(os.path.join(directory, entry["file"]))
+    out = bytearray(samples)
+    if frame_format.endswith("8"):
+        out[1::2] = out[0::2]
+    if frame_format.startswith("Gray"):
+        for channel in (2, 4):
+            out[channel::8] = out[0::8]
+            out[channel + 1 :: 8] = out[1::8]
+    if frame_format not in SIMPLE_ENCODE_ALPHA_FORMATS:
+        opaque = b"\xff" * (width * height)
+        out[6::8] = opaque
+        out[7::8] = opaque
+    return width, height, bytes(out)
+
+
+def simple_encode_reference(fmt, case, tool, output, scratch):
+    """Decodes one output with its format's reference tool: ("refuses", its message, []) or ("decodes", "", the
+    frames as read_pam16 tuples, an icon's in directory order). ico_reference reads a cursor's entries itself, each
+    handed to libnsbmp as a one-entry icon, and a PNG entry with libpng."""
+    case_id = case["id"]
+    target = os.path.join(scratch, f"{case_id}-reference" + ("" if fmt == "ico" else ".pam"))
+    try:
+        result = subprocess.run([tool, output, target], capture_output=True, text=True, timeout=CASE_TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired:
+        raise GenerateError(f"::error::{case_id}: the reference tool timed out after {CASE_TIMEOUT_SECONDS} s") from None
+    message = " | ".join(result.stderr.split("\n")).strip(" |")
+    if result.returncode == 3:
+        return "refuses", message, []
+    if result.returncode != 0:
+        raise GenerateError(f"::error::{case_id}: the reference tool failed: exit {result.returncode}: {message}")
+    if fmt != "ico":
+        return "decodes", "", [read_pam16(target)]
+    return "decodes", "", [read_pam16(f"{target}-{line.split()[0]}.pam") for line in result.stdout.splitlines()]
+
+
+def simple_encode_same(case, decoded, managed):
+    """Whether the reference's frames are the managed decoder's. A 16-bit BMP is compared on the bits it stores:
+    libnsbmp widens a 5 or 6-bit channel with zero low bits where the decoder replicates the top ones (list B (h))."""
+    depth = case["options"].get("depth")
+    if depth not in ("Rgb555", "Rgb565") or "codec" in case:
+        return decoded == managed
+    if [frame[:2] for frame in decoded] != [frame[:2] for frame in managed]:
+        return False
+    shifts = (3, 2 if depth == "Rgb565" else 3, 3)
+    for (_, _, ours), (_, _, theirs) in zip(managed, decoded):
+        for channel, shift in enumerate(shifts):
+            if any(a >> shift != b >> shift for a, b in zip(ours[2 * channel :: 8], theirs[2 * channel :: 8])):
+                return False
+        if ours[6::8] != theirs[6::8] or ours[7::8] != theirs[7::8]:
+            return False
+    return len(decoded) == len(managed)
+
+
+def simple_encode_check(name, document, case, directory, output, managed_prefix, tools, scratch, oracle_ids):
+    """The reference checks of spec section 6 on one encoded case; returns what fails. document is the encode.json
+    holding the case and directory its corpus; output is the managed encoder's file and managed_prefix that file as
+    the managed decoder read it back (<prefix>-<k>.pam, or <prefix>.f32); tools maps a reference tool's name to its
+    path. The format's reference tool must read the output to the managed decoder's pixels, a PFM being checked by
+    pfmtopam instead; an exact case's managed decode must be its frames; a QOI must be qoi_encode's bytes. A case
+    of oracle_ids (source.json's generatorOracle) is one the reference does not read, so it must be exact."""
+    fmt = name.removesuffix("-encode")
+    case_id = case["id"]
+    os.makedirs(scratch, exist_ok=True)
+    by_name = {source["name"]: source for source in document["sources"]}
+    entries = [by_name[source] for source in case["sources"]]
+    tool_name = SIMPLE_RECIPES[FORMATS[name]["build"]][1][0]
+    failures = []
+    if case["frameFormat"].endswith("Float32"):
+        entry, managed = entries[0], f"{managed_prefix}.f32"
+        failures += pfmtopam_problems({"id": case_id, "width": entry["width"], "height": entry["height"],
+                                       "channels": entry["channels"]}, tools["pfmtopam"], output, managed)
+        with open(managed, "rb") as a, open(os.path.join(directory, entry["file"]), "rb") as b:
+            if case["exact"] and a.read() != b.read():
+                failures.append(f"{case_id}: the managed decode differs from its source {entry['name']}")
+        return failures
+
+    frames = [simple_encode_frame(directory, entry, case["frameFormat"]) for entry in entries]
+    paths = [f"{managed_prefix}-{k}.pam" for k in range(len(frames) + 1)]
+    if not all(os.path.isfile(path) for path in paths[:-1]) or os.path.isfile(paths[-1]):
+        return [f"{case_id}: the managed decoder does not keep one frame for each of its {len(frames)} sources"]
+    managed = [read_pam16(path) for path in paths[:-1]]
+    state, message, decoded = simple_encode_reference(fmt, case, tools[tool_name], output, scratch)
+    reads = state == "decodes" and simple_encode_same(case, decoded, managed)
+    if case_id in oracle_ids:
+        if reads:
+            failures.append(f"{case_id}: source.json lists it under generatorOracle, but {tool_name} reads it")
+        if not case["exact"]:
+            failures.append(f"{case_id}: source.json lists it under generatorOracle, where only its source vouches for "
+                            f"it, and it is not exact")
+    elif state == "refuses":
+        failures.append(f"{case_id}: {tool_name} refuses it ({message})")
+    elif not reads:
+        failures.append(f"{case_id}: {tool_name} decodes other pixels than the managed decoder")
+    if case["exact"] and managed != frames:
+        failures.append(f"{case_id}: the managed decode differs from its source {', '.join(case['sources'])}")
+    if fmt == "qoi":
+        canonical = os.path.join(scratch, f"{case_id}-frame.pam")
+        expected = os.path.join(scratch, f"{case_id}-qoi_encode.qoi")
+        write_pam16(canonical, *frames[0])
+        result = subprocess.run([tools[tool_name], "--encode", canonical, "3" if case["frameFormat"] == "Rgb8" else "4",
+                                 expected], capture_output=True, text=True, timeout=CASE_TIMEOUT_SECONDS)
+        if result.returncode != 0:
+            failures.append(f"{case_id}: qoi_encode refuses its frame ({result.stderr.strip()})")
+        else:
+            with open(expected, "rb") as a, open(output, "rb") as b:
+                reference = bytearray(a.read())
+                # qoi_reference --encode writes the sRGB colourspace byte; the header's byte 13 is the only difference.
+                reference[13] = 1 if case["options"]["linearColorspace"] else 0
+                if bytes(reference) != b.read():
+                    failures.append(f"{case_id}: its bytes are not qoi_encode's (qoi_reference --encode)")
+    return failures
+
+
+def simple_encode_tools(spec, source, root, reference_tool):
+    """{tool: path} of an encode corpus's reference tools: beside reference_tool when one is given, else built from
+    the decode corpus's pins."""
+    if reference_tool:
+        return {tool: os.path.join(os.path.dirname(os.path.abspath(reference_tool)), tool)
+                for tool in SIMPLE_RECIPES[spec["build"]][1]}
+    return build_simple_reference(spec["build"], reference_pin(source, root))
+
+
+def simple_encode_run(name, document, directory, cases_file, host, tools, work, oracle, recorded):
+    """Runs the host over cases_file and checks every case without a pending mark; returns what fails. With recorded,
+    each output's SHA-256 must be the one its case records; without, it is written into the case."""
+    fmt = name.removesuffix("-encode")
+    out = os.path.join(work, "outputs")
+    run(host + [fmt, cases_file, out], timeout=GENERATOR_TIMEOUT_SECONDS)
+    failures = [f"{case_id}: source.json lists it under generatorOracle and the corpus has no such case"
+                for case_id in sorted(oracle - {case["id"] for case in document["cases"]})]
+    for case in document["cases"]:
+        case_id = case["id"]
+        output = os.path.join(out, f"{case_id}.{case.get('codec', fmt)}")
+        digest = file_sha256(output)
+        if not recorded:
+            case["sha256"] = digest
+        elif digest != case["sha256"]:
+            failures.append(f"{case_id}: the managed encoder writes {digest}; the corpus records {case['sha256']}")
+        if case.get("pending"):
+            continue
+        failures += simple_encode_check(name, document, case, directory, output, os.path.join(out, f"{case_id}-managed"),
+                                        tools, os.path.join(work, "scratch"), oracle)
+    return failures
+
+
+def generate_simple_encode(name, spec, source, tree, work, root, reference_tool, encoder_tool, carry_from):
+    """Writes a simple format's encode corpus into tree: the sources in sources/ and encode.json with the SHA-256 of
+    the managed encoder's output for every case; the outputs themselves are not kept. Every output passes
+    simple_encode_check. A case the committed corpus marks pending keeps its mark and is not checked."""
+    fmt = name.removesuffix("-encode")
+    for sub in ("cases", "references"):
+        os.rmdir(os.path.join(tree, sub))
+    sources_dir = os.path.join(tree, "sources")
+    os.makedirs(sources_dir)
+    photos = [entry for entry in source.get("sources", []) if entry["kind"] == "generator"]
+    if len(photos) != 1:
+        raise GenerateError(f"{name} needs exactly one generator source, the photograph")
+    photo = os.path.join(work, "photo.pam")
+    generator_image(photos[0], work, photo)
+    images = simple_encode_sources(read_pnm(photo))
+    cases = simple_encode_cases(fmt, images)
+    if carry_from and os.path.isfile(os.path.join(carry_from, "encode.json")):
+        marks = {case["id"]: case["pending"] for case in load_encode(carry_from)["cases"] if case.get("pending")}
+        for case in cases:
+            if case["id"] in marks:
+                case["pending"] = marks[case["id"]]
+    used = sorted({source_name for case in cases for source_name in case["sources"]})
+    for source_name in used:
+        with open(os.path.join(sources_dir, images[source_name]["file"]), "wb") as f:
+            f.write(images[source_name]["data"])
+    if any(case.get("icc") for case in cases):
+        with open(os.path.join(tree, SIMPLE_ENCODE_ICC), "wb") as f:
+            f.write(png_icc_block())
+    check_caps(name, source, tree, len(cases), root)
+
+    tools = simple_encode_tools(spec, source, root, reference_tool)
+    host = [encoder_tool] if encoder_tool else encode_host(work, "simple-encode-host", SIMPLE_ENCODE_HOST)
+    reference = tools[SIMPLE_RECIPES[spec["build"]][1][0]]
+    document = {"schemaVersion": 1,
+                "format": name,
+                "reference": {"library": spec["build"], "version": run([reference, "--version"]).stdout.strip(),
+                              "compiler": "n/a" if reference_tool else run(["cc", "--version"]).stdout.splitlines()[0].strip(),
+                              "os": os_name(), "dotnet": run(host + ["--version"]).stdout.strip()},
+                "sources": [{"name": source_name, "file": f"sources/{images[source_name]['file']}",
+                             **{key: images[source_name][key] for key in ("width", "height", "channels")
+                                if key in images[source_name]}} for source_name in used],
+                "cases": cases}
+    cases_file = os.path.join(tree, "encode.json")
+    write_json(cases_file, document)
+    oracle = {entry["id"] for entry in source.get("generatorOracle", [])}
+    failures = simple_encode_run(name, document, tree, cases_file, host, tools, work, oracle, recorded=False)
+    if failures:
+        raise GenerateError("::error::" + "\n::error::".join(f"conformance/{name}: {line}" for line in failures))
+    order = ("id", "codec", "sources", "frameFormat", "options", "icc", "sha256", "exact", "pending")
+    document["cases"] = [{key: case[key] for key in order if key in case} for case in cases]
+    write_json(cases_file, document)
+
+
+def verify_simple_encode(name, spec, committed, root, reference_tool=None, encoder_tool=None):
+    """The reference half of references=<fmt>-encode:verify: every case of the committed corpus is encoded again by
+    simple-encode-host, must give its recorded SHA-256 and must pass simple_encode_check. Returns the exit status."""
+    document = load_encode(committed)
+    with open(os.path.join(root, name, "source.json"), encoding="utf-8") as f:
+        source = json.load(f)
+    work = tempfile.mkdtemp(prefix=f".verify-{name}-", dir=os.environ.get("TMPDIR"))
+    try:
+        tools = simple_encode_tools(spec, source, root, reference_tool)
+        host = [encoder_tool] if encoder_tool else encode_host(work, "simple-encode-host", SIMPLE_ENCODE_HOST)
+        oracle = {entry["id"] for entry in source.get("generatorOracle", [])}
+        failures = simple_encode_run(name, document, committed, os.path.join(os.path.abspath(committed), "encode.json"),
+                                     host, tools, work, oracle, recorded=True)
+        for line in failures:
+            print(f"::error::{line}")
+        return 1 if failures else 0
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
 
 
 def webp_encode_sources(photo):
@@ -2395,6 +3456,8 @@ def compile_tool(spec, source, work):
         return build_libpng_apng(source)[0]
     if spec.get("build") == "libnsgif-giflib":
         return build_libnsgif_giflib(source)[0]
+    if spec.get("build") in SIMPLE_RECIPES:
+        return build_simple_reference(spec["build"], source)[os.path.splitext(spec["source"])[0]]
     if spec.get("build") == "libwebp":
         return build_libwebp(source)["webp_reference"]
     if spec.get("build") == "libjpeg-turbo":
@@ -2570,6 +3633,109 @@ def build_libnsgif_giflib(source):
     finally:
         shutil.rmtree(work, ignore_errors=True)
     return tools
+
+
+def build_simple_reference(recipe, source):
+    """Builds the tools of one simple-formats recipe from its pinned sources with a direct cc, into a cache directory
+    keyed by the recipe, the pins and the tools' sources (and the system libpng's version for libnsbmp-libpng);
+    returns {tool: path}."""
+    names, tools = SIMPLE_RECIPES[recipe]
+    libraries = {entry["name"]: entry for entry in source.get("sources", []) if entry["kind"] == "library"}
+    if sorted(libraries) != sorted(names):
+        raise GenerateError(f"source.json must list exactly the library sources {', '.join(names)}")
+    entries = [libraries[name] for name in names]
+    tool_sources = [os.path.join(HERE, f"{tool}.c") for tool in tools if os.path.isfile(os.path.join(HERE, f"{tool}.c"))]
+    key = hashlib.sha256(recipe.encode() + b"\n")
+    for entry in entries:
+        key.update(entry["sha256"].encode() + b"\n")
+    for path in tool_sources:
+        key.update(file_sha256(path).encode() + b"\n")
+    png_flags = []
+    if recipe == "libnsbmp-libpng":
+        key.update(run(["pkg-config", "--modversion", "libpng"]).stdout.strip().encode())
+        png_flags = shlex.split(run(["pkg-config", "--cflags", "--libs", "libpng"]).stdout)
+    cache = os.environ.get("DARKRAISE_CONFORMANCE_CACHE") or os.path.expanduser("~/.cache/darkraise-conformance")
+    target = os.path.join(cache, "build", f"{recipe}-{key.hexdigest()[:16]}")
+    paths = {tool: os.path.join(target, tool) for tool in tools}
+    if all(os.path.isfile(path) for path in paths.values()):
+        return paths
+
+    fetched = fetch_sources({"sources": entries})
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    work = tempfile.mkdtemp(dir=os.path.dirname(target), prefix=".build-")
+    try:
+        timeout = SIMPLE_BUILD_TIMEOUT_SECONDS
+        staged = os.path.join(work, "tools")
+        os.makedirs(staged)
+        first = entries[0]
+        label = "Netpbm" if recipe == "netpbm" else first["name"]
+        version = f'-DREFERENCE_VERSION="{label} {first["version"]}"'
+        if recipe in ("libnsbmp", "libnsbmp-libpng"):
+            tree = unpack_library(fetched["libnsbmp"], os.path.join(work, "libnsbmp"))
+            tool = tools[0]
+            run(["cc", "-O2", "-std=c99", f"-I{os.path.join(tree, 'include')}", f"-I{os.path.join(tree, 'src')}",
+                 version, "-o", os.path.join(staged, tool), os.path.join(HERE, f"{tool}.c"),
+                 os.path.join(tree, "src", "libnsbmp.c"), *png_flags], timeout=timeout)
+        elif recipe in ("stb", "qoi"):
+            headers = os.path.join(work, "include")
+            os.makedirs(headers)
+            for name in names:
+                shutil.copyfile(fetched[name], os.path.join(headers, name))
+            tool = tools[0]
+            run(["cc", "-O2", f"-I{headers}", version, "-o", os.path.join(staged, tool),
+                 os.path.join(HERE, f"{tool}.c"), "-lm"], timeout=timeout)
+        else:
+            tree = unpack_library(fetched["netpbm"], os.path.join(work, "netpbm"))
+            build_netpbm_tools(tree, work, staged, first["version"], version, timeout)
+        if os.path.isdir(target):
+            shutil.rmtree(target)
+        os.replace(staged, target)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return paths
+
+
+def build_netpbm_tools(tree, work, staged, release, version, timeout):
+    """Compiles libnetpbm's objects with the headers its make rules generate (pm_config.h from pm_config.in.h and
+    endiangen, version.h, an empty compile.h), then links pnm_reference and converter/other/pfmtopam.c with them."""
+    lib = os.path.join(tree, "lib")
+    util = os.path.join(lib, "util")
+    generated = os.path.join(work, "netpbm-include")
+    imported = os.path.join(generated, "netpbm")
+    objects_dir = os.path.join(work, "netpbm-objects")
+    for directory in (imported, objects_dir):
+        os.makedirs(directory)
+    endiangen = os.path.join(work, "endiangen")
+    run(["cc", "-O2", "-o", endiangen, os.path.join(tree, "buildtools", "endiangen.c")], timeout=timeout)
+    with open(os.path.join(tree, "pm_config.in.h"), encoding="utf-8", errors="surrogateescape") as f:
+        template = f.read()
+    # The values config.mk gives on a POSIX host.
+    config = ("/* pm_config.h generated by generate.py */\n#ifndef PM_CONFIG_H\n#define PM_CONFIG_H\n"
+              "#include <inttypes.h>\n#define HAVE_INT64 1\n#define WANT_SSE 0\n#define HAVE_FORK 1\n"
+              '#define RGB_DB_PATH ""\n' + template + run([endiangen]).stdout + "#endif\n")
+    headers = {
+        "pm_config.h": config,
+        "version.h": f'#define NETPBM_VERSION "Netpbm {release}"\n',
+        "compile.h": "/* compile.h: no build stamp */\n",
+    }
+    for name, text in headers.items():
+        for directory in (generated, imported):
+            with open(os.path.join(directory, name), "w", encoding="utf-8", errors="surrogateescape") as f:
+                f.write(text)
+    for directory in (lib, util):
+        for name in os.listdir(directory):
+            if name.endswith(".h"):
+                shutil.copyfile(os.path.join(directory, name), os.path.join(imported, name))
+    includes = [f"-I{generated}", f"-I{imported}", f"-I{lib}", f"-I{util}"]
+    objects = []
+    for name in NETPBM_LIB_SOURCES:
+        obj = os.path.join(objects_dir, name.replace("/", "-")[:-2] + ".o")
+        run(["cc", "-O2", *includes, "-c", os.path.join(lib, name), "-o", obj], timeout=timeout)
+        objects.append(obj)
+    run(["cc", "-O2", *includes, version, "-o", os.path.join(staged, "pnm_reference"),
+         os.path.join(HERE, "pnm_reference.c"), *objects, "-lm"], timeout=timeout)
+    run(["cc", "-O2", *includes, "-o", os.path.join(staged, "pfmtopam"),
+         os.path.join(tree, "converter", "other", "pfmtopam.c"), *objects, "-lm"], timeout=timeout)
 
 
 def libwebp_compile_command(source, tree, out, simd_off_flags, extra=()):

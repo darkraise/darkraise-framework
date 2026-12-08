@@ -16,7 +16,11 @@ public sealed class CheckRegistryTests
         "Imaging/Codecs/Png",
         "Imaging/Codecs/Bmp",
         "Imaging/Codecs/Gif",
+        "Imaging/Codecs/Ico",
         "Imaging/Codecs/Jpeg",
+        "Imaging/Codecs/Pnm",
+        "Imaging/Codecs/Qoi",
+        "Imaging/Codecs/Tga",
         "Imaging/Pixels",
         "Imaging",
         "Settings",
@@ -102,7 +106,18 @@ public sealed class CheckRegistryTests
         "WebP encodes give pinned hashes",
     ];
 
-    // The PNG, GIF and WebP checks are listed by name too, so a missing one fails under its own name.
+    internal static readonly (string Module, string Name)[] SimpleChecks =
+    [
+        ("Imaging/Codecs/Bmp", "BMP variants decode and round-trip"),
+        ("Imaging/Codecs/Ico", "icons decode and round-trip"),
+        ("Imaging/Codecs/Tga", "TGA variants decode and round-trip"),
+        ("Imaging/Codecs/Pnm", "PNM variants decode and round-trip"),
+        ("Imaging/Codecs/Qoi", "QOI decodes and round-trips"),
+    ];
+
+    private static readonly string[] BmpFileChecks = ["24-bit file decodes", "32-bit BI_BITFIELDS file decodes"];
+
+    // The PNG, GIF, WebP and simple format checks are listed by name too, so a missing one fails under its own name.
     public static TheoryData<string, string> Checks()
     {
         TheoryData<string, string> data = [];
@@ -122,6 +137,11 @@ public sealed class CheckRegistryTests
         {
             if (!CheckRegistry.All.Any(c => c.Module == "Imaging/Codecs/WebP" && c.Name == name))
                 data.Add("Imaging/Codecs/WebP", name);
+        }
+        foreach ((string module, string name) in SimpleChecks)
+        {
+            if (!CheckRegistry.All.Any(c => c.Module == module && c.Name == name))
+                data.Add(module, name);
         }
         return data;
     }
@@ -151,6 +171,13 @@ public sealed class CheckRegistryTests
         foreach (string name in JpegChecks)
             Assert.True(CheckRegistry.All.Any(c => c.Module == "Imaging/Codecs/Jpeg" && c.Name == name), $"no jpeg check {name}");
 
+        foreach ((string module, string name) in SimpleChecks)
+        {
+            string[] expected = module == "Imaging/Codecs/Bmp" ? [.. BmpFileChecks, name] : [name];
+            Assert.Equal(expected, CheckRegistry.All.Where(c => c.Module == module).Select(c => c.Name));
+        }
+
+        Assert.Equal(116, CheckRegistry.All.Count);
         Assert.Equal(CheckRegistry.All.Count, CheckRegistry.All.Select(c => (c.Module, c.Name)).Distinct().Count());
 
         string source = Path.Combine(RepositoryRoot(), "src", "Darkraise");

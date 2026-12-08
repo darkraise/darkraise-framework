@@ -28,6 +28,14 @@ public sealed class BenchCommandTests : IDisposable
         .. Enumerable.Range(0, 4).Select(k => Path.Combine(Path.GetTempPath(), $"darkraise-bench-{Guid.NewGuid():N}-{k}.webp")),
     ];
 
+    // A BMP, a TGA, a PPM and a QOI of one image: each simple-format row reads the one of its format.
+    private readonly string[] _simpleFiles =
+    [
+        .. new[] { "bmp", "tga", "ppm", "qoi" }.Select(extension =>
+            Path.Combine(Path.GetTempPath(), $"darkraise-bench-{Guid.NewGuid():N}.{extension}")
+        ),
+    ];
+
     public BenchCommandTests()
     {
         using var buffer = PixelBuffer.Allocate(4, 3, PixelFormat.Rgba8);
@@ -73,6 +81,10 @@ public sealed class BenchCommandTests : IDisposable
             };
             new WebPCodec().Encode(frames, stream, new WebPEncoderOptions { Lossless = k == 1 }, CancellationToken.None);
         }
+
+        byte[][] simple = BenchRowsTests.SimpleFiles(opaque);
+        for (int k = 0; k < _simpleFiles.Length; k++)
+            File.WriteAllBytes(_simpleFiles[k], simple[k]);
     }
 
     public void Dispose()
@@ -81,6 +93,8 @@ public sealed class BenchCommandTests : IDisposable
         foreach (string file in _jpegFiles)
             File.Delete(file);
         foreach (string file in _webpFiles)
+            File.Delete(file);
+        foreach (string file in _simpleFiles)
             File.Delete(file);
     }
 
@@ -108,6 +122,14 @@ public sealed class BenchCommandTests : IDisposable
             "webp.decode.anim",
             "webp.encode.lossy",
             "webp.encode.lossless",
+            "bmp.decode",
+            "bmp.encode",
+            "tga.decode",
+            "tga.encode",
+            "pnm.decode",
+            "pnm.encode",
+            "qoi.decode",
+            "qoi.encode",
             "data.postgres.driver.bykey",
             "data.postgres.driver.list",
             "data.postgres.driver.insert",
@@ -269,6 +291,7 @@ public sealed class BenchCommandTests : IDisposable
         string[] files =
             id.StartsWith("jpeg.", StringComparison.Ordinal) ? _jpegFiles
             : id.StartsWith("webp.", StringComparison.Ordinal) ? _webpFiles
+            : id[..4] is "bmp." or "tga." or "pnm." or "qoi." ? _simpleFiles
             : [_file];
         // The WebP encode rows take the options rows.json gives them; every other row reached here takes none.
         string options = id.StartsWith("webp.encode.", StringComparison.Ordinal) ? RowOptionsText(id) : "{}";

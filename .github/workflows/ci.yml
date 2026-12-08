@@ -256,21 +256,31 @@ jobs:
       - if: steps.value.outputs.format == 'png-encode' || steps.value.outputs.format == 'gif-encode' || steps.value.outputs.format == 'webp-encode'
         uses: ./.github/actions/setup-dotnet
 
+      # The five simple encode corpora write their outputs through tools/conformance/simple-encode-host.
+      - if: contains(fromJSON('["bmp-encode", "ico-encode", "tga-encode", "pnm-encode", "qoi-encode"]'), steps.value.outputs.format)
+        uses: ./.github/actions/setup-dotnet
+
       - name: Tool check
         run: |
           # The tool list is one line of space-separated specs, split into arguments on purpose.
           tools/ci-tool-check.sh $(python3 tools/conformance/generate.py "${REFERENCES%:verify}" --tools)
 
+      # A generator may read committed cases of another corpus (bmp nests a PNG and a JPEG case): --inputs names them.
       - name: Committed corpus
         run: |
-          dir="tests/assets/verification/conformance/${REFERENCES%:verify}"
+          format="${REFERENCES%:verify}"
+          dir="tests/assets/verification/conformance/$format"
+          include="$(python3 tools/conformance/generate.py "$format" --inputs)"
           if [ -f "$dir/manifest.json" ] || [ -f "$dir/encode.json" ]; then
+            include="$dir/**${include:+,$include}"
+          else
+            echo "no committed corpus: first generation"
+          fi
+          if [ -n "$include" ]; then
             tools/ci-tool-check.sh git-lfs
             git lfs install --local --skip-smudge
             git config lfs.storage "${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
-            git lfs pull --include "$dir/**"
-          else
-            echo "no committed corpus: first generation"
+            git lfs pull --include "$include"
           fi
 
       - name: Generate twice
@@ -514,6 +524,11 @@ jobs:
           if [ "$FUZZ" = jpeg-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.jpeg)"; fi
           if [ "$FUZZ" = gif-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.gif)"; fi
           if [ "$FUZZ" = webp-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.webp)"; fi
+          if [ "$FUZZ" = bmp-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.bmp)"; fi
+          if [ "$FUZZ" = ico-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.ico)"; fi
+          if [ "$FUZZ" = tga-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.tga)"; fi
+          if [ "$FUZZ" = pnm-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.pnm)"; fi
+          if [ "$FUZZ" = qoi-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.qoi)"; fi
           if [ -n "$include" ]; then git lfs pull --include "$include"; fi
           after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           downloaded=$((after - before))
@@ -534,6 +549,11 @@ jobs:
           if [ "$FUZZ" = jpeg-decode ]; then seeds=(--seeds tests/assets/verification/conformance/jpeg/cases); fi
           if [ "$FUZZ" = gif-decode ]; then seeds=(--seeds tests/assets/verification/conformance/gif/cases --seeds tests/assets/verification/fuzz/gif-decode/seeds); fi
           if [ "$FUZZ" = webp-decode ]; then seeds=(--seeds tests/assets/verification/conformance/webp/cases --seeds tests/assets/verification/fuzz/webp-decode/seeds); fi
+          if [ "$FUZZ" = bmp-decode ]; then seeds=(--seeds tests/assets/verification/conformance/bmp/cases --seeds tests/assets/verification/fuzz/bmp-decode/seeds); fi
+          if [ "$FUZZ" = ico-decode ]; then seeds=(--seeds tests/assets/verification/conformance/ico/cases --seeds tests/assets/verification/fuzz/ico-decode/seeds); fi
+          if [ "$FUZZ" = tga-decode ]; then seeds=(--seeds tests/assets/verification/conformance/tga/cases --seeds tests/assets/verification/fuzz/tga-decode/seeds); fi
+          if [ "$FUZZ" = pnm-decode ]; then seeds=(--seeds tests/assets/verification/conformance/pnm/cases --seeds tests/assets/verification/fuzz/pnm-decode/seeds); fi
+          if [ "$FUZZ" = qoi-decode ]; then seeds=(--seeds tests/assets/verification/conformance/qoi/cases --seeds tests/assets/verification/fuzz/qoi-decode/seeds); fi
           python3 tools/fuzz/run.py --target "$FUZZ" --minutes "$FUZZ_MINUTES" --published "$RUNNER_TEMP/fuzz" \
             --sharpfuzz "$RUNNER_TEMP/tools/sharpfuzz" "${seeds[@]}" \
             --out "$RUNNER_TEMP/fuzz-out" --summary "$GITHUB_STEP_SUMMARY"
@@ -616,7 +636,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 111
+          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 116
           --results "$GITHUB_WORKSPACE/test-results/aot/${{ matrix.rid }}/aot.trx"
 
       # Runs whatever the first publish did, so one red leg does not hide the other's result.
@@ -632,7 +652,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 111
+          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 116
           --results "$GITHUB_WORKSPACE/test-results/aot/win-x64-v3/aot.trx"
 
       # Runs whatever the check app's publishes did, so a red check app does not hide the framework tests.

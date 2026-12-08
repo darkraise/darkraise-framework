@@ -365,9 +365,9 @@ public sealed class ExportServiceGifWebPTests
 
     // Contracts: GifOptions reaches the encoder as GifEncoderOptions { Dither = FloydSteinberg or None, LoopCount = 1 }.
     [Theory]
-    [InlineData(true, GifDither.FloydSteinberg)]
-    [InlineData(false, GifDither.None)]
-    public async Task Gif_options_map_to_the_encoder(bool dither, GifDither expected)
+    [InlineData(true, PaletteDither.FloydSteinberg)]
+    [InlineData(false, PaletteDither.None)]
+    public async Task Gif_options_map_to_the_encoder(bool dither, PaletteDither expected)
     {
         var codec = new CapturingGifCodec();
         await using var engine = TestEngines.Create(

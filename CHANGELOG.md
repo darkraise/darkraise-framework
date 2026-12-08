@@ -30,6 +30,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   to libwebp 1.6.0 on the `conformance/webp-encode` corpus, through `WebPEncoderOptions` (`Lossless`, `Quality`,
   `Effort`, `Exact`, `LoopCount`, `MaxKeyframeDistance`) with ICC, EXIF and XMP. Fuzzed as `webp-decode`, benchmarked by
   the `webp.*` rows and checked under NativeAOT (`src/Darkraise/Imaging/README.md` § WebP).
+- Five portable codecs in `CodecRegistry.CreateDefault()`: `IcoCodec` and `CurCodec` (bitmap and PNG entries, every
+  image a frame, best first; `IconDirectory` lists the entries with their sizes, hotspots and frames), `TgaCodec`
+  (types 1, 2, 3, 9, 10 and 11, detected by extension), `PnmCodec` (PBM, PGM, PPM, PAM and PFM) and `QoiCodec` (a
+  port of `qoi.h`), each decoding damaged files with a warning and encoding through its options record
+  (`IcoEncoderOptions`, `CurEncoderOptions`, `TgaEncoderOptions`, `PnmEncoderOptions`, `QoiEncoderOptions`). Checked
+  against libnsbmp, stb_image, Netpbm and `qoi.h` by the conformance corpora, fuzzed as `ico-decode`, `tga-decode`,
+  `pnm-decode` and `qoi-decode`, benchmarked by the `tga.*`, `pnm.*` and `qoi.*` rows and checked under NativeAOT
+  (`src/Darkraise/Imaging/README.md` § ICO and CUR, TGA, PNM, QOI).
+- BMP encoding: `BmpCodec` writes one `Bgra8` or `Rgba8` frame at the depth `BmpEncoderOptions.Depth` names
+  (`Indexed1` to `Argb32`), with `Rle` for the 4 and 8-bit depths and the frame's ICC profile.
+- BMP decoding of OS/2 2.x headers (16 to 64 bytes) and 52 and 56-byte headers, 2-bit images, OS/2 RLE24,
+  `BI_ALPHABITFIELDS`, any contiguous masks, and `BI_PNG` and `BI_JPEG` payloads; `ImageInfo.IccProfile` reports the
+  profile a 124-byte header embeds. Fuzzed as `bmp-decode` and benchmarked by the `bmp.*` rows.
+- `PaletteQuantizer` and `PaletteDither` (`Darkraise.Imaging.Codecs`): the quantizer and dither choices every
+  palette-writing encoder shares (GIF, BMP, ICO, CUR and TGA).
 
 - `ViewBase.Cleanup()`: releases a view, running `OnCleanup` the first time only, so a host that composes views by
   hand and a `NavigationHost` can both call it. `ViewBase.OnCleanup` is now `protected internal`, so a view in
@@ -274,6 +289,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Breaking:** `GifQuantizerKind` and `GifDither` (`Darkraise.Imaging.Codecs.Gif`) are replaced by `PaletteQuantizer`
+  and `PaletteDither` in `Darkraise.Imaging.Codecs`, with the member names unchanged (`MedianCut`, `Wu`; `None`,
+  `FloydSteinberg`, `Ordered`); `GifEncoderOptions.Quantizer` and `Dither` take the new types and GIF output is
+  byte-identical.
+- `CodecRegistry.CreateDefault()` holds ten codecs (ICO, CUR, TGA, PNM and QOI after WebP), so the registry's sniff
+  read is 22 bytes.
+- BMP decoding follows libnsbmp where it differed (owner ruling of 2026-12-07 on
+  `tools/conformance/bmp_outcome_changes.json`):
+  - A BMP that ends inside its pixel data decodes with the warning `bmp.truncated`, its missing pixels transparent
+    black, instead of failing with `MalformedFileException`.
+  - A pixel no RLE4 or RLE8 command paints is transparent (0, 0, 0, 0), not opaque black.
+  - Alpha is honoured for more mask layouts: `BI_BITFIELDS` with an alpha mask in a 56, 108 or 124-byte header,
+    whatever the order or width of the masks (swapped colours, 4, 7 or 10-bit channels, 16-bit 4-4-4-4 and 1-5-5-5).
+  - A 16-byte header, a 2-bit image, a 16-bit image under a 12-byte header and compression 4 at 24 bits (OS/2 RLE24)
+    decode instead of failing; compression 6 at 32 bits is read as `BI_ALPHABITFIELDS`, so such a file is refused only
+    when one of its masks is not one run of bits.
 - **Breaking:** `CodecRegistry.CreateDefault()` holds `WebPCodec`, so the default registry decodes and encodes WebP. A
   host WebP codec added after `CreateDefault()` at `CodecPriority.Default` now loses to `WebPCodec`, because codecs of
   equal priority resolve in the order they were added; one added above `CodecPriority.Default` still takes WebP.
@@ -308,7 +339,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Code that serialises a `JobRecord` with reflection-based `System.Text.Json` (a dashboard endpoint, for example) now
   also emits `claimId` and `heartbeatAt`, because that serializer honours `[JsonInclude]` on internal properties.
 
-- `GifEncoderOptions.Dither` is a `GifDither` (`None`, `FloydSteinberg`, `Ordered`) instead of a `bool`, and
+- `GifEncoderOptions.Dither` is a `PaletteDither` (`None`, `FloydSteinberg`, `Ordered`) instead of a `bool`, and
   `LoopForever` is replaced by `LoopCount` (plays, 0 forever). `CodecRegistryBuilder.AddWindowsCodecs()` skips
   `WicGifCodec` on a builder from `CodecRegistry.CreateDefault()`, whose `GifCodec` now decodes too; a host adds
   `new WicGifCodec()` above `CodecPriority.Default` to keep WIC for GIF.

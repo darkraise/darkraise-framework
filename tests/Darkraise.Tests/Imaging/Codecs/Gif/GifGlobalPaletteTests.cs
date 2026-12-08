@@ -133,12 +133,12 @@ public sealed class GifGlobalPaletteTests
         Assert.Contains(PullLengths(GifPaletteMode.Local), length => length > 0);
     }
 
-    public static TheoryData<GifQuantizerKind, GifDither, GifPaletteMode> Options()
+    public static TheoryData<PaletteQuantizer, PaletteDither, GifPaletteMode> Options()
     {
-        var data = new TheoryData<GifQuantizerKind, GifDither, GifPaletteMode>();
-        foreach (GifQuantizerKind q in Enum.GetValues<GifQuantizerKind>())
+        var data = new TheoryData<PaletteQuantizer, PaletteDither, GifPaletteMode>();
+        foreach (PaletteQuantizer q in Enum.GetValues<PaletteQuantizer>())
         {
-            foreach (GifDither d in Enum.GetValues<GifDither>())
+            foreach (PaletteDither d in Enum.GetValues<PaletteDither>())
             {
                 foreach (GifPaletteMode m in Enum.GetValues<GifPaletteMode>())
                     data.Add(q, d, m);
@@ -149,7 +149,7 @@ public sealed class GifGlobalPaletteTests
 
     [Theory]
     [MemberData(nameof(Options))]
-    public void Exact_path_round_trips_in_both_modes(GifQuantizerKind quantizer, GifDither dither, GifPaletteMode mode)
+    public void Exact_path_round_trips_in_both_modes(PaletteQuantizer quantizer, PaletteDither dither, GifPaletteMode mode)
     {
         // 24 colours over the three frames with partial alpha on both sides of 128, a clearing frame 1 and a
         // transparent area in frame 0: 25 entries with the transparent one.
@@ -251,9 +251,9 @@ public sealed class GifGlobalPaletteTests
     }
 
     [Theory]
-    [InlineData(GifQuantizerKind.MedianCut)]
-    [InlineData(GifQuantizerKind.Wu)]
-    public void Global_reduces_every_frame_to_one_table(GifQuantizerKind quantizer)
+    [InlineData(PaletteQuantizer.MedianCut)]
+    [InlineData(PaletteQuantizer.Wu)]
+    public void Global_reduces_every_frame_to_one_table(PaletteQuantizer quantizer)
     {
         // 400 colours per frame, different in each, reduced to 15 entries plus frame 0's transparent one.
         byte[][] frames =

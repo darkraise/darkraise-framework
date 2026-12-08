@@ -19,6 +19,11 @@ BENCHMARK = os.path.join(ROOT, "tests", "assets", "verification", "benchmark", "
 GIF_BENCHMARK = os.path.join(ROOT, "tests", "assets", "verification", "benchmark", "gif")
 GIF_ENCODER = "Wu, 256 colours, no dither"
 WEBP_BENCHMARK = os.path.join(ROOT, "tests", "assets", "verification", "benchmark", "webp")
+SIMPLE_BENCH = os.path.join(ROOT, "tools", "benchmarks", "simple_bench.c")
+SIMPLE_BENCHMARK = os.path.join(ROOT, "tests", "assets", "verification", "benchmark", "simple")
+# Each extension of benchmark.simple: its codec id and the setting source.json's encoder line must name.
+SIMPLE_FORMATS = {".bmp": ("bmp", "24-bit BMP"), ".tga": ("tga", "24-bit run-length TGA, top-left origin"),
+                  ".ppm": ("pnm", "raw P6"), ".qoi": ("qoi", "3-channel sRGB QOI")}
 LFS_VERSION = "version https://git-lfs.github.com/spec/v1"
 ROWS = os.path.join(ROOT, "tests", "Darkraise.Benchmarks", "rows.json")
 CORRUPT = "PNG_BENCH_CORRUPT_ENCODE"
@@ -135,6 +140,60 @@ class GifCorpusTests(unittest.TestCase):
         for relative, expected in ((f"images/{image}", "lfs"), ("source.json", "unspecified")):
             with self.subTest(relative):
                 path = os.path.relpath(os.path.join(GIF_BENCHMARK, relative), ROOT)
+                proc = subprocess.run(["git", "check-attr", "filter", "--", path], cwd=ROOT, capture_output=True, text=True,
+                                      timeout=60)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertTrue(proc.stdout.strip().endswith(f"filter: {expected}"), proc.stdout)
+
+
+class SimpleCorpusTests(unittest.TestCase):
+    @staticmethod
+    def load():
+        with open(os.path.join(SIMPLE_BENCHMARK, "source.json"), encoding="utf-8") as f:
+            return json.load(f)
+
+    def test_every_file_matches_its_pin(self):
+        pins = {entry["name"]: entry for entry in self.load()["files"]}
+        images = os.path.join(SIMPLE_BENCHMARK, "images")
+        self.assertEqual(sorted(os.listdir(images)), sorted(pins))
+        for name, pin in sorted(pins.items()):
+            with self.subTest(name):
+                check_pin(self, os.path.join(images, name), pin)
+
+    def test_source_json(self):
+        source = self.load()
+        png = load_source()
+        self.assertEqual(source["schemaVersion"], 1)
+        self.assertEqual(source["licence"], png["licence"])
+        self.assertEqual(source["licenceSource"], png["licenceSource"])
+        self.assertIn("Kodak", source["origin"])
+        self.assertEqual(sorted(source["encoders"]), sorted(codec for codec, _ in SIMPLE_FORMATS.values()))
+        for codec, setting in SIMPLE_FORMATS.values():
+            with self.subTest(codec):
+                self.assertIn(setting, source["encoders"][codec])
+        files = source["files"]
+        names = [entry["name"] for entry in files]
+        self.assertEqual(names, sorted(names))
+        self.assertEqual(len(files), 96)
+        photographs = [entry["name"] for entry in png["files"]]
+        self.assertEqual(len(photographs), 24)
+        self.assertEqual(sorted(names), sorted(os.path.splitext(photograph)[0] + extension
+                                               for photograph in photographs for extension in SIMPLE_FORMATS))
+        for entry in files:
+            with self.subTest(entry["name"]):
+                self.assertEqual(sorted(entry), ["derivedFrom", "format", "name", "sha256", "size"])
+                stem, extension = os.path.splitext(entry["name"])
+                self.assertEqual(entry["derivedFrom"], f"benchmark/png/images/{stem}.png")
+                self.assertEqual(entry["format"], SIMPLE_FORMATS[extension][0])
+                self.assertIsInstance(entry["size"], int)
+                self.assertGreater(entry["size"], 0)
+                self.assertRegex(entry["sha256"], r"\A[0-9a-f]{64}\Z")
+
+    def test_attributes(self):
+        for relative, expected in (("images/kodim01.bmp", "lfs"), ("images/kodim01.qoi", "lfs"),
+                                   ("source.json", "unspecified")):
+            with self.subTest(relative):
+                path = os.path.relpath(os.path.join(SIMPLE_BENCHMARK, relative), ROOT)
                 proc = subprocess.run(["git", "check-attr", "filter", "--", path], cwd=ROOT, capture_output=True, text=True,
                                       timeout=60)
                 self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -399,6 +458,86 @@ class GifBenchBuildTests(unittest.TestCase):
                 self.assertEqual(native["row"], f"gif.{operation}")
                 self.assertEqual(native["library"], "libnsgif 1.0.0; giflib 5.2.2")
                 self.assertEqual(native["checksum"], managed["checksum"])
+
+
+SIMPLE_ROWS = ("bmp.decode", "tga.decode", "pnm.decode", "qoi.decode", "bmp.encode", "tga.encode", "pnm.encode",
+               "qoi.encode")
+CONFORMANCE = os.path.join(ROOT, "tests", "assets", "verification", "conformance")
+
+
+class SimpleBenchBuildTests(unittest.TestCase):
+    FILES = [os.path.join(SIMPLE_BENCHMARK, "images", "kodim01" + extension) for extension in sorted(SIMPLE_FORMATS)]
+
+    @classmethod
+    def setUpClass(cls):
+        if not gif_bench_tools():
+            raise unittest.SkipTest("needs cc, curl, dotnet, sha256sum and the network")
+        for path in cls.FILES:
+            with open(path, "rb") as f:
+                if f.read(len(LFS_VERSION)) == LFS_VERSION.encode():
+                    raise unittest.SkipTest(f"{os.path.relpath(path, ROOT)} is not fetched")
+        cls.dir = tempfile.mkdtemp(prefix="simple-bench-")
+        cls.addClassCleanup(shutil.rmtree, cls.dir, ignore_errors=True)
+        with open(ROWS, encoding="utf-8") as f:
+            cls.table = json.load(f)
+        build = cls.table["natives"]["simple"]["build"]
+        cls.native = os.path.join(cls.dir, "simple_bench")
+        command = build.replace("{out}", shlex.quote(cls.native)).replace("{source}", shlex.quote(SIMPLE_BENCH))
+        result = subprocess.run(["bash", "-c", command], cwd=ROOT, capture_output=True, text=True, timeout=600)
+        if result.returncode != 0:
+            raise AssertionError(f"{command} exited {result.returncode}: {result.stderr}")
+        harness = os.path.join(cls.dir, "harness")
+        try:
+            result = subprocess.run(["dotnet", "build", BENCH_PROJECT, "-c", "Release", "-o", harness, "-m:2", "-nologo",
+                                     "-v:q"], cwd=ROOT, capture_output=True, text=True, timeout=900)
+        finally:
+            subprocess.run(["dotnet", "build-server", "shutdown"], capture_output=True, timeout=120)
+        if result.returncode != 0:
+            raise AssertionError(f"dotnet build exited {result.returncode}: {result.stdout}{result.stderr}")
+        cls.managed = ["dotnet", os.path.join(harness, "darkraise-bench.dll")]
+
+    def run_side(self, argv, options):
+        result = subprocess.run(argv + ["--warmup", "0", "--passes", "1", "--options", options, *self.FILES],
+                                capture_output=True, text=True, timeout=600)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout.strip().splitlines()[-1])
+
+    def test_both_sides_agree(self):
+        versions = {}
+        for corpus in ("bmp", "tga", "pnm", "qoi"):
+            with open(os.path.join(CONFORMANCE, corpus, "source.json"), encoding="utf-8") as f:
+                versions.update({entry["name"]: entry["version"] for entry in json.load(f)["sources"]})
+        self.assertEqual(versions["stb_image.h"], versions["stb_image_write.h"])
+        library = (f"libnsbmp {versions['libnsbmp']}; stb {versions['stb_image.h']}; netpbm {versions['netpbm']}; "
+                   f"qoi {versions['qoi.h']}")
+        rows = {row["id"]: row for row in self.table["rows"]}
+        checksums = {}
+        for row_id in SIMPLE_ROWS:
+            with self.subTest(row_id):
+                row = rows[row_id]
+                options = json.dumps(row["options"], separators=(",", ":"))
+                native = self.run_side([self.native, row["operation"]], options)
+                managed = self.run_side(self.managed + ["run", row_id], options)
+                self.assertEqual(native["row"], "simple." + row["operation"])
+                self.assertEqual(managed["row"], row_id)
+                self.assertEqual(native["library"], library)
+                self.assertEqual(native["checksum"], managed["checksum"])
+                checksums[row_id] = native["checksum"]
+                if row_id.endswith(".encode"):
+                    for side in (native, managed):
+                        self.assertEqual(len(side["bytesOut"]), 1, side)
+                        self.assertGreater(side["bytesOut"][0], 0)
+                else:
+                    self.assertIsNone(native["bytesOut"])
+                    self.assertIsNone(managed["bytesOut"])
+                if row_id == "qoi.encode":
+                    self.assertEqual(native["bytesOut"], managed["bytesOut"])
+        self.assertEqual(len(checksums), len(SIMPLE_ROWS))
+        decoded = checksums["bmp.decode"]
+        for row_id in ("tga.decode", "pnm.decode", "qoi.decode", "bmp.encode", "tga.encode", "pnm.encode"):
+            with self.subTest(row_id):
+                self.assertEqual(checksums[row_id], decoded)
+        self.assertNotEqual(checksums["qoi.encode"], decoded)
 
 
 if __name__ == "__main__":
