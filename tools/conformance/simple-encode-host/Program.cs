@@ -122,7 +122,9 @@ static void Decode(CodecRegistry registry, SimpleEncodeCase row, byte[] encoded,
     if (row.FrameFormat.EndsWith("Float32", StringComparison.Ordinal))
     {
         using var floats = new BufferSink();
-        registry.Decode(source, new DecodeRequest(), floats, row.Extension);
+        ImageInfo read = registry.Decode(source, new DecodeRequest(), floats, row.Extension);
+        if (read.Warnings.Count != 0)
+            throw new InvalidDataException($"the output decodes with a warning: {read.Warnings[0].Message}");
         using PixelBuffer buffer = floats.TakeBuffer();
         if (buffer.Format.SampleType != SampleType.Float32)
             throw new InvalidDataException($"the output decodes as {buffer.Format}, not as floats");

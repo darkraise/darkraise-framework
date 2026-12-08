@@ -43,6 +43,11 @@ static unsigned char *read_file(const char *path, size_t *size)
         if (got == 0)
             break;
     }
+    if (ferror(in)) {
+        free(data);
+        fclose(in);
+        return NULL;
+    }
     fclose(in);
     *size = length;
     return data;

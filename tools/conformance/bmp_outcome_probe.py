@@ -5,9 +5,10 @@
         writes every TABLE file as <name>.bmp, the outcome list B and Decision 4 give it as <name>.new.pam (8-bit
         RGBA) or <name>.new.txt (the exception, then the reason), and index.json.
     bmp_outcome_probe.py --changes <dir> [--reference-tool <bmp_reference>]
-        reads <name>.today.pam or <name>.today.txt, which the C# fact BmpOutcomeProbe writes beside each file, runs
-        bmp_reference (libnsbmp) on it, and rewrites bmp_outcome_changes.json: one entry per file whose outcome
-        today differs from the new one. An entry already in the file keeps its ruling.
+        reads <name>.today.pam or <name>.today.txt beside each file, runs bmp_reference (libnsbmp) on it, and
+        rewrites bmp_outcome_changes.json: one entry per file whose outcome today differs from the new one. An
+        entry already in the file keeps its ruling. The .today files held the old decoder's outcome, written by a
+        C# fact that was deleted with that decoder, so this mode now only replays a directory kept from then.
 
 TABLE holds one row per decoding test of BmpCodecTests (each InlineData row, and each file of a fact that builds
 several, is its own variant) and per variant of BmpWicParityTests. build, rows and palette are BmpFixture's,
@@ -538,7 +539,11 @@ def write_changes(out, tool):
             today_text, new_text = "decodes without a warning", "decodes to the same pixels" + suffix
         else:
             continue
-        reference = subprocess.run([tool, stem + ".bmp", stem + ".reference.pam"], capture_output=True, text=True)
+        try:
+            reference = subprocess.run([tool, stem + ".bmp", stem + ".reference.pam"], capture_output=True, text=True,
+                                       timeout=60)
+        except subprocess.TimeoutExpired:
+            raise SystemExit(f"bmp_reference failed on {row['name']}: timed out after 60 s") from None
         if reference.returncode not in (0, 3):
             raise SystemExit(f"bmp_reference failed on {row['name']}: exit {reference.returncode}: {reference.stderr}")
         if reference.returncode == 3:
