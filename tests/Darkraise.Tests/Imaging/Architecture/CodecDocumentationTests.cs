@@ -1,14 +1,24 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Xml.Linq;
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Bmp;
 using Darkraise.Imaging.Codecs.Gif;
+using Darkraise.Imaging.Codecs.Ico;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
+using Darkraise.Imaging.Codecs.Pnm;
+using Darkraise.Imaging.Codecs.Qoi;
+using Darkraise.Imaging.Codecs.Tga;
 using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
+using Darkraise.Imaging.Tests.Codecs.Ico;
+using Darkraise.Imaging.Tests.Codecs.Pnm;
+using Darkraise.Imaging.Tests.Codecs.Qoi;
+using Darkraise.Imaging.Tests.Codecs.Tga;
 using Darkraise.IO;
 using Xunit;
 using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
@@ -46,6 +56,11 @@ public sealed class CodecDocumentationTests
     [InlineData("## PNG", "png")]
     [InlineData("## GIF", "gif")]
     [InlineData("## WebP", "webp")]
+    [InlineData("## BMP", "bmp")]
+    [InlineData("## ICO and CUR", "ico")]
+    [InlineData("## TGA", "tga")]
+    [InlineData("## PNM", "pnm")]
+    [InlineData("## QOI", "qoi")]
     public void ReadmeSample_IsTheRunnableMethod(string heading, string marker)
     {
         string[] readme = File.ReadAllLines(Path.Combine(RepositoryRoot(), "src", "Darkraise", "Imaging", "README.md"));
@@ -197,6 +212,150 @@ public sealed class CodecDocumentationTests
         Assert.Equal(3, written.FrameCount);
         Assert.Equal(delays, written.Animation!.FrameDelays);
         Assert.Equal(2, written.Animation.LoopCount);
+    }
+
+    [Fact]
+    public void ReadmeBmpSample()
+    {
+        // A 6x4 file at 24 bits that ends one row early.
+        byte[] rows = BmpFixture.Rows(6, 4, 24, (x, y) => (uint)(((x % 3) * 0x40) | (y << 12)));
+        byte[] bmp = BmpFixture.Build(40, 6, 4, 24, 0, rows)[..^20];
+        // README:bmp
+        CodecRegistry registry = CodecRegistry.CreateDefault();
+        using var sink = new BufferSink();
+        ImageInfo info = registry.Decode(ByteSource.FromMemory(bmp), new DecodeRequest(), sink);
+        using PixelBuffer image = sink.TakeBuffer();
+        string[] notes = [.. info.Warnings.Select(warning => $"{warning.Code}: {warning.Message}")];
+
+        using var stream = new MemoryStream();
+        var options = new BmpEncoderOptions
+        {
+            Depth = BmpDepth.Indexed8,
+            Rle = true,
+            Metadata = new ImageMetadata(IccProfile: info.IccProfile),
+        };
+        registry.Encode("bmp", [new EncodeFrame(image)], stream, options);
+        // README:end
+
+        Assert.Equal((6, 4, PixelFormat.Bgra8), (image.Width, image.Height, image.Format));
+        Assert.StartsWith("bmp.truncated: ", Assert.Single(notes));
+        Assert.Null(info.IccProfile);
+        byte[] encoded = stream.ToArray();
+        Assert.Equal((8, 1), (encoded[28], encoded[30]));
+        using PixelBuffer decoded = registry.DecodeToBuffer(ByteSource.FromMemory(encoded));
+        for (int y = 0; y < 4; y++)
+        for (int x = 0; x < 6; x++)
+            Assert.True(
+                decoded.GetRow(0, y).Slice(x * 4, 3).SequenceEqual(image.GetRow(0, y).Slice(x * 4, 3)),
+                $"pixel ({x},{y}) differs"
+            );
+    }
+
+    [Fact]
+    public void ReadmeIcoSample()
+    {
+        byte[] cursor = IcoFiles.Cursor(IcoFiles.Bitmap(16, 16, 32).At(3, 4), IcoFiles.Bitmap(32, 32, 32).At(7, 9));
+        // README:ico
+        CodecRegistry registry = CodecRegistry.CreateDefault();
+        using IByteSource source = ByteSource.FromMemory(cursor);
+        IconDirectory directory = IconDirectory.Read(source, DecodeLimits.Default, CancellationToken.None);
+        using var frames = new FrameBuffers();
+        ImageInfo info = registry.DecodeFrames(source, new DecodeRequest(), frames);
+
+        // The directory is in file order and the frames are best first: Frame maps an entry to its frame.
+        var hotspots = new PointI[directory.Entries.Count(entry => entry.Frame >= 0)];
+        foreach (IconEntry entry in directory.Entries.Where(entry => entry.Frame >= 0))
+            hotspots[entry.Frame] = entry.Hotspot;
+
+        using var stream = new MemoryStream();
+        EncodeFrame[] all = [.. hotspots.Select((_, frame) => new EncodeFrame(frames[frame]))];
+        registry.Encode("cur", all, stream, new CurEncoderOptions { Hotspots = hotspots });
+        // README:end
+
+        Assert.True(directory.IsCursor);
+        Assert.Equal(2, info.FrameCount);
+        Assert.Equal((32, 32), (frames[0].Width, frames[0].Height));
+        Assert.Equal((16, 16), (frames[1].Width, frames[1].Height));
+        using IByteSource written = ByteSource.FromMemory(stream.ToArray());
+        IconDirectory rewritten = IconDirectory.Read(written, DecodeLimits.Default, CancellationToken.None);
+        Assert.True(rewritten.IsCursor);
+        Assert.Equal(
+            [(32, new PointI(7, 9), 0), (16, new PointI(3, 4), 1)],
+            rewritten.Entries.Select(entry => (entry.Width, entry.Hotspot, entry.Frame))
+        );
+    }
+
+    [Fact]
+    public void ReadmeTgaSample()
+    {
+        // 3x2 at 24 bits, stored from the top left.
+        byte[] tga = TgaFiles.Build(2, 3, 2, 24, [1, 2, 3, 1, 2, 3, 7, 8, 9, 20, 30, 40, 50, 60, 70, 80, 90, 100]);
+        // README:tga
+        CodecRegistry registry = CodecRegistry.CreateDefault();
+        using PixelBuffer image = registry.DecodeToBuffer(ByteSource.FromMemory(tga), extensionHint: ".tga");
+
+        using var stream = new MemoryStream();
+        var options = new TgaEncoderOptions { Kind = TgaKind.TrueColor32, Rle = true };
+        registry.Encode("tga", [new EncodeFrame(image)], stream, options);
+        // README:end
+
+        Assert.Equal((3, 2, PixelFormat.Bgra8), (image.Width, image.Height, image.Format));
+        Assert.True(image.GetRow(0, 0)[..12].SequenceEqual<byte>([1, 2, 3, 255, 1, 2, 3, 255, 7, 8, 9, 255]));
+        byte[] encoded = stream.ToArray();
+        Assert.Equal((10, 32), (encoded[2], encoded[16]));
+        Assert.Null(registry.Detect(ByteSource.FromMemory(encoded)));
+        using PixelBuffer decoded = registry.DecodeToBuffer(ByteSource.FromMemory(encoded), extensionHint: ".tga");
+        for (int y = 0; y < 2; y++)
+            Assert.True(decoded.GetRow(0, y)[..12].SequenceEqual(image.GetRow(0, y)[..12]), $"row {y} differs");
+    }
+
+    [Fact]
+    public void ReadmePnmSample()
+    {
+        byte[] pgm = PnmFiles.File("P5\n2 2\n65535\n", PnmFiles.Wide(0, 1000, 40000, 65535));
+        byte[] pfm = PnmFiles.Pfm(colour: true, 1, 2, "-1.0", bigEndian: false, 0.25f, 0.5f, 0.75f, 1.5f, 2.5f, 3.5f);
+        // README:pnm
+        CodecRegistry registry = CodecRegistry.CreateDefault();
+        using PixelBuffer gray = registry.DecodeToBuffer(ByteSource.FromMemory(pgm));
+        using PixelBuffer linear = registry.DecodeToBuffer(ByteSource.FromMemory(pfm));
+        float topRed = MemoryMarshal.Read<float>(linear.GetRow(0, 0));
+
+        using PixelBuffer colour = registry.DecodeToBuffer(ByteSource.FromMemory(pgm), target: PixelFormat.Rgb8);
+        using var stream = new MemoryStream();
+        var options = new PnmEncoderOptions { Format = PnmFormat.Ppm, Plain = true };
+        registry.Encode("pnm", [new EncodeFrame(colour)], stream, options);
+        // README:end
+
+        Assert.Equal(PixelFormat.Gray16, gray.Format);
+        Assert.Equal([0, 1000], MemoryMarshal.Cast<byte, ushort>(gray.GetRow(0, 0))[..2].ToArray());
+        Assert.Equal(new PixelFormat(ColorModel.Rgb, SampleType.Float32, channelOrder: ChannelOrder.Rgb), linear.Format);
+        Assert.Equal(1.5f, topRed);
+        string text = System.Text.Encoding.ASCII.GetString(stream.ToArray());
+        Assert.StartsWith("P3\n2 2\n255\n0 0 0 ", text);
+        using PixelBuffer decoded = registry.DecodeToBuffer(ByteSource.FromMemory(stream.ToArray()));
+        Assert.Equal(PixelFormat.Rgb8, decoded.Format);
+        for (int y = 0; y < 2; y++)
+            Assert.True(decoded.GetRow(0, y)[..6].SequenceEqual(colour.GetRow(0, y)[..6]), $"row {y} differs");
+    }
+
+    [Fact]
+    public void ReadmeQoiSample()
+    {
+        byte[] qoi = QoiFiles.File(3, 1, 4, [.. QoiFiles.Rgba(10, 20, 30, 40), .. QoiFiles.Run(2)]);
+        // README:qoi
+        CodecRegistry registry = CodecRegistry.CreateDefault();
+        using PixelBuffer image = registry.DecodeToBuffer(ByteSource.FromMemory(qoi));
+
+        using var stream = new MemoryStream();
+        registry.Encode("qoi", [new EncodeFrame(image)], stream, new QoiEncoderOptions { LinearColorspace = true });
+        // README:end
+
+        Assert.Equal((3, 1, PixelFormat.Rgba8), (image.Width, image.Height, image.Format));
+        byte[] encoded = stream.ToArray();
+        Assert.Equal(1, encoded[13]);
+        using PixelBuffer decoded = registry.DecodeToBuffer(ByteSource.FromMemory(encoded));
+        Assert.True(decoded.GetRow(0, 0)[..12].SequenceEqual(image.GetRow(0, 0)[..12]));
+        Assert.True(image.GetRow(0, 0)[..12].SequenceEqual<byte>([10, 20, 30, 40, 10, 20, 30, 40, 10, 20, 30, 40]));
     }
 
     private static byte[] ThreeFrameWebP()
