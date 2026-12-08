@@ -256,11 +256,12 @@ API only (`HasMaxLength`, the names form of `HasKey` and `HasIndex`: no IL2026):
 - `JobState` is stored as `integer`, `JobState?` too (named with `Property(...)`); `TimeSpan? Duration` as
   `interval`; every `DateTime` as `timestamp with time zone`.
 - Indexes: `Jobs (State, CreatedAt, Id)` (the claim, the state pages), `(State, ScheduledAt)`,
-  `(State, NextRetryAt)`, `(State, CompletedAt)` (the purge) and `(ParentJobId)`; `JobHistory (JobId, Id)`. The set is
-  part of the frozen shape, so it is confirmed before anything is built on it: the module writes `NULLS FIRST` for an
-  ordering on a nullable column, which an ordinary index does not serve (README §Queries), and three of these are
-  over nullable columns. The plan's first task reads the plans of the bounded reads on a populated table and corrects
-  the set there (§5). The pinned `CREATE TABLE` texts (A14) are the freeze's check for types and indexes.
+  `(State, NextRetryAt)`, `(State, CompletedAt)` (the purge) and `(ParentJobId)`; `JobHistory (JobId, Id)`. This set
+  is final and part of the frozen shape: the plans of the bounded reads on a populated table (§5, 2026-12-09) hold no
+  sequential scan on PostgreSQL 14 or 18, so nothing was added or changed. The module writes `NULLS FIRST` for an
+  ordering on a nullable column, which an ordinary index does not order (README §Queries); `(State, ScheduledAt)` and
+  `(State, NextRetryAt)` therefore bound the rows of the due and the retry read, and the server sorts the rows the
+  bound leaves. The pinned `CREATE TABLE` texts (A14) are the freeze's check for types and indexes.
 - **Times.** The module refuses a `DateTime` whose `Kind` is not `Utc` for these columns, and the driver truncates
   ticks below a microsecond. The store therefore writes every time as a UTC instant truncated to the microsecond
   (`Local` converted, `Unspecified` taken as UTC), converts every time it compares in a predicate the same way (a
@@ -516,14 +517,35 @@ the property scan tests the getter's accessibility, not the type's, `src/Darkrai
 and README §How entity types reach the module names `OnModelCreating` as a way in; the behaviour suite already saves
 and queries the internal types `Hen` and `Egg`, `tests/Darkraise.Data.Testing/Behaviour/Postgres/Relationships.cs`).
 
-unverified — the plan's first task verifies it: it writes those statements against the real model, pins their golden
-texts, counts the distinct texts `UpdateJobAsync` produces over the server's real transitions (each pattern of null
-values is its own text in a statement cache of 1,024 entries per model), reads with `EXPLAIN` the plans of the claim
-read, the due read, the retry read and the purge read on a populated table and corrects the index set of §3.3 there,
-confirms from the context's log that no transaction of the store takes more than two savepoints, runs the statements
-on PostgreSQL 14 and 18 and publishes the data test app, before anything is built on them. A
-statement that falls to the keyed form or is refused is redesigned there (a narrower predicate, or the owner is asked
-about raw SQL for that one statement).
+Verified 2026-12-09 by the plan's first three tasks, on PostgreSQL 14.25 and 18.7
+(`python3 tools/data/servers.py up postgres-14 postgres-18`):
+
+- **The model** (Task 1, `4896348e5`): a context with no `DbSet` property maps the three internal row types through
+  `ModelBuilder.Entity<T>()` and `Set<T>()` (`JobStorageModelTests`, 2 passed).
+- **The direct form** (Task 2, `870fa5a32`): the nine conditional writes and five bounded reads are one LINQ statement
+  each; their 14 golden texts are all in the direct form, none is refused and none writes a value as a literal
+  (`JobStatementGoldenTests`). `UpdateJobAsync` writes 2 distinct texts over the server's 20 transitions (a claim that
+  is null is `IS NULL`; every other null value is a parameter), far below the cache of 1,024 texts per model.
+- **The servers** (Task 3, `JobStatementProbes`):
+  `DARKRAISE_DATA_SERVERS=<file> DARKRAISE_DATA_TESTS=Jobs_statements_change_the_rows_their_predicates_name,Jobs_bounded_reads_use_their_indexes,Jobs_transactions_take_at_most_two_savepoints tools/test.sh --project core "FullyQualifiedName~BehaviourSuiteTests"`
+  passed its 7 rows (three on each server and the server-less one). Every write changes the row its predicate names
+  and returns 1, and returns 0 and changes nothing for the row beside it; the later heartbeat holds in its five
+  combinations of stored and given values.
+- **The plans**, the same on both servers, on 10,000 jobs after `ANALYZE`, none with a sequential scan: the claim
+  read is an index scan of `IX_Jobs_State_CreatedAt_Id` with no sort; the due read a bitmap scan of
+  `IX_Jobs_State_ScheduledAt` and the retry read one of `IX_Jobs_State_NextRetryAt`, each followed by a sort on the
+  time `NULLS FIRST`, then `Id`; the abandoned read a bitmap scan on `State` alone (the planner took
+  `IX_Jobs_State_NextRetryAt`), a filter and a sort on `Id`; the purge read a `BitmapOr` of three scans of
+  `IX_Jobs_State_CompletedAt` and one on `State` for `Deleted`, then a sort on `Id`. The index set of §3.3 is
+  unchanged.
+- **The savepoints**: the context's log carries each one as the first statement of its bulk statement's batch
+  (`SAVEPOINT darkraise_save_1; DELETE …`). The purge transaction takes 2 and the transaction of `UpdateJobAsync` to
+  `Processing` with a read by key takes 1; the read takes none.
+- **NativeAOT**: `dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj -c Release -r linux-x64`
+  ended with no warning, and `darkraise-data-tests` against both servers ended `536 passed, 0 failed, 0 skipped`, the
+  three rows passing on each.
+
+No statement fell to the keyed form or was refused, so nothing was redesigned.
 
 Evidence for the part that does not need code: the single-winner property of step 2 of §3.6 rests on PostgreSQL's
 READ COMMITTED rule that an `UPDATE` which waited re-evaluates its `WHERE` on the updated row
