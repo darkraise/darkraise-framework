@@ -13,12 +13,12 @@ public sealed class AssetCatalog
     private readonly HashSet<string> _ignored;
     private readonly AssetClassifier _classifier;
 
-    // Held by whatever replaces _entries, so two scans cannot each build on the same old list.
+    // Held by whatever replaces _snapshot, so two scans cannot each build on the same old one.
     private readonly Lock _mutation = new();
     private readonly string? _indexPath;
-    private volatile AssetEntry[] _entries = [];
+    private volatile AssetSnapshot _snapshot = AssetSnapshot.Empty;
 
-    // True while the index file does not hold _entries.
+    // True while the index file does not hold the snapshot's entries.
     private bool _indexIsStale;
 
     private AssetCatalog(string root, AssetCatalogOptions options)
@@ -28,7 +28,8 @@ public sealed class AssetCatalog
         if (_indexPath is not null)
         {
             AssetEntry[]? indexed = AssetIndex.TryRead(_indexPath, root);
-            _entries = indexed ?? [];
+            if (indexed is not null)
+                _snapshot = new AssetSnapshot(indexed);
             _indexIsStale = indexed is null;
         }
 
@@ -43,7 +44,7 @@ public sealed class AssetCatalog
     /// Every file under <see cref="Root"/> outside the ignored folders, ordered by file name and then by
     /// <see cref="AssetEntry.RelativePath"/>, both without case.
     /// </summary>
-    public IReadOnlyList<AssetEntry> Entries => _entries;
+    public IReadOnlyList<AssetEntry> Entries => _snapshot.Entries;
 
     /// <summary>Lists and classifies every file under <paramref name="root"/>, on a thread-pool thread.</summary>
     /// <param name="root">The folder to scan.</param>
@@ -123,12 +124,21 @@ public sealed class AssetCatalog
             cancellationToken
         );
 
+    /// <summary>Lists the entries that pass <paramref name="query"/>'s filters, in its order. Safe to call on any thread.</summary>
+    /// <param name="query">The filters and the order.</param>
+    /// <returns>The matching entries as they are now; a later scan does not change the list returned.</returns>
+    public IReadOnlyList<AssetEntry> Query(AssetQuery query)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        return _snapshot.Query(query);
+    }
+
     private void Refresh(IProgress<AssetScanProgress>? progress, CancellationToken cancellationToken)
     {
         if (!Directory.Exists(Root))
             throw new DirectoryNotFoundException($"The folder '{Root}' does not exist.");
 
-        AssetEntry[] current = _entries;
+        AssetEntry[] current = _snapshot.Entries;
         var known = new Dictionary<string, AssetEntry>(current.Length, StringComparer.Ordinal);
         foreach (AssetEntry entry in current)
             known[entry.RelativePath] = entry;
@@ -152,7 +162,7 @@ public sealed class AssetCatalog
         AssetEntry[] read = Read(unread, found, progress, cancellationToken);
         if (stale.Count > 0 || read.Length > 0)
         {
-            _entries = AssetOrder.Merge(current, stale, read);
+            _snapshot = new AssetSnapshot(AssetOrder.Merge(current, stale, read));
             _indexIsStale = true;
         }
 
@@ -163,7 +173,7 @@ public sealed class AssetCatalog
     {
         if (_indexPath is null || !_indexIsStale)
             return;
-        AssetIndex.Write(_indexPath, Root, _entries);
+        AssetIndex.Write(_indexPath, Root, _snapshot.Entries);
         _indexIsStale = false;
     }
 
