@@ -1,0 +1,14 @@
+MLKem=false
+ChaCha20Poly1305=true
+SHA3_256=false
+SHA3_512=false
+Shake128=false
+Shake256=false
+Vector128=true
+Vector256=false
+Vector512=false
+Avx2=false
+Bmi2=false
+runtime=.NET 10.0.15
+os=macOS 26.7.2 Arm64
+aot=false
