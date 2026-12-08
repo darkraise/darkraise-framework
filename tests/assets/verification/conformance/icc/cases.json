@@ -1,0 +1,163 @@
+{
+  "schemaVersion": 1,
+  "tolerances": {
+    "precise": {
+      "u16": 32,
+      "f32": 0.0005
+    },
+    "matrix": {
+      "u8": 1,
+      "u16": 257
+    },
+    "fast8": {
+      "u8": 2
+    }
+  },
+  "cases": [
+    {
+      "id": "slice-cmyk-lut16-perceptual-bpc0",
+      "source": "cases/profiles/cmyk-lut16.icc",
+      "target": "cases/profiles/srgb-lcms.icc",
+      "intent": "Perceptual",
+      "bpc": false,
+      "sourceFormat": "cmyk16",
+      "targetFormat": "rgb16",
+      "path": "precise",
+      "samples": "cases/samples/cmyk-slice.u16",
+      "expected": "references/slice-cmyk-lut16-perceptual-bpc0.u16"
+    },
+    {
+      "id": "slice-cmyk-lut16-perceptual-bpc1",
+      "source": "cases/profiles/cmyk-lut16.icc",
+      "target": "cases/profiles/srgb-lcms.icc",
+      "intent": "Perceptual",
+      "bpc": true,
+      "sourceFormat": "cmyk16",
+      "targetFormat": "rgb16",
+      "path": "precise",
+      "samples": "cases/samples/cmyk-slice.u16",
+      "expected": "references/slice-cmyk-lut16-perceptual-bpc1.u16"
+    },
+    {
+      "id": "slice-cmyk-lut16-perceptual-bpc1-fast8",
+      "source": "cases/profiles/cmyk-lut16.icc",
+      "target": "cases/profiles/srgb-lcms.icc",
+      "intent": "Perceptual",
+      "bpc": true,
+      "sourceFormat": "cmyk8",
+      "targetFormat": "rgb8",
+      "path": "fast8",
+      "samples": "cases/samples/cmyk-slice.u16",
+      "expected": "references/slice-cmyk-lut16-perceptual-bpc1.u16"
+    },
+    {
+      "id": "slice-cmyk-lut16-relative-bpc0",
+      "source": "cases/profiles/cmyk-lut16.icc",
+      "target": "cases/profiles/srgb-lcms.icc",
+      "intent": "RelativeColorimetric",
+      "bpc": false,
+      "sourceFormat": "cmyk16",
+      "targetFormat": "rgb16",
+      "path": "precise",
+      "samples": "cases/samples/cmyk-slice.u16",
+      "expected": "references/slice-cmyk-lut16-relative-bpc0.u16"
+    },
+    {
+      "id": "slice-cmyk-lut16-relative-bpc1",
+      "source": "cases/profiles/cmyk-lut16.icc",
+      "target": "cases/profiles/srgb-lcms.icc",
+      "intent": "RelativeColorimetric",
+      "bpc": true,
+      "sourceFormat": "cmyk16",
+      "targetFormat": "rgb16",
+      "path": "precise",
+      "samples": "cases/samples/cmyk-slice.u16",
+      "expected": "references/slice-cmyk-lut16-relative-bpc1.u16"
+    },
+    {
+      "id": "slice-cmyk-lut16-relative-bpc1-fast8",
+      "source": "cases/profiles/cmyk-lut16.icc",
+      "target": "cases/profiles/srgb-lcms.icc",
+      "intent": "RelativeColorimetric",
+      "bpc": true,
+      "sourceFormat": "cmyk8",
+      "targetFormat": "rgb8",
+      "path": "fast8",
+      "samples": "cases/samples/cmyk-slice.u16",
+      "expected": "references/slice-cmyk-lut16-relative-bpc1.u16"
+    },
+    {
+      "id": "slice-cmyk-lut16-saturation-bpc0",
+      "source": "cases/profiles/cmyk-lut16.icc",
+      "target": "cases/profiles/srgb-lcms.icc",
+      "intent": "Saturation",
+      "bpc": false,
+      "sourceFormat": "cmyk16",
+      "targetFormat": "rgb16",
+      "path": "precise",
+      "samples": "cases/samples/cmyk-slice.u16",
+      "expected": "references/slice-cmyk-lut16-saturation-bpc0.u16"
+    },
+    {
+      "id": "slice-cmyk-lut16-saturation-bpc1",
+      "source": "cases/profiles/cmyk-lut16.icc",
+      "target": "cases/profiles/srgb-lcms.icc",
+      "intent": "Saturation",
+      "bpc": true,
+      "sourceFormat": "cmyk16",
+      "targetFormat": "rgb16",
+      "path": "precise",
+      "samples": "cases/samples/cmyk-slice.u16",
+      "expected": "references/slice-cmyk-lut16-saturation-bpc1.u16"
+    },
+    {
+      "id": "slice-cmyk-lut16-saturation-bpc1-fast8",
+      "source": "cases/profiles/cmyk-lut16.icc",
+      "target": "cases/profiles/srgb-lcms.icc",
+      "intent": "Saturation",
+      "bpc": true,
+      "sourceFormat": "cmyk8",
+      "targetFormat": "rgb8",
+      "path": "fast8",
+      "samples": "cases/samples/cmyk-slice.u16",
+      "expected": "references/slice-cmyk-lut16-saturation-bpc1.u16"
+    },
+    {
+      "id": "slice-cmyk-lut16-absolute-bpc0",
+      "source": "cases/profiles/cmyk-lut16.icc",
+      "target": "cases/profiles/srgb-lcms.icc",
+      "intent": "AbsoluteColorimetric",
+      "bpc": false,
+      "sourceFormat": "cmyk16",
+      "targetFormat": "rgb16",
+      "path": "precise",
+      "samples": "cases/samples/cmyk-slice.u16",
+      "expected": "references/slice-cmyk-lut16-absolute-bpc0.u16"
+    },
+    {
+      "id": "slice-cmyk-lut16-absolute-bpc1",
+      "source": "cases/profiles/cmyk-lut16.icc",
+      "target": "cases/profiles/srgb-lcms.icc",
+      "intent": "AbsoluteColorimetric",
+      "bpc": true,
+      "sourceFormat": "cmyk16",
+      "targetFormat": "rgb16",
+      "path": "precise",
+      "samples": "cases/samples/cmyk-slice.u16",
+      "expected": "references/slice-cmyk-lut16-absolute-bpc1.u16"
+    },
+    {
+      "id": "slice-cmyk-lut16-absolute-bpc1-fast8",
+      "source": "cases/profiles/cmyk-lut16.icc",
+      "target": "cases/profiles/srgb-lcms.icc",
+      "intent": "AbsoluteColorimetric",
+      "bpc": true,
+      "sourceFormat": "cmyk8",
+      "targetFormat": "rgb8",
+      "path": "fast8",
+      "samples": "cases/samples/cmyk-slice.u16",
+      "expected": "references/slice-cmyk-lut16-absolute-bpc1.u16"
+    }
+  ],
+  "excluded": []
+}
