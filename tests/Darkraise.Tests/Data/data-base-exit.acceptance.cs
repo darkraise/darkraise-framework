@@ -697,6 +697,7 @@ public sealed class DataBaseExitAcceptanceTests
             "IndexBuilder",
             "IndexBuilder<T>",
         }.Select(n => "Microsoft.EntityFrameworkCore.Metadata.Builders." + n),
+        "Microsoft.EntityFrameworkCore.Query.UpdateSettersBuilder<TSource>",
         "Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction",
         "Microsoft.EntityFrameworkCore.Storage.IExecutionStrategy",
         "Microsoft.Extensions.DependencyInjection.EntityFrameworkServiceCollectionExtensions",
@@ -727,7 +728,7 @@ public sealed class DataBaseExitAcceptanceTests
         string[] lines = [.. Inventory.Split('\n').Where(l => l.Length > 0).Select(l => l.TrimEnd('\r'))];
         string[] typeLines = [.. lines.Skip(1).Where(l => !l.Contains('|', StringComparison.Ordinal))];
 
-        Assert.Equal(58, SpecifiedTypes.Length);
+        Assert.Equal(59, SpecifiedTypes.Length);
         Assert.Equal([.. SpecifiedTypes.Order(StringComparer.Ordinal)], typeLines);
         foreach (string type in SpecifiedTypes.Where(t => t.EndsWith("Attribute", StringComparison.Ordinal)))
             Assert.DoesNotContain(lines, l => l.StartsWith(type + "|", StringComparison.Ordinal));

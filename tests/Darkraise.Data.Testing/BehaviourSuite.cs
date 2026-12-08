@@ -170,6 +170,8 @@ public static class BehaviourSuite
         Test(ContextTransactions.Isolation_level_and_outcomes, "postgres"),
         Test(ContextTransactions.Failed_save_in_transaction_rolls_back_to_savepoint, "postgres"),
         Test(ReadmeSaving.Saving_sample, "postgres"),
+        Test(ReadmeSaving.Concurrency, "postgres"),
+        Test(ReadmeSaving.Savepoints, "postgres"),
         Test(ContextSavingServerAcceptance.a1_insert_writes_one_row_per_entity_and_reads_back_the_generated_key, "postgres"),
         Test(
             ContextSavingServerAcceptance.a3_defaults_are_omitted_at_the_clr_default_and_generated_columns_are_never_written,
@@ -224,6 +226,7 @@ public static class BehaviourSuite
         Test(ReadmeQueries.Query_sample, "postgres"),
         Test(ReadmeQueries.Grouping, "postgres"),
         Test(ReadmeQueries.Subqueries, "postgres"),
+        Test(ReadmeQueries.Bulk, "postgres"),
         Test(LinqQueriesServerAcceptance.a2_every_operator_group_returns_what_linq_to_objects_returns, "postgres"),
         Test(LinqQueriesServerAcceptance.a3_null_semantics_follow_linq_to_objects, "postgres"),
         Test(

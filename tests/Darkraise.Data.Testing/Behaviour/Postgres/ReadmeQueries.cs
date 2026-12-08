@@ -4,8 +4,8 @@ using Darkraise.Data.ChangeTracking;
 
 namespace Darkraise.Data.Testing.Behaviour.Postgres;
 
-// The Queries section's sample of src/Darkraise/Data/README.md: QueryDocumentationTests holds the README's code block
-// equal to the lines between the two markers, and Query_sample runs the sample against the server.
+// The Queries section's samples of src/Darkraise/Data/README.md: QueryDocumentationTests holds each README code block
+// equal to the lines between its two markers, and a row of this class runs each sample against the server.
 public static class ReadmeQueries
 {
     // README:queries
@@ -262,6 +262,57 @@ public static class ReadmeQueries
 
     // README:end
 
+    // README:bulk
+    public sealed class Ticket
+    {
+        public int Id { get; set; }
+
+        public string Queue { get; set; } = "";
+
+        public int Priority { get; set; }
+    }
+
+    public sealed class Desk(DbContextOptions<Desk> options) : DbContext(options)
+    {
+        public DbSet<Ticket> Tickets => Set<Ticket>();
+    }
+
+    public static async Task<(int Raised, int Moved, int Deleted)> BulkSampleAsync(
+        DbContextOptions<Desk> options,
+        CancellationToken cancellation
+    )
+    {
+        await using var db = new Desk(options);
+        db.Tickets.AddRange(
+            new Ticket { Queue = "billing", Priority = 1 },
+            new Ticket { Queue = "billing", Priority = 2 },
+            new Ticket { Queue = "billing", Priority = 9 },
+            new Ticket { Queue = "spam", Priority = 1 }
+        );
+        await db.SaveChangesAsync(cancellation);
+
+        string queue = "billing";
+        int urgent = 5;
+        // Direct: UPDATE "Tickets" AS "t0" SET "Priority" = "t0"."Priority" + $1 WHERE "t0"."Queue" = $2 AND "t0"."Priority" < $3
+        int raised = await db
+            .Tickets.Where(t => t.Queue == queue && t.Priority < urgent)
+            .ExecuteUpdateAsync(set => set.SetProperty(t => t.Priority, t => t.Priority + 1), cancellation); // 2 rows
+
+        // Keyed, because the source is paged: UPDATE "Tickets" AS "u" SET "Queue" = $1
+        // FROM (SELECT "t0"."Id" AS "k0" FROM "Tickets" AS "t0" ORDER BY … LIMIT $2) AS "s" WHERE "u"."Id" = "s"."k0"
+        int moved = await db
+            .Tickets.OrderByDescending(t => t.Priority)
+            .ThenBy(t => t.Id)
+            .Take(1)
+            .ExecuteUpdateAsync(set => set.SetProperty(t => t.Queue, "escalated"), cancellation); // 1 row
+
+        string junk = "spam";
+        int deleted = await db.Tickets.Where(t => t.Queue == junk).ExecuteDeleteAsync(cancellation); // 1 row
+        return (raised, moved, deleted); // the four tracked tickets still hold the values they were added with
+    }
+
+    // README:end
+
     public static async Task Grouping(DatabaseServer server, CancellationToken cancellation)
     {
         await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
@@ -306,6 +357,24 @@ public static class ReadmeQueries
             "each author's count and titles in year order"
         );
         Check.Equal("Le Guin", string.Join(", ", earlier), "the authors with a novel before 1980");
+    }
+
+    public static async Task Bulk(DatabaseServer server, CancellationToken cancellation)
+    {
+        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        DbContextOptions<Desk> options = scope.Options<Desk>();
+        await using (var db = new Desk(options))
+            await db.Database.EnsureCreatedAsync(cancellation).ConfigureAwait(false);
+
+        (int raised, int moved, int deleted) = await BulkSampleAsync(options, cancellation).ConfigureAwait(false);
+        Check.Equal((2, 1, 1), (raised, moved, deleted), "the three statements' row counts");
+        await using var read = new Desk(options);
+        List<Ticket> rows = await read.Tickets.AsNoTracking().OrderBy(t => t.Id).ToListAsync(cancellation).ConfigureAwait(false);
+        Check.Equal(
+            "billing 2, billing 3, escalated 9",
+            string.Join(", ", rows.Select(t => $"{t.Queue} {t.Priority.ToString(CultureInfo.InvariantCulture)}")),
+            "the rows after the two updates and the delete"
+        );
     }
 }
 #endif
