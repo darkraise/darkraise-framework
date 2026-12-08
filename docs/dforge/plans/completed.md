@@ -70,3 +70,4 @@
 - 2026-12-07 `docs/dforge/plans/2026-12-05-webp-codec.md` — merged into `master` at 92f3510b2
 - 2026-12-07 `docs/dforge/plans/2026-12-06-data-relationships.md` — merged into `master` at 16e44a91a
 - 2026-12-07 `docs/dforge/plans/2026-12-07-data-grouping-subqueries.md` — merged into `feat/data-grouping-subqueries` at b5ebdf418
+- 2026-12-08 `docs/dforge/plans/2026-12-08-data-bulk-concurrency.md` — merged into `feat/data-bulk-concurrency` at b83016414
