@@ -12,7 +12,8 @@ internal static partial class QueryTranslator
     private const string SetTarget =
         "a set property is a mapped scalar property of the element, written e => e.Property or e => EF.Property<T>(e, name).";
 
-    private const string KeyedNotTranslated = "This source needs a keyed bulk statement, which is not translated.";
+    private const string KeylessFilter = "a keyless entity type takes a bulk statement only over a plain filter.";
+    private const string NoSetter = "ExecuteUpdateAsync needs at least one SetProperty call.";
 
     // The keyed form's aliases. No alias of a source is either: the translator allocates only t<n>, c<n> and rn.
     private const string KeyedTarget = "u";
@@ -49,13 +50,18 @@ internal static partial class QueryTranslator
             if (!Paged)
                 orderings = [];
 
-            List<SqlSetter> setters = [];
-            foreach (MethodCallExpression marker in markers)
-                setters.Add(Setter(marker, target));
+            if (terminal == TerminalOperator.ExecuteUpdate && markers.Count == 0)
+                throw new InvalidOperationException(NoSetter);
 
+            List<SqlSetter> setters = [];
+            HashSet<RuntimeProperty> written = [];
+            foreach (MethodCallExpression marker in markers)
+                setters.Add(Setter(marker, target, written));
+
+            // The keyed form joins the target by its key.
             BulkForm form = Classify();
             if (form == BulkForm.Keyed && target.Type.Key is null)
-                throw new NotSupportedException(KeyedNotTranslated);
+                throw Refused(query, KeylessFilter);
 
             // The set values travel as the select's list, so that they and the predicate take C#'s null semantics as a
             // query's do.
@@ -207,7 +213,7 @@ internal static partial class QueryTranslator
 
         // The value is typed as the right-hand side of an equality with the column is, and reads the element as a lambda
         // of the source does: a collection subquery in it stays correlated to the element's alias.
-        private SqlSetter Setter(MethodCallExpression marker, EntityElement target)
+        private SqlSetter Setter(MethodCallExpression marker, EntityElement target, HashSet<RuntimeProperty> set)
         {
             var property = (LambdaExpression)StripQuotes(marker.Arguments[1]);
             ParameterExpression named = property.Parameters[0];
@@ -222,6 +228,12 @@ internal static partial class QueryTranslator
             int index = name is null ? -1 : IndexOf(target.Type, name);
             if (index < 0 || Bind(property.Body, named) is not { } column)
                 throw Refused(property, SetTarget);
+            RuntimeProperty written = target.Type.Properties[index];
+            string qualified = target.Type.DisplayName + "." + written.Name;
+            if (written.IsRowVersion)
+                throw new InvalidOperationException(qualified + " is the row version, which the database writes.");
+            if (!set.Add(written))
+                throw new InvalidOperationException("ExecuteUpdateAsync sets " + qualified + " more than once.");
 
             Expression value = StripQuotes(marker.Arguments[2]);
             ParameterExpression parameter = named;
@@ -238,7 +250,6 @@ internal static partial class QueryTranslator
                 node => Bind(node, parameter),
                 (node, absent) => EntityTest(node, parameter, absent)
             );
-            RuntimeProperty written = target.Type.Properties[index];
             return new SqlSetter(new SqlColumn(written.Column, written.StoreType, written.Kind), assigned.Sql);
         }
     }
