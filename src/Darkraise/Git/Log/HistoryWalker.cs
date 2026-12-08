@@ -31,7 +31,8 @@ internal static class HistoryWalker
         CommitGraph? graph,
         HashSet<string>? shallow,
         IReadOnlyList<string> startObjects,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        IdentityPool? pool = null
     )
     {
         ArgumentNullException.ThrowIfNull(session);
@@ -40,7 +41,7 @@ internal static class HistoryWalker
         if (graph is not null && shallow is not null)
             throw new ArgumentException("A walk takes a commit-graph or a shallow set, not both.", nameof(graph));
 
-        var loader = new NodeLoader(session, graph, shallow);
+        var loader = new NodeLoader(session, graph, shallow, pool);
         var starts = new List<HistoryNode>();
         var seen = new HashSet<HistoryNode>(ReferenceEqualityComparer.Instance);
         foreach (var sha in startObjects)
@@ -127,9 +128,20 @@ internal static class HistoryWalker
         return target.ToLowerInvariant();
     }
 
-    private sealed class NodeLoader(ObjectReadSession session, CommitGraph? graph, HashSet<string>? shallow)
+    // Every reference to a commit shares one SHA string: a parent takes the string its node has or will have.
+    private sealed class NodeLoader(ObjectReadSession session, CommitGraph? graph, HashSet<string>? shallow, IdentityPool? pool)
     {
         private readonly List<int> _parentPositions = [];
+        private readonly Dictionary<string, string> _shas = new(StringComparer.Ordinal);
+        private readonly string?[] _byPosition = new string?[graph?.Count ?? 0];
+
+        private string Shared(string sha)
+        {
+            ref var slot = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(_shas, sha, out _);
+            return slot ??= sha;
+        }
+
+        private string Shared(int position) => _byPosition[position] ??= Shared(graph!.Sha(position));
 
         public Dictionary<string, HistoryNode> Nodes { get; } = new(StringComparer.Ordinal);
 
@@ -171,10 +183,11 @@ internal static class HistoryWalker
 
         private HistoryNode FromGraph(string sha, int position)
         {
+            sha = _byPosition[position] ??= Shared(sha);
             graph!.GetParents(position, _parentPositions);
             var parents = new string[_parentPositions.Count];
             for (var i = 0; i < parents.Length; i++)
-                parents[i] = graph.Sha(_parentPositions[i]);
+                parents[i] = Shared(_parentPositions[i]);
 
             var node = new HistoryNode(sha, parents, graph.CommitDate(position));
             Nodes.Add(sha, node);
@@ -183,11 +196,12 @@ internal static class HistoryWalker
 
         private HistoryNode FromObject(string sha, GitObject obj)
         {
+            sha = Shared(sha);
             var content = obj.Content.Span;
             var header = CommitObjectParser.ParseHeader(sha, content);
-            var parsed = CommitObjectParser.Parse(sha, content, header);
+            var parsed = CommitObjectParser.Parse(sha, content, header, pool);
             // A shallow clone's boundary commits are read as roots, exactly as git's shallow graft does.
-            var parents = shallow is not null && shallow.Contains(sha) ? [] : header.Parents;
+            var parents = shallow is not null && shallow.Contains(sha) ? [] : Array.ConvertAll(header.Parents, Shared);
             var node = new HistoryNode(sha, parents, header.CommitDate)
             {
                 Info = new CommitInfo(

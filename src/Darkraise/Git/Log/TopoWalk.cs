@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using Darkraise.Git.Objects;
 
@@ -22,7 +21,7 @@ internal sealed class TopoWalk
     private readonly CommitGraph _graph;
     private readonly CancellationToken _cancellationToken;
     private readonly List<Outside> _outside = [];
-    private readonly Dictionary<IdKey, int> _outsideIds = [];
+    private readonly Dictionary<ObjectIdKey, int> _outsideIds = [];
     private readonly int[] _indegree;
     private readonly bool[] _counted;
     private readonly string?[] _shas;
@@ -172,7 +171,7 @@ internal sealed class TopoWalk
         var bytes = ObjectId.Parse(sha);
         if (_graph.TryFind(bytes, out var position))
             return position;
-        if (_outsideIds.TryGetValue(IdKey.Of(bytes), out var id))
+        if (_outsideIds.TryGetValue(ObjectIdKey.Of(bytes), out var id))
             return id;
         var obj = Read(sha);
         if (obj.Type != GitObjectType.Commit)
@@ -186,7 +185,7 @@ internal sealed class TopoWalk
         var header = CommitObjectParser.ParseHeader(sha, content);
         var id = _graph.Count + _outside.Count;
         _outside.Add(new Outside(sha, header.Parents, header.CommitDate, CommitObjectParser.Parse(sha, content, header)));
-        _outsideIds.Add(IdKey.Of(bytes), id);
+        _outsideIds.Add(ObjectIdKey.Of(bytes), id);
         return id;
     }
 
@@ -229,7 +228,7 @@ internal sealed class TopoWalk
             var bytes = ObjectId.Parse(sha);
             if (_graph.TryFind(bytes, out var position))
                 return position;
-            if (_outsideIds.TryGetValue(IdKey.Of(bytes), out var id))
+            if (_outsideIds.TryGetValue(ObjectIdKey.Of(bytes), out var id))
                 return id;
             var obj = Read(sha);
             switch (obj.Type)
@@ -261,16 +260,5 @@ internal sealed class TopoWalk
         public int Indegree;
 
         public bool Counted;
-    }
-
-    // A commit's 20 ID bytes as a dictionary key.
-    private readonly record struct IdKey(ulong High, ulong Middle, uint Low)
-    {
-        public static IdKey Of(ReadOnlySpan<byte> id) =>
-            new(
-                BinaryPrimitives.ReadUInt64BigEndian(id),
-                BinaryPrimitives.ReadUInt64BigEndian(id[8..]),
-                BinaryPrimitives.ReadUInt32BigEndian(id[16..])
-            );
     }
 }

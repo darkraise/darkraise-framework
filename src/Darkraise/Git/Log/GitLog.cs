@@ -94,10 +94,11 @@ public static class GitLog
         );
         await using (process.ConfigureAwait(false))
         {
+            var parser = new CommitParser();
             await foreach (
                 var record in NulRecordReader.ReadAsync(process.StandardOutput, cancellationToken).ConfigureAwait(false)
             )
-                yield return CommitParser.Parse(record);
+                yield return parser.Parse(record);
 
             var result = await process.Completion.ConfigureAwait(false);
             if (!result.Success)
@@ -128,26 +129,75 @@ public static class GitLog
     }
 }
 
-internal static class CommitParser
+// One per read: identities come from the read's pool, and a parent ID's string is the one its commit later takes,
+// because topo order lists children first.
+internal sealed class CommitParser
 {
-    internal static CommitInfo Parse(byte[] record)
-    {
-        var text = Encoding.UTF8.GetString(record).TrimStart('\n');
-        var fields = text.Split('\n', 10);
-        if (fields.Length < 10)
-            throw new FormatException($"Unexpected git log record: {text}");
+    private readonly IdentityPool _pool = new();
+    private readonly Dictionary<ObjectIdKey, string> _pendingParents = [];
 
-        var parents = fields[1].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+    private const int FieldCount = 10;
+
+    internal CommitInfo Parse(byte[] record)
+    {
+        var span = record.AsSpan();
+        while (span.Length > 0 && span[0] == (byte)'\n')
+            span = span[1..];
+        Span<Range> fields = stackalloc Range[FieldCount];
+        var start = 0;
+        for (var i = 0; i < FieldCount - 1; i++)
+        {
+            var end = span[start..].IndexOf((byte)'\n');
+            if (end < 0)
+                throw new FormatException($"Unexpected git log record: {Encoding.UTF8.GetString(span)}");
+            fields[i] = start..(start + end);
+            start += end + 1;
+        }
+        fields[FieldCount - 1] = start..;
+
+        var author = new GitSignature(_pool.Get(span[fields[2]]), _pool.Get(span[fields[3]]), ParseDate(span[fields[4]]));
+        var committer = _pool.Signature(
+            _pool.Get(span[fields[5]]),
+            _pool.Get(span[fields[6]]),
+            ParseDate(span[fields[7]]),
+            author
+        );
         return new CommitInfo(
-            fields[0],
-            parents,
-            new GitSignature(fields[2], fields[3], ParseDate(fields[4])),
-            new GitSignature(fields[5], fields[6], ParseDate(fields[7])),
-            fields[8],
-            !string.IsNullOrWhiteSpace(fields[9])
+            Sha(span[fields[0]]),
+            Parents(span[fields[1]]),
+            author,
+            committer,
+            Encoding.UTF8.GetString(span[fields[8]]),
+            !string.IsNullOrWhiteSpace(Encoding.UTF8.GetString(span[fields[9]]))
         );
     }
 
-    private static DateTimeOffset ParseDate(string value) =>
-        DateTimeOffset.Parse(value, CultureInfo.InvariantCulture, DateTimeStyles.None);
+    private string Sha(ReadOnlySpan<byte> hex) =>
+        _pendingParents.Remove(ObjectIdKey.FromHex(hex), out var known) ? known : Encoding.ASCII.GetString(hex);
+
+    private string[] Parents(ReadOnlySpan<byte> field)
+    {
+        var parents = new List<string>(2);
+        foreach (var range in field.Split((byte)' '))
+        {
+            var hex = field[range];
+            if (hex.IsEmpty)
+                continue;
+            var key = ObjectIdKey.FromHex(hex);
+            if (!_pendingParents.TryGetValue(key, out var parent))
+            {
+                parent = Encoding.ASCII.GetString(hex);
+                _pendingParents.Add(key, parent);
+            }
+            parents.Add(parent);
+        }
+        return [.. parents];
+    }
+
+    private static DateTimeOffset ParseDate(ReadOnlySpan<byte> value)
+    {
+        Span<char> text = stackalloc char[value.Length];
+        Encoding.ASCII.GetChars(value, text);
+        return DateTimeOffset.Parse(text, CultureInfo.InvariantCulture, DateTimeStyles.None);
+    }
 }

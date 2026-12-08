@@ -413,18 +413,19 @@ public static class GitHistory
         var session = database.OpenSession();
         try
         {
+            var pool = new IdentityPool();
             var (walk, order) = await Task.Run(
-                    () => Walk(layout, database, session, starts, commitGraphEnabled, requireGraph, cancellationToken),
+                    () => Walk(layout, database, session, starts, commitGraphEnabled, requireGraph, pool, cancellationToken),
                     cancellationToken
                 )
                 .ConfigureAwait(false);
             int? limit = query.MaxCount is int maxCount && maxCount >= 0 ? maxCount : null;
             var mailmap = Mailmap.Load(layout, mailmapFile);
             if (walk is not null)
-                return new ManagedHistory(database, walk, limit, mailmap, session);
+                return new ManagedHistory(database, walk, limit, mailmap, session, pool);
             if (limit is int count && order!.Count > count)
                 order.RemoveRange(count, order.Count - count);
-            return new ManagedHistory(database, order!, mailmap, session);
+            return new ManagedHistory(database, order!, mailmap, session, pool);
         }
         catch
         {
@@ -524,6 +525,7 @@ public static class GitHistory
         IReadOnlyList<string> starts,
         bool commitGraphEnabled,
         bool requireGraph,
+        IdentityPool pool,
         CancellationToken cancellationToken
     )
     {
@@ -540,7 +542,7 @@ public static class GitHistory
         }
         if (graph is not null && TopoWalk.TryStart(session, graph, starts, cancellationToken) is { } walk)
             return (walk, null);
-        return (null, HistoryWalker.Walk(session, graph, shallow, starts, cancellationToken));
+        return (null, HistoryWalker.Walk(session, graph, shallow, starts, cancellationToken, pool));
     }
 
     // A caller's config snapshot answers without a process, except for a mailmap.file only git can expand.
@@ -627,6 +629,7 @@ internal sealed class ManagedHistory : IDisposable
 {
     private readonly ObjectDatabase _database;
     private readonly Mailmap _mailmap;
+    private readonly IdentityPool _pool;
     private readonly TopoWalk? _walk;
     private readonly int? _limit;
     private List<HistoryNode>? _order;
@@ -637,23 +640,33 @@ internal sealed class ManagedHistory : IDisposable
         ObjectDatabase database,
         IReadOnlyList<HistoryNode> order,
         Mailmap mailmap,
-        ObjectReadSession? session = null
+        ObjectReadSession? session = null,
+        IdentityPool? pool = null
     )
     {
         _database = database;
         _order = order as List<HistoryNode> ?? [.. order];
         _mailmap = mailmap;
         _session = session;
+        _pool = pool ?? new IdentityPool();
     }
 
     // Reads its nodes from the incremental walk, at most limit of them, as the batches ask for them.
-    public ManagedHistory(ObjectDatabase database, TopoWalk walk, int? limit, Mailmap mailmap, ObjectReadSession session)
+    public ManagedHistory(
+        ObjectDatabase database,
+        TopoWalk walk,
+        int? limit,
+        Mailmap mailmap,
+        ObjectReadSession session,
+        IdentityPool pool
+    )
     {
         _database = database;
         _walk = walk;
         _limit = limit;
         _mailmap = mailmap;
         _session = session;
+        _pool = pool;
     }
 
     public int Count => Order.Count;
@@ -759,9 +772,9 @@ internal sealed class ManagedHistory : IDisposable
         {
             cancellationToken.ThrowIfCancellationRequested();
             var node = order[i];
-            var info = node.Info ?? ToInfo(node, objects[next++]);
-            var author = _mailmap.Apply(info.Author);
-            var committer = _mailmap.Apply(info.Committer);
+            var info = node.Info ?? ToInfo(node, objects[next++], _pool);
+            var author = Pooled(_mailmap.Apply(info.Author), info.Author, null);
+            var committer = Pooled(_mailmap.Apply(info.Committer), info.Committer, author);
             // Apply returns the signature itself when no entry matches, the common case; then no copy is needed.
             batch[i] =
                 ReferenceEquals(author, info.Author) && ReferenceEquals(committer, info.Committer)
@@ -775,14 +788,20 @@ internal sealed class ManagedHistory : IDisposable
         return batch;
     }
 
-    internal static CommitInfo ReadInfo(ObjectReadSession session, HistoryNode node) =>
-        ToInfo(node, session.TryRead(node.Sha, out var obj) ? obj : null);
+    // A mailmap replacement goes through the pool too, so a mapped name is shared; a committer mapped to what the
+    // author was mapped to is the author.
+    private GitSignature Pooled(GitSignature mapped, GitSignature original, GitSignature? author) =>
+        ReferenceEquals(mapped, original) ? original : _pool.Signature(mapped.Name, mapped.Email, mapped.When, author);
 
-    private static CommitInfo ToInfo(HistoryNode node, GitObject? obj)
+    internal static CommitInfo ReadInfo(ObjectReadSession session, HistoryNode node) =>
+        ToInfo(node, session.TryRead(node.Sha, out var obj) ? obj : null, null);
+
+    private static CommitInfo ToInfo(HistoryNode node, GitObject? obj, IdentityPool? pool)
     {
         if (obj is null || obj.Type != GitObjectType.Commit)
             throw new InvalidDataException($"Commit {node.Sha} from the commit-graph is not in the object store.");
-        var parsed = CommitObjectParser.Parse(node.Sha, obj.Content.Span);
+        var content = obj.Content.Span;
+        var parsed = CommitObjectParser.Parse(node.Sha, content, CommitObjectParser.ParseHeader(node.Sha, content), pool);
         return new CommitInfo(
             node.Sha,
             node.Parents,

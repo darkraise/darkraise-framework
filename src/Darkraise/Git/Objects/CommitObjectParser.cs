@@ -58,8 +58,9 @@ public static class CommitObjectParser
         return Parse(sha, content, ParseHeader(sha, content));
     }
 
-    // For a caller that already holds ParseHeader's result for this content, so the header is not parsed twice.
-    internal static ParsedCommit Parse(string sha, ReadOnlySpan<byte> content, CommitHeader header)
+    // For a caller that already holds ParseHeader's result for this content, so the header is not parsed twice. With a
+    // pool, names and emails are the read's shared strings and a committer equal to the author is the author.
+    internal static ParsedCommit Parse(string sha, ReadOnlySpan<byte> content, CommitHeader header, IdentityPool? pool = null)
     {
         var encodingName = FindHeader(content, "encoding"u8);
         var text = Decode(sha, content, encodingName);
@@ -88,15 +89,18 @@ public static class CommitObjectParser
             throw new InvalidDataException($"Commit {sha} has no author or committer line.");
         var message = position < text.Length ? text[(position + 1)..] : string.Empty;
 
-        return new ParsedCommit(
-            sha,
-            header.Tree,
-            header.Parents,
-            ParseSignature(sha, author),
-            ParseSignature(sha, committer),
-            encodingName,
-            message
-        );
+        var authorSignature = ParseSignature(sha, author, pool);
+        var committerSignature = ParseSignature(sha, committer, pool);
+        if (pool is not null)
+        {
+            committerSignature = pool.Signature(
+                committerSignature.Name,
+                committerSignature.Email,
+                committerSignature.When,
+                authorSignature
+            );
+        }
+        return new ParsedCommit(sha, header.Tree, header.Parents, authorSignature, committerSignature, encodingName, message);
     }
 
     // git's %s: skip leading blank lines, then join the first paragraph's lines with single spaces,
@@ -193,7 +197,9 @@ public static class CommitObjectParser
         return negative ? unchecked(0UL - value) : value;
     }
 
-    internal static GitSignature ParseSignature(string sha, string ident)
+    internal static GitSignature ParseSignature(string sha, string ident) => ParseSignature(sha, ident, null);
+
+    internal static GitSignature ParseSignature(string sha, string ident, IdentityPool? pool)
     {
         var less = ident.IndexOf('<');
         var greater = less < 0 ? -1 : ident.IndexOf('>', less + 1);
@@ -203,8 +209,8 @@ public static class CommitObjectParser
         var nameEnd = less;
         while (nameEnd > 0 && IsGitSpace(ident[nameEnd - 1]))
             nameEnd--;
-        var name = ident[..nameEnd];
-        var email = ident[(less + 1)..greater];
+        var name = pool?.Get(ident.AsSpan(0, nameEnd)) ?? ident[..nameEnd];
+        var email = pool?.Get(ident.AsSpan(less + 1, greater - less - 1)) ?? ident[(less + 1)..greater];
 
         var position = ident.LastIndexOf('>') + 1;
         while (position < ident.Length && IsGitSpace(ident[position]))
