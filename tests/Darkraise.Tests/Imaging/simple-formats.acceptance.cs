@@ -29,19 +29,22 @@ public sealed class SimpleFormatsAcceptanceTests
     [Fact]
     public void A1_CorporaDecodeLikeTheirReferences()
     {
-        var conformance = new ConformanceTests();
-        foreach (var row in ConformanceTests.Cases().Where(row => SimpleCorpus.Formats.Contains(row.Data.Item1)))
-            conformance.Case(row.Data.Item1, row.Data.Item2);
-
         var guards = new SimpleManifestGuardTests();
         foreach (var row in SimpleManifestGuardTests.Groups())
             guards.Every_group_has_a_case(row.Data.Item1, row.Data.Item2);
         foreach (string format in SimpleCorpus.Formats)
         {
             guards.Generator_only_cases_are_bounded(format);
-            guards.Damaged_cases_decode_with_warnings(format);
+            guards.Warning_codes_in_the_manifest_are_the_format_codes(format);
+            guards.Decode_rows_carry_what_the_runner_compares(format);
             Assert.DoesNotContain(SimpleCorpus.LoadManifest(format).Cases, row => row.Pending is not null);
         }
+
+        var conformance = new ConformanceTests();
+        var rows = new SkippedRows();
+        foreach (var row in ConformanceTests.Cases().Where(row => SimpleCorpus.Formats.Contains(row.Data.Item1)))
+            rows.Run(() => conformance.Case(row.Data.Item1, row.Data.Item2));
+        rows.SkipIfAny();
     }
 
     [Fact(Skip = "Task 30")]
@@ -51,8 +54,10 @@ public sealed class SimpleFormatsAcceptanceTests
     public void A3_IdentifyAgreesWithDecode()
     {
         var cross = new SimpleFormatsCrossTests();
+        var rows = new SkippedRows();
         foreach (var row in SimpleFormatsCrossTests.DecodeCases())
-            cross.Identify_agrees_with_decode_on_every_case(row.Data.Item1, row.Data.Item2);
+            rows.Run(() => cross.Identify_agrees_with_decode_on_every_case(row.Data.Item1, row.Data.Item2));
+        rows.SkipIfAny();
     }
 
     [Fact]
@@ -281,7 +286,18 @@ public sealed class SimpleFormatsAcceptanceTests
 
         // The third input Decision 15 refuses, types 32 and 33, and the interleave bits.
         var tga = new TgaDecodeTests();
-        foreach (string name in new[] { "type-32", "type-33", "interleave-two-way", "interleave-four-way" })
+        foreach (
+            string name in new[]
+            {
+                "type-32",
+                "type-33",
+                "interleave-two-way",
+                "interleave-four-way",
+                "index-of-15-bits",
+                "index-of-16-bits",
+                "packed-index-of-16-bits",
+            }
+        )
             tga.Refusals_are_typed(name, unsupported: true);
         foreach (
             string name in new[]
@@ -296,7 +312,6 @@ public sealed class SimpleFormatsAcceptanceTests
                 "depth-12",
                 "colour-at-8-bits",
                 "gray-at-24-bits",
-                "index-of-16-bits",
                 "zero-width",
                 "zero-height",
                 "ten-bytes",
@@ -365,14 +380,18 @@ public sealed class SimpleFormatsAcceptanceTests
         var bmp = new BmpHeaderTests();
         bmp.Limits_are_checked_before_allocation(65_535, 65_535, 2_147_483_648, identifyRefuses: true);
         bmp.Limits_are_checked_before_allocation(100_000, 1, 2_147_483_648, identifyRefuses: true);
+        bmp.Limits_are_checked_before_allocation(1, 100_000, 2_147_483_648, identifyRefuses: true);
         bmp.Limits_are_checked_before_allocation(100, 100, 39_999, identifyRefuses: false);
 
         var tga = new TgaDecodeTests();
         tga.Limits_are_checked_before_allocation(65_535, 65_535, 2_147_483_648, identifyRefuses: true);
+        tga.Limits_are_checked_before_allocation(101, 1, 2_147_483_648, identifyRefuses: true, maxWidth: 100);
+        tga.Limits_are_checked_before_allocation(1, 101, 2_147_483_648, identifyRefuses: true, maxHeight: 100);
         tga.Limits_are_checked_before_allocation(100, 100, 39_999, identifyRefuses: false);
 
         var pnm = new PnmDecodeTests();
         pnm.Limits_are_checked_before_allocation("P6 70000 1 255\n", 0, 2_147_483_648, identifyRefuses: true);
+        pnm.Limits_are_checked_before_allocation("P6 1 70000 255\n", 0, 2_147_483_648, identifyRefuses: true);
         pnm.Limits_are_checked_before_allocation("P6 60000 60000 255\n", 0, 2_147_483_648, identifyRefuses: true);
         pnm.Limits_are_checked_before_allocation("P6 100 100 255\n", 30_000, 29_999, identifyRefuses: false);
         pnm.Limits_are_checked_before_allocation("PF\n100 100\n-1.0\n", 0, 119_999, identifyRefuses: false);
@@ -380,6 +399,7 @@ public sealed class SimpleFormatsAcceptanceTests
         var qoi = new QoiDecodeTests();
         qoi.Limits_are_checked_before_allocation(65_535u, 65_535u, 4, -1, identifyRefuses: true);
         qoi.Limits_are_checked_before_allocation(0x8000_0000u, 1u, 4, -1, identifyRefuses: true);
+        qoi.Limits_are_checked_before_allocation(1u, 0xFFFF_FFFFu, 3, -1, identifyRefuses: true);
         qoi.Limits_are_checked_before_allocation(100u, 100u, 4, 39_999, identifyRefuses: false);
 
         // Icons: the size limits and the entry count past MaxFrames, a frame over the byte limit, and Task 12's
@@ -420,6 +440,7 @@ public sealed class SimpleFormatsAcceptanceTests
         bmp.Encoding_checks_cancellation_per_band(BmpDepth.Argb32, false);
         bmp.Encoding_checks_cancellation_per_band(BmpDepth.Indexed8, false);
         bmp.Encoding_checks_cancellation_per_band(BmpDepth.Indexed8, true);
+        bmp.A_cancel_after_the_last_band_writes_nothing();
         var ico = new IcoEncoderTests();
         foreach (var depth in new[] { IconDepth.Argb32, IconDepth.Rgb24, IconDepth.Indexed8 })
             ico.Encoding_checks_cancellation_per_band(depth);
@@ -446,12 +467,19 @@ public sealed class SimpleFormatsAcceptanceTests
     public void A16_FailuresAreTyped()
     {
         var cross = new SimpleFormatsCrossTests();
+        var rows = new SkippedRows();
         foreach (var row in SimpleFormatsCrossTests.DamagedCases())
-            cross.Damaged_and_refused_cases_fail_only_with_typed_exceptions(row.Data.Item1, row.Data.Item2);
+            rows.Run(() => cross.Damaged_and_refused_cases_fail_only_with_typed_exceptions(row.Data.Item1, row.Data.Item2));
 
         var targets = new SimpleDecodeTargetTests(TestContext.Current.TestOutputHelper!);
         foreach (var row in SimpleDecodeTargetTests.SeedsAndDamagedCases())
-            targets.Seeds_and_damaged_cases_fail_only_as_expected(row.Data.Item1, row.Data.Item2);
+            rows.Run(() => targets.Seeds_and_damaged_cases_fail_only_as_expected(row.Data.Item1, row.Data.Item2));
+
+        // No corpus file declares a zero size, which the PNM header refuses on a line of its own.
+        var pnm = new PnmDecodeTests();
+        pnm.Headers_take_comments_and_any_whitespace("zero-width");
+        pnm.Headers_take_comments_and_any_whitespace("zero-height");
+        rows.SkipIfAny();
     }
 
     [Fact]
@@ -536,8 +564,9 @@ public sealed class SimpleFormatsAcceptanceTests
     public void A21_QoiEncodeEqualsTheReference()
     {
         var conformance = new EncodeConformanceTests();
+        var rows = new SkippedRows();
         foreach (var row in EncodeConformanceTests.QoiCases())
-            conformance.Qoi_encodes_to_its_recorded_hash(row.Data);
+            rows.Run(() => conformance.Qoi_encodes_to_its_recorded_hash(row.Data));
 
         var encoder = new QoiEncoderTests();
         encoder.The_chunks_are_the_ones_qoi_h_chooses();
@@ -552,22 +581,38 @@ public sealed class SimpleFormatsAcceptanceTests
         encoder.Encodes_decode_back(1, 1, "rgb8");
         encoder.Encodes_decode_back(1, 1, "rgba8");
         encoder.Encodes_decode_back(300, 300, "rgba8");
+        rows.SkipIfAny();
     }
 
     [Fact]
     public void A22_EncodeCorporaMatchTheirHashes()
     {
+        // Gate 3 reads the decode manifests only, and a pending encode case skips itself.
+        foreach (string format in SimpleCorpus.Formats)
+        {
+            using JsonDocument corpus = JsonDocument.Parse(
+                File.ReadAllBytes(SimpleCorpus.Path($"{format}-encode", "encode.json"))
+            );
+            foreach (JsonElement row in corpus.RootElement.GetProperty("cases").EnumerateArray())
+            {
+                bool pending = row.TryGetProperty("pending", out JsonElement mark) && mark.ValueKind != JsonValueKind.Null;
+                Assert.False(pending, $"{format}-encode/{row.GetProperty("id").GetString()} is pending");
+            }
+        }
+
         var conformance = new EncodeConformanceTests();
+        var rows = new SkippedRows();
         foreach (var row in EncodeConformanceTests.BmpCases())
-            conformance.Bmp_encodes_to_its_recorded_hash(row.Data);
+            rows.Run(() => conformance.Bmp_encodes_to_its_recorded_hash(row.Data));
         foreach (var row in EncodeConformanceTests.IcoCases())
-            conformance.Ico_encodes_to_its_recorded_hash(row.Data);
+            rows.Run(() => conformance.Ico_encodes_to_its_recorded_hash(row.Data));
         foreach (var row in EncodeConformanceTests.TgaCases())
-            conformance.Tga_encodes_to_its_recorded_hash(row.Data);
+            rows.Run(() => conformance.Tga_encodes_to_its_recorded_hash(row.Data));
         foreach (var row in EncodeConformanceTests.PnmCases())
-            conformance.Pnm_encodes_to_its_recorded_hash(row.Data);
+            rows.Run(() => conformance.Pnm_encodes_to_its_recorded_hash(row.Data));
         foreach (var row in EncodeConformanceTests.QoiCases())
-            conformance.Qoi_encodes_to_its_recorded_hash(row.Data);
+            rows.Run(() => conformance.Qoi_encodes_to_its_recorded_hash(row.Data));
+        rows.SkipIfAny();
     }
 
     [Fact]
@@ -595,8 +640,10 @@ public sealed class SimpleFormatsAcceptanceTests
     public void A24_ParallelDecodesAgree()
     {
         var cross = new SimpleFormatsCrossTests();
+        var rows = new SkippedRows();
         foreach (string id in new[] { "bmp", "ico", "cur", "tga", "pnm", "qoi" })
-            cross.Parallel_decodes_equal_serial_decodes(id);
+            rows.Run(() => cross.Parallel_decodes_equal_serial_decodes(id));
+        rows.SkipIfAny();
     }
 
     // The local half; Task 30 adds the ledger's clean campaigns and the fuzz floor.
@@ -791,6 +838,7 @@ public sealed class SimpleFormatsAcceptanceTests
     {
         var nested = new BmpNestedTests();
         nested.A_payload_of_another_size_is_malformed();
+        nested.The_payload_sink_refuses_another_size_and_a_format_it_cannot_convert();
         nested.The_request_does_not_reach_the_payload();
         nested.A_cut_jpeg_payload_passes_its_warning_through();
         new IcoDecodeTests().A_corrupt_png_entry_fails_its_own_frame();
@@ -897,5 +945,31 @@ public sealed class SimpleFormatsAcceptanceTests
         var qoi = new QoiEncoderTests();
         foreach (string name in new[] { "gray8", "rgba16", "rgba8-premultiplied", "empty", "two-frames" })
             qoi.Refused_encodes_write_nothing(name);
+    }
+
+    // A row that skips itself (a file not fetched from Git LFS) must not skip the rows after it: every row runs, and
+    // the fact skips only at its end, when no row failed.
+    private sealed class SkippedRows
+    {
+        private const string DynamicSkip = "$XunitDynamicSkip$";
+        private readonly List<string> _reasons = [];
+
+        public void Run(Action row)
+        {
+            try
+            {
+                row();
+            }
+            catch (Exception skip) when (skip.Message.StartsWith(DynamicSkip, StringComparison.Ordinal))
+            {
+                _reasons.Add(skip.Message[DynamicSkip.Length..]);
+            }
+        }
+
+        public void SkipIfAny()
+        {
+            if (_reasons.Count > 0)
+                Assert.Skip($"{_reasons.Count} rows skipped, the first: {_reasons[0]}");
+        }
     }
 }
