@@ -1,5 +1,3 @@
-using Darkraise.Imaging;
-
 namespace Darkraise.Assets;
 
 /// <summary>
@@ -48,7 +46,10 @@ public sealed class ThumbnailService
     /// Cancels the request, as for an item that scrolled away: one still waiting is dropped without being rendered, and
     /// either way the task ends cancelled at once.
     /// </param>
-    /// <returns>The thumbnail, or the reason there is none. A file that cannot be read or decoded is a failure, not an exception.</returns>
+    /// <returns>
+    /// The thumbnail, or the reason there is none. Whatever a provider throws for a file, that it cannot be read or
+    /// decoded or is past the provider's limits, is a failure carrying the reason and not an exception.
+    /// </returns>
     public Task<ThumbnailResult> GetThumbnailAsync(
         AssetEntry entry,
         int maxDimension,
@@ -121,16 +122,23 @@ public sealed class ThumbnailService
 
     private void Serve(Request request)
     {
+        CancellationToken cancellationToken = request.CancellationToken;
         try
         {
-            ThumbnailResult result = Render(request.Entry, request.MaxDimension, request.CancellationToken);
+            ThumbnailResult result = Render(request.Entry, request.MaxDimension, cancellationToken);
             // A request cancelled while it rendered has already ended, and nobody takes its pixels.
             if (!request.Completion.TrySetResult(result))
                 result.Pixels?.Dispose();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            request.Completion.TrySetCanceled(request.CancellationToken);
+            request.Completion.TrySetCanceled(cancellationToken);
+        }
+        // Whatever else a provider throws is this file's failure. Letting it out would end the worker and leave every
+        // later request waiting.
+        catch (Exception exception)
+        {
+            request.Completion.TrySetResult(new ThumbnailResult { FailureReason = exception.Message });
         }
         finally
         {
@@ -141,17 +149,9 @@ public sealed class ThumbnailService
     private ThumbnailResult Render(AssetEntry entry, int maxDimension, CancellationToken cancellationToken)
     {
         IAssetPreviewProvider? provider = Array.Find(_providers, candidate => candidate.CanPreview(entry));
-        if (provider is null)
-            return new ThumbnailResult { FailureReason = "No preview is available for this kind of file." };
-
-        try
-        {
-            return new ThumbnailResult { Pixels = provider.CreatePreview(entry, maxDimension, cancellationToken) };
-        }
-        catch (Exception exception) when (exception is FileFormatException or IOException or UnauthorizedAccessException)
-        {
-            return new ThumbnailResult { FailureReason = exception.Message };
-        }
+        return provider is null
+            ? new ThumbnailResult { FailureReason = "No preview is available for this kind of file." }
+            : new ThumbnailResult { Pixels = provider.CreatePreview(entry, maxDimension, cancellationToken) };
     }
 
     private sealed class Request(AssetEntry entry, int maxDimension, CancellationToken cancellationToken)

@@ -1,6 +1,7 @@
 using Darkraise.Assets;
 using Darkraise.DependencyInjection;
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Tests.Assets;
 
@@ -51,6 +52,26 @@ public sealed class ThumbnailServiceTests : IDisposable
         Assert.False(string.IsNullOrWhiteSpace(result.FailureReason));
     }
 
+    [Theory]
+    [InlineData("invalid operation")]
+    [InlineData("out of memory")]
+    [InlineData("a cancellation nobody asked for")]
+    [InlineData("thrown by CanPreview")]
+    public async Task GetThumbnailAsync_ProviderThrowsAnything_FailsWithItsMessage_AndKeepsServing(string fault)
+    {
+        var provider = new FaultyPreviewProvider(fault);
+        var service = new ThumbnailService([provider], new ThumbnailServiceOptions { MaxConcurrency = 1 });
+        AssetEntry entry = _folder.Write("a.png", [1, 2, 3], AssetKind.Image);
+
+        ThumbnailResult first = await service.GetThumbnailAsync(entry, 4).WaitAsync(TimeSpan.FromSeconds(5));
+        ThumbnailResult second = await service.GetThumbnailAsync(entry, 4).WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.False(first.Success);
+        Assert.Equal("boom", first.FailureReason);
+        // The only worker survived the first fault.
+        Assert.Equal("boom", second.FailureReason);
+    }
+
     [Fact]
     public async Task GetThumbnailAsync_CancelledToken_Throws()
     {
@@ -74,5 +95,19 @@ public sealed class ThumbnailServiceTests : IDisposable
         Assert.Same(service, container.GetRequiredService<ThumbnailService>());
         Assert.True(result.Success);
         result.Pixels!.Dispose();
+    }
+
+    private sealed class FaultyPreviewProvider(string fault) : IAssetPreviewProvider
+    {
+        public bool CanPreview(AssetEntry entry) =>
+            fault == "thrown by CanPreview" ? throw new InvalidOperationException("boom") : true;
+
+        public PixelBuffer CreatePreview(AssetEntry entry, int maxDimension, CancellationToken cancellationToken = default) =>
+            throw fault switch
+            {
+                "out of memory" => new InsufficientMemoryException("boom"),
+                "a cancellation nobody asked for" => new OperationCanceledException("boom"),
+                _ => new InvalidOperationException("boom"),
+            };
     }
 }
