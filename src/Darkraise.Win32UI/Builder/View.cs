@@ -62,6 +62,9 @@ public static partial class View
     /// <summary>Creates a data grid with columns, sorting, selection, and inline cell editing.</summary>
     public static DataGridBuilder DataGrid() => new();
 
+    /// <summary>Creates a virtualised grid or list of thumbnails over any number of items.</summary>
+    public static ThumbnailGridBuilder ThumbnailGrid() => new();
+
     /// <summary>Creates a node graph, optionally from a preset such as <c>GraphOptions.DrawIo()</c>.</summary>
     public static NodeGraphBuilder NodeGraph(GraphOptions? options = null) => options is null ? new() : new(options);
 
