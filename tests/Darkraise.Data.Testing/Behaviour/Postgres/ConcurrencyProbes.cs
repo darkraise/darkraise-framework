@@ -459,40 +459,51 @@ public static class ConcurrencyProbes
                         pid = pidReader.GetInt32(0);
                     }
 
-                    Task<long> keyed;
-                    DatabaseTransaction holding = await b.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellation)
-                        .ConfigureAwait(false);
-                    await using (holding.ConfigureAwait(false))
+                    Task<long>? keyed = null;
+                    try
                     {
-                        await ExecuteAsync(b, "UPDATE t SET n = n + 100 WHERE id = 1", cancellation).ConfigureAwait(false);
-                        keyed = a.CreateCommand(
-                                "UPDATE t SET n = t.n * s.v0, m = s.v1 FROM (SELECT a.id AS k0, 2 AS v0, a.n AS v1 FROM t AS a) "
-                                    + "AS s WHERE t.id = s.k0"
-                            )
-                            .ExecuteAsync(cancellation)
-                            .AsTask();
-
-                        // The watcher is outside a transaction, so each poll reads a fresh pg_stat_activity.
-                        var waited = Stopwatch.StartNew();
-                        bool blocked = false;
-                        while (!blocked && waited.Elapsed < TimeSpan.FromSeconds(30))
+                        DatabaseTransaction holding = await b.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellation)
+                            .ConfigureAwait(false);
+                        await using (holding.ConfigureAwait(false))
                         {
-                            blocked =
-                                await Int64Async(
-                                        watcher,
-                                        "SELECT count(*) FROM pg_stat_activity WHERE pid = $1 AND wait_event_type = 'Lock'",
-                                        p => p.Add(pid),
-                                        cancellation
-                                    )
-                                    .ConfigureAwait(false) == 1;
-                            if (!blocked)
-                                await Task.Delay(20, cancellation).ConfigureAwait(false);
+                            await ExecuteAsync(b, "UPDATE t SET n = n + 100 WHERE id = 1", cancellation).ConfigureAwait(false);
+                            keyed = a.CreateCommand(
+                                    "UPDATE t SET n = t.n * s.v0, m = s.v1 FROM (SELECT a.id AS k0, 2 AS v0, a.n AS v1 FROM t AS a) "
+                                        + "AS s WHERE t.id = s.k0"
+                                )
+                                .ExecuteAsync(cancellation)
+                                .AsTask();
+
+                            // The watcher is outside a transaction, so each poll reads a fresh pg_stat_activity.
+                            var waited = Stopwatch.StartNew();
+                            bool blocked = false;
+                            while (!blocked && waited.Elapsed < TimeSpan.FromSeconds(30))
+                            {
+                                blocked =
+                                    await Int64Async(
+                                            watcher,
+                                            "SELECT count(*) FROM pg_stat_activity WHERE pid = $1 AND wait_event_type = 'Lock'",
+                                            p => p.Add(pid),
+                                            cancellation
+                                        )
+                                        .ConfigureAwait(false) == 1;
+                                if (!blocked)
+                                    await Task.Delay(20, cancellation).ConfigureAwait(false);
+                            }
+                            Check.True(blocked, "the keyed update waits on the locked row");
+                            await holding.CommitAsync(cancellation).ConfigureAwait(false);
                         }
-                        Check.True(blocked, "the keyed update waits on the locked row");
-                        await holding.CommitAsync(cancellation).ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                        // The holding transaction is disposed by now, so the lock is released: the update ends here,
+                        // before its connection is disposed under it.
+                        if (keyed is not null)
+                            await ((Task)keyed).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                        throw;
                     }
 
-                    Check.Equal(2L, await keyed.ConfigureAwait(false), "the keyed update's count");
+                    Check.Equal(2L, await keyed!.ConfigureAwait(false), "the keyed update's count");
                     RowReader rows = await watcher
                         .CreateCommand("SELECT n, m FROM t ORDER BY id")
                         .ExecuteReaderAsync(cancellation)
