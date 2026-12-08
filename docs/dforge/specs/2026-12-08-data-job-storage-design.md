@@ -6,7 +6,7 @@ passing the existing job-storage behaviour tests on PostgreSQL"). darkraise-fram
 epic 18 merged), branch `feat/data-job-storage` in `../darkraise-framework-ef`. Requirement register:
 `docs/dforge/registers/2026-12-08-data-job-storage.md`.
 
-**Status:** draft for the owner's spec review, after the self-review, the architecture critic and Fable's review
+**Status:** approved by the owner on 2026-12-08, after the self-review, the architecture critic and Fable's review
 (`## Critic findings`, `## Review rulings`). §7 records what was checked against the code on 2026-12-08.
 
 **Execution strategy:** sequential — inline execution
@@ -55,9 +55,27 @@ Author's choices, not asked, for the spec review to overrule:
    module.
 9. **Conditional writes are direct bulk statements.** No concurrency token is declared on the model (§3.5).
 
-Early CI, `Finish:` and `Worktree:` are settled at the spec review. The owner's standing rules give
-`Finish: merge` (a green data branch is merged into local `master`, 2026-11-29) and `Worktree: in-place` (data work
-only in `../darkraise-framework-ef`).
+The owner's answers at the spec review (2026-12-08):
+
+10. **A17, table creation on first use.** Asked: right, wrong or not sure. Answer: **"Right (Recommended)"**.
+11. **A18, the claim's bounded give-up.** Answer: **"Right (Recommended)"**.
+12. **A19, replacing U+0000 and lone surrogates in failure texts.** Answer: **"Right (Recommended)"**.
+13. **Early CI.** Windows Git Bash and macOS are uncovered on this host. Asked: no early run (recommended), after the
+    first task, or midway. Answer: **"No early run (Recommended)"**.
+14. **The prerequisite merge.** `master` does not hold `auto/jobs-reliability`. Asked: the owner handles it
+    (recommended), merge it now locally, or hold the epic. Answer: **"Merge it now, locally"**: run that branch's
+    merge gates, merge it into local `master` in the primary checkout without pushing, merge `master` into this
+    branch, and stop with a report if a gate is red or the merge conflicts beyond `CHANGELOG.md`.
+15. **Approval.** **"Approve and run unattended"**.
+
+Early CI: none
+
+Finish: merge
+
+Worktree: in-place
+
+`Finish:` and `Worktree:` follow the owner's rules of 2026-11-29 (merge a green data branch into local `master`; data
+work only in `../darkraise-framework-ef`).
 
 ## 1. Goal
 
@@ -431,7 +449,7 @@ conditional writes and the claim; the contract and concurrency rows; registratio
 
 ## 4. Acceptance
 
-Draft. Statements rated `medium` carry the question the spec review settles.
+A17 to A19 were rated medium in the draft and confirmed by the owner at the spec review (decisions 10 to 12).
 
 A1. [test, high] Every contract case ported from `FileJobStorageTests` and `FileJobStorageClaimTests` passes against `DatabaseJobStorage` on PostgreSQL 14 and 18, in the xUnit host and in the NativeAOT app, and against `FileJobStorage` in the xUnit host.
 A2. [test, neg, high] A fact added to either file-store test class with no contract case of its name, and absent from the file-only list, fails a guard test that names it.
@@ -449,9 +467,9 @@ A13. [test, neg, high] No statement text the store produces during the contract 
 A14. [test, high] With `AutoCreateTables`, the first operation on a schema without the tables creates three tables with the columns, store types, keys and indexes of §3.3; with `TablePrefix = "app_"` and a `Schema` they are `app_Jobs`, `app_RecurringJobs` and `app_JobHistory` in that schema.
 A15. [test, high] Two stores with different `TablePrefix` values in one process and one schema each create, read and write only their own tables; two with equal options share one built model.
 A16. [test, neg, high] Without `AutoCreateTables` and without `EnsureCreatedAsync`, the store runs no DDL, and an operation on a database without the tables throws the module's exception.
-A17. [test, medium] `AutoCreateTables` creates the tables on the store's first operation, not inside `UseDatabaseStorage`; concurrent first operations of one store run the check once. Q: is creation on first use right, given that the module has no synchronous schema creation and that a wrong connection string then never fails start-up (the README shows `EnsureCreatedAsync` before `StartAsync` as the fail-fast path), or should there be no `AutoCreateTables` and the host always call `EnsureCreatedAsync` itself?
-A18. [test, medium] `FetchNextJobAsync` returns null after 33 lost races in one call even when jobs remain enqueued. Q: is a bounded give-up right, or should the call keep trying until it claims a job or finds none?
-A19. [test, medium] A `LastError`, `LastErrorStackTrace` or history `Reason` holding U+0000 or a lone surrogate is stored with U+FFFD in its place. Q: replace the character, or let the write fail with the driver's `ArgumentException`, which refuses both in a string parameter (a job whose failure text holds one then never becomes `Failed`: it is re-run on every sweep)?
+A17. [test, confirmed] `AutoCreateTables` creates the tables on the store's first operation, not inside `UseDatabaseStorage`; concurrent first operations of one store run the check once.
+A18. [test, confirmed] `FetchNextJobAsync` returns null after 33 lost races in one call even when jobs remain enqueued.
+A19. [test, confirmed] A `LastError`, `LastErrorStackTrace` or history `Reason` holding U+0000 or a lone surrogate is stored with U+FFFD in its place.
 A20. [test, high] A time written with `Kind` `Local` or `Unspecified` is stored as a UTC instant and read back with `Kind` `Utc`, truncated to the microsecond; a time compared in a predicate is truncated the same way, so a threshold equal to a stored time matches it.
 A21. [test, high] A `LastError` of 100,000 characters round-trips through `UpdateJobAsync`.
 A22. [test, high] `GetJobsByStateAsync` pages newest first with `Id` descending as the tie-break; `take <= 0` returns an empty list and sends no statement; `GetJobHistoryAsync` returns a job's entries in the order they were added, whatever their timestamps.
