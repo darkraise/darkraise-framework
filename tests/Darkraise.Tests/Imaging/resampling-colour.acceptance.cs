@@ -55,6 +55,8 @@ public sealed class ResamplingColourAcceptanceTests
         parse.Parse_refuses_a_profile_over_the_callers_limits();
         parse.Parse_refuses_a_cancelled_token();
         parse.Parse_bounds_what_overlapping_tags_allocate();
-        new IccTagTypeTests().A_table_that_does_not_fit_or_disagrees_on_channels_is_malformed();
+        var types = new IccTagTypeTests();
+        types.A_table_that_does_not_fit_or_disagrees_on_channels_is_malformed();
+        types.A_table_curve_is_bounded_at_every_input();
     }
 }

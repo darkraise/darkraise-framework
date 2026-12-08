@@ -235,6 +235,32 @@ public sealed class IccTagTypeTests
     }
 
     [Fact]
+    public void A_table_curve_is_bounded_at_every_input()
+    {
+        // (x - 0.5)^-8 from 0.5 up: zero or finite at each of the 8,193 points a curve is checked at, and past the
+        // largest float just beside one of them, at the 16-bit value 32768.
+        byte[] hostile = IccProfileBuilder.ParametricCurveTag(1, -8.0, 1.0, -0.5);
+        byte[] identity = IccProfileBuilder.CurveTag();
+        var tag = new byte[32 + hostile.Length + (2 * identity.Length)];
+        IccProfileBuilder.LutAToBTag(3, 3, 0, null).AsSpan(0, 32).CopyTo(tag);
+        hostile.CopyTo(tag, 32);
+        identity.CopyTo(tag, 32 + hostile.Length);
+        identity.CopyTo(tag, 32 + hostile.Length + identity.Length);
+        Assert.True(double.IsInfinity((float)Curve(hostile).Evaluate(32768 / 65535f)));
+
+        IccLut lut = Read(tag, 3, 3, deviceToPcs: true);
+
+        var output = new float[3];
+        foreach (float x in new[] { 32768 / 65535f, 0.5f, 0.75f, -1f, float.NaN, float.PositiveInfinity, float.NegativeInfinity })
+        {
+            lut.Interpolate([x, x, x], output);
+            Assert.All(output, value => Assert.True(float.IsFinite(value), $"{value} at {x}"));
+        }
+        lut.Interpolate([32768 / 65535f, 0.25f, 0.25f], output);
+        Assert.Equal(new[] { 1e22f, 0.25f, 0.25f }, output);
+    }
+
+    [Fact]
     public void A_table_that_does_not_fit_or_disagrees_on_channels_is_malformed()
     {
         byte[] lut16 = IccProfileBuilder.Lut16Tag(3, 3, 2, v => v);

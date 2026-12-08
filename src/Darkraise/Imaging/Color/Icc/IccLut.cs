@@ -82,6 +82,10 @@ internal sealed class IccTableCurves : IccStage
 /// </summary>
 internal sealed class IccCurveStage : IccStage
 {
+    // LittleCMS bounds what a curve returns (cmsgamma.c, EvalSegmentedFn), so an exponent chosen to overflow between
+    // the points a curve is checked at cannot put an infinity into the pipeline.
+    private const double Bound = 1e22;
+
     private readonly IccCurve[] _curves;
 
     public IccCurveStage(IccCurve[] curves)
@@ -103,7 +107,10 @@ internal sealed class IccCurveStage : IccStage
     public override void Evaluate(ReadOnlySpan<float> input, Span<float> output)
     {
         for (int i = 0; i < _curves.Length; i++)
-            output[i] = (float)_curves[i].Evaluate(input[i]);
+        {
+            double value = _curves[i].Evaluate(input[i]);
+            output[i] = double.IsNaN(value) ? 0f : (float)Math.Clamp(value, -Bound, Bound);
+        }
     }
 }
 
