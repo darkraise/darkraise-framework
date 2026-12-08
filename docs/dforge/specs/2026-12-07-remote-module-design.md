@@ -590,7 +590,9 @@ The whole of `Darkraise.dll` is already held to the shared framework by the data
 
 Known limit: RG6 sees types, not modes. A CBC cipher is `Aes` with a mode, which no metadata scan can tell from
 counter mode; that part of the never-implemented list is left to the transport epic's negotiation tests and to
-review.
+review. RG6 does not see an algorithm named by value either: `IncrementalHash.CreateHash(HashAlgorithmName.MD5)`,
+and every other member that takes a `HashAlgorithmName`, references neither `MD5` nor `HMACMD5`, so MD5 reached that
+way is left to the key file and transport epics' tests and to review as well.
 
 ### 4.12 How the later epics are tested
 
