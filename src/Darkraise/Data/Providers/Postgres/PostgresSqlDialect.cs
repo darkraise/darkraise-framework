@@ -336,6 +336,14 @@ internal sealed class PostgresSqlDialect : SqlDialect
     protected override string SetOperand(string select) => "(" + select + ")";
 
     /// <inheritdoc/>
+    protected override string KeyedUpdate(string target, string set, string source, string alias, string keys) =>
+        "UPDATE " + target + " SET " + set + " FROM (" + source + ") AS " + alias + " WHERE " + keys;
+
+    /// <inheritdoc/>
+    protected override string KeyedDelete(string target, string source, string alias, string keys) =>
+        "DELETE FROM " + target + " USING (" + source + ") AS " + alias + " WHERE " + keys;
+
+    /// <inheritdoc/>
     protected override string Paging(string? limit, string? offset) =>
         (limit is null ? "" : " LIMIT " + limit) + (offset is null ? "" : " OFFSET " + offset);
 }
