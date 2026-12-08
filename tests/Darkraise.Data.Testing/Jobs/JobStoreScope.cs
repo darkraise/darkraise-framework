@@ -31,11 +31,13 @@ public sealed partial class JobStoreScope : IAsyncDisposable
     private readonly DbContextOptions<JobStorageContext> options;
     private readonly List<string> commandTexts = [];
     private readonly StoreLogger storeLog = new();
+    private readonly bool ownsSchema;
 
-    private JobStoreScope(SchemaScope schema, Action<DatabaseJobStorageOptions>? configure)
+    private JobStoreScope(SchemaScope schema, Action<DatabaseJobStorageOptions>? configure, bool ownsSchema)
     {
         Schema = schema;
         this.configure = configure;
+        this.ownsSchema = ownsSchema;
         options = new DbContextOptionsBuilder<JobStorageContext>()
             .UsePostgres(schema.Source)
             .UseLogger(new CommandLogger(this))
@@ -79,7 +81,7 @@ public sealed partial class JobStoreScope : IAsyncDisposable
         SchemaScope schema = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
         try
         {
-            var scope = new JobStoreScope(schema, configure);
+            var scope = new JobStoreScope(schema, configure, ownsSchema: true);
             if (createTables)
                 await scope.Store.EnsureCreatedAsync(cancellation).ConfigureAwait(false);
             return scope;
@@ -89,6 +91,23 @@ public sealed partial class JobStoreScope : IAsyncDisposable
             await schema.DisposeAsync().ConfigureAwait(false);
             throw;
         }
+    }
+
+    /// <summary>
+    /// A scope on a schema the caller created and disposes, for a test that makes its own objects in that schema:
+    /// disposing this scope checks the logged texts and leaves the schema to the caller.
+    /// </summary>
+    public static async Task<JobStoreScope> CreateAsync(
+        SchemaScope schema,
+        CancellationToken cancellation,
+        Action<DatabaseJobStorageOptions>? configure = null,
+        bool createTables = true
+    )
+    {
+        var scope = new JobStoreScope(schema, configure, ownsSchema: false);
+        if (createTables)
+            await scope.Store.EnsureCreatedAsync(cancellation).ConfigureAwait(false);
+        return scope;
     }
 
     /// <summary>
@@ -110,7 +129,8 @@ public sealed partial class JobStoreScope : IAsyncDisposable
         }
         finally
         {
-            await Schema.DisposeAsync().ConfigureAwait(false);
+            if (ownsSchema)
+                await Schema.DisposeAsync().ConfigureAwait(false);
         }
     }
 
