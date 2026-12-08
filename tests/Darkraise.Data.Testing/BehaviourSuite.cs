@@ -386,6 +386,10 @@ public static class BehaviourSuite
         Test(JobStoreWrites.Jobs_an_update_that_stays_processing_keeps_the_later_heartbeat, "postgres"),
         Test(JobStoreWrites.Jobs_a_renewal_writes_only_the_heartbeat, "postgres"),
         Test(JobStoreWrites.Jobs_of_two_advances_with_one_expectation_one_wins, "postgres"),
+        Test(JobStoreClaims.Jobs_sixteen_fetchers_claim_each_job_once, "postgres"),
+        Test(JobStoreClaims.Jobs_a_fetch_gives_up_after_thirty_three_lost_races, "postgres"),
+        Test(JobStoreClaims.Jobs_a_job_requeued_for_a_retry_is_not_claimed_from_a_stale_read, "postgres"),
+        Test(JobStoreClaims.Jobs_a_fetch_returns_the_oldest_enqueued_job, "postgres"),
 #endif
     ];
 
