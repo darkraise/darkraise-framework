@@ -14,13 +14,15 @@ public sealed class JobStorageContext : DbContext
     internal JobStorageContext(DbContextOptions<JobStorageContext> options, string tablePrefix, string? schema)
         : base(options)
     {
-        TablePrefix = tablePrefix;
-        Schema = schema;
+        TablePrefix = tablePrefix ?? "";
+        Schema = string.IsNullOrEmpty(schema) ? null : schema;
     }
 
     internal string TablePrefix { get; }
 
     internal string? Schema { get; }
+
+    internal override object? ModelVariant => (TablePrefix, Schema);
 
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder modelBuilder)

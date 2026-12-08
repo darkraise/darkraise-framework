@@ -1,6 +1,7 @@
 using System.Reflection;
 using Darkraise.Data;
 using Darkraise.Jobs.Storage.Database;
+using Darkraise.Logging;
 using Darkraise.Tests.Data.Saving.Fakes;
 
 namespace Darkraise.Tests.Data.Jobs;
@@ -47,8 +48,32 @@ public sealed class JobStorageModelTests
         "CREATE INDEX \"IX_Jobs_ParentJobId\" ON \"Jobs\" (\"ParentJobId\")",
     ];
 
-    private static JobStorageContext Context(ScriptedSource source) =>
-        new(new DbContextOptionsBuilder<JobStorageContext>().UseProvider(new ScriptedProvider(source)).Options, "", null);
+    private static JobStorageContext Context(
+        ScriptedSource source,
+        string prefix = "",
+        string? schema = null,
+        ISimpleLogger? logger = null
+    )
+    {
+        DbContextOptionsBuilder<JobStorageContext> builder = new DbContextOptionsBuilder<JobStorageContext>().UseProvider(
+            new ScriptedProvider(source)
+        );
+        if (logger is not null)
+            builder.UseLogger(logger);
+        return new JobStorageContext(builder.Options, prefix, schema);
+    }
+
+    // A default text with the three table names prefixed and qualified, and the key and index names that hold them.
+    private static string Named(string text, string prefix, string? schema)
+    {
+        foreach (string table in (string[])["Jobs", "RecurringJobs", "JobHistory"])
+        {
+            string qualified = (schema is null ? "" : $"\"{schema}\".") + $"\"{prefix}{table}\"";
+            text = text.Replace($"_{table}", $"_{prefix}{table}", StringComparison.Ordinal)
+                .Replace($" \"{table}\" (", $" {qualified} (", StringComparison.Ordinal);
+        }
+        return text;
+    }
 
     private static ScriptStep NoRows() => ScriptStep.Rows(new StatementResult(0, []));
 
@@ -72,21 +97,115 @@ public sealed class JobStorageModelTests
         );
     }
 
-    [Fact]
-    public async Task EnsureCreated_sends_the_pinned_table_texts()
+    [Theory]
+    [InlineData("", null)]
+    [InlineData("app_", "jobs")]
+    public async Task EnsureCreated_sends_the_pinned_table_texts(string prefix, string? schema)
     {
-        var source = new ScriptedSource([ScriptStep.Ok(), NoRows(), .. Ddl.Select(_ => ScriptStep.Ok()), ScriptStep.Ok()]);
-        await using JobStorageContext context = Context(source);
+        string[] ddl =
+        [
+            .. schema is null ? (string[])[] : [$"CREATE SCHEMA IF NOT EXISTS \"{schema}\""],
+            .. Ddl.Select(statement => Named(statement, prefix, schema)),
+        ];
+        // A named schema takes its own advisory lock before the tables' lock.
+        string[][] locks = schema is null
+            ?
+            [
+                ["BEGIN", Lock],
+            ]
+            :
+            [
+                ["BEGIN", Lock],
+                [Lock],
+            ];
+        var source = new ScriptedSource([
+            .. locks.Select(_ => ScriptStep.Ok()),
+            NoRows(),
+            .. ddl.Select(_ => ScriptStep.Ok()),
+            ScriptStep.Ok(),
+        ]);
+        await using JobStorageContext context = Context(source, prefix, schema);
 
         Assert.True(await context.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken));
 
-        string[][] expected =
-        [
-            ["BEGIN", Lock],
-            [Existing],
-            .. Ddl.Select(statement => new[] { statement }),
-            ["COMMIT"],
-        ];
+        string[][] expected = [.. locks, [Existing], .. ddl.Select(statement => new[] { statement }), ["COMMIT"]];
         Assert.Equal(expected.Select(trip => string.Join(" | ", trip)), source.Sent.Select(trip => string.Join(" | ", trip)));
+        if (schema is not null)
+        {
+            Assert.Contains(
+                source.Sent,
+                trip => trip[0].StartsWith("CREATE TABLE \"jobs\".\"app_Jobs\" (", StringComparison.Ordinal)
+            );
+            Assert.Contains(
+                source.Sent,
+                trip => trip[0].StartsWith("CREATE TABLE \"jobs\".\"app_RecurringJobs\" (", StringComparison.Ordinal)
+            );
+            Assert.Contains(
+                source.Sent,
+                trip => trip[0].StartsWith("CREATE TABLE \"jobs\".\"app_JobHistory\" (", StringComparison.Ordinal)
+            );
+        }
+    }
+
+    [Fact]
+    public async Task Two_prefixes_in_one_process_build_two_models_and_equal_options_share_one()
+    {
+        CancellationToken cancellation = TestContext.Current.CancellationToken;
+        string[] prefixes = ["t5a_", "t5b_", "t5a_"];
+        List<RecordingLogger> loggers = [];
+
+        foreach (string prefix in prefixes)
+        {
+            var source = new ScriptedSource(NoRows());
+            var logger = new RecordingLogger();
+            loggers.Add(logger);
+            await using JobStorageContext context = Context(source, prefix, logger: logger);
+
+            Assert.Empty(await context.Set<JobRow>().AsNoTracking().ToListAsync(cancellation));
+
+            Assert.Contains($" FROM \"{prefix}Jobs\" AS ", Assert.Single(Assert.Single(source.Sent)), StringComparison.Ordinal);
+        }
+
+        Assert.Equal(
+            2,
+            loggers.Sum(logger =>
+                logger.Messages.Count(message =>
+                    message.StartsWith("Model built for JobStorageContext", StringComparison.Ordinal)
+                )
+            )
+        );
+    }
+
+    private sealed class RecordingLogger : ISimpleLogger
+    {
+        private readonly List<string> messages = [];
+
+        public IReadOnlyList<string> Messages
+        {
+            get
+            {
+                lock (messages)
+                    return [.. messages];
+            }
+        }
+
+        public string CategoryName => "test";
+
+        public bool IsEnabled(LogLevel level) => true;
+
+        public void Log(LogLevel level, string message, Exception? exception = null)
+        {
+            lock (messages)
+                messages.Add(message);
+        }
+
+        public void Log(
+            LogLevel level,
+            string message,
+            IReadOnlyList<LogEventProperty> properties,
+            Exception? exception = null
+        ) => Log(level, message, exception);
+
+        public void Log(LogEvent logEvent) => Log(logEvent.Level, logEvent.RenderedMessage, logEvent.Exception);
     }
 }
