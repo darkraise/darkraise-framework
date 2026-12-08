@@ -12,16 +12,25 @@ public static class GitLog
     // which may span lines) is everything after it.
     internal const string Format = "%H%n%P%n%aN%n%aE%n%aI%n%cN%n%cE%n%cI%n%s%n%b";
 
-    public static async IAsyncEnumerable<CommitInfo> ReadAsync(
+    public static IAsyncEnumerable<CommitInfo> ReadAsync(
         GitRunner runner,
         RepositoryLayout layout,
         LogQuery query,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default
-    )
+        CancellationToken cancellationToken = default
+    ) => RunAsync(runner, layout, query, startObjects: null, cancellationToken);
+
+    // The query's revisions are replaced by object IDs git reads on stdin, so the read lists the caller's ref
+    // snapshot rather than the refs on disk when git starts.
+    internal static IAsyncEnumerable<CommitInfo> ReadFromAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        LogQuery query,
+        IReadOnlyList<string> startObjects,
+        CancellationToken cancellationToken
+    ) => RunAsync(runner, layout, query, startObjects, cancellationToken);
+
+    private static void Validate(LogQuery query)
     {
-        ArgumentNullException.ThrowIfNull(runner);
-        ArgumentNullException.ThrowIfNull(layout);
-        ArgumentNullException.ThrowIfNull(query);
         if (query.Follow && query.Paths.Count != 1)
             throw new ArgumentException("Follow needs exactly one path.", nameof(query));
         // A blank pathspec matches everything, so it would silently drop the path filter.
@@ -41,20 +50,48 @@ public static class GitLog
                 );
             }
         }
+    }
 
-        if (query.Revisions.Count == 0)
+    private static async IAsyncEnumerable<CommitInfo> RunAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        LogQuery query,
+        IReadOnlyList<string>? startObjects,
+        [EnumeratorCancellation] CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(runner);
+        ArgumentNullException.ThrowIfNull(layout);
+        ArgumentNullException.ThrowIfNull(query);
+        Validate(query);
+        if ((startObjects ?? query.Revisions).Count == 0)
             yield break;
 
         var arguments = new List<string> { "log", "--topo-order", "--no-show-signature", "-z", "--format=" + Format };
         if (query.MaxCount is { } maxCount)
             arguments.Add("--max-count=" + maxCount.ToString(CultureInfo.InvariantCulture));
         AddFilters(arguments, query);
-        arguments.AddRange(query.Revisions);
+        ReadOnlyMemory<byte>? input = null;
+        if (startObjects is null)
+        {
+            arguments.AddRange(query.Revisions);
+        }
+        else
+        {
+            arguments.Add("--stdin");
+            var lines = new StringBuilder();
+            foreach (var id in startObjects)
+                lines.Append(id).Append('\n');
+            input = Encoding.ASCII.GetBytes(lines.ToString());
+        }
         arguments.Add("--");
         foreach (var path in query.Paths)
             arguments.Add(":(literal)" + path);
 
-        var process = runner.Start(new GitInvocation(layout.CommandDirectory, arguments), cancellationToken);
+        var process = runner.Start(
+            new GitInvocation(layout.CommandDirectory, arguments) { StandardInput = input },
+            cancellationToken
+        );
         await using (process.ConfigureAwait(false))
         {
             await foreach (

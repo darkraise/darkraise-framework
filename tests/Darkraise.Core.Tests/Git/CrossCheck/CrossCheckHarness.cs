@@ -33,6 +33,17 @@ internal static class CrossCheckHarness
         return LogQuery.AllRefs(refs) with { MaxCount = maxCount };
     }
 
+    // C10's oracle: the order git log gives for every ref and HEAD, run after the change under test.
+    public static async Task<IReadOnlyList<string>> OracleAsync(GitTestEnvironment environment, string repository)
+    {
+        var head = await environment.Runner.RunAsync(new GitInvocation(repository, ["rev-parse", "--verify", "-q", "HEAD"]));
+        List<string> arguments = ["log", "--topo-order", "--format=%H", "--branches", "--remotes", "--tags"];
+        if (head.Success)
+            arguments.Add("HEAD");
+        var output = await environment.GitAsync(repository, [.. arguments]);
+        return output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+    }
+
     public static async Task<List<string>> GitRecordsAsync(GitRunner runner, RepositoryLayout layout, LogQuery query)
     {
         if (query.Revisions.Count == 0)

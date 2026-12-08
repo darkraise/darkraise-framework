@@ -37,7 +37,7 @@ public static class GitHistory
 
     // The managed reader when Resolve allows it and the walk succeeds, otherwise git log. If a later batch
     // fails, the stream continues from git log after the commits already produced, so the output is always
-    // git's sequence.
+    // git's sequence. The overload that takes a RefSnapshot reads from the caller's refs instead of reading them.
     public static async IAsyncEnumerable<CommitInfo> ReadAsync(
         GitRunner runner,
         RepositoryLayout layout,
@@ -65,13 +65,112 @@ public static class GitHistory
             }
         }
 
-        if (history is null)
+        var source = history is null
+            ? GitLog.ReadAsync(runner, layout, query, cancellationToken)
+            : WithFallbackAsync(
+                history,
+                () => GitLog.ReadAsync(runner, layout, query, cancellationToken),
+                null,
+                cancellationToken
+            );
+        await foreach (var commit in source.ConfigureAwait(false))
+            yield return commit;
+    }
+
+    // Both readers start from GitHistory.StartObjects(refs, query.Revisions); git log receives them on stdin. A
+    // revision the managed reader cannot resolve sends the read to git log with the revisions as arguments.
+    public static HistoryRead ReadAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        RefSnapshot refs,
+        LogQuery query,
+        HistoryReadOptions? options = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(runner);
+        ArgumentNullException.ThrowIfNull(layout);
+        ArgumentNullException.ThrowIfNull(refs);
+        ArgumentNullException.ThrowIfNull(query);
+
+        var resolved = options ?? new HistoryReadOptions();
+        return new HistoryRead(read => ReadSnapshotAsync(read, runner, layout, refs, query, resolved, cancellationToken));
+    }
+
+    private static async IAsyncEnumerable<CommitInfo> ReadSnapshotAsync(
+        HistoryRead read,
+        GitRunner runner,
+        RepositoryLayout layout,
+        RefSnapshot refs,
+        LogQuery query,
+        HistoryReadOptions options,
+        [EnumeratorCancellation] CancellationToken cancellationToken
+    )
+    {
+        List<string>? starts = null;
+        if (query.Revisions.All(IsSupportedRevision))
         {
+            try
+            {
+                starts = StartObjects(refs, query.Revisions);
+            }
+            catch (ManagedHistoryUnavailableException)
+            {
+                starts = null;
+            }
+        }
+
+        if (starts is null)
+        {
+            read.SetReader(LogSource.Git);
             await foreach (var commit in GitLog.ReadAsync(runner, layout, query, cancellationToken).ConfigureAwait(false))
                 yield return commit;
             yield break;
         }
 
+        if (starts.Count == 0)
+        {
+            read.SetReader(options.Preferred);
+            yield break;
+        }
+
+        ManagedHistory? history = null;
+        if (options.Preferred == LogSource.Managed)
+        {
+            try
+            {
+                history = await Task.Run(() => PrepareAsync(runner, layout, query, starts, cancellationToken), cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception exception) when (IsFallbackReason(exception))
+            {
+                history = null;
+            }
+        }
+
+        IAsyncEnumerable<CommitInfo> FromStarts() => GitLog.ReadFromAsync(runner, layout, query, starts, cancellationToken);
+        IAsyncEnumerable<CommitInfo> source;
+        if (history is null)
+        {
+            read.SetReader(LogSource.Git);
+            source = FromStarts();
+        }
+        else
+        {
+            read.SetReader(LogSource.Managed);
+            source = WithFallbackAsync(history, FromStarts, () => read.SetReader(LogSource.Git), cancellationToken);
+        }
+        await foreach (var commit in source.ConfigureAwait(false))
+            yield return commit;
+    }
+
+    private static async IAsyncEnumerable<CommitInfo> WithFallbackAsync(
+        ManagedHistory history,
+        Func<IAsyncEnumerable<CommitInfo>> gitLog,
+        Action? fellBack,
+        [EnumeratorCancellation] CancellationToken cancellationToken
+    )
+    {
         var produced = new List<ulong>();
         var failed = false;
         var managed = history.ReadAsync(cancellationToken).GetAsyncEnumerator(cancellationToken);
@@ -101,11 +200,12 @@ public static class GitHistory
         if (!failed)
             yield break;
 
+        fellBack?.Invoke();
         // git emits the same sequence, so skip what was already produced, checking that each skipped commit
         // is the one produced at that position, identities included: a mailmap edited since the managed
         // reader loaded it would otherwise leave a stream that mixes two snapshots.
         var skipped = 0;
-        await foreach (var commit in GitLog.ReadAsync(runner, layout, query, cancellationToken).ConfigureAwait(false))
+        await foreach (var commit in gitLog().ConfigureAwait(false))
         {
             if (skipped < produced.Count)
             {
@@ -233,7 +333,33 @@ public static class GitHistory
             throw new ManagedHistoryUnavailableException(reason);
 
         var refs = await RefStore.ReadAsync(runner, layout, cancellationToken).ConfigureAwait(false);
-        var starts = StartObjects(refs, query.Revisions);
+        return await PrepareSupportedAsync(runner, layout, query, StartObjects(refs, query.Revisions), cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    // Reads no refs: the walk starts from the given objects.
+    internal static Task<ManagedHistory> PrepareAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        LogQuery query,
+        IReadOnlyList<string> starts,
+        CancellationToken cancellationToken
+    )
+    {
+        var reason = UnsupportedReason(layout, query);
+        if (reason is not null)
+            throw new ManagedHistoryUnavailableException(reason);
+        return PrepareSupportedAsync(runner, layout, query, starts, cancellationToken);
+    }
+
+    private static async Task<ManagedHistory> PrepareSupportedAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        LogQuery query,
+        IReadOnlyList<string> starts,
+        CancellationToken cancellationToken
+    )
+    {
         var database = ObjectDatabase.Open(layout);
         // The walk needs core.commitGraph, so the settings are read first.
         var (mailmapFile, hasMailmapBlob, commitGraphEnabled) = await ReadSettingsAsync(runner, layout, cancellationToken)
