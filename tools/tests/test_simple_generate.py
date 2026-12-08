@@ -31,6 +31,13 @@ PIXEL_FORMATS = {
             "RgbFloat32"),
     "qoi": ("Rgb8", "Rgba8"),
 }
+ROOT = os.path.dirname(os.path.dirname(HERE))
+BMP_INPUTS = [
+    "tests/assets/verification/conformance/png/cases/basn6a08.png",
+    "tests/assets/verification/conformance/png/references/basn6a08.pam",
+    "tests/assets/verification/conformance/jpeg/cases/synthetic-huff-base-444-q90.jpg",
+    "tests/assets/verification/conformance/jpeg/references/synthetic-huff-base-444-q90.pam",
+]
 LIST_ROWS = {"B": "abcdefghijk", "I": "abcdefgh", "T": "abcdefgh", "N": "abcde", "Q": "abc"}
 VERDICTS = ("as expected", "gap", "excluded", "owner")
 
@@ -91,6 +98,22 @@ class BmpGenerateTests(GenerateTestsBase, unittest.TestCase):
     def test_deterministic_and_covering(self):
         out, cases = self.generate_twice()
         self.check_covering(out, cases)
+
+    def test_inputs_are_the_nested_payloads_of_the_other_corpora(self):
+        # A references run fetches only what this lists beside the bmp corpus itself.
+        script = os.path.join(CONFORMANCE, "bmp_generate.py")
+        result = subprocess.run([sys.executable, script, "--inputs"], capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), BMP_INPUTS)
+        for path in BMP_INPUTS:
+            self.assertTrue(os.path.isfile(os.path.join(ROOT, path)), path)
+
+    def test_generate_relays_the_inputs(self):
+        generate = os.path.join(CONFORMANCE, "generate.py")
+        for fmt, expected in (("bmp", ",".join(BMP_INPUTS)), ("ico", ""), ("bmp-encode", ""), ("png", "")):
+            result = subprocess.run([sys.executable, generate, fmt, "--inputs"], capture_output=True, text=True,
+                                    timeout=60)
+            self.assertEqual((result.returncode, result.stdout), (0, expected + "\n"), fmt + result.stderr)
 
 
 class IcoGenerateTests(GenerateTestsBase, unittest.TestCase):
