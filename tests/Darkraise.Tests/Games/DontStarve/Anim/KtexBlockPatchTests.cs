@@ -99,10 +99,10 @@ public class KtexBlockPatchTests
         var (original, edited, _) = Edit(32, 32, KtexPixelFormat.Dxt5, 1, (4, 4, 8, 8), (20, 16, 4, 12));
         byte[] decoded = KtexBlockPatch.Apply(original, edited).Decode(0, KtexAlpha.Premultiplied);
         foreach (var (rx, ry, rw, rh) in new[] { (4, 4, 8, 8), (20, 16, 4, 12) })
-        for (int y = ry; y < ry + rh; y++)
-        for (int x = rx; x < rx + rw; x++)
-        for (int c = 0; c < 4; c++)
-            Assert.InRange(decoded[(y * 32 + x) * 4 + c], 247, 255);
+            for (int y = ry; y < ry + rh; y++)
+            for (int x = rx; x < rx + rw; x++)
+            for (int c = 0; c < 4; c++)
+                Assert.InRange(decoded[(y * 32 + x) * 4 + c], 247, 255);
     }
 
     [Fact]
@@ -200,6 +200,51 @@ public class KtexBlockPatchTests
 
         Assert.Null(blocks);
         Assert.Equal(KtexBlockPatch.Apply(original, edited).ToBytes(), local.ToBytes());
+    }
+
+    private static KtexFile WithStoredSize(KtexFile file, int level, int width, int height)
+    {
+        var copy = new KtexFile { Header = file.Header };
+        for (int l = 0; l < file.Mips.Count; l++)
+            copy.Mips.Add(l == level ? file.Mips[l] with { Width = width, Height = height } : file.Mips[l]);
+        return copy;
+    }
+
+    // Four vanilla menu pages (dst_menu_moonstorm_background, dst_menu_moonstorm_foreground and both of dst_menu_wanda)
+    // store a mip one pixel off half the level above, with the bytes of the same 4 x 4 block grid.
+    [Theory]
+    [InlineData(64, 64, 1, 31, 31)]
+    [InlineData(64, 32, 1, 32, 15)]
+    [InlineData(64, 32, 2, 15, 8)]
+    [InlineData(64, 32, 5, 2, 2)]
+    [InlineData(48, 32, 1, 23, 15)]
+    public void MipStoredOffByAPixelOnTheSameBlockGrid_PatchesAsTheRegularPage_AndKeepsItsStoredSize(
+        int w,
+        int h,
+        int level,
+        int storedW,
+        int storedH
+    )
+    {
+        int mips = (int)Math.Log2(Math.Max(w, h)) + 1;
+        var (regular, edited, _) = Edit(w, h, KtexPixelFormat.Dxt5, mips, (5, 9, 8, 6), (w - 4, 0, 4, 4));
+        var odd = WithStoredSize(regular, level, storedW, storedH);
+        byte[] expected = WithStoredSize(KtexBlockPatch.Apply(regular, edited), level, storedW, storedH).ToBytes();
+
+        Assert.Equal(expected, KtexBlockPatch.Apply(odd, edited).ToBytes());
+        Assert.Equal(expected, KtexBlockPatch.Apply(odd, edited, [new AtlasRect(0, 0, w, h)], out _).ToBytes());
+    }
+
+    [Theory]
+    [InlineData(KtexPixelFormat.Dxt5, 28, 28)]
+    [InlineData(KtexPixelFormat.Rgba, 31, 31)]
+    public void MipOffTheHalvedBlockGrid_IsRefused(KtexPixelFormat format, int storedW, int storedH)
+    {
+        var (regular, edited, _) = Edit(64, 64, format, 7, (5, 9, 8, 6));
+        var odd = WithStoredSize(regular, 1, storedW, storedH);
+
+        Assert.Throws<NotSupportedException>(() => KtexBlockPatch.Apply(odd, edited));
+        Assert.Throws<NotSupportedException>(() => KtexBlockPatch.Apply(odd, edited, [new AtlasRect(0, 0, 64, 64)], out _));
     }
 
     [Fact]

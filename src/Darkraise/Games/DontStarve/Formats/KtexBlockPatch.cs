@@ -45,15 +45,14 @@ public static class KtexBlockPatch
         {
             (level, lw, lh) = PremultipliedHalving.Halve(level, lw, lh);
             var m = original.Mips[l];
-            if (m.Width != lw || m.Height != lh)
-                throw new NotSupportedException($"Mip {l} is {m.Width} x {m.Height}; expected {lw} x {lh}.");
+            RequireHalvedGrid(l, m, lw, lh, bs);
             int span = 1 << l;
             // Odd halving leaves no clean footprint, so a non-power-of-two page regenerates every lower level whole.
             result.Mips.Add(
                 pow2
                     ? new KtexMip(
-                        lw,
-                        lh,
+                        m.Width,
+                        m.Height,
                         m.Pitch,
                         PatchLevel(
                             format,
@@ -65,7 +64,7 @@ public static class KtexBlockPatch
                             (bx, by) => AnyChanged(changed, bx0, by0, bx * span, by * span, span)
                         )
                     )
-                    : new KtexMip(lw, lh, KtexPixels.Pitch(format, lw), KtexPixels.EncodeStored(format, level, lw, lh))
+                    : new KtexMip(m.Width, m.Height, KtexPixels.Pitch(format, lw), KtexPixels.EncodeStored(format, level, lw, lh))
             );
         }
         return result;
@@ -152,8 +151,7 @@ public static class KtexBlockPatch
                 ph = lh;
             lw = Math.Max(1, pw / 2);
             lh = Math.Max(1, ph / 2);
-            if (m.Width != lw || m.Height != lh)
-                throw new NotSupportedException($"Mip {l} is {m.Width} x {m.Height}; expected {lw} x {lh}.");
+            RequireHalvedGrid(l, m, lw, lh, 4);
             byte[] data = (byte[])m.Data.Clone();
             if (changed.Count > 0)
             {
@@ -170,9 +168,17 @@ public static class KtexBlockPatch
                         BlockCompression.EncodeBc3Block(level, lw, lh, b % lbw, b / lbw, dst);
                 }
             }
-            result.Mips.Add(new KtexMip(lw, lh, m.Pitch, data));
+            result.Mips.Add(new KtexMip(m.Width, m.Height, m.Pitch, data));
         }
         return result;
+    }
+
+    // A few vanilla pages store a mip a pixel off half the level above, with the bytes of the same block grid. Its
+    // blocks patch as any other's, and the mip keeps the size it was stored with so the header stays as it was.
+    private static void RequireHalvedGrid(int level, KtexMip mip, int lw, int lh, int bs)
+    {
+        if ((mip.Width + bs - 1) / bs != (lw + bs - 1) / bs || (mip.Height + bs - 1) / bs != (lh + bs - 1) / bs)
+            throw new NotSupportedException($"Mip {level} is {mip.Width} x {mip.Height}; expected {lw} x {lh}.");
     }
 
     /// <summary>The level-<paramref name="level"/> blocks, ascending, whose level-0 footprint holds one of
