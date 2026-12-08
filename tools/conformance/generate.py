@@ -1151,7 +1151,7 @@ def simple_reference(name, tool, entry, input_path, frames, work):
     try:
         result = subprocess.run([tool, input_path, target], capture_output=True, text=True, timeout=CASE_TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
-        raise GenerateError(f"::error::reference tool failed on {entry['id']}: timed out after {CASE_TIMEOUT_SECONDS} s")
+        raise GenerateError(f"::error::reference tool failed on {entry['id']}: timed out after {CASE_TIMEOUT_SECONDS} s") from None
     message = " | ".join(result.stderr.split("\n")).strip(" |")
     if result.returncode == 3:
         return "refuses", message
@@ -1215,7 +1215,7 @@ def run_pfmtopam(case_id, pfmtopam, input_path):
     try:
         result = subprocess.run([pfmtopam, input_path], capture_output=True, timeout=CASE_TIMEOUT_SECONDS)
     except (OSError, subprocess.TimeoutExpired) as error:
-        raise GenerateError(f"::error::pfmtopam failed on {case_id}: {error}")
+        raise GenerateError(f"::error::pfmtopam failed on {case_id}: {error}") from error
     if result.returncode not in (0, 1):
         raise GenerateError(f"::error::pfmtopam failed on {case_id}: exit {result.returncode}: {pfmtopam_message(result)}")
     return result
@@ -2239,7 +2239,7 @@ def simple_encode_reference(fmt, case, tool, output, scratch):
     try:
         result = subprocess.run([tool, output, target], capture_output=True, text=True, timeout=CASE_TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
-        raise GenerateError(f"::error::{case_id}: the reference tool timed out after {CASE_TIMEOUT_SECONDS} s")
+        raise GenerateError(f"::error::{case_id}: the reference tool timed out after {CASE_TIMEOUT_SECONDS} s") from None
     message = " | ".join(result.stderr.split("\n")).strip(" |")
     if result.returncode == 3:
         return "refuses", message, []

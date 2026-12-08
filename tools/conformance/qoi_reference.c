@@ -48,6 +48,11 @@ static unsigned char *read_file(const char *path, size_t *size)
         if (got == 0)
             break;
     }
+    if (ferror(in)) {
+        free(data);
+        fclose(in);
+        return NULL;
+    }
     fclose(in);
     *size = length;
     return data;
@@ -70,6 +75,11 @@ static unsigned char *read_canonical_pam(const unsigned char *data, size_t size,
         return NULL;
     }
     consumed++;
+    /* Past qoi.h's own pixel limit the byte counts below wrap. */
+    if ((unsigned long long)*width * *height > 400000000ULL) {
+        fprintf(stderr, "the PAM holds more pixels than qoi.h encodes\n");
+        return NULL;
+    }
     size_t count = (size_t)*width * (size_t)*height * 4;
     if (*width == 0 || *height == 0 || size - (size_t)consumed != count * 2) {
         fprintf(stderr, "the PAM holds %zu sample bytes, not %zu\n", size - (size_t)consumed, count * 2);
