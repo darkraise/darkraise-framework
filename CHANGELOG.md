@@ -301,7 +301,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   equal priority resolve in the order they were added; one added above `CodecPriority.Default` still takes WebP.
   `EngineOptions.WebPUnavailableNote` and `ExportService.NoWebPEncoderNote` remain for a registry with no WebP
   encoder. Consumers: darkfoto and darkraise-modder add their WebP codec above `CodecPriority.Default` or drop it.
-- `GifEncoderOptions.Dither` is a `GifDither` (`None`, `FloydSteinberg`, `Ordered`) instead of a `bool`, and
+- `GifEncoderOptions.Dither` is a `PaletteDither` (`None`, `FloydSteinberg`, `Ordered`) instead of a `bool`, and
   `LoopForever` is replaced by `LoopCount` (plays, 0 forever). `CodecRegistryBuilder.AddWindowsCodecs()` skips
   `WicGifCodec` on a builder from `CodecRegistry.CreateDefault()`, whose `GifCodec` now decodes too; a host adds
   `new WicGifCodec()` above `CodecPriority.Default` to keep WIC for GIF.
