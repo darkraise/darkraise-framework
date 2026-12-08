@@ -2,6 +2,7 @@
 """Writes the bmp conformance inputs: deterministic BMP files built byte by byte, independent of the C# encoder.
 
 bmp_generate.py --out <dir> [--probes]
+bmp_generate.py --inputs
 
 Writes <dir>/<id>.bmp per case, <dir>/cases.json and <dir>/expected/<id>.pam. cases.json is a list sorted by id of
 {"id", "extension", "groups", "pixelFormat", "warnings", "outcome": "decode" | "refuse"}: the generator's own truth, the
@@ -11,7 +12,8 @@ group it exercises (the groups of SimpleCorpus). A case whose payload is a commi
 
 expected/<id>.pam holds the pixels of every decode case as a canonical rgba16 PAM, damaged cases included (the
 recovery rule's pixels: everything decoded before the damage, zeros after it). --probes writes only the cases that
-isolate a row of list B.
+isolate a row of list B. --inputs prints, one per line, the repository path of each committed file of another corpus
+the generator reads: what a checkout that fetches only the bmp corpus must fetch too.
 """
 
 import argparse
@@ -438,19 +440,30 @@ def rle_cases():
     return cases
 
 
+def nested_inputs():
+    """Per nested group, the payload and the reference of its case in the png or jpeg corpus, as paths under
+    CONFORMANCE."""
+    inputs = {}
+    for group, (corpus, name, _, _) in NESTED.items():
+        with open(os.path.join(CONFORMANCE, corpus, "manifest.json"), encoding="utf-8") as f:
+            row = next(row for row in json.load(f)["cases"] if row["id"] == name)
+        inputs[group] = (f"{corpus}/{row['input']}", f"{corpus}/{row['reference']}")
+    return inputs
+
+
 def nested_cases():
     """BI_PNG and BI_JPEG: the payload is a committed case of the png or jpeg corpus, the expected pixels that corpus's
     reference, which libpng or libjpeg-turbo wrote."""
     cases = []
+    inputs = nested_inputs()
     for group, (corpus, name, compression, library) in NESTED.items():
-        with open(os.path.join(CONFORMANCE, corpus, "manifest.json"), encoding="utf-8") as f:
-            row = next(row for row in json.load(f)["cases"] if row["id"] == name)
-        with open(os.path.join(CONFORMANCE, corpus, row["input"]), "rb") as f:
-            payload = f.read()
-        with open(os.path.join(CONFORMANCE, corpus, row["reference"]), "rb") as f:
-            reference = f.read()
-        if payload.startswith(b"version https://git-lfs"):
-            raise SystemExit(f"bmp_generate.py: conformance/{corpus}/{row['input']} is a Git LFS pointer; fetch the corpus")
+        contents = []
+        for path in inputs[group]:
+            with open(os.path.join(CONFORMANCE, path), "rb") as f:
+                contents.append(f.read())
+            if contents[-1].startswith(b"version https://git-lfs"):
+                raise SystemExit(f"bmp_generate.py: conformance/{path} is a Git LFS pointer; fetch the corpus")
+        payload, reference = contents
         fields = dict(line.split(" ", 1) for line in reference[: reference.index(b"ENDHDR\n")].decode("ascii").splitlines()
                       if " " in line)
         head = info_header(40, int(fields["WIDTH"]), int(fields["HEIGHT"]), 0, compression, len(payload))
@@ -587,9 +600,16 @@ def write_cases(out, cases):
 
 def main(argv):
     parser = argparse.ArgumentParser(prog="bmp_generate.py")
-    parser.add_argument("--out", required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--out")
+    mode.add_argument("--inputs", action="store_true")
     parser.add_argument("--probes", action="store_true")
     args = parser.parse_args(argv)
+    if args.inputs:
+        for paths in nested_inputs().values():
+            for path in paths:
+                print(f"tests/assets/verification/conformance/{path}")
+        return 0
     if os.path.lexists(args.out):
         print(f"bmp_generate.py: {args.out} exists", file=sys.stderr)
         return 1

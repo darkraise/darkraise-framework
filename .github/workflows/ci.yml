@@ -265,16 +265,22 @@ jobs:
           # The tool list is one line of space-separated specs, split into arguments on purpose.
           tools/ci-tool-check.sh $(python3 tools/conformance/generate.py "${REFERENCES%:verify}" --tools)
 
+      # A generator may read committed cases of another corpus (bmp nests a PNG and a JPEG case): --inputs names them.
       - name: Committed corpus
         run: |
-          dir="tests/assets/verification/conformance/${REFERENCES%:verify}"
+          format="${REFERENCES%:verify}"
+          dir="tests/assets/verification/conformance/$format"
+          include="$(python3 tools/conformance/generate.py "$format" --inputs)"
           if [ -f "$dir/manifest.json" ] || [ -f "$dir/encode.json" ]; then
+            include="$dir/**${include:+,$include}"
+          else
+            echo "no committed corpus: first generation"
+          fi
+          if [ -n "$include" ]; then
             tools/ci-tool-check.sh git-lfs
             git lfs install --local --skip-smudge
             git config lfs.storage "${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
-            git lfs pull --include "$dir/**"
-          else
-            echo "no committed corpus: first generation"
+            git lfs pull --include "$include"
           fi
 
       - name: Generate twice

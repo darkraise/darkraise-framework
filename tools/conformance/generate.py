@@ -3,6 +3,7 @@
 corpora.
 
 generate.py <format> --tools
+generate.py <format> --inputs
 generate.py <format> <out-dir> [--carry-from <dir>] [--root <dir>] [--reference-tool <exe>] [--apngdis-tool <exe>]
             [--encoder-tool <exe>] [--check-tool <exe>]
 generate.py <format> --verify <generated-dir> <committed-dir>
@@ -10,6 +11,8 @@ generate.py <format> --materialize <dir> [--root <dir>] [--reference-tool <exe>]
             [--check-tool <exe>]
 generate.py <format> --build-only [--root <dir>]
 
+--inputs prints the comma-joined repository paths of the committed files of other corpora the format's generator reads
+(empty for most formats): what a references run fetches from Git LFS beside the format's own corpus.
 webp-encode: --reference-tool is the encode reference and --check-tool its SIMD-on build when generating; under
 --verify, --reference-tool is webp_reference and --encoder-tool the webp-encode-host command.
 bmp-suite, qoi-suite: --check-tool is png_reference, which reads the suite's own PNG reference images.
@@ -302,6 +305,7 @@ def main(argv):
     parser.add_argument("format")
     parser.add_argument("out_dir", nargs="?")
     parser.add_argument("--tools", action="store_true")
+    parser.add_argument("--inputs", action="store_true")
     parser.add_argument("--verify", nargs=2, metavar=("GENERATED", "COMMITTED"))
     parser.add_argument("--materialize", metavar="DIR")
     parser.add_argument("--carry-from")
@@ -317,12 +321,12 @@ def main(argv):
     except SystemExit as stop:
         return stop.code if isinstance(stop.code, int) else 2
 
-    modes = sum([args.tools, args.verify is not None, args.materialize is not None, args.out_dir is not None,
-                 args.build_only])
+    modes = sum([args.tools, args.inputs, args.verify is not None, args.materialize is not None,
+                 args.out_dir is not None, args.build_only])
     if modes != 1 or args.format not in FORMATS:
         parser.print_usage(sys.stderr)
-        print(f"generate.py: give exactly one of --tools, --verify, --materialize, --build-only or <out-dir> for one of "
-              f"{sorted(FORMATS)}", file=sys.stderr)
+        print(f"generate.py: give exactly one of --tools, --inputs, --verify, --materialize, --build-only or <out-dir> for "
+              f"one of {sorted(FORMATS)}", file=sys.stderr)
         return 2
     spec = FORMATS[args.format]
     if args.tools:
@@ -335,6 +339,13 @@ def main(argv):
             print("cc=gcc cmake python3 curl git-lfs")
         else:
             print(f"cc=gcc pkg-config=pkg-config pkg:{spec['pkg_config']}={spec['apt']} python3 curl git-lfs")
+        return 0
+    if args.inputs:
+        # Only bmp's generator reads another corpus: its nested PNG and JPEG payloads.
+        paths = []
+        if args.format == "bmp":
+            paths = run([sys.executable, os.path.join(HERE, "bmp_generate.py"), "--inputs"]).stdout.split()
+        print(",".join(paths))
         return 0
     if args.build_only and spec.get("build") not in BUILD_ONLY_RECIPES:
         print(f"generate.py: --build-only builds the {', '.join(BUILD_ONLY_RECIPES[:-1])} or {BUILD_ONLY_RECIPES[-1]} "
