@@ -396,8 +396,48 @@ public sealed class SimpleFormatsAcceptanceTests
         new IcoDecodeTests().Frames_come_best_first_at_their_own_sizes();
     }
 
-    [Fact(Skip = "Task 25")]
-    public void A15_CancellationEndsEveryLoop() { }
+    [Fact]
+    public void A15_CancellationEndsEveryLoop()
+    {
+        var rle = new BmpRleTests();
+        rle.Cancelling_the_first_pass_stops_within_a_megabyte();
+        rle.Cancelling_the_band_walk_stops_within_a_megabyte();
+        rle.A_band_walk_counts_from_its_own_start();
+        rle.Bands_report_one_checkpoint_each();
+        var directory = new IconDirectoryTests();
+        directory.The_walk_checks_cancellation_per_entry();
+        directory.The_walk_reports_one_checkpoint_per_entry();
+        new IcoDecodeTests().Rows_are_delivered_in_bands_and_the_token_is_checked_between_them();
+        new TgaDecodeTests().Cancellation_is_checked_per_band_and_per_megabyte();
+        new PnmDecodeTests().Cancellation_is_checked_per_band_and_per_megabyte();
+        new QoiDecodeTests().Cancellation_is_checked_per_band_and_per_megabyte();
+
+        var bmp = new BmpEncoderTests();
+        bmp.Encoding_checks_cancellation_per_band(BmpDepth.Rgb24, false);
+        bmp.Encoding_checks_cancellation_per_band(BmpDepth.Argb32, false);
+        bmp.Encoding_checks_cancellation_per_band(BmpDepth.Indexed8, false);
+        bmp.Encoding_checks_cancellation_per_band(BmpDepth.Indexed8, true);
+        var ico = new IcoEncoderTests();
+        foreach (var depth in new[] { IconDepth.Argb32, IconDepth.Rgb24, IconDepth.Indexed8 })
+            ico.Encoding_checks_cancellation_per_band(depth);
+        ico.A_cancelled_token_stops_the_encode_before_a_PNG_entry();
+        var tga = new TgaEncoderTests();
+        tga.Encoding_checks_cancellation_per_band(TgaKind.Auto, false);
+        tga.Encoding_checks_cancellation_per_band(TgaKind.TrueColor16, true);
+        tga.Encoding_checks_cancellation_per_band(TgaKind.TrueColor32, true);
+        tga.Encoding_checks_cancellation_per_band(TgaKind.Gray8, false);
+        tga.Encoding_checks_cancellation_per_band(TgaKind.GrayAlpha16, true);
+        tga.Encoding_checks_cancellation_per_band(TgaKind.ColorMapped8, false);
+        tga.Encoding_checks_cancellation_per_band(TgaKind.ColorMapped8, true);
+        tga.A_cancel_at_the_only_band_writes_nothing();
+        var pnm = new PnmEncoderTests();
+        foreach (string name in new[] { "pbm", "pbm-plain", "pgm-8", "pgm-16-plain", "ppm-16", "pam-bgra8", "pfm-gray" })
+            pnm.Encoding_checks_cancellation_per_band(name);
+        pnm.A_cancel_at_the_only_band_writes_nothing();
+        var qoi = new QoiEncoderTests();
+        qoi.Encoding_checks_cancellation_per_band();
+        qoi.A_cancel_at_the_only_band_writes_nothing();
+    }
 
     // The corpus half; Task 26 adds the fuzz seeds.
     [Fact(Skip = "Task 26")]
@@ -485,14 +525,65 @@ public sealed class SimpleFormatsAcceptanceTests
             pnm.Plain_lines_hold_at_most_70_characters(name, name == "pbm-plain" ? 150 : 33, name == "pbm-plain" ? 3 : 65);
     }
 
-    [Fact(Skip = "Task 25")]
-    public void A21_QoiEncodeEqualsTheReference() { }
+    // generate.py compares every recorded output with qoi_reference --encode; the dispatch of Task 30 repeats it.
+    [Fact]
+    public void A21_QoiEncodeEqualsTheReference()
+    {
+        var conformance = new EncodeConformanceTests();
+        foreach (var row in EncodeConformanceTests.QoiCases())
+            conformance.Qoi_encodes_to_its_recorded_hash(row.Data);
 
-    [Fact(Skip = "Task 25")]
-    public void A22_EncodeCorporaMatchTheirHashes() { }
+        var encoder = new QoiEncoderTests();
+        encoder.The_chunks_are_the_ones_qoi_h_chooses();
+        encoder.Runs_split_at_62_pixels();
+        foreach (string name in QoiChunkCases)
+            encoder.Small_frames_are_these_chunks(name);
+        foreach (string name in new[] { "rgb8", "rgba8", "bgra8" })
+        {
+            encoder.Encodes_decode_back(7, 3, name);
+            encoder.Encodes_decode_back(33, 65, name);
+        }
+        encoder.Encodes_decode_back(1, 1, "rgb8");
+        encoder.Encodes_decode_back(1, 1, "rgba8");
+        encoder.Encodes_decode_back(300, 300, "rgba8");
+    }
 
-    [Fact(Skip = "Task 25")]
-    public void A23_InvalidOptionsAndFramesAreRefused() { }
+    [Fact]
+    public void A22_EncodeCorporaMatchTheirHashes()
+    {
+        var conformance = new EncodeConformanceTests();
+        foreach (var row in EncodeConformanceTests.BmpCases())
+            conformance.Bmp_encodes_to_its_recorded_hash(row.Data);
+        foreach (var row in EncodeConformanceTests.IcoCases())
+            conformance.Ico_encodes_to_its_recorded_hash(row.Data);
+        foreach (var row in EncodeConformanceTests.TgaCases())
+            conformance.Tga_encodes_to_its_recorded_hash(row.Data);
+        foreach (var row in EncodeConformanceTests.PnmCases())
+            conformance.Pnm_encodes_to_its_recorded_hash(row.Data);
+        foreach (var row in EncodeConformanceTests.QoiCases())
+            conformance.Qoi_encodes_to_its_recorded_hash(row.Data);
+    }
+
+    [Fact]
+    public void A23_InvalidOptionsAndFramesAreRefused()
+    {
+        var bmp = new BmpEncoderTests();
+        foreach (string name in new[] { "depth-99", "depth-negative", "quantizer-9", "dither-9" })
+            bmp.Options_refuse_undefined_values(name);
+        var ico = new IcoEncoderTests();
+        foreach (string name in new[] { "depth", "quantizer", "dither", "cursor-depth" })
+            ico.Options_refuse_undefined_values(name);
+        foreach (int threshold in new[] { 0, 257, -1 })
+            ico.A_PngThreshold_outside_1_to_256_is_refused(threshold);
+        var tga = new TgaEncoderTests();
+        foreach (string name in new[] { "kind-99", "kind-negative", "quantizer-9", "dither-9" })
+            tga.Options_refuse_undefined_values(name);
+        var pnm = new PnmEncoderTests();
+        foreach (int value in new[] { 99, -1, 6 })
+            pnm.Options_refuse_an_undefined_format(value);
+
+        RefusedEncodesWriteNothing();
+    }
 
     [Fact]
     public void A24_ParallelDecodesAgree()
@@ -581,8 +672,8 @@ public sealed class SimpleFormatsAcceptanceTests
         headers.Every_origin_header_is_complete_and_noticed();
     }
 
-    [Fact(Skip = "Task 25")]
-    public void A34_AFailedEncodeWritesNothing() { }
+    [Fact]
+    public void A34_AFailedEncodeWritesNothing() => RefusedEncodesWriteNothing();
 
     [Fact]
     public void A35_FormatsHoldIdsExtensionsAndMimeTypes()
@@ -592,8 +683,35 @@ public sealed class SimpleFormatsAcceptanceTests
             registry.Simple_codecs_are_found_by_id_and_extension(row.Data.Item1, row.Data.Item2, row.Data.Item3, row.Data.Item4);
     }
 
-    [Fact(Skip = "Task 25")]
-    public void A36_EncodedBytesFollowTheRleAndFooterRules() { }
+    [Fact]
+    public void A36_EncodedBytesFollowTheRleAndFooterRules()
+    {
+        var bmp = new BmpEncoderTests();
+        bmp.Rle_holds_no_delta_and_ends_rows_and_image(BmpDepth.Indexed4);
+        bmp.Rle_holds_no_delta_and_ends_rows_and_image(BmpDepth.Indexed8);
+
+        var tga = new TgaEncoderTests();
+        tga.Rle_packets_stay_inside_rows();
+        TgaKind[] packed = [TgaKind.TrueColor24, TgaKind.TrueColor32, TgaKind.Gray8, TgaKind.GrayAlpha16, TgaKind.ColorMapped8];
+        foreach (var kind in packed)
+            tga.Rle_mixes_run_and_raw_packets_inside_rows(kind);
+        (TgaKind Kind, bool Rle, bool Extension)[] footers =
+        [
+            (TgaKind.Auto, false, true),
+            (TgaKind.Auto, true, true),
+            (TgaKind.TrueColor16, false, false),
+            (TgaKind.TrueColor24, true, false),
+            (TgaKind.TrueColor32, false, true),
+            (TgaKind.TrueColor32, true, true),
+            (TgaKind.Gray8, true, false),
+            (TgaKind.GrayAlpha16, false, true),
+            (TgaKind.GrayAlpha16, true, true),
+            (TgaKind.ColorMapped8, false, false),
+            (TgaKind.ColorMapped8, true, false),
+        ];
+        foreach (var (kind, runs, extension) in footers)
+            tga.Every_file_ends_with_a_footer(kind, runs, extension);
+    }
 
     [Fact]
     public void A37_IconEntrySizesAndRegions()
@@ -613,5 +731,108 @@ public sealed class SimpleFormatsAcceptanceTests
         nested.The_request_does_not_reach_the_payload();
         nested.A_cut_jpeg_payload_passes_its_warning_through();
         new IcoDecodeTests().A_corrupt_png_entry_fails_its_own_frame();
+    }
+
+    private static readonly string[] QoiChunkCases =
+    [
+        "run-from-the-start",
+        "transparent-black-is-in-the-index",
+        "differences-wrap",
+        "difference-limits",
+        "green-difference-limits",
+        "alpha-change",
+    ];
+
+    private static void RefusedEncodesWriteNothing()
+    {
+        var bmp = new BmpEncoderTests();
+        string[] bmpCases =
+        [
+            "rle-rgb24",
+            "rle-auto",
+            "rle-indexed1",
+            "rle-rgb555",
+            "rle-rgb565",
+            "rle-argb32",
+            "gray8",
+            "empty",
+            "two-frames",
+        ];
+        foreach (string name in bmpCases)
+            bmp.Refused_encodes_write_nothing(name);
+
+        var ico = new IcoEncoderTests();
+        string[] icoCases =
+        [
+            "wide",
+            "tall",
+            "gray8",
+            "empty",
+            "second-frame-gray8",
+            "second-frame-wide",
+            "hotspots-short",
+            "hotspots-long",
+            "hotspot-right",
+            "hotspot-below",
+            "hotspot-negative",
+            "hotspot-second-frame",
+            "too-many",
+        ];
+        foreach (string name in icoCases)
+            ico.Refused_encodes_write_nothing(name);
+
+        var tga = new TgaEncoderTests();
+        string[] tgaCases =
+        [
+            "gray8-of-bgra",
+            "gray8-of-gray-alpha8",
+            "gray-alpha16-of-bgra",
+            "gray-alpha16-of-gray8",
+            "truecolor16-of-gray8",
+            "truecolor24-of-gray8",
+            "truecolor32-of-gray-alpha8",
+            "mapped-of-gray8",
+            "gray16-frame",
+            "rgb8-frame",
+            "too-wide",
+            "empty",
+            "two-frames",
+        ];
+        foreach (string name in tgaCases)
+            tga.Refused_encodes_write_nothing(name);
+
+        var pnm = new PnmEncoderTests();
+        string[] pnmCases =
+        [
+            "pgm-of-rgba8",
+            "pgm-of-gray-alpha8",
+            "pgm-of-rgb8",
+            "pgm-of-float",
+            "ppm-of-rgba8",
+            "ppm-of-bgra8",
+            "ppm-of-gray8",
+            "ppm-of-float",
+            "pam-of-float",
+            "pfm-of-rgb8",
+            "pfm-of-gray16",
+            "pbm-of-sample-7",
+            "pbm-plain-of-sample-7",
+            "pbm-of-gray16",
+            "pbm-of-rgb8",
+            "pbm-of-float",
+            "plain-pam",
+            "plain-pfm",
+            "plain-auto-of-rgba8",
+            "plain-auto-of-float",
+            "bgra16-frame",
+            "empty",
+            "two-frames",
+        ];
+        foreach (string name in pnmCases)
+            pnm.Refused_encodes_write_nothing(name);
+
+        var qoi = new QoiEncoderTests();
+        foreach (string name in new[] { "gray8", "rgba16", "rgba8-premultiplied", "empty", "two-frames" })
+            qoi.Refused_encodes_write_nothing(name);
     }
 }

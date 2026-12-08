@@ -256,6 +256,10 @@ jobs:
       - if: steps.value.outputs.format == 'png-encode' || steps.value.outputs.format == 'gif-encode' || steps.value.outputs.format == 'webp-encode'
         uses: ./.github/actions/setup-dotnet
 
+      # The five simple encode corpora write their outputs through tools/conformance/simple-encode-host.
+      - if: contains(fromJSON('["bmp-encode", "ico-encode", "tga-encode", "pnm-encode", "qoi-encode"]'), steps.value.outputs.format)
+        uses: ./.github/actions/setup-dotnet
+
       - name: Tool check
         run: |
           # The tool list is one line of space-separated specs, split into arguments on purpose.

@@ -84,6 +84,23 @@ output must be read by libnsgif and giflib without error, decode in libnsgif to 
 to its source's thresholded frames when `exact`, and return the metadata case's XMP and ICC as written. Regenerate it
 whenever a change under `Codecs/Gif` changes output bytes.
 
+**Simple formats: encode.** `bmp-encode`, `ico-encode`, `tga-encode`, `pnm-encode` and `qoi-encode` (gate `commit`,
+LFS) each hold `source.json`, `encode.json` and `sources/`: generated `RGB_ALPHA` PAM files (`MAXVAL` 255, or 65535
+for a 16-bit source), raw little-endian float rows (`.f32`) for PFM and one ICC profile. No output is stored, only
+its hash. `encode.json`: `schemaVersion` 1, `format`, the `reference` block, `sources` (`name`, `file`, `width`,
+`height`, and `channels` for a float source) and `cases` sorted by `id`: `id`, `codec` (`ico` or `cur`, in
+`ico-encode` only), `sources` (one name a frame; several only for an icon), `frameFormat` (the `PixelFormat` the
+source is converted to; a gray format takes the red channel), `options` (the encoder options by name, enum members as
+their names), `icc`, `sha256` and `exact` (the output decodes back to its frames). `generate.py <format>-encode`
+writes the directory in place: it builds `tools/conformance/simple-encode-host` with `dotnet`, which encodes each case
+through `SimpleEncodeCorpus.Encode` (the call the conformance theory makes) and writes the managed decode of each
+output beside it. The format's reference tool must then read every output and give the managed decoder's pixels (a
+`Rgb555` or `Rgb565` BMP on the stored bits, list B (h); a PFM through `pfmtopam`), an `exact` case must decode to
+its frames, and a QOI output must equal `qoi_reference --encode` byte for byte (the tool writes colourspace 0, so
+the byte is set for a linear case before the comparison). `--verify` repeats these checks on a fresh encode whose
+hash must be the recorded one. libnsbmp refuses an icon entry of 48 bytes, so no icon case is smaller than 16 pixels.
+Regenerate a corpus whenever a change under its codec's folder changes output bytes.
+
 ### GIF: Decision 7 record
 
 libnsgif 1.0.0 decides every row of the GIF spec's Decision 7 (`docs/dforge/specs/2026-12-03-gif-codec-design.md`):
