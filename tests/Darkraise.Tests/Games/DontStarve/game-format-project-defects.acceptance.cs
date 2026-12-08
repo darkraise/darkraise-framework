@@ -570,12 +570,37 @@ public sealed class GameFormatProjectDefectsKtexAcceptanceTests
         }
     }
 
+    // SHA-256 of KtexBlockPatch.Apply's input and output at 197f05692, for the page and edit of the test below.
+    private static readonly Dictionary<KtexPixelFormat, (string Input, string Output)> BaseCommitPatchHashes = new()
+    {
+        [KtexPixelFormat.Dxt1] = (
+            "df9c4675fa0585ade332f966a1fb9c00df1027b34490a3d8dffa223941709291",
+            "df13df747d368cfe5bfabf2743ea3487f7eefaf944277b3dc3312a9febf1ab55"
+        ),
+        [KtexPixelFormat.Dxt5] = (
+            "e66687994da5cecac09569991e2ba14322f16725cadeab492f8dd35caf23507a",
+            "ccf7efdfd94690f972d6227811c66fa9b65d1456e29116dbafc9a47d3b97532e"
+        ),
+        [KtexPixelFormat.Rgba] = (
+            "a548a9524bf766ec970aa20e8834d5b42ee3eb304b060eb372197f062271c15e",
+            "4743bb6c1bce67b00f0ab491c229a97f0d5f0bb06975950c8407b91bfbc6ba01"
+        ),
+        [KtexPixelFormat.Rgb] = (
+            "7573c58554422c1ba066bc7941246567cf2515971c91bf185bc75644762f19f1",
+            "cd839e59b7edbf944e18eb4a761237be2e5bda79d62a6ad8abaa400a86f54a65"
+        ),
+    };
+
     [Fact]
     public void a46_the_patcher_leaves_DXT1_DXT5_RGBA_and_RGB_pages_as_a_re_encode_of_the_changed_blocks_would()
     {
         foreach (var format in new[] { KtexPixelFormat.Dxt1, KtexPixelFormat.Dxt5, KtexPixelFormat.Rgba, KtexPixelFormat.Rgb })
         {
             var original = KtexFile.Parse(CompleteBytes(format, 16, 16));
+            Assert.Equal(
+                BaseCommitPatchHashes[format].Input,
+                Convert.ToHexString(SHA256.HashData(original.ToBytes())).ToLowerInvariant()
+            );
             var same = original.Decode(0, KtexAlpha.Premultiplied);
 
             // No pixel changed: every byte stays.
@@ -588,6 +613,10 @@ public sealed class GameFormatProjectDefectsKtexAcceptanceTests
                 edited[i * 4 + 3] = 255;
             }
             var patched = KtexBlockPatch.Apply(original, edited);
+            Assert.Equal(
+                BaseCommitPatchHashes[format].Output,
+                Convert.ToHexString(SHA256.HashData(patched.ToBytes())).ToLowerInvariant()
+            );
             Assert.Equal(original.Header, patched.Header);
             Assert.Equal(original.Mips.Count, patched.Mips.Count);
             // Level 0 pixels of the edited first row are what the format can hold of the edit.
