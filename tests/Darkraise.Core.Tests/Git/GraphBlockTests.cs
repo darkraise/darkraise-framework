@@ -4,6 +4,12 @@ using Darkraise.Git.Graph;
 
 namespace Darkraise.Tests.Git;
 
+[CollectionDefinition(nameof(GraphBlockTests), DisableParallelization = true)]
+public sealed class GraphBlockCollectionDefinition { }
+
+// The retention tests read the process's live heap, which a test running beside them would add to, so they run
+// alone.
+[Collection(nameof(GraphBlockTests))]
 public sealed class GraphBlockTests
 {
     [Theory]
