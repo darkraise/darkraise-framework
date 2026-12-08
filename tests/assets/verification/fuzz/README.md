@@ -74,6 +74,27 @@ the replay's stderr.
 Self-test targets (`self-test-*`) have no store, no seeds, no dictionary and no ledger line. Each one fails in one
 known way, so a campaign proves that the harness reports that kind.
 
+## The simple-format targets
+
+`bmp-decode`, `ico-decode`, `tga-decode`, `pnm-decode` and `qoi-decode` each have a store of the layout above: an
+empty `repros/`, an empty ledger until the target's first campaign, a dictionary of the format's signatures and
+field values, and `seeds/fuzz-worst.<bmp|ico|tga|ppm|qoi>`, the slowest input the target's limits admit, found by
+measurement (the remarks of `<Format>DecodeTarget.cs` record the measurements). The corpus cases under
+`conformance/<format>/cases` are the other seeds; `seeds/` holds no copy of them. Until the target's first campaign,
+`corpus/` holds a starting corpus: the first 16 undamaged conformance cases of at most 4,096 bytes in ordinal order of
+their ids, named by case id (`ico-decode`: the first five, each behind the selector bytes 3, 4 and 5 as
+`<case id>-s<selector>`); a campaign's merge replaces it.
+
+- `bmp-decode`, `pnm-decode` and `qoi-decode` take the whole input as the file. `tga-decode` does too; a TGA has no
+  signature, so the target asks the codec with the `.tga` extension as its hint.
+- `ico-decode` reads a selector byte before the file, an icon or a cursor: `selector % 3` decodes every frame, the
+  frame `(selector / 3) % FrameCount` alone, or the middle region of that frame.
+- Each target fails an input, outside the expected exceptions, when the decode's size, pixel format, frame count or
+  structural warnings differ from Identify's, when a sink's header differs from them, or when a decode returns
+  before a frame's last row. The structural warnings are the ones Identify reports too: `bmp.truncated` and
+  `tga.truncated` of a file without run-length compression, `pnm.truncated` of a raw PNM or a PFM, and every `ico.*`
+  code.
+
 ## Running a campaign
 
 ```bash
@@ -86,12 +107,14 @@ gh workflow run ci.yml --ref <branch> -f fuzz=png-decode -f fuzz_minutes=60
 1. Link `-fsanitize=fuzzer`. A host without the libFuzzer runtime installed gets a rootless copy of
    `libclang-rt-<N>-dev`, and the job prints a warning naming the package.
 2. Fetch the seed cases from LFS: the PngSuite cases for `png-decode`, the `conformance/jpeg` cases for
-   `jpeg-decode`, the `conformance/gif` cases for `gif-decode`, the `conformance/webp` cases for `webp-decode`; no
+   `jpeg-decode`, the `conformance/gif` cases for `gif-decode`, the `conformance/webp` cases for `webp-decode`, and
+   the `conformance/<format>` cases for `bmp-decode`, `ico-decode`, `tga-decode`, `pnm-decode` and `qoi-decode`; no
    other target is seeded. `png-decode` also starts from its store's `seeds/` (the animated `conformance/png-apng`
    cases and the `fuzz-worst` APNG, copied so the campaign fetches no more LFS objects), `gif-decode` from its own (the
-   slowest animations its limits admit) and `webp-decode` from its own (a copy of every `conformance/webp` case and
-   the `fuzz-worst` animation). `run.py` writes each seed of these three selector targets three times, behind selector
-   bytes 3, 4 and 5.
+   slowest animations its limits admit), `webp-decode` from its own (a copy of every `conformance/webp` case and
+   the `fuzz-worst` animation) and each of the five simple-format targets from its own (see below). `run.py` writes
+   each seed of the four selector targets (`png-decode`, `gif-decode`, `webp-decode`, `ico-decode`) three times,
+   behind selector bytes 3, 4 and 5; every other target's seeds are written unchanged.
 3. Install SharpFuzz 2.3.0 and publish `darkraise-fuzz`.
 4. Run `run.py`, which builds the driver, instruments `Darkraise.dll`, fuzzes, classifies, writes the report and
    minimises the corpus.

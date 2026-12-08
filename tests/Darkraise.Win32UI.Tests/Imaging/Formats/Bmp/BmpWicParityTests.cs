@@ -1,15 +1,15 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Bmp;
-using Darkraise.IO;
 using Darkraise.Imaging.Testing;
+using Darkraise.IO;
 using Darkraise.Win32UI.Imaging;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats.Bmp;
 
 // The managed BMP reader against WIC, which decoded every .bmp before it: each variant WIC accepts gives the
-// same pixels. The two variants WIC rejects and the managed reader accepts are asserted as such. Windows
-// only, since WIC is the oracle.
+// same pixels, except the variants of DiffersFromWic, whose pixels are asserted for both readers. The two
+// variants WIC rejects and the managed reader accepts are asserted as such. Windows only, since WIC is the oracle.
 public sealed class BmpWicParityTests
 {
     private const int W = 13;
@@ -90,7 +90,106 @@ public sealed class BmpWicParityTests
             ),
     };
 
-    public static TheoryData<string> VariantNames() => [.. Variants.Keys];
+    // The variants the managed reader decodes differently from WIC by the owner's ruling of 2026-12-07
+    // (tools/conformance/bmp_outcome_changes.json; tools/tests/test_bmp_outcome_changes.py holds this list to it): an
+    // alpha mask counts whatever its width or place, and a pixel no run-length command paints is transparent, where
+    // WIC reads every pixel of these files opaque. Each entry gives the managed pixel at (x, y), worked out by hand
+    // from the variant's masks or commands.
+    private static readonly Dictionary<string, Func<int, int, (byte B, byte G, byte R, byte A)>> DiffersFromWic = new()
+    {
+        ["16-bit 4444"] = (x, y) => Argb4444(Word16(x, y)),
+        ["16-bit 1555"] = (x, y) => Argb1555(Word16(x, y)),
+        ["32-bit bitfields V3 alpha"] = (x, y) => Argb8888(Word32(x, y)),
+        ["32-bit bitfields 10-10-10-2"] = (x, y) => Argb2101010(Word32(x, y)),
+        ["32-bit bitfields alpha in the low byte"] = (x, y) => Rgba8888(Word32(x, y)),
+        ["32-bit bitfields swapped colours"] = (x, y) => Abgr8888(Word32(x, y)),
+        ["32-bit bitfields 4-bit alpha"] = (x, y) => WithAlpha(Argb8888(Word32(x, y)), Four(Word32(x, y) >> 24)),
+        ["32-bit bitfields 7-bit alpha"] = (x, y) => WithAlpha(Argb8888(Word32(x, y)), Seven(Word32(x, y) >> 24)),
+        ["RLE8"] = (x, y) =>
+            Painted(
+                x,
+                y,
+                (0, 0, 2),
+                (1, 0, 2),
+                (2, 0, 2),
+                (3, 0, 9),
+                (4, 0, 8),
+                (5, 0, 7),
+                (6, 0, 6),
+                (0, 1, 5),
+                (1, 1, 5),
+                (4, 2, 3),
+                (5, 2, 3),
+                (6, 2, 3),
+                (7, 2, 3)
+            ),
+        ["RLE4"] = (x, y) =>
+            Painted(
+                x,
+                y,
+                (0, 0, 1),
+                (1, 0, 2),
+                (2, 0, 1),
+                (3, 0, 2),
+                (4, 0, 1),
+                (5, 0, 4),
+                (6, 0, 5),
+                (7, 0, 6),
+                (3, 1, 9),
+                (4, 1, 10),
+                (5, 1, 9),
+                (6, 1, 10),
+                (7, 1, 9),
+                (8, 1, 10)
+            ),
+    };
+
+    private static (byte B, byte G, byte R, byte A) Bgra(uint b, uint g, uint r, uint a) =>
+        ((byte)(b & 255), (byte)(g & 255), (byte)(r & 255), (byte)(a & 255));
+
+    // A channel narrower than eight bits widens by repeating its bits; a ten-bit channel keeps its top eight.
+    private static uint Four(uint v) => (v & 15) * 17;
+
+    private static uint Five(uint v) => ((v & 31) << 3) | ((v & 31) >> 2);
+
+    private static uint Seven(uint v) => ((v & 127) << 1) | ((v & 127) >> 6);
+
+    private static uint Ten(uint v) => (v & 0x3FF) >> 2;
+
+    private static (byte B, byte G, byte R, byte A) Argb4444(uint w) => Bgra(Four(w), Four(w >> 4), Four(w >> 8), Four(w >> 12));
+
+    private static (byte B, byte G, byte R, byte A) Argb1555(uint w) =>
+        Bgra(Five(w), Five(w >> 5), Five(w >> 10), ((w >> 15) & 1) * 255);
+
+    private static (byte B, byte G, byte R, byte A) Argb8888(uint w) => Bgra(w, w >> 8, w >> 16, w >> 24);
+
+    private static (byte B, byte G, byte R, byte A) Argb2101010(uint w) =>
+        Bgra(Ten(w), Ten(w >> 10), Ten(w >> 20), (w >> 30) * 85);
+
+    private static (byte B, byte G, byte R, byte A) WithAlpha((byte B, byte G, byte R, byte A) pixel, uint alpha) =>
+        (pixel.B, pixel.G, pixel.R, (byte)(alpha & 255));
+
+    // Red in the top byte, then green, blue and alpha.
+    private static (byte B, byte G, byte R, byte A) Rgba8888(uint w) => Bgra(w >> 8, w >> 16, w >> 24, w);
+
+    // Alpha in the top byte, then blue, green and red.
+    private static (byte B, byte G, byte R, byte A) Abgr8888(uint w) => Bgra(w >> 16, w >> 8, w, w >> 24);
+
+    // The pixel at (x, y) of an image whose painted pixels are the dots, each a palette index of BmpFixture.Palette
+    // at a column and a row counted from the bottom; any other pixel is transparent.
+    private static (byte B, byte G, byte R, byte A) Painted(int x, int y, params (int X, int YFromBottom, int Index)[] dots)
+    {
+        foreach (var (dotX, yFromBottom, index) in dots)
+        {
+            if (dotX == x && H - 1 - yFromBottom == y)
+                return Bgra((uint)(index * 29) + 3, (uint)(index * 53) + 7, (uint)(index * 97) + 1, 255);
+        }
+        return default;
+    }
+
+    public static TheoryData<string> VariantNames() => [.. Variants.Keys.Where(name => !DiffersFromWic.ContainsKey(name))];
+
+    public static TheoryData<string> DifferingVariantNames() => [.. DiffersFromWic.Keys];
 
     private static MemoryPixelSink Managed(byte[] file)
     {
@@ -125,6 +224,32 @@ public sealed class BmpWicParityTests
                 ? $"first differing byte {at}: managed {managed.Pixels[at]}, WIC {wic.Pixels[at]}"
                 : "lengths differ"
         );
+    }
+
+    [Theory]
+    [MemberData(nameof(DifferingVariantNames))]
+    public void EveryVariantRuledToDiffer_DecodesAsRuled_WhereWicReadsItOpaque(string variant)
+    {
+        byte[] file = Variants[variant]();
+        var expected = DiffersFromWic[variant];
+
+        var managed = Managed(file);
+        var wic = Wic(file);
+
+        Assert.Equal(wic.Format, managed.Format);
+        Assert.Equal(wic.Size, managed.Size);
+        bool differs = false;
+        for (int y = 0; y < H; y++)
+        {
+            for (int x = 0; x < W; x++)
+            {
+                var (b, g, r, a) = expected(x, y);
+                Assert.Equal(new byte[] { b, g, r, a }, managed.Pixel8At(x, y));
+                Assert.Equal(new byte[] { b, g, r, 255 }, wic.Pixel8At(x, y));
+                differs |= a != 255;
+            }
+        }
+        Assert.True(differs, "the variant no longer differs from WIC");
     }
 
     // The managed reader is deliberately more lenient than WIC in two places.
