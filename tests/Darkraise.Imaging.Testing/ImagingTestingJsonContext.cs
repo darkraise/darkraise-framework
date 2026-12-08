@@ -64,7 +64,8 @@ public sealed record ConformanceCaseRow(
     string? OracleCheck = null,
     int? Width = null,
     int? Height = null,
-    int? Channels = null
+    int? Channels = null,
+    string? Exception = null
 );
 
 public sealed record ConformanceDecodeRow(string? Scale);

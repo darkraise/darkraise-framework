@@ -90,6 +90,28 @@ public static class ConformanceRunner
         }
     }
 
+    // The registry refuses a file no codec's sniff accepts as an unknown format, whatever the file is. The exception a
+    // row names is then the one the decoder of the row's extension gives the file; null when a codec took the file,
+    // no decoder has the extension or that decoder does not refuse.
+    private static FileFormatException? DecoderRefusal(CodecRegistry registry, IByteSource source, string extension)
+    {
+        if (registry.Detect(source, extension) is not null)
+            return null;
+        IImageCodec? decoder = registry.Codecs.FirstOrDefault(codec =>
+            codec.Capabilities.HasFlag(CodecCapabilities.Decode)
+            && codec.Format.Extensions.Contains(extension, StringComparer.OrdinalIgnoreCase)
+        );
+        try
+        {
+            decoder?.Identify(source, DecodeLimits.Default, CancellationToken.None);
+        }
+        catch (FileFormatException ex) when (ex is not CodecFaultException)
+        {
+            return ex;
+        }
+        return null;
+    }
+
     // Returns null when the engine agrees with the reference. Only the decode call is classified: a typed refusal
     // is a disagreement to compare against the reference, and every other exception propagates to a Fail.
     private static string? Disagreement(
@@ -149,7 +171,17 @@ public static class ConformanceRunner
         using (decoded)
         {
             if (!decodeRow)
-                return refusal is null ? $"decoded where the reference refused: {row.ReferenceMessage}" : null;
+            {
+                if (refusal is null)
+                    return $"decoded where the reference refused: {row.ReferenceMessage}";
+                if (row.Exception is null)
+                    return null;
+                // A row that names its exception is refused with that type and no other.
+                refusal = DecoderRefusal(registry, source, extension) ?? refusal;
+                return refusal.GetType().Name == row.Exception
+                    ? null
+                    : $"refused with {refusal.GetType().Name} where the manifest records {row.Exception}: {refusal.Message}";
+            }
             if (refusal is not null)
                 return $"refused where the reference decoded: {refusal.GetType().Name}: {refusal.Message}";
             if (cmyk && decoded!.Format.ColorModel != ColorModel.Cmyk)

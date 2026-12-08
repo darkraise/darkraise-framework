@@ -7,6 +7,13 @@ public static class ConformanceManifestCheck
 {
     private const string RegisterDirectory = "docs/dforge/registers/";
 
+    private static readonly string[] RefusalTypes =
+    [
+        nameof(MalformedFileException),
+        nameof(UnsupportedFormatException),
+        nameof(ImageLimitExceededException),
+    ];
+
     public static IReadOnlyList<string> Check(string verificationRoot, string repositoryRoot)
     {
         ArgumentNullException.ThrowIfNull(verificationRoot);
@@ -81,6 +88,8 @@ public static class ConformanceManifestCheck
                     );
                 if (row.PixelFormat is not null && !ConformancePixelFormats.TryParse(row.PixelFormat, out _))
                     problems.Add($"{prefix}manifest.json: pixelFormat {row.PixelFormat} names no pixel format");
+                if (row.Exception is not null && (row.Outcome != "refuse" || !RefusalTypes.Contains(row.Exception)))
+                    problems.Add($"{prefix}manifest.json: case {row.Id}: exception {row.Exception} is not a refusal's type");
                 if (row.Oracle is not null && row.Oracle != "generator")
                     problems.Add($"{prefix}manifest.json: case {row.Id}: oracle must be \"generator\"");
                 if (row.Pending is not null && !PendingNamesARow(row.Pending, repositoryRoot))

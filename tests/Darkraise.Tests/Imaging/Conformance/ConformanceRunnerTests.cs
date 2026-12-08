@@ -325,6 +325,48 @@ public sealed class ConformanceRunnerTests : IDisposable
     }
 
     [Fact]
+    public void Refuse_row_that_names_its_exception_passes_only_on_that_type()
+    {
+        ConformanceCase malformed = Refuse() with { Exception = nameof(MalformedFileException) };
+        Assert.IsType<ConformanceVerdict.Pass>(Run(malformed, Malformed()));
+
+        var other = Assert.IsType<ConformanceVerdict.Fail>(Run(malformed, Throwing(new UnsupportedFormatException("no"))));
+        Assert.Equal(
+            "refused with UnsupportedFormatException where the manifest records MalformedFileException: no",
+            other.Message
+        );
+        Assert.IsType<ConformanceVerdict.Fail>(Run(malformed, Throwing(new ImageLimitExceededException("big"))));
+    }
+
+    // The registry calls a file no sniff accepts an unknown format; the row names what its extension's decoder says.
+    [Fact]
+    public void Refuse_row_of_an_unrecognised_file_names_its_decoders_exception()
+    {
+        File.WriteAllBytes(Path.Combine(_dir, "cases", "unsigned.stub"), [1, 2, 3, 4, 5, 6, 7, 8]);
+        ConformanceCase row = Refuse() with { Input = "cases/unsigned.stub", Exception = nameof(MalformedFileException) };
+        static CodecRegistry Unsniffed(Exception exception) =>
+            new CodecRegistryBuilder().Add(new ThrowingCodec(exception, sniffs: false)).Build();
+
+        Assert.IsType<ConformanceVerdict.Pass>(Run(row, Unsniffed(new MalformedFileException("no signature"))));
+
+        var other = Assert.IsType<ConformanceVerdict.Fail>(Run(row, Unsniffed(new ImageLimitExceededException("big"))));
+        Assert.Equal(
+            "refused with ImageLimitExceededException where the manifest records MalformedFileException: big",
+            other.Message
+        );
+        // No decoder has the extension: the registry's own refusal is the one compared.
+        File.WriteAllBytes(Path.Combine(_dir, "cases", "unsigned.bin"), [1, 2, 3, 4, 5, 6, 7, 8]);
+        var none = Assert.IsType<ConformanceVerdict.Fail>(
+            Run(row with { Input = "cases/unsigned.bin" }, Unsniffed(new MalformedFileException("no signature")))
+        );
+        Assert.StartsWith(
+            "refused with UnsupportedFormatException where the manifest records MalformedFileException: ",
+            none.Message,
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
     public void Gates_select_and_fail_pointers()
     {
         var ptr = Decode("references/ptr.pam", "cases/ptr.png");
@@ -534,6 +576,18 @@ public sealed class ConformanceRunnerTests : IDisposable
         Assert.Equal(new ConformanceVerdict.Pass(), Run(Decode()));
     }
 
+    [Fact]
+    public void Pixel_format_is_compared_on_a_frames_row()
+    {
+        var registry = new CodecRegistryBuilder().Add(new SizedFramesCodec()).Build();
+
+        var gray = Assert.IsType<ConformanceVerdict.Fail>(
+            Run(SizedFrames([2, 2], [1, 1]) with { PixelFormat = "Gray8" }, registry)
+        );
+        Assert.Contains("pixel format: expected Gray8, decoded Rgba8", gray.Message, StringComparison.Ordinal);
+        Assert.Equal(new ConformanceVerdict.Pass(), Run(SizedFrames([2, 2], [1, 1]) with { PixelFormat = "Rgba8" }, registry));
+    }
+
     // Frame 0 is 2x2 of (10, 20, 30, 255), frame 1 is 1x1 of (40, 50, 60, 255).
     private ConformanceCase SizedFrames(params int[][] sizes)
     {
@@ -608,7 +662,8 @@ public sealed class ConformanceRunnerTests : IDisposable
               "cases": [
                 { "id": "a", "input": "cases/a.ico", "sha256": "aa", "outcome": "decode", "frames": ["references/a-0.pam", "references/a-1.pam"],
                   "frameSizes": [[2, 3], [1, 1]], "pixelFormat": "Bgra8", "groups": ["ico", "png"], "oracle": "generator", "oracleCheck": "libpng" },
-                { "id": "b", "input": "cases/b.pfm", "sha256": "bb", "outcome": "decode", "reference": "references/b.f32", "width": 4, "height": 2, "channels": 1 }
+                { "id": "b", "input": "cases/b.pfm", "sha256": "bb", "outcome": "decode", "reference": "references/b.f32", "width": 4, "height": 2, "channels": 1 },
+                { "id": "c", "input": "cases/c.bmp", "sha256": "cc", "outcome": "refuse", "exception": "MalformedFileException" }
               ]
             }
             """
@@ -622,6 +677,7 @@ public sealed class ConformanceRunnerTests : IDisposable
         Assert.Equal(("generator", "libpng"), (cases[0].Oracle, cases[0].OracleCheck));
         Assert.Equal((4, 2, 1), (cases[1].Width, cases[1].Height, cases[1].Channels));
         Assert.Null(cases[1].FrameSizes);
+        Assert.Equal((null, "MalformedFileException"), (cases[1].Exception, cases[2].Exception));
     }
 
     // Two frames of different sizes; Identify reports frame 0's size unless told otherwise.
@@ -778,7 +834,7 @@ public sealed class ConformanceRunnerTests : IDisposable
         ) => throw new NotSupportedException();
     }
 
-    private sealed class ThrowingCodec(Exception exception) : IImageCodec
+    private sealed class ThrowingCodec(Exception exception, bool sniffs = true) : IImageCodec
     {
         public ImageFormatInfo Format { get; } = new("stub", "Stub", ["image/x-stub"], [".stub"]);
         public CodecCapabilities Capabilities => CodecCapabilities.Decode;
@@ -786,7 +842,7 @@ public sealed class ConformanceRunnerTests : IDisposable
         public MetadataSupport MetadataSupport => MetadataSupport.None;
         public int SniffLength => 4;
 
-        public bool Sniff(ReadOnlySpan<byte> header) => true;
+        public bool Sniff(ReadOnlySpan<byte> header) => sniffs;
 
         public ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken) =>
             throw exception;
