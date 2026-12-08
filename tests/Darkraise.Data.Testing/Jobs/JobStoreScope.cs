@@ -51,8 +51,8 @@ public sealed partial class JobStoreScope : IAsyncDisposable
     public ContractClock Clock { get; } = new();
 
     /// <summary>
-    /// The text of every command the stores' contexts executed, in order and without its parameter list;
-    /// <c>BEGIN</c>, <c>COMMIT</c> and <c>ROLLBACK</c> included. A command the server refused is not in it.
+    /// The text of every command the stores' contexts logged, executed or failed, in order and without its parameter
+    /// list; <c>BEGIN</c>, <c>COMMIT</c> and <c>ROLLBACK</c> included.
     /// </summary>
     public IReadOnlyList<string> CommandTexts
     {
@@ -124,15 +124,24 @@ public sealed partial class JobStoreScope : IAsyncDisposable
 
     private void Record(string line)
     {
-        const string executed = "Executed (";
-        if (!line.StartsWith(executed, StringComparison.Ordinal))
+        // "Executed (<n> ms): <text>", or for a command that failed "Failed (<n> ms) <exception> <SQLSTATE or ->: <text>"
+        // followed by the server's constraint, table and column.
+        int elapsed = line.IndexOf(" ms)", StringComparison.Ordinal);
+        bool executed = line.StartsWith("Executed (", StringComparison.Ordinal);
+        if (elapsed < 0 || (!executed && !line.StartsWith("Failed (", StringComparison.Ordinal)))
             return;
-        string text = line[(line.IndexOf("): ", StringComparison.Ordinal) + 3)..];
+        string text = line[(line.IndexOf(": ", elapsed, StringComparison.Ordinal) + 2)..];
         int parameters = text.LastIndexOf(" [Parameters: ", StringComparison.Ordinal);
         if (parameters >= 0)
             text = text[..parameters];
         lock (commandTexts)
+        {
+            // The module logs a save's refused insert as executed when its round trip is answered and as failed when
+            // the answer is read: a failed line that repeats the text just recorded is that same command.
+            if (!executed && commandTexts.Count > 0 && commandTexts[^1] == text)
+                return;
             commandTexts.Add(text);
+        }
         OnCommandText?.Invoke(text);
     }
 
