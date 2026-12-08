@@ -550,10 +550,10 @@ members; `ExecuteUpdateAsync`, `ExecuteDeleteAsync` and concurrency tokens (a la
 | `CountAsync` | supported | `DataQueryableExtensions.CountAsync` | |
 | `ElementAtAsync` | unsupported | - | use `Skip(n).FirstAsync()` after an `OrderBy` |
 | `ElementAtOrDefaultAsync` | unsupported | - | use `Skip(n).FirstOrDefaultAsync()` after an `OrderBy` |
-| `ExecuteDelete` | unsupported | - | load and `Remove` or change the entities, or run the statement with `ExecuteSqlAsync` |
-| `ExecuteDeleteAsync` | unsupported | - | load and `Remove` or change the entities, or run the statement with `ExecuteSqlAsync` |
-| `ExecuteUpdate` | unsupported | - | load and `Remove` or change the entities, or run the statement with `ExecuteSqlAsync` |
-| `ExecuteUpdateAsync` | unsupported | - | load and `Remove` or change the entities, or run the statement with `ExecuteSqlAsync` |
+| `ExecuteDelete` | unsupported | - | use `ExecuteDeleteAsync` |
+| `ExecuteDeleteAsync` | supported | `DataQueryableExtensions.ExecuteDeleteAsync` | |
+| `ExecuteUpdate` | unsupported | - | use `ExecuteUpdateAsync` |
+| `ExecuteUpdateAsync` | supported | `DataQueryableExtensions.ExecuteUpdateAsync` | |
 | `ExecuteUpdateMethodInfo` | unsupported | - | load and `Remove` or change the entities, or run the statement with `ExecuteSqlAsync` |
 | `FirstAsync` | supported | `DataQueryableExtensions.FirstAsync` | |
 | `FirstOrDefaultAsync` | supported | `DataQueryableExtensions.FirstOrDefaultAsync` | |

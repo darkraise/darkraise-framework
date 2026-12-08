@@ -62,7 +62,19 @@ internal sealed class QueryExecutor(DbContext context)
     /// logging, the logger) is read from this one, never from the text. The tree's captured queries are spliced first, and
     /// the text is the final tree's (spec §3.7).
     /// </summary>
-    internal QueryText Prepare<TElement, TResult>(Expression tree, TerminalOperator terminal, out object?[] slots)
+    internal QueryText Prepare<TElement, TResult>(Expression tree, TerminalOperator terminal, out object?[] slots) =>
+        Prepare(tree, terminal, (key, pattern) => Translate<TElement, TResult>(key, pattern, terminal), out slots);
+
+    /// <summary>
+    /// <see cref="Prepare{TElement, TResult}"/> for any text: <paramref name="translate"/> writes the text of a shape and
+    /// null pattern that the cache does not hold yet.
+    /// </summary>
+    internal QueryText Prepare(
+        Expression tree,
+        TerminalOperator terminal,
+        Func<ShapeKey, ulong[], QueryText> translate,
+        out object?[] slots
+    )
     {
         QueryCache cache = context.GetQueries();
         Expression final = QuerySplicer.Splice(tree, terminal, cache, context.QueryProvider, out QueryCache.ShapeMatch match);
@@ -94,7 +106,7 @@ internal sealed class QueryExecutor(DbContext context)
             final,
             (key, pattern) =>
             {
-                QueryText translated = Translate<TElement, TResult>(key, pattern, terminal);
+                QueryText translated = translate(key, pattern);
                 foreach (ParameterPlan plan in translated.Parameters)
                 {
                     if (plan.Entity is not null)
@@ -256,10 +268,25 @@ internal sealed class QueryExecutor(DbContext context)
     private ShapingContext Shaping(CachedShaper shaping) =>
         new(context.StateManager, shaping.Tracking, context.Options.SensitiveDataLogging);
 
-    private QueryText Translate<TElement, TResult>(ShapeKey key, ulong[] pattern, TerminalOperator terminal)
+    /// <summary>
+    /// The text of a bulk statement's shape: the statement, its parameters and the source's paging Warning. It reads no
+    /// row, so its shaper is <see cref="BulkResult.Instance"/>.
+    /// </summary>
+    internal QueryText TranslateBulk(ShapeKey key, ulong[] pattern)
     {
         SqlDialect dialect = context.Options.Provider!.Dialect;
-        TranslatedQuery translated = QueryTranslator.Translate(
+        TranslatedQuery translated = Translated(key, pattern, dialect);
+        GeneratedQuery generated = Generate(dialect, translated);
+        return new QueryText(
+            generated.Sql,
+            translated.InPlaceholderOrder(generated),
+            BulkResult.Instance,
+            translated.PagingWarning
+        );
+    }
+
+    private TranslatedQuery Translated(ShapeKey key, ulong[] pattern, SqlDialect dialect) =>
+        QueryTranslator.Translate(
             key,
             pattern,
             context.GetModel(),
@@ -267,6 +294,13 @@ internal sealed class QueryExecutor(DbContext context)
             dialect,
             context.Options.SensitiveDataLogging
         );
+
+    private QueryText Translate<TElement, TResult>(ShapeKey key, ulong[] pattern, TerminalOperator terminal)
+    {
+        if (terminal is TerminalOperator.ExecuteUpdate or TerminalOperator.ExecuteDelete)
+            return TranslateBulk(key, pattern);
+        SqlDialect dialect = context.Options.Provider!.Dialect;
+        TranslatedQuery translated = Translated(key, pattern, dialect);
         GeneratedQuery generated = Generate(dialect, translated);
         SplitText? split = null;
         if (translated.Split is { } splitting)
@@ -287,7 +321,6 @@ internal sealed class QueryExecutor(DbContext context)
         bool uncomposedRaw = translated.Select.Source is SqlRawSource && !translated.Composed;
         object shaper = terminal switch
         {
-            _ when translated.Projection is BulkResult bulk => bulk,
             TerminalOperator.Count or TerminalOperator.LongCount => ShaperFactory.Create<long>(
                 (ScalarProjection)translated.Projection with
                 {
