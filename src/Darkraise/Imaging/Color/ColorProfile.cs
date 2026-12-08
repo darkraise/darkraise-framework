@@ -121,6 +121,20 @@ public sealed class ColorProfile
     /// <summary>True for an RGB profile that holds its three colourants: a matrix with tone curves.</summary>
     public bool IsMatrixShaper { get; }
 
+    /// <summary>
+    /// Whether a conversion under <paramref name="intent"/> can read pixels in this profile: it holds the intent's
+    /// <c>A2B</c> table or the perceptual one, or a matrix with tone curves, or a gray curve.
+    /// </summary>
+    /// <param name="intent">The rendering intent of the conversion.</param>
+    public bool CanBeSource(RenderingIntent intent) => IccLink.HasInputSide(this, IccLink.DataOf(this), intent);
+
+    /// <summary>
+    /// Whether a conversion under <paramref name="intent"/> can write pixels in this profile: it holds the intent's
+    /// <c>B2A</c> table or the perceptual one, or a matrix with tone curves, or a gray curve.
+    /// </summary>
+    /// <param name="intent">The rendering intent of the conversion.</param>
+    public bool CanBeTarget(RenderingIntent intent) => IccLink.HasOutputSide(this, IccLink.DataOf(this), intent);
+
     /// <summary>Linear RGB to XYZ relative to D65. Only a matrix profile has one.</summary>
     internal Matrix3 RgbToXyz => _hasMatrix ? _rgbToXyz : throw NoMatrix();
 

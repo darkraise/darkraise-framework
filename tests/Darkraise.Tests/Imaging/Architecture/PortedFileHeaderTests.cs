@@ -91,6 +91,7 @@ public sealed class PortedFileHeaderTests
         ("Imaging/Color/Icc/IccPipeline.cs", LittleCms + "cmslut.c", "Little CMS 2.19.1"),
         ("Imaging/Color/Icc/IccLink.cs", LittleCms + "cmscnvrt.c", "Little CMS 2.19.1"),
         ("Imaging/Color/Icc/IccBlackPoint.cs", LittleCms + "cmssamp.c", "Little CMS 2.19.1"),
+        ("Imaging/Color/Icc/IccPcs.cs", LittleCms + "cmspcs.c", "Little CMS 2.19.1"),
     ];
 
     private const string OriginPrefix = "// Origin: ";
