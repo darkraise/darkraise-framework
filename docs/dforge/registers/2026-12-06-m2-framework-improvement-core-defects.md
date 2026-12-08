@@ -9,4 +9,4 @@
 | 2 | Settings, DI and utility defects | docs/dforge/specs/2026-12-07-settings-di-utility-defects-design.md | R65 | doing | - |
 | 3 | Text and document defects | docs/dforge/specs/2026-12-07-text-document-defects-design.md | R66 | doing | - |
 | 4 | Net, mailing and API defects | docs/dforge/specs/2026-12-07-net-mailing-api-defects-design.md | R67 | doing | - |
-| 5 | Game format and project defects | Game format and project defects | R68, R69 | open | - |
+| 5 | Game format and project defects | docs/dforge/specs/2026-12-08-game-format-project-defects-design.md | R68, R69 | doing | - |
