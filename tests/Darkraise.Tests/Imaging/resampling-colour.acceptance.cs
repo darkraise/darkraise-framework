@@ -59,4 +59,10 @@ public sealed class ResamplingColourAcceptanceTests
         types.A_table_that_does_not_fit_or_disagrees_on_channels_is_malformed();
         types.A_table_curve_is_bounded_at_every_input();
     }
+
+    // The default-options half: each intent, with compensation on and off, is matched against the conformance corpus
+    // by its theory.
+    [Fact]
+    public void A13_TheDefaultIsRelativeColorimetricWithCompensation() =>
+        new ColorTransformCreateTests().The_defaults_are_relative_colorimetric_with_compensation();
 }
