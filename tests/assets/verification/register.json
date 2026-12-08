@@ -541,6 +541,20 @@
       "passCriteriaRef": "conformance/qoi"
     },
     {
+      "id": "conformance.icc",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5",
+        "R32"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/icc/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "icc_generate.py --slice (one CMYK lut16 table profile sampled from an analytic ink model, Little CMS's sRGB profile, 10,657 CMYK samples); expected samples from icc_reference (Little CMS 2.19.1, cmsFLAGS_NOOPTIMIZE) at the four intents with and without black point compensation; tolerances in cases.json",
+      "passCriteriaRef": "conformance/icc"
+    },
+    {
       "id": "benchmark.png",
       "kind": "corpus",
       "requirementIds": [

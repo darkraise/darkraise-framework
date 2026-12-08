@@ -1,0 +1,39 @@
+{
+  "lcms2": {
+    "name": "Little CMS",
+    "version": "2.19.1",
+    "url": "https://github.com/mm2/Little-CMS/releases/download/lcms2.19.1/lcms2-2.19.1.tar.gz",
+    "licence": "MIT",
+    "sha256": "bfc54f7bab59fbc921012014a8032e4cba4abd46db47d46b76416a8c0b2815c8",
+    "createdClasses": {
+      "lab2": "abst",
+      "lab4": "abst",
+      "xyz": "abst"
+    }
+  },
+  "slice": {
+    "profile": "cases/profiles/cmyk-lut16.icc",
+    "blackPoints": {
+      "Perceptual": [
+        0.003375,
+        0.0035,
+        0.002887
+      ],
+      "RelativeColorimetric": [
+        0.006936,
+        0.007194,
+        0.005934
+      ],
+      "Saturation": [
+        0.002611,
+        0.002708,
+        0.002234
+      ],
+      "AbsoluteColorimetric": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  }
+}
