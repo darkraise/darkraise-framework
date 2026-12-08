@@ -39,8 +39,15 @@ Every clarifying question and approach choice, with the owner's answer (2026-12-
 
 Finish: keep
 
+Early CI: midway — consented 2026-12-08
+
+Worktree: in-place
+
 The `Finish:` line follows `CLAUDE.md`'s standing rule (end of a plan: commit locally, keep the branch), not a
-question.
+question. The other two lines are the owner's answers at the spec review (2026-12-08): the early run is one
+`windows=true` dispatch on the pushed branch directly after §9 step 5, and the epic runs in place in the home
+worktree on a branch cut from the local `master` commit that holds the simple-formats merge. The same review
+confirmed A12, A13 and A28 and approved the spec to run unattended once that merge is done.
 
 Rulings made while writing, not asked (the critic and Fable check them):
 
@@ -73,8 +80,8 @@ Rulings made while writing, not asked (the critic and Fable check them):
    (§6).
 9. **Defaults.** `ResampleOptions.Filter` is `Lanczos3` and `LinearLight` is false (what darkcloud's ImageSharp
    resize does today is gamma-space bicubic; a caller passes `Bicubic` to keep that look). Colour conversion defaults
-   to the relative colorimetric intent with black point compensation on. The spec review asks the owner about the
-   intent default (A13).
+   to the relative colorimetric intent with black point compensation on; the owner confirmed that default at the spec
+   review (A13).
 10. **Untagged pixels.** With no usable embedded profile, RGB and gray pixels are taken as sRGB (gray with sRGB's
     curve), Lab pixels as D50 Lab, and CMYK pixels are converted with `PixelConverter`'s ink formula, because no
     freely redistributable press profile is shipped; `ColorConversionOptions.DefaultCmykProfile` lets a host supply
@@ -112,7 +119,8 @@ Rulings made while writing, not asked (the critic and Fable check them):
     too (§5).
 
 CI: a push run covers linux-x64 only; Windows (the editor and Win32UI suites) and macOS run from `ci.yml` dispatch
-inputs, which the plan's last task uses. The spec review asks whether to run them early.
+inputs, which the plan's last task uses; one `windows=true` dispatch runs early, directly after §9 step 5 (the
+`Early CI:` line above).
 
 ## 1. Scope
 
@@ -494,7 +502,7 @@ Colour unit tests hold each tag type's parsing on hand-built bytes, each refusal
 each `Outcome`, the writer's round trip and the three paths' selection. The corpora run in the conformance theory
 (`Category=Conformance`). The engine's existing colour, export and transform tests are the regression net and change
 only where a type was renamed. Windows-only tests (`Darkraise.Win32UI.Tests`, the editor suite) are not built on the
-dev host; the last task's `windows=true` dispatch runs them.
+dev host; the `windows=true` dispatch after §9 step 5 and the last task's run them.
 
 ## 9. Plan shape
 
@@ -509,7 +517,9 @@ dev host; the last task's `windows=true` dispatch runs them.
 3. Colour: reader, linking, intents and black point compensation, the three paths, formats and alpha, the writer,
    the sink and entry points.
 4. Resampling: kernel table, scalar passes, sink, SIMD.
-5. The engine: reader swap, open, export, kernel table, the enum move and the rename.
+5. The engine: reader swap, open, export, kernel table, the enum move and the rename; then the early CI run, one
+   `windows=true` dispatch on the pushed branch, because the dev host builds none of the Windows-only code this
+   step changes.
 6. Corpora, fuzz target, benchmark rows, NativeAOT checks, documentation.
 7. CI evidence: merge `master`, push, `references=icc:verify` and `references=resample:verify`, `corpus=true`,
    `windows=true`, `macos=true`, `aot=true`, `bench=true`, the `icc-profile` campaign.
@@ -527,8 +537,8 @@ A8. [test, high] The scalar, 128-bit and 256-bit paths of both convolution passe
 A9. [test, high] `ColorProfile.Parse` reads v2 and v4 gray, RGB, CMYK, Lab and XYZ profiles of the input, display, output and colour-space classes with matrix/tone-curve, `lut8`, `lut16`, `lutAToB` and `lutBToA` data, reporting version, class, colour space, connection space, header intent and description; the assertions of the existing `IccProfileReader` tests hold with `Read` replaced by `Parse`, except the two changes §4 states (the over-`MaxTags` exception type, and the gray profile's `kTRC` in place of placeholders).
 A10. [test, neg, high] A device-link, abstract or named-colour profile, a version other than 2 or 4 and a colour space outside the five fail with `UnsupportedFormatException`; every profile of the malformed list fails with the exception type the list names; a profile over `MaxProfileBytes` or with more than `MaxTags` tags fails with `ImageLimitExceededException` before any allocation sized from it.
 A11. [test, neg, high] Called on `ColorProfile.Parse` and `ColorTransform.Create` (with `UInt16` formats) directly, every truncation of every corpus profile of at most 64 KiB and every single-byte corruption of the first 512 bytes of one matrix and one table profile either yields a usable result or throws a `FileFormatException` subclass: no other exception type, no call over 10 s, no allocation over four times the input plus the fixed table sizes.
-A12. [test, medium] Every case of `conformance/icc` is within its tolerance of LittleCMS 2.19.1: 32 of 65,535 and 0.0005 on the precise path, one 8-bit level between matrix/tone-curve profiles, two 8-bit levels on the fast 8-bit path. Q: Is "within one 8-bit level of LittleCMS between matrix profiles and two levels through lookup tables" the fidelity bar you want, or must table profiles also be within one level?
-A13. [test, medium] With default options a conversion uses the relative colorimetric intent with black point compensation; each of the four intents, with compensation on and off, is selectable and matches the corpus. Q: Is relative colorimetric with black point compensation (Photoshop's default) the right default, or should the default be perceptual (LittleCMS's and most thumbnailers')?
+A12. [test, confirmed] Every case of `conformance/icc` is within its tolerance of LittleCMS 2.19.1: 32 of 65,535 and 0.0005 on the precise path, one 8-bit level between matrix/tone-curve profiles, two 8-bit levels on the fast 8-bit path.
+A13. [test, confirmed] With default options a conversion uses the relative colorimetric intent with black point compensation; each of the four intents, with compensation on and off, is selectable and matches the corpus.
 A14. [test, high] Transforms accept every interleaved `Gray`, `Rgb` (each channel order and alpha position), `Cmyk` (plain and `Inverted`) and `Lab` format at `UInt8`, `UInt16`, `Float16` and `Float32` on either side, carry alpha as §4 says for straight, premultiplied and absent alpha, and throw `ArgumentException` naming both when a format's colour model does not match its profile.
 A15. [test, high] RGB to CMYK through a table-based output profile, CMYK to RGB through the same profile and RGB to gray through a gray profile all match the corpus; a profile with no path for the side asked of it makes `Create` throw `UnsupportedFormatException`, and `CanBeSource` and `CanBeTarget` predict it.
 A16. [test, high] `CodecRegistryColorExtensions.DecodeToProfile` of a JPEG with an embedded Adobe RGB profile and of a CMYK JPEG with an embedded table profile, target sRGB, returns the pixels `ColorTransform` gives for the plain decode, with `IccProfile` null; `ColorConverter.Convert` gives the same pixels from the decoded buffer.
@@ -543,7 +553,7 @@ A24. [test, high] `ResampleFilter.Box` and `Mitchell` resize a layer through the
 A25. [test, neg, high] No type in `Darkraise.Imaging.Resampling` or `Darkraise.Imaging.Color` references the document model (§2's list), and no type in `Darkraise.IO`, `Darkraise.Imaging.Pixels` or `Darkraise.Imaging.Codecs*` references either namespace; `Darkraise.Imaging.Color` references nothing of `Darkraise.Imaging.Resampling`, which references of `Darkraise.Imaging.Color` only `Srgb` and `SrgbTransfer`; all checked by the architecture test.
 A26. [test, neg, high] At the epic's head, before the `icc-profile` campaign is recorded, `python3 tools/gates/fuzz_floor.py` names `icc-profile` and no other target as below its floor: the epic changed no file an existing fuzz target lists.
 A27. [test, high] The fuzz target `icc-profile` is registered with its store, its seeds reach a transform, and its ledger holds a campaign of at least 3,660 seconds with no finding; `python3 tools/gates/fuzz_floor.py` prints `fuzz floor: met`.
-A28. [test, medium] The six benchmark rows of §7 are registered with bar 2.0 and not gated, each run in the `self` compare mode, and a `bench=true` dispatch records all six. Q: Are `stb_image_resize2` (resize) and LittleCMS (colour) the native references you want the 2x speed bar measured against, recorded but not gated as the simple formats' rows are?
+A28. [test, confirmed] The six benchmark rows of §7 are registered with bar 2.0 and not gated, each run in the `self` compare mode, and a `bench=true` dispatch records all six.
 A29. [test, high] The NativeAOT check app holds checks for `Imaging.Resampling`, `Imaging.Color` and both convolution passes at every width, and passes on linux-x64 at both instruction-set builds and in the `aot=true` legs.
 A30. [test, high] Every public type and member of `Imaging/Resampling` and `Imaging/Color` is documented with CS1591 an error in both folders, and the README's "Resampling" and "Colour management" samples equal the test bodies marked `// README:resampling` and `// README:colour`, which run.
 A31. [test, high] `CorePortabilityTests` passes, the core project builds with zero warnings, every file adapted from LittleCMS opens with the origin header and `THIRD-PARTY-NOTICES.md` names Little CMS.
@@ -563,7 +573,7 @@ other colour task.
 
 Architecture critic, 2026-12-08 (`dforge:judge-opus`): 0 Blocker, 6 High, 12 Medium, 6 Nit. Every High finding is
 fixed in the text above; none is answered by keeping the design. The Medium and Nit findings not marked fixed are
-ruled in `## Review rulings`, except the Windows compile timing, which the spec review asks.
+ruled in `## Review rulings`, except the Windows compile timing, which the owner settled at the spec review (`Early CI:` in `## Decisions`).
 
 - High, fixed — §5 Open could not choose its sink before the decode and named an import policy that does not reach
   open: the flow is `Identify`, parse, then choose; the target is sRGB; the sink is an `IFormatChoosingSink`.
@@ -603,8 +613,8 @@ Fable's spec review, round 1, 2026-12-08 (`dforge:judge-fable`, spec read at `b8
 0 Blocker and 0 High open, so no second round. Each ruling is applied in the text above. A12, A13 and A28 are not
 ruled on. Not verified by the review: that LittleCMS 2.19.1's release archive exists, what `stb_image_resize2.h`
 does at its edges, and the device class of LittleCMS's Lab and XYZ profiles (§9 steps 1 and 2 verify them).
-Undecided, asked at the spec review: whether a `windows=true` dispatch runs directly after §9 step 5 or only in
-step 7.
+The one undecided item, answered by the owner at the spec review: a `windows=true` dispatch runs directly after
+§9 step 5, and again in step 7.
 
 - Decision 6 — confirmed; `Darkraise.Imaging.Resampling` may reference `Darkraise.Imaging.Color` for `Srgb` and `SrgbTransfer` only, never the reverse, and A25 holds that direction.
 - Decision 7 — confirmed; the pre-edit check is `fuzz_floor.py` after each task, the extension methods' reason is the codec module's layering, and `ColorModel.Xyz` is a deferred row.
