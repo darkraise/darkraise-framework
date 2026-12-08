@@ -439,7 +439,7 @@ public static async Task<(int Attempts, Page Page)> ConcurrencySampleAsync(
             await db.SaveChangesAsync(cancellation);
             saved = true;
         }
-        catch (DbUpdateConcurrencyException conflict) // the row changed since it was read: nothing was written
+        catch (DbUpdateConcurrencyException conflict) when (attempts < 4) // the row changed: nothing was written
         {
             foreach (EntityEntry entry in conflict.Entries)
             {
@@ -447,7 +447,7 @@ public static async Task<(int Attempts, Page Page)> ConcurrencySampleAsync(
                 PropertyValues? database = await entry.GetDatabaseValuesAsync(cancellation);
                 if (database is null)
                 {
-                    entry.State = EntityState.Detached; // the row is gone
+                    entry.State = EntityState.Detached; // the row is gone: its pending change is dropped
                     continue;
                 }
                 foreach (string property in proposed.Properties)
@@ -464,7 +464,7 @@ public static async Task<(int Attempts, Page Page)> ConcurrencySampleAsync(
 }
 ```
 
-`ReadmeSaving.Concurrency` runs this code against PostgreSQL. `PropertyValues` is in `Darkraise.Data.ChangeTracking`.
+`ReadmeSaving.Concurrency` runs this code against PostgreSQL. The loop throws the fourth conflict instead of resolving it: a save that changes no row also means a trigger or a rule stopped the write, and re-reading the row never cures that. `PropertyValues` is in `Darkraise.Data.ChangeTracking`.
 
 **The two kinds.** Any mapped scalar property may be an application-managed token: nullable, shadow, an enum, a database-generated one; on a key property the mark changes nothing, and `IsConcurrencyToken(false)` clears an annotation. The module never changes such a token: the application assigns its new value (a counter, a timestamp) with its other changes. An entity type has at most one row version, and on PostgreSQL it is a `uint` property mapped to the system column `xmin` (store type `xid`): it takes no column name, column type, default, length or other value generation, is left out of `CREATE TABLE`, and cannot be part of a key, a foreign key or an index. Any other type, the `byte[]` of SQL Server's `rowversion` included, fails the model build, and a `uint` property is mapped only as a row version. A keyless entity type takes no token, and a token on a `json` or `xml` column fails the build, since those types have no `=`: map the column as `jsonb` or `text`.
 
