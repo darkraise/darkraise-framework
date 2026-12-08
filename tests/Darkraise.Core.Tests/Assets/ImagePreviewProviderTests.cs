@@ -1,4 +1,6 @@
+using System.Buffers.Binary;
 using Darkraise.Assets;
+using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
 
@@ -73,6 +75,46 @@ public sealed class ImagePreviewProviderTests : IDisposable
         using PixelBuffer preview = _provider.CreatePreview(entry, 1);
 
         Assert.Equal<byte>([0, 0, 128, 128], preview.GetRow(0, 0).ToArray());
+    }
+
+    [Theory]
+    [InlineData("width")]
+    [InlineData("height")]
+    [InlineData("pixels")]
+    [InlineData("decompressed bytes")]
+    public void CreatePreview_ImagePastAGivenLimit_IsRefused(string limit)
+    {
+        // An 8x4 PNG has 32 pixels and inflates to 4 rows of at least a filter byte and a byte of pixels, however the
+        // encoder packs them.
+        DecodeLimits limits = limit switch
+        {
+            "width" => new DecodeLimits { MaxWidth = 7 },
+            "height" => new DecodeLimits { MaxHeight = 3 },
+            "pixels" => new DecodeLimits { MaxPixels = 31 },
+            _ => new DecodeLimits { MaxDecompressedBytes = 7 },
+        };
+        var provider = new ImagePreviewProvider(CodecRegistry.CreateDefault(), limits);
+        AssetEntry entry = _folder.WritePng("a.png", 8, 4, (_, _) => (10, 20, 30, 255));
+
+        Assert.Throws<ImageLimitExceededException>(() => provider.CreatePreview(entry, 4));
+    }
+
+    [Fact]
+    public void CreatePreview_ImagePastTheDefaultLimits_IsRefusedInsteadOfDecoded()
+    {
+        // A 24-bit BMP header that declares 12,000 x 12,000 pixels, which would decode to 576 MB. Without the preview
+        // limits the codec accepts the size and fails on the missing rows instead.
+        byte[] header = new byte[54];
+        "BM"u8.CopyTo(header);
+        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(10), 54);
+        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(14), 40);
+        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(18), 12_000);
+        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(22), 12_000);
+        BinaryPrimitives.WriteInt16LittleEndian(header.AsSpan(26), 1);
+        BinaryPrimitives.WriteInt16LittleEndian(header.AsSpan(28), 24);
+        AssetEntry entry = _folder.Write("huge.bmp", header, AssetKind.Image);
+
+        Assert.Throws<ImageLimitExceededException>(() => _provider.CreatePreview(entry, 64));
     }
 
     [Fact]

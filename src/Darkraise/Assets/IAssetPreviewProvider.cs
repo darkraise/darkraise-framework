@@ -18,7 +18,7 @@ public interface IAssetPreviewProvider
     /// <param name="maxDimension">The longest side allowed, in pixels.</param>
     /// <param name="cancellationToken">Cancels the render.</param>
     /// <returns>The pixels, which the caller owns.</returns>
-    /// <exception cref="Darkraise.Imaging.FileFormatException">The file cannot be decoded.</exception>
+    /// <exception cref="Darkraise.Imaging.FileFormatException">The file cannot be decoded, or is larger than the provider allows.</exception>
     /// <exception cref="IOException">The file cannot be read.</exception>
     PixelBuffer CreatePreview(AssetEntry entry, int maxDimension, CancellationToken cancellationToken = default);
 }
