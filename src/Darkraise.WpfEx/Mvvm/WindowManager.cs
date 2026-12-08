@@ -27,7 +27,7 @@ public class WindowManager : IWindowManager
 
     /// <summary>
     /// Creates a Window for the given ViewModel. Override in subclasses
-    /// (e.g., DarkraiseWindowManager) to customize window creation.
+    /// to customize window creation.
     /// </summary>
     protected virtual Window CreateWindow(object rootModel, bool isDialog, IDictionary<string, object>? settings)
     {

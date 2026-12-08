@@ -260,7 +260,6 @@ The repository's own test framework (`net10.0`, no dependency, no reflection, AO
   - ViewModel bases: `CollectionViewModelBase`, `ListViewModelBase` (with default `IDialogService`-based `ShowEditor`/`DeleteConfirmation`), `EditorViewModelBase`, `PaginationViewModel`
   - Utils: `ResourceMutex` (single-instance), `ViewModelDetector`, `ViewModelRegistration`
   - Attributes: `[Editor]` (WpfEx-specific, extends core `TransientViewModel`); `[RootViewModel]` and `[ViewModel]` come from core `Darkraise.Mvvm`
-- **Darkraise.WpfEx.MaterialDesign** - Material Design extension for WpfEx: `DarkraiseWindowManager`, `DialogManager`, `Setup`, plus Behaviors, Markup, Styles, Converters, Helpers, and ViewModels/Views
 - **Darkraise.Api** - ASP.NET Core: `DarkraiseApi`/`DarkraiseApiBuilder`, extension methods for auth, logging, validation, business, CQRS, data provider. Swagger and its UI are mapped only in the Development environment unless `WithSwagger()` is called (`EnableSwagger` is `bool?`).
 
 ### Tests & Samples
