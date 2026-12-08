@@ -366,6 +366,9 @@ public static class BehaviourSuite
             RawSqlSchemaServerAcceptance.a32_an_uncomposed_read_of_a_citext_column_fails_naming_it_and_a_composed_one_reads_it,
             "postgres"
         ),
+        Test(JobStatementProbes.Jobs_statements_change_the_rows_their_predicates_name, "postgres"),
+        Test(JobStatementProbes.Jobs_bounded_reads_use_their_indexes, "postgres"),
+        Test(JobStatementProbes.Jobs_transactions_take_at_most_two_savepoints, "postgres"),
 #endif
     ];
 
