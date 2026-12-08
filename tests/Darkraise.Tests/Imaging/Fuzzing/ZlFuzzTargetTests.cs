@@ -8,7 +8,7 @@ using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Testing.Fuzzing;
 using Xunit;
 
-namespace Darkraise.Tests.Games.SpaceRanger;
+namespace Darkraise.Imaging.Tests.Fuzzing;
 
 public sealed class ZlFuzzTargetTests
 {
