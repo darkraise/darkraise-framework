@@ -144,9 +144,20 @@ public static class GitHistory
             yield break;
         }
 
+        // Only a complete read of the revisions alone, in a repository with a work tree, keeps a state to update from.
+        var keepsState = query == new LogQuery(query.Revisions) && !layout.IsBare;
         if (starts.Count == 0)
         {
             read.SetReader(options.Preferred);
+            if (keepsState)
+            {
+                // No process starts for an empty read: the settings come from the caller's cache or are not read.
+                var settings = options.Config is null
+                    ? (null, false, true)
+                    : await SettingsAsync(runner, layout, options.Config, cancellationToken).ConfigureAwait(false);
+                if (BuildState(layout, refs, query, starts, [], settings.File, settings.HasBlob, options) is { } empty)
+                    read.SetState(empty);
+            }
             yield break;
         }
 
@@ -169,6 +180,9 @@ public static class GitHistory
 
         IAsyncEnumerable<CommitInfo> FromStarts() => GitLog.ReadFromAsync(runner, layout, query, starts, cancellationToken);
         IAsyncEnumerable<CommitInfo> source;
+        // The managed reader read the mailmap settings before it walked; a git log read takes them from the cache, or
+        // asks git, only once its log process has yielded or ended, so the settings never delay the first rows.
+        Task<(string? File, bool HasBlob, bool CommitGraphEnabled)>? settingsRead = null;
         if (history is null)
         {
             read.SetReader(LogSource.Git);
@@ -178,10 +192,152 @@ public static class GitHistory
         {
             read.SetReader(LogSource.Managed);
             read.WalkForTest = history.WalkForTest;
+            settingsRead = Task.FromResult((history.MailmapFile, false, true));
             source = WithFallbackAsync(history, FromStarts, () => read.SetReader(LogSource.Git), cancellationToken);
         }
-        await foreach (var commit in source.ConfigureAwait(false))
-            yield return commit;
+
+        var commits = keepsState ? new List<CommitInfo>() : null;
+        try
+        {
+            await foreach (var commit in source.ConfigureAwait(false))
+            {
+                if (commits is not null)
+                {
+                    commits.Add(commit);
+                    settingsRead ??= SettingsAsync(runner, layout, options.Config, cancellationToken);
+                }
+                yield return commit;
+            }
+            if (commits is not null)
+            {
+                settingsRead ??= SettingsAsync(runner, layout, options.Config, cancellationToken);
+                var (file, hasBlob, _) = await settingsRead.ConfigureAwait(false);
+                if (BuildState(layout, refs, query, starts, commits, file, hasBlob, options) is { } state)
+                    read.SetState(state);
+            }
+        }
+        finally
+        {
+            // A read that ended early leaves its settings read unobserved; its failure is of no interest then.
+            if (settingsRead is { IsCompleted: false })
+                _ = settingsRead.ContinueWith(task => _ = task.Exception, TaskScheduler.Default);
+        }
+    }
+
+    // Each starting object once, classified by the commits the read yielded, else by the object store; an object the
+    // read cannot classify, or a mailmap.blob only git can load, leaves no state.
+    private static HistoryState? BuildState(
+        RepositoryLayout layout,
+        RefSnapshot refs,
+        LogQuery query,
+        List<string> startObjects,
+        List<CommitInfo> commits,
+        string? mailmapFile,
+        bool hasMailmapBlob,
+        HistoryReadOptions options
+    )
+    {
+        if (hasMailmapBlob)
+            return null;
+
+        var ids = new List<string>(startObjects.Count);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var id in startObjects)
+        {
+            if (seen.Add(id))
+                ids.Add(id);
+        }
+        var commitTargets = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var gitRef in refs.Refs)
+            commitTargets.TryAdd(gitRef.Target, gitRef.CommitTarget);
+
+        // Only the candidates are looked for in the yielded commits, so no index of the whole read is built here.
+        var candidates = new HashSet<string>(ids, StringComparer.Ordinal);
+        foreach (var id in ids)
+        {
+            if (commitTargets.TryGetValue(id, out var target))
+                candidates.Add(target);
+        }
+        var yielded = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var commit in commits)
+        {
+            if (candidates.Contains(commit.Sha))
+                yielded.Add(commit.Sha);
+        }
+
+        var starts = new HistoryStart[ids.Count];
+        ObjectReadSession? session = null;
+        try
+        {
+            for (var i = 0; i < ids.Count; i++)
+            {
+                var id = ids[i];
+                if (commitTargets.TryGetValue(id, out var target) && yielded.Contains(target))
+                    starts[i] = new HistoryStart(id, target);
+                else if (yielded.Contains(id))
+                    starts[i] = new HistoryStart(id, id);
+                else
+                {
+                    session ??= OpenClassifyingSession(layout, options);
+                    if (session is null || !TryClassify(session, id, out var commit))
+                        return null;
+                    starts[i] = new HistoryStart(id, commit);
+                }
+            }
+        }
+        finally
+        {
+            session?.Dispose();
+        }
+
+        var files = new List<FileIdentity>(4) { FileIdentity.Of(Path.Combine(layout.WorkTree ?? layout.GitDir, ".mailmap")) };
+        if (!string.IsNullOrEmpty(mailmapFile))
+            files.Add(FileIdentity.Of(Path.Combine(layout.WorkTree ?? layout.GitDir, mailmapFile)));
+        files.Add(FileIdentity.Of(Path.Combine(layout.CommonDir, "shallow")));
+        files.Add(FileIdentity.Of(Path.Combine(layout.CommonDir, "info", "grafts")));
+        var replaceRefs = refs
+            .Refs.Where(gitRef => gitRef.Name.StartsWith("refs/replace/", StringComparison.Ordinal))
+            .Select(gitRef => (gitRef.Name, gitRef.Target))
+            .ToArray();
+        return new HistoryState(commits, query, starts, replaceRefs, files);
+    }
+
+    private static ObjectReadSession? OpenClassifyingSession(RepositoryLayout layout, HistoryReadOptions options)
+    {
+        try
+        {
+            if (ObjectStoreSupport.Check(layout) != ObjectStoreUnsupportedReason.None)
+                return null;
+            return (options.Objects ?? ObjectDatabase.Open(layout)).OpenSession();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            return null;
+        }
+    }
+
+    // A commit is itself, a tag is peeled as the walk peels it, a tree or blob resolves to no commit.
+    private static bool TryClassify(ObjectReadSession session, string id, out string? commit)
+    {
+        commit = null;
+        var sha = id;
+        for (var depth = 0; depth < 1000; depth++)
+        {
+            if (!session.TryRead(sha, out var obj))
+                return false;
+            switch (obj.Type)
+            {
+                case GitObjectType.Commit:
+                    commit = sha;
+                    return true;
+                case GitObjectType.Tag:
+                    sha = HistoryWalker.TagTarget(sha, obj.Content.Span);
+                    break;
+                default:
+                    return true;
+            }
+        }
+        return false;
     }
 
     private static async IAsyncEnumerable<CommitInfo> WithFallbackAsync(
@@ -422,10 +578,10 @@ public static class GitHistory
             int? limit = query.MaxCount is int maxCount && maxCount >= 0 ? maxCount : null;
             var mailmap = Mailmap.Load(layout, mailmapFile);
             if (walk is not null)
-                return new ManagedHistory(database, walk, limit, mailmap, session, pool);
+                return new ManagedHistory(database, walk, limit, mailmap, session, pool) { MailmapFile = mailmapFile };
             if (limit is int count && order!.Count > count)
                 order.RemoveRange(count, order.Count - count);
-            return new ManagedHistory(database, order!, mailmap, session, pool);
+            return new ManagedHistory(database, order!, mailmap, session, pool) { MailmapFile = mailmapFile };
         }
         catch
         {
@@ -689,6 +845,9 @@ internal sealed class ManagedHistory : IDisposable
     }
 
     public Mailmap Mailmap => _mailmap;
+
+    // The mailmap.file setting the history was prepared with, as Mailmap.Load took it.
+    internal string? MailmapFile { get; init; }
 
     internal TopoWalk? WalkForTest => _walk;
 
