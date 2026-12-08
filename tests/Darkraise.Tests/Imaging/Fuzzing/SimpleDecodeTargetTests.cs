@@ -363,12 +363,12 @@ public sealed class SimpleDecodeTargetTests(ITestOutputHelper output)
             Assert.Equal(typeof(InvalidOperationException).FullName, verdict.ExceptionType);
             string expected = fault switch
             {
-                "size" => "Decode reported ",
+                "size" => @"Decode reported \d+x\d+ where Identify reported ",
                 "format" => "Decode reported format ",
-                "frame count" => "Decode reported ",
-                _ => "Decode reported the structural warnings [",
+                "frame count" => @"Decode reported \d+ frames where Identify reported ",
+                _ => @"Decode reported the structural warnings \[",
             };
-            Assert.Contains(expected, verdict.Message, StringComparison.Ordinal);
+            Assert.Matches(expected, verdict.Message);
 
             FuzzVerdict honest = Evaluate(simple.Target, input, FuzzOracle.ReplayDeadline);
             Assert.True(honest.Kind == FuzzKind.Pass, $"{label}: {honest.Kind}: {honest.Message}");

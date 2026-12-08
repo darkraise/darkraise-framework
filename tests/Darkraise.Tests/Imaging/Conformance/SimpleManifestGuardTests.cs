@@ -83,7 +83,7 @@ public sealed partial class SimpleManifestGuardTests
 
     [Theory]
     [MemberData(nameof(Formats))]
-    public void Damaged_cases_decode_with_warnings(string format)
+    public void Warning_codes_in_the_manifest_are_the_format_codes(string format)
     {
         string[] codes = WarningCodes[format];
         var problems = new List<string>();
@@ -93,6 +93,25 @@ public sealed partial class SimpleManifestGuardTests
                 problems.Add($"{row.Id} has warnings and the outcome {row.Outcome}");
             foreach (string code in row.Warnings!.Where(code => !codes.Contains(code)))
                 problems.Add($"{row.Id} expects the warning {code}, which is no {format} code");
+        }
+
+        Assert.True(problems.Count == 0, $"conformance/{format}: {string.Join("; ", problems)}");
+    }
+
+    // The runner compares a field only where the row carries it, so a row without one would pass unchecked.
+    [Theory]
+    [MemberData(nameof(Formats))]
+    public void Decode_rows_carry_what_the_runner_compares(string format)
+    {
+        var problems = new List<string>();
+        foreach (ConformanceCase row in SimpleCorpus.LoadManifest(format).Cases.Where(c => c.Outcome == "decode"))
+        {
+            if (row.PixelFormat is null)
+                problems.Add($"{row.Id} has no pixelFormat");
+            if (row.Warnings is null)
+                problems.Add($"{row.Id} has no warnings");
+            if (row.Frames is not null && row.FrameSizes is null)
+                problems.Add($"{row.Id} has frames and no frameSizes");
         }
 
         Assert.True(problems.Count == 0, $"conformance/{format}: {string.Join("; ", problems)}");
