@@ -252,8 +252,7 @@ public sealed class ObjectReadSession : IDisposable
             loose = null;
             return true;
         }
-        loose =
-            ReadLoose(baseId)
+        loose = ReadLoose(baseId)
             ?? throw new InvalidDataException($"Delta base {ObjectId.ToHex(baseId)} for '{pack.PackPath}' is missing.");
         return false;
     }
@@ -381,7 +380,9 @@ public sealed class ObjectReadSession : IDisposable
             if (!Directory.Exists(packDirectory))
                 continue;
 
-            foreach (var indexPath in ObjectDirectories.GetFiles(packDirectory, "*.idx"))
+            var indexPaths = ObjectDirectories.GetFiles(packDirectory, "*.idx");
+            _database.Prune(packDirectory, indexPaths);
+            foreach (var indexPath in indexPaths)
             {
                 // A pack the multi-pack-index covers opens only when a lookup lands in it.
                 if (_knownIndexes.Contains(indexPath) || _coveredIndexes.Contains(indexPath))
@@ -403,7 +404,7 @@ public sealed class ObjectReadSession : IDisposable
         foreach (var directory in _database.Directories)
         {
             var packDirectory = Path.Combine(directory, "pack");
-            var index = MultiPackIndex.TryRead(packDirectory);
+            var index = _database.ReadMultiPackIndex(packDirectory);
             if (index is null)
                 continue;
             _multiPackIndexes.Add((packDirectory, index));

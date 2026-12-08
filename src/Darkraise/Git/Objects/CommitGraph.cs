@@ -42,17 +42,23 @@ internal sealed class CommitGraph
 
     // git's prepare_commit_graph: the first objects directory holding a usable graph wins, and a single
     // commit-graph file wins over a chain in the same directory. Returns null when there is none.
-    public static CommitGraph? Load(IReadOnlyList<string> objectDirectories)
+    public static CommitGraph? Load(IReadOnlyList<string> objectDirectories) => Load(objectDirectories, consulted: null);
+
+    // Consulted receives every path the search looked at, present or not, in order: a change to any of them can
+    // change the graph this search returns.
+    internal static CommitGraph? Load(IReadOnlyList<string> objectDirectories, List<string>? consulted)
     {
         ArgumentNullException.ThrowIfNull(objectDirectories);
 
         foreach (var directory in objectDirectories)
         {
-            var single = Layer.TryRead(Path.Combine(directory, "info", "commit-graph"));
+            var singlePath = Path.Combine(directory, "info", "commit-graph");
+            consulted?.Add(singlePath);
+            var single = Layer.TryRead(singlePath);
             if (single is not null)
                 return new CommitGraph([single]);
 
-            var chain = LoadChain(directory, objectDirectories);
+            var chain = LoadChain(directory, objectDirectories, consulted);
             if (chain is not null)
                 return chain;
         }
@@ -166,9 +172,10 @@ internal sealed class CommitGraph
 
     // git's load_commit_graph_chain_fd_st: layers load bottom up; a layer that is missing, unreadable or does
     // not name the layers below it in its BASE chunk ends the chain, and the valid prefix is still used.
-    private static CommitGraph? LoadChain(string directory, IReadOnlyList<string> objectDirectories)
+    private static CommitGraph? LoadChain(string directory, IReadOnlyList<string> objectDirectories, List<string>? consulted)
     {
         var chainPath = Path.Combine(directory, "info", "commit-graphs", "commit-graph-chain");
+        consulted?.Add(chainPath);
         var bytes = SharedFile.ReadAll(chainPath);
         if (bytes is null || bytes.Length < ObjectId.HexLength)
             return null;
@@ -189,7 +196,9 @@ internal sealed class CommitGraph
             Layer? layer = null;
             foreach (var source in objectDirectories)
             {
-                layer = Layer.TryRead(Path.Combine(source, "info", "commit-graphs", $"graph-{line.ToLowerInvariant()}.graph"));
+                var layerPath = Path.Combine(source, "info", "commit-graphs", $"graph-{line.ToLowerInvariant()}.graph");
+                consulted?.Add(layerPath);
+                layer = Layer.TryRead(layerPath);
                 if (layer is not null)
                     break;
             }

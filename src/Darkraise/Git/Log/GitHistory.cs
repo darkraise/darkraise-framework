@@ -273,8 +273,7 @@ public static class GitHistory
                         starts.Add(revision.ToLowerInvariant());
                         break;
                     }
-                    var match =
-                        refs.Refs.FirstOrDefault(r => r.Name == revision)
+                    var match = refs.Refs.FirstOrDefault(r => r.Name == revision)
                         ?? throw new ManagedHistoryUnavailableException($"ref '{revision}' does not exist");
                     starts.Add(match.Target);
                     break;
@@ -342,7 +341,7 @@ public static class GitHistory
     {
         // git ignores the commit-graph in a shallow repository: the graph would still hold the cut parents.
         var shallow = ShallowFile.Read(layout);
-        var graph = shallow is null && commitGraphEnabled ? CommitGraph.Load(database.Directories) : null;
+        var graph = shallow is null && commitGraphEnabled ? database.ReadCommitGraph() : null;
         using var session = database.OpenSession();
         return HistoryWalker.Walk(session, graph, shallow, starts, cancellationToken);
     }
