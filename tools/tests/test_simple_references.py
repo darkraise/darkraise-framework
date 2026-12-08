@@ -222,6 +222,19 @@ class ToolTests(unittest.TestCase):
             with open(decoded, "rb") as f:
                 self.assertEqual(f.read(), pam)
 
+    def test_qoi_reference_encodes_samples_that_are_white_space(self):
+        # The raster starts right after the header's newline, with samples whose bytes are a line feed, a tab and a
+        # space.
+        pam = canonical_pam(2, 1, [(10 * 257, 9 * 257, 32 * 257, 65535), (13 * 257, 11 * 257, 12 * 257, 65535)])
+        with tempfile.TemporaryDirectory() as work:
+            encoded, decoded = os.path.join(work, "out.qoi"), os.path.join(work, "back.pam")
+            result = self.run_tool(self.tool("qoi_reference"), "--encode", self.write(work, "in.pam", pam), "4", encoded)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            result = self.run_tool(self.tool("qoi_reference"), encoded, decoded)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            with open(decoded, "rb") as f:
+                self.assertEqual(f.read(), pam)
+
 
 if __name__ == "__main__":
     unittest.main()
