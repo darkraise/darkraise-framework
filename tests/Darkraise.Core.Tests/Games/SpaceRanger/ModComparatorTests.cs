@@ -133,8 +133,25 @@ public sealed class ModComparatorTests : IDisposable
     private static FileDiff? DiffFor(ModDiff? diff, string relativePath) =>
         diff?.FileDiffs.SingleOrDefault(f => f.FileName == relativePath);
 
-    [Fact]
-    public async Task CompareMods_reports_a_pkg_with_one_changed_byte()
+    // The scanner types a .pkg as Misc; only a caller that typed it Pkg reaches the comparator's Pkg arm.
+    private async Task<ModDiff?> ComparePkgAsync(string newModDir, string oldModDir, bool typed)
+    {
+        var (newMod, oldMod) = await ScanAsync(newModDir, oldModDir, "data.pkg");
+        if (typed)
+        {
+            TypeAsPkg(newMod);
+            TypeAsPkg(oldMod);
+        }
+        return await new ModComparator(_scanner).CompareModsAsync(newMod, oldMod, []);
+    }
+
+    private static void TypeAsPkg(Mod mod) =>
+        mod.Files = [.. mod.Files.Select(f => f.RelativePath == "data.pkg" ? new ModFile(ModFileType.Pkg, mod, "data.pkg") : f)];
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CompareMods_reports_a_pkg_with_one_changed_byte(bool typed)
     {
         var newDir = CreateMod("new");
         var oldDir = CreateMod("old");
@@ -143,62 +160,46 @@ public sealed class ModComparatorTests : IDisposable
         File.WriteAllBytes(Path.Combine(newDir, "data.pkg"), changed);
         File.WriteAllBytes(Path.Combine(oldDir, "data.pkg"), Pattern(4096));
 
-        var result = await CompareAsync(newDir, oldDir, "data.pkg");
+        var result = await ComparePkgAsync(newDir, oldDir, typed);
 
         var diff = DiffFor(result, "data.pkg");
         Assert.NotNull(diff);
         Assert.Equal(DiffType.Modified, diff!.DiffType);
     }
 
-    [Fact]
-    public async Task CompareMods_reports_a_typed_pkg_with_one_changed_byte()
-    {
-        var newDir = CreateMod("new");
-        var oldDir = CreateMod("old");
-        var changed = Pattern(4096);
-        changed[2000] ^= 0xFF;
-        File.WriteAllBytes(Path.Combine(newDir, "data.pkg"), changed);
-        File.WriteAllBytes(Path.Combine(oldDir, "data.pkg"), Pattern(4096));
-        var (newMod, oldMod) = await ScanAsync(newDir, oldDir, "data.pkg");
-        newMod.Files = [new ModFile(ModFileType.Pkg, newMod, "data.pkg")];
-        oldMod.Files = [new ModFile(ModFileType.Pkg, oldMod, "data.pkg")];
-
-        var result = await new ModComparator(_scanner).CompareModsAsync(newMod, oldMod, []);
-
-        var diff = DiffFor(result, "data.pkg");
-        Assert.NotNull(diff);
-        Assert.Equal(DiffType.Modified, diff!.DiffType);
-    }
-
-    [Fact]
-    public async Task CompareMods_reports_no_diff_for_equal_pkgs()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CompareMods_reports_no_diff_for_equal_pkgs(bool typed)
     {
         var newDir = CreateMod("new");
         var oldDir = CreateMod("old");
         File.WriteAllBytes(Path.Combine(newDir, "data.pkg"), Pattern(4096));
         File.WriteAllBytes(Path.Combine(oldDir, "data.pkg"), Pattern(4096));
 
-        Assert.Null(await CompareAsync(newDir, oldDir, "data.pkg"));
+        Assert.Null(await ComparePkgAsync(newDir, oldDir, typed));
 
         File.WriteAllBytes(Path.Combine(newDir, "other.bin"), [1, 2, 3]);
         File.WriteAllBytes(Path.Combine(oldDir, "other.bin"), [1, 2, 4]);
 
-        var result = await CompareAsync(newDir, oldDir, "data.pkg");
+        var result = await ComparePkgAsync(newDir, oldDir, typed);
 
         Assert.NotNull(result);
         Assert.NotNull(DiffFor(result, "other.bin"));
         Assert.Null(DiffFor(result, "data.pkg"));
     }
 
-    [Fact]
-    public async Task CompareMods_reports_a_pkg_of_another_length()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CompareMods_reports_a_pkg_of_another_length(bool typed)
     {
         var newDir = CreateMod("new");
         var oldDir = CreateMod("old");
         File.WriteAllBytes(Path.Combine(newDir, "data.pkg"), Pattern(4097));
         File.WriteAllBytes(Path.Combine(oldDir, "data.pkg"), Pattern(4096));
 
-        var result = await CompareAsync(newDir, oldDir, "data.pkg");
+        var result = await ComparePkgAsync(newDir, oldDir, typed);
 
         var diff = DiffFor(result, "data.pkg");
         Assert.NotNull(diff);
@@ -226,6 +227,7 @@ public sealed class ModComparatorTests : IDisposable
 
         Assert.NotNull(diff);
         Assert.Equal(DiffType.Modified, diff!.DiffType);
+        Assert.Equal(ModFileType.MainDat, diff.FileType);
     }
 
     [Fact]

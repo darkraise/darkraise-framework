@@ -277,7 +277,12 @@ public class ModComparator(IModScanner scanner) : IModComparator
             : DatFileLoader.FromTextFile(oldFile.FullPath);
 
         if (newDatFile is null || oldDatFile is null)
-            return await CompareBinaryFilesAsync(newFile, oldFile, cancellationToken);
+        {
+            var binaryDiff = await CompareBinaryFilesAsync(newFile, oldFile, cancellationToken);
+            if (binaryDiff is not null)
+                binaryDiff.FileType = fileType;
+            return binaryDiff;
+        }
 
         var diffItems = await CompareDatFileAsync(newDatFile, oldDatFile, true, cancellationToken);
         if (diffItems is null)
