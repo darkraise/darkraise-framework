@@ -67,6 +67,21 @@ The owner's answers at the spec review (2026-12-08):
     merge gates, merge it into local `master` in the primary checkout without pushing, merge `master` into this
     branch, and stop with a report if a gate is red or the merge conflicts beyond `CHANGELOG.md`.
 15. **Approval.** **"Approve and run unattended"**.
+16. **The prerequisite merge's red gate (2026-12-09).** `auto/jobs-reliability` (`08d9ffd12`) was merged with `master`
+    on a branch `feat/jobs-reliability` (conflict only in `CHANGELOG.md`) and gated there: gates 1 to 4 green at
+    `c46983c3f` (base `e8b192580`) and again at `1f8345c92` (base `abf1bb1a2`, after `master` took the simple-formats
+    merge); gate 5 red in push runs 48107836929 and 48116777792 on Git `A12`, `TestingPlatformToolingAcceptance` a1,
+    a7, a10 and a14 (which rerun it) and `PngApngQaAcceptanceTests` a27 twice, whose list of files without a CS1591
+    folder grew by four Jobs files (`JobCancellationSignal.cs`, `JobsOptions.cs`, `FileJobStorage.cs`,
+    `JobStorageCorruptedException.cs`); every Jobs test passed in both framework hosts (4,566 tests, the one failure
+    Git `A12`) and every data step was green. Gates 6, 7 and 9 did not apply. Gate 8 is unmet for
+    `JobStorageCorruptedException`, because `src/Darkraise/Jobs` has no `.editorconfig` that makes CS1591 an error
+    (row 16 of `docs/dforge/registers/2026-12-06-jobs-reliability.md`, deferred there as the owner's decision).
+    Asked: merge anyway (recommended), fix the Jobs documentation gate first, or hold. Answer:
+    **"Merge anyway (Recommended)"**. Local `master` holds the branch at `98775d492` (not pushed): `master` had moved
+    once more by a documentation commit (`d4a6e7dbf`, four files under `docs/dforge`), so the merge was made on
+    `master` itself and its tree differs from the tree of run 48116777792 only in those four files. This branch
+    merged `master` at `1102ba597`.
 
 Early CI: none
 
@@ -518,8 +533,8 @@ coalesce expressions translate (`src/Darkraise/Data/Query/ExpressionTranslator.c
 
 ## 6. Prerequisite
 
-`master` must hold `auto/jobs-reliability` before the plan is written (decision 3). Until then this branch has no
-`RenewClaimAsync`, `ClaimId` or `HeartbeatAt` to build on. When it merges, this branch merges `master` (gate 1).
+`master` must hold `auto/jobs-reliability` before the plan is written (decision 3). Met on 2026-12-09 (decision 16):
+`master` holds it at `98775d492` and this branch merged `master` at `1102ba597` (gate 1).
 
 ## 7. Checked against the code (2026-12-08)
 
