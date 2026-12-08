@@ -40,6 +40,12 @@ internal abstract class SqlDialect
     /// <summary>The type a select-list value of <paramref name="kind"/> is cast to when the driver cannot read its store type.</summary>
     protected abstract string ReadType(ScalarKind kind);
 
+    /// <summary>
+    /// The type a value of <paramref name="storeType"/> is cast through on its way to or from any other type, or null when
+    /// it is cast directly.
+    /// </summary>
+    protected virtual string? CastThrough(string storeType) => null;
+
     /// <summary>A string method's text over its arguments' text.</summary>
     protected abstract string StringFunction(SqlStringOperation operation, IReadOnlyList<string> arguments);
 
@@ -73,6 +79,25 @@ internal abstract class SqlDialect
     /// <summary>The paging clause, with its leading space: empty when neither is set.</summary>
     protected abstract string Paging(string? limit, string? offset);
 
+    /// <summary>
+    /// The text of a keyed update: the rows of <paramref name="target"/> whose key is a row of the derived table.
+    /// </summary>
+    /// <param name="target">The table and its alias.</param>
+    /// <param name="set">The <c>SET</c> list.</param>
+    /// <param name="source">The derived table's select.</param>
+    /// <param name="alias">The derived table's quoted alias.</param>
+    /// <param name="keys">The conditions that equate the target's key with the derived table's.</param>
+    protected abstract string KeyedUpdate(string target, string set, string source, string alias, string keys);
+
+    /// <summary>
+    /// The text of a keyed delete: the rows of <paramref name="target"/> whose key is a row of the derived table.
+    /// </summary>
+    /// <param name="target">The table and its alias.</param>
+    /// <param name="source">The derived table's select.</param>
+    /// <param name="alias">The derived table's quoted alias.</param>
+    /// <param name="keys">The conditions that equate the target's key with the derived table's.</param>
+    protected abstract string KeyedDelete(string target, string source, string alias, string keys);
+
     /// <summary>The text of a select and its placeholders, numbered by first appearance.</summary>
     /// <remarks>Two parameter nodes share a placeholder exactly when their key and store type are equal.</remarks>
     public GeneratedQuery Generate(SelectExpression select)
@@ -80,6 +105,31 @@ internal abstract class SqlDialect
         ArgumentNullException.ThrowIfNull(select);
         var writer = new SelectWriter(this);
         string sql = writer.Select(select, outermost: true);
+        return new GeneratedQuery(sql, writer.Placeholders);
+    }
+
+    /// <summary>
+    /// The text of a bulk update and its placeholders, numbered by first appearance across the whole statement; a
+    /// <c>SET</c> target is the column's name alone.
+    /// </summary>
+    /// <param name="update">The update.</param>
+    /// <returns>The text and its placeholders.</returns>
+    public GeneratedQuery Generate(UpdateExpression update)
+    {
+        ArgumentNullException.ThrowIfNull(update);
+        var writer = new SelectWriter(this);
+        string sql = writer.Update(update);
+        return new GeneratedQuery(sql, writer.Placeholders);
+    }
+
+    /// <summary>The text of a bulk delete and its placeholders, numbered by first appearance.</summary>
+    /// <param name="delete">The delete.</param>
+    /// <returns>The text and its placeholders.</returns>
+    public GeneratedQuery Generate(DeleteExpression delete)
+    {
+        ArgumentNullException.ThrowIfNull(delete);
+        var writer = new SelectWriter(this);
+        string sql = writer.Delete(delete);
         return new GeneratedQuery(sql, writer.Placeholders);
     }
 
@@ -120,7 +170,7 @@ internal abstract class SqlDialect
         return AppendReturning(text, statement.Returning).ToString();
     }
 
-    /// <summary>The text of an update; the set columns' parameters come first, then the key's.</summary>
+    /// <summary>The text of an update; the set columns' parameters come first, then the key's, then the tokens'.</summary>
     public string Generate(UpdateStatement statement)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -134,15 +184,17 @@ internal abstract class SqlDialect
         }
 
         AppendWhere(text, statement.Key, statement.Set.Count);
+        AppendTokens(text, statement.Tokens, statement.Set.Count + statement.Key.Count);
         return AppendReturning(text, statement.Returning).ToString();
     }
 
-    /// <summary>The text of a delete.</summary>
+    /// <summary>The text of a delete; the key's parameters come first, then the tokens'.</summary>
     public string Generate(DeleteStatement statement)
     {
         ArgumentNullException.ThrowIfNull(statement);
         var text = new StringBuilder("DELETE FROM ").Append(Table(statement.Table));
-        return AppendWhere(text, statement.Key, 0).ToString();
+        AppendWhere(text, statement.Key, 0);
+        return AppendTokens(text, statement.Tokens, statement.Key.Count).ToString();
     }
 
     /// <summary>The text of a select by key.</summary>
@@ -155,6 +207,21 @@ internal abstract class SqlDialect
         text.Append(" FROM ").Append(Table(statement.Table));
         return AppendWhere(text, statement.Key, 0).ToString();
     }
+
+    /// <summary>Whether a transaction takes savepoints.</summary>
+    public virtual bool SupportsSavepoints => false;
+
+    /// <summary>
+    /// The statement that takes a savepoint. <paramref name="identifier"/> is text already fit for SQL: a name the module
+    /// wrote itself, or a user's name through <see cref="Quote"/>.
+    /// </summary>
+    public abstract string CreateSavepoint(string identifier);
+
+    /// <summary>The statement that rolls back to a savepoint; <paramref name="identifier"/> as <see cref="CreateSavepoint"/> takes it.</summary>
+    public abstract string RollbackToSavepoint(string identifier);
+
+    /// <summary>The statement that releases a savepoint; <paramref name="identifier"/> as <see cref="CreateSavepoint"/> takes it.</summary>
+    public abstract string ReleaseSavepoint(string identifier);
 
     /// <summary>Whether a save's inserts and foreign-key updates connected by read-back values may run as one statement.</summary>
     public virtual bool SupportsChainedSaves => false;
@@ -254,6 +321,19 @@ internal abstract class SqlDialect
         return text;
     }
 
+    private StringBuilder AppendTokens(StringBuilder text, IReadOnlyList<SqlTokenColumn> tokens, int parametersBefore)
+    {
+        for (int i = 0; i < tokens.Count; i++)
+        {
+            text.Append(" AND ")
+                .Append(Quote(tokens[i].Column.Name))
+                .Append(tokens[i].Nullable ? " IS NOT DISTINCT FROM " : " = ")
+                .Append(Parameter(tokens[i].Column, parametersBefore + i + 1));
+        }
+
+        return text;
+    }
+
     private StringBuilder AppendReturning(StringBuilder text, IReadOnlyList<SqlColumn> returning)
     {
         for (int i = 0; i < returning.Count; i++)
@@ -317,6 +397,94 @@ internal abstract class SqlDialect
             string? limit = select.Limit is null ? null : Operand(select.Limit, Precedence.None);
             string? offset = select.Offset is null ? null : Operand(select.Offset, Precedence.None);
             return text.Append(dialect.Paging(limit, offset)).ToString();
+        }
+
+        public string Update(UpdateExpression update)
+        {
+            bool keyed = Keyed(update.Predicate, update.Source, update.SourceAlias, update.Keys);
+            if (update.Setters.Count == 0)
+                throw new InvalidOperationException("A bulk update sets at least one column.");
+
+            string target = Target(update.Table, update.Alias);
+            var set = new StringBuilder();
+            for (int i = 0; i < update.Setters.Count; i++)
+            {
+                SqlSetter setter = update.Setters[i];
+                set.Append(i == 0 ? "" : ", ")
+                    .Append(dialect.Quote(setter.Column.Name))
+                    .Append(" = ")
+                    .Append(Operand(setter.Value, Precedence.None));
+            }
+
+            if (keyed)
+            {
+                string source = Select(update.Source!, outermost: false);
+                string alias = dialect.Quote(update.SourceAlias!);
+                return dialect.KeyedUpdate(
+                    target,
+                    set.ToString(),
+                    source,
+                    alias,
+                    KeyConditions(update.Alias, alias, update.Keys)
+                );
+            }
+
+            return "UPDATE " + target + " SET " + set + Where(update.Predicate);
+        }
+
+        public string Delete(DeleteExpression delete)
+        {
+            string target = Target(delete.Table, delete.Alias);
+            if (Keyed(delete.Predicate, delete.Source, delete.SourceAlias, delete.Keys))
+            {
+                string source = Select(delete.Source!, outermost: false);
+                string alias = dialect.Quote(delete.SourceAlias!);
+                return dialect.KeyedDelete(target, source, alias, KeyConditions(delete.Alias, alias, delete.Keys));
+            }
+
+            return "DELETE FROM " + target + Where(delete.Predicate);
+        }
+
+        // A half-built keyed node written as a direct one would change every row of the table.
+        private static bool Keyed(
+            SqlExpression? predicate,
+            SelectExpression? source,
+            string? sourceAlias,
+            IReadOnlyList<SqlKeyPair> keys
+        )
+        {
+            bool keyed = source is not null && sourceAlias is not null && keys.Count > 0 && predicate is null;
+            if (!keyed && (source is not null || sourceAlias is not null || keys.Count > 0))
+            {
+                throw new InvalidOperationException(
+                    "A bulk statement is direct, with at most a predicate, or keyed, with a source, its alias and its key pairs."
+                );
+            }
+
+            return keyed;
+        }
+
+        private string Target(SqlTable table, string alias) => dialect.Table(table) + " AS " + dialect.Quote(alias);
+
+        private string Where(SqlExpression? predicate) =>
+            predicate is null ? "" : " WHERE " + Operand(predicate, Precedence.None);
+
+        private string KeyConditions(string target, string sourceAlias, IReadOnlyList<SqlKeyPair> keys)
+        {
+            var text = new StringBuilder();
+            for (int i = 0; i < keys.Count; i++)
+            {
+                text.Append(i == 0 ? "" : " AND ")
+                    .Append(dialect.Quote(target))
+                    .Append('.')
+                    .Append(dialect.Quote(keys[i].Target.Name))
+                    .Append(" = ")
+                    .Append(sourceAlias)
+                    .Append('.')
+                    .Append(dialect.Quote(keys[i].SourceColumn));
+            }
+
+            return text.ToString();
         }
 
         // C#'s order puts null first: NULLS FIRST ascending, NULLS LAST descending, for a key that can be NULL.
@@ -597,17 +765,28 @@ internal abstract class SqlDialect
         private string ParameterCast(SqlParameter parameter) =>
             dialect.ParameterCast(new SqlColumn(string.Empty, parameter.StoreType, parameter.Kind));
 
+        // A two-step element cast (::text::xid) becomes an array cast at each step (::text[]::xid[]).
         private string ArrayCast(SqlParameter elements)
         {
             string cast = ParameterCast(elements);
-            return cast.Length == 0 ? cast : cast + "[]";
+            if (cast.Length == 0)
+                return cast;
+            if (
+                dialect.CastThrough(elements.StoreType) is { } via
+                && cast.StartsWith("::" + via + "::", StringComparison.Ordinal)
+            )
+                return "::" + via + "[]" + cast[(via.Length + 2)..] + "[]";
+            return cast + "[]";
         }
 
         // A column computed in its store type can differ from C#: a numeric-mapped int divided gives 2.5 where C# gives 2.
         private SqlExpression ArithmeticOperand(SqlExpression operand) =>
             operand is SqlColumnRef column && !dialect.IsWrittenType(column.Kind, column.StoreType)
-                ? new SqlCast(column, dialect.WrittenType(column.Kind), column.Kind)
+                ? new SqlCast(Through(column, column.StoreType), dialect.WrittenType(column.Kind), column.Kind)
                 : operand;
+
+        private SqlExpression Through(SqlExpression expression, string storeType) =>
+            dialect.CastThrough(storeType) is { } via ? new SqlCast(expression, via, ScalarKind.String) : expression;
 
         // A select-list value the driver cannot read in its derived store type is cast; COALESCE and CASE cast each branch.
         private SqlExpression ReadCast(SqlExpression expression) =>
@@ -620,7 +799,11 @@ internal abstract class SqlDialect
                     Else = ReadCast(sqlCase.Else),
                 },
                 _ when dialect.Reads(expression.Kind, DerivedType(expression)) => expression,
-                _ => new SqlCast(expression, dialect.ReadType(expression.Kind), expression.Kind),
+                _ => new SqlCast(
+                    Through(expression, DerivedType(expression)),
+                    dialect.ReadType(expression.Kind),
+                    expression.Kind
+                ),
             };
 
         // The store type the server gives an expression: a column's, parameter's or cast's own; MIN and MAX their

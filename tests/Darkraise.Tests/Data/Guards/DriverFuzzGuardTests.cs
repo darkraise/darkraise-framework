@@ -1,5 +1,8 @@
+using System.Reflection;
 using Darkraise.Data.Drivers;
+using Darkraise.Data.Drivers.Postgres.Types;
 using Darkraise.Imaging.Testing;
+using Darkraise.Imaging.Testing.Fuzzing;
 
 namespace Darkraise.Tests.Data.Guards;
 
@@ -37,6 +40,22 @@ public sealed class DriverFuzzGuardTests
 
         Assert.Equal(["Darkraise.Data.Drivers.Postgres"], MissingTargets(namespaces, ["fuzz.png-decode", "fuzz.data-mysql-x"]));
         Assert.Empty(MissingTargets(namespaces, ["fuzz.data-postgres-messages"]));
+    }
+
+    // A type the driver names and the values target does not serve has codec arms no campaign reaches.
+    [Fact]
+    public void The_postgres_values_target_serves_every_type_the_driver_names()
+    {
+        uint[] named =
+        [
+            .. typeof(TypeOids)
+                .GetFields(BindingFlags.Public | BindingFlags.Static)
+                .Where(field => field.IsLiteral && field.FieldType == typeof(uint))
+                .Select(field => (uint)field.GetRawConstantValue()!),
+        ];
+
+        Assert.NotEmpty(named);
+        Assert.Empty(named.Except(PostgresValuesTarget.Types.ToArray()).Select(TypeOids.Describe));
     }
 
     // The direct child namespaces of Darkraise.Data.Drivers, one per driver, without the excluded ones.

@@ -235,6 +235,7 @@ public static async Task OpenAsync(string connectionString)
 | Generation | a single-column key of `short`, `int`, `long` or `Guid` is generated on add | `[DatabaseGenerated]` | `ValueGeneratedNever`, `ValueGeneratedOnAdd`, `ValueGeneratedOnAddOrUpdate` |
 | Default | none | none | `HasDefaultValueSql` |
 | Index | none | none | `HasIndex`, `IsUnique`, `HasDatabaseName`; name `IX_<table>_<column>_…` |
+| Concurrency token | none | `[ConcurrencyCheck]`; `[Timestamp]` for the row version | `IsConcurrencyToken(bool)`, `IsRowVersion()` (§Concurrency tokens) |
 
 `[StringLength]` is not read; `[ForeignKey]`, `[InverseProperty]` and `[Required]` on a navigation are read as §Relationships says. A store type configured with `HasColumnType` or `[Column(TypeName =)]` is kept verbatim; otherwise PostgreSQL's is:
 
@@ -249,7 +250,7 @@ public static async Task OpenAsync(string connectionString)
 | `decimal` | `numeric` | `TimeSpan` | `interval` |
 | `string` | `text`; `character varying(n)` with a length | enum as string | as `string` |
 
-**Startup failures.** A build collects every failure and throws one `InvalidOperationException`, one line per failure naming the context, the entity type and the property at fault, with the fix. A failed build is not kept: the next use builds again. The failures are an entity type that is abstract or has no public parameterless constructor; a get-only auto-property (the fix shows `private set;` and `[NotMapped]`); a property of an unsupported type, an enum over `ulong` included (the fix shows `[NotMapped]`); a nullable enum not named with `Property(...)`; no key, `[Key]` on several properties without `HasKey`, a `HasKey` naming one property twice, or a key over a `Nullable<T>` property; `Property`, `HasKey` or `HasIndex` naming a property that is not mapped; `IsRequired(false)` on a property that cannot hold null or on a key property; a length on a property not stored as `string` or `byte[]`; `[ConcurrencyCheck]` or `[Timestamp]` on a mapped property; an entity type whose base class is also an entity type of the model; `HasConversion` to anything but `string`, or to `string` on a property that is not an enum or is a `[Flags]` enum; nullability information unavailable; two properties on one column or two entity types on one table; and a set property whose getter returns null. Three failures belong to the context and are thrown alone: options with no provider (call `UsePostgres`), options whose `TContext` is neither the context's type nor a base of it, and a context type whose model was already built from another `TContext`. An exception the application throws during the build (`OnModelCreating`, a set getter, a builder's `ArgumentException` for a lambda that is not a member access or names a property as another type) propagates as itself. After the build, a set whose entity type is not in the model throws `InvalidOperationException` naming the type, the options' `TContext` and both ways to add it (a `DbSet<T>` property on that `TContext`, or `modelBuilder.Entity<T>()` in its `OnModelCreating`), and any use of a disposed context throws `ObjectDisposedException`.
+**Startup failures.** A build collects every failure and throws one `InvalidOperationException`, one line per failure naming the context, the entity type and the property at fault, with the fix. A failed build is not kept: the next use builds again. The failures are an entity type that is abstract or has no public parameterless constructor; a get-only auto-property (the fix shows `private set;` and `[NotMapped]`); a property of an unsupported type, an enum over `ulong` included (the fix shows `[NotMapped]`); a nullable enum not named with `Property(...)`; no key, `[Key]` on several properties without `HasKey`, a `HasKey` naming one property twice, or a key over a `Nullable<T>` property; `Property`, `HasKey` or `HasIndex` naming a property that is not mapped; `IsRequired(false)` on a property that cannot hold null or on a key property; a length on a property not stored as `string` or `byte[]`; a row version (`[Timestamp]` or `IsRowVersion()`) on a property that is not a `uint`, a second row version on one entity type, a row version in a key, a foreign key or an index, or one given a column name, a column type, a default, a length or another value generation by a fluent call or an annotation, or `IsConcurrencyToken(false)`; a concurrency token (`[ConcurrencyCheck]`, `IsConcurrencyToken()` or a row version) on a keyless entity type, or on a column of a store type with no `=` (`json`, `xml`); an entity type whose base class is also an entity type of the model; `HasConversion` to anything but `string`, or to `string` on a property that is not an enum or is a `[Flags]` enum; nullability information unavailable; two properties on one column or two entity types on one table; and a set property whose getter returns null. Three failures belong to the context and are thrown alone: options with no provider (call `UsePostgres`), options whose `TContext` is neither the context's type nor a base of it, and a context type whose model was already built from another `TContext`. An exception the application throws during the build (`OnModelCreating`, a set getter, a builder's `ArgumentException` for a lambda that is not a member access or names a property as another type) propagates as itself. After the build, a set whose entity type is not in the model throws `InvalidOperationException` naming the type, the options' `TContext` and both ways to add it (a `DbSet<T>` property on that `TContext`, or `modelBuilder.Entity<T>()` in its `OnModelCreating`), and any use of a disposed context throws `ObjectDisposedException`.
 
 **Sources.** `UsePostgres(connectionString)` shares one pooled `PostgresSource` per exact connection string, kept for the life of the process. Use it for a fixed set of strings; a host whose strings vary (a database per tenant, a string built from request data) passes its own source to `UsePostgres(source)` and disposes it.
 
@@ -303,7 +304,7 @@ public static async Task<(int Written, int Updated, EntityState State, Note Note
 }
 ```
 
-`ReadmeSaving.Saving_sample` in `tests/Darkraise.Data.Testing` runs this code against PostgreSQL, and `SavingDocumentationTests` keeps the block above equal to it. `SampleAsync` takes options without retries: a context registered with `EnableRetryOnFailure`, as `Register` does, begins a transaction only inside `CreateExecutionStrategy().ExecuteAsync` (Retries, below). `EntityState`, `EntityEntry` and `EntityEntry<TEntity>` are in `Darkraise.Data.ChangeTracking`; `DatabaseFacade`, `IDbContextTransaction`, `IExecutionStrategy`, `DbUpdateException`, `DbUpdateConcurrencyException` and `DataRegistration` in `Darkraise.Data`.
+`ReadmeSaving.Saving_sample` in `tests/Darkraise.Data.Testing` runs this code against PostgreSQL, and `SavingDocumentationTests` keeps the block above equal to it. `SampleAsync` takes options without retries: a context registered with `EnableRetryOnFailure`, as `Register` does, begins a transaction only inside `CreateExecutionStrategy().ExecuteAsync` (Retries, below). `EntityState`, `EntityEntry`, `EntityEntry<TEntity>`, `PropertyEntry` and `PropertyValues` are in `Darkraise.Data.ChangeTracking`; `DatabaseFacade`, `IDbContextTransaction`, `IExecutionStrategy`, `DbUpdateException`, `DbUpdateConcurrencyException` and `DataRegistration` in `Darkraise.Data`.
 
 **Identity.** A context holds one instance per key: `FindAsync` returns the tracked instance without I/O, and tracking a second instance with the key of a tracked one throws `InvalidOperationException` and tracks nothing. A context holds a connection only while a save, a find or a transaction needs it.
 
@@ -337,7 +338,7 @@ A column whose default differs from its property's CLR default cannot be inserte
 
 **Round trips.** A save sends deletes, then updates, then inserts, each in the order its entries began tracking; with relationships, statements are ordered per row by their dependencies (§Relationships). One statement is sent alone, with no `BEGIN`: one round trip, atomic on its own. Two or more run in a transaction whose `BEGIN` travels with the first batch and whose `COMMIT` follows the last: two round trips up to 1,000 statements. A batch closes at 1,000 statements or when its parameters reach an estimated 8 MiB; a larger single statement goes alone. A save with nothing to write rents no connection and returns 0. An `UPDATE` sets only the changed columns.
 
-**A failed save** throws `DbUpdateException` (its inner exception is the cause), or `DbUpdateConcurrencyException` when an `UPDATE`, a `DELETE` or an `INSERT` affected a row count other than 1 (a row deleted meanwhile; a `BEFORE INSERT` trigger returning null). The save is rolled back, every entry keeps its state, snapshot and changes, no entity receives a value read back by the failed save, and the `Guid` keys assigned on tracking stay, so the same save can run again. `Entries` names:
+**A failed save** throws `DbUpdateException` (its inner exception is the cause), or `DbUpdateConcurrencyException` when an `UPDATE`, a `DELETE` or an `INSERT` affected a row count other than 1 (a row deleted meanwhile; a concurrency token that no longer matches, §Concurrency tokens; a `BEFORE INSERT` trigger returning null). The save is rolled back, every entry keeps its state, snapshot and changes, no entity receives a value read back by the failed save, and the `Guid` keys assigned on tracking stay, so the same save can run again. `Entries` names:
 
 | Cause | `Entries` |
 |---|---|
@@ -363,7 +364,7 @@ A server ending the session (`FATAL` `57P01`, `57P02` or `57P03`) counts as a br
 
 **Cancellation.** A save observes its token throughout, its `COMMIT` included, and a cancelled save throws `OperationCanceledException`, never wrapped, leaving the tracker unchanged. After a cancelled save, either nothing of it is on the server, or the save returned normally (it completed despite the cancel), or the exception's inner `DatabaseException` has `OutcomeUnknown` true. A one-statement save cancelled once its statement was written reads the statement's answer before it decides; a failure read then, of any kind (a unique violation included), is thrown as the `OperationCanceledException`'s inner exception, with no `DbUpdateException` and so no `Entries`. `CommitAsync` of a user transaction throws the driver's exception unchanged; one that throws has ended the transaction.
 
-**Transactions.** `Database.BeginTransactionAsync` rents a connection and holds it until `CommitAsync`, `RollbackAsync` or disposal, which rolls back; a level PostgreSQL lacks throws `NotSupportedException`, and a second begin while one is open throws `InvalidOperationException`. Saves and finds run in it, and a save never commits or rolls it back. Each writing save takes a savepoint, `darkraise_save_<n>`, sent with its first batch, and a failed save rolls back to it, so the transaction holds nothing of that save and accepts the next; the savepoint's `RELEASE` travels with the next command. A savepoint that cannot be rolled back (a broken connection) marks the transaction failed: everything but its rollback and disposal throws `InvalidOperationException` naming the cause. Each savepoint costs PostgreSQL a subtransaction, and a transaction with more than 64 of them overflows the server's per-session subtransaction cache, a known performance cliff: put a loop of changes in one save, or split it over several transactions.
+**Transactions.** `Database.BeginTransactionAsync` rents a connection and holds it until `CommitAsync`, `RollbackAsync` or disposal, which rolls back; a level PostgreSQL lacks throws `NotSupportedException`, and a second begin while one is open throws `InvalidOperationException`. Saves and finds run in it, and a save never commits or rolls it back. Each writing save takes a savepoint, `darkraise_save_<n>`, sent with its first batch, and a failed save rolls back to it, so the transaction holds nothing of that save and accepts the next; the savepoint's `RELEASE` travels with the next command. A savepoint that cannot be rolled back (a broken connection) marks the transaction failed: everything but its rollback, a `RollbackToSavepointAsync` to a savepoint the application took (Savepoints, below) and disposal throws `InvalidOperationException` naming the cause. Each savepoint costs PostgreSQL a subtransaction, and a transaction with more than 64 of them overflows the server's per-session subtransaction cache, a known performance cliff: put a loop of changes in one save, or split it over several transactions.
 
 **Retries.** `EnableRetryOnFailure(maxRetryCount = 6, maxRetryDelay = 30 s)` retries a save or a find outside a transaction whose failure has `IsTransient` true, each attempt on a fresh connection, waiting `min(maxRetryDelay, 2^(n-1) s × a random factor from 1.0 to 1.1)` before retry n. It never retries `OutcomeUnknown`, another failure or a cancellation; the last attempt's failure is thrown unchanged. With retries on, a transaction begins only inside `Database.CreateExecutionStrategy().ExecuteAsync`, which runs the whole delegate again after a transient failure:
 
@@ -386,6 +387,143 @@ Create and dispose the context inside the delegate. A save inside a transaction 
 **Registration.** `AddDbContext<TContext>(configure, lifetime = Scoped)` registers `DbContextOptions<TContext>`, built per resolution, and `TContext`, constructed by the container; a second registration of the same context throws. When the options set no logger, a registered `ISimpleLoggerFactory` supplies one for category `Darkraise.Data.DbContext`.
 
 **Logging and sensitive data.** With a logger (`UseLogger`), the context logs each command and batch at `Information` (its `BEGIN`, `COMMIT`, `ROLLBACK` and savepoints included), a failed command at `Error`, a failed save at `Warning` with its outcome and flags, and the model at `Debug`. Parameter, row and key values appear in its log lines and exception messages only with `EnableSensitiveDataLogging()`, and a quoted string value is escaped and cut at 256 characters there too. Without a logger, a failed clean-up (the `ROLLBACK` after a failed save, the rollback of the open transaction when the context is disposed, the rollback of a transaction disposed under a stream when the stream ends, ending a stream after its failure) is reported nowhere: the save's or the stream's own failure is still the one thrown, and neither the context's disposal nor a stream's end throws for a failed rollback. The source's own `Include Error Detail` and `Log Parameters` settings are separate: they still govern the driver's log lines and exceptions, an inner exception's message included.
+
+### Concurrency tokens
+
+A concurrency token makes a save detect that a row changed since the context read it. `IsConcurrencyToken()` or `[ConcurrencyCheck]` marks an application-managed token, a property the application changes itself; `IsRowVersion()` or `[Timestamp]` marks the row version, which the database writes:
+
+```csharp
+public sealed class Page
+{
+    public int Id { get; set; }
+
+    public string Title { get; set; } = "";
+
+    public string Body { get; set; } = "";
+
+    [Timestamp]
+    public uint Version { get; set; } // the row version: PostgreSQL's xmin, which the database writes
+}
+
+public sealed class Wiki(DbContextOptions<Wiki> options) : DbContext(options)
+{
+    public DbSet<Page> Pages => Set<Page>();
+}
+
+public static async Task<(int Attempts, Page Page)> ConcurrencySampleAsync(
+    DbContextOptions<Wiki> options,
+    CancellationToken cancellation
+)
+{
+    await using var db = new Wiki(options);
+    var page = new Page { Title = "Draft", Body = "first" };
+    db.Pages.Add(page);
+    await db.SaveChangesAsync(cancellation); // page.Version now holds the row's xmin
+
+    await using (var other = new Wiki(options)) // another writer changes the row meanwhile
+    {
+        Page theirs = (await other.Pages.FindAsync([page.Id], cancellation))!;
+        theirs.Title = "Theirs";
+        await other.SaveChangesAsync(cancellation);
+    }
+
+    page.Body = "mine";
+    int attempts = 0;
+    bool saved = false;
+    while (!saved)
+    {
+        try
+        {
+            attempts++;
+            // UPDATE "Pages" SET "Body" = $1 WHERE "Id" = $2 AND "xmin" = $3::text::xid RETURNING "xmin"::text::bigint
+            await db.SaveChangesAsync(cancellation);
+            saved = true;
+        }
+        catch (DbUpdateConcurrencyException conflict) when (attempts < 4) // the row changed: nothing was written
+        {
+            foreach (EntityEntry entry in conflict.Entries)
+            {
+                PropertyValues proposed = entry.CurrentValues;
+                PropertyValues? database = await entry.GetDatabaseValuesAsync(cancellation);
+                if (database is null)
+                {
+                    entry.State = EntityState.Detached; // the row is gone: its pending change is dropped
+                    continue;
+                }
+                foreach (string property in proposed.Properties)
+                {
+                    // decide per property; here the row's value wins wherever this context changed nothing
+                    if (!entry.Property(property).IsModified)
+                        proposed[property] = database[property];
+                }
+                entry.OriginalValues.SetValues(database); // the next save checks against the row as it is now
+            }
+        }
+    }
+    return (attempts, page); // 2 attempts; the row holds Title "Theirs" and Body "mine"
+}
+```
+
+`ReadmeSaving.Concurrency` runs this code against PostgreSQL. The loop throws the fourth conflict instead of resolving it: a save that changes no row also means a trigger or a rule stopped the write, and re-reading the row never cures that. `PropertyValues` is in `Darkraise.Data.ChangeTracking`.
+
+**The two kinds.** Any mapped scalar property may be an application-managed token: nullable, shadow, an enum, a database-generated one; on a key property the mark changes nothing, and `IsConcurrencyToken(false)` clears an annotation. The module never changes such a token: the application assigns its new value (a counter, a timestamp) with its other changes. An entity type has at most one row version, and on PostgreSQL it is a `uint` property mapped to the system column `xmin` (store type `xid`): it takes no column name, column type, default, length or other value generation, whether a fluent call or an annotation (`[Column]`, `[MaxLength]`, `[DatabaseGenerated]`) gives it, is always a token (`IsConcurrencyToken(false)` on it fails the build), is left out of `CREATE TABLE`, and cannot be part of a key, a foreign key or an index. Any other type, the `byte[]` of SQL Server's `rowversion` included, fails the model build, and a `uint` property is mapped only as a row version. A keyless entity type takes no token, and a token on a `json` or `xml` column fails the build, since those types have no `=`: map the column as `jsonb` or `text`.
+
+**What a save checks.** The `UPDATE` and the `DELETE` of an entity add one condition per token after the key, the row version first and then the other tokens in property order. Each compares the column with the entry's original value, the one the entity was read, attached or last saved with: `"Version" = $n`, `"Tag" IS NOT DISTINCT FROM $n` for a column that takes NULL, `"xmin" = $n::text::xid` for the row version. The `SET` list is unchanged: an application-managed token is written when the application changed it, and the row version is never written but read back by `RETURNING "xmin"::text::bigint` after each `INSERT` and `UPDATE`, so an accepted save leaves the new value in the entity. When a save sends several commands for one row (the fix-ups that break a foreign-key cycle, §Relationships), each later command checks the row as the earlier ones left it. An entity type with no token saves with the statements it had.
+
+**A conflict.** A token condition that matches no row leaves the row count at 0: the save is rolled back, every entry keeps its state and values, and `DbUpdateConcurrencyException` names the entry at fault and, in its message, the token properties that were checked (their values only under sensitive data logging). It names one entry, the first whose command matched no row, so a save with several stale entries conflicts once per entry: resolve in a loop that saves again, as the sample does. For each entry, `GetDatabaseValuesAsync` reads the row as it is now (null when it is gone), the application decides each property's value, and `OriginalValues.SetValues(database)` makes the next save check against that row.
+
+**Entry values.** `Entry(entity).CurrentValues` and `OriginalValues` are live views of the entity's values and of its snapshot. `GetDatabaseValuesAsync` returns a detached copy of the row, read with `FindAsync`'s statement, or null, and changes nothing in the tracker. `ReloadAsync` makes the row's values the entry's current and original values and its state `Unchanged`, whatever it was, and detaches an entry whose row is gone unless it is `Added`. A `PropertyValues` lists its `Properties` by name (key, shadow and row version included, navigations not), reads and writes by name (`values["Title"]`, `GetValue<T>`, `TryGetValue<T>`), and copies with `SetValues` from values of the same entity type, from an instance of the entity type, or from a dictionary of names; any other object, a DTO included, throws `ArgumentException`, so copy a DTO through a dictionary. Every `SetValues` checks every value before it writes any. `ToObject()` returns a new untracked instance (shadow values are dropped) and `Clone()` a detached copy. `PropertyEntry.OriginalValue` is settable too. The rules of a write: a key property accepts only its present value; an `Added` entity has no original values to set; a write of the original value of a property generated on add or update, the row version included, sets its current value too, while the current view skips such a property whatever value it is offered, so code that copies every property never moves the value the next save checks.
+
+**Isolation levels.** A conflict is a row count of 0 under READ COMMITTED, the default. In a user transaction at `RepeatableRead` or `Serializable`, or under a raised `default_transaction_isolation`, PostgreSQL refuses the write of a row changed since the transaction's snapshot with SQLSTATE 40001 before the token is compared. That stays the failed save it was, a `DbUpdateException` over the driver's exception with the flags of the table above, and is not a `DbUpdateConcurrencyException`: its remedy is to run the transaction again, where a token conflict is resolved per entry.
+
+**A token is compared as it was written.** An accepted save keeps the values it sent and reads back only generated ones, so a token whose column stores another value than the one sent (a `numeric(10,2)` column rounding a `decimal` of more scale) conflicts on its next save with no other writer: use a token the column stores exactly.
+
+**After a rollback.** An entity written by a save that was then rolled back (`RollbackAsync`, or `RollbackToSavepointAsync` to a savepoint taken before the save) keeps that save's token: the value the save set, or the row version it read back, neither of which the row holds any more. Its next save conflicts with no other writer; `ReloadAsync` gives the entry the row's values again.
+
+**What the row version means on PostgreSQL.** `xmin` is the id of the transaction that wrote the row version. It changes on every `UPDATE` of the row, by anyone, a bulk statement and an update that changes no value included; two updates in one transaction outside savepoints leave the same value, which is harmless because that transaction holds the row's lock; a dump and restore gives every row a new value; the counter is 32 bits and wraps after about four billion transactions, as with Npgsql's provider. The module reads the column as `"xmin"::text::bigint` (PostgreSQL names that read-back column `xmin`) and compares it as `"xmin" = $n::text::xid`. A query may select the row version and compare it for equality, `Contains` over a collection included; `Distinct`, `Union` and `GroupBy` over a row-versioned type work, and arithmetic on the cast value is `bigint` arithmetic. `xid` has no ordering, so `<`, `>` and `OrderBy` on the row version are the server's error. A raw SQL root of a row-versioned type selects the column itself, because `SELECT *` returns no system column: `FromSql($"SELECT *, xmin FROM \"Pages\"")`.
+
+### Savepoints
+
+A user transaction takes named savepoints, rolls back to them and releases them:
+
+```csharp
+public static async Task<List<string>> SavepointSampleAsync(DbContextOptions<AppDb> options, CancellationToken cancellation)
+{
+    await using var db = new AppDb(options);
+    await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(cancellation);
+    db.Notes.Add(new Note { Body = "kept" });
+    await db.SaveChangesAsync(cancellation);
+
+    await transaction.CreateSavepointAsync("before import", cancellation); // SAVEPOINT "before import"
+    var dropped = new Note { Body = "dropped" };
+    db.Notes.Add(dropped);
+    await db.SaveChangesAsync(cancellation);
+    await transaction.RollbackToSavepointAsync("before import", cancellation); // the second row is gone, the name is kept
+    db.Entry(dropped).State = EntityState.Detached; // the tracker is not rolled back: it still held the note as Unchanged
+
+    await transaction.ReleaseSavepointAsync("before import", cancellation);
+    await transaction.CommitAsync(cancellation);
+    return await db.Notes.OrderBy(n => n.Id).Select(n => n.Body).ToListAsync(cancellation); // kept
+}
+```
+
+`ReadmeSaving.Savepoints` runs this code against PostgreSQL, with the `Note` and `AppDb` of the Saving sample. `IDbContextTransaction.SupportsSavepoints` is true on PostgreSQL.
+
+| Call | Sends | The names the transaction holds |
+|---|---|---|
+| `CreateSavepointAsync(name)` | `SAVEPOINT "name"`, after the release of the last save's own savepoint, in one round trip | gains `name` |
+| `RollbackToSavepointAsync(name)` | `ROLLBACK TO SAVEPOINT "name"` | loses every name created after the newest `name`, and keeps `name` |
+| `ReleaseSavepointAsync(name)` | `RELEASE SAVEPOINT "name"` | loses the newest `name` and every name created after it |
+
+**Names.** A name is sent as a quoted identifier, so any text is one name and nothing in it is SQL. Null throws `ArgumentNullException`; an empty name, one holding a NUL character, one longer than 63 UTF-8 bytes (PostgreSQL would truncate it) and one beginning `darkraise_save_` (the saves' own savepoints) throw `ArgumentException`. The same name may be created twice: the newer shadows the older until it is released.
+
+**Unknown names.** Rolling back to or releasing a name the transaction does not hold throws `InvalidOperationException` before any I/O, because the server's refusal (SQLSTATE 3B001) would abort the whole transaction. The transaction tracks only the savepoints these methods take: one created by raw SQL text is not held, and raw SQL that rolls back to or releases a held name leaves the bookkeeping wrong, so the next command aborts the transaction with SQLSTATE 3B001. End a savepoint taken through these methods through these methods only.
+
+**Recovery.** After a statement aborted the transaction (a failed query, a cancel that landed: SQLSTATE 25P02 for every later command), `RollbackToSavepointAsync` makes it usable again. `CreateSavepointAsync` and `ReleaseSavepointAsync` in an aborted transaction throw the server's error and change nothing, so the name is still held for the rollback that recovers. A save, an `ExecuteSqlAsync` or a bulk statement sent into an aborted transaction fails and marks the transaction failed (Transactions, above); `RollbackToSavepointAsync` is accepted on a transaction so marked, and one that succeeds clears the mark. A rollback or a release the server answered with an error did not run and drops no name; one whose answer was not read (a broken connection, a timeout) drops its names, so the transaction never holds a name the server may have destroyed.
+
+**The tracker** is not changed by any of the three calls, as in EF Core: an entity saved after the savepoint stays `Unchanged` although its row is gone, and keeps the token that save set or read back (§Concurrency tokens, After a rollback). Detach it, or call `ReloadAsync`, which detaches an entry whose row is gone. The same holds after `RollbackAsync` of the whole transaction.
+
+**Guards and cost.** Each call enters the context's concurrency detector and is refused while a stream holds the connection and on an ended transaction; on a transaction a save marked failed, creating and releasing are refused. Each user savepoint is a subtransaction and counts toward the 64-subtransaction cliff described under Transactions.
 
 ## Relationships
 
@@ -469,7 +607,7 @@ public static async Task<(int Saved, bool FixedUp, int Left)> RelationshipsAsync
 
 **Many-to-many.** Two collections paired with each other make a join table named `<Left><Right>`, the two type names in ordinal order (`GenreNovel` above), with one column per side named `<navigation on the other side><key>` (`GenresId`, `NovelsId`), a primary key of both, two foreign keys with `Cascade` and an index on the second column. `UsingEntity("Name")` renames it; `UsingEntity<TJoin>()` maps an entity type of the model instead, whose rows are then ordinary entities. Adding an entity to either collection adds the pair's join row, and removing it deletes the row; a query, `Include` or load that fills a collection tracks the join rows it read.
 
-**Shadow properties.** A foreign key with no CLR property lives in the tracker: read or set it with `db.Entry(note).Property("CustomerId").CurrentValue`, and query it with `EF.Property<int?>(n, "CustomerId")`, whose name must be a constant. A shadow property in an application type's key is not supported. Only a tracked entity has shadow values: an entity read with `AsNoTracking`, or built by the application, carries none, so `Update` or `Attach` of it writes its shadow foreign key as NULL (the type's zero when required) unless its reference navigation is set or `Property(...).CurrentValue` sets the key first, as in EF Core.
+**Shadow properties.** A foreign key with no CLR property lives in the tracker: read or set it with `db.Entry(note).Property("CustomerId").CurrentValue`, and query it with `EF.Property<int?>(n, "CustomerId")`, whose name must be a constant. A shadow property in an application type's key is not supported. Only a tracked entity has shadow values: an entity read with `AsNoTracking`, or built by the application, carries none, so `Update` or `Attach` of it writes its shadow foreign key as NULL (the type's zero when required) unless its reference navigation is set or `Property(...).CurrentValue` sets the key first, as in EF Core. `Entry(entity).CurrentValues` and `OriginalValues` hold a shadow property under its name too (§Concurrency tokens, Entry values).
 
 **Delete behaviours.** `OnDelete` takes `Darkraise.Data.Metadata.DeleteBehavior`, with EF Core's seven values; the default is `Cascade` for a required relationship and `ClientSetNull` for an optional one. On tracked entities they act as in EF Core: removing a principal removes its tracked dependents under `Cascade` and `ClientCascade`, and under the others but `ClientNoAction` sets an optional dependent's foreign key and navigation to null. Severing a relationship (setting the navigation to null, or removing the dependent from its principal's collection) sets an optional foreign key to null, and deletes a required relationship's orphan under `Cascade` and `ClientCascade`. Both happen at once, as EF Core's default `Immediate` timings do. A save that still holds a required dependent without its principal throws `InvalidOperationException` before any statement ("The association between {Principal} and {Dependent} through {Navigation} has been severed, and the relationship is required."). In the schema, `Cascade` writes `ON DELETE CASCADE`, `SetNull` `ON DELETE SET NULL`, `Restrict` `ON DELETE RESTRICT`, and the four others no clause (`NO ACTION`), as EF Core with Npgsql's provider does.
 
@@ -889,6 +1027,83 @@ public static async Task<(bool Before, int Loaded, int Matching, List<string> Ge
 ```
 
 `LoadAsync` queries the principal by the foreign key, the dependent of a one-to-one by the entity's key, or the dependents of a collection (through the join table of a many-to-many); the results are tracked and fixed up, and `IsLoaded` becomes true. It does nothing when `IsLoaded` is already true, and sends nothing when the value it loads by is missing (a `null` foreign key, a key still to be generated). `Query()` returns the load's query, uncomposed and unexecuted, to compose and run like any query. Both throw `InvalidOperationException` on an entity the context does not track. There is no lazy loading.
+
+### Bulk updates and deletes
+
+`ExecuteUpdateAsync` and `ExecuteDeleteAsync` end a query and change every row it selects in one parameterized statement, loading no entity and returning the number of rows:
+
+```csharp
+public sealed class Ticket
+{
+    public int Id { get; set; }
+
+    public string Queue { get; set; } = "";
+
+    public int Priority { get; set; }
+}
+
+public sealed class Desk(DbContextOptions<Desk> options) : DbContext(options)
+{
+    public DbSet<Ticket> Tickets => Set<Ticket>();
+}
+
+public static async Task<(int Raised, int Moved, int Deleted)> BulkSampleAsync(
+    DbContextOptions<Desk> options,
+    CancellationToken cancellation
+)
+{
+    await using var db = new Desk(options);
+    db.Tickets.AddRange(
+        new Ticket { Queue = "billing", Priority = 1 },
+        new Ticket { Queue = "billing", Priority = 2 },
+        new Ticket { Queue = "billing", Priority = 9 },
+        new Ticket { Queue = "spam", Priority = 1 }
+    );
+    await db.SaveChangesAsync(cancellation);
+
+    string queue = "billing";
+    int urgent = 5;
+    // Direct: UPDATE "Tickets" AS "t0" SET "Priority" = "t0"."Priority" + $1 WHERE "t0"."Queue" = $2 AND "t0"."Priority" < $3
+    int raised = await db
+        .Tickets.Where(t => t.Queue == queue && t.Priority < urgent)
+        .ExecuteUpdateAsync(set => set.SetProperty(t => t.Priority, t => t.Priority + 1), cancellation); // 2 rows
+
+    // Keyed, because the source is paged: UPDATE "Tickets" AS "u" SET "Queue" = $1
+    // FROM (SELECT "t0"."Id" AS "k0" FROM "Tickets" AS "t0" ORDER BY … LIMIT $2) AS "s" WHERE "u"."Id" = "s"."k0"
+    int moved = await db
+        .Tickets.OrderByDescending(t => t.Priority)
+        .ThenBy(t => t.Id)
+        .Take(1)
+        .ExecuteUpdateAsync(set => set.SetProperty(t => t.Queue, "escalated"), cancellation); // 1 row
+
+    string junk = "spam";
+    int deleted = await db.Tickets.Where(t => t.Queue == junk).ExecuteDeleteAsync(cancellation); // 1 row
+    return (raised, moved, deleted); // the four tracked tickets still hold the values they were added with
+}
+```
+
+`ReadmeQueries.Bulk` runs this code against PostgreSQL. `UpdateSettersBuilder<TSource>` is in `Darkraise.Data.Query`; `ExecuteUpdateAsync` takes EF Core 10's signature, a delegate that calls `SetProperty` once per property with a value or with a lambda over the row, and runs that delegate once per call. A statement's text is cached by the query's shape as a query's is, and every value, a constant in a lambda included, is a parameter.
+
+**The source** is any query whose element is an entity of the model mapped to a table. `Include`, `AsNoTracking`, `AsSplitQuery` and `AsSingleQuery` on it change nothing, an ordering that pages nothing is dropped, and a paged source with no total order logs the paging Warning as a query does.
+
+**Two forms.**
+
+| Form | When | Text |
+|---|---|---|
+| direct | the source is one table and a predicate: no join, no `Skip` or `Take`, no `Distinct`, no set operation, no raw SQL root, and no set value that needs a join. A collection subquery (`a.Entries.Any(…)`, `a.Entries.Sum(e => e.Amount)`) is correlated to the row and stays direct | `UPDATE "T" AS "t0" SET … WHERE …` and `DELETE FROM "T" AS "t0" WHERE …` |
+| keyed | anything else: a reference navigation in the filter or in a set value (`a.Branch.Name`), a page, `Distinct`, `Concat`, `Union`, `SelectMany`, a composed `FromSql` | `UPDATE "T" AS "u" SET … FROM (SELECT …) AS "s" WHERE "u"."Id" = "s"."k0"` and `DELETE FROM "T" AS "u" USING (SELECT …) AS "s" WHERE …`: the source becomes a derived table of the target's key columns, one `AND` per column of a composite key |
+
+In the keyed form a set value is still written in the `SET` list and reads the element's own columns from the target row (`"u"."Balance"`); only what that row does not hold, a column of a joined table, travels through the derived table (`"s"."v0"`). A derived table may hold a key more than once (a `Concat`): the row is changed once and counted once.
+
+**Set values.** A property is written `e => e.Property` or `e => EF.Property<T>(e, "Name")` and names a mapped scalar property of the element, shadow and key properties included. A value is typed against its column as the right-hand side of `e.Property == value` is: an enum by its storage, and a `DateTime` whose `Kind` does not match the column refused before any I/O. NULL into a column that refuses it is the server's error (SQLSTATE 23502), as is an expression whose SQL type the column does not take (SQLSTATE 42804).
+
+**Refused** before a connection is rented. With `NotSupportedException` naming the expression: an element that is not an entity (a projection, a grouped query, a `SqlQuery<T>` row); an entity type mapped to a view; a keyless entity type in a query that needs the keyed form, since that form joins on the key; a property lambda that is not a mapped scalar property of the element (a navigation, a navigation's property, a method call). With `InvalidOperationException`: no `SetProperty` call, the same property set twice, and the row version as a target.
+
+**What a keyed statement does not re-check.** Under READ COMMITTED a statement that meets a row another transaction is changing waits, then continues with the row's newest version. A direct statement re-checks its predicate against that version and computes its values from it. A keyed statement chose its rows and read its joined values in the statement's snapshot: a row changed and committed while the statement waited is still updated or deleted, although it may no longer match the query, and a value read through a navigation is the one of the foreign key the snapshot held. The element's own columns are read from the newest version, so `Balance = a.Balance * a.Branch.Rate` does not lose a committed change of `Balance`. The exception is an element whose own columns come from a raw SQL root (the root itself, or a set operation with such an operand): its set values read the root's row from the snapshot and overwrite a change committed meanwhile, and a root that returns one key twice with different values updates the row from one of them. A caller who needs the re-check writes the statement over a plain filter, or runs it in a transaction at `RepeatableRead`, where the server refuses it with SQLSTATE 40001.
+
+**Execution.** A bulk statement executes as `ExecuteSqlAsync` with holes does (§Raw SQL): outside a user transaction it is one statement in autocommit, retried on a transient failure under `EnableRetryOnFailure` and never when its outcome is unknown; inside one it runs in a save savepoint, so a statement the server refuses leaves the transaction usable. A failure is the driver's `DatabaseException` (a `DatabaseServerException` with its SQLSTATE), never a `DbUpdateException`. A statement that matches no row returns 0, and a count over `int.MaxValue` returns `int.MaxValue` and logs a Warning. A cancelled statement throws `OperationCanceledException`; one cancelled after it was sent may have run.
+
+**The tracker and foreign keys.** A bulk statement never reads or changes the tracker: an entity the context tracks keeps its values, its snapshot and its state, and a later save writes from them. It checks and advances no concurrency token either: filter on a token in `Where` and set it with `SetProperty` where that is wanted (the row version changes with every `UPDATE`, §Concurrency tokens). Foreign keys are the database's to enforce: a delete the schema restricts fails with SQLSTATE 23503, a cascading one cascades on the server, and the client-side delete behaviours do not run.
 
 ## Raw SQL
 

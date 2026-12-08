@@ -143,6 +143,43 @@ internal sealed class ExpressionTranslator
         }
     }
 
+    /// <summary>
+    /// Translates a value assigned to <paramref name="target"/>: it takes the target's mapping exactly as the right-hand
+    /// side of an equality with it does (the parameter's store type, an enum by its storage, the column's
+    /// <see cref="DateTimeKind"/>), and a value that is null is a parameter all the same.
+    /// </summary>
+    /// <param name="value">The value's expression.</param>
+    /// <param name="target">The column written.</param>
+    /// <param name="binder">Translates the lambda's parameter and the members read from it; null for any other node.</param>
+    /// <param name="entityNullTest">As for <see cref="Translate(Expression, Func{Expression, Mapped?}, Func{Expression, bool, SqlExpression?}?)"/>.</param>
+    /// <returns>The value's SQL and mapping.</returns>
+    /// <exception cref="NotSupportedException">The value holds a form spec §3.6 does not translate.</exception>
+    public Mapped TranslateAssigned(
+        Expression value,
+        Mapped target,
+        Func<Expression, Mapped?> binder,
+        Func<Expression, bool, SqlExpression?>? entityNullTest = null
+    )
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        ArgumentNullException.ThrowIfNull(binder);
+        Func<Expression, Mapped?> outerBind = bind;
+        Func<Expression, bool, SqlExpression?> outerNullTest = nullTest;
+        bind = binder;
+        nullTest = entityNullTest ?? (static (_, _) => null);
+        try
+        {
+            Mapped assigned = Visit(StripEnum(value), target.Typing);
+            SameEnumStorage(value, target, assigned);
+            return assigned;
+        }
+        finally
+        {
+            bind = outerBind;
+            nullTest = outerNullTest;
+        }
+    }
+
     private Mapped Visit(Expression node, SqlTyping? partner)
     {
         if (bind(node) is { } bound)
@@ -336,10 +373,7 @@ internal sealed class ExpressionTranslator
             throw Refused(node, "C# compares byte arrays by reference: only == null and != null translate.");
 
         (Mapped l, Mapped r) = Pair(left, right, static mapped => mapped.Typing);
-        if (l.EnumType is not null && r.EnumType is not null && l.Typing.StoresText != r.Typing.StoresText)
-            throw Refused(node, "an enum stored as a number cannot be compared with one stored as text.");
-        if ((l.Typing.StoresText || r.Typing.StoresText) && l.EnumType != r.EnumType)
-            throw Refused(node, "an enum stored as text compares only with a value of its own type.");
+        SameEnumStorage(node, l, r);
         if (!equality && (l.Typing.StoresText || r.Typing.StoresText))
             throw Refused(
                 node,
@@ -349,6 +383,14 @@ internal sealed class ExpressionTranslator
         SqlExpression a = Unwidened(l.Sql);
         SqlExpression b = Unwidened(r.Sql);
         return Mapped.Predicate(new SqlBinary(op, a, b, ScalarKind.Boolean, "boolean", a.MayBeNull || b.MayBeNull));
+    }
+
+    private void SameEnumStorage(Expression node, Mapped l, Mapped r)
+    {
+        if (l.EnumType is not null && r.EnumType is not null && l.Typing.StoresText != r.Typing.StoresText)
+            throw Refused(node, "an enum stored as a number cannot be compared with one stored as text.");
+        if ((l.Typing.StoresText || r.Typing.StoresText) && l.EnumType != r.EnumType)
+            throw Refused(node, "an enum stored as text compares only with a value of its own type.");
     }
 
     private Mapped Arithmetic(BinaryExpression binary, SqlOperator op)

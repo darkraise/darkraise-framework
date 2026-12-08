@@ -195,6 +195,45 @@ public static class BinderChecks
             ColumnBinders.CreateNamed<AllForms, int>(Source<AllForms>("Number", false)).Kind,
             "CreateNamed of an int"
         );
+
+        // A row version is a uint written and read as Int64; a read outside uint's range throws without the value.
+        ColumnBinder<AllForms> rowVersion = ColumnBinders.RowVersion<AllForms>(Source<AllForms>(nameof(AllForms.Version), false));
+        Check.Equal(ScalarKind.Int64, rowVersion.Kind, "the row version's kind");
+        recorder.Clear();
+        rowVersion.Write(new AllForms { Version = 4_000_000_000u }, recorder);
+        Check.True(recorder.Written is [(ScalarKind.Int64, 4_000_000_000L)], "the row version writes an Int64");
+        TestRowReader versions = new(
+            ["Version"],
+            [
+                [4_000_000_000L],
+                [4_294_967_296L],
+            ]
+        );
+        Check.True(await versions.ReadAsync(cancellation).ConfigureAwait(false), "the row version reader has its row");
+        AllForms versioned = new();
+        rowVersion.Read(versions, 0, versioned);
+        Check.Equal(4_000_000_000u, versioned.Version, "the row version read back");
+        Check.True(await versions.ReadAsync(cancellation).ConfigureAwait(false), "the out-of-range row");
+        foreach (
+            Action outOfRange in new Action[]
+            {
+                () => rowVersion.Read(versions, 0, new AllForms()),
+                () => rowVersion.ReadValue(versions, 0),
+            }
+        )
+        {
+            string? message = (Throws(outOfRange) as InvalidOperationException)?.Message;
+            Check.Equal(
+                "AllForms.Version: the row version read is outside the range of uint.",
+                message,
+                "a row version out of range"
+            );
+            Check.True(message?.Contains("4294967296", StringComparison.Ordinal) == false, "the failure holds no value");
+        }
+        Check.True(
+            Throws(() => ColumnBinders.RowVersion<AllForms>(Source<AllForms>("Number", false))) is ArgumentException,
+            "RowVersion over an int throws ArgumentException"
+        );
     }
 
     public static async Task Narrowing_enum_reads_throw_without_the_value(DatabaseServer server, CancellationToken cancellation)
@@ -408,6 +447,7 @@ public static class BinderChecks
         public LongBacked? NELong { get; set; }
         public Colour EText { get; private set; }
         public Colour? NEText { get; init; }
+        public uint Version { get; set; }
 
         public static AllForms Filled() =>
             new()

@@ -2,6 +2,7 @@ using System.Data;
 using System.Diagnostics.CodeAnalysis;
 using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Drivers;
+using Darkraise.Data.Sql;
 
 namespace Darkraise.Data;
 
@@ -38,7 +39,7 @@ internal sealed class ContextConnection(DbContext context)
         if (Transaction is { } open)
         {
             open.ThrowIfFailed();
-            return new TransactionConnection(open);
+            return new TransactionConnection(open, context.Options.Provider!.Dialect);
         }
         if (rented is not null)
             throw new InvalidOperationException("The context's connection is already rented by another operation.");
@@ -100,18 +101,18 @@ internal sealed class ContextConnection(DbContext context)
     // An operation inside a user transaction runs on the transaction's connection through this view: the RELEASE SAVEPOINT
     // the last save left pending travels at the head of the next command or batch, so it costs no round trip, and its
     // result is read before the reader is handed back, so the caller sees only its own statements (spec §3.6).
-    private sealed class TransactionConnection(ContextTransaction transaction) : DatabaseConnection
+    private sealed class TransactionConnection(ContextTransaction transaction, SqlDialect dialect) : DatabaseConnection
     {
         public override DatabaseCommand CreateCommand(string sql)
         {
             if (transaction.PendingRelease is null)
                 return transaction.Connection.CreateCommand(sql);
-            var batch = new ReleasingBatch(transaction);
+            var batch = new ReleasingBatch(transaction, dialect);
             return new ReleasingCommand(batch, batch.Add(sql));
         }
 
         public override DatabaseBatch CreateBatch() =>
-            transaction.PendingRelease is null ? transaction.Connection.CreateBatch() : new ReleasingBatch(transaction);
+            transaction.PendingRelease is null ? transaction.Connection.CreateBatch() : new ReleasingBatch(transaction, dialect);
 
         public override ValueTask<DatabaseTransaction> BeginTransactionAsync(
             IsolationLevel isolationLevel,
@@ -125,7 +126,7 @@ internal sealed class ContextConnection(DbContext context)
             if (transaction.PendingRelease is not { } release)
                 return transaction.Connection.ExecuteScriptAsync(sql, cancellationToken);
             transaction.PendingRelease = null;
-            return transaction.Connection.ExecuteScriptAsync($"RELEASE SAVEPOINT {release};\n{sql}", cancellationToken);
+            return transaction.Connection.ExecuteScriptAsync($"{dialect.ReleaseSavepoint(release)};\n{sql}", cancellationToken);
         }
 
         // The transaction returns its connection when it ends.
@@ -148,11 +149,11 @@ internal sealed class ContextConnection(DbContext context)
         private readonly ContextTransaction transaction;
         private readonly DatabaseBatch inner;
 
-        public ReleasingBatch(ContextTransaction transaction)
+        public ReleasingBatch(ContextTransaction transaction, SqlDialect dialect)
         {
             this.transaction = transaction;
             inner = transaction.Connection.CreateBatch();
-            inner.Add($"RELEASE SAVEPOINT {transaction.PendingRelease}");
+            inner.Add(dialect.ReleaseSavepoint(transaction.PendingRelease!));
         }
 
         public override ParameterWriter Add(string sql) => inner.Add(sql);

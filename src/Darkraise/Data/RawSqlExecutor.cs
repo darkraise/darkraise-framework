@@ -11,12 +11,15 @@ namespace Darkraise.Data;
 /// <summary>
 /// Runs the text of <c>ExecuteSqlAsync</c> (spec §3.7): one extended-protocol command when it has holes, a simple-query
 /// script when it has none. It is retried, classified and logged as a one-statement save, and inside a user transaction
-/// it runs in the save savepoint, rolled back to on failure, so the transaction stays usable.
+/// it runs in the save savepoint, rolled back to on failure, so the transaction stays usable. A bulk statement runs
+/// through <see cref="RunAsync"/> by the same rules.
 /// </summary>
 [Experimental("DRDATA001")]
 internal sealed class RawSqlExecutor(DbContext context)
 {
     private const string Operation = "ExecuteSqlAsync";
+
+    private SqlDialect Dialect => context.Options.Provider!.Dialect;
 
     /// <summary>Runs <paramref name="format"/> with <paramref name="arguments"/> as its holes.</summary>
     /// <param name="format">The text; <c>{n}</c> is the hole of <paramref name="arguments"/>[n].</param>
@@ -29,26 +32,47 @@ internal sealed class RawSqlExecutor(DbContext context)
         ConcurrencyDetector.Scope scope = context.StateManager.EnterAsyncOperation(Operation);
         try
         {
-            long count = context.OperationRetries is { } retrying
-                ? await retrying
-                    .RetryOperationAsync(token => AttemptAsync(statement, arguments, token), cancellationToken)
-                    .ConfigureAwait(false)
-                : await AttemptAsync(statement, arguments, cancellationToken).ConfigureAwait(false);
-            if (count <= int.MaxValue)
-                return (int)count;
-            context.Options.Logger?.Warning(
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"ExecuteSqlAsync affected {count} rows, more than int.MaxValue; the result is int.MaxValue."
-                )
-            );
-            return int.MaxValue;
+            Action<ParameterWriter>? write =
+                statement.Plans.Length == 0 ? null : writer => WriteHoles(writer, statement, arguments);
+            return await RunAsync(Operation, statement.Sql, write, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
             scope.Dispose();
             await context.LeaveAsync().ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// Runs one statement that writes, inside the detector scope its caller entered: through the retrying strategy
+    /// outside a user transaction, in the save savepoint inside one, classified as a one-statement save.
+    /// </summary>
+    /// <param name="operation">The public method's name, for the refusals, the failure messages and the Warning.</param>
+    /// <param name="sql">The statement's text.</param>
+    /// <param name="write">Writes the statement's parameters; null for a script, sent as one simple query.</param>
+    /// <param name="cancellationToken">Cancels the statement.</param>
+    /// <returns>The rows affected, at most <see cref="int.MaxValue"/>.</returns>
+    internal async Task<int> RunAsync(
+        string operation,
+        string sql,
+        Action<ParameterWriter>? write,
+        CancellationToken cancellationToken
+    )
+    {
+        long count = context.OperationRetries is { } retrying
+            ? await retrying
+                .RetryOperationAsync(token => AttemptAsync(operation, sql, write, token), cancellationToken)
+                .ConfigureAwait(false)
+            : await AttemptAsync(operation, sql, write, cancellationToken).ConfigureAwait(false);
+        if (count <= int.MaxValue)
+            return (int)count;
+        context.Options.Logger?.Warning(
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"{operation} affected {count} rows, more than int.MaxValue; the result is int.MaxValue."
+            )
+        );
+        return int.MaxValue;
     }
 
     // The text and the hole plans in placeholder order; every refusal is thrown here, before any rent.
@@ -70,7 +94,12 @@ internal sealed class RawSqlExecutor(DbContext context)
     }
 
     // One attempt, classified as a one-statement save: Renting until the rent returns, then the statement's phase.
-    private async Task<long> AttemptAsync(RawStatement statement, object?[] arguments, CancellationToken cancellationToken)
+    private async Task<long> AttemptAsync(
+        string operation,
+        string sql,
+        Action<ParameterWriter>? write,
+        CancellationToken cancellationToken
+    )
     {
         context.Connection.Transaction?.ThrowIfFailed();
         ContextTransaction? user = context.Connection.Transaction;
@@ -78,14 +107,14 @@ internal sealed class RawSqlExecutor(DbContext context)
         try
         {
             DatabaseConnection connection = await context
-                .Connection.RentAsync(Operation, cancellationToken)
+                .Connection.RentAsync(operation, cancellationToken)
                 .ConfigureAwait(false);
             phase = user is null ? SavePhase.LoneStatementWritten : SavePhase.UserTransaction;
             try
             {
                 return user is null
-                    ? await RunAsync(connection, statement, arguments, null, cancellationToken).ConfigureAwait(false)
-                    : await RunInSavepointAsync(connection, user, statement, arguments, cancellationToken).ConfigureAwait(false);
+                    ? await SendAsync(connection, sql, write, null, cancellationToken).ConfigureAwait(false)
+                    : await RunInSavepointAsync(connection, user, sql, write, cancellationToken).ConfigureAwait(false);
             }
             finally
             {
@@ -94,7 +123,7 @@ internal sealed class RawSqlExecutor(DbContext context)
         }
         catch (DatabaseException error)
         {
-            if (context.QueryProvider.Executor.Classify(error, Operation, phase) is { } wrapped)
+            if (context.QueryProvider.Executor.Classify(error, operation, phase) is { } wrapped)
                 throw wrapped;
             throw;
         }
@@ -104,8 +133,8 @@ internal sealed class RawSqlExecutor(DbContext context)
     private async Task<long> RunInSavepointAsync(
         DatabaseConnection connection,
         ContextTransaction user,
-        RawStatement statement,
-        object?[] arguments,
+        string sql,
+        Action<ParameterWriter>? write,
         CancellationToken cancellationToken
     )
     {
@@ -113,8 +142,7 @@ internal sealed class RawSqlExecutor(DbContext context)
         var sent = new SavepointSent();
         try
         {
-            long count = await RunAsync(connection, statement, arguments, (savepoint, sent), cancellationToken)
-                .ConfigureAwait(false);
+            long count = await SendAsync(connection, sql, write, (savepoint, sent), cancellationToken).ConfigureAwait(false);
             user.PendingRelease = savepoint;
             user.RecordAcceptedSave();
             return count;
@@ -122,34 +150,34 @@ internal sealed class RawSqlExecutor(DbContext context)
         catch (Exception cause)
         {
             if (sent.Value)
-                await SaveExecutor.RollBackToSavepointAsync(connection, user, savepoint, cause).ConfigureAwait(false);
+                await SaveExecutor.RollBackToSavepointAsync(connection, user, Dialect, savepoint, cause).ConfigureAwait(false);
             throw;
         }
     }
 
-    private async Task<long> RunAsync(
+    private async Task<long> SendAsync(
         DatabaseConnection connection,
-        RawStatement statement,
-        object?[] arguments,
+        string sql,
+        Action<ParameterWriter>? write,
         (string Name, SavepointSent Sent)? savepoint,
         CancellationToken cancellationToken
     )
     {
-        if (statement.Plans.Length == 0)
+        if (write is null)
         {
-            string script = savepoint is { } open ? $"SAVEPOINT {open.Name};\n{statement.Sql}" : statement.Sql;
+            string script = savepoint is { } open ? $"{Dialect.CreateSavepoint(open.Name)};\n{sql}" : sql;
             MarkSent(savepoint, cancellationToken);
             return await connection.ExecuteScriptAsync(script, cancellationToken).ConfigureAwait(false);
         }
         if (savepoint is not { } named)
         {
-            DatabaseCommand command = connection.CreateCommand(statement.Sql);
-            WriteHoles(command.Parameters, statement, arguments);
+            DatabaseCommand command = connection.CreateCommand(sql);
+            write(command.Parameters);
             return await command.ExecuteAsync(cancellationToken).ConfigureAwait(false);
         }
         DatabaseBatch batch = connection.CreateBatch();
-        batch.Add($"SAVEPOINT {named.Name}");
-        WriteHoles(batch.Add(statement.Sql), statement, arguments);
+        batch.Add(Dialect.CreateSavepoint(named.Name));
+        write(batch.Add(sql));
         MarkSent(savepoint, cancellationToken);
         return await batch.ExecuteAsync(cancellationToken).ConfigureAwait(false);
     }
