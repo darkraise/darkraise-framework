@@ -642,8 +642,6 @@ public static class GitHistory
         {
             return Full(FullReadReason.StartObjectUnresolved);
         }
-        if (StartMissing(layout, previous, starts, options))
-            return Full(FullReadReason.StartObjectMissing);
         if (starts.SequenceEqual(previous.Starts.Select(start => start.Id), StringComparer.Ordinal))
             return Task.FromResult(new HistoryUpdate(previous, null, 0, 0, null));
         var resolved = Resolve(previous, refs, starts, out var unseen);
@@ -652,7 +650,22 @@ public static class GitHistory
             unseen is not null
             && ((options?.Preferred ?? LogSource.Managed) != LogSource.Managed || UnsupportedReason(layout, query) is not null)
         )
-            return UpdateThroughGitLogAsync(runner, layout, previous, refs, query, starts, resolved, unseen, cancellationToken);
+        {
+            return UpdateThroughGitLogAsync(
+                runner,
+                layout,
+                previous,
+                refs,
+                query,
+                starts,
+                resolved,
+                unseen,
+                options,
+                cancellationToken
+            );
+        }
+        if (StartMissing(layout, previous, starts, options))
+            return Full(FullReadReason.StartObjectMissing);
         try
         {
             return Task.FromResult(UpdateManaged(layout, previous, query, starts, resolved, unseen, options, cancellationToken));
@@ -725,7 +738,8 @@ public static class GitHistory
     }
 
     // git log lists what the new tips reach outside the recorded starts' commits, which is everything the state holds;
-    // git applies the mailmap itself. A recorded commit gone from an unreadable store fails the run.
+    // git applies the mailmap itself. A pruned recorded commit fails git, and the store is opened only then, to tell a
+    // gone starting object (a full read) from a failure the caller sees; in an unreadable store the failure stands.
     private static async Task<HistoryUpdate> UpdateThroughGitLogAsync(
         GitRunner runner,
         RepositoryLayout layout,
@@ -735,6 +749,7 @@ public static class GitHistory
         List<string> starts,
         HistoryStart[] resolved,
         List<int> unseen,
+        HistoryReadOptions? options,
         CancellationToken cancellationToken
     )
     {
@@ -745,10 +760,19 @@ public static class GitHistory
             lines.Add("^" + commit);
         var delta = new List<CommitInfo>();
         var index = new Dictionary<string, int>(StringComparer.Ordinal);
-        await foreach (var commit in GitLog.ReadFromAsync(runner, layout, query, lines, cancellationToken).ConfigureAwait(false))
+        try
         {
-            if (previous.IndexOf(commit.Sha) < 0 && index.TryAdd(commit.Sha, delta.Count))
-                delta.Add(commit);
+            await foreach (
+                var commit in GitLog.ReadFromAsync(runner, layout, query, lines, cancellationToken).ConfigureAwait(false)
+            )
+            {
+                if (previous.IndexOf(commit.Sha) < 0 && index.TryAdd(commit.Sha, delta.Count))
+                    delta.Add(commit);
+            }
+        }
+        catch (GitCommandException) when (StartMissing(layout, previous, starts, options))
+        {
+            return new HistoryUpdate(null, FullReadReason.StartObjectMissing, 0, 0, null);
         }
 
         bool Listed(string sha) => previous.IndexOf(sha) >= 0 || index.ContainsKey(sha);
@@ -800,9 +824,7 @@ public static class GitHistory
         }
         CommitInfo At(int position) => position < commits.Count ? commits[position] : delta[position - commits.Count];
 
-        var kept = new bool[total];
-        var keptCount = 0;
-        var pending = new Stack<int>();
+        var starts = new List<int>(resolved.Length);
         foreach (var start in resolved)
         {
             if (start.Commit is null)
@@ -810,51 +832,26 @@ public static class GitHistory
             var position = Position(start.Commit);
             if (position < 0)
                 return new HistoryUpdate(null, FullReadReason.NotClosed, 0, 0, null);
-            if (kept[position])
-                continue;
-            kept[position] = true;
-            keptCount++;
-            pending.Push(position);
+            starts.Add(position);
         }
-        while (pending.Count > 0)
-        {
-            foreach (var parent in At(pending.Pop()).Parents)
-            {
-                var position = Position(parent);
-                if (position < 0)
-                    return new HistoryUpdate(null, FullReadReason.NotClosed, 0, 0, null);
-                if (kept[position])
-                    continue;
-                kept[position] = true;
-                keptCount++;
-                pending.Push(position);
-            }
-            if ((keptCount & 1023) == 0)
-                cancellationToken.ThrowIfCancellationRequested();
-        }
-
-        var nodes = new Dictionary<string, HistoryNode>(keptCount, StringComparer.Ordinal);
+        var order = HistoryWalker.TopologicalOrder(
+            starts,
+            total,
+            position => At(position).Parents,
+            Position,
+            position => (ulong)Math.Max(0L, At(position).Committer.When.ToUnixTimeSeconds()),
+            cancellationToken
+        );
+        if (order is null)
+            return new HistoryUpdate(null, FullReadReason.NotClosed, 0, 0, null);
+        var ordered = new CommitInfo[order.Length];
         var keptHeld = 0;
-        for (var i = 0; i < total; i++)
+        for (var i = 0; i < order.Length; i++)
         {
-            if (!kept[i])
-                continue;
-            if (i < commits.Count)
+            ordered[i] = At(order[i]);
+            if (order[i] < commits.Count)
                 keptHeld++;
-            var commit = At(i);
-            var parents = commit.Parents as string[] ?? [.. commit.Parents];
-            var date = (ulong)Math.Max(0L, commit.Committer.When.ToUnixTimeSeconds());
-            nodes.TryAdd(commit.Sha, new HistoryNode(commit.Sha, parents, date) { Info = commit });
         }
-        var startNodes = new List<HistoryNode>();
-        var seen = new HashSet<HistoryNode>(ReferenceEqualityComparer.Instance);
-        foreach (var start in resolved)
-        {
-            if (start.Commit is not null && seen.Add(nodes[start.Commit]))
-                startNodes.Add(nodes[start.Commit]);
-        }
-        var order = HistoryWalker.TopologicalOrder(startNodes, nodes, cancellationToken);
-        var ordered = order.ConvertAll(node => node.Info!);
         var state = new HistoryState(ordered, query, resolved, previous.ReplaceRefs, previous.Files);
         return new HistoryUpdate(state, null, delta.Count, commits.Count - keptHeld, reader);
     }

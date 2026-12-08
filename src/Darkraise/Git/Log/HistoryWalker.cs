@@ -114,6 +114,94 @@ internal static class HistoryWalker
         return order;
     }
 
+    // TopologicalOrder for commits held by position, as an update holds them: the positions the starts reach, in the
+    // order TopologicalOrder gives those commits from the same starts. Null when a reached parent has no position.
+    internal static int[]? TopologicalOrder(
+        IReadOnlyList<int> starts,
+        int count,
+        Func<int, IReadOnlyList<string>> parentsOf,
+        Func<string, int> positionOf,
+        Func<int, ulong> dateOf,
+        CancellationToken cancellationToken = default
+    )
+    {
+        // indegree is 0 for a position outside the set. links[entry[p]] is p's parent count, followed by its parents'
+        // positions in recorded order, so each parent is looked up once.
+        var indegree = new int[count];
+        var entry = new int[count];
+        var links = new int[2 * count + count / 4 + 16];
+        var used = 0;
+        var kept = 0;
+        var seeds = new List<int>();
+        var pending = new Stack<int>();
+        foreach (var start in starts)
+        {
+            if (indegree[start] != 0)
+                continue;
+            indegree[start] = 1;
+            kept++;
+            seeds.Add(start);
+            pending.Push(start);
+        }
+        while (pending.Count > 0)
+        {
+            var position = pending.Pop();
+            var parents = parentsOf(position);
+            if (used + parents.Count + 1 > links.Length)
+                Array.Resize(ref links, Math.Max(links.Length + links.Length / 2, used + parents.Count + 1));
+            entry[position] = used;
+            links[used++] = parents.Count;
+            for (var i = 0; i < parents.Count; i++)
+            {
+                var parent = positionOf(parents[i]);
+                if (parent < 0)
+                    return null;
+                links[used++] = parent;
+                if (indegree[parent] != 0)
+                    continue;
+                indegree[parent] = 1;
+                kept++;
+                pending.Push(parent);
+            }
+            if ((kept & 1023) == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+        }
+
+        for (var position = 0; position < count; position++)
+        {
+            if (indegree[position] == 0)
+                continue;
+            var at = entry[position];
+            for (var i = 1; i <= links[at]; i++)
+                indegree[links[at + i]]++;
+        }
+
+        var stack = seeds.OrderByDescending(dateOf).Where(position => indegree[position] == 1).ToList();
+        stack.Reverse();
+
+        var order = new int[kept];
+        var emitted = 0;
+        while (stack.Count > 0)
+        {
+            if ((emitted & 1023) == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+            var position = stack[^1];
+            stack.RemoveAt(stack.Count - 1);
+            var at = entry[position];
+            for (var i = 1; i <= links[at]; i++)
+            {
+                var parent = links[at + i];
+                if (indegree[parent] == 0)
+                    continue;
+                if (--indegree[parent] == 1)
+                    stack.Add(parent);
+            }
+            indegree[position] = 0;
+            order[emitted++] = position;
+        }
+        return emitted == order.Length ? order : order[..emitted];
+    }
+
     internal static string TagTarget(string sha, ReadOnlySpan<byte> content)
     {
         if (
