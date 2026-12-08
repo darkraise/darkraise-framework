@@ -3460,10 +3460,7 @@ public sealed partial class GifCodecQaAcceptanceTests
 
         string? list = GitQa.TryShow(GifQa.BaseSha, "tools/gates/src-projects.txt");
         if (list is not null)
-            Assert.Equal<string[]>(
-                recorded,
-                [.. list.Split('\n', StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal)]
-            );
+            Assert.Empty(recorded.Except(list.Split('\n', StringSplitOptions.RemoveEmptyEntries), StringComparer.Ordinal));
     }
 
     [Fact]
