@@ -24,13 +24,18 @@ public sealed class FixtureWebPCodecTests
             pixels.AsSpan(y * width * 4, width * 4).CopyTo(source.GetRow(0, y));
 
         using var output = new MemoryStream();
-        codec.Encode([new EncodeFrame(source)], output, new WebPEncoderOptions { Lossless = true, Quality = 60 }, CancellationToken.None);
+        codec.Encode(
+            [new EncodeFrame(source)],
+            output,
+            new WebPEncoderOptions { Lossless = true, Quality = 60 },
+            CancellationToken.None
+        );
 
         byte[] encoded = output.ToArray();
         Assert.Equal(FixtureWebP.Encode(pixels, new SizeI(width, height)), encoded);
         Assert.Equal([(true, 60)], codec.Calls);
 
-        CodecRegistry registry = CodecRegistry.CreateDefault().ToBuilder().Add(codec).Build();
+        CodecRegistry registry = CodecRegistry.CreateDefault().ToBuilder().Add(codec, CodecPriority.Default + 1).Build();
         using IByteSource bytes = ByteSource.FromMemory(encoded);
         using PixelBuffer decoded = registry.DecodeToBuffer(bytes);
         Assert.Equal(width, decoded.Width);

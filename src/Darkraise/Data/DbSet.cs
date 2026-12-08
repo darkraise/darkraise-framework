@@ -25,9 +25,13 @@ public sealed class DbSet<
     where TEntity : class
 {
     private readonly DbContext context;
-    private readonly QueryRootExpression<TEntity> root = new();
+    private readonly QueryRootExpression<TEntity> root;
 
-    internal DbSet(DbContext context) => this.context = context;
+    internal DbSet(DbContext context)
+    {
+        this.context = context;
+        root = new() { Owner = new WeakReference<object>(context) };
+    }
 
     void ISetRegistration.Register(ModelBuilder modelBuilder, string propertyName) => modelBuilder.AddSet<TEntity>(propertyName);
 
@@ -41,7 +45,11 @@ public sealed class DbSet<
 
     IEnumerator IEnumerable.GetEnumerator() => throw ContextQueryProvider.EnumerationRefused();
 
-    /// <summary>Starts tracking <paramref name="entity"/> as Added, so the next save inserts it; EF Core's <c>Add</c>.</summary>
+    /// <summary>
+    /// Starts tracking <paramref name="entity"/> as Added, so the next save inserts it; EF Core's <c>Add</c>. An untracked
+    /// entity's graph is tracked with it: every untracked entity its navigations reach is Added too, a many-to-many pair
+    /// gets an Added join row, and an entity already tracked keeps its state. When any of them fails, none is tracked.
+    /// </summary>
     /// <param name="entity">The entity.</param>
     /// <returns>The entity's entry.</returns>
     /// <exception cref="InvalidOperationException">Another instance with the same key is tracked.</exception>
@@ -57,7 +65,8 @@ public sealed class DbSet<
 
     /// <summary>
     /// Starts tracking <paramref name="entity"/> as Unchanged, or Added when its key is generated on add and not assigned;
-    /// EF Core's <c>Attach</c>.
+    /// EF Core's <c>Attach</c>. An untracked entity's graph is tracked with it by the same rule, as <see cref="Add"/>
+    /// describes; a many-to-many pair gets an Unchanged join row.
     /// </summary>
     /// <param name="entity">The entity.</param>
     /// <returns>The entity's entry.</returns>
@@ -66,14 +75,18 @@ public sealed class DbSet<
 
     /// <summary>
     /// Tracks <paramref name="entity"/> as Modified with every written property marked, or Added when its key is generated
-    /// on add and not assigned; EF Core's <c>Update</c>.
+    /// on add and not assigned; EF Core's <c>Update</c>. An untracked entity's graph is tracked with it by the same rule, as
+    /// <see cref="Add"/> describes; a many-to-many pair gets an Unchanged join row.
     /// </summary>
     /// <param name="entity">The entity.</param>
     /// <returns>The entity's entry.</returns>
     /// <exception cref="InvalidOperationException">Another instance with the same key is tracked.</exception>
     public EntityEntry<TEntity> Update(TEntity entity) => Track(entity, TrackOperation.Update);
 
-    /// <summary>Marks <paramref name="entity"/> Deleted, or stops tracking it when it is Added; EF Core's <c>Remove</c>.</summary>
+    /// <summary>
+    /// Marks <paramref name="entity"/> Deleted, or stops tracking it when it is Added; EF Core's <c>Remove</c>. An untracked
+    /// entity's graph is first attached as <see cref="Attach"/> does, and then the entity alone is marked Deleted.
+    /// </summary>
     /// <param name="entity">The entity.</param>
     /// <returns>The entity's entry.</returns>
     /// <exception cref="InvalidOperationException">Another instance with the same key is tracked, or the key is not assigned.</exception>
@@ -107,14 +120,33 @@ public sealed class DbSet<
     {
         ArgumentNullException.ThrowIfNull(keyValues);
         GetEntityType().ThrowIfKeyless();
-        ConcurrencyDetector.Scope scope = context.StateManager.EnterAsyncOperation(nameof(FindAsync));
+        return await RunAsync(nameof(FindAsync), token => FindCoreAsync(keyValues, token), cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The values of the row with <paramref name="entry"/>'s key, boxed in property order, or null when no row has it; read
+    /// by <c>FindAsync</c>'s select by key and tracking nothing.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// The context no longer tracks the entity, or another operation is in progress on the context.
+    /// </exception>
+    internal ValueTask<object?[]?> ReadValuesAsync(InternalEntry entry, string operation, CancellationToken cancellationToken) =>
+        RunAsync(operation, token => ReadValuesCoreAsync(entry, operation, token), cancellationToken);
+
+    // Under the concurrency detector and the context's retries, as every select by key runs.
+    private async ValueTask<TResult> RunAsync<TResult>(
+        string operation,
+        Func<CancellationToken, ValueTask<TResult>> body,
+        CancellationToken cancellationToken
+    )
+    {
+        ConcurrencyDetector.Scope scope = context.StateManager.EnterAsyncOperation(operation);
         try
         {
             return context.OperationRetries is { } retrying
-                ? await retrying
-                    .RetryOperationAsync(token => FindCoreAsync(keyValues, token).AsTask(), cancellationToken)
-                    .ConfigureAwait(false)
-                : await FindCoreAsync(keyValues, cancellationToken).ConfigureAwait(false);
+                ? await retrying.RetryOperationAsync(token => body(token).AsTask(), cancellationToken).ConfigureAwait(false)
+                : await body(cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -136,12 +168,54 @@ public sealed class DbSet<
         if (found)
             return tracked;
 
+        (TEntity? entity, ScalarValue[]? shadow) = await SelectByKeyAsync(type, key, nameof(FindAsync), cancellationToken)
+            .ConfigureAwait(false);
+        if (entity is not null)
+            manager.SetState(type, entity, EntityState.Unchanged, shadow);
+        return entity;
+    }
+
+    private async ValueTask<object?[]?> ReadValuesCoreAsync(
+        InternalEntry entry,
+        string operation,
+        CancellationToken cancellationToken
+    )
+    {
+        context.Connection.Transaction?.ThrowIfFailed();
+        RuntimeEntityType<TEntity> type = GetEntityType();
+        StateManager manager = context.StateManager;
+        InternalEntry current = manager.Tracked(type, entry.Entity, 0);
+        EntityTracker tracker = manager.TrackerOf(type);
+        ScalarValue[] key = new ScalarValue[type.RequiredKey.Properties.Count];
+        for (int i = 0; i < key.Length; i++)
+            key[i] = tracker.Get(current, i);
+
+        (TEntity? row, ScalarValue[]? shadow) = await SelectByKeyAsync(type, key, operation, cancellationToken)
+            .ConfigureAwait(false);
+        if (row is null)
+            return null;
+        ScalarValue[] values = type.Snapshot(row, shadow);
+        object?[] boxed = new object?[values.Length];
+        for (int i = 0; i < boxed.Length; i++)
+            boxed[i] = ScalarBoxing.Box(values[i], type.Properties[i].ClrType);
+        return boxed;
+    }
+
+    // The one select by key: the row with the key, materialized untracked, or nothing.
+    private async ValueTask<(TEntity? Entity, ScalarValue[]? Shadow)> SelectByKeyAsync(
+        RuntimeEntityType<TEntity> type,
+        ScalarValue[] key,
+        string operation,
+        CancellationToken cancellationToken
+    )
+    {
         string sql = context.GetStatements().GetOrAdd(type, StatementForm.SelectByKey, [], () => SelectByKey(type));
         TEntity? entity = null;
+        ScalarValue[]? shadow = null;
         try
         {
             DatabaseConnection connection = await context
-                .Connection.RentAsync(nameof(FindAsync), cancellationToken)
+                .Connection.RentAsync(operation, cancellationToken)
                 .ConfigureAwait(false);
             try
             {
@@ -152,9 +226,9 @@ public sealed class DbSet<
                 await using (reader.ConfigureAwait(false))
                 {
                     if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-                        entity = EntityMaterializer<TEntity>
+                        (entity, shadow) = EntityMaterializer<TEntity>
                             .For(type, reader)
-                            .Materialize(reader, context.Options.SensitiveDataLogging);
+                            .MaterializeRow(reader, context.Options.SensitiveDataLogging);
                 }
             }
             finally
@@ -169,15 +243,12 @@ public sealed class DbSet<
             (bool transient, bool unknown) = SaveOutcome.Classify(SavePhase.Find, error);
             if (transient == error.IsTransient && unknown == error.OutcomeUnknown)
                 throw;
-            string message = $"FindAsync of {type.ClrType.Name} failed: {error.Message}";
+            string message = $"{operation} of {type.DisplayName} failed: {error.Message}";
             throw error is DatabaseTimeoutException
                 ? new DatabaseTimeoutException(message, transient, unknown, error)
                 : new DatabaseConnectionException(message, transient, unknown, error);
         }
-
-        if (entity is not null)
-            manager.SetState(type, entity, EntityState.Unchanged);
-        return entity;
+        return (entity, shadow);
     }
 
     private EntityEntry<TEntity> Track(TEntity entity, TrackOperation operation)
@@ -220,7 +291,7 @@ public sealed class DbSet<
             return key;
         string properties = string.Join(", ", type.RequiredKey.Properties.Select(p => $"{p.Name}: {p.ClrType.Name}"));
         throw new ArgumentException(
-            $"The key of {type.ClrType.Name} is ({properties}): FindAsync takes {count} value(s), each of its property's "
+            $"The key of {type.DisplayName} is ({properties}): FindAsync takes {count} value(s), each of its property's "
                 + "own type, in key order.",
             nameof(keyValues)
         );

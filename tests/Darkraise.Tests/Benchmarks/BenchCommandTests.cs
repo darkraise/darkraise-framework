@@ -6,6 +6,7 @@ using Darkraise.Benchmarks;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
+using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Tests.Benchmarks;
@@ -19,6 +20,12 @@ public sealed class BenchCommandTests : IDisposable
     [
         Path.Combine(Path.GetTempPath(), $"darkraise-bench-{Guid.NewGuid():N}.jpg"),
         Path.Combine(Path.GetTempPath(), $"darkraise-bench-{Guid.NewGuid():N}-progressive.jpg"),
+    ];
+
+    // A lossy, a lossless, a lossy-with-alpha still and an animation: each WebP row reads the one of its kind.
+    private readonly string[] _webpFiles =
+    [
+        .. Enumerable.Range(0, 4).Select(k => Path.Combine(Path.GetTempPath(), $"darkraise-bench-{Guid.NewGuid():N}-{k}.webp")),
     ];
 
     public BenchCommandTests()
@@ -40,12 +47,40 @@ public sealed class BenchCommandTests : IDisposable
                 .CreateDefault()
                 .Encode("jpeg", [new EncodeFrame(buffer)], stream, new JpegEncoderOptions { Progressive = i == 1 });
         }
+
+        using var opaque = PixelBuffer.Allocate(4, 3, PixelFormat.Rgba8);
+        using var translucent = PixelBuffer.Allocate(4, 3, PixelFormat.Rgba8);
+        for (int y = 0; y < 3; y++)
+        {
+            buffer.GetRow(0, y)[..16].CopyTo(opaque.GetRow(0, y));
+            for (int x = 3; x < 16; x += 4)
+                opaque.GetRow(0, y)[x] = 255;
+            opaque.GetRow(0, y)[..16].CopyTo(translucent.GetRow(0, y));
+        }
+        translucent.GetRow(0, 1)[7] = 0;
+        for (int k = 0; k < _webpFiles.Length; k++)
+        {
+            using var stream = File.Create(_webpFiles[k]);
+            List<EncodeFrame> frames = k switch
+            {
+                2 => [new EncodeFrame(translucent)],
+                3 =>
+                [
+                    new EncodeFrame(opaque, TimeSpan.FromMilliseconds(100)),
+                    new EncodeFrame(translucent, TimeSpan.FromMilliseconds(100)),
+                ],
+                _ => [new EncodeFrame(opaque)],
+            };
+            new WebPCodec().Encode(frames, stream, new WebPEncoderOptions { Lossless = k == 1 }, CancellationToken.None);
+        }
     }
 
     public void Dispose()
     {
         File.Delete(_file);
         foreach (string file in _jpegFiles)
+            File.Delete(file);
+        foreach (string file in _webpFiles)
             File.Delete(file);
     }
 
@@ -67,6 +102,12 @@ public sealed class BenchCommandTests : IDisposable
             "jpeg.encode.progressive",
             "gif.decode",
             "gif.encode",
+            "webp.decode.lossy",
+            "webp.decode.lossless",
+            "webp.decode.alpha",
+            "webp.decode.anim",
+            "webp.encode.lossy",
+            "webp.encode.lossless",
             "data.postgres.driver.bykey",
             "data.postgres.driver.list",
             "data.postgres.driver.insert",
@@ -225,8 +266,13 @@ public sealed class BenchCommandTests : IDisposable
     {
         Dictionary<string, string> operations = RowOperations();
 
-        string[] files = id.StartsWith("jpeg.", StringComparison.Ordinal) ? _jpegFiles : [_file];
-        var (exit, output, error) = Run(["run", id, "--warmup", "0", "--passes", "1", "--options", "{}", .. files]);
+        string[] files =
+            id.StartsWith("jpeg.", StringComparison.Ordinal) ? _jpegFiles
+            : id.StartsWith("webp.", StringComparison.Ordinal) ? _webpFiles
+            : [_file];
+        // The WebP encode rows take the options rows.json gives them; every other row reached here takes none.
+        string options = id.StartsWith("webp.encode.", StringComparison.Ordinal) ? RowOptionsText(id) : "{}";
+        var (exit, output, error) = Run(["run", id, "--warmup", "0", "--passes", "1", "--options", options, .. files]);
 
         if (!operations.TryGetValue(id, out string? operation))
         {
@@ -362,6 +408,16 @@ public sealed class BenchCommandTests : IDisposable
             .EnumerateArray()
             .Single(r => r.GetProperty("id").GetString() == id);
         return [.. row.GetProperty("options").EnumerateObject().Select(option => option.Name)];
+    }
+
+    private static string RowOptionsText(string id)
+    {
+        using JsonDocument rows = RowsJson();
+        JsonElement row = rows
+            .RootElement.GetProperty("rows")
+            .EnumerateArray()
+            .Single(r => r.GetProperty("id").GetString() == id);
+        return row.GetProperty("options").GetRawText();
     }
 
     private static JsonDocument RowsJson()

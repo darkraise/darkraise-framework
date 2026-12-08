@@ -21,31 +21,33 @@ public static class PostgresValuesTarget
     /// <summary>The lowest kind byte that runs the script path.</summary>
     public const byte ScriptSelector = 0xC0;
 
-    private static readonly uint[] Types =
-    [
-        TypeOids.Bool,
-        TypeOids.Bytea,
-        TypeOids.Name,
-        TypeOids.Int8,
-        TypeOids.Int2,
-        TypeOids.Int4,
-        TypeOids.Text,
-        TypeOids.Json,
-        TypeOids.Xml,
-        TypeOids.Float4,
-        TypeOids.Float8,
-        TypeOids.Unknown,
-        TypeOids.Bpchar,
-        TypeOids.Varchar,
-        TypeOids.Date,
-        TypeOids.Time,
-        TypeOids.Timestamp,
-        TypeOids.Timestamptz,
-        TypeOids.Interval,
-        TypeOids.Numeric,
-        TypeOids.Uuid,
-        TypeOids.Jsonb,
-    ];
+    // An input's type byte indexes this table: a new type goes last, so the committed corpus keeps its low bytes' types.
+    internal static ReadOnlySpan<uint> Types =>
+        [
+            TypeOids.Bool,
+            TypeOids.Bytea,
+            TypeOids.Name,
+            TypeOids.Int8,
+            TypeOids.Int2,
+            TypeOids.Int4,
+            TypeOids.Text,
+            TypeOids.Json,
+            TypeOids.Xml,
+            TypeOids.Float4,
+            TypeOids.Float8,
+            TypeOids.Unknown,
+            TypeOids.Bpchar,
+            TypeOids.Varchar,
+            TypeOids.Date,
+            TypeOids.Time,
+            TypeOids.Timestamp,
+            TypeOids.Timestamptz,
+            TypeOids.Interval,
+            TypeOids.Numeric,
+            TypeOids.Uuid,
+            TypeOids.Jsonb,
+            TypeOids.Xid,
+        ];
 
     public static FuzzTarget Target { get; } =
         new(

@@ -483,13 +483,25 @@ public sealed class ExportAsViewModelTests
         Assert.Contains("Stage 7", vm.Message);
     }
 
+    // The default registry without its WebP codec: the host with no WebP encoder these rows describe.
+    private static global::Darkraise.Imaging.Codecs.CodecRegistryBuilder DefaultWithoutWebP()
+    {
+        var builder = new global::Darkraise.Imaging.Codecs.CodecRegistryBuilder();
+        foreach (var codec in global::Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault().Codecs)
+        {
+            if (codec.Format.Id != "webp")
+                builder.Add(codec);
+        }
+        return builder;
+    }
+
     private static global::Darkraise.Imaging.Codecs.CodecRegistry Registry(
         bool backend,
         bool webPPlugin = false,
         bool webPEncoder = false
     )
     {
-        var builder = global::Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault().ToBuilder();
+        var builder = DefaultWithoutWebP();
         if (backend)
             builder.Add(new FakeEncodeCodec("jpeg")).Add(new FakeEncodeCodec("tiff"));
         if (webPPlugin)
@@ -500,11 +512,7 @@ public sealed class ExportAsViewModelTests
     [Fact]
     public void Formats_FollowTheRegistry()
     {
-        var registry = global::Darkraise
-            .Imaging.Codecs.CodecRegistry.CreateDefault()
-            .ToBuilder()
-            .Add(new FakeEncodeCodec("jpeg"))
-            .Build();
+        var registry = DefaultWithoutWebP().Add(new FakeEncodeCodec("jpeg")).Build();
 
         var rows = ExportFormats.For(registry);
 

@@ -73,8 +73,20 @@ public sealed class RawDecoderSeamTests
     [Fact]
     public async Task WithNoPlugin_AWebPOpenIsCodecUnavailable()
     {
+        // The default registry decodes WebP, so the engine here holds every built-in codec but WebP's.
+        var builder = new global::Darkraise.Imaging.Codecs.CodecRegistryBuilder();
+        foreach (var codec in global::Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault().Codecs)
+        {
+            if (codec.Format.Id != "webp")
+                builder.Add(codec);
+        }
         await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+            new EngineOptions
+            {
+                WorkerThreads = 2,
+                Gpu = GpuMode.Off,
+                Codecs = builder.Build(),
+            }
         );
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.webp");
         await File.WriteAllBytesAsync(

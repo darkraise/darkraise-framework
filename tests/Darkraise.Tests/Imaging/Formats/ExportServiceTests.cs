@@ -58,7 +58,11 @@ public sealed class ExportServiceTests
     {
         var ct = TestContext.Current.CancellationToken;
         var (_, revision) = TestDocs.TwoLayerRgb8(px: 64);
-        var svc = new ExportService(global::Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault(), new ColorEngine(), text: null);
+        var svc = new ExportService(
+            global::Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault(),
+            new ColorEngine(),
+            text: null
+        );
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
         try
         {
@@ -215,7 +219,14 @@ public sealed class ExportServiceTests
     public async Task ExportAsync_WebP_ThrowsCodecUnavailable()
     {
         var (_, revision) = TestDocs.TwoLayerRgb8(px: 64);
-        var svc = new ExportService(TestEngines.Registry, new ColorEngine(), TestEngines.Text);
+        // The default registry encodes WebP, so this one holds every built-in codec but WebP's.
+        var builder = new global::Darkraise.Imaging.Codecs.CodecRegistryBuilder();
+        foreach (var codec in global::Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault().Codecs)
+        {
+            if (codec.Format.Id != "webp")
+                builder.Add(codec);
+        }
+        var svc = new ExportService(builder.Build(), new ColorEngine(), TestEngines.Text);
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.webp");
         try
         {

@@ -235,8 +235,9 @@ public static async Task OpenAsync(string connectionString)
 | Generation | a single-column key of `short`, `int`, `long` or `Guid` is generated on add | `[DatabaseGenerated]` | `ValueGeneratedNever`, `ValueGeneratedOnAdd`, `ValueGeneratedOnAddOrUpdate` |
 | Default | none | none | `HasDefaultValueSql` |
 | Index | none | none | `HasIndex`, `IsUnique`, `HasDatabaseName`; name `IX_<table>_<column>_…` |
+| Concurrency token | none | `[ConcurrencyCheck]`; `[Timestamp]` for the row version | `IsConcurrencyToken(bool)`, `IsRowVersion()` (§Concurrency tokens) |
 
-`[StringLength]`, `[ForeignKey]` and `[InverseProperty]` are not read. A store type configured with `HasColumnType` or `[Column(TypeName =)]` is kept verbatim; otherwise PostgreSQL's is:
+`[StringLength]` is not read; `[ForeignKey]`, `[InverseProperty]` and `[Required]` on a navigation are read as §Relationships says. A store type configured with `HasColumnType` or `[Column(TypeName =)]` is kept verbatim; otherwise PostgreSQL's is:
 
 | Kind | Store type | Kind | Store type |
 |---|---|---|---|
@@ -249,7 +250,7 @@ public static async Task OpenAsync(string connectionString)
 | `decimal` | `numeric` | `TimeSpan` | `interval` |
 | `string` | `text`; `character varying(n)` with a length | enum as string | as `string` |
 
-**Startup failures.** A build collects every failure and throws one `InvalidOperationException`, one line per failure naming the context, the entity type and the property at fault, with the fix. A failed build is not kept: the next use builds again. The failures are an entity type that is abstract or has no public parameterless constructor; a get-only auto-property (the fix shows `private set;` and `[NotMapped]`); a property of an unsupported type, an enum over `ulong` included (the fix shows `[NotMapped]`); a nullable enum not named with `Property(...)`; no key, `[Key]` on several properties without `HasKey`, a `HasKey` naming one property twice, or a key over a `Nullable<T>` property; `Property`, `HasKey` or `HasIndex` naming a property that is not mapped; `IsRequired(false)` on a property that cannot hold null or on a key property; a length on a property not stored as `string` or `byte[]`; `[ConcurrencyCheck]` or `[Timestamp]` on a mapped property; an entity type whose base class is also an entity type of the model; `HasConversion` to anything but `string`, or to `string` on a property that is not an enum or is a `[Flags]` enum; nullability information unavailable; two properties on one column or two entity types on one table; and a set property whose getter returns null. Three failures belong to the context and are thrown alone: options with no provider (call `UsePostgres`), options whose `TContext` is neither the context's type nor a base of it, and a context type whose model was already built from another `TContext`. An exception the application throws during the build (`OnModelCreating`, a set getter, a builder's `ArgumentException` for a lambda that is not a member access or names a property as another type) propagates as itself. After the build, a set whose entity type is not in the model throws `InvalidOperationException` naming the type, the options' `TContext` and both ways to add it (a `DbSet<T>` property on that `TContext`, or `modelBuilder.Entity<T>()` in its `OnModelCreating`), and any use of a disposed context throws `ObjectDisposedException`.
+**Startup failures.** A build collects every failure and throws one `InvalidOperationException`, one line per failure naming the context, the entity type and the property at fault, with the fix. A failed build is not kept: the next use builds again. The failures are an entity type that is abstract or has no public parameterless constructor; a get-only auto-property (the fix shows `private set;` and `[NotMapped]`); a property of an unsupported type, an enum over `ulong` included (the fix shows `[NotMapped]`); a nullable enum not named with `Property(...)`; no key, `[Key]` on several properties without `HasKey`, a `HasKey` naming one property twice, or a key over a `Nullable<T>` property; `Property`, `HasKey` or `HasIndex` naming a property that is not mapped; `IsRequired(false)` on a property that cannot hold null or on a key property; a length on a property not stored as `string` or `byte[]`; a row version (`[Timestamp]` or `IsRowVersion()`) on a property that is not a `uint`, a second row version on one entity type, a row version in a key, a foreign key or an index, or one given a column name, a column type, a default, a length or another value generation by a fluent call or an annotation, or `IsConcurrencyToken(false)`; a concurrency token (`[ConcurrencyCheck]`, `IsConcurrencyToken()` or a row version) on a keyless entity type, or on a column of a store type with no `=` (`json`, `xml`); an entity type whose base class is also an entity type of the model; `HasConversion` to anything but `string`, or to `string` on a property that is not an enum or is a `[Flags]` enum; nullability information unavailable; two properties on one column or two entity types on one table; and a set property whose getter returns null. Three failures belong to the context and are thrown alone: options with no provider (call `UsePostgres`), options whose `TContext` is neither the context's type nor a base of it, and a context type whose model was already built from another `TContext`. An exception the application throws during the build (`OnModelCreating`, a set getter, a builder's `ArgumentException` for a lambda that is not a member access or names a property as another type) propagates as itself. After the build, a set whose entity type is not in the model throws `InvalidOperationException` naming the type, the options' `TContext` and both ways to add it (a `DbSet<T>` property on that `TContext`, or `modelBuilder.Entity<T>()` in its `OnModelCreating`), and any use of a disposed context throws `ObjectDisposedException`.
 
 **Sources.** `UsePostgres(connectionString)` shares one pooled `PostgresSource` per exact connection string, kept for the life of the process. Use it for a fixed set of strings; a host whose strings vary (a database per tenant, a string built from request data) passes its own source to `UsePostgres(source)` and disposes it.
 
@@ -303,7 +304,7 @@ public static async Task<(int Written, int Updated, EntityState State, Note Note
 }
 ```
 
-`ReadmeSaving.Saving_sample` in `tests/Darkraise.Data.Testing` runs this code against PostgreSQL, and `SavingDocumentationTests` keeps the block above equal to it. `SampleAsync` takes options without retries: a context registered with `EnableRetryOnFailure`, as `Register` does, begins a transaction only inside `CreateExecutionStrategy().ExecuteAsync` (Retries, below). `EntityState`, `EntityEntry` and `EntityEntry<TEntity>` are in `Darkraise.Data.ChangeTracking`; `DatabaseFacade`, `IDbContextTransaction`, `IExecutionStrategy`, `DbUpdateException`, `DbUpdateConcurrencyException` and `DataRegistration` in `Darkraise.Data`.
+`ReadmeSaving.Saving_sample` in `tests/Darkraise.Data.Testing` runs this code against PostgreSQL, and `SavingDocumentationTests` keeps the block above equal to it. `SampleAsync` takes options without retries: a context registered with `EnableRetryOnFailure`, as `Register` does, begins a transaction only inside `CreateExecutionStrategy().ExecuteAsync` (Retries, below). `EntityState`, `EntityEntry`, `EntityEntry<TEntity>`, `PropertyEntry` and `PropertyValues` are in `Darkraise.Data.ChangeTracking`; `DatabaseFacade`, `IDbContextTransaction`, `IExecutionStrategy`, `DbUpdateException`, `DbUpdateConcurrencyException` and `DataRegistration` in `Darkraise.Data`.
 
 **Identity.** A context holds one instance per key: `FindAsync` returns the tracked instance without I/O, and tracking a second instance with the key of a tracked one throws `InvalidOperationException` and tracks nothing. A context holds a connection only while a save, a find or a transaction needs it.
 
@@ -335,9 +336,9 @@ Changes are detected for every entry when a save starts and for one entry when i
 
 A column whose default differs from its property's CLR default cannot be inserted holding that CLR default: a `bool` column defaulting to `true` cannot be inserted as `false`, which is omitted and reads back `true`. EF Core has the same rule. Read-back values reach the entities only after the save has committed.
 
-**Round trips.** A save sends deletes, then updates, then inserts, each in the order its entries began tracking. One statement is sent alone, with no `BEGIN`: one round trip, atomic on its own. Two or more run in a transaction whose `BEGIN` travels with the first batch and whose `COMMIT` follows the last: two round trips up to 1,000 statements. A batch closes at 1,000 statements or when its parameters reach an estimated 8 MiB; a larger single statement goes alone. A save with nothing to write rents no connection and returns 0. An `UPDATE` sets only the changed columns.
+**Round trips.** A save sends deletes, then updates, then inserts, each in the order its entries began tracking; with relationships, statements are ordered per row by their dependencies (§Relationships). One statement is sent alone, with no `BEGIN`: one round trip, atomic on its own. Two or more run in a transaction whose `BEGIN` travels with the first batch and whose `COMMIT` follows the last: two round trips up to 1,000 statements. A batch closes at 1,000 statements or when its parameters reach an estimated 8 MiB; a larger single statement goes alone. A save with nothing to write rents no connection and returns 0. An `UPDATE` sets only the changed columns.
 
-**A failed save** throws `DbUpdateException` (its inner exception is the cause), or `DbUpdateConcurrencyException` when an `UPDATE`, a `DELETE` or an `INSERT` affected a row count other than 1 (a row deleted meanwhile; a `BEFORE INSERT` trigger returning null). The save is rolled back, every entry keeps its state, snapshot and changes, no entity receives a value read back by the failed save, and the `Guid` keys assigned on tracking stay, so the same save can run again. `Entries` names:
+**A failed save** throws `DbUpdateException` (its inner exception is the cause), or `DbUpdateConcurrencyException` when an `UPDATE`, a `DELETE` or an `INSERT` affected a row count other than 1 (a row deleted meanwhile; a concurrency token that no longer matches, §Concurrency tokens; a `BEFORE INSERT` trigger returning null). The save is rolled back, every entry keeps its state, snapshot and changes, no entity receives a value read back by the failed save, and the `Guid` keys assigned on tracking stay, so the same save can run again. `Entries` names:
 
 | Cause | `Entries` |
 |---|---|
@@ -363,7 +364,7 @@ A server ending the session (`FATAL` `57P01`, `57P02` or `57P03`) counts as a br
 
 **Cancellation.** A save observes its token throughout, its `COMMIT` included, and a cancelled save throws `OperationCanceledException`, never wrapped, leaving the tracker unchanged. After a cancelled save, either nothing of it is on the server, or the save returned normally (it completed despite the cancel), or the exception's inner `DatabaseException` has `OutcomeUnknown` true. A one-statement save cancelled once its statement was written reads the statement's answer before it decides; a failure read then, of any kind (a unique violation included), is thrown as the `OperationCanceledException`'s inner exception, with no `DbUpdateException` and so no `Entries`. `CommitAsync` of a user transaction throws the driver's exception unchanged; one that throws has ended the transaction.
 
-**Transactions.** `Database.BeginTransactionAsync` rents a connection and holds it until `CommitAsync`, `RollbackAsync` or disposal, which rolls back; a level PostgreSQL lacks throws `NotSupportedException`, and a second begin while one is open throws `InvalidOperationException`. Saves and finds run in it, and a save never commits or rolls it back. Each writing save takes a savepoint, `darkraise_save_<n>`, sent with its first batch, and a failed save rolls back to it, so the transaction holds nothing of that save and accepts the next; the savepoint's `RELEASE` travels with the next command. A savepoint that cannot be rolled back (a broken connection) marks the transaction failed: everything but its rollback and disposal throws `InvalidOperationException` naming the cause. Each savepoint costs PostgreSQL a subtransaction, and a transaction with more than 64 of them overflows the server's per-session subtransaction cache, a known performance cliff: put a loop of changes in one save, or split it over several transactions.
+**Transactions.** `Database.BeginTransactionAsync` rents a connection and holds it until `CommitAsync`, `RollbackAsync` or disposal, which rolls back; a level PostgreSQL lacks throws `NotSupportedException`, and a second begin while one is open throws `InvalidOperationException`. Saves and finds run in it, and a save never commits or rolls it back. Each writing save takes a savepoint, `darkraise_save_<n>`, sent with its first batch, and a failed save rolls back to it, so the transaction holds nothing of that save and accepts the next; the savepoint's `RELEASE` travels with the next command. A savepoint that cannot be rolled back (a broken connection) marks the transaction failed: everything but its rollback, a `RollbackToSavepointAsync` to a savepoint the application took (Savepoints, below) and disposal throws `InvalidOperationException` naming the cause. Each savepoint costs PostgreSQL a subtransaction, and a transaction with more than 64 of them overflows the server's per-session subtransaction cache, a known performance cliff: put a loop of changes in one save, or split it over several transactions.
 
 **Retries.** `EnableRetryOnFailure(maxRetryCount = 6, maxRetryDelay = 30 s)` retries a save or a find outside a transaction whose failure has `IsTransient` true, each attempt on a fresh connection, waiting `min(maxRetryDelay, 2^(n-1) s × a random factor from 1.0 to 1.1)` before retry n. It never retries `OutcomeUnknown`, another failure or a cancellation; the last attempt's failure is thrown unchanged. With retries on, a transaction begins only inside `Database.CreateExecutionStrategy().ExecuteAsync`, which runs the whole delegate again after a transient failure:
 
@@ -386,6 +387,235 @@ Create and dispose the context inside the delegate. A save inside a transaction 
 **Registration.** `AddDbContext<TContext>(configure, lifetime = Scoped)` registers `DbContextOptions<TContext>`, built per resolution, and `TContext`, constructed by the container; a second registration of the same context throws. When the options set no logger, a registered `ISimpleLoggerFactory` supplies one for category `Darkraise.Data.DbContext`.
 
 **Logging and sensitive data.** With a logger (`UseLogger`), the context logs each command and batch at `Information` (its `BEGIN`, `COMMIT`, `ROLLBACK` and savepoints included), a failed command at `Error`, a failed save at `Warning` with its outcome and flags, and the model at `Debug`. Parameter, row and key values appear in its log lines and exception messages only with `EnableSensitiveDataLogging()`, and a quoted string value is escaped and cut at 256 characters there too. Without a logger, a failed clean-up (the `ROLLBACK` after a failed save, the rollback of the open transaction when the context is disposed, the rollback of a transaction disposed under a stream when the stream ends, ending a stream after its failure) is reported nowhere: the save's or the stream's own failure is still the one thrown, and neither the context's disposal nor a stream's end throws for a failed rollback. The source's own `Include Error Detail` and `Log Parameters` settings are separate: they still govern the driver's log lines and exceptions, an inner exception's message included.
+
+### Concurrency tokens
+
+A concurrency token makes a save detect that a row changed since the context read it. `IsConcurrencyToken()` or `[ConcurrencyCheck]` marks an application-managed token, a property the application changes itself; `IsRowVersion()` or `[Timestamp]` marks the row version, which the database writes:
+
+```csharp
+public sealed class Page
+{
+    public int Id { get; set; }
+
+    public string Title { get; set; } = "";
+
+    public string Body { get; set; } = "";
+
+    [Timestamp]
+    public uint Version { get; set; } // the row version: PostgreSQL's xmin, which the database writes
+}
+
+public sealed class Wiki(DbContextOptions<Wiki> options) : DbContext(options)
+{
+    public DbSet<Page> Pages => Set<Page>();
+}
+
+public static async Task<(int Attempts, Page Page)> ConcurrencySampleAsync(
+    DbContextOptions<Wiki> options,
+    CancellationToken cancellation
+)
+{
+    await using var db = new Wiki(options);
+    var page = new Page { Title = "Draft", Body = "first" };
+    db.Pages.Add(page);
+    await db.SaveChangesAsync(cancellation); // page.Version now holds the row's xmin
+
+    await using (var other = new Wiki(options)) // another writer changes the row meanwhile
+    {
+        Page theirs = (await other.Pages.FindAsync([page.Id], cancellation))!;
+        theirs.Title = "Theirs";
+        await other.SaveChangesAsync(cancellation);
+    }
+
+    page.Body = "mine";
+    int attempts = 0;
+    bool saved = false;
+    while (!saved)
+    {
+        try
+        {
+            attempts++;
+            // UPDATE "Pages" SET "Body" = $1 WHERE "Id" = $2 AND "xmin" = $3::text::xid RETURNING "xmin"::text::bigint
+            await db.SaveChangesAsync(cancellation);
+            saved = true;
+        }
+        catch (DbUpdateConcurrencyException conflict) when (attempts < 4) // the row changed: nothing was written
+        {
+            foreach (EntityEntry entry in conflict.Entries)
+            {
+                PropertyValues proposed = entry.CurrentValues;
+                PropertyValues? database = await entry.GetDatabaseValuesAsync(cancellation);
+                if (database is null)
+                {
+                    entry.State = EntityState.Detached; // the row is gone: its pending change is dropped
+                    continue;
+                }
+                foreach (string property in proposed.Properties)
+                {
+                    // decide per property; here the row's value wins wherever this context changed nothing
+                    if (!entry.Property(property).IsModified)
+                        proposed[property] = database[property];
+                }
+                entry.OriginalValues.SetValues(database); // the next save checks against the row as it is now
+            }
+        }
+    }
+    return (attempts, page); // 2 attempts; the row holds Title "Theirs" and Body "mine"
+}
+```
+
+`ReadmeSaving.Concurrency` runs this code against PostgreSQL. The loop throws the fourth conflict instead of resolving it: a save that changes no row also means a trigger or a rule stopped the write, and re-reading the row never cures that. `PropertyValues` is in `Darkraise.Data.ChangeTracking`.
+
+**The two kinds.** Any mapped scalar property may be an application-managed token: nullable, shadow, an enum, a database-generated one; on a key property the mark changes nothing, and `IsConcurrencyToken(false)` clears an annotation. The module never changes such a token: the application assigns its new value (a counter, a timestamp) with its other changes. An entity type has at most one row version, and on PostgreSQL it is a `uint` property mapped to the system column `xmin` (store type `xid`): it takes no column name, column type, default, length or other value generation, whether a fluent call or an annotation (`[Column]`, `[MaxLength]`, `[DatabaseGenerated]`) gives it, is always a token (`IsConcurrencyToken(false)` on it fails the build), is left out of `CREATE TABLE`, and cannot be part of a key, a foreign key or an index. Any other type, the `byte[]` of SQL Server's `rowversion` included, fails the model build, and a `uint` property is mapped only as a row version. A keyless entity type takes no token, and a token on a `json` or `xml` column fails the build, since those types have no `=`: map the column as `jsonb` or `text`.
+
+**What a save checks.** The `UPDATE` and the `DELETE` of an entity add one condition per token after the key, the row version first and then the other tokens in property order. Each compares the column with the entry's original value, the one the entity was read, attached or last saved with: `"Version" = $n`, `"Tag" IS NOT DISTINCT FROM $n` for a column that takes NULL, `"xmin" = $n::text::xid` for the row version. The `SET` list is unchanged: an application-managed token is written when the application changed it, and the row version is never written but read back by `RETURNING "xmin"::text::bigint` after each `INSERT` and `UPDATE`, so an accepted save leaves the new value in the entity. When a save sends several commands for one row (the fix-ups that break a foreign-key cycle, §Relationships), each later command checks the row as the earlier ones left it. An entity type with no token saves with the statements it had.
+
+**A conflict.** A token condition that matches no row leaves the row count at 0: the save is rolled back, every entry keeps its state and values, and `DbUpdateConcurrencyException` names the entry at fault and, in its message, the token properties that were checked (their values only under sensitive data logging). It names one entry, the first whose command matched no row, so a save with several stale entries conflicts once per entry: resolve in a loop that saves again, as the sample does. For each entry, `GetDatabaseValuesAsync` reads the row as it is now (null when it is gone), the application decides each property's value, and `OriginalValues.SetValues(database)` makes the next save check against that row.
+
+**Entry values.** `Entry(entity).CurrentValues` and `OriginalValues` are live views of the entity's values and of its snapshot. `GetDatabaseValuesAsync` returns a detached copy of the row, read with `FindAsync`'s statement, or null, and changes nothing in the tracker. `ReloadAsync` makes the row's values the entry's current and original values and its state `Unchanged`, whatever it was, and detaches an entry whose row is gone unless it is `Added`. A `PropertyValues` lists its `Properties` by name (key, shadow and row version included, navigations not), reads and writes by name (`values["Title"]`, `GetValue<T>`, `TryGetValue<T>`), and copies with `SetValues` from values of the same entity type, from an instance of the entity type, or from a dictionary of names; any other object, a DTO included, throws `ArgumentException`, so copy a DTO through a dictionary. Every `SetValues` checks every value before it writes any. `ToObject()` returns a new untracked instance (shadow values are dropped) and `Clone()` a detached copy. `PropertyEntry.OriginalValue` is settable too. The rules of a write: a key property accepts only its present value; an `Added` entity has no original values to set; a write of the original value of a property generated on add or update, the row version included, sets its current value too, while the current view skips such a property whatever value it is offered, so code that copies every property never moves the value the next save checks.
+
+**Isolation levels.** A conflict is a row count of 0 under READ COMMITTED, the default. In a user transaction at `RepeatableRead` or `Serializable`, or under a raised `default_transaction_isolation`, PostgreSQL refuses the write of a row changed since the transaction's snapshot with SQLSTATE 40001 before the token is compared. That stays the failed save it was, a `DbUpdateException` over the driver's exception with the flags of the table above, and is not a `DbUpdateConcurrencyException`: its remedy is to run the transaction again, where a token conflict is resolved per entry.
+
+**A token is compared as it was written.** An accepted save keeps the values it sent and reads back only generated ones, so a token whose column stores another value than the one sent (a `numeric(10,2)` column rounding a `decimal` of more scale) conflicts on its next save with no other writer: use a token the column stores exactly.
+
+**After a rollback.** An entity written by a save that was then rolled back (`RollbackAsync`, or `RollbackToSavepointAsync` to a savepoint taken before the save) keeps that save's token: the value the save set, or the row version it read back, neither of which the row holds any more. Its next save conflicts with no other writer; `ReloadAsync` gives the entry the row's values again.
+
+**What the row version means on PostgreSQL.** `xmin` is the id of the transaction that wrote the row version. It changes on every `UPDATE` of the row, by anyone, a bulk statement and an update that changes no value included; two updates in one transaction outside savepoints leave the same value, which is harmless because that transaction holds the row's lock; a dump and restore gives every row a new value; the counter is 32 bits and wraps after about four billion transactions, as with Npgsql's provider. The module reads the column as `"xmin"::text::bigint` (PostgreSQL names that read-back column `xmin`) and compares it as `"xmin" = $n::text::xid`. A query may select the row version and compare it for equality, `Contains` over a collection included; `Distinct`, `Union` and `GroupBy` over a row-versioned type work, and arithmetic on the cast value is `bigint` arithmetic. `xid` has no ordering, so `<`, `>` and `OrderBy` on the row version are the server's error. A raw SQL root of a row-versioned type selects the column itself, because `SELECT *` returns no system column: `FromSql($"SELECT *, xmin FROM \"Pages\"")`.
+
+### Savepoints
+
+A user transaction takes named savepoints, rolls back to them and releases them:
+
+```csharp
+public static async Task<List<string>> SavepointSampleAsync(DbContextOptions<AppDb> options, CancellationToken cancellation)
+{
+    await using var db = new AppDb(options);
+    await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(cancellation);
+    db.Notes.Add(new Note { Body = "kept" });
+    await db.SaveChangesAsync(cancellation);
+
+    await transaction.CreateSavepointAsync("before import", cancellation); // SAVEPOINT "before import"
+    var dropped = new Note { Body = "dropped" };
+    db.Notes.Add(dropped);
+    await db.SaveChangesAsync(cancellation);
+    await transaction.RollbackToSavepointAsync("before import", cancellation); // the second row is gone, the name is kept
+    db.Entry(dropped).State = EntityState.Detached; // the tracker is not rolled back: it still held the note as Unchanged
+
+    await transaction.ReleaseSavepointAsync("before import", cancellation);
+    await transaction.CommitAsync(cancellation);
+    return await db.Notes.OrderBy(n => n.Id).Select(n => n.Body).ToListAsync(cancellation); // kept
+}
+```
+
+`ReadmeSaving.Savepoints` runs this code against PostgreSQL, with the `Note` and `AppDb` of the Saving sample. `IDbContextTransaction.SupportsSavepoints` is true on PostgreSQL.
+
+| Call | Sends | The names the transaction holds |
+|---|---|---|
+| `CreateSavepointAsync(name)` | `SAVEPOINT "name"`, after the release of the last save's own savepoint, in one round trip | gains `name` |
+| `RollbackToSavepointAsync(name)` | `ROLLBACK TO SAVEPOINT "name"` | loses every name created after the newest `name`, and keeps `name` |
+| `ReleaseSavepointAsync(name)` | `RELEASE SAVEPOINT "name"` | loses the newest `name` and every name created after it |
+
+**Names.** A name is sent as a quoted identifier, so any text is one name and nothing in it is SQL. Null throws `ArgumentNullException`; an empty name, one holding a NUL character, one longer than 63 UTF-8 bytes (PostgreSQL would truncate it) and one beginning `darkraise_save_` (the saves' own savepoints) throw `ArgumentException`. The same name may be created twice: the newer shadows the older until it is released.
+
+**Unknown names.** Rolling back to or releasing a name the transaction does not hold throws `InvalidOperationException` before any I/O, because the server's refusal (SQLSTATE 3B001) would abort the whole transaction. The transaction tracks only the savepoints these methods take: one created by raw SQL text is not held, and raw SQL that rolls back to or releases a held name leaves the bookkeeping wrong, so the next command aborts the transaction with SQLSTATE 3B001. End a savepoint taken through these methods through these methods only.
+
+**Recovery.** After a statement aborted the transaction (a failed query, a cancel that landed: SQLSTATE 25P02 for every later command), `RollbackToSavepointAsync` makes it usable again. `CreateSavepointAsync` and `ReleaseSavepointAsync` in an aborted transaction throw the server's error and change nothing, so the name is still held for the rollback that recovers. A save, an `ExecuteSqlAsync` or a bulk statement sent into an aborted transaction fails and marks the transaction failed (Transactions, above); `RollbackToSavepointAsync` is accepted on a transaction so marked, and one that succeeds clears the mark. A rollback or a release the server answered with an error did not run and drops no name; one whose answer was not read (a broken connection, a timeout) drops its names, so the transaction never holds a name the server may have destroyed.
+
+**The tracker** is not changed by any of the three calls, as in EF Core: an entity saved after the savepoint stays `Unchanged` although its row is gone, and keeps the token that save set or read back (§Concurrency tokens, After a rollback). Detach it, or call `ReloadAsync`, which detaches an entry whose row is gone. The same holds after `RollbackAsync` of the whole transaction.
+
+**Guards and cost.** Each call enters the context's concurrency detector and is refused while a stream holds the connection and on an ended transaction; on a transaction a save marked failed, creating and releasing are refused. Each user savepoint is a subtransaction and counts toward the 64-subtransaction cliff described under Transactions.
+
+## Relationships
+
+Navigations and foreign keys relate entity types as in EF Core 10: one-to-many, one-to-one and many-to-many, with each foreign key a constraint in the schema. Every entity type of a relationship is named by the application, through a `DbSet<T>` property, `ModelBuilder.Entity<T>()`, or the generic `HasOne<T>`, `HasMany<T>` and `UsingEntity<T>`; a navigation to any other class fails the model build, because the module cannot reach a type's members from a runtime `Type` under NativeAOT (§How entity types reach the module):
+
+```csharp
+public sealed class Author
+{
+    public int Id { get; set; }
+
+    public string Name { get; set; } = "";
+
+    public List<Novel> Novels { get; set; } = []; // one-to-many: the inverse of Novel.Author
+}
+
+public sealed class Novel
+{
+    public int Id { get; set; }
+
+    public string Title { get; set; } = "";
+
+    public int AuthorId { get; set; } // the foreign key, found by its name
+
+    public Author Author { get; set; } = null!; // not nullable: the relationship is required, so deletes cascade
+
+    public List<Genre> Genres { get; set; } = []; // many-to-many: a join table "GenreNovel"
+}
+
+public sealed class Genre
+{
+    public int Id { get; set; }
+
+    public string Name { get; set; } = "";
+
+    public List<Novel> Novels { get; set; } = [];
+}
+
+public sealed class Shelf(DbContextOptions<Shelf> options) : DbContext(options)
+{
+    public DbSet<Author> Authors => Set<Author>();
+
+    public DbSet<Novel> Novels => Set<Novel>();
+
+    public DbSet<Genre> Genres => Set<Genre>();
+}
+
+public static async Task<(int Saved, bool FixedUp, int Left)> RelationshipsAsync(
+    DbContextOptions<Shelf> options,
+    CancellationToken cancellation
+)
+{
+    await using var db = new Shelf(options);
+    await db.Database.EnsureCreatedAsync(cancellation); // the tables, then their foreign keys and indexes
+
+    var scifi = new Genre { Name = "Science fiction" };
+    var herbert = new Author
+    {
+        Name = "Frank Herbert",
+        Novels = [new Novel { Title = "Dune", Genres = [scifi] }, new Novel { Title = "Dune Messiah", Genres = [scifi] }],
+    };
+    db.Authors.Add(herbert); // Add walks the graph: the novels, the genre and the two join rows are Added too
+    int saved = await db.SaveChangesAsync(cancellation); // 6: each generated key reaches its dependents in this save
+
+    var children = new Novel { Title = "Children of Dune", AuthorId = herbert.Id };
+    db.Novels.Add(children); // fix-up: the foreign key finds the tracked author
+    bool fixedUp = children.Author == herbert && herbert.Novels.Contains(children); // true
+    await db.SaveChangesAsync(cancellation);
+
+    db.Authors.Remove(herbert); // Cascade: the three novels and their join rows are Deleted too
+    await db.SaveChangesAsync(cancellation);
+    int left = await db.Novels.CountAsync(cancellation); // 0
+    return (saved, fixedUp, left);
+}
+```
+
+**Navigations.** A reference navigation is a public property whose type is an entity type of the model, with a setter (public, private or `init`). A collection navigation is an `ICollection<T>`, `ISet<T>`, `HashSet<T>`, `IList<T>`, `List<T>`, `IEnumerable<T>` or `IReadOnlyCollection<T>` of one, with a setter or a collection the class creates; a missing collection is created at its first add, a `List<T>` for `IList<T>` and `List<T>` and a `HashSet<T>` by reference otherwise, and a read-only one throws `InvalidOperationException` naming the navigation. A property whose getter has a body is a navigation only when `HasOne` or `HasMany` names it.
+
+**Conventions.** EF Core 10's, in its order. Two navigations between two types pair when each is the only candidate on its side; otherwise `[InverseProperty]` or the fluent API pairs them, and the build fails naming the candidates. A reference with a collection, or a lone navigation, is one-to-many; two references are one-to-one; two collections are many-to-many. The foreign key is the dependent's first property named `<navigation><key>`, `<navigation>Id`, `<principal type><key>` or `<principal type>Id` (case ignored), or the one `[ForeignKey]` names; with none, a shadow property `<navigation><key>` is declared. A one-to-one's dependent is the side holding the foreign key, or the one `HasForeignKey<TDependent>` or `[ForeignKey]` names, and its foreign key is unique. A relationship is required when its foreign-key properties are non-nullable, or by `[Required]` on the dependent's navigation or `IsRequired()`; a nullable foreign key under a non-nullable navigation stays optional, as in EF Core 10. A shadow foreign key is required when the dependent's reference navigation is non-nullable (`Customer Customer = null!`), so its column is `NOT NULL` and deletes cascade. Each foreign key gets an index `IX_<table>_<columns>`, unless its columns lead the primary key or another index, and a constraint `FK_<dependent table>_<principal table>_<columns>`, both shortened past 63 bytes as key names are.
+
+**Fluent API.** `HasOne` and `HasMany` on `EntityTypeBuilder<TEntity>`, then `WithOne` or `WithMany`, then `HasForeignKey` (an expression, property names, or `HasForeignKey<TDependent>` for a one-to-one), `IsRequired`, `OnDelete` and `HasConstraintName`; `HasMany(…).WithMany(…)` takes `UsingEntity<TJoin>()` or `UsingEntity("Name")`. The fluent API wins over attributes, and attributes over conventions. The anonymous-type form of `HasForeignKey` raises IL2026 under NativeAOT, as `HasKey`'s does; the names form raises none.
+
+**Many-to-many.** Two collections paired with each other make a join table named `<Left><Right>`, the two type names in ordinal order (`GenreNovel` above), with one column per side named `<navigation on the other side><key>` (`GenresId`, `NovelsId`), a primary key of both, two foreign keys with `Cascade` and an index on the second column. `UsingEntity("Name")` renames it; `UsingEntity<TJoin>()` maps an entity type of the model instead, whose rows are then ordinary entities. Adding an entity to either collection adds the pair's join row, and removing it deletes the row; a query, `Include` or load that fills a collection tracks the join rows it read.
+
+**Shadow properties.** A foreign key with no CLR property lives in the tracker: read or set it with `db.Entry(note).Property("CustomerId").CurrentValue`, and query it with `EF.Property<int?>(n, "CustomerId")`, whose name must be a constant. A shadow property in an application type's key is not supported. Only a tracked entity has shadow values: an entity read with `AsNoTracking`, or built by the application, carries none, so `Update` or `Attach` of it writes its shadow foreign key as NULL (the type's zero when required) unless its reference navigation is set or `Property(...).CurrentValue` sets the key first, as in EF Core. `Entry(entity).CurrentValues` and `OriginalValues` hold a shadow property under its name too (§Concurrency tokens, Entry values).
+
+**Delete behaviours.** `OnDelete` takes `Darkraise.Data.Metadata.DeleteBehavior`, with EF Core's seven values; the default is `Cascade` for a required relationship and `ClientSetNull` for an optional one. On tracked entities they act as in EF Core: removing a principal removes its tracked dependents under `Cascade` and `ClientCascade`, and under the others but `ClientNoAction` sets an optional dependent's foreign key and navigation to null. Severing a relationship (setting the navigation to null, or removing the dependent from its principal's collection) sets an optional foreign key to null, and deletes a required relationship's orphan under `Cascade` and `ClientCascade`. Both happen at once, as EF Core's default `Immediate` timings do. A save that still holds a required dependent without its principal throws `InvalidOperationException` before any statement ("The association between {Principal} and {Dependent} through {Navigation} has been severed, and the relationship is required."). In the schema, `Cascade` writes `ON DELETE CASCADE`, `SetNull` `ON DELETE SET NULL`, `Restrict` `ON DELETE RESTRICT`, and the four others no clause (`NO ACTION`), as EF Core with Npgsql's provider does.
+
+**Fix-up and graphs.** The context keeps navigations and foreign keys in step for the entities it tracks: tracking an entity, a query or a load connects it to the tracked entities its foreign keys name and that name it; setting a navigation or a foreign key, or changing a collection, is seen by the next change detection, which updates the other side. `Add`, `Attach` and `Update` walk the graph a root reaches and track every entity in it (`Add` as `Added`; `Attach` and `Update` by whether the key is set), all or nothing.
+
+**Saving order.** A save orders its statements per row: a principal's insert before its dependents', a dependent's delete or move before its principal's delete, a join row after both sides' inserts and before either side's delete, and the release of a unique value before the statement that takes it; rows that do not depend on each other keep the order of §Saving. A cycle through an optional foreign key is broken as EF Core breaks it, by inserting that dependent with the key `NULL` and setting it with one more update; a cycle of required foreign keys throws `InvalidOperationException` before any statement, naming its path.
+
+**Generated keys.** A dependent's insert may need its principal's key, which the database generates in the same save. On PostgreSQL each chain of such inserts and foreign-key updates is one statement of data-modifying CTEs (`WITH "c0" AS (INSERT … RETURNING …), …`), sent in the save's transaction with its `BEGIN`, whose one result row holds each member's row count and read-back values. A member that affects no row (an insert a trigger suppressed, an update that matched nothing) fails the save with `DbUpdateConcurrencyException` naming its entry, and the whole save rolls back. `UsePostgres(…, postgres => postgres.UseChainedSaves(false))` takes the provider-neutral path instead, one round trip per dependency level, each level's statements carrying the keys the previous levels read back. Either way, generated values reach the entities only after the commit.
 
 ## Queries
 
@@ -457,7 +687,7 @@ public static async Task<(
 }
 ```
 
-**Operators.** `Where`, `OrderBy`, `OrderByDescending`, `ThenBy`, `ThenByDescending`, `Skip`, `Take`, `Distinct` and `Select` compose in any order. An operator that follows `Skip`, `Take` or `Distinct` wraps the query so far as a derived table (`FROM (SELECT …) AS "t1"`), so `OrderBy(b => b.Id).Take(10).Where(…)` filters the ten rows, as LINQ does. `ThenBy` needs an `OrderBy` before it. `Distinct` drops the orderings before it, as in EF Core. Overloads that take an index, a comparer or a `Range` are refused. Any other `Queryable` method (`GroupBy`, `Join`, `SelectMany`, `Union`, `Last`, `ElementAt`, `Reverse`, `OfType`, `Cast`, `DefaultIfEmpty`, …) throws `NotSupportedException` naming it. A query reaches one table: a second set, or a captured `IQueryable`, inside a lambda is refused until subqueries arrive.
+**Operators.** `Where`, `OrderBy`, `OrderByDescending`, `ThenBy`, `ThenByDescending`, `Skip`, `Take`, `Distinct` and `Select` compose in any order. An operator that follows `Skip`, `Take` or `Distinct` wraps the query so far as a derived table (`FROM (SELECT …) AS "t1"`), so `OrderBy(b => b.Id).Take(10).Where(…)` filters the ten rows, as LINQ does. `ThenBy` needs an `OrderBy` before it. `Distinct` drops the orderings before it, as in EF Core. Overloads that take an index, a comparer or a `Range` are refused. `Join`, `GroupJoin` and `SelectMany` are described under Navigations, joins and Include, `GroupBy` under Grouping and aggregates, `Union`, `Concat`, `Intersect` and `Except` under Set operations. Any other `Queryable` method (`Last`, `ElementAt`, `Reverse`, `OfType`, `Cast`, `SkipWhile`, `TakeWhile`, `Zip`, `Aggregate`, `DistinctBy` and the other `*By` operators, …) throws `NotSupportedException` naming it. A second set of the context, or a captured `IQueryable`, inside a lambda is a subquery of the same statement (Subqueries, collections and captured queries).
 
 **Expressions.** A lambda of `Where`, `OrderBy…`, `Select`, a predicate or a selector may contain:
 
@@ -485,7 +715,7 @@ Anything else throws `NotSupportedException` naming the subexpression and the re
 
 **Execution.** A query enters the context's concurrency detector, so a second query started while one runs throws `InvalidOperationException`. Inside a user transaction it runs on the transaction's connection and sees its uncommitted rows. With `EnableRetryOnFailure`, a buffered terminal operator outside a user transaction and outside a strategy delegate is retried on a transient failure whose outcome is known, as `FindAsync` is; a stream is retried only until it hands out its first row. A query's `DatabaseException` is classified and wrapped as `FindAsync`'s is (a raw query with nothing composed is classified as a write: see Raw SQL), and cancellation surfaces as `OperationCanceledException`, never wrapped. Every failure that does not need the server (an untranslatable expression, a wrong `DateTime` `Kind`, a null collection, a disposed context, a cancelled token) is raised before a connection is rented. The SQL is logged at `Information` through the context's logger, its parameter values only under sensitive data logging, and a failure while rows are read is logged once at `Error`. A Warning is logged once per cached text for `Skip` or `Take` without an `OrderBy`, and for `First` or `FirstOrDefault` with neither an ordering nor a predicate: which rows they return is not determined.
 
-**Parameters and the cache.** Every value of the query, constants included, is a parameter (`$1`, `$2`, …), so `b.Year > 18` and `b.Year > 21` share one text, and the only literals the module writes are `0`, `1`, `2`, `''` and the keywords `TRUE`, `FALSE` and `NULL`. Each model keeps a cache of SQL texts keyed by the query's shape and by which of its values are null; a hit skips translation. The cache holds at most 1,024 texts per model and evicts the least recently used eighth when it passes that; it keeps no value and no context alive. The meter `Darkraise.Data` publishes three counters, `darkraise.data.query.cache_hits`, `darkraise.data.query.cache_misses` and `darkraise.data.query.cache_evictions`, each tagged `db.context.type` with the context type's full name.
+**Parameters and the cache.** Every value of the query, constants included, is a parameter (`$1`, `$2`, …), so `b.Year > 18` and `b.Year > 21` share one text, and the only literals the module writes are `0`, `1`, `2`, `''`, the keywords `TRUE`, `FALSE` and `NULL`, and, in the date members' SQL only, `'UTC'`, `'day'` and `'second'`. Each model keeps a cache of SQL texts keyed by the query's shape and by which of its values are null; a hit skips translation. The cache holds at most 1,024 entries per model, texts and the shapes of queries that capture queries together, and evicts the least recently used eighth when it passes that; it keeps no value and no context alive. The meter `Darkraise.Data` publishes three counters, `darkraise.data.query.cache_hits`, `darkraise.data.query.cache_misses` and `darkraise.data.query.cache_evictions`, each tagged `db.context.type` with the context type's full name.
 
 **Differences from LINQ to Objects.**
 
@@ -504,7 +734,376 @@ Anything else throws `NotSupportedException` naming the subexpression and the re
 - A string function on a column whose store type has none (`length` of `jsonb`) fails on the server with SQLSTATE 42883, after the query was sent.
 - `Trim()` sends C#'s whitespace set as a parameter, which needs a UTF-8 database.
 - A query's server error inside a user transaction aborts that transaction (SQLSTATE 25P02 until it rolls back), since no savepoint is taken for a query.
+- Groups arrive in no order unless the query orders them, where LINQ to Objects yields them by first occurrence; a string key groups by the database's collation; a group's `Count()` above `int.MaxValue` raises the server's 22003.
+- `Min`, `Max` and `Average` of a group or a subquery over no row are NULL, which a non-nullable member refuses with the shaper's `InvalidOperationException` where C# throws its own.
+- A set operation's result has no order unless the query orders it after the operation; `Union`, `Intersect` and `Except` compare strings by the database's collation; a column type with no equality (`json`) fails on the server with SQLSTATE 42883.
+- `Single` and `SingleOrDefault` inside a lambda have no `LIMIT`: a second row fails the statement with SQLSTATE 21000 ("more than one row returned by a subquery used as an expression"), raised as the driver's `DatabaseException` where C# throws `InvalidOperationException`.
+- `AsNoTracking`, `AsSplitQuery` and `AsSingleQuery` inside a subquery or a captured query apply to the whole query, as in EF Core; `AsSplitQuery` does not split a collection in a projection.
+- A query that reads a group's elements reads a `FromSql` source twice, in one snapshot, so a volatile function in it is evaluated twice.
+- A date member over a column in a predicate (`o.PlacedOn.Year == 2026`) is not served by an ordinary index on that column; compare the column with a range (`o.PlacedOn >= start && o.PlacedOn < end`) to use one. The members of a `timestamp with time zone` read the instant in UTC, whatever the session's time zone.
 - Because every constant is a parameter, a statement the driver prepares may get PostgreSQL's generic plan after five executions, which cannot use a partial index whose predicate names a constant (`WHERE NOT "IsDeleted"`) and estimates `LIMIT $n` without its value; `plan_cache_mode = force_custom_plan` on the server or the role restores plans per value.
+
+### Navigations, joins and Include
+
+A reference navigation reads its principal through a join, and `SelectMany`, `Join` and `GroupJoin` join sets as EF Core translates them; `Include` and `ThenInclude` load related entities with the ones the query returns:
+
+```csharp
+public sealed record Pairing(string Title, string Name);
+
+public static async Task<(
+    List<string> First,
+    List<Pairing> Genres,
+    List<Pairing> Written,
+    List<Novel> Split,
+    int Fixed
+)> IncludeAsync(DbContextOptions<Shelf> options, CancellationToken cancellation)
+{
+    await using var db = new Shelf(options);
+    List<Author> authors = await db
+        .Authors.Include(a => a.Novels.OrderBy(n => n.Title).Take(1)) // each author's first novel by title
+            .ThenInclude(n => n.Genres)
+        .OrderBy(a => a.Name)
+        .ToListAsync(cancellation); // one statement: authors, novels and genres joined
+    List<string> first = [.. authors.Select(a => a.Novels.Single().Title)]; // Dune, The Dispossessed
+
+    List<Pairing> genres = await db
+        .Novels.Where(n => n.Author.Name == "Frank Herbert") // a reference navigation becomes a join
+        .SelectMany(n => n.Genres, (n, g) => new Pairing(n.Title, g.Name)) // through the join table
+        .ToListAsync(cancellation);
+
+    List<Pairing> written = await db
+        .Novels.Join(db.Authors, n => n.AuthorId, a => a.Id, (n, a) => new Pairing(n.Title, a.Name))
+        .ToListAsync(cancellation); // INNER JOIN
+
+    List<Novel> split = await db.Novels.Include(n => n.Genres).AsSplitQuery().ToListAsync(cancellation); // two statements
+    int fixedUp = authors.Sum(a => a.Novels.Count); // 4: fix-up adds every novel the context now tracks
+    return (first, genres, written, split, fixedUp);
+}
+```
+
+**Navigation access.** `o.Author.Name` in `Where`, `OrderBy`, `Select` or a join key adds one join per navigation path: `INNER JOIN` for a required navigation on the dependent, `LEFT JOIN` otherwise. Reading through a missing optional principal yields `NULL`, where C# would throw. An entity compared with `null` (`n.Customer == null`) tests the foreign key. A reference navigation projected as an element (`Select(o => o.Customer)`) is shaped and tracked like any entity, and is `null` when the principal is missing. A collection navigation is a join source in `SelectMany` and in `Include`; inside a predicate or a projection (`c.Orders.Any()`, `c.Orders.Count()`) it is a subquery, and as a member of a projection a joined collection (Subqueries, collections and captured queries). An entity compares with another entity by key (Entity equality).
+
+**Joins.** `Join` with a single key or an anonymous composite key (each member compared with C#'s equality; the anonymous type raises IL2026 under NativeAOT) is an `INNER JOIN`; `GroupJoin` followed by `SelectMany(g => g.DefaultIfEmpty(), …)` is a `LEFT JOIN`; otherwise each group is a subquery over the inner sequence filtered by the key (`(c, g) => new { c.Name, N = g.Count() }`), and the groups cannot be part of the result themselves. `SelectMany` over a collection navigation (two joins through a many-to-many's join table), optionally filtered by `Where` and ended by `DefaultIfEmpty()`, is an `INNER` or `LEFT JOIN`, and over a set of the same context captured in the lambda it is a join on the lambda's predicate, or a `CROSS JOIN` with none; an inner sequence that pages is numbered per owner (`SelectMany` with a paged inner, below), and one that orders without paging is refused. An inner sequence composed with operators other than `Where` becomes a derived table. The operators after a join work over its rows, and entities in a joined row are shaped and tracked one by one.
+
+**Include.** The include tree of a query (every `Include` and `ThenInclude`, a path named twice counted once) loads in the same statement by default: a reference include adds the navigation's join, a collection include a `LEFT JOIN` to the dependents, ordered after the query's own orderings by the root key and each collection level's key. A root that pages or is distinct is paged first, as a derived table, so the page holds the same roots as without the include, and `FirstAsync` or `SingleAsync` limits roots, not rows. When one level holds two or more collection includes, the rows multiply, and the context log writes one warning per query shape suggesting `AsSplitQuery`. A `Select` that drops an included entity throws `NotSupportedException`; `CountAsync`, `AnyAsync`, `SumAsync` and the other aggregates ignore includes, so paging code can count the query it lists. `Include` takes lambdas only, not navigation paths as strings.
+
+**Filtered Include.** The included collection may be followed by `Where`, `OrderBy`/`ThenBy` (or `…Descending`), `Skip` and `Take`, in that order; `Skip` and `Take` number each owner's dependents with `ROW_NUMBER()`, their values parameters like any other. Including one navigation twice with different filters throws `NotSupportedException`. Under tracking, a collection also holds dependents the context tracked before, or tracks later, that the filter would exclude, as EF Core documents: the sample's `fixedUp` is 4, the two novels the filter kept and the two the later queries tracked.
+
+**Split queries.** `AsSplitQuery()`, or `postgres.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)` for every query of the context unless `AsSingleQuery()` overrides it, runs one statement for the roots and their reference includes, then one per collection include, each repeating the root's filter, ordering and page. Each statement's rows are read to the end before the next is sent, so a split query buffers: `AsAsyncEnumerable` yields once every statement ran. Outside a transaction the statements see the database at different moments, so rows may change between them; a collection row whose owner was not loaded is discarded. Run a split query in a `RepeatableRead` or `Serializable` transaction when the graph must be consistent. A query with no collection include is one statement either way.
+
+### Grouping and aggregates
+
+`GroupBy` followed by a `Select` of each group's key, aggregates or elements is one statement with `GROUP BY`:
+
+```csharp
+public sealed class Sale
+{
+    public int Id { get; set; }
+
+    public string Region { get; set; } = "";
+
+    public DateTime SoldOn { get; set; } // timestamp with time zone: a UTC instant
+
+    public decimal Amount { get; set; }
+}
+
+public sealed class Sales(DbContextOptions<Sales> options) : DbContext(options)
+{
+    public DbSet<Sale> Rows => Set<Sale>();
+}
+
+public sealed record Month(int Year, int Number);
+
+public sealed record MonthTotal(int Year, int Month, decimal Total);
+
+public sealed record RegionTop(string Region, List<Sale> Top);
+
+public static async Task<(List<MonthTotal> Months, List<RegionTop> Tops)> GroupingSampleAsync(
+    DbContextOptions<Sales> options,
+    CancellationToken cancellation
+)
+{
+    await using var db = new Sales(options);
+    db.Rows.AddRange(
+        new Sale
+        {
+            Region = "North",
+            SoldOn = new DateTime(2026, 1, 5, 9, 0, 0, DateTimeKind.Utc),
+            Amount = 40m,
+        },
+        new Sale
+        {
+            Region = "North",
+            SoldOn = new DateTime(2026, 1, 20, 9, 0, 0, DateTimeKind.Utc),
+            Amount = 70m,
+        },
+        new Sale
+        {
+            Region = "South",
+            SoldOn = new DateTime(2026, 2, 3, 9, 0, 0, DateTimeKind.Utc),
+            Amount = 30m,
+        },
+        new Sale
+        {
+            Region = "South",
+            SoldOn = new DateTime(2026, 2, 9, 9, 0, 0, DateTimeKind.Utc),
+            Amount = 90m,
+        },
+        new Sale
+        {
+            Region = "South",
+            SoldOn = new DateTime(2026, 3, 1, 9, 0, 0, DateTimeKind.Utc),
+            Amount = 15m,
+        }
+    );
+    await db.SaveChangesAsync(cancellation);
+
+    decimal floor = 100m;
+    List<MonthTotal> months = await db
+        .Rows.GroupBy(s => new Month(s.SoldOn.Year, s.SoldOn.Month)) // the year and month in UTC
+        .Where(g => g.Sum(s => s.Amount) >= floor) // HAVING SUM("Amount") >= $1
+        .Select(g => new MonthTotal(g.Key.Year, g.Key.Number, g.Sum(s => s.Amount)))
+        .OrderBy(m => m.Month)
+        .ToListAsync(cancellation); // [MonthTotal(2026, 1, 110), MonthTotal(2026, 2, 120)]
+
+    List<RegionTop> tops = await db
+        .Rows.GroupBy(s => s.Region)
+        .Select(g => new RegionTop(g.Key, g.OrderByDescending(s => s.Amount).Take(2).ToList())) // ROW_NUMBER() per region
+        .ToListAsync(cancellation); // North: 70, 40; South: 90, 30
+    return (months, tops);
+}
+```
+
+**Keys.** A key is one value, an anonymous type, a record or a type built by a constructor (`new Month(s.SoldOn.Year, s.SoldOn.Month)`); each part may read a reference navigation (`o.Customer.Name`, which joins), a date member or any expression of the Expressions list. The element-selector overload (`GroupBy(o => o.CustomerId, o => o.Total)`) and the result-selector overload (`GroupBy(o => o.CustomerId, (k, g) => new { k, N = g.Count() })`) translate too, and `GroupBy(o => 1)` makes one group of every row. A value inside a key is one parameter, written once in `GROUP BY` and in the select list.
+
+**Aggregates.** `Count`, `LongCount`, `Sum`, `Min`, `Max` and `Average`, with and without a predicate or a selector, each optionally over `Where`, `Select` and `Distinct` in that order (`g.Where(o => o.Total > t).Sum(o => o.Total)`, `g.Select(o => o.Note).Distinct().Count()`). A filter is written as a `CASE` inside the aggregate and `Distinct` as `DISTINCT` inside it, a NULL counted once as LINQ counts it. `Sum` over no row is 0, as in C#.
+
+**Operators around the groups.** A `Where` over the groups before the `Select` (`Where(g => g.Count() > n)`), or a `Where` over the `Select`'s result, is `HAVING`. `OrderBy`, `Skip` and `Take` after the `Select` order and page the groups. `CountAsync`, `LongCountAsync` and `AnyAsync` directly after `GroupBy` count the groups. A subquery over another set inside the `Select` or a `Where` over the groups (`Others = db.Orders.Count(o => o.PlacedOn.Year == g.Key)`) reads the grouped select as a derived table. `GroupJoin` with a result selector that reduces its group (`(c, g) => new { c.Name, N = g.Count() }`) reads each use of the group as a subquery.
+
+**Elements of a group.** A `Select` directly over the groups may read their elements: `g.OrderByDescending(s => s.Amount).Take(2).ToList()`, `g.ToList()`, `g.Select(o => o.Total).ToArray()`, an element `g.OrderBy(…).First()`, and one value of one element, `g.OrderBy(…).First().Total`. The groups are a derived table, joined to the source numbered with `ROW_NUMBER() OVER (PARTITION BY <key>)`, every count a parameter; one value of one element is a scalar subquery. Elements are read only in that `Select`: reading one in a `Where` or `OrderBy` over the groups is refused ("read the element in the Select, then filter"), and so is reading elements when the source of the `GroupBy` pages. A `FromSql` source is read twice in such a statement, within one snapshot, so a volatile function in it is evaluated twice.
+
+**Refused**, before any I/O: a query whose result is the groups themselves (`GroupBy(…).ToListAsync()`: "a GroupBy must be followed by a Select of each group's Key, aggregates or elements"); `g.Any`, `g.All` and `g.Contains`; a key that is an entity; an overload taking a comparer; any operator other than `Where`, `Select` and `Distinct` between a group and its aggregate.
+
+### Set operations
+
+`Union`, `Concat` (`UNION ALL`), `Intersect` and `Except` combine two queries of scalars, of one entity type or of one projected type: `db.Customers.Where(…).Union(db.Customers.Where(…))`. Each operand keeps its own `ORDER BY … LIMIT` inside its parentheses when it pages, and the operators after the operation (`Where`, `OrderBy`, `Skip`, `Take`, `Select`, `Include`) read its result as a derived table. Entities from an operation are tracked once per key; an operand rooted in `Database.SqlQuery<T>` makes the operation track nothing. Parts whose store types differ (`varchar(20)` and `text`) are cast to one type.
+
+Refused before any I/O: operands whose shapes differ (an enum stored as text against one stored as an integer, two entity types through `Union<object>`, an entity against an object built with the entity's class, two initializers binding different members), an overload taking a comparer, an in-memory collection as an operand, and an operand with an `Include` ("Include applies after the set operation"). An operand that is a query of another context throws `InvalidOperationException`.
+
+### Subqueries, collections and captured queries
+
+A sequence inside a lambda (a collection navigation, a skip navigation, a set of the same context, a captured query) becomes a subquery or a join of the same statement:
+
+```csharp
+public sealed class Author
+{
+    public int Id { get; set; }
+
+    public string Name { get; set; } = "";
+
+    public List<Novel> Novels { get; set; } = [];
+}
+
+public sealed class Novel
+{
+    public int Id { get; set; }
+
+    public string Title { get; set; } = "";
+
+    public int Year { get; set; }
+
+    public int AuthorId { get; set; }
+
+    public Author Author { get; set; } = null!;
+}
+
+public sealed class Shelf(DbContextOptions<Shelf> options) : DbContext(options)
+{
+    public DbSet<Author> Authors => Set<Author>();
+
+    public DbSet<Novel> Novels => Set<Novel>();
+}
+
+public sealed record AuthorTitles(string Name, int Count, List<string> Titles);
+
+public static async Task<(List<string> Recent, List<AuthorTitles> Listed, List<string> Earlier)> SubqueriesSampleAsync(
+    DbContextOptions<Shelf> options,
+    CancellationToken cancellation
+)
+{
+    await using var db = new Shelf(options);
+    db.Authors.AddRange(
+        new Author
+        {
+            Name = "Le Guin",
+            Novels =
+            [
+                new() { Title = "The Dispossessed", Year = 1974 },
+                new() { Title = "The Lathe of Heaven", Year = 1971 },
+            ],
+        },
+        new Author { Name = "Gibson", Novels = [new() { Title = "Neuromancer", Year = 1984 }] },
+        new Author { Name = "Banks" }
+    );
+    await db.SaveChangesAsync(cancellation);
+
+    int after = 1980;
+    List<string> recent = await db
+        .Authors.Where(a => a.Novels.Any(n => n.Year > after)) // WHERE EXISTS (SELECT 1 FROM "Novel" ...)
+        .Select(a => a.Name)
+        .ToListAsync(cancellation); // [Gibson]
+
+    List<AuthorTitles> listed = await db
+        .Authors.OrderBy(a => a.Name)
+        .Select(a => new AuthorTitles(
+            a.Name,
+            a.Novels.Count(), // a scalar subquery
+            a.Novels.OrderBy(n => n.Year).Select(n => n.Title).ToList() // a LEFT JOIN in the same statement
+        ))
+        .ToListAsync(cancellation); // Banks 0 []; Gibson 1 [Neuromancer]; Le Guin 2 [The Lathe of Heaven, The Dispossessed]
+
+    IQueryable<Novel> early = db.Novels.Where(n => n.Year < after); // captured: spliced into the statement below
+    List<string> earlier = await db
+        .Authors.Where(a => early.Any(n => n.AuthorId == a.Id))
+        .Select(a => a.Name)
+        .ToListAsync(cancellation); // [Le Guin]
+    return (recent, listed, earlier);
+}
+```
+
+**Subqueries in a lambda.** `Any`, `All`, `Count`, `LongCount`, `Sum`, `Min`, `Max`, `Average` and `Contains` over a sequence, in any lambda (a predicate, an ordering, a projection, a join key), are an `EXISTS` or a correlated scalar subquery. The sequence is a collection or skip navigation (`c.Orders`, `p.Tags`), a set of the context filtered by the outer row (`db.Orders.Where(o => o.CustomerId == c.Id)`), or a captured query, composed with any operator of this section, paging, `Distinct`, joins and grouping included. `Min`, `Max` and `Average` over no row are NULL: `null` in a nullable member, the shaper's `InvalidOperationException` in a non-nullable one. `ids.Contains(o.CustomerId)` over a subquery matches a NULL value exactly when the subquery yields a NULL, as LINQ does. One element's value (`c.Orders.OrderBy(o => o.PlacedOn).Select(o => o.Total).First()`) is a scalar subquery with `LIMIT 1`; `FirstOrDefault` and `SingleOrDefault` of a non-nullable number or `bool` default to 0 or `false`, and of another non-nullable value type (`Guid`, `DateTime`, an enum) are refused, asking for the nullable form (`Select(o => (Guid?)o.Id).FirstOrDefault()`). An `Include` inside a subquery is ignored.
+
+**`SelectMany` with a paged inner.** `c.Orders.OrderByDescending(o => o.PlacedOn).Take(2)` (with `Where`, `ThenBy`, `Skip` and `DefaultIfEmpty` too) joins a derived table numbered with `ROW_NUMBER()` per owner, every count a parameter. An inner that orders without paging is refused ("order the result after the SelectMany"), and so is a paged inner whose lambdas read the outer row (`c.Orders.Where(o => o.Total > c.MinTotal).Take(3)`), which would need `LATERAL`.
+
+**Collections and one element in a projection.** A member of a `Select`, or its whole result, may be a collection: a collection or skip navigation, bare or composed with `Where`, `OrderBy`/`ThenBy`, `Skip`, `Take` and one `Select` to an entity or a scalar, optionally ended by `ToList()` or `ToArray()`. It is a `LEFT JOIN` in the same statement, and the result arrives as a `List<T>`, a `T[]` or the navigation's collection type, each collection in its own order; an owner with no element gets an empty one. `c.Orders.OrderByDescending(o => o.PlacedOn).FirstOrDefault()` (or `First()`) is the latest order, or `null` when there is none. A root that pages is paged before the collections join, so `Take(3)` returns three results with their whole collections, and `FirstAsync` returns one whole result. After such a `Select`, `Where`, `OrderBy`/`ThenBy`, `Skip`, `Take` and a further `Select` work on the other members; `CountAsync` and the other scalar terminals count results with no join. Entities in a collection are tracked and identity-resolved like any entity of a result; no navigation is marked loaded.
+
+Refused before any I/O: a collection of objects, of enums or of collections, or one inside a nested object ("a collection in a projection holds entities or scalars, and is a direct member of the result"); after a `Select` with a collection, `Distinct`, `GroupBy`, `Join`, `GroupJoin`, `SelectMany`, a set operation, and reading the collection as a sequence (`Where(x => x.Orders.Any())`: "filter on the navigation before the Select").
+
+**Captured queries.** A query held in a variable typed `IQueryable<T>` and used inside a lambda (`early.Any(n => n.AuthorId == a.Id)`) is spliced into the statement before the cache lookup, with its own values as parameters, so two executions with different values share one text. Operators composed on it inside the lambda (`early.Where(n => n.Year > y).Any(…)`) are spliced too, and a captured query may itself capture one. A null captured query throws `InvalidOperationException`, and so do a query of another context and captured queries nested more than 32 deep (a query that captures itself); an `IQueryable<T>` that is not a query of this module (`list.AsQueryable()`) throws `NotSupportedException`, as does a query held in a variable of another type (`IEnumerable<int> ids = db.Customers.Select(c => c.Id)`: "a query used inside a query must be held in a variable typed IQueryable<T>"). `FromSql` called inside a lambda is refused ("build the FromSql query outside the lambda and capture it"); a `FromSql`, `FromSqlRaw`, `SqlQuery` or `SqlQueryRaw` query of another context, joined or captured, throws `InvalidOperationException`. `AsNoTracking`, `AsSplitQuery` and `AsSingleQuery` apply to the whole query wherever they are written: a captured query built with `AsNoTracking()` and used only in a predicate makes the outer query's entities untracked.
+
+**Splitting and side-by-side collections.** `AsSplitQuery` does not split a collection in a projection; only `Include` splits. Two or more collections in one projection multiply each other's rows, so the context log writes a Warning once per query text naming them ("load one collection per query"), whatever the splitting behaviour; with split queries asked for (`AsSplitQuery` or the context's default), one projected collection gets a Warning of its own saying it loads in the same statement.
+
+### Entity equality
+
+`==`, `!=` and `Equals` between two entities of one entity type compare their keys: `o.Customer == o.Backup` reads both foreign keys with no join, and two absent entities are equal, as two `null`s are. `o.Customer == customer`, with a captured entity, sends each key part as a parameter read from the instance (tracked or not); a null `customer` tests the foreign key with `IS NULL`. `c.Orders.Contains(order)` and `db.Orders.Where(…).Contains(order)` are an `EXISTS` on the key. Refused: entities of different types, a keyless entity type, an in-memory collection of entities (`list.Contains(o.Customer)`), and an entity as a `GroupBy`, `OrderBy` or join key; a captured value whose runtime type is not the entity type throws `InvalidOperationException` before any I/O.
+
+### Date and time members
+
+| Type and store type | Members | SQL |
+|---|---|---|
+| `DateTime` on `timestamp`; `DateOnly` on `date` | `Year`, `Month`, `Day`, `DayOfYear`, `DayOfWeek`; `DateTime` also `Hour`, `Minute`, `Second` | `EXTRACT(YEAR FROM x)::integer`, … ; `Second` truncates the fraction first |
+| `DateTime` or `DateTimeOffset` on `timestamp with time zone` | the same | the same over `x AT TIME ZONE 'UTC'` |
+| `TimeOnly` on `time` | `Hour`, `Minute`, `Second` | as above |
+| `DateTime` on `timestamp` | `Date` | `date_trunc('day', x)` |
+| `DateTime` on `timestamp with time zone` | `Date` | `date_trunc('day', x, 'UTC')`, read back with `Kind` `Utc` |
+| `DateTimeOffset` | `Date` | `date_trunc('day', x AT TIME ZONE 'UTC')`, a `DateTime` of unspecified kind |
+| `DateTime` | `DateOnly.FromDateTime(x)` | `x::date`, over `AT TIME ZONE 'UTC'` for `timestamp with time zone` |
+
+The members compose wherever a value does (a `GroupBy` key, `Where`, `OrderBy`, a projection), also through `Nullable<T>.Value`. `DayOfWeek` is the enum, 0 for Sunday. An instant is always converted with the literal `'UTC'`, so the session's time zone never enters a result, and a `DateTimeOffset` is read with offset zero, so C#'s members see the same clock. A `DateTime` compared with a `Date` result must have the `Kind` of its store type (`Utc` for the `timestamp with time zone` form, `Unspecified` otherwise), or the query throws `ArgumentException` before any I/O. `AddDays` and the other date methods, `Millisecond`, `Ticks`, `TimeOfDay` and `TimeSpan` members are refused.
+
+### Explicit loading
+
+`Entry(entity).Reference(…)` and `Entry(entity).Collection(…)` load one navigation of a tracked entity on demand:
+
+```csharp
+public static async Task<(bool Before, int Loaded, int Matching, List<string> Genres)> ExplicitLoadingAsync(
+    DbContextOptions<Shelf> options,
+    CancellationToken cancellation
+)
+{
+    await using var db = new Shelf(options);
+    Author herbert = await db.Authors.SingleAsync(a => a.Name == "Frank Herbert", cancellation); // no novels yet
+
+    CollectionEntry<Author, Novel> novels = db.Entry(herbert).Collection(a => a.Novels);
+    bool before = novels.IsLoaded; // false
+    await novels.LoadAsync(cancellation); // herbert.Novels now holds both novels, and IsLoaded is true
+
+    int matching = await novels.Query().CountAsync(n => n.Title.StartsWith("Dune M"), cancellation); // 1, loads nothing
+
+    Novel dune = herbert.Novels.Single(n => n.Title == "Dune");
+    await db.Entry(dune).Collection(n => n.Genres).LoadAsync(cancellation); // through the join table
+    return (before, herbert.Novels.Count, matching, [.. dune.Genres.Select(g => g.Name)]);
+}
+```
+
+`LoadAsync` queries the principal by the foreign key, the dependent of a one-to-one by the entity's key, or the dependents of a collection (through the join table of a many-to-many); the results are tracked and fixed up, and `IsLoaded` becomes true. It does nothing when `IsLoaded` is already true, and sends nothing when the value it loads by is missing (a `null` foreign key, a key still to be generated). `Query()` returns the load's query, uncomposed and unexecuted, to compose and run like any query. Both throw `InvalidOperationException` on an entity the context does not track. There is no lazy loading.
+
+### Bulk updates and deletes
+
+`ExecuteUpdateAsync` and `ExecuteDeleteAsync` end a query and change every row it selects in one parameterized statement, loading no entity and returning the number of rows:
+
+```csharp
+public sealed class Ticket
+{
+    public int Id { get; set; }
+
+    public string Queue { get; set; } = "";
+
+    public int Priority { get; set; }
+}
+
+public sealed class Desk(DbContextOptions<Desk> options) : DbContext(options)
+{
+    public DbSet<Ticket> Tickets => Set<Ticket>();
+}
+
+public static async Task<(int Raised, int Moved, int Deleted)> BulkSampleAsync(
+    DbContextOptions<Desk> options,
+    CancellationToken cancellation
+)
+{
+    await using var db = new Desk(options);
+    db.Tickets.AddRange(
+        new Ticket { Queue = "billing", Priority = 1 },
+        new Ticket { Queue = "billing", Priority = 2 },
+        new Ticket { Queue = "billing", Priority = 9 },
+        new Ticket { Queue = "spam", Priority = 1 }
+    );
+    await db.SaveChangesAsync(cancellation);
+
+    string queue = "billing";
+    int urgent = 5;
+    // Direct: UPDATE "Tickets" AS "t0" SET "Priority" = "t0"."Priority" + $1 WHERE "t0"."Queue" = $2 AND "t0"."Priority" < $3
+    int raised = await db
+        .Tickets.Where(t => t.Queue == queue && t.Priority < urgent)
+        .ExecuteUpdateAsync(set => set.SetProperty(t => t.Priority, t => t.Priority + 1), cancellation); // 2 rows
+
+    // Keyed, because the source is paged: UPDATE "Tickets" AS "u" SET "Queue" = $1
+    // FROM (SELECT "t0"."Id" AS "k0" FROM "Tickets" AS "t0" ORDER BY … LIMIT $2) AS "s" WHERE "u"."Id" = "s"."k0"
+    int moved = await db
+        .Tickets.OrderByDescending(t => t.Priority)
+        .ThenBy(t => t.Id)
+        .Take(1)
+        .ExecuteUpdateAsync(set => set.SetProperty(t => t.Queue, "escalated"), cancellation); // 1 row
+
+    string junk = "spam";
+    int deleted = await db.Tickets.Where(t => t.Queue == junk).ExecuteDeleteAsync(cancellation); // 1 row
+    return (raised, moved, deleted); // the four tracked tickets still hold the values they were added with
+}
+```
+
+`ReadmeQueries.Bulk` runs this code against PostgreSQL. `UpdateSettersBuilder<TSource>` is in `Darkraise.Data.Query`; `ExecuteUpdateAsync` takes EF Core 10's signature, a delegate that calls `SetProperty` once per property with a value or with a lambda over the row, and runs that delegate once per call. A statement's text is cached by the query's shape as a query's is, and every value, a constant in a lambda included, is a parameter.
+
+**The source** is any query whose element is an entity of the model mapped to a table. `Include`, `AsNoTracking`, `AsSplitQuery` and `AsSingleQuery` on it change nothing, an ordering that pages nothing is dropped, and a paged source with no total order logs the paging Warning as a query does.
+
+**Two forms.**
+
+| Form | When | Text |
+|---|---|---|
+| direct | the source is one table and a predicate: no join, no `Skip` or `Take`, no `Distinct`, no set operation, no raw SQL root, and no set value that needs a join. A collection subquery (`a.Entries.Any(…)`, `a.Entries.Sum(e => e.Amount)`) is correlated to the row and stays direct | `UPDATE "T" AS "t0" SET … WHERE …` and `DELETE FROM "T" AS "t0" WHERE …` |
+| keyed | anything else: a reference navigation in the filter or in a set value (`a.Branch.Name`), a page, `Distinct`, `Concat`, `Union`, `SelectMany`, a composed `FromSql` | `UPDATE "T" AS "u" SET … FROM (SELECT …) AS "s" WHERE "u"."Id" = "s"."k0"` and `DELETE FROM "T" AS "u" USING (SELECT …) AS "s" WHERE …`: the source becomes a derived table of the target's key columns, one `AND` per column of a composite key |
+
+In the keyed form a set value is still written in the `SET` list and reads the element's own columns from the target row (`"u"."Balance"`); only what that row does not hold, a column of a joined table, travels through the derived table (`"s"."v0"`). A derived table may hold a key more than once (a `Concat`): the row is changed once and counted once.
+
+**Set values.** A property is written `e => e.Property` or `e => EF.Property<T>(e, "Name")` and names a mapped scalar property of the element, shadow and key properties included. A value is typed against its column as the right-hand side of `e.Property == value` is: an enum by its storage, and a `DateTime` whose `Kind` does not match the column refused before any I/O. NULL into a column that refuses it is the server's error (SQLSTATE 23502), as is an expression whose SQL type the column does not take (SQLSTATE 42804).
+
+**Refused** before a connection is rented. With `NotSupportedException` naming the expression: an element that is not an entity (a projection, a grouped query, a `SqlQuery<T>` row); an entity type mapped to a view; a keyless entity type in a query that needs the keyed form, since that form joins on the key; a property lambda that is not a mapped scalar property of the element (a navigation, a navigation's property, a method call). With `InvalidOperationException`: no `SetProperty` call, the same property set twice, and the row version as a target.
+
+**What a keyed statement does not re-check.** Under READ COMMITTED a statement that meets a row another transaction is changing waits, then continues with the row's newest version. A direct statement re-checks its predicate against that version and computes its values from it. A keyed statement chose its rows and read its joined values in the statement's snapshot: a row changed and committed while the statement waited is still updated or deleted, although it may no longer match the query, and a value read through a navigation is the one of the foreign key the snapshot held. The element's own columns are read from the newest version, so `Balance = a.Balance * a.Branch.Rate` does not lose a committed change of `Balance`. The exception is an element whose own columns come from a raw SQL root (the root itself, or a set operation with such an operand): its set values read the root's row from the snapshot and overwrite a change committed meanwhile, and a root that returns one key twice with different values updates the row from one of them. A caller who needs the re-check writes the statement over a plain filter, or runs it in a transaction at `RepeatableRead`, where the server refuses it with SQLSTATE 40001.
+
+**Execution.** A bulk statement executes as `ExecuteSqlAsync` with holes does (§Raw SQL): outside a user transaction it is one statement in autocommit, retried on a transient failure under `EnableRetryOnFailure` and never when its outcome is unknown; inside one it runs in a save savepoint, so a statement the server refuses leaves the transaction usable. A failure is the driver's `DatabaseException` (a `DatabaseServerException` with its SQLSTATE), never a `DbUpdateException`. A statement that matches no row returns 0, and a count over `int.MaxValue` returns `int.MaxValue` and logs a Warning. A cancelled statement throws `OperationCanceledException`; one cancelled after it was sent may have run.
+
+**The tracker and foreign keys.** A bulk statement never reads or changes the tracker: an entity the context tracks keeps its values, its snapshot and its state, and a later save writes from them. It checks and advances no concurrency token either: filter on a token in `Where` and set it with `SetProperty` where that is wanted (the row version changes with every `UPDATE`, §Concurrency tokens). Foreign keys are the database's to enforce: a delete the schema restricts fails with SQLSTATE 23503, a cascading one cascades on the server, and the client-side delete behaviours do not run.
 
 ## Raw SQL
 
@@ -561,7 +1160,7 @@ bool deleted = await db.Database.EnsureDeletedAsync(cancellation); // true: the 
 bool gone = await db.Database.EnsureDeletedAsync(cancellation); // false: nothing to drop
 ```
 
-**EnsureCreatedAsync.** When none of the model's tables exists, it creates every entity type's table (keyless ones with a table included, `ToView` types never) with its columns, store types, nullability, identity, default SQL, primary key and indexes, after `CREATE SCHEMA IF NOT EXISTS` for each schema the model names, and returns `true`. When every table exists it returns `false` and runs no DDL. When only some exist it throws `InvalidOperationException` naming the existing and the missing tables (`Existing: "Loan". Missing: "Note", "Shelf".`, in model order) and creates nothing. A view, index or sequence with a table's name counts as existing (PostgreSQL's `to_regclass` finds it). An identity integer, an `OnAdd` property of `short`, `int` or `long` with no default SQL, becomes `GENERATED BY DEFAULT AS IDENTITY`; any other generated property needs `HasDefaultValueSql` (`gen_random_uuid()` for a `Guid` that is not the sole key), or the call fails before any statement, since saving would insert NULL into it. An `OnAddOrUpdate` property's default SQL sets its value on insert only: computed columns are not created.
+**EnsureCreatedAsync.** When none of the model's tables exists, it creates every entity type's table (keyless ones with a table included, `ToView` types never) with its columns, store types, nullability, identity, default SQL, primary key and indexes (join tables, shadow columns and foreign-key indexes included), after `CREATE SCHEMA IF NOT EXISTS` for each schema the model names, then adds each foreign key with `ALTER TABLE … ADD CONSTRAINT … FOREIGN KEY … REFERENCES`, and returns `true`. When every table exists it returns `false` and runs no DDL, so a database created before its model gained relationships keeps its tables without the new columns and constraints: drop it and create it again until migrations arrive. When only some exist it throws `InvalidOperationException` naming the existing and the missing tables (`Existing: "Loan". Missing: "Note", "Shelf".`, in model order) and creates nothing. A view, index or sequence with a table's name counts as existing (PostgreSQL's `to_regclass` finds it). An identity integer, an `OnAdd` property of `short`, `int` or `long` with no default SQL, becomes `GENERATED BY DEFAULT AS IDENTITY`; any other generated property needs `HasDefaultValueSql` (`gen_random_uuid()` for a `Guid` that is not the sole key), or the call fails before any statement, since saving would insert NULL into it. An `OnAddOrUpdate` property's default SQL sets its value on insert only: computed columns are not created.
 
 **EnsureDeletedAsync.** It drops exactly the model's tables in one `DROP TABLE IF EXISTS`, without `CASCADE`, and returns `true` when any of them existed, `false` otherwise. It never drops a schema, and it never forces: a view or a foreign key the model does not own that depends on a table makes it fail with nothing dropped. So does a view, index or sequence with a table's name, which `DROP TABLE` refuses as not a table.
 

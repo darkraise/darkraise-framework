@@ -12,6 +12,17 @@ internal abstract class QueryRootExpression : Expression
     /// <summary>The entity type the query reads.</summary>
     public abstract Type EntityType { get; }
 
+    /// <summary>
+    /// The context whose set or raw SQL query this root is, or null for a root no context made; a query runs only the roots
+    /// of its own context.
+    /// Weak, because the query cache keeps the roots of the trees it saw and must not keep their contexts alive.
+    /// </summary>
+    public WeakReference<object>? Owner { get; init; }
+
+    /// <summary>Whether this root is a set of a context other than <paramref name="context"/>.</summary>
+    public bool IsForeign(object context) =>
+        Owner is { } owner && !(owner.TryGetTarget(out object? target) && ReferenceEquals(target, context));
+
     /// <inheritdoc/>
     public sealed override ExpressionType NodeType => ExpressionType.Extension;
 
