@@ -1,17 +1,55 @@
+using Darkraise.Imaging.Pixels;
+
 namespace Darkraise.Imaging.Resampling;
 
 // The two convolution passes over rows of 32-bit floats. Each tap costs one multiply and one add, in tap order and
 // starting from zero, so every implementation of a pass gives the same bits.
-internal static class ResamplePasses
+internal static partial class ResamplePasses
 {
+    [ThreadStatic]
+    private static SimdWidth? t_forcedWidth;
+
+    // For tests: the width this thread's passes run at, or null for the processor's.
+    internal static SimdWidth? ForcedWidth
+    {
+        get => t_forcedWidth;
+        set => t_forcedWidth = value;
+    }
+
     // Filters one row of interleaved pixels along its length: target pixel x is the weighted sum of the source pixels
     // the table names for x.
-    internal static void Horizontal(ReadOnlySpan<float> source, Span<float> target, int channels, ResampleWeights weights) =>
-        HorizontalScalar(source, target, channels, weights);
+    internal static void Horizontal(ReadOnlySpan<float> source, Span<float> target, int channels, ResampleWeights weights)
+    {
+        switch (t_forcedWidth ?? SimdSupport.Detected)
+        {
+            case SimdWidth.V256:
+                HorizontalV256(source, target, channels, weights);
+                break;
+            case SimdWidth.V128:
+                HorizontalV128(source, target, channels, weights);
+                break;
+            default:
+                HorizontalScalar(source, target, channels, weights);
+                break;
+        }
+    }
 
     // Adds one filtered row, times its weight, into a row of sums: one tap of the vertical pass.
-    internal static void Vertical(ReadOnlySpan<float> source, Span<float> sums, float weight) =>
-        VerticalScalar(source, sums, weight);
+    internal static void Vertical(ReadOnlySpan<float> source, Span<float> sums, float weight)
+    {
+        switch (t_forcedWidth ?? SimdSupport.Detected)
+        {
+            case SimdWidth.V256:
+                VerticalV256(source, sums, weight);
+                break;
+            case SimdWidth.V128:
+                VerticalV128(source, sums, weight);
+                break;
+            default:
+                VerticalScalar(source, sums, weight);
+                break;
+        }
+    }
 
     internal static void HorizontalScalar(ReadOnlySpan<float> source, Span<float> target, int channels, ResampleWeights weights)
     {

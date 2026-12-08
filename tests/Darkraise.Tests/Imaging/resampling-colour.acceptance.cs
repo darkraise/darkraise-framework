@@ -56,6 +56,19 @@ public sealed class ResamplingColourAcceptanceTests
         new ResamplingSinkTests().The_sink_refuses_in_Begin_and_stops_on_cancellation();
     }
 
+    // The JIT half; the NativeAOT check app runs the two SIMD checks in CI.
+    [Fact]
+    public void A8_EveryWidthGivesTheScalarBytes()
+    {
+        var simd = new ResampleSimdTests();
+        simd.Each_width_equals_scalar_on_seeded_rows();
+        simd.Each_width_equals_scalar_on_the_corpus();
+
+        var registry = new Darkraise.Tests.Aot.CheckRegistryTests();
+        registry.Every_check_passes_under_the_jit("Imaging/Resampling", "simd ResamplePasses.Horizontal");
+        registry.Every_check_passes_under_the_jit("Imaging/Resampling", "simd ResamplePasses.Vertical");
+    }
+
     // The unit half: the profiles of every kind and table type are read from the conformance corpus by its theory.
     [Fact]
     public void A9_ParseReadsTheHeaderAndTheTagTypes()
