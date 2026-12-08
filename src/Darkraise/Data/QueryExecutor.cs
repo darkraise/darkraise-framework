@@ -287,6 +287,7 @@ internal sealed class QueryExecutor(DbContext context)
         bool uncomposedRaw = translated.Select.Source is SqlRawSource && !translated.Composed;
         object shaper = terminal switch
         {
+            _ when translated.Projection is BulkResult bulk => bulk,
             TerminalOperator.Count or TerminalOperator.LongCount => ShaperFactory.Create<long>(
                 (ScalarProjection)translated.Projection with
                 {
@@ -318,14 +319,18 @@ internal sealed class QueryExecutor(DbContext context)
         return new RawBinder(columns, ordinals => ShaperFactory.Create<TElement>(RawBinder.Remap(plan, ordinals)));
     }
 
-    /// <summary>The text of a translation: a raw SQL source with nothing composed on it is sent as its text alone.</summary>
+    /// <summary>
+    /// The text of a translation: a bulk statement's own; a raw SQL source with nothing composed on it is sent as its text
+    /// alone.
+    /// </summary>
     /// <param name="dialect">The provider's dialect.</param>
     /// <param name="translated">The translation.</param>
     /// <returns>The text and its placeholders.</returns>
     internal static GeneratedQuery Generate(SqlDialect dialect, TranslatedQuery translated) =>
-        translated.Select.Source is SqlRawSource raw && !translated.Composed
-            ? dialect.GenerateRaw(raw)
-            : dialect.Generate(translated.Select);
+        translated.Update is { } update ? dialect.Generate(update)
+        : translated.Delete is { } delete ? dialect.Generate(delete)
+        : translated.Select.Source is SqlRawSource raw && !translated.Composed ? dialect.GenerateRaw(raw)
+        : dialect.Generate(translated.Select);
 
     private static async Task<TResult> ReadAsync<TElement, TResult>(
         RowReader reader,

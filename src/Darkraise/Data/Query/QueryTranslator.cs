@@ -49,8 +49,17 @@ internal sealed record TranslatedQuery(
     /// </summary>
     public bool Untracked { get; init; }
 
+    /// <summary>
+    /// For <see cref="TerminalOperator.ExecuteUpdate"/>, the statement, which is the translation's text;
+    /// <see cref="Select"/> then holds the translated source. Otherwise null.
+    /// </summary>
+    public UpdateExpression? Update { get; init; }
+
+    /// <summary>For <see cref="TerminalOperator.ExecuteDelete"/>, the statement, as <see cref="Update"/>. Otherwise null.</summary>
+    public DeleteExpression? Delete { get; init; }
+
     /// <summary>The plans in the order of <paramref name="generated"/>'s placeholders.</summary>
-    /// <param name="generated">The text generated from <see cref="Select"/>.</param>
+    /// <param name="generated">The text generated from <see cref="Select"/>, or from the bulk statement.</param>
     /// <returns>Plan <c>i</c> writes placeholder <c>$i+1</c>.</returns>
     public IReadOnlyList<ParameterPlan> InPlaceholderOrder(GeneratedQuery generated)
     {
@@ -206,7 +215,7 @@ internal static partial class QueryTranslator
         // The elements of lambda parameters other than an operator's own: a join's two sides, a correlated inner.
         private Dictionary<ParameterExpression, Element> scope = [];
 
-        // The scalar terminals ignore includes (spec §3.7, A29): a Select may then drop an included entity.
+        // The scalar and bulk terminals ignore includes (spec §3.7, A29): a Select may then drop an included entity.
         private bool ignoreIncludes;
 
         // The node the last Include or ThenInclude returned, from which a ThenInclude continues.
@@ -257,7 +266,11 @@ internal static partial class QueryTranslator
                         or TerminalOperator.Sum
                         or TerminalOperator.Average
                         or TerminalOperator.Min
-                        or TerminalOperator.Max;
+                        or TerminalOperator.Max
+                        or TerminalOperator.ExecuteUpdate
+                        or TerminalOperator.ExecuteDelete;
+            if (terminal is TerminalOperator.ExecuteUpdate or TerminalOperator.ExecuteDelete)
+                return Bulk(tree, terminal);
             Apply(tree);
             bool tested = element is GroupingElement grouping && OverGroups(grouping, terminal, all);
             composed |= terminal is not (TerminalOperator.ToList or TerminalOperator.ToArray or TerminalOperator.Stream);
