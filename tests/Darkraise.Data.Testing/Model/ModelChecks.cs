@@ -49,7 +49,7 @@ public static class ModelChecks
         PropertyValuesOf(kinds, new Kinds { Text = "t", Blob = [] }, "null");
     }
 
-    // PropertyValues over every scalar kind and its nullable form: GetValue<T>, ToObject and both SetValues.
+    // PropertyValues over every scalar kind and its nullable form: GetValue<T>, ToObject, both SetValues and Clone.
     private static void PropertyValuesOf(RuntimeEntityType<Kinds> kinds, Kinds sample, string what)
     {
         PropertyValues values = new ArrayPropertyValues(kinds, [.. kinds.Properties.Select(property => Default(property))]);
@@ -95,6 +95,18 @@ public static class ModelChecks
         copied.SetValues(named);
         foreach (string name in values.Properties)
             Check.True(Same(values[name], copied[name]), $"{what}: {name} written back from a dictionary");
+
+        PropertyValues clone = values.Clone();
+        foreach (string name in values.Properties)
+            Check.True(Same(values[name], clone[name]), $"{what}: {name} cloned");
+        foreach (string name in (string[])[nameof(Kinds.Blob), nameof(Kinds.NBlob)])
+        {
+            if (clone[name] is not byte[] { Length: > 0 } cloned)
+                continue;
+            byte[] before = [.. (byte[])values[name]!];
+            cloned[0]++;
+            Check.True(Same(before, values[name]), $"{what}: {name} changed in place in the clone stays as it was in the source");
+        }
     }
 
     private static Kinds Sample() =>
