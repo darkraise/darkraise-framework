@@ -25,7 +25,14 @@ internal sealed class FastTable8
     /// <summary>The pipeline's results at the grid nodes, the first source channel varying slowest.</summary>
     public ReadOnlySpan<float> Nodes => _nodes;
 
-    public static FastTable8 Build(IccPipeline pipeline)
+    public static FastTable8 Build(IccPipeline pipeline) => Build(pipeline, null, null);
+
+    /// <summary>
+    /// The table of a pipeline between two 8-bit formats: a node's source channels are the device values of the
+    /// stored samples, and its results are the samples to store, so an encoding (Lab, inverted CMYK) costs a pixel
+    /// nothing. A null codec stores device values as they are.
+    /// </summary>
+    public static FastTable8 Build(IccPipeline pipeline, PixelCodec? source, PixelCodec? target)
     {
         ArgumentNullException.ThrowIfNull(pipeline);
         int inputs = pipeline.SourceChannels;
@@ -56,9 +63,17 @@ internal sealed class FastTable8
             {
                 index[inputs - 1] = last;
                 for (int i = 0; i < inputs; i++)
-                    device[(last * inputs) + i] = index[i] / (float)(points - 1);
+                {
+                    float stored = index[i] / (float)(points - 1);
+                    device[(last * inputs) + i] = source is null ? stored : source.ToDevice(i, stored);
+                }
             }
-            pipeline.Evaluate(device, nodes.AsSpan(row * points * outputs, points * outputs), points);
+            Span<float> results = nodes.AsSpan(row * points * outputs, points * outputs);
+            pipeline.Evaluate(device, results, points);
+            if (target is null)
+                continue;
+            for (int i = 0; i < results.Length; i++)
+                results[i] = target.FromDevice(i % outputs, results[i]);
         }
 
         if (inputs == 1)
