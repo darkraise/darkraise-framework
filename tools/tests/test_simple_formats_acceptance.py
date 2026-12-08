@@ -82,6 +82,14 @@ class Acceptance(unittest.TestCase):
             if skip:
                 self.assertEqual(expected, skip[1], f"A{number}")
 
+    def test_no_fact_is_skipped(self):
+        text = ACCEPTANCE.read_text(encoding="utf-8")
+        facts = list(FACT.finditer(text))
+        self.assertEqual(len(statements()), len(facts))
+        for fact in facts:
+            self.assertIsNone(SKIP.search(fact["attribute"]), f"A{fact['number']} is skipped")
+            self.assertIsNone(re.fullmatch(r"\s*\{\s*\}\s*", fact["rest"]), f"A{fact['number']} has an empty body")
+
     def test_inventory_lists_every_mentioning_test(self):
         self.assertTrue(INVENTORY.is_file(), f"{INVENTORY} does not exist")
         lines = INVENTORY.read_text(encoding="utf-8").split("\n")
