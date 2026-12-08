@@ -21,45 +21,6 @@ internal abstract class IccStage
     public abstract void Evaluate(ReadOnlySpan<float> input, Span<float> output);
 }
 
-/// <summary>The connection-space constants and the Lab and XYZ conversions of LittleCMS's <c>cmspcs.c</c>.</summary>
-internal static class IccPcs
-{
-    /// <summary>The largest XYZ value the 16-bit connection space holds: 1 + 32767/32768.</summary>
-    public const double MaxXyz = 1.0 + (32767.0 / 32768.0);
-
-    public const double D50X = 0.9642;
-    public const double D50Y = 1.0;
-    public const double D50Z = 0.8249;
-
-    public static (double X, double Y, double Z) LabToXyz(double l, double a, double b)
-    {
-        double y = (l + 16.0) / 116.0;
-        double x = y + (0.002 * a);
-        double z = y - (0.005 * b);
-        return (InverseF(x) * D50X, InverseF(y) * D50Y, InverseF(z) * D50Z);
-    }
-
-    public static (double L, double A, double B) XyzToLab(double x, double y, double z)
-    {
-        double fx = F(x / D50X);
-        double fy = F(y / D50Y);
-        double fz = F(z / D50Z);
-        return ((116.0 * fy) - 16.0, 500.0 * (fx - fy), 200.0 * (fy - fz));
-    }
-
-    private static double F(double t)
-    {
-        const double Limit = 24.0 / 116.0 * (24.0 / 116.0) * (24.0 / 116.0);
-        return t <= Limit ? (841.0 / 108.0 * t) + (16.0 / 116.0) : Math.Pow(t, 1.0 / 3.0);
-    }
-
-    private static double InverseF(double t)
-    {
-        const double Limit = 24.0 / 116.0;
-        return t <= Limit ? 108.0 / 841.0 * (t - (16.0 / 116.0)) : t * t * t;
-    }
-}
-
 /// <summary>A 3×3 matrix with an optional offset, evaluated in double precision as LittleCMS does.</summary>
 internal sealed class IccMatrixStage : IccStage
 {
@@ -166,6 +127,97 @@ internal sealed class IccToneCurveStage : IccStage
 }
 
 /// <summary>
+/// Lab between its own units (L 0..100, a and b around zero) and the encoding a pipeline carries, for a profile whose
+/// device values are Lab.
+/// </summary>
+internal sealed class IccLabUnitsStage : IccStage
+{
+    public static readonly IccLabUnitsStage Encode = new(encode: true);
+    public static readonly IccLabUnitsStage Decode = new(encode: false);
+
+    private readonly bool _encode;
+
+    private IccLabUnitsStage(bool encode) => _encode = encode;
+
+    public override int InputChannels => 3;
+
+    public override int OutputChannels => 3;
+
+    public override void Evaluate(ReadOnlySpan<float> input, Span<float> output)
+    {
+        if (_encode)
+        {
+            output[0] = (float)(input[0] / 100.0);
+            output[1] = (float)((input[1] + 128.0) / 255.0);
+            output[2] = (float)((input[2] + 128.0) / 255.0);
+        }
+        else
+        {
+            output[0] = (float)(input[0] * 100.0);
+            output[1] = (float)((input[1] * 255.0) - 128.0);
+            output[2] = (float)((input[2] * 255.0) - 128.0);
+        }
+    }
+}
+
+/// <summary>
+/// A gray profile's source side: <c>kTRC</c> gives the luminance of D50 in an XYZ connection space, and L* with
+/// neutral a and b in a Lab one.
+/// </summary>
+internal sealed class IccGrayInputStage : IccStage
+{
+    private const float Neutral = 128f / 255f;
+
+    private readonly ToneCurve _curve;
+    private readonly bool _lab;
+
+    public IccGrayInputStage(ToneCurve curve, bool lab)
+    {
+        _curve = curve;
+        _lab = lab;
+    }
+
+    public override int InputChannels => 1;
+
+    public override int OutputChannels => 3;
+
+    public override void Evaluate(ReadOnlySpan<float> input, Span<float> output)
+    {
+        float value = _curve.ToLinear(input[0]);
+        if (_lab)
+        {
+            output[0] = value;
+            output[1] = Neutral;
+            output[2] = Neutral;
+            return;
+        }
+        output[0] = (float)(value * (IccPcs.D50X / IccPcs.MaxXyz));
+        output[1] = (float)(value * (IccPcs.D50Y / IccPcs.MaxXyz));
+        output[2] = (float)(value * (IccPcs.D50Z / IccPcs.MaxXyz));
+    }
+}
+
+/// <summary>A gray profile's target side: the inverse of <c>kTRC</c> on the connection space's Y, or on its L*.</summary>
+internal sealed class IccGrayOutputStage : IccStage
+{
+    private readonly ToneCurve _curve;
+    private readonly bool _lab;
+
+    public IccGrayOutputStage(ToneCurve curve, bool lab)
+    {
+        _curve = curve;
+        _lab = lab;
+    }
+
+    public override int InputChannels => 3;
+
+    public override int OutputChannels => 1;
+
+    public override void Evaluate(ReadOnlySpan<float> input, Span<float> output) =>
+        output[0] = _curve.FromLinear(_lab ? input[0] : (float)(input[1] * IccPcs.MaxXyz));
+}
+
+/// <summary>
 /// The linked stages from one profile's device values to another's. Immutable, so one pipeline serves several
 /// threads.
 /// </summary>
@@ -187,6 +239,12 @@ internal sealed class IccPipeline
             _widest = Math.Max(_widest, _stages[i].OutputChannels);
         }
     }
+
+    /// <summary>
+    /// True when the link scales the connection space between the two sides: the media white points of the absolute
+    /// intent, or black point compensation between two different black points.
+    /// </summary>
+    public bool ScalesConnectionSpace { get; init; }
 
     public int SourceChannels => _stages[0].InputChannels;
 

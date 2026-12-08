@@ -12,9 +12,6 @@ namespace Darkraise.Imaging.Color.Icc;
 /// </summary>
 internal static class IccLink
 {
-    // A lut16Type table stores Lab in the v2 encoding, where 0xFF00 is the top of the range; the pipeline carries v4.
-    private const double LabV2ToV4 = 65535.0 / 65280.0;
-
     internal static IccPipeline Build(
         ColorProfile source,
         ColorProfile target,
@@ -26,8 +23,10 @@ internal static class IccLink
         ArgumentNullException.ThrowIfNull(target);
         IccProfileData sourceData = DataOf(source);
         IccProfileData targetData = DataOf(target);
-        if (!IsMatrixShaper(target))
-            throw new UnsupportedFormatException("The target profile has no matrix and tone curves.");
+        if (!HasInputSide(source, sourceData, intent))
+            throw new UnsupportedFormatException("The source profile has no table and no matrix for this conversion.");
+        if (!HasOutputSide(target, targetData, intent))
+            throw new UnsupportedFormatException("The target profile has no table and no matrix for this conversion.");
 
         // Compensation never applies to absolute colorimetric and always applies to a v4 target's perceptual and
         // saturation intents, whatever the caller asked.
@@ -38,9 +37,16 @@ internal static class IccLink
                 || (intent is RenderingIntent.Perceptual or RenderingIntent.Saturation && targetData.MajorVersion >= 4)
             );
 
+        // Device Lab and XYZ arrive in their own units; a pipeline carries both encoded.
         var stages = new List<IccStage>();
+        if (sourceData.ColorSpace == IccSignature.Lab)
+            stages.Add(IccLabUnitsStage.Encode);
+        else if (sourceData.ColorSpace == IccSignature.Xyz)
+            stages.Add(IccMatrixStage.Scale(1.0 / IccPcs.MaxXyz));
         uint sourcePcs = AddInputSide(stages, source, sourceData, intent);
 
+        // The observer is taken as fully adapted, LittleCMS's default, so the absolute intent scales by the two media
+        // white points alone; chad would enter only for a partly adapted observer.
         double[] matrix = [1, 0, 0, 0, 1, 0, 0, 0, 1];
         double[] offset = [0, 0, 0];
         if (intent == RenderingIntent.AbsoluteColorimetric)
@@ -54,7 +60,7 @@ internal static class IccLink
         else if (compensate)
         {
             var blackIn = IccBlackPoint.Detect(source, intent);
-            var blackOut = IccBlackPoint.Detect(target, intent);
+            var blackOut = IccBlackPoint.DetectDestination(target, intent);
             if (blackIn != blackOut)
                 CompensateBlackPoint(blackIn, blackOut, matrix, offset);
         }
@@ -63,13 +69,13 @@ internal static class IccLink
         for (int i = 0; i < 3; i++)
             offset[i] /= IccPcs.MaxXyz;
 
-        AddConversion(stages, sourcePcs, targetData.ConnectionSpace, matrix, offset);
-
-        if (targetData.ConnectionSpace == IccSignature.Lab)
-            stages.Add(IccLabToXyzStage.Instance);
-        stages.Add(new IccMatrixStage(ToArray(D50Colorants(target).Inverse(), IccPcs.MaxXyz)));
-        stages.Add(new IccToneCurveStage(target.Trc, toLinear: false));
-        return new IccPipeline(stages);
+        bool scales = AddConversion(stages, sourcePcs, targetData.ConnectionSpace, matrix, offset);
+        AddOutputSide(stages, target, targetData, intent);
+        if (targetData.ColorSpace == IccSignature.Lab)
+            stages.Add(IccLabUnitsStage.Decode);
+        else if (targetData.ColorSpace == IccSignature.Xyz)
+            stages.Add(IccMatrixStage.Scale(IccPcs.MaxXyz));
+        return new IccPipeline(stages) { ScalesConnectionSpace = scales };
     }
 
     internal static IccProfileData DataOf(ColorProfile profile) =>
@@ -91,47 +97,106 @@ internal static class IccLink
             _ => 1,
         };
 
+    /// <summary>True when the profile has a path from its device values for the intent.</summary>
+    internal static bool HasInputSide(ColorProfile profile, IccProfileData data, RenderingIntent intent) =>
+        (data.DeviceToPcs[TableIndex(intent)] ?? data.DeviceToPcs[0]) is not null || HasCurvePath(profile, data);
+
+    /// <summary>True when the profile has a path to its device values for the intent.</summary>
+    internal static bool HasOutputSide(ColorProfile profile, IccProfileData data, RenderingIntent intent) =>
+        (data.PcsToDevice[TableIndex(intent)] ?? data.PcsToDevice[0]) is not null || HasCurvePath(profile, data);
+
+    /// <summary>True for a profile LittleCMS calls a matrix-shaper: an RGB matrix with curves, or a gray curve.</summary>
+    internal static bool HasCurvePath(ColorProfile profile, IccProfileData data) =>
+        IsMatrixShaper(profile) || GrayCurve(data) is not null;
+
     /// <summary>
     /// Appends the stages from the profile's device values to its connection space and returns that space: the
-    /// intent's table, else the perceptual one, else the matrix and curves.
+    /// intent's table, else the perceptual one, else the matrix and curves, or a gray profile's curve.
     /// </summary>
     internal static uint AddInputSide(List<IccStage> stages, ColorProfile profile, IccProfileData data, RenderingIntent intent)
     {
+        bool labPcs = data.ConnectionSpace == IccSignature.Lab;
         IccLut? lut = data.DeviceToPcs[TableIndex(intent)] ?? data.DeviceToPcs[0];
         if (lut is not null)
         {
+            bool v2Lab = lut.IsLut16 && labPcs;
+            if (v2Lab && data.ColorSpace == IccSignature.Lab)
+                stages.Add(IccMatrixStage.Scale(IccPcs.LabV4ToV2));
             stages.AddRange(lut.Stages());
-            if (lut.IsLut16 && data.ConnectionSpace == IccSignature.Lab)
-                stages.Add(IccMatrixStage.Scale(LabV2ToV4));
-            return data.ConnectionSpace;
+            if (v2Lab)
+                stages.Add(IccMatrixStage.Scale(IccPcs.LabV2ToV4));
         }
-
-        if (!IsMatrixShaper(profile))
+        else if (GrayCurve(data) is { } gray)
+        {
+            stages.Add(new IccGrayInputStage(gray, labPcs));
+        }
+        else if (IsMatrixShaper(profile))
+        {
+            stages.Add(new IccToneCurveStage(profile.Trc, toLinear: true));
+            stages.Add(new IccMatrixStage(ToArray(D50Colorants(profile, data), 1.0 / IccPcs.MaxXyz)));
+            if (labPcs)
+                stages.Add(IccXyzToLabStage.Instance);
+        }
+        else
+        {
             throw new UnsupportedFormatException("The source profile has no table and no matrix for this conversion.");
-        stages.Add(new IccToneCurveStage(profile.Trc, toLinear: true));
-        stages.Add(new IccMatrixStage(ToArray(D50Colorants(profile), 1.0 / IccPcs.MaxXyz)));
-        if (data.ConnectionSpace == IccSignature.Lab)
-            stages.Add(IccXyzToLabStage.Instance);
+        }
         return data.ConnectionSpace;
     }
 
     /// <summary>
-    /// Appends the stages from the connection space <paramref name="from"/> to <paramref name="to"/>; the matrix
-    /// and offset apply in XYZ and are left out when they change nothing.
+    /// Appends the stages from the profile's connection space to its device values: the intent's table, else the
+    /// perceptual one, else the inverted matrix and curves, or the inverse of a gray profile's curve. A grid indexed by
+    /// Lab interpolates trilinearly, as LittleCMS makes it.
     /// </summary>
-    internal static void AddConversion(List<IccStage> stages, uint from, uint to, double[]? matrix, double[]? offset)
+    internal static void AddOutputSide(List<IccStage> stages, ColorProfile profile, IccProfileData data, RenderingIntent intent)
+    {
+        bool labPcs = data.ConnectionSpace == IccSignature.Lab;
+        IccLut? lut = data.PcsToDevice[TableIndex(intent)] ?? data.PcsToDevice[0];
+        if (lut is not null)
+        {
+            bool v2Lab = lut.IsLut16 && labPcs;
+            if (v2Lab)
+                stages.Add(IccMatrixStage.Scale(IccPcs.LabV4ToV2));
+            stages.AddRange(lut.Stages(trilinear: labPcs));
+            if (v2Lab && data.ColorSpace == IccSignature.Lab)
+                stages.Add(IccMatrixStage.Scale(IccPcs.LabV2ToV4));
+        }
+        else if (GrayCurve(data) is { } gray)
+        {
+            stages.Add(new IccGrayOutputStage(gray, labPcs));
+        }
+        else if (IsMatrixShaper(profile))
+        {
+            if (labPcs)
+                stages.Add(IccLabToXyzStage.Instance);
+            stages.Add(new IccMatrixStage(ToArray(D50Colorants(profile, data).Inverse(), IccPcs.MaxXyz)));
+            stages.Add(new IccToneCurveStage(profile.Trc, toLinear: false));
+        }
+        else
+        {
+            throw new UnsupportedFormatException("The target profile has no table and no matrix for this conversion.");
+        }
+    }
+
+    /// <summary>
+    /// Appends the stages from the connection space <paramref name="from"/> to <paramref name="to"/>; the matrix
+    /// and offset apply in XYZ and are left out when they change nothing. Returns whether they were applied.
+    /// </summary>
+    internal static bool AddConversion(List<IccStage> stages, uint from, uint to, double[]? matrix, double[]? offset)
     {
         bool empty = matrix is null || offset is null || IsEmptyLayer(matrix, offset);
         if (from == IccSignature.Lab)
         {
             if (to == IccSignature.Lab && empty)
-                return;
+                return false;
             stages.Add(IccLabToXyzStage.Instance);
         }
         if (!empty)
             stages.Add(new IccMatrixStage(matrix!, offset));
         if (to == IccSignature.Lab)
             stages.Add(IccXyzToLabStage.Instance);
+        return !empty;
     }
 
     private static bool IsEmptyLayer(double[] matrix, double[] offset)
@@ -169,8 +234,12 @@ internal static class IccLink
             ? white
             : (IccPcs.D50X, IccPcs.D50Y, IccPcs.D50Z);
 
-    // ColorProfile.RgbToXyz is adapted to D65; the connection space is D50.
-    private static Matrix3 D50Colorants(ColorProfile profile) => Matrix3.BradfordD50ToD65.Inverse().Multiply(profile.RgbToXyz);
+    // The connection space is D50, as a profile stores its colourants; ColorProfile.RgbToXyz is adapted to D65, and
+    // is all a built-in has.
+    private static Matrix3 D50Colorants(ColorProfile profile, IccProfileData data) =>
+        data.Colorants ?? Matrix3.BradfordD50ToD65.Inverse().Multiply(profile.RgbToXyz);
+
+    private static ToneCurve? GrayCurve(IccProfileData data) => data.ColorSpace == IccSignature.Gray ? data.GrayTrc : null;
 
     private static double[] ToArray(Matrix3 matrix, double scale)
     {
