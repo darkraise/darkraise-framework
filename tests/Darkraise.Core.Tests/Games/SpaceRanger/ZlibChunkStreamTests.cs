@@ -62,14 +62,16 @@ public sealed class ZlibChunkStreamTests
         Assert.Equal(original, ZlibChunkStream.Decompress(packed, 3_000, HeaderSize));
     }
 
+    // The last row passes the ratio check (2,100,000 x 1,032 is over the size), so only the array-length refusal stops it.
     [Theory]
-    [InlineData(2_147_483_591, 0)]
-    [InlineData(2_147_483_647, 0)]
-    [InlineData(33_025, 0)]
-    [InlineData(33_024, 4)]
-    public void Decompress_refuses_a_size_the_input_cannot_hold(int expectedSize, long offset)
+    [InlineData(32, 2_147_483_591, 0)]
+    [InlineData(32, 2_147_483_647, 0)]
+    [InlineData(32, 33_025, 0)]
+    [InlineData(32, 33_024, 4)]
+    [InlineData(2_100_000, 2_147_483_647, 0)]
+    public void Decompress_refuses_a_size_the_input_cannot_hold(int inputLength, int expectedSize, long offset)
     {
-        var src = new byte[32];
+        var src = new byte[inputLength];
         AllocatedBy(() => ZlibChunkStream.Decompress(src, expectedSize), out _);
 
         var allocated = AllocatedBy(() => ZlibChunkStream.Decompress(src, expectedSize), out var thrown);

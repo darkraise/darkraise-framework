@@ -127,7 +127,9 @@ public class KtexAdmissionTests
         foreach (var (format, needed) in Formats)
         {
             var mip = Complete(format);
+            Assert.Equal(needed, mip.Data.Length);
             byte[] whole = Level(format, 8, 8, mip.Pitch, mip.Data).Decode(0, KtexAlpha.Premultiplied);
+            Assert.Equal(256, whole.Length);
 
             byte[] half = Cut(format, needed / 2).Decode(0, KtexAlpha.Premultiplied);
             Assert.Equal(256, half.Length);
@@ -270,17 +272,6 @@ public class KtexAdmissionTests
     }
 
     [Fact]
-    public void Complete_levels_decode()
-    {
-        foreach (var (format, needed) in Formats)
-        {
-            var mip = Complete(format);
-            Assert.Equal(needed, mip.Data.Length);
-            Assert.Equal(256, Level(format, 8, 8, mip.Pitch, mip.Data).Decode(0, KtexAlpha.Premultiplied).Length);
-        }
-    }
-
-    [Fact]
     public void Stored_steps_check_the_token()
     {
         var token = Cancelled();
@@ -332,6 +323,7 @@ public class KtexAdmissionTests
         {
             var mip = Complete(format);
             Assert.True(KtexDecoder.TryDecode(Whole(format), out var whole));
+            Assert.Equal(format, whole!.Format);
 
             byte[] half = File(format, 8, 8, mip.Pitch, (uint)needed, mip.Data[..(needed / 2)]);
             Assert.True(KtexDecoder.TryDecode(half, out var image));
@@ -447,20 +439,5 @@ public class KtexAdmissionTests
         Assert.False(KtexDecoder.TryDecode(cut, out _, DecodeLimits.Default));
 
         Assert.Throws<ArgumentNullException>(() => KtexDecoder.TryDecode(file, out _, null!));
-    }
-
-    [Fact]
-    public void Complete_textures_decode_through_TryDecode()
-    {
-        byte[] pixels = Pattern(256);
-        foreach (var format in new[] { KtexPixelFormat.Dxt1, KtexPixelFormat.Dxt3, KtexPixelFormat.Dxt5, KtexPixelFormat.Rgba })
-        {
-            Assert.True(KtexDecoder.TryDecode(KtexEncoder.Encode(pixels, 8, 8, format), out var image));
-            Assert.Equal(format, image!.Format);
-        }
-
-        byte[] rgb = KtexFile.FromLevels(KtexPixelFormat.Rgb, [new KtexLevel(8, 8, pixels)]).ToBytes();
-        Assert.True(KtexDecoder.TryDecode(rgb, out var rgbImage));
-        Assert.Equal(KtexPixelFormat.Rgb, rgbImage!.Format);
     }
 }

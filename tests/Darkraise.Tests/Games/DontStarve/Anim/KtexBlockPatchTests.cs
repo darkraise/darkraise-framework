@@ -256,6 +256,28 @@ public class KtexBlockPatchTests
     }
 
     [Fact]
+    public void Dxt3_changed_blocks_decode_to_the_new_pixels()
+    {
+        var (page, _) = Dxt3PageAndEdit();
+        byte[] colour = [200, 100, 50, 255];
+        byte[] edit = page.Decode(0, KtexAlpha.Premultiplied);
+        for (int y = Dxt3EditRect.Y; y < Dxt3EditRect.Y + Dxt3EditRect.Height; y++)
+        for (int x = Dxt3EditRect.X; x < Dxt3EditRect.X + Dxt3EditRect.Width; x++)
+            colour.CopyTo(edit, (y * 64 + x) * 4);
+
+        byte[] decoded = KtexBlockPatch.Apply(page, edit, [Dxt3EditRect], out _).Decode(0, KtexAlpha.Premultiplied);
+
+        for (int y = Dxt3EditRect.Y; y < Dxt3EditRect.Y + Dxt3EditRect.Height; y++)
+        for (int x = Dxt3EditRect.X; x < Dxt3EditRect.X + Dxt3EditRect.Width; x++)
+        {
+            int at = (y * 64 + x) * 4;
+            for (int c = 0; c < 3; c++)
+                Assert.InRange(decoded[at + c], colour[c] - 8, colour[c] + 8);
+            Assert.Equal(255, decoded[at + 3]);
+        }
+    }
+
+    [Fact]
     public void Dxt3_page_patches_block_by_block()
     {
         var (page, edit) = Dxt3PageAndEdit();
