@@ -254,7 +254,10 @@ subquery and does not re-check its rows against a concurrent commit (README, Bul
 
 **Row versions.** `[Timestamp]` and `IsRowVersion()` take a `uint` property, mapped to PostgreSQL's system column
 `xmin` as Npgsql's provider maps it; a `byte[]` (SQL Server's `rowversion`) fails the model build with a line naming
-`uint` and `xmin`, and `uint` is mapped only as a row version. A raw SQL root of a row-versioned type selects the
+`uint` and `xmin`, and `uint` is mapped only as a row version. A column name other than `xmin`, a column type, a
+default, a length or another value generation on a row version, by a fluent call or by `[Column]`, `[MaxLength]` or
+`[DatabaseGenerated]`, fails the model build, and so does `IsConcurrencyToken(false)`, since a row version is always
+a token; EF Core applies each of them. A raw SQL root of a row-versioned type selects the
 column itself, `SELECT *, xmin FROM …`, because `SELECT *` returns no system column: adding a row version to a type
 changes what every `FromSql` over it must select
 ([`PropertyBuilder<TProperty>`](#microsoftentityframeworkcoremetadatabuilderspropertybuildertproperty),
