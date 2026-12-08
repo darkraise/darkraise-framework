@@ -275,7 +275,7 @@ nullable value follows C# (`ClaimId == claim` and
 |---|---|
 | `CreateJobAsync` | one `INSERT`. An id that exists throws the module's `DbUpdateException` (SQLSTATE 23505 inside), as `EfCoreJobStorage` does; the file store overwrites |
 | `GetJobAsync` | one read by key |
-| `UpdateJobAsync(job, expected)` | one update of every column but `Id` `WHERE Id = id AND State = expected AND ClaimId = job.ClaimId`; true when one row changed. When `job.State` is `Processing`, whatever `expected` is: `HeartbeatAt` becomes the later of the stored and the given one, a null on either side yielding the other (a `CASE` in the set value), and the store reads the stored value back onto `job` in the same transaction as the update, where the row is locked, so it is the value written. When `job.State` is any other state: one statement, no transaction; `ClaimId` and `HeartbeatAt` are written null and, after a success, cleared on `job`. A false result leaves `job` as it was given |
+| `UpdateJobAsync(job, expected)` | one update of every column but `Id` `WHERE Id = id AND State = expected AND ClaimId = job.ClaimId`; true when one row changed. When `job.State` is `Processing`, whatever `expected` is: `HeartbeatAt` becomes the later of the stored and the given one, a null on either side yielding the other (a `CASE` in the set value), and the store reads the stored value back in the same transaction as the update, where the row is locked, so it is the value written, and assigns it to `job` only after the commit succeeded. When `job.State` is any other state: one statement, no transaction; `ClaimId` and `HeartbeatAt` are written null and, after a success, cleared on `job`. A false result leaves `job` as it was given |
 | `DeleteJobAsync` | one delete by key; history rows stay, as in both existing stores |
 | `GetJobsByStateAsync` | `State`, newest first, then `Id` descending (one backward scan of the index); a negative `skip` is 0; `take <= 0` returns empty with no I/O |
 | `FetchNextJobAsync` | §3.6 |
@@ -292,9 +292,11 @@ nullable value follows C# (`ClaimId == claim` and
 
 **A failure midway through the per-row updates** of the scheduled transition or the requeue: when at least one row was
 changed, the method stops, logs one Warning without values to `Jobs.Storage` and returns the rows changed so far, so
-the caller writes their history entries; the rows not reached are found by the next pass. When no row was changed,
-the exception propagates. Cancellation is never swallowed: it propagates, and the rows already changed are found by
-the next pass without their history entry.
+the caller writes their history entries; the rows not reached are found by the next pass. A row whose update failed
+with an unknown outcome may have been changed and is then outside the result, with no history entry. When no row was
+changed, the exception propagates. Cancellation, meaning the caller's token (a command timeout is a failure and
+follows the rule above), is never swallowed: it propagates, and the rows already changed stay changed and have no
+history entry, the loss the callers already have with the file store when their history write is cancelled.
 
 ### 3.6 Claiming a job
 
@@ -339,7 +341,9 @@ its heartbeat is never renewed and `RequeueAbandonedJobsAsync` re-enqueues it.
 - The store's own log lines, to the `Jobs.Storage` logger when it has one: the tables were created (Information), a
   claim call gave up after its lost races (Debug, the count), characters were replaced (Debug, the count), a
   scheduled transition or a requeue stopped midway (Warning, the count changed). Its contexts log their commands as
-  the data module does.
+  the data module does. A store built with the public constructor has no `Jobs.Storage` logger, so its midway stop
+  shows only as the failed command its context logs at Error, and only when the host set `UseLogger` on the options;
+  the constructor's doc comment and the README say so.
 - No exception message or log line the store adds carries a job id, an argument, an error text or another value
   (gate 9).
 
@@ -392,7 +396,9 @@ its heartbeat is never renewed and `RequeueAbandonedJobsAsync` re-enqueues it.
   state or claim changes nothing; a job that failed and was re-enqueued for a retry after a fetcher read it is not
   claimed from that read. An interleaving is forced without a production hook: a second connection holds a row lock
   so the store's statement waits, commits the competing change and releases; the upsert's three rounds use a
-  `BEFORE INSERT` trigger in the test's schema that raises SQLSTATE 23505.
+  `BEFORE INSERT` trigger in the test's schema that raises SQLSTATE 23505, and the midway failure a `BEFORE UPDATE`
+  trigger on the jobs table that raises a non-transient SQLSTATE for one job id, with the store built with a logger
+  so the Warning can be counted.
 - **Golden SQL** (xUnit, no server): the module keys a statement's text by its shape and by which of its values are
   null, so a conditional write has several texts. Pinned: `UpdateJobAsync` with and without a claim, to `Processing`
   and to another state; the claim; `RenewClaimAsync`; the scheduled transition; `TryAdvanceRecurringJobAsync` with a
@@ -457,13 +463,13 @@ A27. [test, high] The NativeAOT publish of the data test app reports zero trim a
 A28. [test, neg, high] The existing golden SQL tests of epics 12 to 18 pass with no golden text edited: a context that does not override the model variant builds the model and the statements it built before.
 A29. [test, neg, high] No exception message or log line added by the store holds a job id, an argument, an error text or a time.
 A30. [test, high] The README sample for the store equals the test body between its markers, and each new public type carries doc comments in a folder where CS1591 is an error.
-A31. [test, high] The two statements of a purge batch, and the update and read of an `UpdateJobAsync` whose record is `Processing`, run inside one transaction begun at READ COMMITTED (the context's log shows them between one `BEGIN` and its `COMMIT`); no other method of the store begins a transaction, and none sends more than two statements inside one.
+A31. [test, high] The two statements of a purge batch, and the update and read of an `UpdateJobAsync` whose record is `Processing`, run inside one transaction begun at READ COMMITTED (the context's log shows them between one `BEGIN` and its `COMMIT`); no other `IJobStorage` member begins a transaction, and none sends more than two statements inside one. Schema creation runs in the data module's own transaction and is outside this statement.
 A32. [test, high] A store registered with `UseDatabaseStorage` in a container that has an `ISimpleLoggerFactory` writes "tables created" to the `Jobs.Storage` logger and its contexts' commands to the `Darkraise.Data.DbContext` logger; a `UseLogger` in the host's delegate replaces the latter.
 A33. [test, neg, high] `UpsertRecurringJobAsync` whose row is deleted and inserted by others on each round throws after three rounds instead of returning with nothing stored.
 A34. [test, high] A store registered with a delegate that names only the provider has retries on, and an outcome write (`UpdateJobAsync`) that fails once with a transient error succeeds; one whose delegate calls `EnableRetryOnFailure(0)` has none, and the same failure is thrown.
 A35. [test, neg, high] Against three tables of the default names that lack the claim columns (the shape `Darkraise.Jobs.EFCore` creates), the store's `EnsureCreatedAsync` and its first operation under `AutoCreateTables` throw `InvalidOperationException` naming `TablePrefix` and `Schema`, and no row of those tables is changed or deleted.
 A36. [test, neg, high] A job that was claimed, failed and re-enqueued for a retry after a fetcher read it as a candidate is not claimed from that read: the fetcher's update changes no row, and the job it finally returns carries the stored `RetryCount` and `LastError`.
-A37. [test, high] When a per-row update of `FetchAndEnqueueDueScheduledJobsAsync` or `RequeueAbandonedJobsAsync` fails after at least one row was changed, the call returns the rows changed so far and logs one Warning without values; when the first update fails, the exception is thrown; two concurrent sweeps return each abandoned job once between them.
+A37. [test, high] When a per-row update of `FetchAndEnqueueDueScheduledJobsAsync` or `RequeueAbandonedJobsAsync` fails after at least one row was changed, the call returns the rows changed so far and logs one Warning without values; when an update fails before any row was changed, the exception is thrown; a call cancelled after at least one row was changed throws `OperationCanceledException` and the changed rows stay changed; two concurrent sweeps return each abandoned job once between them.
 
 ## 5. Riskiest assumption
 
@@ -578,7 +584,9 @@ and 5 Nit, applied except where a line says otherwise.
 
 Fable's spec review, round 1 (`dforge:judge-fable`, 2026-12-08; report
 `.dforge/spec-review-2026-12-08-data-job-storage-design-1-report.md`): 25 rulings, nothing undecided, one High of
-its own left open, fixed here and checked by round 2. Its nine Medium and nine Nit findings are applied.
+its own left open, fixed here. Its nine Medium and nine Nit findings are applied. Round 2
+(`.dforge/spec-review-2026-12-08-data-job-storage-design-2-report.md`) checked only that fix: 3 rulings, nothing
+undecided, no Blocker or High open; its wording corrections are applied.
 
 - Owner decision 3 — delivered by §3.5, §3.6, §6 and A3 to A10.
 - Owner decision 4 — delivered by §3.5, §3.6, A3, A12 and A13; no raw SQL, no tracked save.
@@ -616,3 +624,9 @@ its own left open, fixed here and checked by round 2. Its nine Medium and nine N
   (§3.5, A31); the Jobs server's two further hazards described and deferred (§3.7, register rows 6 and 7); the
   index set confirmed by plans before the freeze (§3.3, §5); the first-use gate's three cases and the options'
   null and empty values (§3.1).
+- Round 2, the High finding — answered: the store's two transactions take two savepoints and one, the per-row
+  updates take none, no row lock spans a round trip and no deadlock between them is possible.
+- Round 2, the fix — introduces no Blocker or High: the midway-failure rule and the two-statement transaction of
+  `UpdateJobAsync` to `Processing` are sound.
+- Round 2, A31 and A37 — checkable and consistent with §3.5, once A31 is scoped to `IJobStorage` members and §3.9
+  names the trigger that forces A37's failure.
