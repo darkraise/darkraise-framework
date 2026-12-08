@@ -1,6 +1,4 @@
-#if DATA_DRIVER_POSTGRES
 using System.Globalization;
-using Darkraise.Data.Drivers;
 using Darkraise.Jobs;
 
 namespace Darkraise.Data.Testing.Jobs;
@@ -11,15 +9,24 @@ namespace Darkraise.Data.Testing.Jobs;
 /// </summary>
 internal static class JobStoreChecks
 {
-    internal static async Task<long> ScalarAsync(DatabaseConnection connection, string sql, CancellationToken cancellation)
+#if DATA_DRIVER_POSTGRES
+    internal static async Task<long> ScalarAsync(
+        Darkraise.Data.Drivers.DatabaseConnection connection,
+        string sql,
+        CancellationToken cancellation
+    )
     {
-        RowReader reader = await connection.CreateCommand(sql).ExecuteReaderAsync(cancellation).ConfigureAwait(false);
+        Darkraise.Data.Drivers.RowReader reader = await connection
+            .CreateCommand(sql)
+            .ExecuteReaderAsync(cancellation)
+            .ConfigureAwait(false);
         await using (reader.ConfigureAwait(false))
         {
             Check.True(await reader.ReadAsync(cancellation).ConfigureAwait(false), "a scalar read returns a row");
             return reader.GetInt64(0);
         }
     }
+#endif
 
     // Every column of a job, the claim and the heartbeat included, so that two jobs compare as text; a long text is
     // its length.
@@ -66,6 +73,7 @@ internal static class JobStoreChecks
             recurring.LastJobState?.ToString()
         );
 
+#if DATA_DRIVER_POSTGRES
     // The commands a store sent from index `from` on: R for a read, C for a conditional update, ? for anything else.
     internal static string Shape(JobStoreScope scope, int from) =>
         string.Concat(
@@ -81,6 +89,7 @@ internal static class JobStoreChecks
     // The lines the stores logged from index `from` on.
     internal static string Logged(JobStoreScope scope, int from) =>
         string.Join('|', scope.StoreLog.Skip(from).Select(line => $"{line.Level}: {line.Message}"));
+#endif
 
     private static string? Text(string? text) =>
         text is { Length: > 64 } ? string.Create(CultureInfo.InvariantCulture, $"[{text.Length} characters]") : text;
@@ -88,4 +97,3 @@ internal static class JobStoreChecks
     internal static string? Ticks(DateTime? time) =>
         time is { } value ? $"{value.Ticks.ToString(CultureInfo.InvariantCulture)}{value.Kind}" : null;
 }
-#endif
