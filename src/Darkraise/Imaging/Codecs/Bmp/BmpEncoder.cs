@@ -74,6 +74,8 @@ internal static class BmpEncoder
         // Checked only now: the caller may reuse the first frame's buffer once the enumerator advances.
         if (frame.MoveNext())
             throw new ArgumentException("BMP encodes a single frame.", nameof(frames));
+        // Advancing the frames can run caller code after the last band's check.
+        cancellationToken.ThrowIfCancellationRequested();
         output.Write(head);
         output.Write(pixels.Span);
         if (profile is not null)

@@ -34,15 +34,27 @@ internal static class BmpRle
         public int Y;
     }
 
-    // Decodes the stream into the sink, band by band; the warning of a stream that is damaged, or null.
+    // Decode holds the whole stream while it walks the bands, so the stream is charged to the input limit here: a
+    // caller of the codec alone has not passed the registry's check of the source's length.
+    internal static void CheckStream(IByteSource source, in BmpHeader bmp, DecodeLimits limits)
+    {
+        long stored = source.Length - bmp.PixelOffset;
+        long limit = Math.Min(limits.MaxInputBytes, Array.MaxLength);
+        if (stored > limit)
+            throw new ImageLimitExceededException($"The BMP run-length stream is {stored} bytes; the limit is {limit}.");
+    }
+
+    // Decodes the stream into the sink, band by band; the warning of a stream that is damaged, or null. The caller
+    // has passed CheckStream.
     internal static DecodeWarning? Decode(IByteSource source, in BmpHeader bmp, IPixelSink sink, CancellationToken ct)
     {
-        int length = (int)Math.Min(source.Length - bmp.PixelOffset, Array.MaxLength);
+        int length = checked((int)(source.Length - bmp.PixelOffset));
         byte[] stream = CodecBuffers.Rent(length);
         try
         {
-            int read = source.ReadAt(bmp.PixelOffset, stream.AsSpan(0, length));
-            return Decode(stream.AsSpan(0, read), in bmp, sink, ct);
+            if (source.ReadAt(bmp.PixelOffset, stream.AsSpan(0, length)) < length)
+                throw new MalformedFileException("The source ended before the length it reports.");
+            return Decode(stream.AsSpan(0, length), in bmp, sink, ct);
         }
         finally
         {

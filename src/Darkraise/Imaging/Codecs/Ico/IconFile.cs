@@ -41,6 +41,9 @@ internal sealed class IconFile
 
     internal static readonly PixelFormat[] EncodeFormats = [PixelFormat.Bgra8, PixelFormat.Rgba8];
 
+    // What the codecs hand out: a caller that casts the list back cannot rewrite the array the encoder checks.
+    internal static readonly IReadOnlyList<PixelFormat> EncodeFormatList = Array.AsReadOnly(EncodeFormats);
+
     internal const string TruncatedCode = "ico.truncated";
     internal const string CorruptEntryCode = "ico.corrupt-entry";
 
@@ -287,7 +290,12 @@ internal sealed class IconFile
             // The payload is decoded under the caller's limits alone, and neither the frame nor the region of the
             // request reaches it. Its warnings and its exceptions pass through.
             var payload = new DecodeRequest { Limits = request.Limits };
-            ImageInfo decoded = PngPayloads.Decode(range, payload, new BmpCodec.PayloadSink(target, header), cancellationToken);
+            ImageInfo decoded = PngPayloads.Decode(
+                range,
+                payload,
+                new BmpCodec.PayloadSink(target, header, cancellationToken),
+                cancellationToken
+            );
             if (decoded.Warnings.Count > 0)
                 (payloadWarnings ??= []).AddRange(decoded.Warnings);
         }

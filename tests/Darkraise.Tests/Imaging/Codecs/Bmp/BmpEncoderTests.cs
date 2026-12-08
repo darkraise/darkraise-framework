@@ -576,6 +576,25 @@ public sealed class BmpEncoderTests
         Assert.Equal([0L], seen);
     }
 
+    // The frames are advanced once more after the last band's check, so only the check before the first write sees a
+    // cancel that arrives there.
+    [Fact]
+    public void A_cancel_after_the_last_band_writes_nothing()
+    {
+        byte[] pixels = Image(1, 4, (_, y) => Colour(y % 4));
+        using var cts = new CancellationTokenSource();
+        IEnumerable<EncodeFrame> Frames()
+        {
+            yield return Frame(pixels, 1, 4);
+            cts.Cancel();
+        }
+        using var output = new MemoryStream();
+
+        Assert.ThrowsAny<OperationCanceledException>(() => Codec.Encode(Frames(), output, new BmpEncoderOptions(), cts.Token));
+
+        Assert.Equal(0, output.Length);
+    }
+
     [Fact]
     public void An_uncancelled_encode_checks_every_band()
     {

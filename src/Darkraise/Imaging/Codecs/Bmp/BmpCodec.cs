@@ -30,6 +30,9 @@ public sealed class BmpCodec : IImageCodec
     private const int HeadBytes = 2048;
 
     private static readonly ImageFormatInfo Info = new("bmp", "BMP", ["image/bmp"], [".bmp", ".dib"]);
+
+    // What EncodeFormats hands out: a caller that casts the list back cannot rewrite the array the encoder checks.
+    private static readonly IReadOnlyList<PixelFormat> Encoded = Array.AsReadOnly(BmpEncoder.Formats);
     private static readonly PngCodec PngPayloads = new();
     private static readonly JpegCodec JpegPayloads = new();
 
@@ -40,7 +43,7 @@ public sealed class BmpCodec : IImageCodec
     public CodecCapabilities Capabilities => CodecCapabilities.Decode | CodecCapabilities.Encode;
 
     /// <inheritdoc />
-    public IReadOnlyList<PixelFormat> EncodeFormats => BmpEncoder.Formats;
+    public IReadOnlyList<PixelFormat> EncodeFormats => Encoded;
 
     /// <inheritdoc />
     public MetadataSupport MetadataSupport => MetadataSupport.IccProfile;
@@ -95,6 +98,8 @@ public sealed class BmpCodec : IImageCodec
         if (bmp.HoldsPayload)
             return DecodePayload(source, bmp, header, request.Limits, sink, cancellationToken);
 
+        if (bmp.Encoding != BmpEncoding.Uncompressed)
+            BmpRle.CheckStream(source, in bmp, request.Limits);
         sink.Begin(header);
         if (bmp.Encoding != BmpEncoding.Uncompressed)
             return Describe(bmp, profile, BmpRle.Decode(source, in bmp, sink, cancellationToken));
@@ -177,13 +182,13 @@ public sealed class BmpCodec : IImageCodec
         IImageCodec codec = PayloadCodec(bmp);
         using var payload = new SliceSource(source, bmp.PixelOffset, bmp.PayloadLength);
         ImageInfo stored = IdentifyPayload(codec, payload, bmp, limits, ct);
-        ImageInfo decoded = codec.Decode(payload, new DecodeRequest { Limits = limits }, new PayloadSink(sink, header), ct);
+        ImageInfo decoded = codec.Decode(payload, new DecodeRequest { Limits = limits }, new PayloadSink(sink, header, ct), ct);
         return Describe(bmp, header.IccProfile, null) with { BitsPerSample = stored.BitsPerSample, Warnings = decoded.Warnings };
     }
 
     // Hands the payload codec's rows on as Bgra8 under the BMP's own header; rows of another format are converted
     // in bands of at most BandRows rows, however many the payload codec writes at once.
-    internal sealed class PayloadSink(IPixelSink inner, ImageHeader header) : IFormatChoosingSink
+    internal sealed class PayloadSink(IPixelSink inner, ImageHeader header, CancellationToken ct = default) : IFormatChoosingSink
     {
         private PixelFormat _format;
 
@@ -215,6 +220,7 @@ public sealed class BmpCodec : IImageCodec
             {
                 for (int first = 0; first < rowCount; first += BandRows)
                 {
+                    ct.ThrowIfCancellationRequested();
                     int count = Math.Min(BandRows, rowCount - first);
                     ReadOnlySpan<byte> source = rows[(first * stride)..];
                     PixelConverter.ConvertRows(_format, source, stride, PixelFormat.Bgra8, band, outStride, width, count);
@@ -295,10 +301,11 @@ public sealed class BmpCodec : IImageCodec
         byte[] band = CodecBuffers.Rent(outStride * bandRows);
         try
         {
-            for (int bandY = 0; bandY < height; bandY += BandRows)
+            // Stepped by the band's own rows: a fixed step would pass int.MaxValue under lifted limits.
+            for (int bandY = 0, rows; bandY < height; bandY += rows)
             {
                 CodecCheckpoints.Check(CodecCheckpoints.BmpBand, bandY, ct);
-                int rows = Math.Min(BandRows, height - bandY);
+                rows = Math.Min(BandRows, height - bandY);
                 int firstSourceRow = bmp.TopDown ? bandY : height - bandY - rows;
                 long offset = bmp.PixelOffset + ((long)firstSourceRow * stride);
                 int length = (int)Math.Clamp(source.Length - offset, 0, (long)rows * stride);

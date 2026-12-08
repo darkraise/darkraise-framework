@@ -235,8 +235,8 @@ internal static class BmpHeaderReader
     }
 
     // The masks are header fields from header byte 40 on. A 40-byte header's masks follow it instead, and those
-    // bytes then belong to neither the palette nor the pixel data; a header too short to hold a mask leaves it
-    // zero. A zero mask is a channel that reads 0, or for alpha an opaque image.
+    // bytes then belong to neither the palette nor the pixel data; any other header too short to hold the masks its
+    // compression stores is refused. A zero mask is a channel that reads 0, or for alpha an opaque image.
     private static Masks ReadMasks(
         ReadOnlySpan<byte> file,
         int headerSize,
@@ -253,19 +253,23 @@ internal static class BmpHeaderReader
                 : new Masks(new MaskChannel(0xFF0000), new MaskChannel(0x00FF00), new MaskChannel(0x0000FF), MaskChannel.Empty);
         }
 
-        int held = Math.Max(0, (headerSize - 40) / 4);
         if (headerSize == 40)
         {
-            held = storedMasks;
             bytesAfterHeader = storedMasks * 4;
             if (file.Length < MaskOffset + bytesAfterHeader)
                 throw new MalformedFileException("The BMP colour masks are truncated.");
         }
-        uint red = held > 0 ? ReadU32(file, MaskOffset) : 0;
-        uint green = held > 1 ? ReadU32(file, MaskOffset + 4) : 0;
-        uint blue = held > 2 ? ReadU32(file, MaskOffset + 8) : 0;
+        else if ((headerSize - 40) / 4 < storedMasks)
+        {
+            throw new MalformedFileException(
+                $"The BMP header of {headerSize} bytes cannot hold the {storedMasks} colour masks its compression stores."
+            );
+        }
+        uint red = ReadU32(file, MaskOffset);
+        uint green = ReadU32(file, MaskOffset + 4);
+        uint blue = ReadU32(file, MaskOffset + 8);
         // BI_BITFIELDS has an alpha mask only in a 56, 108 or 124-byte header: the other sizes keep other fields there.
-        bool hasAlpha = storedMasks == 4 ? held > 3 : headerSize is 56 or 108 or 124;
+        bool hasAlpha = storedMasks == 4 || headerSize is 56 or 108 or 124;
         uint alpha = hasAlpha ? ReadU32(file, MaskOffset + 12) : 0;
 
         uint outside = bitCount == 16 ? 0xFFFF0000u : 0;

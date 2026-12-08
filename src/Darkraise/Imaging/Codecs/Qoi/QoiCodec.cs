@@ -67,6 +67,9 @@ public sealed class QoiCodec : IImageCodec
 
     private static readonly PixelFormat[] Encoded = [PixelFormat.Rgb8, PixelFormat.Rgba8, PixelFormat.Bgra8];
 
+    // What EncodeFormats hands out: a caller that casts the list back cannot rewrite the array Encode checks.
+    private static readonly IReadOnlyList<PixelFormat> EncodedList = Array.AsReadOnly(Encoded);
+
     /// <inheritdoc />
     public ImageFormatInfo Format => Info;
 
@@ -74,7 +77,7 @@ public sealed class QoiCodec : IImageCodec
     public CodecCapabilities Capabilities => CodecCapabilities.Decode | CodecCapabilities.Encode;
 
     /// <inheritdoc />
-    public IReadOnlyList<PixelFormat> EncodeFormats => Encoded;
+    public IReadOnlyList<PixelFormat> EncodeFormats => EncodedList;
 
     /// <inheritdoc />
     public MetadataSupport MetadataSupport => MetadataSupport.None;
@@ -424,7 +427,9 @@ public sealed class QoiCodec : IImageCodec
                 else
                 {
                     int available = _held - _at;
-                    if (available < MaxChunkBytes && HeaderBytes + _windowAt + _held < _length)
+                    // Eight bytes, not a chunk's five: the end marker is told from eight index chunks only with all
+                    // of it in the window.
+                    if (available < EndMarker.Length && HeaderBytes + _windowAt + _held < _length)
                         available = Refill();
                     int at = _at;
                     int first = available > 0 ? buffer[at] : 0;

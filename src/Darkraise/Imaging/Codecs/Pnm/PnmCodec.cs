@@ -34,6 +34,9 @@ public sealed class PnmCodec : IImageCodec
 
     private const int InputBytes = 1 << 16;
 
+    // What EncodeFormats hands out: a caller that casts the list back cannot rewrite the array the encoder checks.
+    private static readonly IReadOnlyList<PixelFormat> Encoded = Array.AsReadOnly(PnmEncoder.Formats);
+
     private static readonly ImageFormatInfo Info = new(
         "pnm",
         "PNM",
@@ -55,7 +58,7 @@ public sealed class PnmCodec : IImageCodec
     public CodecCapabilities Capabilities => CodecCapabilities.Decode | CodecCapabilities.Encode;
 
     /// <inheritdoc />
-    public IReadOnlyList<PixelFormat> EncodeFormats => PnmEncoder.Formats;
+    public IReadOnlyList<PixelFormat> EncodeFormats => Encoded;
 
     /// <inheritdoc />
     public MetadataSupport MetadataSupport => MetadataSupport.None;
