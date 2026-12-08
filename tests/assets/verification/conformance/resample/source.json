@@ -1,0 +1,27 @@
+{
+  "stb": {
+    "name": "stb_image_resize2.h",
+    "version": "2.51",
+    "commit": "a4f303e34a92d1410d510cbe85a1781ce4b8c9fd",
+    "url": "https://raw.githubusercontent.com/nothings/stb_image_resize/a4f303e34a92d1410d510cbe85a1781ce4b8c9fd/stb_image_resize2.h",
+    "sha256": "9a653683b5fafba0f5c7911d163ede7d92c64dcd1e482407bd8b44aa155925ce",
+    "licence": "MIT or public domain (Unlicense), the header's own licence block"
+  },
+  "record": {
+    "compared": 462,
+    "excluded": 42,
+    "excludedByFilter": {
+      "Nearest": 0,
+      "Box": 36,
+      "Bilinear": 0,
+      "Bicubic": 2,
+      "Mitchell": 2,
+      "Lanczos3": 2
+    },
+    "modelMaxError": {
+      "u8": 1.0,
+      "u16": 1.0,
+      "f32": 2.98e-07
+    }
+  }
+}
