@@ -509,7 +509,7 @@ public abstract partial class Control : IDisposable
     /// <summary>
     /// Alpha multiplier applied when this control (and its descendants) are painted.
     /// Range: 0.0 (fully transparent) to 1.0 (fully opaque, default).
-    /// Values are clamped. Setting this property calls <see cref="Invalidate"/>.
+    /// Values are clamped. Setting this property calls <see cref="Invalidate()"/>.
     /// </summary>
     public float Opacity
     {
@@ -1831,7 +1831,7 @@ public abstract partial class Control : IDisposable
     // ── Rendering helpers ──
 
     /// <summary>
-    /// Test seam: how many times <see cref="Invalidate"/> has run on this control. A repaint request has no other
+    /// Test seam: how many times <see cref="Invalidate()"/> has run on this control. A repaint request has no other
     /// observable without a live HWND, so this is what lets a test pin that a paint-only setter repaints.
     /// </summary>
     internal int InvalidateCountForTest { get; private set; }
@@ -1846,6 +1846,35 @@ public abstract partial class Control : IDisposable
         else if (Handle != IntPtr.Zero)
         {
             NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
+        }
+    }
+
+    /// <summary>
+    /// Repaints only <paramref name="localBounds"/> (local logical coordinates), rounded outward to whole pixels and
+    /// clipped to this control's box and its clipping ancestors, with no overscan. Escalates to the whole window where
+    /// <see cref="Invalidate()"/> does; an empty result invalidates nothing.
+    /// </summary>
+    public void Invalidate(RectangleF localBounds)
+    {
+        InvalidateCountForTest++;
+        var left = Math.Max(0, (int)MathF.Floor(localBounds.Left));
+        var top = Math.Max(0, (int)MathF.Floor(localBounds.Top));
+        var right = Math.Min(Width, (int)MathF.Ceiling(localBounds.Right));
+        var bottom = Math.Min(Height, (int)MathF.Ceiling(localBounds.Bottom));
+        if (right <= left || bottom <= top)
+            return;
+
+        if (IsVisualNode)
+        {
+            InvalidateVisualNode(new Rectangle(left, top, right - left, bottom - top));
+        }
+        else if (Handle != IntPtr.Zero)
+        {
+            var rect = new RECT(left, top, right, bottom);
+            unsafe
+            {
+                NativeMethods.InvalidateRect(Handle, (IntPtr)(&rect), false);
+            }
         }
     }
 
@@ -2115,7 +2144,7 @@ public abstract partial class Control : IDisposable
     /// </summary>
     internal virtual void SyncBoxStyleToState() { }
 
-    private void InvalidateVisualNode()
+    private void InvalidateVisualNode(Rectangle? local = null)
     {
         SyncBoxStyleToState();
         bool wholeWindow = false;
@@ -2143,7 +2172,14 @@ public abstract partial class Control : IDisposable
             return;
         }
 
-        if (ComputeDirtyExtent(window) is { } extent)
+        if (
+            (
+                local is { } part
+                    ? ToWindow(window, part.X + X, part.Y + Y, part.Right + X, part.Bottom + Y)
+                    : ComputeDirtyExtent(window)
+            ) is
+            { } extent
+        )
         {
             window.InvalidateRegion(extent);
             LastInvalidationForHostTest = new InvalidationForHostTest(extent.X, extent.Y, extent.Width, extent.Height, false);
@@ -2185,6 +2221,13 @@ public abstract partial class Control : IDisposable
         top -= overscan.Top;
         right += overscan.Right;
         bottom += overscan.Bottom;
+        return ToWindow(window, left, top, right, bottom);
+    }
+
+    // Carries a rectangle in the parent's coordinates to the window's, cut to every clipping ancestor; null when
+    // nothing of it can be on screen.
+    private Rectangle? ToWindow(Window window, int left, int top, int right, int bottom)
+    {
         Control node = this;
         while (true)
         {

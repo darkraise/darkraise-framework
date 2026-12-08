@@ -275,6 +275,8 @@ public sealed partial class CommitGraph : Control
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
         var tokens = Tokens;
+        // Rebuilt by walking every visible row, also when only two rows are dirty after a hover change, so hit
+        // testing never loses a chip outside the repainted rows.
         _badgeBounds.Clear();
         _trailingBadges.Clear();
         var state = ctx.SaveState();
@@ -679,13 +681,15 @@ public sealed partial class CommitGraph : Control
         var scrollbarChanged = Overflowing ? _scrollbar.UpdateHover(Track, x, y) : _scrollbar.ClearHover();
         var row = _scrollbar.IsHovered ? -1 : RowAtPoint(x, y);
         SyncBadgeTooltip(row, x, y);
-        if (row != _hovered)
+        if (row != _hovered && !scrollbarChanged)
+        {
+            InvalidateRow(_hovered);
+            InvalidateRow(row);
+            _hovered = row;
+        }
+        else if (row != _hovered || scrollbarChanged)
         {
             _hovered = row;
-            Invalidate();
-        }
-        else if (scrollbarChanged)
-        {
             Invalidate();
         }
     }
@@ -718,10 +722,21 @@ public sealed partial class CommitGraph : Control
         base.OnMouseLeave();
         CloseBadgeTooltip();
         _pointer = null;
-        var changed = _scrollbar.ClearHover() | _hovered != -1;
+        var scrollbarChanged = _scrollbar.ClearHover();
+        var hovered = _hovered;
         _hovered = -1;
-        if (changed)
+        if (scrollbarChanged)
             Invalidate();
+        else
+            InvalidateRow(hovered);
+    }
+
+    private void InvalidateRow(int index)
+    {
+        if (index < 0)
+            return;
+        var content = Content;
+        Invalidate(new RectangleF(content.X, content.Y + index * RowHeight - _offset, content.Width - Track.Width, RowHeight));
     }
 
     // Three rows per wheel notch; returning false at an edge lets an outer scroller take the wheel.
