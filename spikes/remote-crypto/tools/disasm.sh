@@ -8,6 +8,9 @@
 #      entries.txt and units.txt name into <out.txt>, with the JIT's summary of what it compiled at which tier.
 #      The second, under DOTNET_ReadyToRun=0, lists the methods callees.txt names into <out.txt>.r2r0.txt, which
 #      is written empty when callees.txt names none.
+#      The runtime's tiering thread writes to the same file as the main thread, and their output can interleave
+#      inside a line. Each run is taken again until garbled.py finds no such line; after eight runs the one with
+#      the fewest is kept and its count is printed on stderr.
 # aot: disassembles the published binary (dumpbin beside the PDB on Windows, objdump on Linux) and keeps the
 #      functions `scan.py --closure` selects. DUMPBIN names dumpbin.exe when vswhere cannot find it.
 #
@@ -39,6 +42,26 @@ out="$(cd "$(dirname "$out")" && pwd)/$(basename "$out")"
 
 names() { tr -d '\r' <"$1" | sed '/^[[:space:]]*$/d'; }
 
+# take <file>: runs `<binary> warm` with the JIT's listing written to <file>, under the DOTNET_ variables of the
+# caller. Returns 1 when a run fails.
+take() {
+  local file=$1 best="" count attempt
+  for attempt in 1 2 3 4 5 6 7 8; do
+    rm -f "$file.try"
+    DOTNET_JitStdOutFile="$(native "$file.try")" "$binary" warm >/dev/null || return 1
+    [ -f "$file.try" ] || : >"$file.try"
+    count=$("$python" "$here/garbled.py" "$(native "$file.try")") || return 1
+    if [ -z "$best" ] || [ "$count" -lt "$best" ]; then
+      best=$count
+      mv -f "$file.try" "$file"
+    fi
+    [ "$best" -eq 0 ] && break
+  done
+  rm -f "$file.try"
+  [ "$best" -eq 0 ] || echo "disasm: $best interleaved lines left in $file after 8 runs" >&2
+  return 0
+}
+
 case "$mode" in
   jit)
     patterns=""
@@ -46,8 +69,8 @@ case "$mode" in
       patterns="$patterns *$type:*"
     done
     rm -f "$out" "$out.r2r0.txt"
-    DOTNET_JitDisasm="${patterns# }" DOTNET_JitDisasmSummary=1 DOTNET_JitStdOutFile="$(native "$out")" \
-      "$binary" warm >/dev/null || { echo "disasm: warm failed" >&2; exit 1; }
+    DOTNET_JitDisasm="${patterns# }" DOTNET_JitDisasmSummary=1 take "$out" ||
+      { echo "disasm: warm failed" >&2; exit 1; }
     [ -s "$out" ] || { echo "disasm: the JIT wrote no listing" >&2; exit 1; }
 
     : >"$out.r2r0.txt"
@@ -56,8 +79,8 @@ case "$mode" in
       case "$callee" in *:*) patterns="$patterns *$callee" ;; esac
     done < <(names "$project/callees.txt")
     if [ -n "$patterns" ]; then
-      DOTNET_ReadyToRun=0 DOTNET_JitDisasm="${patterns# }" DOTNET_JitStdOutFile="$(native "$out.r2r0.txt")" \
-        "$binary" warm >/dev/null || { echo "disasm: warm failed under DOTNET_ReadyToRun=0" >&2; exit 1; }
+      DOTNET_ReadyToRun=0 DOTNET_JitDisasm="${patterns# }" take "$out.r2r0.txt" ||
+        { echo "disasm: warm failed under DOTNET_ReadyToRun=0" >&2; exit 1; }
     fi
     ;;
   aot)
